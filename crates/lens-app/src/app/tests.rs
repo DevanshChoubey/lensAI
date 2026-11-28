@@ -135,6 +135,7 @@ fn hanging_backend() -> FixtureBackend {
     let scenario = Scenario {
         namespaces: vec![Step::Hang],
         pods: vec![Step::Hang],
+        ..Scenario::default()
     };
     FixtureBackend::new(vec![(info, scenario)])
 }
