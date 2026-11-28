@@ -17,7 +17,7 @@ pub use api::{Api, ApiError, Ticket, TicketPoll, Watch};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{FixtureBackend, Scenario, Step, fixture_epoch};
-pub use kubeconfig::{kubeconfig_paths, parse_contexts, read_contexts};
+pub use kubeconfig::kubeconfig_paths;
 pub use srelens_backend::SrelensBackend;
 
 /// One backend capability, as the app may list it.
