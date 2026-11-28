@@ -25,3 +25,9 @@ the user marks as watched.
 - 2026-11-29: Wave 1 step 0 (8d2164d). Tasks D (theme), C (fixtures), B (srelens backend), A
   (ages, paths) merged; duplicate kubeconfig reader removed (bff68d6). Task E (shell) and the
   twin mock in progress.
+- 2026-11-29: Twin screens mocked (529d490). Wave 2 step 0 merged (c367ed2): confirmation gate,
+  pod detail, events and log stream interfaces, fixtures. Task E (shell) merged; its test updated
+  for the Wave 2 `Scenario` fields (4db54e4). In progress: Wave 1 Task F (Namespaces and Pods
+  screens), Wave 2 Task G (srelens actions and reads). H, I, J start after F.
+- Owner to decide: the `demo` feature of `lens-app` is on by default so `cargo run -- --demo`
+  works; release packaging (Wave 9 at the latest) must build with `--no-default-features`.
