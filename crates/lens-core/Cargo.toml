@@ -1,0 +1,15 @@
+[package]
+name = "lens-core"
+description = "Shared domain types for lens-oss: freshness, action risk, the clock."
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+repository.workspace = true
+publish = false
+
+[dependencies]
+
+
+[lints]
+workspace = true

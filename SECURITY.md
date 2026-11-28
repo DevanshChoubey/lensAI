@@ -1,0 +1,30 @@
+# Security policy
+
+## Supported versions
+
+Security fixes go to the `main` branch and to the latest release.
+
+## What counts as a security issue
+
+lens-oss uses your kubeconfig credentials to act on your clusters, and it reads data that others
+control: kubeconfig files, YAML, Helm charts, API responses, logs and terminal output. We treat
+these as security issues:
+
+- Input (a kubeconfig, manifest, chart, API response, log line or terminal escape sequence) that
+  makes lens-oss run code, write files outside what the user chose, hang, or use unbounded memory.
+- A cluster change made without the confirmation the rules require, or a confirmation applied to a
+  different context, namespace or object than the one shown.
+- Tokens, client keys, exec-credential output or `Secret` data reaching logs, crash reports, the
+  assistant, or any host other than the cluster they belong to.
+- The MCP server or the assistant changing a cluster without the user's confirmation.
+- A vulnerability in a release artifact or in the release process.
+
+Vulnerabilities in the srelens backend crates should also be reported to srelens.
+
+## Reporting a vulnerability
+
+Please **do not open a public issue.** Use GitHub's private vulnerability reporting (repository
+**Security** tab, then **Report a vulnerability**). Include the smallest input that triggers the
+problem (with private data removed), the steps, the version and the platform.
+
+We aim to acknowledge reports within 7 days and to agree on a disclosure date with the reporter.

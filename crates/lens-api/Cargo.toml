@@ -1,0 +1,18 @@
+[package]
+name = "lens-api"
+description = "Command, query and stream facade over the srelens backend, used by the app, the CLI and MCP."
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "AGPL-3.0-or-later"
+repository.workspace = true
+publish = false
+
+[dependencies]
+lens-core.workspace = true
+srelens-registry.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true
