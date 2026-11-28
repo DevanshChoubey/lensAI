@@ -1,0 +1,409 @@
+//! UI tests for the shell with `egui_kittest`, over hand-built values with the mock's fictional
+//! names. provenance: derived from design/mock/index.html (contract, F5) and rule A2.
+
+use super::*;
+use crate::theme;
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
+use lens_core::{
+    Freshness, NamespacePhase, QueryError, QueryErrorKind, ResultScope, Snapshot, Target,
+};
+use std::time::{Duration, UNIX_EPOCH};
+
+fn t0() -> SystemTime {
+    // 2001-09-09 01:46:40 UTC, derived by hand from 1_000_000_000 s after the epoch.
+    UNIX_EPOCH + Duration::from_secs(1_000_000_000)
+}
+
+fn info(name: &str, server: &str) -> ContextInfo {
+    ContextInfo {
+        id: ContextId(name.to_owned()),
+        cluster: name.to_owned(),
+        server: server.to_owned(),
+        user: "demo".to_owned(),
+        namespace: None,
+        source: "~/.kube/config".into(),
+        is_current: false,
+    }
+}
+
+fn status(health: RailHealth, note: &str) -> RailStatus {
+    RailStatus {
+        health,
+        note: note.to_owned(),
+    }
+}
+
+/// The mock's four contexts with the mock's rail states (`CTX_SEEN`).
+fn mock_contexts() -> Vec<ContextView> {
+    let rows = [
+        (
+            "kind-dev",
+            "https://127.0.0.1:6443",
+            false,
+            RailStatus::not_opened(),
+        ),
+        (
+            "staging-eu",
+            "https://10.4.0.1:6443",
+            false,
+            status(RailHealth::Ok, "live"),
+        ),
+        (
+            "prod-payments",
+            "https://api.prod.example.com",
+            true,
+            status(RailHealth::Ok, "live"),
+        ),
+        (
+            "edge-lab",
+            "https://10.9.0.1:6443",
+            false,
+            status(RailHealth::Warn, "signed out"),
+        ),
+    ];
+    rows.iter()
+        .enumerate()
+        .map(|(i, (name, server, protected, status))| {
+            ContextView::from_info(i, &info(name, server), *protected, status.clone())
+        })
+        .collect()
+}
+
+fn namespaces() -> QueryResult<Vec<NamespaceRow>> {
+    let row = |name: &str| NamespaceRow {
+        name: name.to_owned(),
+        phase: NamespacePhase::Active,
+        created: None,
+    };
+    QueryResult::Value(Snapshot {
+        value: vec![row("payments"), row("checkout")],
+        freshness: Freshness::Live,
+        scope: ResultScope::Complete,
+    })
+}
+
+struct Fixture {
+    shell: Shell,
+    contexts: Vec<ContextView>,
+    current: Option<ContextId>,
+    scope: NamespaceScope,
+    namespaces: Option<QueryResult<Vec<NamespaceRow>>>,
+    events: Vec<ShellEvent>,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        Self {
+            shell: Shell::new(),
+            contexts: mock_contexts(),
+            current: Some(ContextId("staging-eu".to_owned())),
+            scope: NamespaceScope::All,
+            namespaces: Some(namespaces()),
+            events: Vec::new(),
+        }
+    }
+}
+
+fn harness(fixture: Fixture) -> Harness<'static, Fixture> {
+    Harness::builder()
+        .with_size(egui::vec2(1100.0, 700.0))
+        .build_ui_state(
+            |ui, f: &mut Fixture| {
+                if !crate::test_support::ready(ui.ctx()) {
+                    return;
+                }
+                let view = ShellView {
+                    contexts: &f.contexts,
+                    current: f.current.as_ref(),
+                    scope: &f.scope,
+                    namespaces: f.namespaces.as_ref(),
+                    now: t0(),
+                    zone: ClockZone::Utc,
+                };
+                let events = f.shell.show(ui, &view, |ui, ctx| {
+                    ctx.scope_chips(ui);
+                    ui.label("content slot");
+                });
+                f.events.extend(events);
+            },
+            fixture,
+        )
+}
+
+#[test]
+fn rail_shows_every_context_with_its_health_in_words() {
+    let h = harness(Fixture::new());
+    // The accessible name of a tile is the mock's tooltip: `name: state[, protected]`.
+    h.get_by_label("kind-dev: not opened");
+    h.get_by_label("staging-eu: live");
+    h.get_by_label("prod-payments: live, protected");
+    h.get_by_label("edge-lab: signed out");
+}
+
+#[test]
+fn the_open_context_is_marked_current() {
+    let h = harness(Fixture::new());
+    let tile = h.get_by_label("staging-eu: live");
+    assert_eq!(
+        tile.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True)
+    );
+    let other = h.get_by_label("kind-dev: not opened");
+    assert_eq!(
+        other.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::False)
+    );
+}
+
+#[test]
+fn alt_2_selects_the_second_context() {
+    let mut h = harness(Fixture::new());
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
+    h.run();
+    assert_eq!(
+        h.state().events,
+        vec![ShellEvent::ContextSelected(ContextId(
+            "staging-eu".to_owned()
+        ))]
+    );
+}
+
+#[test]
+fn alt_9_with_four_contexts_selects_nothing() {
+    let mut h = harness(Fixture::new());
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num9);
+    h.run();
+    assert_eq!(h.state().events, Vec::<ShellEvent>::new());
+}
+
+#[test]
+fn clicking_a_tile_selects_that_context() {
+    let mut h = harness(Fixture::new());
+    h.get_by_label("edge-lab: signed out").click();
+    h.run();
+    assert_eq!(
+        h.state().events,
+        vec![ShellEvent::ContextSelected(ContextId(
+            "edge-lab".to_owned()
+        ))]
+    );
+}
+
+#[test]
+fn the_sidebar_header_names_the_context_and_its_server_host() {
+    let h = harness(Fixture::new());
+    h.get_by_label_contains("10.4.0.1:6443");
+}
+
+#[test]
+fn only_namespaces_and_pods_are_enabled_in_the_sidebar() {
+    let h = harness(Fixture::new());
+    for built in ["Namespaces", "Pods"] {
+        assert!(
+            !h.get_by_label(built).accesskit_node().is_disabled(),
+            "{built}"
+        );
+    }
+    for not_built in ["Overview", "Nodes", "Deployments", "Secrets"] {
+        assert!(
+            h.get_by_label(not_built).accesskit_node().is_disabled(),
+            "{not_built}"
+        );
+    }
+}
+
+#[test]
+fn opening_a_sidebar_entry_selects_it_and_adds_a_tab() {
+    let mut h = harness(Fixture::new());
+    // Close the selected Namespaces tab (Pods takes over), then open Namespaces from the sidebar.
+    h.get_by_label("Close tab Namespaces").click();
+    h.run();
+    assert_eq!(h.state().shell.tabs(), &[NavItem::Pods]);
+    assert_eq!(h.state().shell.current(), NavItem::Pods);
+    h.state_mut().events.clear();
+    h.get_by_label("Namespaces").click();
+    h.run();
+    assert_eq!(h.state().shell.current(), NavItem::Namespaces);
+    assert_eq!(
+        h.state().shell.tabs(),
+        &[NavItem::Pods, NavItem::Namespaces]
+    );
+    assert_eq!(
+        h.state().events,
+        vec![ShellEvent::NavSelected(NavItem::Namespaces)]
+    );
+}
+
+#[test]
+fn the_content_slot_draws_below_the_tab_bar() {
+    let h = harness(Fixture::new());
+    h.get_by_label("content slot");
+}
+
+#[test]
+fn the_scope_chip_lists_namespaces_and_reports_a_pick() {
+    let mut h = harness(Fixture::new());
+    h.get_by_label("Namespace scope: All namespaces").click();
+    h.run();
+    h.get_by_label("checkout");
+    h.get_by_label("payments").click();
+    h.run();
+    assert_eq!(
+        h.state().events,
+        vec![ShellEvent::ScopeChanged(NamespaceScope::One(
+            "payments".to_owned()
+        ))]
+    );
+}
+
+#[test]
+fn the_scope_chip_shows_the_current_namespace() {
+    let mut f = Fixture::new();
+    f.scope = NamespaceScope::One("checkout".to_owned());
+    let h = harness(f);
+    h.get_by_label("Namespace scope: checkout");
+}
+
+#[test]
+fn a_failed_namespace_list_is_not_shown_as_an_empty_list() {
+    let mut f = Fixture::new();
+    f.namespaces = Some(QueryResult::Error(QueryError {
+        kind: QueryErrorKind::Forbidden,
+        target: Target {
+            context: ContextId("staging-eu".to_owned()),
+            namespace: None,
+            kind: "Namespace".to_owned(),
+            name: None,
+        },
+        message: "namespaces is forbidden".to_owned(),
+    }));
+    let mut h = harness(f);
+    h.get_by_label_contains("Namespace scope:").click();
+    h.run();
+    h.get_by_label_contains("cannot be listed");
+}
+
+/// Draws just the freshness line for `result`.
+fn line_harness(
+    result: Option<QueryResult<Vec<u8>>>,
+    since: Option<SystemTime>,
+    now: SystemTime,
+) -> Harness<'static, ()> {
+    Harness::builder()
+        .with_size(egui::vec2(900.0, 80.0))
+        .build_ui(move |ui| {
+            if !crate::test_support::ready(ui.ctx()) {
+                return;
+            }
+            let opts = FreshnessOpts {
+                now,
+                zone: ClockZone::Utc,
+                what: "pods",
+                connecting_since: since,
+                reduce_motion: true,
+            };
+            freshness_line(ui, &theme::Palette::light(), result.as_ref(), &opts);
+        })
+}
+
+fn value(freshness: Freshness, scope: ResultScope) -> QueryResult<Vec<u8>> {
+    QueryResult::Value(Snapshot {
+        value: Vec::new(),
+        freshness,
+        scope,
+    })
+}
+
+#[test]
+fn the_line_draws_each_state_in_words() {
+    let later = t0() + Duration::from_mins(4);
+    line_harness(
+        Some(value(Freshness::Live, ResultScope::Complete)),
+        None,
+        later,
+    )
+    .get_by_label("Live, watching pods");
+    line_harness(
+        Some(value(
+            Freshness::Stale { since: t0() },
+            ResultScope::Complete,
+        )),
+        None,
+        later,
+    )
+    .get_by_label_contains("Stale since 01:46:40 (4 min)");
+    line_harness(
+        Some(value(
+            Freshness::Snapshot { at: t0() },
+            ResultScope::Complete,
+        )),
+        None,
+        later,
+    )
+    .get_by_label_contains("Snapshot taken 01:46:40");
+    let down = QueryResult::Error(QueryError {
+        kind: QueryErrorKind::ConnectionFailed,
+        target: Target {
+            context: ContextId("edge-lab".to_owned()),
+            namespace: None,
+            kind: "Pod".to_owned(),
+            name: None,
+        },
+        message: "connection refused".to_owned(),
+    });
+    line_harness(Some(down), None, later).get_by_label_contains("Disconnected. connection refused");
+}
+
+#[test]
+fn the_line_says_connecting_and_then_that_nothing_answered() {
+    line_harness(None, None, t0()).get_by_label("Connecting");
+    line_harness(None, Some(t0()), t0() + Duration::from_secs(42))
+        .get_by_label_contains("Connecting for 42s No answer from the API server yet");
+    let early = line_harness(None, Some(t0()), t0() + Duration::from_secs(5));
+    early.get_by_label("Connecting for 5s");
+}
+
+#[test]
+fn the_line_names_what_a_partial_result_misses() {
+    line_harness(
+        Some(value(
+            Freshness::Live,
+            ResultScope::Partial {
+                missing: vec!["kube-system".to_owned()],
+            },
+        )),
+        None,
+        t0(),
+    )
+    .get_by_label_contains("Partial: kube-system");
+}
+
+// provenance: derived from design/mock/index.html: the badge is the first letters of the first two
+// words of the name (`short:"KD"` for `kind-dev`).
+#[test]
+fn badges_use_the_first_letters_of_the_first_two_words() {
+    assert_eq!(short_name("kind-dev"), "KD");
+    assert_eq!(short_name("staging-eu"), "SE");
+    assert_eq!(short_name("prod-payments"), "PP");
+    assert_eq!(short_name("edge-lab"), "EL");
+    assert_eq!(short_name("minikube"), "MI");
+    assert_eq!(short_name("a"), "A");
+    assert_eq!(short_name(""), "");
+}
+
+// provenance: derived from design/mock/index.html: CONTEXTS colours by position, in order.
+#[test]
+fn context_colours_follow_the_mock_order() {
+    let views = mock_contexts();
+    assert_eq!(
+        views.first().map(|v| v.color),
+        Some(theme::CONTEXT_COLORS[0])
+    );
+    assert_eq!(
+        views.get(3).map(|v| v.color),
+        Some(theme::CONTEXT_COLORS[3])
+    );
+}

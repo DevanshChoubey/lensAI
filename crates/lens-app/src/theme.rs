@@ -33,9 +33,12 @@ pub mod icons {
         reason = "a palette of glyphs for the screens (tasks E and F); not every one is drawn yet"
     )]
     pub use egui_phosphor::regular::{
-        BELL, CUBE, GEAR, HOUSE, KEY, LIST, LOCK, MAGNIFYING_GLASS, MOON, PACKAGE, PENCIL_SIMPLE,
-        PLUGS_CONNECTED, PLUS, SCROLL, SPARKLE, SQUARES_FOUR, STACK, SUN, TERMINAL_WINDOW, WARNING,
-        X,
+        BELL, BRACKETS_CURLY, CARET_DOWN, CARET_RIGHT, CARET_UP_DOWN, CIRCLE, CIRCLE_HALF,
+        CIRCLES_THREE, CLOCK_COUNTER_CLOCKWISE, CUBE, CYLINDER, DATABASE, FILE_CODE, FOLDERS,
+        GAUGE, GEAR, GLOBE, GRAPH, HARD_DRIVE, HARD_DRIVES, HOUSE, IDENTIFICATION_CARD, KEY,
+        LIGHTNING, LIST, LOCK, LOCK_SIMPLE, MAGNIFYING_GLASS, MOON, PACKAGE, PENCIL_SIMPLE,
+        PLUGS_CONNECTED, PLUS, SCROLL, SHARE_NETWORK, SHIELD_CHECK, SPARKLE, SQUARES_FOUR, STACK,
+        STACK_SIMPLE, SUN, TERMINAL_WINDOW, TOOLBOX, USERS, WARNING, X,
     };
 }
 
@@ -170,6 +173,9 @@ pub const CONTEXT_COLORS: [Color32; 4] = [
     rgb(0x00A3_166F),
     rgb(0x009A_5C06),
 ];
+
+/// Text on a context's coloured badge (`.ring-av .av{color:#fff}`), the same in both themes.
+pub const CONTEXT_INK: Color32 = rgb(0x00FF_FFFF);
 
 /// Corner radii in points (`--r-s`, `--r-m`, `--r-l`, `--r-xl`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

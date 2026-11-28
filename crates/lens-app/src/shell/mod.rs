@@ -1,0 +1,406 @@
+//! The window shell: rail (72 px), sidebar (232 px) and the main sheet with its tab bar and a
+//! content slot (`.win` in `design/mock/index.html`, the design contract, rule F5).
+//!
+//! The shell draws and reports. It owns only what is purely about the chrome (open tabs, collapsed
+//! nav groups). The app owns everything else: which context is open, the namespace scope, and the
+//! watches that depend on them. The shell tells the app what the user did through [`ShellEvent`]s,
+//! and the app drops or starts watches in response (rule D4).
+//!
+//! Screens draw into the content slot. They get a [`ContentCtx`] with the palette, the active
+//! context and helpers for the two shared header widgets: [`ContentCtx::scope_chips`] and
+//! [`ContentCtx::freshness_line`].
+
+mod freshness;
+mod rail;
+mod scope;
+mod sidebar;
+mod status;
+mod tabs;
+mod time;
+
+pub use freshness::{
+    FreshnessOpts, FreshnessText, LineKind, SLOW_CONNECT, freshness_line, freshness_text,
+};
+pub use scope::{NamespaceChoices, namespace_choices, scope_label};
+pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, Screen, server_host};
+pub use status::{RailHealth, RailStatus, rail_status};
+pub use time::{ClockZone, format_hms, format_span};
+
+use crate::theme::{CONTEXT_COLORS, Theme};
+use egui::{Color32, CornerRadius, Frame, Margin, Ui};
+use lens_core::{ContextId, ContextInfo, NamespaceRow, NamespaceScope, QueryResult};
+use std::collections::BTreeSet;
+use std::time::SystemTime;
+
+/// What the user did in the shell. The app reacts; the shell has already updated its own tabs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShellEvent {
+    /// A context tile was clicked, or Alt+1 to Alt+9 was pressed. The app opens it, drops the
+    /// old context's watches and resets the scope.
+    ContextSelected(ContextId),
+    /// A namespace was picked in the scope chip. The app restarts the namespaced watches.
+    ScopeChanged(NamespaceScope),
+    /// A sidebar entry or a tab was selected.
+    NavSelected(NavItem),
+    /// A tab was closed.
+    TabClosed(NavItem),
+    /// The Theme item was clicked.
+    ThemeToggled,
+}
+
+/// One context as the rail, sidebar and chips draw it. The app builds these from
+/// [`ContextInfo`] and the ring status it worked out with [`rail_status`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContextView {
+    /// The context's id.
+    pub id: ContextId,
+    /// Its full name.
+    pub name: String,
+    /// Two letters for the badge.
+    pub short: String,
+    /// Its colour (from `theme::CONTEXT_COLORS` by position).
+    pub color: Color32,
+    /// The API server's host and port, for the sidebar card.
+    pub server_host: String,
+    /// Whether it is a protected context (lock on the tile, typed confirmations later).
+    pub protected: bool,
+    /// The health ring and its words.
+    pub status: RailStatus,
+}
+
+impl ContextView {
+    /// Builds the view of the `index`th listed context. Colours repeat after the fourth, as the
+    /// mock defines four; per-context colours from settings come later.
+    pub fn from_info(
+        index: usize,
+        info: &ContextInfo,
+        protected: bool,
+        status: RailStatus,
+    ) -> Self {
+        let color = CONTEXT_COLORS
+            .get(index % CONTEXT_COLORS.len())
+            .copied()
+            .unwrap_or(Color32::GRAY);
+        Self {
+            id: info.id.clone(),
+            name: info.id.as_str().to_owned(),
+            short: short_name(info.id.as_str()),
+            color,
+            server_host: server_host(&info.server),
+            protected,
+            status,
+        }
+    }
+}
+
+/// The badge letters: the first letter of the first two words of the name (`staging-eu` is `SE`),
+/// or the first two letters of a one-word name. Upper case.
+pub fn short_name(name: &str) -> String {
+    let words: Vec<&str> = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let letters: String = match words.as_slice() {
+        [] => String::new(),
+        [only] => only.chars().take(2).collect(),
+        [first, second, ..] => first
+            .chars()
+            .take(1)
+            .chain(second.chars().take(1))
+            .collect(),
+    };
+    letters.to_uppercase()
+}
+
+/// What the app tells the shell each frame.
+#[derive(Debug, Clone, Copy)]
+pub struct ShellView<'a> {
+    /// Every listed context, in order (Alt+1 is the first).
+    pub contexts: &'a [ContextView],
+    /// The open context.
+    pub current: Option<&'a ContextId>,
+    /// The namespace scope.
+    pub scope: &'a NamespaceScope,
+    /// The open context's namespaces, for the scope chip's list.
+    pub namespaces: Option<&'a QueryResult<Vec<NamespaceRow>>>,
+    /// The current time from the injected clock (rule C6).
+    pub now: SystemTime,
+    /// The zone times are shown in.
+    pub zone: ClockZone,
+}
+
+/// What a screen gets in the content slot.
+pub struct ContentCtx<'a> {
+    /// The active theme (palette, radii, shadows, spacing).
+    pub theme: Theme,
+    /// The open screen.
+    pub nav: NavItem,
+    /// The shell's view of the app, as passed to [`Shell::show`].
+    pub view: ShellView<'a>,
+    /// The reduced-motion setting.
+    pub reduce_motion: bool,
+    events: &'a mut Vec<ShellEvent>,
+}
+
+impl ContentCtx<'_> {
+    /// The open context's view, if one is open and listed.
+    pub fn context(&self) -> Option<&ContextView> {
+        let id = self.view.current?;
+        self.view.contexts.iter().find(|c| &c.id == id)
+    }
+
+    /// Draws the context chip and the namespace scope chip. A pick becomes a
+    /// [`ShellEvent::ScopeChanged`].
+    pub fn scope_chips(&mut self, ui: &mut Ui) {
+        let picked = scope::scope_chips(
+            ui,
+            &self.theme.palette,
+            self.context(),
+            self.view.scope,
+            self.view.namespaces,
+        );
+        if let Some(scope) = picked {
+            self.events.push(ShellEvent::ScopeChanged(scope));
+        }
+    }
+
+    /// Draws the freshness line for `result` (`None` is connecting). `what` names what is watched
+    /// ("pods"); `connecting_since` is when the app started the watch.
+    pub fn freshness_line<T>(
+        &self,
+        ui: &mut Ui,
+        result: Option<&QueryResult<T>>,
+        what: &str,
+        connecting_since: Option<SystemTime>,
+    ) {
+        let opts = FreshnessOpts {
+            now: self.view.now,
+            zone: self.view.zone,
+            what,
+            connecting_since,
+            reduce_motion: self.reduce_motion,
+        };
+        freshness_line(ui, &self.theme.palette, result, &opts);
+    }
+}
+
+/// The shell's own state: open tabs and collapsed groups.
+#[derive(Debug, Clone)]
+pub struct Shell {
+    tabs: Vec<NavItem>,
+    current: NavItem,
+    collapsed: BTreeSet<&'static str>,
+    reduce_motion: bool,
+}
+
+impl Default for Shell {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Shell {
+    /// A shell with the Namespaces and Pods tabs open, Namespaces selected.
+    pub fn new() -> Self {
+        Self {
+            tabs: vec![NavItem::Namespaces, NavItem::Pods],
+            current: NavItem::Namespaces,
+            collapsed: BTreeSet::new(),
+            reduce_motion: false,
+        }
+    }
+
+    /// The selected screen.
+    pub fn current(&self) -> NavItem {
+        self.current
+    }
+
+    /// The open tabs, in order.
+    pub fn tabs(&self) -> &[NavItem] {
+        &self.tabs
+    }
+
+    /// Stops the freshness line's moving dot (the user's reduced-motion setting).
+    pub fn set_reduce_motion(&mut self, reduce: bool) {
+        self.reduce_motion = reduce;
+    }
+
+    /// Draws the whole window into `ui` and returns what the user did. `content` draws the
+    /// selected screen into the main sheet, below the tab bar.
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        view: &ShellView<'_>,
+        content: impl FnOnce(&mut Ui, &mut ContentCtx<'_>),
+    ) -> Vec<ShellEvent> {
+        let theme = if ui.visuals().dark_mode {
+            Theme::dark()
+        } else {
+            Theme::light()
+        };
+        let mut events = alt_number_events(ui, view.contexts);
+        let current_view = view
+            .current
+            .and_then(|id| view.contexts.iter().find(|c| &c.id == id));
+
+        egui::Panel::left("shell-rail")
+            .exact_size(72.0)
+            .resizable(false)
+            .frame(
+                Frame::new()
+                    .fill(theme.palette.chrome)
+                    .inner_margin(Margin {
+                        top: 10,
+                        bottom: 8,
+                        left: 0,
+                        right: 0,
+                    }),
+            )
+            .show(ui, |ui| {
+                events.extend(rail::show(ui, &theme, view.contexts, view.current));
+            });
+
+        egui::Panel::left("shell-sidebar")
+            .exact_size(232.0)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(
+                Frame::new()
+                    .fill(theme.palette.chrome)
+                    .inner_margin(Margin {
+                        top: 10,
+                        bottom: 16,
+                        left: 4,
+                        right: 10,
+                    }),
+            )
+            .show(ui, |ui| {
+                let actions =
+                    sidebar::show(ui, &theme, current_view, self.current, &self.collapsed);
+                for action in actions {
+                    self.apply_sidebar(action, &mut events);
+                }
+            });
+
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(theme.palette.chrome))
+            .show(ui, |ui| {
+                self.main_sheet(ui, &theme, view, current_view, &mut events, content);
+            });
+        events
+    }
+
+    fn main_sheet(
+        &mut self,
+        ui: &mut Ui,
+        theme: &Theme,
+        view: &ShellView<'_>,
+        current_view: Option<&ContextView>,
+        events: &mut Vec<ShellEvent>,
+        content: impl FnOnce(&mut Ui, &mut ContentCtx<'_>),
+    ) {
+        let p = &theme.palette;
+        let sheet = Frame::new()
+            .fill(p.sheet)
+            .stroke(egui::Stroke::new(1.0, p.line))
+            .shadow(theme.shadows.sh_2)
+            .corner_radius(CornerRadius {
+                nw: theme.radii.xl,
+                ne: 0,
+                sw: 0,
+                se: 0,
+            })
+            .outer_margin(Margin {
+                top: 6,
+                ..Margin::ZERO
+            });
+        sheet.show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let actions = tabs::show(
+                ui,
+                theme,
+                &self.tabs,
+                self.current,
+                current_view.map(|c| c.color),
+            );
+            for action in actions {
+                self.apply_tab(action, events);
+            }
+            ui.spacing_mut().item_spacing.y = theme.spacing.item_y;
+            let mut ctx = ContentCtx {
+                theme: *theme,
+                nav: self.current,
+                view: *view,
+                reduce_motion: self.reduce_motion,
+                events,
+            };
+            content(ui, &mut ctx);
+        });
+    }
+
+    fn open(&mut self, item: NavItem) {
+        if !self.tabs.contains(&item) {
+            self.tabs.push(item);
+        }
+        self.current = item;
+    }
+
+    fn apply_sidebar(&mut self, action: sidebar::SidebarAction, events: &mut Vec<ShellEvent>) {
+        match action {
+            sidebar::SidebarAction::Open(item) => {
+                self.open(item);
+                events.push(ShellEvent::NavSelected(item));
+            }
+            sidebar::SidebarAction::ToggleGroup(group) => {
+                if !self.collapsed.remove(group) {
+                    self.collapsed.insert(group);
+                }
+            }
+        }
+    }
+
+    fn apply_tab(&mut self, action: tabs::TabAction, events: &mut Vec<ShellEvent>) {
+        match action {
+            tabs::TabAction::Select(item) => {
+                self.current = item;
+                events.push(ShellEvent::NavSelected(item));
+            }
+            tabs::TabAction::Close(item) => {
+                self.tabs.retain(|t| *t != item);
+                events.push(ShellEvent::TabClosed(item));
+                if self.current == item
+                    && let Some(first) = self.tabs.first().copied()
+                {
+                    self.current = first;
+                    events.push(ShellEvent::NavSelected(first));
+                }
+            }
+        }
+    }
+}
+
+/// Alt+1 to Alt+9 switch to the first to ninth context (the mock's keyboard map).
+fn alt_number_events(ui: &Ui, contexts: &[ContextView]) -> Vec<ShellEvent> {
+    const KEYS: [egui::Key; 9] = [
+        egui::Key::Num1,
+        egui::Key::Num2,
+        egui::Key::Num3,
+        egui::Key::Num4,
+        egui::Key::Num5,
+        egui::Key::Num6,
+        egui::Key::Num7,
+        egui::Key::Num8,
+        egui::Key::Num9,
+    ];
+    let mut events = Vec::new();
+    for (key, context) in KEYS.iter().zip(contexts) {
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, *key)) {
+            events.push(ShellEvent::ContextSelected(context.id.clone()));
+        }
+    }
+    events
+}
+
+#[cfg(test)]
+mod tests;
