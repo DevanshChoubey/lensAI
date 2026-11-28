@@ -71,33 +71,33 @@ h3{font-size:13px}
 *{scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
 
 /* ---------- window ---------- */
-.win{display:grid;grid-template-columns:60px 232px 1fr;grid-template-rows:1fr 28px;height:100vh}
-.rail{grid-row:1;background:var(--chrome);display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 0;position:relative;z-index:5}
-.ctx-tile{--c:#888;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;position:relative;flex:none;
-  font-weight:600;font-size:12px;letter-spacing:.02em;color:color-mix(in srgb,var(--c) 70%,var(--ink));
-  background:color-mix(in srgb,var(--c) 13%,var(--sheet));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 28%,transparent);
-  transition:background .12s,color .12s,box-shadow .12s}
-.ctx-tile:hover{background:color-mix(in srgb,var(--c) 22%,var(--sheet))}
-.ctx-tile[aria-current="true"]{background:var(--c);color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.14)}
-/* current context: a pill on the rail's left edge */
-.ctx-tile::before{content:"";position:absolute;left:-12px;top:50%;width:4px;height:0;border-radius:0 4px 4px 0;background:var(--ink);transform:translateY(-50%);transition:height .14s}
-.ctx-tile:hover::before{height:10px}
-.ctx-tile[aria-current="true"]::before{height:22px}
-/* only states that need attention get a badge; connected is the quiet default */
-.ctx-tile .dot{position:absolute;right:-3px;top:-3px;width:10px;height:10px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--chrome)}
-.ctx-tile .lk{position:absolute;right:-4px;bottom:-4px;width:15px;height:15px;border-radius:50%;display:grid;place-items:center;background:var(--chrome);color:var(--ink-2)}
-.ctx-tile .lk .ph{font-size:10px}
-/* hover label */
-.rail [data-tip]:hover::after{content:attr(data-tip);position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);white-space:nowrap;
-  background:var(--ink);color:var(--sheet);font-size:12px;font-weight:500;letter-spacing:0;padding:4px 8px;border-radius:6px;z-index:30;pointer-events:none;box-shadow:var(--sh-2)}
-.rail-btn.add{border:1.5px dashed var(--line-2);width:36px;height:36px;border-radius:10px}
-.rail-btn.add:hover{border-color:var(--ink-3)}
+.win{display:grid;grid-template-columns:72px 232px 1fr;grid-template-rows:1fr 28px;height:100vh}
+.rail{grid-row:1;background:var(--chrome);display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 0 8px;position:relative;z-index:5;border-right:1px solid var(--line)}
 .rail .sp{flex:1}
-.rail .sep{width:20px;height:1px;background:var(--line-2);margin:0}
-.rail-btn{width:36px;height:36px;border-radius:10px;position:relative;display:grid;place-items:center;color:var(--ink-2);transition:background .12s,color .12s}
-.rail-btn .ph{font-size:19px}
-.rail-btn:hover{background:var(--sheet-3);color:var(--ink)}
-.rail-btn[aria-current="true"]{background:var(--sheet);color:var(--accent);box-shadow:var(--sh-1)}
+.rail .sep{width:28px;height:1px;background:var(--line-2);margin:6px 0}
+/* every rail item is an icon or badge with a short label under it */
+.ri{width:60px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 5px;border-radius:12px;color:var(--ink-2);position:relative;transition:background .12s,color .12s}
+.ri:hover{background:var(--sheet-3);color:var(--ink)}
+.ri .lb{font-size:10.5px;font-weight:500;line-height:1;max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ri > .ph{font-size:20px;height:30px;display:grid;place-items:center}
+.ri[aria-current="true"]{background:var(--sheet);color:var(--ink);box-shadow:var(--sh-1),inset 0 0 0 1px var(--line)}
+.ri[aria-current="true"] > .ph{color:var(--accent)}
+/* cluster badge inside a health ring: the ring says what the app last saw */
+.ring-av{--h:var(--line-2);width:36px;height:36px;border-radius:12px;padding:3px;background:var(--h);display:grid;position:relative}
+.ring-av.ok{--h:var(--ok)} .ring-av.bad{--h:var(--bad)} .ring-av.warn{--h:var(--warn)}
+.ring-av.none{background:none;box-shadow:inset 0 0 0 1.5px var(--line-2)}
+.ring-av .av{border-radius:9px;display:grid;place-items:center;background:var(--c);color:#fff;font-size:11px;font-weight:600;letter-spacing:.02em;box-shadow:0 0 0 1.5px var(--chrome)}
+.ri[aria-current="true"] .ring-av .av{box-shadow:0 0 0 1.5px var(--sheet)}
+.ring-av.none .av{box-shadow:none}
+.ring-av .lk{position:absolute;right:-5px;bottom:-5px;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:var(--sheet);color:var(--ink-2);box-shadow:0 0 0 1px var(--line)}
+.ring-av .lk .ph{font-size:10px}
+.ri.ctx[aria-current="true"]::before{content:"";position:absolute;left:-6px;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--c)}
+.ri .alt{position:absolute;top:3px;right:5px;font-size:9px;color:var(--ink-3);opacity:0}
+.ri:hover .alt{opacity:1}
+.ri.add .ph{width:30px;height:30px;border:1.5px dashed var(--line-2);border-radius:10px;font-size:16px}
+.ri.add:hover .ph{border-color:var(--ink-3)}
+.rail [data-tip]:hover::after{content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);white-space:nowrap;
+  background:var(--ink);color:var(--sheet);font-size:12px;font-weight:500;padding:4px 8px;border-radius:6px;z-index:30;pointer-events:none;box-shadow:var(--sh-2)}
 .nav{grid-row:1;background:var(--chrome);overflow:auto;padding:10px 10px 16px 4px}
 .nav-ctx{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-l);background:var(--sheet);box-shadow:var(--sh-1);border:1px solid var(--line);margin-bottom:8px;cursor:pointer}
 .nav-ctx .name{font-weight:600;font-size:13px;display:flex;align-items:center;gap:7px}
@@ -542,18 +542,23 @@ const TITLES = {home:"Home",overview:"Overview",nodes:"Nodes",namespaces:"Namesp
 /* =====================================================================
    Shell
    ===================================================================== */
+/* other contexts: only what the app last saw (Home shows the same facts) */
+const CTX_SEEN = {"kind-dev":["none","not opened today"],"staging-eu":["bad","3 failing"],"prod-payments":["ok","healthy at 14:05:40"],"edge-lab":["warn","signed out"]};
 function renderRail(){
-  const tiles = CONTEXTS.map(c => {
-    const tip = `${c.name}, ${c.state==="auth"?"signed out":c.dist}${c.protected?", protected":""}`;
-    return `<button class="ctx-tile" style="--c:${c.color}" aria-current="${c.id===S.ctx}" aria-label="${tip}" data-tip="${tip}" data-ctx="${c.id}">
-      ${c.short}${c.state!=="connected"?'<span class="dot"></span>':""}${c.protected?`<span class="lk">${ic("lock-simple")}</span>`:""}
-    </button>`; }).join("");
-  $("#rail").innerHTML = `<button class="rail-btn" data-tip="Home" data-go="home" aria-label="Home" aria-current="${S.screen==="home"}">${ic("house")}</button><span class="sep"></span>${tiles}
-    <button class="rail-btn add" data-tip="Add a context" data-go="welcome" aria-label="Connections" aria-current="${S.screen==="welcome"}">${ic("plus")}</button>
-    <span class="sp"></span>
-    <button class="rail-btn" data-tip="Assistant  Ctrl I" data-act="drawer" aria-label="Assistant" aria-current="${S.drawer}">${ic("sparkle")}</button>
-    <button class="rail-btn" data-tip="Theme  Ctrl Shift L" data-act="theme" aria-label="Theme">${ic("circle-half")}</button>
-    <button class="rail-btn" data-tip="Settings  Ctrl ," data-go="settings" aria-label="Settings" aria-current="${S.screen==="settings"}">${ic("gear")}</button>`;
+  const cur = ctx();
+  const fresh = {live:["ok","live"],stale:["warn","stale since 14:02:10"],snapshot:["none","snapshot"],down:["bad","disconnected"]}[S.fresh];
+  const tiles = CONTEXTS.map((c,i) => {
+    const [h,txt] = c.id===cur.id && c.state!=="auth" ? fresh : CTX_SEEN[c.id];
+    const tip = `${c.name}: ${txt}${c.protected?", protected":""}`;
+    return `<button class="ri ctx" style="--c:${c.color}" aria-current="${c.id===cur.id}" aria-label="${tip}" data-tip="${tip}" data-ctx="${c.id}">
+      <span class="alt">${i+1}</span><span class="ring-av ${h}"><span class="av">${c.short}</span>${c.protected?`<span class="lk">${ic("lock-simple")}</span>`:""}</span><span class="lb">${c.name.split("-")[0]}</span></button>`; }).join("");
+  const it = (attrs, icon, label, cur) => `<button class="ri" ${attrs} aria-current="${!!cur}">${ic(icon)}<span class="lb">${label}</span></button>`;
+  $("#rail").innerHTML = it('data-go="home" data-tip="Home, across clusters"',"house","Home",S.screen==="home") + `<span class="sep"></span>${tiles}
+    <button class="ri add" data-go="welcome" data-tip="Add a context" aria-current="${S.screen==="welcome"}">${ic("plus")}<span class="lb">Add</span></button>
+    <span class="sp"></span>`
+    + it('data-act="drawer" data-tip="Assistant  Ctrl I"',"sparkle","Assistant",S.drawer)
+    + it('data-act="theme" data-tip="Theme  Ctrl Shift L"',"circle-half","Theme",false)
+    + it('data-go="settings" data-tip="Settings  Ctrl ,"',"gear","Settings",S.screen==="settings");
 }
 function renderNav(){
   const c = ctx();

@@ -81,6 +81,10 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
   green with a moving dot when the watch is live, dashed amber with the drop time when stale,
   dotted grey for a snapshot, dashed red when disconnected. This is rule A2 made visible; it is
   the one decorative element, so everything else stays quiet.
+- **The cluster rail is labelled.** Each item is a badge or icon with a short name under it. A
+  cluster's badge sits in a health ring showing only what the app last saw: green live or healthy,
+  red failing or disconnected, amber stale or signed out, grey when not opened. The current cluster
+  sits on a raised card with a pill in its colour; protected clusters carry a lock.
 - **Context is always on screen.** The rail tile, the sidebar header, every tab's mark, the scope
   chip and every confirmation carry the context's name and colour. Protected contexts add a
   lock and a tinted strip across the top.
