@@ -31,7 +31,8 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
-egui_kittest.workspace = true
+# `wgpu` renders frames to PNG for the `screens` example; no test depends on a GPU.
+egui_kittest = { workspace = true, features = ["wgpu"] }
 lens-api = { workspace = true, features = ["fixtures"] }
 
 [lints]
