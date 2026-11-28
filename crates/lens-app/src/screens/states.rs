@@ -84,16 +84,6 @@ pub(super) fn partial_notice(ui: &mut Ui, theme: &Theme, kind: &str, missing: &[
     } else {
         format!("Partial list: {} could not be read", missing.len())
     };
-    let body = if missing.is_empty() {
-        format!(
-            "The backend did not say which parts. Some {kind} may be missing, which is not the same as none."
-        )
-    } else {
-        format!(
-            "Your credentials cannot list {kind} in: {}. Rows from there are missing, not empty.",
-            missing.join("; ")
-        )
-    };
     Frame::new()
         .fill(p.warn_soft)
         .stroke(Stroke::new(1.0, p.warn.gamma_multiply(0.25)))
@@ -115,11 +105,37 @@ pub(super) fn partial_notice(ui: &mut Ui, theme: &Theme, kind: &str, missing: &[
                             .font(theme::semibold_font(13.0))
                             .color(p.ink),
                     );
-                    ui.label(RichText::new(body).color(p.ink));
+                    partial_body(ui, theme, kind, missing);
                 });
             });
         });
     ui.add_space(14.0);
+}
+
+/// The banner's sentence, with each missing part as a code chip (`code` in the mock).
+fn partial_body(ui: &mut Ui, theme: &Theme, kind: &str, missing: &[String]) {
+    let p = &theme.palette;
+    if missing.is_empty() {
+        ui.label(RichText::new(format!(
+            "The backend did not say which parts. Some {kind} may be missing, which is not the same as none."
+        )).color(p.ink));
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.label(RichText::new(format!("Your credentials cannot list {kind} in")).color(p.ink));
+        for part in missing {
+            Frame::new()
+                .fill(p.sheet_2)
+                .stroke(Stroke::new(1.0, p.line))
+                .corner_radius(CornerRadius::same(4))
+                .inner_margin(Margin::symmetric(4, 0))
+                .show(ui, |ui| {
+                    ui.label(RichText::new(part).monospace().size(12.0).color(p.ink));
+                });
+        }
+        ui.label(RichText::new("Rows from there are missing, not empty.").color(p.ink));
+    });
 }
 
 /// The dashed card (`.empty`): an icon box, a title and words under it.

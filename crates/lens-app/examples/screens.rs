@@ -78,7 +78,7 @@ fn open(h: &mut H, key: egui::Key, screen: &str) -> Result<()> {
     wait_for(h, "the context list", |h| has(h, "Pick a context"))?;
     h.key_press_modifiers(egui::Modifiers::ALT, key);
     wait_for(h, "the namespaces answer", |h| {
-        has(h, "Live, watching namespaces") || has(h, "Signed out.")
+        has(h, "Live, watching") || has(h, "Signed out.")
     })?;
     if let Some(entry) = h.get_all_by_label(screen).next() {
         entry.click();
@@ -122,12 +122,12 @@ fn main() -> Result<()> {
     let long = Duration::from_hours(1);
     let mut h = harness(FixtureBackend::demo_dropping_after(long), false);
     open(&mut h, egui::Key::Num2, "Pods")?;
-    wait_for(&mut h, "live pods", |h| has(h, "Live, watching pods"))?;
+    wait_for(&mut h, "live pods", |h| has(h, "Live, watching 8 pods"))?;
     save(&mut h, "pods-live")?;
 
     let mut h = harness(FixtureBackend::demo_dropping_after(long), true);
     open(&mut h, egui::Key::Num2, "Pods")?;
-    wait_for(&mut h, "live pods", |h| has(h, "Live, watching pods"))?;
+    wait_for(&mut h, "live pods", |h| has(h, "Live, watching 8 pods"))?;
     save(&mut h, "pods-live-dark")?;
 
     let mut h = harness(FixtureBackend::demo_dropping_after(long), false);

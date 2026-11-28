@@ -17,7 +17,7 @@ pub use pill::{PillTone, namespace_label, namespace_tone, pod_tone};
 
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
-use egui::{Frame, Label, Margin, RichText, Stroke, TextEdit, Ui};
+use egui::{Frame, Label, Margin, Response, RichText, Sense, Stroke, TextEdit, Ui};
 use lens_core::{NamespaceRow, NamespaceScope, PodRow, QueryResult};
 use std::time::SystemTime;
 
@@ -70,7 +70,7 @@ impl Screens {
     pub fn show_pods(
         &mut self,
         ui: &mut Ui,
-        ctx: &ContentCtx<'_>,
+        ctx: &mut ContentCtx<'_>,
         result: Option<&QueryResult<Vec<PodRow>>>,
         connecting_since: Option<SystemTime>,
     ) {
@@ -81,7 +81,7 @@ impl Screens {
     pub fn show_namespaces(
         &mut self,
         ui: &mut Ui,
-        ctx: &ContentCtx<'_>,
+        ctx: &mut ContentCtx<'_>,
         result: Option<&QueryResult<Vec<NamespaceRow>>>,
         connecting_since: Option<SystemTime>,
     ) {
@@ -104,7 +104,32 @@ fn scope_words(scope: &NamespaceScope) -> &str {
 
 /// A plain table cell: one line, clipped at the cell edge.
 fn text_cell(ui: &mut Ui, text: RichText) {
-    ui.add(Label::new(text).selectable(false).truncate());
+    text_cell_response(ui, text);
+}
+
+/// Like [`text_cell`], returning the label's response (for a tooltip).
+fn text_cell_response(ui: &mut Ui, text: RichText) -> Response {
+    ui.add(Label::new(text).selectable(false).truncate())
+}
+
+/// A link cell (`.cite` in the mock: the info colour, underlined on hover). True when clicked.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn link_cell(ui: &mut Ui, theme: &Theme, text: &str) -> bool {
+    let response = ui.add(
+        Label::new(RichText::new(text).color(theme.palette.info))
+            .selectable(false)
+            .truncate()
+            .sense(Sense::click()),
+    );
+    if response.hovered() {
+        ui.painter().hline(
+            response.rect.x_range(),
+            response.rect.bottom() - 1.0,
+            Stroke::new(1.0, theme.palette.info),
+        );
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response.clicked()
 }
 
 /// The filter box (`.search`): a magnifier and a text field.

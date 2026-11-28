@@ -6,7 +6,7 @@ use super::table::{self, Column, Sort, TableSpec};
 use super::{context_name, text_cell};
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
-use lens_core::{NamespaceRow, QueryResult, age_since};
+use lens_core::{NamespaceRow, NamespaceScope, QueryResult, age_since};
 use std::cmp::{Ordering, Reverse};
 use std::time::SystemTime;
 
@@ -79,14 +79,15 @@ fn compare(a: &NamespaceRow, b: &NamespaceRow, sort: Sort) -> Ordering {
 
 pub(super) fn show(
     ui: &mut Ui,
-    ctx: &ContentCtx<'_>,
+    ctx: &mut ContentCtx<'_>,
     state: &mut NamespacesState,
     result: Option<&QueryResult<Vec<NamespaceRow>>>,
     connecting_since: Option<SystemTime>,
 ) {
-    ctx.freshness_line(ui, result, "namespaces", connecting_since);
+    ctx.list_freshness_line(ui, result, ("namespace", "namespaces"), connecting_since);
     ui.add_space(12.0);
-    let theme = &ctx.theme;
+    let theme = ctx.theme;
+    let theme = &theme;
     match states::classify(result) {
         Body::Connecting => states::connecting(ui, theme, "namespaces", context_name(ctx)),
         Body::Forbidden(error) => {
@@ -124,7 +125,7 @@ pub(super) fn show(
     }
 }
 
-fn list(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut NamespacesState, rows: &[NamespaceRow]) {
+fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut NamespacesState, rows: &[NamespaceRow]) {
     let mut sorted: Vec<&NamespaceRow> = rows.iter().collect();
     sorted.sort_by(|a, b| compare(a, b, state.sort));
     let p = ctx.theme.palette;
@@ -174,5 +175,7 @@ fn list(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut NamespacesState, rows: &[
         && let Some(r) = sorted.get(row)
     {
         state.selected = Some(r.name.clone());
+        // A row click scopes to that namespace, as the mock does.
+        ctx.set_scope(NamespaceScope::One(r.name.clone()));
     }
 }

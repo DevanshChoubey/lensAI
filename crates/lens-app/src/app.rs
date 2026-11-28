@@ -3,8 +3,8 @@
 
 use crate::screens::Screens;
 use crate::shell::{
-    ClockZone, ContentCtx, ContextView, RailStatus, Screen, Shell, ShellEvent, ShellView,
-    rail_status,
+    ClockZone, ContentCtx, ContextView, NAV_GROUPS, NavItem, RailStatus, Screen, Shell, ShellEvent,
+    ShellView, rail_status,
 };
 use crate::theme;
 use egui::{RichText, Ui};
@@ -338,6 +338,10 @@ fn screen(
                 ui.label(RichText::new(message).color(p.ink_2));
                 return;
             }
+            if let Some(group) = group_of(ctx.nav) {
+                ui.label(RichText::new(group).size(12.0).color(p.ink_3));
+                ui.add_space(4.0);
+            }
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(ctx.nav.title())
@@ -361,6 +365,14 @@ fn screen(
                 }
             }
         });
+}
+
+/// The sidebar group an entry sits in, for the breadcrumb above its title (`.crumbs` in the mock).
+fn group_of(item: NavItem) -> Option<&'static str> {
+    NAV_GROUPS
+        .iter()
+        .find(|(_, items)| items.contains(&item))
+        .map(|(group, _)| *group)
 }
 
 /// Why there is nothing to show yet, in words: no listing, a failed listing, or no context open.

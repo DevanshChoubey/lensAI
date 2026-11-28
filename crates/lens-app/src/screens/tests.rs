@@ -77,7 +77,7 @@ fn open_pods(backend: FixtureBackend, key: egui::Key) -> H {
     });
     h.key_press_modifiers(egui::Modifiers::ALT, key);
     wait_until(&mut h, "the namespaces answer", |h| {
-        has_label(h, "Live, watching namespaces") || has_label(h, "Signed out.")
+        has_label(h, "Live, watching") || has_label(h, "Signed out.")
     });
     h.get_all_by_label("Pods")
         .next()
@@ -90,7 +90,9 @@ fn open_pods(backend: FixtureBackend, key: egui::Key) -> H {
 fn demo_staging() -> H {
     let backend = FixtureBackend::demo_dropping_after(Duration::from_hours(1));
     let mut h = open_pods(backend, egui::Key::Num2);
-    wait_until(&mut h, "live pods", |h| has_label(h, "Live, watching pods"));
+    wait_until(&mut h, "live pods", |h| {
+        has_label(h, "Live, watching 8 pods")
+    });
     h
 }
 
@@ -147,11 +149,10 @@ fn a_partial_list_has_a_banner_naming_what_is_missing_and_still_shows_rows() {
     // prod-payments: billing-secure is forbidden, three pods came back.
     h.get_by_label("Partial list: 1 could not be read");
     // The banner and the freshness line both name it.
-    assert!(
-        h.query_all_by_label_contains("namespace billing-secure (forbidden)")
-            .count()
-            >= 1
-    );
+    // Once, as a chip in the banner; the freshness line does not repeat it.
+    h.get_by_label("namespace billing-secure (forbidden)");
+    assert!(h.query_by_label_contains("Partial: ").is_none());
+    h.get_by_label_contains("Live, watching 3 pods");
     h.get_by_label("fraud-score-0");
     h.get_by_label("Restarts");
 }
@@ -324,4 +325,54 @@ fn namespaces_list_shows_name_phase_pill_and_age() {
     // default was created 6 days before the fixture epoch: 144 h is under 8 days, exactly 6d.
     assert_eq!(h.get_all_by_label("6d").count(), 3);
     h.get_by_label("2d");
+}
+
+#[test]
+fn a_namespace_link_in_the_pods_table_sets_the_scope_like_the_chip() {
+    let mut h = demo_staging();
+    // Three pods are in payments (fraud-score-1 and the two gateways); the first link is theirs
+    // after the default Namespace sort puts checkout first, so click the last one.
+    h.get_all_by_label("payments")
+        .last()
+        .expect("a payments link")
+        .click();
+    wait_until(&mut h, "the scope to change", |h| {
+        has_label(h, "Namespace scope: payments")
+    });
+    wait_until(&mut h, "pods only in payments", |h| {
+        h.query_by_label("checkout-api-7d9f8c6b5-2xkqp").is_none() && has_label(h, "fraud-score-1")
+    });
+}
+
+#[test]
+fn a_namespaces_row_click_sets_the_scope() {
+    let (mut h, _clock) = harness_sized(FixtureBackend::demo(), WIDE);
+    wait_until(&mut h, "the context list", |h| {
+        has_label(h, "Pick a context")
+    });
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
+    wait_until(&mut h, "namespaces", |h| {
+        has_label(h, "Live, watching 6 namespaces")
+    });
+    h.get_by_label("ledger-sync").click();
+    wait_until(&mut h, "the scope to change", |h| {
+        has_label(h, "Namespace scope: ledger-sync")
+    });
+}
+
+#[test]
+fn the_title_has_its_breadcrumb_and_the_line_counts_rows() {
+    let h = demo_staging();
+    // The breadcrumb above the title (the sidebar's group header may be a second one).
+    assert!(h.query_all_by_label("Workloads").count() >= 1);
+    h.get_by_label("Live, watching 8 pods");
+}
+
+#[test]
+fn a_node_shows_its_first_dns_label() {
+    let h = demo_staging();
+    h.get_all_by_label("ip-10-4-1-21")
+        .next()
+        .expect("short node name");
+    assert!(h.query_by_label_contains("example.internal").is_none());
 }
