@@ -62,6 +62,27 @@ dropped" marker when the UI falls behind. All in the mock already.
 - `FixtureBackend` implements all of it (delete succeeds or conflicts per scenario; logs from a
   script, including a burst that overflows the ring).
 
+### Step 0 as built (clarifications to the above)
+
+- The gate refuses when the action supports a dry run (`Action::supports_dry_run`, true for
+  DeletePod) and the dry run is not `Accepted`; a `Rejected` dry run is always refused. There is
+  no per-action NotOffered override yet: an action without a dry run would set
+  `supports_dry_run` to false.
+- Extra `lens-core` items the gate needs: `Action::target_kind`, `Action::supports_dry_run`,
+  `ResourceKind::{as_str, is_namespaced}`, `sanitize_log_text`.
+- Backends do not decide freshness (A2): `Api::get_pod` and `Api::get_yaml` replace whatever
+  freshness the backend set with `Snapshot { at: clock.now() }`.
+- `ClusterBackend::prepare` returning an empty resource version is an error in `Api::prepare`;
+  a confirmation is never bound to a made-up version.
+- `Api::stream_logs_with_capacity(req, n)` exists for tests; `Api::stream_logs` uses
+  `DEFAULT_LOG_CAPACITY` (20,000). `lines_after(seq)` counts from 1: `lines_after(0)` returns
+  everything held, and `dropped_before` is how many lines after `seq` were evicted before the
+  first line returned.
+- Fixtures: logs and YAML are scripted per `(namespace, pod)`; `previous` and `tail_lines` are
+  ignored. A fixture delete returns `Done` but does not remove the pod from the scripted lists.
+- Until Task G, `SrelensBackend` fails `prepare`/`execute` and reports reads as unsupported;
+  `api/tests_srelens_stubs.rs` pins that and is deleted by Task G.
+
 ## Tasks (after step 0)
 
 | Task | Owns | Needs |

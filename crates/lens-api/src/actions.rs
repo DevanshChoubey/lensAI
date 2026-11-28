@@ -1,0 +1,179 @@
+//! The confirmation gate's data: a prepared [`ActionPlan`], the user's [`Confirmation`], and the
+//! per-context state the gate checks (rules A4, A5). `Api::prepare` and `Api::confirm` are the
+//! only users, so the UI, the CLI and MCP share one gate.
+
+use lens_core::{Action, ActionRisk, ContextId, DryRun, ObjectRef, Target};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, PoisonError};
+
+/// An action read, dry-run and ready to confirm. Opaque: only `Api::prepare` makes one, so a
+/// plan always carries the resource version and context epoch it was prepared at (rule A5).
+/// Not `Clone`: confirming consumes it, so one plan cannot run twice.
+#[derive(Debug)]
+pub struct ActionPlan {
+    action: Action,
+    target: ObjectRef,
+    resource_version: String,
+    effect: String,
+    dry_run: DryRun,
+    epoch: u64,
+    needs_typed_name: bool,
+}
+
+impl ActionPlan {
+    pub(crate) fn new(
+        action: Action,
+        target: ObjectRef,
+        resource_version: String,
+        dry_run: DryRun,
+        epoch: u64,
+        needs_typed_name: bool,
+    ) -> Self {
+        let effect = action.effect(&target);
+        Self {
+            action,
+            target,
+            resource_version,
+            effect,
+            dry_run,
+            epoch,
+            needs_typed_name,
+        }
+    }
+
+    /// The action the user is asked to confirm.
+    pub fn action(&self) -> Action {
+        self.action
+    }
+
+    /// The object it is aimed at: context, namespace, kind and name for the dialog.
+    pub fn target(&self) -> &ObjectRef {
+        &self.target
+    }
+
+    /// The sentence naming what the action does to the target.
+    pub fn effect(&self) -> &str {
+        &self.effect
+    }
+
+    /// What the server-side dry run said, to show before the real call (rule A4).
+    pub fn dry_run(&self) -> &DryRun {
+        &self.dry_run
+    }
+
+    /// The action's risk.
+    pub fn risk(&self) -> ActionRisk {
+        self.action.risk()
+    }
+
+    /// The resource version the confirmation is bound to (rule A5).
+    pub fn resource_version(&self) -> &str {
+        &self.resource_version
+    }
+
+    /// Whether the dialog must ask the user to type the target's name: the context was marked
+    /// protected when the plan was prepared. `Api::confirm` also checks the live flag.
+    pub fn needs_typed_name(&self) -> bool {
+        self.needs_typed_name
+    }
+
+    /// Why this plan may not run now, or `None` when the gate lets it through. Checks, in
+    /// order: the context was not switched since prepare, the dry run allows the call, and a
+    /// protected context got the typed target name.
+    pub(crate) fn refusal(
+        &self,
+        confirmation: &Confirmation,
+        gate: &ContextGate,
+    ) -> Option<String> {
+        let context = &self.target.context;
+        if gate.epoch(context) != self.epoch {
+            return Some(format!(
+                "the context or namespace changed after this confirmation was prepared; \
+                 nothing was changed on {context}"
+            ));
+        }
+        match &self.dry_run {
+            DryRun::Accepted { .. } => {}
+            DryRun::Rejected(error) => {
+                return Some(format!(
+                    "the server's dry run rejected this change: {}",
+                    error.message
+                ));
+            }
+            DryRun::NotOffered { reason } => {
+                if self.action.supports_dry_run() {
+                    return Some(format!(
+                        "this action must be dry-run first and no dry run was offered: {reason}"
+                    ));
+                }
+            }
+        }
+        let protected = self.needs_typed_name || gate.is_protected(context);
+        if protected && confirmation.typed_name.as_deref() != Some(self.target.name.as_str()) {
+            return Some(format!(
+                "{context} is a protected context: type the name {} to confirm",
+                self.target.name
+            ));
+        }
+        None
+    }
+}
+
+/// What the user gave when confirming.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Confirmation {
+    /// The name the user typed. Required, and compared exactly with the target's name, when the
+    /// context is protected.
+    pub typed_name: Option<String>,
+}
+
+/// Per-context state the gate reads: an epoch that `cancel_pending` bumps and the protected
+/// flag. Owned by one `Api` (rule C6).
+#[derive(Debug, Default)]
+pub(crate) struct ContextGate {
+    epochs: Mutex<BTreeMap<ContextId, u64>>,
+    protected: Mutex<BTreeSet<ContextId>>,
+}
+
+impl ContextGate {
+    pub(crate) fn epoch(&self, context: &ContextId) -> u64 {
+        let epochs = self.epochs.lock().unwrap_or_else(PoisonError::into_inner);
+        epochs.get(context).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn bump(&self, context: &ContextId) {
+        let mut epochs = self.epochs.lock().unwrap_or_else(PoisonError::into_inner);
+        let epoch = epochs.entry(context.clone()).or_insert(0);
+        *epoch = epoch.saturating_add(1);
+    }
+
+    pub(crate) fn set_protected(&self, context: &ContextId, protected: bool) {
+        let mut set = self
+            .protected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if protected {
+            set.insert(context.clone());
+        } else {
+            set.remove(context);
+        }
+    }
+
+    pub(crate) fn is_protected(&self, context: &ContextId) -> bool {
+        let set = self
+            .protected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        set.contains(context)
+    }
+}
+
+/// The error target for a failure aimed at `object`.
+pub(crate) fn target_of(object: &ObjectRef) -> Target {
+    Target {
+        context: object.context.clone(),
+        namespace: object.namespace.clone(),
+        kind: object.kind.as_str().to_owned(),
+        name: Some(object.name.clone()),
+    }
+}
