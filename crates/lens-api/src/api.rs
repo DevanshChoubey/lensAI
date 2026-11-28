@@ -1,0 +1,185 @@
+//! The handle the app holds: requests return a [`Ticket`], watches return a [`Watch`], and both
+//! are polled each frame. Nothing here blocks the caller (rule D1).
+
+use crate::backend::{BackendError, ClusterBackend, Repaint, Slot, WatchSink};
+use lens_core::{Clock, ContextId, ContextInfo, NamespaceRow, NamespaceScope, PodRow, QueryResult};
+use std::sync::Arc;
+use tokio::runtime::Runtime;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+
+/// Why the API could not start.
+#[derive(Debug, thiserror::Error)]
+pub enum ApiError {
+    /// The background runtime could not be created.
+    #[error("could not start the background runtime: {0}")]
+    Runtime(#[from] std::io::Error),
+}
+
+/// The app's one way to reach clusters (rules C2, C5). Owns the async runtime on background
+/// threads (rule D1).
+pub struct Api {
+    runtime: Option<Runtime>,
+    backend: Arc<dyn ClusterBackend>,
+    clock: Arc<dyn Clock>,
+    repaint: Repaint,
+}
+
+impl Api {
+    /// Starts the background runtime. Contacts no cluster (rule D6).
+    ///
+    /// # Errors
+    ///
+    /// [`ApiError::Runtime`] when the runtime's threads cannot be created.
+    pub fn new(
+        backend: Arc<dyn ClusterBackend>,
+        clock: Arc<dyn Clock>,
+        repaint: Repaint,
+    ) -> Result<Self, ApiError> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("lens-api")
+            .enable_all()
+            .build()?;
+        Ok(Self {
+            runtime: Some(runtime),
+            backend,
+            clock,
+            repaint,
+        })
+    }
+
+    fn handle(&self) -> Option<&tokio::runtime::Handle> {
+        self.runtime.as_ref().map(Runtime::handle)
+    }
+
+    /// Lists kubeconfig contexts on a background thread.
+    pub fn list_contexts(&self) -> Ticket<Result<Vec<ContextInfo>, BackendError>> {
+        let (tx, rx) = oneshot::channel();
+        if let Some(handle) = self.handle() {
+            let backend = Arc::clone(&self.backend);
+            let repaint = Arc::clone(&self.repaint);
+            let _detached = handle.spawn_blocking(move || {
+                let _span = tracing::info_span!("list_contexts").entered();
+                // A send fails only when the ticket was dropped, and then nobody is waiting.
+                let _ignored = tx.send(backend.list_contexts());
+                repaint();
+            });
+        }
+        Ticket { rx }
+    }
+
+    /// Starts watching the namespaces of `context`. Dropping the [`Watch`] stops it.
+    pub fn watch_namespaces(&self, context: &ContextId) -> Watch<NamespaceRow> {
+        let slot = Slot::new();
+        let sink = self.sink(&slot);
+        let fut = self.backend.watch_namespaces(context.clone(), sink.clone());
+        let span = tracing::info_span!("watch", kind = "Namespace", context = %context);
+        self.spawn_watch(slot, sink, fut, span)
+    }
+
+    /// Starts watching the pods of `context` in `scope`. Dropping the [`Watch`] stops it.
+    pub fn watch_pods(&self, context: &ContextId, scope: NamespaceScope) -> Watch<PodRow> {
+        let slot = Slot::new();
+        let sink = self.sink(&slot);
+        let span = tracing::info_span!("watch", kind = "Pod", context = %context, scope = ?scope);
+        let fut = self
+            .backend
+            .watch_pods(context.clone(), scope, sink.clone());
+        self.spawn_watch(slot, sink, fut, span)
+    }
+
+    fn sink<T>(&self, slot: &Arc<Slot<T>>) -> WatchSink<T> {
+        WatchSink::new(
+            Arc::clone(slot),
+            Arc::clone(&self.clock),
+            Arc::clone(&self.repaint),
+        )
+    }
+
+    fn spawn_watch<T: Clone + Send + Sync + 'static>(
+        &self,
+        slot: Arc<Slot<T>>,
+        sink: WatchSink<T>,
+        fut: crate::backend::BoxFuture,
+        span: tracing::Span,
+    ) -> Watch<T> {
+        let task = self.handle().map(|handle| {
+            handle.spawn(tracing::Instrument::instrument(
+                async move {
+                    fut.await;
+                    // The backend's watch ended. Whatever it last showed is no longer live.
+                    sink.dropped();
+                },
+                span,
+            ))
+        });
+        Watch { slot, task }
+    }
+}
+
+impl Drop for Api {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.runtime.take() {
+            // Never wait on the UI thread for background tasks to finish (rule D1).
+            runtime.shutdown_background();
+        }
+    }
+}
+
+/// What polling a [`Ticket`] found.
+#[derive(Debug, PartialEq, Eq)]
+pub enum TicketPoll<T> {
+    /// Not finished yet.
+    Pending,
+    /// Finished. Returned once; later polls return [`TicketPoll::Lost`].
+    Ready(T),
+    /// The request will never answer: it was already taken, or the runtime shut down.
+    Lost,
+}
+
+/// A pending answer to one request, polled each frame (rule D1).
+#[derive(Debug)]
+pub struct Ticket<T> {
+    rx: oneshot::Receiver<T>,
+}
+
+impl<T> Ticket<T> {
+    /// Checks for the answer without waiting.
+    pub fn poll(&mut self) -> TicketPoll<T> {
+        match self.rx.try_recv() {
+            Ok(value) => TicketPoll::Ready(value),
+            Err(oneshot::error::TryRecvError::Empty) => TicketPoll::Pending,
+            Err(oneshot::error::TryRecvError::Closed) => TicketPoll::Lost,
+        }
+    }
+}
+
+/// A running watch. Dropping it cancels the watch (rule D4).
+pub struct Watch<T> {
+    slot: Arc<Slot<T>>,
+    task: Option<JoinHandle<()>>,
+}
+
+impl<T> Watch<T> {
+    /// The latest result, or `None` while the first one has not arrived (connecting).
+    pub fn latest(&self) -> Option<Arc<QueryResult<Vec<T>>>> {
+        self.slot.latest()
+    }
+
+    /// Goes up by one each time the result changes, so a screen can skip unchanged frames.
+    pub fn generation(&self) -> u64 {
+        self.slot.generation()
+    }
+}
+
+impl<T> Drop for Watch<T> {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

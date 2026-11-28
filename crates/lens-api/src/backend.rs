@@ -1,0 +1,193 @@
+//! The one seam between `lens-api` and a cluster (rule C3). The srelens implementation talks to
+//! real API servers; the fixture implementation replays recorded fictional data for tests.
+//!
+//! A backend only reports what happened. It never decides freshness: [`WatchSink`] stamps every
+//! value with the injected clock, so live, stale and snapshot are worked out in one place
+//! (rule A2).
+
+use lens_core::{
+    Clock, ContextId, ContextInfo, Freshness, NamespaceRow, NamespaceScope, PodRow, QueryError,
+    QueryResult, ResultScope, Snapshot,
+};
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// A boxed, sendable future, the shape every backend watch returns.
+pub type BoxFuture = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
+
+/// Wakes the UI when new data arrives (rule D2). The app passes egui's `request_repaint`; tests
+/// pass a counter. `lens-api` never depends on egui.
+pub type Repaint = Arc<dyn Fn() + Send + Sync>;
+
+/// A failure that is not about one cluster request: the kubeconfig itself.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum BackendError {
+    /// No kubeconfig file was found where `KUBECONFIG` or the default path points.
+    #[error(
+        "no kubeconfig found; looked in {looked_in:?}. Set KUBECONFIG or create ~/.kube/config"
+    )]
+    NoKubeconfig {
+        /// The paths that were checked.
+        looked_in: Vec<PathBuf>,
+    },
+    /// A kubeconfig file could not be read or parsed.
+    #[error("could not read kubeconfig {path}: {message}")]
+    Kubeconfig {
+        /// The file.
+        path: PathBuf,
+        /// What went wrong, with no secrets (rule D7).
+        message: String,
+    },
+}
+
+/// A cluster backend (rule C3).
+///
+/// Watches run until the returned future ends or is dropped. Dropping it must stop the watch
+/// promptly and leave nothing running (rule D4).
+pub trait ClusterBackend: Send + Sync + 'static {
+    /// Lists contexts from the kubeconfig files. Reads files and contacts no cluster (rule D6).
+    /// Blocking: `lens-api` calls it on a background thread, never the UI thread (rule D1).
+    ///
+    /// # Errors
+    ///
+    /// [`BackendError`] when no kubeconfig is found or one cannot be parsed.
+    fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError>;
+
+    /// Watches the namespaces of `context`, reporting through `sink`.
+    fn watch_namespaces(&self, context: ContextId, sink: WatchSink<NamespaceRow>) -> BoxFuture;
+
+    /// Watches the pods of `context` in `scope`, reporting through `sink`.
+    fn watch_pods(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<PodRow>,
+    ) -> BoxFuture;
+}
+
+/// The latest result of one watch, shared between the backend task and the screen.
+pub(crate) struct Slot<T> {
+    latest: Mutex<Option<Arc<QueryResult<Vec<T>>>>>,
+    generation: AtomicU64,
+}
+
+impl<T> Slot<T> {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            latest: Mutex::new(None),
+            generation: AtomicU64::new(0),
+        })
+    }
+
+    pub(crate) fn latest(&self) -> Option<Arc<QueryResult<Vec<T>>>> {
+        self.latest
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+
+    /// Replaces or edits the latest result; bumps the generation when `edit` changed it.
+    fn update(&self, edit: impl FnOnce(&mut Option<Arc<QueryResult<Vec<T>>>>) -> bool) -> bool {
+        let mut guard = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
+        let changed = edit(&mut guard);
+        if changed {
+            self.generation.fetch_add(1, Ordering::AcqRel);
+        }
+        changed
+    }
+}
+
+/// Where a backend reports a watch's progress. Cheap to clone.
+///
+/// The slot holds only the latest full result, so a backend that outruns the UI replaces what
+/// the screen has not drawn yet instead of queueing it: memory stays bounded (rule D2) and no
+/// row is lost, because every report is a complete list.
+pub struct WatchSink<T> {
+    slot: Arc<Slot<T>>,
+    clock: Arc<dyn Clock>,
+    repaint: Repaint,
+}
+
+impl<T> Clone for WatchSink<T> {
+    fn clone(&self) -> Self {
+        Self {
+            slot: Arc::clone(&self.slot),
+            clock: Arc::clone(&self.clock),
+            repaint: Arc::clone(&self.repaint),
+        }
+    }
+}
+
+impl<T> WatchSink<T> {
+    pub(crate) fn new(slot: Arc<Slot<T>>, clock: Arc<dyn Clock>, repaint: Repaint) -> Self {
+        Self {
+            slot,
+            clock,
+            repaint,
+        }
+    }
+
+    fn set(&self, result: QueryResult<Vec<T>>) {
+        self.slot.update(|latest| {
+            *latest = Some(Arc::new(result));
+            true
+        });
+        (self.repaint)();
+    }
+
+    /// The watch delivered the full current list. It is live.
+    pub fn rows(&self, rows: Vec<T>, scope: ResultScope) {
+        self.set(QueryResult::Value(Snapshot {
+            value: rows,
+            freshness: Freshness::Live,
+            scope,
+        }));
+    }
+
+    /// The watch lost its connection and is retrying. A live value turns stale from now
+    /// (rule A2); a value that was already stale keeps its first drop time.
+    pub fn dropped(&self)
+    where
+        T: Clone,
+    {
+        let since = self.clock.now();
+        let changed = self.slot.update(|latest| {
+            let Some(current) = latest.as_ref() else {
+                return false;
+            };
+            let QueryResult::Value(snapshot) = current.as_ref() else {
+                return false;
+            };
+            match snapshot.freshness {
+                Freshness::Live => {}
+                Freshness::Stale { .. } | Freshness::Snapshot { .. } => return false,
+            }
+            let mut stale = snapshot.clone();
+            stale.freshness = Freshness::Stale { since };
+            *latest = Some(Arc::new(QueryResult::Value(stale)));
+            true
+        });
+        if changed {
+            (self.repaint)();
+        }
+    }
+
+    /// The watch failed and will not recover by itself (for example, RBAC forbids it).
+    pub fn failed(&self, error: QueryError) {
+        self.set(QueryResult::Error(error));
+    }
+
+    /// The backend does not handle this request.
+    pub fn unsupported(&self, reason: impl Into<String>) {
+        self.set(QueryResult::Unsupported {
+            reason: reason.into(),
+        });
+    }
+}
