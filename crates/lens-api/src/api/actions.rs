@@ -1,0 +1,120 @@
+//! `Api::prepare`, `Api::confirm` and the context controls: the one confirmation gate that the
+//! UI, the CLI and MCP share (rules A4, A5, A10).
+
+use super::{Api, Ticket};
+use crate::actions::{ActionPlan, Confirmation, target_of};
+use lens_core::{Action, ActionOutcome, ContextId, ObjectRef, QueryError, QueryErrorKind};
+
+impl Api {
+    /// Reads `target`, asks the server for a dry run of `action` and returns a plan to show the
+    /// user. Changes nothing on the cluster. The plan is bound to the context's current epoch
+    /// and to the resource version the dry run saw (rule A5).
+    pub fn prepare(
+        &self,
+        action: Action,
+        target: ObjectRef,
+    ) -> Ticket<Result<ActionPlan, QueryError>> {
+        let span = tracing::info_span!(
+            "prepare",
+            action = ?action,
+            context = %target.context,
+            kind = %target.kind,
+            namespace = ?target.namespace,
+            name = %target.name,
+        );
+        let epoch = self.gate.epoch(&target.context);
+        let needs_typed_name = self.gate.is_protected(&target.context);
+        let backend_call = match check_target(action, &target) {
+            Some(refusal) => Err(refusal),
+            None => Ok(self.backend.prepare(&action, &target)),
+        };
+        self.spawn_ticket(span, async move {
+            let (resource_version, dry_run) = backend_call?.await?;
+            if resource_version.is_empty() {
+                return Err(error(
+                    &target,
+                    "the backend reported no resource version, so the action cannot be bound \
+                     to the object that was shown",
+                ));
+            }
+            Ok(ActionPlan::new(
+                action,
+                target,
+                resource_version,
+                dry_run,
+                epoch,
+                needs_typed_name,
+            ))
+        })
+    }
+
+    /// Runs a prepared plan if the gate lets it through. The result is
+    /// [`ActionOutcome::Cancelled`], and the cluster is not touched, when the context epoch
+    /// changed since [`Api::prepare`], when the dry run is not accepted for an action that has
+    /// one, or when the context is protected and `confirmation.typed_name` is not the target's
+    /// name. Otherwise the backend runs it with the plan's resource version, and a changed
+    /// object comes back as a conflict, never retried (rule A5).
+    pub fn confirm(&self, plan: ActionPlan, confirmation: Confirmation) -> Ticket<ActionOutcome> {
+        let span = tracing::info_span!(
+            "confirm",
+            action = ?plan.action(),
+            context = %plan.target().context,
+            kind = %plan.target().kind,
+            namespace = ?plan.target().namespace,
+            name = %plan.target().name,
+        );
+        let gate = std::sync::Arc::clone(&self.gate);
+        let backend = std::sync::Arc::clone(&self.backend);
+        self.spawn_ticket(span, async move {
+            if let Some(reason) = plan.refusal(&confirmation, &gate) {
+                tracing::info!(%reason, "confirmation refused");
+                return ActionOutcome::Cancelled { reason };
+            }
+            backend
+                .execute(&plan.action(), plan.target(), plan.resource_version())
+                .await
+        })
+    }
+
+    /// Marks `context` protected: every confirmation on it then needs the typed target name.
+    /// Applies to plans prepared before the call too.
+    pub fn set_protected(&self, context: &ContextId, protected: bool) {
+        self.gate.set_protected(context, protected);
+    }
+
+    /// Cancels every pending confirmation for `context`: plans prepared before this call are
+    /// refused by [`Api::confirm`]. The app calls it on context or namespace switch (rule A5).
+    pub fn cancel_pending(&self, context: &ContextId) {
+        self.gate.bump(context);
+    }
+}
+
+/// Why the action cannot apply to `target`, found before any call to the cluster.
+fn check_target(action: Action, target: &ObjectRef) -> Option<QueryError> {
+    if target.kind != action.target_kind() {
+        return Some(error(
+            target,
+            &format!(
+                "{} applies to {} objects, not {}",
+                action.verb(),
+                action.target_kind(),
+                target.kind
+            ),
+        ));
+    }
+    if target.kind.is_namespaced() && target.namespace.is_none() {
+        return Some(error(
+            target,
+            &format!("a {} needs a namespace", target.kind),
+        ));
+    }
+    None
+}
+
+fn error(target: &ObjectRef, message: &str) -> QueryError {
+    QueryError {
+        kind: QueryErrorKind::Other,
+        target: target_of(target),
+        message: message.to_owned(),
+    }
+}

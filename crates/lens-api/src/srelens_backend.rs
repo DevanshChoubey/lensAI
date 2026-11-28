@@ -15,11 +15,14 @@
 //!   next good update replaces the failure.
 //! - A watch that ends, with or without an error, never leaves the last value showing as live.
 
+use crate::actions::target_of;
 use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
+use crate::logs::{LogRequest, LogSink};
 use jiff::Timestamp;
 use lens_core::{
-    ContextId, ContextInfo, NamespacePhase, NamespaceRow, NamespaceScope, PodPhase, PodRow,
-    QueryError, QueryErrorKind, ReadyCount, ResultScope, Target,
+    Action, ActionOutcome, ContextId, ContextInfo, DryRun, EventRow, NamespacePhase, NamespaceRow,
+    NamespaceScope, ObjectRef, PodDetail, PodPhase, PodRow, QueryError, QueryErrorKind,
+    QueryResult, ReadyCount, ResultScope, StreamState, Target,
 };
 use srelens_kube::client_cache::ClientCache;
 use srelens_kube::context_resolve::{SourceConfig, resolve_from};
@@ -150,6 +153,89 @@ impl ClusterBackend for SrelensBackend {
             .await;
             finish(outcome, &target, &sink);
         })
+    }
+
+    // Wave 2 step 0: the actions and reads below are not wired to srelens yet (Task G). Each
+    // answers honestly that it is unsupported or failed, never with a made-up value (rule A1).
+    // The action methods fail rather than return a placeholder resource version, because a
+    // confirmation bound to a made-up version would be a lie (rule A5).
+
+    fn prepare(
+        &self,
+        _action: &Action,
+        target: &ObjectRef,
+    ) -> BoxFuture<Result<(String, DryRun), QueryError>> {
+        let error = not_wired_error(target);
+        Box::pin(async move { Err(error) })
+    }
+
+    fn execute(
+        &self,
+        _action: &Action,
+        target: &ObjectRef,
+        _resource_version: &str,
+    ) -> BoxFuture<ActionOutcome> {
+        let error = not_wired_error(target);
+        Box::pin(async move { ActionOutcome::Failed(error) })
+    }
+
+    fn get_pod(
+        &self,
+        _context: &ContextId,
+        _namespace: &str,
+        _name: &str,
+    ) -> BoxFuture<QueryResult<PodDetail>> {
+        Box::pin(async {
+            QueryResult::Unsupported {
+                reason: NOT_WIRED_READ.to_owned(),
+            }
+        })
+    }
+
+    fn get_yaml(&self, _target: &ObjectRef) -> BoxFuture<QueryResult<String>> {
+        Box::pin(async {
+            QueryResult::Unsupported {
+                reason: NOT_WIRED_READ.to_owned(),
+            }
+        })
+    }
+
+    fn watch_events(
+        &self,
+        _context: ContextId,
+        _scope: NamespaceScope,
+        _involved: Option<ObjectRef>,
+        sink: WatchSink<EventRow>,
+    ) -> BoxFuture {
+        Box::pin(async move {
+            sink.unsupported(NOT_WIRED_READ);
+        })
+    }
+
+    fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture {
+        let target = Target {
+            context: request.context,
+            namespace: Some(request.namespace),
+            kind: "Pod".to_owned(),
+            name: Some(request.pod),
+        };
+        Box::pin(async move {
+            sink.state(StreamState::Failed(QueryError {
+                kind: QueryErrorKind::Other,
+                target,
+                message: NOT_WIRED_READ.to_owned(),
+            }));
+        })
+    }
+}
+
+const NOT_WIRED_READ: &str = "this read is not wired to srelens in this build yet";
+
+fn not_wired_error(target: &ObjectRef) -> QueryError {
+    QueryError {
+        kind: QueryErrorKind::Other,
+        target: target_of(target),
+        message: "actions are not wired to srelens in this build yet".to_owned(),
     }
 }
 
