@@ -52,6 +52,8 @@ pub(super) struct PodsState {
     pub(super) filter: String,
     /// The selected pod: (namespace, name).
     pub(super) selected: Option<(String, String)>,
+    /// A pod the user asked to open this frame (Enter or double-click); the app takes it.
+    pub(super) open: Option<(String, String)>,
 }
 
 impl Default for PodsState {
@@ -63,6 +65,7 @@ impl Default for PodsState {
             },
             filter: String::new(),
             selected: None,
+            open: None,
         }
     }
 }
@@ -201,6 +204,13 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[Po
         && let Some(pod) = shown.get(row)
     {
         state.selected = Some((pod.namespace.clone(), pod.name.clone()));
+    }
+    if events.row_double_clicked.is_some() {
+        state.open.clone_from(&state.selected);
+    }
+    // Enter opens the selected pod, unless a text field (the filter) has the keyboard.
+    if !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+        state.open.clone_from(&state.selected);
     }
 }
 

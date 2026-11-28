@@ -56,7 +56,7 @@ pub(super) fn classify<T>(result: Option<&QueryResult<Vec<T>>>) -> Body<'_, T> {
 
 /// Which colours an icon box and a notice use.
 #[derive(Debug, Clone, Copy)]
-enum Tone {
+pub(super) enum Tone {
     Info,
     Warn,
     Bad,
@@ -139,7 +139,14 @@ fn partial_body(ui: &mut Ui, theme: &Theme, kind: &str, missing: &[String]) {
 }
 
 /// The dashed card (`.empty`): an icon box, a title and words under it.
-fn card(ui: &mut Ui, theme: &Theme, tone: Tone, icon: &str, title: &str, lines: &[String]) {
+pub(super) fn card(
+    ui: &mut Ui,
+    theme: &Theme,
+    tone: Tone,
+    icon: &str,
+    title: &str,
+    lines: &[String],
+) {
     let p = &theme.palette;
     let (ink, soft) = tone.colors(p);
     let outline = Frame::new()
