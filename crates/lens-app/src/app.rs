@@ -1,6 +1,7 @@
 //! The app: owns the [`Api`], the list of contexts, which one is open, the namespace scope and
 //! the watches that depend on them (rules D1, D4). The shell draws and reports; this reacts.
 
+use crate::confirm::{Confirmations, ContextChip};
 use crate::screens::Screens;
 use crate::shell::{
     ClockZone, ContentCtx, ContextView, NAV_GROUPS, NavItem, RailStatus, Screen, Shell, ShellEvent,
@@ -9,8 +10,11 @@ use crate::shell::{
 use crate::theme;
 use egui::{RichText, Ui};
 use lens_api::{Api, BackendError, ClusterBackend, Repaint, Ticket, TicketPoll, Watch};
-use lens_core::{Clock, ContextId, ContextInfo, NamespaceRow, NamespaceScope, PodRow, QueryResult};
-use std::collections::BTreeMap;
+use lens_core::{
+    Clock, ContextId, ContextInfo, NamespaceRow, NamespaceScope, ObjectRef, PodRow, QueryResult,
+    ResourceKind,
+};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -54,6 +58,11 @@ struct Running {
     screens: Screens,
     /// What the app last saw of each context it opened, for the rail's rings.
     last_seen: BTreeMap<ContextId, RailStatus>,
+    /// The confirmation dialog and the toast after it.
+    confirm: Confirmations,
+    /// Contexts marked protected. There is no settings source yet, so this stays empty unless the
+    /// caller used [`App::with_protected`] (the `--demo` run does, as the mock's demo data does).
+    protected: BTreeSet<ContextId>,
 }
 
 impl App {
@@ -82,6 +91,8 @@ impl App {
                         pods_started: None,
                         screens: Screens::new(),
                         last_seen: BTreeMap::new(),
+                        confirm: Confirmations::new(),
+                        protected: BTreeSet::new(),
                     })),
                 }
             }
@@ -101,6 +112,22 @@ impl App {
     pub fn with_zone(mut self, zone: ClockZone) -> Self {
         if let Mode::Running(running) = &mut self.mode {
             running.zone = zone;
+        }
+        self
+    }
+
+    /// Marks `contexts` as protected: confirming a destructive action on them needs the object's
+    /// name typed (rule A4), and the rail shows a lock.
+    ///
+    /// There is no settings source for this yet, so nothing in the app calls it by itself. The
+    /// `--demo` run uses it for `prod-payments`, which the mock's demo data marks protected.
+    #[must_use]
+    pub fn with_protected(mut self, contexts: impl IntoIterator<Item = ContextId>) -> Self {
+        if let Mode::Running(running) = &mut self.mode {
+            for id in contexts {
+                running.api.set_protected(&id, true);
+                running.protected.insert(id);
+            }
         }
         self
     }
@@ -189,6 +216,46 @@ impl Running {
         for event in events {
             self.apply(ui, event);
         }
+        self.confirmations(ui, &views);
+    }
+
+    /// The confirmation dialog: opens it on the Delete key, draws it and its toast.
+    fn confirmations(&mut self, ui: &Ui, views: &[ContextView]) {
+        self.confirm.set_contexts(views.iter().map(|view| {
+            let chip = ContextChip {
+                name: view.name.clone(),
+                color: view.color,
+            };
+            (view.id.clone(), chip)
+        }));
+        self.delete_key(ui);
+        let theme = current_theme(ui);
+        self.confirm
+            .show(ui.ctx(), &theme, &self.api, self.clock.now());
+    }
+
+    /// Delete on the Pods screen asks to delete the selected pod (the mock's `Del`). Ignored
+    /// while a field has the keyboard (the filter, the typed name) or a dialog is open.
+    fn delete_key(&mut self, ui: &Ui) {
+        let on_pods = self.shell.current().screen() == Screen::Pods;
+        if !on_pods
+            || self.confirm.is_open()
+            || ui.ctx().egui_wants_keyboard_input()
+            || !ui.input(|i| i.key_pressed(egui::Key::Delete))
+        {
+            return;
+        }
+        if let (Some(context), Some((namespace, name))) =
+            (&self.current, self.screens.selected_pod())
+        {
+            let target = ObjectRef {
+                context: context.clone(),
+                namespace: Some(namespace.to_owned()),
+                kind: ResourceKind::Pod,
+                name: name.to_owned(),
+            };
+            self.confirm.request_delete(&self.api, target);
+        }
     }
 
     fn poll_contexts(&mut self) {
@@ -226,8 +293,9 @@ impl Running {
                     .get(&info.id)
                     .cloned()
                     .unwrap_or_else(RailStatus::not_opened);
-                // The protected flag is a per-context setting; settings do not exist yet.
-                ContextView::from_info(index, info, false, status)
+                // Protected comes from `App::with_protected`; settings do not exist yet.
+                let protected = self.protected.contains(&info.id);
+                ContextView::from_info(index, info, protected, status)
             })
             .collect()
     }
@@ -236,6 +304,9 @@ impl Running {
         match event {
             ShellEvent::ContextSelected(id) => self.open_context(id),
             ShellEvent::ScopeChanged(scope) => {
+                if let Some(current) = &self.current {
+                    self.confirm.switched_from(&self.api, current);
+                }
                 // The pods watch is for one scope; the old one stops when it is dropped (rule D4).
                 self.screens.scope_changed(&scope);
                 self.scope = scope;
@@ -258,6 +329,10 @@ impl Running {
     fn open_context(&mut self, id: ContextId) {
         if self.current.as_ref() == Some(&id) {
             return;
+        }
+        // A pending confirmation was for the context being left (rule A5).
+        if let Some(old) = &self.current {
+            self.confirm.switched_from(&self.api, old);
         }
         self.remember_current_status();
         // The old context's watch is about to be dropped, so its ring must stop saying "live".
