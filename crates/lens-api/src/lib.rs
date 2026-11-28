@@ -8,9 +8,13 @@ use lens_core::ActionRisk;
 
 mod api;
 mod backend;
+#[cfg(feature = "fixtures")]
+mod fixture_backend;
 
 pub use api::{Api, ApiError, Ticket, TicketPoll, Watch};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
+#[cfg(feature = "fixtures")]
+pub use fixture_backend::{FixtureBackend, Scenario, Step, fixture_epoch};
 
 /// One backend capability, as the app may list it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
