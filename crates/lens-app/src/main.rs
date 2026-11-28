@@ -1,52 +1,113 @@
 //! lens-oss desktop app entry point. The only crate that depends on UI crates (rule C1).
 //!
-//! Wave 0: a window that lists the backend's capabilities. The shell, screens and the API worker
-//! follow the design mock (`design/mock/index.html`).
+//! The window is the shell from `design/mock/index.html`: rail, sidebar, tab bar and a content
+//! slot. `--demo` runs it on fictional clusters; otherwise it reads the user's kubeconfig.
 
-use eframe::egui;
+use lens_api::{ClusterBackend, SrelensBackend};
+use lens_core::SystemClock;
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::Arc;
 
-#[allow(
-    unreachable_pub,
-    dead_code,
-    reason = "the theme is public API for the shell and screens (Wave 1 tasks E and F); the bin has no caller for most of it yet"
-)]
-mod theme;
+use lens_app::{app::App, theme};
 
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
-    let capabilities = lens_api::capabilities();
+    let demo = std::env::args().any(|arg| arg == "--demo");
     let options = eframe::NativeOptions::default();
     eframe::run_native(
         "lens-oss",
         options,
         Box::new(move |cc| {
             theme::install(&cc.egui_ctx);
-            Ok(Box::new(App { capabilities }))
+            let repaint_ctx = cc.egui_ctx.clone();
+            let repaint: lens_api::Repaint = Arc::new(move || repaint_ctx.request_repaint());
+            let app = match make_backend(demo) {
+                Ok(backend) => App::new(backend, Arc::new(SystemClock), repaint),
+                Err(error) => App::unavailable(format!("{error:#}")),
+            };
+            Ok(Box::new(app))
         }),
     )
     .map_err(|e| anyhow::anyhow!("could not open the window: {e}"))
 }
 
-/// The Wave 0 app: one panel.
-struct App {
-    capabilities: Vec<lens_api::CapabilityInfo>,
+/// The one place the app picks its backend. `--demo` serves fictional clusters (when built with
+/// the `demo` feature); otherwise the srelens backend reads the user's kubeconfig files and
+/// contacts no cluster until a context is opened (rule D6).
+fn make_backend(demo: bool) -> anyhow::Result<Arc<dyn ClusterBackend>> {
+    if demo {
+        return demo_backend();
+    }
+    let paths = kubeconfig_paths(
+        std::env::var_os("KUBECONFIG"),
+        std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")),
+    )?;
+    Ok(Arc::new(SrelensBackend::new(paths)))
 }
 
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading("lens-oss");
-            ui.label(format!(
-                "{} backend capabilities from srelens",
-                self.capabilities.len()
-            ));
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                for cap in &self.capabilities {
-                    ui.monospace(&cap.id);
-                }
-            });
-        });
+#[cfg(feature = "demo")]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "same signature as the build without the demo feature"
+)]
+fn demo_backend() -> anyhow::Result<Arc<dyn ClusterBackend>> {
+    Ok(Arc::new(lens_api::FixtureBackend::demo()))
+}
+
+#[cfg(not(feature = "demo"))]
+fn demo_backend() -> anyhow::Result<Arc<dyn ClusterBackend>> {
+    anyhow::bail!("this build has no demo mode (built without the `demo` feature)")
+}
+
+/// The kubeconfig files to read: `KUBECONFIG` split by the OS path separator, else
+/// `<home>/.kube/config`. Reads no file.
+fn kubeconfig_paths(
+    kubeconfig: Option<OsString>,
+    home: Option<OsString>,
+) -> anyhow::Result<Vec<PathBuf>> {
+    if let Some(value) = kubeconfig.filter(|v| !v.is_empty()) {
+        let paths: Vec<PathBuf> = std::env::split_paths(&value)
+            .filter(|p| !p.as_os_str().is_empty())
+            .collect();
+        if !paths.is_empty() {
+            return Ok(paths);
+        }
+    }
+    match home.filter(|h| !h.is_empty()) {
+        Some(home) => Ok(vec![PathBuf::from(home).join(".kube").join("config")]),
+        None => anyhow::bail!("no kubeconfig location: set KUBECONFIG, or HOME for ~/.kube/config"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // provenance: derived from the kubectl documentation on KUBECONFIG ("a list of paths"
+    // separated by the OS path-list separator) and the default ~/.kube/config.
+    #[test]
+    fn kubeconfig_env_splits_by_the_os_separator() {
+        let joined = std::env::join_paths(["/tmp/a.yaml", "/tmp/b.yaml"]).expect("joinable");
+        let paths = kubeconfig_paths(Some(joined), Some("/home/u".into())).expect("paths");
+        assert_eq!(
+            paths,
+            vec![PathBuf::from("/tmp/a.yaml"), PathBuf::from("/tmp/b.yaml")]
+        );
+    }
+
+    #[test]
+    fn falls_back_to_home_kube_config() {
+        let paths = kubeconfig_paths(None, Some("/home/u".into())).expect("paths");
+        assert_eq!(paths, vec![PathBuf::from("/home/u/.kube/config")]);
+        let empty = kubeconfig_paths(Some(OsString::new()), Some("/home/u".into())).expect("paths");
+        assert_eq!(empty, paths);
+    }
+
+    #[test]
+    fn no_kubeconfig_and_no_home_is_an_error() {
+        assert!(kubeconfig_paths(None, None).is_err());
     }
 }
