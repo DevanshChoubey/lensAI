@@ -8,9 +8,11 @@ use lens_core::ActionRisk;
 
 mod api;
 mod backend;
+mod srelens_backend;
 
 pub use api::{Api, ApiError, Ticket, TicketPoll, Watch};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
+pub use srelens_backend::SrelensBackend;
 
 /// One backend capability, as the app may list it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

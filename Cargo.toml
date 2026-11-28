@@ -13,6 +13,9 @@ lens-core = { path = "crates/lens-core" }
 lens-api = { path = "crates/lens-api" }
 # Kubernetes backend: srelens (MIT), pinned to one commit (rule G1). Used from lens-api only (C2).
 srelens-registry = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
+srelens-kube = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
+# Time: already in the tree through k8s-openapi (srelens), so no new crate is built.
+jiff = { version = "0.2", default-features = false, features = ["std"] }
 # Plumbing
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
