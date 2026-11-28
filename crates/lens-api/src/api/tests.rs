@@ -2,7 +2,11 @@
 
 use super::*;
 use crate::backend::BoxFuture;
-use lens_core::{Freshness, PodPhase, QueryError, QueryErrorKind, ReadyCount, ResultScope, Target};
+use crate::logs::{LogRequest, LogSink};
+use lens_core::{
+    Action, ActionOutcome, DryRun, EventRow, Freshness, ObjectRef, PodDetail, PodPhase, QueryError,
+    QueryErrorKind, ReadyCount, ResultScope, Target,
+};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -73,6 +77,61 @@ impl ClusterBackend for Scripted {
                     Step::Hang => std::future::pending::<()>().await,
                 }
             }
+        })
+    }
+
+    // This backend only scripts pod watches; every other request is honestly unsupported.
+    fn prepare(
+        &self,
+        _: &Action,
+        target: &ObjectRef,
+    ) -> BoxFuture<Result<(String, DryRun), QueryError>> {
+        let error = QueryError {
+            kind: QueryErrorKind::Other,
+            target: crate::actions::target_of(target),
+            message: "not scripted".into(),
+        };
+        Box::pin(async move { Err(error) })
+    }
+
+    fn execute(&self, _: &Action, target: &ObjectRef, _: &str) -> BoxFuture<ActionOutcome> {
+        let error = QueryError {
+            kind: QueryErrorKind::Other,
+            target: crate::actions::target_of(target),
+            message: "not scripted".into(),
+        };
+        Box::pin(async move { ActionOutcome::Failed(error) })
+    }
+
+    fn get_pod(&self, _: &ContextId, _: &str, _: &str) -> BoxFuture<QueryResult<PodDetail>> {
+        Box::pin(async {
+            QueryResult::Unsupported {
+                reason: "not scripted".into(),
+            }
+        })
+    }
+
+    fn get_yaml(&self, _: &ObjectRef) -> BoxFuture<QueryResult<String>> {
+        Box::pin(async {
+            QueryResult::Unsupported {
+                reason: "not scripted".into(),
+            }
+        })
+    }
+
+    fn watch_events(
+        &self,
+        _: ContextId,
+        _: NamespaceScope,
+        _: Option<ObjectRef>,
+        sink: WatchSink<EventRow>,
+    ) -> BoxFuture {
+        Box::pin(async move { sink.unsupported("not scripted") })
+    }
+
+    fn stream_logs(&self, _: LogRequest, sink: LogSink) -> BoxFuture {
+        Box::pin(async move {
+            sink.state(lens_core::StreamState::Ended);
         })
     }
 }

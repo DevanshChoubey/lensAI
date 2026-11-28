@@ -5,9 +5,11 @@
 //! value with the injected clock, so live, stale and snapshot are worked out in one place
 //! (rule A2).
 
+use crate::logs::{LogRequest, LogSink};
 use lens_core::{
-    Clock, ContextId, ContextInfo, Freshness, NamespaceRow, NamespaceScope, PodRow, QueryError,
-    QueryResult, ResultScope, Snapshot,
+    Action, ActionOutcome, Clock, ContextId, ContextInfo, DryRun, EventRow, Freshness,
+    NamespaceRow, NamespaceScope, ObjectRef, PodDetail, PodRow, QueryError, QueryResult,
+    ResultScope, Snapshot,
 };
 use std::future::Future;
 use std::path::PathBuf;
@@ -15,8 +17,9 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// A boxed, sendable future, the shape every backend watch returns.
-pub type BoxFuture = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
+/// A boxed, sendable future. Watches and streams return the default `()`; one-shot requests
+/// return their answer.
+pub type BoxFuture<T = ()> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
 /// Wakes the UI when new data arrives (rule D2). The app passes egui's `request_repaint`; tests
 /// pass a counter. `lens-api` never depends on egui.
@@ -66,6 +69,55 @@ pub trait ClusterBackend: Send + Sync + 'static {
         scope: NamespaceScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture;
+
+    /// Reads `target`, then asks the server for a dry run of `action` on it, and returns the
+    /// object's resource version together with the dry run's result (rules A4, A5). The version
+    /// is the one the dry run saw, so a later [`ClusterBackend::execute`] can bind to it.
+    ///
+    /// A failure to read the object or to reach the server is the `Err`; a server that refuses
+    /// the dry run is `Ok` with [`DryRun::Rejected`].
+    fn prepare(
+        &self,
+        action: &Action,
+        target: &ObjectRef,
+    ) -> BoxFuture<Result<(String, DryRun), QueryError>>;
+
+    /// Sends the real call with a `resourceVersion` precondition, so an object that changed
+    /// since `prepare` ends as [`ActionOutcome::Conflict`], never as a silent retry (rule A5).
+    /// `Api::confirm` is the only caller, and only after its gate passed.
+    fn execute(
+        &self,
+        action: &Action,
+        target: &ObjectRef,
+        resource_version: &str,
+    ) -> BoxFuture<ActionOutcome>;
+
+    /// Reads one pod with its detail. `Api` stamps the result as a snapshot taken when the read
+    /// finished (rule A2); a backend does not decide freshness, so whatever freshness it sets
+    /// here is replaced.
+    fn get_pod(
+        &self,
+        context: &ContextId,
+        namespace: &str,
+        name: &str,
+    ) -> BoxFuture<QueryResult<PodDetail>>;
+
+    /// Reads one object as YAML with `managedFields` removed and every other field kept
+    /// (rule A9). Stamped by `Api` like [`ClusterBackend::get_pod`].
+    fn get_yaml(&self, target: &ObjectRef) -> BoxFuture<QueryResult<String>>;
+
+    /// Watches events in `scope`. With `involved`, only events about that object.
+    fn watch_events(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        involved: Option<ObjectRef>,
+        sink: WatchSink<EventRow>,
+    ) -> BoxFuture;
+
+    /// Streams a pod's log lines into `sink` until the stream ends or the future is dropped.
+    /// Dropping must close the server connection (rule D4).
+    fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture;
 }
 
 /// The latest result of one watch, shared between the backend task and the screen.

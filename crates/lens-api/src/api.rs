@@ -1,8 +1,10 @@
 //! The handle the app holds: requests return a [`Ticket`], watches return a [`Watch`], and both
 //! are polled each frame. Nothing here blocks the caller (rule D1).
 
+use crate::actions::ContextGate;
 use crate::backend::{BackendError, ClusterBackend, Repaint, Slot, WatchSink};
 use lens_core::{Clock, ContextId, ContextInfo, NamespaceRow, NamespaceScope, PodRow, QueryResult};
+use std::future::Future;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 use tokio::sync::oneshot;
@@ -23,6 +25,8 @@ pub struct Api {
     backend: Arc<dyn ClusterBackend>,
     clock: Arc<dyn Clock>,
     repaint: Repaint,
+    /// Per-context epochs and protected flags: the confirmation gate's state (rules A4, A5).
+    gate: Arc<ContextGate>,
 }
 
 impl Api {
@@ -46,6 +50,7 @@ impl Api {
             backend,
             clock,
             repaint,
+            gate: Arc::default(),
         })
     }
 
@@ -87,6 +92,27 @@ impl Api {
             .backend
             .watch_pods(context.clone(), scope, sink.clone());
         self.spawn_watch(slot, sink, fut, span)
+    }
+
+    /// Runs `fut` on the runtime and returns a ticket for its answer; wakes the UI when done.
+    fn spawn_ticket<T: Send + 'static>(
+        &self,
+        span: tracing::Span,
+        fut: impl Future<Output = T> + Send + 'static,
+    ) -> Ticket<T> {
+        let (tx, rx) = oneshot::channel();
+        if let Some(handle) = self.handle() {
+            let repaint = Arc::clone(&self.repaint);
+            let _detached = handle.spawn(tracing::Instrument::instrument(
+                async move {
+                    // A send fails only when the ticket was dropped, and then nobody is waiting.
+                    let _ignored = tx.send(fut.await);
+                    repaint();
+                },
+                span,
+            ));
+        }
+        Ticket { rx }
     }
 
     fn sink<T>(&self, slot: &Arc<Slot<T>>) -> WatchSink<T> {
@@ -181,5 +207,17 @@ impl<T> Drop for Watch<T> {
     }
 }
 
+mod actions;
+mod reads;
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+mod test_support_free;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_actions;
+#[cfg(test)]
+mod tests_srelens_stubs;
+#[cfg(test)]
+mod tests_streams;

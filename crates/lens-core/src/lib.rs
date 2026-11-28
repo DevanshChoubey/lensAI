@@ -6,13 +6,25 @@
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
+mod action;
 mod age;
 mod context;
+mod events;
+mod logs;
+mod object;
+mod pod_detail;
 mod query;
 mod rows;
 
+pub use action::{Action, ActionOutcome, DryRun};
 pub use age::{age_since, human_age};
 pub use context::{ContextId, ContextInfo, NamespaceScope};
+pub use events::{EventRow, EventType};
+pub use logs::{LogLine, StreamState, sanitize_log_text};
+pub use object::{ObjectRef, ResourceKind};
+pub use pod_detail::{
+    ConditionStatus, ContainerDetail, ContainerState, OwnerRef, PodCondition, PodDetail,
+};
 pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, Target};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 
