@@ -1,0 +1,314 @@
+//! The results that are not a list of rows, each drawn as itself (rule A1): forbidden, partial,
+//! empty, connecting, unsupported and failed. Shared by every list screen. None of them is ever
+//! an empty table.
+//!
+//! Copy and look follow `.notice` and `.empty` in `design/mock/index.html`.
+
+use crate::theme::{self, Palette, Theme};
+use egui::{Color32, CornerRadius, Frame, Margin, RichText, Stroke, Ui, vec2};
+use lens_core::{QueryError, QueryErrorKind, QueryResult, ResultScope};
+
+/// What a watch's latest result means for the body of a list screen.
+#[derive(Debug)]
+pub(super) enum Body<'a, T> {
+    /// No answer yet.
+    Connecting,
+    /// Rows to show. `missing` is set when the list is partial and names what is left out.
+    Rows {
+        /// The rows, in the backend's order.
+        rows: &'a [T],
+        /// Whether a watch is connected behind them (otherwise they are the last state seen).
+        live: bool,
+        /// What the partial list does not cover; `None` for a complete list.
+        missing: Option<&'a [String]>,
+    },
+    /// RBAC refused the list.
+    Forbidden(&'a QueryError),
+    /// The request failed for another reason.
+    Failed(&'a QueryError),
+    /// The backend does not handle this request.
+    Unsupported(&'a str),
+}
+
+/// Sorts a result into the state to draw.
+pub(super) fn classify<T>(result: Option<&QueryResult<Vec<T>>>) -> Body<'_, T> {
+    match result {
+        None => Body::Connecting,
+        Some(QueryResult::Value(snapshot)) => Body::Rows {
+            rows: &snapshot.value,
+            live: snapshot.freshness.is_live(),
+            missing: match &snapshot.scope {
+                ResultScope::Complete => None,
+                ResultScope::Partial { missing } => Some(missing),
+            },
+        },
+        Some(QueryResult::Unsupported { reason }) => Body::Unsupported(reason),
+        Some(QueryResult::Error(error)) => match error.kind {
+            QueryErrorKind::Forbidden => Body::Forbidden(error),
+            QueryErrorKind::NotServed
+            | QueryErrorKind::ConnectionFailed
+            | QueryErrorKind::AuthExpired
+            | QueryErrorKind::BadKubeconfig
+            | QueryErrorKind::Other => Body::Failed(error),
+        },
+    }
+}
+
+/// Which colours an icon box and a notice use.
+#[derive(Debug, Clone, Copy)]
+enum Tone {
+    Info,
+    Warn,
+    Bad,
+    Quiet,
+}
+
+impl Tone {
+    /// Ink and soft fill.
+    fn colors(self, p: &Palette) -> (Color32, Color32) {
+        match self {
+            Self::Info => (p.info, p.info_soft),
+            Self::Warn => (p.warn, p.warn_soft),
+            Self::Bad => (p.bad, p.bad_soft),
+            Self::Quiet => (p.ink_3, p.sheet_2),
+        }
+    }
+}
+
+/// The banner above a partial list: which parts are missing, and that rows from there are
+/// missing, not empty (`.notice.warn`).
+pub(super) fn partial_notice(ui: &mut Ui, theme: &Theme, kind: &str, missing: &[String]) {
+    let p = &theme.palette;
+    let title = if missing.is_empty() {
+        "Partial list: part of what was asked is missing".to_owned()
+    } else {
+        format!("Partial list: {} could not be read", missing.len())
+    };
+    let body = if missing.is_empty() {
+        format!(
+            "The backend did not say which parts. Some {kind} may be missing, which is not the same as none."
+        )
+    } else {
+        format!(
+            "Your credentials cannot list {kind} in: {}. Rows from there are missing, not empty.",
+            missing.join("; ")
+        )
+    };
+    Frame::new()
+        .fill(p.warn_soft)
+        .stroke(Stroke::new(1.0, p.warn.gamma_multiply(0.25)))
+        .corner_radius(CornerRadius::same(theme.radii.l))
+        .inner_margin(Margin::symmetric(14, 12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                ui.label(
+                    RichText::new(theme::icons::WARNING)
+                        .size(18.0)
+                        .color(p.warn),
+                );
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(
+                        RichText::new(title)
+                            .font(theme::semibold_font(13.0))
+                            .color(p.ink),
+                    );
+                    ui.label(RichText::new(body).color(p.ink));
+                });
+            });
+        });
+    ui.add_space(14.0);
+}
+
+/// The dashed card (`.empty`): an icon box, a title and words under it.
+fn card(ui: &mut Ui, theme: &Theme, tone: Tone, icon: &str, title: &str, lines: &[String]) {
+    let p = &theme.palette;
+    let (ink, soft) = tone.colors(p);
+    let outline = Frame::new()
+        .fill(p.sheet)
+        .corner_radius(CornerRadius::same(theme.radii.xl))
+        .inner_margin(Margin::symmetric(32, 40))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.vertical_centered(|ui| {
+                let (rect, _) = ui.allocate_exact_size(vec2(44.0, 44.0), egui::Sense::hover());
+                ui.painter().rect_filled(rect, CornerRadius::same(12), soft);
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    icon,
+                    egui::FontId::proportional(22.0),
+                    ink,
+                );
+                ui.add_space(12.0);
+                ui.label(
+                    RichText::new(title)
+                        .font(theme::semibold_font(15.0))
+                        .color(p.ink),
+                );
+                ui.add_space(6.0);
+                for line in lines {
+                    ui.label(RichText::new(line).color(p.ink_2));
+                }
+            });
+        })
+        .response
+        .rect;
+    dashed_outline(ui, outline, theme.radii.xl, Stroke::new(1.0, p.line_2));
+}
+
+/// A dashed rounded rectangle (`border: 1px dashed`), which egui's frames cannot draw.
+#[expect(clippy::float_arithmetic, reason = "geometry in points (rule A8)")]
+fn dashed_outline(ui: &Ui, rect: egui::Rect, radius: u8, stroke: Stroke) {
+    let r = f32::from(radius);
+    let corner = |centre: egui::Pos2, start: f32| -> Vec<egui::Pos2> {
+        (0..=6u8)
+            .map(|i| {
+                let angle = start + std::f32::consts::FRAC_PI_2 * f32::from(i) / 6.0;
+                centre + vec2(angle.cos(), angle.sin()) * r
+            })
+            .collect()
+    };
+    let pi = std::f32::consts::PI;
+    let mut path = Vec::new();
+    path.extend(corner(rect.left_top() + vec2(r, r), pi));
+    path.extend(corner(rect.right_top() + vec2(-r, r), pi * 1.5));
+    path.extend(corner(rect.right_bottom() + vec2(-r, -r), 0.0));
+    path.extend(corner(rect.left_bottom() + vec2(r, -r), pi * 0.5));
+    path.push(path.first().copied().unwrap_or(rect.left_top()));
+    ui.painter()
+        .extend(egui::Shape::dashed_line(&path, stroke, 4.0, 3.0));
+}
+
+/// "No pods in checkout" or "No pods in this cluster": nothing, and the watch says so.
+pub(super) fn empty(ui: &mut Ui, theme: &Theme, kind: &str, scope: &str, live: bool) {
+    let basis = if live {
+        "The watch is connected and found none."
+    } else {
+        "The last state seen had none."
+    };
+    card(
+        ui,
+        theme,
+        Tone::Quiet,
+        theme::icons::CUBE,
+        &format!("No {kind} in {scope}"),
+        &[basis.to_owned()],
+    );
+}
+
+/// An empty partial list: the namespaces that answered had none, the rest could not be read.
+pub(super) fn empty_but_partial(ui: &mut Ui, theme: &Theme, kind: &str) {
+    card(
+        ui,
+        theme,
+        Tone::Quiet,
+        theme::icons::CUBE,
+        &format!("No {kind} in the namespaces that could be read"),
+        &[
+            "The ones that could not be read are listed above; they are not shown as empty."
+                .to_owned(),
+        ],
+    );
+}
+
+/// A filter that matches nothing, as opposed to a list that is empty.
+pub(super) fn no_match(ui: &mut Ui, theme: &Theme, kind: &str, filter: &str) {
+    card(
+        ui,
+        theme,
+        Tone::Quiet,
+        theme::icons::MAGNIFYING_GLASS,
+        &format!("No {kind} match \u{201c}{filter}\u{201d}"),
+        &["Clear the filter to see the whole list.".to_owned()],
+    );
+}
+
+/// Waiting for the first answer.
+pub(super) fn connecting(ui: &mut Ui, theme: &Theme, kind: &str, context: &str) {
+    card(
+        ui,
+        theme,
+        Tone::Info,
+        theme::icons::PLUGS_CONNECTED,
+        &format!("Connecting to {context}"),
+        &[format!(
+            "Nothing is shown until the API server answers. The {kind} list is not empty; it is not here yet."
+        )],
+    );
+}
+
+/// RBAC refused: not an empty list (the mock's secrets screen, adapted).
+pub(super) fn forbidden(
+    ui: &mut Ui,
+    theme: &Theme,
+    plural: &str,
+    context: &str,
+    scope: &str,
+    error: &QueryError,
+) {
+    let mut lines = vec![format!(
+        "Your credentials for {context} are not allowed to list {plural} in {scope}. This is an RBAC refusal, not an empty list."
+    )];
+    if !error.message.is_empty() {
+        lines.push(error.message.clone());
+    }
+    lines.push(format!(
+        "Ask a cluster admin for the {plural}: list permission, or switch context."
+    ));
+    card(
+        ui,
+        theme,
+        Tone::Warn,
+        theme::icons::LOCK_SIMPLE,
+        &format!("You cannot list {plural} here"),
+        &lines,
+    );
+}
+
+/// The request failed: signed out, disconnected, not served and the rest.
+pub(super) fn failed(ui: &mut Ui, theme: &Theme, plural: &str, context: &str, error: &QueryError) {
+    let (title, tail) = match error.kind {
+        QueryErrorKind::AuthExpired => (
+            format!("Sign in to {context} again"),
+            "The app keeps no cached view of this cluster, so there is nothing to show instead."
+                .to_owned(),
+        ),
+        QueryErrorKind::ConnectionFailed => (
+            format!("Cannot reach {context}"),
+            format!("No {plural} are shown, because none of them would be current."),
+        ),
+        QueryErrorKind::NotServed => (
+            format!("This cluster does not serve {plural}"),
+            "The API group is not available, which is not the same as having none.".to_owned(),
+        ),
+        QueryErrorKind::BadKubeconfig => (
+            format!("The kubeconfig entry for {context} cannot be used"),
+            "Fix the entry, then open the context again.".to_owned(),
+        ),
+        QueryErrorKind::Forbidden | QueryErrorKind::Other => (
+            format!("Could not list {plural}"),
+            format!("No {plural} are shown, because none of them would be current."),
+        ),
+    };
+    let mut lines = Vec::new();
+    if !error.message.is_empty() {
+        lines.push(error.message.clone());
+    }
+    lines.push(tail);
+    card(ui, theme, Tone::Bad, theme::icons::WARNING, &title, &lines);
+}
+
+/// The backend does not handle the request, and says why.
+pub(super) fn unsupported(ui: &mut Ui, theme: &Theme, plural: &str, reason: &str) {
+    card(
+        ui,
+        theme,
+        Tone::Warn,
+        theme::icons::WARNING,
+        &format!("Listing {plural} is not supported here"),
+        &[reason.to_owned()],
+    );
+}

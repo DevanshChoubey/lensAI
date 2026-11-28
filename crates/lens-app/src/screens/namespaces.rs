@@ -1,0 +1,178 @@
+//! The Namespaces screen (`SCREENS.namespaces` in `design/mock/index.html`): name, phase pill, age.
+
+use super::pill::{namespace_label, namespace_tone, pill};
+use super::states::{self, Body};
+use super::table::{self, Column, Sort, TableSpec};
+use super::{context_name, text_cell};
+use crate::shell::ContentCtx;
+use egui::{RichText, Ui};
+use lens_core::{NamespaceRow, QueryResult, age_since};
+use std::cmp::{Ordering, Reverse};
+use std::time::SystemTime;
+
+const NAME: usize = 0;
+const PHASE: usize = 1;
+const AGE: usize = 2;
+
+const COLUMNS: [Column; 3] = [
+    Column {
+        title: "Name",
+        width: None,
+        min_width: 200.0,
+        right: false,
+        enabled: true,
+        optional: false,
+    },
+    Column {
+        title: "Status",
+        width: Some(160.0),
+        min_width: 0.0,
+        right: false,
+        enabled: true,
+        optional: false,
+    },
+    Column {
+        title: "Age",
+        width: Some(80.0),
+        min_width: 0.0,
+        right: true,
+        enabled: true,
+        optional: false,
+    },
+];
+
+/// What the screen remembers.
+#[derive(Debug, Clone)]
+pub(super) struct NamespacesState {
+    pub(super) sort: Sort,
+    pub(super) selected: Option<String>,
+}
+
+impl Default for NamespacesState {
+    fn default() -> Self {
+        Self {
+            sort: Sort {
+                column: NAME,
+                descending: false,
+            },
+            selected: None,
+        }
+    }
+}
+
+/// Orders by the sorted column, then by name (rule A7: a stable tie-break). Namespaces have no
+/// namespace, so name is the whole tie-break.
+fn compare(a: &NamespaceRow, b: &NamespaceRow, sort: Sort) -> Ordering {
+    let primary = match sort.column {
+        PHASE => a.phase.cmp(&b.phase),
+        // Ascending age is youngest first, so the creation time runs backwards.
+        AGE => Reverse(a.created).cmp(&Reverse(b.created)),
+        _ => a.name.cmp(&b.name),
+    };
+    let primary = if sort.descending {
+        primary.reverse()
+    } else {
+        primary
+    };
+    primary.then_with(|| a.name.cmp(&b.name))
+}
+
+pub(super) fn show(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    state: &mut NamespacesState,
+    result: Option<&QueryResult<Vec<NamespaceRow>>>,
+    connecting_since: Option<SystemTime>,
+) {
+    ctx.freshness_line(ui, result, "namespaces", connecting_since);
+    ui.add_space(12.0);
+    let theme = &ctx.theme;
+    match states::classify(result) {
+        Body::Connecting => states::connecting(ui, theme, "namespaces", context_name(ctx)),
+        Body::Forbidden(error) => {
+            states::forbidden(
+                ui,
+                theme,
+                "namespaces",
+                context_name(ctx),
+                "this cluster",
+                error,
+            );
+        }
+        Body::Failed(error) => {
+            states::failed(ui, theme, "namespaces", context_name(ctx), error);
+        }
+        Body::Unsupported(reason) => states::unsupported(ui, theme, "namespaces", reason),
+        Body::Rows {
+            rows,
+            live,
+            missing,
+        } => {
+            if let Some(missing) = missing {
+                states::partial_notice(ui, theme, "namespaces", missing);
+            }
+            if rows.is_empty() {
+                if missing.is_some() {
+                    states::empty_but_partial(ui, theme, "namespaces");
+                } else {
+                    states::empty(ui, theme, "namespaces", "this cluster", live);
+                }
+            } else {
+                list(ui, ctx, state, rows);
+            }
+        }
+    }
+}
+
+fn list(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut NamespacesState, rows: &[NamespaceRow]) {
+    let mut sorted: Vec<&NamespaceRow> = rows.iter().collect();
+    sorted.sort_by(|a, b| compare(a, b, state.sort));
+    let p = ctx.theme.palette;
+    let now = ctx.view.now;
+    let spec = TableSpec {
+        id: "namespaces-table",
+        columns: &COLUMNS,
+        sort: state.sort,
+        row_count: sorted.len(),
+    };
+    let selected = state.selected.clone();
+    let events =
+        table::show(
+            ui,
+            &ctx.theme,
+            &spec,
+            &|row| {
+                sorted
+                    .get(row)
+                    .is_some_and(|r| selected.as_deref() == Some(r.name.as_str()))
+            },
+            &mut |ui, row, col| {
+                let Some(r) = sorted.get(row) else {
+                    return;
+                };
+                match col {
+                    NAME => text_cell(ui, RichText::new(&r.name).color(p.ink)),
+                    PHASE => {
+                        pill(ui, &p, namespace_tone(&r.phase), &namespace_label(&r.phase));
+                    }
+                    AGE => text_cell(
+                        ui,
+                        RichText::new(r.created.map_or_else(
+                            || "unknown".to_owned(),
+                            |created| age_since(created, now),
+                        ))
+                        .color(p.ink_3),
+                    ),
+                    _ => {}
+                }
+            },
+        );
+    if let Some(column) = events.header_clicked {
+        state.sort = state.sort.clicked(column);
+    }
+    if let Some(row) = events.row_clicked
+        && let Some(r) = sorted.get(row)
+    {
+        state.selected = Some(r.name.clone());
+    }
+}
