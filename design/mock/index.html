@@ -422,10 +422,38 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .welcome .lead{font-size:15px;color:var(--ink-2);max-width:62ch;margin:6px 0 22px}
 
 /* demo-state switcher (mock only, not part of the app) */
-.mockbar{position:fixed;right:14px;bottom:76px;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow);padding:6px 8px;font-size:12px;z-index:40;display:flex;gap:6px;align-items:center}
+.mockbar{position:fixed;right:14px;bottom:76px;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow);padding:6px 8px;font-size:12px;z-index:40;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 28px)}
 .mockbar.min > :not(.mb-t){display:none}
 .mockbar .mb-t{display:flex;align-items:center;gap:6px;color:var(--ink-3);font-weight:500;cursor:pointer}
 .mockbar select{border:1px solid var(--line-2);border-radius:var(--r-s);background:var(--sheet);padding:2px 4px}
+
+/* ---------- SRE twin (separate from the assistant) ---------- */
+.ri .bdg{position:absolute;top:2px;right:6px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;font-size:10px;font-weight:600;line-height:16px;text-align:center;background:var(--ink-3);color:var(--sheet);box-shadow:0 0 0 2px var(--chrome)}
+.ri .bdg.bad{background:var(--bad);color:var(--on-bad)} .ri .bdg.warn{background:var(--warn);color:var(--sheet)}
+.twstrip{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.kv{display:flex;flex-direction:column;gap:3px;min-width:0}
+.kv .k{color:var(--ink-3);font-size:12px}
+.kv .v{font-weight:600;font-size:14px}
+.twmode{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--ink-2)}
+.twmode .ph{font-size:18px;color:var(--ink-3);margin-top:1px}
+.twgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:14px;align-items:start}
+@media (max-width:1100px){.twgrid{grid-template-columns:minmax(0,1fr)}}
+.t tbody tr.grp{cursor:default}
+.t tbody tr.grp td,.t tbody tr.grp:hover td{background:var(--sheet-2);color:var(--ink-3);font-size:12px;font-weight:500;padding-top:5px;padding-bottom:5px}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{display:grid;grid-template-columns:64px 26px minmax(0,1fr);gap:0 10px;padding-bottom:14px;position:relative}
+.tl li::before{content:"";position:absolute;left:calc(64px + 10px + 12px);top:28px;bottom:2px;width:1px;background:var(--line-2)}
+.tl li:last-child{padding-bottom:0}
+.tl li:last-child::before{display:none}
+.tl .tm{color:var(--ink-3);font-size:12px;padding-top:4px;text-align:right}
+.tl .dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--sheet-2);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-2)}
+.tl .dot .ph{font-size:14px}
+.tl .dot.ok{background:var(--ok-soft);color:var(--ok);box-shadow:none}
+.tl .dot.bad{background:var(--bad-soft);color:var(--bad);box-shadow:none}
+.tl li > div{padding-top:3px}
+.numin{width:84px;border:1px solid var(--line-2);border-radius:var(--r-m);padding:5px 8px;background:var(--sheet);outline:0;font-variant-numeric:tabular-nums}
+.numin:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.numin[disabled]{opacity:.5}
 </style>
 
 </head>
@@ -513,11 +541,12 @@ const S = {
   tabs:[{id:"overview",label:"Overview"},{id:"pods",label:"Pods"},{id:"logs",label:"Logs: checkout-api"}],
   fresh:"live", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
   pending:null, gsel:null, run:0,
+  twin:"running", mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
 };
 const $ = s => document.querySelector(s);
 const ctx = () => CONTEXTS.find(c => c.id === S.ctx);
 const ic = (n, cls="") => `<i class="ph ph-${n} ${cls}" aria-hidden="true"></i>`;
-const ICONS = {home:"house",overview:"squares-four",nodes:"hard-drives",namespaces:"folders",events:"bell",problems:"warning",pods:"cube",deployments:"stack",statefulsets:"stack-simple",daemonsets:"circles-three",jobs:"lightning",cronjobs:"clock-counter-clockwise",services:"share-network",ingresses:"globe",netpol:"shield-check",forwards:"plugs-connected",configmaps:"file-code",secrets:"key",hpa:"gauge",pvc:"cylinder",pv:"hard-drive",sc:"database",sa:"identification-card",roles:"users",helm:"package",crds:"brackets-curly",topology:"graph",terminals:"terminal-window",toolbox:"toolbox",applog:"scroll",logs:"scroll",yaml:"pencil-simple",settings:"gear",welcome:"plugs-connected",detail:"cube"};
+const ICONS = {home:"house",overview:"squares-four",nodes:"hard-drives",namespaces:"folders",events:"bell",problems:"warning",pods:"cube",deployments:"stack",statefulsets:"stack-simple",daemonsets:"circles-three",jobs:"lightning",cronjobs:"clock-counter-clockwise",services:"share-network",ingresses:"globe",netpol:"shield-check",forwards:"plugs-connected",configmaps:"file-code",secrets:"key",hpa:"gauge",pvc:"cylinder",pv:"hard-drive",sc:"database",sa:"identification-card",roles:"users",helm:"package",crds:"brackets-curly",topology:"graph",terminals:"terminal-window",toolbox:"toolbox",applog:"scroll",logs:"scroll",yaml:"pencil-simple",settings:"gear",welcome:"plugs-connected",detail:"cube",twin:"heartbeat",incident:"heartbeat",findings:"binoculars",memory:"brain",policies:"sliders-horizontal",activity:"scroll"};
 let mockMin = false;
 const nodeName = i => i == null ? "" : NODES[i].name.split(".")[0];
 const fmtCpu = m => m == null ? "" : m < 1000 ? `${m}m` : `${(m/1000).toFixed(2)}`;
@@ -537,7 +566,7 @@ const NAV = [
   ["Custom resources", [["crds","By API group",()=>27]]],
   ["Tools", [["topology","Topology"],["terminals","Terminals"],["toolbox","Toolbox"],["applog","App log"]]],
 ];
-const TITLES = {home:"Home",overview:"Overview",nodes:"Nodes",namespaces:"Namespaces",events:"Events",problems:"Problems",pods:"Pods",deployments:"Deployments",statefulsets:"StatefulSets",daemonsets:"DaemonSets",jobs:"Jobs",cronjobs:"CronJobs",services:"Services",ingresses:"Ingresses",netpol:"Network policies",forwards:"Port forwards",configmaps:"ConfigMaps",secrets:"Secrets",hpa:"Autoscalers",pvc:"Volume claims",pv:"Volumes",sc:"Storage classes",sa:"Service accounts",roles:"Roles and bindings",helm:"Helm releases",crds:"Custom resources",topology:"Topology",terminals:"Terminals",toolbox:"Toolbox",applog:"App log",logs:"Logs",yaml:"Edit YAML",settings:"Settings",welcome:"Connections",detail:"Pod"};
+const TITLES = {home:"Home",overview:"Overview",nodes:"Nodes",namespaces:"Namespaces",events:"Events",problems:"Problems",pods:"Pods",deployments:"Deployments",statefulsets:"StatefulSets",daemonsets:"DaemonSets",jobs:"Jobs",cronjobs:"CronJobs",services:"Services",ingresses:"Ingresses",netpol:"Network policies",forwards:"Port forwards",configmaps:"ConfigMaps",secrets:"Secrets",hpa:"Autoscalers",pvc:"Volume claims",pv:"Volumes",sc:"Storage classes",sa:"Service accounts",roles:"Roles and bindings",helm:"Helm releases",crds:"Custom resources",topology:"Topology",terminals:"Terminals",toolbox:"Toolbox",applog:"App log",logs:"Logs",yaml:"Edit YAML",settings:"Settings",welcome:"Connections",detail:"Pod",twin:"Twin",incident:"Incident",findings:"Twin findings",memory:"Twin memory",policies:"Twin policies",activity:"Twin activity log"};
 
 /* =====================================================================
    Shell
@@ -553,7 +582,7 @@ function renderRail(){
     return `<button class="ri ctx" style="--c:${c.color}" aria-current="${c.id===cur.id}" aria-label="${tip}" data-tip="${tip}" data-ctx="${c.id}">
       <span class="alt">${i+1}</span><span class="ring-av ${h}"><span class="av">${c.short}</span>${c.protected?`<span class="lk">${ic("lock-simple")}</span>`:""}</span><span class="lb">${c.name.split("-")[0]}</span></button>`; }).join("");
   const it = (attrs, icon, label, cur) => `<button class="ri" ${attrs} aria-current="${!!cur}">${ic(icon)}<span class="lb">${label}</span></button>`;
-  $("#rail").innerHTML = it('data-go="home" data-tip="Home, across clusters"',"house","Home",S.screen==="home") + `<span class="sep"></span>${tiles}
+  $("#rail").innerHTML = it('data-go="home" data-tip="Home, across clusters"',"house","Home",S.screen==="home") + twinRailItem() + `<span class="sep"></span>${tiles}
     <button class="ri add" data-go="welcome" data-tip="Add a context" aria-current="${S.screen==="welcome"}">${ic("plus")}<span class="lb">Add</span></button>
     <span class="sp"></span>`
     + it('data-act="drawer" data-tip="Assistant  Ctrl I"',"sparkle","Assistant",S.drawer)
@@ -561,6 +590,7 @@ function renderRail(){
     + it('data-go="settings" data-tip="Settings  Ctrl ,"',"gear","Settings",S.screen==="settings");
 }
 function renderNav(){
+  if (TWIN.includes(S.screen)) return renderTwinNav();
   const c = ctx();
   let h = `<div class="nav-ctx" data-go="welcome" title="Connections"><div><div class="name"><span class="swatch" style="background:${c.color}"></span>${c.name}${c.protected?ic("lock-simple","muted"):""}</div>
     <div class="meta">${c.dist}${c.state==="auth"?", signed out":c.protected?", protected":""}</div></div>${ic("caret-up-down")}</div>
@@ -580,6 +610,9 @@ const KEYS = {
   detail:[["L","Logs"],["S","Shell"],["Y","YAML"],["F","Forward"],["Esc","Back"]],
   logs:[["Space","Pause"],["/","Filter"],["W","Wrap"],["T","Timestamps"],["End","Follow"]],
   yaml:[["Ctrl+Enter","Dry run"],["Ctrl+Shift+Enter","Apply"],["Ctrl+F","Find"],["Esc","Close"]],
+  twin:[["W","Twin"],["Ctrl+K","Go to"],["?","Keys"]],
+  incident:[["Esc","Back to Twin"],["Ctrl+I","Ask the assistant"],["W","Twin"]],
+  findings:[["W","Twin"]],memory:[["W","Twin"]],policies:[["W","Twin"]],activity:[["W","Twin"]],
 };
 function renderStatus(){
   const k = KEYS[S.screen] || KEYS.overview;
@@ -1231,6 +1264,423 @@ function drawerHtml(){
 }
 
 /* =====================================================================
+   SRE twin (docs/plans/sre-agent.md). Its own pillar, separate from the assistant.
+   Detection runs no model. The twin only proposes: Approve opens the normal
+   confirmation (rule A10). Every claim cites objects with freshness (A1, A2, C5).
+   ===================================================================== */
+const TWIN = ["twin","incident","findings","memory","policies","activity"];
+const TW_STATE = {running:["ok","Running"],paused:["idle","Paused"],budget:["warn","Budget used up"],model:["warn","Model unreachable"],stale:["warn","Context stale"]};
+const byCtx = id => CONTEXTS.find(c=>c.id===id);
+const swatch = id => `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;flex:none;background:${byCtx(id).color}"></span>`;
+const person = (n) => S.mode==="eks" ? n : "you";
+const tx = s => s.replace(/\{P\}/g, person("Priya Nair")).replace(/\{T\}/g, person("Tomas Ruiz"));
+const SEV = {high:["bad","High"],medium:["warn","Medium"],low:["info","Low"]};
+const TW_INC = [
+ {id:"i1", code:"INC-0411", sev:"high", state:"proposal", ctx:"staging-eu", ns:"payments", opened:"13:14:08", age:"52m",
+  title:"payments-gateway crash loops since Helm revision 15", sub:"payments, 2 of 3 pods crashing, 1 of 3 deployment replicas available",
+  diag:`The 2 new pods (chart 7.0.0, Helm revision 15) exit with code 1 on start because <code>LEDGER_DB_HOST</code> now points at <code>ledger-db.example.com</code>, and the <code>payments</code> namespace denies egress to it by default. The pod from revision 14 is the only one still serving, so the deployment is at 1 of 3. Rolling back to revision 14 puts the in-cluster host back.`,
+  unk:`Whether the external host is meant to be reachable from payments. The twin cannot tell from the cluster; the owner (label <code>team=payments-core</code>) can. If the host is intended, the fix is a network policy change, not a rollback.`,
+  ev:[
+   {c:"Two of three pods crash on start with exit code 1, 17 and 16 restarts.", cites:[["Pod","payments-gateway-66b4d7c8f-lm5sd"],["Pod","payments-gateway-66b4d7c8f-x2v9p"]], src:"Pod status, container gateway", at:"13:17:02"},
+   {c:"The last log line says the database host refuses connections: dial tcp ledger-db.example.com:5432, connection refused.", cites:[["Pod","payments-gateway-66b4d7c8f-lm5sd"]], src:"Logs, last 50 lines of container gateway", at:"13:17:05"},
+   {c:"Revision 15 changed LEDGER_DB_HOST from ledger-db.payments.svc to ledger-db.example.com. Nothing else in the chart values changed.", cites:[["HelmRelease","payments-gateway"]], src:"Helm diff, revision 14 to 15 (no watch for Helm storage)", at:"13:17:21", snap:true},
+   {c:"The payments namespace denies egress by default and has no rule allowing that host.", cites:[["NetworkPolicy","payments-default-deny"]], src:"Policy spec", at:"13:17:30"},
+   {c:"The deployment has 1 of 3 replicas available; the available one is the pod from revision 14, 9 days old.", cites:[["Deployment","payments-gateway"],["Pod","payments-gateway-5f7c9b8d6-q8r1t"]], src:"Deployment status", at:"13:17:34"},
+   {c:"Warning events for the crash: BackOff, 212 times in 52 minutes.", cites:[["Event","BackOff on payments-gateway-66b4d7c8f-lm5sd"]], src:"Events, namespace payments", at:"13:17:36"}],
+  tl:[["13:14:08","detected","Crash-loop detector found Pod payments-gateway-66b4d7c8f-lm5sd in CrashLoopBackOff with 5 restarts. No model was used."],
+      ["13:14:41","investigated","Investigation started. Budget: 20 tool calls, 6 minutes."],
+      ["13:17:40","investigated","Diagnosis written from 6 readings, 9 tool calls, 2 min 59 s."],
+      ["13:17:52","proposed","Proposed: roll back payments-gateway to revision 14. Server dry run passed."]],
+  prop:{key:"rollback", title:"Roll back payments-gateway to revision 14", kind:"HelmRelease", name:"payments-gateway", ns:"payments",
+        effect:"The release goes from revision 15 to 14. The Deployment's image and LEDGER_DB_HOST change back; 2 pods are replaced.", dry:"Dry run passed at 13:17:52: renders 1 changed Deployment, 0 others."}},
+ {id:"i2", code:"INC-0414", sev:"high", state:"investigating", ctx:"staging-eu", ns:"", opened:"14:04:30", age:"2m",
+  title:"Node ip-10-4-1-90 is NotReady", sub:"cluster-scoped, kubelet stopped posting status, 0 of 58 pods",
+  diag:"", unk:"",
+  ev:[
+   {c:"Node condition Ready is Unknown: kubelet stopped posting node status.", cites:[["Node","ip-10-4-1-90.example.internal"]], src:"Node conditions", at:"14:04:58"},
+   {c:"Event NodeNotReady fired once at 14:04:30.", cites:[["Event","NodeNotReady on ip-10-4-1-90.example.internal"]], src:"Events, cluster scope", at:"14:05:01"}],
+  tl:[["14:04:30","detected","Node detector: Ready condition Unknown for more than 60 seconds. No model was used."],
+      ["14:04:52","investigated","Investigation started. Reading node conditions, kubelet events and the node's pods. 4 of 20 tool calls used."]],
+  prop:null},
+ {id:"i3", code:"INC-0413", sev:"medium", state:"waiting", ctx:"staging-eu", ns:"ledger-sync", opened:"13:58:40", age:"8m",
+  title:"ledger-sync-api cannot pull image 1.9.0-rc2", sub:"ledger-sync, tag not found in registry.example.com, 0 of 1 available",
+  diag:`The tag <code>1.9.0-rc2</code> that Helm revision 3 set at 13:58 does not exist in <code>registry.example.com/ledger-sync-api</code>, so the pod sits in ImagePullBackOff. Revision 2 (image 1.8.4) is still in the release history and would work. The twin is not proposing the rollback: the runbook for ledger-sync says to ask its owners first, because 1.9.0 includes a migration.`,
+  unk:`Whether the migration in 1.9.0-rc2 has already run against the database. The twin has no read access to it.`,
+  ev:[
+   {c:"The pod cannot pull its image: tag 1.9.0-rc2 not found.", cites:[["Pod","ledger-sync-api-84cf6d5b9-pp3fj"],["Event","Failed on ledger-sync-api-84cf6d5b9-pp3fj"]], src:"Pod status and events", at:"14:00:12"},
+   {c:"Revision 3 set the image; revision 2 used 1.8.4.", cites:[["HelmRelease","ledger-sync"]], src:"Helm history (no watch for Helm storage)", at:"14:00:20", snap:true},
+   {c:"The runbook asks for owner sign-off before any rollback of ledger-sync.", cites:[["Runbook","ledger-sync rollback"]], src:"Twin memory, runbook from wiki.example.com", at:"14:00:31"}],
+  tl:[["13:58:40","detected","Image-pull detector: Deployment ledger-sync-api has 0 of 1 available, ImagePullBackOff. No model was used."],
+      ["13:59:02","investigated","Investigation started."],
+      ["14:00:48","investigated","Diagnosis written from 3 readings."],
+      ["14:00:55","waiting","No proposal. Asked the owners in #sre-staging-eu and opened ticket PLAT-2291 with the evidence."]],
+  prop:null, ask:{q:"Is it safe to roll ledger-sync back to revision 2 (image 1.8.4)?", who:"The ledger-core team (label team=ledger-core)"}},
+ {id:"i4", code:"INC-0408", sev:"medium", state:"proposal", ctx:"prod-payments", ns:"checkout", opened:"06:00:03", age:"8h 06m",
+  title:"Certificate checkout-api-tls expires in 11 days", sub:"checkout, not after 2026-12-10 06:00 UTC, renewal has not started",
+  diag:`The certificate is valid until 2026-12-10 and cert-manager has not started a renewal, although the renewal window opened 19 days ago. The issuer is healthy. A manual renewal is safe to try: it does not restart pods.`,
+  unk:`Why cert-manager has not renewed on its own. Its controller logs are in <code>cert-manager</code>, which this context's credentials cannot read, so the twin cannot say.`,
+  ev:[
+   {c:"Certificate notAfter is 2026-12-10 06:00 UTC, 11 days from now; no Issuing condition.", cites:[["Certificate","checkout-api-tls"]], src:"Certificate status", at:"06:00:41"},
+   {c:"The issuer reports Ready.", cites:[["ClusterIssuer","example-ca"]], src:"ClusterIssuer status", at:"06:00:44"},
+   {c:"The Secret exists and is 60 days old. Only metadata was read; values are never read.", cites:[["Secret","checkout-api-tls"]], src:"Secret metadata", at:"06:00:49"}],
+  tl:[["06:00:03","detected","Certificate-expiry check (every 6 hours): 1 certificate within 30 days. No model was used."],
+      ["06:00:40","investigated","Investigation started."],
+      ["06:02:05","investigated","Diagnosis written from 3 readings."],
+      ["06:02:11","proposed","Proposed: renew checkout-api-tls. Dry run passed. Waiting for approval since 06:02."]],
+  prop:{key:"renew-cert", title:"Renew certificate checkout-api-tls", kind:"Certificate", name:"checkout-api-tls", ns:"checkout",
+        effect:"cert-manager issues a new certificate and replaces the Secret's contents. Pods that mount it pick it up on their next restart.", dry:"Dry run passed at 06:02:11: 1 Certificate gets the Issuing condition, no other object changes."}},
+ {id:"i5", code:"INC-0409", sev:"medium", state:"reopened", ctx:"staging-eu", ns:"ledger-sync", opened:"11:20:10", age:"2h 46m",
+  title:"Helm release ledger-sync stuck in pending-upgrade", sub:"ledger-sync, revision 3, reopened 13:58 after closing at 12:40",
+  diag:`The release is in pending-upgrade again because its Deployment never becomes ready. The first time (11:20) a retry fixed it; this time the cause is the missing image tag, which is tracked in INC-0413. Retrying the release will not help.`,
+  unk:"",
+  ev:[
+   {c:"Release ledger-sync is in pending-upgrade at revision 3, 8 minutes.", cites:[["HelmRelease","ledger-sync"]], src:"Helm storage (no watch)", at:"14:00:09", snap:true},
+   {c:"Its Deployment has 0 of 1 available.", cites:[["Deployment","ledger-sync-api"]], src:"Deployment status", at:"14:00:11"},
+   {c:"The same cause as INC-0413: image tag not found.", cites:[["Pod","ledger-sync-api-84cf6d5b9-pp3fj"]], src:"Pod status", at:"14:00:12"}],
+  tl:[["11:20:10","detected","Helm detector: release ledger-sync in pending-upgrade for 10 minutes."],
+      ["11:24:30","proposed","Proposed: retry the release. Dry run passed."],
+      ["11:31:02","approved","Approved by {P}."],
+      ["11:31:20","applied","Applied: release retried."],
+      ["11:40:00","verified","Verified: release deployed, Deployment 1 of 1 available."],
+      ["12:40:00","closed","Closed after the signal stayed clear for 1 hour."],
+      ["13:58:12","reopened","Reopened, not a new incident, so its history stays together: the release is in pending-upgrade again at revision 3."]],
+  prop:null},
+ {id:"i6", code:"INC-0412", sev:"low", state:"noaction", ctx:"staging-eu", ns:"checkout", opened:"13:42:03", age:"24m",
+  title:"checkout-api pod restarted once", sub:"checkout, 1 restart of container mesh-proxy at 13:41",
+  diag:`No action needed. One restart of the <code>mesh-proxy</code> sidecar at 13:41 is inside what this workload normally does: checkout-api restarts 0 to 2 times a day (learned over 14 days). The pod is Ready 2/2 and no warning events followed. The twin reopens this if the pod restarts more than twice in 24 hours.`,
+  unk:"",
+  ev:[
+   {c:"Container mesh-proxy restarted once; last state is Completed with exit code 0, not an error or kill.", cites:[["Pod","checkout-api-7d9f8c6b5-k7c2n"]], src:"Pod status, container mesh-proxy", at:"13:42:41"},
+   {c:"Normal for this workload: 0 to 2 restarts a day.", cites:[["Baseline","checkout-api restarts"]], src:"Twin memory, learned from 14 days of detector readings", at:"13:42:48"},
+   {c:"No warning events on the pod or its deployment after the restart.", cites:[["Deployment","checkout-api"]], src:"Events, namespace checkout", at:"13:43:02"}],
+  tl:[["13:42:03","detected","Restart detector: Pod checkout-api-7d9f8c6b5-k7c2n restarted. No model was used."],
+      ["13:42:30","investigated","Investigation started."],
+      ["13:44:15","closed","Closed with no action. Reason recorded above."]],
+  prop:null},
+ {id:"i7", code:"INC-0410", sev:"low", state:"monitoring", ctx:"staging-eu", ns:"checkout", opened:"12:02:20", age:"2h 04m",
+  title:"cart-worker pod killed for memory three times", sub:"checkout, limit raised 160 MiB to 256 MiB at 12:21, re-check at 14:21",
+  diag:`Pod <code>cart-worker-5c8b7f9d4-tq8vr</code> was OOMKilled 3 times in 2 hours, each time during the 12:00 batch, when memory peaks at 188 MiB against a limit of 160 MiB. The limit was raised to 256 MiB after approval. The twin is watching for a repeat until 14:21.`,
+  unk:"",
+  ev:[
+   {c:"Last state of the container is OOMKilled, 3 times in 2 hours.", cites:[["Pod","cart-worker-5c8b7f9d4-tq8vr"]], src:"Pod status", at:"12:04:10"},
+   {c:"Memory limit was 160 MiB; the 12:00 peak was 188 MiB.", cites:[["Deployment","cart-worker"]], src:"Deployment spec and metrics-server samples", at:"12:04:30"}],
+  tl:[["12:02:20","detected","OOM detector: 3 OOMKilled in 2 hours on Pod cart-worker-5c8b7f9d4-tq8vr. No model was used."],
+      ["12:04:00","investigated","Investigation started."],
+      ["12:09:05","proposed","Proposed: raise the memory limit of cart-worker from 160 MiB to 256 MiB. Dry run passed."],
+      ["12:21:10","approved","Approved by {T}."],
+      ["12:21:30","applied","Applied: Deployment cart-worker patched, pods replaced."],
+      ["12:22:00","waiting","Verifying: no OOMKilled until 14:21 closes it; a repeat reopens it."]],
+  prop:null},
+];
+const twOpen = () => TW_INC.filter(i=>i.state!=="noaction");
+const watched = () => CONTEXTS.filter(c=>c.state!=="auth" && S.watch[c.id]);
+function incView(i){
+  if (S.appr[i.id]) return ["idle","Monitoring fix"];
+  if (S.decl[i.id]) return ["idle","Declined, watching"];
+  if (i.state==="investigating"){
+    return ({paused:["idle","Paused"],budget:["warn","Queued, budget used up"],model:["warn","Waiting for model"]})[S.twin]
+      || (S.twin==="stale" && i.ctx==="staging-eu" ? ["warn","Waiting for fresh data"] : ["info","Investigating"]);
+  }
+  return ({proposal:["warn","Proposal ready"],waiting:["warn","Waiting on you"],monitoring:["idle","Monitoring fix"],noaction:["ok","No action needed"],reopened:["bad","Reopened"]})[i.state];
+}
+function twinRailItem(){
+  const n = twOpen().length, hi = twOpen().some(i=>i.sev==="high");
+  const lab = `Twin: ${TW_STATE[S.twin][1].toLowerCase()}, ${n} open incidents`;
+  return `<button class="ri" data-go="twin" data-tip="${lab}  W" aria-label="${lab}" aria-current="${TWIN.includes(S.screen)}">${ic("heartbeat")}<span class="bdg ${S.twin==="paused"?"":hi?"bad":"warn"}">${n}</span><span class="lb">Twin</span></button>`;
+}
+function renderTwinNav(){
+  const st = TW_STATE[S.twin];
+  let h = `<div class="nav-ctx" data-go="twin" title="Twin home"><div><div class="name"><i class="ph ph-heartbeat" aria-hidden="true" style="margin-left:0;color:var(--accent)"></i>SRE twin</div><div class="meta">${st[1]}, ${S.mode==="eks"?"in-cluster":"while the app is open"}</div></div></div>
+    <button class="nav-find" data-act="palette">${ic("magnifying-glass")}Go to<kbd>Ctrl K</kbd></button><div class="nav-group">Twin</div>`;
+  const link = (go,label,icon,count,cur) => `<a data-go="${go}" aria-current="${cur?"page":"false"}">${ic(icon)}<span class="lbl">${label}</span><span class="count">${count??""}</span></a>`;
+  h += link("twin","Home","heartbeat",twOpen().length,S.screen==="twin")+link("findings","Findings","binoculars",TW_FIND.length,S.screen==="findings")+link("memory","Memory","brain","",S.screen==="memory")+link("policies","Policies","sliders-horizontal","",S.screen==="policies")+link("activity","Activity log","scroll","",S.screen==="activity");
+  h += `<div class="nav-group">Open incidents</div>`;
+  for (const i of twOpen()) h += `<a data-act="openinc" data-id="${i.id}" aria-current="${S.screen==="incident"&&S.inc===i.id?"page":"false"}">${swatch(i.ctx)}<span class="lbl">${i.title}</span></a>`;
+  h += `<div class="nav-group">Back to the cluster</div><a data-go="overview">${ic("squares-four")}<span class="lbl">Overview of ${ctx().name}</span></a>`;
+  $("#nav").innerHTML = h;
+}
+function twTide(){
+  const m = {running:["live","<b>Running</b>, detectors last ran 14:05:12"],
+    paused:["snapshot","<b>Paused</b> by you at 13:40:02. Nothing below is current."],
+    budget:["live","<b>Detecting</b>, last run 14:05:12. Investigations are queued: budget used up."],
+    model:["stale","<b>Detecting</b>, last run 14:05:12. Model unreachable since 14:04:51, so investigations wait."],
+    stale:["stale","<b>staging-eu stale since 14:02:10.</b> Its findings are marked stale; other contexts are live."]}[S.twin];
+  return `<div class="tide ${m[0]}" role="status"><span class="line" aria-hidden="true"></span><span class="label">${m[1].replace(/\.$/,"")}. ${S.mode==="eks"?"Runs continuously in-cluster.":"Runs while the app is open."}</span></div>`;
+}
+function twHeader(title, crumbs, extra=""){
+  return `<div class="vh">${crumbs?`<div class="crumbs">${crumbs}</div>`:""}<div class="vh-top"><h1>${title}</h1><span class="sp"></span>${extra}</div>${twTide()}</div>`;
+}
+function twBanner(){
+  const b = {
+   paused:["warn","The twin is paused","Nothing is watched or investigated while it is paused. What you see is from the last run, 13:40:02, and is not current.",`<button class="btn primary" data-act="twresume">Resume</button>`],
+   budget:["warn","Budget used up for today","Detection is still running and findings keep arriving. 1 investigation is queued (INC-0414) and starts when the budget resets at 00:00 or when you raise the limit. Proposals already made stay open.",`<button class="btn" data-go="policies">Budgets</button>`],
+   model:["warn","The model is unreachable","Detectors still run and findings keep arriving. Investigations show waiting for model and resume by themselves when it answers (last try 14:04:51, timed out). Proposals already made stay open.",`<button class="btn" data-act="twretry">Retry now</button>`],
+   stale:["warn","staging-eu is stale since 14:02:10","The watch dropped, so findings and evidence from staging-eu are marked stale, never shown as current. The twin starts no new investigation from stale data. Other contexts are unaffected.",""]}[S.twin];
+  const alone = Object.keys(S.alone).filter(k=>S.alone[k]);
+  return (b?`<div class="notice ${b[0]}"><div><div class="tt">${b[1]}</div>${b[2]}</div>${b[3]?`<div class="act">${b[3]}</div>`:""}</div>`:"")
+   + (alone.length?`<div class="notice bad"><div><div class="tt">The twin may act alone on ${alone.length} ${alone.length===1?"action":"actions"}</div>Changes it makes this way are not approved one by one. Each is logged and can be reverted from the activity log.</div><div class="act"><button class="btn" data-go="policies">Policies</button></div></div>`:"");
+}
+function fmtMeter(label, v, max, unit){
+  const p = Math.min(100, v/max*100), full = v>=max;
+  return `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;margin-bottom:5px"><span>${label}</span><span class="${full?"":"muted"}" style="${full?"color:var(--bad);font-weight:600":""}">${unit==="$"?"$"+v.toFixed(2):v} of ${unit==="$"?"$"+max.toFixed(2):max}</span></div>
+    <div class="meter" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${v}"><i style="width:${p}%;background:${full?"var(--bad)":p>75?"var(--warn)":"var(--info)"}"></i></div></div>`;
+}
+const kv = (k,v) => `<div class="kv"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+
+function twinNote(){
+  if (!S.pending?.inc) return "";
+  return `<div class="muted" style="font-size:12px;margin:8px 0">${S.mode==="eks"?"Proposed by the twin, not yet applied. You approve as Priya Nair (group sre-oncall). The change runs as you, through impersonation; the twin's own account cannot write.":"Proposed by the twin, not yet applied. Your confirmation is the approval; the change runs as you."}</div>`;
+}
+/* ---------- Twin home ---------- */
+SCREENS.twin = () => {
+  const t = S.twin, eks = S.mode==="eks", w = watched();
+  const inv = {running:"1 (INC-0414)",paused:"0, paused",budget:"0, 1 queued",model:"0, 1 waiting for model",stale:"0, 1 waiting for fresh data"}[t];
+  const last = {running:"14:05:12",paused:"13:40:02 (paused)",budget:"14:05:12",model:"14:05:12",stale:"14:05:12 (staging-eu 14:01:40)"}[t];
+  const aloneN = Object.keys(S.alone).filter(k=>S.alone[k]).length;
+  const rows = ["high","medium","low"].map(s=>{
+    const l = twOpen().filter(i=>i.sev===s); if(!l.length) return "";
+    return `<tr class="grp"><td colspan="3">${SEV[s][1]} severity, ${l.length}</td></tr>`+l.map(i=>{ const [c,lab]=incView(i); return `<tr data-act="openinc" data-id="${i.id}"><td style="white-space:normal"><div class="nm" style="display:flex;gap:8px;align-items:center">${swatch(i.ctx)}${i.title}</div><div class="sub">${i.ctx}, ${i.sub}</div></td><td class="muted">${i.age}</td><td><span class="st ${c}">${lab}</span></td></tr>`; }).join("");
+  }).join("");
+  const closed = TW_INC.filter(i=>i.state==="noaction").map(i=>`<tr data-act="openinc" data-id="${i.id}"><td><div class="nm" style="display:flex;gap:8px;align-items:center">${swatch(i.ctx)}${i.title}</div><div class="sub">${i.ctx}, closed 13:44:15, reason recorded</div></td><td><span class="st ok">No action needed</span></td></tr>`).join("");
+  const routine = [
+    ["Daily health report","08:00 daily","08:00:12","3 contexts checked, 2 with findings",["ok","Done"],"activity"],
+    ["Certificate expiry","Every 6 hours","12:00:04","1 certificate within 30 days: checkout-api-tls on prod-payments",["warn","1 expiring"],"incident:i4"],
+    ["Version end-of-support","Daily","08:00:31","prod-payments EKS 1.34: standard support ends 2027-03-14 (provider table read 2026-10-01). staging-eu k3s 1.34: no end date in the table, so unknown, not fine.",["warn","1 unknown"],"findings"],
+    ["Risky config","Daily","08:00:44","No limits, no disruption budget or one replica in production: 1 found in staging-eu (edge-proxy has no PodDisruptionBudget); prod-payments has none",["info","1 found"],"findings"],
+    ["edge-lab, all checks","Daily","Never","Not run: signed out. The twin knows nothing about edge-lab.",["bad","Could not check"],"welcome"]];
+  const shift = eks ? `<dl class="facts">
+      <dt>Shift</dt><dd>Night, 20:00 to 08:00, handed over at 08:00:20 to Priya Nair (on call)</dd>
+      <dt>Watched</dt><dd>3 contexts continuously, no gaps</dd>
+      <dt>Opened</dt><dd>4 incidents, 3 closed: 2 verified, 1 with no action needed</dd>
+      <dt>Approved</dt><dd>INC-0402 restart of fraud-score-1, approved by Tomas Ruiz at 02:40</dd>
+      <dt>Still open</dt><dd>INC-0408 certificate checkout-api-tls (proposal waiting)</dd>
+      <dt>Needs a person</dt><dd><a class="cite" data-act="openinc" data-id="i4">INC-0408: approve or decline the renewal</a></dd></dl>`
+    : `<dl class="facts">
+      <dt>Since</dt><dd>The app opened at 09:12 today</dd>
+      <dt>Not watched</dt><dd>Yesterday 18:42 to 09:12: the app was closed, so the twin saw nothing in that time. Anything that happened then is unknown, not absent.</dd>
+      <dt>Opened</dt><dd>7 incidents today, 1 closed with no action needed</dd>
+      <dt>Approved</dt><dd>1 change, by you: cart-worker memory limit at 12:21; 1 retry at 11:31</dd>
+      <dt>Needs you</dt><dd><a class="cite" data-act="openinc" data-id="i1">INC-0411: rollback proposal</a>, <a class="cite" data-act="openinc" data-id="i4">INC-0408: renewal proposal</a></dd></dl>`;
+  return twHeader("Twin", null, `<button class="btn" data-act="${t==="paused"?"twresume":"twpause"}">${ic(t==="paused"?"play":"pause")}${t==="paused"?"Resume":"Pause"}</button><button class="btn" data-go="policies">${ic("sliders-horizontal")}Policies</button>`) + `<div class="vb"><div class="vb-main">
+  ${twBanner()}
+  <div class="panel" style="margin-bottom:14px"><div class="twstrip">
+    ${kv("State",`<span class="st ${TW_STATE[t][0]}">${TW_STATE[t][1]}</span>`)}
+    ${kv("Watching",t==="paused"?"0 contexts, paused":`${w.length} contexts${t==="stale"?", 1 stale":""}`)}
+    ${kv("Investigating",inv)}
+    ${kv("Last detector run",last)}
+    ${kv("May act alone",aloneN?`${aloneN} ${aloneN===1?"action":"actions"}`:"Nothing (default)")}
+    ${kv("Model",t==="model"?`<span class="st warn">Unreachable</span>`:t==="budget"?`<span class="st idle">Idle, budget used up</span>`:`<span class="st ok">Reachable</span>`)}</div>
+    <div class="twmode">${ic(eks?"cloud":"desktop")}<div><b>${eks?"Runs continuously in-cluster.":"Runs while the app is open."}</b> ${eks
+      ? `It runs as pod <code>lens-twin</code> beside the lens server, reads with its own read-only service account (no Secrets), and changes things only as the person who approves. Watched: ${w.map(c=>c.name).join(", ")}.`
+      : `Nothing is watched or investigated when the app is closed. Watched: ${w.map(c=>c.name).join(", ")}.`}
+      <span class="st bad" style="margin-left:4px">Not watched: edge-lab</span> <span class="muted">signed out, so the twin cannot read it</span> <a class="cite" data-go="welcome">Sign in</a></div></div></div>
+  <div class="twgrid">
+    <div style="min-width:0">
+      <div class="panel" style="margin-bottom:14px"><h2>${ic("warning")}Open incidents<span class="sp"></span><span class="muted" style="font-weight:400">${twOpen().length} open across ${new Set(twOpen().map(i=>i.ctx)).size} contexts</span></h2>
+        <table class="t"><tbody>${rows}</tbody></table></div>
+      <div class="panel"><h2>${ic("check-circle")}Closed today, no action needed</h2><table class="t"><tbody>${closed}</tbody></table></div>
+    </div>
+    <div style="min-width:0">
+      <div class="panel" style="margin-bottom:14px"><h2>${ic("gauge")}Budget today</h2>
+        ${fmtMeter("Investigations today", t==="budget"?20:7, 20)}${fmtMeter("Investigations this hour", t==="budget"?4:2, 4)}${fmtMeter("Model spend today", t==="budget"?5:1.84, 5, "$")}
+        <div class="muted" style="font-size:12px">Detection runs no model and costs nothing per minute. ${eks?"Model key comes from a Secret mounted in the twin's pod.":"Model key is in your OS keychain."} Limits are set in <a class="cite" data-go="policies">Policies</a>.</div></div>
+      <div class="panel"><h2>${ic("binoculars")}Watched contexts</h2><table class="t"><tbody>
+        ${CONTEXTS.map(c=>{ const on = c.state!=="auth" && S.watch[c.id]; const n = TW_INC.filter(i=>i.ctx===c.id&&i.state!=="noaction").length;
+          return `<tr data-act="twfind" data-ctxf="${c.id}"><td><div class="nm" style="display:flex;gap:8px;align-items:center">${swatch(c.id)}${c.name}</div><div class="sub">${c.state==="auth"?"nothing known":n+" open"}</div></td><td class="num">${c.state==="auth"?'<span class="st bad">Cannot watch: signed out</span>':!on?'<span class="st idle">Not watched</span>':t==="paused"?'<span class="st idle">Paused</span>':t==="stale"&&c.id==="staging-eu"?'<span class="st warn">Stale</span>':'<span class="st ok">Watching</span>'}</td></tr>`; }).join("")}</tbody></table></div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel"><h2>${ic("clipboard-text")}${eks?"Shift handover":"Last shift summary"}</h2>${shift}</div>
+    <div class="panel"><h2>${ic("list-checks")}Routine checks</h2><table class="t"><thead><tr><th>Check</th><th>Last run</th><th>Result</th></tr></thead><tbody>
+      ${routine.map(([n,sch,lr,res,[c,l],to])=>`<tr ${to.startsWith("incident:")?`data-act="openinc" data-id="${to.split(":")[1]}"`:`data-go="${to}"`}><td style="white-space:normal"><div class="nm">${n}</div><div class="sub">${sch}</div></td><td class="muted">${lr}</td><td style="white-space:normal"><span class="st ${c}">${l}</span><div class="sub">${res}</div></td></tr>`).join("")}</tbody></table></div>
+  </div></div></div>`;
+};
+
+/* ---------- Incident ---------- */
+const TL_ICON = {detected:"eye",investigated:"magnifying-glass",proposed:"lightbulb",approved:"check-circle",declined:"x-circle",applied:"wrench",verified:"seal-check",closed:"check",reopened:"arrow-counter-clockwise",waiting:"hourglass"};
+const TL_LABEL = {detected:"Detected",investigated:"Investigated",proposed:"Proposed",approved:"Approved",declined:"Declined",applied:"Applied",verified:"Verified",closed:"Closed",reopened:"Reopened",waiting:"Waiting"};
+const TL_TONE = {approved:"ok",verified:"ok",closed:"ok",declined:"bad",reopened:"bad"};
+function citeHtml(i,[k,nm]){
+  return `<a class="cite" data-act="twcite" data-cx="${i.ctx}" data-kind="${k}" data-cname="${nm}" title="Open ${k} ${nm}">${k} <code>${nm}</code></a>`;
+}
+function evFresh(e,i){
+  if (S.twin==="stale" && i.ctx==="staging-eu") return `<span class="st warn">Stale since 14:02:10</span>`;
+  if (S.twin==="paused") return `<span class="st idle">Read ${e.at}, not refreshed</span>`;
+  if (e.snap) return `<span class="st idle">Snapshot ${e.at}</span>`;
+  return `<span class="st ok">Live, read ${e.at}</span>`;
+}
+function proposalPane(i){
+  const c = byCtx(i.ctx), eks = S.mode==="eks";
+  const me = eks ? "Priya Nair" : "you";
+  if (S.appr[i.id]) return `<div class="proposal" style="margin-top:0"><span class="badge ok">approved</span> <b>${i.prop.title}</b>
+    <div class="muted" style="margin:6px 0">Approved by ${S.appr[i.id]} at 14:07:20. The dry run ran again first and still passed (rule A5). Applied; the result was reported by the backend.</div>
+    <div class="notice" style="margin:8px 0 0"><div>Verifying: the twin re-checks at 14:12 and closes the incident when the signal clears. It reopens it if the signal comes back.</div></div></div>`;
+  if (S.decl[i.id]) return `<div class="proposal" style="margin-top:0"><span class="badge">declined</span> <b>${i.prop.title}</b>
+    <div class="muted" style="margin:6px 0 0">Declined by ${S.decl[i.id]} at 14:07:20. The twin will not propose the same change again for 24 hours and keeps watching.</div></div>`;
+  if (i.prop) return `<div class="proposal" style="margin-top:0"><div style="display:flex;align-items:center;gap:8px"><span class="badge acc">proposal</span><b>${i.prop.title}</b></div>
+      <dl class="target" style="margin-top:10px"><dt>Context</dt><dd class="ctxline">${swatch(c.id)}${c.name}${c.protected?' <span class="badge acc">protected</span>':""}</dd><dt>Namespace</dt><dd>${i.prop.ns}</dd><dt>Kind</dt><dd>${i.prop.kind}</dd><dt>Name</dt><dd>${i.prop.name}</dd></dl>
+      <div style="margin-bottom:8px">${i.prop.effect}</div>
+      <div class="notice" style="margin:0 0 10px;background:var(--ok-soft)"><div><div class="tt">Dry run passed</div>${i.prop.dry} ${S.twin==="stale"&&i.ctx==="staging-eu"?"The evidence is stale, so approving runs the dry run again first.":"Approving runs it again first."}</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-confirm="${i.prop.key}" data-cx="${i.ctx}" data-ns="${i.prop.ns}" data-name="${i.prop.name}" data-kind="${i.prop.kind}" data-inc="${i.id}">${ic("check")}Approve</button>
+        <button class="btn" data-act="twdecline" data-id="${i.id}">${ic("x")}Decline</button><button class="btn ghost" data-act="drawer">Ask the assistant</button></div>
+      <div class="muted" style="font-size:12px;margin-top:10px">The twin only proposes. Approve opens the same confirmation as a click you make yourself, with the typed name on protected contexts.${eks?` Approvers: members of group <code>sre-oncall</code> (Priya Nair, Tomas Ruiz). You are signed in as ${me}. The change runs as the approver; the twin's own account cannot write.`:""}</div></div>`;
+  if (i.ask) return `<div class="proposal" style="margin-top:0"><span class="badge warn">waiting on you</span> <b>No proposal yet</b>
+      <div style="margin:8px 0"><b>Question:</b> ${i.ask.q}</div><div class="muted">Asked of ${i.ask.who}. A rollback would be a proposal like any other, with a dry run; the twin will not make one until someone answers.</div>
+      <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn" data-act="twmsg" data-msg="The twin will draft the rollback proposal and dry run for your review">Ask the twin to propose the rollback</button><button class="btn" data-act="twmsg" data-msg="Marked handled: the twin keeps watching and reopens if the signal stays">Mark as handled</button></div></div>`;
+  if (i.state==="investigating") return `<div class="empty" style="padding:22px 16px"><div class="eic">${ic("magnifying-glass")}</div><h2>No proposal yet</h2>${{paused:"The twin is paused, so this investigation has stopped.",budget:"Queued: the budget for today is used up. It starts when the budget resets or you raise the limit.",model:"Waiting for model: the model is unreachable. The detector finding above is real; the explanation is not written yet.",stale:"Waiting for fresh data: staging-eu is stale, so the twin will not investigate from old readings."}[S.twin]||"The investigation is running. Evidence so far is on the left; nothing is written as a diagnosis until it ends."}</div>`;
+  if (i.state==="noaction") return `<div class="proposal" style="margin-top:0;background:var(--ok-soft);border-color:var(--ok)"><span class="badge ok">no action needed</span><div style="margin:8px 0">Closed 13:44:15. The reason is the diagnosis on the left, with its evidence.</div><div class="muted">Reopens if checkout-api restarts more than twice in 24 hours.</div></div>`;
+  if (i.state==="monitoring") return `<div class="proposal" style="margin-top:0"><span class="badge">monitoring fix</span><div style="margin:8px 0">Approved by ${tx("{T}")} at 12:21 and applied. The twin re-checks at 14:21 and closes this if there is no repeat.</div></div>`;
+  if (i.state==="reopened") return `<div class="proposal" style="margin-top:0;border-color:var(--bad)"><span class="badge bad">reopened</span><div style="margin:8px 0">Closed at 12:40, reopened at 13:58. No proposal: retrying the release would not fix a missing image. The cause is tracked in <a class="cite" data-act="openinc" data-id="i3">INC-0413</a>.</div></div>`;
+  return "";
+}
+SCREENS.incident = () => {
+  const i = TW_INC.find(x=>x.id===S.inc) || TW_INC[0], [cls,lab] = incView(i), c = byCtx(i.ctx);
+  let tl = i.tl.slice();
+  if (S.appr[i.id]) tl.push(["14:07:20","approved",`Approved by ${S.appr[i.id]}. Dry run ran again first and passed.`],["14:07:24","applied","Applied. Result reported by the backend."],["14:07:30","waiting","Verifying: re-check at 14:12."]);
+  if (S.decl[i.id]) tl.push(["14:07:20","declined",`Declined by ${S.decl[i.id]}. Not proposed again for 24 hours.`]);
+  const diagBody = i.state==="investigating"
+    ? `<div class="muted">Not written yet. The investigation is ${{paused:"paused",budget:"queued (budget used up)",model:"waiting for the model",stale:"waiting for fresh data"}[S.twin]||"running (4 of 20 tool calls used)"}. The finding that started it came from a detector and is real; the cause is not yet known. The evidence read so far is below.</div>`
+    : `<p style="margin:0 0 10px;max-width:78ch">${i.diag}</p>${i.unk?`<div class="notice" style="margin:0"><div><div class="tt">Not established</div>${i.unk}</div></div>`:""}`;
+  const left = `${twBanner()}
+    <div class="panel" style="margin-bottom:14px"><h2>${ic(i.state==="noaction"?"check-circle":"brain")}${i.state==="noaction"?"No action needed, and why":"Diagnosis"}</h2>${diagBody}
+      ${i.state==="investigating"?"":`<div class="muted" style="font-size:12px;margin-top:10px">Written by the model from the readings below. The finding that started this incident came from a detector that runs no model.</div>`}</div>
+    <div class="panel" style="margin-bottom:14px"><h2>${ic("list-checks")}Evidence<span class="sp"></span><span class="muted" style="font-weight:400">${i.ev.length} readings, each with the objects it cites</span></h2>
+      <table class="t"><tbody>${i.ev.map((e,n)=>`<tr><td class="num muted" style="width:24px;vertical-align:top">${n+1}</td><td style="white-space:normal"><div>${e.c}</div><div style="margin-top:4px;display:flex;gap:10px;flex-wrap:wrap">${e.cites.map(x=>citeHtml(i,x)).join("")}</div><div class="sub">${e.src}</div></td><td style="vertical-align:top;white-space:normal">${evFresh(e,i)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="panel"><h2>${ic("clock-counter-clockwise")}Timeline</h2><ol class="tl">${tl.map(([t,k,x])=>`<li><span class="tm">${t}</span><span class="dot ${TL_TONE[k]||""}">${ic(TL_ICON[k])}</span><div><b>${TL_LABEL[k]}.</b> ${tx(x)}</div></li>`).join("")}</ol></div>`;
+  const right = `<div style="padding:16px">${proposalPane(i)}
+    <div style="margin-top:16px"><h3 style="color:var(--ink-2);font-weight:500;margin-bottom:8px">About this incident</h3><dl class="facts" style="grid-template-columns:96px 1fr">
+      <dt>Context</dt><dd style="display:flex;gap:6px;align-items:center">${swatch(c.id)}${c.name}${c.protected?ic("lock-simple","muted"):""}</dd>
+      <dt>Namespace</dt><dd>${i.ns||"cluster-scoped"}</dd><dt>Opened</dt><dd>${i.opened}, ${i.age} ago</dd>
+      <dt>Findings</dt><dd><a class="cite" data-go="findings">${TW_FIND.filter(f=>f.inc===i.id).length} linked</a></dd>
+      <dt>Runbook</dt><dd><a class="cite" data-go="memory">${i.id==="i3"||i.id==="i5"?"ledger-sync rollback":i.id==="i1"?"payments-gateway rollback":"none matched"}</a></dd></dl></div></div>`;
+  return twHeader(i.title, `<a data-go="twin">Twin</a> / ${i.code}`, `<span class="badge ${SEV[i.sev][0]}">${SEV[i.sev][1]} severity</span><span class="chip" title="Context"><span class="sw" style="background:${c.color}"></span>${c.name}${c.protected?ic("lock-simple"):""}</span><span class="st ${cls}">${lab}</span>`)
+   + `<div class="vb"><div class="split"><div class="pane"><div class="vb-main">${left}</div></div><div class="pane">${right}</div></div></div>`;
+};
+
+/* ---------- Findings ---------- */
+const TW_FIND = [
+ {det:"Crash loop", obj:"Pod/payments-gateway-66b4d7c8f-lm5sd", ctx:"staging-eu", ns:"payments", first:"13:14:08", last:"14:06:41", chk:"14:06:12", inc:"i1"},
+ {det:"Crash loop", obj:"Pod/payments-gateway-66b4d7c8f-x2v9p", ctx:"staging-eu", ns:"payments", first:"13:14:08", last:"14:06:41", chk:"14:06:12", inc:"i1"},
+ {det:"Stuck rollout", obj:"Deployment/payments-gateway", ctx:"staging-eu", ns:"payments", first:"13:15:00", last:"14:06:12", chk:"14:06:12", inc:"i1"},
+ {det:"Node not ready", obj:"Node/ip-10-4-1-90.example.internal", ctx:"staging-eu", ns:"", first:"14:04:30", last:"14:06:12", chk:"14:06:12", inc:"i2"},
+ {det:"Image pull failure", obj:"Deployment/ledger-sync-api", ctx:"staging-eu", ns:"ledger-sync", first:"13:58:40", last:"14:06:12", chk:"14:06:12", inc:"i3"},
+ {det:"Helm release stuck", obj:"HelmRelease/ledger-sync", ctx:"staging-eu", ns:"ledger-sync", first:"11:20:10", last:"14:06:12", chk:"14:06:12", inc:"i5"},
+ {det:"Pending pod", obj:"Pod/fraud-score-1", ctx:"staging-eu", ns:"payments", first:"13:52:00", last:"14:06:12", chk:"14:06:12", inc:null, note:"waiting: opens an incident after 15 minutes"},
+ {det:"Restart", obj:"Pod/checkout-api-7d9f8c6b5-k7c2n", ctx:"staging-eu", ns:"checkout", first:"13:42:03", last:"13:42:03", chk:"14:06:12", inc:"i6"},
+ {det:"Out of memory kill", obj:"Pod/cart-worker-5c8b7f9d4-tq8vr", ctx:"staging-eu", ns:"checkout", first:"10:04:00", last:"12:02:00", chk:"14:06:12", inc:"i7", cleared:true},
+ {det:"Risky config", obj:"Deployment/edge-proxy has no PodDisruptionBudget", ctx:"staging-eu", ns:"ingress", first:"08:00:44", last:"14:06:12", chk:"14:06:12", inc:null, note:"routine check, no incident"},
+ {det:"Certificate expiry", obj:"Certificate/checkout-api-tls", ctx:"prod-payments", ns:"checkout", first:"06:00:03", last:"12:00:04", chk:"12:00:04", inc:"i4"},
+ {det:"Pod, event and PVC detectors", obj:"Namespace kube-system", ctx:"staging-eu", ns:"kube-system", first:"never", last:"never", chk:"", inc:null, nc:"forbidden"},
+ {det:"Pod, event and PVC detectors", obj:"Namespace monitoring", ctx:"staging-eu", ns:"monitoring", first:"never", last:"never", chk:"", inc:null, nc:"forbidden"},
+ {det:"All detectors", obj:"Whole context", ctx:"edge-lab", ns:"", first:"never", last:"never", chk:"", inc:null, nc:"signedout"},
+];
+function fFresh(f){
+  if (f.nc==="forbidden") return `<span class="st warn">Could not check: forbidden</span>`;
+  if (f.nc==="signedout") return `<span class="st bad">Could not check: signed out</span>`;
+  if (S.twin==="paused") return `<span class="st idle">Paused, last run 13:40:02</span>`;
+  if (S.twin==="stale" && f.ctx==="staging-eu") return `<span class="st warn">Stale since 14:02:10</span>`;
+  if (f.cleared) return `<span class="st idle">Not seen since ${f.last}</span>`;
+  return `<span class="st ok">Checked ${f.chk}</span>`;
+}
+SCREENS.findings = () => {
+  const seg = S.fSeg, all = TW_FIND.filter(f=>seg==="all"||(seg==="nc"?f.nc:!f.nc)).filter(f=>!S.fCtx||f.ctx===S.fCtx);
+  const cov = [["kind-dev","6 of 6","none","14:06:12",["ok","Checked, 0 findings"]],["staging-eu","4 of 6","kube-system, monitoring: forbidden","14:06:12",["warn",`Checked in part, ${TW_FIND.filter(f=>f.ctx==="staging-eu"&&!f.nc).length} findings`]],["prod-payments","6 of 6","none","14:05:12",["ok","Checked, 1 finding"]],["edge-lab","0","All: signed out","never",["bad","Could not check: signed out"]]];
+  return twHeader("Findings", `<a data-go="twin">Twin</a>`, `<span class="muted">Detectors run no model, so every row here is deterministic</span>`) + `<div class="vb"><div class="vb-main">${twBanner()}
+  <div class="panel" style="margin-bottom:14px"><h2>${ic("binoculars")}What was checked</h2><table class="t"><thead><tr><th>Context</th><th>Namespaces checked</th><th>Not checked</th><th>Last run</th><th>Result</th></tr></thead><tbody>
+    ${cov.map(([c,n,nc,lr,[k,l]])=>`<tr data-act="twfind" data-ctxf="${c}" aria-selected="${S.fCtx===c}"><td><div class="nm" style="display:flex;gap:8px;align-items:center">${swatch(c)}${c}</div></td><td>${n}</td><td>${nc==="none"?'<span class="muted">none</span>':nc}</td><td class="muted">${S.twin==="paused"&&c!=="edge-lab"?"13:40:02":lr}</td><td>${S.twin==="paused"&&c!=="edge-lab"?'<span class="st idle">Paused</span>':S.twin==="stale"&&c==="staging-eu"?'<span class="st warn">Stale since 14:02:10</span>':`<span class="st ${k}">${l}</span>`}</td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="font-size:12px;margin-top:8px">A namespace the credentials cannot read is never counted as healthy. It shows as could not check, with the reason.</div></div>
+  <div class="toolbar"><div class="seg" role="group" aria-label="Show"><button data-act="twseg" data-k="fSeg" data-v="all" aria-pressed="${seg==="all"}">All</button><button data-act="twseg" data-k="fSeg" data-v="found" aria-pressed="${seg==="found"}">Found</button><button data-act="twseg" data-k="fSeg" data-v="nc" aria-pressed="${seg==="nc"}">Could not check</button></div>
+    ${S.fCtx?`<button class="chip on" data-act="twfind" data-ctxf="">${swatch(S.fCtx)}${S.fCtx}${ic("x")}</button>`:""}</div>
+  <table class="t"><thead><tr><th>Detector</th><th>Object</th><th>Context</th><th>First seen</th><th>Last seen</th><th>Freshness</th><th>Incident</th></tr></thead><tbody>
+  ${all.map(f=>{ const inc=TW_INC.find(x=>x.id===f.inc); return `<tr ${inc?`data-act="openinc" data-id="${inc.id}"`:""} ${f.nc?'style="cursor:default"':""}><td class="nm">${f.det}</td><td style="white-space:normal;overflow-wrap:anywhere">${f.obj}<div class="sub">${f.ns||"cluster-scoped"}${f.note?", "+f.note:""}</div></td><td><span style="display:inline-flex;gap:6px;align-items:center">${swatch(f.ctx)}${f.ctx}</span></td><td class="muted">${f.first}</td><td class="muted">${f.last}</td><td>${fFresh(f)}</td><td>${inc?`<span class="cite">${inc.code}</span>`:'<span class="muted">none</span>'}</td></tr>`; }).join("")}</tbody></table></div></div>`;
+};
+
+/* ---------- Memory ---------- */
+const TW_MEM = {
+ base:[["m1","checkout-api","Restarts per day","0 to 2","Learned from 14 days of detector readings, staging-eu","13:44"],["m2","payments-gateway","5xx rate before revision 15","0.2%","metrics-relay samples, 14 days","yesterday"],["m3","cart-worker","Memory peak during the 12:00 batch","188 MiB","metrics-server samples, 6 batches","12:04"],["m4","fraud-score-0","Memory","1.6 to 1.9 GiB","metrics-server samples, 14 days","yesterday"],["m5","edge-proxy","Warning events per hour","0 to 3","Event history, 14 days","yesterday"]],
+ facts:[["f1","payments-gateway depends on ledger-db.payments.svc port 5432","INC-0411 diagnosis, confirmed by Tomas Ruiz on 2026-11-12","Confirmed"],["f2","Node ip-10-4-3-08 was cordoned on purpose at 13:52 (planned drain)","Told by you in the assistant, 13:53","You told it"],["f3","ledger-sync 1.9.0 and later include a database migration","Runbook: ledger-sync rollback","From a runbook"],["f4","Renewing checkout-api-tls takes about 3 minutes and pods pick it up on their next restart","INC-0291, verified 2026-10-02","Learned"]],
+ books:[["r1","payments-gateway rollback","wiki.example.com/runbooks/payments-gateway-rollback","Team runbook, read 2026-11-20","Used by INC-0411"],["r2","ledger-sync rollback: ask ledger-core first","wiki.example.com/runbooks/ledger-sync-rollback","Team runbook, read 2026-11-20","Used by INC-0413"],["r3","Restarting fraud-score safely","wiki.example.com/runbooks/fraud-score-restart","Team runbook, read 2026-11-18","Not used yet"]],
+};
+SCREENS.memory = () => {
+  const f = id => !S.forgot[id];
+  const act = (id,what) => `<span class="rowacts" style="opacity:1"><button title="Edit" aria-label="Edit ${what}" data-act="twmsg" data-msg="Edit ${what}: your change is saved as a note from you, with its source">${ic("pencil-simple")}</button><button class="danger" title="Forget" aria-label="Forget ${what}" data-act="twforget" data-id="${id}" data-what="${what}">${ic("trash")}</button></span>`;
+  const empty = n => n?"":`<tr><td class="muted">Nothing here. Forgotten items are not re-learned from the same reading.</td></tr>`;
+  const b = TW_MEM.base.filter(x=>f(x[0])), fa = TW_MEM.facts.filter(x=>f(x[0])), r = TW_MEM.books.filter(x=>f(x[0]));
+  return twHeader("Memory", `<a data-go="twin">Twin</a>`, `<span class="muted">Everything here has a source and can be edited or forgotten</span>`) + `<div class="vb"><div class="vb-main">${twBanner()}
+  <div class="panel" style="margin-bottom:14px"><h2>${ic("chart-line-up")}Baselines per workload</h2><div class="muted" style="margin-bottom:8px">What normal looks like, computed by the engine from detector readings. No model writes these.</div>
+    <table class="t"><thead><tr><th>Workload</th><th>Measure</th><th>Normal</th><th>Source</th><th>Updated</th><th></th></tr></thead><tbody>${b.map(([id,w,m,v,s,u])=>`<tr><td class="nm">${w}</td><td>${m}</td><td>${v}</td><td class="sub">${s}</td><td class="muted">${u}</td><td class="num">${act(id,"baseline for "+w)}</td></tr>`).join("")}${empty(b.length)}</tbody></table></div>
+  <div class="panel" style="margin-bottom:14px"><h2>${ic("lightbulb")}Learned facts</h2><div class="muted" style="margin-bottom:8px">Kept only with a source. A fact the twin could not source is not kept.</div>
+    <table class="t"><thead><tr><th>Fact</th><th>Source</th><th>How it got here</th><th></th></tr></thead><tbody>${fa.map(([id,t,s,k])=>`<tr><td style="white-space:normal">${t}</td><td class="sub">${s}</td><td><span class="badge ${k==="Confirmed"?"ok":k==="You told it"?"acc":""}">${k}</span></td><td class="num">${act(id,"fact")}</td></tr>`).join("")}${empty(fa.length)}</tbody></table></div>
+  <div class="panel"><h2>${ic("notebook")}Runbooks</h2><div class="muted" style="margin-bottom:8px">Written by your team. The twin reads them and cites them; it does not rewrite them.</div>
+    <table class="t"><thead><tr><th>Runbook</th><th>Source</th><th>Read</th><th>Use</th><th></th></tr></thead><tbody>${r.map(([id,t,u,rd,use])=>`<tr><td class="nm" style="white-space:normal">${t}</td><td class="mono">${u}</td><td class="muted">${rd}</td><td class="sub">${use}</td><td class="num">${act(id,"runbook")}</td></tr>`).join("")}${empty(r.length)}</tbody></table></div>
+  </div></div>`;
+};
+
+/* ---------- Policies ---------- */
+const TW_BUD = {"kind-dev":[2,6,1,10,4],"staging-eu":[4,20,5,20,6],"prod-payments":[2,10,3,20,6]};
+const TW_ALONE = [["restart","Restart a crash-looping pod (delete it so its controller recreates it)"],["jobs","Delete finished Jobs and evicted pods"],["scale","Scale a deployment within its autoscaler's limits"],["cordon","Cordon a NotReady node"],["rollback","Roll back a Helm release to its previous revision"]];
+SCREENS.policies = () => {
+  const pc = S.polCtx, c = byCtx(pc), auth = c.state==="auth";
+  const bud = TW_BUD[pc], inp = (v,l,u)=>`<label style="display:flex;flex-direction:column;gap:3px"><span class="muted" style="font-size:12px">${l}</span><span style="display:flex;align-items:center;gap:6px"><input class="numin" value="${v}" aria-label="${l}" ${auth?"disabled":""}>${u||""}</span></label>`;
+  const nsRows = NAMESPACES.map(n=>{ const forb = pc==="staging-eu" && (n==="kube-system"||n==="monitoring"); const k = pc+"/"+n; const on = S.nsw[k]!==false;
+    return `<tr><td class="nm">${n}</td><td>${auth?'<span class="st bad">Cannot watch: signed out</span>':forb?'<span class="st warn">Cannot watch: forbidden</span>':`<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-act="twnsw" data-k="${k}" ${on&&S.watch[pc]?"checked":""} ${S.watch[pc]?"":"disabled"} aria-label="Watch ${n}"> ${on&&S.watch[pc]?"Watched":"Not watched"}</label>`}</td><td class="sub">${forb?"These credentials cannot list pods here. Grant read access to watch it; until then it shows as could not check, never healthy.":""}</td></tr>`; }).join("");
+  const alone = TW_ALONE.map(([k,l])=>`<tr><td style="white-space:normal">${l}${k==="rollback"?' <span class="badge bad">higher risk</span>':""}</td>${CONTEXTS.map(x=>{ const key=x.id+"|"+k; const off = x.protected||x.state==="auth";
+      return `<td class="num">${x.protected?'<span class="muted" title="Protected contexts can never be opted in">Never</span>':x.state==="auth"?'<span class="muted">Signed out</span>':`<input type="checkbox" data-act="twalone" data-k="${key}" data-label="${l}" ${S.alone[key]?"checked":""} aria-label="${l} on ${x.name}">`}</td>`; }).join("")}</tr>`).join("");
+  const notif = [["kind-dev","none set","none set"],["staging-eu","#sre-staging-eu in example.slack.com","PLAT queue at tickets.example.com"],["prod-payments","#sre-prod-payments in example.slack.com","PAY queue at tickets.example.com"],["edge-lab","not set, not watched","not set, not watched"]];
+  return twHeader("Policies", `<a data-go="twin">Twin</a>`, `<span class="muted">Per context and namespace</span>`) + `<div class="vb"><div class="vb-main">${twBanner()}
+  <div class="toolbar"><div class="seg" role="group" aria-label="Context">${CONTEXTS.map(x=>`<button data-act="twseg" data-k="polCtx" data-v="${x.id}" aria-pressed="${pc===x.id}">${x.name}</button>`).join("")}</div></div>
+  <div class="panel" style="margin-bottom:14px"><h2>${ic("binoculars")}What it watches in ${c.name}<span class="sp"></span>${auth?`<span class="st bad">Cannot watch: signed out</span>`:`<label style="display:inline-flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" data-act="twwatch" data-k="${pc}" ${S.watch[pc]?"checked":""} aria-label="Watch ${c.name}"> Watch this context</label>`}</h2>
+    ${auth?`<div class="notice warn" style="margin-bottom:10px"><div><div class="tt">edge-lab cannot be watched</div>Its session has expired, so the twin cannot read it and knows nothing about it. Sign in first, then turn watching on.</div><div class="act"><button class="btn" data-go="welcome">Sign in</button></div></div>`:""}
+    <table class="t"><thead><tr><th>Namespace</th><th>Watched</th><th></th></tr></thead><tbody>${nsRows}</tbody></table></div>
+  <div class="panel" style="margin-bottom:14px"><h2>${ic("gauge")}Budgets for ${c.name}</h2>
+    ${auth?'<div class="muted">No budget to set: this context cannot be watched.</div>':`<div style="display:flex;gap:22px;flex-wrap:wrap">${inp(bud[0],"Investigations per hour")}${inp(bud[1],"Investigations per day")}${inp(bud[2],"Model spend per day","dollars")}${inp(bud[3],"Tool calls per investigation")}${inp(bud[4],"Minutes per investigation")}</div>
+    <div class="muted" style="font-size:12px;margin-top:10px">When a limit is reached, detection keeps running and investigations queue. Nothing is dropped silently.</div>`}</div>
+  <div class="panel" style="margin-bottom:14px"><h2>${ic("warning-octagon")}May act alone</h2>
+    <div class="notice warn" style="margin-bottom:10px"><div><div class="tt">All off by default. Turning one on is a deliberate opt-in.</div>An action switched on here is done by the twin with nobody approving it, so a wrong diagnosis becomes a real change. Logs, events and annotations are untrusted text that can mislead it. Each switch asks you to confirm. Protected contexts can never be opted in.</div></div>
+    <table class="t"><thead><tr><th>Action</th>${CONTEXTS.map(x=>`<th class="num"><span style="display:inline-flex;gap:6px;align-items:center">${swatch(x.id)}${x.name}</span></th>`).join("")}</tr></thead><tbody>${alone}</tbody></table></div>
+  <div class="panel"><h2>${ic("bell-ringing")}Notification targets</h2>
+    <table class="t"><thead><tr><th>Context</th><th>Slack channel</th><th>Ticket queue</th><th></th></tr></thead><tbody>${notif.map(([x,s,t])=>`<tr><td><span style="display:inline-flex;gap:6px;align-items:center">${swatch(x)}${x}</span></td><td>${s}</td><td>${t}</td><td class="num">${s.startsWith("#")?`<button class="btn" data-act="twmsg" data-msg="Test message sent to ${s.split(" ")[0]}: no incident details, no secret values">Send test</button>`:""}</td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="font-size:12px;margin-top:8px">${S.mode==="eks"?"Posts go out continuously, with the approver's name on each approval.":"Posts go out only while the app is open. Close the app and nobody is told."} New high-severity incidents and proposals waiting for a person are posted; routine checks are not.</div></div>
+  </div></div>`;
+};
+
+/* ---------- Activity log ---------- */
+const TW_LOG = [
+ ["14:06:12","read","Detector run: pods, events, nodes, rollouts in 4 of 6 namespaces of staging-eu. kube-system and monitoring not read: forbidden.","staging-eu","","the twin"],
+ ["14:06:12","skipped","Secrets are never read. Skipped Secret/payments-gateway-db (metadata and values).","staging-eu","","the twin"],
+ ["14:05:12","read","Detector run: all 6 namespaces of prod-payments, nothing new.","prod-payments","","the twin"],
+ ["14:04:52","read","Node ip-10-4-1-90 conditions and kubelet events (4 of 20 tool calls).","staging-eu","INC-0414","the twin"],
+ ["14:04:30","noted","Finding opened: node not ready. Started INC-0414.","staging-eu","INC-0414","the twin"],
+ ["13:58:12","noted","Reopened INC-0409: release ledger-sync in pending-upgrade again.","staging-eu","INC-0409","the twin"],
+ ["13:58:40","noted","Finding opened: image pull failure. Started INC-0413.","staging-eu","INC-0413","the twin"],
+ ["13:44:15","did","Closed INC-0412 with no action needed; reason recorded.","staging-eu","INC-0412","the twin"],
+ ["13:42:41","read","Pod checkout-api-7d9f8c6b5-k7c2n status and the checkout-api restart baseline.","staging-eu","INC-0412","the twin"],
+ ["13:17:52","proposed","Helm rollback of payments-gateway to revision 14. Dry run passed. Waiting for approval.","staging-eu","INC-0411","the twin"],
+ ["13:17:21","read","Helm diff, payments-gateway revision 14 to 15. Values shown as keys and hosts; no secret values.","staging-eu","INC-0411","the twin"],
+ ["13:17:05","read","Logs of payments-gateway-66b4d7c8f-lm5sd, last 50 lines.","staging-eu","INC-0411","the twin"],
+ ["12:21:30","did","Applied approved patch: Deployment cart-worker memory limit 160 MiB to 256 MiB. Approved by {T}.","staging-eu","INC-0410","{T}"],
+ ["12:09:05","proposed","Raise the memory limit of cart-worker from 160 MiB to 256 MiB. Dry run passed.","staging-eu","INC-0410","the twin"],
+ ["11:31:20","did","Applied approved action: retry Helm release ledger-sync. Approved by {P}.","staging-eu","INC-0409","{P}"],
+ ["08:00:44","read","Risky config check: 1 finding in staging-eu, 0 in prod-payments. edge-lab could not be checked: signed out.","all watched","","the twin"],
+ ["08:00:12","did","Wrote the daily health report. Posted a summary to #sre-staging-eu.","all watched","","the twin"],
+ ["06:02:11","proposed","Renew Certificate checkout-api-tls. Dry run passed. Waiting for approval.","prod-payments","INC-0408","the twin"],
+];
+SCREENS.activity = () => {
+  const dyn = {paused:[["13:40:02","did","Paused by you. Detectors and investigations stopped.","all watched","","you"]],
+    budget:[["14:03:40","skipped","Investigation of INC-0414 not started: budget for today used up (20 of 20). Queued.","staging-eu","INC-0414","the twin"]],
+    model:[["14:04:51","skipped","Model request timed out, third try. INC-0414 shows waiting for model; detectors unaffected.","staging-eu","INC-0414","the twin"]],
+    stale:[["14:02:10","skipped","Watch of staging-eu dropped. Findings from it are marked stale; no new investigation from stale data.","staging-eu","","the twin"]],running:[]}[S.twin];
+  const seg = S.aSeg, rows = [...dyn,...TW_LOG].filter(r=>seg==="all"||r[1]===seg);
+  const kc = {read:["info","Read"],proposed:["warn","Proposed"],did:["ok","Did"],skipped:["idle","Skipped"],noted:["idle","Noted"]};
+  return twHeader("Activity log", `<a data-go="twin">Twin</a>`, `<span class="muted">Everything it read, proposed and did</span>`) + `<div class="vb"><div class="vb-main">${twBanner()}
+  <div class="toolbar"><div class="seg" role="group" aria-label="Kind">${[["all","All"],["read","Read"],["proposed","Proposed"],["did","Did"],["skipped","Skipped"]].map(([v,l])=>`<button data-act="twseg" data-k="aSeg" data-v="${v}" aria-pressed="${seg===v}">${l}</button>`).join("")}</div>
+    <span style="flex:1"></span><button class="btn">${ic("export")}Export</button></div>
+  <table class="t"><thead><tr><th>Time</th><th>Kind</th><th>What</th><th>Context</th><th>Incident</th><th>By</th></tr></thead><tbody>
+  ${rows.map(([t,k,w,c,inc,by])=>`<tr ${inc?`data-act="openinc" data-id="${TW_INC.find(x=>x.code===inc)?.id}"`:'style="cursor:default"'}><td class="muted">${t}</td><td><span class="st ${kc[k][0]}">${kc[k][1]}</span></td><td style="white-space:normal;min-width:320px">${tx(w)}</td><td>${c==="all watched"?'<span class="muted">all watched</span>':`<span style="display:inline-flex;gap:6px;align-items:center">${swatch(c)}${c}</span>`}</td><td>${inc?`<span class="cite">${inc}</span>`:'<span class="muted">none</span>'}</td><td>${tx(by)}</td></tr>`).join("")}</tbody></table>
+  <div class="muted" style="font-size:12px;margin-top:10px">No secret values appear here. Secrets are never read; other values show as names and hosts only.</div></div></div>`;
+};
+
+/* =====================================================================
    Confirmation (rule A4/A5): names context, namespace, kind, name, effect
    ===================================================================== */
 const CONFIRMS = {
@@ -1244,10 +1694,12 @@ const CONFIRMS = {
   uninstall:{verb:"Uninstall release", kind:"HelmRelease", effect:"Every object in the release is deleted, and its history is removed.", dry:"Dry run: 7 objects deleted."},
   apply:{verb:"Apply changes", kind:"Deployment", effect:"1 field changes: the gateway image goes from 7.0.0 to 6.4.2. Applied with server-side apply as lens-oss.", dry:"Dry run: passed at resourceVersion 884213."},
   "delete-generic":{verb:"Delete", kind:"", effect:"The object is deleted. Objects that depend on it may stop working; nothing recreates it unless a controller owns it.", dry:"Dry run: allowed. 1 object removed."},
+  "renew-cert":{verb:"Renew certificate", kind:"Certificate", effect:"cert-manager issues a new certificate and replaces the Secret's contents. Pods that mount it pick it up on their next restart.", dry:"Dry run: allowed. 1 Certificate gets the Issuing condition, no other object changes."},
+  "act-alone":{verb:"Let the twin act alone", kind:"Policy", effect:"From now on the twin does this action on its own in this context, with nobody approving it. Each use is logged and can be reverted from the activity log.", dry:"No dry run: this changes a policy, not a cluster object. It stays on until you turn it off."},
   reveal:{verb:"Reveal secret values", kind:"Secret", effect:"The values are shown on screen for 60 seconds. They are not logged or sent to the assistant.", dry:"Permission check: get secrets allowed."},
 };
 function openConfirm(key, el){
-  const c = CONFIRMS[key], cx = ctx();
+  const c = CONFIRMS[key], cx = el?.dataset.cx ? byCtx(el.dataset.cx) : ctx();
   let name = S.sel || "payments-gateway-66b4d7c8f-lm5sd", ns = "payments";
   const pod = PODS.find(x=>x.name===name); if (pod) ns = pod.ns;
   if (el?.dataset.name){ name = el.dataset.name; ns = el.dataset.ns; }
@@ -1256,7 +1708,7 @@ function openConfirm(key, el){
   if (key==="apply") name = "payments-gateway";
   if (key==="bulk-delete") name = "3 selected pods";
   const kindLabel = el?.dataset.kind || c.kind;
-  S.pending = {key, ctx:cx.id};
+  S.pending = {key, ctx:cx.id, inc:el?.dataset.inc, alone:el?.dataset.alone};
   const typed = cx.protected && key!=="reveal";
   $("#scrim").innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="cf-t">
     <div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="cf-t" style="font-size:16px">${c.verb}${key==="delete-generic"?" "+kindLabel.toLowerCase():""}?</h2><div class="muted" style="font-size:12px">Check the target before you confirm.</div></div></div>
@@ -1264,7 +1716,7 @@ function openConfirm(key, el){
       <dl class="target"><dt>Context</dt><dd class="ctxline"><span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${cx.color}"></span>${cx.name}${cx.protected?' <span class="badge acc">protected</span>':""}</dd>
         <dt>Namespace</dt><dd>${ns}</dd><dt>Kind</dt><dd>${kindLabel}</dd><dt>Name</dt><dd style="word-break:break-all">${name}</dd></dl>
       <p style="margin:8px 0">${c.effect}</p>
-      <div class="notice" style="margin:8px 0"><div>${c.dry}</div></div>
+      <div class="notice" style="margin:8px 0"><div>${c.dry}</div></div>${twinNote()}
       ${typed?`<label style="display:block;margin-top:8px">${cx.name} is protected. Type <b>${name.split(".")[0]}</b> to confirm.<input class="typename" id="cf-name" autocomplete="off" aria-label="Type the name to confirm"></label>`:""}
       <div class="muted" style="font-size:12px;margin-top:8px">Switching context or namespace cancels this confirmation.</div>
     </div>
@@ -1277,9 +1729,10 @@ function openConfirm(key, el){
    Palette, keymap, namespace picker
    ===================================================================== */
 const PAL_ITEMS = [
-  ...Object.entries(TITLES).filter(([k])=>!["detail","logs","yaml"].includes(k)).map(([k,v])=>({l:v,kind:"Screen",go:k})),
+  ...Object.entries(TITLES).filter(([k])=>!["detail","logs","yaml","incident"].includes(k)).map(([k,v])=>({l:v,kind:"Screen",go:k})),
   ...PODS.map(p=>({l:p.name,kind:`Pod in ${p.ns}`,open:p.name})),
   ...DEPLOYS.map(d=>({l:d.name,kind:`Deployment in ${d.ns}`,go:"deployments"})),
+  ...TW_INC.map(i=>({l:`${i.code} ${i.title}`,kind:`Incident in ${i.ctx}`,inc:i.id})),
   ...CONTEXTS.map(c=>({l:`Switch to ${c.name}`,kind:"Context",ctx:c.id})),
   {l:"Open terminal for this context",kind:"Command",act:"dock"},{l:"Toggle theme",kind:"Command",act:"theme"},{l:"Ask the assistant",kind:"Command",act:"drawer"},
 ];
@@ -1292,11 +1745,11 @@ function openPalette(){
 }
 function palMatches(q){ q=q.trim().toLowerCase(); const cmd=q.startsWith(">"); if(cmd) q=q.slice(1).trim();
   return PAL_ITEMS.filter(i=>(!cmd||i.kind==="Command")&&(i.l.toLowerCase().includes(q)||i.kind.toLowerCase().includes(q))).slice(0,12); }
-function drawPal(q){ const m = palMatches(q); $("#pal-list").innerHTML = m.map((i,n)=>`<li role="option" aria-selected="${n===palIdx}" data-pi="${n}">${ic(i.go?(ICONS[i.go]||"squares-four"):i.open?"cube":i.ctx?"swap":"command")}${i.l}<span class="kind">${i.kind}</span></li>`).join("") || `<li class="muted">Nothing matches. Try a pod name or a screen.</li>`; }
-function runPal(i){ closeOverlay(); if(i.go) go(i.go); if(i.open) openPod(i.open); if(i.ctx) switchCtx(i.ctx); if(i.act) act(i.act); }
+function drawPal(q){ const m = palMatches(q); $("#pal-list").innerHTML = m.map((i,n)=>`<li role="option" aria-selected="${n===palIdx}" data-pi="${n}">${ic(i.go?(ICONS[i.go]||"squares-four"):i.open?"cube":i.inc?"heartbeat":i.ctx?"swap":"command")}${i.l}<span class="kind">${i.kind}</span></li>`).join("") || `<li class="muted">Nothing matches. Try a pod name or a screen.</li>`; }
+function runPal(i){ closeOverlay(); if(i.go) go(i.go); if(i.open) openPod(i.open); if(i.ctx) switchCtx(i.ctx); if(i.inc){ S.inc=i.inc; go("incident"); } if(i.act) act(i.act); }
 function openKeymap(){
   const g = [["Anywhere",[["Ctrl+K","Go to"],["?","This list"],["Ctrl+J","Terminal dock"],["Ctrl+I","Assistant"],["Ctrl+,","Settings"],["Ctrl+Shift+L","Theme"],["Ctrl+L","Lock"],["N","Namespace scope"],["Alt+1…9","Switch context"],["Esc","Close, one thing per press"]]],
-    ["Go (outside text fields)",[["O","Overview"],["P","Pods"],["D","Deployments"],["E","Events"],["H","Helm"],["T","Topology"],["F","Port forwards"],["X","Problems"]]],
+    ["Go (outside text fields)",[["O","Overview"],["P","Pods"],["D","Deployments"],["E","Events"],["H","Helm"],["T","Topology"],["F","Port forwards"],["X","Problems"],["W","Twin (SRE twin)"]]],
     ["Lists and detail",[["↑ ↓","Rows"],["Enter","Open"],["Space","Select row"],["/","Filter"],["L","Logs"],["S","Shell"],["Y","YAML"],["Del","Delete (confirms)"]]]];
   $("#scrim").innerHTML = `<div class="dialog keymap" role="dialog" aria-modal="true" aria-label="Keyboard map"><div class="dialog-h"><h2>Keyboard map</h2></div><div class="cols">${g.map(([t,r])=>`<div><h3>${t}</h3>${r.map(([k,d])=>`<div class="kr"><span>${d}</span><kbd>${k}</kbd></div>`).join("")}</div>`).join("")}</div></div>`;
   $("#scrim").classList.add("open");
@@ -1315,10 +1768,10 @@ function closeOverlay(){ $("#scrim").classList.remove("open"); $("#scrim").inner
 function render(){
   renderRail(); renderNav(); renderStatus();
   const c = ctx();
-  const authed = c.state!=="auth" || ["welcome","settings","home"].includes(S.screen);
+  const authed = c.state!=="auth" || ["welcome","settings","home",...TWIN].includes(S.screen);
   const body = authed ? (SCREENS[S.screen]||SCREENS.overview)() : authScreen();
   $("#main").innerHTML = `${c.protected?`<div class="protected" role="note">${ic("lock-simple")}${c.name} is protected. Destructive actions need the object's name typed to confirm.</div>`:""}
-    ${["welcome","settings","home"].includes(S.screen)?"":renderTabs()}
+    ${["welcome","settings","home",...TWIN].includes(S.screen)?"":renderTabs()}
     <div class="body-wrap"><div style="display:flex;flex-direction:column;flex:1;min-width:0;min-height:0">${body}</div>${S.drawer?drawerHtml():""}</div>
     ${dockHtml()}`;
   renderMockbar();
@@ -1349,7 +1802,22 @@ function act(a, el){
     case "nsclear": S.ns=[]; closeOverlay(); render(); break;
     case "nsapply": { const v=[...document.querySelectorAll("#scrim input:checked")].map(i=>i.value); S.ns=v; closeOverlay(); render(); break; }
     case "cancel": closeOverlay(); break;
-    case "confirmgo": { const k=S.pending?.key; const verb=CONFIRMS[k]?.verb||"Done"; closeOverlay(); toast(`${verb.replace(/^(\w+)/,m=>({Delete:"Deleted",Evict:"Evicted",Drain:"Draining",Open:"Opened",Roll:"Rolled",Uninstall:"Uninstalled",Apply:"Applied",Reveal:"Revealed"})[m]||m)}: result reported by the backend`); break; }
+    case "openinc": S.inc=el.dataset.id; go("incident"); break;
+    case "twpause": S.twin="paused"; render(); toast("Twin paused: detectors and investigations stopped"); break;
+    case "twresume": S.twin="running"; render(); toast("Twin resumed"); break;
+    case "twretry": toast("Model still unreachable: the twin will keep trying"); break;
+    case "twmsg": toast(el.dataset.msg); break;
+    case "twforget": S.forgot[el.dataset.id]=true; render(); toast(`Forgotten: ${el.dataset.what}`); break;
+    case "twdecline": S.decl[el.dataset.id]=person("Priya Nair"); render(); toast("Declined: the twin keeps watching and will not propose it again for 24 hours"); break;
+    case "twseg": S[el.dataset.k]=el.dataset.v; render(); break;
+    case "twfind": S.fCtx=el.dataset.ctxf; S.fSeg="all"; go("findings"); break;
+    case "twwatch": S.watch[el.dataset.k]=el.checked; render(); break;
+    case "twnsw": S.nsw[el.dataset.k]=el.checked; render(); break;
+    case "twalone": { const k=el.dataset.k; if(S.alone[k]){ delete S.alone[k]; render(); toast("Turned off: the twin proposes this again"); } else { const [cid]=k.split("|"); render(); openConfirm("act-alone",{dataset:{cx:cid,ns:"all watched namespaces",name:el.dataset.label,kind:"Policy",alone:k}}); } break; }
+    case "twcite": { const d=el.dataset; if(S.ctx!==d.cx){ S.ctx=d.cx; S.ns=[]; } const m={Pod:()=>PODS.some(p=>p.name===d.cname)?openPod(d.cname):go("pods"),Deployment:()=>go("deployments"),Node:()=>go("nodes"),HelmRelease:()=>go("helm"),NetworkPolicy:()=>go("netpol"),Event:()=>go("events"),Secret:()=>go("secrets"),Certificate:()=>go("crds"),ClusterIssuer:()=>go("crds"),Runbook:()=>go("memory"),Baseline:()=>go("memory")}; (m[d.kind]||(()=>go("overview")))(); break; }
+    case "confirmgo": { const p=S.pending; if(p?.inc){ closeOverlay(); S.appr[p.inc]=person("Priya Nair"); render(); toast(`Approved: ${CONFIRMS[p.key].verb.toLowerCase()} on ${byCtx(p.ctx).name}, result reported by the backend`); break; }
+      if(p?.key==="act-alone"){ closeOverlay(); S.alone[p.alone]=true; render(); toast("Opt-in saved. The twin may now act alone on this, in this context"); break; }
+      const k=S.pending?.key; const verb=CONFIRMS[k]?.verb||"Done"; closeOverlay(); toast(`${verb.replace(/^(\w+)/,m=>({Delete:"Deleted",Evict:"Evicted",Drain:"Draining",Open:"Opened",Roll:"Rolled",Renew:"Renewed",Uninstall:"Uninstalled",Apply:"Applied",Reveal:"Revealed"})[m]||m)}: result reported by the backend`); break; }
   }
 }
 document.addEventListener("click", e=>{
@@ -1381,7 +1849,7 @@ document.addEventListener("keydown", e=>{
   if((e.ctrlKey||e.metaKey) && e.key===","){ e.preventDefault(); go("settings"); return; }
   if((e.ctrlKey||e.metaKey) && e.shiftKey && e.key.toLowerCase()==="l"){ e.preventDefault(); setTheme(); return; }
   if(e.altKey && /^[1-9]$/.test(e.key)){ const c=CONTEXTS[+e.key-1]; if(c){ e.preventDefault(); switchCtx(c.id); } return; }
-  if(e.key==="Escape"){ if(open) return closeOverlay(); if(S.drawer){ S.drawer=false; return render(); } if(S.sel&&S.screen==="pods"){ S.sel=null; return render(); } if(S.gsel){ S.gsel=null; return render(); } return; }
+  if(e.key==="Escape"){ if(open) return closeOverlay(); if(S.drawer){ S.drawer=false; return render(); } if(S.sel&&S.screen==="pods"){ S.sel=null; return render(); } if(S.gsel){ S.gsel=null; return render(); } if(S.screen==="incident") return go("twin"); return; }
   if(open && $("#pal")){ const m=palMatches($("#pal").value);
     if(e.key==="ArrowDown"){ e.preventDefault(); palIdx=Math.min(m.length-1,palIdx+1); drawPal($("#pal").value); }
     if(e.key==="ArrowUp"){ e.preventDefault(); palIdx=Math.max(0,palIdx-1); drawPal($("#pal").value); }
@@ -1392,6 +1860,7 @@ document.addEventListener("keydown", e=>{
   if(S.sel && S.screen==="pods"){ if(e.key==="l") return go("logs"); if(e.key==="s") return act("shell"); if(e.key==="y") return go("yaml"); if(e.key==="Delete") return openConfirm("delete"); }
   const m = {o:"overview",p:"pods",d:"deployments",e:"events",h:"helm",t:"topology",f:"forwards",x:"problems",n:null};
   if(e.key==="n") return openNs();
+  if((e.key==="w"||e.key==="W") && S.screen!=="logs") return go("twin");
   if(m[e.key]) go(m[e.key]);
 });
 
@@ -1400,11 +1869,14 @@ function renderMockbar(){
   const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
   $("#mockbar").classList.toggle("min", mockMin);
   $("#mockbar").innerHTML = `<button class="mb-t" data-act="mockmin" title="${mockMin?"Show":"Hide"} mock states">${ic("sliders-horizontal")}Mock states${ic(mockMin?"caret-up":"caret-down")}</button>${sel("fresh",[["live","Live"],["stale","Stale"],["snapshot","Snapshot"],["down","Disconnected"]])}
-    ${sel("data",[["full","Full list"],["partial","Partial (RBAC)"],["empty","Empty"]])}${sel("metrics",[["ok","Metrics"],["none","No metrics server"]])}${sel("rbac",[["ok","Secrets allowed"],["forbidden","Secrets forbidden"]])}`;
+    ${sel("data",[["full","Full list"],["partial","Partial (RBAC)"],["empty","Empty"]])}${sel("metrics",[["ok","Metrics"],["none","No metrics server"]])}${sel("rbac",[["ok","Secrets allowed"],["forbidden","Secrets forbidden"]])}
+    ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: EKS"]])}`;
 }
 document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; render(); } });
 
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
+/* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */
+try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k in S && typeof S[k]==="string") S[k]=v; } }catch(e){}
 render();
 </script>
 </body>
