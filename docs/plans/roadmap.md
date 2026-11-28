@@ -31,3 +31,8 @@ the user marks as watched.
   screens), Wave 2 Task G (srelens actions and reads). H, I, J start after F.
 - Owner to decide: the `demo` feature of `lens-app` is on by default so `cargo run -- --demo`
   works; release packaging (Wave 9 at the latest) must build with `--no-default-features`.
+- 2026-11-29: Wave 2 Task G merged (real delete pod, pod detail, YAML, events, logs over
+  srelens; not yet run on a live cluster). Wave 1 Task F merged after a screenshot review
+  against the mock (5d387e1): Wave 1 is complete. Every UI task now renders PNGs of its states
+  and is compared with the mock before merge. In progress: Wave 2 H (confirm dialog) and I (pod
+  detail); J (logs) follows I.
