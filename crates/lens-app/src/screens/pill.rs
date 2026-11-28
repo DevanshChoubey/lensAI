@@ -32,7 +32,7 @@ impl PillTone {
 /// Whether a kubectl-style status word names a failure. These are the waiting and terminated
 /// reasons `kubectl get pods` prints; the match is on the word the backend gave, never on state
 /// the UI works out itself (rule C5).
-fn status_is_failing(status: &str) -> bool {
+pub(super) fn status_is_failing(status: &str) -> bool {
     let word = status.strip_prefix("Init:").unwrap_or(status);
     word.contains("BackOff")
         || word.starts_with("Err")
