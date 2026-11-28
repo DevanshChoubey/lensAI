@@ -672,3 +672,15 @@ fn leaving_the_pods_screen_closes_the_detail_and_drops_the_events_watch() {
     });
     assert_eq!(h.state().open_detail(), None);
 }
+
+// provenance: derived from the coordinator's brief and rule A4: Delete in the detail header opens
+// the confirmation naming the target and the effect; nothing is deleted by the click itself.
+#[test]
+fn delete_in_the_detail_header_opens_the_confirmation_dialog() {
+    let (mut h, _clock) = staging_pods();
+    open_gateway(&mut h);
+    h.get_by_label("Delete").click();
+    wait_until(&mut h, "the dialog", |h| has_label(h, "Delete pod?"));
+    let effect = format!("Deletes pod {GATEWAY} in payments on staging-eu.");
+    wait_until(&mut h, "the effect", |h| has_label(h, &effect));
+}
