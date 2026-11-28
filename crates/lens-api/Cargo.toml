@@ -16,6 +16,8 @@ fixtures = []
 [dependencies]
 lens-core.workspace = true
 srelens-registry.workspace = true
+srelens-kube.workspace = true
+jiff.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

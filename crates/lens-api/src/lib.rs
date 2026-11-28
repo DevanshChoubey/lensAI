@@ -10,11 +10,13 @@ mod api;
 mod backend;
 #[cfg(feature = "fixtures")]
 mod fixture_backend;
+mod srelens_backend;
 
 pub use api::{Api, ApiError, Ticket, TicketPoll, Watch};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{FixtureBackend, Scenario, Step, fixture_epoch};
+pub use srelens_backend::SrelensBackend;
 
 /// One backend capability, as the app may list it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
