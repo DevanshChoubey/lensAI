@@ -5,3 +5,4 @@ wave reviewer decides and records the outcome.
 
 | Date | From (task) | Crate | What is needed and why | Decision |
 |---|---|---|---|---|
+| 2026-11-29 | G (srelens actions and reads) | lens-api | `ClusterBackend::execute` carries the resource version but not the pod's UID, so the real delete (and the dry run, to match it) send `preconditions.resourceVersion` only. A resource version is unique across etcd, so a recreated pod also fails it; a UID would be belt and braces. Wanted if the reviewer wants it: `prepare` also returns the UID and `execute` takes it. No change made. | open |

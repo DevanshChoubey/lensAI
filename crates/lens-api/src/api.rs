@@ -218,6 +218,4 @@ mod tests;
 #[cfg(test)]
 mod tests_actions;
 #[cfg(test)]
-mod tests_srelens_stubs;
-#[cfg(test)]
 mod tests_streams;
