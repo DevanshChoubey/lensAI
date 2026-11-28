@@ -72,15 +72,29 @@ h3{font-size:13px}
 
 /* ---------- window ---------- */
 .win{display:grid;grid-template-columns:60px 232px 1fr;grid-template-rows:1fr 28px;height:100vh}
-.rail{grid-row:1;background:var(--chrome);display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0}
-.ctx-tile{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-weight:600;font-size:12px;color:#fff;position:relative;
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),var(--sh-1);transition:transform .12s,border-radius .12s}
-.ctx-tile:hover{transform:translateY(-1px)}
-.ctx-tile[aria-current="true"]{box-shadow:0 0 0 2px var(--chrome),0 0 0 4px var(--accent)}
-.ctx-tile .dot{position:absolute;right:-3px;bottom:-3px;width:12px;height:12px;border-radius:50%;border:2.5px solid var(--chrome)}
+.rail{grid-row:1;background:var(--chrome);display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 0;position:relative;z-index:5}
+.ctx-tile{--c:#888;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;position:relative;flex:none;
+  font-weight:600;font-size:12px;letter-spacing:.02em;color:color-mix(in srgb,var(--c) 70%,var(--ink));
+  background:color-mix(in srgb,var(--c) 13%,var(--sheet));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 28%,transparent);
+  transition:background .12s,color .12s,box-shadow .12s}
+.ctx-tile:hover{background:color-mix(in srgb,var(--c) 22%,var(--sheet))}
+.ctx-tile[aria-current="true"]{background:var(--c);color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.14)}
+/* current context: a pill on the rail's left edge */
+.ctx-tile::before{content:"";position:absolute;left:-12px;top:50%;width:4px;height:0;border-radius:0 4px 4px 0;background:var(--ink);transform:translateY(-50%);transition:height .14s}
+.ctx-tile:hover::before{height:10px}
+.ctx-tile[aria-current="true"]::before{height:22px}
+/* only states that need attention get a badge; connected is the quiet default */
+.ctx-tile .dot{position:absolute;right:-3px;top:-3px;width:10px;height:10px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--chrome)}
+.ctx-tile .lk{position:absolute;right:-4px;bottom:-4px;width:15px;height:15px;border-radius:50%;display:grid;place-items:center;background:var(--chrome);color:var(--ink-2)}
+.ctx-tile .lk .ph{font-size:10px}
+/* hover label */
+.rail [data-tip]:hover::after{content:attr(data-tip);position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);white-space:nowrap;
+  background:var(--ink);color:var(--sheet);font-size:12px;font-weight:500;letter-spacing:0;padding:4px 8px;border-radius:6px;z-index:30;pointer-events:none;box-shadow:var(--sh-2)}
+.rail-btn.add{border:1.5px dashed var(--line-2);width:36px;height:36px;border-radius:10px}
+.rail-btn.add:hover{border-color:var(--ink-3)}
 .rail .sp{flex:1}
-.rail .sep{width:24px;height:1px;background:var(--line);margin:2px 0}
-.rail-btn{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:var(--ink-2);transition:background .12s,color .12s}
+.rail .sep{width:20px;height:1px;background:var(--line-2);margin:0}
+.rail-btn{width:36px;height:36px;border-radius:10px;position:relative;display:grid;place-items:center;color:var(--ink-2);transition:background .12s,color .12s}
 .rail-btn .ph{font-size:19px}
 .rail-btn:hover{background:var(--sheet-3);color:var(--ink)}
 .rail-btn[aria-current="true"]{background:var(--sheet);color:var(--accent);box-shadow:var(--sh-1)}
@@ -529,16 +543,17 @@ const TITLES = {home:"Home",overview:"Overview",nodes:"Nodes",namespaces:"Namesp
    Shell
    ===================================================================== */
 function renderRail(){
-  const tiles = CONTEXTS.map(c => `
-    <button class="ctx-tile" style="background:${c.color}" aria-current="${c.id===S.ctx}" title="${c.name} (${c.dist})" data-ctx="${c.id}">
-      ${c.short}<span class="dot" style="background:${c.state==="connected"?"var(--ok)":"var(--warn)"}"></span>
-    </button>`).join("");
-  $("#rail").innerHTML = `<button class="rail-btn" title="Home, across contexts" data-go="home" aria-label="Home" aria-current="${S.screen==="home"}">${ic("house")}</button><span class="sep"></span>${tiles}
-    <button class="rail-btn" title="Connections and kubeconfig files" data-go="welcome" aria-label="Connections" aria-current="${S.screen==="welcome"}">${ic("plus")}</button>
+  const tiles = CONTEXTS.map(c => {
+    const tip = `${c.name}, ${c.state==="auth"?"signed out":c.dist}${c.protected?", protected":""}`;
+    return `<button class="ctx-tile" style="--c:${c.color}" aria-current="${c.id===S.ctx}" aria-label="${tip}" data-tip="${tip}" data-ctx="${c.id}">
+      ${c.short}${c.state!=="connected"?'<span class="dot"></span>':""}${c.protected?`<span class="lk">${ic("lock-simple")}</span>`:""}
+    </button>`; }).join("");
+  $("#rail").innerHTML = `<button class="rail-btn" data-tip="Home" data-go="home" aria-label="Home" aria-current="${S.screen==="home"}">${ic("house")}</button><span class="sep"></span>${tiles}
+    <button class="rail-btn add" data-tip="Add a context" data-go="welcome" aria-label="Connections" aria-current="${S.screen==="welcome"}">${ic("plus")}</button>
     <span class="sp"></span>
-    <button class="rail-btn" title="Assistant (Ctrl+I)" data-act="drawer" aria-label="Assistant" aria-current="${S.drawer}">${ic("sparkle")}</button>
-    <button class="rail-btn" title="Theme (Ctrl+Shift+L)" data-act="theme" aria-label="Theme">${ic("circle-half")}</button>
-    <button class="rail-btn" title="Settings (Ctrl+,)" data-go="settings" aria-label="Settings" aria-current="${S.screen==="settings"}">${ic("gear")}</button>`;
+    <button class="rail-btn" data-tip="Assistant  Ctrl I" data-act="drawer" aria-label="Assistant" aria-current="${S.drawer}">${ic("sparkle")}</button>
+    <button class="rail-btn" data-tip="Theme  Ctrl Shift L" data-act="theme" aria-label="Theme">${ic("circle-half")}</button>
+    <button class="rail-btn" data-tip="Settings  Ctrl ," data-go="settings" aria-label="Settings" aria-current="${S.screen==="settings"}">${ic("gear")}</button>`;
 }
 function renderNav(){
   const c = ctx();
