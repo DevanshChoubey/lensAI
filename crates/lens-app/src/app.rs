@@ -2,7 +2,7 @@
 //! the watches that depend on them (rules D1, D4). The shell draws and reports; this reacts.
 
 use crate::confirm::{Confirmations, ContextChip};
-use crate::screens::Screens;
+use crate::screens::{DetailView, PodDetailEvent, PodDetailScreen, Screens};
 use crate::shell::{
     ClockZone, ContentCtx, ContextView, NAV_GROUPS, NavItem, RailStatus, Screen, Shell, ShellEvent,
     ShellView, rail_status,
@@ -56,6 +56,9 @@ struct Running {
     pods_started: Option<SystemTime>,
     /// Sort, filter and selection of the list screens.
     screens: Screens,
+    /// The open pod detail, shown in the Pods slot. Dropping it drops its reads and its events
+    /// watch (rule D4): leaving Pods or switching context does.
+    detail: Option<PodDetailScreen>,
     /// What the app last saw of each context it opened, for the rail's rings.
     last_seen: BTreeMap<ContextId, RailStatus>,
     /// The confirmation dialog and the toast after it.
@@ -90,6 +93,7 @@ impl App {
                         pods: None,
                         pods_started: None,
                         screens: Screens::new(),
+                        detail: None,
                         last_seen: BTreeMap::new(),
                         confirm: Confirmations::new(),
                         protected: BTreeSet::new(),
@@ -137,6 +141,17 @@ impl App {
         match &self.mode {
             Mode::Unavailable(_) => None,
             Mode::Running(running) => running.screens.selected_pod(),
+        }
+    }
+
+    /// The pod whose detail is open, as (namespace, name).
+    pub fn open_detail(&self) -> Option<(&str, &str)> {
+        match &self.mode {
+            Mode::Unavailable(_) => None,
+            Mode::Running(running) => running.detail.as_ref().and_then(|d| {
+                let target = d.target();
+                Some((target.namespace.as_deref()?, target.name.as_str()))
+            }),
         }
     }
 
@@ -194,6 +209,9 @@ impl Running {
             pods: self.pods_started,
         };
         let screens = &mut self.screens;
+        let api = &self.api;
+        let detail = self.detail.as_mut();
+        let mut detail_events = Vec::new();
         let load_state = LoadState::of(&self.contexts);
         let view = ShellView {
             contexts: &views,
@@ -208,7 +226,12 @@ impl Running {
                 namespaces: namespaces.as_deref(),
                 pods: pods.as_deref(),
             };
-            screen(ui, ctx, &load_state, &results, started, screens);
+            let open = Open {
+                detail,
+                api,
+                events: &mut detail_events,
+            };
+            screen(ui, ctx, &load_state, &results, started, screens, open);
         });
         if !events.is_empty() {
             ui.ctx().request_repaint();
@@ -216,7 +239,39 @@ impl Running {
         for event in events {
             self.apply(ui, event);
         }
+        for event in detail_events {
+            self.apply_detail(&event);
+        }
+        if let Some((namespace, name)) = self.screens.take_open_request() {
+            self.open_pod(&namespace, &name);
+        }
         self.confirmations(ui, &views);
+    }
+
+    /// Opens the detail of a pod of the open context: reads it and watches its events. A detail
+    /// that was open is replaced, which drops its watch.
+    fn open_pod(&mut self, namespace: &str, name: &str) {
+        if let Some(context) = &self.current {
+            self.detail = Some(PodDetailScreen::open(
+                &self.api,
+                context,
+                namespace,
+                name,
+                self.clock.now(),
+            ));
+        }
+    }
+
+    fn apply_detail(&mut self, event: &PodDetailEvent) {
+        match event {
+            PodDetailEvent::Close => self.detail = None,
+            // The confirmation names context, namespace, kind, name and effect (rule A4).
+            PodDetailEvent::Delete(target) => {
+                self.confirm.request_delete(&self.api, target.clone());
+            }
+            // wired after Task J merges: open the logs view for the container.
+            PodDetailEvent::OpenLogs { .. } => {}
+        }
     }
 
     /// The confirmation dialog: opens it on the Delete key, draws it and its toast.
@@ -309,10 +364,20 @@ impl Running {
                 }
                 // The pods watch is for one scope; the old one stops when it is dropped (rule D4).
                 self.screens.scope_changed(&scope);
+                // A detail of a pod outside the new scope would be a pod the list does not show.
+                if let NamespaceScope::One(namespace) = &scope
+                    && self
+                        .detail
+                        .as_ref()
+                        .is_some_and(|d| d.target().namespace.as_ref() != Some(namespace))
+                {
+                    self.detail = None;
+                }
                 self.scope = scope;
                 self.start_pods();
             }
-            ShellEvent::NavSelected(_) | ShellEvent::TabClosed(_) => {}
+            // Leaving the Pods screen drops the detail and its events watch (rule D4).
+            ShellEvent::NavSelected(_) | ShellEvent::TabClosed(_) => self.detail = None,
             ShellEvent::ThemeToggled => {
                 let next = if ui.visuals().dark_mode {
                     egui::Theme::Light
@@ -344,6 +409,7 @@ impl Running {
         }
         self.namespaces = None;
         self.pods = None;
+        self.detail = None;
         self.screens.clear_selection();
         self.scope = NamespaceScope::All;
         self.namespaces = Some(self.api.watch_namespaces(&id));
@@ -395,7 +461,15 @@ struct Started {
     pods: Option<SystemTime>,
 }
 
-/// The content slot: the header (title, scope chips) and the selected list screen.
+/// What the content slot needs to show a pod's detail instead of the Pods list.
+struct Open<'a> {
+    detail: Option<&'a mut PodDetailScreen>,
+    api: &'a Api,
+    events: &'a mut Vec<PodDetailEvent>,
+}
+
+/// The content slot: the header (title, scope chips) and the selected list screen, or the open
+/// pod's detail in place of the Pods list.
 fn screen(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -403,7 +477,21 @@ fn screen(
     results: &Results<'_>,
     started: Started,
     screens: &mut Screens,
+    open: Open<'_>,
 ) {
+    if matches!(ctx.nav.screen(), Screen::Pods)
+        && let Some(detail) = open.detail
+    {
+        let view = DetailView {
+            theme: ctx.theme,
+            now: ctx.view.now,
+            zone: ctx.view.zone,
+            reduce_motion: ctx.reduce_motion,
+            context: ctx.context(),
+        };
+        open.events.extend(detail.show(ui, &view, open.api));
+        return;
+    }
     let p = ctx.theme.palette;
     ui.add_space(18.0);
     egui::Frame::new()
