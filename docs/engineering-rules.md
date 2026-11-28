@@ -1,0 +1,158 @@
+# Engineering rules
+
+These rules apply to every crate in this repo. Where a rule can be checked by a tool, the tool is
+the authority: `[workspace.lints]` in `Cargo.toml`, `clippy.toml`, `rustfmt.toml`, `deny.toml` and
+`.github/workflows/ci.yml`. A change that weakens one of those files needs the reason in the commit
+message and the owner's agreement.
+
+The product's one promise: **never show stale, partial or guessed cluster state as current, and
+never change a cluster without the user's confirmation.** Section A exists to keep it.
+
+The rules adapt Ledgerly's (`DevanshChoubey/tally-oss`, `docs/engineering-rules.md`). The
+Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dependency (section G).
+
+## A. Correctness: truthful cluster state, confirmed changes
+
+1. Every query returns exactly one of: a value with its freshness, `Unsupported { reason }` naming
+   what is not handled, or a typed error. "Forbidden by RBAC", "API group not served", "metrics
+   server missing" and "connection failed" are distinct results, never an empty list. A result
+   that covers only part of what was asked (some namespaces forbidden, a page limit hit) says it
+   is partial and what is missing.
+2. Freshness is part of the value (`lens_core::Freshness`): live (watch connected), stale (watch
+   dropped, with the time it dropped), or snapshot (one list, with the time it was taken). A view
+   whose watch has dropped never keeps showing as live. The active context and namespace are
+   always visible.
+3. No wildcard (`_ =>`) match arms over the closed domain enums in `lens-core` and `lens-api`
+   (`Freshness`, `ActionRisk`, `StreamState`, `ResultScope` and any later ones). A new variant must
+   fail to compile until every match handles it. Enums mirroring open Kubernetes strings (pod
+   phase, condition reason) keep an explicit `Other(String)` variant instead of a wildcard.
+4. Every cluster-changing action has an `ActionRisk` (read, write, destructive). Destructive
+   actions (delete, drain, scale to zero, rollback, uninstall, exec into a node, secret reveal)
+   need a confirmation that names the context, namespace, kind, name and effect. The same gate
+   applies in the UI, the CLI and over MCP. Use server-side dry run where the API offers it, and
+   show its result before the real call.
+5. A confirmed action is bound to the context, namespace and resource version it was confirmed
+   for. Switching context or namespace cancels pending confirmations. A conflict (the object
+   changed since it was shown) is reported, never retried silently with the newer version.
+6. Every expected value in a test carries provenance, recorded next to it:
+   - `observed`: recorded from a real API server (distribution, Kubernetes version, date), stored
+     as a fixture under `fixtures/`; or
+   - `derived`: worked out from the Kubernetes API reference, a KEP or the official docs (URL and
+     date read), with the reasoning written in the test.
+   Expected values never come from running our own code and copying the output. A case without
+   provenance is `pending`, and the feature it covers counts as unverified.
+7. Results are deterministic: same input, same output, regardless of thread count, hash seed,
+   locale, time zone or platform. Collections that reach output are ordered (`BTreeMap`, sorted
+   `Vec`), never `HashMap` iteration order. Table sorts are stable.
+8. Resource quantities (CPU, memory, storage) are parsed exactly: CPU as integer millicores,
+   bytes as integers. `f32` and `f64` are banned in headless crates (clippy `float_arithmetic`
+   denied); `lens-app` may use them for layout and for display-only ratios, with a reason.
+9. YAML and JSON from the cluster keep unknown fields. Editing writes with server-side apply and a
+   named field manager; a field is never dropped silently, and a lost field is a reported warning.
+10. The assistant and the MCP server only read and propose. A proposed change goes through the
+    same confirmation as a human's (A4); the assistant never supplies a figure the backend did
+    not return.
+
+## B. Code quality
+
+1. `unsafe` is forbidden (`unsafe_code = "forbid"`) in every crate except a named FFI crate
+   (`lens-ffi`, created only when needed). Every `unsafe` block there has a `// SAFETY:` comment.
+2. Library crates do not panic on any input: no `unwrap`, `expect`, `panic!`, `unreachable!`,
+   `todo!`, `unimplemented!`, or panicking indexing/slicing/arithmetic on outside data. Tests,
+   benches and build scripts may use them.
+3. Errors are typed per crate (`thiserror`). `anyhow` only in binaries. A user-facing error says
+   what failed, where (context, namespace, kind, name, container, file and line) and what the user
+   can do.
+4. `cargo clippy --all-targets --all-features -- -D warnings` and `cargo fmt --check` pass. No
+   stubs, `todo!` or commented-out code is merged.
+5. Every `#[allow(...)]` has a `reason = "..."`. Prefer `#[expect(...)]`.
+6. Public items in library crates are documented (`missing_docs`).
+7. Dependencies are checked by `cargo-deny`: permissive licences only (MIT, Apache-2.0, BSD-2/3,
+   ISC, Zlib, Unicode-3.0, MPL-2.0), no known advisories, crates.io sources only, plus the pinned
+   srelens git repository (section G). The MIT/Apache crates may depend only on
+   MIT/Apache/BSD/ISC crates.
+8. C/C++ dependencies must build on Windows, macOS and Linux in CI with no manual install step
+   (vendored/bundled features).
+
+## C. Complexity and structure
+
+1. Headless crates (everything except `lens-app`) never depend on egui/eframe/wgpu/winit or any UI
+   crate. CI checks this with `cargo tree`.
+2. srelens crates are used from `lens-api` only. `lens-app` never imports `srelens_*`; it talks to
+   `lens-api` and the types in `lens-core`.
+3. One trait per seam: `ClusterBackend` (`lens-api` ↔ srelens), so tests run against recorded
+   fixtures. No other traits or generics until a second implementation exists.
+4. Limits: cognitive complexity 25, function length 80 lines, 7 arguments, type complexity 250.
+   Exceeding one needs an `#[expect]` with a reason.
+5. One query path for cluster state: every status, count, readiness figure and age on screen comes
+   from `lens-api`. The UI never derives cluster state (no counting pods, no computing readiness).
+6. No global mutable state. Configuration and the clock (`Clock` value) are passed in.
+7. Modules over 800 lines get split, unless generated or one coherent table of cases.
+8. Crate boundaries are frozen per wave: a task may not change another crate's public interface;
+   it files the need in `docs/interface-requests.md` and the wave reviewer decides.
+
+## D. Production grade
+
+1. The UI thread never blocks or awaits: no I/O, cluster call, exec, port forward, Helm render or
+   AI call on it. `lens-api` owns one async runtime on background threads. A request returns a
+   ticket the screen polls each frame.
+2. Streams (watches, logs, exec, port forwards, events) deliver through bounded channels and wake
+   the UI through a repaint callback (`Fn() + Send + Sync`), so `lens-api` never depends on
+   egui. Many streams run at once; none blocks another.
+3. Backpressure is visible. When a log or event stream outruns the UI, the oldest lines are
+   dropped and a "N lines dropped" marker is shown. Nothing is lost silently.
+4. Every stream and long operation can be cancelled, and cancellation is tested (stops promptly,
+   leaves no partial state). Closing a tab or switching context cancels its streams.
+5. Kubeconfig files, YAML, Helm charts, API responses, log bytes and terminal output (escape
+   sequences) are untrusted input. Parsers are fuzzed (`cargo-fuzz`) and never panic, hang or
+   allocate without bound.
+6. Network goes only to the API servers of contexts the user opened, the auth plugins their
+   kubeconfig names, and explicit user actions (update check, cloud AI). No telemetry. Starting
+   the app contacts no cluster until a context is opened.
+7. Secrets: tokens, client keys, exec-credential output and `Secret` data never reach logs,
+   crash reports or the assistant. Secret values stay hidden until an explicit reveal. App
+   credentials (AI keys) live in the OS keychain only.
+8. Logging and tracing use `tracing`, with spans around every request, stream, action and file
+   operation. Logs never contain object contents by default.
+9. CI runs on Linux while the repo is private; Windows and macOS join the test matrix before the
+   first public release. Frame-time and startup budgets get benchmarks once the shell exists; a
+   regression over 10% fails the benchmark job.
+10. Large lists are virtualised: a table of 10,000 rows keeps a frame under 16 ms.
+
+## E. Tests
+
+1. Layers, each with a home: unit tests next to the code; `insta` snapshots for parsed and
+   rendered view models; `proptest` for invariants and round-trips; recorded API fixtures behind
+   `ClusterBackend`; UI tests with `egui_kittest`; an end-to-end job against a local `kind`
+   cluster once the shell exists.
+2. A bug fix starts with a test that fails without the fix.
+3. Never delete, `#[ignore]`, loosen or rewrite a test's expected value to get CI green. If an
+   expected value is wrong, fix it with new provenance (A6) in a separate, explained change.
+4. Tests are hermetic: no network, no live cluster (except the `kind` job), no wall clock (inject
+   `Clock`), no machine-specific paths.
+5. Coverage floor: 85% line coverage on `lens-core` and `lens-api` (checked with
+   `cargo-llvm-cov`), once implemented.
+6. Snapshot changes need a reason in the commit.
+7. Test data is fictional: no real cluster names, hostnames, ARNs, account IDs, IPs, tokens or
+   certificates. Use `example.com`, `10.0.0.0/8` and made-up names.
+
+## F. Process
+
+1. Small changes: one concern per change, ideally under 400 changed lines excluding snapshots.
+2. Review: a fresh reviewer reads the diff itself, not the author's summary.
+3. Commits explain why. Breaking a rule above requires saying so in the commit message.
+4. CI must be green before merge.
+5. Clean room for the design: no code, artwork, icons or screenshots from Lens, Freelens or other
+   Kubernetes desktop apps are used as design input. The mock (`design/mock/index.html`) is the
+   design contract. "Lens" is a working name and appears in no product icon; factual
+   compatibility labels are fine.
+
+## G. Upstream (srelens)
+
+1. srelens crates are a git dependency pinned to one commit (`rev = "..."` in `Cargo.toml`), never
+   a branch. Bumping the pin is its own change, and its commit summarises the upstream changes
+   it brings in.
+2. A change we need in srelens goes upstream as a pull request. Until it lands, any local patch is
+   recorded in `docs/upstream-patches.md` with the upstream PR link.
+3. srelens is MIT licensed. Its copyright notice is kept in `NOTICE`, and any srelens code copied
+   into this repo keeps its MIT header.

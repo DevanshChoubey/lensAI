@@ -1,0 +1,74 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+repository = "https://github.com/DevanshChoubey/lens-oss"
+
+[workspace.dependencies]
+# Internal crates
+lens-core = { path = "crates/lens-core" }
+lens-api = { path = "crates/lens-api" }
+# Kubernetes backend: srelens (MIT), pinned to one commit (rule G1). Used from lens-api only (C2).
+srelens-registry = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
+# Plumbing
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# UI (lens-app only, rule C1)
+# Held at 0.36: srelens pins kube 4.0.0 -> serde-saphyr 0.0.27 -> smallvec <1.16, and egui 0.37
+# needs smallvec 1.16. Lift when srelens moves to kube 5 (docs/upstream-patches.md).
+egui = "0.36"
+eframe = { version = "0.36", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11", "accesskit"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unused_must_use = "deny"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Rule B2: library code must not panic on outside input.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+# Rule A8: no floats outside app layout (lens-app allows it with a reason).
+float_arithmetic = "deny"
+float_cmp = "deny"
+cast_precision_loss = "deny"
+# Rule A3: no wildcard arms over our own enums.
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+# Rule B5: every allow needs a reason.
+allow_attributes_without_reason = "deny"
+# Rule C4: complexity limits (values in clippy.toml).
+cognitive_complexity = "warn"
+too_many_lines = "warn"
+too_many_arguments = "warn"
+type_complexity = "warn"
+# Logging goes through tracing.
+print_stdout = "warn"
+print_stderr = "warn"
+dbg_macro = "deny"
+# Pedantic lints that are noise for this codebase.
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+overflow-checks = true
+
+[profile.dev.package."*"]
+opt-level = 1
