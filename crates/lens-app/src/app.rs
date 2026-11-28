@@ -1,14 +1,15 @@
 //! The app: owns the [`Api`], the list of contexts, which one is open, the namespace scope and
 //! the watches that depend on them (rules D1, D4). The shell draws and reports; this reacts.
 
+use crate::screens::Screens;
 use crate::shell::{
-    ClockZone, ContentCtx, ContextView, RailStatus, Screen, Shell, ShellEvent, ShellView,
-    rail_status,
+    ClockZone, ContentCtx, ContextView, NAV_GROUPS, NavItem, RailStatus, Screen, Shell, ShellEvent,
+    ShellView, rail_status,
 };
 use crate::theme;
 use egui::{RichText, Ui};
 use lens_api::{Api, BackendError, ClusterBackend, Repaint, Ticket, TicketPoll, Watch};
-use lens_core::{Clock, ContextId, ContextInfo, NamespaceRow, NamespaceScope};
+use lens_core::{Clock, ContextId, ContextInfo, NamespaceRow, NamespaceScope, PodRow, QueryResult};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -45,6 +46,12 @@ struct Running {
     namespaces: Option<Watch<NamespaceRow>>,
     /// When the namespaces watch was started, for "Connecting for 42s".
     namespaces_started: Option<SystemTime>,
+    /// The pods of the open context in the current scope; restarted when the scope changes.
+    pods: Option<Watch<PodRow>>,
+    /// When the pods watch was started, for "Connecting for 42s".
+    pods_started: Option<SystemTime>,
+    /// Sort, filter and selection of the list screens.
+    screens: Screens,
     /// What the app last saw of each context it opened, for the rail's rings.
     last_seen: BTreeMap<ContextId, RailStatus>,
 }
@@ -71,6 +78,9 @@ impl App {
                         scope: NamespaceScope::All,
                         namespaces: None,
                         namespaces_started: None,
+                        pods: None,
+                        pods_started: None,
+                        screens: Screens::new(),
                         last_seen: BTreeMap::new(),
                     })),
                 }
@@ -93,6 +103,14 @@ impl App {
             running.zone = zone;
         }
         self
+    }
+
+    /// The pod selected in the Pods list, as (namespace, name).
+    pub fn selected_pod(&self) -> Option<(&str, &str)> {
+        match &self.mode {
+            Mode::Unavailable(_) => None,
+            Mode::Running(running) => running.screens.selected_pod(),
+        }
     }
 
     /// Draws one frame into `ui`.
@@ -143,7 +161,12 @@ impl Running {
         };
         let views = self.context_views(infos);
         let namespaces = self.namespaces.as_ref().and_then(Watch::latest);
-        let namespaces_started = self.namespaces_started;
+        let pods = self.pods.as_ref().and_then(Watch::latest);
+        let started = Started {
+            namespaces: self.namespaces_started,
+            pods: self.pods_started,
+        };
+        let screens = &mut self.screens;
         let load_state = LoadState::of(&self.contexts);
         let view = ShellView {
             contexts: &views,
@@ -154,7 +177,11 @@ impl Running {
             zone: self.zone,
         };
         let events = self.shell.show(ui, &view, |ui, ctx| {
-            screen(ui, ctx, &load_state, namespaces_started);
+            let results = Results {
+                namespaces: namespaces.as_deref(),
+                pods: pods.as_deref(),
+            };
+            screen(ui, ctx, &load_state, &results, started, screens);
         });
         if !events.is_empty() {
             ui.ctx().request_repaint();
@@ -209,8 +236,10 @@ impl Running {
         match event {
             ShellEvent::ContextSelected(id) => self.open_context(id),
             ShellEvent::ScopeChanged(scope) => {
-                // Task F's pods watch is restarted here when the scope changes (rule D4).
+                // The pods watch is for one scope; the old one stops when it is dropped (rule D4).
+                self.screens.scope_changed(&scope);
                 self.scope = scope;
+                self.start_pods();
             }
             ShellEvent::NavSelected(_) | ShellEvent::TabClosed(_) => {}
             ShellEvent::ThemeToggled => {
@@ -239,10 +268,23 @@ impl Running {
             self.last_seen.insert(old, left);
         }
         self.namespaces = None;
+        self.pods = None;
+        self.screens.clear_selection();
         self.scope = NamespaceScope::All;
         self.namespaces = Some(self.api.watch_namespaces(&id));
         self.namespaces_started = Some(self.clock.now());
         self.current = Some(id);
+        self.start_pods();
+    }
+
+    /// (Re)starts the pods watch for the open context and the current scope. Replacing the old
+    /// watch drops it, which cancels it.
+    fn start_pods(&mut self) {
+        let Some(id) = &self.current else {
+            return;
+        };
+        self.pods = Some(self.api.watch_pods(id, self.scope.clone()));
+        self.pods_started = Some(self.clock.now());
     }
 }
 
@@ -265,13 +307,27 @@ impl LoadState {
     }
 }
 
-/// The content slot. Task F replaces the placeholder bodies with the Namespaces and Pods screens;
-/// the header (title, scope chips, freshness line) is the one they will keep.
+/// The latest results of the open context's watches, for the content slot.
+struct Results<'a> {
+    namespaces: Option<&'a QueryResult<Vec<NamespaceRow>>>,
+    pods: Option<&'a QueryResult<Vec<PodRow>>>,
+}
+
+/// When each watch was started, for "Connecting for 42s".
+#[derive(Clone, Copy)]
+struct Started {
+    namespaces: Option<SystemTime>,
+    pods: Option<SystemTime>,
+}
+
+/// The content slot: the header (title, scope chips) and the selected list screen.
 fn screen(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
     load: &LoadState,
-    namespaces_started: Option<SystemTime>,
+    results: &Results<'_>,
+    started: Started,
+    screens: &mut Screens,
 ) {
     let p = ctx.theme.palette;
     ui.add_space(18.0);
@@ -281,6 +337,10 @@ fn screen(
             if let Some(message) = no_context_message(ctx, load) {
                 ui.label(RichText::new(message).color(p.ink_2));
                 return;
+            }
+            if let Some(group) = group_of(ctx.nav) {
+                ui.label(RichText::new(group).size(12.0).color(p.ink_3));
+                ui.add_space(4.0);
             }
             ui.horizontal(|ui| {
                 ui.label(
@@ -293,16 +353,9 @@ fn screen(
             ui.add_space(14.0);
             match ctx.nav.screen() {
                 Screen::Namespaces => {
-                    let latest = ctx.view.namespaces;
-                    ctx.freshness_line(ui, latest, "namespaces", namespaces_started);
-                    ui.add_space(12.0);
-                    ui.label(
-                        RichText::new("The Namespaces list is built in Task F.").color(p.ink_3),
-                    );
+                    screens.show_namespaces(ui, ctx, results.namespaces, started.namespaces);
                 }
-                Screen::Pods => {
-                    ui.label(RichText::new("The Pods list is built in Task F.").color(p.ink_3));
-                }
+                Screen::Pods => screens.show_pods(ui, ctx, results.pods, started.pods),
                 Screen::NotBuilt => {
                     // Only built entries can be opened, so this is unreachable from the sidebar.
                     ui.label(
@@ -312,6 +365,14 @@ fn screen(
                 }
             }
         });
+}
+
+/// The sidebar group an entry sits in, for the breadcrumb above its title (`.crumbs` in the mock).
+fn group_of(item: NavItem) -> Option<&'static str> {
+    NAV_GROUPS
+        .iter()
+        .find(|(_, items)| items.contains(&item))
+        .map(|(group, _)| *group)
 }
 
 /// Why there is nothing to show yet, in words: no listing, a failed listing, or no context open.
@@ -336,4 +397,4 @@ impl eframe::App for App {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

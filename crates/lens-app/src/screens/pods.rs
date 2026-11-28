@@ -1,0 +1,274 @@
+//! The Pods screen (`SCREENS.pods` in `design/mock/index.html`): name, namespace (when the scope
+//! is All), status pill, ready, restarts, node, age. The status word is the backend's
+//! (`PodRow.status`); the screen only colours it (rule C5).
+
+use super::pill::{pill, pod_tone};
+use super::states::{self, Body};
+use super::table::{self, Column, Sort, TableSpec};
+use super::{context_name, link_cell, scope_words, search_box, text_cell, text_cell_response};
+use crate::shell::ContentCtx;
+use crate::theme;
+use egui::{RichText, Ui};
+use lens_core::{NamespaceScope, PodRow, QueryResult, age_since};
+use std::cmp::{Ordering, Reverse};
+use std::time::SystemTime;
+
+const NAME: usize = 0;
+const NAMESPACE: usize = 1;
+const STATUS: usize = 2;
+const READY: usize = 3;
+const RESTARTS: usize = 4;
+const NODE: usize = 5;
+const AGE: usize = 6;
+
+/// More restarts than this are drawn in the failing colour (the mock's `p.rs>5`).
+const MANY_RESTARTS: u32 = 5;
+
+const fn column(title: &'static str, width: Option<f32>, right: bool, optional: bool) -> Column {
+    Column {
+        title,
+        width,
+        min_width: 220.0,
+        right,
+        enabled: true,
+        optional,
+    }
+}
+
+const COLUMNS: [Column; 7] = [
+    column("Name", None, false, false),
+    column("Namespace", Some(150.0), false, false),
+    column("Status", Some(170.0), false, false),
+    column("Ready", Some(70.0), true, false),
+    column("Restarts", Some(84.0), true, false),
+    column("Node", Some(230.0), false, true),
+    column("Age", Some(76.0), true, false),
+];
+
+/// What the screen remembers.
+#[derive(Debug, Clone)]
+pub(super) struct PodsState {
+    pub(super) sort: Sort,
+    pub(super) filter: String,
+    /// The selected pod: (namespace, name).
+    pub(super) selected: Option<(String, String)>,
+}
+
+impl Default for PodsState {
+    fn default() -> Self {
+        Self {
+            sort: Sort {
+                column: NAMESPACE,
+                descending: false,
+            },
+            filter: String::new(),
+            selected: None,
+        }
+    }
+}
+
+/// Orders by the sorted column, then by namespace, then by name (rule A7: a stable tie-break,
+/// the same whichever way the column runs).
+fn compare(a: &PodRow, b: &PodRow, sort: Sort) -> Ordering {
+    let primary = match sort.column {
+        NAME => a.name.cmp(&b.name),
+        STATUS => a.status.cmp(&b.status),
+        READY => (a.ready.ready, a.ready.total).cmp(&(b.ready.ready, b.ready.total)),
+        RESTARTS => a.restarts.cmp(&b.restarts),
+        NODE => a.node.cmp(&b.node),
+        // Ascending age is youngest first, so the creation time runs backwards.
+        AGE => Reverse(a.created).cmp(&Reverse(b.created)),
+        _ => a.namespace.cmp(&b.namespace),
+    };
+    let primary = if sort.descending {
+        primary.reverse()
+    } else {
+        primary
+    };
+    primary
+        .then_with(|| a.namespace.cmp(&b.namespace))
+        .then_with(|| a.name.cmp(&b.name))
+}
+
+/// A node's name for the list: the first DNS label (`ip-10-4-1-21` for
+/// `ip-10-4-1-21.example.internal`), as the mock shows it. An IP address is kept whole. Display
+/// only; the full name is in the tooltip.
+fn short_node(node: &str) -> &str {
+    if node.parse::<std::net::IpAddr>().is_ok() {
+        return node;
+    }
+    node.split('.').next().unwrap_or(node)
+}
+
+/// Rows whose name contains `filter`, ignoring case, in display order.
+fn visible<'a>(rows: &'a [PodRow], filter: &str, sort: Sort) -> Vec<&'a PodRow> {
+    let needle = filter.trim().to_lowercase();
+    let mut shown: Vec<&PodRow> = rows
+        .iter()
+        .filter(|r| needle.is_empty() || r.name.to_lowercase().contains(&needle))
+        .collect();
+    shown.sort_by(|a, b| compare(a, b, sort));
+    shown
+}
+
+pub(super) fn show(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    state: &mut PodsState,
+    result: Option<&QueryResult<Vec<PodRow>>>,
+    connecting_since: Option<SystemTime>,
+) {
+    ctx.list_freshness_line(ui, result, ("pod", "pods"), connecting_since);
+    ui.add_space(12.0);
+    let theme = ctx.theme;
+    let theme = &theme;
+    let scope = scope_words(ctx.view.scope).to_owned();
+    let scope = scope.as_str();
+    match states::classify(result) {
+        Body::Connecting => states::connecting(ui, theme, "pods", context_name(ctx)),
+        Body::Forbidden(error) => {
+            states::forbidden(ui, theme, "pods", context_name(ctx), scope, error);
+        }
+        Body::Failed(error) => states::failed(ui, theme, "pods", context_name(ctx), error),
+        Body::Unsupported(reason) => states::unsupported(ui, theme, "pods", reason),
+        Body::Rows {
+            rows,
+            live,
+            missing,
+        } => {
+            if !rows.is_empty() {
+                search_box(ui, theme, &mut state.filter, "Filter by name");
+                ui.add_space(12.0);
+            }
+            if let Some(missing) = missing {
+                states::partial_notice(ui, theme, "pods", missing);
+            }
+            if rows.is_empty() {
+                if missing.is_some() {
+                    states::empty_but_partial(ui, theme, "pods");
+                } else {
+                    states::empty(ui, theme, "pods", scope, live);
+                }
+            } else {
+                list(ui, ctx, state, rows);
+            }
+        }
+    }
+}
+
+fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[PodRow]) {
+    let shown = visible(rows, &state.filter, state.sort);
+    if shown.is_empty() {
+        states::no_match(ui, &ctx.theme, "pods", state.filter.trim());
+        return;
+    }
+    let mut columns = COLUMNS;
+    if let Some(namespace) = columns.get_mut(NAMESPACE) {
+        namespace.enabled = matches!(ctx.view.scope, NamespaceScope::All);
+    }
+    let spec = TableSpec {
+        id: "pods-table",
+        columns: &columns,
+        sort: state.sort,
+        row_count: shown.len(),
+    };
+    let selected = state.selected.clone();
+    let mut scope_pick = None;
+    let events = table::show(
+        ui,
+        &ctx.theme,
+        &spec,
+        &|row| {
+            shown.get(row).is_some_and(|r| {
+                selected
+                    .as_ref()
+                    .is_some_and(|(ns, name)| *ns == r.namespace && *name == r.name)
+            })
+        },
+        &mut |ui, row, col| {
+            if let Some(pod) = shown.get(row) {
+                cell(ui, ctx, pod, col, &mut scope_pick);
+            }
+        },
+    );
+    if let Some(namespace) = scope_pick {
+        ctx.set_scope(NamespaceScope::One(namespace));
+    }
+    if let Some(column) = events.header_clicked {
+        state.sort = state.sort.clicked(column);
+    }
+    if let Some(row) = events.row_clicked
+        && let Some(pod) = shown.get(row)
+    {
+        state.selected = Some((pod.namespace.clone(), pod.name.clone()));
+    }
+}
+
+/// One cell of a visible row.
+fn cell(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    pod: &PodRow,
+    col: usize,
+    scope_pick: &mut Option<String>,
+) {
+    let p = ctx.theme.palette;
+    match col {
+        NAME => text_cell(ui, RichText::new(&pod.name).color(p.ink)),
+        NAMESPACE => {
+            if link_cell(ui, &ctx.theme, &pod.namespace) {
+                *scope_pick = Some(pod.namespace.clone());
+            }
+        }
+        STATUS => {
+            pill(ui, &p, pod_tone(&pod.phase, &pod.status), &pod.status);
+        }
+        READY => text_cell(
+            ui,
+            RichText::new(format!("{}/{}", pod.ready.ready, pod.ready.total)).color(p.ink),
+        ),
+        RESTARTS => {
+            let text = RichText::new(pod.restarts.to_string());
+            text_cell(
+                ui,
+                if pod.restarts > MANY_RESTARTS {
+                    text.font(theme::semibold_font(13.0)).color(p.bad)
+                } else {
+                    text.color(p.ink_3)
+                },
+            );
+        }
+        NODE => match pod.node.as_deref() {
+            Some(node) => {
+                text_cell_response(ui, RichText::new(short_node(node)).color(p.ink_3))
+                    .on_hover_text(node);
+            }
+            None => {
+                text_cell(ui, RichText::new("not scheduled").color(p.ink_3));
+            }
+        },
+        AGE => text_cell(
+            ui,
+            RichText::new(pod.created.map_or_else(
+                || "unknown".to_owned(),
+                |created| age_since(created, ctx.view.now),
+            ))
+            .color(p.ink_3),
+        ),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short_node;
+
+    // provenance: derived from the mock's nodeName (first label of the node's DNS name); an IP
+    // address has no labels to drop.
+    #[test]
+    fn a_node_name_is_cut_at_the_first_dot_unless_it_is_an_address() {
+        assert_eq!(short_node("ip-10-4-1-21.example.internal"), "ip-10-4-1-21");
+        assert_eq!(short_node("kind-control-plane"), "kind-control-plane");
+        assert_eq!(short_node("10.0.0.7"), "10.0.0.7");
+    }
+}
