@@ -6,10 +6,12 @@
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
+mod age;
 mod context;
 mod query;
 mod rows;
 
+pub use age::{age_since, human_age};
 pub use context::{ContextId, ContextInfo, NamespaceScope};
 pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, Target};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
