@@ -23,8 +23,8 @@ use super::pill::{PillTone, pill, pod_tone};
 use crate::shell::{ClockZone, ContextView, format_hms};
 use crate::theme::{self, Theme};
 use egui::{
-    Button, Color32, CornerRadius, Frame, Label, Margin, Rect, RichText, Sense, Stroke, Ui, Vec2,
-    WidgetInfo, WidgetType,
+    Button, Color32, CornerRadius, FontId, Frame, Label, Margin, Rect, Response, RichText,
+    ScrollArea, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, WidgetType,
 };
 use lens_api::{Api, Ticket, TicketPoll, Watch};
 use lens_core::{
@@ -228,12 +228,20 @@ impl PodDetailScreen {
         }
         let theme = view.theme;
         let context = view.context.map_or("this context", |c| c.name.as_str());
+        if !ui.ctx().egui_wants_keyboard_input() {
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::L)) {
+                self.open_logs(&mut events);
+            }
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Y)) {
+                self.tab = DetailTab::Yaml;
+            }
+        }
         ui.add_space(18.0);
         Frame::new()
             .inner_margin(Margin::symmetric(24, 0))
             .show(ui, |ui| {
                 ui.set_max_width(MAX_WIDTH);
-                self.title(ui, &theme, &mut events);
+                self.title(ui, view, context, &mut events);
                 ui.add_space(8.0);
                 if self.snapshot_line(ui, view) {
                     self.refresh(api);
@@ -241,30 +249,59 @@ impl PodDetailScreen {
                 ui.add_space(10.0);
                 self.head(ui, view, context, &mut events);
                 self.tab_bar(ui, &theme);
-                match self.tab {
-                    DetailTab::Overview => {
-                        overview::show(ui, view, context, &self.pod, &mut events);
-                    }
-                    DetailTab::Yaml => {
-                        yaml::show(ui, view, context, &self.yaml, &self.yaml_lines);
-                    }
-                    DetailTab::Events => events::show(
-                        ui,
-                        view,
-                        context,
-                        &self.events,
-                        &self.target,
-                        self.events_since,
-                    ),
-                    DetailTab::Logs => logs_placeholder(ui, &theme),
-                }
             });
+        match self.tab {
+            // The scroll area spans the content slot, so its bar sits at the slot's right edge
+            // and not in the middle of the page; the content keeps its own maximum width.
+            DetailTab::Overview => {
+                ScrollArea::vertical()
+                    .id_salt("pod-detail-overview")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        body(ui, |ui| {
+                            overview::show(ui, view, context, &self.pod, &mut events);
+                        });
+                    });
+            }
+            DetailTab::Yaml => body(ui, |ui| {
+                yaml::show(ui, view, context, &self.yaml, &self.yaml_lines);
+            }),
+            DetailTab::Events => body(ui, |ui| {
+                events::show(
+                    ui,
+                    view,
+                    context,
+                    &self.events,
+                    &self.target,
+                    self.events_since,
+                );
+            }),
+            DetailTab::Logs => body(ui, |ui| logs_placeholder(ui, &theme)),
+        }
         events
     }
 
-    /// The crumb (the way back) and the pod's name as the title.
-    fn title(&self, ui: &mut Ui, theme: &Theme, events: &mut Vec<PodDetailEvent>) {
-        let p = theme.palette;
+    /// Asks for the logs: the first container's, and the Logs tab (built by a later task).
+    fn open_logs(&mut self, events: &mut Vec<PodDetailEvent>) {
+        self.tab = DetailTab::Logs;
+        if let ReadState::Done(QueryResult::Value(snapshot)) = &self.pod.state
+            && let Some(first) = snapshot.value.containers.first()
+        {
+            events.push(PodDetailEvent::OpenLogs {
+                container: first.name.clone(),
+            });
+        }
+    }
+
+    /// The crumb (the way back), then the pod's name with the context chip (`.crumb`, `h1`).
+    fn title(
+        &self,
+        ui: &mut Ui,
+        view: &DetailView<'_>,
+        context: &str,
+        events: &mut Vec<PodDetailEvent>,
+    ) {
+        let p = view.theme.palette;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let back = ui
@@ -284,42 +321,59 @@ impl PodDetailScreen {
             }
         });
         ui.add_space(4.0);
-        ui.add(
-            Label::new(
-                RichText::new(&self.target.name)
-                    .font(theme::semibold_font(20.0))
-                    .color(p.ink),
-            )
-            .selectable(false)
-            .truncate(),
-        );
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.add(
+                Label::new(
+                    RichText::new(&self.target.name)
+                        .font(theme::semibold_font(20.0))
+                        .color(p.ink),
+                )
+                .selectable(false)
+                .wrap_mode(egui::TextWrapMode::Extend),
+            );
+            Frame::new()
+                .stroke(Stroke::new(1.0, p.line))
+                .corner_radius(CornerRadius::same(10))
+                .inner_margin(Margin::symmetric(8, 1))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    if let Some(color) = view.context.map(|c| c.color) {
+                        let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+                        ui.painter().rect_filled(dot, 2, color);
+                    }
+                    ui.label(RichText::new(context).size(12.0).color(p.ink_2));
+                });
+        });
     }
 
-    /// When the pod was read, and the Refresh button. True when Refresh was clicked.
+    /// The freshness line (`.tide`): a rule across, "Snapshot, read 12s ago" at its right end in
+    /// the snapshot tone, and a small Refresh button after it. True when Refresh was clicked.
     fn snapshot_line(&self, ui: &mut Ui, view: &DetailView<'_>) -> bool {
         let p = view.theme.palette;
-        let text = match &self.pod.state {
-            ReadState::Pending => "Reading the pod".to_owned(),
-            ReadState::Lost => "Not read".to_owned(),
-            ReadState::Done(QueryResult::Value(snapshot)) => {
-                freshness_words(snapshot.freshness, view)
+        let line = match &self.pod.state {
+            ReadState::Pending => Line::quiet("Reading the pod", ""),
+            ReadState::Lost
+            | ReadState::Done(QueryResult::Unsupported { .. } | QueryResult::Error(_)) => {
+                Line::quiet("Not read", "")
             }
-            ReadState::Done(QueryResult::Unsupported { .. } | QueryResult::Error(_)) => {
-                "Not read".to_owned()
+            ReadState::Done(QueryResult::Value(snapshot)) => {
+                freshness_line(snapshot.freshness, view)
             }
         };
         let mut refresh = false;
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(text).color(p.ink_3));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button = ui.add(Button::new(format!(
-                    "{}  Refresh",
-                    theme::icons::ARROW_CLOCKWISE
-                )));
+        ui.allocate_ui_with_layout(
+            Vec2::new(ui.available_width(), 24.0),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                let button = ui
+                    .add(Button::new(RichText::new(theme::icons::ARROW_CLOCKWISE)).small())
+                    .on_hover_text("Read the pod again");
                 button.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Refresh"));
                 refresh = button.clicked();
-            });
-        });
+                draw_line(ui, &p, &line);
+            },
+        );
         // The age moves while nothing else does.
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs(1));
@@ -422,25 +476,47 @@ impl PodDetailScreen {
         }
     }
 
-    /// The actions. Delete is real; the rest are in the mock and not built, so they are dimmed.
+    /// The actions. Logs, Edit (the YAML tab for now) and Delete are real; Shell, Forward and
+    /// Evict are in the mock and not built, so they are dimmed.
     fn actions(&mut self, ui: &mut Ui, view: &DetailView<'_>, events: &mut Vec<PodDetailEvent>) {
         let p = view.theme.palette;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            if action(ui, theme::icons::SCROLL, "Logs", p.ink, true).clicked() {
-                self.tab = DetailTab::Logs;
+            if action(ui, &p, theme::icons::SCROLL, "Logs", Some("L"), false, true).clicked() {
+                self.open_logs(events);
             }
-            for (icon, label) in [
-                (theme::icons::TERMINAL_WINDOW, "Shell"),
-                (theme::icons::PLUGS_CONNECTED, "Forward"),
-                (theme::icons::PENCIL_SIMPLE, "Edit"),
+            for (icon, label, key) in [
+                (theme::icons::TERMINAL_WINDOW, "Shell", "S"),
+                (theme::icons::PLUGS_CONNECTED, "Forward", "F"),
             ] {
-                action(ui, icon, label, p.ink, false).on_disabled_hover_text(NOT_BUILT);
+                action(ui, &p, icon, label, Some(key), false, false).on_hover_text(NOT_BUILT);
+            }
+            if action(
+                ui,
+                &p,
+                theme::icons::PENCIL_SIMPLE,
+                "Edit",
+                Some("Y"),
+                false,
+                true,
+            )
+            .on_hover_text("Shows the YAML. Editing arrives later.")
+            .clicked()
+            {
+                self.tab = DetailTab::Yaml;
             }
             // Evict has no `ResourceKind` action yet; Delete is the one destructive action built.
-            action(ui, theme::icons::ARROW_SQUARE_OUT, "Evict", p.bad, false)
-                .on_disabled_hover_text(NOT_BUILT);
-            if action(ui, theme::icons::TRASH, "Delete", p.bad, true).clicked() {
+            action(
+                ui,
+                &p,
+                theme::icons::ARROW_SQUARE_OUT,
+                "Evict",
+                None,
+                true,
+                false,
+            )
+            .on_hover_text(NOT_BUILT);
+            if action(ui, &p, theme::icons::TRASH, "Delete", None, true, true).clicked() {
                 events.push(PodDetailEvent::Delete(self.target.clone()));
             }
         });
@@ -511,26 +587,181 @@ impl PodDetailScreen {
     }
 }
 
-/// How the snapshot line says how current the pod is: exhaustive over [`Freshness`] (rule A3).
-fn freshness_words(freshness: Freshness, view: &DetailView<'_>) -> String {
-    match freshness {
-        Freshness::Snapshot { at } => format!(
-            "Snapshot, read {} ago. Not live: Refresh reads it again.",
-            age_since(at, view.now)
-        ),
-        Freshness::Live => "Live".to_owned(),
-        Freshness::Stale { since } => format!("Stale since {}", format_hms(since, view.zone)),
+/// The words and style of the freshness line.
+struct Line {
+    lead: String,
+    rest: String,
+    /// The colour of the rule and the lead; `None` is the snapshot tone.
+    tone: Option<Color32>,
+    /// Dash and gap of the rule; `None` is solid.
+    dash: Option<(f32, f32)>,
+}
+
+impl Line {
+    fn quiet(lead: &str, rest: &str) -> Self {
+        Self {
+            lead: lead.to_owned(),
+            rest: rest.to_owned(),
+            tone: None,
+            dash: Some((2.0, 3.0)),
+        }
     }
 }
 
-/// One header button (`.btn`). `ink` colours the label (`.danger` is red).
-fn action(ui: &mut Ui, icon: &str, label: &str, ink: Color32, enabled: bool) -> egui::Response {
-    let response = ui.add_enabled(
-        enabled,
-        Button::new(RichText::new(format!("{icon}  {label}")).color(ink)),
+/// How the line says how current the pod is: exhaustive over [`Freshness`] (rule A3). A one-shot
+/// read is a snapshot: dotted, in the snapshot tone, never "Live".
+fn freshness_line(freshness: Freshness, view: &DetailView<'_>) -> Line {
+    match freshness {
+        Freshness::Snapshot { at } => Line::quiet(
+            "Snapshot",
+            &format!(", read {} ago", age_since(at, view.now)),
+        ),
+        Freshness::Live => Line {
+            lead: "Live".to_owned(),
+            rest: String::new(),
+            tone: Some(view.theme.palette.ok),
+            dash: None,
+        },
+        Freshness::Stale { since } => Line {
+            lead: format!("Stale since {}", format_hms(since, view.zone)),
+            rest: String::new(),
+            tone: Some(view.theme.palette.warn),
+            dash: Some((6.0, 4.0)),
+        },
+    }
+}
+
+/// Draws the rule and its words at the right end, filling the width left in `ui`.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn draw_line(ui: &mut Ui, p: &theme::Palette, line: &Line) {
+    let tone = line.tone.unwrap_or(p.ink_3);
+    let mut job = egui::text::LayoutJob::default();
+    job.append(
+        &line.lead,
+        0.0,
+        egui::TextFormat::simple(theme::semibold_font(12.0), tone),
     );
+    if !line.rest.is_empty() {
+        job.append(
+            &line.rest,
+            0.0,
+            egui::TextFormat::simple(FontId::proportional(12.0), p.ink_3),
+        );
+    }
+    let galley = ui.painter().layout_job(job);
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 22.0), Sense::hover());
+    let name = format!("{}{}", line.lead, line.rest);
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &name));
+    let label_pos = egui::pos2(
+        rect.right() - galley.size().x,
+        rect.center().y - galley.size().y / 2.0,
+    );
+    let end = (label_pos.x - 10.0).max(rect.left());
+    let y = rect.center().y;
+    let ends = [egui::pos2(rect.left(), y), egui::pos2(end, y)];
+    let stroke = Stroke::new(2.0, tone);
+    match line.dash {
+        None => {
+            ui.painter().line_segment(ends, stroke);
+        }
+        Some((dash, gap)) => {
+            ui.painter()
+                .add(Shape::dashed_line(&ends, stroke, dash, gap));
+        }
+    }
+    ui.painter().galley(label_pos, galley, p.ink_3);
+}
+
+/// One header button (`.btn`) with an optional key hint chip (`kbd`). `danger` gives the red
+/// text and outline. A disabled button keeps its style at half opacity.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn action(
+    ui: &mut Ui,
+    p: &theme::Palette,
+    icon: &str,
+    label: &str,
+    key: Option<&str>,
+    danger: bool,
+    enabled: bool,
+) -> Response {
+    let fade = |c: Color32| if enabled { c } else { c.gamma_multiply(0.5) };
+    let ink = fade(if danger { p.bad } else { p.ink });
+    let text =
+        ui.painter()
+            .layout_no_wrap(format!("{icon}  {label}"), FontId::proportional(13.0), ink);
+    let hint = key.map(|k| {
+        ui.painter()
+            .layout_no_wrap(k.to_owned(), FontId::proportional(11.0), fade(p.ink_3))
+    });
+    let chip_w = hint.as_ref().map(|h| (h.size().x + 10.0).max(18.0));
+    let width = 20.0 + text.size().x + chip_w.map_or(0.0, |w| 6.0 + w);
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 28.0), sense);
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label));
-    response
+    let hovered = enabled && response.hovered();
+    let fill = if hovered {
+        if danger { p.bad_soft } else { p.sheet_2 }
+    } else {
+        p.sheet
+    };
+    // `.btn.danger`: the border is 40% red over the line colour.
+    let border = if danger {
+        p.line.lerp_to_gamma(p.bad, 0.4)
+    } else {
+        p.line_2
+    };
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(7),
+        fade(fill),
+        Stroke::new(1.0, fade(border)),
+        egui::StrokeKind::Inside,
+    );
+    let mut x = rect.left() + 10.0;
+    ui.painter().galley(
+        egui::pos2(x, rect.center().y - text.size().y / 2.0),
+        text.clone(),
+        ink,
+    );
+    x += text.size().x + 6.0;
+    if let (Some(hint), Some(w)) = (hint, chip_w) {
+        let chip = Rect::from_min_size(egui::pos2(x, rect.center().y - 9.0), Vec2::new(w, 18.0));
+        ui.painter().rect(
+            chip,
+            CornerRadius::same(4),
+            fade(p.sheet_2),
+            Stroke::new(1.0, fade(p.line)),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().galley(
+            egui::pos2(
+                chip.center().x - hint.size().x / 2.0,
+                chip.center().y - hint.size().y / 2.0,
+            ),
+            hint,
+            fade(p.ink_3),
+        );
+    }
+    if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    }
+}
+
+/// A tab's content: inset like the header and no wider than the mock's content column.
+fn body(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
+    Frame::new()
+        .inner_margin(Margin::symmetric(24, 0))
+        .show(ui, |ui| {
+            ui.set_max_width(MAX_WIDTH);
+            content(ui);
+        });
 }
 
 /// The Logs tab until the logs task builds it. Says so; it is not an empty tab.
