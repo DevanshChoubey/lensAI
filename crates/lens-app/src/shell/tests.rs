@@ -304,6 +304,7 @@ fn line_harness(
                 what: "pods",
                 connecting_since: since,
                 reduce_motion: true,
+                partial_note: true,
             };
             freshness_line(ui, &theme::Palette::light(), result.as_ref(), &opts);
         })

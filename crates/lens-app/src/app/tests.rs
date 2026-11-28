@@ -82,7 +82,7 @@ fn alt_2_opens_staging_and_its_namespaces_go_live_on_the_ring_and_the_line() {
     wait_until(&mut h, "the context list", |h| has_label(h, "staging-eu"));
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     wait_until(&mut h, "a live namespaces watch", |h| {
-        has_label(h, "Live, watching namespaces")
+        has_label(h, "Live, watching 6 namespaces")
     });
     h.get_by_label("staging-eu: live");
 }
@@ -104,7 +104,7 @@ fn switching_context_replaces_the_open_context_and_resets_the_scope() {
     wait_until(&mut h, "the context list", |h| has_label(h, "kind-dev"));
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     wait_until(&mut h, "staging live", |h| {
-        has_label(h, "Live, watching namespaces")
+        has_label(h, "Live, watching 6 namespaces")
     });
     h.get_by_label("Namespace scope: All namespaces").click();
     // The Namespaces table also lists "checkout"; the popup's entry is the second, drawn last.
