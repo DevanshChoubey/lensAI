@@ -15,13 +15,13 @@
   --sheet-2:#F2F6F5;    /* zebra, hover */
   --ink:#13232E;        /* navy chart ink */
   --ink-2:#435662;
-  --ink-3:#6F808A;
+  --ink-3:#56676F;      /* meta text: 4.5:1+ on every surface, incl. soft fills */
   --line:#D0DADA;
   --accent:#A3166F;     /* chart magenta: focus, selection, primary */
   --accent-ink:#FFFFFF;
   --accent-soft:#F6E3EF;
   --ok:#1C7550;  --ok-soft:#DDF0E6;    /* starboard green: ready, live */
-  --warn:#9A5C06; --warn-soft:#FBEED6; /* amber: pending, stale */
+  --warn:#8A5204; --warn-soft:#FBEED6; /* amber: pending, stale (AA on soft fills) */
   --bad:#B8322A; --bad-soft:#F9E1DE;   /* port red: failing, destructive */
   --info:#2B6390; --info-soft:#DFEAF4; /* depth blue: info, links */
   --on-bad:#FFFFFF; --r-s:3px; --r-m:5px; --r-l:8px;
@@ -32,11 +32,11 @@
   font-variant-numeric:tabular-nums;color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --chart:#0E181E;--sheet:#14222A;--sheet-2:#1A2B34;--ink:#DCE6EA;--ink-2:#A6B5BD;--ink-3:#7A8B94;--line:#24363F;
+  --chart:#0E181E;--sheet:#14222A;--sheet-2:#1A2B34;--ink:#DCE6EA;--ink-2:#A6B5BD;--ink-3:#8A9BA4;--line:#24363F;
   --accent:#E46CB6;--accent-ink:#10191F;--accent-soft:#3A1A2F;--ok:#5CC495;--ok-soft:#14322A;--warn:#E6A64A;--warn-soft:#3A2A12;
   --bad:#EE7A6E;--bad-soft:#3D1D1B;--on-bad:#1A0E0D;--info:#78AEDB;--info-soft:#16303F;--shadow:0 12px 30px -18px rgba(0,0,0,.85);color-scheme:dark}}
 :root[data-theme="dark"]{
-  --chart:#0E181E;--sheet:#14222A;--sheet-2:#1A2B34;--ink:#DCE6EA;--ink-2:#A6B5BD;--ink-3:#7A8B94;--line:#24363F;
+  --chart:#0E181E;--sheet:#14222A;--sheet-2:#1A2B34;--ink:#DCE6EA;--ink-2:#A6B5BD;--ink-3:#8A9BA4;--line:#24363F;
   --accent:#E46CB6;--accent-ink:#10191F;--accent-soft:#3A1A2F;--ok:#5CC495;--ok-soft:#14322A;--warn:#E6A64A;--warn-soft:#3A2A12;
   --bad:#EE7A6E;--bad-soft:#3D1D1B;--on-bad:#1A0E0D;--info:#78AEDB;--info-soft:#16303F;--shadow:0 12px 30px -18px rgba(0,0,0,.85);color-scheme:dark}
 *{box-sizing:border-box}
@@ -83,7 +83,8 @@ h3{font-size:13px}
 /* ---------- protected strip + tabs ---------- */
 .protected{display:flex;align-items:center;gap:10px;padding:5px 14px;font-size:12px;color:var(--accent);font-weight:600;
   background:repeating-linear-gradient(135deg,var(--accent-soft) 0 10px,transparent 10px 20px);border-bottom:1px solid var(--accent)}
-.tabs{display:flex;align-items:flex-end;gap:2px;padding:6px 10px 0;background:var(--chart);border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
+.tabs{display:flex;align-items:flex-end;gap:2px;padding:6px 10px 0;background:var(--chart);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin;flex:none}
+.tabs .tab{flex:none}
 .tab{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid transparent;border-bottom:0;border-radius:var(--r-m) var(--r-m) 0 0;color:var(--ink-2);white-space:nowrap;cursor:pointer}
 .tab[aria-selected="true"]{background:var(--sheet);border-color:var(--line);color:var(--ink);margin-bottom:-1px;font-weight:600}
 .tab .x{color:var(--ink-3);font-size:14px;line-height:1}
@@ -114,9 +115,26 @@ h3{font-size:13px}
 /* ---------- body ---------- */
 .vb{flex:1;min-height:0;display:flex;overflow:hidden}
 .vb-main{flex:1;min-width:0;overflow:auto;padding:12px 16px 20px}
-.split{display:grid;grid-template-columns:minmax(0,1fr) 420px;flex:1;min-height:0}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 380px;flex:1;min-height:0}
+.split.helm{grid-template-columns:minmax(0,1fr) 480px}
+.split.yaml{grid-template-columns:minmax(0,1fr) 340px}
+.split.topo-split{grid-template-columns:minmax(0,1fr) 320px}
 .split > .pane{overflow:auto;min-height:0}
 .split > .pane + .pane{border-left:1px solid var(--line);background:var(--sheet)}
+/* dense lists beside a detail pane: secondary columns move to the detail or the full view */
+.split .t th,.split .t td{padding:6px 6px}
+.split .t .opt{display:none}
+.split > .pane + .pane .t td{white-space:normal;overflow-wrap:anywhere}
+/* narrow windows (1100 class): the detail sits under the list instead of beside it */
+@media (max-width:1240px){
+  .split,.split.helm,.split.yaml,.split.topo-split{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,3fr) minmax(0,2fr)}
+  .split > .pane + .pane{border-left:0;border-top:1px solid var(--line)}
+  .t td,.t th{padding:6px 6px}
+  .t .narrow-hide{display:none}
+  .welcome-cols{grid-template-columns:minmax(0,1fr)!important}
+  /* on narrow windows the assistant overlays the work instead of squeezing it */
+  .drawer{position:absolute;right:0;top:0;bottom:0;z-index:20;box-shadow:-12px 0 24px -18px rgba(19,35,46,.45)}
+}
 .toolbar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
 .search{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:var(--r-m);padding:4px 8px;background:var(--sheet);min-width:240px}
 .search input{border:0;outline:0;background:none;flex:1;min-width:0}
@@ -135,13 +153,14 @@ h3{font-size:13px}
 table.t{width:100%;border-collapse:collapse}
 .t th{position:sticky;top:0;background:var(--sheet);text-align:left;font-weight:600;color:var(--ink-2);font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
 .t td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+.t td:has(> .btn){white-space:normal} /* action cells may wrap between buttons */
 .t tbody tr{cursor:pointer}
 .t tbody tr:hover td{background:var(--sheet-2)}
 .t tbody tr[aria-selected="true"] td{background:var(--accent-soft)}
 .t tbody tr[aria-selected="true"] td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .t tr.changed td:first-child{box-shadow:inset 3px 0 0 var(--info)}
 .t .nm{font-weight:600}
-.t .sub{color:var(--ink-3);font-size:12px}
+.t .sub{color:var(--ink-3);font-size:12px;white-space:normal}
 .t input[type=checkbox]{accent-color:var(--accent)}
 .st{display:inline-flex;align-items:center;gap:6px;font-weight:600}
 .st::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
@@ -164,10 +183,11 @@ table.t{width:100%;border-collapse:collapse}
 
 /* panels on overview / detail */
 .grid{display:grid;gap:12px}
-.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
-.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
-.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
-.panel{border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);padding:12px}
+/* grids wrap by available width (the assistant drawer narrows the main column too) */
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+.panel{border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);padding:12px;min-width:0;overflow-x:auto}
 .panel > h2{margin-bottom:8px;display:flex;align-items:center;gap:8px}
 .panel > h2 .sp{flex:1}
 .stat{display:flex;flex-direction:column;gap:2px}
@@ -187,13 +207,14 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .dsec{padding:12px 14px;border-bottom:1px solid var(--line)}
 .dsec h3{margin-bottom:8px}
 .ctr{border:1px solid var(--line);border-radius:var(--r-m);padding:8px 10px;margin-bottom:8px}
-.ctr .row{display:flex;align-items:center;gap:8px}
+.ctr .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ctr .row .mono{overflow-wrap:anywhere}
 
 /* code surfaces: YAML, logs, terminal */
 .code{font-family:var(--mono);font-size:12px;line-height:1.6;background:var(--sheet);counter-reset:ln;margin:0}
 .code .l{display:block;padding:0 12px 0 52px;position:relative;white-space:pre}
 .code .l::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;width:38px;text-align:right;color:var(--ink-3)}
-.code .l.add{background:var(--ok-soft)} .code .l.del{background:var(--bad-soft);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--bad) 50%,transparent)}
+.code .l.add{background:var(--ok-soft)} .code .l.del{background:var(--bad-soft)}
 .code .k{color:var(--info)} .code .s{color:var(--ok)} .code .c{color:var(--ink-3)} .code .n{color:var(--accent)}
 .code .l.err{box-shadow:inset 3px 0 0 var(--bad)}
 .logs{font-family:var(--mono);font-size:12px;line-height:1.55}
@@ -209,7 +230,7 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .hist i{flex:1;background:var(--info);opacity:.55;border-radius:1px 1px 0 0}
 .hist i.e{background:var(--bad);opacity:.9}
 .term{background:#0F1A20;color:#CFE0E6;font-family:var(--mono);font-size:12px;line-height:1.55;padding:10px 14px;height:100%;overflow:auto;white-space:pre}
-.term .p{color:#E46CB6} .term .g{color:#5CC495} .term .r{color:#EE7A6E} .term .y{color:#E6A64A}
+.term .p{color:#E46CB6} .term .g{color:#5CC495} .term .r{color:#EE7A6E} .term .y{color:#E6A64A} .term .muted{color:#8FA3AD}
 
 /* terminal dock */
 .dock{flex:none;border-top:1px solid var(--line);display:flex;flex-direction:column;height:220px;background:#0F1A20}
@@ -232,7 +253,8 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .topo .edge.bad{stroke:var(--bad);stroke-dasharray:6 4}
 
 /* side drawer: assistant */
-.drawer{width:400px;flex:none;border-left:1px solid var(--line);background:var(--sheet);display:flex;flex-direction:column;min-height:0}
+.body-wrap{display:flex;flex:1;min-height:0;position:relative}
+.drawer{width:380px;flex:none;border-left:1px solid var(--line);background:var(--sheet);display:flex;flex-direction:column;min-height:0}
 .drawer-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
 .drawer-b{flex:1;overflow:auto;padding:12px 14px}
 .contract{font-size:12px;color:var(--ink-2);border:1px solid var(--line);border-radius:var(--r-m);padding:8px 10px;margin-bottom:12px;background:var(--sheet-2)}
@@ -506,7 +528,7 @@ const SCREENS = {};
 SCREENS.welcome = () => `<div class="vb"><div class="vb-main"><div class="welcome">
   <h1 style="font-size:24px">Connections</h1>
   <p class="lead">Contexts come from your kubeconfig files. Nothing is contacted until you open a context, and your credentials go only to that cluster's API server.</p>
-  <div class="grid" style="grid-template-columns:260px 1fr">
+  <div class="grid welcome-cols" style="grid-template-columns:260px minmax(0,1fr)">
     <div class="panel"><h2>Kubeconfig files</h2>
       <table class="t"><tbody>
         <tr><td><div class="nm">~/.kube/config</div><div class="sub">2 contexts, watched for changes</div></td></tr>
@@ -590,7 +612,7 @@ function podRows(list){
       <td><div class="nm">${p.name}</div></td><td><a class="cite" data-nsclick="${p.ns}">${p.ns}</a></td>
       <td><span class="st ${stClass(p.st)}">${p.st}</span></td><td class="num">${p.ready}</td>
       <td class="num ${p.rs>5?"":"muted"}" style="${p.rs>5?"color:var(--bad);font-weight:600":""}">${p.rs}</td>
-      <td class="num">${cpu}</td><td class="num">${mem}</td><td class="muted">${nodeName(p.node)}</td><td class="num muted">${p.age}</td></tr>`;
+      <td class="num">${cpu}</td><td class="num opt narrow-hide">${mem}</td><td class="muted opt narrow-hide">${nodeName(p.node)}</td><td class="num muted opt">${p.age}</td></tr>`;
   }).join("");
 }
 function filtered(list){ return S.ns.length ? list.filter(x=>S.ns.includes(x.ns)) : list; }
@@ -599,7 +621,7 @@ SCREENS.pods = () => {
   const list = S.data==="empty" ? [] : filtered(PODS);
   const table = S.data==="empty" || !list.length ? `<div class="empty"><h2>No pods in ${S.ns.length?S.ns.join(", "):"this cluster"}</h2>
       The watch is connected and the namespace has no pods. Create one from YAML, or pick another namespace.<div style="margin-top:12px;display:flex;gap:6px;justify-content:center"><button class="btn" data-act="ns">Change namespace</button><button class="btn primary" data-go="yaml">Create from YAML</button></div></div>`
-    : `<table class="t"><thead><tr><th style="width:24px"><input type="checkbox" aria-label="Select all"></th><th>Name</th><th>Namespace</th><th>Status</th><th class="num">Ready</th><th class="num">Restarts</th><th class="num">CPU</th><th class="num">Memory</th><th>Node</th><th class="num">Age</th></tr></thead><tbody>${podRows(list)}</tbody></table>`;
+    : `<table class="t"><thead><tr><th style="width:24px"><input type="checkbox" aria-label="Select all"></th><th>Name</th><th>Namespace</th><th>Status</th><th class="num">Ready</th><th class="num">Restarts</th><th class="num">CPU</th><th class="num opt narrow-hide">Memory</th><th class="opt narrow-hide">Node</th><th class="num opt">Age</th></tr></thead><tbody>${podRows(list)}</tbody></table>`;
   const listPane = `<div class="vb-main">${toolbar("pods")}${partialNotice("pods")}${metricsNotice()}${table}</div>`;
   return header("Pods", "Workloads", `${list.length} pods`) + `<div class="vb">${S.sel?`<div class="split"><div class="pane">${listPane}</div><div class="pane">${detailPane(true)}</div></div>`:listPane}</div>`;
 };
@@ -654,27 +676,27 @@ SCREENS.detail = () => {
 };
 
 SCREENS.nodes = () => header("Nodes", "Cluster", "4 nodes") + wrap(`${metricsNotice()}
-  <table class="t"><thead><tr><th>Name</th><th>Status</th><th>Zone</th><th>Version</th><th class="num">CPU</th><th class="num">Memory</th><th class="num">Pods</th><th class="num">Age</th><th></th></tr></thead><tbody>
-  ${NODES.map((n,i)=>`<tr data-gsel="nodes:${i}" aria-selected="${isSel("nodes",i)}"><td class="nm">${n.name}</td><td><span class="st ${stClass(n.status)}">${n.status.replace(",SchedulingDisabled",", cordoned")}</span></td><td>${n.zone}</td><td>${n.ver}${n.ver!=="v1.34.2"?' <span class="badge warn">older</span>':""}</td>
+  <table class="t"><thead><tr><th>Name</th><th>Status</th><th class="opt narrow-hide">Zone</th><th>Version</th><th class="num">CPU</th><th class="num opt narrow-hide">Memory</th><th class="num opt narrow-hide">Pods</th><th class="num opt">Age</th><th class="opt"></th></tr></thead><tbody>
+  ${NODES.map((n,i)=>`<tr data-gsel="nodes:${i}" aria-selected="${isSel("nodes",i)}"><td class="nm">${n.name}</td><td><span class="st ${stClass(n.status)}">${n.status.replace(",SchedulingDisabled",", cordoned")}</span></td><td class="opt narrow-hide">${n.zone}</td><td>${n.ver}${n.ver!=="v1.34.2"?' <span class="badge warn">older</span>':""}</td>
     <td class="num">${n.cpu&&S.metrics==="ok"?`<span class="bar"><i class="${n.cpu[0]/n.cpu[1]>.85?"hot":""}" style="width:${n.cpu[0]/n.cpu[1]*100}%"></i></span>${(n.cpu[0]/1000).toFixed(2)} / ${n.cpu[1]/1000}`:'<span class="muted">unknown</span>'}</td>
-    <td class="num">${n.mem&&S.metrics==="ok"?`${n.mem[0]} / ${n.mem[1]} GiB`:'<span class="muted">unknown</span>'}</td><td class="num">${n.pods}</td><td class="num muted">${n.age}</td>
-    <td class="num"><button class="btn">${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}</button> <button class="btn danger" data-confirm="drain" data-node="${i}">Drain</button> <button class="btn danger" data-confirm="nodeshell" data-node="${i}">Node shell</button></td></tr>`).join("")}
+    <td class="num opt narrow-hide">${n.mem&&S.metrics==="ok"?`${n.mem[0]} / ${n.mem[1]} GiB`:'<span class="muted">unknown</span>'}</td><td class="num opt narrow-hide">${n.pods}</td><td class="num muted opt">${n.age}</td>
+    <td class="num opt"><button class="btn">${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}</button> <button class="btn danger" data-confirm="drain" data-node="${i}">Drain</button> <button class="btn danger" data-confirm="nodeshell" data-node="${i}">Node shell</button></td></tr>`).join("")}
   </tbody></table>`);
 
 SCREENS.deployments = () => header("Deployments", "Workloads", `${filtered(DEPLOYS).length} deployments`) + wrap(`${toolbar()}
-  <table class="t"><thead><tr><th>Name</th><th>Namespace</th><th>Ready</th><th class="num">Up to date</th><th class="num">Available</th><th>Image</th><th class="num">Age</th><th></th></tr></thead><tbody>
-  ${filtered(DEPLOYS).map(d=>`<tr data-gsel="deployments:${DEPLOYS.indexOf(d)}" aria-selected="${isSel("deployments",DEPLOYS.indexOf(d))}"><td class="nm">${d.name}</td><td>${d.ns}</td><td><span class="st ${d.bad?"bad":"ok"}">${d.ready}</span></td><td class="num">${d.upd}</td><td class="num">${d.avail}</td><td class="muted mono">${d.img.replace("registry.example.com/","")}</td><td class="num muted">${d.age}</td>
-    <td class="num"><button class="btn">Scale</button> <button class="btn">Restart</button> <button class="btn danger" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">Delete</button></td></tr>`).join("")}
+  <table class="t"><thead><tr><th>Name</th><th>Namespace</th><th>Ready</th><th class="num">Up to date</th><th class="num">Available</th><th>Image</th><th class="num opt narrow-hide">Age</th><th class="opt"></th></tr></thead><tbody>
+  ${filtered(DEPLOYS).map(d=>`<tr data-gsel="deployments:${DEPLOYS.indexOf(d)}" aria-selected="${isSel("deployments",DEPLOYS.indexOf(d))}"><td class="nm">${d.name}</td><td>${d.ns}</td><td><span class="st ${d.bad?"bad":"ok"}">${d.ready}</span></td><td class="num">${d.upd}</td><td class="num">${d.avail}</td><td class="muted mono">${d.img.replace("registry.example.com/","")}</td><td class="num muted opt narrow-hide">${d.age}</td>
+    <td class="num opt"><button class="btn">Scale</button> <button class="btn">Restart</button> <button class="btn danger" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">Delete</button></td></tr>`).join("")}
   </tbody></table>`);
 
 SCREENS.events = () => header("Events", "Cluster", "events in all namespaces") + `<div class="vb"><div class="vb-main">
   <div class="toolbar"><span class="search"><span class="muted">⌕</span><input placeholder="Filter by reason, object or message" aria-label="Filter events"></span>
     <div class="seg"><button aria-pressed="false">All</button><button aria-pressed="true">Warnings</button></div></div>
-  <div class="grid" style="grid-template-columns:200px 1fr">
+  <div class="grid" style="grid-template-columns:200px minmax(0,1fr)">
     <div class="panel"><h2>Reasons</h2>${[["BackOff",212],["FailedScheduling",9],["Failed",6],["NodeNotReady",1],["ScalingReplicaSet",1]].map(([r,n])=>`<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${r}</span><span class="muted">${n}</span></div>`).join("")}</div>
-    <table class="t"><thead><tr><th>Last seen</th><th>Type</th><th>Reason</th><th>Object</th><th>Message</th><th class="num">Count</th></tr></thead><tbody>
-    ${EVENTS.map(e=>`<tr><td class="muted">${e.t}</td><td><span class="st ${e.type==="Warning"?"bad":"ok"}">${e.type}</span></td><td class="nm">${e.reason}</td><td>${e.obj}<div class="sub">${e.ns}</div></td><td style="white-space:normal;max-width:420px">${e.msg}</td><td class="num">${e.n}</td></tr>`).join("")}
-    </tbody></table></div></div></div>`;
+    <div style="min-width:0;overflow-x:auto"><table class="t"><thead><tr><th>Last seen</th><th>Type</th><th>Reason</th><th>Object</th><th>Message</th><th class="num">Count</th></tr></thead><tbody>
+    ${EVENTS.map(e=>`<tr><td class="muted">${e.t}</td><td><span class="st ${e.type==="Warning"?"bad":"ok"}">${e.type}</span></td><td class="nm">${e.reason}</td><td style="white-space:normal;overflow-wrap:anywhere">${e.obj}<div class="sub">${e.ns}</div></td><td style="white-space:normal;max-width:420px">${e.msg}</td><td class="num">${e.n}</td></tr>`).join("")}
+    </tbody></table></div></div></div></div>`;
 
 SCREENS.problems = () => header("Problems", "Cluster", "pods, nodes and releases") + `<div class="vb"><div class="vb-main">
   <div class="muted" style="margin-bottom:10px">Everything in this cluster that is failing or stuck, worst first. Each row says why the backend flagged it.</div>
@@ -717,12 +739,12 @@ function yamlCode(diff){
 }
 SCREENS.yaml = () => header("Edit YAML", `<a data-go="deployments">Deployments</a> / payments / payments-gateway`, "", `
   <div class="seg"><button aria-pressed="false">Edit</button><button aria-pressed="true">Diff</button></div>
-  <button class="btn">Dry run <kbd>Ctrl+Enter</kbd></button><button class="btn primary" data-confirm="apply">Apply <kbd>Ctrl+Shift+Enter</kbd></button>`) + `<div class="vb"><div class="split" style="grid-template-columns:minmax(0,1fr) 340px">
+  <button class="btn">Dry run <kbd>Ctrl+Enter</kbd></button><button class="btn primary" data-confirm="apply">Apply <kbd>Ctrl+Shift+Enter</kbd></button>`) + `<div class="vb"><div class="split yaml">
   <div class="pane">${yamlCode(true)}</div>
   <div class="pane" style="padding:12px 14px">
     <div class="notice" style="background:var(--ok-soft);border-left-color:var(--ok)"><div><div class="tt">Server dry run passed</div>Applied as field manager <code>lens-oss</code>. 1 field changes, nothing else moves.</div></div>
     <h3 style="margin-bottom:6px">What changes</h3>
-    <table class="t"><tbody><tr><td class="mono">spec.template.spec.containers[gateway].image</td></tr><tr><td><span class="badge bad">7.0.0</span> to <span class="badge ok">6.4.2</span></td></tr></tbody></table>
+    <table class="t"><tbody><tr><td class="mono" style="white-space:normal;overflow-wrap:anywhere">spec.template.spec.containers[gateway].image</td></tr><tr><td><span class="badge bad">7.0.0</span> to <span class="badge ok">6.4.2</span></td></tr></tbody></table>
     <h3 style="margin:14px 0 6px">Checks</h3>
     <div><span class="st ok">Schema valid</span> <span class="muted">apps/v1 Deployment, from this cluster's OpenAPI</span></div>
     <div style="margin-top:4px"><span class="st ok">Up to date</span> <span class="muted">resourceVersion 884213 matches the cluster</span></div>
@@ -766,18 +788,18 @@ SCREENS.forwards = () => header("Port forwards", "Network", "3 forwards across a
   </tbody></table>
   <div class="muted" style="margin-top:10px">Forwards listen on 127.0.0.1 only. They stop when the app quits.</div></div></div>`;
 
-SCREENS.helm = () => header("Helm releases", "Packages", "4 releases (Helm storage secrets)", `<button class="btn primary" data-form="install">Install chart</button>`) + `<div class="vb"><div class="split" style="grid-template-columns:minmax(0,1fr) 480px">
-  <div class="pane"><div class="vb-main"><table class="t"><thead><tr><th>Release</th><th>Namespace</th><th>Chart</th><th>App version</th><th class="num">Revision</th><th>Status</th><th>Updated</th></tr></thead><tbody>
-  ${HELM.map((r,i)=>`<tr aria-selected="${i===0}"><td class="nm">${r.name}</td><td>${r.ns}</td><td>${r.chart}</td><td>${r.app}</td><td class="num">${r.rev}</td><td><span class="st ${stClass(r.st)}">${r.st}</span>${r.bad?' <span class="badge bad">pods failing</span>':""}</td><td class="muted">${r.upd}</td></tr>`).join("")}
+SCREENS.helm = () => header("Helm releases", "Packages", "4 releases (Helm storage secrets)", `<button class="btn primary" data-form="install">Install chart</button>`) + `<div class="vb"><div class="split helm">
+  <div class="pane"><div class="vb-main"><table class="t"><thead><tr><th>Release</th><th class="opt">Namespace</th><th>Chart</th><th class="opt">App version</th><th class="num">Revision</th><th>Status</th><th class="opt">Updated</th></tr></thead><tbody>
+  ${HELM.map((r,i)=>`<tr aria-selected="${i===0}"><td class="nm">${r.name}</td><td class="opt">${r.ns}</td><td>${r.chart}</td><td class="opt">${r.app}</td><td class="num">${r.rev}</td><td><span class="st ${stClass(r.st)}">${r.st}</span>${r.bad?' <span class="badge bad">pods failing</span>':""}</td><td class="muted opt">${r.upd}</td></tr>`).join("")}
   </tbody></table></div></div>
   <div class="pane"><div class="dhead"><div class="crumbs">Release in <b>payments</b></div><h2>payments-gateway</h2>
     <div class="acts"><button class="btn" data-form="upgrade">Upgrade</button><button class="btn danger" data-confirm="rollback">Roll back to 14</button><button class="btn danger" data-confirm="uninstall">Uninstall</button></div></div>
-    <div class="subtabs"><button aria-selected="false">Values</button><button aria-selected="true">Diff 14 → 15</button><button aria-selected="false">History</button><button aria-selected="false">Notes</button></div>
-    <pre class="code"><span class="l c"># rendered manifests, revision 14 → 15</span><span class="l">  Deployment payments/payments-gateway</span><span class="l del">-     image: registry.example.com/payments-gateway:6.4.2</span><span class="l add">+     image: registry.example.com/payments-gateway:7.0.0</span><span class="l del">-     - name: LEDGER_DB_HOST</span><span class="l del">-       value: ledger-db.payments.svc</span><span class="l add">+     - name: LEDGER_DB_HOST</span><span class="l add">+       value: ledger-db.example.com</span><span class="l">  ConfigMap payments/gateway-config: unchanged</span></pre>
+    <div class="subtabs"><button aria-selected="false">Values</button><button aria-selected="true">Diff 14 to 15</button><button aria-selected="false">History</button><button aria-selected="false">Notes</button></div>
+    <pre class="code"><span class="l c"># rendered manifests, revision 14 to 15</span><span class="l">  Deployment payments/payments-gateway</span><span class="l del">-     image: registry.example.com/payments-gateway:6.4.2</span><span class="l add">+     image: registry.example.com/payments-gateway:7.0.0</span><span class="l del">-     - name: LEDGER_DB_HOST</span><span class="l del">-       value: ledger-db.payments.svc</span><span class="l add">+     - name: LEDGER_DB_HOST</span><span class="l add">+       value: ledger-db.example.com</span><span class="l">  ConfigMap payments/gateway-config: unchanged</span></pre>
     <div class="dsec"><h3>History</h3><table class="t"><tbody><tr><td class="num">15</td><td>payments-gateway-7.0.0</td><td><span class="st ok">deployed</span></td><td class="muted">52m ago</td></tr><tr><td class="num">14</td><td>payments-gateway-6.4.2</td><td><span class="st idle">superseded</span></td><td class="muted">9d ago</td></tr><tr><td class="num">13</td><td>payments-gateway-6.4.1</td><td><span class="st idle">superseded</span></td><td class="muted">30d ago</td></tr></tbody></table></div>
   </div></div></div>`;
 
-SCREENS.topology = () => header("Topology", "Tools", "services, workloads and their calls in payments and checkout") + `<div class="vb"><div class="split" style="grid-template-columns:minmax(0,1fr) 320px">
+SCREENS.topology = () => header("Topology", "Tools", "services, workloads and their calls in payments and checkout") + `<div class="vb"><div class="split topo-split">
   <div class="pane"><svg class="topo" viewBox="0 0 900 470" role="img" aria-label="Topology: edge proxy calls checkout-api, which calls payments-gateway, which fails to reach ledger-db">
     <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" style="color:var(--ink-3)"/></marker></defs>
     <path class="edge" d="M190 80 C 250 80, 250 200, 310 200"/>
@@ -1060,7 +1082,7 @@ SCREENS.settings = () => `<div class="vh"><div class="vh-top"><h1>Settings</h1><
 
 function drawerHtml(){
   return `<aside class="drawer" aria-label="Assistant"><div class="drawer-h"><h2>Assistant</h2><span class="badge">local model</span><span style="flex:1"></span><button class="btn" data-act="drawer" title="Close (Esc)">×</button></div>
-  <div style="border-bottom:1px solid var(--line);padding:6px 8px;max-height:132px;overflow:auto" aria-label="Runs">
+  <div style="border-bottom:1px solid var(--line);padding:6px 8px;max-height:168px;overflow:auto" aria-label="Runs">
     ${[["Why is payments-gateway failing?","now, staging-eu","ok"],["Node ip-10-4-1-90 not ready","13:40, staging-eu","ok"],["Agent: tidy finished jobs","13:12, kind-dev, waiting for your confirmation","warn"]].map(([t,m,st],i)=>`<a data-run="${i}" style="display:block;padding:5px 8px;border-radius:var(--r-m);cursor:pointer;${S.run===i?"background:var(--accent-soft)":""}"><div style="font-weight:${S.run===i?600:400}">${t}</div><div class="sub" style="font-size:12px;color:${st==="warn"?"var(--warn)":"var(--ink-3)"}">${m}</div></a>`).join("")}
   </div>
   <div class="drawer-b">
@@ -1069,7 +1091,7 @@ function drawerHtml(){
     <div class="msg"><div class="who">Assistant, from 3 sources</div><div class="body">
       The 2 new pods (chart 7.0.0) crash on start: the last log line is <code>connection refused</code> to <code>ledger-db.example.com:5432</code>.
       Revision 15 changed <code>LEDGER_DB_HOST</code> from the in-cluster service <code>ledger-db.payments.svc</code> to that external host, and pods in payments have no egress to it (network policy <code>payments-default-deny</code>).
-      <div style="margin-top:6px"><span class="cite">Helm diff 14 → 15</span> <span class="cite">Logs, gateway-lm5sd</span> <span class="cite">NetworkPolicy payments-default-deny</span></div>
+      <div style="margin-top:6px"><span class="cite">Helm diff 14 to 15</span> <span class="cite">Logs, gateway-lm5sd</span> <span class="cite">NetworkPolicy payments-default-deny</span></div>
       <div class="proposal"><div style="display:flex;align-items:center;gap:8px"><span class="badge acc">proposal</span><b>Roll back payments-gateway to revision 14</b></div>
         <div class="muted" style="margin:4px 0 8px">Helm rollback in payments on ${ctx().name}. The dry run renders 1 Deployment change.</div>
         <div style="display:flex;gap:6px"><button class="btn primary" data-confirm="rollback">Review and confirm</button><button class="btn">Show the diff</button><button class="btn">Dismiss</button></div></div>
@@ -1167,7 +1189,7 @@ function render(){
   const body = authed ? (SCREENS[S.screen]||SCREENS.overview)() : authScreen();
   $("#main").innerHTML = `${c.protected?`<div class="protected" role="note">${c.name} is protected. Destructive actions need the object's name typed to confirm.</div>`:""}
     ${["welcome","settings","home"].includes(S.screen)?"":renderTabs()}
-    <div style="display:flex;flex:1;min-height:0"><div style="display:flex;flex-direction:column;flex:1;min-width:0;min-height:0">${body}</div>${S.drawer?drawerHtml():""}</div>
+    <div class="body-wrap"><div style="display:flex;flex-direction:column;flex:1;min-width:0;min-height:0">${body}</div>${S.drawer?drawerHtml():""}</div>
     ${dockHtml()}`;
   renderMockbar();
 }
