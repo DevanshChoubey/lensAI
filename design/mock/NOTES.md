@@ -8,7 +8,9 @@ The app embeds the fonts and uses the same icons through the `egui-phosphor` cra
 
 The panel in the bottom right ("Mock states") is not part of the app. It switches the mock between
 the non-value results every screen must draw (rule A1): stale, snapshot and disconnected watches,
-partial lists, empty lists, no metrics server, and RBAC-forbidden.
+partial lists, empty lists, no metrics server, and RBAC-forbidden. It also switches the SRE twin
+between running, paused, budget used up, model unreachable and context stale, and between desktop
+and EKS mode (see the twin rows below).
 
 ## Screens
 
@@ -37,6 +39,12 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 | Toolbox | Tools > Toolbox | CLI tools on PATH, exec-auth plugins and their state |
 | App log | Tools > App log | The app's own log, with no secrets or object contents |
 | Assistant | `Ctrl+I`, the sparkle icon in the rail or the tab bar | Runs rail, contract, cited answer, proposal that goes through the normal confirmation |
+| Twin home | `W`, or the heartbeat icon under Home in the rail (badge: open incidents) | Status strip (state, watching, investigating, last run, may act alone, model), open incidents by severity across contexts, budget meter, watched contexts (edge-lab: cannot watch, signed out), last shift summary (desktop) or shift handover (EKS), routine checks |
+| Incident | A row on Twin home, Findings or Activity log, or the sidebar list | Timeline (detected, investigated, proposed, approved or declined, applied, verified, closed, reopened), evidence where each claim cites objects with freshness, diagnosis with "not established", proposal card with dry run, Approve (opens the normal confirmation) and Decline. Examples: proposal ready, investigating, waiting on you, reopened, no action needed with the reason, monitoring fix |
+| Twin findings | Twin sidebar, or a context row on Twin home | What each context's detectors checked; every detector output with first and last seen, freshness and linked incident. Forbidden namespaces and the signed-out context show "could not check", never healthy |
+| Twin memory | Twin sidebar | Baselines per workload, learned facts, runbooks; each with a source, Edit and Forget |
+| Twin policies | Twin sidebar, or the button on Twin home | Per context and namespace: watched on or off, budgets, "may act alone" (all off; each switch asks for confirmation; never on protected contexts), Slack and ticket targets |
+| Twin activity log | Twin sidebar | Everything the twin read, proposed and did, with times and who; no secret values |
 | Settings | `Ctrl+,` | Appearance, clusters, MCP server and clients, agent access (real capability ids), workspaces, collections, audit, backup, security, updates |
 | Lock gate | `Ctrl+L`, or Settings > Security | Locked overlay; streams keep running |
 | Confirmation | Any red button | Context (with colour), namespace, kind, name, effect, dry-run result; typed name on protected contexts |
@@ -58,9 +66,10 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 | `Alt+1` ... `Alt+9` | Switch context |
 | `N` | Namespace scope |
 | `O P D E H T F X` | Overview, Pods, Deployments, Events, Helm, Topology, Forwards, Problems |
+| `W` | Twin home (on the Logs screen `W` stays "wrap") |
 | `↑` `↓`, `Enter` | Move through rows, open |
 | `L S Y`, `Del` | Logs, shell, YAML, delete (on a selected pod) |
-| `Esc` | Close one thing per press: overlay, then assistant, then detail panel |
+| `Esc` | Close one thing per press: overlay, then assistant, then detail panel; on an incident, back to Twin |
 
 ## Design decisions
 
@@ -96,6 +105,21 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 - **Assistant proposes only.** Its proposals use the same confirmation dialog as a human click
   (rule A10), and its answers cite the objects they came from.
 
+- **The twin is its own pillar, separate from the assistant.** The assistant answers when asked;
+  the twin works unasked: it watches, investigates, proposes and remembers, and carries each problem
+  as an incident from detection to close, reopening it if the signal returns. It has its own rail
+  item, sidebar and six screens, and neither depends on the other.
+- **The twin only proposes (rule A10).** Approve on an incident opens the same confirmation as a
+  human click, with the incident's context in its colour, and the typed name on protected contexts.
+  In EKS mode the dialog and the timeline name the approver; the change runs as that person.
+  "May act alone" is a deliberate opt-in: all off, each switch confirmed, never on protected
+  contexts. It needs rule A10 reworded before it can ship.
+- **Detection needs no model.** Findings come from deterministic detectors and show freshness; only
+  the diagnosis uses a model. So with the model unreachable or the budget used up, detection keeps
+  running and investigations wait, visibly. A namespace or context the twin cannot read is "could
+  not check", never healthy (rule A1). Desktop mode says "Runs while the app is open" and admits the
+  gaps when it was closed; EKS mode says "Runs continuously in-cluster" and adds the shift handover.
+
 ## egui notes
 
 - Tokens at the top of the `<style>` block map one to one onto `lens-app`'s theme module.
@@ -112,6 +136,10 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 
 - Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"
   panel can be collapsed from its title.
+- The twin screens use fixed fictional incidents that cite pods, deployments and releases from the
+  rest of the mock. Approve, Decline, Forget, the policy toggles and the twin states work; budgets
+  and notification fields are display only. The mock opens a screen from the URL hash for review,
+  for example `#screen=incident&inc=i4&twin=paused&mode=eks&theme=dark`.
 - Counts in the sidebar are fixed numbers; in the app every count comes from `lens-api` (rule C5).
 - Not drawn: the exec-plugin sign-in flow itself, the column picker, and a detail body for
   ServiceAccounts/RoleBindings beyond facts. The keyboard `L S Y Del` shortcuts work on Pods only.
