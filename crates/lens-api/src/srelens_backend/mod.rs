@@ -19,10 +19,15 @@ mod actions;
 mod classify;
 mod contexts;
 mod convert;
+mod events;
+mod kube_error;
 mod logs;
+mod pod_detail;
 mod reads;
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod tests_offline;
 mod watches;
 
 use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
@@ -68,52 +73,47 @@ impl ClusterBackend for SrelensBackend {
         watches::watch_pods(Arc::clone(&self.cache), context, scope, sink)
     }
 
-    // Wave 2 step 0: the actions and reads below are not wired to srelens yet (Task G). Each
-    // answers honestly that it is unsupported or failed, never with a made-up value (rule A1).
-    // The action methods fail rather than return a placeholder resource version, because a
-    // confirmation bound to a made-up version would be a lie (rule A5).
-
     fn prepare(
         &self,
-        _action: &Action,
+        action: &Action,
         target: &ObjectRef,
     ) -> BoxFuture<Result<(String, DryRun), QueryError>> {
-        actions::prepare(target)
+        actions::prepare(Arc::clone(&self.cache), *action, target)
     }
 
     fn execute(
         &self,
-        _action: &Action,
+        action: &Action,
         target: &ObjectRef,
-        _resource_version: &str,
+        resource_version: &str,
     ) -> BoxFuture<ActionOutcome> {
-        actions::execute(target)
+        actions::execute(Arc::clone(&self.cache), *action, target, resource_version)
     }
 
     fn get_pod(
         &self,
-        _context: &ContextId,
-        _namespace: &str,
-        _name: &str,
+        context: &ContextId,
+        namespace: &str,
+        name: &str,
     ) -> BoxFuture<QueryResult<PodDetail>> {
-        reads::get_pod()
+        reads::get_pod(Arc::clone(&self.cache), context, namespace, name)
     }
 
-    fn get_yaml(&self, _target: &ObjectRef) -> BoxFuture<QueryResult<String>> {
-        reads::get_yaml()
+    fn get_yaml(&self, target: &ObjectRef) -> BoxFuture<QueryResult<String>> {
+        reads::get_yaml(Arc::clone(&self.cache), target)
     }
 
     fn watch_events(
         &self,
-        _context: ContextId,
-        _scope: NamespaceScope,
-        _involved: Option<ObjectRef>,
+        context: ContextId,
+        scope: NamespaceScope,
+        involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
-        reads::watch_events(sink)
+        events::watch_events(Arc::clone(&self.cache), context, scope, involved, sink)
     }
 
     fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture {
-        logs::stream_logs(request, sink)
+        logs::stream_logs(Arc::clone(&self.cache), request, sink)
     }
 }
