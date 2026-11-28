@@ -1,0 +1,517 @@
+//! The sidebar: the context header card, the "Go to" button and the kind navigation, as in the
+//! mock's `renderNav` (`design/mock/index.html`).
+//!
+//! In Wave 1 only Namespaces and Pods are real. The rest are drawn disabled with a "Not built
+//! yet" tooltip, and show no counts: every count must come from `lens-api` (rule C5).
+
+use super::ContextView;
+use crate::theme::{self, Palette, Theme, icons};
+use egui::{
+    Align, Layout, Margin, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
+    WidgetType,
+};
+use std::collections::BTreeSet;
+
+/// Tooltip on everything drawn from the mock that a later wave builds.
+pub const NOT_BUILT: &str = "Not built yet";
+
+/// One entry of the sidebar's kind navigation (the mock's `NAV`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NavItem {
+    /// Cluster > Overview.
+    Overview,
+    /// Cluster > Nodes.
+    Nodes,
+    /// Cluster > Namespaces.
+    Namespaces,
+    /// Cluster > Events.
+    Events,
+    /// Cluster > Problems.
+    Problems,
+    /// Workloads > Pods.
+    Pods,
+    /// Workloads > Deployments.
+    Deployments,
+    /// Workloads > `StatefulSets`.
+    StatefulSets,
+    /// Workloads > `DaemonSets`.
+    DaemonSets,
+    /// Workloads > Jobs.
+    Jobs,
+    /// Workloads > `CronJobs`.
+    CronJobs,
+    /// Network > Services.
+    Services,
+    /// Network > Ingresses.
+    Ingresses,
+    /// Network > Network policies.
+    NetworkPolicies,
+    /// Network > Port forwards.
+    PortForwards,
+    /// Config > `ConfigMaps`.
+    ConfigMaps,
+    /// Config > Secrets.
+    Secrets,
+    /// Config > Autoscalers.
+    Autoscalers,
+    /// Storage > Volume claims.
+    VolumeClaims,
+    /// Storage > Volumes.
+    Volumes,
+    /// Storage > Storage classes.
+    StorageClasses,
+    /// Access > Service accounts.
+    ServiceAccounts,
+    /// Access > Roles and bindings.
+    RolesAndBindings,
+    /// Packages > Helm releases.
+    HelmReleases,
+    /// Custom resources > By API group.
+    CustomResources,
+    /// Tools > Topology.
+    Topology,
+    /// Tools > Terminals.
+    Terminals,
+    /// Tools > Toolbox.
+    Toolbox,
+    /// Tools > App log.
+    AppLog,
+}
+
+impl NavItem {
+    /// The label (the mock's `TITLES`).
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Overview => "Overview",
+            Self::Nodes => "Nodes",
+            Self::Namespaces => "Namespaces",
+            Self::Events => "Events",
+            Self::Problems => "Problems",
+            Self::Pods => "Pods",
+            Self::Deployments => "Deployments",
+            Self::StatefulSets => "StatefulSets",
+            Self::DaemonSets => "DaemonSets",
+            Self::Jobs => "Jobs",
+            Self::CronJobs => "CronJobs",
+            Self::Services => "Services",
+            Self::Ingresses => "Ingresses",
+            Self::NetworkPolicies => "Network policies",
+            Self::PortForwards => "Port forwards",
+            Self::ConfigMaps => "ConfigMaps",
+            Self::Secrets => "Secrets",
+            Self::Autoscalers => "Autoscalers",
+            Self::VolumeClaims => "Volume claims",
+            Self::Volumes => "Volumes",
+            Self::StorageClasses => "Storage classes",
+            Self::ServiceAccounts => "Service accounts",
+            Self::RolesAndBindings => "Roles and bindings",
+            Self::HelmReleases => "Helm releases",
+            Self::CustomResources => "Custom resources",
+            Self::Topology => "Topology",
+            Self::Terminals => "Terminals",
+            Self::Toolbox => "Toolbox",
+            Self::AppLog => "App log",
+        }
+    }
+
+    /// The Phosphor glyph (the mock's `ICONS`).
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Overview => icons::SQUARES_FOUR,
+            Self::Nodes => icons::HARD_DRIVES,
+            Self::Namespaces => icons::FOLDERS,
+            Self::Events => icons::BELL,
+            Self::Problems => icons::WARNING,
+            Self::Pods => icons::CUBE,
+            Self::Deployments => icons::STACK,
+            Self::StatefulSets => icons::STACK_SIMPLE,
+            Self::DaemonSets => icons::CIRCLES_THREE,
+            Self::Jobs => icons::LIGHTNING,
+            Self::CronJobs => icons::CLOCK_COUNTER_CLOCKWISE,
+            Self::Services => icons::SHARE_NETWORK,
+            Self::Ingresses => icons::GLOBE,
+            Self::NetworkPolicies => icons::SHIELD_CHECK,
+            Self::PortForwards => icons::PLUGS_CONNECTED,
+            Self::ConfigMaps => icons::FILE_CODE,
+            Self::Secrets => icons::KEY,
+            Self::Autoscalers => icons::GAUGE,
+            Self::VolumeClaims => icons::CYLINDER,
+            Self::Volumes => icons::HARD_DRIVE,
+            Self::StorageClasses => icons::DATABASE,
+            Self::ServiceAccounts => icons::IDENTIFICATION_CARD,
+            Self::RolesAndBindings => icons::USERS,
+            Self::HelmReleases => icons::PACKAGE,
+            Self::CustomResources => icons::BRACKETS_CURLY,
+            Self::Topology => icons::GRAPH,
+            Self::Terminals => icons::TERMINAL_WINDOW,
+            Self::Toolbox => icons::TOOLBOX,
+            Self::AppLog => icons::SCROLL,
+        }
+    }
+
+    /// Which screen draws it in this build. No wildcard: a new entry must be classified here.
+    pub fn screen(self) -> Screen {
+        match self {
+            Self::Namespaces => Screen::Namespaces,
+            Self::Pods => Screen::Pods,
+            Self::Overview
+            | Self::Nodes
+            | Self::Events
+            | Self::Problems
+            | Self::Deployments
+            | Self::StatefulSets
+            | Self::DaemonSets
+            | Self::Jobs
+            | Self::CronJobs
+            | Self::Services
+            | Self::Ingresses
+            | Self::NetworkPolicies
+            | Self::PortForwards
+            | Self::ConfigMaps
+            | Self::Secrets
+            | Self::Autoscalers
+            | Self::VolumeClaims
+            | Self::Volumes
+            | Self::StorageClasses
+            | Self::ServiceAccounts
+            | Self::RolesAndBindings
+            | Self::HelmReleases
+            | Self::CustomResources
+            | Self::Topology
+            | Self::Terminals
+            | Self::Toolbox
+            | Self::AppLog => Screen::NotBuilt,
+        }
+    }
+
+    /// Whether a screen exists for it in this build. Wave 1: Namespaces and Pods.
+    pub fn is_built(self) -> bool {
+        match self {
+            Self::Namespaces | Self::Pods => true,
+            Self::Overview
+            | Self::Nodes
+            | Self::Events
+            | Self::Problems
+            | Self::Deployments
+            | Self::StatefulSets
+            | Self::DaemonSets
+            | Self::Jobs
+            | Self::CronJobs
+            | Self::Services
+            | Self::Ingresses
+            | Self::NetworkPolicies
+            | Self::PortForwards
+            | Self::ConfigMaps
+            | Self::Secrets
+            | Self::Autoscalers
+            | Self::VolumeClaims
+            | Self::Volumes
+            | Self::StorageClasses
+            | Self::ServiceAccounts
+            | Self::RolesAndBindings
+            | Self::HelmReleases
+            | Self::CustomResources
+            | Self::Topology
+            | Self::Terminals
+            | Self::Toolbox
+            | Self::AppLog => false,
+        }
+    }
+}
+
+/// The screens that exist in this build (Wave 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    /// The Namespaces list.
+    Namespaces,
+    /// The Pods list.
+    Pods,
+    /// Drawn in the sidebar, no screen yet.
+    NotBuilt,
+}
+
+/// The sidebar's groups in the mock's order.
+pub const NAV_GROUPS: &[(&str, &[NavItem])] = &[
+    (
+        "Cluster",
+        &[
+            NavItem::Overview,
+            NavItem::Nodes,
+            NavItem::Namespaces,
+            NavItem::Events,
+            NavItem::Problems,
+        ],
+    ),
+    (
+        "Workloads",
+        &[
+            NavItem::Pods,
+            NavItem::Deployments,
+            NavItem::StatefulSets,
+            NavItem::DaemonSets,
+            NavItem::Jobs,
+            NavItem::CronJobs,
+        ],
+    ),
+    (
+        "Network",
+        &[
+            NavItem::Services,
+            NavItem::Ingresses,
+            NavItem::NetworkPolicies,
+            NavItem::PortForwards,
+        ],
+    ),
+    (
+        "Config",
+        &[NavItem::ConfigMaps, NavItem::Secrets, NavItem::Autoscalers],
+    ),
+    (
+        "Storage",
+        &[
+            NavItem::VolumeClaims,
+            NavItem::Volumes,
+            NavItem::StorageClasses,
+        ],
+    ),
+    (
+        "Access",
+        &[NavItem::ServiceAccounts, NavItem::RolesAndBindings],
+    ),
+    ("Packages", &[NavItem::HelmReleases]),
+    ("Custom resources", &[NavItem::CustomResources]),
+    (
+        "Tools",
+        &[
+            NavItem::Topology,
+            NavItem::Terminals,
+            NavItem::Toolbox,
+            NavItem::AppLog,
+        ],
+    ),
+];
+
+/// The host (and port) of an API server URL, for the header card. Drops the scheme, any
+/// `user:password@` part (credentials never reach the screen, rule D7) and the path.
+pub fn server_host(server: &str) -> String {
+    let rest = server.split_once("://").map_or(server, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host)
+        .to_owned()
+}
+
+/// What the sidebar reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SidebarAction {
+    /// A built nav entry was clicked.
+    Open(NavItem),
+    /// A group header was clicked.
+    ToggleGroup(&'static str),
+}
+
+/// Draws the sidebar into `ui` (already inside its 232 px panel).
+pub(super) fn show(
+    ui: &mut Ui,
+    theme: &Theme,
+    context: Option<&ContextView>,
+    current: NavItem,
+    collapsed: &BTreeSet<&'static str>,
+) -> Vec<SidebarAction> {
+    let palette = &theme.palette;
+    let mut actions = Vec::new();
+    ui.spacing_mut().item_spacing.y = 2.0;
+    context_card(ui, theme, context);
+    go_to_button(ui, palette);
+    ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            for (group, items) in NAV_GROUPS {
+                let closed = collapsed.contains(group);
+                if group_header(ui, palette, group, closed) {
+                    actions.push(SidebarAction::ToggleGroup(group));
+                }
+                if closed {
+                    continue;
+                }
+                for item in *items {
+                    if nav_row(ui, palette, *item, *item == current) {
+                        actions.push(SidebarAction::Open(*item));
+                    }
+                }
+            }
+        });
+    actions
+}
+
+fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) {
+    let p = &theme.palette;
+    egui::Frame::new()
+        .fill(p.sheet)
+        .stroke(Stroke::new(1.0, p.line))
+        .corner_radius(theme.radii.l)
+        .shadow(theme.shadows.sh_1)
+        .inner_margin(Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    if let Some(c) = context {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 7.0;
+                            let (swatch, _) =
+                                ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                            ui.painter().rect_filled(swatch, 3, c.color);
+                            ui.label(
+                                RichText::new(&c.name)
+                                    .font(theme::semibold_font(13.0))
+                                    .color(p.ink),
+                            );
+                            if c.protected {
+                                ui.label(RichText::new(icons::LOCK_SIMPLE).color(p.ink_3));
+                            }
+                        });
+                        ui.label(RichText::new(&c.server_host).size(12.0).color(p.ink_3));
+                    } else {
+                        ui.label(
+                            RichText::new("No context open")
+                                .font(theme::semibold_font(13.0))
+                                .color(p.ink),
+                        );
+                        ui.label(
+                            RichText::new("Pick one in the rail")
+                                .size(12.0)
+                                .color(p.ink_3),
+                        );
+                    }
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(RichText::new(icons::CARET_UP_DOWN).color(p.ink_3));
+                });
+            });
+        });
+    ui.add_space(6.0);
+}
+
+fn go_to_button(ui: &mut Ui, p: &Palette) {
+    let response = ui
+        .add_enabled(
+            false,
+            egui::Button::new(
+                RichText::new(format!("{}  Go to", icons::MAGNIFYING_GLASS)).color(p.ink_3),
+            )
+            .frame(false)
+            .min_size(Vec2::new(ui.available_width(), 28.0)),
+        )
+        .on_disabled_hover_text(NOT_BUILT);
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, false, "Go to"));
+}
+
+fn group_header(ui: &mut Ui, p: &Palette, name: &str, closed: bool) -> bool {
+    ui.add_space(8.0);
+    let caret = if closed {
+        icons::CARET_RIGHT
+    } else {
+        icons::CARET_DOWN
+    };
+    let text = RichText::new(format!("{caret}  {name}"))
+        .size(12.0)
+        .color(p.ink_3);
+    let response = ui.add(egui::Button::new(text).frame(false));
+    response.widget_info(|| {
+        WidgetInfo::selected(WidgetType::Button, true, !closed, format!("{name} group"))
+    });
+    response.clicked()
+}
+
+fn nav_row(ui: &mut Ui, theme_palette: &Palette, item: NavItem, current: bool) -> bool {
+    let p = theme_palette;
+    let enabled = item.is_built();
+    let size = Vec2::new(ui.available_width(), 28.0);
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    response
+        .widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, current, item.title()));
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        if current {
+            painter.rect_filled(rect, 7, p.sheet);
+            painter.rect_stroke(rect, 7, Stroke::new(1.0, p.line), StrokeKind::Inside);
+        } else if response.hovered() && enabled {
+            painter.rect_filled(rect, 7, p.sheet_3);
+        }
+        let dim = if enabled { 1.0 } else { 0.5 };
+        let icon_color = if current { p.accent } else { p.ink_3 };
+        let text_color = if current || response.hovered() && enabled {
+            p.ink
+        } else {
+            p.ink_2
+        };
+        let font = if current {
+            theme::semibold_font(13.0)
+        } else {
+            egui::FontId::proportional(13.0)
+        };
+        painter.text(
+            rect.left_center() + Vec2::new(10.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            item.icon(),
+            egui::FontId::proportional(16.0),
+            icon_color.gamma_multiply(dim),
+        );
+        painter.text(
+            rect.left_center() + Vec2::new(35.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            item.title(),
+            font,
+            text_color.gamma_multiply(dim),
+        );
+    }
+    if enabled {
+        response.clicked()
+    } else {
+        response.on_hover_text(NOT_BUILT);
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // provenance: derived from design/mock/index.html (contract, F5): `renderNav` strips scheme
+    // and path; credentials in a URL must never be shown (rule D7).
+    #[test]
+    fn server_host_keeps_host_and_port_only() {
+        assert_eq!(server_host("https://10.4.0.1:6443"), "10.4.0.1:6443");
+        assert_eq!(
+            server_host("https://api.example.com/k8s/clusters/c-1?x=y"),
+            "api.example.com"
+        );
+        assert_eq!(
+            server_host("https://admin:hunter2@api.example.com:6443/"),
+            "api.example.com:6443"
+        );
+        assert_eq!(server_host("api.example.com"), "api.example.com");
+    }
+
+    // provenance: derived from the mock's NAV array and the Wave 1 plan (docs/plans/wave-1.md):
+    // only Namespaces and Pods are built.
+    #[test]
+    fn only_namespaces_and_pods_are_built_in_wave_1() {
+        let built: Vec<NavItem> = NAV_GROUPS
+            .iter()
+            .flat_map(|(_, items)| items.iter().copied())
+            .filter(|i| i.is_built())
+            .collect();
+        assert_eq!(built, vec![NavItem::Namespaces, NavItem::Pods]);
+        let total: usize = NAV_GROUPS.iter().map(|(_, items)| items.len()).sum();
+        assert_eq!(total, 29, "the mock's NAV has 29 entries");
+    }
+}

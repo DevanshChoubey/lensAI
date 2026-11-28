@@ -1,0 +1,339 @@
+//! The app: owns the [`Api`], the list of contexts, which one is open, the namespace scope and
+//! the watches that depend on them (rules D1, D4). The shell draws and reports; this reacts.
+
+use crate::shell::{
+    ClockZone, ContentCtx, ContextView, RailStatus, Screen, Shell, ShellEvent, ShellView,
+    rail_status,
+};
+use crate::theme;
+use egui::{RichText, Ui};
+use lens_api::{Api, BackendError, ClusterBackend, Repaint, Ticket, TicketPoll, Watch};
+use lens_core::{Clock, ContextId, ContextInfo, NamespaceRow, NamespaceScope};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+/// The whole app, or the reason it cannot run.
+pub struct App {
+    mode: Mode,
+}
+
+enum Mode {
+    /// The app cannot start; the window says why, in full (rule A1: no fake data).
+    Unavailable(String),
+    Running(Box<Running>),
+}
+
+/// The contexts as listed from the kubeconfig.
+enum Contexts {
+    /// The listing request is still running on a background thread.
+    Loading(Ticket<Result<Vec<ContextInfo>, BackendError>>),
+    Loaded(Vec<ContextInfo>),
+    Failed(String),
+}
+
+struct Running {
+    api: Api,
+    clock: Arc<dyn Clock>,
+    zone: ClockZone,
+    contexts: Contexts,
+    shell: Shell,
+    /// The open context. `None` until the user opens one: nothing contacts a cluster before that
+    /// (rule D6).
+    current: Option<ContextId>,
+    scope: NamespaceScope,
+    namespaces: Option<Watch<NamespaceRow>>,
+    /// When the namespaces watch was started, for "Connecting for 42s".
+    namespaces_started: Option<SystemTime>,
+    /// What the app last saw of each context it opened, for the rail's rings.
+    last_seen: BTreeMap<ContextId, RailStatus>,
+}
+
+impl App {
+    /// An app over `backend`. Contacts no cluster; lists contexts on a background thread.
+    ///
+    /// # Errors
+    ///
+    /// When the background runtime cannot start, the app is returned in its unavailable state so
+    /// the window can say so.
+    pub fn new(backend: Arc<dyn ClusterBackend>, clock: Arc<dyn Clock>, repaint: Repaint) -> Self {
+        match Api::new(backend, Arc::clone(&clock), repaint) {
+            Ok(api) => {
+                let contexts = Contexts::Loading(api.list_contexts());
+                Self {
+                    mode: Mode::Running(Box::new(Running {
+                        api,
+                        clock,
+                        zone: ClockZone::Local,
+                        contexts,
+                        shell: Shell::new(),
+                        current: None,
+                        scope: NamespaceScope::All,
+                        namespaces: None,
+                        namespaces_started: None,
+                        last_seen: BTreeMap::new(),
+                    })),
+                }
+            }
+            Err(error) => Self::unavailable(error.to_string()),
+        }
+    }
+
+    /// An app that only shows `message` in the whole window.
+    pub fn unavailable(message: impl Into<String>) -> Self {
+        Self {
+            mode: Mode::Unavailable(message.into()),
+        }
+    }
+
+    /// Shows times in `zone` (the default is the machine's local zone; tests use UTC).
+    #[must_use]
+    pub fn with_zone(mut self, zone: ClockZone) -> Self {
+        if let Mode::Running(running) = &mut self.mode {
+            running.zone = zone;
+        }
+        self
+    }
+
+    /// Draws one frame into `ui`.
+    pub fn show(&mut self, ui: &mut Ui) {
+        match &mut self.mode {
+            Mode::Unavailable(message) => unavailable_window(ui, message),
+            Mode::Running(running) => running.show(ui),
+        }
+    }
+}
+
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn unavailable_window(ui: &mut Ui, message: &str) {
+    let theme = current_theme(ui);
+    egui::CentralPanel::default()
+        .frame(egui::Frame::new().fill(theme.palette.sheet))
+        .show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(ui.available_height() / 3.0);
+                ui.label(
+                    RichText::new("lens-oss cannot reach a cluster backend")
+                        .font(theme::semibold_font(20.0))
+                        .color(theme.palette.ink),
+                );
+                ui.add_space(8.0);
+                ui.label(RichText::new(message).color(theme.palette.ink_2));
+            });
+        });
+}
+
+fn current_theme(ui: &Ui) -> theme::Theme {
+    if ui.visuals().dark_mode {
+        theme::Theme::dark()
+    } else {
+        theme::Theme::light()
+    }
+}
+
+impl Running {
+    fn show(&mut self, ui: &mut Ui) {
+        self.poll_contexts();
+        let now = self.clock.now();
+        self.remember_current_status();
+
+        let infos: &[ContextInfo] = match &self.contexts {
+            Contexts::Loaded(infos) => infos,
+            Contexts::Loading(_) | Contexts::Failed(_) => &[],
+        };
+        let views = self.context_views(infos);
+        let namespaces = self.namespaces.as_ref().and_then(Watch::latest);
+        let namespaces_started = self.namespaces_started;
+        let load_state = LoadState::of(&self.contexts);
+        let view = ShellView {
+            contexts: &views,
+            current: self.current.as_ref(),
+            scope: &self.scope,
+            namespaces: namespaces.as_deref(),
+            now,
+            zone: self.zone,
+        };
+        let events = self.shell.show(ui, &view, |ui, ctx| {
+            screen(ui, ctx, &load_state, namespaces_started);
+        });
+        if !events.is_empty() {
+            ui.ctx().request_repaint();
+        }
+        for event in events {
+            self.apply(ui, event);
+        }
+    }
+
+    fn poll_contexts(&mut self) {
+        let Contexts::Loading(ticket) = &mut self.contexts else {
+            return;
+        };
+        match ticket.poll() {
+            TicketPoll::Pending => {}
+            TicketPoll::Ready(Ok(infos)) => self.contexts = Contexts::Loaded(infos),
+            TicketPoll::Ready(Err(error)) => self.contexts = Contexts::Failed(error.to_string()),
+            TicketPoll::Lost => {
+                self.contexts =
+                    Contexts::Failed("the context listing stopped before it answered".to_owned());
+            }
+        }
+    }
+
+    /// Keeps the ring of the open context current: what the app last saw of it.
+    fn remember_current_status(&mut self) {
+        let Some(id) = &self.current else {
+            return;
+        };
+        let latest = self.namespaces.as_ref().and_then(Watch::latest);
+        self.last_seen
+            .insert(id.clone(), rail_status(latest.as_deref()));
+    }
+
+    fn context_views(&self, infos: &[ContextInfo]) -> Vec<ContextView> {
+        infos
+            .iter()
+            .enumerate()
+            .map(|(index, info)| {
+                let status = self
+                    .last_seen
+                    .get(&info.id)
+                    .cloned()
+                    .unwrap_or_else(RailStatus::not_opened);
+                // The protected flag is a per-context setting; settings do not exist yet.
+                ContextView::from_info(index, info, false, status)
+            })
+            .collect()
+    }
+
+    fn apply(&mut self, ui: &Ui, event: ShellEvent) {
+        match event {
+            ShellEvent::ContextSelected(id) => self.open_context(id),
+            ShellEvent::ScopeChanged(scope) => {
+                // Task F's pods watch is restarted here when the scope changes (rule D4).
+                self.scope = scope;
+            }
+            ShellEvent::NavSelected(_) | ShellEvent::TabClosed(_) => {}
+            ShellEvent::ThemeToggled => {
+                let next = if ui.visuals().dark_mode {
+                    egui::Theme::Light
+                } else {
+                    egui::Theme::Dark
+                };
+                ui.ctx().set_theme(next);
+            }
+        }
+    }
+
+    /// Opens `id`: drops the old context's watches (they stop at once, rule D4), resets the scope
+    /// and starts the new context's watches.
+    fn open_context(&mut self, id: ContextId) {
+        if self.current.as_ref() == Some(&id) {
+            return;
+        }
+        self.remember_current_status();
+        // The old context's watch is about to be dropped, so its ring must stop saying "live".
+        if let Some(old) = self.current.clone()
+            && let Some(status) = self.last_seen.get(&old)
+        {
+            let left = status.left_at(self.clock.now(), self.zone);
+            self.last_seen.insert(old, left);
+        }
+        self.namespaces = None;
+        self.scope = NamespaceScope::All;
+        self.namespaces = Some(self.api.watch_namespaces(&id));
+        self.namespaces_started = Some(self.clock.now());
+        self.current = Some(id);
+    }
+}
+
+/// What the listing of contexts is doing, as the content slot needs it.
+enum LoadState {
+    Loading,
+    Loaded { empty: bool },
+    Failed(String),
+}
+
+impl LoadState {
+    fn of(contexts: &Contexts) -> Self {
+        match contexts {
+            Contexts::Loading(_) => Self::Loading,
+            Contexts::Loaded(infos) => Self::Loaded {
+                empty: infos.is_empty(),
+            },
+            Contexts::Failed(message) => Self::Failed(message.clone()),
+        }
+    }
+}
+
+/// The content slot. Task F replaces the placeholder bodies with the Namespaces and Pods screens;
+/// the header (title, scope chips, freshness line) is the one they will keep.
+fn screen(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    load: &LoadState,
+    namespaces_started: Option<SystemTime>,
+) {
+    let p = ctx.theme.palette;
+    ui.add_space(18.0);
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(24, 0))
+        .show(ui, |ui| {
+            if let Some(message) = no_context_message(ctx, load) {
+                ui.label(RichText::new(message).color(p.ink_2));
+                return;
+            }
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(ctx.nav.title())
+                        .font(theme::semibold_font(20.0))
+                        .color(p.ink),
+                );
+                ctx.scope_chips(ui);
+            });
+            ui.add_space(14.0);
+            match ctx.nav.screen() {
+                Screen::Namespaces => {
+                    let latest = ctx.view.namespaces;
+                    ctx.freshness_line(ui, latest, "namespaces", namespaces_started);
+                    ui.add_space(12.0);
+                    ui.label(
+                        RichText::new("The Namespaces list is built in Task F.").color(p.ink_3),
+                    );
+                }
+                Screen::Pods => {
+                    ui.label(RichText::new("The Pods list is built in Task F.").color(p.ink_3));
+                }
+                Screen::NotBuilt => {
+                    // Only built entries can be opened, so this is unreachable from the sidebar.
+                    ui.label(
+                        RichText::new(format!("{} is not built yet.", ctx.nav.title()))
+                            .color(p.ink_3),
+                    );
+                }
+            }
+        });
+}
+
+/// Why there is nothing to show yet, in words: no listing, a failed listing, or no context open.
+fn no_context_message(ctx: &ContentCtx<'_>, load: &LoadState) -> Option<String> {
+    match load {
+        LoadState::Loading => Some("Reading kubeconfig contexts...".to_owned()),
+        LoadState::Failed(message) => Some(format!("Could not list contexts: {message}")),
+        LoadState::Loaded { empty: true } => {
+            Some("The kubeconfig lists no contexts. Add one, then restart.".to_owned())
+        }
+        LoadState::Loaded { empty: false } => ctx
+            .context()
+            .is_none()
+            .then(|| "Pick a context in the rail (Alt+1 to Alt+9) to open it.".to_owned()),
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.show(ui);
+    }
+}
+
+#[cfg(test)]
+mod tests;
