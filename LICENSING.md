@@ -7,3 +7,6 @@
   pinned git dependency. Its copyright notice is in `NOTICE`. Code copied from srelens into this
   repo keeps its MIT header (rule G3).
 - Contributions are accepted under the Developer Certificate of Origin (sign-off).
+- Fonts: Geist and Geist Mono are embedded in `lens-app` under the SIL Open Font License 1.1
+  (`crates/lens-app/assets/fonts/OFL.txt`, credited in `NOTICE`). Phosphor icons (MIT) come in
+  through the `egui-phosphor` crate.

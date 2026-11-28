@@ -16,6 +16,7 @@ path = "src/main.rs"
 lens-api.workspace = true
 egui.workspace = true
 eframe.workspace = true
+egui-phosphor.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
