@@ -13,28 +13,31 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 
 | Screen | How to reach it | What it shows |
 | --- | --- | --- |
+| Home | `⌂` at the top of the rail | Across contexts: needs attention, live streams and forwards, pick up, getting started |
+| Signed-out context | Open `edge-lab` | Auth-expired screen with a red freshness line; no data shown as current |
 | Connections | `＋` in the cluster rail | Kubeconfig files, contexts with state, sign-in needed notice, context colour |
 | Overview | `O`, or Cluster > Overview | Ready counts, needs attention, capacity, objects by kind, recent warnings |
-| Nodes | Cluster > Nodes | Status, zone, version skew, CPU/memory, cordon, drain, node shell |
+| Nodes | Cluster > Nodes | Status, zone, version skew, CPU/memory, cordon, drain, node shell; row opens conditions, taints, allocation |
 | Namespaces | Cluster > Namespaces | Pods and failing pods per namespace; a row click scopes to it |
 | Events | `E` | Reason rail with counts, warnings filter, full messages |
 | Problems | `X` | Everything failing or stuck, worst first, with the backend's reason |
 | Pods | `P` | List with filter, status segments, columns, bulk delete; row opens the detail panel |
 | Pod detail | Click a pod, or `↑`/`↓` on Pods | Overview, YAML, Events, Logs tabs; actions with keys; crash notice |
-| Deployments | `D` | Ready, up to date, image; scale, restart, delete |
-| Other kinds | Sidebar (StatefulSets ... Roles) | Placeholder: same list layout as Pods |
-| Secrets | Config > Secrets | Values hidden; reveal is confirmed; forbidden state |
-| Custom resources | Custom resources > By API group | Kinds grouped by API group, forbidden kinds marked |
+| Deployments | `D` | Ready, up to date, image; row opens rollout state, ReplicaSets, pods, scale dialog |
+| Other kinds | Sidebar (StatefulSets ... Roles) | Real lists with fictional rows; each row opens a detail panel (Service endpoints, Ingress rules and TLS, Job pods, CronJob runs, and so on) |
+| Secrets | Config > Secrets | Row opens keys with sizes, values hidden; reveal is confirmed; forbidden state |
+| Custom resources | Custom resources > By API group | Kinds grouped by API group, forbidden kinds marked; a kind opens its definition and instances |
 | Edit YAML | `Y` on a pod, or Edit | Diff view, dry-run result, what changes, schema/version/owner checks |
 | Logs | `L`, or Logs tab | Multi-pod stream, level and pod filters, volume histogram, dropped-lines marker |
 | Terminals | Tools > Terminals, `Ctrl+J` | Dock at the bottom: local kubectl, pod exec, node shell, each bound to a context |
-| Port forwards | `F` | Active and reconnecting forwards, local addresses |
-| Helm releases | `H` | Releases, revision diff, history, rollback and uninstall |
+| Port forwards | `F` | Active and reconnecting forwards; New forward dialog |
+| Helm releases | `H` | Releases, revision diff, history; install, upgrade (dialogs), rollback, uninstall |
 | Topology | `T` | Ingress, services, deployments and an external host, with the failure path |
 | Toolbox | Tools > Toolbox | CLI tools on PATH, exec-auth plugins and their state |
 | App log | Tools > App log | The app's own log, with no secrets or object contents |
-| Assistant | `Ctrl+I`, `✦` in the rail | Contract, cited answer, proposal that goes through the normal confirmation |
-| Settings | `Ctrl+,` | Appearance, clusters (protected contexts), MCP server, agent access, security, updates |
+| Assistant | `Ctrl+I`, `✦` in the rail | Runs rail, contract, cited answer, proposal that goes through the normal confirmation |
+| Settings | `Ctrl+,` | Appearance, clusters, MCP server and clients, agent access (real capability ids), workspaces, collections, audit, backup, security, updates |
+| Lock gate | `Ctrl+L`, or Settings > Security | Locked overlay; streams keep running |
 | Confirmation | Any red button | Context (with colour), namespace, kind, name, effect, dry-run result; typed name on protected contexts |
 | Command palette | `Ctrl+K` | Screens, pods, deployments, contexts; `>` for commands |
 | Namespace scope | `N`, or the scope chip | Multi-select; forbidden namespaces marked |
@@ -50,6 +53,7 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 | `Ctrl+I` | Assistant |
 | `Ctrl+,` | Settings |
 | `Ctrl+Shift+L` | Theme |
+| `Ctrl+L` | Lock |
 | `Alt+1` ... `Alt+9` | Switch context |
 | `N` | Namespace scope |
 | `O P D E H T F X` | Overview, Pods, Deployments, Events, Helm, Topology, Forwards, Problems |
@@ -93,9 +97,10 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 
 ## Limitations of the mock
 
-- Only Pods, Deployments, Nodes, Events, Helm, Secrets and custom resources have real tables;
-  the other kinds show a placeholder with the same layout.
-- Buttons other than navigation, confirmations and toggles do nothing.
+- Buttons other than navigation, confirmations, dialogs and toggles do nothing.
 - Counts in the sidebar are fixed numbers; in the app every count comes from `lens-api` (rule C5).
-- The mock does not show sign-in flows for exec plugins, Helm install/upgrade forms, the column
-  picker or the new-forward dialog in detail.
+- Not drawn: the exec-plugin sign-in flow itself, the column picker, and a detail body for
+  ServiceAccounts/RoleBindings beyond facts. The keyboard `L S Y Del` shortcuts work on Pods only.
+- The Agent access rows were taken from `lens_api::capabilities()` at srelens rev e46211d0 on
+  2026-11-29. srelens marks `k8s.helmRollback` as a write (gated by its own consent step), while
+  rule A4 calls rollback destructive; the mock's confirmation follows A4.
