@@ -28,7 +28,11 @@ pub(super) fn parse_ready(text: &str) -> Option<ReadyCount> {
 /// Parses an RFC 3339 timestamp (what `k8s-openapi` serialises `metadata.creationTimestamp` as)
 /// into a [`SystemTime`] with integer arithmetic only.
 pub(super) fn parse_time(text: &str) -> Option<SystemTime> {
-    let ts: Timestamp = text.parse().ok()?;
+    system_time(text.parse().ok()?)
+}
+
+/// A [`Timestamp`] as a [`SystemTime`], with integer arithmetic only.
+pub(super) fn system_time(ts: Timestamp) -> Option<SystemTime> {
     // A time before 1970 is refused: no object was created then, so it is a wrong value.
     let secs = u64::try_from(ts.as_second()).ok()?;
     let nanos = u32::try_from(ts.subsec_nanosecond()).ok()?;

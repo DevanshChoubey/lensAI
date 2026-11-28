@@ -82,7 +82,7 @@ pub(super) fn watch_pods(
 
 /// Maps srelens's connection state to the sink (rule A2). `Live` is not reported: the next
 /// update marks the result live.
-fn report_status<T: Clone>(status: WatchStatus, sink: &WatchSink<T>) {
+pub(super) fn report_status<T: Clone>(status: WatchStatus, sink: &WatchSink<T>) {
     match status {
         WatchStatus::Reconnecting => sink.dropped(),
         WatchStatus::Live => {}
@@ -90,7 +90,7 @@ fn report_status<T: Clone>(status: WatchStatus, sink: &WatchSink<T>) {
 }
 
 /// Reports how a watch ended. Either way the last value stops showing as live (rule A2).
-fn finish<T: Clone>(outcome: Result<(), String>, target: &Target, sink: &WatchSink<T>) {
+pub(super) fn finish<T: Clone>(outcome: Result<(), String>, target: &Target, sink: &WatchSink<T>) {
     match outcome {
         Ok(()) => sink.dropped(),
         Err(message) => sink.failed(query_error(target, &message)),
