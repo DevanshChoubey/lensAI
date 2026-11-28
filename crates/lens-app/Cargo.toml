@@ -12,14 +12,27 @@ publish = false
 name = "lens-app"
 path = "src/main.rs"
 
+[features]
+# `--demo`: the app can run on FixtureBackend's fictional clusters. On by default while there is no
+# other way to see the app without a kubeconfig; turn it off for a release that must never ship it.
+default = ["demo"]
+demo = ["lens-api/fixtures"]
+
 [dependencies]
 lens-api.workspace = true
+lens-core.workspace = true
+# Local-time display; chrono is flagged unmaintained by cargo-deny (RUSTSEC-2026-0543).
+jiff = { workspace = true, features = ["tz-system"] }
 egui.workspace = true
 eframe.workspace = true
 egui-phosphor.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[dev-dependencies]
+egui_kittest.workspace = true
+lens-api = { workspace = true, features = ["fixtures"] }
 
 [lints]
 workspace = true
