@@ -10,10 +10,15 @@ publish = false
 
 [dependencies]
 lens-core.workspace = true
+serde.workspace = true
+serde-saphyr.workspace = true
 srelens-registry.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
 
 [lints]
 workspace = true

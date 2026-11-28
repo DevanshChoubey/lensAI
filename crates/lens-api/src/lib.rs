@@ -8,9 +8,11 @@ use lens_core::ActionRisk;
 
 mod api;
 mod backend;
+mod kubeconfig;
 
 pub use api::{Api, ApiError, Ticket, TicketPoll, Watch};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
+pub use kubeconfig::{kubeconfig_paths, parse_contexts, read_contexts};
 
 /// One backend capability, as the app may list it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
