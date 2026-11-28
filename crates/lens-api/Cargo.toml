@@ -8,6 +8,11 @@ license = "AGPL-3.0-or-later"
 repository.workspace = true
 publish = false
 
+[features]
+# FixtureBackend: fictional clusters for UI tests and the app's --demo mode. Never on in a release
+# build that talks to real clusters.
+fixtures = []
+
 [dependencies]
 lens-core.workspace = true
 srelens-registry.workspace = true
