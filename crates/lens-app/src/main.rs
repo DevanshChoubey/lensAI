@@ -5,6 +5,13 @@
 
 use eframe::egui;
 
+#[allow(
+    unreachable_pub,
+    dead_code,
+    reason = "the theme is public API for the shell and screens (Wave 1 tasks E and F); the bin has no caller for most of it yet"
+)]
+mod theme;
+
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
@@ -14,7 +21,10 @@ fn main() -> anyhow::Result<()> {
     eframe::run_native(
         "lens-oss",
         options,
-        Box::new(move |_cc| Ok(Box::new(App { capabilities }))),
+        Box::new(move |cc| {
+            theme::install(&cc.egui_ctx);
+            Ok(Box::new(App { capabilities }))
+        }),
     )
     .map_err(|e| anyhow::anyhow!("could not open the window: {e}"))
 }
