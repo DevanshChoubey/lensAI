@@ -80,8 +80,11 @@ dropped" marker when the UI falls behind. All in the mock already.
   first line returned.
 - Fixtures: logs and YAML are scripted per `(namespace, pod)`; `previous` and `tail_lines` are
   ignored. A fixture delete returns `Done` but does not remove the pod from the scripted lists.
-- Until Task G, `SrelensBackend` fails `prepare`/`execute` and reports reads as unsupported;
-  `api/tests_srelens_stubs.rs` pins that and is deleted by Task G.
+- Task G (merged) wired `SrelensBackend` for real and deleted `api/tests_srelens_stubs.rs`.
+  Deletes carry a `resourceVersion` precondition only, not the UID: the frozen `execute` has no
+  UID, and a resourceVersion already changes when a pod is replaced (open request in
+  `docs/interface-requests.md`). Not yet run against a live cluster; an end-to-end check on a
+  throwaway kind cluster is a follow-up for the owner.
 
 ## Tasks (after step 0)
 
