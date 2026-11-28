@@ -179,8 +179,43 @@ impl ContentCtx<'_> {
             what,
             connecting_since,
             reduce_motion: self.reduce_motion,
+            partial_note: true,
         };
         freshness_line(ui, &self.theme.palette, result, &opts);
+    }
+
+    /// The freshness line of a list screen: "Live, watching 15 pods". The count is the number of
+    /// rows in the result the screen holds. The partial note is left to the screen's banner.
+    pub fn list_freshness_line<T>(
+        &self,
+        ui: &mut Ui,
+        result: Option<&QueryResult<Vec<T>>>,
+        (singular, plural): (&str, &str),
+        connecting_since: Option<SystemTime>,
+    ) {
+        let what = match result {
+            Some(QueryResult::Value(snapshot)) => match snapshot.value.len() {
+                1 => format!("1 {singular}"),
+                n => format!("{n} {plural}"),
+            },
+            Some(QueryResult::Unsupported { .. } | QueryResult::Error(_)) | None => {
+                plural.to_owned()
+            }
+        };
+        let opts = FreshnessOpts {
+            now: self.view.now,
+            zone: self.view.zone,
+            what: &what,
+            connecting_since,
+            reduce_motion: self.reduce_motion,
+            partial_note: false,
+        };
+        freshness_line(ui, &self.theme.palette, result, &opts);
+    }
+
+    /// Asks the app to change the namespace scope, as picking it in the scope chip does.
+    pub fn set_scope(&mut self, scope: NamespaceScope) {
+        self.events.push(ShellEvent::ScopeChanged(scope));
     }
 }
 

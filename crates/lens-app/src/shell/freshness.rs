@@ -52,6 +52,9 @@ pub struct FreshnessOpts<'a> {
     pub connecting_since: Option<SystemTime>,
     /// Stop the moving dot (the user's reduced-motion setting; egui has no such query).
     pub reduce_motion: bool,
+    /// Whether a partial list is named on the line. A screen that shows its own banner for it
+    /// turns this off, so the same words are not said twice.
+    pub partial_note: bool,
 }
 
 /// The line's words, as data.
@@ -100,7 +103,10 @@ pub fn freshness_text<T>(
         None => connecting_text(opts),
         Some(QueryResult::Value(snapshot)) => {
             let mut text = freshness_value_text(snapshot.freshness, opts);
-            text.note = partial_note(&snapshot.scope);
+            text.note = opts
+                .partial_note
+                .then(|| partial_note(&snapshot.scope))
+                .flatten();
             text
         }
         Some(QueryResult::Unsupported { reason }) => FreshnessText {
@@ -361,6 +367,7 @@ mod tests {
             what: "pods",
             connecting_since: since,
             reduce_motion: true,
+            partial_note: true,
         }
     }
 

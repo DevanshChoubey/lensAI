@@ -8,10 +8,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// A clock the test moves by hand.
-struct TestClock(AtomicU64);
+pub(crate) struct TestClock(AtomicU64);
 
 impl TestClock {
-    fn advance(&self, secs: u64) {
+    pub(crate) fn advance(&self, secs: u64) {
         self.0.fetch_add(secs, Ordering::SeqCst);
     }
 }
@@ -23,24 +23,30 @@ impl Clock for TestClock {
 }
 
 fn harness(backend: FixtureBackend) -> (Harness<'static, App>, Arc<TestClock>) {
+    harness_sized(backend, egui::vec2(1100.0, 700.0))
+}
+
+/// Like [`harness`], with a window of `size`.
+pub(crate) fn harness_sized(
+    backend: FixtureBackend,
+    size: egui::Vec2,
+) -> (Harness<'static, App>, Arc<TestClock>) {
     let clock = Arc::new(TestClock(AtomicU64::new(0)));
     let app = App::new(Arc::new(backend), clock.clone(), Arc::new(|| {})).with_zone(ClockZone::Utc);
-    let harness = Harness::builder()
-        .with_size(egui::vec2(1100.0, 700.0))
-        .build_ui_state(
-            |ui, app: &mut App| {
-                if crate::test_support::ready(ui.ctx()) {
-                    app.show(ui);
-                }
-            },
-            app,
-        );
+    let harness = Harness::builder().with_size(size).build_ui_state(
+        |ui, app: &mut App| {
+            if crate::test_support::ready(ui.ctx()) {
+                app.show(ui);
+            }
+        },
+        app,
+    );
     (harness, clock)
 }
 
 /// Steps the harness until `ready` holds. Backends run on their own threads, so this waits in real
 /// time, but only up to a bound; it never decides the outcome.
-fn wait_until(
+pub(crate) fn wait_until(
     harness: &mut Harness<'static, App>,
     what: &str,
     ready: impl Fn(&Harness<'static, App>) -> bool,
@@ -56,7 +62,7 @@ fn wait_until(
     }
 }
 
-fn has_label(harness: &Harness<'static, App>, text: &str) -> bool {
+pub(crate) fn has_label(harness: &Harness<'static, App>, text: &str) -> bool {
     harness.query_by_label_contains(text).is_some()
 }
 
@@ -76,7 +82,7 @@ fn alt_2_opens_staging_and_its_namespaces_go_live_on_the_ring_and_the_line() {
     wait_until(&mut h, "the context list", |h| has_label(h, "staging-eu"));
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     wait_until(&mut h, "a live namespaces watch", |h| {
-        has_label(h, "Live, watching namespaces")
+        has_label(h, "Live, watching 6 namespaces")
     });
     h.get_by_label("staging-eu: live");
 }
@@ -98,13 +104,19 @@ fn switching_context_replaces_the_open_context_and_resets_the_scope() {
     wait_until(&mut h, "the context list", |h| has_label(h, "kind-dev"));
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     wait_until(&mut h, "staging live", |h| {
-        has_label(h, "Live, watching namespaces")
+        has_label(h, "Live, watching 6 namespaces")
     });
     h.get_by_label("Namespace scope: All namespaces").click();
-    wait_until(&mut h, "the namespace list", |h| has_label(h, "checkout"));
+    // The Namespaces table also lists "checkout"; the popup's entry is the second, drawn last.
+    wait_until(&mut h, "the namespace list in the popup", |h| {
+        h.query_all_by_label("checkout").count() >= 2
+    });
     // The popup lays itself out in its first frame; let it settle before clicking inside it.
     h.run_steps(3);
-    h.get_by_label("checkout").click();
+    h.get_all_by_label("checkout")
+        .last()
+        .expect("the popup entry")
+        .click();
     h.run_steps(3);
     wait_until(&mut h, "the scope to change", |h| {
         has_label(h, "Namespace scope: checkout")
