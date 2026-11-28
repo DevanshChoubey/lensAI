@@ -18,8 +18,12 @@ thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 anyhow = "1"
+# Kubeconfig YAML (lens-api). Already in the tree through srelens/kube; no new parser.
+serde-saphyr = "0.0.29"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# Tests
+proptest = "1.12"
 # UI (lens-app only, rule C1)
 # Held at 0.36: srelens pins kube 4.0.0 -> serde-saphyr 0.0.27 -> smallvec <1.16, and egui 0.37
 # needs smallvec 1.16. Lift when srelens moves to kube 5 (docs/upstream-patches.md).
