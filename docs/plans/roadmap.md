@@ -1,0 +1,27 @@
+# Roadmap
+
+Each wave: freeze interfaces first (step 0, rule C8), then parallel tasks, each screen built only
+after it is in the central mock (`design/mock/index.html`). Gates green before every merge.
+Nothing is pushed or filed upstream without the owner.
+
+| Wave | What | Mock |
+|---|---|---|
+| 1 | Shell (rail, sidebar, tabs, freshness line, scope), kubeconfig contexts, live Namespaces and Pods, demo mode | in mock |
+| 2 | Confirmation gate (A4, A5) with dry run; delete pod; pod detail (overview, YAML read-only, events); logs stream with dropped-lines marker | in mock |
+| 3 | Deployments (scale, restart, rollout state), Nodes (cordon, drain), Events, Problems, command palette, keyboard map | in mock |
+| 4 | Other kinds (StatefulSets ... Roles), Secrets with confirmed reveal, custom resources, Overview with metrics | in mock |
+| 5 | Edit YAML (server-side apply, diff, dry run), terminals dock (pod exec, node shell), port forwards | in mock |
+| 6 | Helm releases (history, diff, rollback, uninstall), topology | in mock |
+| 7 | Assistant panel (reads, cites, proposes through the gate), settings, lock | in mock |
+| 8 | SRE twin, desktop: detectors, findings, incidents, investigations, memory, policies (`docs/plans/sre-agent.md`) | being mocked |
+| 9 | Web / in-cluster mode and Helm chart; twin in-cluster | to mock (sign-in, approvals) |
+
+Rule changes the owner must agree before waves 8 and 9 ship: D6 (model contacted without a user
+action) and A10 (opt-in autonomy). Until then the twin is propose-only and only runs on contexts
+the user marks as watched.
+
+## Progress log
+
+- 2026-11-29: Wave 1 step 0 (8d2164d). Tasks D (theme), C (fixtures), B (srelens backend), A
+  (ages, paths) merged; duplicate kubeconfig reader removed (bff68d6). Task E (shell) and the
+  twin mock in progress.
