@@ -202,6 +202,7 @@ fn custom_scenarios_replay_unsupported_and_wait_steps() {
             Step::Hang,
             Step::Failed(QueryErrorKind::Other, "never reached".into()),
         ],
+        ..Scenario::default()
     };
     let api = api(FixtureBackend::new(vec![(info, scenario)]));
     let ns = api.watch_namespaces(&id("lab"));

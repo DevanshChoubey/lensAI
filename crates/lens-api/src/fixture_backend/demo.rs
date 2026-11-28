@@ -1,7 +1,7 @@
 //! The four demo contexts, named as in the design mock (`design/mock/index.html`). All data is
 //! fictional (rule E7).
 
-use super::{Scenario, Step, context_info, namespace, pod};
+use super::{Scenario, Step, context_info, demo_detail, namespace, pod};
 use lens_core::{ContextInfo, NamespaceRow, PodRow, QueryErrorKind, ResultScope};
 use std::time::Duration;
 
@@ -102,6 +102,7 @@ fn kind_dev() -> Scenario {
             Step::Hang,
         ],
         pods: vec![live(pods), Step::Hang],
+        ..Scenario::default()
     }
 }
 
@@ -196,13 +197,20 @@ fn staging_namespaces() -> Vec<NamespaceRow> {
 }
 
 fn staging_eu(drop_after: Duration) -> Scenario {
+    let rows = staging_pods();
+    let detail = demo_detail::staging(&rows);
     Scenario {
         namespaces: vec![
             live(staging_namespaces()),
             Step::Wait(drop_after),
             Step::Dropped,
         ],
-        pods: vec![live(staging_pods()), Step::Wait(drop_after), Step::Dropped],
+        pods: vec![live(rows), Step::Wait(drop_after), Step::Dropped],
+        pod_details: detail.pod_details,
+        yaml: detail.yaml,
+        events: detail.events,
+        logs: detail.logs,
+        ..Scenario::default()
     }
 }
 
@@ -253,6 +261,7 @@ fn prod_payments() -> Scenario {
             Step::Rows(pods, ResultScope::Partial { missing }),
             Step::Hang,
         ],
+        ..Scenario::default()
     }
 }
 
@@ -267,5 +276,6 @@ fn edge_lab() -> Scenario {
             QueryErrorKind::AuthExpired,
             expired.to_owned(),
         )],
+        ..Scenario::default()
     }
 }

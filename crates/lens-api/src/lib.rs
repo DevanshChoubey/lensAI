@@ -6,18 +6,25 @@
 
 use lens_core::ActionRisk;
 
+mod actions;
 mod api;
 mod backend;
 #[cfg(feature = "fixtures")]
 mod fixture_backend;
 mod kubeconfig;
+mod logs;
 mod srelens_backend;
 
+pub use actions::{ActionPlan, Confirmation};
 pub use api::{Api, ApiError, Ticket, TicketPoll, Watch};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
 #[cfg(feature = "fixtures")]
-pub use fixture_backend::{FixtureBackend, Scenario, Step, fixture_epoch};
+pub use fixture_backend::{
+    ActionBehavior, FIXTURE_RESOURCE_VERSION, FixtureBackend, LogStep, Scenario, Step,
+    fixture_epoch,
+};
 pub use kubeconfig::kubeconfig_paths;
+pub use logs::{DEFAULT_LOG_CAPACITY, LogRequest, LogSink, LogStream};
 pub use srelens_backend::SrelensBackend;
 
 /// One backend capability, as the app may list it.
