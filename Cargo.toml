@@ -18,6 +18,10 @@ srelens-kube = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d
 jiff = { version = "0.2", default-features = false, features = ["std"] }
 # Plumbing
 thiserror = "2"
+# AsyncBufRead for the log reader; already in the tree through srelens-kube.
+futures = "0.3"
+# YAML out of the pod YAML read; already in the tree through srelens-kube (same 0.9 line).
+serde_yaml = "0.9"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 anyhow = "1"
