@@ -1,10 +1,16 @@
 //! The one facade the app, the CLI and the MCP server use to reach clusters (rules C2, C5).
 //!
-//! It is the only crate that imports `srelens_*`. Wave 0 exposes the backend's capability
-//! catalog with each capability's risk; requests, tickets and streams (rules D1 to D4) follow in
-//! Wave 1.
+//! It is the only crate that imports `srelens_*`. It exposes the backend's capability catalog
+//! with each capability's risk, and [`Api`]: requests that return a [`Ticket`] and watches that
+//! return a [`Watch`], both polled each frame (rules D1 to D4), over a [`ClusterBackend`].
 
 use lens_core::ActionRisk;
+
+mod api;
+mod backend;
+
+pub use api::{Api, ApiError, Ticket, TicketPoll, Watch};
+pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
 
 /// One backend capability, as the app may list it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

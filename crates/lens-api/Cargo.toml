@@ -12,6 +12,7 @@ publish = false
 lens-core.workspace = true
 srelens-registry.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 
 [lints]

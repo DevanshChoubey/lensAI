@@ -2439,6 +2439,7 @@ dependencies = [
  "lens-core",
  "srelens-registry",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
 ]
 
@@ -2457,6 +2458,10 @@ dependencies = [
 [[package]]
 name = "lens-core"
 version = "0.0.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "libc"

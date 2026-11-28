@@ -1,11 +1,21 @@
-//! Shared domain types for lens-oss (rules A2, A4, C6).
+//! Shared domain types for lens-oss (rules A1, A2, A4, C6). Every type is serialisable, so the
+//! same results can later cross a process boundary (a web or in-cluster mode).
 //!
 //! Headless: this crate never depends on a UI crate (rule C1) or on srelens (rule C2).
 
+use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
+mod context;
+mod query;
+mod rows;
+
+pub use context::{ContextId, ContextInfo, NamespaceScope};
+pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, Target};
+pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
+
 /// How current a piece of cluster state is (rule A2). Part of every query result.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Freshness {
     /// A watch is connected and delivering changes.
     Live,
@@ -32,7 +42,7 @@ impl Freshness {
 }
 
 /// What an action can do to a cluster (rule A4). Decides whether it needs confirmation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum ActionRisk {
     /// Reads only.
     Read,
