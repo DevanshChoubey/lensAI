@@ -25,7 +25,10 @@ fn main() -> anyhow::Result<()> {
             let repaint_ctx = cc.egui_ctx.clone();
             let repaint: lens_api::Repaint = Arc::new(move || repaint_ctx.request_repaint());
             let app = match make_backend(demo) {
-                Ok(backend) => App::new(backend, Arc::new(SystemClock), repaint),
+                Ok(backend) => {
+                    let app = App::new(backend, Arc::new(SystemClock), repaint);
+                    if demo { demo_protected(app) } else { app }
+                }
                 Err(error) => App::unavailable(format!("{error:#}")),
             };
             Ok(Box::new(app))
@@ -60,6 +63,13 @@ fn demo_backend() -> anyhow::Result<Arc<dyn ClusterBackend>> {
 #[cfg(not(feature = "demo"))]
 fn demo_backend() -> anyhow::Result<Arc<dyn ClusterBackend>> {
     anyhow::bail!("this build has no demo mode (built without the `demo` feature)")
+}
+
+/// The demo's protected context: the mock's demo data marks `prod-payments` protected, so
+/// destructive actions there ask for the typed name. Demo only: there is no settings source for
+/// protected contexts yet, and a real run marks none.
+fn demo_protected(app: App) -> App {
+    app.with_protected([lens_core::ContextId("prod-payments".to_owned())])
 }
 
 /// The kubeconfig files to read: `KUBECONFIG` split by the OS path separator, else
