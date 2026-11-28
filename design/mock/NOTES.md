@@ -2,8 +2,9 @@
 
 `index.html` is the design contract for `lens-app` (rule F5). It is one self-contained file: open it
 from disk in any browser. All data is fictional (`example.com`, `10.x` addresses, made-up names).
-The only network request is the Google Fonts stylesheet; without it the page falls back to system
-fonts. The app embeds the font files instead.
+The only network requests are the Google Fonts stylesheet (Geist, Geist Mono) and the Phosphor
+icon stylesheet from unpkg; without them the page falls back to system fonts and loses its icons.
+The app embeds the fonts and uses the same icons through the `egui-phosphor` crate (MIT).
 
 The panel in the bottom right ("Mock states") is not part of the app. It switches the mock between
 the non-value results every screen must draw (rule A1): stale, snapshot and disconnected watches,
@@ -13,9 +14,9 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 
 | Screen | How to reach it | What it shows |
 | --- | --- | --- |
-| Home | `⌂` at the top of the rail | Across contexts: needs attention, live streams and forwards, pick up, getting started |
+| Home | House icon at the top of the rail | Across contexts: needs attention, live streams and forwards, pick up, getting started |
 | Signed-out context | Open `edge-lab` | Auth-expired screen with a red freshness line; no data shown as current |
-| Connections | `＋` in the cluster rail | Kubeconfig files, contexts with state, sign-in needed notice, context colour |
+| Connections | Plus icon in the cluster rail, or the context card in the sidebar | Kubeconfig files, contexts with state, sign-in needed notice, context colour |
 | Overview | `O`, or Cluster > Overview | Ready counts, needs attention, capacity, objects by kind, recent warnings |
 | Nodes | Cluster > Nodes | Status, zone, version skew, CPU/memory, cordon, drain, node shell; row opens conditions, taints, allocation |
 | Namespaces | Cluster > Namespaces | Pods and failing pods per namespace; a row click scopes to it |
@@ -35,7 +36,7 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 | Topology | `T` | Ingress, services, deployments and an external host, with the failure path |
 | Toolbox | Tools > Toolbox | CLI tools on PATH, exec-auth plugins and their state |
 | App log | Tools > App log | The app's own log, with no secrets or object contents |
-| Assistant | `Ctrl+I`, `✦` in the rail | Runs rail, contract, cited answer, proposal that goes through the normal confirmation |
+| Assistant | `Ctrl+I`, the sparkle icon in the rail or the tab bar | Runs rail, contract, cited answer, proposal that goes through the normal confirmation |
 | Settings | `Ctrl+,` | Appearance, clusters, MCP server and clients, agent access (real capability ids), workspaces, collections, audit, backup, security, updates |
 | Lock gate | `Ctrl+L`, or Settings > Security | Locked overlay; streams keep running |
 | Confirmation | Any red button | Context (with colour), namespace, kind, name, effect, dry-run result; typed name on protected contexts |
@@ -63,19 +64,26 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 
 ## Design decisions
 
-- **Identity: nautical chart.** Cool chart-paper chrome (`#E9EFEE`), navy ink (`#13232E`),
-  chart magenta as the one accent (`#A3166F`), with starboard green, port red, amber and depth
-  blue as status colours. Chosen to look like nothing else in this space; not derived from any
-  Kubernetes desktop app (rule F5).
-- **Type: Atkinson Hyperlegible Next and Mono.** Built for telling similar characters apart, which
-  matters for pod hashes like `7d9f8c6b5-2xkqp`. Tabular figures everywhere.
+- **Layout stays familiar, surfaces are quiet.** Cluster rail, kind sidebar, tabs, split detail
+  panel and terminal dock, so every kind is one click away. The working surface is a raised white
+  (dark: `#121519`) sheet with a 14px top-left radius, set into grey chrome (`#F5F6F8`, dark
+  `#0C0E11`). Not derived from any Kubernetes desktop app's artwork (rule F5).
+- **One accent, used sparingly.** Raspberry (`#B0236C`, dark `#F27AB9`) marks focus, the selected
+  row, the current nav item and primary buttons. Status colours appear only as soft pills with a
+  dot, never as large fills.
+- **Type: Geist and Geist Mono.** Mono for hashes, images and YAML; tabular figures everywhere.
+- **Icons: Phosphor regular.** Every nav item, rail button, row action and detail action has one.
+  Row actions on Nodes and Deployments are icon buttons that appear on hover or selection, each
+  with a title and an accessible name; destructive ones still open the full confirmation.
+- **Overview uses ring gauges** for CPU and memory, and stat cards with an icon tinted by health.
+  With no metrics server the rings are replaced by a "No usage figures" state, never 0%.
 - **Signature: the freshness line.** Every list and detail view has a line under its header: solid
   green with a moving dot when the watch is live, dashed amber with the drop time when stale,
   dotted grey for a snapshot, dashed red when disconnected. This is rule A2 made visible; it is
   the one decorative element, so everything else stays quiet.
 - **Context is always on screen.** The rail tile, the sidebar header, every tab's mark, the scope
   chip and every confirmation carry the context's name and colour. Protected contexts add a
-  hatched strip across the top.
+  lock and a tinted strip across the top.
 - **Confirmations name the target.** Context, namespace, kind, name and effect, with the dry-run
   result before the real call (rules A4, A5). Switching context cancels a pending confirmation.
 - **Non-values look different from values.** Forbidden, no metrics, partial and empty each have
@@ -87,8 +95,9 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 ## egui notes
 
 - Tokens at the top of the `<style>` block map one to one onto `lens-app`'s theme module.
-- Nothing needs blur, translucency or CSS-only effects. The hatched protected strip is a repeated
-  line pattern; the freshness line's dot is one animated circle (respect reduced motion).
+- Nothing needs blur or translucency. Shadows are one or two soft layers (egui `Shadow`); the
+  protected strip's fade is a two-stop gradient mesh or a flat tint; ring gauges are painter arcs;
+  the freshness line's dot is one animated circle (respect reduced motion).
 - Hard widgets, each worth its own task: the YAML editor with diff and schema errors
   (`egui_code_editor` or a custom `TextEdit` layouter), the terminal (a VT parser such as `vte`
   plus a grid widget), the topology graph (a layered layout computed in `lens-api`, drawn with the
@@ -97,7 +106,8 @@ partial lists, empty lists, no metrics server, and RBAC-forbidden.
 
 ## Limitations of the mock
 
-- Buttons other than navigation, confirmations, dialogs and toggles do nothing.
+- Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"
+  panel can be collapsed from its title.
 - Counts in the sidebar are fixed numbers; in the app every count comes from `lens-api` (rule C5).
 - Not drawn: the exec-plugin sign-in flow itself, the column picker, and a detail body for
   ServiceAccounts/RoleBindings beyond facts. The keyboard `L S Y Del` shortcuts work on Pods only.
