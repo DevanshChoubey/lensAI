@@ -9,11 +9,13 @@
 
 mod namespaces;
 mod pill;
+mod pod_detail;
 mod pods;
 mod states;
 mod table;
 
 pub use pill::{PillTone, namespace_label, namespace_tone, pod_tone};
+pub use pod_detail::{DetailTab, DetailView, PodDetailEvent, PodDetailScreen};
 
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
@@ -40,6 +42,12 @@ impl Screens {
             .selected
             .as_ref()
             .map(|(ns, name)| (ns.as_str(), name.as_str()))
+    }
+
+    /// The pod the user asked to open (Enter, or a double-click on its row), once. The app opens
+    /// its detail.
+    pub fn take_open_request(&mut self) -> Option<(String, String)> {
+        self.pods.open.take()
     }
 
     /// The selected namespace, if one is selected.

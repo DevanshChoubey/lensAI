@@ -64,9 +64,15 @@ impl Sort {
 
 /// What the user did in one frame.
 #[derive(Debug, Default)]
+#[expect(
+    clippy::struct_field_names,
+    reason = "each field names what was clicked, and all of them are clicks"
+)]
 pub(super) struct TableEvents {
     /// A body row was clicked (index into the rows as shown).
     pub row_clicked: Option<usize>,
+    /// A body row was double-clicked (index into the rows as shown); `row_clicked` is set too.
+    pub row_double_clicked: Option<usize>,
     /// A sortable header was clicked (index into the columns).
     pub header_clicked: Option<usize>,
 }
@@ -152,6 +158,9 @@ pub(super) fn show(
                 paint_row(ui, theme, rect, selected(row), response.hovered());
                 if response.clicked() {
                     events.row_clicked = Some(row);
+                }
+                if response.double_clicked() {
+                    events.row_double_clicked = Some(row);
                 }
                 let mut x = rect.left();
                 for (col, width) in shown.iter().zip(&widths) {
