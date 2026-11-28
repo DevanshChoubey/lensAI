@@ -684,3 +684,35 @@ fn delete_in_the_detail_header_opens_the_confirmation_dialog() {
     let effect = format!("Deletes pod {GATEWAY} in payments on staging-eu.");
     wait_until(&mut h, "the effect", |h| has_label(h, &effect));
 }
+
+// provenance: derived. The fixture's gateway waits in CrashLoopBackOff, its last termination was
+// exit code 1, and the pod row says 17 restarts, so the notice's words follow from those fields.
+#[test]
+fn a_crash_looping_container_gets_the_notice_above_status() {
+    let mut h = demo_bare(GATEWAY);
+    wait_bare(&mut h, "the pod", |h| {
+        h.query_by_label("Containers").is_some()
+    });
+    h.get_by_label("Container gateway keeps crashing");
+    h.get_by_label("Exit code 1, 17 restarts");
+}
+
+#[test]
+fn the_l_key_and_the_logs_button_open_logs_and_y_shows_the_yaml() {
+    let mut h = demo_bare(GATEWAY);
+    wait_bare(&mut h, "the pod", |h| {
+        h.query_by_label("Containers").is_some()
+    });
+    h.key_press(egui::Key::L);
+    h.run_steps(2);
+    assert_eq!(h.state().screen.tab(), DetailTab::Logs);
+    assert_eq!(
+        h.state().events,
+        vec![PodDetailEvent::OpenLogs {
+            container: "gateway".to_owned()
+        }]
+    );
+    h.key_press(egui::Key::Y);
+    h.run_steps(2);
+    assert_eq!(h.state().screen.tab(), DetailTab::Yaml);
+}

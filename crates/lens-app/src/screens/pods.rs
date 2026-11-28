@@ -96,7 +96,7 @@ fn compare(a: &PodRow, b: &PodRow, sort: Sort) -> Ordering {
 /// A node's name for the list: the first DNS label (`ip-10-4-1-21` for
 /// `ip-10-4-1-21.example.internal`), as the mock shows it. An IP address is kept whole. Display
 /// only; the full name is in the tooltip.
-fn short_node(node: &str) -> &str {
+pub(super) fn short_node(node: &str) -> &str {
     if node.parse::<std::net::IpAddr>().is_ok() {
         return node;
     }

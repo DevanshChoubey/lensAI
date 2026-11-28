@@ -6,8 +6,9 @@
 use super::notice::value_or_notice;
 use super::{DetailView, PodDetailEvent, Read, card_frame};
 use crate::screens::pill::{PillTone, pill, pod_tone, status_is_failing};
+use crate::screens::pods::short_node;
 use crate::theme::{self, Palette, Theme};
-use egui::{Frame, Grid, Label, Margin, RichText, ScrollArea, Stroke, Ui};
+use egui::{CornerRadius, Frame, Grid, Label, Margin, RichText, Sense, Stroke, Ui};
 use lens_core::{
     ConditionStatus, ContainerDetail, ContainerState, PodCondition, PodDetail, age_since,
 };
@@ -30,24 +31,96 @@ pub(super) fn show(
         return;
     };
     let detail = &snapshot.value;
-    ScrollArea::vertical()
-        .id_salt("pod-detail-overview")
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            section(ui, &view.theme, "Status", |ui| status(ui, view, detail));
-            section(ui, &view.theme, "Containers", |ui| {
-                containers(ui, view, detail, events);
-            });
-            section(ui, &view.theme, "Conditions", |ui| {
-                conditions(ui, &view.theme, detail);
-            });
-            section(ui, &view.theme, "Labels", |ui| {
-                labels(ui, &view.theme, detail);
-            });
-            section(ui, &view.theme, "Annotations", |ui| {
-                annotations(ui, &view.theme, &detail.annotations);
-            });
+    crash_notices(ui, &view.theme, detail);
+    section(ui, &view.theme, "Status", |ui| status(ui, view, detail));
+    section(ui, &view.theme, "Containers", |ui| {
+        containers(ui, view, detail, events);
+    });
+    section(ui, &view.theme, "Conditions", |ui| {
+        conditions(ui, &view.theme, detail);
+    });
+    section(ui, &view.theme, "Labels", |ui| {
+        labels(ui, &view.theme, detail);
+    });
+    section(ui, &view.theme, "Annotations", |ui| {
+        annotations(ui, &view.theme, &detail.annotations);
+    });
+}
+
+/// What a crashing container's notice can say, from the fields `PodDetail` has.
+struct Crash<'a> {
+    name: &'a str,
+    /// The exit code, when the server sent one (the current or the last termination).
+    exit_code: Option<i32>,
+    restarts: u32,
+}
+
+/// The exit code of a termination state, if it is one. Exhaustive (rule A3).
+fn exit_code_of(state: &ContainerState) -> Option<i32> {
+    match state {
+        ContainerState::Terminated { exit_code, .. } => Some(*exit_code),
+        ContainerState::Waiting { .. }
+        | ContainerState::Running { .. }
+        | ContainerState::Unknown => None,
+    }
+}
+
+/// A container is crashing when it waits in `CrashLoopBackOff` or ended with a non-zero exit
+/// code. Exhaustive over [`ContainerState`] (rule A3).
+fn crash_of(container: &ContainerDetail) -> Option<Crash<'_>> {
+    let exit_code = match &container.state {
+        ContainerState::Waiting { reason, .. } if reason == "CrashLoopBackOff" => {
+            container.last_termination.as_ref().and_then(exit_code_of)
+        }
+        ContainerState::Terminated { exit_code, .. } if *exit_code != 0 => Some(*exit_code),
+        ContainerState::Waiting { .. }
+        | ContainerState::Terminated { .. }
+        | ContainerState::Running { .. }
+        | ContainerState::Unknown => return None,
+    };
+    Some(Crash {
+        name: &container.name,
+        exit_code,
+        restarts: container.restarts,
+    })
+}
+
+/// `.notice.bad` above Status for each crashing container. The mock adds the last log line and
+/// an "Ask why" button; neither is built (the assistant is a later wave).
+fn crash_notices(ui: &mut Ui, theme: &Theme, detail: &PodDetail) {
+    let p = theme.palette;
+    for crash in detail.containers.iter().filter_map(crash_of) {
+        let mut body = Vec::new();
+        if let Some(code) = crash.exit_code {
+            body.push(format!("Exit code {code}"));
+        }
+        body.push(match crash.restarts {
+            1 => "1 restart".to_owned(),
+            n => format!("{n} restarts"),
         });
+        Frame::new()
+            .fill(p.bad_soft)
+            .stroke(Stroke::new(1.0, p.bad.gamma_multiply(0.25)))
+            .corner_radius(CornerRadius::same(theme.radii.l))
+            .inner_margin(Margin::symmetric(14, 12))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    ui.label(RichText::new(theme::icons::WARNING).size(18.0).color(p.bad));
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.label(
+                            RichText::new(format!("Container {} keeps crashing", crash.name))
+                                .font(theme::semibold_font(13.0))
+                                .color(p.ink),
+                        );
+                        ui.label(RichText::new(body.join(", ")).color(p.ink));
+                    });
+                });
+            });
+        ui.add_space(10.0);
+    }
 }
 
 /// `.dsec`: a heading, the content, and a rule under it.
@@ -78,7 +151,8 @@ fn status(ui: &mut Ui, view: &DetailView<'_>, detail: &PodDetail) {
     Grid::new("pod-detail-facts")
         .num_columns(2)
         .min_col_width(130.0)
-        .spacing([12.0, 8.0])
+        .min_row_height(27.0)
+        .spacing([12.0, 0.0])
         .show(ui, |ui| {
             fact(ui, &p, "Phase");
             pill(ui, &p, pod_tone(&row.phase, &row.status), &row.status);
@@ -97,9 +171,19 @@ fn status(ui: &mut Ui, view: &DetailView<'_>, detail: &PodDetail) {
 
             fact(ui, &p, "Node");
             match &row.node {
-                Some(node) => ui.label(node),
-                None => ui.label(missing("not scheduled")),
-            };
+                Some(node) => {
+                    // A link in the mock; the Nodes screen is not built, so it only hints.
+                    ui.add(
+                        Label::new(RichText::new(short_node(node)).color(p.info))
+                            .selectable(false)
+                            .sense(Sense::click()),
+                    )
+                    .on_hover_text(format!("{node}\nNodes screen arrives in Wave 3"));
+                }
+                None => {
+                    ui.label(missing("not scheduled"));
+                }
+            }
             ui.end_row();
 
             fact(ui, &p, "Pod IP");
@@ -118,7 +202,9 @@ fn status(ui: &mut Ui, view: &DetailView<'_>, detail: &PodDetail) {
 
             fact(ui, &p, "Controlled by");
             match &detail.owner {
-                Some(owner) => ui.label(format!("{} {}", owner.kind, owner.name)),
+                Some(owner) => {
+                    ui.label(RichText::new(format!("{} {}", owner.kind, owner.name)).color(p.info))
+                }
                 None => ui.label(missing("no controller")),
             };
             ui.end_row();
