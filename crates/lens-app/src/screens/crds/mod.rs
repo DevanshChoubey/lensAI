@@ -33,6 +33,8 @@ const PANEL_WIDTH: f32 = 380.0;
 const PANEL_SHARE: f32 = 0.6;
 /// Below this width the panel takes the whole width and the groups are behind it.
 const NARROWEST_SPLIT: f32 = 760.0;
+/// The gap between the kinds and the panel.
+const GUTTER: f32 = 16.0;
 
 /// An instance, named by where it lives.
 type RowKey = (Option<String>, String);
@@ -117,7 +119,7 @@ pub(crate) fn show(
     };
     let area = Rect::from_min_max(egui::pos2(full.right() - width, full.top()), full.max);
     if width < full.width() {
-        let left = Rect::from_min_max(full.min, egui::pos2(area.left(), full.bottom()));
+        let left = Rect::from_min_max(full.min, egui::pos2(area.left() - GUTTER, full.bottom()));
         ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
             if let Some(picked) =
                 groups::show(ui, ctx, &mut state.filter, feeds.discovery, Some(&crd))

@@ -3,7 +3,7 @@
 //! provenance: derived from `design/mock/index.html`. `CRD_GROUPS` names the six groups and the
 //! twelve kinds in them (`Constraint` forbidden); the `crds` branch of `kindDetail` names the
 //! Certificate instances (shop-tls and api-tls in `ingress`, True, 60d; dash-tls in
-//! `monitoring`, False, 120m) and their columns (Name, Namespace, Ready, Age). The mock's counts
+//! `monitoring`, False, 2h) and their columns (Name, Namespace, Ready, Age). The mock's counts
 //! per kind and its "27 kinds" are sample figures the engine does not have, so they are not
 //! asserted: the header here counts what discovery returned (the twelve kinds listed in KINDS).
 //! The sorting and partial tests script their own rows, with the order worked out by hand.
@@ -104,7 +104,10 @@ fn opening_certificate_shows_its_columns_and_rows_and_watches_it() {
     kind_button(&h, "Certificate").click();
     wait_until(&mut h, "the custom watch", |_| live.custom());
     see(&mut h, "Live, watching 3 certificates");
-    // The server's columns, then the mock's three rows.
+    // The server's columns, then the mock's three rows. The mock prints dash-tls's age as `2h`;
+    // the screen prints what the age column prints everywhere. derived: kubectl's
+    // `HumanDuration` (`lens-core/src/age.rs`, tests `minutes_only_under_three_hours`): two
+    // hours is 120 minutes, which is under 180 and so prints `120m`; 60 days print `60d`.
     for text in [
         "Name",
         "Namespace",
@@ -165,14 +168,8 @@ fn a_forbidden_kind_says_forbidden_and_opens_no_watch() {
     see(&mut h, "12 kinds in 6 API groups");
     kind_button(&h, "Certificate").click();
     wait_until(&mut h, "the custom watch", |_| live.custom());
-    // Opening the forbidden kind from an open one stops that watch and opens none. The
-    // filter brings the row into the narrowed list, whatever the window height.
-    h.get_by_role(Role::TextInput).click();
-    h.run_steps(2);
-    h.get_by_role(Role::TextInput).type_text("constraint");
-    h.run_steps(3);
+    // Opening the forbidden kind from an open one stops that watch and opens none.
     kind_button(&h, "Constraint (forbidden)").click();
-    h.run_steps(8);
     wait_until(&mut h, "the watch to stop", |_| !live.custom());
     see(&mut h, "You cannot list Constraint instances here");
     assert!(shown(&h, "RBAC refusal, not an empty list"));
