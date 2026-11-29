@@ -17,8 +17,8 @@ use super::assistant::{NoticeTone, notice};
 use crate::theme::{self, Theme};
 use egui::{Rect, RichText, ScrollArea, Stroke, Ui, pos2, vec2};
 use lens_core::{
-    AssistantStatus, KeychainState, LockAfter, LockState, LogsToModel, ProviderKind, Settings,
-    SettingsIssue, Theme as ThemeChoice,
+    AppliedSettings, AssistantStatus, KeychainState, LockAfter, LockState, LogsToModel,
+    ProviderKind, Settings, SettingsIssue, Theme as ThemeChoice,
 };
 
 /// The panes, in the mock's order.
@@ -180,6 +180,8 @@ pub(crate) struct SettingsData {
     pub keychain: KeychainState,
     /// The lock.
     pub lock: LockState,
+    /// The display and watch settings as the engine applies them.
+    pub applied: AppliedSettings,
     /// The names of the listed contexts.
     pub contexts: Vec<String>,
     /// The last answer of Load models, Test connection or a failed save, in words.
@@ -196,6 +198,7 @@ impl SettingsData {
             status: &self.status,
             keychain: &self.keychain,
             lock: self.lock,
+            applied: &self.applied,
             contexts: &self.contexts,
             note: self.note.as_deref(),
         }
@@ -216,6 +219,8 @@ pub(crate) struct SettingsView<'a> {
     pub keychain: &'a KeychainState,
     /// The lock.
     pub lock: LockState,
+    /// The display and watch settings as the engine applies them.
+    pub applied: &'a AppliedSettings,
     /// The names of the listed contexts.
     pub contexts: &'a [String],
     /// The last answer of Load models, Test connection or a failed save, in words.
