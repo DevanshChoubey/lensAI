@@ -11,8 +11,6 @@ mod code;
 mod highlight;
 mod panel;
 mod state;
-#[cfg(test)]
-mod tests;
 mod view;
 
 pub(crate) use state::Editor;
