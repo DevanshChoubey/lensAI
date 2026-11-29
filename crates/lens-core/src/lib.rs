@@ -34,6 +34,7 @@ mod secrets;
 mod settings;
 mod terminal;
 mod topology;
+mod twin;
 mod vt;
 
 pub use action::{Action, ActionOutcome, DryRun, PodOwner};
@@ -91,6 +92,19 @@ pub use topology::{
     PortRef, Readiness, ServiceInput, TOPOLOGY_NODE_CAP, TopologyEdge, TopologyGraph,
     TopologyInputs, TopologyLayout, TopologyNode, TopologyOutcome, TopologySummary, TopologyView,
     WorkloadInput, WorkloadKind,
+};
+pub use twin::{
+    ActivityEntry, ActivityFilter, ActivityKind, ApprovalRecord, Baseline, BaselineMeasure,
+    BlockedSwitch, BoundTo, Budget, BudgetScope, BudgetUse, BudgetWhich, ContextPolicy, Coverage,
+    Decision, DetectorKind, Diagnosis, Fact, FactHow, Finding, FindingFilter, FindingKey,
+    FindingState, GapWhy, GitOpsManager, Incident, IncidentId, IncidentProposal, IncidentState,
+    Investigation, InvestigationError, InvestigationState, InvestigationUse, Landing,
+    LandingOutcome, MemoryKey, MemorySnapshot, Meter, NOT_BUILT, NamespaceCoverage,
+    NamespacePolicy, NamespaceResult, NoAction, NotCheckedReason, NotifyTargets, OpenCount,
+    PolicyChange, ProposalStatus, Reading, ReadingUnit, ReadingValue, RoutineCheck, RoutineState,
+    Runbook, ShiftSummary, Subject, TimelineEntry, TimelineKind, Tombstone, TwinBadge,
+    TwinCondition, TwinError, TwinFindings, TwinIssue, TwinPolicy, TwinRun, TwinSeverity, TwinView,
+    WatchGap, WatchRow, WatchState,
 };
 pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
 
