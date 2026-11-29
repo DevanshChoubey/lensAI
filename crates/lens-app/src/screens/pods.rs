@@ -3,6 +3,7 @@
 //! (`PodRow.status`); the screen only colours it (rule C5).
 
 use super::pill::{pill, pod_tone};
+use super::side_pane::{self, Mode};
 use super::states::{self, Body};
 use super::table::{self, Column, Sort, TableSpec};
 use super::{context_name, link_cell, scope_words, search_box, text_cell, text_cell_response};
@@ -42,7 +43,7 @@ const COLUMNS: [Column; 7] = [
     column("Ready", Some(70.0), true, false),
     column("Restarts", Some(84.0), true, false),
     column("Node", Some(230.0), false, true),
-    column("Age", Some(76.0), true, false),
+    column("Age", Some(76.0), true, true),
 ];
 
 /// What the screen remembers.
@@ -52,8 +53,12 @@ pub(super) struct PodsState {
     pub(super) filter: String,
     /// The selected pod: (namespace, name).
     pub(super) selected: Option<(String, String)>,
-    /// A pod the user asked to open this frame (Enter or double-click); the app takes it.
+    /// A pod the user asked to open this frame (a click, an arrow key, Enter); the app takes it
+    /// and does nothing when that pod's detail is already shown.
     pub(super) open: Option<(String, String)>,
+    /// Whether the open pod's detail is beside the list or expanded over it ([`side_pane`]).
+    /// Meaningful while the app has a detail open; the app resets it when it has none.
+    pub(super) mode: Mode,
     /// Rows to move the selection by, from the arrow keys since the list was last drawn.
     pub(super) step: i32,
     /// The `/` key was pressed: put the cursor in the filter box.
@@ -70,6 +75,7 @@ impl Default for PodsState {
             filter: String::new(),
             selected: None,
             open: None,
+            mode: Mode::Open,
             step: 0,
             focus_filter: false,
         }
@@ -126,6 +132,7 @@ pub(super) fn show(
     state: &mut PodsState,
     result: Option<&QueryResult<Vec<PodRow>>>,
     connecting_since: Option<SystemTime>,
+    narrowed: bool,
 ) {
     ctx.list_freshness_line(ui, result, ("pod", "pods"), connecting_since);
     ui.add_space(12.0);
@@ -162,13 +169,19 @@ pub(super) fn show(
                     states::empty(ui, theme, "pods", scope, live);
                 }
             } else {
-                list(ui, ctx, state, rows);
+                list(ui, ctx, state, rows, narrowed);
             }
         }
     }
 }
 
-fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[PodRow]) {
+fn list(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    state: &mut PodsState,
+    rows: &[PodRow],
+    narrowed: bool,
+) {
     let shown = visible(rows, &state.filter, state.sort);
     if shown.is_empty() {
         states::no_match(ui, &ctx.theme, "pods", state.filter.trim());
@@ -177,6 +190,9 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[Po
     let mut columns = COLUMNS;
     if let Some(namespace) = columns.get_mut(NAMESPACE) {
         namespace.enabled = matches!(ctx.view.scope, NamespaceScope::All);
+    }
+    if narrowed {
+        table::drop_optional(&mut columns);
     }
     if state.step != 0 {
         step_selection(ui, state, &shown);
@@ -215,10 +231,15 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[Po
     if let Some(row) = events.row_clicked
         && let Some(pod) = shown.get(row)
     {
+        // A single click selects the pod and opens its pane (`picked` records the click for a
+        // double click whose second click lands on the pane).
         state.selected = Some((pod.namespace.clone(), pod.name.clone()));
+        state.open.clone_from(&state.selected);
+        side_pane::picked(ui.ctx());
     }
     if events.row_double_clicked.is_some() {
         state.open.clone_from(&state.selected);
+        state.mode = Mode::Expanded;
     }
 }
 
@@ -247,6 +268,8 @@ fn step_selection(ui: &Ui, state: &mut PodsState, shown: &[&PodRow]) {
         return;
     };
     state.selected = Some((pod.namespace.clone(), pod.name.clone()));
+    // The pane follows the selection.
+    state.open.clone_from(&state.selected);
     // The table's scroll area is keyed by its id under this ui; keep the row inside it.
     let id = ui.make_persistent_id(egui::Id::new("pods-table"));
     let mut scroll = egui::scroll_area::State::load(ui.ctx(), id).unwrap_or_default();

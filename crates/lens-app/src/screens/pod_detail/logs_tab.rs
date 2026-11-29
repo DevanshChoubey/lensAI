@@ -46,7 +46,7 @@ impl PodDetailScreen {
         };
         if self.logs.is_none() {
             if matches!(self.pod.state, ReadState::Pending) {
-                body(ui, |ui| {
+                body(ui, self.page, |ui| {
                     ui.label(
                         RichText::new("Reading the pod's containers before opening its log")
                             .color(view.theme.palette.ink_3),

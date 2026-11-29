@@ -23,17 +23,50 @@ pub(super) fn refusal(error: TermWriteError) -> &'static str {
     }
 }
 
-/// Lines of `text` in `color`, wrapped to `cols` columns.
+/// `text` broken into lines of at most `cols` characters, at spaces where it can and inside a
+/// word only when the word alone is longer than a line (the mock's `.term` keeps a notice's words
+/// whole).
+fn wrap_words(text: &str, cols: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    let mut length = 0_usize;
+    for word in text.split_whitespace() {
+        let mut word_chars: Vec<char> = word.chars().collect();
+        while word_chars.len() > cols {
+            if length > 0 {
+                lines.push(std::mem::take(&mut line));
+                length = 0;
+            }
+            let rest = word_chars.split_off(cols);
+            lines.push(word_chars.iter().collect());
+            word_chars = rest;
+        }
+        let needed = word_chars.len() + usize::from(length > 0);
+        if length + needed > cols && length > 0 {
+            lines.push(std::mem::take(&mut line));
+            length = 0;
+        }
+        if length > 0 {
+            line.push(' ');
+            length += 1;
+        }
+        line.extend(word_chars.iter());
+        length += word_chars.len();
+    }
+    if length > 0 {
+        lines.push(line);
+    }
+    lines
+}
+
+/// Lines of `text` in `color`, wrapped to `cols` columns at word breaks.
 fn banner(text: &str, color: TermColor, cols: u16) -> Vec<Vec<TermCell>> {
-    let width = usize::from(cols.max(1));
-    let chars: Vec<char> = text.chars().collect();
-    chars
-        .chunks(width)
-        .map(|chunk| {
-            chunk
-                .iter()
+    wrap_words(text, usize::from(cols.max(1)))
+        .iter()
+        .map(|line| {
+            line.chars()
                 .map(|ch| TermCell {
-                    ch: *ch,
+                    ch,
                     fg: color,
                     ..TermCell::BLANK
                 })
@@ -191,4 +224,35 @@ fn take_keys(ui: &Ui, tab: &mut Tab) {
         }
     }
     ui.input_mut(|i| i.events.retain(|e| from_event(e, modes).is_none()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wrap_words;
+
+    // derived: the mock's `.term` shows the session-ended notice as words on a line; a break falls
+    // between words. Hand-wrapped at 20 columns: "Session ended at" (16) + " 14:09:12:" would be
+    // 26, so it breaks after "at"; "14:09:12: the pod" is 17; adding " was" gives 21, so it breaks.
+    #[test]
+    fn a_notice_breaks_between_words() {
+        assert_eq!(
+            wrap_words("Session ended at 14:09:12: the pod was deleted", 20),
+            vec!["Session ended at", "14:09:12: the pod", "was deleted"]
+        );
+    }
+
+    // derived: a word longer than the line is the only thing cut inside, at the line width.
+    #[test]
+    fn a_word_longer_than_a_line_is_cut_at_the_width() {
+        assert_eq!(
+            wrap_words("ab abcdefghij", 4),
+            vec!["ab", "abcd", "efgh", "ij"]
+        );
+    }
+
+    // derived: nothing to say is no lines.
+    #[test]
+    fn empty_text_is_no_lines() {
+        assert_eq!(wrap_words("   ", 10), Vec::<String>::new());
+    }
 }

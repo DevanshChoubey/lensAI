@@ -262,8 +262,14 @@ fn enter_opens_the_detail_of_the_selected_row_and_escape_closes_it() {
     h.run_steps(3);
     h.get_by_label("Deployment in ingress on");
     h.get_by_label("Close deployment");
+    // provenance: derived from the owner's feedback ("a right pane should open in single click and
+    // double click should expand that pane") and the mock's Esc rule (design/mock/NOTES.md, Object
+    // side pane): Esc steps back one mode, expanded to pane to closed, so closing takes two presses.
     h.get_by_label("Scale");
     h.get_by_label("Restart");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    h.get_by_label("Close deployment");
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
     assert!(h.query_by_label("Close deployment").is_none());
@@ -339,7 +345,11 @@ fn a_detail_whose_deployment_left_the_list_says_so_instead_of_showing_old_facts(
     wait_until(&mut h, "the row to leave", |h| {
         has_label(h, "web-api is no longer listed")
     });
-    assert!(h.query_by_label("Close deployment").is_none());
+    // derived: the pane's own header (with its close button) stays to say so; what must go is the
+    // old facts and the actions on them.
+    h.get_by_label("Close deployment");
+    assert!(h.query_by_label("Restart").is_none());
+    assert!(h.query_by_label("Scale").is_none());
 }
 
 #[test]
@@ -351,6 +361,9 @@ fn the_keymap_drives_the_list_without_a_click_and_stays_quiet_in_the_filter() {
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
     h.get_by_label("Close deployment");
+    // derived: the mock's Esc rule: expanded to pane to closed (see the Enter test above).
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
     assert!(h.query_by_label("Close deployment").is_none());

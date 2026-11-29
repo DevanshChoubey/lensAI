@@ -12,6 +12,7 @@ mod apply;
 mod assistant;
 mod cells;
 mod context;
+mod context_display;
 mod custom;
 mod deployments;
 mod events;
@@ -49,6 +50,7 @@ pub use assistant::{
 };
 pub use cells::{Cell, CellKey, KindRow, Tone};
 pub use context::{ContextId, ContextInfo, NamespaceScope};
+pub use context_display::{COLOR_SLOTS, ContextDisplay, assign_color_slots, initials};
 pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};
 pub use deployments::{DeploymentCondition, DeploymentRow, DeploymentStrategy, RolloutState};
 pub use events::{EventReasonCount, EventRow, EventType, reason_counts};
@@ -95,16 +97,16 @@ pub use topology::{
 };
 pub use twin::{
     ActivityEntry, ActivityFilter, ActivityKind, ApprovalRecord, Baseline, BaselineMeasure,
-    BlockedSwitch, BoundTo, Budget, BudgetScope, BudgetUse, BudgetWhich, ContextPolicy, Coverage,
-    Decision, DetectorKind, Diagnosis, Fact, FactHow, Finding, FindingFilter, FindingKey,
-    FindingState, GapWhy, GitOpsManager, Incident, IncidentId, IncidentProposal, IncidentState,
-    Investigation, InvestigationError, InvestigationState, InvestigationUse, Landing,
-    LandingOutcome, MemoryKey, MemorySnapshot, Meter, NOT_BUILT, NamespaceCoverage,
-    NamespacePolicy, NamespaceResult, NoAction, NotCheckedReason, NotifyTargets, OpenCount,
-    PolicyChange, ProposalStatus, Reading, ReadingUnit, ReadingValue, RoutineCheck, RoutineState,
-    Runbook, ShiftSummary, Subject, TimelineEntry, TimelineKind, Tombstone, TwinBadge,
-    TwinCondition, TwinError, TwinFindings, TwinIssue, TwinPolicy, TwinRun, TwinSeverity, TwinView,
-    WatchGap, WatchRow, WatchState,
+    BlockedSwitch, BoundTo, Budget, BudgetScope, BudgetUse, BudgetWhich, CertificateStatus,
+    ContextPolicy, Coverage, Decision, DetectorKind, Diagnosis, Fact, FactHow, Finding,
+    FindingFilter, FindingKey, FindingState, GapWhy, GitOpsManager, Incident, IncidentId,
+    IncidentProposal, IncidentState, Investigation, InvestigationError, InvestigationState,
+    InvestigationUse, Landing, LandingOutcome, MemoryKey, MemorySnapshot, Meter, NOT_BUILT,
+    NamespaceCoverage, NamespacePolicy, NamespaceResult, NoAction, NotCheckedReason, NotifyTargets,
+    OpenCount, PodController, PodUsage, PolicyChange, ProposalStatus, Reading, ReadingUnit,
+    ReadingValue, RoutineCheck, RoutineState, Runbook, ShiftSummary, Subject, TimelineEntry,
+    TimelineKind, Tombstone, TwinBadge, TwinCondition, TwinError, TwinFindings, TwinIssue,
+    TwinPolicy, TwinRun, TwinSeverity, TwinView, WatchGap, WatchRow, WatchState, WorkloadConfig,
 };
 pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
 

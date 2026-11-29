@@ -129,6 +129,9 @@ fn all_scripts() -> Vec<FixtureScript> {
         FixtureScript::Unreachable,
         FixtureScript::RateLimited,
         FixtureScript::Injection,
+        FixtureScript::TwinNodeCordon,
+        FixtureScript::TwinNoAction,
+        FixtureScript::TwinTimeout,
     ];
     for script in scripts {
         match script {
@@ -140,7 +143,10 @@ fn all_scripts() -> Vec<FixtureScript> {
             | FixtureScript::KeyRejected
             | FixtureScript::Unreachable
             | FixtureScript::RateLimited
-            | FixtureScript::Injection => {}
+            | FixtureScript::Injection
+            | FixtureScript::TwinNodeCordon
+            | FixtureScript::TwinNoAction
+            | FixtureScript::TwinTimeout => {}
         }
     }
     scripts.to_vec()
@@ -216,7 +222,7 @@ fn every_script_over_a_canaried_cluster_and_a_saved_key_leaks_nothing() {
         assert!(!text.trim().is_empty(), "{script:?}: nothing to scan");
         scanned += 1;
     }
-    assert_eq!(scanned, 9);
+    assert_eq!(scanned, 12);
     clean("captured tracing output", &trace_text());
 }
 
