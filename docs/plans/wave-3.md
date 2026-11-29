@@ -228,3 +228,21 @@ string, and 429 for it); that the API server accepts the eviction body kube-rs s
 strings; that the dry-run response echoes the patched fields. The field docs used as provenance
 are those compiled into `k8s-openapi` 0.28 (the API reference text), read offline; the
 kubernetes.io pages were not re-fetched.
+
+## Wave 3 complete (2026-11-29)
+
+Merged: K, O, N, L, M (main 90716b5). Differences from the mock that stay, by decision: no CPU or
+Memory columns and no Overview metrics (Wave 4); no bulk select, Columns menu or All/Failing/
+Pending chips on Deployments; no node shell or kubelet log (Wave 5); "Ask why" on Problems
+(Wave 7); table cells cut long text with the full text on hover where the mock wraps.
+
+Close-out task (before Wave 4 step 0):
+
+- `lens-app` passes its clock to `SrelensBackend` (accepted request).
+- `NodeRow.allocatable_pods` and `kubelet_version` become `Option` (accepted request); K's
+  converter and M's `pods_text`/`version_text` follow.
+- Deployments and Nodes keymap scopes (Up, Down, Open, FocusFilter, CloseDetail) in the one
+  `BINDINGS` table, shown in the overlay and hint bar (accepted request).
+- The Problems freshness line names its sources ("watching pods, deployments and nodes"), as the
+  mock does, instead of "watching N problems".
+- Plural agreement in the fixture drain summary ("1 pods").
