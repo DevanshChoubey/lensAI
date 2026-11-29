@@ -50,7 +50,23 @@ fn pod_namespace(target: &ObjectRef) -> Result<&str, Box<QueryError>> {
             ResourceKind::Namespace
             | ResourceKind::Event
             | ResourceKind::Deployment
-            | ResourceKind::Node,
+            | ResourceKind::Node
+            | ResourceKind::StatefulSet
+            | ResourceKind::DaemonSet
+            | ResourceKind::Job
+            | ResourceKind::CronJob
+            | ResourceKind::Service
+            | ResourceKind::Ingress
+            | ResourceKind::NetworkPolicy
+            | ResourceKind::ConfigMap
+            | ResourceKind::Secret
+            | ResourceKind::HorizontalPodAutoscaler
+            | ResourceKind::PersistentVolumeClaim
+            | ResourceKind::PersistentVolume
+            | ResourceKind::StorageClass
+            | ResourceKind::ServiceAccount
+            | ResourceKind::RoleBinding
+            | ResourceKind::ClusterRoleBinding,
             _,
         ) => Err(Box::new(other(
             target,
@@ -92,7 +108,27 @@ fn find<'a>(scenario: &'a Scenario, target: &ObjectRef) -> Result<Found<'a>, Box
             target,
             "a node has no namespace".to_owned(),
         ))),
-        (ResourceKind::Namespace | ResourceKind::Event, _) => Err(Box::new(other(
+        (
+            ResourceKind::Namespace
+            | ResourceKind::Event
+            | ResourceKind::StatefulSet
+            | ResourceKind::DaemonSet
+            | ResourceKind::Job
+            | ResourceKind::CronJob
+            | ResourceKind::Service
+            | ResourceKind::Ingress
+            | ResourceKind::NetworkPolicy
+            | ResourceKind::ConfigMap
+            | ResourceKind::Secret
+            | ResourceKind::HorizontalPodAutoscaler
+            | ResourceKind::PersistentVolumeClaim
+            | ResourceKind::PersistentVolume
+            | ResourceKind::StorageClass
+            | ResourceKind::ServiceAccount
+            | ResourceKind::RoleBinding
+            | ResourceKind::ClusterRoleBinding,
+            _,
+        ) => Err(Box::new(other(
             target,
             format!(
                 "the fixture handles pods, deployments and nodes only, not {}",
@@ -299,7 +335,7 @@ fn done(scenario: &Scenario, action: Action, target: &ObjectRef) -> ActionOutcom
     ActionOutcome::Done { summary }
 }
 
-fn snapshot<T>(value: T) -> QueryResult<T> {
+pub(super) fn snapshot<T>(value: T) -> QueryResult<T> {
     QueryResult::Value(Snapshot {
         value,
         // `Api` replaces this with the time the read finished (rule A2).

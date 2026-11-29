@@ -47,6 +47,8 @@ impl Drop for DropFlag {
 }
 
 impl ClusterBackend for Scripted {
+    crate::unscripted_wave4!();
+
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {
         Ok(vec![ContextInfo {
             id: ContextId("kind-dev".into()),

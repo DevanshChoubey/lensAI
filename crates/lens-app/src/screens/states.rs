@@ -49,6 +49,8 @@ pub(super) fn classify<T>(result: Option<&QueryResult<Vec<T>>>) -> Body<'_, T> {
             | QueryErrorKind::ConnectionFailed
             | QueryErrorKind::AuthExpired
             | QueryErrorKind::BadKubeconfig
+            | QueryErrorKind::Conflict
+            | QueryErrorKind::Refused
             | QueryErrorKind::Other => Body::Failed(error),
         },
     }
@@ -311,7 +313,10 @@ pub(super) fn failed(ui: &mut Ui, theme: &Theme, plural: &str, context: &str, er
             format!("The kubeconfig entry for {context} cannot be used"),
             "Fix the entry, then open the context again.".to_owned(),
         ),
-        QueryErrorKind::Forbidden | QueryErrorKind::Other => (
+        QueryErrorKind::Forbidden
+        | QueryErrorKind::Conflict
+        | QueryErrorKind::Refused
+        | QueryErrorKind::Other => (
             format!("Could not list {plural}"),
             format!("No {plural} are shown, because none of them would be current."),
         ),

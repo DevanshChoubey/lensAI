@@ -6,10 +6,12 @@
 //! (rule A2).
 
 use crate::logs::{LogRequest, LogSink};
+use crate::reveal::RevealCheck;
 use lens_core::{
-    Action, ActionOutcome, Clock, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow,
-    Freshness, NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail, PodRow, QueryError,
-    QueryResult, ResultScope, Snapshot,
+    Action, ActionOutcome, ApiGroupKinds, Clock, ContextId, ContextInfo, CrdKind, CustomList,
+    DeploymentRow, DryRun, EventRow, Freshness, KindDetail, KindRow, NamespaceRow, NamespaceScope,
+    NodeRow, NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryResult, ResourceKind,
+    ResultScope, SecretRow, SecretValue, Snapshot,
 };
 use std::future::Future;
 use std::path::PathBuf;
@@ -142,6 +144,78 @@ pub trait ClusterBackend: Send + Sync + 'static {
     /// Streams a pod's log lines into `sink` until the stream ends or the future is dropped.
     /// Dropping must close the server connection (rule D4).
     fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture;
+
+    /// Watches the objects of one `kind` in `scope`, reporting rows through `sink`, cells in
+    /// `KindList::columns` order with every tone set (rule C5). `kind` is one of the kinds of a
+    /// `KindList`; any other kind is reported through `sink.unsupported`. Cluster-scoped kinds
+    /// ignore `scope`.
+    ///
+    /// The frozen spec passed a `KindList` here, but Roles is two watches (`RoleBinding` and
+    /// `ClusterRoleBinding`) and one sink cannot carry both, so `Api::watch_kind` opens one
+    /// watch per kind and merges them (see `docs/plans/wave-4.md`, "Step 0 as built").
+    fn watch_kind(
+        &self,
+        context: ContextId,
+        kind: ResourceKind,
+        scope: NamespaceScope,
+        sink: WatchSink<KindRow>,
+    ) -> BoxFuture;
+
+    /// Reads one object of a `KindList` kind with its detail panel. Stamped as a snapshot by
+    /// `Api`, like [`ClusterBackend::get_pod`].
+    fn get_kind_detail(&self, target: &ObjectRef) -> BoxFuture<QueryResult<KindDetail>>;
+
+    /// Watches secrets in `scope`. Rows hold key names and sizes, never values (rule D7).
+    fn watch_secrets(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<SecretRow>,
+    ) -> BoxFuture;
+
+    /// Reads one secret's metadata: names, sizes and type, never values (rule D7).
+    fn get_secret(&self, target: &ObjectRef) -> BoxFuture<QueryResult<SecretRow>>;
+
+    /// Reads a secret's resource version, whether `key` exists and its size, and asks the server
+    /// (a `SelfSubjectAccessReview` for `get secrets` in the namespace) whether the user may
+    /// read it. Reads no value. A missing key or secret is the `Err`.
+    fn prepare_reveal(
+        &self,
+        target: &ObjectRef,
+        key: &str,
+    ) -> BoxFuture<Result<RevealCheck, QueryError>>;
+
+    /// Reads the value of one key. The secret must still be at `resource_version`; if not, the
+    /// error is [`lens_core::QueryErrorKind::Conflict`] and the newer value is not returned
+    /// (rule A5). `Api::reveal` is the only caller, and only after its gate passed. The value
+    /// never appears in an error or a tracing field (rule D7).
+    fn reveal_secret_key(
+        &self,
+        target: &ObjectRef,
+        key: &str,
+        resource_version: &str,
+    ) -> BoxFuture<Result<SecretValue, QueryError>>;
+
+    /// Discovers the custom resource kinds `context` serves, grouped by API group, each marked
+    /// listable or forbidden. Runs once per context open.
+    fn discover(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<ApiGroupKinds>>>;
+
+    /// Watches the instances of one custom kind in `scope`. Each report is a one-element list:
+    /// the [`CustomList`] with its columns and rows.
+    fn watch_custom(
+        &self,
+        context: ContextId,
+        crd: CrdKind,
+        scope: NamespaceScope,
+        sink: WatchSink<CustomList>,
+    ) -> BoxFuture;
+
+    /// Reads node usage from `metrics.k8s.io`, quantities parsed exactly. A cluster without a
+    /// metrics server answers `Unsupported { reason: "no metrics server" }`, never zero usage.
+    fn node_metrics(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>>;
+
+    /// Reads the API server's version, for example `v1.34.2`.
+    fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>>;
 }
 
 /// The latest result of one watch, shared between the backend task and the screen.
@@ -170,6 +244,14 @@ impl<T> Slot<T> {
     }
 
     /// Replaces or edits the latest result; bumps the generation when `edit` changed it.
+    /// Replaces the latest result and bumps the generation.
+    pub(crate) fn replace(&self, result: QueryResult<Vec<T>>) {
+        self.update(|latest| {
+            *latest = Some(Arc::new(result));
+            true
+        });
+    }
+
     fn update(&self, edit: impl FnOnce(&mut Option<Arc<QueryResult<Vec<T>>>>) -> bool) -> bool {
         let mut guard = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
         let changed = edit(&mut guard);

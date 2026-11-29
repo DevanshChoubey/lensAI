@@ -58,20 +58,43 @@ pub(super) fn get_pod(
     })
 }
 
-/// The API resource of a kind. Only kinds the app knows are served, so a `Secret` cannot be
-/// read here (rule D7).
-fn api_resource(kind: ResourceKind) -> ApiResource {
+/// The API resource of a kind, for the kinds whose YAML this read serves. `None` for the Wave 4
+/// kinds, which task P wires; a `Secret` stays `None` for good, because its YAML holds its values
+/// (rule D7).
+fn api_resource(kind: ResourceKind) -> Option<ApiResource> {
     match kind {
-        ResourceKind::Pod => ApiResource::erase::<Pod>(&()),
-        ResourceKind::Namespace => ApiResource::erase::<Namespace>(&()),
-        ResourceKind::Event => ApiResource::erase::<Event>(&()),
-        ResourceKind::Deployment => ApiResource::erase::<Deployment>(&()),
-        ResourceKind::Node => ApiResource::erase::<Node>(&()),
+        ResourceKind::Pod => Some(ApiResource::erase::<Pod>(&())),
+        ResourceKind::Namespace => Some(ApiResource::erase::<Namespace>(&())),
+        ResourceKind::Event => Some(ApiResource::erase::<Event>(&())),
+        ResourceKind::Deployment => Some(ApiResource::erase::<Deployment>(&())),
+        ResourceKind::Node => Some(ApiResource::erase::<Node>(&())),
+        ResourceKind::StatefulSet
+        | ResourceKind::DaemonSet
+        | ResourceKind::Job
+        | ResourceKind::CronJob
+        | ResourceKind::Service
+        | ResourceKind::Ingress
+        | ResourceKind::NetworkPolicy
+        | ResourceKind::ConfigMap
+        | ResourceKind::Secret
+        | ResourceKind::HorizontalPodAutoscaler
+        | ResourceKind::PersistentVolumeClaim
+        | ResourceKind::PersistentVolume
+        | ResourceKind::StorageClass
+        | ResourceKind::ServiceAccount
+        | ResourceKind::RoleBinding
+        | ResourceKind::ClusterRoleBinding => None,
     }
 }
 
 fn dynamic_api(client: Client, target: &ObjectRef) -> Result<Api<DynamicObject>, Box<QueryError>> {
-    let resource = api_resource(target.kind);
+    let Some(resource) = api_resource(target.kind) else {
+        return Err(Box::new(QueryError {
+            kind: QueryErrorKind::Other,
+            target: target_of(target),
+            message: format!("reading {} is not wired yet", target.kind),
+        }));
+    };
     match (&target.namespace, target.kind.is_namespaced()) {
         (Some(namespace), true) => Ok(Api::namespaced_with(client, namespace, &resource)),
         (None, false) => Ok(Api::all_with(client, &resource)),
@@ -215,7 +238,7 @@ mod tests {
         ]
         .into_iter()
         .map(|k| {
-            let r = api_resource(k);
+            let r = api_resource(k).expect("a known kind has an API resource");
             (r.api_version, r.kind, r.plural)
         })
         .collect();

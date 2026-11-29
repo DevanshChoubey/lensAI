@@ -162,7 +162,9 @@ pub(super) fn fold_preview(answers: Vec<(PodRef, Answer)>) -> Result<Preview, Bo
             Answer::Refused { code, error } => {
                 let refused_verb = match error.kind {
                     QueryErrorKind::Forbidden | QueryErrorKind::AuthExpired => true,
-                    QueryErrorKind::NotServed
+                    QueryErrorKind::Conflict
+                    | QueryErrorKind::Refused
+                    | QueryErrorKind::NotServed
                     | QueryErrorKind::ConnectionFailed
                     | QueryErrorKind::BadKubeconfig
                     | QueryErrorKind::Other => false,

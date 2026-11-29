@@ -3,11 +3,12 @@
 
 use super::demo_workloads::{deployment, node};
 use super::{
-    Scenario, Step, context_info, demo_deployments, demo_detail, demo_nodes, namespace, pod,
+    Scenario, Step, context_info, demo_deployments, demo_detail, demo_kinds, demo_nodes, namespace,
+    pod,
 };
 use lens_core::{
-    ContextInfo, DeploymentRow, NamespaceRow, NodeReady, NodeRow, PodRow, QueryErrorKind,
-    ResultScope,
+    ContextInfo, DeploymentRow, KindList, NamespaceRow, NodeReady, NodeRow, PodRow, QueryErrorKind,
+    ResourceKind, ResultScope,
 };
 use std::time::Duration;
 
@@ -253,8 +254,59 @@ fn staging_eu(drop_after: Duration) -> Scenario {
         yaml: detail.yaml,
         events: detail.events,
         logs: detail.logs,
+        kinds: demo_kinds::all_lists().into_iter().collect(),
+        secrets: vec![live(demo_kinds::secrets())],
+        discovery: Some(demo_kinds::discovery()),
+        custom: std::collections::BTreeMap::from([(
+            ("cert-manager.io".to_owned(), "certificates".to_owned()),
+            vec![live(vec![demo_kinds::certificates()])],
+        )]),
+        metrics: Some(demo_kinds::metrics()),
+        version: Some("v1.34.2".to_owned()),
         ..Scenario::default()
     }
+}
+
+/// `prod-payments` Wave 4 lists: Services are forbidden, Network policies cover only the
+/// namespaces the user may read (so they are Partial), and Roles lack the cluster-wide bindings.
+/// There is no metrics server.
+fn prod_kinds() -> std::collections::BTreeMap<ResourceKind, Vec<Step<lens_core::KindRow>>> {
+    let policies: Vec<_> = demo_kinds::rows(KindList::NetworkPolicies, ResourceKind::NetworkPolicy)
+        .into_iter()
+        .filter(|row| row.namespace.as_deref() != Some("ledger-sync"))
+        .collect();
+    std::collections::BTreeMap::from([
+        (
+            ResourceKind::Service,
+            vec![Step::Failed(
+                QueryErrorKind::Forbidden,
+                "services is forbidden for this user".to_owned(),
+            )],
+        ),
+        (
+            ResourceKind::NetworkPolicy,
+            vec![Step::Rows(
+                policies,
+                ResultScope::Partial {
+                    missing: vec!["namespace ledger-sync".to_owned()],
+                },
+            )],
+        ),
+        (
+            ResourceKind::RoleBinding,
+            vec![live(demo_kinds::rows(
+                KindList::Roles,
+                ResourceKind::RoleBinding,
+            ))],
+        ),
+        (
+            ResourceKind::ClusterRoleBinding,
+            vec![Step::Failed(
+                QueryErrorKind::Forbidden,
+                "clusterrolebindings is forbidden for this user".to_owned(),
+            )],
+        ),
+    ])
 }
 
 fn prod_payments() -> Scenario {
@@ -326,6 +378,8 @@ fn prod_payments() -> Scenario {
             "nodes is forbidden: User \"demo-user\" cannot list resource \"nodes\" at the cluster scope"
                 .to_owned(),
         )],
+        kinds: prod_kinds(),
+        version: Some("v1.33.7".to_owned()),
         ..Scenario::default()
     }
 }

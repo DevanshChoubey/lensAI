@@ -87,7 +87,7 @@ impl Api {
 }
 
 /// A one-shot read is a snapshot taken now; the backend does not decide freshness (rule A2).
-fn stamp_snapshot<T>(result: QueryResult<T>, clock: &dyn Clock) -> QueryResult<T> {
+pub(super) fn stamp_snapshot<T>(result: QueryResult<T>, clock: &dyn Clock) -> QueryResult<T> {
     match result {
         QueryResult::Value(mut snapshot) => {
             snapshot.freshness = Freshness::Snapshot { at: clock.now() };
