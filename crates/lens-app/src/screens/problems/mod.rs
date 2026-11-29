@@ -1,47 +1,76 @@
-//! The Problems screen (`SCREENS.problems` in `design/mock/index.html`). A placeholder until task
-//! N fills it: it draws the freshness line and says the screen is coming, so the sidebar,
-//! the palette and the keys already reach it.
+//! The Problems screen (`SCREENS.problems` in `design/mock/index.html`): everything the engine
+//! flagged as failing or stuck, worst first, each with its severity, what kind of problem it is,
+//! the object it is about (a link where the app can go there), why, and since when.
 //!
-//! The app's content slot draws the header (breadcrumb, title, scope chips) and then calls
-//! [`show`]; the screen starts at the freshness line. Task N replaces this body and keeps
-//! the signature:
-//!
-//! ```ignore
-//! pub(crate) fn show(
-//!     ui: &mut Ui,
-//!     ctx: &mut ContentCtx<'_>,
-//!     state: &mut State,
-//!     feeds: &Feeds<'_>,
-//!     out: &mut Vec<Request>,
-//! )
-//! ```
-//!
-//! - `state` is what the screen remembers between frames (sort, filter, selection). Extend
-//!   [`State`]; `Screens` already owns one and clears nothing by itself.
-//! - `feeds` holds the latest result of every watch the app runs for the open context, each with
-//!   when it was started, the [`Api`](lens_api::Api) for derived figures, and the engine's
-//!   problems. This screen reads `feeds.problems`, which the engine computed.
-//!   A watch is `None` before the first answer; never fill that in.
-//! - `out` is how the screen asks the app for something: a confirmation for an action, or to
-//!   open a pod. The screen never changes the cluster itself (rule A4).
+//! - The list is `feeds.problems`, worked out by `Api::problems`; the screen keeps its order
+//!   (severity, then object, then kind) and counts nothing (rules A7, C5).
+//! - A partial result puts "Problems may be incomplete: ..." with the engine's list of what is
+//!   missing above the rows, and is never an all-clear, even when no problem was found (rule A1).
+//!   No result yet is "connecting", not "no problems".
+//! - A problem worked out from a dropped or one-off list says so in an Evidence column (rule A2).
+//! - The mock's "Ask why" button is left out: there is no assistant to wire it to in this wave
+//!   (`docs/plans/wave-3.md`, "What the mock shows that Wave 3 cannot source").
+//! - A click on an object is left in [`State`] for the app, as on the Events screen.
 
-use super::{Feeds, Request};
+mod banner;
+mod list;
+#[cfg(test)]
+mod tests;
+
+use super::events::Target;
+use super::states::{self, Body};
+use super::{Feeds, Request, context_name, scope_words};
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
 
 /// What the Problems screen remembers between frames.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct State {}
+pub(crate) struct State {
+    /// The object the user clicked, for the app to open (the app does not read it yet; see the
+    /// task N report).
+    pub(super) open: Option<Target>,
+}
 
 /// Draws the Problems screen's body: the freshness line, then the list or the state it is in.
 pub(crate) fn show(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
-    _state: &mut State,
+    state: &mut State,
     feeds: &Feeds<'_>,
     _out: &mut Vec<Request>,
 ) {
     ctx.list_freshness_line(ui, feeds.problems, ("problem", "problems"), None);
     ui.add_space(12.0);
-    ui.label(RichText::new("Problems arrives in this wave").color(ctx.theme.palette.ink_3));
+    let theme = ctx.theme;
+    let theme = &theme;
+    let context = context_name(ctx).to_owned();
+    let scope = scope_words(ctx.view.scope).to_owned();
+    match states::classify(feeds.problems) {
+        Body::Connecting => states::connecting(ui, theme, "problems", &context),
+        Body::Forbidden(error) => states::forbidden(ui, theme, "problems", &context, &scope, error),
+        Body::Failed(error) => states::failed(ui, theme, "problems", &context, error),
+        Body::Unsupported(reason) => states::unsupported(ui, theme, "problems", reason),
+        Body::Rows {
+            rows,
+            live,
+            missing,
+        } => {
+            ui.label(
+                RichText::new(
+                    "Everything in this cluster that is failing or stuck, worst first. \
+                     Each row says why the backend flagged it.",
+                )
+                .color(theme.palette.ink_3),
+            );
+            ui.add_space(10.0);
+            if let Some(missing) = missing {
+                banner::incomplete(ui, theme, missing);
+            }
+            match (rows.is_empty(), missing.is_some()) {
+                (false, _) => list::show(ui, ctx, rows, &mut state.open),
+                (true, true) => banner::none_found_but_incomplete(ui, theme),
+                (true, false) => banner::all_clear(ui, theme, live),
+            }
+        }
+    }
 }
