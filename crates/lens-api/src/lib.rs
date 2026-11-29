@@ -8,30 +8,46 @@ use lens_core::ActionRisk;
 
 mod actions;
 mod api;
+mod apply;
 mod backend;
 #[doc(hidden)]
 mod delegate;
 #[cfg(feature = "fixtures")]
 mod fixture_backend;
+mod forward;
 mod kubeconfig;
 mod logs;
+mod node_shell;
 mod reveal;
 mod srelens_backend;
+mod terminal;
 
 pub use actions::{ActionPlan, Confirmation};
 pub use api::{
     Api, ApiError, KindSource, OverviewSources, ProblemSources, Ticket, TicketPoll, Watch,
 };
+pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{
-    ActionBehavior, FIXTURE_RESOURCE_VERSION, FixtureBackend, LogStep, RevealBehavior, Scenario,
-    Step, fixture_epoch,
+    ActionBehavior, ApplyBehavior, ExecScript, FIXTURE_RESOURCE_VERSION, FixtureBackend, LogStep,
+    RevealBehavior, Scenario, Step, fixture_epoch,
 };
+pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
 pub use kubeconfig::kubeconfig_paths;
 pub use logs::{DEFAULT_LOG_CAPACITY, LogRequest, LogSink, LogStream};
+pub use node_shell::{
+    DEFAULT_NODE_SHELL_IMAGE, MANAGED_BY_LABEL, MANAGED_BY_VALUE, NODE_SHELL_LABEL,
+    NODE_SHELL_NAMESPACE, NodeShellPlan, NodeShellSpec,
+};
 pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Revealed};
 pub use srelens_backend::SrelensBackend;
+pub use terminal::{
+    DEFAULT_TERMINAL_BUFFER, ExecRequest, MAX_OUTPUT_CHUNK, MAX_WRITE, NodeShellCleanup, TermInput,
+    TermIo, TermOutput, TermSink, TermWriteError, TerminalSession,
+};
+/// The connection a backend carries to a pod for a port forward.
+pub use tokio::net::TcpStream as ForwardStream;
 
 /// One backend capability, as the app may list it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -74,6 +90,22 @@ fn risk_of(read_only: bool, destructive: bool) -> ActionRisk {
         (_, true) => ActionRisk::Destructive,
         (false, false) => ActionRisk::Write,
         (true, false) => ActionRisk::Read,
+    }
+}
+
+/// The error a test double answers with when it does not serve a request. Test support (the
+/// `unscripted_wave5!` macro uses it), not part of the API proper.
+#[doc(hidden)]
+pub fn unscripted_error(target: &lens_core::ObjectRef, message: &str) -> lens_core::QueryError {
+    lens_core::QueryError {
+        kind: lens_core::QueryErrorKind::Other,
+        target: lens_core::Target {
+            context: target.context.clone(),
+            namespace: target.namespace.clone(),
+            kind: target.kind.as_str().to_owned(),
+            name: Some(target.name.clone()),
+        },
+        message: message.to_owned(),
     }
 }
 
