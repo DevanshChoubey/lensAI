@@ -154,9 +154,19 @@ fn icon_item(
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn label_text(ui: &Ui, p: &Palette, rect: Rect, label: &str, dim: f32, current: bool) {
     let color = if current { p.ink } else { p.ink_2 }.gamma_multiply(dim);
-    let galley = ui
-        .painter()
-        .layout(label.to_owned(), FontId::proportional(10.5), color, 56.0);
+    // One line, cut with an ellipsis at the tile's width (`.lb{max-width:56px;text-overflow:ellipsis}`).
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        label.to_owned(),
+        FontId::proportional(10.5),
+        color,
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: 56.0,
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('\u{2026}'),
+    };
+    let galley = ui.painter().layout_job(job);
     let pos = Pos2::new(
         rect.center().x - galley.size().x / 2.0,
         rect.bottom() - 5.0 - galley.size().y,
@@ -273,7 +283,13 @@ fn context_tile(
         label_text(ui, p, rect, tile_label(&context.name), 1.0, current);
     }
     let clicked = response.clicked();
-    response.on_hover_text(name);
+    // The kubeconfig name is the second line when the tile shows a shorter one.
+    let tip = if context.full == context.name {
+        name
+    } else {
+        format!("{name}\n{}", context.full)
+    };
+    response.on_hover_text(tip);
     clicked
 }
 

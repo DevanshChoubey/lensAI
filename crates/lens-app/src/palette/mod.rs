@@ -401,13 +401,22 @@ fn entries(source: &Source<'_>) -> Vec<Entry> {
     }
     for context in source.contexts {
         let label = format!("Switch to {}", context.name);
+        // The kubeconfig name is searchable and shown when it differs from the short name.
+        let (text, kind) = if context.full == context.name {
+            (label.clone(), "Context".to_owned())
+        } else {
+            (
+                format!("{label} {}", context.full),
+                format!("Context, {}", context.full),
+            )
+        };
         out.push(Entry {
             choice: Choice::Context(context.id.clone()),
             rank: Rank::Context,
             icon: SWAP,
-            text: label.clone(),
+            text,
             label,
-            kind: "Context".to_owned(),
+            kind,
             unavailable: None,
         });
     }

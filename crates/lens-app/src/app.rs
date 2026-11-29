@@ -616,10 +616,15 @@ impl Running {
             Contexts::Loaded(infos) => infos,
             Contexts::Loading(_) | Contexts::Failed(_) => &[],
         };
+        // Names, letters and colour slots come from lens-core (rule C5). No alias source exists
+        // in settings yet, so none is passed.
+        let displays: Vec<_> = infos.iter().map(|info| info.display(None)).collect();
+        let slots = lens_core::assign_color_slots(&displays);
         infos
             .iter()
-            .enumerate()
-            .map(|(index, info)| {
+            .zip(displays)
+            .zip(slots)
+            .map(|((info, display), slot)| {
                 let status = self
                     .last_seen
                     .get(&info.id)
@@ -627,7 +632,7 @@ impl Running {
                     .unwrap_or_else(RailStatus::not_opened);
                 // Protected comes from `App::with_protected`; settings do not exist yet.
                 let protected = self.protected.contains(&info.id);
-                ContextView::from_info(index, info, protected, status)
+                ContextView::from_display(info, display, slot, protected, status)
             })
             .collect()
     }

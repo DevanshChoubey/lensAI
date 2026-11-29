@@ -45,12 +45,14 @@ impl Clock for FixedClock {
 
 /// The demo, except that two pods of `staging-eu` play longer log scripts.
 struct Scripted {
+    /// Whether the checkout pod plays the JSON script instead of the demo's lines.
+    json: bool,
     demo: FixtureBackend,
     longer: FixtureBackend,
 }
 
 impl Scripted {
-    fn new() -> Self {
+    fn new(json: bool) -> Self {
         let info = ContextInfo {
             id: ContextId("staging-eu".to_owned()),
             cluster: "staging-eu".to_owned(),
@@ -63,6 +65,7 @@ impl Scripted {
         let scenario = Scenario {
             logs: [
                 (("payments".to_owned(), GATEWAY.to_owned()), flood()),
+                (("checkout".to_owned(), CHECKOUT.to_owned()), json_lines()),
                 (
                     ("payments".to_owned(), FRAUD.to_owned()),
                     vec![LogStep::Fail(
@@ -75,10 +78,28 @@ impl Scripted {
             ..Scenario::default()
         };
         Self {
+            json,
             demo: FixtureBackend::demo_dropping_after(Duration::from_hours(1)),
             longer: FixtureBackend::new(vec![(info, scenario)]),
         }
     }
+}
+
+/// A few lines of structured JSON logging, as services write them: long, with no spaces to wrap
+/// at inside a value, so the list has to wrap them or cut them.
+fn json_lines() -> Vec<LogStep> {
+    let line = |text: &str| LogStep::Line(text.to_owned());
+    vec![
+        line("14:05:02.101 INFO  payments-gateway 7.0.0 starting"),
+        line(
+            r#"{"ts":"2026-11-20T14:05:03.114Z","level":"info","msg":"request","method":"POST","path":"/v1/charges","status":201,"latency_ms":88,"trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","span_id":"00f067aa0ba902b7","customer":"cus_example_0001","region":"eu-west-1","user_agent":"example-client/2.4.1"}"#,
+        ),
+        line("14:05:04.640 INFO  POST /v1/charges 201 91ms"),
+        line(
+            r#"14:05:05.002 WARN  {"event":"slow_resolve","host":"ledger-db.example.com","port":5432,"seconds":1.2,"retry":{"attempt":2,"of":5,"backoff_ms":400},"resolver":"10.4.0.10"}"#,
+        ),
+        line("14:05:06.118 INFO  GET /healthz 200 1ms"),
+    ]
 }
 
 /// Twelve ordinary lines, a pause, then 25,000 DEBUG lines at once (more than the ring holds),
@@ -127,8 +148,9 @@ fn flood() -> Vec<LogStep> {
 }
 
 impl Scripted {
-    fn plays_longer(request: &LogRequest) -> bool {
-        request.namespace == "payments" && (request.pod == GATEWAY || request.pod == FRAUD)
+    fn plays_longer(&self, request: &LogRequest) -> bool {
+        (self.json && request.pod == CHECKOUT)
+            || (request.namespace == "payments" && (request.pod == GATEWAY || request.pod == FRAUD))
     }
 }
 
@@ -199,7 +221,7 @@ impl ClusterBackend for Scripted {
         self.demo.watch_events(context, scope, involved, sink)
     }
     fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture {
-        if Self::plays_longer(&request) {
+        if self.plays_longer(&request) {
             self.longer.stream_logs(request, sink)
         } else {
             self.demo.stream_logs(request, sink)
@@ -207,9 +229,9 @@ impl ClusterBackend for Scripted {
     }
 }
 
-fn harness(dark: bool) -> H {
+fn harness(dark: bool, json: bool) -> H {
     let app = App::new(
-        Arc::new(Scripted::new()),
+        Arc::new(Scripted::new(json)),
         Arc::new(FixedClock),
         Arc::new(|| {}),
     )
@@ -296,21 +318,21 @@ fn type_filter(h: &mut H, text: &str) {
 }
 
 fn main() -> Result<()> {
-    let mut h = harness(false);
+    let mut h = harness(false, false);
     open_logs(&mut h, CHECKOUT)?;
     wait_for(&mut h, "the lines", |h| has(h, "queued order 7731"))?;
     save(&mut h, "logs-follow")?;
     type_filter(&mut h, "payments");
     save(&mut h, "logs-filtered")?;
 
-    let mut h = harness(true);
+    let mut h = harness(true, false);
     open_logs(&mut h, CHECKOUT)?;
     wait_for(&mut h, "the lines", |h| has(h, "queued order 7731"))?;
     save(&mut h, "logs-follow-dark")?;
 
     // The first twelve lines arrive; then the flood runs while no frame is drawn, so the view
     // falls behind by more than the ring holds.
-    let mut h = harness(false);
+    let mut h = harness(false, false);
     open_logs(&mut h, GATEWAY)?;
     wait_for(&mut h, "the first lines", |h| {
         has(h, "loading config from /etc/gateway/config.yaml")
@@ -321,7 +343,14 @@ fn main() -> Result<()> {
     })?;
     save(&mut h, "logs-dropped")?;
 
-    let mut h = harness(false);
+    for (dark, name) in [(true, "logs-json-dark"), (false, "logs-json")] {
+        let mut h = harness(dark, true);
+        open_logs(&mut h, CHECKOUT)?;
+        wait_for(&mut h, "the JSON line", |h| has(h, "request"))?;
+        save(&mut h, name)?;
+    }
+
+    let mut h = harness(false, false);
     open_logs(&mut h, FRAUD)?;
     wait_for(&mut h, "the failure", |h| {
         has(h, "You cannot read these logs")
