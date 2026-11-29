@@ -70,7 +70,8 @@ pub fn inputs_ok() -> TopologyInputs {
     TopologyInputs {
         ingresses: vec![IngressInput {
             namespace: "checkout".to_owned(),
-            name: "shop".to_owned(),
+            // Named after its host, as the mock names the node.
+            name: "shop.example.com".to_owned(),
             rules: vec![IngressRule {
                 host: Some("shop.example.com".to_owned()),
                 path: "/".to_owned(),

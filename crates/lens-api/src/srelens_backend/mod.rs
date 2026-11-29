@@ -43,6 +43,7 @@ mod terminal_exec;
 mod test_support;
 #[cfg(test)]
 mod tests_offline;
+mod topology;
 mod watches;
 mod write_error;
 
@@ -56,7 +57,7 @@ use lens_core::{
     Action, ActionOutcome, ApiGroupKinds, Clock, ContextId, ContextInfo, CrdKind, CustomList,
     DeploymentRow, DryRun, EventRow, KindDetail, KindRow, NamespaceRow, NamespaceScope, NodeRow,
     NodeShellPod, NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryResult, ResourceKind,
-    SecretRow, SecretValue, SystemClock,
+    SecretRow, SecretValue, SystemClock, TopologyInputs,
 };
 use srelens_kube::client_cache::ClientCache;
 use std::path::PathBuf;
@@ -95,6 +96,21 @@ impl SrelensBackend {
 
 impl ClusterBackend for SrelensBackend {
     crate::unscripted_wave6!("not wired yet");
+
+    fn watch_topology_inputs(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<TopologyInputs>,
+    ) -> BoxFuture {
+        topology::watch_topology_inputs(
+            Arc::clone(&self.cache),
+            Arc::clone(&self.clock),
+            context,
+            scope,
+            sink,
+        )
+    }
 
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {
         contexts::list_contexts(&self.paths)

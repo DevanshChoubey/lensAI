@@ -1,28 +1,70 @@
-//! The topology engine's surface (Wave 6). Step 0 freezes the signature; task H3 owns the
-//! computation (edges, tones, the cap and the layered layout) in this directory.
+//! The topology engine (Wave 6, task H3): inputs to graph to layout, pure and tested without a
+//! cluster. The painter in `lens-app` draws the result and decides nothing (rule C5).
+//!
+//! - [`build_graph`]: nodes, edges that say why they exist, tones, the 150-node cap and a
+//!   placeholder for every kind that could not be read.
+//! - [`layout`]: integer layers and rows, deterministic and iterative.
+//! - [`topology_view`]: the two together, and the states that are not a graph (rule A1).
 
-use lens_core::{NamespaceScope, TopologyInputs, TopologyOutcome};
-
-/// Builds the graph and its layout from the merged inputs: the graph (nodes, edges with the reason
-/// each exists, tones, the 150-node cap) and the layered layout, in integers (rule A8).
-///
-/// Step 0 answers `Unsupported` for every input, never an empty graph: an empty graph would
-/// read as "no workloads" (rule A1). Task H3 replaces the body and keeps the signature.
-pub fn topology_view(_inputs: &TopologyInputs, _scope: &NamespaceScope) -> TopologyOutcome {
-    TopologyOutcome::Unsupported {
-        reason: "the topology engine is not built yet (Wave 6 task H3)".to_owned(),
-    }
-}
+mod cap;
+mod env;
+mod graph;
+mod layout;
+mod merge;
+mod tone;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+mod tests_graph;
+#[cfg(test)]
+mod tests_layout;
+#[cfg(test)]
+mod tests_view;
 
-    #[test]
-    fn step_zero_never_answers_with_an_empty_graph() {
-        // provenance: derived from rule A1 and the plan: until task H3 lands the engine says
-        // Unsupported; an empty view would pass for "no workloads in scope".
-        let outcome = topology_view(&TopologyInputs::default(), &NamespaceScope::All);
-        assert!(matches!(outcome, TopologyOutcome::Unsupported { .. }));
+pub use graph::build_graph;
+pub use layout::layout;
+
+pub(crate) use env::host_of_env;
+pub(crate) use merge::{Merged, Parts, SliceRow, merge_parts};
+
+use lens_core::{NamespaceScope, TopologyInputs, TopologyNode, TopologyOutcome, TopologyView};
+
+/// The workload kinds, as `MissingKind::kind` names them.
+const WORKLOAD_KINDS: [&str; 3] = ["Deployment", "StatefulSet", "DaemonSet"];
+
+/// The order nodes are kept and laid out in: kind rank, namespace, name, port, then id.
+pub(crate) fn sort_key(node: &TopologyNode) -> (u8, &str, &str, Option<u16>, &str) {
+    (
+        node.kind.rank(),
+        node.namespace.as_deref().unwrap_or_default(),
+        node.name.as_str(),
+        node.port,
+        node.id.0.as_str(),
+    )
+}
+
+/// Builds the graph and its layout from the merged inputs, or the state to draw instead.
+///
+/// The states are distinct (rule A1), decided here and never by the screen:
+///
+/// - every workload kind unreadable: [`TopologyOutcome::NoAccess`], never "no workloads";
+/// - no workload in scope and every kind listed: [`TopologyOutcome::NoWorkloads`];
+/// - otherwise a [`TopologyOutcome::View`]. A kind that could not be read has a dashed
+///   placeholder and is named in `graph.missing`; objects the cap hid are in `graph.cap`.
+pub fn topology_view(inputs: &TopologyInputs, scope: &NamespaceScope) -> TopologyOutcome {
+    let unreadable = |kind: &str| inputs.missing.iter().any(|m| m.kind == kind);
+    if WORKLOAD_KINDS.iter().all(|kind| unreadable(kind)) {
+        return TopologyOutcome::NoAccess {
+            kinds: inputs.missing.clone(),
+        };
     }
+    let has_workload = inputs
+        .workloads
+        .iter()
+        .any(|w| graph::in_scope(scope, &w.namespace));
+    if !has_workload && inputs.missing.is_empty() {
+        return TopologyOutcome::NoWorkloads;
+    }
+    let graph = build_graph(inputs, scope);
+    let layout = layout(&graph);
+    TopologyOutcome::View(TopologyView { graph, layout })
 }
