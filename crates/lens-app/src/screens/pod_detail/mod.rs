@@ -15,6 +15,7 @@
 //! cluster. A delete is the app's to route to the confirmation (rule A4).
 
 mod events;
+mod keys;
 mod logs_tab;
 mod notice;
 mod overview;
@@ -234,23 +235,7 @@ impl PodDetailScreen {
         let mut events = Vec::new();
         // The keys (Esc, L, Y) are rows of the keymap table; this screen only says what they do.
         for action in crate::keymap::take(ui.ctx(), &[crate::keymap::Scope::PodDetail]) {
-            match action {
-                crate::keymap::Action::Back => events.push(PodDetailEvent::Close),
-                crate::keymap::Action::OpenLogs => self.open_logs(&mut events),
-                crate::keymap::Action::ShowYaml => self.tab = DetailTab::Yaml,
-                crate::keymap::Action::OpenPalette
-                | crate::keymap::Action::OpenKeymap
-                | crate::keymap::Action::ToggleTheme
-                | crate::keymap::Action::SwitchContext(_)
-                | crate::keymap::Action::Go(_)
-                | crate::keymap::Action::Up
-                | crate::keymap::Action::Down
-                | crate::keymap::Action::Open
-                | crate::keymap::Action::FocusFilter
-                | crate::keymap::Action::DeleteSelected
-                | crate::keymap::Action::CloseDetail
-                | crate::keymap::Action::Close => {}
-            }
+            self.key(action, &mut events);
         }
         let theme = view.theme;
         let context = view.context.map_or("this context", |c| c.name.as_str());

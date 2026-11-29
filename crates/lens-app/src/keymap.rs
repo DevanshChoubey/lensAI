@@ -16,6 +16,7 @@
 //! `consume_key` ignores extra Shift and Alt, which would make them the same.)
 
 pub mod view;
+mod wave5;
 
 use crate::shell::NavItem;
 use egui::{Context, Event, Key, Modifiers};
@@ -42,6 +43,11 @@ pub enum Scope {
     Kinds,
     /// A pod's detail is showing (the detail screen).
     PodDetail,
+    /// A list whose selected row can be edited as YAML is showing: Pods (no detail open),
+    /// Deployments, Nodes or a generic list (the app).
+    EditYaml,
+    /// The Edit YAML screen is open (the app).
+    Editor,
     /// The command palette is open (the app, for the palette).
     Palette,
     /// The keyboard map is open (the app).
@@ -60,7 +66,9 @@ impl Scope {
             | Self::Deployments
             | Self::Nodes
             | Self::Kinds
-            | Self::PodDetail => false,
+            | Self::PodDetail
+            | Self::EditYaml
+            | Self::Editor => false,
         }
     }
 }
@@ -98,6 +106,12 @@ pub enum Action {
     CloseDetail,
     /// Close the palette or the keyboard map.
     Close,
+    /// Open Edit YAML for the selected row of the list on screen.
+    EditYaml,
+    /// Show or hide the terminal dock.
+    ToggleDock,
+    /// Close the Edit YAML screen.
+    CloseEditor,
 }
 
 /// The column a binding is listed in on the `?` overlay (the mock's three groups).
@@ -687,6 +701,12 @@ pub const BINDINGS: &[Binding] = &[
     .merged(),
 ];
 
+/// Every binding: [`BINDINGS`], then the Wave 5 ones (they sit after the others in the overlay's
+/// columns and the bottom bar).
+pub fn all() -> impl Iterator<Item = &'static Binding> {
+    BINDINGS.iter().chain(wave5::BINDINGS)
+}
+
 /// Whether `event` is a press of `binding`'s key with exactly its modifiers.
 fn matches(event: &Event, binding: &Binding) -> bool {
     let Event::Key {
@@ -729,7 +749,7 @@ pub fn take(ctx: &Context, scopes: &[Scope]) -> Vec<Action> {
         .unwrap_or(false);
     ctx.input_mut(|input| {
         let mut actions = Vec::new();
-        for binding in BINDINGS {
+        for binding in all() {
             let blocked =
                 (typing && !binding.in_text) || (modal && !binding.scope.works_under_modal());
             if !scopes.contains(&binding.scope) || blocked {
@@ -749,15 +769,12 @@ pub fn take(ctx: &Context, scopes: &[Scope]) -> Vec<Action> {
 
 /// The bindings the overlay lists, in the given group, in table order.
 pub fn listed(group: Group) -> impl Iterator<Item = &'static Binding> {
-    BINDINGS
-        .iter()
-        .filter(move |b| b.listed && b.group == group)
+    all().filter(move |b| b.listed && b.group == group)
 }
 
 /// The bindings the bottom bar shows on `on`, in table order.
 pub fn hints(on: HintOn) -> impl Iterator<Item = &'static Binding> {
-    let mut all: Vec<&'static Binding> =
-        BINDINGS.iter().filter(|b| b.hints.contains(&on)).collect();
+    let mut all: Vec<&'static Binding> = all().filter(|b| b.hints.contains(&on)).collect();
     all.sort_by_key(|b| b.bar_order);
     all.into_iter()
 }

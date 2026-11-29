@@ -27,7 +27,7 @@ use super::table::{self, Sort};
 use super::{Feeds, Request, context_name, scope_words, search_box};
 use crate::shell::ContentCtx;
 use egui::{Id, Rect, Stroke, Ui, UiBuilder};
-use lens_core::{ContextId, DeploymentRow, NamespaceScope};
+use lens_core::{ContextId, DeploymentRow, NamespaceScope, ObjectRef, ResourceKind};
 
 /// Width of the detail panel (`.split{grid-template-columns:minmax(0,1fr) 380px}`).
 const DETAIL_WIDTH: f32 = 380.0;
@@ -63,6 +63,16 @@ pub(crate) struct State {
 }
 
 impl State {
+    /// The selected row as an object, for Edit YAML.
+    pub(crate) fn selected_object(&self) -> Option<ObjectRef> {
+        self.selected.as_ref().map(|key| ObjectRef {
+            context: key.context.clone(),
+            namespace: Some(key.namespace.clone()),
+            kind: ResourceKind::Deployment,
+            name: key.name.clone(),
+        })
+    }
+
     /// Takes a key of this list's keymap scope. The list applies it when it is drawn, where the
     /// rows as shown are known.
     pub(crate) fn key(&mut self, key: crate::keymap::Action) {
@@ -80,6 +90,9 @@ impl State {
             | Action::Go(_)
             | Action::OpenLogs
             | Action::ShowYaml
+            | Action::EditYaml
+            | Action::ToggleDock
+            | Action::CloseEditor
             | Action::DeleteSelected
             | Action::Back
             | Action::Close => {}
