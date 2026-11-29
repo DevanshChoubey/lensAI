@@ -607,3 +607,33 @@ Status per item (tests in `lens-app/src/app/tests_x2.rs` unless noted):
    retry-until, and dismissed-proposal memory need data lens-api does not give; Source detail needs a new
    field; the counts are already drawn from list lengths. Nothing built; the requests in
    `docs/interface-requests.md` were made specific and marked.
+
+## U1 as built: object side pane (wave7c/u1-side-pane)
+
+Owner feedback: "when we click on a pod a right pane should open in single click and double click should
+expand that pane; currently only double click works; the right pane should be expandable."
+
+1. **Built.** One container, `screens/side_pane.rs` (`Pane<K>`, `Split`, `begin`, `pane_ui`), used by Pods
+   (app-owned detail: `app/content.rs`), Deployments, Nodes, the generic kind lists and Secrets. Click opens
+   the pane beside the list (optional columns dropped via `table::drop_optional`); double click, Enter or the
+   expand button makes it the page; the collapse button or Esc steps back; Esc again closes; arrows move the
+   selection and the pane follows; the left edge drags between 320 and 720 pt and at most 60 % of the
+   split, kept for the session (egui ctx data) and clamped on use; under 760 pt the pane takes the width.
+   Links, the palette and a log source open a pod as the full page (`open_pod_page`).
+2. **Tests changed, not deleted** (old behaviour: click only selects, Esc closes at once): the Enter/Esc
+   tests of Deployments, Nodes and Pods now press Esc twice; the two "left the list" tests check the old
+   facts and actions are gone instead of the close button; the two "Back to Pods" drop tests collapse
+   first, then close; the confirm test counts two "api-1" labels (row and pane); the keymap hint test
+   expects "Expand" on Pods, Deployments and Nodes. Each carries derived provenance (owner quote + mock).
+3. **Not done / open rows.**
+   - Helm keeps its always-open 480 px split and Custom resources its kind-group split: neither is routed
+     through `side_pane` (a different list model); Custom resources still hint "Open".
+   - The mock's Pods checkbox column, "Delete selected" and Columns button are not built in egui; the
+     checkbox rule is held by a table-level test (a checkbox in a row is not a row click) and by the row
+     Restart button test.
+   - After closing the pane the egui row stays selected; the mock clears the selection.
+   - Pods hint bar has no "Esc Close" chip (the mock has); the expanded pod page still has its own
+     crumb ("Back to Pods", which collapses) and title above the pane head, which the mock does not draw.
+   - Pane-to-pane arrow moves on Pods re-ask the app, which ignores the pod already shown.
+4. **PNGs:** `cargo run -p lens-app --example side_pane --offline` writes `target/screens/pane-*.png`
+   (pods closed/open/expanded, light and dark; narrow; deployments open). Mock: `<scratch folder>`.
