@@ -28,6 +28,7 @@ mod helm;
 mod helm_view;
 mod node_shell;
 mod node_shell_view;
+mod origin;
 mod reveal;
 mod reveal_view;
 mod scale;
@@ -35,6 +36,7 @@ mod view;
 pub use apply::ApplyEnd;
 pub use helm::{HelmEnd, HelmKind, HelmRan};
 pub use node_shell::NodeShellEnd;
+pub use origin::NotOpened;
 pub use reveal::{RevealView, ShownView};
 use view::Press;
 
@@ -47,8 +49,8 @@ use crate::theme::Theme;
 use egui::{Color32, Context};
 use lens_api::{ActionPlan, Api, ApplyPlan, Confirmation, Ticket, TicketPoll};
 use lens_core::{
-    Action, ActionOutcome, ActionRisk, ContextId, DryRun, NamespaceScope, ObjectRef, QueryError,
-    ReleaseRef, ResourceKind, TermSize,
+    Action, ActionOutcome, ActionRisk, ContextId, DryRun, NamespaceScope, ObjectRef, Origin,
+    QueryError, ReleaseRef, ResourceKind, TermSize,
 };
 use std::collections::BTreeMap;
 use std::fmt;
@@ -157,6 +159,8 @@ pub struct ConfirmDialog {
     scale: Option<scale::ScaleField>,
     /// Whether the field or button that should have focus has been given it yet.
     focused: bool,
+    /// Who asked: the user's click, or an assistant proposal they opened (the origin line).
+    origin: Origin,
 }
 
 impl ConfirmDialog {
@@ -183,6 +187,24 @@ impl ConfirmDialog {
             view: None,
             typed: String::new(),
             scale,
+            focused: false,
+            origin: Origin::User,
+        }
+    }
+
+    /// A dialog over a plan that is already prepared (`Api::review_proposal`): shown ready, with
+    /// the plan's origin on its origin line. The plan is the engine's, dry run included.
+    pub(super) fn from_plan(plan: ActionPlan, chip: ContextChip) -> Self {
+        Self {
+            action: plan.action(),
+            target: plan.target().clone(),
+            chip,
+            stage: Stage::Ready,
+            view: Some(PlanView::of(&plan)),
+            origin: plan.origin(),
+            plan: Some(plan),
+            typed: String::new(),
+            scale: None,
             focused: false,
         }
     }

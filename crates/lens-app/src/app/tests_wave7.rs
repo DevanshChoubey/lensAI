@@ -106,13 +106,15 @@ fn ctrl_i_shows_and_hides_the_panel_and_contacts_nothing() {
         ..Services::default()
     });
     ctrl(&mut h, egui::Key::I);
-    assert!(shown(&h, "Sends to"), "the contract names the host");
+    // The panel's words are the mock's (`.contract`, `.drawer .row`): the host is named by the
+    // composer's hint line ("Goes to ..."), not by the contract.
+    assert!(shown(&h, "Goes to"), "the composer names the host");
     assert!(shown(
         &h,
         "Nothing goes to the model until you press Send or Ask why"
     ));
     ctrl(&mut h, egui::Key::I);
-    assert!(!shown(&h, "Sends to"));
+    assert!(!shown(&h, "Goes to"));
     // Opening and closing the panel, and Settings with its keychain check, send nothing (D6).
     ctrl(&mut h, egui::Key::I);
     ctrl(&mut h, egui::Key::Comma);
@@ -124,9 +126,9 @@ fn ctrl_i_shows_and_hides_the_panel_and_contacts_nothing() {
 fn with_no_provider_the_panel_says_what_is_still_needed() {
     let mut h = plain();
     ctrl(&mut h, egui::Key::I);
-    assert!(shown(&h, "Set up the assistant"));
+    assert!(shown(&h, "No model is set up"));
     assert!(shown(&h, "Still needed:"));
-    h.get_by_label("Open Settings").click();
+    h.get_by_label("Set up a model").click();
     h.run_steps(3);
     assert!(shown(&h, "Model provider"), "the Assistant pane opened");
 }
@@ -159,7 +161,7 @@ fn the_palette_entries_open_the_panel_and_lock() {
     commands(&mut h);
     h.get_by_label("Ask the assistant").click();
     h.run_steps(4);
-    assert!(shown(&h, "Set up the assistant"));
+    assert!(shown(&h, "No model is set up"));
     let (mut h, _clock) = signing_in([]);
     commands(&mut h);
     h.get_by_label("Lock").click();
@@ -282,10 +284,10 @@ fn locking_drops_the_conversation_and_the_open_settings_stay_hidden() {
         kind: lens_core::ResourceKind::Pod,
         name: "payments-gateway-66b4d7c8f-lm5sd".to_owned(),
     });
-    wait_until(&mut h, "the proposal", |h| shown(h, "Proposal: "));
+    wait_until(&mut h, "the proposal", |h| shown(h, "Review and confirm"));
     ctrl(&mut h, egui::Key::L);
     assert!(shown(&h, "is locked"));
-    assert!(format!("{:?}", running(&mut h).w7.assistant).contains("entries: 0"));
+    assert!(format!("{:?}", running(&mut h).w7.assistant).contains("conversations: 0"));
 }
 
 #[test]
@@ -359,7 +361,7 @@ fn ask_why_on_the_crash_notice_sends_one_turn_and_shows_the_answer() {
     assert_eq!(handle.calls(), 0);
     h.get_by_label("Ask why").click();
     wait_until(&mut h, "the answer", |h| {
-        has_label(h, "Proposal: Roll back payments-gateway to revision 14")
+        has_label(h, "Roll back payments-gateway to revision 14")
     });
     assert_eq!(handle.calls(), 3);
     assert!(shown(&h, "Ask why: Pod payments-gateway-66b4d7c8f-lm5sd"));
@@ -374,5 +376,5 @@ fn ask_why_with_no_model_opens_the_setup_notice_and_sends_nothing() {
     });
     h.get_by_label("Ask why").click();
     h.run_steps(4);
-    assert!(shown(&h, "Set up the assistant"));
+    assert!(shown(&h, "No model is set up"));
 }
