@@ -29,7 +29,9 @@ pub use time::{ClockZone, format_hms, format_span};
 
 use crate::theme::{CONTEXT_COLORS, Theme};
 use egui::{Color32, CornerRadius, Frame, Margin, Ui};
-use lens_core::{ContextId, ContextInfo, NamespaceRow, NamespaceScope, QueryResult};
+use lens_core::{
+    ContextDisplay, ContextId, ContextInfo, NamespaceRow, NamespaceScope, QueryResult,
+};
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
@@ -58,17 +60,23 @@ pub enum ShellEvent {
 }
 
 /// One context as the rail, sidebar and chips draw it. The app builds these from
-/// [`ContextInfo`] and the ring status it worked out with [`rail_status`].
+/// [`ContextInfo`], its [`ContextDisplay`] (names, letters and colour slot, all worked out in
+/// `lens-core`, rule C5) and the ring status it worked out with [`rail_status`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContextView {
     /// The context's id.
     pub id: ContextId,
-    /// Its full name.
+    /// The name to show: the alias, or the cluster name inside an EKS, GKE or AKS name.
     pub name: String,
-    /// Two letters for the badge.
+    /// The kubeconfig name as written, for tooltips and the switcher.
+    pub full: String,
+    /// Two letters for the badge, from [`ContextView::name`].
     pub short: String,
-    /// Its colour (from `theme::CONTEXT_COLORS` by position).
+    /// Its colour (from `theme::CONTEXT_COLORS`, by the slot `lens-core` assigned).
     pub color: Color32,
+    /// The second line under the name: where it runs (a region), else the API server's host and
+    /// port.
+    pub place: String,
     /// The API server's host and port, for the sidebar card.
     pub server_host: String,
     /// Whether it is a protected context (lock on the tile, typed confirmations later).
@@ -78,47 +86,50 @@ pub struct ContextView {
 }
 
 impl ContextView {
-    /// Builds the view of the `index`th listed context. Colours repeat after the fourth, as the
-    /// mock defines four; per-context colours from settings come later.
+    /// Builds the view of a context that is the only one listed (or whose neighbours are not
+    /// known): its name's preferred colour slot.
     pub fn from_info(
-        index: usize,
+        _index: usize,
         info: &ContextInfo,
         protected: bool,
         status: RailStatus,
     ) -> Self {
+        let display = info.display(None);
+        let slot = display.color_slot;
+        Self::from_display(info, display, slot, protected, status)
+    }
+
+    /// Builds a view from `display` and the colour `slot` [`lens_core::assign_color_slots`]
+    /// gave it among the listed contexts.
+    pub fn from_display(
+        info: &ContextInfo,
+        display: ContextDisplay,
+        slot: u8,
+        protected: bool,
+        status: RailStatus,
+    ) -> Self {
         let color = CONTEXT_COLORS
-            .get(index % CONTEXT_COLORS.len())
+            .get(usize::from(slot))
             .copied()
             .unwrap_or(Color32::GRAY);
+        let server_host = server_host(&info.server);
         Self {
             id: info.id.clone(),
-            name: info.id.as_str().to_owned(),
-            short: short_name(info.id.as_str()),
+            short: display.initials,
+            place: display.secondary.unwrap_or_else(|| server_host.clone()),
+            name: display.name,
+            full: display.full,
             color,
-            server_host: server_host(&info.server),
+            server_host,
             protected,
             status,
         }
     }
 }
 
-/// The badge letters: the first letter of the first two words of the name (`staging-eu` is `SE`),
-/// or the first two letters of a one-word name. Upper case.
+/// The badge letters of `name` (`staging-eu` is `SE`); worked out in `lens-core`.
 pub fn short_name(name: &str) -> String {
-    let words: Vec<&str> = name
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let letters: String = match words.as_slice() {
-        [] => String::new(),
-        [only] => only.chars().take(2).collect(),
-        [first, second, ..] => first
-            .chars()
-            .take(1)
-            .chain(second.chars().take(1))
-            .collect(),
-    };
-    letters.to_uppercase()
+    lens_core::initials(name)
 }
 
 /// What the app tells the shell each frame.

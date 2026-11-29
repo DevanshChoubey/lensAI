@@ -12,6 +12,7 @@ mod apply;
 mod assistant;
 mod cells;
 mod context;
+mod context_display;
 mod custom;
 mod deployments;
 mod events;
@@ -49,6 +50,7 @@ pub use assistant::{
 };
 pub use cells::{Cell, CellKey, KindRow, Tone};
 pub use context::{ContextId, ContextInfo, NamespaceScope};
+pub use context_display::{COLOR_SLOTS, ContextDisplay, assign_color_slots, initials};
 pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};
 pub use deployments::{DeploymentCondition, DeploymentRow, DeploymentStrategy, RolloutState};
 pub use events::{EventReasonCount, EventRow, EventType, reason_counts};

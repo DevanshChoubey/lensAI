@@ -89,7 +89,7 @@ pub(super) fn scope_chips(
                 ui.painter().rect_filled(sw, 2, c.color);
                 ui.label(RichText::new(&c.name).size(12.0).color(palette.ink_2));
             })
-            .on_hover_text("Active context");
+            .on_hover_text(format!("Active context: {}", c.full));
         }
         let on = match scope {
             NamespaceScope::All => false,
