@@ -37,11 +37,15 @@ mod io_wave4;
 mod test_hooks;
 #[cfg(test)]
 pub(crate) use test_hooks::payments_gateway_yaml_for_tests;
+#[macro_use]
+mod net;
+mod net_data;
 mod topology_fixtures;
 mod wave5;
 mod wave6;
 mod wave6_data;
 
+pub use net::NetScenario;
 pub use wave5::{ApplyBehavior, ExecScript};
 pub use wave6::{HelmAvailability, HelmRun, HelmScenario, StoredRelease, StoredRevision};
 pub use wave6_data::{MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON};
@@ -187,6 +191,8 @@ pub struct Scenario {
     pub forward_service_ports: BTreeMap<(String, String), BTreeMap<u16, u16>>,
     /// Helm releases and the topology script for this context.
     pub helm: HelmScenario,
+    /// Gateway API and admission data (Wave 13, 13a).
+    pub net: NetScenario,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -279,6 +285,19 @@ impl FixtureBackend {
     fn scenario_for(&self, target: &ObjectRef) -> Result<&Scenario, Box<QueryError>> {
         self.scenario(&target.context)
             .ok_or_else(|| Box::new(unknown_context_error(target_of(target))))
+    }
+
+    /// Answers a Wave 13 read from the context's net scenario; an unknown context is an error.
+    fn net_of<T>(
+        &self,
+        context: &ContextId,
+        kind: &str,
+        read: impl FnOnce(&NetScenario) -> QueryResult<T>,
+    ) -> QueryResult<T> {
+        match self.scenario(context) {
+            Some(scenario) => read(&scenario.net),
+            None => QueryResult::Error(unknown_context_error(target(context, None, kind))),
+        }
     }
 
     fn scenario(&self, context: &ContextId) -> Option<&Scenario> {
@@ -552,6 +571,8 @@ impl ClusterBackend for FixtureBackend {
             None => unknown_context(target, sink),
         }
     }
+
+    net_backend_methods!();
 
     fn node_metrics(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>> {
         let result = match self.scenario(context) {

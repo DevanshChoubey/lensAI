@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
 mod action;
+mod admission;
 mod age;
 mod apply;
 mod assistant;
@@ -17,10 +18,12 @@ mod custom;
 mod deployments;
 mod events;
 mod forward;
+mod gateway;
 mod helm;
 mod helm_history;
 mod kind_detail;
 mod kinds;
+mod known;
 mod lock;
 mod logs;
 mod nodes;
@@ -39,6 +42,13 @@ mod twin;
 mod vt;
 
 pub use action::{Action, ActionOutcome, DryRun, PodOwner};
+pub use admission::{
+    ADMISSION_GROUP, AdmissionBody, AdmissionDetail, AdmissionFacts, AdmissionKind,
+    AdmissionKindState, AdmissionRow, AdmissionRule, ClientTarget, FailurePolicy, MatchPolicy,
+    MatchView, MutationView, NamedExpression, Operation, ParamKind, ParamNotFound, ParamRefView,
+    PatchType, ReinvocationPolicy, RuleScope, SelectorOp, SelectorRequirement, SelectorView,
+    SideEffects, ValidationAction, ValidationView, WebhookView,
+};
 pub use age::{age_since, human_age};
 pub use apply::{
     ApplyCheck, ApplyConflict, ApplyOutcome, Compared, DiffKind, DiffLine, FieldChange, OwnerKind,
@@ -55,6 +65,12 @@ pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};
 pub use deployments::{DeploymentCondition, DeploymentRow, DeploymentStrategy, RolloutState};
 pub use events::{EventReasonCount, EventRow, EventType, reason_counts};
 pub use forward::{ForwardId, ForwardRequest, ForwardState, ForwardSummary};
+pub use gateway::{
+    AllowedFrom, AncestorView, BackendView, CondState, GATEWAY_GROUP, GatewayBody, GatewayDetail,
+    GatewayFacts, GatewayKind, GatewayKindState, GatewayRow, GrantFrom, GrantTo, GwCondition,
+    GwRef, Health, ListenerView, ParentView, ReferenceStatus, RuleView, ServiceRoute, TlsMode,
+    health_of, route_health, service_routes, worst_health,
+};
 pub use helm::{
     ChangeBody, ChangeKind, HelmBlock, HelmButton, HelmConflict, HelmInfo, HelmOp, HelmOutcome,
     ManifestLine, ManifestLineKind, ObjectChange, ObjectKey, PlanChanges, ReleaseDetail,
@@ -64,6 +80,7 @@ pub use helm::{
 pub use helm_history::UnreadableRevisions;
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
 pub use kinds::KindList;
+pub use known::{KindServed, Known, pick_version};
 pub use lock::{LockState, LockWhy, SignInAttempt};
 pub use logs::{LogLine, StreamState, sanitize_log_text};
 pub use nodes::{
