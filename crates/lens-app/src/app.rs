@@ -226,6 +226,14 @@ impl App {
         }
     }
 
+    /// The Helm release whose side pane is open, by name.
+    pub fn open_release(&self) -> Option<String> {
+        match &self.mode {
+            Mode::Unavailable(_) => None,
+            Mode::Running(running) => running.screens.helm_selection().map(|(r, _)| r.name),
+        }
+    }
+
     /// The pod whose detail is open, as (namespace, name).
     pub fn open_detail(&self) -> Option<(&str, &str)> {
         match &self.mode {
@@ -517,7 +525,9 @@ impl Running {
             }
             Screen::Deployments => Some(Scope::Deployments),
             Screen::Nodes => Some(Scope::Nodes),
-            Screen::Kind(_) | Screen::Secrets | Screen::CustomResources => Some(Scope::Kinds),
+            Screen::Kind(_) | Screen::Secrets | Screen::CustomResources | Screen::Helm => {
+                Some(Scope::Kinds)
+            }
             Screen::Pods
             | Screen::Namespaces
             | Screen::Events
@@ -525,7 +535,6 @@ impl Running {
             | Screen::Overview
             | Screen::PortForwards
             | Screen::Terminals
-            | Screen::Helm
             | Screen::Topology
             | Screen::NotBuilt => None,
         }

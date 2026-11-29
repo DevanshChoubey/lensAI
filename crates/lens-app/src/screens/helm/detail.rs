@@ -13,10 +13,7 @@ use crate::app::HelmValuesView;
 use crate::screens::Request;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
-use egui::{
-    Align, Button, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, WidgetInfo,
-    WidgetType, vec2,
-};
+use egui::{Button, CornerRadius, Frame, Margin, RichText, Sense, Stroke, Ui, vec2};
 use egui_phosphor::regular::{ARROW_U_UP_LEFT, CLOUD_ARROW_DOWN, TRASH};
 use lens_core::{
     HelmBlock, HelmButton, QueryError, QueryResult, ReleaseDetail, ReleaseRef, ReleaseRow,
@@ -29,14 +26,6 @@ pub(super) struct Inputs<'a> {
     pub(super) release: &'a ReleaseRef,
     pub(super) feed: Option<&'a HelmDetailFeed<'a>>,
     pub(super) values: Option<HelmValuesView<'a>>,
-    pub(super) narrow: bool,
-}
-
-/// What the user did in the panel besides requests.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum Event {
-    None,
-    Close,
 }
 
 /// A read as the panel can use it.
@@ -80,23 +69,15 @@ pub(super) fn show(
     inputs: &Inputs<'_>,
     tab: &mut Tab,
     out: &mut Vec<Request>,
-) -> Event {
-    let mut event = Event::None;
+) {
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-    head(ui, ctx, inputs, &mut event, out);
+    head(ui, ctx, inputs, out);
     notices(ui, ctx, inputs, out);
     tabs::bar(ui, &ctx.theme, inputs, tab);
     tabs::body(ui, ctx, inputs, *tab, out);
-    event
 }
 
-fn head(
-    ui: &mut Ui,
-    ctx: &ContentCtx<'_>,
-    inputs: &Inputs<'_>,
-    event: &mut Event,
-    out: &mut Vec<Request>,
-) {
+fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, inputs: &Inputs<'_>, out: &mut Vec<Request>) {
     let p = ctx.theme.palette;
     Frame::new()
         .inner_margin(Margin {
@@ -139,20 +120,6 @@ fn head(
                         .wrap(),
                     );
                 });
-                if inputs.narrow {
-                    ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
-                        let close = ui.add(
-                            Button::new(RichText::new(theme::icons::X).size(15.0).color(p.ink_2))
-                                .frame(false),
-                        );
-                        close.widget_info(|| {
-                            WidgetInfo::labeled(WidgetType::Button, true, "Close details")
-                        });
-                        if close.on_hover_text("Back to the list").clicked() {
-                            *event = Event::Close;
-                        }
-                    });
-                }
             });
             ui.add_space(12.0);
             actions(ui, &ctx.theme, inputs, out);

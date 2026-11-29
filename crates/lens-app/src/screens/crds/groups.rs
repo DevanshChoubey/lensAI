@@ -374,7 +374,21 @@ fn kind_row(ui: &mut Ui, theme: &Theme, kind: &CrdKind, (open, cursor): (bool, b
             Access::Forbidden => badge_warn(ui, theme, "forbidden"),
         }
     });
+    if response.double_clicked() {
+        ui.ctx().data_mut(|d| d.insert_temp(expand_id(), true));
+    }
     response.clicked()
+}
+
+/// Where a double click on a kind leaves its mark for [`take_expand`].
+fn expand_id() -> egui::Id {
+    egui::Id::new("crds-kind-double-clicked")
+}
+
+/// Whether a kind was double clicked since the last call.
+pub(super) fn take_expand(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| d.remove_temp::<bool>(expand_id()))
+        .unwrap_or(false)
 }
 
 /// `.badge.warn`.

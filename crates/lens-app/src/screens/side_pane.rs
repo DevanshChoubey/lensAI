@@ -159,9 +159,14 @@ pub(crate) fn clamp_width(width: f32, room: f32) -> f32 {
 }
 
 /// The width the pane was last dragged to this session, or the default.
+#[cfg(test)]
 pub(crate) fn stored_width(ctx: &egui::Context) -> f32 {
+    dragged_width(ctx).unwrap_or(DEFAULT_WIDTH)
+}
+
+/// The width the pane was dragged to this session, if it was.
+fn dragged_width(ctx: &egui::Context) -> Option<f32> {
     ctx.data(|d| d.get_temp::<f32>(width_id()))
-        .unwrap_or(DEFAULT_WIDTH)
 }
 
 /// Where and when a row was last clicked, to recognise a double click whose second click lands
@@ -218,8 +223,15 @@ pub(crate) struct Split {
 }
 
 /// Lays out the space left in `ui`: `mode` is the open pane's mode.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(crate) fn begin(ui: &Ui, mode: Mode) -> Split {
+    begin_wanting(ui, mode, 0.0)
+}
+
+/// Like [`begin`], for a pane whose content wants `wanted` points of width (a table that would
+/// clip its columns in the default): until the user drags the pane, it is that wide, within the
+/// limits. A dragged width is the user's and is kept.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(crate) fn begin_wanting(ui: &Ui, mode: Mode, wanted: f32) -> Split {
     let full = ui.available_rect_before_wrap();
     let narrow = full.width() < NARROWEST_SPLIT;
     if narrow || mode == Mode::Expanded {
@@ -231,7 +243,11 @@ pub(crate) fn begin(ui: &Ui, mode: Mode) -> Split {
             second_click: false,
         };
     }
-    let width = clamp_width(stored_width(ui.ctx()), full.width());
+    let dragged = dragged_width(ui.ctx());
+    let width = clamp_width(
+        dragged.unwrap_or_else(|| DEFAULT_WIDTH.max(wanted)),
+        full.width(),
+    );
     let pane = Rect::from_min_max(pos2(full.right() - width, full.top()), full.max);
     let list = Rect::from_min_max(full.min, pos2(pane.left(), full.bottom()));
     Split {
