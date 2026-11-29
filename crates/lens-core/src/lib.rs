@@ -74,7 +74,8 @@ pub use topology::{
     CapNotice, EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, HiddenCount, IngressBackend,
     IngressInput, IngressRule, MissingKind, MissingNode, NodeId, NodeKind, Placed, PortRef,
     Readiness, ServiceInput, TOPOLOGY_NODE_CAP, TopologyEdge, TopologyGraph, TopologyInputs,
-    TopologyLayout, TopologyNode, TopologyOutcome, TopologyView, WorkloadInput, WorkloadKind,
+    TopologyLayout, TopologyNode, TopologyOutcome, TopologySummary, TopologyView, WorkloadInput,
+    WorkloadKind,
 };
 pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
 

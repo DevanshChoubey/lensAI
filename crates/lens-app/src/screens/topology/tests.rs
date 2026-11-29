@@ -128,11 +128,11 @@ fn an_external_host_is_not_checked_and_outside_the_cluster() {
 #[test]
 fn the_summary_counts_what_is_drawn() {
     // provenance: mock `what` for ok: "8 objects and 7 links in payments and checkout". The
-    // fixture has 8 nodes and 7 edges in the namespaces checkout and payments; the words list
-    // them sorted (the mock's order is fixed text).
+    // fixture has 8 nodes and 7 edges; the engine's summary lists the namespaces with the most
+    // objects first (payments 4, checkout 3), which is the mock's order.
     assert_eq!(
         words::summary(&fx::view_ok()),
-        "8 objects and 7 links in checkout and payments"
+        "8 objects and 7 links in payments and checkout"
     );
 }
 
@@ -141,10 +141,11 @@ fn the_partial_summary_does_not_count_the_dashed_box_as_an_object() {
     // provenance: mock `what` for partial: "8 objects, 6 links; Ingresses not readable". The
     // mock counts the dashed "not readable" box as the 8th object; the fixture has 7 real nodes
     // and the placeholder, and a box standing for a kind that could not be read is no object
-    // (rule A1), so the words say 7. The 6 links and the missing kind are the mock's.
+    // (rule A1), so the words say 7. The 6 links and the missing kind are the mock's. Without the
+    // Ingress, payments holds 4 objects and checkout 2, so payments is listed first.
     assert_eq!(
         words::summary(&fx::view_partial()),
-        "7 objects and 6 links in checkout and payments; Ingresses not readable"
+        "7 objects and 6 links in payments and checkout; Ingresses not readable"
     );
 }
 
@@ -160,14 +161,13 @@ fn the_capped_summary_is_the_notices_own_figures() {
 #[test]
 fn the_cap_banner_names_what_was_hidden() {
     // provenance: mock capped banner: "Showing 150 of 412 objects", "262 are hidden: 61
-    // Deployments, 4 StatefulSets, 9 DaemonSets, 134 Services and 54 Ingresses" (the mock's
-    // order; the engine sorts by kind rank, so the sentence follows that), "Every object that is
-    // not ready is shown."
+    // Deployments, 4 StatefulSets, 9 DaemonSets, 134 Services and 54 Ingresses" (the engine now
+    // orders the hidden kinds as the mock does), "Every object that is not ready is shown."
     let h = harness(TopologyOutcome::View(fx::view_capped()), None);
     assert!(shown(&h, "Showing 150 of 412 objects"));
     assert!(shown(
         &h,
-        "262 are hidden: 54 Ingresses, 134 Services, 61 Deployments, 4 StatefulSets and 9 DaemonSets."
+        "262 are hidden: 61 Deployments, 4 StatefulSets, 9 DaemonSets, 134 Services and 54 Ingresses."
     ));
     assert!(shown(&h, "Every object that is not ready is shown."));
     assert!(!shown(&h, "More than 150 objects are not ready"));
@@ -189,10 +189,11 @@ fn many_failing_says_some_not_ready_objects_are_hidden_too() {
 #[test]
 fn the_partial_banner_names_the_kind_and_marks_the_missing_box() {
     // provenance: mock partial: "Incomplete: you cannot list Ingresses" and a dashed box where
-    // the Ingress would be. The fixture's placeholder reads "Ingresses: not readable".
+    // the Ingress would be. The mock's two lines are "Ingresses" / "not readable"; the engine's card
+    // has the fixed kind line "Not drawn" (lens-core) over the name "Ingresses".
     let h = harness(TopologyOutcome::View(fx::view_partial()), None);
     assert!(shown(&h, "Incomplete: you cannot list Ingresses"));
-    assert!(shown(&h, "Not readable Ingresses: not readable"));
+    assert!(shown(&h, "Not drawn Ingresses"));
     assert_eq!(
         words::partial_title(&fx::view_partial().graph.missing),
         "Incomplete: you cannot list Ingresses"
@@ -289,6 +290,9 @@ fn an_out_of_scope_node_is_a_dashed_card_without_a_ready_count() {
             .iter()
             .any(|n| n.kind.is_dashed() && n.kind == NodeKind::OutOfScope)
     );
+    // The hand edit above changes what the view holds, so its summary is worked out again:
+    // 7 objects (the out-of-scope node is not one); payments 3 and checkout 3, tied, so by name.
+    view.graph.summary = lens_core::TopologySummary::of(&view.graph.nodes, view.graph.edges.len());
     assert_eq!(
         words::summary(&view),
         "7 objects and 7 links in checkout and payments; 1 linked object outside the scope"

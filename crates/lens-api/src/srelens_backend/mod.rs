@@ -44,6 +44,7 @@ mod terminal_exec;
 mod test_support;
 #[cfg(test)]
 mod tests_offline;
+mod topology;
 mod watches;
 mod write_error;
 
@@ -97,8 +98,7 @@ impl SrelensBackend {
 }
 
 impl ClusterBackend for SrelensBackend {
-    // Wave 6 task H1: the Helm methods. `watch_topology_inputs` stays what `unscripted_wave6!`
-    // answered, for task H3 to replace.
+    // Wave 6 task H1: the Helm methods. Task H3: `watch_topology_inputs`.
     fn list_releases(
         &self,
         context: &ContextId,
@@ -168,11 +168,17 @@ impl ClusterBackend for SrelensBackend {
 
     fn watch_topology_inputs(
         &self,
-        _: ContextId,
-        _: NamespaceScope,
+        context: ContextId,
+        scope: NamespaceScope,
         sink: WatchSink<TopologyInputs>,
     ) -> BoxFuture {
-        Box::pin(async move { sink.unsupported("not wired yet") })
+        topology::watch_topology_inputs(
+            Arc::clone(&self.cache),
+            Arc::clone(&self.clock),
+            context,
+            scope,
+            sink,
+        )
     }
 
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {

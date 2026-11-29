@@ -54,7 +54,7 @@ pub use terminal::{
 };
 /// The connection a backend carries to a pod for a port forward.
 pub use tokio::net::TcpStream as ForwardStream;
-pub use topology::topology_view;
+pub use topology::{build_graph, layout, topology_view};
 
 /// One backend capability, as the app may list it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

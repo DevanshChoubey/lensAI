@@ -16,8 +16,8 @@
 //!   in the app opens the scope picker from a screen, and the refusal carries no server text),
 //!   and a link to Logs (Logs opens from a pod, not from a screen). The words point at the scope
 //!   chip instead.
-//! - The mock's "+ N more objects" box has no cell in the layout, so the count is in the cap banner
-//!   only (`docs/interface-requests.md`).
+//! - The mock's "+ N more objects" box is a placeholder node the engine places (layer 0, below the
+//!   rest), drawn like any other node; the cap banner carries the per-kind counts.
 
 mod canvas;
 mod geometry;
@@ -90,7 +90,7 @@ pub(crate) fn show(
         return;
     };
     let what = match feed.outcome {
-        Some(TopologyOutcome::View(view)) => words::summary(view),
+        Some(TopologyOutcome::View(view)) => format!("the topology: {}", words::summary(view)),
         Some(TopologyOutcome::NoWorkloads) => {
             format!("workloads in {}: none found", words::scope_phrase(&scope))
         }
