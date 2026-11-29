@@ -13,6 +13,30 @@ use std::time::SystemTime;
 /// What `Unknown` shows when its reason is empty: never a blank cell (rule A1).
 const NO_REASON: &str = "unknown";
 
+/// Draws the Name column's cell: the object's name in the medium weight the mock gives `.nm`
+/// (`font-weight:500`; the nearest face the theme has is the semibold one). Anything but text is
+/// [`draw`].
+pub(super) fn draw_name(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
+    match cell {
+        Cell::Text(text) => {
+            text_cell_response(
+                ui,
+                RichText::new(text)
+                    .font(crate::theme::semibold_font(13.0))
+                    .color(p.ink),
+            )
+            .on_hover_text(text);
+        }
+        Cell::Count { .. }
+        | Cell::Status { .. }
+        | Cell::Number(_)
+        | Cell::Time(_)
+        | Cell::Duration(_)
+        | Cell::None
+        | Cell::Unknown { .. } => draw(ui, p, now, cell),
+    }
+}
+
 /// Draws one cell where there is no column to clip it to (the detail panel's facts and tables):
 /// text is shown in full instead of cut with an ellipsis. Everything else is [`draw`].
 pub(super) fn draw_full(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
@@ -46,7 +70,7 @@ pub(super) fn draw(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
             pill(ui, p, pill_tone(*tone), label);
         }
         Cell::Time(at) => {
-            text_cell(ui, RichText::new(age_since(*at, now)).color(p.ink_3));
+            text_cell(ui, RichText::new(age_since(*at, now)).color(p.ink));
         }
         Cell::Duration(length) => {
             text_cell(ui, RichText::new(human_age(*length)).color(p.ink));

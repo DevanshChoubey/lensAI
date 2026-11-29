@@ -127,6 +127,7 @@ pub(super) fn show(
                 return;
             };
             match row.cells.get(col) {
+                Some(value) if col == NAME => cell::draw_name(ui, &p, now, value),
                 Some(value) => cell::draw(ui, &p, now, value),
                 None => cell::draw(
                     ui,
