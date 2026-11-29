@@ -83,7 +83,12 @@ fn a_namespace_scope_restarts_a_namespaced_list_but_not_a_cluster_scoped_one() {
     wait_until(&mut h, "the services watch", |_| {
         live.kind_opens.load(Ordering::SeqCst) == 2
     });
-    assert_eq!(kinds(&live).len(), 1, "only the services watch is left");
+    // The volumes watch is dropped by aborting its task, which finishes asynchronously (see the
+    // module doc), so wait (bounded) for it to go rather than reading the count straight away.
+    wait_until(&mut h, "only the services watch to be left", |_| {
+        kinds(&live) == vec![staging_of(ResourceKind::Service)]
+    });
+    assert_eq!(live.kind_opens.load(Ordering::SeqCst), 2, "no extra opens");
 }
 
 #[test]
