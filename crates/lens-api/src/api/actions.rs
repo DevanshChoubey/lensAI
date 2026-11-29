@@ -16,6 +16,17 @@ impl Api {
         action: Action,
         target: ObjectRef,
     ) -> Ticket<Result<ActionPlan, QueryError>> {
+        self.prepare_from(action, target, lens_core::Origin::User)
+    }
+
+    /// [`Api::prepare`] for a plan that carries who asked for it. Only the proposal review
+    /// passes an assistant origin; the checks are the same (rule A10).
+    pub(crate) fn prepare_from(
+        &self,
+        action: Action,
+        target: ObjectRef,
+        origin: lens_core::Origin,
+    ) -> Ticket<Result<ActionPlan, QueryError>> {
         let span = tracing::info_span!(
             "prepare",
             action = ?action,
@@ -65,7 +76,8 @@ impl Api {
                 epoch,
                 needs_typed_name,
                 owner,
-            ))
+            )
+            .with_origin(origin))
         })
     }
 

@@ -5,8 +5,8 @@
 
 use crate::reveal::{REVEAL_LIFETIME, RevealPermission};
 use lens_core::{
-    ActionRisk, DryRun, HelmOp, ObjectKey, PlanChanges, QueryError, QueryErrorKind, ReleaseRef,
-    SecretValue, Target,
+    ActionRisk, DryRun, HelmOp, ObjectKey, Origin, PlanChanges, QueryError, QueryErrorKind,
+    ReleaseRef, SecretValue, Target,
 };
 use std::fmt;
 use std::time::SystemTime;
@@ -48,6 +48,7 @@ pub struct HelmPlan {
     changes: PlanChanges,
     epoch: u64,
     needs_typed_name: bool,
+    origin: Origin,
 }
 
 impl HelmPlan {
@@ -68,7 +69,20 @@ impl HelmPlan {
             changes,
             epoch,
             needs_typed_name,
+            origin: Origin::User,
         }
+    }
+
+    /// Marks the plan as one the assistant proposed (rule A10); changes the dialog's words only.
+    #[must_use]
+    pub(crate) fn with_origin(mut self, origin: Origin) -> Self {
+        self.origin = origin;
+        self
+    }
+
+    /// Who asked for the operation: the user's click, or an assistant proposal the user opened.
+    pub fn origin(&self) -> Origin {
+        self.origin
     }
 
     /// The release: context, namespace and name for the dialog.

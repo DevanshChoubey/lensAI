@@ -45,6 +45,8 @@ pub struct Api {
     /// One lock per Helm release, so two runs on a release never overlap inside this app.
     helm_locks:
         Mutex<std::collections::BTreeMap<lens_core::ReleaseRef, Arc<tokio::sync::Mutex<()>>>>,
+    /// The assistant, settings and lock (Wave 7).
+    w7: wave7::Wave7,
 }
 
 impl Api {
@@ -76,6 +78,7 @@ impl Api {
             next_forward: AtomicU64::new(1),
             forward_recheck: crate::forward::DEFAULT_FORWARD_RECHECK,
             helm_locks: Mutex::default(),
+            w7: wave7::Wave7::new(),
         })
     }
 
@@ -276,6 +279,8 @@ mod forwards;
 mod helm;
 mod terminals;
 pub use derived::ProblemSources;
+mod wave7;
+pub use wave7::ProposalReview;
 mod kinds;
 mod merge;
 mod overview;
@@ -308,5 +313,7 @@ mod tests_reveal;
 mod tests_streams;
 #[cfg(test)]
 mod tests_terminals;
+#[cfg(test)]
+mod tests_wave7;
 #[cfg(test)]
 mod tests_workloads;
