@@ -40,3 +40,7 @@ the user marks as watched.
   merged, each after a screenshot review against the mock. Gates green (lens-app 158 tests).
   Not yet run against a live cluster. Wave 3 step 0 (Deployments, Nodes, Events, Problems
   interfaces) in progress.
+- 2026-11-29: Wave 3 step 0 merged (Deployments, Nodes, Problems interfaces, fixtures, srelens
+  stubs). Mock updated so every change confirms, Scale, Restart, Cordon and Uncordon included
+  (dc696f7). In progress: K (srelens deployments, nodes, actions with dry run and drain) and O
+  (screen registration, command palette, keyboard map). L and N follow O; M follows L.
