@@ -125,9 +125,28 @@ impl OperatorPresence {
     /// and a forbidden list are `NotReadable` before the version is judged, because nothing
     /// could be parsed either way.
     pub fn judge(family: OperatorFamily, seen: CrdSeen) -> Self {
+        Self::judge_kind(
+            &KindProbe {
+                label: family.label().to_owned(),
+                crd_name: family.crd_name().to_owned(),
+                group: family.group().to_owned(),
+                plural: family.plural().to_owned(),
+                known_versions: family
+                    .known_versions()
+                    .iter()
+                    .map(|v| (*v).to_owned())
+                    .collect(),
+            },
+            seen,
+        )
+    }
+
+    /// The same judgement for any one kind, named by its probe (Wave 10: Flux and Rollouts have
+    /// several kinds per family, each its own CRD and its own versions).
+    pub fn judge_kind(probe: &KindProbe, seen: CrdSeen) -> Self {
         match seen {
             CrdSeen::Absent => Self::NotInstalled {
-                crd: family.crd_name().to_owned(),
+                crd: probe.crd_name.clone(),
             },
             CrdSeen::Unreadable { reason } => Self::NotReadable { reason },
             CrdSeen::Present { mut served, access } => {
@@ -137,27 +156,18 @@ impl OperatorPresence {
                     Access::Forbidden => Self::NotReadable {
                         reason: format!(
                             "{} is installed but listing {}.{} is forbidden for this user",
-                            family.label(),
-                            family.plural(),
-                            family.group()
+                            probe.label, probe.plural, probe.group
                         ),
                     },
                     Access::Listable => {
-                        let parsed = served
-                            .iter()
-                            .any(|v| family.known_versions().contains(&v.as_str()));
-                        if parsed {
+                        if served.iter().any(|v| probe.known_versions.contains(v)) {
                             Self::Installed {
                                 served_versions: served,
                             }
                         } else {
                             Self::UnsupportedVersion {
                                 served,
-                                known: family
-                                    .known_versions()
-                                    .iter()
-                                    .map(|v| (*v).to_owned())
-                                    .collect(),
+                                known: probe.known_versions.clone(),
                             }
                         }
                     }
@@ -165,6 +175,22 @@ impl OperatorPresence {
             }
         }
     }
+}
+
+/// What to look for to tell whether one kind is installed: its CRD, the group and plural for the
+/// access review, and the versions this app parses.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct KindProbe {
+    /// The name shown when the kind cannot be read (the family or the kind).
+    pub label: String,
+    /// The `CustomResourceDefinition`'s name, `<plural>.<group>`.
+    pub crd_name: String,
+    /// The API group.
+    pub group: String,
+    /// The plural resource name.
+    pub plural: String,
+    /// The versions this app parses, newest preferred first.
+    pub known_versions: Vec<String>,
 }
 
 #[cfg(test)]
