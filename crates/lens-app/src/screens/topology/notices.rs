@@ -8,7 +8,7 @@ use crate::screens::states::{self, Tone as CardTone};
 use crate::screens::{Request, scope_words};
 use crate::shell::NavItem;
 use crate::theme::{self, Theme};
-use egui::{Button, Label, RichText, Stroke, Ui, vec2};
+use egui::{Align, Button, Label, Layout, RichText, Stroke, Ui, vec2};
 use lens_core::{CapNotice, MissingKind, MissingNode, NamespaceScope};
 
 /// A paragraph that wraps, in the body ink.
@@ -109,13 +109,19 @@ pub(super) fn no_workloads(
         ],
     );
     ui.add_space(12.0);
-    ui.vertical_centered(|ui| {
-        if button(ui, theme, "Choose namespaces") {
-            crate::shell::open_picker(ui.ctx());
-        }
-        if button(ui, theme, "Deployments") && NavItem::Deployments.is_built() {
-            out.push(Request::Open(Target::Screen(NavItem::Deployments)));
-        }
+    // The mock puts the two buttons side by side under the card, centred: two columns, the left
+    // one's button against the middle and the right one's too.
+    ui.columns_const(|[left, right]| {
+        left.with_layout(Layout::right_to_left(Align::Min), |ui| {
+            if button(ui, theme, "Choose namespaces") {
+                crate::shell::open_picker(ui.ctx());
+            }
+        });
+        right.with_layout(Layout::left_to_right(Align::Min), |ui| {
+            if button(ui, theme, "Deployments") && NavItem::Deployments.is_built() {
+                out.push(Request::Open(Target::Screen(NavItem::Deployments)));
+            }
+        });
     });
 }
 

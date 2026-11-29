@@ -41,7 +41,7 @@ fn columns() -> Vec<Column> {
         fixed("Chart", 190.0, false, false),
         fixed("App version", 100.0, false, true),
         fixed("Revision", 80.0, true, false),
-        fixed("Status", 150.0, false, false),
+        fixed("Status", 210.0, false, false),
         fixed("Updated", 90.0, false, true),
     ]
 }
