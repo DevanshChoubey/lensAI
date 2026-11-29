@@ -96,17 +96,21 @@ fn events_explain_the_unschedulable_the_pull_failure_and_the_back_off() {
         "{}",
         scheduling.message
     );
-    let pull = rows
+    // observed (kindest/node:v1.30.0, 2026-11-30): the kubelet emits two Warning `Failed` events
+    // for a pull failure, "Failed to pull image ..." and "Error: ImagePullBackOff", in either
+    // order; the one that names the image is the pull failure this test is about.
+    let pulls: Vec<&str> = rows
         .iter()
-        .find(|e| {
+        .filter(|e| {
             e.involved.1 == PULL_FAIL && e.reason == "Failed" && e.event_type == EventType::Warning
         })
-        .expect("pull failure");
+        .map(|e| e.message.as_str())
+        .collect();
     assert!(
-        pull.message
-            .contains("registry.example.com/payments/gateway:does-not-exist"),
-        "{}",
-        pull.message
+        pulls
+            .iter()
+            .any(|m| m.contains("registry.example.com/payments/gateway:does-not-exist")),
+        "{pulls:?}"
     );
     let normal = rows
         .iter()
