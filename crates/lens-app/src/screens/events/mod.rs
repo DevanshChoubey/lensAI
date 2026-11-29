@@ -29,7 +29,7 @@ use egui::{Button, CornerRadius, Frame, Margin, RichText, Stroke, Ui, vec2};
 use lens_core::EventRow;
 
 pub(crate) use link::Target;
-pub(super) use link::{for_object as link_for_object, object_cell};
+pub(super) use link::{for_event as link_for_event, for_object as link_for_object, object_cell};
 
 /// What the Events screen remembers between frames.
 #[derive(Debug, Clone, Default)]

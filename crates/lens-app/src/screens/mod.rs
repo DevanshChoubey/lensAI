@@ -16,6 +16,7 @@ pub(crate) use kinds::DetailRead;
 mod logs;
 mod namespaces;
 mod nodes;
+mod overview;
 mod pill;
 mod placeholder;
 mod pod_detail;
@@ -277,9 +278,14 @@ impl Screens {
         kinds::show(ui, ctx, &mut self.kinds, list, feeds, &mut self.requests);
     }
 
-    /// Draws the Overview screen's body (a placeholder until its task lands).
-    pub(crate) fn show_overview(ui: &mut Ui, ctx: &mut ContentCtx<'_>) {
-        placeholder::show(ui, ctx);
+    /// Draws the Overview screen's body.
+    pub(crate) fn show_overview(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        overview::show(ui, ctx, feeds, &mut self.requests);
     }
 
     /// Draws the Secrets screen's body (a placeholder until its task lands).
