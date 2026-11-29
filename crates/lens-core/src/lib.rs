@@ -30,7 +30,7 @@ mod secrets;
 mod terminal;
 mod vt;
 
-pub use action::{Action, ActionOutcome, DryRun};
+pub use action::{Action, ActionOutcome, DryRun, PodOwner};
 pub use age::{age_since, human_age};
 pub use apply::{
     ApplyCheck, ApplyConflict, ApplyOutcome, Compared, DiffKind, DiffLine, FieldChange, OwnerKind,

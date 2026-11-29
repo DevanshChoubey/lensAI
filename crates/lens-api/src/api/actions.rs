@@ -3,7 +3,9 @@
 
 use super::{Api, Ticket};
 use crate::actions::{ActionPlan, Confirmation, target_of};
-use lens_core::{Action, ActionOutcome, ContextId, ObjectRef, QueryError, QueryErrorKind};
+use lens_core::{
+    Action, ActionOutcome, ContextId, ObjectRef, PodOwner, QueryError, QueryErrorKind, QueryResult,
+};
 
 impl Api {
     /// Reads `target`, asks the server for a dry run of `action` and returns a plan to show the
@@ -28,8 +30,26 @@ impl Api {
             Some(refusal) => Err(refusal),
             None => Ok(self.backend.prepare(&action, &target)),
         };
+        // A pod delete reads the pod once more, for who controls it (a display-only fact: a
+        // failed read leaves the effect to hedge, it never blocks the plan).
+        let owner_call = match (&action, &target.namespace) {
+            (Action::DeletePod, Some(namespace)) => Some(self.backend.get_pod(
+                &target.context,
+                namespace,
+                &target.name,
+            )),
+            _ => None,
+        };
         self.spawn_ticket(span, async move {
             let (resource_version, dry_run) = backend_call?.await?;
+            let owner = match owner_call {
+                Some(read) => match read.await {
+                    QueryResult::Value(pod) if pod.value.owner.is_some() => PodOwner::Owned,
+                    QueryResult::Value(_) => PodOwner::Unowned,
+                    QueryResult::Unsupported { .. } | QueryResult::Error(_) => PodOwner::Unknown,
+                },
+                None => PodOwner::Unknown,
+            };
             if resource_version.is_empty() {
                 return Err(error(
                     &target,
@@ -44,6 +64,7 @@ impl Api {
                 dry_run,
                 epoch,
                 needs_typed_name,
+                owner,
             ))
         })
     }

@@ -361,11 +361,18 @@ pub(super) fn get_pod(
     namespace: &str,
     name: &str,
 ) -> QueryResult<PodDetail> {
+    let leftover = scenario
+        .leftover_node_shell_pods
+        .iter()
+        .find(|pod| pod.namespace == namespace && pod.name == name);
     match scenario
         .pod_details
         .get(&(namespace.to_owned(), name.to_owned()))
     {
         Some(detail) => snapshot(detail.clone()),
+        // A node-shell debug pod an earlier session left: the pod `create_node_shell_pod` makes
+        // has no owner, so its detail has none.
+        None if leftover.is_some() => snapshot(unowned_shell_detail(namespace, name, leftover)),
         None => QueryResult::Unsupported {
             reason: format!("the fixture has no detail for pod {namespace}/{name} on {context}"),
         },
@@ -477,4 +484,32 @@ pub(super) fn stream_logs(
         // The script ran out: the container is still running and quiet.
         std::future::pending::<()>().await;
     })
+}
+
+/// The detail of a leftover node-shell pod: running, privileged, owned by nothing.
+fn unowned_shell_detail(
+    namespace: &str,
+    name: &str,
+    leftover: Option<&lens_core::NodeShellPod>,
+) -> PodDetail {
+    PodDetail {
+        row: lens_core::PodRow {
+            namespace: namespace.to_owned(),
+            name: name.to_owned(),
+            phase: lens_core::PodPhase::Running,
+            status: "Running".to_owned(),
+            ready: lens_core::ReadyCount { ready: 1, total: 1 },
+            restarts: 0,
+            node: leftover.map(|pod| pod.node.clone()),
+            created: leftover.and_then(|pod| pod.created),
+        },
+        labels: std::collections::BTreeMap::new(),
+        annotations: std::collections::BTreeMap::new(),
+        containers: Vec::new(),
+        conditions: Vec::new(),
+        owner: None,
+        pod_ip: None,
+        qos_class: None,
+        service_account: None,
+    }
 }
