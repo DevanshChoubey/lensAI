@@ -69,3 +69,9 @@ the user marks as watched.
   resource version, not server-side apply, so deleted fields are really deleted and nothing is
   forced. Owner to confirm: `vte` 0.14 (MIT or Apache-2.0, already in the local cargo cache) as
   the terminal parser; if declined, it is written by hand behind the same `TermGrid` interface.
+- 2026-11-29: Wave 4 close-out merged after a screenshot review: capacity percents and tones set in
+  lens-api, tones on counts, numeric sort for node CPU and Memory, event links open the Wave 4
+  kinds, HPA status tone and endpoint IPs, keys on Custom resources. TLS expiry is fixture-only:
+  srelens cannot get it without reading secret values (D7). Gates green (lens-app 332 tests).
+  Wave 4 is complete. Not run against a live cluster. Wave 5 step 0 in progress; Wave 6 mock
+  states and plan being drafted.
