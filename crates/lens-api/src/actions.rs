@@ -79,44 +79,67 @@ impl ActionPlan {
 
     /// Why this plan may not run now, or `None` when the gate lets it through. Checks, in
     /// order: the context was not switched since prepare, the dry run allows the call, and a
-    /// protected context got the typed target name.
+    /// protected context got the typed target name (see [`gate_refusal`]).
     pub(crate) fn refusal(
         &self,
         confirmation: &Confirmation,
         gate: &ContextGate,
     ) -> Option<String> {
-        let context = &self.target.context;
-        if gate.epoch(context) != self.epoch {
-            return Some(format!(
-                "the context or namespace changed after this confirmation was prepared; \
-                 nothing was changed on {context}"
-            ));
-        }
-        match &self.dry_run {
-            DryRun::Accepted { .. } => {}
-            DryRun::Rejected(error) => {
-                return Some(format!(
-                    "the server's dry run rejected this change: {}",
-                    error.message
-                ));
-            }
-            DryRun::NotOffered { reason } => {
-                if self.action.supports_dry_run() {
-                    return Some(format!(
-                        "this action must be dry-run first and no dry run was offered: {reason}"
-                    ));
-                }
-            }
-        }
-        let protected = self.needs_typed_name || gate.is_protected(context);
-        if protected && confirmation.typed_name.as_deref() != Some(self.target.name.as_str()) {
-            return Some(format!(
-                "{context} is a protected context: type the name {} to confirm",
-                self.target.name
-            ));
-        }
-        None
+        gate_refusal(
+            &self.target,
+            self.epoch,
+            self.needs_typed_name,
+            confirmation,
+            gate,
+            || self.dry_run_refusal(),
+        )
     }
+
+    fn dry_run_refusal(&self) -> Option<String> {
+        match &self.dry_run {
+            DryRun::Accepted { .. } => None,
+            DryRun::Rejected(error) => Some(format!(
+                "the server's dry run rejected this change: {}",
+                error.message
+            )),
+            DryRun::NotOffered { reason } => self.action.supports_dry_run().then(|| {
+                format!("this action must be dry-run first and no dry run was offered: {reason}")
+            }),
+        }
+    }
+}
+
+/// The one confirmation gate (rules A4, A5), shared by `Api::confirm` and `Api::reveal`. Checks,
+/// in order: the context was not switched since the plan was prepared (`planned_epoch`);
+/// `middle`, the check only this kind of plan has (the dry run for an action, the permission
+/// check for a reveal); and, on a protected context, that the typed name equals the target's
+/// name. Returns the reason for the first check that fails.
+pub(crate) fn gate_refusal(
+    target: &ObjectRef,
+    planned_epoch: u64,
+    planned_typed_name: bool,
+    confirmation: &Confirmation,
+    gate: &ContextGate,
+    middle: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    let context = &target.context;
+    if gate.epoch(context) != planned_epoch {
+        return Some(format!(
+            "the context or namespace changed after this confirmation was prepared; \
+             nothing was changed on {context}"
+        ));
+    }
+    if let Some(reason) = middle() {
+        return Some(reason);
+    }
+    let protected = planned_typed_name || gate.is_protected(context);
+    if protected && confirmation.typed_name.as_deref() != Some(target.name.as_str()) {
+        return Some(format!(
+            "{context} is a protected context: type the name {} to confirm",
+            target.name
+        ));
+    }
+    None
 }
 
 /// What the user gave when confirming.

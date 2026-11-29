@@ -197,6 +197,8 @@ fn error_lead(kind: QueryErrorKind) -> &'static str {
         QueryErrorKind::ConnectionFailed => "Disconnected.",
         QueryErrorKind::AuthExpired => "Signed out.",
         QueryErrorKind::BadKubeconfig => "Kubeconfig entry unusable.",
+        QueryErrorKind::Conflict => "Changed since shown.",
+        QueryErrorKind::Refused => "Refused.",
         QueryErrorKind::Other => "Request failed.",
     }
 }
@@ -210,6 +212,8 @@ fn error_rest(kind: QueryErrorKind, message: &str) -> String {
         | QueryErrorKind::NotServed
         | QueryErrorKind::ConnectionFailed
         | QueryErrorKind::BadKubeconfig
+        | QueryErrorKind::Conflict
+        | QueryErrorKind::Refused
         | QueryErrorKind::Other => {
             if message.is_empty() {
                 "Nothing here is current.".to_owned()

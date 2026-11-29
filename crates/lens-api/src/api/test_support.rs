@@ -6,7 +6,9 @@
 use super::Api;
 use super::test_support_free::api_over;
 use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
-use crate::fixture_backend::{self, ActionBehavior, FixtureBackend, LogStep, Scenario, Step};
+use crate::fixture_backend::{
+    self, ActionBehavior, FixtureBackend, LogStep, RevealBehavior, Scenario, Step,
+};
 use crate::logs::{LogRequest, LogSink};
 use lens_core::{
     Action, ActionOutcome, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow, NamespaceRow,
@@ -32,6 +34,8 @@ pub(super) struct Spy {
     inner: FixtureBackend,
     /// How many times `execute` was called.
     pub(super) executes: AtomicUsize,
+    /// How many times `reveal_secret_key` was called.
+    pub(super) reveals: AtomicUsize,
     /// The resource versions `execute` was called with.
     pub(super) versions: Mutex<Vec<String>>,
     /// Set when a log stream's backend future is dropped.
@@ -39,6 +43,26 @@ pub(super) struct Spy {
 }
 
 impl ClusterBackend for Spy {
+    crate::delegate_wave4_reads!(self, inner);
+
+    fn prepare_reveal(
+        &self,
+        target: &ObjectRef,
+        key: &str,
+    ) -> BoxFuture<Result<crate::RevealCheck, QueryError>> {
+        self.inner.prepare_reveal(target, key)
+    }
+
+    fn reveal_secret_key(
+        &self,
+        target: &ObjectRef,
+        key: &str,
+        resource_version: &str,
+    ) -> BoxFuture<Result<lens_core::SecretValue, QueryError>> {
+        self.reveals.fetch_add(1, Ordering::SeqCst);
+        self.inner.reveal_secret_key(target, key, resource_version)
+    }
+
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {
         self.inner.list_contexts()
     }
@@ -168,6 +192,62 @@ pub(super) fn api_with(behavior: &ActionBehavior, logs: Vec<LogStep>) -> (Api, A
             ),
         ]),
         executes: AtomicUsize::new(0),
+        reveals: AtomicUsize::new(0),
+        versions: Mutex::new(Vec::new()),
+        log_future_dropped: Arc::new(AtomicBool::new(false)),
+    });
+    (
+        api_over(Arc::clone(&backend) as Arc<dyn ClusterBackend>),
+        backend,
+    )
+}
+
+/// `payments/payments-gateway-db` on the given context.
+pub(super) fn secret_ref(context: &str) -> ObjectRef {
+    ObjectRef {
+        context: ctx(context),
+        namespace: Some("payments".to_owned()),
+        kind: ResourceKind::Secret,
+        name: "payments-gateway-db".to_owned(),
+    }
+}
+
+/// The value the secret tests script for `password`: obviously fictional, and distinctive so a
+/// test can look for it in text that must not hold it.
+pub(super) const SENTINEL: &str = "FICTIONAL-sentinel-7731-NOT-A-REAL-SECRET";
+
+/// Two contexts (`staging-eu`, `prod-payments`) holding the mock's three secrets; reveals end as
+/// `reveal` says.
+pub(super) fn api_with_secrets(reveal: &RevealBehavior) -> (Api, Arc<Spy>) {
+    let scenario = || Scenario {
+        secrets: vec![Step::Rows(
+            fixture_backend::demo_secrets(),
+            ResultScope::Complete,
+        )],
+        secret_values: BTreeMap::from([(
+            (
+                "payments".to_owned(),
+                "payments-gateway-db".to_owned(),
+                "password".to_owned(),
+            ),
+            SENTINEL.as_bytes().to_vec(),
+        )]),
+        reveal: reveal.clone(),
+        ..Scenario::default()
+    };
+    let backend = Arc::new(Spy {
+        inner: FixtureBackend::new(vec![
+            (
+                fixture_backend::context_info("staging-eu", "kubeconfig", true),
+                scenario(),
+            ),
+            (
+                fixture_backend::context_info("prod-payments", "kubeconfig", false),
+                scenario(),
+            ),
+        ]),
+        executes: AtomicUsize::new(0),
+        reveals: AtomicUsize::new(0),
         versions: Mutex::new(Vec::new()),
         log_future_dropped: Arc::new(AtomicBool::new(false)),
     });

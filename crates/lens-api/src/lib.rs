@@ -9,14 +9,19 @@ use lens_core::ActionRisk;
 mod actions;
 mod api;
 mod backend;
+#[doc(hidden)]
+mod delegate;
 #[cfg(feature = "fixtures")]
 mod fixture_backend;
 mod kubeconfig;
 mod logs;
+mod reveal;
 mod srelens_backend;
 
 pub use actions::{ActionPlan, Confirmation};
-pub use api::{Api, ApiError, ProblemSources, Ticket, TicketPoll, Watch};
+pub use api::{
+    Api, ApiError, KindSource, OverviewSources, ProblemSources, Ticket, TicketPoll, Watch,
+};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{
@@ -25,6 +30,7 @@ pub use fixture_backend::{
 };
 pub use kubeconfig::kubeconfig_paths;
 pub use logs::{DEFAULT_LOG_CAPACITY, LogRequest, LogSink, LogStream};
+pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Revealed};
 pub use srelens_backend::SrelensBackend;
 
 /// One backend capability, as the app may list it.

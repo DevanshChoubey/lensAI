@@ -9,10 +9,13 @@
 use crate::actions::target_of;
 use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
 use crate::logs::{LogRequest, LogSink};
+use crate::reveal::RevealCheck;
 use lens_core::{
-    Action, ActionOutcome, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow, NamespacePhase,
-    NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail, PodPhase, PodRow, QueryError,
-    QueryErrorKind, QueryResult, ReadyCount, ResultScope, StreamState, Target,
+    Action, ActionOutcome, ApiGroupKinds, ContextId, ContextInfo, CrdKind, CustomList,
+    DeploymentRow, DryRun, EventRow, KindDetail, KindRow, NamespacePhase, NamespaceRow,
+    NamespaceScope, NodeRow, NodeUsage, ObjectRef, PodDetail, PodPhase, PodRow, QueryError,
+    QueryErrorKind, QueryResult, ReadyCount, ResourceKind, ResultScope, SecretRow, SecretValue,
+    StreamState, Target,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -20,8 +23,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod demo;
 mod demo_detail;
+mod demo_kinds;
 mod demo_workloads;
 mod io;
+mod io_wave4;
 
 /// One scripted step of a watch. A watch runs its steps in order, then stays connected and silent
 /// (it never ends by itself, so the last state stays as the script left it).
@@ -73,6 +78,19 @@ pub enum ActionBehavior {
     NoDryRun(String),
 }
 
+/// How a context answers a secret reveal.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum RevealBehavior {
+    /// The permission check passes and the value is returned for the version `prepare_reveal`
+    /// reported.
+    #[default]
+    Allow,
+    /// The permission check fails, for this reason; no value is ever returned.
+    Deny(String),
+    /// The permission check passes, but the secret changed before the read: a conflict.
+    Changed,
+}
+
 /// The resource version every fixture pod has when `prepare` reads it.
 pub const FIXTURE_RESOURCE_VERSION: &str = "4821";
 
@@ -103,6 +121,24 @@ pub struct Scenario {
     pub logs: BTreeMap<(String, String), Vec<LogStep>>,
     /// How actions on this context's pods end.
     pub actions: ActionBehavior,
+    /// The script for each kind's generic list (`watch_kind`). A kind without a script is
+    /// reported as unsupported.
+    pub kinds: BTreeMap<ResourceKind, Vec<Step<KindRow>>>,
+    /// The script for the Secrets watch. Rows hold key names and sizes only.
+    pub secrets: Vec<Step<SecretRow>>,
+    /// Revealable values, by `(namespace, secret, key)`; a key without one reveals a fixed
+    /// fictional string. Fictional only (rule E7).
+    pub secret_values: BTreeMap<(String, String, String), Vec<u8>>,
+    /// How a reveal ends.
+    pub reveal: RevealBehavior,
+    /// What `discover` finds; `None` is unsupported.
+    pub discovery: Option<Vec<ApiGroupKinds>>,
+    /// The script for each custom list, by `(group, plural)`.
+    pub custom: BTreeMap<(String, String), Vec<Step<CustomList>>>,
+    /// Node use from the metrics server; `None` means there is no metrics server.
+    pub metrics: Option<Vec<NodeUsage>>,
+    /// The control plane version; `None` is unsupported.
+    pub version: Option<String>,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -292,6 +328,136 @@ impl ClusterBackend for FixtureBackend {
         }
     }
 
+    fn watch_kind(
+        &self,
+        context: ContextId,
+        kind: ResourceKind,
+        scope: NamespaceScope,
+        sink: WatchSink<KindRow>,
+    ) -> BoxFuture {
+        let namespace = scope_namespace(&scope);
+        let target = target(&context, namespace.clone(), kind.as_str());
+        match self.scenario(&context) {
+            Some(scenario) => match scenario.kinds.get(&kind) {
+                Some(steps) => run(steps.clone(), target, sink, move |rows| {
+                    rows.into_iter()
+                        .filter(|r| {
+                            io_wave4::in_namespace(namespace.as_ref(), r.namespace.as_ref())
+                        })
+                        .collect()
+                }),
+                None => no_script(kind.as_str(), sink),
+            },
+            None => unknown_context(target, sink),
+        }
+    }
+
+    fn get_kind_detail(&self, target: &ObjectRef) -> BoxFuture<QueryResult<KindDetail>> {
+        let result = match self.scenario_for(target) {
+            Ok(scenario) => io_wave4::kind_detail(scenario, target),
+            Err(error) => QueryResult::Error(*error),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn watch_secrets(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<SecretRow>,
+    ) -> BoxFuture {
+        let namespace = scope_namespace(&scope);
+        let target = target(&context, namespace.clone(), "Secret");
+        match self.scenario(&context) {
+            Some(scenario) => run(scenario.secrets.clone(), target, sink, move |rows| {
+                rows.into_iter()
+                    .filter(|r| namespace.as_ref().is_none_or(|ns| ns == &r.namespace))
+                    .collect()
+            }),
+            None => unknown_context(target, sink),
+        }
+    }
+
+    fn get_secret(&self, target: &ObjectRef) -> BoxFuture<QueryResult<SecretRow>> {
+        let result = match self.scenario_for(target) {
+            Ok(scenario) => io_wave4::secret(scenario, target),
+            Err(error) => QueryResult::Error(*error),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn prepare_reveal(
+        &self,
+        target: &ObjectRef,
+        key: &str,
+    ) -> BoxFuture<Result<RevealCheck, QueryError>> {
+        let result = match self.scenario_for(target) {
+            Ok(scenario) => io_wave4::prepare_reveal(scenario, target, key),
+            Err(error) => Err(error),
+        }
+        .map_err(|error| *error);
+        Box::pin(async move { result })
+    }
+
+    fn reveal_secret_key(
+        &self,
+        target: &ObjectRef,
+        key: &str,
+        resource_version: &str,
+    ) -> BoxFuture<Result<SecretValue, QueryError>> {
+        let result = match self.scenario_for(target) {
+            Ok(scenario) => io_wave4::reveal_secret_key(scenario, target, key, resource_version),
+            Err(error) => Err(error),
+        }
+        .map_err(|error| *error);
+        Box::pin(async move { result })
+    }
+
+    fn discover(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<ApiGroupKinds>>> {
+        let result = match self.scenario(context) {
+            Some(scenario) => io_wave4::discover(scenario),
+            None => QueryResult::Error(unknown_context_error(target(context, None, "discovery"))),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn watch_custom(
+        &self,
+        context: ContextId,
+        crd: CrdKind,
+        scope: NamespaceScope,
+        sink: WatchSink<CustomList>,
+    ) -> BoxFuture {
+        let namespace = scope_namespace(&scope);
+        let target = target(&context, namespace, &crd.kind);
+        match self.scenario(&context) {
+            Some(scenario) => match scenario
+                .custom
+                .get(&(crd.group.clone(), crd.plural.clone()))
+            {
+                Some(steps) => run(steps.clone(), target, sink, |lists| lists),
+                None => no_script(&crd.kind, sink),
+            },
+            None => unknown_context(target, sink),
+        }
+    }
+
+    fn node_metrics(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>> {
+        let result = match self.scenario(context) {
+            Some(scenario) => io_wave4::node_metrics(scenario),
+            None => QueryResult::Error(unknown_context_error(target(context, None, "NodeMetrics"))),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>> {
+        let result = match self.scenario(context) {
+            Some(scenario) => io_wave4::server_version(scenario),
+            None => QueryResult::Error(unknown_context_error(target(context, None, "version"))),
+        };
+        Box::pin(async move { result })
+    }
+
     fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture {
         let target = Target {
             context: request.context.clone(),
@@ -326,6 +492,22 @@ fn unknown_context_error(target: Target) -> QueryError {
         ),
         target,
     }
+}
+
+fn scope_namespace(scope: &NamespaceScope) -> Option<String> {
+    match scope {
+        NamespaceScope::All => None,
+        NamespaceScope::One(ns) => Some(ns.clone()),
+    }
+}
+
+/// A watch the scenario has no script for: unsupported, and silent after that.
+fn no_script<T: Send + Sync + 'static>(what: &str, sink: WatchSink<T>) -> BoxFuture {
+    let reason = format!("the fixture has no script for {what}");
+    Box::pin(async move {
+        sink.unsupported(reason);
+        std::future::pending::<()>().await;
+    })
 }
 
 fn unknown_context<T: Send + Sync + 'static>(target: Target, sink: WatchSink<T>) -> BoxFuture {
@@ -376,6 +558,8 @@ pub(crate) fn context_info(name: &str, source: &str, is_current: bool) -> Contex
     }
 }
 
+#[cfg(test)]
+pub(crate) use demo_kinds::secrets as demo_secrets;
 pub(crate) use demo_workloads::{deployments as demo_deployments, nodes as demo_nodes};
 
 /// An Active namespace created `age` before [`fixture_epoch`].
