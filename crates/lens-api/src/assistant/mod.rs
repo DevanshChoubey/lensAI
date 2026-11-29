@@ -33,10 +33,11 @@ pub use cite::ReadLog;
 pub use fixture::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use key::ApiKey;
 pub use provider::{HttpProvider, ProviderBuildError, ProviderConfig};
+pub(crate) use mask::mask_lines;
 pub(crate) use reads::ReadDeps;
 pub use tools::{PROPOSE_TOOL, ReadArgs, ReadTool};
 pub use turn::{AssistantInput, TurnPoll, TurnTicket};
-pub(crate) use turn::{ErrorSlot, ReadSource, TurnInput, TurnShared, drive, provider_error};
+pub(crate) use turn::{Done, ErrorSlot, ReadSource, TurnInput, TurnShared, drive, provider_error};
 pub use vault::{KeyError, KeyVault};
 pub use view::{KeyNames, LogView, ReadResult, render};
 
