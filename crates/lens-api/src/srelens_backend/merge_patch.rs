@@ -17,7 +17,7 @@ use srelens_kube::kube::api::{ApiResource, DynamicObject, GroupVersionKind, Patc
 use srelens_kube::kube::{Api, Client};
 use std::sync::Arc;
 
-fn other(shown: &Target, message: impl Into<String>) -> QueryError {
+pub(super) fn other(shown: &Target, message: impl Into<String>) -> QueryError {
     QueryError {
         kind: QueryErrorKind::Other,
         target: shown.clone(),
@@ -44,7 +44,7 @@ pub(super) fn bound_body(patch: &Value, resource_version: &str) -> Result<Value,
     Ok(body)
 }
 
-fn api_for(client: Client, target: &GatedPatchTarget) -> Api<DynamicObject> {
+pub(super) fn api_for(client: Client, target: &GatedPatchTarget) -> Api<DynamicObject> {
     let resource = ApiResource::from_gvk_with_plural(
         &GroupVersionKind::gvk(&target.group, &target.version, &target.kind),
         &target.plural,
@@ -57,7 +57,7 @@ fn api_for(client: Client, target: &GatedPatchTarget) -> Api<DynamicObject> {
 
 /// What the dry run's answer shows. `Err` is why it does not show the object (the dry run is
 /// then `NotOffered`, failing closed).
-fn dry_run_summary(
+pub(super) fn dry_run_summary(
     target: &GatedPatchTarget,
     resource_version: &str,
     answer: &DynamicObject,

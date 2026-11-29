@@ -277,6 +277,12 @@ impl<T> Drop for Watch<T> {
 
 mod actions;
 mod apply;
+mod delivery;
+mod delivery_actions;
+pub use delivery::ATTENTION_AFTER;
+pub use delivery_actions::{DeliveryPlan, DeliveryPrepareError};
+mod delivery_watch;
+pub use delivery_watch::MappedWatch;
 mod derived;
 mod forwards;
 mod helm;
@@ -308,6 +314,9 @@ mod tests_actions;
 mod tests_apply;
 #[cfg(test)]
 mod tests_delivery;
+#[cfg(feature = "fixtures")]
+#[cfg(test)]
+mod tests_delivery_engine;
 #[cfg(test)]
 mod tests_forwards;
 #[cfg(test)]

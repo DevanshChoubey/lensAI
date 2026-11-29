@@ -10,5 +10,5 @@ mod watch;
 mod tests;
 
 pub(in crate::srelens_backend) use discover::discover;
-pub(in crate::srelens_backend) use objects::watch_objects;
+pub(in crate::srelens_backend) use objects::{convert, watch_objects};
 pub(in crate::srelens_backend) use watch::watch_custom;
