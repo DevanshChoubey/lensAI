@@ -48,6 +48,8 @@ pub enum ShellEvent {
     ThemeToggled,
     /// The "Go to" row or the search box was clicked: the app opens the palette.
     PaletteRequested,
+    /// The terminal icon in the tab bar was clicked: show or hide the dock.
+    DockToggled,
 }
 
 /// One context as the rail, sidebar and chips draw it. The app builds these from
@@ -243,6 +245,8 @@ pub struct Shell {
     reduce_motion: bool,
     /// The number the Problems entry shows, as `Api::problems` counted it.
     problems: Option<usize>,
+    /// Whether the terminal dock is shown, for the pressed look of the tab bar's icon.
+    dock_open: bool,
 }
 
 impl Default for Shell {
@@ -260,6 +264,7 @@ impl Shell {
             collapsed: BTreeSet::new(),
             reduce_motion: false,
             problems: None,
+            dock_open: false,
         }
     }
 
@@ -273,6 +278,11 @@ impl Shell {
     /// there is no complete answer to count (rule C5: the shell never counts anything).
     pub fn set_problem_count(&mut self, count: Option<usize>) {
         self.problems = count;
+    }
+
+    /// Tells the tab bar whether the terminal dock is shown: its icon is drawn pressed.
+    pub fn set_dock_open(&mut self, open: bool) {
+        self.dock_open = open;
     }
 
     /// The selected screen.
@@ -394,6 +404,7 @@ impl Shell {
                 &self.tabs,
                 self.current,
                 current_view.map(|c| c.color),
+                self.dock_open,
             );
             for action in actions {
                 self.apply_tab(action, events);
@@ -439,6 +450,7 @@ impl Shell {
                 events.push(ShellEvent::NavSelected(item));
             }
             tabs::TabAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
+            tabs::TabAction::Dock => events.push(ShellEvent::DockToggled),
             tabs::TabAction::Close(item) => {
                 self.tabs.retain(|t| *t != item);
                 events.push(ShellEvent::TabClosed(item));

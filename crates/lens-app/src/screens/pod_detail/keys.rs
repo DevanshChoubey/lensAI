@@ -24,7 +24,26 @@ impl PodDetailScreen {
             | Action::EditYaml
             | Action::ToggleDock
             | Action::CloseEditor
+            | Action::OpenShell
             | Action::Close => {}
+        }
+    }
+}
+
+impl PodDetailScreen {
+    /// The Shell action (`S`): opens a shell in the pod. The app picks the container.
+    pub(super) fn shell_button(
+        &self,
+        ui: &mut egui::Ui,
+        p: &crate::theme::Palette,
+        events: &mut Vec<PodDetailEvent>,
+    ) {
+        let icon = crate::theme::icons::TERMINAL_WINDOW;
+        if super::action(ui, p, icon, "Shell", Some("S"), false, true)
+            .on_hover_text("Open a shell in this pod")
+            .clicked()
+        {
+            events.push(PodDetailEvent::Shell(self.target.clone()));
         }
     }
 }

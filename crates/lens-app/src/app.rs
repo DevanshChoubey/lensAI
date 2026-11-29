@@ -2,12 +2,11 @@
 //! the watches that depend on them (rules D1, D4). The shell draws and reports; this reacts.
 
 use crate::confirm::Confirmations;
-use crate::keymap::{self, Action as Key, HintOn, Scope};
+use crate::keymap::{self, Action as Key, Scope};
 use crate::palette::Palette;
 use crate::screens::{Feed, Feeds, PodDetailEvent, PodDetailScreen, Request, Screens, Target};
 use crate::shell::{
     ClockZone, ContextView, NavItem, RailStatus, Screen, Shell, ShellEvent, ShellView, rail_status,
-    scope_label,
 };
 use crate::theme;
 use content::{LoadState, Open, Results, Started, screen};
@@ -26,8 +25,10 @@ use std::time::SystemTime;
 mod content;
 mod demo_open;
 mod forward_entry;
+mod hints;
 mod overlays;
 mod subject;
+mod terminals;
 mod wave4;
 mod wave5;
 
@@ -268,13 +269,8 @@ type ProblemsCache = ((u64, u64), Option<QueryResult<Vec<Problem>>>);
 
 impl Running {
     fn show(&mut self, ui: &mut Ui) {
-        self.poll_contexts();
-        self.sync_wave4(ui.ctx());
         let now = self.clock.now();
-        self.observe_reveals(now);
-        self.remember_current_status();
-        self.refresh_problems();
-        self.keys(ui);
+        let (session_rows, terminal_notes) = self.begin_frame(ui, now);
 
         let infos: &[ContextInfo] = match &self.contexts {
             Contexts::Loaded(infos) => infos,
@@ -329,11 +325,14 @@ impl Running {
             metrics: w4.metrics,
             overview: w4.overview,
             forwards: &forwards,
-            terminals: &self.w5.terminals,
+            terminals: &session_rows,
+            leftover: self.w5.leftover.view(self.current.as_ref()),
+            terminal_notes: &terminal_notes,
+            terminal_closing: self.w5.dock.is_closing(),
         };
         keymap::view::hint_bar(ui, &current_theme(ui), hint, &right);
-        self.w5.show_dock(ui);
         let edit = self.w5.edit.as_mut();
+        let dock = &mut self.w5.dock;
         let events = self.shell.show(ui, &view, |ui, ctx| {
             let results = Results {
                 namespaces: namespaces.as_deref(),
@@ -346,6 +345,7 @@ impl Running {
                 events: &mut detail_events,
                 edit,
             };
+            dock.show(ui, ctx);
             screen(ui, ctx, &load_state, &results, started, screens, open);
         });
         self.settle(ui, events, detail_events, &views);
@@ -382,39 +382,6 @@ impl Running {
             ui.ctx().request_repaint();
         }
         self.overlays(ui, views);
-    }
-
-    /// What the bottom bar lists keys for: the pod detail, the Pods list, or any other screen.
-    fn hint_context(&self) -> HintOn {
-        match (self.shell.current().screen(), self.detail.is_some()) {
-            (Screen::Pods, true) => HintOn::Detail,
-            (Screen::Pods, false) => HintOn::Pods,
-            (Screen::Deployments, _) => HintOn::Deployments,
-            (Screen::Nodes, _) => HintOn::Nodes,
-            (Screen::Kind(_) | Screen::Secrets | Screen::CustomResources, _) => HintOn::Kinds,
-            (
-                Screen::Namespaces
-                | Screen::Events
-                | Screen::Problems
-                | Screen::Overview
-                | Screen::PortForwards
-                | Screen::Terminals
-                | Screen::NotBuilt,
-                _,
-            ) => HintOn::Home,
-        }
-    }
-
-    /// The bottom bar's right side: the namespace scope and the open context's name, as the mock.
-    fn hint_right(&self, views: &[ContextView]) -> Vec<String> {
-        let Some(context) = self
-            .current
-            .as_ref()
-            .and_then(|id| views.iter().find(|view| &view.id == id))
-        else {
-            return Vec::new();
-        };
-        vec![scope_label(&self.scope).to_owned(), context.name.clone()]
     }
 
     /// Works out the problems again when a watch changed or time moved on, and gives the
@@ -466,17 +433,27 @@ impl Running {
     fn keys(&mut self, ui: &Ui) {
         let ctx = ui.ctx();
         let confirm_open = self.confirm.is_open();
-        keymap::set_modal(
-            ctx,
-            self.palette.is_open()
-                || self.keymap_open
-                || confirm_open
-                || self.screens.modal_open(self.shell.current().screen()),
-        );
+        let modal = self.palette.is_open()
+            || self.keymap_open
+            || confirm_open
+            || self.picker_visible()
+            || self.screens.modal_open(self.shell.current().screen());
+        keymap::set_modal(ctx, modal);
+        if !modal && self.w5.dock.is_open() && crate::dock::Dock::has_keyboard(ctx) {
+            // The terminal has the keyboard: every key is the program's but the one that hides it.
+            let hide = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::J);
+            if ctx.input_mut(|input| input.consume_shortcut(&hide)) {
+                self.toggle_dock();
+            }
+            return;
+        }
         let mut scopes = vec![Scope::Anywhere, Scope::Go];
         let editing = self.w5.edit.is_some();
         if self.editable_list_shown() {
             scopes.push(Scope::EditYaml);
+        }
+        if self.w5.edit.is_none() && self.shell.current().screen() == Screen::Pods {
+            scopes.push(Scope::Shell);
         }
         if editing && !self.palette.is_open() && !self.keymap_open && !confirm_open {
             scopes.push(Scope::Editor);
@@ -514,6 +491,11 @@ impl Running {
                 Key::EditYaml => self.edit_selected(),
                 Key::ToggleDock => self.toggle_dock(),
                 Key::CloseEditor => self.close_editor(),
+                Key::OpenShell => {
+                    if let Some(pod) = self.shell_subject() {
+                        self.open_pod_shell(pod);
+                    }
+                }
                 Key::Close if self.palette.is_open() => palette_keys.push(action),
                 Key::Close => self.keymap_open = false,
                 // The pod detail takes these for itself (`Scope::PodDetail`); Alt+1 to Alt+9 are
@@ -584,6 +566,7 @@ impl Running {
                 true
             }
             Request::Forward(target) => self.open_forward(&target),
+            Request::Terminal(request) => self.terminal_request(request),
         }
     }
 
@@ -672,6 +655,7 @@ impl Running {
                 self.w5.edit = None;
             }
             ShellEvent::ThemeToggled => toggle_theme(ui),
+            ShellEvent::DockToggled => self.toggle_dock(),
             ShellEvent::PaletteRequested if !self.confirm.is_open() => {
                 self.keymap_open = false;
                 self.palette.open();
@@ -783,6 +767,8 @@ impl eframe::App for App {
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod tests_terminals;
 #[cfg(test)]
 mod tests_wave5;
 #[cfg(test)]

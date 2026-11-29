@@ -48,6 +48,8 @@ pub enum Scope {
     EditYaml,
     /// The Edit YAML screen is open (the app).
     Editor,
+    /// The Pods list or a pod's detail is showing, so `S` opens a shell in the pod (the app).
+    Shell,
     /// The command palette is open (the app, for the palette).
     Palette,
     /// The keyboard map is open (the app).
@@ -68,6 +70,7 @@ impl Scope {
             | Self::Kinds
             | Self::PodDetail
             | Self::EditYaml
+            | Self::Shell
             | Self::Editor => false,
         }
     }
@@ -112,6 +115,8 @@ pub enum Action {
     ToggleDock,
     /// Close the Edit YAML screen.
     CloseEditor,
+    /// Open a shell in the selected pod (pod exec).
+    OpenShell,
 }
 
 /// The column a binding is listed in on the `?` overlay (the mock's three groups).
@@ -737,6 +742,12 @@ const MODAL: &str = "keymap-modal";
 /// the start of every frame.
 pub fn set_modal(ctx: &Context, open: bool) {
     ctx.data_mut(|data| data.insert_temp(egui::Id::new(MODAL), open));
+}
+
+/// Whether a modal is open, as the app last said ([`set_modal`]).
+pub fn modal_open(ctx: &Context) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(egui::Id::new(MODAL)))
+        .unwrap_or(false)
 }
 
 /// Consumes this frame's presses of the bindings in `scopes` and returns their actions, in the

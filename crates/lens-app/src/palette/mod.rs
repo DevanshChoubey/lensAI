@@ -220,6 +220,7 @@ impl Palette {
                 | Action::EditYaml
                 | Action::ToggleDock
                 | Action::CloseEditor
+                | Action::OpenShell
                 | Action::DeleteSelected
                 | Action::Back
                 | Action::CloseDetail => {}
