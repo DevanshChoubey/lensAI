@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Honest bars: two measured values, and a third the app could not read, drawn empty instead of guessed. -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="#151A21"/>
+  <rect x="22" y="22" width="468" height="468" rx="106" fill="none" stroke="#4A5562" stroke-width="12"/>
+  <rect x="112" y="236" width="76" height="148" rx="22" fill="#FFFFFF"/>
+  <rect x="220" y="128" width="76" height="256" rx="22" fill="#F27AB9"/>
+  <rect x="339" y="207" width="54" height="166" rx="12" fill="none" stroke="#FFFFFF" stroke-width="22"/>
+</svg>

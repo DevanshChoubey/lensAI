@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs><mask id="m"><rect width="512" height="512" fill="#fff"/><g fill="#000">
+    <path d="M232 176 H336 V280" fill="none" stroke="#000" stroke-width="48" stroke-linejoin="round"/>
+    <rect x="112" y="112" width="128" height="128" rx="32"/><rect x="272" y="272" width="128" height="128" rx="32"/></g></mask></defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="currentColor" mask="url(#m)"/>
+</svg>
