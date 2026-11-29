@@ -7,9 +7,9 @@ use super::common::{ToolRead, WorkloadRef};
 use super::hpa::HpaDetail;
 use super::inputs::ScalingInputs;
 use super::karpenter::NodeClaimStage;
+use crate::CondState;
 use crate::known::Known;
 use crate::operators::ManagedBy;
-use crate::CondState;
 use serde::{Deserialize, Serialize};
 
 /// A scaling tool.
@@ -200,7 +200,10 @@ fn tool_status(inputs: &ScalingInputs, tool: ScalingTool) -> ToolStatus {
             ]
         }),
         ScalingTool::Karpenter => inputs.karpenter.clone().map(|k| {
-            vec![line("NodePools", k.pools.len()), line("NodeClaims", k.claims.len())]
+            vec![
+                line("NodePools", k.pools.len()),
+                line("NodeClaims", k.claims.len()),
+            ]
         }),
     };
     ToolStatus { tool, read }
@@ -208,36 +211,36 @@ fn tool_status(inputs: &ScalingInputs, tool: ScalingTool) -> ToolStatus {
 
 fn row(inputs: &ScalingInputs, w: &super::inputs::WorkloadInfo) -> ScalingRow {
     let r = &w.workload;
-    let hpas: Vec<&HpaDetail> = inputs
-        .hpas
-        .value()
-        .map_or_default(|all| {
-            all.iter()
-                .filter(|h| h.target.points_at(&h.namespace, r))
-                .collect()
-        });
-    let sos: Vec<_> = inputs
-        .keda
-        .value()
-        .map_or_default(|k| {
-            k.scaled_objects
-                .iter()
-                .filter(|s| s.target.points_at(&s.namespace, r))
-                .collect()
-        });
-    let vpas: Vec<_> = inputs
-        .vpas
-        .value()
-        .map_or_default(|all| {
-            all.iter()
-                .filter(|v| v.target.points_at(&v.namespace, r))
-                .collect()
-        });
+    let hpas: Vec<&HpaDetail> = inputs.hpas.value().map_or_default(|all| {
+        all.iter()
+            .filter(|h| h.target.points_at(&h.namespace, r))
+            .collect()
+    });
+    let sos: Vec<_> = inputs.keda.value().map_or_default(|k| {
+        k.scaled_objects
+            .iter()
+            .filter(|s| s.target.points_at(&s.namespace, r))
+            .collect()
+    });
+    let vpas: Vec<_> = inputs.vpas.value().map_or_default(|all| {
+        all.iter()
+            .filter(|v| v.target.points_at(&v.namespace, r))
+            .collect()
+    });
     let mut scalers: Vec<Scaler> = sos
         .iter()
-        .map(|s| Scaler { kind: ScalerKind::ScaledObject, name: s.name.clone() })
-        .chain(hpas.iter().map(|h| Scaler { kind: ScalerKind::Hpa, name: h.name.clone() }))
-        .chain(vpas.iter().map(|v| Scaler { kind: ScalerKind::Vpa, name: v.name.clone() }))
+        .map(|s| Scaler {
+            kind: ScalerKind::ScaledObject,
+            name: s.name.clone(),
+        })
+        .chain(hpas.iter().map(|h| Scaler {
+            kind: ScalerKind::Hpa,
+            name: h.name.clone(),
+        }))
+        .chain(vpas.iter().map(|v| Scaler {
+            kind: ScalerKind::Vpa,
+            name: v.name.clone(),
+        }))
         .collect();
     scalers.sort_by(|a, b| (a.kind, &a.name).cmp(&(b.kind, &b.name)));
     let pending = inputs
@@ -295,19 +298,35 @@ fn status_of(
     if !sos.is_empty() {
         return RowStatus::WithinRange;
     }
-    unread_reason(inputs).map_or(RowStatus::NoAutoscaler, |reason| RowStatus::Unknown { reason })
+    unread_reason(inputs).map_or(RowStatus::NoAutoscaler, |reason| RowStatus::Unknown {
+        reason,
+    })
 }
 
 /// Why a "no autoscaler" answer cannot be given: some scaler kind could not be read (an absent
 /// KEDA or VPA CRD is an answer, not a gap).
 fn unread_reason(inputs: &ScalingInputs) -> Option<String> {
     let gap = |name: &str, r: &dyn Fn() -> Option<String>, absent_ok: bool, absent: bool| {
-        if absent_ok && absent { None } else { r().map(|w| format!("{name} cannot be read: {w}")) }
+        if absent_ok && absent {
+            None
+        } else {
+            r().map(|w| format!("{name} cannot be read: {w}"))
+        }
     };
     [
         gap("HPAs", &|| inputs.hpas.why_not(), false, false),
-        gap("VPAs", &|| inputs.vpas.why_not(), true, inputs.vpas.is_not_installed()),
-        gap("ScaledObjects", &|| inputs.keda.why_not(), true, inputs.keda.is_not_installed()),
+        gap(
+            "VPAs",
+            &|| inputs.vpas.why_not(),
+            true,
+            inputs.vpas.is_not_installed(),
+        ),
+        gap(
+            "ScaledObjects",
+            &|| inputs.keda.why_not(),
+            true,
+            inputs.keda.is_not_installed(),
+        ),
     ]
     .into_iter()
     .flatten()
@@ -325,7 +344,12 @@ fn attention(inputs: &ScalingInputs, rows: &[ScalingRow]) -> Vec<AttentionItem> 
         });
     }
     for r in rows {
-        let who = format!("{} {}/{}", r.workload.kind.kind_name(), r.workload.namespace, r.workload.name);
+        let who = format!(
+            "{} {}/{}",
+            r.workload.kind.kind_name(),
+            r.workload.namespace,
+            r.workload.name
+        );
         match &r.status {
             RowStatus::PendingPods { count } => out.push(AttentionItem {
                 kind: AttentionKind::PendingPods,
@@ -359,7 +383,10 @@ fn attention(inputs: &ScalingInputs, rows: &[ScalingRow]) -> Vec<AttentionItem> 
                     detail: format!("paused by the annotation {}", super::keda::KEDA_PAUSED),
                 });
             }
-            if let Some(c) = s.condition("Ready").filter(|c| c.status == Known::Value(CondState::False)) {
+            if let Some(c) = s
+                .condition("Ready")
+                .filter(|c| c.status == Known::Value(CondState::False))
+            {
                 out.push(AttentionItem {
                     kind: AttentionKind::ScaledObjectNotReady,
                     level: AttentionLevel::Warn,
@@ -369,6 +396,14 @@ fn attention(inputs: &ScalingInputs, rows: &[ScalingRow]) -> Vec<AttentionItem> 
             }
         }
     }
+    out.extend(claim_attention(inputs));
+    out.sort_by(|a, b| (a.kind, &a.subject).cmp(&(b.kind, &b.subject)));
+    out
+}
+
+/// `NodeClaims` that are neither ready nor still launching.
+fn claim_attention(inputs: &ScalingInputs) -> Vec<AttentionItem> {
+    let mut out = Vec::new();
     if let Some(k) = inputs.karpenter.value() {
         for c in &k.claims {
             if let Known::Value(stage) = c.stage()
@@ -388,7 +423,6 @@ fn attention(inputs: &ScalingInputs, rows: &[ScalingRow]) -> Vec<AttentionItem> 
             }
         }
     }
-    out.sort_by(|a, b| (a.kind, &a.subject).cmp(&(b.kind, &b.subject)));
     out
 }
 
@@ -404,7 +438,10 @@ pub fn scaling_home(inputs: &ScalingInputs) -> ScalingHome {
     });
     let attention = attention(inputs, &rows);
     ScalingHome {
-        tools: ScalingTool::ALL.iter().map(|t| tool_status(inputs, *t)).collect(),
+        tools: ScalingTool::ALL
+            .iter()
+            .map(|t| tool_status(inputs, *t))
+            .collect(),
         rows,
         attention,
     }

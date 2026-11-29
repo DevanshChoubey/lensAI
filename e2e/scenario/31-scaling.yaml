@@ -1,0 +1,122 @@
+# Wave 11 (scaling): a Deployment with a real HPA (autoscaling/v2, two metric types), and
+# hand-written KEDA, VPA and Karpenter objects around it. Fictional names (rule E7). Every expected
+# value in e2e/tests/live/scaling.rs is derived from these manifests. kind has no metrics server by
+# default, so the HPA reports no current metrics (ScalingActive False): that state is the point.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: scale-e2e
+  labels:
+    lens-e2e: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-worker
+  namespace: scale-e2e
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: orders-worker}}
+  template:
+    metadata:
+      labels: {app: orders-worker}
+    spec:
+      terminationGracePeriodSeconds: 0
+      containers:
+        - name: worker
+          image: alpine:3.22
+          imagePullPolicy: IfNotPresent
+          command: ["sleep", "3600"]
+          resources:
+            requests: {cpu: 10m, memory: 8Mi}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: orders-worker
+  namespace: scale-e2e
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: orders-worker}
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}
+    - type: External
+      external:
+        metric: {name: orders_lag, selector: {matchLabels: {queue: orders}}}
+        target: {type: AverageValue, averageValue: "30"}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies: [{type: Percent, value: 10, periodSeconds: 60}]
+---
+# KEDA: a ScaledObject that targets another Deployment, so it never owns the HPA above. Its
+# triggers name an authentication object; the TriggerAuthentication names a Secret and key only.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fraud-score
+  namespace: scale-e2e
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: fraud-score}}
+  template:
+    metadata:
+      labels: {app: fraud-score}
+    spec:
+      terminationGracePeriodSeconds: 0
+      containers:
+        - name: scorer
+          image: alpine:3.22
+          imagePullPolicy: IfNotPresent
+          command: ["sleep", "3600"]
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: queue-credentials
+  namespace: scale-e2e
+type: Opaque
+stringData:
+  connection-string: "CANARY-scale-secret-4c1d"
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: queue-auth
+  namespace: scale-e2e
+spec:
+  secretTargetRef:
+    - {parameter: host, name: queue-credentials, key: connection-string}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: fraud-score
+  namespace: scale-e2e
+spec:
+  scaleTargetRef: {name: fraud-score}
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  triggers:
+    - type: rabbitmq
+      metadata: {queueName: scoring, mode: QueueLength, value: "50"}
+      authenticationRef: {name: queue-auth}
+---
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: orders-worker
+  namespace: scale-e2e
+spec:
+  targetRef: {apiVersion: apps/v1, kind: Deployment, name: orders-worker}
+  updatePolicy: {updateMode: "Off"}
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: burst-e2e
+spec:
+  limits: {cpu: "100", memory: 128Gi}
+  disruption: {consolidationPolicy: WhenEmpty, consolidateAfter: 30s}

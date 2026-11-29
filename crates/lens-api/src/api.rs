@@ -49,6 +49,8 @@ pub struct Api {
     w7: wave7::Wave7,
     /// The SRE twin (Wave 8).
     tw: crate::twin::TwinState,
+    /// Replica counts seen while the app was open (Wave 11).
+    scaling_history: Arc<Mutex<lens_core::ReplicaRecorder>>,
 }
 
 impl Api {
@@ -82,6 +84,7 @@ impl Api {
             helm_locks: Mutex::default(),
             w7: wave7::Wave7::new(),
             tw: crate::twin::TwinState::new(),
+            scaling_history: scaling::new_history(),
         })
     }
 
@@ -281,6 +284,7 @@ mod derived;
 mod forwards;
 mod helm;
 mod net;
+mod scaling;
 mod terminals;
 pub use derived::ProblemSources;
 pub(crate) use derived::{ProblemResults, problems_of};
@@ -320,6 +324,8 @@ mod tests_net;
 mod tests_overview;
 #[cfg(test)]
 mod tests_reveal;
+#[cfg(test)]
+mod tests_scaling;
 #[cfg(test)]
 mod tests_streams;
 #[cfg(test)]

@@ -120,7 +120,9 @@ fn has(rec: &Value, resource: &str) -> bool {
 /// A reason when a name, version, quantity or the target is missing or malformed.
 pub fn parse_vpa(v: &Value) -> Result<VpaDetail, String> {
     let meta = Meta::of(v, "VerticalPodAutoscaler")?;
-    let namespace = meta.namespace.ok_or("VerticalPodAutoscaler has no namespace")?;
+    let namespace = meta
+        .namespace
+        .ok_or("VerticalPodAutoscaler has no namespace")?;
     let t = path(v, &["spec", "targetRef"]).ok_or("VPA has no spec.targetRef")?;
     let target = TargetRef {
         api_version: text(t, "apiVersion").unwrap_or("").to_owned(),
@@ -150,7 +152,9 @@ pub fn parse_vpa(v: &Value) -> Result<VpaDetail, String> {
         .unwrap_or_default();
     for rec in &recs {
         let name = text(rec, "containerName").unwrap_or("").to_owned();
-        let cpu = has(rec, "cpu").then(|| range(rec, &name, "cpu")).transpose()?;
+        let cpu = has(rec, "cpu")
+            .then(|| range(rec, &name, "cpu"))
+            .transpose()?;
         let memory = has(rec, "memory")
             .then(|| range(rec, &name, "memory"))
             .transpose()?;

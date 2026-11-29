@@ -7,7 +7,11 @@ use serde_json::json;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub(super) fn wl(kind: ScalableKind, ns: &str, name: &str) -> WorkloadRef {
-    WorkloadRef { kind, namespace: ns.to_owned(), name: name.to_owned() }
+    WorkloadRef {
+        kind,
+        namespace: ns.to_owned(),
+        name: name.to_owned(),
+    }
 }
 
 pub(super) fn info(w: &WorkloadRef, ready: u32, status: u32, mg: ManagedBy) -> WorkloadInfo {
@@ -21,12 +25,22 @@ pub(super) fn info(w: &WorkloadRef, ready: u32, status: u32, mg: ManagedBy) -> W
     }
 }
 
-pub(super) fn hpa(ns: &str, name: &str, target: (&str, &str), range: (u32, u32), now: (u32, u32)) -> HpaDetail {
+pub(super) fn hpa(
+    ns: &str,
+    name: &str,
+    target: (&str, &str),
+    range: (u32, u32),
+    now: (u32, u32),
+) -> HpaDetail {
     HpaDetail {
         namespace: ns.to_owned(),
         name: name.to_owned(),
         resource_version: "55".to_owned(),
-        target: TargetRef { api_version: "apps/v1".to_owned(), kind: target.0.to_owned(), name: target.1.to_owned() },
+        target: TargetRef {
+            api_version: "apps/v1".to_owned(),
+            kind: target.0.to_owned(),
+            name: target.1.to_owned(),
+        },
         owners: vec![],
         min_replicas: Some(range.0),
         max_replicas: range.1,
@@ -68,17 +82,40 @@ fn a_row_takes_current_desired_min_max_from_the_hpa() {
     let w = wl(ScalableKind::Deployment, "checkout", "checkout-api");
     let mut i = empty_inputs();
     i.workloads = vec![info(&w, 3, 3, ManagedBy::None)];
-    let mut h = hpa("checkout", "checkout-api", ("Deployment", "checkout-api"), (3, 10), (3, 3));
+    let mut h = hpa(
+        "checkout",
+        "checkout-api",
+        ("Deployment", "checkout-api"),
+        (3, 10),
+        (3, 3),
+    );
     h.conditions = vec![
-        cond(HpaConditionType::ScalingActive, crate::CondState::True, "ValidMetricFound"),
-        cond(HpaConditionType::ScalingLimited, crate::CondState::True, "TooFewReplicas"),
+        cond(
+            HpaConditionType::ScalingActive,
+            crate::CondState::True,
+            "ValidMetricFound",
+        ),
+        cond(
+            HpaConditionType::ScalingLimited,
+            crate::CondState::True,
+            "TooFewReplicas",
+        ),
     ];
     i.hpas = ToolRead::Read(vec![h]);
     let home = scaling_home(&i);
     let r = &home.rows[0];
-    assert_eq!((r.current, r.desired, r.min, r.max, r.ready), (3, Some(3), Some(3), Some(10), 3));
+    assert_eq!(
+        (r.current, r.desired, r.min, r.max, r.ready),
+        (3, Some(3), Some(3), Some(10), 3)
+    );
     assert_eq!(r.status, RowStatus::HeldAtMinimum);
-    assert_eq!(r.scalers, vec![Scaler { kind: ScalerKind::Hpa, name: "checkout-api".into() }]);
+    assert_eq!(
+        r.scalers,
+        vec![Scaler {
+            kind: ScalerKind::Hpa,
+            name: "checkout-api".into()
+        }]
+    );
 }
 
 #[test]
@@ -89,12 +126,28 @@ fn status_precedence_pending_then_inactive_then_paused_then_limits() {
     let w = wl(ScalableKind::Deployment, "checkout", "orders-worker");
     let mut i = empty_inputs();
     i.workloads = vec![info(&w, 2, 2, ManagedBy::None)];
-    let mut h = hpa("checkout", "h", ("Deployment", "orders-worker"), (1, 20), (2, 5));
-    h.conditions = vec![cond(HpaConditionType::ScalingActive, crate::CondState::False, "FailedGetResourceMetric")];
+    let mut h = hpa(
+        "checkout",
+        "h",
+        ("Deployment", "orders-worker"),
+        (1, 20),
+        (2, 5),
+    );
+    h.conditions = vec![cond(
+        HpaConditionType::ScalingActive,
+        crate::CondState::False,
+        "FailedGetResourceMetric",
+    )];
     i.hpas = ToolRead::Read(vec![h]);
     let home = scaling_home(&i);
-    assert!(matches!(&home.rows[0].status, RowStatus::NotActive { reason } if reason.starts_with("FailedGetResourceMetric")));
-    assert!(home.attention.iter().any(|a| a.kind == AttentionKind::HpaNotActive));
+    assert!(
+        matches!(&home.rows[0].status, RowStatus::NotActive { reason } if reason.starts_with("FailedGetResourceMetric"))
+    );
+    assert!(
+        home.attention
+            .iter()
+            .any(|a| a.kind == AttentionKind::HpaNotActive)
+    );
     i.pending = vec![PendingPod {
         namespace: "checkout".into(),
         name: "p1".into(),
@@ -115,11 +168,18 @@ fn no_autoscaler_is_said_only_when_every_kind_could_be_read() {
     let w = wl(ScalableKind::Deployment, "monitoring", "metrics-relay");
     let mut i = empty_inputs();
     i.workloads = vec![info(&w, 1, 1, ManagedBy::None)];
-    i.keda = ToolRead::NotInstalled { crd: "scaledobjects.keda.sh".into() };
+    i.keda = ToolRead::NotInstalled {
+        crd: "scaledobjects.keda.sh".into(),
+    };
     i.vpas = ToolRead::NotInstalled { crd: "x".into() };
     assert_eq!(scaling_home(&i).rows[0].status, RowStatus::NoAutoscaler);
-    i.hpas = ToolRead::NotReadable { reason: "forbidden: horizontalpodautoscalers".into() };
-    assert!(matches!(scaling_home(&i).rows[0].status, RowStatus::Unknown { .. }));
+    i.hpas = ToolRead::NotReadable {
+        reason: "forbidden: horizontalpodautoscalers".into(),
+    };
+    assert!(matches!(
+        scaling_home(&i).rows[0].status,
+        RowStatus::Unknown { .. }
+    ));
     // current and ready come from the workload when no HPA reports them
     assert_eq!(scaling_home(&i).rows[0].current, 1);
 }
@@ -128,10 +188,21 @@ fn no_autoscaler_is_said_only_when_every_kind_could_be_read() {
 fn the_home_names_each_tool_and_why_one_is_missing() {
     // derived: mock "Scaling home": four tools found or Not installed / Cannot list.
     let mut i = empty_inputs();
-    i.karpenter = ToolRead::NotInstalled { crd: "nodepools.karpenter.sh".into() };
-    i.hpas = ToolRead::NotReadable { reason: "cannot list horizontalpodautoscalers".into() };
+    i.karpenter = ToolRead::NotInstalled {
+        crd: "nodepools.karpenter.sh".into(),
+    };
+    i.hpas = ToolRead::NotReadable {
+        reason: "cannot list horizontalpodautoscalers".into(),
+    };
     let home = scaling_home(&i);
-    let by = |t: ScalingTool| home.tools.iter().find(|s| s.tool == t).unwrap().read.clone();
+    let by = |t: ScalingTool| {
+        home.tools
+            .iter()
+            .find(|s| s.tool == t)
+            .unwrap()
+            .read
+            .clone()
+    };
     assert!(matches!(by(ScalingTool::Hpa), ToolRead::NotReadable { .. }));
     assert!(by(ScalingTool::Karpenter).is_not_installed());
     assert!(matches!(by(ScalingTool::Keda), ToolRead::Read(_)));
@@ -153,8 +224,14 @@ fn a_paused_scaled_object_and_a_pool_at_its_limit_need_attention() {
         "spec": {"limits": {"memory": "64Gi"}}, "status": {"resources": {"memory": "64Gi"}}
     }))
     .unwrap();
-    i.keda = ToolRead::Read(KedaInputs { scaled_objects: vec![so], auths: vec![] });
-    i.karpenter = ToolRead::Read(KarpenterInputs { pools: vec![pool], ..Default::default() });
+    i.keda = ToolRead::Read(KedaInputs {
+        scaled_objects: vec![so],
+        auths: vec![],
+    });
+    i.karpenter = ToolRead::Read(KarpenterInputs {
+        pools: vec![pool],
+        ..Default::default()
+    });
     let home = scaling_home(&i);
     let kinds: Vec<_> = home.attention.iter().map(|a| a.kind).collect();
     assert!(kinds.contains(&AttentionKind::NodePoolAtLimit));
@@ -175,25 +252,63 @@ fn pin_replicas_names_the_hpa_its_owner_and_the_delivery_tool() {
     // spec.replicas of the Deployment (apps/v1, plural deployments).
     let w = wl(ScalableKind::Deployment, "checkout", "orders-worker");
     let mut i = empty_inputs();
-    i.workloads = vec![info(&w, 2, 5, ManagedBy::Flux { kind: crate::FluxKind::Kustomization, name: "checkout".into() })];
-    let mut h = hpa("checkout", "keda-hpa-orders-worker", ("Deployment", "orders-worker"), (1, 20), (2, 5));
-    h.owners = vec![OwnerLink { api_version: "keda.sh/v1alpha1".into(), kind: "ScaledObject".into(), name: "orders-worker".into(), controller: true }];
+    i.workloads = vec![info(
+        &w,
+        2,
+        5,
+        ManagedBy::Flux {
+            kind: crate::FluxKind::Kustomization,
+            name: "checkout".into(),
+        },
+    )];
+    let mut h = hpa(
+        "checkout",
+        "keda-hpa-orders-worker",
+        ("Deployment", "orders-worker"),
+        (1, 20),
+        (2, 5),
+    );
+    h.owners = vec![OwnerLink {
+        api_version: "keda.sh/v1alpha1".into(),
+        kind: "ScaledObject".into(),
+        name: "orders-worker".into(),
+        controller: true,
+    }];
     i.hpas = ToolRead::Read(vec![h]);
     let who = overriders(&i, &w);
     assert_eq!(
         who,
         vec![
-            Overrider::Hpa { name: "keda-hpa-orders-worker".into(), owned_by_scaled_object: Some("orders-worker".into()) },
-            Overrider::ManagedBy(ManagedBy::Flux { kind: crate::FluxKind::Kustomization, name: "checkout".into() }),
+            Overrider::Hpa {
+                name: "keda-hpa-orders-worker".into(),
+                owned_by_scaled_object: Some("orders-worker".into())
+            },
+            Overrider::ManagedBy(ManagedBy::Flux {
+                kind: crate::FluxKind::Kustomization,
+                name: "checkout".into()
+            }),
         ]
     );
     let p = pin_replicas(&ctx(), &w, Some(5), 8, &who);
     assert_eq!(p.patch, json!({"spec": {"replicas": 8}}));
-    assert_eq!((p.target.group.as_str(), p.target.plural.as_str()), ("apps", "deployments"));
+    assert_eq!(
+        (p.target.group.as_str(), p.target.plural.as_str()),
+        ("apps", "deployments")
+    );
     assert_eq!(p.risk, ActionRisk::Write);
     assert!(p.effect.contains("from 5 to 8"), "{}", p.effect);
-    assert!(p.effect.contains("HPA keda-hpa-orders-worker, owned by ScaledObject orders-worker"), "{}", p.effect);
-    assert!(p.effect.contains("Flux Kustomization checkout manages this workload"), "{}", p.effect);
+    assert!(
+        p.effect
+            .contains("HPA keda-hpa-orders-worker, owned by ScaledObject orders-worker"),
+        "{}",
+        p.effect
+    );
+    assert!(
+        p.effect
+            .contains("Flux Kustomization checkout manages this workload"),
+        "{}",
+        p.effect
+    );
 }
 
 #[test]
@@ -202,7 +317,9 @@ fn pin_to_zero_is_destructive_and_unreadable_hpas_are_said() {
     // confirmation says whether an HPA overrides is unknown, never "no HPA".
     let w = wl(ScalableKind::StatefulSet, "payments", "fraud-score");
     let mut i = empty_inputs();
-    i.hpas = ToolRead::NotReadable { reason: "forbidden".into() };
+    i.hpas = ToolRead::NotReadable {
+        reason: "forbidden".into(),
+    };
     let who = overriders(&i, &w);
     assert!(matches!(who[0], Overrider::HpaUnknown { .. }));
     let p = pin_replicas(&ctx(), &w, None, 0, &who);
@@ -215,11 +332,24 @@ fn pin_to_zero_is_destructive_and_unreadable_hpas_are_said() {
 fn pause_and_resume_write_and_remove_the_keda_annotations() {
     // derived: KEDA docs "Pausing autoscaling": set paused "true"; to unpause remove all pause
     // annotations. A JSON merge patch removes a key with null (RFC 7386).
-    let flux = ManagedBy::Flux { kind: crate::FluxKind::Kustomization, name: "checkout".into() };
+    let flux = ManagedBy::Flux {
+        kind: crate::FluxKind::Kustomization,
+        name: "checkout".into(),
+    };
     let pause = pause_scaled_object(&ctx(), "checkout", "orders-worker", &flux);
-    assert_eq!(pause.patch, json!({"metadata": {"annotations": {"autoscaling.keda.sh/paused": "true"}}}));
-    assert_eq!((pause.target.group.as_str(), pause.target.plural.as_str()), ("keda.sh", "scaledobjects"));
-    assert!(pause.effect.contains("Flux Kustomization checkout manages this object"));
+    assert_eq!(
+        pause.patch,
+        json!({"metadata": {"annotations": {"autoscaling.keda.sh/paused": "true"}}})
+    );
+    assert_eq!(
+        (pause.target.group.as_str(), pause.target.plural.as_str()),
+        ("keda.sh", "scaledobjects")
+    );
+    assert!(
+        pause
+            .effect
+            .contains("Flux Kustomization checkout manages this object")
+    );
     assert!(pause.controller_dependent);
     let resume = resume_scaled_object(&ctx(), "checkout", "orders-worker", &ManagedBy::None);
     assert_eq!(
@@ -234,10 +364,29 @@ fn protect_and_unprotect_set_and_remove_do_not_disrupt() {
     // derived: Karpenter disruption docs: annotation karpenter.sh/do-not-disrupt "true" on the
     // Node blocks voluntary disruption; removing it allows it again. Node is cluster-scoped core v1.
     let on = protect(&ctx(), ProtectKind::Node, None, "node-1", true);
-    assert_eq!(on.patch, json!({"metadata": {"annotations": {"karpenter.sh/do-not-disrupt": "true"}}}));
-    assert_eq!((on.target.group.as_str(), on.target.plural.as_str(), on.target.namespace.clone()), ("", "nodes", None));
-    let off = protect(&ctx(), ProtectKind::Pod, Some("payments"), "fraud-score-0", false);
-    assert_eq!(off.patch, json!({"metadata": {"annotations": {"karpenter.sh/do-not-disrupt": null}}}));
+    assert_eq!(
+        on.patch,
+        json!({"metadata": {"annotations": {"karpenter.sh/do-not-disrupt": "true"}}})
+    );
+    assert_eq!(
+        (
+            on.target.group.as_str(),
+            on.target.plural.as_str(),
+            on.target.namespace.clone()
+        ),
+        ("", "nodes", None)
+    );
+    let off = protect(
+        &ctx(),
+        ProtectKind::Pod,
+        Some("payments"),
+        "fraud-score-0",
+        false,
+    );
+    assert_eq!(
+        off.patch,
+        json!({"metadata": {"annotations": {"karpenter.sh/do-not-disrupt": null}}})
+    );
     assert_eq!(off.target.namespace.as_deref(), Some("payments"));
 }
 
@@ -257,12 +406,29 @@ fn history_states_gaps_as_unknown_and_never_fills_them() {
     r.observe(&c, &w, t(0), Some(2), 2);
     r.mark_unobserved(&c, t(60), &GapReason::WatchDropped);
     r.mark_unobserved(&c, t(90), &GapReason::WatchDropped); // already open: unchanged
-    assert!(matches!(r.history(&c, &w).entries.last(), Some(HistoryEntry::Gap { to: None, .. })));
+    assert!(matches!(
+        r.history(&c, &w).entries.last(),
+        Some(HistoryEntry::Gap { to: None, .. })
+    ));
     r.observe(&c, &w, t(300), Some(5), 2);
     let h = r.history(&c, &w);
     assert_eq!(h.entries.len(), 3);
-    assert_eq!(h.entries[1], HistoryEntry::Gap { from: t(0), to: Some(t(300)), reason: GapReason::WatchDropped });
-    assert_eq!(h.entries[2], HistoryEntry::Sample { at: t(300), desired: Some(5), ready: 2 });
+    assert_eq!(
+        h.entries[1],
+        HistoryEntry::Gap {
+            from: t(0),
+            to: Some(t(300)),
+            reason: GapReason::WatchDropped
+        }
+    );
+    assert_eq!(
+        h.entries[2],
+        HistoryEntry::Sample {
+            at: t(300),
+            desired: Some(5),
+            ready: 2
+        }
+    );
     assert_eq!(h.label, HISTORY_LABEL);
 }
 
@@ -276,7 +442,14 @@ fn a_long_silence_between_samples_is_an_unknown_gap() {
     assert_eq!(r.history(&c, &w).entries.len(), 2);
     r.observe(&c, &w, t(240 + 301), None, 1);
     let e = r.history(&c, &w).entries;
-    assert_eq!(e[2], HistoryEntry::Gap { from: t(240), to: Some(t(541)), reason: GapReason::NoSample });
+    assert_eq!(
+        e[2],
+        HistoryEntry::Gap {
+            from: t(240),
+            to: Some(t(541)),
+            reason: GapReason::NoSample
+        }
+    );
 }
 
 #[test]
@@ -290,7 +463,11 @@ fn history_is_bounded_and_says_how_much_was_dropped_and_is_per_context() {
     let h = r.history(&c, &w);
     assert_eq!((h.entries.len(), h.dropped), (3, 2));
     // another context's drop does not touch this series
-    r.mark_unobserved(&ContextId("other".into()), t(100), &GapReason::ContextClosed);
+    r.mark_unobserved(
+        &ContextId("other".into()),
+        t(100),
+        &GapReason::ContextClosed,
+    );
     assert_eq!(r.history(&c, &w).entries.len(), 3);
     assert_eq!(r.history(&ContextId("other".into()), &w).entries.len(), 0);
 }

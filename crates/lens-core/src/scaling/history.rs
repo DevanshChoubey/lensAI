@@ -104,7 +104,10 @@ impl ReplicaRecorder {
         ready: u32,
     ) {
         let max_silence = self.max_silence;
-        let s = self.series.entry((context.clone(), workload.clone())).or_default();
+        let s = self
+            .series
+            .entry((context.clone(), workload.clone()))
+            .or_default();
         match s.entries.last_mut() {
             Some(HistoryEntry::Gap { to, .. }) if to.is_none() => *to = Some(at),
             Some(HistoryEntry::Gap { .. } | HistoryEntry::Sample { .. }) | None => {

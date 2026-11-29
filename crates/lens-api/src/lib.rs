@@ -6,6 +6,8 @@
 
 use lens_core::ActionRisk;
 
+#[macro_use]
+mod scaling_methods;
 mod actions;
 mod api;
 mod apply;
@@ -48,8 +50,8 @@ pub use fixture_backend::{
     ActionBehavior, AppliedPatch, ApplyBehavior, DeliveryScenario, ExecScript,
     FIXTURE_RESOURCE_VERSION, FixtureBackend, Gate, HelmAvailability, HelmRun, HelmScenario,
     LogStep, MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, NetScenario, RevealBehavior,
-    Scenario, Step, StoredRelease, StoredRevision, crd_kind, fixture_epoch,
-    topology_fixtures_pub as topology_fixtures,
+    ScalingScenario, Scenario, Step, StoredRelease, StoredRevision, crd_kind, fixture_epoch,
+    mock_scaling_inputs, topology_fixtures_pub as topology_fixtures,
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
 pub use helm::{HelmPlan, RevealedValues, ValuesPlan};

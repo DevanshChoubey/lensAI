@@ -217,8 +217,12 @@ fn trigger(t: &Value) -> KedaTrigger {
 /// A reason when the name, version, target or a count is missing or malformed.
 pub fn parse_scaled_object(v: &Value) -> Result<ScaledObject, String> {
     let meta = Meta::of(v, "ScaledObject")?;
-    let namespace = meta.namespace.clone().ok_or("ScaledObject has no namespace")?;
-    let r = path(v, &["spec", "scaleTargetRef"]).ok_or("ScaledObject has no spec.scaleTargetRef")?;
+    let namespace = meta
+        .namespace
+        .clone()
+        .ok_or("ScaledObject has no namespace")?;
+    let r =
+        path(v, &["spec", "scaleTargetRef"]).ok_or("ScaledObject has no spec.scaleTargetRef")?;
     let target = TargetRef {
         api_version: text(r, "apiVersion").unwrap_or("apps/v1").to_owned(),
         kind: text(r, "kind").unwrap_or("Deployment").to_owned(),
@@ -247,7 +251,11 @@ pub fn parse_scaled_object(v: &Value) -> Result<ScaledObject, String> {
     health.sort_by(|a, b| a.metric_name.cmp(&b.metric_name));
     let external_metric_names = path(v, &["status", "externalMetricNames"])
         .and_then(Value::as_array)
-        .map_or_default(|a| a.iter().filter_map(|n| n.as_str().map(str::to_owned)).collect());
+        .map_or_default(|a| {
+            a.iter()
+                .filter_map(|n| n.as_str().map(str::to_owned))
+                .collect()
+        });
     Ok(ScaledObject {
         namespace,
         name: meta.name.clone(),
@@ -330,7 +338,12 @@ pub fn parse_trigger_auth(kind: AuthKind, v: &Value) -> Result<TriggerAuth, Stri
     let meta = Meta::of(v, kind.wire())?;
     let spec = v.get("spec").unwrap_or(&Value::Null);
     let mut sources = Vec::new();
-    let list = |key: &str| spec.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+    let list = |key: &str| {
+        spec.get(key)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
     let s = |item: &Value, k: &str| text(item, k).unwrap_or("").to_owned();
     for i in list("secretTargetRef") {
         sources.push(AuthSource::Secret {
@@ -353,12 +366,21 @@ pub fn parse_trigger_auth(kind: AuthKind, v: &Value) -> Result<TriggerAuth, Stri
         });
     }
     if let Some(p) = path(spec, &["podIdentity", "provider"]).and_then(Value::as_str) {
-        sources.push(AuthSource::PodIdentity { provider: p.to_owned() });
+        sources.push(AuthSource::PodIdentity {
+            provider: p.to_owned(),
+        });
     }
-    let handled = ["secretTargetRef", "configMapTargetRef", "env", "podIdentity"];
+    let handled = [
+        "secretTargetRef",
+        "configMapTargetRef",
+        "env",
+        "podIdentity",
+    ];
     if let Some(map) = spec.as_object() {
         for field in map.keys().filter(|k| !handled.contains(&k.as_str())) {
-            sources.push(AuthSource::Other { field: field.clone() });
+            sources.push(AuthSource::Other {
+                field: field.clone(),
+            });
         }
     }
     Ok(TriggerAuth {

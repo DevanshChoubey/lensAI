@@ -59,7 +59,10 @@ pub fn overriders(inputs: &ScalingInputs, workload: &WorkloadRef) -> Vec<Overrid
     let mut out = Vec::new();
     match &inputs.hpas {
         super::common::ToolRead::Read(all) => {
-            for h in all.iter().filter(|h| h.target.points_at(&h.namespace, workload)) {
+            for h in all
+                .iter()
+                .filter(|h| h.target.points_at(&h.namespace, workload))
+            {
                 out.push(Overrider::Hpa {
                     name: h.name.clone(),
                     owned_by_scaled_object: h.scaled_object_owner().map(|o| o.name.clone()),
@@ -95,8 +98,14 @@ pub fn overriders(inputs: &ScalingInputs, workload: &WorkloadRef) -> Vec<Overrid
 fn managed_text(m: &ManagedBy) -> String {
     match m {
         ManagedBy::ArgoCd { app } => format!("Argo CD Application {app}"),
-        ManagedBy::Flux { kind: FluxKind::Kustomization, name } => format!("Flux Kustomization {name}"),
-        ManagedBy::Flux { kind: FluxKind::HelmRelease, name } => format!("Flux HelmRelease {name}"),
+        ManagedBy::Flux {
+            kind: FluxKind::Kustomization,
+            name,
+        } => format!("Flux Kustomization {name}"),
+        ManagedBy::Flux {
+            kind: FluxKind::HelmRelease,
+            name,
+        } => format!("Flux HelmRelease {name}"),
         ManagedBy::Helm { release } => format!("Helm release {release}"),
         ManagedBy::None => "no delivery tool".to_owned(),
     }
@@ -104,16 +113,29 @@ fn managed_text(m: &ManagedBy) -> String {
 
 fn override_sentence(o: &Overrider) -> String {
     match o {
-        Overrider::Hpa { name, owned_by_scaled_object: Some(so) } => format!(
+        Overrider::Hpa {
+            name,
+            owned_by_scaled_object: Some(so),
+        } => format!(
             "HPA {name}, owned by ScaledObject {so}, will write its own desired count again on its next sync."
         ),
-        Overrider::Hpa { name, owned_by_scaled_object: None } => {
+        Overrider::Hpa {
+            name,
+            owned_by_scaled_object: None,
+        } => {
             format!("HPA {name} will write its own desired count again on its next sync.")
         }
         Overrider::ScaledObject { name, paused } if paused.is_paused() => format!(
             "ScaledObject {name} is paused; whether it writes replicas while paused is KEDA's decision."
         ),
-        Overrider::ScaledObject { name, paused: KedaPause::Running | KedaPause::Unsupported { .. } | KedaPause::Paused | KedaPause::PausedAtReplicas { .. } } => {
+        Overrider::ScaledObject {
+            name,
+            paused:
+                KedaPause::Running
+                | KedaPause::Unsupported { .. }
+                | KedaPause::Paused
+                | KedaPause::PausedAtReplicas { .. },
+        } => {
             format!("ScaledObject {name} targets this workload and may scale it again.")
         }
         Overrider::ManagedBy(m) => format!(
@@ -143,7 +165,8 @@ pub fn pin_replicas(
         workload.name
     );
     if overriders.is_empty() {
-        effect.push_str(" No HPA, ScaledObject or delivery tool that names this workload was found.");
+        effect
+            .push_str(" No HPA, ScaledObject or delivery tool that names this workload was found.");
     }
     for o in overriders {
         effect.push(' ');
@@ -161,7 +184,11 @@ pub fn pin_replicas(
         },
         patch: json!({"spec": {"replicas": to}}),
         verb: "Pin replicas".to_owned(),
-        risk: if to == 0 { ActionRisk::Destructive } else { ActionRisk::Write },
+        risk: if to == 0 {
+            ActionRisk::Destructive
+        } else {
+            ActionRisk::Write
+        },
         effect,
         controller_dependent: false,
     }
@@ -256,12 +283,16 @@ pub fn protect(
     let (patch, effect) = if protect {
         (
             json!({"metadata": {"annotations": {DO_NOT_DISRUPT: "true"}}}),
-            format!("Adds the annotation {DO_NOT_DISRUPT}: \"true\" to {kind} {name}. Karpenter reads it when choosing what to disrupt. Reversible with Allow disruption."),
+            format!(
+                "Adds the annotation {DO_NOT_DISRUPT}: \"true\" to {kind} {name}. Karpenter reads it when choosing what to disrupt. Reversible with Allow disruption."
+            ),
         )
     } else {
         (
             json!({"metadata": {"annotations": {DO_NOT_DISRUPT: null}}}),
-            format!("Removes the annotation {DO_NOT_DISRUPT} from {kind} {name}, so Karpenter may choose it for disruption again."),
+            format!(
+                "Removes the annotation {DO_NOT_DISRUPT} from {kind} {name}, so Karpenter may choose it for disruption again."
+            ),
         )
     };
     ScalingPatch {
@@ -275,7 +306,12 @@ pub fn protect(
             name: name.to_owned(),
         },
         patch,
-        verb: if protect { "Protect from disruption" } else { "Allow disruption" }.to_owned(),
+        verb: if protect {
+            "Protect from disruption"
+        } else {
+            "Allow disruption"
+        }
+        .to_owned(),
         risk: ActionRisk::Write,
         effect,
         controller_dependent: true,

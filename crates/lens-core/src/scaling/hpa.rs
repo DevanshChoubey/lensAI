@@ -3,8 +3,8 @@
 //! object; the UI only draws them (rule C5). Quantities are exact milli-units (rule A8).
 
 use super::common::{Milli, OwnerLink, TargetRef};
-use crate::known::{Known, closed_enum};
 use crate::CondState;
+use crate::known::{Known, closed_enum};
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
@@ -225,16 +225,14 @@ impl HpaDetail {
     }
 
     fn limited_with(&self, reason: &str) -> bool {
-        self.condition(HpaConditionType::ScalingLimited).is_some_and(|c| {
-            c.status == Known::Value(CondState::True) && c.reason == reason
-        })
+        self.condition(HpaConditionType::ScalingLimited)
+            .is_some_and(|c| c.status == Known::Value(CondState::True) && c.reason == reason)
     }
 
     /// Why the HPA is not computing a count: `ScalingActive` is `False`, with its reason and
     /// message as reported. `None` when it is active, unknown or not reported.
     pub fn inactive_reason(&self) -> Option<String> {
         let c = self.condition(HpaConditionType::ScalingActive)?;
-        (c.status == Known::Value(CondState::False))
-            .then(|| format!("{}: {}", c.reason, c.message))
+        (c.status == Known::Value(CondState::False)).then(|| format!("{}: {}", c.reason, c.message))
     }
 }
