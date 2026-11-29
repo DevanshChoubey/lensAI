@@ -650,3 +650,25 @@ program (`classify`). Silent for 3 s counts as running. Explicit commands (node 
 back. None found: `TermState::NoShell` (typed), drawn as a card (mock `#term=noshell`) with the
 shells tried, Copy command (`kubectl debug ...`) and Open logs. Doubled prefixes are collapsed
 (`tidy`). Not built: the gated "Start a debug container..." (see `docs/interface-requests.md`).
+
+### U1 follow-up as built (wave7c/u1-side-pane)
+
+1. **Helm and Custom resources** go through `side_pane` (`Pane<K>`, click opens, double click or Enter
+   expands, Esc steps back). Their old fixed splits are gone.
+2. **Pods checkbox column, Delete selected, Columns** (`screens/pods/bulk.rs`). A box click is the box's,
+   never a row click. The header box selects all shown or clears them. "Delete selected (N)" is disabled at
+   0 and queues one normal confirmation per ticked pod, each bound to its object, the next only after the
+   one before closed (`App::bulk_delete_step`, `Confirmations::take_delete_end`). A confirmed pod is
+   unticked; Cancel stops the rest and leaves them ticked. Columns offers Node and Age. **Not built:**
+   the mock's Memory column, because egui has no memory figure to show (no CPU/Memory data in `PodRow`).
+3. Closing the pane clears the row selection; Pods hints "Esc Close" beside the pane and "Esc Back" when
+   expanded; the expanded page has no extra title and the crumb reads like the mock; fixed columns shrink to
+   80 % while the pane is open and the pane rule is one device pixel wide, pixel aligned.
+4. **Panels are resizable up to 80 %** (`screens/panel_size.rs`): the side pane and the Assistant panel
+   (Ctrl+I) have a grip on the inner edge (min 320, max 80 % of the content width, kept across frames and
+   selections as egui ctx data); the Assistant has Expand and Collapse in its header. The Assistant is the
+   only other right-docked panel in the app (Settings is a page, the dock is bottom).
+5. **Known gaps.** egui's checkbox is drawn rounder than the mock's square box. At a pane dragged to
+   80 % the list is about 230 pt wide, so the Delete selected button is clipped (the buttons sit on their
+   own row under the filter once the list is narrower than 640 pt). No Memory/CPU columns (no data).
+   Gates: fmt ok, clippy ok, test 581 lens-app (709 lens-core etc. all pass), deny ok.

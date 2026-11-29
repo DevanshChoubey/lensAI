@@ -6,7 +6,10 @@ use super::state::AssistantState;
 use super::{Ctx, PanelEvent};
 use crate::shell::format_hms;
 use crate::theme::{self, Theme};
-use egui::{Button, CornerRadius, Frame, Margin, RichText, ScrollArea, Sense, Stroke, Ui, vec2};
+use egui::{
+    Button, CornerRadius, Frame, Margin, RichText, ScrollArea, Sense, Stroke, Ui, WidgetInfo,
+    WidgetType, vec2,
+};
 use lens_core::{AssistantStatus, SetupStep};
 
 /// The height of one row of the conversation list (title and its line).
@@ -62,6 +65,27 @@ pub(super) fn header(
                 .clicked()
             {
                 events.push(PanelEvent::Close);
+            }
+            // Expand to the most the panel may take, or back to the width it was set to.
+            let ctx = ui.ctx().clone();
+            let wide = crate::screens::panel_size::is_expanded(&ctx, super::PANEL_KEY);
+            let (glyph, name, hint) = if wide {
+                (
+                    egui_phosphor::regular::ARROWS_IN_SIMPLE,
+                    "Collapse",
+                    "Back to the set width",
+                )
+            } else {
+                (
+                    egui_phosphor::regular::ARROWS_OUT_SIMPLE,
+                    "Expand",
+                    "Expand to 80% of the window",
+                )
+            };
+            let button = ui.add(Button::new(RichText::new(glyph).size(15.0)).frame(false));
+            button.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name));
+            if button.on_hover_text(hint).clicked() {
+                crate::screens::panel_size::set_expanded(&ctx, super::PANEL_KEY, !wide);
             }
         });
     });

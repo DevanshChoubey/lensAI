@@ -245,7 +245,7 @@ fn a_context_without_detail_says_unsupported_for_the_pod_and_the_yaml() {
         .expect("a Pods entry")
         .click();
     wait_until(&mut h, "live pods", |h| {
-        has_label(h, "hello-web-5d8f7b6c9-4vq2k")
+        h.query_by_label("hello-web-5d8f7b6c9-4vq2k").is_some()
     });
     h.get_by_label("hello-web-5d8f7b6c9-4vq2k").click();
     h.run_steps(2);

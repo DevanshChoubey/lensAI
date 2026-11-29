@@ -10,8 +10,8 @@
 //!   a single click, and followed by the arrow keys. **Expanded**: the pane alone as the full
 //!   detail page (double click, Enter, the expand button); the collapse button goes back.
 //! - Esc steps back one mode ([`Pane::escape`]): expanded to open, open to closed.
-//! - The pane's left edge is dragged to resize it: [`MIN_WIDTH`] to [`MAX_WIDTH`] and at most
-//!   [`MAX_SHARE`] of the room, kept for the session in the egui context (like the row density).
+//! - The pane's left edge is dragged to resize it: at least [`MIN_WIDTH`] and at most
+//!   [`MAX_SHARE`] (80%) of the room, kept for the session in the egui context (like the row density).
 //! - Under [`NARROWEST_SPLIT`] points the pane takes the whole width and the list waits behind it.
 //!
 //! The container knows nothing about what a pane shows: a screen draws its list and its detail
@@ -28,10 +28,9 @@ use egui_phosphor::regular::{ARROWS_IN_SIMPLE, ARROWS_OUT_SIMPLE};
 pub(crate) const DEFAULT_WIDTH: f32 = 380.0;
 /// Narrowest the pane may be dragged.
 pub(crate) const MIN_WIDTH: f32 = 320.0;
-/// Widest the pane may be dragged.
-pub(crate) const MAX_WIDTH: f32 = 720.0;
-/// The most of the available width the pane may take (the mock's `r.width*0.6`).
-pub(crate) const MAX_SHARE: f32 = 0.6;
+/// The most of the available width the pane may take (the mock's `r.width*0.8`; owner request
+/// 2026-11-30: "stretchable to 80 percent").
+pub(crate) const MAX_SHARE: f32 = 0.8;
 /// Below this width the pane takes the whole width, and the list is behind it until it is closed.
 pub(crate) const NARROWEST_SPLIT: f32 = 760.0;
 /// Height of the pane's header row (`.pane-bar`).
@@ -155,7 +154,7 @@ fn pick_id() -> Id {
 /// limits (clamped on use, not only on drag, so a smaller window never overflows).
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(crate) fn clamp_width(width: f32, room: f32) -> f32 {
-    width.min(MAX_WIDTH).min(room * MAX_SHARE).max(MIN_WIDTH)
+    width.min(room * MAX_SHARE).max(MIN_WIDTH)
 }
 
 /// The width the pane was last dragged to this session, or the default.

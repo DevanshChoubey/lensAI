@@ -401,6 +401,9 @@ pub struct Confirmations {
     helm: Option<helm::HelmDialog>,
     /// How the last Helm dialog ended, until the app takes it.
     helm_end: Option<HelmEnd>,
+    /// The pod whose Delete confirmation closed last, and whether it went through, until the app
+    /// takes it (the Pods list's Delete selected asks for the next pod then).
+    delete_end: Option<(ObjectRef, bool)>,
 }
 
 impl Confirmations {
@@ -426,6 +429,12 @@ impl Confirmations {
     /// The open dialog, if any.
     pub fn dialog(&self) -> Option<&ConfirmDialog> {
         self.dialog.as_ref()
+    }
+
+    /// The pod whose Delete confirmation closed since the last call, and whether the backend
+    /// accepted the deletion.
+    pub fn take_delete_end(&mut self) -> Option<(ObjectRef, bool)> {
+        self.delete_end.take()
     }
 
     /// The toast's words while it is showing.
@@ -597,6 +606,12 @@ impl Confirmations {
         if let Some(dialog) = &mut self.dialog
             && let Some(closed) = dialog.show(ctx, theme, api)
         {
+            if dialog.action() == Action::DeletePod {
+                self.delete_end = Some((
+                    dialog.target().clone(),
+                    matches!(closed, Closed::Done { .. }),
+                ));
+            }
             self.dialog = None;
             match closed {
                 Closed::Dismissed => {}
