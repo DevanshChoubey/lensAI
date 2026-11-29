@@ -92,6 +92,8 @@ fn marker(title: &str) -> String {
         "Storage classes" => "Live, watching 2 storage classes".to_owned(),
         "Service accounts" => "Live, watching 3 service accounts".to_owned(),
         "Roles and bindings" => "Live, watching 3 roles and bindings".to_owned(),
+        // Wave 4 task S: the screen is built; staging-eu's discovery has 12 kinds in 6 groups.
+        "Custom resources" => "12 kinds in 6 API groups".to_owned(),
         other => format!("{other} arrives in this wave"),
     }
 }

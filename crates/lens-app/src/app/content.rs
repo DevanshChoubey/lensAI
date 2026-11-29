@@ -109,7 +109,7 @@ pub(super) fn screen(
                 Screen::Kind(list) => screens.show_kind(ui, ctx, list, results.feeds),
                 Screen::Overview => Screens::show_overview(ui, ctx),
                 Screen::Secrets => Screens::show_secrets(ui, ctx),
-                Screen::CustomResources => Screens::show_custom(ui, ctx),
+                Screen::CustomResources => screens.show_custom(ui, ctx, results.feeds),
                 Screen::NotBuilt => {
                     // Only built entries can be opened, so this is unreachable from the sidebar.
                     ui.label(
