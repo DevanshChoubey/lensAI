@@ -1,0 +1,256 @@
+//! Whether an operator family is installed, and how far the app can read it (rule A1).
+
+use crate::Access;
+use serde::{Deserialize, Serialize};
+
+/// An operator family the app knows. Closed (rule A3): a later wave adds a variant, and every
+/// `match` over it then fails to compile until it decides what to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum OperatorFamily {
+    /// Argo CD (`argoproj.io` `Application`).
+    ArgoCd,
+    /// Flux (`kustomize.toolkit.fluxcd.io` `Kustomization` and its siblings).
+    Flux,
+    /// Argo Rollouts (`argoproj.io` `Rollout`).
+    ArgoRollouts,
+}
+
+impl OperatorFamily {
+    /// Every family, in the order screens show them.
+    pub const ALL: [Self; 3] = [Self::ArgoCd, Self::Flux, Self::ArgoRollouts];
+
+    /// The name shown to the user: the upstream project's own name.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ArgoCd => "Argo CD",
+            Self::Flux => "Flux",
+            Self::ArgoRollouts => "Argo Rollouts",
+        }
+    }
+
+    /// The name of the `CustomResourceDefinition` whose presence means the family is installed.
+    /// A screen for an absent family names it (wave-10.md "Done when").
+    pub fn crd_name(self) -> &'static str {
+        match self {
+            Self::ArgoCd => "applications.argoproj.io",
+            Self::Flux => "kustomizations.kustomize.toolkit.fluxcd.io",
+            Self::ArgoRollouts => "rollouts.argoproj.io",
+        }
+    }
+
+    /// The API group of the probed kind.
+    pub fn group(self) -> &'static str {
+        match self {
+            Self::ArgoCd | Self::ArgoRollouts => "argoproj.io",
+            Self::Flux => "kustomize.toolkit.fluxcd.io",
+        }
+    }
+
+    /// The plural resource name of the probed kind (used for the access review).
+    pub fn plural(self) -> &'static str {
+        match self {
+            Self::ArgoCd => "applications",
+            Self::Flux => "kustomizations",
+            Self::ArgoRollouts => "rollouts",
+        }
+    }
+
+    /// The API versions of the probed kind this app parses.
+    pub fn known_versions(self) -> &'static [&'static str] {
+        match self {
+            Self::ArgoCd | Self::ArgoRollouts => &["v1alpha1"],
+            Self::Flux => &["v1"],
+        }
+    }
+}
+
+/// What the cluster showed for a family's probe CRD, before it is judged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CrdSeen {
+    /// The CRD does not exist (the server answered 404).
+    Absent,
+    /// The CRD list or read itself failed or was refused, so presence cannot be told.
+    Unreadable {
+        /// Why.
+        reason: String,
+    },
+    /// The CRD exists.
+    Present {
+        /// The versions it serves, in any order.
+        served: Vec<String>,
+        /// Whether the user may list instances of the kind.
+        access: Access,
+    },
+}
+
+/// One family's presence, closed (wave-10.md "Done when"). Never an empty list standing in for
+/// "absent" or "forbidden" (rule A1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OperatorPresence {
+    /// The CRD exists, instances can be listed and a served version is one the app parses.
+    Installed {
+        /// Every served version of the kind, sorted.
+        served_versions: Vec<String>,
+    },
+    /// No CRD: the operator is not installed.
+    NotInstalled {
+        /// The CRD that was looked for.
+        crd: String,
+    },
+    /// The CRD exists (or could not be looked up) but instances cannot be read.
+    NotReadable {
+        /// Why, in words for the user.
+        reason: String,
+    },
+    /// The CRD exists but serves no version this app parses.
+    UnsupportedVersion {
+        /// What it serves, sorted.
+        served: Vec<String>,
+        /// What the app parses.
+        known: Vec<String>,
+    },
+}
+
+/// A family with its presence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperatorStatus {
+    /// The family.
+    pub family: OperatorFamily,
+    /// Whether, and how far, it can be read.
+    pub presence: OperatorPresence,
+}
+
+impl OperatorPresence {
+    /// Judges what was seen. Order of checks when more than one applies: an unreadable lookup
+    /// and a forbidden list are `NotReadable` before the version is judged, because nothing
+    /// could be parsed either way.
+    pub fn judge(family: OperatorFamily, seen: CrdSeen) -> Self {
+        match seen {
+            CrdSeen::Absent => Self::NotInstalled {
+                crd: family.crd_name().to_owned(),
+            },
+            CrdSeen::Unreadable { reason } => Self::NotReadable { reason },
+            CrdSeen::Present { mut served, access } => {
+                served.sort();
+                served.dedup();
+                match access {
+                    Access::Forbidden => Self::NotReadable {
+                        reason: format!(
+                            "{} is installed but listing {}.{} is forbidden for this user",
+                            family.label(),
+                            family.plural(),
+                            family.group()
+                        ),
+                    },
+                    Access::Listable => {
+                        let parsed = served
+                            .iter()
+                            .any(|v| family.known_versions().contains(&v.as_str()));
+                        if parsed {
+                            Self::Installed {
+                                served_versions: served,
+                            }
+                        } else {
+                            Self::UnsupportedVersion {
+                                served,
+                                known: family
+                                    .known_versions()
+                                    .iter()
+                                    .map(|v| (*v).to_owned())
+                                    .collect(),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn present(versions: &[&str], access: Access) -> CrdSeen {
+        CrdSeen::Present {
+            served: versions.iter().map(|v| (*v).to_owned()).collect(),
+            access,
+        }
+    }
+
+    #[test]
+    fn crd_names_are_plural_dot_group() {
+        // derived: a CRD's metadata.name is `<plural>.<group>` (Kubernetes CRD docs,
+        // kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions,
+        // read 2026-11-30); the groups are argoproj.io and kustomize.toolkit.fluxcd.io
+        // (wave-10.md "Tasks").
+        for family in OperatorFamily::ALL {
+            assert_eq!(
+                family.crd_name(),
+                format!("{}.{}", family.plural(), family.group())
+            );
+        }
+    }
+
+    #[test]
+    fn an_absent_crd_is_not_installed_and_names_the_crd() {
+        // derived: wave-10.md "Done when": NotInstalled (no CRD); the screen names the CRD.
+        assert_eq!(
+            OperatorPresence::judge(OperatorFamily::ArgoCd, CrdSeen::Absent),
+            OperatorPresence::NotInstalled {
+                crd: "applications.argoproj.io".into()
+            }
+        );
+    }
+
+    #[test]
+    fn a_present_forbidden_crd_is_not_readable() {
+        // derived: wave-10.md "Done when": NotReadable (CRD present, list forbidden).
+        let got =
+            OperatorPresence::judge(OperatorFamily::Flux, present(&["v1"], Access::Forbidden));
+        assert!(matches!(got, OperatorPresence::NotReadable { .. }));
+        let lookup = OperatorPresence::judge(
+            OperatorFamily::Flux,
+            CrdSeen::Unreadable {
+                reason: "no".into(),
+            },
+        );
+        assert_eq!(
+            lookup,
+            OperatorPresence::NotReadable {
+                reason: "no".into()
+            }
+        );
+    }
+
+    #[test]
+    fn a_crd_with_no_known_version_is_unsupported_and_lists_both_sides() {
+        // derived: wave-10.md "Done when": UnsupportedVersion { served, known } (CRD present, no
+        // version this app parses). Argo CD's Application is v1alpha1 only here.
+        assert_eq!(
+            OperatorPresence::judge(
+                OperatorFamily::ArgoCd,
+                present(&["v2beta1", "v2alpha3"], Access::Listable)
+            ),
+            OperatorPresence::UnsupportedVersion {
+                served: vec!["v2alpha3".into(), "v2beta1".into()],
+                known: vec!["v1alpha1".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn installed_keeps_every_served_version_sorted_once() {
+        // derived: wave-10.md: Installed { served_versions }; one known version among several
+        // served is enough to parse.
+        assert_eq!(
+            OperatorPresence::judge(
+                OperatorFamily::Flux,
+                present(&["v1", "v1beta2", "v1"], Access::Listable)
+            ),
+            OperatorPresence::Installed {
+                served_versions: vec!["v1".into(), "v1beta2".into()]
+            }
+        );
+    }
+}

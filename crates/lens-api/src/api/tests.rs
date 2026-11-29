@@ -348,3 +348,44 @@ fn list_contexts_answers_through_a_ticket() {
     assert_eq!(contexts.len(), 1);
     assert_eq!(ticket.poll(), TicketPoll::Lost);
 }
+
+#[test]
+fn a_backend_without_the_wave_10_pieces_says_not_wired_and_the_gate_refuses() {
+    // derived: wave-10.md "Step 0": backends without the generic pieces answer
+    // `Unsupported { "not wired yet" }`; a patch with no dry run must not run (rule A4), and
+    // nothing is sent (the default `gated_merge_patch` is Cancelled).
+    use super::test_support_free::wait_ticket;
+    use crate::{Confirmation, MergePatchRequest};
+    let h = harness(Vec::new());
+    let context = ContextId("kind-dev".into());
+    let result = wait_ticket(h.api.operator_presence(&context));
+    assert!(matches!(&result, QueryResult::Unsupported { reason } if reason == "not wired yet"));
+    let target = lens_core::GatedPatchTarget {
+        context,
+        group: "argoproj.io".into(),
+        version: "v1alpha1".into(),
+        kind: "Application".into(),
+        plural: "applications".into(),
+        namespace: Some("argocd".into()),
+        name: "checkout".into(),
+    };
+    let plan = wait_ticket(h.api.prepare_merge_patch(MergePatchRequest {
+        target,
+        resource_version: "1".into(),
+        patch: serde_json::json!({}),
+        verb: "Refresh".into(),
+        risk: lens_core::ActionRisk::Write,
+        effect: "x".into(),
+        controller_dependent: false,
+    }))
+    .unwrap();
+    assert!(matches!(
+        plan.dry_run(),
+        lens_core::DryRun::NotOffered { .. }
+    ));
+    let outcome = wait_ticket(h.api.confirm_merge_patch(plan, Confirmation::default()));
+    assert!(
+        matches!(outcome, lens_core::ActionOutcome::Cancelled { .. }),
+        "{outcome:?}"
+    );
+}

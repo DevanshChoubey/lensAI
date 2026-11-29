@@ -62,3 +62,63 @@ Managed-by chip on Deployment details. Neutral wording, our own layout.
 
 None. Operator images and upstream CRD manifests are not fetched; tests use hand-written CRDs whose shape
 is derived from the upstream API reference (read date in the test).
+
+## As built: step 0 (engine half, 2026-11-30)
+
+Engine only. No lens-app change: the "Delivery" sidebar group and its not-installed screens are a
+separate task after the mock lands (M10 is not in `design/mock/index.html` yet, so the fixture states
+below follow the "Mock first (M10)" list in words, not a drawn screen).
+
+**lens-core `operators`** (pure, no cluster call)
+- `OperatorFamily` (closed: `ArgoCd`, `Flux`, `ArgoRollouts`; later waves add a variant) with the probe CRD
+  name, group, plural and the versions the app parses (Argo CD and Rollouts `v1alpha1`, Flux `v1`).
+- `OperatorPresence` (`Installed { served_versions }`, `NotInstalled { crd }`, `NotReadable { reason }`,
+  `UnsupportedVersion { served, known }`), made from `CrdSeen` by `OperatorPresence::judge`. When more than
+  one applies, an unreadable lookup or forbidden list wins over the version check.
+- `ArgoHealth`, `ArgoSync`, `RolloutPhase`, `FluxReady` with `parse`; an unknown string is
+  `UnknownStatus`, whose `reason()` is `unknown <field> '<value>'`. No wildcard arms, no nearest mapping.
+- `ManagedBy` (`ArgoCd { app }`, `Flux { kind, name }`, `Helm { release }`, `None`) and `managed_by(labels,
+  annotations, Option<&ArgoTracking>)`. Rules as in "Done when". Decisions the plan left open: the Argo CD
+  instance label counts only under `ArgoTracking::Label` (with the context's label key), never when the
+  method is unknown; precedence Argo CD, then Flux, then Helm; Helm means the `meta.helm.sh/release-name`
+  annotation; a tracking-id that is not `app:group/Kind:ns/name` claims nothing.
+- `CustomObject` (metadata, `resource_version`, labels, annotations, other top-level fields as JSON; `data`,
+  `stringData`, `binaryData` are dropped, D7) and `GatedPatchTarget`. `serde_json` joined `lens-core`.
+
+**lens-api**
+- `ClusterBackend::operator_presence`, `watch_objects`, `prepare_merge_patch`, `gated_merge_patch`, each with
+  a default answering "not wired yet" (so no other test double changed).
+- `SrelensBackend`: presence from `get_opt` on each probe CRD plus a `list` access review (403 on the CRD is
+  `NotReadable`; any other failure is an error, not a state); `watch_objects` is one generic
+  `Api<DynamicObject>` + kube-runtime `watcher` through `srelens_kube::kube`, sharing the reducer and the
+  event loop (`raw_watch::pump`, extracted from `run`) with the typed watches; the merge patch is
+  `Patch::Merge` with `metadata.resourceVersion` set, `fieldManager=lens-oss`, `dryRun=All` first, a 409 as
+  `ActionOutcome::Conflict` (the existing `patch_outcome`). So the "not wired yet" stubs of the brief were not
+  needed here: all four generic pieces are real. Not built: Argo CD, Flux and Rollouts specific reads and
+  actions (10a to 10c), and the Deployment "managed by" input (interface request).
+- `Api::prepare_merge_patch(MergePatchRequest) -> MergePatchPlan` and `Api::confirm_merge_patch`: the same
+  gate as every action (locked, context epoch, dry run `Accepted`, typed name on protected contexts). A
+  `NotOffered` dry run is refused (a patch must be dry-run). `controller_dependent` appends `CONTROLLER_NOTE`
+  to the effect. A stale version at prepare is a `Rejected` dry run (the gate cancels); a version that moves
+  after prepare is a `Conflict`, never retried.
+- Fixture: `Scenario::delivery` (`DeliveryScenario`), wired into the demo contexts. `staging-eu`: all three
+  tools installed, seven Argo CD apps covering every health and sync value plus one unknown health string
+  (`Hibernating`), five Kustomizations (failing, suspended, no Ready condition, reconciling), a Rollout paused
+  at step 1 of 3 and a failed AnalysisRun. `kind-dev`: Rollouts not installed. `prod-payments`: Argo CD list
+  forbidden, Rollouts served at an unknown version. `edge-lab`: unsupported. The fixture backend tracks object
+  versions (a good patch moves it) and records accepted patches (`applied_patches`).
+
+**Tests and provenance**
+- lens-core `operators::status`: parse tables from gitops-engine `pkg/health/health.go`, argo-cd
+  `types.go` `SyncStatusCode`, argo-rollouts `types.go` `RolloutPhase`, the Flux Kustomization docs `Ready`
+  condition, argo-cd operator-manual health docs (all read 2026-11-30). `operators::presence`: derived from
+  "Done when". `operators::managed`: derived from "Done when" and the Argo CD resource-tracking docs (read
+  2026-11-30).
+- lens-api `api::tests_delivery`: presence states, watch delivery, status parsing on delivered objects, the
+  gated patch (accepted, stale at confirm = conflict, stale at prepare = rejected dry run, second use of an old
+  version, protected context, epoch cancel, empty version), all derived from "Done when" and rules A4/A5.
+  `srelens_backend::merge_patch`, `operators`, `custom::objects`: body binding, CRD served versions, 403 vs
+  other failures, `DynamicObject` conversion and the event loop on a fed stream.
+- `pending` (needs a cluster, 10e on kind): that a real API server answers 409 for a stale version in a merge
+  patch and honours `dryRun` on custom resources, and that a CRD watch delivers status set through the status
+  subresource. No controller runs in tests (decision P3).
