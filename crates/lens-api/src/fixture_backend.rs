@@ -12,10 +12,9 @@ use crate::logs::{LogRequest, LogSink};
 use crate::reveal::RevealCheck;
 use lens_core::{
     Action, ActionOutcome, ApiGroupKinds, ContextId, ContextInfo, CrdKind, CustomList,
-    DeploymentRow, DryRun, EventRow, KindDetail, KindRow, LogLine, NamespacePhase, NamespaceRow,
-    NamespaceScope, NodeRow, NodeUsage, ObjectRef, PodDetail, PodPhase, PodRow, QueryError,
-    QueryErrorKind, QueryResult, ReadyCount, ResourceKind, ResultScope, SecretRow, SecretValue,
-    StreamState, Target,
+    DeploymentRow, DryRun, EventRow, KindDetail, KindRow, LogLine, NamespaceRow, NamespaceScope,
+    NodeRow, NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryErrorKind, QueryResult,
+    ResourceKind, ResultScope, SecretRow, SecretValue, StreamState, Target,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -40,12 +39,14 @@ pub(crate) use test_hooks::payments_gateway_yaml_for_tests;
 #[macro_use]
 mod net;
 mod net_data;
+mod row_helpers;
 mod topology_fixtures;
 mod wave5;
 mod wave6;
 mod wave6_data;
 
 pub use net::NetScenario;
+pub(crate) use row_helpers::{namespace, pod};
 pub use wave5::{ApplyBehavior, ExecScript};
 pub use wave6::{HelmAvailability, HelmRun, HelmScenario, StoredRelease, StoredRevision};
 pub use wave6_data::{MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON};
@@ -784,47 +785,6 @@ pub(crate) fn context_info(name: &str, source: &str, is_current: bool) -> Contex
 #[cfg(test)]
 pub(crate) use demo_kinds::secrets as demo_secrets;
 pub(crate) use demo_workloads::{deployments as demo_deployments, nodes as demo_nodes};
-
-/// An Active namespace created `age` before [`fixture_epoch`].
-pub(crate) fn namespace(name: &str, age: Duration) -> NamespaceRow {
-    NamespaceRow {
-        name: name.to_owned(),
-        phase: NamespacePhase::Active,
-        created: fixture_epoch().checked_sub(age),
-    }
-}
-
-/// A pod as `kubectl get pods` would list it: `status` is the STATUS word, `ready` is
-/// ready/total containers.
-pub(crate) fn pod(
-    namespace: &str,
-    name: &str,
-    status: &str,
-    ready: (u32, u32),
-    restarts: u32,
-    node: Option<&str>,
-    age: Duration,
-) -> PodRow {
-    let phase = match status {
-        "Running" | "CrashLoopBackOff" => PodPhase::Running,
-        "Pending" | "ImagePullBackOff" => PodPhase::Pending,
-        "Completed" => PodPhase::Succeeded,
-        other => PodPhase::Other(other.to_owned()),
-    };
-    PodRow {
-        namespace: namespace.to_owned(),
-        name: name.to_owned(),
-        phase,
-        status: status.to_owned(),
-        ready: ReadyCount {
-            ready: ready.0,
-            total: ready.1,
-        },
-        restarts,
-        node: node.map(str::to_owned),
-        created: fixture_epoch().checked_sub(age),
-    }
-}
 
 #[cfg(test)]
 mod tests;
