@@ -6,7 +6,8 @@ use super::tone::counted;
 use lens_core::{
     EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, IngressBackend, IngressInput, MissingKind,
     MissingNode, NamespaceScope, NodeId, NodeKind, PortRef, Readiness, ServiceInput, Tone,
-    TopologyEdge, TopologyGraph, TopologyInputs, TopologyNode, WorkloadInput, WorkloadKind,
+    TopologyEdge, TopologyGraph, TopologyInputs, TopologyNode, TopologySummary, WorkloadInput,
+    WorkloadKind,
 };
 use std::collections::BTreeMap;
 
@@ -387,12 +388,14 @@ impl Builder {
             };
         }
         let capped = cap::apply(nodes, edges, placeholders);
+        let summary = TopologySummary::of(&capped.nodes, capped.edges.len());
         TopologyGraph {
             nodes: capped.nodes,
             edges: capped.edges,
             cap: capped.notice,
             missing,
             resource_backends: self.resource_backends,
+            summary,
         }
     }
 }
@@ -440,13 +443,14 @@ fn classify(host: &str, own_ns: &str) -> HostForm {
     }
 }
 
-/// The word for a kind's placeholder: `Ingresses: not readable`.
+/// The word for a kind's placeholder: the kind in the plural (`Ingresses`). The kind line above
+/// it says "Not drawn".
 fn placeholder_name(kind: &str) -> String {
     let plural = match kind {
         "Ingress" => "Ingresses".to_owned(),
         other => format!("{other}s"),
     };
-    format!("{plural}: not readable")
+    plural
 }
 
 /// A placeholder node for each missing kind, and the `missing` list naming them. Sorted by kind

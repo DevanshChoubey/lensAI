@@ -114,7 +114,7 @@ fn main() -> Result<()> {
     save(&mut h, "wave6-helm")?;
     h.key_press(egui::Key::T);
     wait_for(&mut h, "the Topology placeholder", |h| {
-        has(h, "Topology cannot be drawn here")
+        has(h, "the topology")
     })?;
     save(&mut h, "wave6-topology")?;
     Ok(())

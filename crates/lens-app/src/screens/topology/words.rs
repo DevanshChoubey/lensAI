@@ -51,39 +51,20 @@ pub(super) fn scope_phrase(scope: &NamespaceScope) -> String {
     }
 }
 
-/// Whether the node is an object of the graph rather than a dashed stand-in.
-fn is_object(node: &TopologyNode) -> bool {
-    match node.kind {
-        NodeKind::Ingress
-        | NodeKind::Service
-        | NodeKind::Deployment
-        | NodeKind::StatefulSet
-        | NodeKind::DaemonSet
-        | NodeKind::ExternalHost => true,
-        NodeKind::OutOfScope | NodeKind::Placeholder => false,
-    }
-}
-
-/// The namespaces of the drawn objects: up to three by name, more as a count.
+/// The namespaces of the drawn objects, in the engine's order: up to three by name, more as a
+/// count.
 fn namespaces_phrase(view: &TopologyView) -> String {
-    let names: BTreeSet<&str> = view
-        .graph
-        .nodes
-        .iter()
-        .filter(|n| is_object(n))
-        .filter_map(|n| n.namespace.as_deref())
-        .collect();
-    let names: Vec<String> = names.into_iter().map(str::to_owned).collect();
+    let names = &view.graph.summary.namespaces;
     match names.len() {
         0 => String::new(),
-        1..=3 => format!(" in {}", join_and(&names)),
+        1..=3 => format!(" in {}", join_and(names)),
         n => format!(" in {n} namespaces"),
     }
 }
 
 /// The line beside the freshness: what the graph holds. Counts the nodes and edges of the view;
-/// they are what is drawn, not a count of cluster objects (the cap's own figures are the
-/// engine's). The mock: "8 objects and 7 links in payments and checkout".
+/// they are the engine's `TopologySummary` (the screen counts nothing, rule C5), and what is drawn,
+/// not a count of cluster objects. The mock: "8 objects and 7 links in payments and checkout".
 pub(super) fn summary(view: &TopologyView) -> String {
     let graph = &view.graph;
     if let Some(cap) = &graph.cap {
@@ -94,7 +75,7 @@ pub(super) fn summary(view: &TopologyView) -> String {
             cap.hidden_total()
         );
     }
-    let objects = graph.nodes.iter().filter(|n| is_object(n)).count();
+    let objects = graph.summary.objects;
     let outside = graph
         .nodes
         .iter()
@@ -103,8 +84,8 @@ pub(super) fn summary(view: &TopologyView) -> String {
     let line = format!(
         "{objects} {} and {} {}{}",
         if objects == 1 { "object" } else { "objects" },
-        graph.edges.len(),
-        if graph.edges.len() == 1 {
+        graph.summary.edges,
+        if graph.summary.edges == 1 {
             "link"
         } else {
             "links"

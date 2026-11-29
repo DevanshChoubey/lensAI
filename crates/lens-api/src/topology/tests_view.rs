@@ -4,8 +4,8 @@
 use super::tests_graph::{env, scenario, service, workload};
 use super::{host_of_env, topology_view};
 use lens_core::{
-    MissingKind, NamespaceScope, NodeKind, QueryErrorKind, TOPOLOGY_NODE_CAP, TopologyInputs,
-    TopologyOutcome, TopologyView, WorkloadKind,
+    IngressInput, MissingKind, NamespaceScope, NodeKind, QueryErrorKind, TOPOLOGY_NODE_CAP,
+    TopologyInputs, TopologyOutcome, TopologyView, WorkloadKind,
 };
 
 fn missing(kinds: &[(&str, QueryErrorKind)]) -> Vec<MissingKind> {
@@ -131,7 +131,8 @@ fn a_cap_does_not_make_the_empty_state() {
         ..TopologyInputs::default()
     };
     let v = view(topology_view(&inputs, &NamespaceScope::All));
-    assert_eq!(v.graph.nodes.len(), TOPOLOGY_NODE_CAP);
+    // 150 kept nodes plus the `+ 11 more objects` placeholder (not an object, outside the cap).
+    assert_eq!(v.graph.nodes.len(), TOPOLOGY_NODE_CAP + 1);
     let notice = v.graph.cap.as_ref().expect("capped");
     assert_eq!((notice.total, notice.shown), (161, 150));
     assert_eq!(notice.hidden_total(), 11);
@@ -145,6 +146,146 @@ fn the_view_holds_the_graph_and_its_layout() {
     for (node, placed) in v.graph.nodes.iter().zip(&v.layout.placed) {
         assert_eq!(node.id, placed.node);
     }
+}
+
+// ---- the summary, the `+ N more objects` box and the banner order ----
+
+#[test]
+fn the_summary_counts_objects_and_links_and_orders_namespaces_like_the_mock() {
+    // derived from the mock's header "8 objects and 7 links in payments and checkout" and the
+    // mock's TOPO data: payments holds 4 objects (2 Services, a StatefulSet, a Deployment),
+    // checkout 3 (Ingress, Service, Deployment), plus 1 external host with no namespace. 8
+    // objects, 7 links; the namespace with more objects comes first.
+    #[cfg(feature = "fixtures")]
+    {
+        let v = view(topology_view(
+            &crate::topology_fixtures::inputs_ok(),
+            &NamespaceScope::All,
+        ));
+        let s = &v.graph.summary;
+        assert_eq!((s.objects, s.edges), (8, 7));
+        assert_eq!(s.namespaces, ["payments", "checkout"]);
+        // The hand-built view agrees.
+        assert_eq!(crate::topology_fixtures::view_ok().graph.summary, *s);
+    }
+}
+
+#[test]
+fn stand_in_boxes_are_not_objects() {
+    // derived from the summary rule: an Ingresses placeholder and the `+ N more objects` box are
+    // stand-ins. One Deployment in one namespace, Ingresses unreadable: 1 object, 0 links.
+    let inputs = TopologyInputs {
+        workloads: vec![workload(
+            WorkloadKind::Deployment,
+            "n",
+            "only",
+            &[],
+            (1, 1),
+            vec![],
+        )],
+        missing: missing(&[("Ingress", QueryErrorKind::Forbidden)]),
+        ..TopologyInputs::default()
+    };
+    let v = view(topology_view(&inputs, &NamespaceScope::All));
+    assert_eq!(v.graph.nodes.len(), 2);
+    assert_eq!(v.graph.summary.objects, 1);
+    assert_eq!(v.graph.summary.edges, 0);
+    assert_eq!(v.graph.summary.namespaces, ["n"]);
+}
+
+#[test]
+fn the_more_box_has_a_cell_below_the_rest_of_layer_zero_and_the_banner_order_is_the_mocks() {
+    // derived from the mock's capped state: "+ 262 more objects" sits in layer 0 below the other
+    // nodes of that layer, and the banner says Deployments, StatefulSets, DaemonSets, Services,
+    // Ingresses. Here: 3 Ingresses (each to a Service) kept first because every Service is
+    // 0 of 1 ready (Bad), plus filler Services and Deployments to pass 150. The hidden counts
+    // are worked out below from the numbers.
+    let mut services: Vec<_> = (0..3)
+        .map(|i| service("n", &format!("a{i}"), &[]))
+        .collect();
+    services.extend((0..100).map(|i| service("n", &format!("s{i:03}"), &[])));
+    let workloads: Vec<_> = (0..60)
+        .map(|i| {
+            workload(
+                WorkloadKind::Deployment,
+                "n",
+                &format!("d{i:02}"),
+                &[],
+                (1, 1),
+                vec![],
+            )
+        })
+        .collect();
+    let inputs = TopologyInputs {
+        services,
+        workloads,
+        ..TopologyInputs::default()
+    };
+    // 163 objects, no Ingress, no failing node: nothing is kept first, so the cap keeps the first
+    // 150 by namespace, kind rank, name: all 103 Services and 47 Deployments. 13 Deployments
+    // are hidden.
+    let v = view(topology_view(&inputs, &NamespaceScope::All));
+    let notice = v.graph.cap.as_ref().expect("capped");
+    assert_eq!((notice.total, notice.shown), (163, 150));
+    let kinds: Vec<_> = notice.hidden.iter().map(|h| (h.kind, h.count)).collect();
+    assert_eq!(kinds, [(NodeKind::Deployment, 13)]);
+    let more = v
+        .graph
+        .nodes
+        .iter()
+        .find(|n| n.kind == NodeKind::Placeholder)
+        .expect("the more box");
+    assert_eq!(more.name, "+ 13 more objects");
+    let cell = v.placed(&more.id).expect("a cell");
+    // No Service selects a Deployment and no workload names a host, so none of the 150 kept
+    // nodes has a link and all sit in layer 0 at rows 0 to 149. The box goes below them: row 150.
+    assert_eq!((cell.layer, cell.row), (0, 150));
+    assert_eq!(v.graph.summary.objects, 150);
+}
+
+#[test]
+fn hidden_kinds_come_in_the_banner_order() {
+    // derived from the mock banner "61 Deployments, 4 StatefulSets, 9 DaemonSets, 134 Services
+    // and 54 Ingresses": the order is Deployment, StatefulSet, DaemonSet, Service, Ingress.
+    // Here 150 Ingresses in namespace a fill the cap (namespace sorts first), and one Service,
+    // StatefulSet, DaemonSet and Deployment in namespace z are all hidden.
+    let ingresses: Vec<_> = (0..150)
+        .map(|i| IngressInput {
+            namespace: "a".to_owned(),
+            name: format!("i{i:03}"),
+            rules: vec![],
+            default_backend: None,
+        })
+        .collect();
+    let mut inputs = TopologyInputs {
+        ingresses,
+        ..TopologyInputs::default()
+    };
+    inputs.services.push(service("z", "svc", &[]));
+    inputs.workloads = vec![
+        workload(WorkloadKind::DaemonSet, "z", "ds", &[], (1, 1), vec![]),
+        workload(WorkloadKind::StatefulSet, "z", "sts", &[], (1, 1), vec![]),
+        workload(WorkloadKind::Deployment, "z", "dep", &[], (1, 1), vec![]),
+    ];
+    let v = view(topology_view(&inputs, &NamespaceScope::All));
+    let kinds: Vec<_> = v
+        .graph
+        .cap
+        .as_ref()
+        .expect("capped")
+        .hidden
+        .iter()
+        .map(|h| h.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            NodeKind::Deployment,
+            NodeKind::StatefulSet,
+            NodeKind::DaemonSet,
+            NodeKind::Service
+        ]
+    );
 }
 
 // ---- no credential anywhere ----
@@ -389,7 +530,8 @@ mod fixtures {
         assert_eq!((notice.total, notice.shown), (412, 150));
         assert_eq!(notice.hidden_total(), 262);
         assert_eq!(notice.hidden_not_ready, 0);
-        assert_eq!(v.graph.nodes.len(), TOPOLOGY_NODE_CAP);
+        // 150 kept nodes plus the `+ 262 more objects` placeholder.
+        assert_eq!(v.graph.nodes.len(), TOPOLOGY_NODE_CAP + 1);
         let inputs = fx::inputs_412();
         let not_ready: Vec<&str> = inputs
             .workloads
@@ -413,7 +555,7 @@ mod fixtures {
         for e in &v.graph.edges {
             assert!(ids.contains(&e.from) && ids.contains(&e.to));
         }
-        assert_eq!(v.layout.placed.len(), 150);
+        assert_eq!(v.layout.placed.len(), 151);
     }
 
     #[test]

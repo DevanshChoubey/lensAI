@@ -469,8 +469,8 @@ fn every_missing_kind_has_a_dashed_placeholder_node_named_in_missing() {
     assert_eq!(
         names,
         [
-            ("Deployments: not readable", NodeKind::Placeholder),
-            ("Ingresses: not readable", NodeKind::Placeholder),
+            ("Deployments", NodeKind::Placeholder),
+            ("Ingresses", NodeKind::Placeholder),
         ]
     );
     let missing: Vec<(&str, QueryErrorKind, &str)> = g
@@ -532,9 +532,17 @@ fn the_cap_keeps_150_and_hides_the_rest_by_namespace_kind_and_name() {
         ..TopologyInputs::default()
     };
     let g = build_graph(&inputs, &NamespaceScope::All);
-    assert_eq!(g.nodes.len(), TOPOLOGY_NODE_CAP);
+    // Derived from the cap rule: a capped graph holds the 150 kept nodes plus the `+ N more objects`
+    // placeholder, which is not an object and is outside the cap.
+    assert_eq!(g.nodes.len(), TOPOLOGY_NODE_CAP + 1);
     let notice = g.cap.as_ref().expect("capped");
     assert_eq!((notice.total, notice.shown), (160, 150));
+    let more_node = g
+        .nodes
+        .iter()
+        .find(|n| n.id.0 == "Placeholder//more")
+        .expect("more");
+    assert_eq!(more_node.name, "+ 10 more objects");
     assert_eq!(hidden(notice), [(NodeKind::Deployment, 10)]);
     assert_eq!(notice.hidden_not_ready, 0);
     let present = ids(&g);
@@ -657,7 +665,10 @@ fn neighbours_of_a_failing_node_are_kept_before_the_rest() {
     };
     let g = build_graph(&inputs, &NamespaceScope::All);
     let present = ids(&g);
-    assert_eq!(g.nodes.len(), 150);
+    // Derived from the cap rule: a capped graph holds the 150 kept nodes plus the `+ N more objects`
+    // placeholder, which is not an object and is outside the cap.
+    assert_eq!(g.nodes.len(), 151);
+    assert!(present.contains(&"Placeholder//more"));
     assert!(present.contains(&"Deployment/n/bad") && present.contains(&"Service/n/front"));
     assert!(present.contains(&"Deployment/n/w147"));
     assert!(!present.contains(&"Deployment/n/w148") && !present.contains(&"Deployment/n/w149"));
@@ -690,7 +701,8 @@ fn placeholders_count_toward_the_cap_and_are_never_hidden() {
         ..TopologyInputs::default()
     };
     let g = build_graph(&inputs, &NamespaceScope::All);
-    assert_eq!(g.nodes.len(), 150);
+    // 149 kept objects, the Ingress placeholder, and the `+ 1 more objects` placeholder.
+    assert_eq!(g.nodes.len(), 151);
     let notice = g.cap.as_ref().expect("capped");
     assert_eq!((notice.total, notice.shown), (150, 149));
     assert_eq!(hidden(notice), [(NodeKind::Deployment, 1)]);
