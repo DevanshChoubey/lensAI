@@ -23,6 +23,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub use gate::Gate;
 
+mod delivery;
 mod demo;
 mod demo_detail;
 mod demo_kinds;
@@ -42,6 +43,7 @@ mod wave5;
 mod wave6;
 mod wave6_data;
 
+pub use delivery::{AppliedPatch, DeliveryScenario, crd_kind};
 pub use wave5::{ApplyBehavior, ExecScript};
 pub use wave6::{HelmAvailability, HelmRun, HelmScenario, StoredRelease, StoredRevision};
 pub use wave6_data::{MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON};
@@ -187,6 +189,8 @@ pub struct Scenario {
     pub forward_service_ports: BTreeMap<(String, String), BTreeMap<u16, u16>>,
     /// Helm releases and the topology script for this context.
     pub helm: HelmScenario,
+    /// Operator presence and custom objects of the delivery tools (Wave 10).
+    pub delivery: DeliveryScenario,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -200,6 +204,7 @@ pub struct FixtureBackend {
     contexts: Vec<(ContextInfo, Scenario)>,
     shells: wave5::SharedShells,
     w6: wave6::Wave6,
+    delivery: delivery::DeliveryState,
 }
 
 impl FixtureBackend {
@@ -212,10 +217,12 @@ impl FixtureBackend {
                 .map(|(info, scenario)| (info.id.clone(), scenario.helm.clone()))
                 .collect(),
         );
+        let delivery = delivery::DeliveryState::seed(&contexts);
         Self {
             contexts,
             shells: wave5::SharedShells::default(),
             w6,
+            delivery,
         }
     }
 
@@ -255,6 +262,17 @@ impl FixtureBackend {
             }
         }
         Self::new(contexts)
+    }
+
+    /// The patches this backend accepted through `gated_merge_patch`, in order.
+    pub fn applied_patches(&self) -> Vec<AppliedPatch> {
+        self.delivery.applied()
+    }
+
+    /// Simulates another writer: the object behind `target` moves to `version`, so a patch bound
+    /// to an older version is stale.
+    pub fn move_object(&self, target: &lens_core::GatedPatchTarget, version: &str) {
+        self.delivery.move_object(target, version);
     }
 
     /// Makes `helm` found or missing for the whole backend, as the mock's "Check again" does.
@@ -551,6 +569,54 @@ impl ClusterBackend for FixtureBackend {
             },
             None => unknown_context(target, sink),
         }
+    }
+
+    fn operator_presence(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<lens_core::OperatorStatus>>> {
+        let result = match self.scenario(context) {
+            Some(scenario) => delivery::presence(scenario),
+            None => QueryResult::Error(unknown_context_error(target(
+                context,
+                None,
+                "CustomResourceDefinition",
+            ))),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn watch_objects(
+        &self,
+        context: ContextId,
+        crd: CrdKind,
+        scope: NamespaceScope,
+        sink: WatchSink<lens_core::CustomObject>,
+    ) -> BoxFuture {
+        let scenario = self.scenario(&context);
+        delivery::watch(scenario, &context, &crd, &scope, sink)
+    }
+
+    fn prepare_merge_patch(
+        &self,
+        target: &lens_core::GatedPatchTarget,
+        resource_version: &str,
+        _patch: &serde_json::Value,
+    ) -> BoxFuture<Result<DryRun, QueryError>> {
+        let known = self.scenario(&target.context).is_some();
+        let result = delivery::prepare(&self.delivery, known, target, resource_version);
+        Box::pin(async move { result })
+    }
+
+    fn gated_merge_patch(
+        &self,
+        target: &lens_core::GatedPatchTarget,
+        resource_version: &str,
+        patch: &serde_json::Value,
+    ) -> BoxFuture<ActionOutcome> {
+        let known = self.scenario(&target.context).is_some();
+        let outcome = delivery::execute(&self.delivery, known, target, resource_version, patch);
+        Box::pin(async move { outcome })
     }
 
     fn node_metrics(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>> {
