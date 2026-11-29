@@ -215,10 +215,13 @@ fn error_rest(kind: QueryErrorKind, message: &str) -> String {
         | QueryErrorKind::Conflict
         | QueryErrorKind::Refused
         | QueryErrorKind::Other => {
+            let message = message.trim_end();
             if message.is_empty() {
                 "Nothing here is current.".to_owned()
-            } else {
+            } else if message.ends_with(['.', '!', '?']) {
                 format!("{message} Nothing here is current.")
+            } else {
+                format!("{message}. Nothing here is current.")
             }
         }
     }
@@ -436,6 +439,11 @@ mod tests {
         assert_eq!(text.lead, "Disconnected.");
         assert!(text.rest.contains("connection refused"));
         assert!(text.rest.contains("Nothing here is current."));
+        // provenance: derived: two sentences, so the backend's message ends with a full stop.
+        assert!(
+            text.rest
+                .contains("connection refused. Nothing here is current.")
+        );
 
         let auth = error(QueryErrorKind::AuthExpired, "token expired");
         let text = freshness_text(Some(&auth), &opts(t0(), None));

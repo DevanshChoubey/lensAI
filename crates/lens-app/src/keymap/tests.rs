@@ -65,7 +65,7 @@ use super::{Action, Scope};
 #[test]
 fn deployments_and_nodes_have_the_list_keys_and_no_more() {
     // derived: wave-3 close-out item 3 (Up, Down, Open, FocusFilter, CloseDetail per screen).
-    for scope in [Scope::Deployments, Scope::Nodes] {
+    for scope in [Scope::Deployments, Scope::Nodes, Scope::Kinds] {
         let mut actions: Vec<_> = BINDINGS
             .iter()
             .filter(|b| b.scope == scope)
@@ -97,7 +97,7 @@ fn every_list_binding_is_shown_on_the_overlay_by_a_row_with_the_same_words() {
     // Deployments and Nodes must have a listed one with the same key cap and label.
     for binding in BINDINGS
         .iter()
-        .filter(|b| matches!(b.scope, Scope::Deployments | Scope::Nodes))
+        .filter(|b| matches!(b.scope, Scope::Deployments | Scope::Nodes | Scope::Kinds))
     {
         assert!(
             listed_all().any(|l| l.display == binding.display && l.label == binding.label),
@@ -110,7 +110,7 @@ fn every_list_binding_is_shown_on_the_overlay_by_a_row_with_the_same_words() {
 
 #[test]
 fn the_list_screens_hint_bars_end_with_search_and_offer_close() {
-    for on in [HintOn::Deployments, HintOn::Nodes] {
+    for on in [HintOn::Deployments, HintOn::Nodes, HintOn::Kinds] {
         let words: Vec<_> = hints(on).map(|b| b.short).collect();
         assert_eq!(words.last(), Some(&"Search"), "{on:?}");
         for want in ["Rows", "Open", "Close"] {

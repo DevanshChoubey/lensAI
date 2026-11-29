@@ -1,17 +1,18 @@
 //! The app: owns the [`Api`], the list of contexts, which one is open, the namespace scope and
 //! the watches that depend on them (rules D1, D4). The shell draws and reports; this reacts.
 
-use crate::confirm::{Confirmations, ContextChip};
+use crate::confirm::Confirmations;
 use crate::keymap::{self, Action as Key, HintOn, Scope};
-use crate::palette::{Choice, Command, Palette, Source};
+use crate::palette::Palette;
 use crate::screens::{
-    DetailTab, DetailView, Feed, Feeds, PodDetailEvent, PodDetailScreen, Request, Screens, Target,
+    DetailTab, Feed, Feeds, PodDetailEvent, PodDetailScreen, Request, Screens, Target,
 };
 use crate::shell::{
-    ClockZone, ContentCtx, ContextView, NAV_GROUPS, NavItem, RailStatus, Screen, Shell, ShellEvent,
-    ShellView, rail_status, scope_label,
+    ClockZone, ContextView, NavItem, RailStatus, Screen, Shell, ShellEvent, ShellView, rail_status,
+    scope_label,
 };
 use crate::theme;
+use content::{LoadState, Open, Results, Started, screen};
 use egui::{RichText, Ui};
 use lens_api::{
     Api, BackendError, ClusterBackend, ProblemSources, Repaint, Ticket, TicketPoll, Watch,
@@ -24,6 +25,13 @@ use lens_core::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::SystemTime;
+
+mod content;
+mod overlays;
+mod wave4;
+
+#[cfg(test)]
+pub(crate) mod probe;
 
 /// The whole app, or the reason it cannot run.
 pub struct App {
@@ -92,6 +100,8 @@ struct Running {
     /// Contexts marked protected. There is no settings source yet, so this stays empty unless the
     /// caller used [`App::with_protected`] (the `--demo` run does, as the mock's demo data does).
     protected: BTreeSet<ContextId>,
+    /// The Wave 4 screens' watches, reads and polls (see [`wave4`]).
+    w4: wave4::Wave4,
 }
 
 impl App {
@@ -133,6 +143,7 @@ impl App {
                         last_seen: BTreeMap::new(),
                         confirm: Confirmations::new(),
                         protected: BTreeSet::new(),
+                        w4: wave4::Wave4::default(),
                     })),
                 }
             }
@@ -191,6 +202,15 @@ impl App {
         }
     }
 
+    /// Asks for the instances of `crd` as the Custom resources screen will (tests only: that
+    /// screen is a placeholder until its task lands).
+    #[cfg(test)]
+    pub(crate) fn watch_custom_for_test(&mut self, crd: lens_core::CrdKind) {
+        if let Mode::Running(running) = &mut self.mode {
+            running.w4.want_custom(Some(crd));
+        }
+    }
+
     /// Draws one frame into `ui`.
     pub fn show(&mut self, ui: &mut Ui) {
         match &mut self.mode {
@@ -233,6 +253,7 @@ type ProblemsCache = ((u64, u64), Option<QueryResult<Vec<Problem>>>);
 impl Running {
     fn show(&mut self, ui: &mut Ui) {
         self.poll_contexts();
+        self.sync_wave4(ui.ctx());
         let now = self.clock.now();
         self.remember_current_status();
         self.refresh_problems();
@@ -252,6 +273,9 @@ impl Running {
             namespaces: self.namespaces_started,
             pods: self.pods_started,
         };
+        let screen_now = self.shell.current().screen();
+        let latest4 = self.w4.latest(screen_now);
+        let w4 = self.w4.feeds(screen_now, &latest4);
         let hint = self.hint_context();
         let right = self.hint_right(&views);
         let screens = &mut self.screens;
@@ -269,27 +293,22 @@ impl Running {
         };
         let feeds = Feeds {
             api,
-            pods: Feed {
-                watch: self.pods.as_ref(),
-                result: pods.as_deref(),
-                started: self.pods_started,
-            },
-            deployments: Feed {
-                watch: self.deployments.as_ref(),
-                result: deployments.as_deref(),
-                started: self.deployments_started,
-            },
-            nodes: Feed {
-                watch: self.nodes.as_ref(),
-                result: nodes.as_deref(),
-                started: self.nodes_started,
-            },
-            events: Feed {
-                watch: self.events.as_ref(),
-                result: events.as_deref(),
-                started: self.events_started,
-            },
+            pods: feed_of(self.pods.as_ref(), pods.as_deref(), self.pods_started),
+            deployments: feed_of(
+                self.deployments.as_ref(),
+                deployments.as_deref(),
+                self.deployments_started,
+            ),
+            nodes: feed_of(self.nodes.as_ref(), nodes.as_deref(), self.nodes_started),
+            events: feed_of(self.events.as_ref(), events.as_deref(), self.events_started),
             problems: self.problems.as_ref().and_then(|(_, p)| p.as_ref()),
+            kind: w4.kind,
+            kind_detail: w4.kind_detail,
+            secrets: w4.secrets,
+            custom: w4.custom,
+            discovery: w4.discovery,
+            metrics: w4.metrics,
+            overview: w4.overview,
         };
         keymap::view::hint_bar(ui, &current_theme(ui), hint, &right);
         let events = self.shell.show(ui, &view, |ui, ctx| {
@@ -329,7 +348,9 @@ impl Running {
             self.open_pod(&namespace, &name);
         }
         for request in self.screens.take_requests() {
-            self.apply_request(request);
+            if self.apply_request(request) {
+                ui.ctx().request_repaint();
+            }
         }
         self.confirmations(ui, views);
         self.overlays(ui, views);
@@ -342,9 +363,17 @@ impl Running {
             (Screen::Pods, false) => HintOn::Pods,
             (Screen::Deployments, _) => HintOn::Deployments,
             (Screen::Nodes, _) => HintOn::Nodes,
-            (Screen::Namespaces | Screen::Events | Screen::Problems | Screen::NotBuilt, _) => {
-                HintOn::Home
-            }
+            (Screen::Kind(_), _) => HintOn::Kinds,
+            (
+                Screen::Namespaces
+                | Screen::Events
+                | Screen::Problems
+                | Screen::Overview
+                | Screen::Secrets
+                | Screen::CustomResources
+                | Screen::NotBuilt,
+                _,
+            ) => HintOn::Home,
         }
     }
 
@@ -418,10 +447,14 @@ impl Running {
             Screen::Pods if self.detail.is_none() => scopes.push(Scope::Pods),
             Screen::Deployments => scopes.push(Scope::Deployments),
             Screen::Nodes => scopes.push(Scope::Nodes),
+            Screen::Kind(_) => scopes.push(Scope::Kinds),
             Screen::Pods
             | Screen::Namespaces
             | Screen::Events
             | Screen::Problems
+            | Screen::Overview
+            | Screen::Secrets
+            | Screen::CustomResources
             | Screen::NotBuilt => {}
         }
         if self.palette.is_open() {
@@ -517,71 +550,28 @@ impl Running {
         }
     }
 
-    fn apply_request(&mut self, request: Request) {
+    /// Carries out a screen's request. `true` when it changed something that needs another frame:
+    /// the kinds screen repeats its read and drop requests every frame, and those must not keep
+    /// the app repainting once they have been answered.
+    fn apply_request(&mut self, request: Request) -> bool {
         match request {
             Request::Confirm { action, target } => {
                 self.confirm.request(&self.api, action, target);
+                true
             }
             Request::Open(Target::Pod { namespace, name }) => {
                 self.shell.go(NavItem::Pods);
                 self.screens.select_pod(&namespace, &name);
                 self.open_pod(&namespace, &name);
+                true
             }
-            Request::Open(Target::Screen(item)) => self.go(item),
-        }
-    }
-
-    /// The palette and the keyboard map, drawn over everything else.
-    fn overlays(&mut self, ui: &Ui, views: &[ContextView]) {
-        let theme = current_theme(ui);
-        if self.keymap_open && keymap::view::overlay(ui.ctx(), &theme) {
-            self.keymap_open = false;
-        }
-        let pods = self.pods.as_ref().and_then(Watch::latest);
-        let deployments = self.deployments.as_ref().and_then(Watch::latest);
-        let subject = self.subject();
-        let source = Source {
-            contexts: views,
-            current: self.current.as_ref(),
-            pods: rows(pods.as_deref()),
-            deployments: rows(deployments.as_deref()),
-            subject: subject
-                .as_ref()
-                .map(|(namespace, name)| (namespace.as_str(), name.as_str())),
-            stamp: [
-                self.pods.as_ref().map(Watch::generation),
-                self.deployments.as_ref().map(Watch::generation),
-            ]
-            .into_iter()
-            .flatten()
-            .fold(u64::try_from(views.len()).unwrap_or(0), u64::saturating_add),
-        };
-        let keys = std::mem::take(&mut self.palette_keys);
-        if let Some(choice) = self.palette.show(ui.ctx(), &theme, &source, &keys) {
-            self.run(ui, choice);
-            // The screen and the hint bar were drawn before the choice ran: draw them again.
-            ui.ctx().request_repaint();
-        }
-    }
-
-    /// Carries out what the palette picked.
-    fn run(&mut self, ui: &Ui, choice: Choice) {
-        match choice {
-            Choice::Screen(item) => self.go(item),
-            Choice::Pod { namespace, name } => {
-                self.shell.go(NavItem::Pods);
-                self.screens.select_pod(&namespace, &name);
-                self.open_pod(&namespace, &name);
+            Request::Open(Target::Screen(item)) => {
+                self.go(item);
+                true
             }
-            Choice::Deployment { .. } => self.go(NavItem::Deployments),
-            Choice::Context(id) => self.open_context(id),
-            Choice::Command(command) => match command {
-                Command::ToggleTheme => toggle_theme(ui),
-                Command::ShowKeymap => self.keymap_open = true,
-                Command::SwitchContext(id) => self.open_context(id),
-                Command::OpenLogs => self.open_logs_of_subject(),
-                Command::DeletePod => self.delete_subject(),
-            },
+            Request::ReadKindDetail(target) => self.w4.read_detail(&self.api, target),
+            Request::DropKindDetail => self.w4.drop_detail(),
+            Request::WatchCustom(crd) => self.w4.want_custom(crd),
         }
     }
 
@@ -610,20 +600,6 @@ impl Running {
             // wired after Task J merges: open the logs view for the container.
             PodDetailEvent::OpenLogs { .. } => {}
         }
-    }
-
-    /// The confirmation dialog and its toast. The Delete key that opens it is in the keymap.
-    fn confirmations(&mut self, ui: &Ui, views: &[ContextView]) {
-        self.confirm.set_contexts(views.iter().map(|view| {
-            let chip = ContextChip {
-                name: view.name.clone(),
-                color: view.color,
-            };
-            (view.id.clone(), chip)
-        }));
-        let theme = current_theme(ui);
-        self.confirm
-            .show(ui.ctx(), &theme, &self.api, self.clock.now());
     }
 
     fn poll_contexts(&mut self) {
@@ -727,6 +703,8 @@ impl Running {
         self.events = None;
         self.problems = None;
         self.detail = None;
+        // Everything the Wave 4 screens had open was the old context's; discovery is asked again.
+        self.w4 = wave4::Wave4::opened(&self.api, &id);
         // The palette's lists and the keys' targets were the old context's.
         self.palette.close();
         self.keymap_open = false;
@@ -781,6 +759,19 @@ impl Running {
     }
 }
 
+/// One watch as a screen sees it.
+fn feed_of<'a, T>(
+    watch: Option<&'a Watch<T>>,
+    result: Option<&'a QueryResult<Vec<T>>>,
+    started: Option<SystemTime>,
+) -> Feed<'a, T> {
+    Feed {
+        watch,
+        result,
+        started,
+    }
+}
+
 /// The rows of a list result, or none while it has no value (nothing to search or show).
 fn rows<T>(result: Option<&QueryResult<Vec<T>>>) -> &[T] {
     match result {
@@ -797,136 +788,6 @@ fn toggle_theme(ui: &Ui) {
         egui::Theme::Dark
     };
     ui.ctx().set_theme(next);
-}
-
-/// What the listing of contexts is doing, as the content slot needs it.
-enum LoadState {
-    Loading,
-    Loaded { empty: bool },
-    Failed(String),
-}
-
-impl LoadState {
-    fn of(contexts: &Contexts) -> Self {
-        match contexts {
-            Contexts::Loading(_) => Self::Loading,
-            Contexts::Loaded(infos) => Self::Loaded {
-                empty: infos.is_empty(),
-            },
-            Contexts::Failed(message) => Self::Failed(message.clone()),
-        }
-    }
-}
-
-/// The latest results of the open context's watches, for the content slot.
-struct Results<'a> {
-    namespaces: Option<&'a QueryResult<Vec<NamespaceRow>>>,
-    pods: Option<&'a QueryResult<Vec<PodRow>>>,
-    /// Everything the Wave 3 screens read.
-    feeds: &'a Feeds<'a>,
-}
-
-/// When each watch was started, for "Connecting for 42s".
-#[derive(Clone, Copy)]
-struct Started {
-    namespaces: Option<SystemTime>,
-    pods: Option<SystemTime>,
-}
-
-/// What the content slot needs to show a pod's detail instead of the Pods list.
-struct Open<'a> {
-    detail: Option<&'a mut PodDetailScreen>,
-    api: &'a Api,
-    events: &'a mut Vec<PodDetailEvent>,
-}
-
-/// The content slot: the header (title, scope chips) and the selected list screen, or the open
-/// pod's detail in place of the Pods list.
-fn screen(
-    ui: &mut Ui,
-    ctx: &mut ContentCtx<'_>,
-    load: &LoadState,
-    results: &Results<'_>,
-    started: Started,
-    screens: &mut Screens,
-    open: Open<'_>,
-) {
-    if matches!(ctx.nav.screen(), Screen::Pods)
-        && let Some(detail) = open.detail
-    {
-        let view = DetailView {
-            theme: ctx.theme,
-            now: ctx.view.now,
-            zone: ctx.view.zone,
-            reduce_motion: ctx.reduce_motion,
-            context: ctx.context(),
-        };
-        open.events.extend(detail.show(ui, &view, open.api));
-        return;
-    }
-    let p = ctx.theme.palette;
-    ui.add_space(18.0);
-    egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(24, 0))
-        .show(ui, |ui| {
-            if let Some(message) = no_context_message(ctx, load) {
-                ui.label(RichText::new(message).color(p.ink_2));
-                return;
-            }
-            if let Some(group) = group_of(ctx.nav) {
-                ui.label(RichText::new(group).size(12.0).color(p.ink_3));
-                ui.add_space(4.0);
-            }
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(ctx.nav.title())
-                        .font(theme::semibold_font(20.0))
-                        .color(p.ink),
-                );
-                ctx.scope_chips(ui);
-            });
-            ui.add_space(14.0);
-            match ctx.nav.screen() {
-                Screen::Namespaces => {
-                    screens.show_namespaces(ui, ctx, results.namespaces, started.namespaces);
-                }
-                Screen::Pods => screens.show_pods(ui, ctx, results.pods, started.pods),
-                Screen::Deployments => screens.show_deployments(ui, ctx, results.feeds),
-                Screen::Nodes => screens.show_nodes(ui, ctx, results.feeds),
-                Screen::Events => screens.show_events(ui, ctx, results.feeds),
-                Screen::Problems => screens.show_problems(ui, ctx, results.feeds),
-                Screen::NotBuilt => {
-                    // Only built entries can be opened, so this is unreachable from the sidebar.
-                    ui.label(
-                        RichText::new(format!("{} is not built yet.", ctx.nav.title()))
-                            .color(p.ink_3),
-                    );
-                }
-            }
-        });
-}
-
-/// The sidebar group an entry sits in, for the breadcrumb above its title (`.crumbs` in the mock).
-fn group_of(item: NavItem) -> Option<&'static str> {
-    NAV_GROUPS
-        .iter()
-        .find(|(_, items)| items.contains(&item))
-        .map(|(group, _)| *group)
-}
-
-/// Why there is nothing to show yet, in words: no listing, a failed listing, or no context open.
-fn no_context_message(ctx: &ContentCtx<'_>, load: &LoadState) -> Option<String> {
-    match load {
-        LoadState::Loading => Some("Reading kubeconfig contexts...".to_owned()),
-        LoadState::Failed(message) => Some(format!("Could not list contexts: {message}")),
-        LoadState::Loaded { empty: true } => {
-            Some("The kubeconfig lists no contexts. Add one, then restart.".to_owned())
-        }
-        LoadState::Loaded { empty: false } => ctx
-            .context()
-            .is_none()
-            .then(|| "Pick a context in the rail (Alt+1 to Alt+9) to open it.".to_owned()),
-    }
 }
 
 impl eframe::App for App {

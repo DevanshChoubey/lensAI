@@ -1,0 +1,76 @@
+//! The detail panel of a generic list, through the whole app.
+//!
+//! provenance: derived from `design/mock/index.html` (`kindDetail` and its `X` table: a service's
+//! endpoints, an ingress's rules and TLS) and rule A1. The pods and secret a link names are the
+//! demo fixture's (`demo.rs`: staging-eu's `checkout-api-7d9f8c6b5-2xkqp` backs the
+//! `checkout-api` service by name; the ingress `shop` has TLS secret `shop-tls`).
+
+use super::rig::{self, H, see, shown};
+use crate::app::tests::wait_until;
+use egui_kittest::kittest::Queryable;
+use lens_api::FixtureBackend;
+
+fn open_row(h: &mut H, title: &str, row: &str) {
+    rig::go(h, title);
+    see(h, "Live, watching");
+    h.get_by_label(row).click();
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    see(h, "Close details");
+}
+
+fn staging() -> H {
+    rig::open(FixtureBackend::demo(), egui::Key::Num2)
+}
+
+#[test]
+fn a_service_detail_lists_its_facts_and_endpoints() {
+    let mut h = staging();
+    open_row(&mut h, "Services", "checkout-api");
+    // The mock's row: ClusterIP 10.43.12.40, ports 80/TCP.
+    see(&mut h, "10.43.12.40");
+    see(&mut h, "Endpoints");
+    see(&mut h, "checkout-api-7d9f8c6b5-2xkqp");
+}
+
+#[test]
+fn a_link_in_a_detail_opens_its_target() {
+    let mut h = staging();
+    open_row(&mut h, "Services", "checkout-api");
+    see(&mut h, "checkout-api-7d9f8c6b5-2xkqp");
+    h.get_by_label("checkout-api-7d9f8c6b5-2xkqp").click();
+    wait_until(&mut h, "the pod's detail", |h| {
+        h.state().open_detail() == Some(("checkout", "checkout-api-7d9f8c6b5-2xkqp"))
+    });
+}
+
+#[test]
+fn an_ingress_detail_shows_its_rules_and_a_tls_link_that_opens_secrets() {
+    let mut h = staging();
+    open_row(&mut h, "Ingresses", "shop");
+    see(&mut h, "shop.example.com");
+    see(&mut h, "shop-tls");
+    h.get_by_label("shop-tls").click();
+    see(&mut h, "Secrets arrives in this wave");
+}
+
+#[test]
+fn closing_the_detail_removes_the_panel_and_keeps_the_list() {
+    let mut h = staging();
+    open_row(&mut h, "Services", "checkout-api");
+    h.get_by_label("Close details").click();
+    wait_until(&mut h, "the panel to close", |h| {
+        h.query_by_label("Close details").is_none()
+    });
+    assert!(shown(&h, "Live, watching 4 services"));
+}
+
+#[test]
+fn a_detail_with_no_actions_says_so_instead_of_offering_dead_buttons() {
+    // derived: no `Action` exists for these kinds yet (`lens_core::Action`), so a button would
+    // promise a change the app cannot make (rule A4).
+    let mut h = staging();
+    open_row(&mut h, "Services", "checkout-api");
+    assert!(h.query_by_label("Delete").is_none());
+    see(&mut h, "not built yet");
+}
