@@ -40,8 +40,11 @@ fn on_helm(h: &H) -> bool {
     shown(h, "The Helm releases screen is built in a later task")
 }
 
+// The Topology screen (task H4) draws the engine's `Unsupported` answer as this card; the step-0
+// stub of `topology_view` answers it, so it is the marker while H3's engine is not merged. When it
+// is, this marker moves to a line every outcome draws.
 fn on_topology(h: &H) -> bool {
-    shown(h, "The Topology screen is built in a later task")
+    shown(h, "Topology cannot be drawn here")
 }
 
 fn click_sidebar(h: &mut H, title: &str) {

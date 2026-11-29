@@ -1,0 +1,150 @@
+//! The banners over the graph (partial, capped) and the page-level states that replace it
+//! (no workloads, no access, not supported). Copy follows `SCREENS.topology` in
+//! `design/mock/index.html`; every figure and kind name is the engine's.
+
+use super::words;
+use crate::screens::events::Target;
+use crate::screens::states::{self, Tone as CardTone};
+use crate::screens::{Request, scope_words};
+use crate::shell::NavItem;
+use crate::theme::{self, Theme};
+use egui::{Button, Label, RichText, Stroke, Ui, vec2};
+use lens_core::{CapNotice, MissingKind, MissingNode, NamespaceScope};
+
+/// A paragraph that wraps, in the body ink.
+fn para(ui: &mut Ui, theme: &Theme, text: &str) {
+    ui.add(Label::new(RichText::new(text).color(theme.palette.ink)).wrap());
+}
+
+/// The banner over a graph with kinds that could not be read (the mock's "Incomplete: ...").
+pub(super) fn partial(ui: &mut Ui, theme: &Theme, missing: &[MissingNode], scope: &NamespaceScope) {
+    if missing.is_empty() {
+        return;
+    }
+    let title = words::partial_title(missing);
+    states::warn_banner(ui, theme, &title, |ui| {
+        for line in words::partial_lines(missing, scope) {
+            para(ui, theme, &line);
+        }
+    });
+}
+
+/// The banner over a capped graph: how many are shown, what was hidden, and what was kept. A
+/// Problems button when not-ready objects were cut too.
+pub(super) fn capped(ui: &mut Ui, theme: &Theme, cap: &CapNotice, out: &mut Vec<Request>) {
+    let title = format!("Showing {} of {} objects", cap.shown, cap.total);
+    states::warn_banner(ui, theme, &title, |ui| {
+        for line in words::cap_lines(cap) {
+            para(ui, theme, &line);
+        }
+        if cap.hidden_not_ready > 0 {
+            ui.add_space(6.0);
+            if button(ui, theme, "Problems") && NavItem::Problems.is_built() {
+                out.push(Request::Open(Target::Screen(NavItem::Problems)));
+            }
+        }
+    });
+}
+
+/// A plain button in the mock's `.btn` look.
+fn button(ui: &mut Ui, theme: &Theme, label: &str) -> bool {
+    let p = &theme.palette;
+    ui.add(
+        Button::new(RichText::new(label).color(p.ink))
+            .fill(p.sheet)
+            .stroke(Stroke::new(1.0, p.line_2))
+            .corner_radius(egui::CornerRadius::same(theme.radii.m))
+            .min_size(vec2(0.0, theme.spacing.control_height)),
+    )
+    .clicked()
+}
+
+/// The engine found every kind readable and no workload in scope.
+pub(super) fn no_workloads(
+    ui: &mut Ui,
+    theme: &Theme,
+    scope: &NamespaceScope,
+    out: &mut Vec<Request>,
+) {
+    let place = if matches!(scope, NamespaceScope::All) {
+        "all namespaces".to_owned()
+    } else {
+        scope_words(scope).to_owned()
+    };
+    states::card(
+        ui,
+        theme,
+        CardTone::Quiet,
+        theme::icons::GRAPH,
+        &format!("No workloads in {place}"),
+        &[
+            "Topology draws Deployments, StatefulSets and DaemonSets with the Services and Ingresses that reach them. There are none in the current scope. Pick other namespaces with the scope chip above, or switch context.".to_owned(),
+        ],
+    );
+    ui.add_space(12.0);
+    ui.vertical_centered(|ui| {
+        if button(ui, theme, "Deployments") && NavItem::Deployments.is_built() {
+            out.push(Request::Open(Target::Screen(NavItem::Deployments)));
+        }
+    });
+}
+
+/// Every workload kind could not be read: never "no workloads". "RBAC" only when every kind was
+/// refused by RBAC.
+pub(super) fn no_access(
+    ui: &mut Ui,
+    theme: &Theme,
+    context: &str,
+    scope: &NamespaceScope,
+    kinds: &[MissingKind],
+) {
+    let (names, rbac) = words::no_access_kinds(kinds);
+    let place = words::scope_phrase(scope);
+    let (title, first, last) = if rbac {
+        (
+            "You cannot list workloads here".to_owned(),
+            format!(
+                "Your credentials for {context} are not allowed to list {names} in {place}, so there is nothing to draw. This is an RBAC refusal, not an empty cluster."
+            ),
+            "Ask a cluster admin for the list permission on those kinds, or switch context."
+                .to_owned(),
+        )
+    } else {
+        (
+            "Workloads could not be read here".to_owned(),
+            format!(
+                "{names} could not be listed in {place} on {context}, so there is nothing to draw. This is not an empty cluster."
+            ),
+            "Check the connection and the permissions, then open the context again.".to_owned(),
+        )
+    };
+    let mut lines = vec![first];
+    for kind in kinds {
+        lines.push(format!(
+            "{}: {}.",
+            words::plural(&kind.kind),
+            words::why(kind.why)
+        ));
+    }
+    lines.push(last);
+    states::card(
+        ui,
+        theme,
+        CardTone::Warn,
+        theme::icons::LOCK_SIMPLE,
+        &title,
+        &lines,
+    );
+}
+
+/// The engine does not handle the topology here, and says why.
+pub(super) fn unsupported(ui: &mut Ui, theme: &Theme, reason: &str) {
+    states::card(
+        ui,
+        theme,
+        CardTone::Warn,
+        theme::icons::WARNING,
+        "Topology cannot be drawn here",
+        &[reason.to_owned()],
+    );
+}
