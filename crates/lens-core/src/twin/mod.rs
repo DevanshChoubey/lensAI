@@ -13,11 +13,14 @@ mod coverage;
 mod error;
 mod finding;
 mod incident;
+mod input;
 mod investigation;
 mod landing;
 mod memory;
 mod policy;
 mod status;
+#[cfg(test)]
+mod tests;
 
 pub use activity::{
     ActivityEntry, ActivityFilter, ActivityKind, ApprovalRecord, BoundTo, Decision, Subject,
@@ -33,6 +36,7 @@ pub use incident::{
     Diagnosis, Incident, IncidentId, IncidentProposal, IncidentState, NoAction, ProposalStatus,
     TimelineEntry, TimelineKind,
 };
+pub use input::{CertificateStatus, PodController, PodUsage, WorkloadConfig};
 pub use investigation::{Investigation, InvestigationError, InvestigationState, InvestigationUse};
 pub use landing::{GitOpsManager, Landing, LandingOutcome};
 pub use memory::{

@@ -11,12 +11,12 @@ use crate::node_shell::NodeShellSpec;
 use crate::reveal::RevealCheck;
 use crate::terminal::{ExecRequest, TermIo};
 use lens_core::{
-    Action, ActionOutcome, ApiGroupKinds, Clock, ContextId, ContextInfo, CrdKind, CustomList,
-    DeploymentRow, DryRun, EventRow, Freshness, HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow,
-    LogLine, NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef,
-    PlanChanges, PodDetail, PodRow, QueryError, QueryResult, ReleaseDetail, ReleaseDiff,
-    ReleaseList, ReleaseRef, ReleaseRow, ResourceKind, ResultScope, SecretRow, SecretValue,
-    Snapshot, TopologyInputs,
+    Action, ActionOutcome, ApiGroupKinds, CertificateStatus, Clock, ContextId, ContextInfo,
+    CrdKind, CustomList, DeploymentRow, DryRun, EventRow, Freshness, HelmBlock, HelmInfo, HelmOp,
+    KindDetail, KindRow, LogLine, NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage,
+    ObjectRef, PlanChanges, PodController, PodDetail, PodRow, PodUsage, QueryError, QueryResult,
+    ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResourceKind, ResultScope,
+    SecretRow, SecretValue, Snapshot, TopologyInputs, WorkloadConfig,
 };
 use std::future::Future;
 use std::path::PathBuf;
@@ -242,6 +242,49 @@ pub trait ClusterBackend: Send + Sync + 'static {
 
     /// Reads the API server's version, for example `v1.34.2`.
     fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>>;
+
+    /// IR-1 (Wave 8): workload specs the rows lack (replicas, whether a `PodDisruptionBudget`
+    /// selects the pods, containers without a limit). For the risky-config routine. The default
+    /// is `Unsupported`, never an empty list (rule A1).
+    fn workload_config(
+        &self,
+        _context: &ContextId,
+        _scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<Vec<WorkloadConfig>>> {
+        not_wired()
+    }
+
+    /// IR-1 (Wave 8): cert-manager `Certificate.status.notAfter`. A cluster without cert-manager
+    /// answers `Unsupported { reason: "cert-manager not installed" }`. Default: `Unsupported`.
+    fn certificates(
+        &self,
+        _context: &ContextId,
+        _scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<Vec<CertificateStatus>>> {
+        not_wired()
+    }
+
+    /// IR-2 (Wave 8): pod usage from `metrics.k8s.io`, for memory baselines and the OOM
+    /// incident's peak. A cluster without a metrics server answers `Unsupported`, never zero.
+    /// Default: `Unsupported`.
+    fn pod_metrics(
+        &self,
+        _context: &ContextId,
+        _scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<Vec<PodUsage>>> {
+        not_wired()
+    }
+
+    /// IR-3 (Wave 8): each pod's controlling workload, resolved through its `ReplicaSet`, for
+    /// grouping findings. An unresolved chain is `workload: None`, never guessed from names.
+    /// Default: `Unsupported`.
+    fn pod_controllers(
+        &self,
+        _context: &ContextId,
+        _scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<Vec<PodController>>> {
+        not_wired()
+    }
 
     /// Reads `target` and asks the server for a strict dry run of replacing it with `yaml`, sent
     /// with `resource_version` as the precondition (the version the editor opened). Changes
@@ -544,4 +587,13 @@ impl<T> WatchSink<T> {
             reason: reason.into(),
         });
     }
+}
+
+/// The answer of an interface request (IR-1 to IR-3) nobody has built yet.
+pub(crate) fn not_wired<T: Send + 'static>() -> BoxFuture<QueryResult<T>> {
+    Box::pin(async {
+        QueryResult::Unsupported {
+            reason: "not wired yet".to_owned(),
+        }
+    })
 }

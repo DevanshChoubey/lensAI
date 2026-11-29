@@ -438,16 +438,54 @@ Status: **lens-core types and the lens-api engine surface are built on fixtures;
 - `twin_copy_patch` / `twin_open_pull_request` return `Unsupported "not built yet"` when the
   landing is a patch or pull request (O14 seam); no mock screens were built for these states.
 
+### Engine close-out (wave7c/s8b-twin-tests)
+
+Built after the partial merge, on fixtures, by a different agent than wrote the engine:
+
+- **Tests** (all `derived`, hand-written from this plan and the mock; none copies engine output):
+  `lens-core/src/twin/tests.rs` (detector severities and incident rule, list completeness, `FindingKey`
+  determinism over a grid of 810 inputs, badge idleness); `lens-api/src/twin/tests.rs` (badge precedence over
+  every subset of the four conditions, budget windows, budget bounds, namespace and context scope, `Landing`
+  for every `ProposalKind` and manager, `names_target`, the store: corrupt, newer and zero schema version,
+  0600, atomic write, heartbeat); `api/tests_twin_engine.rs` (the seven severities, the rail count 6 and 2,
+  Git states, policies, injection, the twin scripts, IR stubs); `api/tests_twin_store.rs` (corrupt and newer
+  files on Twin home, 0600, Forget leaves no byte, credentials absent from files and log).
+- **FixtureScript variants:** `TwinNodeCordon` (INC-0414), `TwinNoAction` (INC-0412), `TwinTimeout` (model
+  unreachable after six minutes, never retried). The ask-first case (INC-0413) needs no script: it is the
+  runbook, with `AnswerAndProposal` plus no proposal.
+- **IR-1 to IR-3:** `ClusterBackend::{workload_config, certificates}` (IR-1), `pod_metrics` (IR-2),
+  `pod_controllers` (IR-3), with the frozen types `WorkloadConfig`, `CertificateStatus`, `PodUsage`,
+  `PodController` in `lens-core::twin`. The trait default and `SrelensBackend` answer
+  `Unsupported { "not wired yet" }`. The fixture backend inherits that default: no fixture reads added.
+  Rows in `docs/interface-requests.md`.
+
+Defects the tests found, each fixed after a failing test:
+
+1. `names_target` accepted a proposal for a pod named like the workload (`DeletePod payments-gateway` while
+   findings name `payments-gateway-...` pods and the Deployment) and for a short node name (`Cordon ip` when
+   a finding names `ip-10-4-1-90...`). Pod, node and delete targets now match by kind and exact name; only
+   Restart, Scale and Helm rollback may name the owner of a named pod.
+2. `twin_copy_patch` refused (`Refused`) for `SourceNotResolved`, against O14 and the mock's "unresolved"
+   state, where Copy patch is the only way forward. It is now the seam (`Unsupported "not built yet"`), and
+   Open pull request is still refused.
+3. A schema-2 file whose items this version cannot parse was reported "is not valid" instead of "schema
+   version 2 is not one this version reads". The version is now read first.
+4. An investigation whose only proposal was dropped (injection, or a declined one) closed the incident as
+   "no action needed". It now waits on the user (`WaitingOnYou`) with the reason in the timeline; the
+   plan's "no action needed" is for "investigation said so" or the baseline check only.
+
 ### Open rows
 
 - lens-app: rail item and badge, `W`, twin sidebar, palette entries, keymap scope, Esc back,
   cite links, Approve into the existing dialog, placeholders for home, incident, findings,
-  memory, policies, activity; app tests; PNGs compared with the mock. **Not done.**
-- FixtureScript variants for the twin (node cordon, no-action, timeout); the twin currently
-  reuses `AnswerAndProposal`.
-- Fixture-backend read additions and IR-1 to IR-3 stubs on `ClusterBackend`; rows in
-  `docs/interface-requests.md`.
-- Tests still to write: store (corrupt, unknown version, 0600, forget leaves no bytes), landing
-  variants, policy validation, badge precedence, the seven incident severities (pending: derive
-  from the plan table), DetectorKind severities, `FindingKey` determinism.
-- Injection test: a proposal for an object no finding names is rejected (code exists, untested).
+  memory, policies, activity; app tests; PNGs compared with the mock. **Not done** (other agents).
+- Fixture-backend read additions for IR-1 to IR-3 (the fixture inherits `Unsupported`).
+- **Pending, the plan does not say** (a test would only copy the engine): the severity and incident rule of
+  `VersionSupport` and `PvcNearFull`; CertificateExpiry "high within 3 days" (`DetectorKind::severity` takes no
+  date, so the escalation cannot be expressed until the detector exists, task A8); whether a context that
+  cannot be watched (`ContextNotWatchable`) should change the badge (the precedence list omits it, so it does
+  not); the budget upper caps (60/hour, 500/day, 100 calls, 60 minutes are engine choices).
+- **Store gaps against the plan:** `budget.json` is not written (spend is in memory, so a restart forgets the
+  hour's presses); `activity.jsonl` lines carry no `schema_version`; the twin directory's own mode is not set.
+- **Not built, no mock-first screen yet:** the direct-write override for a Git-managed object (a separate
+  Destructive confirmation) and the PR host refusal states.
