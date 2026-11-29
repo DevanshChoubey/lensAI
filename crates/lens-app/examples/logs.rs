@@ -136,6 +136,17 @@ impl ClusterBackend for Scripted {
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, lens_api::BackendError> {
         self.demo.list_contexts()
     }
+    fn watch_deployments(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<lens_core::DeploymentRow>,
+    ) -> BoxFuture {
+        self.demo.watch_deployments(context, scope, sink)
+    }
+    fn watch_nodes(&self, context: ContextId, sink: WatchSink<lens_core::NodeRow>) -> BoxFuture {
+        self.demo.watch_nodes(context, sink)
+    }
     fn watch_namespaces(&self, context: ContextId, sink: WatchSink<NamespaceRow>) -> BoxFuture {
         self.demo.watch_namespaces(context, sink)
     }
