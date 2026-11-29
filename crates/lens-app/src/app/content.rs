@@ -100,7 +100,8 @@ pub(super) fn screen(
                 ui.label(RichText::new(message).color(p.ink_2));
                 return;
             }
-            if let Some(group) = group_of(ctx.nav) {
+            // The mock's Overview header passes no crumb (`header("Overview", null, ..)`).
+            if let Some(group) = group_of(ctx.nav).filter(|_| ctx.nav != NavItem::Overview) {
                 ui.label(RichText::new(group).size(12.0).color(p.ink_3));
                 ui.add_space(4.0);
             }

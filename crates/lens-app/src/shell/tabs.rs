@@ -41,6 +41,40 @@ pub(super) fn show(
         .fill(p.sheet)
         .inner_margin(Margin::symmetric(8, 6))
         .show(ui, |ui| {
+            let bar = Vec2::new(ui.available_width(), 30.0);
+            ui.allocate_ui_with_layout(
+                bar,
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    right_tools(ui, theme, dock_open, assistant_open, &mut actions);
+                    // The tabs take what the tools leave and scroll sideways past it, so the
+                    // search box and the tool buttons stay reachable with many tabs open.
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        tab_strip(ui, theme, tabs, current, mark, &mut actions);
+                    });
+                },
+            );
+        });
+    let rect = ui.min_rect();
+    ui.painter()
+        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line));
+    actions
+}
+
+/// The tabs, in a strip that scrolls sideways without a bar.
+fn tab_strip(
+    ui: &mut Ui,
+    theme: &Theme,
+    tabs: &[NavItem],
+    current: NavItem,
+    mark: Option<Color32>,
+    actions: &mut Vec<TabAction>,
+) {
+    egui::ScrollArea::horizontal()
+        .id_salt("tab-strip")
+        .auto_shrink([false, true])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 for tab in tabs {
@@ -50,69 +84,70 @@ pub(super) fn show(
                         actions.push(action);
                     }
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    // The row runs right to left: the terminal is drawn first, so it sits at the
-                    // right of the assistant.
-                    if tool(
-                        ui,
-                        theme,
-                        icons::TERMINAL_WINDOW,
-                        "Terminal (Ctrl+J)",
-                        "Terminal",
-                        dock_open,
-                    )
-                    .clicked()
-                    {
-                        actions.push(TabAction::Dock);
-                    }
-                    if tool(
-                        ui,
-                        theme,
-                        icons::SPARKLE,
-                        "Assistant (Ctrl+I)",
-                        "Assistant",
-                        assistant_open,
-                    )
-                    .clicked()
-                    {
-                        actions.push(TabAction::Assistant);
-                    }
-                    let (rect, search) =
-                        ui.allocate_exact_size(Vec2::new(290.0, 28.0), egui::Sense::click());
-                    let fill = if search.hovered() { p.sheet_2 } else { p.sheet };
-                    ui.painter().rect(
-                        rect,
-                        egui::CornerRadius::same(theme.radii.m),
-                        fill,
-                        Stroke::new(1.0, p.line),
-                        egui::StrokeKind::Inside,
-                    );
-                    ui.painter().text(
-                        rect.left_center() + Vec2::new(10.0, 0.0),
-                        egui::Align2::LEFT_CENTER,
-                        format!("{}  Search pods, kinds, commands", icons::MAGNIFYING_GLASS),
-                        egui::FontId::proportional(13.0),
-                        p.ink_3,
-                    );
-                    search.widget_info(|| {
-                        egui::WidgetInfo::labeled(
-                            egui::WidgetType::Button,
-                            true,
-                            "Search pods, kinds, commands",
-                        )
-                    });
-                    crate::keymap::view::paint_kbd_trailing(ui, p, rect, "Ctrl K");
-                    if search.clicked() {
-                        actions.push(TabAction::OpenPalette);
-                    }
-                });
             });
         });
-    let rect = ui.min_rect();
-    ui.painter()
-        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line));
-    actions
+}
+
+/// The assistant and terminal icons and the search box, drawn right to left: the assistant first,
+/// so the terminal sits at its left (the mock's order).
+fn right_tools(
+    ui: &mut Ui,
+    theme: &Theme,
+    dock_open: bool,
+    assistant_open: bool,
+    actions: &mut Vec<TabAction>,
+) {
+    let p = &theme.palette;
+    ui.spacing_mut().item_spacing.x = 4.0;
+    let assistant = tool(
+        ui,
+        theme,
+        icons::SPARKLE,
+        "Assistant (Ctrl+I)",
+        "Assistant",
+        assistant_open,
+    );
+    if assistant.clicked() {
+        actions.push(TabAction::Assistant);
+    }
+    let terminal = tool(
+        ui,
+        theme,
+        icons::TERMINAL_WINDOW,
+        "Terminal (Ctrl+J)",
+        "Terminal",
+        dock_open,
+    );
+    if terminal.clicked() {
+        actions.push(TabAction::Dock);
+    }
+    let (rect, search) = ui.allocate_exact_size(Vec2::new(290.0, 28.0), egui::Sense::click());
+    let fill = if search.hovered() { p.sheet_2 } else { p.sheet };
+    ui.painter().rect(
+        rect,
+        egui::CornerRadius::same(theme.radii.m),
+        fill,
+        Stroke::new(1.0, p.line),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().text(
+        rect.left_center() + Vec2::new(10.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        format!("{}  Search pods, kinds, commands", icons::MAGNIFYING_GLASS),
+        egui::FontId::proportional(13.0),
+        p.ink_3,
+    );
+    search.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            true,
+            "Search pods, kinds, commands",
+        )
+    });
+    crate::keymap::view::paint_kbd_trailing(ui, p, rect, "Ctrl K");
+    if search.clicked() {
+        actions.push(TabAction::OpenPalette);
+    }
 }
 
 /// A tool icon on the right of the bar (the terminal's `data-act="dock"` and the assistant's):

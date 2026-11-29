@@ -15,7 +15,7 @@
 
 mod banner;
 mod list;
-pub(super) use list::{kind_label, severity_tone, severity_word};
+pub(super) use list::{RowAction, kind_label, row_action, severity_tone, status_word};
 #[cfg(test)]
 mod tests;
 
