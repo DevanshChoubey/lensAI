@@ -281,8 +281,8 @@ fn lines_appear_as_plain_text_and_the_stream_says_it_is_open() {
     h.get_by_label(CHECKOUT[0]);
     h.get_by_label(CHECKOUT[4]);
     h.get_by_label("Streaming");
-    see(&h, "9 lines");
-    see(&h, "started from the last 2,000 lines");
+    // Only non-zero counts, comma-joined; the tail note lives in a tooltip, not the line.
+    h.get_by_label("9 lines");
     // Nothing was hidden, dropped or cut, and the header does not claim it was.
     assert!(!has(&h, "hidden by filters"));
     assert!(!has(&h, "dropped"));
@@ -586,7 +586,7 @@ fn an_ended_stream_says_so_and_keeps_its_lines() {
     let mut h = probe(backend(with_end(lines(&CHECKOUT[..3]))), 100, &[]);
     wait_for(&mut h, "the end", |h| has(h, "Stream ended"));
     h.get_by_label("Stream ended");
-    see(&h, "Stream ended, lines kept");
+    see(&h, "stream ended, lines kept");
     h.get_by_label(CHECKOUT[0]);
     h.get_by_label(CHECKOUT[2]);
 }

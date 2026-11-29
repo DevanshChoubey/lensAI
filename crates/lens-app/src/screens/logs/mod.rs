@@ -297,12 +297,6 @@ impl LogsView {
         if self.buffer.dropped() > 0 {
             parts.push(format!("{} dropped", count(self.buffer.dropped())));
         }
-        if self.buffer.trimmed() > 0 {
-            parts.push(format!(
-                "{} oldest left the view",
-                count(self.buffer.trimmed())
-            ));
-        }
         if self.buffer.hidden() > 0 {
             parts.push(format!(
                 "{} hidden by filters",
@@ -310,20 +304,24 @@ impl LogsView {
             ));
         }
         match state {
-            StreamState::Ended => parts.push("Stream ended, lines kept".to_owned()),
+            StreamState::Ended => parts.push("stream ended, lines kept".to_owned()),
             StreamState::Connecting | StreamState::Open | StreamState::Failed(_) => {}
         }
-        parts.push(format!(
-            "started from the last {} lines",
+        let mut notes = vec![format!(
+            "Started from the last {} lines.",
             count(u64::from(TAIL_LINES))
-        ));
+        )];
+        if self.buffer.trimmed() > 0 {
+            notes.push(format!(
+                "{} oldest left the view.",
+                count(self.buffer.trimmed())
+            ));
+        }
+        let notes = notes.join(" ");
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            ui.label(
-                RichText::new(parts.join(" \u{b7} "))
-                    .size(12.0)
-                    .color(p.ink_3),
-            );
+            ui.label(RichText::new(parts.join(", ")).size(12.0).color(p.ink_3))
+                .on_hover_text(notes);
             if let Some(count) = self.copied {
                 ui.label(
                     RichText::new(format!("Copied {} to the clipboard", lines_of(count)))
@@ -514,24 +512,46 @@ fn level_color(level: Level, p: &Palette) -> egui::Color32 {
     }
 }
 
+/// Side margin of rows, matching the toolbar above the list.
+const SIDE: f32 = 24.0;
+/// Width of the level column, as in the mock.
+const LEVEL_COLUMN: f32 = 64.0;
+
+/// The outline of a rounded rectangle as points, for a dashed border.
+#[expect(clippy::float_arithmetic, reason = "arc geometry in points (rule A8)")]
+fn rounded_path(r: Rect, radius: f32) -> Vec<egui::Pos2> {
+    const STEPS: u16 = 6;
+    let corners = [
+        (r.right_top() + vec2(-radius, radius), -90.0_f32),
+        (r.right_bottom() + vec2(-radius, -radius), 0.0),
+        (r.left_bottom() + vec2(radius, -radius), 90.0),
+        (r.left_top() + vec2(radius, radius), 180.0),
+    ];
+    let mut path = Vec::new();
+    for (centre, start) in corners {
+        for step in 0..=STEPS {
+            let angle = (start + 90.0 * f32::from(step) / f32::from(STEPS)).to_radians();
+            path.push(centre + vec2(angle.cos(), angle.sin()) * radius);
+        }
+    }
+    if let Some(first) = path.first().copied() {
+        path.push(first);
+    }
+    path
+}
+
 /// One row: a line, or the dropped marker.
 fn draw_row(ui: &mut Ui, p: &Palette, row: &Row) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
+    let inset = Rect::from_min_max(rect.min + vec2(SIDE, 0.0), rect.max - vec2(SIDE, 0.0));
     match row {
         Row::Dropped(n) => {
-            let marker = Rect::from_min_max(rect.min + vec2(24.0, 2.0), rect.max - vec2(24.0, 2.0));
+            let marker = inset.shrink2(vec2(0.0, 2.0));
             ui.painter()
                 .rect_filled(marker, CornerRadius::same(6), p.warn_soft);
-            let path = [
-                marker.left_top(),
-                marker.right_top(),
-                marker.right_bottom(),
-                marker.left_bottom(),
-                marker.left_top(),
-            ];
             ui.painter().add(Shape::dashed_line(
-                &path,
+                &rounded_path(marker, 6.0),
                 Stroke::new(1.0, p.warn),
                 4.0,
                 3.0,
@@ -542,13 +562,9 @@ fn draw_row(ui: &mut Ui, p: &Palette, row: &Row) {
                     .layout(Layout::left_to_right(Align::Center)),
                 |ui| {
                     ui.add(
-                        Label::new(
-                            RichText::new(dropped_words(*n))
-                                .font(theme::semibold_font(12.0))
-                                .color(p.warn),
-                        )
-                        .selectable(false)
-                        .truncate(),
+                        Label::new(RichText::new(dropped_words(*n)).size(12.0).color(p.warn))
+                            .selectable(false)
+                            .truncate(),
                     );
                 },
             );
@@ -560,17 +576,18 @@ fn draw_row(ui: &mut Ui, p: &Palette, row: &Row) {
                 Some(Level::Warn | Level::Info | Level::Debug) | None => None,
             };
             if let Some(tint) = tint {
-                ui.painter().rect_filled(rect, 0, tint);
+                ui.painter().rect_filled(inset, 0, tint);
             } else if response.hovered() {
-                ui.painter().rect_filled(rect, 0, p.sheet_2);
+                ui.painter().rect_filled(inset, 0, p.sheet_2);
             }
             ui.scope_builder(
                 UiBuilder::new()
-                    .max_rect(rect.shrink2(vec2(24.0, 0.0)))
+                    .max_rect(inset.shrink2(vec2(6.0, 0.0)))
                     .layout(Layout::left_to_right(Align::Center)),
                 |ui| {
+                    let job = line_job(ui, &line.text, level.as_ref(), p);
                     ui.add(
-                        Label::new(line_job(&line.text, level.as_ref(), p))
+                        Label::new(job)
                             .selectable(false)
                             .wrap_mode(TextWrapMode::Truncate),
                     );
@@ -580,15 +597,27 @@ fn draw_row(ui: &mut Ui, p: &Palette, row: &Row) {
     }
 }
 
+/// A char count as points-per-glyph multiplier (lines are short; saturates).
+fn chars(s: &str) -> f32 {
+    f32::from(u16::try_from(s.chars().count()).unwrap_or(u16::MAX))
+}
+
 /// The line as styled text: anything before the level word dim (a timestamp), the level word in
-/// its colour, the rest in ink. The job's text is the line, unchanged.
-fn line_job(text: &str, level: Option<&LevelHit>, p: &Palette) -> LayoutJob {
+/// its colour in a fixed-width column, the message after it in ink. The job's text is the line,
+/// unchanged: the column is leading space on the message section, not characters. A line with no
+/// level leaves the column empty and starts at the message's x.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "column geometry in points (rule A8)"
+)]
+fn line_job(ui: &Ui, text: &str, level: Option<&LevelHit>, p: &Palette) -> LayoutJob {
     let font = FontId::monospace(12.0);
     let format = |color| TextFormat {
         font_id: font.clone(),
         color,
         ..TextFormat::default()
     };
+    let memory = egui::Id::new("pod-logs-message-x");
     let mut job = LayoutJob::default();
     let parts = level.and_then(|hit| {
         Some((
@@ -599,11 +628,25 @@ fn line_job(text: &str, level: Option<&LevelHit>, p: &Palette) -> LayoutJob {
         ))
     });
     if let Some((before, word, after, level)) = parts {
+        let glyph = ui.fonts_mut(|f| f.glyph_width(&font, 'M'));
+        let word_width = glyph * chars(word);
+        ui.data_mut(|d| {
+            d.insert_temp(memory, glyph * chars(before) + LEVEL_COLUMN);
+        });
         job.append(before, 0.0, format(p.ink_3));
         job.append(word, 0.0, format(level_color(level, p)));
-        job.append(after, 0.0, format(p.ink));
+        // The message starts at the same x on every row: the spaces that already separate it from
+        // the level word count towards the column.
+        let gap = chars(
+            after
+                .get(..after.len() - after.trim_start().len())
+                .unwrap_or(""),
+        );
+        let lead = (LEVEL_COLUMN - word_width - glyph * gap).max(0.0);
+        job.append(after, lead, format(p.ink));
     } else {
-        job.append(text, 0.0, format(p.ink));
+        let offset = ui.data(|d| d.get_temp::<f32>(memory)).unwrap_or(0.0);
+        job.append(text, offset, format(p.ink));
     }
     job
 }
