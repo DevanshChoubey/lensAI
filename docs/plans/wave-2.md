@@ -83,8 +83,11 @@ dropped" marker when the UI falls behind. All in the mock already.
 - Task G (merged) wired `SrelensBackend` for real and deleted `api/tests_srelens_stubs.rs`.
   Deletes carry a `resourceVersion` precondition only, not the UID: the frozen `execute` has no
   UID, and a resourceVersion already changes when a pod is replaced (open request in
-  `docs/interface-requests.md`). Not yet run against a live cluster; an end-to-end check on a
-  throwaway kind cluster is a follow-up for the owner.
+  `docs/interface-requests.md`). Verified on a live kind cluster (v1.30.0) on 2026-11-29 by the
+  `e2e/` suite (`e2e/run.sh`): contexts, pod, deployment, node and event lists and states
+  (CrashLoopBackOff, ImagePullBackOff, Pending), logs (current and previous), Problems, and the
+  gated pod delete bound to the resourceVersion (a stale plan is a `Conflict`, the pod stays).
+  Open items from the live run: `docs/plans/wave-7c-e2e.md`.
 
 ## Tasks (after step 0)
 

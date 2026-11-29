@@ -161,7 +161,13 @@ pub(super) fn log_tail(
         };
         let mut got = Vec::new();
         let limit = usize::try_from(lines.min(MAX_TAIL_LINES)).unwrap_or(usize::MAX);
+        let mut restarting = false;
         let read = pump_lines(Box::pin(reader), MAX_LOG_LINE_BYTES, |text| {
+            // The kubelet's own "container is being replaced" answer is not a log line.
+            if lens_core::is_kubelet_restart_line(&sanitize_log_text(text.clone())) {
+                restarting = true;
+                return;
+            }
             got.push(text);
             // Keep memory at the limit even if the server sends more than it was asked for.
             if got.len() > limit.saturating_mul(2) {
@@ -171,6 +177,11 @@ pub(super) fn log_tail(
         })
         .await;
         match read {
+            Ok(()) if restarting && got.is_empty() => QueryResult::Unsupported {
+                reason:
+                    "the container is being replaced, so the kubelet has no logs for it right now"
+                        .to_owned(),
+            },
             Ok(()) => read_value(numbered_tail(got, limit)),
             Err(e) => QueryResult::Error(query_error(&target, &e.to_string())),
         }

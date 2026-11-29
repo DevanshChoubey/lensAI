@@ -105,6 +105,9 @@ pub struct Evidence<'a, T> {
 
 /// What [`find_problems`] looks at. An input that is `None` was not available; the caller
 /// reports that (rule A1), and its problems are simply not in the output.
+///
+/// A Pending problem appears at once when a `FailedScheduling` event exists for the pod: the
+/// grace period ([`PENDING_GRACE`]) applies only to a pod that is Pending without such an event.
 #[derive(Debug)]
 pub struct ProblemInputs<'a> {
     /// The context the rows came from; goes into every [`ObjectRef`].

@@ -20,6 +20,11 @@ pub const MAX_FORWARD_CONNECTIONS: usize = 64;
 /// How often a forward rechecks that its pod is still there.
 pub const DEFAULT_FORWARD_RECHECK: Duration = Duration::from_secs(2);
 
+/// The longest `stop` waits for the aborted task, and so the listener, to be dropped. The wait
+/// ends at once in practice; the bound only keeps a stop from hanging if the runtime is gone or
+/// is the very thread that called it.
+const LISTENER_CLOSE_WAIT: Duration = Duration::from_secs(10);
+
 struct Shared {
     id: ForwardId,
     request: ForwardRequest,
@@ -122,16 +127,23 @@ impl Forward {
         self.summary().url()
     }
 
-    /// Stops the forward: the listener and every connection close. Idempotent.
+    /// Stops the forward: the listener and every connection close. Idempotent. The state is
+    /// `Stopped` only after the listener is closed, so a `Stopped` forward never still accepts a
+    /// connection: `abort` only schedules the task (and with it the listener) to be dropped, so
+    /// this waits, a few milliseconds when the machine is idle, until the task has finished.
     pub fn stop(&self) {
-        if let Some(task) = self
+        let task = self
             .shared
             .task
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take()
-        {
+            .take();
+        if let Some(task) = task {
             task.abort();
+            let waited = std::time::Instant::now();
+            while !task.is_finished() && waited.elapsed() < LISTENER_CLOSE_WAIT {
+                std::thread::sleep(Duration::from_millis(1));
+            }
         }
         let mut guard = self
             .shared

@@ -5,7 +5,7 @@
 //! and counted, so "N lines dropped" can be shown and nothing is lost silently (rule D3).
 
 use crate::backend::{BoxFuture, Repaint};
-use lens_core::{ContextId, LogLine, StreamState, sanitize_log_text};
+use lens_core::{ContextId, LogLine, LogNotice, StreamState, sanitize_log_text};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -37,6 +37,7 @@ struct Inner {
     next_seq: u64,
     capacity: usize,
     state: StreamState,
+    notice: Option<LogNotice>,
 }
 
 struct Shared {
@@ -65,10 +66,20 @@ pub struct LogSink {
 impl LogSink {
     /// Adds one line. Control characters other than tab are removed first (rule D5). When the
     /// ring is full the oldest line is dropped. A first line moves a connecting stream to open.
+    ///
+    /// The kubelet's own "unable to retrieve container logs" answer (see [`LogNotice`]) is not a
+    /// line: it sets the stream's notice instead, and the next real line clears it.
     pub fn line(&self, text: String) {
         let text = sanitize_log_text(text);
         {
             let mut inner = self.shared.lock();
+            if lens_core::is_kubelet_restart_line(&text) {
+                inner.notice = Some(LogNotice::ContainerRestarting);
+                drop(inner);
+                self.shared.changed();
+                return;
+            }
+            inner.notice = None;
             let seq = inner.next_seq;
             inner.next_seq = seq.saturating_add(1);
             while inner.lines.len() >= inner.capacity {
@@ -130,6 +141,7 @@ impl LogStream {
                 next_seq: 1,
                 capacity: capacity.max(1),
                 state: StreamState::Connecting,
+                notice: None,
             }),
             generation: AtomicU64::new(0),
             repaint,
@@ -167,6 +179,12 @@ impl LogStream {
     /// Where the stream is in its life.
     pub fn state(&self) -> StreamState {
         self.shared.lock().state.clone()
+    }
+
+    /// What the kubelet said about the container instead of giving its logs, if it did and no
+    /// line has arrived since. `None` is the normal case.
+    pub fn notice(&self) -> Option<LogNotice> {
+        self.shared.lock().notice.clone()
     }
 
     /// Goes up by one each time a line arrives or the state changes, so a screen can skip
@@ -209,6 +227,70 @@ mod tests {
         assert_eq!(stream.state(), StreamState::Connecting);
         runtime.block_on(tokio::task::yield_now());
         assert_eq!(stream.state(), StreamState::Ended);
+        assert_eq!(stream.lines_after(0).0.len(), 1);
+    }
+
+    #[test]
+    fn the_kubelets_restart_line_is_a_typed_notice_never_a_log_line() {
+        // observed: kind cluster, node image kindest/node:v1.30.0, 2026-11-29 (docs/plans/wave-7c-e2e.md item 6):
+        // while a crash-looping container is replaced, the kubelet answers a log request with the
+        // single line `unable to retrieve container logs for containerd://<id>`. It is the
+        // kubelet speaking, not the container, so the ring must not hold it as a log line.
+        let stream = LogStream::spawn(
+            None,
+            8,
+            Arc::new(|| {}),
+            |sink| {
+                sink.line("real line".to_owned());
+                sink.line(
+                    "unable to retrieve container logs for containerd://3f9ac2d1e07b".to_owned(),
+                );
+                Box::pin(async {})
+            },
+            tracing::Span::none(),
+        );
+        let (lines, _) = stream.lines_after(0);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert_eq!(lines[0].text, "real line");
+        assert_eq!(stream.notice(), Some(LogNotice::ContainerRestarting));
+    }
+
+    #[test]
+    fn a_container_that_prints_something_similar_keeps_its_line() {
+        // derived: only the kubelet's exact shape (runtime://hex id and nothing else) is the
+        // notice; a longer or different line is the container's own text (rule A1: no guessing).
+        let stream = LogStream::spawn(
+            None,
+            8,
+            Arc::new(|| {}),
+            |sink| {
+                sink.line("unable to retrieve container logs for the payment ledger".to_owned());
+                sink.line(
+                    "unable to retrieve container logs for containerd://xyz extra".to_owned(),
+                );
+                Box::pin(async {})
+            },
+            tracing::Span::none(),
+        );
+        assert_eq!(stream.lines_after(0).0.len(), 2);
+        assert_eq!(stream.notice(), None);
+    }
+
+    #[test]
+    fn a_real_line_after_the_notice_clears_it() {
+        // derived: logs flowing again means the container is no longer restarting.
+        let stream = LogStream::spawn(
+            None,
+            8,
+            Arc::new(|| {}),
+            |sink| {
+                sink.line("unable to retrieve container logs for containerd://ab12".to_owned());
+                sink.line("back".to_owned());
+                Box::pin(async {})
+            },
+            tracing::Span::none(),
+        );
+        assert_eq!(stream.notice(), None);
         assert_eq!(stream.lines_after(0).0.len(), 1);
     }
 

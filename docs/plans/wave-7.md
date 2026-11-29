@@ -501,6 +501,24 @@ build `AssistantParts` over a real `ReadSource` on a given `ClusterBackend`, wit
     E7 merges, and add: Review click opens the dialog (`confirm.is_open()`), a protected context
     needs the typed name, the dialog closes on switch and on lock.
 
+**H7 written against A7 (branch wave7c/x3-h7-tests).** Rig: `AssistantParts::from_backend(backend,
+clock, provider)` (`src/assistant/parts_backend.rs`); `tests/assistant_common/{reads,scripted}.rs`;
+a counting `Spy` backend over two contexts.
+- Items 1-9 and 12 are written: `assistant_reads.rs` (1, 2, 3, 6a, 9), `assistant_logs.rs` (4, 5, 7, 8
+  and the ordering/Unsourced checks), `assistant_budget.rs` (budget, 16 KiB cap, round limit, item 12).
+- Item 10 is covered in-crate by B7. Item 13 is met: `Cluster::reads` scripts namespace rows.
+- Items 11 and 14 are in `crates/lens-app/src/app/tests_h7_assistant.rs`. They use the fixture's
+  `AnswerAndProposal` script (a Helm rollback): the `Injection` script proposes deleting
+  `payments-gateway-injected`, a pod the demo cluster lacks, so its review is refused.
+- Findings (failing on purpose, in the default run): `lens-api/tests/assistant_found.rs` f1 and f1b
+  (a `"` or newline in the model's namespace forges or splits the read header), f2 (title is the
+  model's words), f3 (a 100 000-char argument makes a read 100137 bytes, over the 16 KiB cap), f4
+  (a hostile namespace gives an Ok empty list, not a refusal); `lens-app/.../tests_h7_found.rs`
+  (`App::on_locked` does not close the confirmation dialog).
+- Not writable: the Workload `host:port` canary (the fixture has no field to hold one) and a
+  kubeconfig-token canary (the fake backend has no kubeconfig). The plan's `[sN]` and "tool budget
+  used" wording differs from the engine's; the tests assert the engine's behaviour, not the wording.
+
 ## Rules this wave leans on
 
 - **A1, A2:** distinct provider failures; every claim has a source with freshness; unsourced is shown as such.
