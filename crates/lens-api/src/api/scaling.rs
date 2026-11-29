@@ -135,12 +135,12 @@ impl Api {
 
     /// States that nothing was observed on `context` from now (a dropped watch, a closed
     /// context): the next reading closes the gap.
-    pub fn mark_scaling_unobserved(&self, context: &ContextId, reason: GapReason) {
+    pub fn mark_scaling_unobserved(&self, context: &ContextId, reason: &GapReason) {
         let at = self.clock.now();
         self.scaling_history
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .mark_unobserved(context, at, &reason);
+            .mark_unobserved(context, at, reason);
     }
 
     /// Prepares pinning `workload` to `replicas`. The confirmation names, from `shown`, every

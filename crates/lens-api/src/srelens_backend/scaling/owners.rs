@@ -1,5 +1,5 @@
 //! Which workload a pod belongs to, from `metadata.ownerReferences` only (rule A1; never from
-//! names): Pod, then ReplicaSet, then Deployment (or Rollout), or Pod then StatefulSet.
+//! names): Pod, then `ReplicaSet`, then `Deployment` (or `Rollout`), or Pod then `StatefulSet`.
 
 use lens_core::{Known, OwnerLink, ScalableKind, WorkloadRef};
 
@@ -11,7 +11,7 @@ pub(super) struct Resolved {
     pub(super) path: String,
 }
 
-/// What a ReplicaSet lookup found.
+/// What a `ReplicaSet` lookup found.
 pub(super) enum ReplicaSetRead {
     /// Its owner references.
     Owners(Vec<OwnerLink>),

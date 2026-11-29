@@ -95,7 +95,7 @@ fn replica_history_records_each_read_and_states_a_failed_read_as_a_gap() {
             ..
         }
     )));
-    api.mark_scaling_unobserved(&ctx(), GapReason::WatchDropped);
+    api.mark_scaling_unobserved(&ctx(), &GapReason::WatchDropped);
     let _ = read(&api);
     let h = api.replica_history(&ctx(), &orders());
     assert!(
@@ -135,7 +135,7 @@ fn pin_replicas_names_who_overrides_it_and_binds_to_the_shown_version() {
         "{}",
         plan.effect()
     );
-    assert!(backend.applied_patches().is_empty());
+    assert_eq!(backend.applied_patches().len(), 0);
     let outcome = wait_ticket(api.confirm_merge_patch(plan, Confirmation::default()));
     assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
     let applied = backend.applied_patches();
@@ -164,7 +164,7 @@ fn a_pin_after_the_deployment_moved_is_a_conflict_and_never_retried() {
         matches!(outcome, ActionOutcome::Conflict { .. }),
         "{outcome:?}"
     );
-    assert!(backend.applied_patches().is_empty());
+    assert_eq!(backend.applied_patches().len(), 0);
 }
 
 #[test]

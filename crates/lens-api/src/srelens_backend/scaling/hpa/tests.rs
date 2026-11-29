@@ -1,12 +1,16 @@
 //! HPA conversion. Expected values are `derived` from the Kubernetes API reference for
-//! `autoscaling/v2` (HorizontalPodAutoscaler: metric types Resource, ContainerResource, Pods,
-//! Object, External; target types Utilization, AverageValue, Value; `behavior`, `conditions`) and
+//! `autoscaling/v2` (`HorizontalPodAutoscaler`: metric types Resource, `ContainerResource`, Pods,
+//! Object, External; target types Utilization, `AverageValue`, Value; `behavior`, `conditions`) and
 //! from the "Horizontal Pod Autoscaling" task page's `kubectl describe` conditions
 //! (`ScalingActive`, `FailedGetResourceMetric`). Object names are fictional (rule E7).
 
 use super::*;
 use srelens_kube::k8s_openapi::serde_json::{Value, from_value, json};
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "test helper fed JSON literals"
+)]
 fn hpa(spec_metrics: Value, current: Value, conditions: Value) -> HorizontalPodAutoscaler {
     from_value(json!({
         "apiVersion": "autoscaling/v2", "kind": "HorizontalPodAutoscaler",
