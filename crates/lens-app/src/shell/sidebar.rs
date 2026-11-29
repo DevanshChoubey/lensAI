@@ -1,8 +1,10 @@
 //! The sidebar: the context header card, the "Go to" button and the kind navigation, as in the
 //! mock's `renderNav` (`design/mock/index.html`).
 //!
-//! Namespaces, Pods and (Wave 3) Deployments, Nodes, Events and Problems are real. The rest are
-//! drawn disabled with a "Not built yet" tooltip. The only count is the Problems badge, and it
+//! Namespaces, Pods and (Wave 3) Deployments, Nodes, Events and Problems are real, and from Wave 4
+//! so are Overview, the fourteen generic lists, Secrets and Custom resources (the last three are
+//! placeholders until their tasks land). The rest are drawn disabled with a "Not built yet"
+//! tooltip. The only count is the Problems badge, and it
 //! is whatever `Api::problems` returned; the sidebar never counts anything itself (rule C5).
 
 use super::ContextView;
@@ -11,6 +13,7 @@ use egui::{
     Align, Layout, Margin, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
     WidgetType,
 };
+use lens_core::KindList;
 use std::collections::BTreeSet;
 
 /// Tooltip on everything drawn from the mock that a later wave builds.
@@ -153,31 +156,31 @@ impl NavItem {
     /// Which screen draws it in this build. No wildcard: a new entry must be classified here.
     pub fn screen(self) -> Screen {
         match self {
+            Self::Overview => Screen::Overview,
             Self::Namespaces => Screen::Namespaces,
             Self::Pods => Screen::Pods,
             Self::Deployments => Screen::Deployments,
             Self::Nodes => Screen::Nodes,
             Self::Events => Screen::Events,
             Self::Problems => Screen::Problems,
-            Self::Overview
-            | Self::StatefulSets
-            | Self::DaemonSets
-            | Self::Jobs
-            | Self::CronJobs
-            | Self::Services
-            | Self::Ingresses
-            | Self::NetworkPolicies
-            | Self::PortForwards
-            | Self::ConfigMaps
-            | Self::Secrets
-            | Self::Autoscalers
-            | Self::VolumeClaims
-            | Self::Volumes
-            | Self::StorageClasses
-            | Self::ServiceAccounts
-            | Self::RolesAndBindings
+            Self::StatefulSets => Screen::Kind(KindList::StatefulSets),
+            Self::DaemonSets => Screen::Kind(KindList::DaemonSets),
+            Self::Jobs => Screen::Kind(KindList::Jobs),
+            Self::CronJobs => Screen::Kind(KindList::CronJobs),
+            Self::Services => Screen::Kind(KindList::Services),
+            Self::Ingresses => Screen::Kind(KindList::Ingresses),
+            Self::NetworkPolicies => Screen::Kind(KindList::NetworkPolicies),
+            Self::ConfigMaps => Screen::Kind(KindList::ConfigMaps),
+            Self::Autoscalers => Screen::Kind(KindList::Autoscalers),
+            Self::VolumeClaims => Screen::Kind(KindList::VolumeClaims),
+            Self::Volumes => Screen::Kind(KindList::Volumes),
+            Self::StorageClasses => Screen::Kind(KindList::StorageClasses),
+            Self::ServiceAccounts => Screen::Kind(KindList::ServiceAccounts),
+            Self::RolesAndBindings => Screen::Kind(KindList::Roles),
+            Self::Secrets => Screen::Secrets,
+            Self::CustomResources => Screen::CustomResources,
+            Self::PortForwards
             | Self::HelmReleases
-            | Self::CustomResources
             | Self::Topology
             | Self::Terminals
             | Self::Toolbox
@@ -186,39 +189,10 @@ impl NavItem {
     }
 
     /// Whether a screen exists for it in this build: Namespaces and Pods (Wave 1), Deployments,
-    /// Nodes, Events and Problems (Wave 3).
+    /// Nodes, Events and Problems (Wave 3), and from Wave 4 Overview, the fourteen generic lists,
+    /// Secrets and Custom resources (the last three are placeholders until their tasks land).
     pub fn is_built(self) -> bool {
-        match self {
-            Self::Namespaces
-            | Self::Pods
-            | Self::Deployments
-            | Self::Nodes
-            | Self::Events
-            | Self::Problems => true,
-            Self::Overview
-            | Self::StatefulSets
-            | Self::DaemonSets
-            | Self::Jobs
-            | Self::CronJobs
-            | Self::Services
-            | Self::Ingresses
-            | Self::NetworkPolicies
-            | Self::PortForwards
-            | Self::ConfigMaps
-            | Self::Secrets
-            | Self::Autoscalers
-            | Self::VolumeClaims
-            | Self::Volumes
-            | Self::StorageClasses
-            | Self::ServiceAccounts
-            | Self::RolesAndBindings
-            | Self::HelmReleases
-            | Self::CustomResources
-            | Self::Topology
-            | Self::Terminals
-            | Self::Toolbox
-            | Self::AppLog => false,
-        }
+        !matches!(self.screen(), Screen::NotBuilt)
     }
 }
 
@@ -237,6 +211,14 @@ pub enum Screen {
     Events,
     /// What is failing or stuck, worked out by the engine.
     Problems,
+    /// The cluster overview (a placeholder until its task lands).
+    Overview,
+    /// One of the fourteen generic lists, from `StatefulSets` to Roles.
+    Kind(KindList),
+    /// Secrets, values hidden (a placeholder until its task lands).
+    Secrets,
+    /// Custom resources by API group (a placeholder until its task lands).
+    CustomResources,
     /// Drawn in the sidebar, no screen yet.
     NotBuilt,
 }
@@ -556,8 +538,12 @@ mod tests {
     // Problems. The expected list changed from the Wave 1 one for that reason and no other; the
     // mock's order is Nodes, Namespaces, Events, Problems (Cluster group), then Pods,
     // Deployments (Workloads).
+    //
+    // Wave 4 task Q (docs/plans/wave-4.md) registers Overview, the fourteen generic lists, Secrets
+    // and Custom resources. The expected list grew by exactly those and in the mock's NAV order;
+    // Port forwards, Helm releases and the Tools group stay unbuilt.
     #[test]
-    fn the_built_entries_are_the_wave_1_and_wave_3_screens_in_the_mocks_order() {
+    fn the_built_entries_are_the_wave_1_3_and_4_screens_in_the_mocks_order() {
         let built: Vec<NavItem> = NAV_GROUPS
             .iter()
             .flat_map(|(_, items)| items.iter().copied())
@@ -566,12 +552,29 @@ mod tests {
         assert_eq!(
             built,
             vec![
+                NavItem::Overview,
                 NavItem::Nodes,
                 NavItem::Namespaces,
                 NavItem::Events,
                 NavItem::Problems,
                 NavItem::Pods,
                 NavItem::Deployments,
+                NavItem::StatefulSets,
+                NavItem::DaemonSets,
+                NavItem::Jobs,
+                NavItem::CronJobs,
+                NavItem::Services,
+                NavItem::Ingresses,
+                NavItem::NetworkPolicies,
+                NavItem::ConfigMaps,
+                NavItem::Secrets,
+                NavItem::Autoscalers,
+                NavItem::VolumeClaims,
+                NavItem::Volumes,
+                NavItem::StorageClasses,
+                NavItem::ServiceAccounts,
+                NavItem::RolesAndBindings,
+                NavItem::CustomResources,
             ]
         );
         let total: usize = NAV_GROUPS.iter().map(|(_, items)| items.len()).sum();

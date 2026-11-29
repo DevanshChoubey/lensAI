@@ -11,10 +11,13 @@
 mod deployments;
 mod events;
 pub(crate) use events::Target;
+mod kinds;
+pub(crate) use kinds::DetailRead;
 mod logs;
 mod namespaces;
 mod nodes;
 mod pill;
+mod placeholder;
 mod pod_detail;
 mod pods;
 mod problems;
@@ -30,8 +33,9 @@ use crate::theme::{self, Theme};
 use egui::{Frame, Label, Margin, Response, RichText, Sense, Stroke, TextEdit, Ui};
 use lens_api::{Api, Watch};
 use lens_core::{
-    Action, DeploymentRow, EventRow, NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodRow,
-    Problem, QueryResult,
+    Action, ApiGroupKinds, CrdKind, CustomList, DeploymentRow, EventRow, KindList, KindRow,
+    NamespaceRow, NamespaceScope, NodeRow, NodeUsage, ObjectRef, Overview, PodRow, Problem,
+    QueryResult, SecretRow,
 };
 use std::time::SystemTime;
 
@@ -69,6 +73,26 @@ pub(crate) struct Feeds<'a> {
     pub events: Feed<'a, EventRow>,
     /// What `Api::problems` made of the watches above; `None` until the first lists arrive.
     pub problems: Option<&'a QueryResult<Vec<Problem>>>,
+    /// The generic list on screen (`StatefulSets` to Roles), with the list the watch is for.
+    /// `None` when no such screen is shown: the app opens the watch when the screen is shown
+    /// and drops it when it is left or the context changes.
+    pub kind: Option<(KindList, Feed<'a, KindRow>)>,
+    /// The open detail read of a generic list's row, `None` when none is open.
+    pub kind_detail: Option<&'a DetailRead>,
+    /// The secrets of the open context in the current scope; open only while Secrets is shown.
+    pub secrets: Option<Feed<'a, SecretRow>>,
+    /// The instances of the custom kind the Custom resources screen asked for with
+    /// [`Request::WatchCustom`]; open only while that screen is shown.
+    pub custom: Option<(&'a CrdKind, Feed<'a, CustomList>)>,
+    /// What discovery found, by API group. Asked once when the context opens; `None` until it
+    /// answers.
+    pub discovery: Option<&'a QueryResult<Vec<ApiGroupKinds>>>,
+    /// The latest node metrics, polled every 15 seconds while Overview or Nodes is shown;
+    /// `None` until the first answer and when neither is shown.
+    pub metrics: Option<&'a QueryResult<Vec<NodeUsage>>>,
+    /// What `Api::overview` made of the watches, `None` until something has answered and when
+    /// Overview is not shown.
+    pub overview: Option<&'a QueryResult<Overview>>,
 }
 
 /// What a screen asks the app to do. The app is the one that talks to the confirmation gate and
@@ -87,6 +111,20 @@ pub(crate) enum Request {
     },
     /// Go to an object a row links to: a pod's detail, or the list screen of its kind.
     Open(Target),
+    /// Read the detail of a row of a generic list (`Api::get_kind_detail`). The app answers it
+    /// through `Feeds::kind_detail`; asking again for the object already being read does
+    /// nothing.
+    ReadKindDetail(ObjectRef),
+    /// The generic list's detail is closed: drop its read.
+    DropKindDetail,
+    /// Watch the instances of this custom kind (the Custom resources screen), or stop watching
+    /// with `None`. The app opens the watch in the current scope and drops it when the screen is
+    /// left.
+    #[allow(
+        dead_code,
+        reason = "the Custom resources task (S) sends it; the placeholder screen does not"
+    )]
+    WatchCustom(Option<CrdKind>),
 }
 
 /// What the list screens remember between frames: sort order, filter text and the selected row.
@@ -98,6 +136,7 @@ pub struct Screens {
     nodes: nodes::State,
     events: events::State,
     problems: problems::State,
+    kinds: kinds::State,
     requests: Vec<Request>,
 }
 
@@ -134,9 +173,13 @@ impl Screens {
             crate::shell::Screen::Pods => self.pods_key(key),
             crate::shell::Screen::Deployments => self.deployments.key(key),
             crate::shell::Screen::Nodes => self.nodes.key(key),
+            crate::shell::Screen::Kind(_) => self.kinds.key(key),
             crate::shell::Screen::Namespaces
             | crate::shell::Screen::Events
             | crate::shell::Screen::Problems
+            | crate::shell::Screen::Overview
+            | crate::shell::Screen::Secrets
+            | crate::shell::Screen::CustomResources
             | crate::shell::Screen::NotBuilt => {}
         }
     }
@@ -221,6 +264,32 @@ impl Screens {
     /// Draws the Nodes screen's body.
     pub(crate) fn show_nodes(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
         nodes::show(ui, ctx, &mut self.nodes, feeds, &mut self.requests);
+    }
+
+    /// Draws the body of one of the fourteen generic lists, `StatefulSets` to Roles.
+    pub(crate) fn show_kind(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        list: KindList,
+        feeds: &Feeds<'_>,
+    ) {
+        kinds::show(ui, ctx, &mut self.kinds, list, feeds, &mut self.requests);
+    }
+
+    /// Draws the Overview screen's body (a placeholder until its task lands).
+    pub(crate) fn show_overview(ui: &mut Ui, ctx: &mut ContentCtx<'_>) {
+        placeholder::show(ui, ctx);
+    }
+
+    /// Draws the Secrets screen's body (a placeholder until its task lands).
+    pub(crate) fn show_secrets(ui: &mut Ui, ctx: &mut ContentCtx<'_>) {
+        placeholder::show(ui, ctx);
+    }
+
+    /// Draws the Custom resources screen's body (a placeholder until its task lands).
+    pub(crate) fn show_custom(ui: &mut Ui, ctx: &mut ContentCtx<'_>) {
+        placeholder::show(ui, ctx);
     }
 
     /// Draws the Events screen's body.
