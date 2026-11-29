@@ -124,6 +124,8 @@ fn a_rejected_dry_run_shows_the_servers_words_and_blocks_apply() {
     edit_image(&mut h);
     dry_run(&mut h, "Server dry run rejected");
     assert!(shown(&h, "images.policy.example.com"));
+    // The cluster's refusal is a named check, not only the words (the mock's rejected state).
+    assert!(shown(&h, "Refused by the cluster"));
     assert!(disabled(&h, "Ctrl+Shift+Enter"));
 }
 
@@ -186,6 +188,10 @@ fn an_object_that_moves_after_the_dry_run_ends_in_the_conflict_view_and_is_never
     });
     assert!(!shown(&h, "Apply changes?"));
     assert!(shown(&h, "Reload, keep my edits"));
+    // derived: the dry run passed before the object moved, so the conflict keeps that check and
+    // adds that the opened version is out of date (`Api::confirm_apply`, `conflict_checks`).
+    assert!(shown(&h, "Schema valid"));
+    assert!(shown(&h, "Out of date"));
     assert!(disabled(&h, "Ctrl+Shift+Enter"));
 }
 
@@ -227,4 +233,22 @@ fn esc_on_edited_text_warns_first_and_closes_on_the_second_press() {
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
     assert!(h.query_all_by_label("Edit YAML").next().is_none());
+}
+
+#[test]
+fn a_secret_is_never_read_by_the_editor_and_the_screen_says_it_is_not_supported() {
+    // derived: rule D7, a Secret's values never reach a screen, a log or an error, so the
+    // editor refuses the object for good: the engine's `Unsupported` is a "Not supported" notice
+    // (a Warn, not a failure), with no text to edit and no dry run to run.
+    let mut h = editor(&ApplyBehavior::Accept);
+    let secret = lens_core::ObjectRef {
+        context: lens_core::ContextId("staging-eu".to_owned()),
+        namespace: Some("payments".to_owned()),
+        kind: lens_core::ResourceKind::Secret,
+        name: "payments-gateway-db".to_owned(),
+    };
+    assert!(h.state_mut().open_editor_for(secret));
+    wait_until(&mut h, "the notice", |h| shown(h, "Not supported"));
+    assert!(shown(&h, "never read"));
+    assert!(disabled(&h, "Ctrl+Shift+Enter"));
 }
