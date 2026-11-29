@@ -98,7 +98,7 @@ impl Running {
     /// Carries out a terminal request. `true` when the frame must be drawn again.
     pub(super) fn terminal_request(&mut self, request: TerminalRequest) -> bool {
         match request {
-            TerminalRequest::Close(id) => self.w5.dock.close(id),
+            TerminalRequest::Close(id) => self.w5.dock.ask_close(&[id]),
             TerminalRequest::DeleteLeftover(pod) => {
                 self.confirm.request(&self.api, CoreAction::DeletePod, pod);
             }
@@ -146,6 +146,13 @@ impl Running {
                         kind: ResourceKind::Node,
                         name,
                     }),
+                    // A node shell opens again only through its gated dialog (rule A4).
+                    DockEvent::Reconnect(TerminalKind::NodeShell { node }) => {
+                        self.open_node_shell(node);
+                    }
+                    DockEvent::Reconnect(
+                        kind @ (TerminalKind::Local { .. } | TerminalKind::PodExec { .. }),
+                    ) => self.w5.open_terminal(&self.api, &kind, now),
                 }
             }
         }
