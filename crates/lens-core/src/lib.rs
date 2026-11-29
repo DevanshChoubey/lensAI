@@ -85,7 +85,7 @@ pub use settings::{
     AppliedSettings, AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind, RevealMode,
     SettingValue, Settings, SettingsIssue, TextSize, Theme, WatchReconnect, WatchReconnectEffect,
 };
-pub use terminal::{NodeShellPod, TermSize, TermState, TerminalKind};
+pub use terminal::{NoShell, NodeShellPod, TermSize, TermState, TerminalKind};
 pub use topology::{
     CapNotice, CardLines, EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, HiddenCount,
     IngressBackend, IngressInput, IngressRule, MissingKind, MissingNode, NodeId, NodeKind, Placed,
