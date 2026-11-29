@@ -20,7 +20,8 @@ const FIRST_OPTIONAL: usize = 3;
 /// Width in points of a column, by its heading. Layout only: the headings are the mock's.
 fn width_of(title: &str) -> f32 {
     match title {
-        "Namespace" | "Type" | "Class" | "Kind" | "Volume" | "Role" | "Policy types" => 130.0,
+        "Kind" => 160.0,
+        "Namespace" | "Type" | "Class" | "Volume" | "Role" | "Policy types" => 130.0,
         "Ready" | "Desired" | "Age" | "Status" | "Keys" | "Replicas" | "Capacity" | "Access"
         | "Reclaim" | "Default" | "Suspended" | "Duration" | "Completions" | "Min / max"
         | "Bound roles" | "Last run" | "Next run" => 100.0,
