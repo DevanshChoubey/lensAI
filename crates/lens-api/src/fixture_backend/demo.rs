@@ -269,6 +269,7 @@ fn staging_eu(drop_after: Duration) -> Scenario {
         &mut scenario,
         &lens_core::ContextId("staging-eu".to_owned()),
     );
+    scenario.helm = super::HelmScenario::mock();
     scenario
 }
 

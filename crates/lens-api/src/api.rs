@@ -297,6 +297,8 @@ mod tests_apply;
 #[cfg(test)]
 mod tests_forwards;
 #[cfg(test)]
+mod tests_helm;
+#[cfg(test)]
 mod tests_kinds;
 #[cfg(test)]
 mod tests_overview;
