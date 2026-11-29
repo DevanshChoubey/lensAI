@@ -287,6 +287,7 @@ pub use delivery_actions::{DeliveryPlan, DeliveryPrepareError};
 mod delivery_watch;
 pub use delivery_watch::MappedWatch;
 mod derived;
+mod esync;
 mod forwards;
 mod helm;
 mod net;
@@ -321,6 +322,8 @@ mod tests_delivery;
 #[cfg(feature = "fixtures")]
 #[cfg(test)]
 mod tests_delivery_engine;
+#[cfg(test)]
+mod tests_esync;
 #[cfg(test)]
 mod tests_forwards;
 #[cfg(test)]

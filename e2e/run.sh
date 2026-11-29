@@ -57,13 +57,14 @@ kind load docker-image "$IMAGE" --name "$NAME"
 k wait --for=condition=Ready node --all --timeout=120s
 
 echo "e2e: resetting the scenario namespaces"
-k delete namespace payments billing net-e2e delivery-e2e scale-e2e --ignore-not-found --wait=true --timeout=180s
+k delete namespace payments billing net-e2e delivery-e2e scale-e2e esync-e2e --ignore-not-found --wait=true --timeout=180s
 # Wave 13 (13a): cluster-scoped net objects are not removed with their namespace. Delete them by
 # explicit name (a file-based delete fails with "no matches for kind" when the CRDs are absent).
 k delete validatingadmissionpolicybinding lens-e2e-net-binding --ignore-not-found --wait=true --timeout=60s
 k delete validatingadmissionpolicy lens-e2e-net-policy --ignore-not-found --wait=true --timeout=60s
 k delete validatingwebhookconfiguration lens-e2e-net-hook --ignore-not-found --wait=true --timeout=60s
 k delete crd gatewayclasses.gateway.networking.k8s.io gateways.gateway.networking.k8s.io httproutes.gateway.networking.k8s.io --ignore-not-found --wait=true --timeout=120s
+k delete crd externalsecrets.external-secrets.io secretstores.external-secrets.io clustersecretstores.external-secrets.io clusterexternalsecrets.external-secrets.io --ignore-not-found --wait=true --timeout=120s
 k apply -f "$SCENARIO/00-namespaces.yaml"
 k apply -f "$SCENARIO/10-payments.yaml"
 k apply -f "$SCENARIO/20-net-crds.yaml"
@@ -83,6 +84,13 @@ k wait --for=condition=Established --timeout=60s \
   crd/nodepools.karpenter.sh \
   crd/nodeclaims.karpenter.sh
 k apply -f "$SCENARIO/31-scaling.yaml"
+k apply -f "$SCENARIO/22-esync-crds.yaml"
+k wait --for=condition=Established --timeout=60s \
+  crd/externalsecrets.external-secrets.io \
+  crd/secretstores.external-secrets.io \
+  crd/clustersecretstores.external-secrets.io \
+  crd/clusterexternalsecrets.external-secrets.io
+k apply -f "$SCENARIO/23-esync.yaml"
 # Wave 10: the hand-written delivery CRDs are cluster-scoped, so they go by explicit name.
 k delete crd applications.argoproj.io rollouts.argoproj.io analysisruns.argoproj.io kustomizations.kustomize.toolkit.fluxcd.io --ignore-not-found --wait=true --timeout=120s
 k apply -f "$SCENARIO/30-delivery-crds.yaml"
