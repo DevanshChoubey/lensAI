@@ -15,6 +15,7 @@ mod custom;
 mod deployments;
 mod events;
 mod forward;
+mod helm;
 mod kind_detail;
 mod kinds;
 mod logs;
@@ -28,6 +29,7 @@ mod query;
 mod rows;
 mod secrets;
 mod terminal;
+mod topology;
 mod vt;
 
 pub use action::{Action, ActionOutcome, DryRun, PodOwner};
@@ -41,6 +43,12 @@ pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};
 pub use deployments::{DeploymentCondition, DeploymentRow, DeploymentStrategy, RolloutState};
 pub use events::{EventReasonCount, EventRow, EventType, reason_counts};
 pub use forward::{ForwardId, ForwardRequest, ForwardState, ForwardSummary};
+pub use helm::{
+    ChangeBody, ChangeKind, HelmBlock, HelmButton, HelmConflict, HelmInfo, HelmOp, HelmOutcome,
+    ManifestLine, ManifestLineKind, ObjectChange, ObjectKey, PlanChanges, ReleaseDetail,
+    ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ReleaseStatus, RevisionEntry,
+    UnreadableRelease, release_secret_name,
+};
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
 pub use kinds::KindList;
 pub use logs::{LogLine, StreamState, sanitize_log_text};
@@ -62,6 +70,12 @@ pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, 
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
 pub use terminal::{NodeShellPod, TermSize, TermState, TerminalKind};
+pub use topology::{
+    CapNotice, EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, HiddenCount, IngressBackend,
+    IngressInput, IngressRule, MissingKind, MissingNode, NodeId, NodeKind, Placed, PortRef,
+    Readiness, ServiceInput, TOPOLOGY_NODE_CAP, TopologyEdge, TopologyGraph, TopologyInputs,
+    TopologyLayout, TopologyNode, TopologyOutcome, TopologyView, WorkloadInput, WorkloadKind,
+};
 pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
 
 /// How current a piece of cluster state is (rule A2). Part of every query result.

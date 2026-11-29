@@ -181,14 +181,17 @@ impl NavItem {
             Self::CustomResources => Screen::CustomResources,
             Self::PortForwards => Screen::PortForwards,
             Self::Terminals => Screen::Terminals,
-            Self::HelmReleases | Self::Topology | Self::Toolbox | Self::AppLog => Screen::NotBuilt,
+            Self::HelmReleases => Screen::Helm,
+            Self::Topology => Screen::Topology,
+            Self::Toolbox | Self::AppLog => Screen::NotBuilt,
         }
     }
 
     /// Whether a screen exists for it in this build: Namespaces and Pods (Wave 1), Deployments,
     /// Nodes, Events and Problems (Wave 3), and from Wave 4 Overview, the fourteen generic lists,
     /// Secrets and Custom resources (the last three are placeholders until their tasks land), and
-    /// from Wave 5 Port forwards and Terminals (placeholders until their tasks land).
+    /// from Wave 5 Port forwards and Terminals, and from Wave 6 Helm releases and Topology
+    /// (placeholders until their tasks land).
     pub fn is_built(self) -> bool {
         !matches!(self.screen(), Screen::NotBuilt)
     }
@@ -221,6 +224,10 @@ pub enum Screen {
     PortForwards,
     /// The terminal sessions (a placeholder until its task lands).
     Terminals,
+    /// Packages > Helm releases (a placeholder until its tasks land).
+    Helm,
+    /// Tools > Topology (a placeholder until its tasks land).
+    Topology,
     /// Drawn in the sidebar, no screen yet.
     NotBuilt,
 }
@@ -549,8 +556,13 @@ mod tests {
     // Network > Port forwards built entries (placeholder bodies). The expected list grew by
     // exactly those two, at the mock's NAV positions (Port forwards ends Network; Terminals is
     // the only built Tools entry); Helm releases, Topology, Toolbox and App log stay unbuilt.
+    //
+    // Wave 6 step 0 (docs/plans/wave-6.md, "lens-app wiring") moves Helm releases and Topology
+    // from unbuilt to built (placeholder bodies until their tasks land), for that reason and no
+    // other. Helm releases is the only Packages entry; Topology leads the Tools group, before
+    // Terminals. Toolbox and App log stay unbuilt.
     #[test]
-    fn the_built_entries_are_the_wave_1_3_4_and_5_screens_in_the_mocks_order() {
+    fn the_built_entries_are_the_wave_1_3_4_5_and_6_screens_in_the_mocks_order() {
         let built: Vec<NavItem> = NAV_GROUPS
             .iter()
             .flat_map(|(_, items)| items.iter().copied())
@@ -582,7 +594,9 @@ mod tests {
                 NavItem::StorageClasses,
                 NavItem::ServiceAccounts,
                 NavItem::RolesAndBindings,
+                NavItem::HelmReleases,
                 NavItem::CustomResources,
+                NavItem::Topology,
                 NavItem::Terminals,
             ]
         );

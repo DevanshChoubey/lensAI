@@ -32,36 +32,22 @@ mod demo_workloads;
 mod gate;
 mod io;
 mod io_wave4;
-mod wave5;
-
-impl FixtureBackend {
-    /// A copy of `context`'s scenario, for a test to change and hand back.
-    #[cfg(test)]
-    pub(crate) fn scenario_for_tests(&self, context: &str) -> Scenario {
-        self.scenario(&ContextId(context.to_owned()))
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    /// This backend with `context`'s scenario replaced.
-    #[cfg(test)]
-    pub(crate) fn with_scenario_for_tests(mut self, context: &str, scenario: &Scenario) -> Self {
-        for (info, current) in &mut self.contexts {
-            if info.id.0 == context {
-                *current = scenario.clone();
-            }
-        }
-        self
-    }
-}
-
-/// The demo's Deployment text, for tests that edit it.
 #[cfg(test)]
-pub(crate) fn payments_gateway_yaml_for_tests(version: &str, replicas: u32, tag: &str) -> String {
-    demo_wave5::payments_gateway_yaml(version, replicas, tag)
-}
+mod test_hooks;
+#[cfg(test)]
+pub(crate) use test_hooks::payments_gateway_yaml_for_tests;
+mod topology_fixtures;
+mod wave5;
+mod wave6;
+mod wave6_data;
 
 pub use wave5::{ApplyBehavior, ExecScript};
+pub use wave6::{HelmAvailability, HelmRun, HelmScenario, StoredRelease, StoredRevision};
+pub use wave6_data::{MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON};
+/// Hand-built topology inputs and views for every mock state.
+pub mod topology_fixtures_pub {
+    pub use super::topology_fixtures::*;
+}
 
 /// One scripted step of a watch. A watch runs its steps in order, then stays connected and silent
 /// (it never ends by itself, so the last state stays as the script left it).
@@ -198,6 +184,8 @@ pub struct Scenario {
     /// `targetPort` resolves to. A service port missing here is an error naming the ports the
     /// service has, as for a real service; a service with no entry has no ports at all.
     pub forward_service_ports: BTreeMap<(String, String), BTreeMap<u16, u16>>,
+    /// Helm releases and the topology script for this context.
+    pub helm: HelmScenario,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -210,15 +198,23 @@ pub fn fixture_epoch() -> SystemTime {
 pub struct FixtureBackend {
     contexts: Vec<(ContextInfo, Scenario)>,
     shells: wave5::SharedShells,
+    w6: wave6::Wave6,
 }
 
 impl FixtureBackend {
     /// A backend serving exactly these contexts, in this order. Any other context fails with
     /// [`QueryErrorKind::BadKubeconfig`].
     pub fn new(contexts: Vec<(ContextInfo, Scenario)>) -> Self {
+        let w6 = wave6::Wave6::new(
+            contexts
+                .iter()
+                .map(|(info, scenario)| (info.id.clone(), scenario.helm.clone()))
+                .collect(),
+        );
         Self {
             contexts,
             shells: wave5::SharedShells::default(),
+            w6,
         }
     }
 
@@ -246,6 +242,22 @@ impl FixtureBackend {
         Self::new(contexts)
     }
 
+    /// Makes `helm` found or missing for the whole backend, as the mock's "Check again" does.
+    pub fn set_helm_availability(&self, availability: HelmAvailability) {
+        self.w6.set_helm(availability);
+    }
+
+    /// Like [`FixtureBackend::demo`], with `staging-eu`'s Helm and topology scenario replaced.
+    pub fn demo_with_helm(helm: &HelmScenario) -> Self {
+        let mut contexts = demo::contexts(Duration::from_secs(20));
+        for (info, scenario) in &mut contexts {
+            if info.id.0 == "staging-eu" {
+                scenario.helm = helm.clone();
+            }
+        }
+        Self::new(contexts)
+    }
+
     /// The webhook text the mock shows for a rejected apply.
     pub const MOCK_WEBHOOK_REJECTION: &'static str = "admission webhook images.policy.example.com denied it: images must come from registry.example.com/approved/";
 
@@ -263,6 +275,7 @@ impl FixtureBackend {
 }
 
 impl ClusterBackend for FixtureBackend {
+    crate::delegate_wave6!(self, w6);
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {
         Ok(self.contexts.iter().map(|(info, _)| info.clone()).collect())
     }

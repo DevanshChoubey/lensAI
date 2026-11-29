@@ -1,0 +1,122 @@
+//! The Wave 6 wiring driven through the whole app over the demo fixtures: the two sidebar
+//! entries, `H` and `T`, the palette, and the placeholder bodies.
+//! provenance: derived from docs/plans/wave-6.md ("lens-app wiring") and the mock
+//! (`design/mock/index.html`: the Go-to keys `["H","Helm"]` and `["T","Topology"]`, and the hover
+//! text of Install chart and Upgrade in `SCREENS.helm`).
+
+use super::tests::{TestClock, harness_over, has_label, wait_until};
+use super::*;
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
+use lens_api::FixtureBackend;
+
+type H = Harness<'static, App>;
+
+const SIZE: egui::Vec2 = egui::vec2(1440.0, 900.0);
+
+/// The demo with staging-eu open (it has the mock's Helm releases).
+fn staging() -> H {
+    let clock = Arc::new(TestClock::default());
+    let app = App::new(Arc::new(FixtureBackend::demo()), clock, Arc::new(|| {}))
+        .with_zone(ClockZone::Utc);
+    let mut h = harness_over(app, SIZE);
+    wait_until(&mut h, "the context list", |h| {
+        has_label(h, "Pick a context")
+    });
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
+    wait_until(&mut h, "staging live", |h| {
+        has_label(h, "Live, watching 6 namespaces")
+    });
+    h
+}
+
+fn shown(h: &H, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
+fn on_helm(h: &H) -> bool {
+    shown(h, "The Helm releases screen is built in a later task")
+}
+
+fn on_topology(h: &H) -> bool {
+    shown(h, "The Topology screen is built in a later task")
+}
+
+fn click_sidebar(h: &mut H, title: &str) {
+    let entry = h.get_all_by_label(title).next().expect("a sidebar entry");
+    entry.scroll_to_me();
+    h.run_steps(3);
+    h.get_all_by_label(title)
+        .next()
+        .expect("a sidebar entry")
+        .click();
+    h.run_steps(2);
+}
+
+#[test]
+fn the_sidebar_opens_helm_releases_and_topology() {
+    let mut h = staging();
+    click_sidebar(&mut h, "Helm releases");
+    wait_until(&mut h, "the Helm placeholder", on_helm);
+    click_sidebar(&mut h, "Topology");
+    wait_until(&mut h, "the Topology placeholder", on_topology);
+    assert!(!on_helm(&h));
+}
+
+#[test]
+fn h_and_t_open_the_screens() {
+    let mut h = staging();
+    h.key_press(egui::Key::H);
+    wait_until(&mut h, "the Helm placeholder", on_helm);
+    h.key_press(egui::Key::T);
+    wait_until(&mut h, "the Topology placeholder", on_topology);
+}
+
+#[test]
+fn the_palette_lists_and_opens_both_screens() {
+    let mut h = staging();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(3);
+    assert!(shown(&h, "Helm releases"));
+    assert!(shown(&h, "Topology"));
+}
+
+#[test]
+fn the_helm_placeholder_reads_the_release_list() {
+    // provenance: the demo's staging-eu has the mock's four releases, so the read succeeds.
+    let mut h = staging();
+    h.key_press(egui::Key::H);
+    wait_until(&mut h, "the read", |h| shown(h, "Helm storage was read."));
+}
+
+#[test]
+fn install_and_upgrade_are_drawn_disabled() {
+    // provenance: the mock's SCREENS.helm draws Install chart and Upgrade disabled with the hover
+    // text in `screens::helm::{INSTALL_HOVER, UPGRADE_HOVER}` (checked against the mock's text).
+    let mut h = staging();
+    h.key_press(egui::Key::H);
+    wait_until(&mut h, "the Helm placeholder", on_helm);
+    for title in ["Install chart", "Upgrade"] {
+        let node = h.get_by_label(title);
+        assert!(node.accesskit_node().is_disabled(), "{title} is enabled");
+    }
+    assert_eq!(
+        crate::screens::Screens::helm_hover_texts(),
+        [
+            "Install needs chart repositories and the network. It is built in a later wave.",
+            "Upgrade needs chart repositories and the network. It is built in a later wave.",
+        ]
+    );
+}
+
+#[test]
+fn the_topology_placeholder_says_the_engine_is_not_built() {
+    // The step-0 stub of `lens_api::topology_view` answers Unsupported with this reason.
+    let mut h = staging();
+    h.key_press(egui::Key::T);
+    wait_until(&mut h, "the reason", |h| {
+        shown(h, "the topology engine is not built yet")
+    });
+}

@@ -12,6 +12,7 @@ mod crds;
 mod deployments;
 mod events;
 mod forwards;
+mod helm;
 pub(crate) use events::Target;
 mod kinds;
 pub(crate) use kinds::DetailRead;
@@ -27,6 +28,7 @@ mod secrets;
 mod states;
 mod table;
 mod terminals;
+mod topology;
 pub(crate) use terminals::TerminalRequest;
 pub(crate) mod yaml;
 
@@ -42,7 +44,8 @@ use lens_api::{Api, Watch};
 use lens_core::{
     Action, ApiGroupKinds, ContextId, CrdKind, CustomList, DeploymentRow, EventRow, ForwardSummary,
     KindList, KindRow, NamespaceRow, NamespaceScope, NodeRow, NodeUsage, ObjectRef, Overview,
-    PodRow, Problem, QueryResult, ResourceKind, SecretRow,
+    PodRow, Problem, QueryResult, ReleaseList, ResourceKind, SecretRow, TopologyInputs,
+    TopologyOutcome,
 };
 use std::time::SystemTime;
 
@@ -59,6 +62,34 @@ pub(crate) struct Feed<'a, T> {
     pub result: Option<&'a QueryResult<Vec<T>>>,
     /// When the app started the watch, for "Connecting for 42s".
     pub started: Option<SystemTime>,
+}
+
+/// The Helm releases read as the Helm releases screen sees it: Helm storage has no watch, so
+/// this is one list call, read again every 30 seconds.
+#[allow(
+    dead_code,
+    reason = "the Helm releases screen task reads the fields the placeholder does not"
+)]
+pub(crate) struct ReleasesFeed<'a> {
+    /// The latest answer; `None` until the first one (the screen says "reading").
+    pub result: Option<&'a QueryResult<ReleaseList>>,
+    /// When the screen was first opened, for "Reading for 4 s".
+    pub started: Option<SystemTime>,
+    /// When the next read is due, for the snapshot line.
+    pub next_read: Option<SystemTime>,
+}
+
+/// The topology as the Topology screen sees it: the inputs watch, and the graph `lens-api` made
+/// of its latest value.
+#[allow(
+    dead_code,
+    reason = "the Topology screen task reads the fields the placeholder does not"
+)]
+pub(crate) struct TopologyFeed<'a> {
+    /// The inputs watch (its result is a one-element list).
+    pub feed: Feed<'a, TopologyInputs>,
+    /// The graph and layout, or why there is none; `None` until the first inputs arrive.
+    pub outcome: Option<&'a TopologyOutcome>,
 }
 
 /// Everything the Wave 3 screens read, as of this frame. The app builds it once; a screen takes
@@ -112,6 +143,12 @@ pub(crate) struct Feeds<'a> {
     pub terminal_notes: &'a [crate::dock::CleanupNote],
     /// Whether a closed node shell's pod is still being deleted.
     pub terminal_closing: bool,
+    /// The Helm releases read; `Some` only while Helm releases is shown.
+    pub releases: Option<ReleasesFeed<'a>>,
+    /// The topology inputs and graph; `Some` only while Topology is shown.
+    pub topology: Option<TopologyFeed<'a>>,
+    /// The revealed Helm values on screen, if any (rule D7: draw, never copy).
+    pub helm_values: Option<crate::app::HelmValuesView<'a>>,
 }
 
 /// What a screen asks the app to do. The app is the one that talks to the confirmation gate and
@@ -232,6 +269,8 @@ impl Screens {
             | Screen::CustomResources
             | Screen::PortForwards
             | Screen::Terminals
+            | Screen::Helm
+            | Screen::Topology
             | Screen::NotBuilt => None,
         }
     }
@@ -253,6 +292,8 @@ impl Screens {
             | crate::shell::Screen::Overview
             | crate::shell::Screen::PortForwards
             | crate::shell::Screen::Terminals
+            | crate::shell::Screen::Helm
+            | crate::shell::Screen::Topology
             | crate::shell::Screen::NotBuilt => {}
         }
     }
@@ -414,6 +455,29 @@ impl Screens {
     /// Whether a dialog of the screen on show is open, so the keys of the screens behind it wait.
     pub(crate) fn modal_open(&self, screen: crate::shell::Screen) -> bool {
         matches!(screen, crate::shell::Screen::PortForwards) && self.forwards.modal_open()
+    }
+
+    /// The mock's hover texts of the disabled Install chart and Upgrade buttons, for the tests.
+    #[cfg(test)]
+    pub(crate) fn helm_hover_texts() -> [&'static str; 2] {
+        [helm::INSTALL_HOVER, helm::UPGRADE_HOVER]
+    }
+
+    /// The release and revision the Helm releases screen has selected, which a revealed values
+    /// text must match to stay on screen. A placeholder until the screen task lands: no release is
+    /// selected, so nothing revealed survives a frame.
+    pub(crate) fn helm_selection() -> Option<(lens_core::ReleaseRef, i64)> {
+        None
+    }
+
+    /// Draws the Helm releases screen's body.
+    pub(crate) fn show_helm(ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        helm::show(ui, ctx, feeds);
+    }
+
+    /// Draws the Topology screen's body.
+    pub(crate) fn show_topology(ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        topology::show(ui, ctx, feeds);
     }
 
     /// Draws the Terminals screen's body.
