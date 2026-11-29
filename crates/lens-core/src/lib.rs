@@ -62,7 +62,7 @@ pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, 
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
 pub use terminal::{NodeShellPod, TermSize, TermState, TerminalKind};
-pub use vt::{TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
+pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
 
 /// How current a piece of cluster state is (rule A2). Part of every query result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

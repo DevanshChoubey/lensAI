@@ -24,6 +24,8 @@ futures = "0.3"
 serde_yaml = "0.9"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util"] }
+# Pseudo-terminal for the local terminal tab (lens-api). Already in Cargo.lock through srelens.
+portable-pty = "0.9"
 # Line diff for Edit YAML; already in Cargo.lock through srelens.
 similar = "2"
 anyhow = "1"

@@ -1,11 +1,12 @@
 //! `Api::open_terminal`, the gated node shell and the leftover debug pods (rules A4, A5, D3,
-//! D4). The local terminal is an interface only in this step.
+//! D4). The local terminal runs the user's shell on a pseudo-terminal.
 
 use super::{Api, Ticket};
 use crate::actions::{Confirmation, target_of};
 use crate::node_shell::{DEFAULT_NODE_SHELL_IMAGE, NodeShellPlan, NodeShellSpec, spec_for};
 use crate::terminal::{
-    CleanupCell, DEFAULT_TERMINAL_BUFFER, ExecRequest, PodCleanup, SessionSetup, TerminalSession,
+    CleanupCell, DEFAULT_TERMINAL_BUFFER, ExecRequest, LocalEnv, LocalPlan, PodCleanup,
+    SessionSetup, TerminalSession, run_local,
 };
 use lens_core::{
     DryRun, NodeShellPod, ObjectRef, QueryError, QueryErrorKind, QueryResult, ResourceKind,
@@ -17,7 +18,9 @@ impl Api {
     /// Opens a terminal tab and returns at once; it is `Connecting` until the first byte (rule
     /// D1). A pod exec runs the command in the container. A node shell cannot be opened here:
     /// it needs [`Api::prepare_node_shell`] and [`Api::open_node_shell`], so the confirmation
-    /// gate cannot be skipped. A local terminal is not wired yet and is `Failed` saying so.
+    /// gate cannot be skipped. A local terminal runs the user's shell on a pseudo-terminal, with
+    /// `KUBECONFIG` set so `kubectl` targets the tab's context (see
+    /// [`Api::set_local_terminal`]); if the shell cannot start the tab is `Failed` saying why.
     pub fn open_terminal(&self, kind: &TerminalKind, size: TermSize) -> TerminalSession {
         let failed = |message: &str, target: Option<&ObjectRef>| {
             let error = QueryError {
@@ -41,10 +44,27 @@ impl Api {
             )
         };
         match kind {
-            TerminalKind::Local { .. } => failed(
-                "the local terminal is not wired yet (it needs a pseudo-terminal)",
-                None,
-            ),
+            TerminalKind::Local { context } => {
+                let config = self
+                    .local_terminal
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                let plan = LocalPlan::resolve(&config, &LocalEnv::from_process(), context.clone());
+                let span = tracing::info_span!("terminal", context = %context, local = true);
+                TerminalSession::spawn(
+                    SessionSetup {
+                        handle: self.handle(),
+                        kind: kind.clone(),
+                        capacity: DEFAULT_TERMINAL_BUFFER,
+                        repaint: Arc::clone(&self.repaint),
+                        clock: Arc::clone(&self.clock),
+                        cleanup: CleanupCell::new(None),
+                    },
+                    move |io| run_local(plan, size, io),
+                    span,
+                )
+            }
             TerminalKind::NodeShell { node } => failed(
                 "a node shell must be opened with prepare_node_shell and open_node_shell, which \
                  ask for confirmation",
@@ -82,6 +102,16 @@ impl Api {
                 )
             }
         }
+    }
+
+    /// Sets where and how local terminals run: the program, the directory of the generated
+    /// kubeconfig, the user's kubeconfig files. Applies to terminals opened afterwards. The
+    /// default reads `$SHELL`, `$KUBECONFIG` and `$XDG_RUNTIME_DIR`.
+    pub fn set_local_terminal(&self, config: crate::LocalTerminalConfig) {
+        *self
+            .local_terminal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = config;
     }
 
     /// Sets the image node shells run. Applies to plans prepared afterwards. An empty value
