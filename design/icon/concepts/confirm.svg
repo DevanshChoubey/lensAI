@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Confirm: the short stroke is the proposal (pale), the long stroke is the human's confirmation (white). -->
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="496"><stop offset="0" stop-color="#C42C7B"/><stop offset="1" stop-color="#9C1D5F"/></linearGradient></defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#g)"/>
+  <rect x="22" y="22" width="468" height="468" rx="106" fill="none" stroke="#E0569C" stroke-width="12"/>
+  <path d="M136 268 L216 348" fill="none" stroke="#F6B8D8" stroke-width="64" stroke-linecap="round"/>
+  <path d="M216 348 L380 168" fill="none" stroke="#FFFFFF" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
