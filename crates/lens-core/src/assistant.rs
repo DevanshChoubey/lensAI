@@ -153,6 +153,9 @@ pub struct Answer {
     pub sent_bytes: u64,
     /// The provider host the questions and reads went to.
     pub host: String,
+    /// The reply stopped at the model's output limit and may be incomplete. Set by the engine from
+    /// the provider's stop reason; nothing was proposed from a cut-off turn.
+    pub cut_off: bool,
 }
 
 impl Answer {
@@ -479,6 +482,10 @@ pub enum AssistantError {
     /// The app is locked.
     #[error("the app is locked")]
     Locked,
+    /// The conversation does not exist or is about another context; a conversation is bound to
+    /// the context it started on.
+    #[error("that conversation is not on this context")]
+    WrongContext,
     /// The user pressed Stop, or closed the question.
     #[error("stopped")]
     Cancelled,
@@ -508,6 +515,7 @@ impl AssistantError {
             | Self::CutOff
             | Self::RoundLimit
             | Self::Locked
+            | Self::WrongContext
             | Self::Cancelled => None,
         }
     }
@@ -532,6 +540,7 @@ impl fmt::Debug for AssistantError {
             Self::CutOff => f.write_str("CutOff"),
             Self::RoundLimit => f.write_str("RoundLimit"),
             Self::Locked => f.write_str("Locked"),
+            Self::WrongContext => f.write_str("WrongContext"),
             Self::Cancelled => f.write_str("Cancelled"),
         }
     }
@@ -588,6 +597,7 @@ mod tests {
             reads: Vec::new(),
             sent_bytes: 0,
             host: "api.example.com".to_owned(),
+            cut_off: false,
         };
         assert_eq!(
             answer(Some(Freshness::Stale { since: t })).stale_since(),
@@ -656,6 +666,7 @@ mod tests {
             reads: Vec::new(),
             sent_bytes: 0,
             host: String::new(),
+            cut_off: false,
         };
         assert_eq!(answer.cited(), vec![SourceId(1), SourceId(2)]);
     }
