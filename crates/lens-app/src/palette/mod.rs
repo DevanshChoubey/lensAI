@@ -211,7 +211,8 @@ impl Palette {
                 | Action::OpenLogs
                 | Action::ShowYaml
                 | Action::DeleteSelected
-                | Action::Back => {}
+                | Action::Back
+                | Action::CloseDetail => {}
             }
         }
         if picked.is_none() && !close {

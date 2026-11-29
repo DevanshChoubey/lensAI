@@ -10,12 +10,17 @@ use lens_core::{
     Action, ActionOutcome, ContextId, DeploymentRow, NamespaceScope, NodeRow, ObjectRef,
     QueryError, QueryErrorKind, QueryResult, ResourceKind, StreamState,
 };
+use lens_core::{Clock, SystemClock};
 use std::sync::Arc;
 
 fn backend(name: &str) -> (SrelensBackend, std::path::PathBuf) {
+    backend_with_clock(name, Arc::new(SystemClock))
+}
+
+fn backend_with_clock(name: &str, clock: Arc<dyn Clock>) -> (SrelensBackend, std::path::PathBuf) {
     let dir = scratch(name);
     let path = write_kubeconfig(&dir, "config", KUBECONFIG);
-    (SrelensBackend::new(vec![path]), dir)
+    (SrelensBackend::new_with_clock(vec![path], clock), dir)
 }
 
 fn missing() -> ContextId {
@@ -150,8 +155,7 @@ fn node() -> ObjectRef {
 async fn every_wave_3_action_fails_typed_against_an_unknown_context() {
     // provenance: as `assert_bad_kubeconfig`. Each action must reach the client cache, get the
     // typed failure, and neither invent a version nor claim a change.
-    let (backend, dir) = backend("offline-wave3-actions");
-    let backend = backend.with_clock(Arc::new(FixedClock));
+    let (backend, dir) = backend_with_clock("offline-wave3-actions", Arc::new(FixedClock));
     let cases = [
         (
             Action::ScaleDeployment { replicas: 2 },
@@ -227,4 +231,19 @@ async fn the_deployment_and_node_watches_fail_typed() {
     };
     assert_bad_kubeconfig(error, "Node");
     assert_eq!(error.target.namespace, None);
+}
+
+#[test]
+fn the_restart_stamp_comes_from_the_clock_the_backend_was_built_with() {
+    // derived: `FixedClock` is 500_000 hours after the epoch, 1_800_000_000 s, which is
+    // 2027-01-15T08:00:00Z (1_800_000_000 / 86_400 = 20_833 days and 8 h after 1970-01-01; day
+    // 20_833 is 2027-01-15). The stamp is what `kubectl rollout restart` writes: RFC 3339 UTC to
+    // the second. A backend built with `new` reads the system clock, which is not that instant.
+    let (injected, dir) = backend_with_clock("offline-injected-clock", Arc::new(FixedClock));
+    let stamp = super::patch_actions::restart_stamp(injected.clock.now()).expect("stamp");
+    assert_eq!(stamp, "2027-01-15T08:00:00Z");
+    let (system, other) = backend("offline-system-clock");
+    assert_ne!(system.clock.now(), injected.clock.now());
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::remove_dir_all(&other).ok();
 }

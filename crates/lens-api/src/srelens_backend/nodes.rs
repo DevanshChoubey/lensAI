@@ -90,19 +90,19 @@ fn taint_effect(text: &str) -> TaintEffect {
 }
 
 /// `status.allocatable.pods` is a plain integer quantity (a pod count). Anything else, such as
-/// a fraction or a suffix, is refused rather than rounded. Absent is 0: the kubelet has not
-/// reported allocatable yet and `NodeRow` has no way to say so (filed in
-/// `docs/interface-requests.md`).
-fn allocatable_pods(node: &Node) -> Result<u32, String> {
+/// a fraction or a suffix, is refused rather than rounded. Absent is `None`: the kubelet has not
+/// reported allocatable yet.
+fn allocatable_pods(node: &Node) -> Result<Option<u32>, String> {
     let quantity = node
         .status
         .as_ref()
         .and_then(|s| s.allocatable.as_ref())
         .and_then(|a| a.get("pods"));
     match quantity {
-        None => Ok(0),
+        None => Ok(None),
         Some(q) => {
             q.0.parse::<u32>()
+                .map(Some)
                 .map_err(|_| format!("allocatable pods {:?} is not a whole number", q.0))
         }
     }
@@ -142,10 +142,10 @@ pub(super) fn node_row(node: &Node) -> Result<NodeRow, String> {
         ready: NodeReady::from_conditions(&conditions),
         roles,
         unschedulable: spec.and_then(|s| s.unschedulable).unwrap_or(false),
-        // Empty until the kubelet has reported `status.nodeInfo`.
+        // `None` until the kubelet has reported `status.nodeInfo`.
         kubelet_version: status
             .and_then(|s| s.node_info.as_ref())
-            .map_or_default(|i| i.kubelet_version.clone()),
+            .map(|i| i.kubelet_version.clone()),
         internal_ip: status
             .and_then(|s| s.addresses.as_ref())
             .and_then(|a| a.iter().find(|a| a.type_ == "InternalIP"))
@@ -227,10 +227,10 @@ mod tests {
         // Roles are the label suffixes, sorted; the empty suffix is not a role.
         assert_eq!(r.roles, ["control-plane", "worker"]);
         assert!(r.unschedulable);
-        assert_eq!(r.kubelet_version, "v1.31.2");
+        assert_eq!(r.kubelet_version.as_deref(), Some("v1.31.2"));
         assert_eq!(r.internal_ip.as_deref(), Some("10.0.0.7"));
         assert_eq!(r.zone.as_deref(), Some("zone-1"));
-        assert_eq!(r.allocatable_pods, 110);
+        assert_eq!(r.allocatable_pods, Some(110));
         assert_eq!(
             r.created,
             Some(UNIX_EPOCH + Duration::from_secs(1_767_323_045))
@@ -278,7 +278,7 @@ mod tests {
         let r = row(j).expect("row");
         assert_eq!(r.ready, NodeReady::Unknown);
         assert!(!r.unschedulable);
-        assert_eq!((r.kubelet_version.as_str(), r.allocatable_pods), ("", 0));
+        assert_eq!((r.kubelet_version, r.allocatable_pods), (None, None));
         assert_eq!((r.internal_ip, r.zone, r.created), (None, None, None));
         assert!(r.roles.is_empty() && r.taints.is_empty() && r.pressures.is_empty());
     }
