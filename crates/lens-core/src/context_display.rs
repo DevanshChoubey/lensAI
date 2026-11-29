@@ -337,7 +337,7 @@ mod tests {
         let a = ContextDisplay::of("arn:aws:eks:eu-west-1:111122223333:cluster/app", None);
         let again = ContextDisplay::of("arn:aws:eks:eu-west-1:111122223333:cluster/app", None);
         assert_eq!(a, again);
-        let seed = format!("app\u{1f}eu-west-1");
+        let seed = String::from("app\u{1f}eu-west-1");
         assert_eq!(u32::from(a.color_slot), fnv1a(seed.as_bytes()) % 8);
     }
 

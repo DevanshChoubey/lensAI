@@ -48,7 +48,9 @@ pub(super) fn glyph_width(ui: &Ui) -> f32 {
 /// scroll extent; a drawn row uses its laid-out height.
 #[expect(
     clippy::float_arithmetic,
-    reason = "wrapping geometry in points (rule A8)"
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "wrapping geometry in points (rule A8); the count is floored and at least 1"
 )]
 pub(super) fn estimated_lines(row: &Row, width: f32, glyph: f32) -> usize {
     let Row::Line { line, level } = row else {
@@ -228,6 +230,10 @@ fn format(color: egui::Color32) -> TextFormat {
     }
 }
 
+#[expect(
+    clippy::float_arithmetic,
+    reason = "column geometry in points (rule A8)"
+)]
 /// A line split for the wrapped layout: the dim timestamp and coloured level word (if there is a
 /// level), the message job, and the x the message starts at.
 fn split(

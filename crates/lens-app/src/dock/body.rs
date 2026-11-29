@@ -245,6 +245,6 @@ mod tests {
     // derived: nothing to say is no lines.
     #[test]
     fn empty_text_is_no_lines() {
-        assert!(wrap_words("   ", 10).is_empty());
+        assert_eq!(wrap_words("   ", 10), Vec::<String>::new());
     }
 }
