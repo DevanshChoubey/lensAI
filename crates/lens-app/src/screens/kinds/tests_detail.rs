@@ -51,7 +51,7 @@ fn an_ingress_detail_shows_its_rules_and_a_tls_link_that_opens_secrets() {
     see(&mut h, "shop.example.com");
     see(&mut h, "shop-tls");
     h.get_by_label("shop-tls").click();
-    see(&mut h, "Secrets arrives in this wave");
+    see(&mut h, "Values stay hidden");
 }
 
 #[test]
