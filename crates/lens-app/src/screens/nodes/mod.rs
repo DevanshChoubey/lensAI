@@ -208,7 +208,7 @@ fn body(
     let theme = ctx.theme;
     let split = side_pane::begin(ui, state.pane.mode());
     split.list_ui(ui, |ui| {
-        list_pane(ui, ctx, state, rows, (figures, true), out)
+        list_pane(ui, ctx, state, rows, (figures, true), out);
     });
     let event = split.pane_ui(ui, &theme, ("Node", "Close node"), |ui| {
         let row = rows.iter().find(|r| r.name == key.name);
