@@ -6,7 +6,8 @@
 //! 1. Break cycles with an iterative depth-first search, reversing each back edge.
 //! 2. Layer by longest path (Kahn's algorithm, queue in sort order).
 //! 3. Order each layer by four barycenter sweeps (down, up, down, up). Barycenters are compared
-//!    by cross-multiplication, ties by previous row, then by sort order.
+//!    by cross-multiplication, ties by previous row, then by sort order. Placeholders then move
+//!    below the rest of their layer.
 
 use lens_core::{NodeId, NodeKind, Placed, TopologyGraph, TopologyLayout, TopologyNode};
 use std::cmp::Ordering;
@@ -41,7 +42,8 @@ pub fn layout(graph: &TopologyGraph) -> TopologyLayout {
     let floor = layer_floors(graph, &order);
     let (dag_succ, dag_pred) = dag(&edges, &reversed, n);
     let layer = longest_path(&dag_succ, &floor);
-    let rows = order_layers(&layer, &dag_succ, &dag_pred);
+    let last = placeholders_last(graph, &order);
+    let rows = order_layers(&layer, &dag_succ, &dag_pred, &last);
     let placed = graph
         .nodes
         .iter()
@@ -242,7 +244,7 @@ fn longest_path(succ: &[Vec<usize>], floor: &[usize]) -> Vec<usize> {
 }
 
 /// The row of each position after the barycenter sweeps. Within a layer rows are 0, 1, 2, ...
-fn order_layers(layer: &[usize], succ: &Adjacency, pred: &Adjacency) -> Vec<usize> {
+fn order_layers(layer: &[usize], succ: &Adjacency, pred: &Adjacency, last: &[bool]) -> Vec<usize> {
     let depth = layer.iter().max().map_or(0, |m| m + 1);
     let mut members: Vec<Vec<usize>> = vec![Vec::new(); depth];
     for (p, l) in layer.iter().enumerate() {
@@ -270,7 +272,28 @@ fn order_layers(layer: &[usize], succ: &Adjacency, pred: &Adjacency) -> Vec<usiz
             }
         }
     }
+    // A stand-in box has no links, so no barycenter places it: it goes below the rest of its
+    // layer, as the mock draws "+ N more objects".
+    for list in &mut members {
+        list.sort_by_key(|p| (at(last, *p, false), at(&row, *p, 0)));
+        for (r, p) in list.iter().enumerate() {
+            put(&mut row, *p, r);
+        }
+    }
     row
+}
+
+/// Which positions are stand-in boxes (placeholders), to be kept below the rest of their layer.
+fn placeholders_last(graph: &TopologyGraph, order: &[usize]) -> Vec<bool> {
+    order
+        .iter()
+        .map(|i| {
+            graph
+                .nodes
+                .get(*i)
+                .is_some_and(|node| node.kind == NodeKind::Placeholder)
+        })
+        .collect()
 }
 
 /// Sorts one layer by the barycenter of each member's neighbours' rows and writes the new rows.

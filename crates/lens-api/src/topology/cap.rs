@@ -70,10 +70,25 @@ pub(super) fn apply(
         .into_iter()
         .filter(|e| kept_ids.contains(&e.from) && kept_ids.contains(&e.to))
         .collect();
+    let mut placeholders = placeholders;
+    placeholders.push(more_node(notice.total.saturating_sub(notice.shown)));
     Capped {
         nodes: with_placeholders(kept, placeholders),
         edges,
         notice: Some(notice),
+    }
+}
+
+/// The `+ N more objects` stand-in, which the mock draws dashed under the first layer.
+fn more_node(hidden: u32) -> TopologyNode {
+    TopologyNode {
+        id: super::graph::node_id(NodeKind::Placeholder, None, "more", None),
+        kind: NodeKind::Placeholder,
+        namespace: None,
+        name: format!("+ {hidden} more objects"),
+        port: None,
+        readiness: lens_core::Readiness::NotChecked,
+        tone: Tone::Idle,
     }
 }
 
@@ -103,12 +118,27 @@ fn priority(node: &TopologyNode, neighbours: &BTreeSet<&NodeId>) -> Priority {
     }
 }
 
-/// What was hidden, by kind in kind-rank order.
+/// Where a kind comes in the banner's sentence: the mock's "61 Deployments, 4 StatefulSets,
+/// 9 DaemonSets, 134 Services and 54 Ingresses" (workloads first, then what reaches them).
+fn hidden_order(kind: NodeKind) -> u8 {
+    match kind {
+        NodeKind::Deployment => 0,
+        NodeKind::StatefulSet => 1,
+        NodeKind::DaemonSet => 2,
+        NodeKind::Service => 3,
+        NodeKind::Ingress => 4,
+        NodeKind::ExternalHost => 5,
+        NodeKind::OutOfScope => 6,
+        NodeKind::Placeholder => 7,
+    }
+}
+
+/// What was hidden, by kind in the banner's order.
 fn notice(nodes: &[TopologyNode], kept: &BTreeSet<NodeId>) -> CapNotice {
     let mut by_kind: BTreeMap<u8, (NodeKind, u32)> = BTreeMap::new();
     let mut hidden_not_ready: u32 = 0;
     for n in nodes.iter().filter(|n| !kept.contains(&n.id)) {
-        let held = by_kind.entry(n.kind.rank()).or_insert((n.kind, 0));
+        let held = by_kind.entry(hidden_order(n.kind)).or_insert((n.kind, 0));
         held.1 = held.1.saturating_add(1);
         if is_not_ready(n.tone) {
             hidden_not_ready = hidden_not_ready.saturating_add(1);

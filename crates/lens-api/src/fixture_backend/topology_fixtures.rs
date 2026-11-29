@@ -11,7 +11,8 @@ use lens_core::{
     CapNotice, EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, HiddenCount, IngressBackend,
     IngressInput, IngressRule, MissingKind, MissingNode, NodeId, NodeKind, Placed, PortRef,
     QueryErrorKind, Readiness, ServiceInput, TOPOLOGY_NODE_CAP, Tone, TopologyEdge, TopologyGraph,
-    TopologyInputs, TopologyLayout, TopologyNode, TopologyView, WorkloadInput, WorkloadKind,
+    TopologyInputs, TopologyLayout, TopologyNode, TopologySummary, TopologyView, WorkloadInput,
+    WorkloadKind,
 };
 use std::collections::BTreeMap;
 
@@ -465,13 +466,19 @@ fn layout(layers: u16, rows: u16, placed: Vec<Placed>) -> TopologyLayout {
     }
 }
 
+/// Fills in the summary the engine would: counts of the objects and links the view holds.
+fn summarised(mut view: TopologyView) -> TopologyView {
+    view.graph.summary = TopologySummary::of(&view.graph.nodes, view.graph.edges.len());
+    view
+}
+
 /// The mock's "ok" state: 8 objects and 7 links in payments and checkout.
 pub fn view_ok() -> TopologyView {
     let (graph, placed) = ok_graph();
-    TopologyView {
+    summarised(TopologyView {
         graph,
         layout: layout(6, 2, placed),
-    }
+    })
 }
 
 /// The mock's "partial": the Ingress node is a dashed placeholder, six links.
@@ -490,13 +497,13 @@ pub fn view_partial() -> TopologyView {
             "missing-ingress",
             NodeKind::Placeholder,
             None,
-            "Ingresses: not readable",
+            "Ingresses",
             Readiness::NotChecked,
             Tone::Idle,
             None,
         ),
     );
-    TopologyView {
+    summarised(TopologyView {
         graph,
         layout: layout(
             6,
@@ -511,7 +518,7 @@ pub fn view_partial() -> TopologyView {
                 })
                 .collect(),
         ),
-    }
+    })
 }
 
 fn capped(hidden_not_ready: u32) -> TopologyView {
@@ -537,14 +544,6 @@ fn capped(hidden_not_ready: u32) -> TopologyView {
         shown: u32::try_from(TOPOLOGY_NODE_CAP).unwrap_or(u32::MAX),
         hidden: vec![
             HiddenCount {
-                kind: NodeKind::Ingress,
-                count: 54,
-            },
-            HiddenCount {
-                kind: NodeKind::Service,
-                count: 134,
-            },
-            HiddenCount {
                 kind: NodeKind::Deployment,
                 count: 61,
             },
@@ -556,18 +555,43 @@ fn capped(hidden_not_ready: u32) -> TopologyView {
                 kind: NodeKind::DaemonSet,
                 count: 9,
             },
+            HiddenCount {
+                kind: NodeKind::Service,
+                count: 134,
+            },
+            HiddenCount {
+                kind: NodeKind::Ingress,
+                count: 54,
+            },
         ],
         hidden_not_ready,
     });
+    // The mock puts the "+ 262 more objects" box in layer 0, below the last node of that layer.
+    let below = placed_nodes
+        .iter()
+        .filter(|p| p.layer == 0)
+        .map(|p| p.row.saturating_add(1))
+        .max()
+        .unwrap_or(0);
+    graph.nodes.push(node(
+        "more",
+        NodeKind::Placeholder,
+        None,
+        "+ 262 more objects",
+        Readiness::NotChecked,
+        Tone::Idle,
+        None,
+    ));
+    placed_nodes.push(placed("more", 0, below));
     let rows = placed_nodes
         .iter()
         .map(|p| p.row)
         .max()
         .map_or(0, |r| r + 1);
-    TopologyView {
+    summarised(TopologyView {
         graph,
         layout: layout(6, rows, placed_nodes),
-    }
+    })
 }
 
 /// The mock's "capped": 150 of 412 shown, every not-ready object among them.
@@ -657,7 +681,7 @@ fn cycle_edges() -> Vec<TopologyEdge> {
 
 /// Two Deployments calling each other's Service: one edge is reversed in the layout.
 pub fn view_cycle() -> TopologyView {
-    TopologyView {
+    summarised(TopologyView {
         graph: TopologyGraph {
             nodes: cycle_nodes(),
             edges: cycle_edges(),
@@ -674,5 +698,5 @@ pub fn view_cycle() -> TopologyView {
             ],
             reversed_edges: vec![3],
         },
-    }
+    })
 }

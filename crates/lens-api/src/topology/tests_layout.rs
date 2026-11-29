@@ -467,8 +467,9 @@ fn a_capped_random_graph_still_lays_out_within_the_cap() {
     let mut rng = Rng(7);
     let inputs = random_inputs(&mut rng, 200);
     let g = build_graph(&inputs, &NamespaceScope::All);
-    assert_eq!(g.nodes.len(), 150);
+    // 150 kept nodes plus the `+ N more objects` placeholder.
+    assert_eq!(g.nodes.len(), 151);
     assert!(g.cap.is_some());
     let l = layout(&g);
-    assert_eq!(l.placed.len(), 150);
+    assert_eq!(l.placed.len(), 151);
 }
