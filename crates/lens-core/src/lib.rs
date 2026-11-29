@@ -81,8 +81,8 @@ pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, 
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
 pub use settings::{
-    AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind, RevealMode, SettingValue,
-    Settings, SettingsIssue, TextSize, Theme, WatchReconnect,
+    AppliedSettings, AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind, RevealMode,
+    SettingValue, Settings, SettingsIssue, TextSize, Theme, WatchReconnect, WatchReconnectEffect,
 };
 pub use terminal::{NodeShellPod, TermSize, TermState, TerminalKind};
 pub use topology::{

@@ -55,19 +55,9 @@ impl std::fmt::Debug for SettingsStore {
 impl SettingsStore {
     /// Reads `path`. Never fails: see the module doc.
     pub fn open(path: &Path) -> Self {
-        let state = match std::fs::read_to_string(path) {
-            Ok(text) => parse(&text),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => State {
-                settings: Settings::default(),
-                issues: Vec::new(),
-                doc: DocumentMut::new(),
-                readable: true,
-            },
-            Err(e) => unreadable(&e.to_string()),
-        };
         Self {
             path: Some(path.to_owned()),
-            state: Mutex::new(state),
+            state: Mutex::new(load(path)),
         }
     }
 
@@ -94,12 +84,19 @@ impl SettingsStore {
         self.lock().settings.clone()
     }
 
+    /// Whether `context` is in the file's protected list (read by the confirmation gate).
+    pub fn is_protected(&self, context: &str) -> bool {
+        self.lock().settings.is_protected(context)
+    }
+
     /// What was not used as written when the file was read.
     pub fn issues(&self) -> Vec<SettingsIssue> {
         self.lock().issues.clone()
     }
 
-    /// Applies `change` and writes the keys it changed.
+    /// Applies `change` and writes the keys it changed. The file is read again first, so an edit
+    /// made outside the app since the last read is kept (and a file fixed by hand becomes
+    /// writable again).
     ///
     /// # Errors
     ///
@@ -107,6 +104,9 @@ impl SettingsStore {
     /// written), [`SettingsError::Write`] when the write failed (the settings are unchanged).
     pub fn update(&self, change: impl FnOnce(&mut Settings)) -> Result<Settings, SettingsError> {
         let mut state = self.lock();
+        if let Some(path) = &self.path {
+            *state = load(path);
+        }
         if !state.readable {
             let reason = state
                 .issues
@@ -134,6 +134,19 @@ impl SettingsStore {
     }
 }
 
+fn load(path: &Path) -> State {
+    match std::fs::read_to_string(path) {
+        Ok(text) => parse(&text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => State {
+            settings: Settings::default(),
+            issues: Vec::new(),
+            doc: DocumentMut::new(),
+            readable: true,
+        },
+        Err(e) => unreadable(&e.to_string()),
+    }
+}
+
 fn unreadable(reason: &str) -> State {
     State {
         settings: Settings::default(),
@@ -151,6 +164,11 @@ fn parse(text: &str) -> State {
         Err(e) => return unreadable(&e.to_string()),
     };
     let mut issues = Vec::new();
+    for table in ["appearance", "clusters", "assistant", "security"] {
+        if let Some(found) = doc.get(table).filter(|i| i.as_table_like().is_none()) {
+            unknown(&mut issues, table, "", found);
+        }
+    }
     let d = Settings::default();
     let settings = Settings {
         theme: read_enum(&doc, "appearance", "theme", d.theme, &mut issues),
@@ -187,7 +205,11 @@ fn item<'a>(doc: &'a DocumentMut, table: &str, key: &str) -> Option<&'a Item> {
 
 fn unknown(issues: &mut Vec<SettingsIssue>, table: &str, key: &str, found: &Item) {
     issues.push(SettingsIssue::UnknownValue {
-        key: format!("{table}.{key}"),
+        key: if key.is_empty() {
+            table.to_owned()
+        } else {
+            format!("{table}.{key}")
+        },
         value: found.to_string().trim().to_owned(),
     });
 }
@@ -382,18 +404,30 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("toml.tmp");
+    // A leftover temp file from a crash keeps its old mode when reopened, so start clean.
+    match std::fs::remove_file(&tmp) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
     let mut file = options.open(&tmp)?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()?;
+    let written = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all());
     drop(file);
-    std::fs::rename(&tmp, path)
+    let done = written.and_then(|()| std::fs::rename(&tmp, path));
+    if done.is_err() {
+        // Best effort: the old file is intact whatever happens to the temp file.
+        let _ = std::fs::remove_file(&tmp);
+    }
+    done
 }
 
 #[cfg(test)]

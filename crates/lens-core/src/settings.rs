@@ -236,9 +236,69 @@ impl Settings {
     }
 }
 
+/// What the engine does with the watch reconnect setting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WatchReconnectEffect {
+    /// The engine applies this delay.
+    Applied(WatchReconnect),
+    /// The engine does not apply it, for the reason given; the pane draws the buttons disabled.
+    Unsupported {
+        /// Why, in words for the user.
+        reason: String,
+    },
+}
+
+/// The display and watch settings as the engine applies them (rule C5: the UI reads these and
+/// derives nothing). Text size and density are the saved choices; the screen maps them to its
+/// own metrics. Watch reconnect is `Unsupported` while the engine marks a dropped watch stale
+/// the moment it drops (rule A2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppliedSettings {
+    /// The text size in force.
+    pub text_size: TextSize,
+    /// The row density in force.
+    pub density: Density,
+    /// Whether and how the watch reconnect delay is applied.
+    pub watch_reconnect: WatchReconnectEffect,
+}
+
+impl Settings {
+    /// The display and watch settings as the engine applies them.
+    pub fn applied(&self) -> AppliedSettings {
+        AppliedSettings {
+            text_size: self.text_size,
+            density: self.density,
+            watch_reconnect: WatchReconnectEffect::Unsupported {
+                reason: "a dropped watch turns the view stale the moment it drops, so a view is \
+                         never shown as live after its connection was lost"
+                    .to_owned(),
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn applied_settings_carry_the_saved_choices_and_say_reconnect_is_unsupported() {
+        // provenance: derived from rule A2 (a dropped watch never keeps showing as live): a
+        // reconnect delay would show a dropped watch as live, so the engine cannot apply it.
+        let settings = Settings {
+            text_size: TextSize::Large,
+            density: Density::Comfortable,
+            watch_reconnect: WatchReconnect::Secs60,
+            ..Settings::default()
+        };
+        let applied = settings.applied();
+        assert_eq!(applied.text_size, TextSize::Large);
+        assert_eq!(applied.density, Density::Comfortable);
+        assert!(matches!(
+            applied.watch_reconnect,
+            WatchReconnectEffect::Unsupported { ref reason } if reason.contains("stale")
+        ));
+    }
 
     #[test]
     fn file_spellings_are_unique_and_round_trip() {

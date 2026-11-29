@@ -259,6 +259,32 @@ list of proposal kinds, no token streaming.
 
 Renders: `cargo run -p lens-app --all-features --example wave7` writes `target/screens/wave7-*.png`.
 
+
+### C7 and D7 as built (settings store, lock state machine)
+
+Step 0 had most of both; this pass audited them against the plan and finished the rest.
+
+- **Protected contexts into the gate:** `ContextGate` reads `clusters.protected` live from the
+  `SettingsStore` given to `Api::with_settings`, so a change in Settings reaches the gate with no
+  second call. `Api::set_protected` stays and is additive (either source protects; neither lifts
+  the other's). The typed-name check is unchanged by lock and unlock (tested).
+- **Applied display settings (C5):** `Api::applied_settings() -> AppliedSettings { text_size,
+  density, watch_reconnect: WatchReconnectEffect }`. Text size and density are the saved values;
+  the screen maps them to metrics. **Watch reconnect is `Unsupported`** with a reason: a delay
+  before a dropped watch turns stale would show a dropped watch as live (A2), so the engine
+  keeps marking it stale at once. The Clusters pane should disable those buttons (interface row).
+- **Settings file:** a save re-reads the file first, so edits made outside the app and unknown keys
+  and comments survive, and a file fixed by hand becomes writable again. A section that is not a
+  table (`appearance = 5`) is now a `SettingsIssue`, not a silent default. The temp file is
+  created fresh with mode 0600 (a stale loose temp file no longer decides the mode) and removed
+  when the write fails. Tests use `std::env::temp_dir()` with a unique name; `tempfile` is in the
+  lock but not a workspace dependency, and adding it means editing the shared root `Cargo.toml`.
+- **Lock:** unlock now bumps the gate generation as lock does, so a plan prepared *while locked*
+  cannot become valid on unlock (A5). The platform `Authenticator` is not built (O1(c)); the
+  shipped `UnavailableAuthenticator` keeps the lock `Unavailable` with the reason.
+- Known gap: choosing the default value for a key whose file value is invalid writes nothing
+  (old and new typed values are equal), so the issue stays until the user picks another value.
+
 ## Tasks (after step 0)
 
 Task ids (A7 to H7) share their spelling with rules A7, D7 and so on; in this plan a bare rule id such as D7
