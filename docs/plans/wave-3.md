@@ -20,8 +20,8 @@ unsupported or left out, never filled in.
   ReplicaFailure { reason }, Other(String), Unknown }` is worked out from the conditions by
   `RolloutState::from_conditions` (rule C5). `DeploymentStrategy { RollingUpdate { max_surge,
   max_unavailable }, Recreate, Other(String) }`.
-- `NodeRow { name, ready: NodeReady, roles, unschedulable, kubelet_version, internal_ip, zone,
-  allocatable_pods: u32, taints, pressures: Vec<NodePressure>, conditions, created }`.
+- `NodeRow { name, ready: NodeReady, roles, unschedulable, kubelet_version: Option<String>, internal_ip, zone,
+  allocatable_pods: Option<u32>, taints, pressures: Vec<NodePressure>, conditions, created }`.
   `NodeReady { Ready, NotReady, Unknown }` (Unknown is what the mock calls unreachable);
   `NodePressure { Memory, Disk, Pid, NetworkUnavailable }`; `NodeTaint`, `TaintEffect`.
 - `pods_per_node(&[PodRow]) -> BTreeMap<String, u32>`: terminated and unscheduled pods are not
@@ -238,11 +238,11 @@ Pending chips on Deployments; no node shell or kubelet log (Wave 5); "Ask why" o
 
 Close-out task (before Wave 4 step 0):
 
-- `lens-app` passes its clock to `SrelensBackend` (accepted request).
-- `NodeRow.allocatable_pods` and `kubelet_version` become `Option` (accepted request); K's
+- [x] `lens-app` passes its clock to `SrelensBackend` (accepted request).
+- [x] `NodeRow.allocatable_pods` and `kubelet_version` become `Option` (accepted request); K's
   converter and M's `pods_text`/`version_text` follow.
-- Deployments and Nodes keymap scopes (Up, Down, Open, FocusFilter, CloseDetail) in the one
+- [x] Deployments and Nodes keymap scopes (Up, Down, Open, FocusFilter, CloseDetail) in the one
   `BINDINGS` table, shown in the overlay and hint bar (accepted request).
-- The Problems freshness line names its sources ("watching pods, deployments and nodes"), as the
+- [x] The Problems freshness line names its sources ("watching pods, deployments, nodes and events", the four Problems inputs), as the
   mock does, instead of "watching N problems".
-- Plural agreement in the fixture drain summary ("1 pods").
+- [x] Plural agreement in the fixture drain summary ("1 pods").
