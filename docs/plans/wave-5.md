@@ -194,3 +194,126 @@ compared with the mock, including the failure states, before merge.
 Replace with a precondition, exec, the node shell and port-forward are built against fixtures and
 srelens, not run on a live cluster. The owner is asked to check them end to end on a throwaway
 kind cluster.
+
+### Step 0 as built
+
+Decisions where the text above left a choice or could not be followed as written. Each one that
+changes what a later task sees has a row in `docs/interface-requests.md`.
+
+**lens-core**
+
+- **Apply types** (`apply.rs`): `DiffKind`, `DiffLine`, `FieldChange`, `OwnerKind`, `ApplyCheck`
+  (each variant has `tone()`, `label()` and `explanation()`, so the screen picks nothing, C5),
+  `ApplyConflict`, `ApplyOutcome`, `Compared`. `ApplyCheck::effect` says "N field changes"; the
+  mock's "1 field changes" is a typo we do not copy.
+- **Terminal and forward types** (`terminal.rs`, `forward.rs`): `TerminalKind`, `NodeShellPod`,
+  `TermSize` (never zero), `TermState` (Connecting, Open, Ended { at, reason }, Failed),
+  `ForwardId`, `ForwardRequest`, `ForwardState` (label "Reconnecting, <reason>", as the mock),
+  `ForwardSummary`. `ResourceKind::api_version()` was added for the identity check.
+- **TermGrid is a skeleton only** (`vt/mod.rs`). There is no VT parser and no `vte`: `feed` counts
+  the bytes it was given and draws nothing, and `unsupported()` says so, so a screen that draws
+  from it shows "not supported yet" and never a blank that looks like a quiet shell. The cell,
+  cursor, colour and `TermAttrs` (a bit-flag newtype, because clippy refuses more than three
+  bools in a struct) types are the shape task X fills in.
+
+**lens-api**
+
+- **`Api::prepare_apply` and `Api::apply` are fully implemented** over the new backend methods
+  `replace_dry_run` and `replace`, against the fixtures; srelens answers "not wired yet".
+  - The backend traits return the raw `ReplacePreview { live, dry_run, server_result }` and
+    `ReplaceOutcome { Done, Conflict { cluster_now, now_version }, Failed }`; `Api` builds the
+    plan, the checks, the diff (`similar`, at most `MAX_CHANGES` = 500 changes) and the
+    `ApplyConflict`. The plan said `BoxFuture<ApplyOutcome>`; moving the work to `Api` keeps task
+    U to the transport only.
+  - A missing `resourceVersion` in the edited text is `Invalid`, not a silent re-read.
+  - The identity (apiVersion, kind, namespace, name) is checked against the kind's built-in
+    apiVersion BEFORE the dry run, so an edit that changed it sends nothing.
+  - A Secret is refused with `QueryErrorKind::Other` (D7): `QueryErrorKind` has no `Unsupported`
+    variant and adding one would touch every exhaustive match. The text names the rule.
+  - Field-change paths are `[name]` for list items with unique names and `["key"]` for odd keys;
+    `resourceVersion`, `generation`, `managedFields` and `status` are not reported.
+  - `ApplyPlan` has a hand-written `Debug` that never prints the document (D7). `blocked()` fails
+    closed: anything it cannot read as passing blocks the apply.
+- **Terminals.** `Api::open_terminal(&TerminalKind, TermSize)` takes the kind by reference
+  (clippy `needless_pass_by_value`). A pod exec returns a `TerminalSession` at once, Connecting.
+  A node shell asked for through `open_terminal` is `Failed` ("use prepare_node_shell"): the gate
+  cannot be skipped. A local terminal is `Failed` "not wired yet" (the PTY is interface only).
+  The byte ring is 1 MiB by default (clamped to at least 16 KiB), counts what it drops (D3), and
+  a reader that asks from an old offset is told how many bytes it missed. `write` is
+  non-blocking and capped at 64 KiB per call, and answers `Full` rather than waiting.
+- **Node shells.** `prepare_node_shell` reads the node and dry-runs the debug pod; `open_node_shell`
+  goes through the shared `gate_refusal` (a refusal is `Err(QueryErrorKind::Refused)`, not
+  `Cancelled`) and creates the pod. The pod is deleted exactly once when the session ends, is
+  closed or is dropped; if the shell cannot attach it is deleted at once. `NodeShellCleanup`
+  (NotNeeded, OnClose, Pending, Deleted, Failed) is a status polled on the session, not a
+  `Ticket`, so a screen can show it every frame. `leftover_node_shells` lists pods an earlier
+  run left, leaving out the ones this app owns; deleting one goes through `Api::prepare` with
+  `Action::DeletePod`.
+- **Forwards.** `start_forward` returns `Result<Forward, Box<QueryError>>` and binds
+  127.0.0.1 only; a taken local port is a `Failed` state, never another port. The run loop
+  rechecks that a ready pod still exists (`DEFAULT_FORWARD_RECHECK`, `set_forward_recheck`),
+  and caps open connections at `MAX_FORWARD_CONNECTIONS` (64). A new backend method,
+  `forward_pods`, lists the pods behind a pod or service target; the plan did not name it.
+  `stop_forward`, `forget_forward` (a stopped forward stays listed until forgotten) and
+  `stop_forwards_for(context)` exist; dropping the `Api` stops every forward.
+- **Fixtures.** `FixtureBackend::demo()` for `staging-eu`: `payments-gateway` apply (Accept,
+  Reject with `MOCK_WEBHOOK_REJECTION`, MovedBeforePrepare and MovedAfterPrepare; the moved
+  version is 884297 with 4 replicas and image 7.0.1, as the mock), the `wget` exec transcript,
+  an exec session that ends "the pod checkout-api-7d9f8c6b5-2xkqp was deleted" after two
+  commands, a node shell that is created, scripted and deleted, the leftover pod
+  `lens-node-shell-ip-10-4-2-57` in kube-system, and forward pods. The fixture's leftover pods are
+  NOT hooked to `execute` `DeletePod`: a test that deletes one sees the delete go through the
+  gate and the fixture's delete answer, but the list does not shrink. The demo YAML adds a
+  `resourceVersion` and a Helm annotation the mock's text lacks (the plan needs the version, and
+  the Helm owner check needs the annotation).
+- **srelens.** Every new method answers `Unsupported`-style "not wired yet" through
+  `unscripted_wave5!`, which takes the message as an argument. The step-0 delegate macros are
+  extended (`delegate_wave5!`); every `ClusterBackend` test double got one line.
+
+**lens-app**
+
+- **Keys.** `Y` opens Edit YAML for the selected Pod (no detail open), Deployment, Node or
+  generic-list row, in a new scope `Scope::EditYaml`, not in the lists' own scopes: the pins
+  "deployments_and_nodes_have_the_list_keys_and_no_more" and "the_lists_column_follows_the_mocks_order"
+  stay as they were. `Y` is not on the Secrets or Custom resources screens (D7). In a pod detail
+  `Y` is still "YAML". `Ctrl+J` toggles the dock and fires from a text field; `F` goes to Port
+  forwards. The new rows live in `keymap/wave5.rs` (the main table was at 766 lines) and are read
+  with the rest through `keymap::all()`. `Esc` closes the editor through `Scope::Editor`, which
+  is added only when no palette, keyboard map or confirmation is open, so one press closes one
+  thing. Ctrl+J and F are rows of the mock's keyboard map and are listed on the overlay (Ctrl+J
+  after the older Anywhere rows, not third as in the mock); `Y` and the editor's `Esc` are not
+  in the mock's rows and are not listed. No bottom-bar hint was added for `Y`.
+- **Screens.** `Screen::PortForwards` and `Screen::Terminals` are new; `NavItem::PortForwards` and
+  `NavItem::Terminals` are built. Edit YAML is not a `Screen`: it takes the whole content slot
+  while `Running.w5.edit` is set, as a pod detail does, and any screen change, a tab close or a
+  context switch closes it (A5). Placeholder bodies are in `screens/forwards`,
+  `screens/terminals`, `screens/yaml` and `dock/`, the places tasks Y, W and V will fill. They
+  draw the real handles (forward rows with the engine's state words and tone, sessions with
+  title and state, the edit target) and say they are placeholders.
+- **State.** Wave 5 handles are in `app/wave5.rs`, NOT in `w4`, which `open_context` resets:
+  terminal sessions and forwards belong to their own context and outlive a switch. Only the
+  Edit YAML target is dropped on a switch. `Feeds` gained `forwards`, `terminals` and `edit`.
+- **Palette.** Two commands: "Edit YAML of selected object" (disabled, "Select a row first",
+  when there is nothing to edit; `Source.can_edit`) and "Toggle terminal dock". Port forwards and
+  Terminals are listed as screens because they are built.
+- **Demo.** `App::with_demo_forwards()` (tests and the `demo` feature) adds the mock's three
+  forwards to `staging-eu` as scripted forwards: no listener, two Active and `svc/metrics-relay`
+  Reconnecting, "pod restarted". The `--demo` run calls it.
+- **Pins changed, with their reasons** (never loosened): the sidebar test of built entries
+  and the shell test of enabled and disabled entries each gained Port forwards and Terminals
+  (they are built now); the first test was renamed to say Wave 5. No other test was edited.
+- **Not done in step 0:** the detail panels' Edit button and the rail's terminal icon stay
+  disabled ("Not built yet"); the kind detail test pins that text, and the screen tasks own both.
+  There was no screenshot comparison against the mock: no real screen exists yet, and each
+  UI task renders and compares its own.
+- **Size.** `app.rs` was at 799 lines; the subject-pod actions moved to `app/subject.rs` and the
+  pod detail's key handling to `screens/pod_detail/keys.rs` (that module was already 804 lines
+  before this wave). Every module is now under 800 lines and every function under 80.
+
+**Known flakes** (not caused by step 0; the test and its race are untouched)
+
+- `lens-api` `api::tests_workloads::problems_are_assembled_from_the_watches_and_carry_freshness`
+  failed once in one full run ("nodes (still connecting)") and passes alone.
+- `lens-app` `screens::kinds::tests_wiring::a_namespace_scope_restarts_a_namespaced_list_but_not_a_cluster_scoped_one`
+  failed once under full-suite load (it counts watch handles that the backend drops on another
+  thread); it passes 40 of 40 times alone.
