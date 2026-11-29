@@ -17,6 +17,15 @@ const GUTTER: f32 = 32.0;
 /// How far from the top the dialog sits (`padding-top:12vh`).
 const TOP_FRACTION: f32 = 0.12;
 
+/// The dialog's width and its distance from the top of a window of this size.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn placement(screen: egui::Rect) -> (f32, f32) {
+    (
+        WIDTH.min(screen.width() - GUTTER).max(0.0),
+        screen.height() * TOP_FRACTION,
+    )
+}
+
 /// What the user did this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pressed {
@@ -37,11 +46,8 @@ pub(super) fn show(
     let p = theme.palette;
     let id = Id::new("forward-dialog");
     let screen = ctx.content_rect();
-    let width = WIDTH.min(screen.width() - GUTTER).max(0.0);
-    let area = Modal::default_area(id).anchor(
-        Align2::CENTER_TOP,
-        vec2(0.0, screen.height() * TOP_FRACTION),
-    );
+    let (width, top) = placement(screen);
+    let area = Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, top));
     let frame = Frame::new()
         .fill(p.sheet)
         .stroke(Stroke::new(1.0, p.line))
@@ -118,7 +124,7 @@ fn body(
             enter |= text_field(
                 ui,
                 theme,
-                Field {
+                &Field {
                     label: "Namespace",
                     id: "forward-namespace",
                     hint: "checkout",
@@ -159,7 +165,7 @@ fn name_field(ui: &mut Ui, theme: &Theme, form: &mut Form, show_errors: bool, fo
     text_field(
         ui,
         theme,
-        Field {
+        &Field {
             label,
             id: "forward-name",
             hint,
@@ -182,7 +188,7 @@ fn ports_row(ui: &mut Ui, theme: &Theme, form: &mut Form, taken: &[Taken], error
         enter |= text_field(
             left,
             theme,
-            Field {
+            &Field {
                 label: "Remote port",
                 id: "forward-remote",
                 hint: "80",
@@ -193,7 +199,7 @@ fn ports_row(ui: &mut Ui, theme: &Theme, form: &mut Form, taken: &[Taken], error
         enter |= text_field(
             right,
             theme,
-            Field {
+            &Field {
                 label: "Local port",
                 id: "forward-local",
                 hint: "any free port",
@@ -294,7 +300,7 @@ struct Field<'a> {
 
 /// `.typename`: a labelled, bordered field; the border is the accent while it has focus and the
 /// failing colour while it has a problem. True when Enter was pressed in it.
-fn text_field(ui: &mut Ui, theme: &Theme, field: Field<'_>, text: &mut String) -> bool {
+fn text_field(ui: &mut Ui, theme: &Theme, field: &Field<'_>, text: &mut String) -> bool {
     let p = theme.palette;
     let id = Id::new(field.id);
     ui.spacing_mut().item_spacing.y = 4.0;
