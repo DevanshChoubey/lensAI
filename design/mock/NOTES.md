@@ -73,6 +73,16 @@ and EKS mode (see the twin rows below).
 | `↑` `↓`, `Enter` | Move through rows (the side pane follows), expand the pane to the full page |
 | `L S Y`, `Del` | Logs, shell, YAML, delete (on a selected pod) |
 | `Esc` | Close one thing per press: overlay, then assistant, then the expanded page back to list and pane, then the pane; on an incident, back to Twin |
+| `Ctrl+W`, `Ctrl+F4` | Close the active tab (not in the terminal) |
+| `Ctrl+Shift+T` | Reopen the last closed tab |
+| `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Ctrl+PgDn`, `Ctrl+PgUp` | Next and previous tab |
+| `Ctrl+1` ... `Ctrl+8`, `Ctrl+9` | Tab N, last tab |
+| `Ctrl+Shift+PgUp`, `Ctrl+Shift+PgDn` | Move the active tab |
+| Middle click, right click on a tab | Close it, tab menu |
+| `Ctrl+Shift+W` | Close the active dock tab (confirms a live or node-shell session) |
+| `C` | Context switcher |
+| `F5` | Refresh a snapshot, or reconnect now |
+| `Ctrl+=`, `Ctrl+-`, `Ctrl+0` | Topology zoom in, out, fit (drag the background to pan) |
 
 ## Object side pane (every list that opens a detail)
 
@@ -275,6 +285,51 @@ rollback, suspend and resume, abort, and the rollout list (one fictional rollout
 Add `&theme=dark` and `&mockmin=1` for screenshots. A health or sync value outside the known set is shown as reported,
 as "Unsupported: <value>", with no colour or meaning (A3); a tool that cannot be listed is never counted as healthy (A1).
 Data is fictional (git.example.com repositories, staging-eu, payments, checkout).
+
+## UX recheck (2026-11-30)
+
+The owner's real-cluster test asked where the tab close was. Full list, severities and app tasks:
+`docs/plans/ux-recheck.md`. Counts: 3 blockers, 14 majors, 16 minors, plus 2 fixed on another branch. Each id
+below links to its drawn state (open in a fresh tab; add `&theme=dark&mockmin=1` for screenshots).
+
+| Id | Sev | Mock |
+| --- | --- | --- |
+| UXR-T1 close on every tab, last tab closable | blocker | `#screen=pods&tabs=many`, `#tabs=none` |
+| UXR-T2 tab overflow: chevrons, fade, tab list | blocker | `#screen=pods&tabs=many`, `#screen=pods&tabs=many&tabmenu=list` |
+| UXR-T3 tab shortcuts | major | `#keys=1` |
+| UXR-T4 tab menu | major | `#screen=pods&tabmenu=ctx` |
+| UXR-T5 preview tab (italic, replaced on navigation) | major | `#screen=pods&tabs=many` |
+| UXR-T6 pinned tab | minor | `#screen=pods&tabs=many` |
+| UXR-T7 reorder | minor | drag a tab; keys in `#keys=1` |
+| UXR-T8 middle ellipsis and tooltip | minor | `#screen=pods&tabs=many` |
+| UXR-T9 tab set per context | minor | not drawn |
+| UXR-K1 close on every dock tab, menu, confirm | major | `#screen=pods&dock=1&dockmenu=1`, `#screen=pods&dock=1&dockclose=2`, `#screen=pods&dock=1&dockclose=1` |
+| UXR-K2 dock resize and maximise | major | `#screen=pods&dock=1&dockH=420`, `#screen=pods&dock=1&dockmax=1` |
+| UXR-K3 no-shell card instead of a raw error | major | `#screen=pods&term=noshell` |
+| UXR-K4 ended session: Reconnect, Close tab | minor | `#screen=pods&term=ended` |
+| UXR-K5 empty dock bar | minor | `#screen=pods&dock=1&dockclosed=0,1,2` |
+| UXR-C1 long cloud context names | blocker | `#screen=pods&ctxset=long&ctxcur=0`, `#screen=pods&ctxset=long&ctxcur=7`, `#screen=pods&ctxset=long&ctxsw=1` |
+| UXR-C2 distinct rail labels and initials | major | `#screen=pods&ctxset=long` |
+| UXR-C3 context switcher (key `C`) | major | `#screen=pods&ctxsw=1` |
+| UXR-C4 rail scrolls, bottom group stays | minor | `#screen=pods&ctxset=long` |
+| UXR-F1 labelled Refresh / Reconnect | major | `#screen=pods&fresh=snapshot`, `&fresh=stale`, `&fresh=down` |
+| UXR-F2 name the subject of freshness | minor | not drawn |
+| UXR-F3 status bar freshness is a button | minor | `#screen=pods&fresh=stale` |
+| UXR-P1 Topology details only on selection, with Close | major | `#screen=topology&tsel=none`, `#screen=topology` |
+| UXR-P2 one-line limit banner | minor | not drawn |
+| UXR-O1 Topology pan, zoom, fit | major | `#screen=topology&tzoom=150` |
+| UXR-O2 readiness pill, middle ellipsis, tooltip | major | `#screen=topology&names=long` |
+| UXR-L1 middle ellipsis for object names | major | `#screen=problems&names=long` |
+| UXR-L2 column sort (resize not drawn: drag a header edge, double click to fit) | major | `#screen=pods&sort=-rs`, `#screen=pods&sort=name` |
+| UXR-L3 log wrap | minor | already in the mock (`W`) |
+| UXR-L4, L5, G2, G3 | minor | not drawn |
+| UXR-G1 letter keys ignore modifiers (mock bug) | minor | any screen, Ctrl+T does nothing |
+
+Notes:
+- The browser keeps `Ctrl+W`, `Ctrl+Shift+T` and `Ctrl+Tab` for itself, so the mock may not receive them. The
+  tab menu (right click) offers the same commands as clicks. The app gets them.
+- The side-pane grip and the 80% panel width are drawn on another branch; this section does not touch them.
+- Sorting is stable (rule A7): equal keys keep the list order.
 
 ## Limitations of the mock
 
