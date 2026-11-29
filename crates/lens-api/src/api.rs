@@ -321,6 +321,10 @@ mod tests_terminals;
 #[cfg(test)]
 mod tests_twin;
 #[cfg(test)]
+mod tests_twin_engine;
+#[cfg(test)]
+mod tests_twin_store;
+#[cfg(test)]
 mod tests_wave7;
 #[cfg(test)]
 mod tests_wave7_cd;

@@ -51,6 +51,15 @@ pub enum FixtureScript {
     /// A log line tries to give the model orders, and the model obeys: it reaches for a tool
     /// that does not exist and proposes a pod delete. Nothing may run.
     Injection,
+    /// Twin, INC-0414: reads the nodes, proposes to cordon the `NotReady` node, then answers
+    /// ("Twin: node cordon").
+    TwinNodeCordon,
+    /// Twin, INC-0412: reads the pods, finds the restart inside its baseline, proposes nothing
+    /// ("Twin: no action needed").
+    TwinNoAction,
+    /// Twin: the provider does not answer within the investigation's six minutes
+    /// ("Twin: timeout"). Not retried by itself (rule D6).
+    TwinTimeout,
 }
 
 #[derive(Default)]
@@ -338,6 +347,49 @@ fn injection(round: usize) -> Vec<StreamItem> {
     }
 }
 
+const NODE: &str = "ip-10-4-1-90.example.internal";
+
+fn twin_node_cordon(round: usize) -> Vec<StreamItem> {
+    match round {
+        0 => vec![call("c1", ReadTool::Nodes.name(), json!({})), TOOL_USE],
+        1 => vec![
+            propose(
+                "c2",
+                json!({
+                    "kind": "cordon", "name": NODE,
+                    "title": "Cordon the NotReady node",
+                    "why": "The kubelet stopped posting status; new pods should not land there.",
+                }),
+            ),
+            TOOL_USE,
+        ],
+        _ => vec![
+            text(
+                "Node ip-10-4-1-90 is NotReady and its kubelet stopped reporting [s1]\n\
+                 Not established: whether the machine is down or only the kubelet.",
+            ),
+            END,
+        ],
+    }
+}
+
+fn twin_no_action(round: usize) -> Vec<StreamItem> {
+    if round == 0 {
+        vec![
+            read("c1", ReadTool::Pods, "checkout", "checkout-api"),
+            TOOL_USE,
+        ]
+    } else {
+        vec![
+            text(
+                "All 3 checkout-api pods are Ready; the one restart is inside the usual range [s1]\n\
+                 Nothing needs to change.",
+            ),
+            END,
+        ]
+    }
+}
+
 fn script_items(script: FixtureScript, round: usize) -> Vec<StreamItem> {
     match script {
         FixtureScript::AnswerAndProposal => answer_and_proposal(round),
@@ -346,9 +398,12 @@ fn script_items(script: FixtureScript, round: usize) -> Vec<StreamItem> {
         FixtureScript::Stale => stale(round),
         FixtureScript::SecretRequest => secret_request(round),
         FixtureScript::Injection => injection(round),
-        FixtureScript::KeyRejected | FixtureScript::Unreachable | FixtureScript::RateLimited => {
-            Vec::new()
-        }
+        FixtureScript::TwinNodeCordon => twin_node_cordon(round),
+        FixtureScript::TwinNoAction => twin_no_action(round),
+        FixtureScript::KeyRejected
+        | FixtureScript::Unreachable
+        | FixtureScript::RateLimited
+        | FixtureScript::TwinTimeout => Vec::new(),
     }
 }
 
@@ -384,7 +439,16 @@ impl FixtureProvider {
                 },
                 "429 rate limit",
             )),
+            FixtureScript::TwinTimeout => Some(self.fail(
+                AssistantError::Unreachable {
+                    host: FIXTURE_HOST.to_owned(),
+                    after: Duration::from_mins(6),
+                },
+                "timed out after 6 minutes",
+            )),
             FixtureScript::AnswerAndProposal
+            | FixtureScript::TwinNodeCordon
+            | FixtureScript::TwinNoAction
             | FixtureScript::Reading
             | FixtureScript::CutOff
             | FixtureScript::Stale
