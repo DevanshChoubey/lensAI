@@ -22,6 +22,8 @@ pub struct InvestigationUse {
 /// retried by itself: the user presses again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InvestigationError {
+    /// There is no such incident.
+    UnknownIncident,
     /// The twin has not been started.
     NotStarted,
     /// The twin is paused.

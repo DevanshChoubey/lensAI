@@ -47,6 +47,8 @@ pub struct Api {
         Mutex<std::collections::BTreeMap<lens_core::ReleaseRef, Arc<tokio::sync::Mutex<()>>>>,
     /// The assistant, settings and lock (Wave 7).
     w7: wave7::Wave7,
+    /// The SRE twin (Wave 8).
+    tw: crate::twin::TwinState,
 }
 
 impl Api {
@@ -79,6 +81,7 @@ impl Api {
             forward_recheck: crate::forward::DEFAULT_FORWARD_RECHECK,
             helm_locks: Mutex::default(),
             w7: wave7::Wave7::new(),
+            tw: crate::twin::TwinState::new(),
         })
     }
 
@@ -281,6 +284,7 @@ mod terminals;
 pub use derived::ProblemSources;
 pub(crate) use derived::{ProblemResults, problems_of};
 mod wave7;
+mod twin;
 pub use wave7::ProposalReview;
 mod kinds;
 mod merge;

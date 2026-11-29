@@ -127,6 +127,9 @@ pub struct Runbook {
     pub source_label: String,
     /// The text, up to 64 KiB. It is sent to the model when an investigation uses it.
     pub text: String,
+    /// The text has a line starting "Ask first": a proposal for what it covers waits for a
+    /// person (the mock's INC-0413). Set by the engine when it reads the text, not by a model.
+    pub ask_first: bool,
     /// When it was read in.
     pub read_at: SystemTime,
     /// The incidents that used it.
