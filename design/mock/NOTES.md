@@ -90,6 +90,12 @@ Owner feedback after using the app on a real cluster: "when we click on a pod a 
 single click and double click should expand that pane; currently only double click works; the right pane
 should be expandable." Applies to Pods, Deployments, Nodes, Secrets and the generic kind lists; the egui
 build routes all of them through one container (`screens/side_pane.rs`), not a copy per screen.
+
+**List -> side pane rule (owner, 2026-11-30):** every list opens details the way Pods do. A single click opens the right-hand
+pane and the list stays visible; double click or the expand control shows the full details; Esc collapses, then closes. Deep
+links: `#screen=<list>&gsel=<list>:<key>` for the pane, add `&pane=expanded` for full details. Applies to every Wave 11 list
+and to Argo CD applications, Flux resources and Rollouts (Wave 10). The pane width clamp (up to 80%) belongs to the
+resizable-panel change and is not touched here.
 Deep links: `#screen=pods&sel=5` (open), `&pane=expanded`, `&paneW=560`, `#screen=nodes&gsel=nodes:1`, `&mockbar=0`
 hides the state bar for screenshots.
 
@@ -261,30 +267,88 @@ the tool's own controller decides the effect; every dialog says so). Selectors: 
 all three found, Flux not installed with the CRD that was looked for, Rollouts list forbidden, both at once; Flux and
 Rollouts screens draw the same not-installed or no-access panel, never an empty list) and "Argo sync: ..."
 (`argosync=ok|refused`; refused disables Sync with the server's message). Not drawn: tree view of resources, refresh,
-rollback, suspend and resume, abort, and the rollout list (one fictional rollout).
+rollback, suspend and resume, abort. Rollouts became a list in Wave 11 (side pane rule); only checkout-web has full details.
 
 | State | Deep link |
 | --- | --- |
 | Delivery home, three tools | `#screen=delivery` (`&dv=mixed` for one missing and one forbidden, `&dv=notinst`, `&dv=forbid`) |
 | Argo CD list: every health (Healthy, Progressing, Degraded, Suspended, Missing, Unknown), every sync (Synced, OutOfSync, Unknown), and `Hibernating` shown as "Unsupported: Hibernating" with a notice | `#screen=argo-apps` |
 | Same list with 3 rows ticked (bulk bar) | `#screen=argo-apps&asel=payments-gateway,cart-worker,fraud-score` |
-| Application details, Resources tab (a Deployment opens the Deployments pane) | `#screen=argo-app&app=payments-gateway` |
+| Application in the side pane (list stays visible) | `#screen=argo-apps&gsel=argo-apps:payments-gateway` |
+| Application expanded: full details with Resources and History tabs | `#screen=argo-apps&gsel=argo-apps:payments-gateway&pane=expanded` |
+| Application details, Resources tab, old page link (still works) | `#screen=argo-app&app=payments-gateway` |
 | Application details, History tab | `#screen=argo-app&app=payments-gateway&asub=history` |
 | Application details, health and sync Unknown with the condition | `#screen=argo-app&app=edge-proxy` |
 | Sync confirmation (dry run passed, managed-object warning, controller note) | `#confirm=argo-sync&app=payments-gateway` |
 | Sync confirmation, dry run refused | `#confirm=argo-sync&app=payments-gateway&argosync=refused` |
 | Sync confirmation, bulk of 3 (per-application table) | `#confirm=argo-sync-bulk` |
-| Flux list with a failing Kustomization (selected) | `#screen=flux&fsel=payments` |
+| Flux list with a failing Kustomization in the side pane (`fsel` maps to the pane) | `#screen=flux&fsel=payments` or `#screen=flux&gsel=flux:payments` |
 | Flux list with a suspended HelmRelease (Reconcile disabled with the reason) | `#screen=flux&fsel=ledger-sync` |
 | Reconcile confirmation | `#confirm=flux-reconcile&fsel=payments` |
 | Flux not installed / Rollouts forbidden (screen level) | `#screen=flux&dv=notinst`, `#screen=rollout&dv=forbid` |
-| Rollout details: paused at step 2 of 5, analysis failing | `#screen=rollout` |
+| Rollouts list (3 rollouts: canary paused with failing analysis, canary complete, blue-green waiting) | `#screen=rollout` |
+| Rollout in the side pane | `#screen=rollout&gsel=rollout:search-api` |
+| Rollout details expanded: paused at step 2 of 5, analysis failing (the former page) | `#screen=rollout&gsel=rollout:checkout-web&pane=expanded` |
 | Promote confirmation (red: the analysis is failing) | `#confirm=rollout-promote` |
 | "Managed by" chip and notice on Deployment details (Argo CD for payments-gateway and cart-worker, Flux for checkout-api) | `#screen=deployments&gsel=deployments:2` |
 
 Add `&theme=dark` and `&mockmin=1` for screenshots. A health or sync value outside the known set is shown as reported,
 as "Unsupported: <value>", with no colour or meaning (A3); a tool that cannot be listed is never counted as healthy (A1).
 Data is fictional (git.example.com repositories, staging-eu, payments, checkout).
+
+## Scaling and Secret sync (Wave 11)
+
+Sidebar group "Scaling" (neutral name, P12): Scaling home, KEDA scalers, Vertical recommendations, Karpenter. "Secret sync"
+sits under Config next to Secrets. Reads HPA v2, KEDA, VPA, Karpenter and External Secrets kinds found when the context
+opened. Writes (pin replicas, pause and resume, protect from disruption, force refresh, create from template) go through the
+normal confirmation: server dry run, then lens-oss writes the request and the controller decides the effect; every dialog
+says so. Every chain link names the field it came from; a link that cannot be established is drawn as "Not established"
+with the reason, never matched by name. Selectors: "Scaling: ..." (`scl=all|nokeda|nokarp|novpa|forbid`), "Scaling chain:
+..." (`chain=ok|broken`), "KEDA: ..." (`kedast=active|paused`), "Secret sync: ..." (`eso=ok|v1beta1|notinst`); the existing
+"No metrics server" selector (`metrics=none`) drives the metrics-server-absent HPA state.
+
+| State | Deep link |
+| --- | --- |
+| Scaling home: four tools found, attention list, workloads with scaler, current, desired, min, max | `#screen=scaling` |
+| KEDA not installed / Karpenter not installed / VPA CRD absent / HPA list forbidden | `#screen=scaling&scl=nokeda`, `&scl=nokarp`, `&scl=novpa`, `&scl=forbid` |
+| Workload row in the side pane (tiles, scalers, chain) | `#screen=scaling&gsel=scaling:orders-worker` |
+| Scaling chain: ScaledObject, HPA, Deployment, pending pods (scheduler reason), NodeClaim, NodePool | `#screen=scaling&gsel=scaling:orders-worker&pane=expanded` |
+| Chain with links not established (reasons, ghost nodes) | `#screen=scaling&gsel=scaling:orders-worker&pane=expanded&chain=broken` |
+| Chain when Karpenter is not installed | `#screen=scaling&gsel=scaling:orders-worker&pane=expanded&scl=nokarp` |
+| VPA workload chain: pod pending, no NodeClaim (NodePool at its limit) | `#screen=scaling&gsel=scaling:fraud-score&pane=expanded` |
+| Replica history: observed while open, two unknown gaps | `#screen=scaling&gsel=scaling:orders-worker&pane=expanded&csub=history` |
+| HPA in the side pane | `#screen=hpa&gsel=hpa:0` |
+| HPA details: Resource, ContainerResource, Pods, Object, External; behaviour; conditions with ScalingLimited True | `#screen=hpa&gsel=hpa:0&pane=expanded` |
+| HPA with no metrics server (unknown values, ScalingActive False as reported) | `#screen=hpa&gsel=hpa:0&pane=expanded&metrics=none` |
+| HPA owned by a ScaledObject (External metrics) | `#screen=hpa&gsel=hpa:3&pane=expanded` |
+| VPA list and pane / expanded: lower, target, upper per container, update mode, a container with mode Off | `#screen=vpas&gsel=vpas:fraud-score` (`&pane=expanded`) |
+| KEDA list (ScaledObjects, trigger authentications) and ScaledObject pane | `#screen=keda&gsel=keda:so.orders-worker` |
+| ScaledObject expanded: rabbitmq, cron and prometheus triggers with health, conditions | `#screen=keda&gsel=keda:so.orders-worker&pane=expanded` |
+| ScaledObject paused | `#screen=keda&gsel=keda:so.orders-worker&pane=expanded&kedast=paused` |
+| TriggerAuthentication (Secret names and keys only) | `#screen=keda&gsel=keda:ta.orders-queue-auth` |
+| Karpenter: NodePools limits vs usage (general at its limit), pending pods with reasons, NodeClaims with conditions | `#screen=karpenter&gsel=karpenter:np.general` |
+| NodeClaim launching / NotReady | `#screen=karpenter&gsel=karpenter:nc.burst-q9w4z`, `&gsel=karpenter:nc.general-v7n3t` |
+| Pending pod with Karpenter's reason | `#screen=karpenter&gsel=karpenter:pod.fraud-score-1` |
+| Node protected from disruption / not protected | `#screen=nodes&gsel=nodes:1`, `#screen=nodes&gsel=nodes:0` |
+| Secret sync list: store not ready, failing ExternalSecret, stale refresh, stores | `#screen=esync` |
+| ExternalSecret pane / trace (store, ExternalSecret, Secret key names, pods) | `#screen=esync&gsel=esync:es.payments-gateway-db` (`&pane=expanded`) |
+| Stale ExternalSecret, keys Unsupported (dataFrom) | `#screen=esync&gsel=esync:es.orders-queue&pane=expanded` |
+| SecretStore not ready | `#screen=esync&gsel=esync:st.vault-payments` |
+| External Secrets not installed / served only as v1beta1 | `#screen=esync&eso=notinst`, `#screen=esync&eso=v1beta1` |
+| Create from template (YAML editor) | `#screen=esync-new` |
+| "Synced by" chip and notice on Secret details | `#screen=secrets&gsel=secrets:0` |
+| Pin replicas confirmation: names the HPA (owned by the ScaledObject) and the Flux chip that will override it | `#confirm=pin-replicas` |
+| Pause / resume confirmation (managed-by warning) | `#confirm=keda-pause`, `#confirm=keda-resume&kedast=paused` |
+| Protect from disruption / allow disruption confirmation | `#confirm=karp-protect`, `#confirm=karp-unprotect` |
+| Force refresh / create ExternalSecret confirmation | `#confirm=esync-refresh`, `#confirm=esync-create` |
+
+Add `&theme=dark` and `&mockmin=1` for screenshots. Not drawn: ScaledJob details, ClusterSecretStore, ClusterExternalSecret,
+PushSecret, editing HPA min and max in place, Karpenter NodeClass details, Prometheus history. Open question: the pod to
+NodeClaim link uses Karpenter's `Nominated` event (an event, not a field, and events expire); the chain marks it so, and
+the engine must decide whether that is acceptable evidence. Fixture notes: orders-worker, search-indexer, the KEDA HPA row
+and payments-gateway's HPA are new mock objects; the Scale form now names that HPA instead of "none found".
+Data is fictional (example.com hosts, vault.example.com, staging-eu).
+
 
 ## UX recheck (2026-11-30)
 
