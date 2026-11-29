@@ -232,7 +232,7 @@ fn staging_namespaces() -> Vec<NamespaceRow> {
 fn staging_eu(drop_after: Duration) -> Scenario {
     let rows = staging_pods();
     let detail = demo_detail::staging(&rows);
-    Scenario {
+    let mut scenario = Scenario {
         namespaces: vec![
             live(staging_namespaces()),
             Step::Wait(drop_after),
@@ -264,7 +264,12 @@ fn staging_eu(drop_after: Duration) -> Scenario {
         metrics: Some(demo_kinds::metrics()),
         version: Some("v1.34.2".to_owned()),
         ..Scenario::default()
-    }
+    };
+    super::demo_wave5::add(
+        &mut scenario,
+        &lens_core::ContextId("staging-eu".to_owned()),
+    );
+    scenario
 }
 
 /// `prod-payments` Wave 4 lists: Services are forbidden, Network policies cover only the

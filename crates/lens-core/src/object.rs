@@ -80,6 +80,29 @@ impl ResourceKind {
         }
     }
 
+    /// The `apiVersion` the kind is served under, for example `apps/v1`. Used to check that an
+    /// edited document still names the object it was opened for.
+    pub fn api_version(self) -> &'static str {
+        match self {
+            Self::Pod
+            | Self::Namespace
+            | Self::Event
+            | Self::Node
+            | Self::Service
+            | Self::ConfigMap
+            | Self::Secret
+            | Self::PersistentVolumeClaim
+            | Self::PersistentVolume
+            | Self::ServiceAccount => "v1",
+            Self::Deployment | Self::StatefulSet | Self::DaemonSet => "apps/v1",
+            Self::Job | Self::CronJob => "batch/v1",
+            Self::Ingress | Self::NetworkPolicy => "networking.k8s.io/v1",
+            Self::HorizontalPodAutoscaler => "autoscaling/v2",
+            Self::StorageClass => "storage.k8s.io/v1",
+            Self::RoleBinding | Self::ClusterRoleBinding => "rbac.authorization.k8s.io/v1",
+        }
+    }
+
     /// Every kind, in declaration order.
     pub const ALL: [Self; 21] = [
         Self::Pod,
@@ -187,6 +210,32 @@ mod tests {
         assert_eq!(names.len(), 21);
         assert_eq!(ResourceKind::from_name("service"), None);
         assert_eq!(ResourceKind::from_name("Widget"), None);
+    }
+
+    #[test]
+    fn api_versions_are_the_group_and_version_the_kinds_are_served_under() {
+        // provenance: derived from the Kubernetes API reference, read 2026-11-29: Pod and Node
+        // are core/v1, Deployment and StatefulSet apps/v1, CronJob batch/v1, Ingress
+        // networking.k8s.io/v1, HorizontalPodAutoscaler autoscaling/v2, StorageClass
+        // storage.k8s.io/v1, RoleBinding rbac.authorization.k8s.io/v1.
+        assert_eq!(ResourceKind::Pod.api_version(), "v1");
+        assert_eq!(ResourceKind::Node.api_version(), "v1");
+        assert_eq!(ResourceKind::Deployment.api_version(), "apps/v1");
+        assert_eq!(ResourceKind::StatefulSet.api_version(), "apps/v1");
+        assert_eq!(ResourceKind::CronJob.api_version(), "batch/v1");
+        assert_eq!(ResourceKind::Ingress.api_version(), "networking.k8s.io/v1");
+        assert_eq!(
+            ResourceKind::HorizontalPodAutoscaler.api_version(),
+            "autoscaling/v2"
+        );
+        assert_eq!(
+            ResourceKind::StorageClass.api_version(),
+            "storage.k8s.io/v1"
+        );
+        assert_eq!(
+            ResourceKind::RoleBinding.api_version(),
+            "rbac.authorization.k8s.io/v1"
+        );
     }
 
     #[test]

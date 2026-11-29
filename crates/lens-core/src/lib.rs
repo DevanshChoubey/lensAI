@@ -8,11 +8,13 @@ use std::time::SystemTime;
 
 mod action;
 mod age;
+mod apply;
 mod cells;
 mod context;
 mod custom;
 mod deployments;
 mod events;
+mod forward;
 mod kind_detail;
 mod kinds;
 mod logs;
@@ -25,14 +27,20 @@ mod quantity;
 mod query;
 mod rows;
 mod secrets;
+mod terminal;
+mod vt;
 
 pub use action::{Action, ActionOutcome, DryRun};
 pub use age::{age_since, human_age};
+pub use apply::{
+    ApplyCheck, ApplyConflict, ApplyOutcome, Compared, DiffKind, DiffLine, FieldChange, OwnerKind,
+};
 pub use cells::{Cell, CellKey, KindRow, Tone};
 pub use context::{ContextId, ContextInfo, NamespaceScope};
 pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};
 pub use deployments::{DeploymentCondition, DeploymentRow, DeploymentStrategy, RolloutState};
 pub use events::{EventReasonCount, EventRow, EventType, reason_counts};
+pub use forward::{ForwardId, ForwardRequest, ForwardState, ForwardSummary};
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
 pub use kinds::KindList;
 pub use logs::{LogLine, StreamState, sanitize_log_text};
@@ -53,6 +61,8 @@ pub use quantity::{InvalidQuantity, QuantityError, parse_bytes, parse_cpu_millis
 pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, Target};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
+pub use terminal::{NodeShellPod, TermSize, TermState, TerminalKind};
+pub use vt::{TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
 
 /// How current a piece of cluster state is (rule A2). Part of every query result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -112,6 +112,11 @@ pub(crate) struct State {
 }
 
 impl State {
+    /// The selected row as an object, for Edit YAML. `None` for a row with no kind.
+    pub(crate) fn selected_object(&self) -> Option<ObjectRef> {
+        self.selected.as_ref().and_then(RowKey::object)
+    }
+
     /// Takes a key of this list's keymap scope. The list applies it when it is drawn, where the
     /// rows as shown are known.
     pub(crate) fn key(&mut self, key: crate::keymap::Action) {
@@ -129,6 +134,9 @@ impl State {
             | Action::Go(_)
             | Action::OpenLogs
             | Action::ShowYaml
+            | Action::EditYaml
+            | Action::ToggleDock
+            | Action::CloseEditor
             | Action::DeleteSelected
             | Action::Back
             | Action::Close => {}

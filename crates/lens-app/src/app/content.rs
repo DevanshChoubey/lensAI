@@ -75,6 +75,13 @@ pub(super) fn screen(
         open.events.extend(detail.show(ui, &view, open.api));
         return;
     }
+    if let Some(edit) = results.feeds.edit {
+        // The Edit YAML screen takes the whole slot, as the pod detail does.
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(24, 0))
+            .show(ui, |ui| crate::screens::yaml::show(ui, ctx, edit));
+        return;
+    }
     let p = ctx.theme.palette;
     ui.add_space(18.0);
     egui::Frame::new()
@@ -110,6 +117,8 @@ pub(super) fn screen(
                 Screen::Overview => screens.show_overview(ui, ctx, results.feeds),
                 Screen::Secrets => screens.show_secrets(ui, ctx, results.feeds),
                 Screen::CustomResources => screens.show_custom(ui, ctx, results.feeds),
+                Screen::PortForwards => Screens::show_forwards(ui, ctx, results.feeds),
+                Screen::Terminals => Screens::show_terminals(ui, ctx, results.feeds),
                 Screen::NotBuilt => {
                     // Only built entries can be opened, so this is unreachable from the sidebar.
                     ui.label(

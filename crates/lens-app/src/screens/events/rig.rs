@@ -123,6 +123,9 @@ impl Rig {
             discovery: None,
             metrics: None,
             overview: None,
+            forwards: &[],
+            terminals: &[],
+            edit: None,
         };
         let scope = NamespaceScope::All;
         let view = ShellView {

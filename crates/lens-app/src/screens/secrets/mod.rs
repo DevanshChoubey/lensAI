@@ -119,6 +119,9 @@ impl State {
             | Action::Go(_)
             | Action::OpenLogs
             | Action::ShowYaml
+            | Action::EditYaml
+            | Action::ToggleDock
+            | Action::CloseEditor
             | Action::DeleteSelected
             | Action::Back
             | Action::Close => {}

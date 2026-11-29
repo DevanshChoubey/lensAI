@@ -1,0 +1,235 @@
+//! Terminals and the node shell through `Api` over the fixture backend (rules A2, A4, D3, D4).
+//!
+//! Provenance: observed in `design/mock/index.html` (`SCREENS.terminals`: the wget transcript,
+//! "the pod ... was deleted", `root@ip-10-4-3-08:/# systemctl is-active kubelet` answering
+//! `active`, the leftover pod `lens-node-shell-ip-10-4-2-57`, `CONFIRMS.nodeshell`) or derived
+//! from rules A4 (dangerous actions are gated) and D3 and D4 (bounded buffers, drop cancels) and
+//! docs/plans/wave-5.md step 0. The fixture's cluster behaviour is invented.
+#![cfg(feature = "fixtures")]
+
+use super::test_support::{api_over_fixture, ctx};
+use super::test_support_free::{wait_ticket, wait_until};
+use crate::{
+    Api, Confirmation, FixtureBackend, NodeShellCleanup, Scenario, TermWriteError, TerminalSession,
+};
+use lens_core::{
+    Action, ObjectRef, QueryErrorKind, QueryResult, ResourceKind, TermSize, TermState, TerminalKind,
+};
+use std::sync::atomic::Ordering;
+
+const NODE: &str = "ip-10-4-3-08.example.internal";
+const POD: &str = "checkout-api-7d9f8c6b5-2xkqp";
+
+fn exec_kind() -> TerminalKind {
+    TerminalKind::PodExec {
+        target: ObjectRef {
+            context: ctx("staging-eu"),
+            namespace: Some("checkout".to_owned()),
+            kind: ResourceKind::Pod,
+            name: POD.to_owned(),
+        },
+        container: "app".to_owned(),
+        command: vec!["sh".to_owned()],
+    }
+}
+
+fn output_of(session: &TerminalSession) -> String {
+    String::from_utf8_lossy(&session.read_from(0).bytes).into_owned()
+}
+
+fn wait_for_output(session: &TerminalSession, needle: &str) {
+    wait_until(|| output_of(session).contains(needle));
+}
+
+#[test]
+fn a_scripted_session_runs_the_mocks_wget_then_ends_saying_why() {
+    let (api, spy) = api_over_fixture(FixtureBackend::demo());
+    let mut session = api.open_terminal(&exec_kind(), TermSize::default());
+    wait_for_output(&session, "/app $ ");
+    assert_eq!(session.state(), TermState::Open);
+    session
+        .write(b"wget -qO- localhost:8080/healthz\r")
+        .unwrap();
+    wait_for_output(
+        &session,
+        r#"{"status":"ok","db":"ok","payments":"degraded"}"#,
+    );
+    session.write(b"ls\r").unwrap();
+    wait_until(|| !session.state().is_live());
+    let TermState::Ended { reason, .. } = session.state() else {
+        panic!("expected Ended, got {:?}", session.state());
+    };
+    assert_eq!(reason, format!("the pod {POD} was deleted"));
+    // What was received stays, and input is refused visibly, not dropped.
+    assert!(output_of(&session).contains("wget -qO-"));
+    assert_eq!(session.write(b"x"), Err(TermWriteError::Closed));
+    assert_eq!(spy.wave5.execs.load(Ordering::SeqCst), 1);
+    session.close();
+}
+
+#[test]
+fn a_local_terminal_and_a_node_shell_through_open_terminal_are_failed_not_opened() {
+    let (api, spy) = api_over_fixture(FixtureBackend::demo());
+    let local = api.open_terminal(
+        &TerminalKind::Local {
+            context: ctx("staging-eu"),
+        },
+        TermSize::default(),
+    );
+    let TermState::Failed(error) = local.state() else {
+        panic!("expected Failed");
+    };
+    assert!(error.message.contains("not wired yet"), "{}", error.message);
+    // A node shell cannot skip the gate by going through open_terminal.
+    let shell = api.open_terminal(
+        &TerminalKind::NodeShell { node: node_ref() },
+        TermSize::default(),
+    );
+    assert!(matches!(shell.state(), TermState::Failed(_)));
+    assert_eq!(spy.wave5.pod_creates.load(Ordering::SeqCst), 0);
+    assert_eq!(spy.wave5.execs.load(Ordering::SeqCst), 0);
+}
+
+fn node_ref() -> ObjectRef {
+    ObjectRef {
+        context: ctx("staging-eu"),
+        namespace: None,
+        kind: ResourceKind::Node,
+        name: NODE.to_owned(),
+    }
+}
+
+fn open_shell(api: &Api) -> TerminalSession {
+    let plan = wait_ticket(api.prepare_node_shell(ctx("staging-eu"), NODE.to_owned())).unwrap();
+    wait_ticket(api.open_node_shell(plan, Confirmation::default(), TermSize::default())).unwrap()
+}
+
+#[test]
+fn the_node_shell_plan_names_the_image_and_is_destructive() {
+    let (api, spy) = api_over_fixture(FixtureBackend::demo());
+    api.set_node_shell_image("registry.example.com/debug:1.2");
+    let plan = wait_ticket(api.prepare_node_shell(ctx("staging-eu"), NODE.to_owned())).unwrap();
+    assert_eq!(plan.risk(), lens_core::ActionRisk::Destructive);
+    assert!(
+        plan.effect().contains("registry.example.com/debug:1.2"),
+        "{}",
+        plan.effect()
+    );
+    assert_eq!(plan.pod().name, format!("lens-node-shell-{NODE}"));
+    assert_eq!(plan.pod().namespace.as_deref(), Some("kube-system"));
+    assert_eq!(plan.resource_version(), "52210");
+    assert!(matches!(plan.dry_run(), lens_core::DryRun::Accepted { .. }));
+    // Preparing created nothing.
+    assert_eq!(spy.wave5.pod_creates.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn the_gate_stops_a_node_shell_before_any_pod_is_created() {
+    let (api, spy) = api_over_fixture(FixtureBackend::demo());
+    // A switch after prepare cancels it.
+    let plan = wait_ticket(api.prepare_node_shell(ctx("staging-eu"), NODE.to_owned())).unwrap();
+    api.cancel_pending(&ctx("staging-eu"));
+    let error =
+        wait_ticket(api.open_node_shell(plan, Confirmation::default(), TermSize::default()))
+            .err()
+            .unwrap();
+    assert_eq!(error.kind, QueryErrorKind::Refused);
+    // A protected context needs the node's name typed.
+    api.set_protected(&ctx("staging-eu"), true);
+    let plan = wait_ticket(api.prepare_node_shell(ctx("staging-eu"), NODE.to_owned())).unwrap();
+    assert!(plan.needs_typed_name());
+    let error =
+        wait_ticket(api.open_node_shell(plan, Confirmation::default(), TermSize::default()))
+            .err()
+            .unwrap();
+    assert_eq!(error.kind, QueryErrorKind::Refused);
+    assert_eq!(spy.wave5.pod_creates.load(Ordering::SeqCst), 0);
+    assert_eq!(spy.wave5.execs.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_node_shell_runs_the_mocks_command_and_close_deletes_the_pod_exactly_once() {
+    let (api, spy) = api_over_fixture(FixtureBackend::demo());
+    let mut session = open_shell(&api);
+    wait_for_output(&session, "root@ip-10-4-3-08:/# ");
+    session.write(b"systemctl is-active kubelet\r").unwrap();
+    wait_for_output(&session, "active\r\n");
+    assert_eq!(session.cleanup(), NodeShellCleanup::OnClose);
+    assert_eq!(spy.wave5.pod_creates.load(Ordering::SeqCst), 1);
+
+    session.close();
+    wait_until(|| session.cleanup() == NodeShellCleanup::Deleted);
+    drop(session);
+    // Close then drop: one delete, not two.
+    assert_eq!(spy.wave5.pod_deletes.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn dropping_a_node_shell_deletes_the_pod() {
+    let backend = FixtureBackend::demo();
+    let (api, spy) = api_over_fixture(backend.clone());
+    let session = open_shell(&api);
+    wait_for_output(&session, "root@");
+    let pods = backend.node_shell_pod_names(&ctx("staging-eu"));
+    assert!(
+        pods.contains(&format!("lens-node-shell-{NODE}")),
+        "{pods:?}"
+    );
+    drop(session);
+    wait_until(|| spy.wave5.pod_deletes.load(Ordering::SeqCst) == 1);
+    wait_until(|| {
+        !backend
+            .node_shell_pod_names(&ctx("staging-eu"))
+            .contains(&format!("lens-node-shell-{NODE}"))
+    });
+}
+
+#[test]
+fn a_shell_that_cannot_attach_deletes_its_pod_at_once() {
+    let mut scenario = demo_scenario();
+    scenario.node_shell_attach_failure = Some("the node is not reachable".to_owned());
+    let (api, spy) = api_over_fixture(with_staging(&scenario));
+    let session = open_shell(&api);
+    wait_until(|| matches!(session.state(), TermState::Failed(_)));
+    wait_until(|| session.cleanup() == NodeShellCleanup::Deleted);
+    assert_eq!(spy.wave5.pod_deletes.load(Ordering::SeqCst), 1);
+}
+
+fn demo_scenario() -> Scenario {
+    let backend = FixtureBackend::demo();
+    backend.scenario_for_tests("staging-eu")
+}
+
+fn with_staging(scenario: &Scenario) -> FixtureBackend {
+    FixtureBackend::demo().with_scenario_for_tests("staging-eu", scenario)
+}
+
+#[test]
+fn leftover_pods_are_listed_leaving_out_live_sessions_and_delete_like_any_pod() {
+    let (api, spy) = api_over_fixture(FixtureBackend::demo());
+    let QueryResult::Value(found) = wait_ticket(api.leftover_node_shells(&ctx("staging-eu")))
+    else {
+        panic!("expected the leftover list");
+    };
+    let names: Vec<&str> = found.value.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["lens-node-shell-ip-10-4-2-57"]);
+    assert_eq!(found.value[0].namespace, "kube-system");
+
+    // A live session's pod is not a leftover.
+    let session = open_shell(&api);
+    let QueryResult::Value(found) = wait_ticket(api.leftover_node_shells(&ctx("staging-eu")))
+    else {
+        panic!("expected the leftover list");
+    };
+    assert_eq!(found.value.len(), 1, "{:?}", found.value);
+
+    // Deleting one goes through the same gate as any pod.
+    let plan = wait_ticket(api.prepare(Action::DeletePod, found.value[0].object())).unwrap();
+    assert!(
+        plan.effect().contains("lens-node-shell-ip-10-4-2-57"),
+        "{}",
+        plan.effect()
+    );
+    drop(session);
+    wait_until(|| spy.wave5.pod_deletes.load(Ordering::SeqCst) == 1);
+}
