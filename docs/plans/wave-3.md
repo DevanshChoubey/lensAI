@@ -172,3 +172,59 @@ action beyond the five above.
 - `Api::problems` is partial for a single-namespace pods or deployments list (named in the
   result); it is complete only with all-namespaces lists.
 - Nothing in this step touches a live cluster.
+
+## Task K as built (srelens deployments, nodes and actions)
+
+Files: `crates/lens-api/src/srelens_backend/` gains `raw_watch.rs` (the watch loop and its pure
+reducer), `deployments.rs`, `nodes.rs` (watch plus exact converters), `patch_actions.rs` (scale,
+restart, cordon, uncordon), `drain.rs` (calls) and `drain_plan.rs` (pod selection, eviction
+answers, summaries). `stubs.rs` and `tests_stubs.rs` are deleted: they pinned the "not wired"
+answers this task replaces on purpose.
+
+- **Watches** are kube-rs watchers over `Api<Deployment>` and `Api<Node>`; srelens's summaries
+  lack what the screens need and its generic loop is private (`docs/upstream-patches.md`). Rows
+  are replaced only when a list finishes or an object changes; a re-list marks the shown rows
+  stale until it ends; a 403 ends the watch with a `Forbidden` failure; any other error is retried
+  with backoff, and before the first list it is shown as a failure rather than as nothing. Forbidden
+  namespaces are **not** reported as `Partial`: like the pod watch, every update is `Complete`
+  and a 403 fails the whole watch. An object that cannot be converted exactly fails the update
+  naming it.
+- **Absent values**: status counts the API omits read 0; `spec.replicas` absent reads 1 (the
+  API default); `allocatable.pods` absent reads 0 and `nodeInfo` absent reads an empty kubelet
+  version, because `NodeRow` cannot say "unreported" (filed in `docs/interface-requests.md`).
+  Taints are listed as the API reports them, including the automatic `unschedulable` taint.
+- **Patches** are JSON merge patches on the object itself (not the scale subresource), carrying
+  `metadata.resourceVersion`, sent with `dryRun=All` and then for real, field manager `lens-oss`.
+  The dry run `Accepted` summary is built from the object the server returns and is `NotOffered`
+  if that object does not show the change.
+- **Restart stamp**: the backend now holds an `Arc<dyn Clock>` (default `SystemClock`; a
+  crate-private `with_clock` for tests). Until `lens-app` passes its own clock the production stamp
+  is the system clock, read inside the backend; filed. The dry run and the real call each stamp
+  their own time. Format: RFC 3339 UTC, whole seconds.
+- **Drain**: cordon dry run, then one list of the pods with `spec.nodeName`, then one eviction
+  dry run per evictable pod (8 in flight, order kept). Skipped: pods whose controller is a
+  DaemonSet, mirror pods, phase `Succeeded`/`Failed`, and pods already being deleted. Pods with
+  no controller are evicted and the summary counts them. Answers: 2xx accepted; 429 blocked
+  (named a PodDisruptionBudget when the Status cause is `DisruptionBudget` or the text says so);
+  404 gone; 401/403 on the dry run `Rejected`; any other code on the dry run `NotOffered`; no
+  answer on the dry run an error. The real run re-lists, evicts one pod at a time in sorted
+  order with no retry and no wait, and ends `Done` only if every eviction was accepted or the pod
+  was already gone; otherwise `Partial` with one line per pod. After a successful cordon no path
+  returns `Failed` or `Conflict`. "Accepted" means the server accepted the eviction, not that the
+  pod has exited. The summary promises no eviction count: each dry run is independent, so a
+  budget with one disruption left can pass several pods.
+- **Evictions carry no preconditions and no `deleteOptions`**: kube-core 4.2.1 serialises the
+  body key as `delete_options`, which the API would ignore (see upstream patches).
+
+Resolved from source (offline): kube 4.2.1 builds `dryRun=All` on both the patch and the Eviction
+URL and the patch body carries `metadata.resourceVersion` (request-building tests); the srelens
+rev has no raw-object watch and no eviction helper, so these calls are ours.
+
+Still unverified (needs a real API server; the tests that touch them are marked `pending` in
+their provenance): that a stale `resourceVersion` in a merge-patch body answers 409; that an
+Eviction with `dryRun=All` reports a PodDisruptionBudget block (and the `DisruptionBudget` cause
+string, and 429 for it); that the API server accepts the eviction body kube-rs sends (no
+`apiVersion`/`kind`); node `resourceVersion` churn from kubelet heartbeats; the condition reason
+strings; that the dry-run response echoes the patched fields. The field docs used as provenance
+are those compiled into `k8s-openapi` 0.28 (the API reference text), read offline; the
+kubernetes.io pages were not re-fetched.

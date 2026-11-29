@@ -3,12 +3,12 @@
 //! (rules A1, E4). Hermetic: a scratch kubeconfig, no network, no cluster.
 
 use super::SrelensBackend;
-use super::test_support::{KUBECONFIG, scratch, sink, write_kubeconfig};
+use super::test_support::{FixedClock, KUBECONFIG, scratch, sink, write_kubeconfig};
 use crate::backend::ClusterBackend;
 use crate::logs::{LogRequest, LogStream};
 use lens_core::{
-    Action, ActionOutcome, ContextId, NamespaceScope, ObjectRef, QueryError, QueryErrorKind,
-    QueryResult, ResourceKind, StreamState,
+    Action, ActionOutcome, ContextId, DeploymentRow, NamespaceScope, NodeRow, ObjectRef,
+    QueryError, QueryErrorKind, QueryResult, ResourceKind, StreamState,
 };
 use std::sync::Arc;
 
@@ -127,4 +127,104 @@ async fn the_log_stream_fails_typed() {
         panic!("expected Failed, got {state:?}");
     };
     assert_bad_kubeconfig(&error, "Pod");
+}
+
+fn deployment() -> ObjectRef {
+    ObjectRef {
+        kind: ResourceKind::Deployment,
+        name: "checkout-api".to_owned(),
+        ..pod()
+    }
+}
+
+fn node() -> ObjectRef {
+    ObjectRef {
+        context: missing(),
+        namespace: None,
+        kind: ResourceKind::Node,
+        name: "node-a".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn every_wave_3_action_fails_typed_against_an_unknown_context() {
+    // provenance: as `assert_bad_kubeconfig`. Each action must reach the client cache, get the
+    // typed failure, and neither invent a version nor claim a change.
+    let (backend, dir) = backend("offline-wave3-actions");
+    let backend = backend.with_clock(Arc::new(FixedClock));
+    let cases = [
+        (
+            Action::ScaleDeployment { replicas: 2 },
+            deployment(),
+            "Deployment",
+        ),
+        (Action::RestartDeployment, deployment(), "Deployment"),
+        (Action::CordonNode, node(), "Node"),
+        (Action::UncordonNode, node(), "Node"),
+        (Action::DrainNode, node(), "Node"),
+    ];
+    for (action, object, kind) in cases {
+        let prepared = backend.prepare(&action, &object).await;
+        assert_bad_kubeconfig(&prepared.expect_err("no version without a server"), kind);
+        let outcome = backend.execute(&action, &object, "48213").await;
+        let ActionOutcome::Failed(error) = outcome else {
+            panic!("expected Failed for {action:?}, got {outcome:?}");
+        };
+        assert_bad_kubeconfig(&error, kind);
+        let unversioned = backend.execute(&action, &object, "").await;
+        let ActionOutcome::Failed(error) = unversioned else {
+            panic!("expected Failed for {action:?}, got {unversioned:?}");
+        };
+        assert!(error.message.contains("no resource version"), "{error}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
+async fn a_scale_the_api_field_cannot_hold_is_refused_before_any_client_is_built() {
+    // provenance: derived from the Deployment reference: `spec.replicas` is an int32 (rule A8).
+    // The context does not exist, so a call that reached the client cache would say
+    // BadKubeconfig instead.
+    let (backend, dir) = backend("offline-scale-overflow");
+    let action = Action::ScaleDeployment {
+        replicas: 2_147_483_648,
+    };
+    let prepared = backend.prepare(&action, &deployment()).await;
+    let outcome = backend.execute(&action, &deployment(), "48213").await;
+    std::fs::remove_dir_all(&dir).ok();
+    let error = prepared.expect_err("refused");
+    assert_eq!(error.kind, QueryErrorKind::Other);
+    assert!(error.message.contains("nothing was changed"), "{error}");
+    let ActionOutcome::Failed(error) = outcome else {
+        panic!("expected Failed, got {outcome:?}");
+    };
+    assert!(error.message.contains("2147483648"), "{error}");
+}
+
+#[tokio::test]
+async fn the_deployment_and_node_watches_fail_typed() {
+    let (backend, dir) = backend("offline-wave3-watches");
+    let (deployments, deployment_slot) = sink::<DeploymentRow>();
+    backend
+        .watch_deployments(
+            missing(),
+            NamespaceScope::One("shop".to_owned()),
+            deployments,
+        )
+        .await;
+    let (nodes, node_slot) = sink::<NodeRow>();
+    backend.watch_nodes(missing(), nodes).await;
+    std::fs::remove_dir_all(&dir).ok();
+    let latest = deployment_slot.latest();
+    let Some(QueryResult::Error(error)) = latest.as_deref() else {
+        panic!("expected a failure, got {latest:?}");
+    };
+    assert_bad_kubeconfig(error, "Deployment");
+    assert_eq!(error.target.namespace.as_deref(), Some("shop"));
+    let latest = node_slot.latest();
+    let Some(QueryResult::Error(error)) = latest.as_deref() else {
+        panic!("expected a failure, got {latest:?}");
+    };
+    assert_bad_kubeconfig(error, "Node");
+    assert_eq!(error.target.namespace, None);
 }

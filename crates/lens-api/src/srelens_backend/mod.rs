@@ -19,25 +19,29 @@ mod actions;
 mod classify;
 mod contexts;
 mod convert;
+mod deployments;
+mod drain;
+mod drain_plan;
 mod events;
 mod kube_error;
 mod logs;
+mod nodes;
+mod patch_actions;
 mod pod_detail;
+mod raw_watch;
 mod reads;
-mod stubs;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
 mod tests_offline;
-#[cfg(test)]
-mod tests_stubs;
 mod watches;
 
 use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
 use crate::logs::{LogRequest, LogSink};
 use lens_core::{
-    Action, ActionOutcome, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow, NamespaceRow,
-    NamespaceScope, NodeRow, ObjectRef, PodDetail, PodRow, QueryError, QueryResult,
+    Action, ActionOutcome, Clock, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow,
+    NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail, PodRow, QueryError, QueryResult,
+    SystemClock,
 };
 use srelens_kube::client_cache::ClientCache;
 use std::path::PathBuf;
@@ -47,6 +51,7 @@ use std::sync::Arc;
 pub struct SrelensBackend {
     paths: Vec<PathBuf>,
     cache: Arc<ClientCache>,
+    clock: Arc<dyn Clock>,
 }
 
 impl SrelensBackend {
@@ -54,7 +59,22 @@ impl SrelensBackend {
     /// (rule D6).
     pub fn new(paths: Vec<PathBuf>) -> Self {
         let cache = ClientCache::new_many(paths.clone());
-        Self { paths, cache }
+        Self {
+            paths,
+            cache,
+            clock: Arc::new(SystemClock),
+        }
+    }
+
+    /// Replaces the clock the backend reads (the restart stamp). Tests use it; the app
+    /// passes its own clock once `lens-app` is changed to (see `docs/interface-requests.md`).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by tests until lens-app passes its clock")
+    )]
+    pub(crate) fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
     }
 }
 
@@ -78,15 +98,15 @@ impl ClusterBackend for SrelensBackend {
 
     fn watch_deployments(
         &self,
-        _context: ContextId,
-        _scope: NamespaceScope,
+        context: ContextId,
+        scope: NamespaceScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture {
-        stubs::not_wired("deployments", sink)
+        deployments::watch_deployments(Arc::clone(&self.cache), context, &scope, sink)
     }
 
-    fn watch_nodes(&self, _context: ContextId, sink: WatchSink<NodeRow>) -> BoxFuture {
-        stubs::not_wired("nodes", sink)
+    fn watch_nodes(&self, context: ContextId, sink: WatchSink<NodeRow>) -> BoxFuture {
+        nodes::watch_nodes(Arc::clone(&self.cache), context, sink)
     }
 
     fn prepare(
@@ -94,7 +114,12 @@ impl ClusterBackend for SrelensBackend {
         action: &Action,
         target: &ObjectRef,
     ) -> BoxFuture<Result<(String, DryRun), QueryError>> {
-        actions::prepare(Arc::clone(&self.cache), *action, target)
+        actions::prepare(
+            Arc::clone(&self.cache),
+            Arc::clone(&self.clock),
+            *action,
+            target,
+        )
     }
 
     fn execute(
@@ -103,7 +128,13 @@ impl ClusterBackend for SrelensBackend {
         target: &ObjectRef,
         resource_version: &str,
     ) -> BoxFuture<ActionOutcome> {
-        actions::execute(Arc::clone(&self.cache), *action, target, resource_version)
+        actions::execute(
+            Arc::clone(&self.cache),
+            Arc::clone(&self.clock),
+            *action,
+            target,
+            resource_version,
+        )
     }
 
     fn get_pod(
