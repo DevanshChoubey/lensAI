@@ -98,6 +98,8 @@ data:
   private.pem: |
     SENTINEL-BLOCK
     echo hi
+  script: |
+    echo plain-script
 ";
 
 const NEW: &str = "\
@@ -143,6 +145,8 @@ data:
   private.pem: |
     SENTINEL-BLOCK
     echo hi
+  script: |
+    echo plain-script
 ---
 apiVersion: v1
 kind: Secret
@@ -248,6 +252,16 @@ fn a_configmap_key_with_a_sensitive_name_is_hidden_and_others_are_shown() {
         lines
             .iter()
             .any(|(_, t)| t.contains("greeting") && t.contains("hello"))
+    );
+    // The screen is a name heuristic: a block scalar under a name that is not sensitive is shown
+    // as the chart wrote it; one under a sensitive name (`private.pem`) is not.
+    assert!(
+        lines.iter().any(|(_, t)| t.contains("echo plain-script")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().all(|(_, t)| !t.contains("SENTINEL-BLOCK")),
+        "{lines:?}"
     );
 }
 

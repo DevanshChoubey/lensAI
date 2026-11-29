@@ -7,8 +7,11 @@
 //! is `Forbidden`. `observed`: none (no cluster was used).
 
 use super::assemble::Gathered;
+use super::decode::Unreadable;
 use super::list::{Read, list_scoped};
+use super::rows::{RawRevision, newest_row};
 use super::tests::{doc, pack};
+use super::values::manifest_of;
 use futures::executor::block_on;
 use lens_core::{
     ContextId, NamespaceScope, QueryError, QueryErrorKind, QueryResult, ReleaseList, ResultScope,
@@ -300,4 +303,64 @@ fn a_forbidden_single_namespace_is_forbidden_with_no_fallback() {
         QueryResult::Error(e) => assert_eq!(e.kind, QueryErrorKind::Forbidden),
         QueryResult::Value(_) | QueryResult::Unsupported { .. } => panic!("expected forbidden"),
     }
+}
+
+fn raw(revision: i64, data: Option<Vec<u8>>) -> RawRevision {
+    RawRevision {
+        namespace: "shop".to_owned(),
+        name: "web".to_owned(),
+        revision,
+        data,
+    }
+}
+
+#[test]
+fn the_newest_row_is_the_highest_revision_in_whatever_order_they_come() {
+    // provenance: derived from rule A5 (bound to the revision): newest means highest number.
+    let revisions = [
+        raw(10, Some(good(10))),
+        raw(2, Some(good(2))),
+        raw(9, Some(good(9))),
+    ];
+    let (number, row) = newest_row(&revisions).expect("some");
+    assert_eq!(number, 10);
+    assert_eq!(row.expect("readable").revision, 10);
+    assert!(newest_row(&[]).is_none());
+}
+
+#[test]
+fn an_unreadable_newest_revision_is_its_failure_never_the_older_readable_one() {
+    // provenance: derived from rule A5, as for the list: detail and `release_now` must not
+    // answer with revision 2's row when revision 3 is the one that cannot be read.
+    for broken in [
+        None,
+        Some(b"garbage".to_vec()),
+        Some(pack(&doc("web", "shop", 2, "deployed"))),
+    ] {
+        let revisions = [raw(2, Some(good(2))), raw(3, broken)];
+        let (number, row) = newest_row(&revisions).expect("some");
+        assert_eq!(number, 3);
+        assert!(
+            row.is_err(),
+            "revision 3 does not read, and the answer is not revision 2"
+        );
+    }
+    let no_status = pack(&{
+        let mut d = doc("web", "shop", 3, "deployed");
+        if let Some(info) = d.get_mut("info").and_then(|i| i.as_object_mut()) {
+            info.remove("status");
+        }
+        d
+    });
+    let (_, row) = newest_row(&[raw(2, Some(good(2))), raw(3, Some(no_status))]).expect("some");
+    assert_eq!(row.unwrap_err(), Unreadable::NoStatus);
+}
+
+#[test]
+fn an_unreadable_newest_manifest_is_an_error_the_plan_and_diff_never_work_around() {
+    // provenance: derived from rule A5: the plan and the diff read the manifest of the revision
+    // they were asked for; one that does not decode is an error, not another revision's text.
+    assert!(manifest_of(&raw(3, Some(b"garbage".to_vec()))).is_err());
+    assert!(manifest_of(&raw(3, None)).is_err());
+    assert!(manifest_of(&raw(3, Some(good(3)))).is_ok());
 }

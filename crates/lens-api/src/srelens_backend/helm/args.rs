@@ -30,6 +30,10 @@ impl Major {
     }
 }
 
+/// Helm refuses a release name longer than this (`pkg/chartutil/validate_name.go`,
+/// `maxReleaseNameLen`).
+const MAX_RELEASE_NAME: usize = 53;
+
 fn label_ok(text: &str, max: usize) -> bool {
     let bytes = text.as_bytes();
     !bytes.is_empty()
@@ -45,7 +49,7 @@ fn label_ok(text: &str, max: usize) -> bool {
 /// a DNS-1123 name of at most 53 characters (Helm's limit), a namespace a DNS-1123 label of at
 /// most 63. Neither can start with `-`.
 pub(super) fn validate(release: &ReleaseRef, op: HelmOp) -> Result<(), String> {
-    if !label_ok(&release.name, 63) {
+    if !label_ok(&release.name, MAX_RELEASE_NAME) {
         return Err("the release name is not a valid Kubernetes name".to_owned());
     }
     if !label_ok(&release.namespace, 63) || release.namespace.contains('.') {

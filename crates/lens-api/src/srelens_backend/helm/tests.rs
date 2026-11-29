@@ -172,12 +172,21 @@ fn damaged_input_is_unreadable_and_never_panics() {
     );
 }
 
+/// Runs `work` on a thread with a small stack, so a recursion that is not bounded overflows it.
+fn on_small_stack<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(work)
+        .expect("thread")
+        .join()
+        .expect("no stack overflow")
+}
+
 #[test]
-fn deeply_nested_json_is_a_failure_not_a_stack_overflow() {
-    // provenance: derived from rule D5. 100,000 levels of nesting must neither overflow the stack
-    // nor allocate without limit. serde_json skips a field the struct does not declare without
-    // recursing, so this input is read (and the field dropped); one that serde cannot read is
-    // NotJson. Either answer is acceptable; a crash is not.
+fn deep_nesting_in_a_field_the_reader_ignores_is_skipped_without_recursion() {
+    // provenance: derived from rule D5 and observed from serde_json 1.x behaviour when this was
+    // written (2026-11-29): `config` is not declared, so serde_json skips the value without
+    // recursing and the document reads. 100,000 levels on a 256 KiB stack must not overflow.
     let depth = 100_000;
     let nested = format!(
         "{{\"name\":\"x\",\"config\":{}{}}}",
@@ -185,8 +194,23 @@ fn deeply_nested_json_is_a_failure_not_a_stack_overflow() {
         "]".repeat(depth)
     );
     let stored = STANDARD.encode(nested).into_bytes();
-    let result = decode::<Summary>(&stored);
-    assert!(matches!(result, Ok(_) | Err(Unreadable::NotJson)));
+    let result = on_small_stack(move || decode::<Summary>(&stored).is_ok());
+    assert!(result, "an undeclared field is skipped, however deep");
+}
+
+#[test]
+fn deep_nesting_in_a_declared_field_is_not_json_and_does_not_overflow() {
+    // provenance: derived from rule D5: `info` is declared, so serde reads it; the nesting is
+    // refused at serde_json's recursion limit (128) as a fixed-sentence NotJson.
+    let depth = 100_000;
+    let nested = format!(
+        "{{\"name\":\"x\",\"info\":{}{}}}",
+        "[".repeat(depth),
+        "]".repeat(depth)
+    );
+    let stored = STANDARD.encode(nested).into_bytes();
+    let result = on_small_stack(move || decode::<Summary>(&stored).err());
+    assert_eq!(result, Some(Unreadable::NotJson));
 }
 
 #[test]

@@ -48,7 +48,7 @@ use lens_core::{
     QueryErrorKind, QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow,
     SecretValue, Target,
 };
-use rows::{RawRevision, entry_of, row_of, summary};
+use rows::{RawRevision, entry_of, newest_row, row_of, summary};
 use srelens_kube::client_cache::ClientCache;
 use srelens_kube::k8s_openapi::api::core::v1::{Namespace, Secret};
 use srelens_kube::kube::api::ListParams;
@@ -206,19 +206,17 @@ async fn all_revisions(
 
 async fn detail(cache: &ClientCache, release: &ReleaseRef) -> Result<ReleaseDetail, QueryError> {
     let revisions = all_revisions(cache, release).await?;
-    let newest = revisions.last().ok_or_else(|| not_stored(release))?;
-    let doc =
-        summary(newest).map_err(|why| newest_unreadable(release, newest.revision, why.reason()))?;
-    let row = row_of(newest, &doc).ok_or_else(|| {
-        newest_unreadable(
-            release,
-            newest.revision,
-            decode::Unreadable::NoStatus.reason(),
-        )
-    })?;
-    let notes = values::notes_of(newest)
-        .map_err(|why| newest_unreadable(release, newest.revision, why.reason()))?;
-    let history = revisions.iter().rev().map(entry_of).collect();
+    let (number, row) = newest_row(&revisions).ok_or_else(|| not_stored(release))?;
+    let row = row.map_err(|why| newest_unreadable(release, number, why.reason()))?;
+    let newest = revisions
+        .iter()
+        .find(|r| r.revision == number)
+        .ok_or_else(|| not_stored(release))?;
+    let notes =
+        values::notes_of(newest).map_err(|why| newest_unreadable(release, number, why.reason()))?;
+    let mut ordered: Vec<&RawRevision> = revisions.iter().collect();
+    ordered.sort_by_key(|r| std::cmp::Reverse(r.revision));
+    let history = ordered.into_iter().map(entry_of).collect();
     Ok(ReleaseDetail {
         row,
         history,
