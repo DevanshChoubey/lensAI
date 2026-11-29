@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CON, OUT = ROOT / "concepts", ROOT / "renders"
 SIZES = [512, 128, 48, 32, 24, 16]
-ORDER = ["confirm", "twin", "rows", "prompt", "tab", "bars", "bridge", "switch"]
+ORDER = ["twin", "confirm", "bridge", "bars", "prompt", "tab"]
 NAMES = {"confirm": "Confirm", "twin": "Twin", "rows": "Live rows", "pods": "Accounted for",
          "prompt": "Prompt", "tab": "Context tab", "bars": "Honest bars", "bridge": "Bridge",
          "switch": "Off by default"}

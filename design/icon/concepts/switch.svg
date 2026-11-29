@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Off by default: "may act alone" ships switched off; the human flips it, nothing else does. -->
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="#151A21"/>
-  <rect x="22" y="22" width="468" height="468" rx="106" fill="none" stroke="#4A5562" stroke-width="12"/>
-  <rect x="118" y="182" width="276" height="148" rx="74" fill="none" stroke="#FFFFFF" stroke-width="44"/>
-  <circle cx="196" cy="256" r="44" fill="#F27AB9"/>
-</svg>
