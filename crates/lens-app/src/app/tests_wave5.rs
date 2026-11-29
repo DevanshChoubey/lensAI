@@ -48,6 +48,15 @@ fn shown(h: &H, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 
+/// Whether the Edit YAML screen is on show: its title is the only label that is exactly "Edit
+/// YAML" (the palette's command is "Edit YAML of selected object").
+/// Task V replaced the step-0 placeholder these tests used to look for ("The editor arrives
+/// with its task") with the real screen; what they pin (open on Y, closed on Esc, a screen
+/// change or a context switch, never for Secrets) is unchanged.
+fn editor_open(h: &H) -> bool {
+    h.query_all_by_label("Edit YAML").next().is_some()
+}
+
 #[test]
 fn f_opens_port_forwards_with_the_mocks_three_rows() {
     // derived: the mock's FORWARDS: svc/checkout-api on 127.0.0.1:8080 and pod/fraud-score-0 on
@@ -151,17 +160,17 @@ fn y_opens_edit_yaml_for_the_selected_deployment_and_esc_closes_it() {
     // Nothing is selected: Y opens nothing.
     h.key_press(egui::Key::Y);
     h.run_steps(3);
-    assert!(!shown(&h, "The editor arrives with its task"));
+    assert!(!editor_open(&h));
     h.get_by_label("payments-gateway").click();
     h.run_steps(2);
     h.key_press(egui::Key::Y);
     h.run_steps(3);
     h.get_by_label("Edit YAML");
-    assert!(shown(&h, "Deployment payments-gateway in payments"));
-    assert!(shown(&h, "The editor arrives with its task"));
+    assert!(shown(&h, "Deployments / payments / payments-gateway"));
+    assert!(editor_open(&h));
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
-    assert!(!shown(&h, "The editor arrives with its task"));
+    assert!(!editor_open(&h));
     assert!(shown(&h, "Live, watching 6 deployments"));
 }
 
@@ -174,7 +183,7 @@ fn y_opens_edit_yaml_for_a_selected_pod_node_and_kind_row() {
     h.run_steps(2);
     h.key_press(egui::Key::Y);
     h.run_steps(3);
-    assert!(shown(&h, "Pod checkout-api-7d9f8c6b5-2xkqp in checkout"));
+    assert!(shown(&h, "Pods / checkout / checkout-api-7d9f8c6b5-2xkqp"));
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
     go(&mut h, "Services");
@@ -183,7 +192,7 @@ fn y_opens_edit_yaml_for_a_selected_pod_node_and_kind_row() {
     h.run_steps(2);
     h.key_press(egui::Key::Y);
     h.run_steps(3);
-    assert!(shown(&h, "Service checkout-api in checkout"));
+    assert!(shown(&h, "Services / checkout / checkout-api"));
 }
 
 #[test]
@@ -194,7 +203,7 @@ fn secrets_cannot_be_opened_for_editing_with_y() {
     wait_until(&mut h, "live secrets", |h| shown(h, "Values stay hidden"));
     h.key_press(egui::Key::Y);
     h.run_steps(3);
-    assert!(!shown(&h, "The editor arrives with its task"));
+    assert!(!editor_open(&h));
 }
 
 #[test]
@@ -208,10 +217,10 @@ fn leaving_for_another_screen_closes_edit_yaml() {
     h.run_steps(2);
     h.key_press(egui::Key::Y);
     h.run_steps(3);
-    assert!(shown(&h, "The editor arrives with its task"));
+    assert!(editor_open(&h));
     h.key_press(egui::Key::F);
     h.run_steps(3);
-    assert!(!shown(&h, "The editor arrives with its task"));
+    assert!(!editor_open(&h));
     assert!(shown(&h, "svc/checkout-api"));
 }
 
@@ -262,7 +271,7 @@ fn the_palettes_edit_command_runs_once_a_row_is_selected() {
     );
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
-    assert!(shown(&h, "Deployment payments-gateway in payments"));
+    assert!(shown(&h, "Deployments / payments / payments-gateway"));
 }
 
 #[test]
@@ -278,10 +287,10 @@ fn a_context_switch_closes_edit_yaml_but_keeps_the_forwards() {
     h.run_steps(2);
     h.key_press(egui::Key::Y);
     h.run_steps(3);
-    assert!(shown(&h, "The editor arrives with its task"));
+    assert!(editor_open(&h));
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num1);
     h.run_steps(5);
-    assert!(!shown(&h, "The editor arrives with its task"));
+    assert!(!editor_open(&h));
     h.key_press(egui::Key::F);
     h.run_steps(3);
     assert!(shown(&h, "svc/metrics-relay"));

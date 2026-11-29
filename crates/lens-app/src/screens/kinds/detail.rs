@@ -3,8 +3,9 @@
 //! links, pills and notes. Everything shown is in the [`KindDetail`] `lens-api` read (rule C5);
 //! the panel maps cells to widgets and links to clicks.
 //!
-//! Left out, not faked: the mock's Edit, Delete, Forward, Run now and Suspend buttons. None of
-//! them is in the action set yet, and a button that does nothing is worse than none (rule A4).
+//! Edit opens the Edit YAML screen. Left out, not faked: the mock's Delete, Forward, Run now and
+//! Suspend buttons. None of them is in the action set yet, and a button that does nothing is
+//! worse than none (rule A4).
 
 use super::cell;
 use super::words::nav_item;
@@ -20,8 +21,8 @@ use egui::{
     WidgetInfo, WidgetType, vec2,
 };
 use lens_core::{
-    Cell, DetailSection, KindDetail, KindList, KindRow, ObjectLink, QueryError, QueryErrorKind,
-    QueryResult, ResultScope, SectionBody, Tone,
+    Cell, DetailSection, KindDetail, KindList, KindRow, ObjectLink, ObjectRef, QueryError,
+    QueryErrorKind, QueryResult, ResultScope, SectionBody, Tone,
 };
 
 /// What the user did in the panel.
@@ -31,6 +32,8 @@ pub(super) enum Event {
     Close,
     /// A link to an object that has somewhere to go.
     Open(Target),
+    /// Edit: open the Edit YAML screen for the object.
+    Edit(ObjectRef),
 }
 
 /// Draws the panel for `key`. `row` is that object in the latest list, or `None` when the list
@@ -141,6 +144,17 @@ fn head(
                     }
                 });
             });
+            if let Some(target) = key.object() {
+                ui.add_space(12.0);
+                let edit = Button::new(RichText::new("Edit").color(p.ink))
+                    .fill(p.sheet)
+                    .stroke(Stroke::new(1.0, p.line_2))
+                    .corner_radius(egui::CornerRadius::same(theme.radii.m))
+                    .min_size(vec2(0.0, theme.spacing.control_height));
+                if ui.add(edit).clicked() {
+                    *event = Some(Event::Edit(target));
+                }
+            }
         });
 }
 
@@ -310,7 +324,7 @@ fn value(ui: &mut Ui, ctx: &ContentCtx<'_>, detail: &KindDetail, event: &mut Opt
         ui.add(
             egui::Label::new(
                 RichText::new(
-                    "Edit, Delete and the kind's other actions are not built yet. Labels and \
+                    "Delete and the kind's other actions are not built yet. Labels and \
                      annotations are not read yet either.",
                 )
                 .size(12.0)

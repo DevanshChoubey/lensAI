@@ -328,10 +328,10 @@ impl Running {
             overview: w4.overview,
             forwards: &forwards,
             terminals: &self.w5.terminals,
-            edit: self.w5.edit.as_ref(),
         };
         keymap::view::hint_bar(ui, &current_theme(ui), hint, &right);
         self.w5.show_dock(ui);
+        let edit = self.w5.edit.as_mut();
         let events = self.shell.show(ui, &view, |ui, ctx| {
             let results = Results {
                 namespaces: namespaces.as_deref(),
@@ -342,6 +342,7 @@ impl Running {
                 detail,
                 api,
                 events: &mut detail_events,
+                edit,
             };
             screen(ui, ctx, &load_state, &results, started, screens, open);
         });
@@ -373,7 +374,11 @@ impl Running {
                 ui.ctx().request_repaint();
             }
         }
+        self.editor_requests();
         self.confirmations(ui, views);
+        if self.editor_ends() {
+            ui.ctx().request_repaint();
+        }
         self.overlays(ui, views);
     }
 
@@ -506,7 +511,7 @@ impl Running {
                 Key::DeleteSelected => self.delete_subject(),
                 Key::EditYaml => self.edit_selected(),
                 Key::ToggleDock => self.toggle_dock(),
-                Key::CloseEditor => self.w5.edit = None,
+                Key::CloseEditor => self.close_editor(),
                 Key::Close if self.palette.is_open() => palette_keys.push(action),
                 Key::Close => self.keymap_open = false,
                 // The pod detail takes these for itself (`Scope::PodDetail`); Alt+1 to Alt+9 are
@@ -572,6 +577,10 @@ impl Running {
                 true
             }
             Request::WatchCustom(crd) => self.w4.want_custom(crd),
+            Request::Edit(target) => {
+                self.open_editor(target);
+                true
+            }
         }
     }
 
@@ -597,6 +606,7 @@ impl Running {
                 self.confirm
                     .request(&self.api, CoreAction::DeletePod, target.clone());
             }
+            PodDetailEvent::Edit(target) => self.open_editor(target.clone()),
             // wired after Task J merges: open the logs view for the container.
             PodDetailEvent::OpenLogs { .. } => {}
         }
@@ -786,3 +796,5 @@ impl eframe::App for App {
 pub(crate) mod tests;
 #[cfg(test)]
 mod tests_wave5;
+#[cfg(test)]
+mod tests_yaml;

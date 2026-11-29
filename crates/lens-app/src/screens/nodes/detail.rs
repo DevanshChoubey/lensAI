@@ -25,6 +25,8 @@ pub(super) enum Event {
     Close,
     /// Cordon, Uncordon or Drain: ask the app to confirm it.
     Confirm(Action, ObjectRef),
+    /// Edit: open the Edit YAML screen for it.
+    Edit(ObjectRef),
 }
 
 /// Draws the panel for `key`. `row` is that node in the latest list, or `None` when the list no
@@ -141,7 +143,10 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &NodeRow, event: &mut Option<Eve
                     *event = Some(Event::Confirm(cordon, target.clone()));
                 }
                 if ui.add(action_button(theme, "Drain", true)).clicked() {
-                    *event = Some(Event::Confirm(Action::DrainNode, target));
+                    *event = Some(Event::Confirm(Action::DrainNode, target.clone()));
+                }
+                if ui.add(action_button(theme, "Edit", false)).clicked() {
+                    *event = Some(Event::Edit(target));
                 }
             });
         });
