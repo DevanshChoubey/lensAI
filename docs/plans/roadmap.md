@@ -108,3 +108,9 @@ the user marks as watched.
   are deterministic and ship under current rules; auto-investigation, auto-start, posts and
   "may act alone" wait for the owner's D6 and A10 decision (O1..O4 in `docs/plans/wave-8.md`).
   Every roadmap wave now has a plan and mock states.
+- 2026-11-29: Wave 5 step 0 merged (19c560b): apply as a replace with dry run, diff and changes
+  computed in lens-api, node-shell gate, terminal sessions with a counting byte ring, forwards on
+  127.0.0.1, fixtures for every mock state, srelens stubs, Y / Ctrl+J / F wiring. Gates green
+  (lens-api 348, lens-app 347, lens-core 89 tests). In progress: U (srelens), V (Edit YAML
+  screen), X (VT model written by hand, since `vte` is not yet confirmed; local PTY), Y (Port
+  forwards screen), and a fix for two tests that fail occasionally under load. W follows X.
