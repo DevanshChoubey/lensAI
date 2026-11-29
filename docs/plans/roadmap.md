@@ -36,3 +36,7 @@ the user marks as watched.
   against the mock (5d387e1): Wave 1 is complete. Every UI task now renders PNGs of its states
   and is compared with the mock before merge. In progress: Wave 2 H (confirm dialog) and I (pod
   detail); J (logs) follows I.
+- 2026-11-29: Wave 2 complete: H (confirm dialog, delete pod), I (pod detail) and J (logs view)
+  merged, each after a screenshot review against the mock. Gates green (lens-app 158 tests).
+  Not yet run against a live cluster. Wave 3 step 0 (Deployments, Nodes, Events, Problems
+  interfaces) in progress.
