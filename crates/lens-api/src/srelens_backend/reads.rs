@@ -104,7 +104,10 @@ fn api_resource(kind: ResourceKind) -> Option<ApiResource> {
     }
 }
 
-fn dynamic_api(client: Client, target: &ObjectRef) -> Result<Api<DynamicObject>, Box<QueryError>> {
+pub(super) fn dynamic_api(
+    client: Client,
+    target: &ObjectRef,
+) -> Result<Api<DynamicObject>, Box<QueryError>> {
     let Some(resource) = api_resource(target.kind) else {
         return Err(Box::new(QueryError {
             kind: QueryErrorKind::Other,
@@ -142,7 +145,7 @@ fn dynamic_api(client: Client, target: &ObjectRef) -> Result<Api<DynamicObject>,
 /// `kind` to the top as `kubectl get -o yaml` prints them; no field is dropped or changed. The
 /// object comes from `get_in_server_order`, the raw map the server sent, because decoding into
 /// a typed object would drop `metadata` keys this client's version does not know.
-fn yaml_text(object: serde_yaml::Mapping) -> Result<String, serde_yaml::Error> {
+pub(super) fn yaml_text(object: serde_yaml::Mapping) -> Result<String, serde_yaml::Error> {
     serde_yaml::to_string(&readable_manifest(object))
 }
 

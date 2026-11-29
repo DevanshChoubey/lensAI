@@ -25,7 +25,7 @@ use std::fmt::Debug;
 use std::time::SystemTime;
 
 /// The field manager recorded for these writes (rule A9 asks for a named manager).
-const FIELD_MANAGER: &str = "lens-oss";
+pub(super) const FIELD_MANAGER: &str = "lens-oss";
 /// The pod template annotation `kubectl rollout restart` sets.
 const RESTART_ANNOTATION: &str = "kubectl.kubernetes.io/restartedAt";
 
