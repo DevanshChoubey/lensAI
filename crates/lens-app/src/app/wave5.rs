@@ -159,6 +159,20 @@ impl super::App {
     }
 }
 
+/// Runs the local terminal's program from outside, for the screenshots and the tests.
+#[cfg(any(test, feature = "demo"))]
+impl super::App {
+    /// Makes local terminals run `config`'s program (a scripted one) instead of the user's own
+    /// `$SHELL`, so a screenshot or a test never starts the real shell. Demo and tests only.
+    #[must_use]
+    pub fn with_local_terminal(self, config: lens_api::LocalTerminalConfig) -> Self {
+        if let super::Mode::Running(running) = &self.mode {
+            running.api.set_local_terminal(config);
+        }
+        self
+    }
+}
+
 /// The mock's `FORWARDS` rows, for the `--demo` run and tests: three forwards of `staging-eu`, the
 /// last one reconnecting.
 #[cfg(any(test, feature = "demo"))]
