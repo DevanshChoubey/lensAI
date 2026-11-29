@@ -48,7 +48,7 @@ and EKS mode (see the twin rows below).
 | Web sign-in | Mode: web, in-cluster, then the Web selector | Full-window gate like the lock: sign-in page (identity provider, who requests run as), signing in, sign-in failed, session expired (cancelled confirmations and stopped streams named). Not authorised is a page-level panel in the no-access style. Rail item "Priya" opens who you are and which identity requests run as |
 | Web mode limits | Connections, Terminals dock, Port forwards, Services detail | Local terminal, port forwards, local kubeconfig contexts and node shell shown disabled with the reason, never hidden; pod exec stays available |
 | Twin activity log | Twin sidebar | Everything the twin read, proposed and did, with times and who; no secret values |
-| Settings | `Ctrl+,` | Appearance, clusters, assistant (provider, endpoint, key in the system keychain, model, pod logs, what it can read; Keychain selector: available, not available: no key can be saved and none is kept in memory, `docs/plans/decisions.md` W7 O3), MCP server and clients, agent access (real capability ids), workspaces, collections, audit, backup, security (lock; Lock selector: no system sign-in disables it with the reason), updates. A setting the app saves but does not apply is drawn disabled with the reason and a "Not applied yet" line, never enabled and inert: text size, row density and watch reconnect (Wave 7, `docs/interface-requests.md`). High contrast and a weekly update check are disabled with their reasons. Buttons, segments and the current nav item are weight 500 (Geist Medium); row names are 400 |
+| Settings | `Ctrl+,` | Appearance, clusters, assistant (provider, endpoint, key in the system keychain, model, pod logs, what it can read; Keychain selector: available, not available: no key can be saved and none is kept in memory, `docs/plans/decisions.md` W7 O3), AI tools (MCP server and CLI tools, see "AI tools (Wave 10)" below), agent access (real capability ids), workspaces, collections, audit, backup, security (lock; Lock selector: no system sign-in disables it with the reason), updates. A setting the app saves but does not apply is drawn disabled with the reason and a "Not applied yet" line, never enabled and inert: text size, row density and watch reconnect (Wave 7, `docs/interface-requests.md`). High contrast and a weekly update check are disabled with their reasons. Buttons, segments and the current nav item are weight 500 (Geist Medium); row names are 400 |
 | Lock gate | `Ctrl+L`, idle timeout, or Settings > Security | Opaque, not dismissable (Esc and clicks do nothing); says why it locked, what keeps running (watches, forwards, terminals with their text hidden) and what it did (cancelled waiting confirmations, hid revealed values, stopped a running assistant question). Unlock with system sign-in. Mock states (Lock selector): after idle, Ctrl+L, sign-in cancelled, sign-in failed, no system sign-in (Settings > Security only). The lock hides the window; it is not a security boundary against someone with your account |
 | Confirmation | Any red button | Context (with colour), namespace, kind, name, effect, dry-run result; typed name on protected contexts |
 | Command palette | `Ctrl+K` | Screens, pods, deployments, contexts; `>` for commands |
@@ -394,6 +394,86 @@ Notes:
   tab menu (right click) offers the same commands as clicks. The app gets them.
 - The side-pane grip and the 80% panel width are drawn on another branch; this section does not touch them.
 - Sorting is stable (rule A7): equal keys keep the list order.
+
+## AI tools (Wave 10)
+
+Two features under Settings > AI tools. Rules: A4, A10 (the MCP server only reads and proposes; a
+proposal goes through the same confirmation as a human's click), D6 (the MCP server listens on
+loopback or a Unix socket only, off by default, started by the user), D7 (tokens are shown once,
+then masked; the activity log holds no tokens or values). All names are fictional placeholders
+(`editor`, `my-ai-cli`, `other-ai-cli`); no brand names or logos. No new keyboard keys.
+
+- **MCP server**: off by default. While a client is connected, the title strip and status bar say
+  "An AI client is connected" with one-click Stop. A client proposal opens the normal confirmation
+  dialog with the line "Proposed by editor through MCP"; Esc or Later keeps it waiting (badge),
+  Decline tells the client. Stopping the server cancels a waiting proposal.
+- **CLI handoff** ("Ask in your AI CLI") from the pod, deployment, Problems and incident panes and
+  the palette. The CLI runs with the user's own Kubernetes rights, outside lens-oss's confirmation;
+  the dialog says so, and a protected context needs the typed name. lens-oss writes a kubeconfig
+  scoped to one context (mode 0600, deleted when the tab closes), never downloads a tool, and only
+  checks PATH in "Detect installed".
+
+Deep links (add `&theme=dark&mockmin=1` for screenshots). Every state is also in the "Mock states"
+panel: the MCP, MCP tab, MCP proposal, MCP address, MCP tools, CLI tools, CLI detect, CLI form,
+Handoff, Handoff step and AI tab selectors (the entry-point states use the existing screen and
+selection; web mode uses the existing mode selector).
+
+| State | What it shows | Deep link |
+| --- | --- | --- |
+| mcp-01-off | Settings > AI tools > MCP server, off by default: Start button, nothing listening, no contexts exposed | `#screen=settings&setPane=mcp` |
+| mcp-02-contexts-none | Exposed contexts while off: every context opt-in, none ticked, production (protected) marked | `#screen=settings&setPane=mcp&mcptab=contexts` |
+| mcp-03-started-token-once | Just started: local address 127.0.0.1:47615, new client token shown once with Copy, client config JSON | `#screen=settings&setPane=mcp&mcp=new` |
+| mcp-04-socket | Same, Unix socket transport (`/run/user/1000/lens-oss/mcp.sock`) | `#screen=settings&setPane=mcp&mcp=new&mcptr=sock` |
+| mcp-05-connected-server | Running with client "editor" connected; token masked (Copy disabled, Rotate offered) | `#screen=settings&setPane=mcp&mcp=running` |
+| mcp-06-contexts | Exposed contexts: kind-dev and staging-eu ticked, prod-payments marked protected and not exposed | `#screen=settings&setPane=mcp&mcp=running&mcptab=contexts` |
+| mcp-07-tools-read | Tool list, read tools, with the backend capability each uses | `#screen=settings&setPane=mcp&mcp=running&mcptab=tools` |
+| mcp-07b-tools-propose | Tool list, propose tools; shells, port forwards and secret reveals listed as not offered | `#screen=settings&setPane=mcp&mcp=running&mcptab=tools&mcptools=propose` |
+| mcp-08-clients | Connected clients with Disconnect | `#screen=settings&setPane=mcp&mcp=running&mcptab=clients` |
+| mcp-09-activity | Activity log: time, client, tool, target, result (no tokens or values, D7) | `#screen=settings&setPane=mcp&mcp=running&mcptab=activity` |
+| mcp-10-indicator-pods | Title strip and status bar "An AI client is connected", one-click Stop server | `#screen=pods&mcp=running` |
+| mcp-11-indicator-prod-badge | Indicator on a protected context with a waiting proposal badge | `#screen=pods&ctx=prod-payments&mcpprop=queued` |
+| mcp-12-proposal-waiting | Proposal from the client in the normal confirmation dialog, origin line "Proposed by editor through MCP", Later and Decline | `#screen=pods&mcpprop=waiting` |
+| mcp-13-proposal-badge | Proposal left waiting (Esc/Later): badge on the indicator | `#screen=pods&mcpprop=queued` |
+| mcp-14-proposal-confirmed | Proposal confirmed by the human; activity log row | `#screen=settings&setPane=mcp&mcptab=activity&mcpprop=confirmed` |
+| mcp-15-proposal-declined | Proposal declined; the client is told; activity log row | `#screen=settings&setPane=mcp&mcptab=activity&mcpprop=declined` |
+| mcp-16-refused | Client asked for a context that is not exposed: refused, logged | `#screen=settings&setPane=mcp&mcp=refused&mcptab=activity` |
+| mcp-17-stopped-while-connected | Server stopped while a client was connected: client disconnected and told, its waiting proposal cancelled, nothing ran | `#screen=settings&setPane=mcp&mcp=stopped` |
+| mcp-18-port-in-use | Start failed: port 47615 in use, choose another port or the socket | `#screen=settings&setPane=mcp&mcp=port` |
+| mcp-19-token-rotated | Token rotated: new token shown once, old one rejected, client must update its config | `#screen=settings&setPane=mcp&mcp=rotated` |
+| mcp-20-web-mode | Web (EKS) mode: MCP server not offered, with the reason | `#screen=settings&setPane=mcp&mode=eks` |
+| cli-01-settings | Settings > AI tools > CLI tools: the user's commands (generic placeholders), add, edit, remove, Detect installed | `#screen=settings&setPane=cli` |
+| cli-02-detect | Detect installed result: PATH checked only, nothing downloaded; found and not found rows | `#screen=settings&setPane=cli&clidetect=1` |
+| cli-03-edit | Editing a tool: name, command, placeholders `{prompt}` `{mcp_config}` `{context}`, not run through a shell | `#screen=settings&setPane=cli&cliedit=0` |
+| cli-04-none | No tools configured: empty state with Add a CLI tool | `#screen=settings&setPane=cli&cli=none` |
+| cli-05-add | Add form on the empty list | `#screen=settings&setPane=cli&cli=none&cliedit=new` |
+| cli-06-entry-pod-pane | Entry point: "Ask in AI CLI" in the pod side pane | `#screen=pods&sel=5` |
+| cli-07-entry-deployment-pane | Entry point: deployment side pane | `#screen=deployments&gsel=deployments:2` |
+| cli-08-entry-problems | Entry point: AI CLI button on each Problems row | `#screen=problems` |
+| cli-09-entry-incident | Entry point: incident right pane | `#screen=incident&inc=i1` |
+| cli-10-handoff-pod | Handoff dialog: tool, context, scoped kubeconfig (0600 temp file, deleted when the tab closes), starter prompt, MCP option (server off), own-rights warning | `#screen=pods&sel=5&handoff=pod` |
+| cli-11-handoff-pod-mcp | Same with the MCP server running and "Also connect the lens-oss MCP server" ticked | `#screen=pods&sel=5&handoff=pod&mcp=running&hmcp=1` |
+| cli-12-handoff-workload | Handoff from a deployment | `#screen=deployments&gsel=deployments:2&handoff=workload&hsrc=payments-gateway` |
+| cli-13-handoff-problem | Handoff from a Problems row | `#screen=problems&handoff=problem&hsrc=Deployment/ledger-sync-api` |
+| cli-14-handoff-incident-prod | Handoff from an incident on a protected (production) context: Next instead of Open | `#screen=incident&inc=i4&handoff=incident&hsrc=i4` |
+| cli-15-handoff-prod-confirm | Extra production confirmation: type the context name to start | `#screen=incident&inc=i4&handoff=incident&hsrc=i4&hstep=2` |
+| cli-16-handoff-palette | Handoff from the palette ("Ask in your AI CLI") | `#screen=overview&handoff=palette` |
+| cli-17-handoff-no-tool | Handoff with no tool configured: empty state with Add a CLI tool | `#screen=pods&sel=5&handoff=pod&cli=none` |
+| cli-18-tab-running | Result: dock tab "AI: my-ai-cli (staging-eu)" running | `#screen=pods&aitab=running&dockH=380` |
+| cli-19-tab-not-found | Command not found on PATH: nothing started, no kubeconfig written | `#screen=pods&aitab=notfound&dockH=380` |
+| cli-20-tab-exited | Tool exited (code 0): the kubeconfig stays until the tab closes | `#screen=pods&aitab=exited&dockH=380` |
+| cli-21-tab-close-confirm | Closing a running AI tab: ends the tool and deletes the kubeconfig | `#screen=pods&aitab=running&confirm=dockclose-ai` |
+
+Open questions for the owner:
+
+- Copy is disabled once a token is masked (only a hash is kept); is Rotate the only recovery?
+- Esc/Later on an MCP proposal keeps it waiting rather than declining it.
+- "Also connect the lens-oss MCP server" never starts the server; it is disabled while the server is off.
+- Pod shell, node shell, port forward and Secret/Helm value reveals are not offered over MCP.
+- MCP clients while the app is locked are not drawn.
+- "Production" is the existing protected flag.
+- The CLI handoff sits outside A10 (it is the user's own tool, like the local terminal); the CLI may
+  reach its own cloud service (D6 covers lens-oss itself).
+- The scoped kubeconfig carries a token if the user's kubeconfig stores one.
 
 ## Limitations of the mock
 
