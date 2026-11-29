@@ -12,6 +12,8 @@ before the investigation is built for real clusters. This file holds the current
   worsening finding on a watched context starts one, within the budgets below.
 - **A10 unchanged:** the investigation ends in a diagnosis and at most one proposal; the proposal goes
   through the same dry run and confirmation as a human's change.
+- **Production is PR-only (A11, 2026-11-30):** on a production context the proposal is a pull request
+  draft against the object's Git source, never an apply. No known source means no proposal, with a reason.
 
 ## How it works today (as designed in Wave 8)
 

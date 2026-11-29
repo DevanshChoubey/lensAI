@@ -51,7 +51,19 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
    named field manager; a field is never dropped silently, and a lost field is a reported warning.
 10. The assistant and the MCP server only read and propose. A proposed change goes through the
     same confirmation as a human's (A4); the assistant never supplies a figure the backend did
-    not return.
+    not return. On a production context (A11) a proposal ends in a pull request draft, never in a
+    confirmation that applies it.
+11. A context flagged production is changed only through a pull request (owner decision
+    2026-11-30: "we will ever have any prod env being touched without PR so let's only do PR hard
+    only"). lens-oss never applies a change there, from the UI, the assistant, the twin or MCP:
+    every write or destructive action ends in a pull request draft against the object's Git source
+    (the Argo CD or Flux source that owns it), or `Unsupported { reason }` when no source is known.
+    It never falls back to a direct apply, and there is no override in the app. Allowed through A4:
+    reads (logs, port forward, Secret reveal) and actions that only apply what Git already holds or
+    step a release Git defines (Argo CD sync, Flux reconcile, Rollout promote and abort). Not
+    offered: restart, cordon, drain, evict, pod and node shell, and the AI CLI handoff (it runs with
+    the user's own rights, so lens-oss cannot hold it to this rule). Turning the production flag off
+    needs the context name typed and is recorded in Audit.
 
 ## B. Code quality
 
