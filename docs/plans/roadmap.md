@@ -155,3 +155,11 @@ the user marks as watched.
   interfaces in lens-api; Settings panes, lock overlay and assistant panel placeholders in lens-app;
   keyring, toml_edit, srelens-llm and srelens-agent added offline. Gates green (lens-api 624,
   lens-app 502, lens-core 177). Tasks A7, B7, C7+D7, E7, F7+G7 and H7 started in parallel.
+- 2026-11-30: Waves 10 to 13 planned from a catalogue of a commercial desktop app's 2023 to 2026
+  release notes (56 releases, `docs/research/desktop-k8s-release-features-2023-2026.md`; clean room,
+  what to build only). Wave 10: custom resources foundation, Argo CD, Flux, Argo Rollouts. Wave 11:
+  HPA v2, VPA, KEDA, Karpenter, External Secrets. Wave 12: Trivy Operator reports, PSS checks, RBAC
+  review, spend from OpenCost or typed prices. Wave 13: Gateway API, admission, DRA, applications view,
+  aggregated logs, saved searches, pinned contexts, split view, deep links, SA kubeconfig, metrics,
+  offline switch. None needs a download. Held for the owner (decisions P6 to P10): MCP server, external AI
+  CLI handoff, screen-driving AI, cloud import, extensions. Dropped (P11): team and account features.
