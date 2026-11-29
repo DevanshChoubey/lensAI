@@ -2681,6 +2681,7 @@ name = "lens-app"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "dirs",
  "eframe",
  "egui",
  "egui-phosphor",

@@ -5,6 +5,12 @@ use crate::keymap::HintOn;
 use crate::shell::{ContextView, Screen, scope_label};
 
 impl Running {
+    /// Draws the bottom hint bar.
+    pub(super) fn hint_bar(&self, ui: &mut egui::Ui, views: &[ContextView]) {
+        let right = self.hint_right(views);
+        crate::keymap::view::hint_bar(ui, &super::current_theme(ui), self.hint_context(), &right);
+    }
+
     /// What the bottom bar lists keys for: the pod detail, the Pods list, or any other screen.
     pub(super) fn hint_context(&self) -> HintOn {
         match (self.shell.current().screen(), self.detail.is_some()) {

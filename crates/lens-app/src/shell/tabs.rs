@@ -1,10 +1,10 @@
 //! The tab bar (the mock's `renderTabs`): one tab per open screen, each marked with the active
 //! context's colour, a close button, and the search and tool buttons on the right.
 //!
-//! The terminal icon shows and hides the dock (task W). The assistant is not built; it is drawn
-//! disabled.
+//! The terminal icon shows and hides the dock (task W). The assistant icon shows and hides the
+//! assistant panel (Wave 7; it was drawn disabled before).
 
-use super::sidebar::{NOT_BUILT, NavItem};
+use super::sidebar::NavItem;
 use crate::theme::{self, Theme, icons};
 use egui::{
     Color32, Margin, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType,
@@ -21,6 +21,8 @@ pub(super) enum TabAction {
     OpenPalette,
     /// The terminal icon was clicked.
     Dock,
+    /// The assistant icon was clicked.
+    Assistant,
 }
 
 /// Draws the bar. `mark` is the active context's colour (the mock's `.ctxmark`).
@@ -31,6 +33,7 @@ pub(super) fn show(
     current: NavItem,
     mark: Option<Color32>,
     dock_open: bool,
+    assistant_open: bool,
 ) -> Vec<TabAction> {
     let p = &theme.palette;
     let mut actions = Vec::new();
@@ -51,10 +54,30 @@ pub(super) fn show(
                     ui.spacing_mut().item_spacing.x = 4.0;
                     // The row runs right to left: the terminal is drawn first, so it sits at the
                     // right of the assistant.
-                    if terminal_tool(ui, theme, dock_open).clicked() {
+                    if tool(
+                        ui,
+                        theme,
+                        icons::TERMINAL_WINDOW,
+                        "Terminal (Ctrl+J)",
+                        "Terminal",
+                        dock_open,
+                    )
+                    .clicked()
+                    {
                         actions.push(TabAction::Dock);
                     }
-                    disabled_tool(ui, p.ink_3, icons::SPARKLE, "Assistant");
+                    if tool(
+                        ui,
+                        theme,
+                        icons::SPARKLE,
+                        "Assistant (Ctrl+I)",
+                        "Assistant",
+                        assistant_open,
+                    )
+                    .clicked()
+                    {
+                        actions.push(TabAction::Assistant);
+                    }
                     let (rect, search) =
                         ui.allocate_exact_size(Vec2::new(290.0, 28.0), egui::Sense::click());
                     let fill = if search.hovered() { p.sheet_2 } else { p.sheet };
@@ -92,9 +115,16 @@ pub(super) fn show(
     actions
 }
 
-/// The terminal icon (`data-act="dock"`, `aria-pressed` while the dock is shown): pressed
-/// buttons get the selected tab's fill.
-fn terminal_tool(ui: &mut Ui, theme: &Theme, pressed: bool) -> egui::Response {
+/// A tool icon on the right of the bar (the terminal's `data-act="dock"` and the assistant's):
+/// pressed buttons, `aria-pressed` in the mock, get the selected tab's fill.
+fn tool(
+    ui: &mut Ui,
+    theme: &Theme,
+    glyph: &str,
+    tip: &str,
+    label: &str,
+    pressed: bool,
+) -> egui::Response {
     let p = &theme.palette;
     let ink = if pressed { p.ink } else { p.ink_3 };
     let fill = if pressed {
@@ -104,26 +134,14 @@ fn terminal_tool(ui: &mut Ui, theme: &Theme, pressed: bool) -> egui::Response {
     };
     let response = ui
         .add(
-            egui::Button::new(RichText::new(icons::TERMINAL_WINDOW).size(16.0).color(ink))
+            egui::Button::new(RichText::new(glyph).size(16.0).color(ink))
                 .fill(fill)
                 .frame(pressed)
                 .min_size(Vec2::splat(30.0)),
         )
-        .on_hover_text("Terminal (Ctrl+J)");
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, pressed, "Terminal"));
+        .on_hover_text(tip);
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, pressed, label));
     response
-}
-
-fn disabled_tool(ui: &mut Ui, ink: Color32, glyph: &str, name: &str) {
-    let response = ui
-        .add_enabled(
-            false,
-            egui::Button::new(RichText::new(glyph).size(16.0).color(ink))
-                .frame(false)
-                .min_size(Vec2::splat(30.0)),
-        )
-        .on_disabled_hover_text(NOT_BUILT);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, false, name));
 }
 
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]

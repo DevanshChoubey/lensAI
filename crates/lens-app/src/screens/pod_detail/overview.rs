@@ -10,7 +10,8 @@ use crate::screens::pods::short_node;
 use crate::theme::{self, Palette, Theme};
 use egui::{CornerRadius, Frame, Grid, Label, Margin, RichText, Sense, Stroke, Ui};
 use lens_core::{
-    ConditionStatus, ContainerDetail, ContainerState, PodCondition, PodDetail, age_since,
+    ConditionStatus, ContainerDetail, ContainerState, ObjectRef, PodCondition, PodDetail,
+    ResourceKind, age_since,
 };
 use std::collections::BTreeMap;
 use std::time::SystemTime;
@@ -31,7 +32,7 @@ pub(super) fn show(
         return;
     };
     let detail = &snapshot.value;
-    crash_notices(ui, &view.theme, detail);
+    crash_notices(ui, view, detail, events);
     section(ui, &view.theme, "Status", |ui| status(ui, view, detail));
     section(ui, &view.theme, "Containers", |ui| {
         containers(ui, view, detail, events);
@@ -85,9 +86,17 @@ fn crash_of(container: &ContainerDetail) -> Option<Crash<'_>> {
     })
 }
 
-/// `.notice.bad` above Status for each crashing container. The mock adds the last log line and
-/// an "Ask why" button; neither is built (the assistant is a later wave).
-fn crash_notices(ui: &mut Ui, theme: &Theme, detail: &PodDetail) {
+/// `.notice.bad` above Status for each crashing container, with the mock's "Ask why" button
+/// (Wave 7). The button only reports [`PodDetailEvent::AskWhy`]; the app opens the assistant and
+/// sends the question, which is the user action that contacts the model (rule D6). The mock's
+/// last log line is not built.
+fn crash_notices(
+    ui: &mut Ui,
+    view: &DetailView<'_>,
+    detail: &PodDetail,
+    events: &mut Vec<PodDetailEvent>,
+) {
+    let theme = &view.theme;
     let p = theme.palette;
     for crash in detail.containers.iter().filter_map(crash_of) {
         let mut body = Vec::new();
@@ -116,6 +125,16 @@ fn crash_notices(ui: &mut Ui, theme: &Theme, detail: &PodDetail) {
                                 .color(p.ink),
                         );
                         ui.label(RichText::new(body.join(", ")).color(p.ink));
+                        if let Some(context) = view.context
+                            && ui.button("Ask why").clicked()
+                        {
+                            events.push(PodDetailEvent::AskWhy(ObjectRef {
+                                context: context.id.clone(),
+                                namespace: Some(detail.row.namespace.clone()),
+                                kind: ResourceKind::Pod,
+                                name: detail.row.name.clone(),
+                            }));
+                        }
                     });
                 });
             });
