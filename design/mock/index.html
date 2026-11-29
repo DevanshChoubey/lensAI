@@ -1466,8 +1466,8 @@ const SET_PANES = {
     const none = S.asst==="nokey", bad = S.asst==="keybad", nokc = S.kc==="missing";
     const seg = (items, on) => `<div class="seg">${items.map((t,i)=>`<button aria-pressed="${on===i}">${t}</button>`).join("")}</div>`;
     const keyRow = nokc
-      ? `<div class="notice warn" style="margin:0 0 8px"><div><div class="tt">The system keychain is not available</div>No Secret Service is running, so the key cannot be saved. You can use it until you quit: it is kept in memory only and never written to disk.</div></div>
-         <input class="typename" type="password" placeholder="Paste your API key" autocomplete="off" aria-label="API key"><div style="margin-top:8px"><button class="btn" data-act="kcsession">Use for this session</button></div>`
+      ? `<div class="notice warn" style="margin:0 0 8px"><div><div class="tt">The system keychain is not available</div>No Secret Service is running, so an API key cannot be saved, and lens-oss keeps keys nowhere else: not in memory for the session, not on disk. Start a keychain (GNOME Keyring or KWallet) and check again, or use a local model endpoint that needs no key.</div></div>
+         <div style="margin-top:8px"><button class="btn" data-act="kccheck">Check again</button></div>`
       : none
       ? `<input class="typename" type="password" placeholder="Paste your API key" autocomplete="off" aria-label="API key"><div style="margin-top:8px"><button class="btn primary" data-act="asstkey">Save to the system keychain</button></div>`
       : `<span class="mono">••••••••••••••••</span> <span class="muted">Saved in the system keychain. It is never shown again, logged or sent anywhere except ${AI_HOST}.</span>
@@ -1479,7 +1479,7 @@ const SET_PANES = {
     <div class="set-row"><div>Endpoint<div class="hint">For a compatible endpoint. An address on this machine, such as Ollama, needs no key.</div></div><div><input class="typename" style="margin-top:0" placeholder="https://llm.example.com/v1 or http://127.0.0.1:11434/v1" value="${none?"":"https://"+AI_HOST+"/v1"}" aria-label="Endpoint"></div></div>
     <div class="set-row"><div>API key<div class="hint">Stored in the system keychain only.</div></div><div>${keyRow}</div></div>
     <div class="set-row"><div>Model</div><div><select class="typename" style="margin-top:0" ${none?"disabled":""} aria-label="Model"><option>${none?"Set up a provider first":"example-large"}</option></select> <button class="btn" data-act="asstmodels" ${none?"disabled":""}>Load models</button> <button class="btn" data-act="asstmodels" ${none?"disabled":""}>Test connection</button><div class="hint" style="margin-top:6px">Both buttons contact the provider. They send no cluster data.</div></div></div>
-    <div class="set-row"><div>Pod logs<div class="hint">Logs often hold things nobody meant to log. Masking catches obvious credentials, not all.</div></div>${seg(["Not sent","Last 200 lines, credentials masked"],1)}</div>
+    <div class="set-row"><div>Pod logs<div class="hint">Logs often hold things nobody meant to log. Masking catches obvious credentials, not all. On protected contexts logs are not sent unless you turn them on there.</div></div><div>${seg(["Not sent","Last 200 lines, credentials masked"],1)}<label style="display:flex;gap:8px;margin-top:8px"><input type="checkbox"> Also on protected contexts (${CONTEXTS.filter(c=>c.protected).map(c=>c.name).join(", ")})</label></div></div>
     <div class="set-row"><div>What it can read<div class="hint">Through the same calls the screens use.</div></div><div class="muted">Pods, workloads, nodes, events, topology, Helm releases (names, revisions, status and which objects changed), pod logs (above), Secret key names and sizes, ConfigMap key names. Never Secret values, Helm values, terminal contents, Secret YAML or ConfigMap values.</div></div>
     <div class="set-row"><div>Conversations<div class="hint">Not written to disk.</div></div><div class="muted">Kept in memory until you quit.</div></div>`; }],
   mcp:["MCP server", `
@@ -2371,7 +2371,7 @@ function act(a, el){
     case "asstretry": toast("Sent again. The mock keeps the state chosen in Mock states"); break;
     case "asststop": S.asst="stopped"; render(); toast("Stopped: the request to the provider was cancelled"); break;
     case "propdismiss": S.propGone=true; render(); break;
-    case "kcsession": toast("Key held in memory for this session only. It is not written anywhere"); break;
+    case "kccheck": toast("Still no system keychain"); break;
     case "asstkey": toast("The key is sent to the system keychain and cleared from the field"); break;
     case "asstmodels": toast("Asked "+AI_HOST+" for its model list. No cluster data is sent"); break;
     case "lockunlock": unlockMock(); break;
