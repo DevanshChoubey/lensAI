@@ -4,7 +4,7 @@
 use super::{Api, Ticket};
 use crate::actions::Confirmation;
 use crate::merge_patch::{MergePatchPlan, MergePatchRequest, target_of_patch};
-use lens_core::{ActionOutcome, QueryError, QueryErrorKind};
+use lens_core::{ActionOutcome, PatchSubresource, QueryError, QueryErrorKind};
 use std::sync::Arc;
 
 impl Api {
@@ -16,6 +16,22 @@ impl Api {
         &self,
         request: MergePatchRequest,
     ) -> Ticket<Result<MergePatchPlan, QueryError>> {
+        self.prepare_patch_on(request, PatchSubresource::Main)
+    }
+
+    /// Like [`Api::prepare_merge_patch`] for a patch of the object's `status` subresource.
+    pub fn prepare_status_patch(
+        &self,
+        request: MergePatchRequest,
+    ) -> Ticket<Result<MergePatchPlan, QueryError>> {
+        self.prepare_patch_on(request, PatchSubresource::Status)
+    }
+
+    fn prepare_patch_on(
+        &self,
+        request: MergePatchRequest,
+        subresource: PatchSubresource,
+    ) -> Ticket<Result<MergePatchPlan, QueryError>> {
         let span = tracing::info_span!(
             "prepare_merge_patch",
             context = %request.target.context,
@@ -23,29 +39,30 @@ impl Api {
             namespace = ?request.target.namespace,
             name = %request.target.name,
         );
+        let plan = self.plan_future(request, subresource);
+        self.spawn_ticket(span, plan)
+    }
+
+    /// The future behind `prepare_merge_patch` and `prepare_status_patch`.
+    #[expect(
+        clippy::result_large_err,
+        reason = "QueryError is the backend trait's error type; the plan future returns it as is"
+    )]
+    fn plan_future(
+        &self,
+        request: MergePatchRequest,
+        subresource: PatchSubresource,
+    ) -> impl std::future::Future<Output = Result<MergePatchPlan, QueryError>> + Send + 'static
+    {
         let epoch = self.gate.epoch(&request.target.context);
         let needs_typed_name = self.gate.is_protected(&request.target.context);
-        let backend = Arc::clone(&self.backend);
-        self.spawn_ticket(span, async move {
-            if request.resource_version.is_empty() {
-                return Err(QueryError {
-                    kind: QueryErrorKind::Other,
-                    target: target_of_patch(&request.target),
-                    message: "no resource version was given, so the change cannot be bound to \
-                              the object that was shown"
-                        .to_owned(),
-                });
-            }
-            let dry_run = backend
-                .prepare_merge_patch(&request.target, &request.resource_version, &request.patch)
-                .await?;
-            Ok(MergePatchPlan::new(
-                request,
-                dry_run,
-                epoch,
-                needs_typed_name,
-            ))
-        })
+        plan_with(
+            Arc::clone(&self.backend),
+            request,
+            subresource,
+            epoch,
+            needs_typed_name,
+        )
     }
 
     /// Runs a prepared patch if the gate lets it through; otherwise
@@ -71,8 +88,16 @@ impl Api {
                 tracing::info!(%reason, "merge patch refused");
                 return ActionOutcome::Cancelled { reason };
             }
+            let subresource = plan.subresource();
             let (target, version, patch) = plan.into_parts();
-            backend.gated_merge_patch(&target, &version, &patch).await
+            match subresource {
+                PatchSubresource::Main => {
+                    backend.gated_merge_patch(&target, &version, &patch).await
+                }
+                PatchSubresource::Status => {
+                    backend.gated_status_patch(&target, &version, &patch).await
+                }
+            }
         })
     }
 
@@ -108,4 +133,41 @@ impl Api {
             .watch_objects(context.clone(), crd, scope, sink.clone());
         self.spawn_watch(slot, sink, fut, span)
     }
+}
+
+/// Dry-runs `request` on `subresource` and builds the plan bound to `epoch`. A request with no
+/// resource version is refused: it would be unconditional (rule A5).
+#[expect(
+    clippy::result_large_err,
+    reason = "QueryError is the backend trait's error type; the plan future returns it as is"
+)]
+pub(super) async fn plan_with(
+    backend: Arc<dyn crate::backend::ClusterBackend>,
+    request: MergePatchRequest,
+    subresource: PatchSubresource,
+    epoch: u64,
+    needs_typed_name: bool,
+) -> Result<MergePatchPlan, QueryError> {
+    if request.resource_version.is_empty() {
+        return Err(QueryError {
+            kind: QueryErrorKind::Other,
+            target: target_of_patch(&request.target),
+            message: "no resource version was given, so the change cannot be bound to the \
+                      object that was shown"
+                .to_owned(),
+        });
+    }
+    let dry_run = match subresource {
+        PatchSubresource::Main => {
+            backend
+                .prepare_merge_patch(&request.target, &request.resource_version, &request.patch)
+                .await?
+        }
+        PatchSubresource::Status => {
+            backend
+                .prepare_status_patch(&request.target, &request.resource_version, &request.patch)
+                .await?
+        }
+    };
+    Ok(MergePatchPlan::new(request, dry_run, epoch, needs_typed_name).on(subresource))
 }

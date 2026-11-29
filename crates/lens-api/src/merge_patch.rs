@@ -8,7 +8,7 @@
 //! [`lens_core::ActionOutcome::Conflict`] and is never retried with the newer version.
 
 use crate::actions::{Confirmation, ContextGate, gate_refusal_named};
-use lens_core::{ActionRisk, DryRun, GatedPatchTarget};
+use lens_core::{ActionRisk, DryRun, GatedPatchTarget, PatchSubresource};
 use serde_json::Value;
 
 /// What a caller asks to have confirmed.
@@ -43,6 +43,7 @@ pub struct MergePatchPlan {
     dry_run: DryRun,
     epoch: u64,
     needs_typed_name: bool,
+    subresource: PatchSubresource,
 }
 
 impl MergePatchPlan {
@@ -63,7 +64,19 @@ impl MergePatchPlan {
             dry_run,
             epoch,
             needs_typed_name,
+            subresource: PatchSubresource::Main,
         }
+    }
+
+    /// The same plan, for a patch sent to `subresource` (the dry run was made there too).
+    pub(crate) fn on(mut self, subresource: PatchSubresource) -> Self {
+        self.subresource = subresource;
+        self
+    }
+
+    /// Where the patch is sent: the object or its `status` subresource.
+    pub fn subresource(&self) -> PatchSubresource {
+        self.subresource
     }
 
     /// The object, for the dialog's context, namespace, kind and name.
