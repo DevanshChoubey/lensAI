@@ -69,8 +69,22 @@ impl ReadSource for LiveReads {
         };
         // A hostile or malformed name is refused before any read: the cluster would answer with
         // an empty list, which the model would read as "nothing there" (rule A1).
+        // The refusal is a read that says so in its body and is partial, so the model never
+        // takes it for an empty list.
         if let Err(refusal) = ask.validate() {
-            return Box::pin(async move { Err(refusal) });
+            let at = deps.clock.now();
+            let context = ask.context.clone();
+            return Box::pin(async move {
+                Ok(out(
+                    rows_result("Read refused", vec![format!("Not read: {refusal}")]),
+                    SourceTarget::Context(context),
+                    "Read refused, nothing was read".to_owned(),
+                    Freshness::Snapshot { at },
+                    ResultScope::Partial {
+                        missing: vec!["everything this read asked for".to_owned()],
+                    },
+                ))
+            });
         }
         Box::pin(async move { run(&deps, tool, ask).await })
     }
@@ -105,18 +119,18 @@ fn is_dns_part(text: &str, max: usize) -> bool {
 }
 
 impl Ask {
-    /// Refuses a namespace that is not a DNS-1123 label and a name that is not a DNS-1123
+    /// The reason to refuse when the namespace is not a DNS-1123 label or the name is not a DNS-1123
     /// subdomain. The refusal never repeats the argument.
     fn validate(&self) -> Result<(), String> {
         if self.namespace.as_deref().is_some_and(|n| !is_dns_label(n)) {
             return Err(
-                "the namespace argument is not a valid Kubernetes namespace name (lowercase letters, digits and '-', at most 63 characters); nothing was read"
+                "the namespace argument is not a valid Kubernetes namespace name (lowercase letters, digits and '-', at most 63 characters)"
                     .to_owned(),
             );
         }
         if self.name.as_deref().is_some_and(|n| !is_dns_subdomain(n)) {
             return Err(
-                "the name argument is not a valid Kubernetes object name (lowercase letters, digits, '-' and '.', at most 253 characters); nothing was read"
+                "the name argument is not a valid Kubernetes object name (lowercase letters, digits, '-' and '.', at most 253 characters)"
                     .to_owned(),
             );
         }
