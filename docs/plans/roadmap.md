@@ -44,3 +44,8 @@ the user marks as watched.
   stubs). Mock updated so every change confirms, Scale, Restart, Cordon and Uncordon included
   (dc696f7). In progress: K (srelens deployments, nodes, actions with dry run and drain) and O
   (screen registration, command palette, keyboard map). L and N follow O; M follows L.
+- 2026-11-29: Wave 3 complete: K (srelens deployments, nodes, scale, restart, cordon, drain with
+  dry runs), O (palette, keymap, registration), N (Events, Problems; object links open their
+  target), L (Deployments, a confirmation for every action) and M (Nodes) merged, each UI task
+  after a screenshot review against the mock. Gates green (lens-app 256 tests). Not yet run
+  against a live cluster. Next: Wave 3 close-out (accepted interface requests), then Wave 4.
