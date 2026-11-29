@@ -18,6 +18,7 @@
 mod types;
 pub mod view;
 mod wave5;
+mod wave6;
 
 pub use types::{Group, HintOn};
 
@@ -669,10 +670,13 @@ pub const BINDINGS: &[Binding] = &[
     .merged(),
 ];
 
-/// Every binding: [`BINDINGS`], then the Wave 5 ones (they sit after the others in the overlay's
+/// Every binding: [`BINDINGS`], then the Wave 5 and 6 ones (they sit after the others in the overlay's
 /// columns and the bottom bar).
 pub fn all() -> impl Iterator<Item = &'static Binding> {
-    BINDINGS.iter().chain(wave5::BINDINGS)
+    BINDINGS
+        .iter()
+        .chain(wave5::BINDINGS)
+        .chain(wave6::BINDINGS)
 }
 
 /// Whether `event` is a press of `binding`'s key with exactly its modifiers.

@@ -136,6 +136,7 @@ impl ClusterBackend for Scripted {
     lens_api::delegate_wave4_reads!(self, demo);
     lens_api::delegate_reveal!(self, demo);
     lens_api::delegate_wave5!(self, demo);
+    lens_api::delegate_wave6!(self, demo);
 
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, lens_api::BackendError> {
         self.demo.list_contexts()

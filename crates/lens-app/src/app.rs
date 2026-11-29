@@ -25,17 +25,20 @@ use std::time::SystemTime;
 mod content;
 mod demo_open;
 mod forward_entry;
+mod helm_values;
 mod hints;
 mod overlays;
 mod subject;
 mod terminals;
 mod wave4;
 mod wave5;
+mod wave6;
 
 use overlays::toggle_theme;
 
 #[cfg(test)]
 pub(crate) mod probe;
+pub(crate) use helm_values::HelmValuesView;
 
 /// The whole app, or the reason it cannot run.
 pub struct App {
@@ -108,6 +111,8 @@ struct Running {
     w4: wave4::Wave4,
     /// The Wave 5 screens' handles: Edit YAML, the dock and the terminals (see [`wave5`]).
     w5: wave5::Wave5,
+    /// The Wave 6 screens' read, watch and revealed values (see [`wave6`]).
+    w6: wave6::Wave6,
 }
 
 impl App {
@@ -151,6 +156,7 @@ impl App {
                         protected: BTreeSet::new(),
                         w4: wave4::Wave4::default(),
                         w5: wave5::Wave5::default(),
+                        w6: wave6::Wave6::default(),
                     })),
                 }
             }
@@ -268,6 +274,14 @@ fn current_theme(ui: &Ui) -> theme::Theme {
 type ProblemsCache = ((u64, u64), Option<QueryResult<Vec<Problem>>>);
 
 impl Running {
+    /// When the namespace and pod lists started, for the loading words.
+    fn started(&self) -> Started {
+        Started {
+            namespaces: self.namespaces_started,
+            pods: self.pods_started,
+        }
+    }
+
     fn show(&mut self, ui: &mut Ui) {
         let now = self.clock.now();
         let (session_rows, terminal_notes) = self.begin_frame(ui, now);
@@ -282,13 +296,11 @@ impl Running {
         let deployments = self.deployments.as_ref().and_then(Watch::latest);
         let nodes = self.nodes.as_ref().and_then(Watch::latest);
         let events = self.events.as_ref().and_then(Watch::latest);
-        let started = Started {
-            namespaces: self.namespaces_started,
-            pods: self.pods_started,
-        };
+        let started = self.started();
         let screen_now = self.shell.current().screen();
-        let latest4 = self.w4.latest(screen_now);
+        let (latest4, latest6) = (self.w4.latest(screen_now), self.w6.latest());
         let w4 = self.w4.feeds(screen_now, &latest4);
+        let w6 = self.w6.feeds(screen_now, now, &latest6);
         let forwards = self.api.forwards();
         let hint = self.hint_context();
         let right = self.hint_right(&views);
@@ -329,6 +341,9 @@ impl Running {
             leftover: self.w5.leftover.view(self.current.as_ref()),
             terminal_notes: &terminal_notes,
             terminal_closing: self.w5.dock.is_closing(),
+            releases: w6.releases,
+            topology: w6.topology,
+            helm_values: w6.helm_values,
         };
         keymap::view::hint_bar(ui, &current_theme(ui), hint, &right);
         let edit = self.w5.edit.as_mut();
@@ -526,6 +541,8 @@ impl Running {
             | Screen::Overview
             | Screen::PortForwards
             | Screen::Terminals
+            | Screen::Helm
+            | Screen::Topology
             | Screen::NotBuilt => None,
         }
     }
@@ -694,6 +711,8 @@ impl Running {
         self.w5.context_changed();
         // Everything the Wave 4 screens had open was the old context's; discovery is asked again.
         self.w4 = wave4::Wave4::opened(&self.api, &id);
+        // Helm releases, the topology and any revealed values were the old context's.
+        self.w6 = wave6::Wave6::default();
         // The palette's lists and the keys' targets were the old context's.
         self.palette.close();
         self.keymap_open = false;
@@ -773,5 +792,7 @@ pub(crate) mod tests;
 mod tests_terminals;
 #[cfg(test)]
 mod tests_wave5;
+#[cfg(test)]
+mod tests_wave6;
 #[cfg(test)]
 mod tests_yaml;
