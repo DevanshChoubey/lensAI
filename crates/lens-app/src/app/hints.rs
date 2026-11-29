@@ -20,6 +20,8 @@ impl Running {
                 | Screen::Overview
                 | Screen::PortForwards
                 | Screen::Terminals
+                | Screen::Helm
+                | Screen::Topology
                 | Screen::NotBuilt,
                 _,
             ) => HintOn::Home,

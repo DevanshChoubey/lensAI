@@ -319,6 +319,93 @@ before merge.
   protected; pending, no helm, unsupported major; every expected string has provenance
   (`observed` from the task H1 recordings, or `derived` from the Helm docs, URL and date).
 
+### Step 0 as built
+
+Decisions where the text above left a choice or could not be followed as written. Each one that
+changes what a later task sees has a row in `docs/interface-requests.md`.
+
+**Owner decisions still open: the plan's defaults are used.** Quitting the app does not wait for a
+running Helm rollback or uninstall (a confirmed run is detached from its ticket, so closing the
+screen or switching context does not cancel it either, D4). Release notes are shown openly on the
+screen, never logged and never sent to the assistant. No crate was added.
+
+**lens-core** (`helm.rs`, `topology.rs`)
+
+- Types frozen: `ReleaseStatus` (closed, with `Other`), `ReleaseRef`, `ReleaseRow`, `ReleaseList`,
+  `ReleaseDetail`, `ReleaseDiff`, `HelmBlock`, `HelmOp`, `PlanChanges`, `HelmOutcome`, `HelmInfo`,
+  and the topology types `TopologyInputs`, `TopologyGraph`, `TopologyLayout`, `TopologyOutcome`,
+  `TopologyView`, with `TOPOLOGY_NODE_CAP` = 150. `HelmOutcome::Failed` boxes its error and row
+  (clippy `large_enum_variant`).
+- `ReleaseRow` has no "pods failing" count. The mock's badge on a release needs pod status, which
+  the Helm storage read does not have; row in `interface-requests.md`.
+
+**lens-api**
+
+- `ClusterBackend` gained 11 methods: `list_releases`, `get_release`, `get_release_diff`,
+  `release_now`, `release_plan_changes`, `values_permission`, `read_values`, `helm_info`,
+  `helm_dry_run`, `helm_run`, `watch_topology_inputs`. Three were not named by the plan:
+  `release_now` (an uncached read of one release, for the "revision moved" check before and after a
+  run), `release_plan_changes` (what the rollback or uninstall would change, read at prepare time)
+  and `values_permission` (whether `get secrets` is allowed in the release's namespace, checked
+  without reading a value).
+- `helm_info` takes no context: whether `helm` is on the PATH is a fact about the machine, not a
+  cluster. The fixtures hold it per backend (`set_helm_availability`).
+- `Api` methods: `releases`, `release_detail`, `release_diff`, `helm_info`, `helm_block`,
+  `prepare_helm`, `run_helm_op`, `prepare_reveal_values`, `reveal_values`, `watch_topology`.
+  `helm_block` (not in the plan) answers "why can this release not be rolled back or uninstalled
+  now" (pending revision, no helm, forbidden), so the screen does not decide it (C5).
+- The gate for a rollback, an uninstall and a values reveal is the shared one, through
+  `gate_refusal_named(context, name, epoch, typed, confirmation, gate, permission)`: the plan is
+  opaque, bound to the epoch and to the revision, and a protected context needs the release name
+  typed. A confirmed run takes a per-release lock, re-reads the release (`Conflict` if its revision
+  moved), runs `helm`, then reads again to verify the outcome (D4).
+- `topology_view` is a stub: it answers `Unsupported` "the topology engine is not built yet (Wave 6
+  task H3)". `Api::watch_topology` and the fixtures are real; the layout, caps and partial states
+  are H3's.
+- `SrelensBackend` answers `Unsupported` "not wired yet" for every new method (task H1 wires
+  them).
+- `api/helm.rs` carries `#![expect(clippy::result_large_err)]` for `QueryError`, as `srelens_backend`
+  does.
+
+**Fixtures** (`fixture_backend/wave6.rs`, `wave6_data.rs`, `topology_fixtures.rs`)
+
+- `HelmScenario::mock()` is the mock's four releases on `staging-eu` (payments-gateway at revision
+  15 with its history, and the others as the mock lists them); `with_unreadable()` makes revision 12
+  fail to decode. Knobs: `forbidden_namespaces`, `secrets_forbidden`, `move_on_prepare` (the
+  release moves between prepare and run), `values_denied`, `topology`; `HelmRun` is `Succeed`,
+  `DryRunRefused` or `Fail` (`MOCK_HELM_WEBHOOK_ERROR`).
+- The mock lists "7 objects" for a release but names no objects; the seven names are invented. Only
+  the count is from the mock.
+- Topology inputs: `inputs_ok`, `inputs_ingresses_forbidden`, `inputs_empty`,
+  `inputs_workloads_forbidden`, `inputs_412` (more than the cap), `inputs_cycle`. The hand-built
+  views (`view_ok`, `view_partial`, `view_capped`, `view_capped_many_failing`, `view_cycle`) are
+  written by hand from the mock's TOPO text so H5 can draw every state before H3's engine exists;
+  they are not engine output. The 412-input fixture's hidden-breakdown ("N more, by kind") is H3's
+  to compute.
+- `fixture_backend.rs` was 821 lines; its test hooks moved to `test_hooks.rs` (792 lines now).
+
+**lens-app**
+
+- Sidebar: Helm releases and Topology are enabled (`NavItem::HelmReleases` and `Topology` map to
+  `Screen::Helm` and `Screen::Topology`). The shell test's pin moved from the disabled list to the
+  enabled list, with the reason in its comment; the disabled list is now Toolbox and App log. The
+  built-entries test was renamed to `..._wave_1_3_4_5_and_6_...`.
+- Keys `H` (Helm) and `T` (Topology) are rows of the mock's Go list (`keymap/wave6.rs`); the palette
+  lists both through `NAV_GROUPS`.
+- Placeholder bodies (`screens/helm.rs`, `screens/topology.rs`) read their feeds (`releases`,
+  `topology`), say what they read, and name no rows. Install chart and Upgrade are drawn disabled
+  with the mock's hover texts.
+- `app/wave6.rs` reads the releases (every 30 s on the app clock and at once on a scope change)
+  and opens the topology watch only while Topology is shown; both are closed when the screen,
+  context or scope changes. `Wave6::refresh` is not bound to F5 yet (row).
+- `app/helm_values.rs` holds a revealed values text for 60 s and drops it on expiry, Hide, another
+  release or revision, leaving the screen, another context or scope, and a lock (`wipe`; the app
+  has no lock yet). It is not `Clone`; its `Debug` hides the value; a screen gets a
+  `HelmValuesView` for one frame. `Screens::helm_selection()` is a stub that returns `None` until
+  H2 selects a release, so nothing revealed survives a frame today.
+- `hold`, `gone` and some view fields have no non-test caller yet (`expect(dead_code)` outside
+  tests, naming H2).
+
 ## Rules this wave leans on
 
 - **A1:** unreadable revisions and releases are listed and marked; forbidden, partial, no helm and

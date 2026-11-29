@@ -128,6 +128,9 @@ impl Rig {
             leftover: None,
             terminal_notes: &[],
             terminal_closing: false,
+            releases: None,
+            topology: None,
+            helm_values: None,
         };
         let scope = NamespaceScope::All;
         let view = ShellView {

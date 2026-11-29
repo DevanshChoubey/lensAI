@@ -48,9 +48,9 @@ pub(super) struct Opened<W> {
 }
 
 /// A one-shot read that the app polls each frame.
-struct Read<T> {
-    ticket: Option<Ticket<T>>,
-    result: Option<T>,
+pub(super) struct Read<T> {
+    pub(super) ticket: Option<Ticket<T>>,
+    pub(super) result: Option<T>,
 }
 
 impl<T> Default for Read<T> {
@@ -64,7 +64,7 @@ impl<T> Default for Read<T> {
 
 impl<T> Read<T> {
     /// Takes the answer when it has arrived. `true` when the ticket was lost.
-    fn poll(&mut self) -> bool {
+    pub(super) fn poll(&mut self) -> bool {
         let Some(ticket) = &mut self.ticket else {
             return false;
         };
@@ -171,6 +171,8 @@ fn wanted_kinds(screen: Screen) -> Vec<KindList> {
         | Screen::CustomResources
         | Screen::PortForwards
         | Screen::Terminals
+        | Screen::Helm
+        | Screen::Topology
         | Screen::NotBuilt => Vec::new(),
     }
 }
@@ -244,6 +246,8 @@ impl Wave4 {
             | Screen::CustomResources
             | Screen::PortForwards
             | Screen::Terminals
+            | Screen::Helm
+            | Screen::Topology
             | Screen::NotBuilt => None,
         };
         Latest {
@@ -275,6 +279,8 @@ impl Wave4 {
             | Screen::CustomResources
             | Screen::PortForwards
             | Screen::Terminals
+            | Screen::Helm
+            | Screen::Topology
             | Screen::NotBuilt => None,
         };
         Wave4Feeds {
@@ -342,6 +348,8 @@ impl Wave4 {
             | Screen::Secrets
             | Screen::PortForwards
             | Screen::Terminals
+            | Screen::Helm
+            | Screen::Topology
             | Screen::NotBuilt => None,
         };
         let keep = match (&self.custom, &wanted) {
