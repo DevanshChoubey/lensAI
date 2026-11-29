@@ -10,7 +10,7 @@
 //! Step 0 gives the screens placeholder bodies; the real screens read these same handles.
 
 use super::Running;
-use crate::screens::yaml::EditTarget;
+use crate::screens::yaml::Editor;
 use crate::shell::{NavItem, Screen};
 use lens_api::{Api, TerminalSession};
 use lens_core::{ObjectRef, TermSize, TerminalKind};
@@ -18,8 +18,8 @@ use lens_core::{ObjectRef, TermSize, TerminalKind};
 /// Everything the Wave 5 screens read, and the handles behind it.
 #[derive(Default)]
 pub(super) struct Wave5 {
-    /// The object the Edit YAML screen is open for; `None` when it is closed.
-    pub(super) edit: Option<EditTarget>,
+    /// The open Edit YAML screen, with the text being edited; `None` when it is closed.
+    pub(super) edit: Option<Editor>,
     /// Whether the terminal dock is shown.
     pub(super) dock_open: bool,
     /// The open terminal sessions, in the order they were opened.
@@ -56,11 +56,46 @@ impl Wave5 {
 }
 
 impl Running {
-    /// Opens Edit YAML for `target` of the open context. Nothing is read or sent yet.
+    /// Opens Edit YAML for `target` of the open context and starts reading its YAML. Nothing
+    /// else is sent to the cluster.
     pub(super) fn open_editor(&mut self, target: ObjectRef) {
         if self.current.as_ref() == Some(&target.context) {
-            self.w5.edit = Some(EditTarget { target });
+            // How an earlier editor's confirmation ended is not this one's to read.
+            self.confirm.take_apply_end();
+            self.w5.edit = Some(Editor::open(&self.api, target));
         }
+    }
+
+    /// Esc on the Edit YAML screen: closes it, but edited text asks for a second press first.
+    pub(super) fn close_editor(&mut self) {
+        if self.w5.edit.as_mut().is_none_or(Editor::may_close) {
+            self.w5.edit = None;
+        }
+    }
+
+    /// Hands the plan of an Apply press to the shared confirmation (nothing is sent until the
+    /// user confirms there). The plan comes back when another dialog is open.
+    pub(super) fn editor_requests(&mut self) {
+        let Some(editor) = self.w5.edit.as_mut() else {
+            return;
+        };
+        if let Some(plan) = editor.take_apply_request()
+            && let Some(plan) = self.confirm.request_apply(plan)
+        {
+            editor.apply_refused(plan);
+        }
+    }
+
+    /// Tells the editor how its confirmation ended. `true` when it did, so the frame is drawn
+    /// again with the answer.
+    pub(super) fn editor_ends(&mut self) -> bool {
+        let Some(end) = self.confirm.take_apply_end() else {
+            return false;
+        };
+        if let Some(editor) = self.w5.edit.as_mut() {
+            editor.apply_ended(end);
+        }
+        true
     }
 
     /// The object `Y` and the palette's "Edit YAML" act on: the open pod detail's pod, else the
@@ -111,6 +146,23 @@ impl Running {
     pub(super) fn leave_editor_for(&mut self, item: NavItem) {
         self.w5.edit = None;
         self.shell.go(item);
+    }
+}
+
+/// Edits the open editor's text from outside, for the screenshots and the tests.
+#[cfg(any(test, feature = "demo"))]
+impl super::App {
+    /// Replaces the open Edit YAML text with what `change` makes of it, as if it had been typed.
+    /// `false` when no editor is open or its object has not been read yet.
+    pub fn edit_text_with(&mut self, change: impl FnOnce(&str) -> String) -> bool {
+        match &mut self.mode {
+            super::Mode::Running(running) => running
+                .w5
+                .edit
+                .as_mut()
+                .is_some_and(|editor| editor.replace_text(change)),
+            super::Mode::Unavailable(_) => false,
+        }
     }
 }
 
