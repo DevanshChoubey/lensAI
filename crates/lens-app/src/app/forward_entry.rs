@@ -23,7 +23,12 @@ impl Running {
     /// Carries out what the pod detail screen asked for.
     pub(super) fn apply_detail(&mut self, event: &PodDetailEvent) {
         match event {
-            PodDetailEvent::Close => self.detail = None,
+            PodDetailEvent::Close => {
+                if self.screens.pods_step_back() {
+                    self.detail = None;
+                }
+            }
+            PodDetailEvent::Dismiss => self.detail = None,
             // The confirmation names context, namespace, kind, name and effect (rule A4).
             PodDetailEvent::Delete(target) => {
                 self.confirm

@@ -511,7 +511,10 @@ impl Running {
     /// The keymap scope of the screen on show, when it has keys of its own.
     fn list_scope(&self) -> Option<Scope> {
         match self.shell.current().screen() {
-            Screen::Pods if self.detail.is_none() => Some(Scope::Pods),
+            // The pod pane beside the list leaves the list its keys; an expanded one is a page.
+            Screen::Pods if self.detail.is_none() || !self.screens.pods_expanded() => {
+                Some(Scope::Pods)
+            }
             Screen::Deployments => Some(Scope::Deployments),
             Screen::Nodes => Some(Scope::Nodes),
             Screen::Kind(_) | Screen::Secrets | Screen::CustomResources => Some(Scope::Kinds),
@@ -547,7 +550,7 @@ impl Running {
             Request::Open(Target::Pod { namespace, name }) => {
                 self.shell.go(NavItem::Pods);
                 self.screens.select_pod(&namespace, &name);
-                self.open_pod(&namespace, &name);
+                self.open_pod_page(&namespace, &name);
                 true
             }
             Request::Open(Target::Screen(item)) => {
@@ -567,22 +570,12 @@ impl Running {
                 true
             }
             Request::Forward(target) => self.open_forward(&target),
+            Request::AskWhy(target) => {
+                self.ask_why(target);
+                true
+            }
             Request::Terminal(request) => self.terminal_request(request),
             Request::Helm(request) => self.helm_request(request),
-        }
-    }
-
-    /// Opens the detail of a pod of the open context: reads it and watches its events. A detail
-    /// that was open is replaced, which drops its watch.
-    fn open_pod(&mut self, namespace: &str, name: &str) {
-        if let Some(context) = &self.current {
-            self.detail = Some(PodDetailScreen::open(
-                &self.api,
-                context,
-                namespace,
-                name,
-                self.clock.now(),
-            ));
         }
     }
 
@@ -616,10 +609,15 @@ impl Running {
             Contexts::Loaded(infos) => infos,
             Contexts::Loading(_) | Contexts::Failed(_) => &[],
         };
+        // Names, letters and colour slots come from lens-core (rule C5). No alias source exists
+        // in settings yet, so none is passed.
+        let displays: Vec<_> = infos.iter().map(|info| info.display(None)).collect();
+        let slots = lens_core::assign_color_slots(&displays);
         infos
             .iter()
-            .enumerate()
-            .map(|(index, info)| {
+            .zip(displays)
+            .zip(slots)
+            .map(|((info, display), slot)| {
                 let status = self
                     .last_seen
                     .get(&info.id)
@@ -627,7 +625,7 @@ impl Running {
                     .unwrap_or_else(RailStatus::not_opened);
                 // Protected comes from `App::with_protected`; settings do not exist yet.
                 let protected = self.protected.contains(&info.id);
-                ContextView::from_info(index, info, protected, status)
+                ContextView::from_display(info, display, slot, protected, status)
             })
             .collect()
     }

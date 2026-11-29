@@ -539,7 +539,7 @@ impl Api {
     /// # Errors
     ///
     /// `Refused` when the proposal does not land as a patch; `Unsupported` ("not built yet")
-    /// otherwise.
+    /// otherwise (a pull request, a copied patch, or a source that could not be resolved).
     pub fn twin_copy_patch(&self, id: IncidentId) -> Result<LandingOutcome, TwinError> {
         self.landing_action(id)
     }
@@ -564,12 +564,13 @@ impl Api {
 
     fn landing_action(&self, id: IncidentId) -> Result<LandingOutcome, TwinError> {
         match self.twin_landing(id)? {
-            Landing::PullRequest { .. } | Landing::CopyPatch { .. } => Err(TwinError::not_built()),
-            Landing::Confirm | Landing::SourceNotResolved { .. } | Landing::Unsupported { .. } => {
-                Err(TwinError::Refused {
-                    reason: "this proposal does not land as a patch".to_owned(),
-                })
-            }
+            // O14: an unresolved source offers the copied patch only (the mock's "unresolved").
+            Landing::PullRequest { .. }
+            | Landing::CopyPatch { .. }
+            | Landing::SourceNotResolved { .. } => Err(TwinError::not_built()),
+            Landing::Confirm | Landing::Unsupported { .. } => Err(TwinError::Refused {
+                reason: "this proposal does not land as a patch".to_owned(),
+            }),
         }
     }
 

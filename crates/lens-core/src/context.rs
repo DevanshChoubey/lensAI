@@ -1,5 +1,6 @@
 //! Kubeconfig contexts as the app lists them (rule A2: the active context is always visible).
 
+use crate::context_display::ContextDisplay;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::PathBuf;
@@ -38,6 +39,13 @@ pub struct ContextInfo {
     pub source: PathBuf,
     /// Whether the file's `current-context` names it.
     pub is_current: bool,
+}
+
+impl ContextInfo {
+    /// How the context is named on screen; `alias` is the user's own name for it, if set.
+    pub fn display(&self, alias: Option<&str>) -> ContextDisplay {
+        ContextDisplay::of(self.id.as_str(), alias)
+    }
 }
 
 /// Which namespaces a namespaced query covers.

@@ -76,6 +76,12 @@ fn enter_on_a_selected_pod_opens_its_detail_and_esc_goes_back() {
     h.get_by_label("Pod in");
     wait_until(&mut h, "the pod read", |h| has_label(h, "0/1 ready, 17"));
     h.get_by_label_contains("0/1 ready, 17 restarts, 52m");
+    // derived: the owner's feedback and the mock's Esc rule (expanded to pane to closed): the
+    // first Esc leaves the pane beside the list, the second closes it.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert_eq!(h.state().open_detail(), Some(("payments", GATEWAY)));
+    h.get_by_label("Close pod");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
     assert_eq!(h.state().open_detail(), None);
@@ -694,7 +700,12 @@ fn leaving_the_pods_screen_closes_the_detail_and_drops_the_events_watch() {
     let (mut h, dropped) = spied_app();
     open_staging_pods(&mut h);
     open_gateway(&mut h);
+    // derived: the mock's expanded crumb collapses to list plus pane; the pane's close button then
+    // drops the detail and its watch.
     h.get_by_label("Back to Pods").click();
+    h.run_steps(3);
+    assert!(h.state().open_detail().is_some());
+    h.get_by_label("Close pod").click();
     wait_until(&mut h, "the watch to stop", |_| {
         dropped.load(Ordering::SeqCst)
     });

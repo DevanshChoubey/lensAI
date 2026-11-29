@@ -29,6 +29,7 @@ mod pods;
 mod problems;
 mod secrets;
 pub(crate) mod settings;
+pub(crate) mod side_pane;
 mod states;
 pub(crate) mod table;
 mod terminals;
@@ -175,6 +176,9 @@ pub(crate) enum Request {
     /// Open the New forward dialog for this Service or pod (the detail panels' Forward button).
     /// Nothing is started: the dialog asks for the ports.
     Forward(ObjectRef),
+    /// Ask the assistant why this object is failing (the Overview's "Ask why" button). The
+    /// press is the user's action; the engine writes the question (rule D6).
+    AskWhy(ObjectRef),
     /// Go to an object a row links to: a pod's detail, or the list screen of its kind.
     Open(Target),
     /// Read the detail of a row of a generic list (`Api::get_kind_detail`). The app answers it
@@ -235,8 +239,8 @@ impl Screens {
             .map(|(ns, name)| (ns.as_str(), name.as_str()))
     }
 
-    /// The pod the user asked to open (Enter, or a double-click on its row), once. The app opens
-    /// its detail.
+    /// The pod the user asked to open (a click on its row, an arrow key or Enter), once. The app
+    /// opens its detail, unless that pod's detail is already shown.
     pub fn take_open_request(&mut self) -> Option<(String, String)> {
         self.pods.open.take()
     }
@@ -311,8 +315,12 @@ impl Screens {
             Key::Up => self.pods.step -= 1,
             Key::Down => self.pods.step += 1,
             Key::FocusFilter => self.pods.focus_filter = true,
-            Key::Open => self.pods.open.clone_from(&self.pods.selected),
-            Key::OpenPalette
+            Key::Open if self.pods.selected.is_some() => {
+                self.pods.open.clone_from(&self.pods.selected);
+                self.pods.mode = side_pane::Mode::Expanded;
+            }
+            Key::Open
+            | Key::OpenPalette
             | Key::OpenKeymap
             | Key::ToggleTheme
             | Key::SwitchContext(_)
@@ -380,7 +388,47 @@ impl Screens {
         result: Option<&QueryResult<Vec<PodRow>>>,
         connecting_since: Option<SystemTime>,
     ) {
-        pods::show(ui, ctx, &mut self.pods, result, connecting_since);
+        pods::show(ui, ctx, &mut self.pods, result, connecting_since, false);
+    }
+
+    /// Draws the Pods screen's body beside the open pod's side pane: the list drops its optional
+    /// columns.
+    pub(crate) fn show_pods_beside_pane(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        result: Option<&QueryResult<Vec<PodRow>>>,
+        connecting_since: Option<SystemTime>,
+    ) {
+        pods::show(ui, ctx, &mut self.pods, result, connecting_since, true);
+    }
+
+    /// No pod detail is open: the next one opens beside the list.
+    pub(crate) fn pods_pane_closed(&mut self) {
+        self.pods.mode = side_pane::Mode::Open;
+    }
+
+    /// Whether the open pod's detail is expanded over the list.
+    pub(crate) fn pods_expanded(&self) -> bool {
+        self.pods.mode == side_pane::Mode::Expanded
+    }
+
+    /// The pane's expand and collapse buttons (the close button is the detail's own event).
+    pub(crate) fn pods_pane_event(&mut self, event: side_pane::Event) {
+        match event {
+            side_pane::Event::Expand => self.pods.mode = side_pane::Mode::Expanded,
+            side_pane::Event::Collapse | side_pane::Event::Close => {
+                self.pods.mode = side_pane::Mode::Open;
+            }
+        }
+    }
+
+    /// Esc on the pod detail: an expanded detail goes back beside the list. `true` when the
+    /// detail should close.
+    pub(crate) fn pods_step_back(&mut self) -> bool {
+        let expanded = self.pods_expanded();
+        self.pods.mode = side_pane::Mode::Open;
+        !expanded
     }
 
     /// Draws the Deployments screen's body.

@@ -25,6 +25,8 @@ mod seed;
 #[cfg(any(test, feature = "fixtures"))]
 mod seed_data;
 mod store;
+#[cfg(all(test, feature = "fixtures"))]
+pub(crate) mod tests;
 mod tick;
 mod view;
 

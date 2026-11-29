@@ -6,7 +6,7 @@ use super::layout::{Col, table_row};
 use super::words::nav_of;
 use crate::screens::events::{Target, link_for_event, link_for_object};
 use crate::screens::pill::{PillTone, pill};
-use crate::screens::problems::{kind_label, severity_tone, severity_word};
+use crate::screens::problems::{RowAction, kind_label, row_action, severity_tone, status_word};
 use crate::screens::{Request, link_cell, text_cell, text_cell_response};
 use crate::shell::{ClockZone, format_hms};
 use crate::theme::{self, Palette, Theme};
@@ -65,12 +65,16 @@ fn problem_row(ui: &mut Ui, theme: &Theme, problem: &Problem, out: &mut Vec<Requ
     let p = &theme.palette;
     let cols = [
         Col {
-            width: Some(100.0),
+            width: Some(172.0),
             right: false,
         },
         Col {
             width: None,
             right: false,
+        },
+        Col {
+            width: Some(84.0),
+            right: true,
         },
     ];
     let object = &problem.object;
@@ -91,8 +95,12 @@ fn problem_row(ui: &mut Ui, theme: &Theme, problem: &Problem, out: &mut Vec<Requ
                 ui,
                 p,
                 severity_tone(problem.severity),
-                severity_word(problem.severity),
+                status_word(&problem.kind),
             );
+            return;
+        }
+        if col == 2 {
+            row_button(ui, problem, out);
             return;
         }
         ui.vertical(|ui| {
@@ -112,6 +120,27 @@ fn problem_row(ui: &mut Ui, theme: &Theme, problem: &Problem, out: &mut Vec<Requ
                 .on_hover_text(&sub);
         });
     });
+}
+
+/// The row's button: Ask why, Events or Node. Pressing it is the user's action (rule D6).
+fn row_button(ui: &mut Ui, problem: &Problem, out: &mut Vec<Request>) {
+    let (label, request) = match row_action(&problem.kind) {
+        RowAction::AskWhy => ("Ask why", Request::AskWhy(problem.object.clone())),
+        RowAction::Events => (
+            "Events",
+            Request::Open(Target::Screen(crate::shell::NavItem::Events)),
+        ),
+        RowAction::Node => (
+            "Node",
+            Request::Open(Target::Screen(crate::shell::NavItem::Nodes)),
+        ),
+    };
+    if ui
+        .add(egui::Button::new(label).min_size(egui::vec2(72.0, 0.0)))
+        .clicked()
+    {
+        out.push(request);
+    }
 }
 
 /// Objects by kind: the engine's count per kind, with Loading and Forbidden said per row. A click

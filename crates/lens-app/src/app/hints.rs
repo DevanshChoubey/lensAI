@@ -14,8 +14,8 @@ impl Running {
     /// What the bottom bar lists keys for: the pod detail, the Pods list, or any other screen.
     pub(super) fn hint_context(&self) -> HintOn {
         match (self.shell.current().screen(), self.detail.is_some()) {
-            (Screen::Pods, true) => HintOn::Detail,
-            (Screen::Pods, false) => HintOn::Pods,
+            (Screen::Pods, true) if self.screens.pods_expanded() => HintOn::Detail,
+            (Screen::Pods, _) => HintOn::Pods,
             (Screen::Deployments, _) => HintOn::Deployments,
             (Screen::Nodes, _) => HintOn::Nodes,
             (Screen::Kind(_) | Screen::Secrets | Screen::CustomResources, _) => HintOn::Kinds,

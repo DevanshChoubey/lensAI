@@ -638,3 +638,60 @@ program (`classify`). Silent for 3 s counts as running. Explicit commands (node 
 back. None found: `TermState::NoShell` (typed), drawn as a card (mock `#term=noshell`) with the
 shells tried, Copy command (`kubectl debug ...`) and Open logs. Doubled prefixes are collapsed
 (`tidy`). Not built: the gated "Start a debug container..." (see `docs/interface-requests.md`).
+## U1 as built: object side pane (wave7c/u1-side-pane)
+
+Owner feedback: "when we click on a pod a right pane should open in single click and double click should
+expand that pane; currently only double click works; the right pane should be expandable."
+
+1. **Built.** One container, `screens/side_pane.rs` (`Pane<K>`, `Split`, `begin`, `pane_ui`), used by Pods
+   (app-owned detail: `app/content.rs`), Deployments, Nodes, the generic kind lists and Secrets. Click opens
+   the pane beside the list (optional columns dropped via `table::drop_optional`); double click, Enter or the
+   expand button makes it the page; the collapse button or Esc steps back; Esc again closes; arrows move the
+   selection and the pane follows; the left edge drags between 320 and 720 pt and at most 60 % of the
+   split, kept for the session (egui ctx data) and clamped on use; under 760 pt the pane takes the width.
+   Links, the palette and a log source open a pod as the full page (`open_pod_page`).
+2. **Tests changed, not deleted** (old behaviour: click only selects, Esc closes at once): the Enter/Esc
+   tests of Deployments, Nodes and Pods now press Esc twice; the two "left the list" tests check the old
+   facts and actions are gone instead of the close button; the two "Back to Pods" drop tests collapse
+   first, then close; the confirm test counts two "api-1" labels (row and pane); the keymap hint test
+   expects "Expand" on Pods, Deployments and Nodes. Each carries derived provenance (owner quote + mock).
+3. **Not done / open rows.**
+   - Helm keeps its always-open 480 px split and Custom resources its kind-group split: neither is routed
+     through `side_pane` (a different list model); Custom resources still hint "Open".
+   - The mock's Pods checkbox column, "Delete selected" and Columns button are not built in egui; the
+     checkbox rule is held by a table-level test (a checkbox in a row is not a row click) and by the row
+     Restart button test.
+   - After closing the pane the egui row stays selected; the mock clears the selection.
+   - Pods hint bar has no "Esc Close" chip (the mock has); the expanded pod page still has its own
+     crumb ("Back to Pods", which collapses) and title above the pane head, which the mock does not draw.
+   - Pane-to-pane arrow moves on Pods re-ask the app, which ignores the pod already shown.
+4. **PNGs:** `cargo run -p lens-app --example side_pane --offline` writes `target/screens/pane-*.png`
+   (pods closed/open/expanded, light and dark; narrow; deployments open). Mock: `<scratch folder>`.
+
+## U3 polish pass (wave7c/u3-polish)
+
+Owner report: the installed app on real EKS clusters (dark) "is not polished enough". Method: every
+main screen rendered by `cargo run -p lens-app --example polish --offline` (dark and light, 1440x900
+and 900x700, into `target/polish/`), the mock shot headless at the same sizes with
+`#screen=..&theme=..&mockmin=1` (a hash flag added to hide the mock-states bar), compared by eye.
+The logs, terminals and shell examples add the states the sweep does not reach.
+
+| # | Difference | Status |
+|---|---|---|
+| 1 | Context ids are full ARNs: "AA" avatars, clipped rail captions, hex endpoint in the sidebar header, whole-ARN chip. | Fixed. `lens_core::ContextDisplay` (EKS ARN, eksctl, GKE, AKS resource id, pass-through) gives name, region, initials and colour slot; the full id shows on hover, in the palette and the switcher. Eleven derived tests in `context_display.rs`. |
+| 2 | Two contexts could land on the same colour. | Fixed. Eight slots, FNV-1a, linear probing among the listed contexts (`assign_color_slots`). The old colour test was replaced because it pinned the old four-colour table. |
+| 3 | A user alias should win over the derived name. | Not done: settings has no alias key. `ContextDisplay::of(id, Some(alias))` and `ContextInfo::display` take one, so wiring it is one call once the key exists. |
+| 4 | Confirm chip shows only the display name. | Left (short chip is the mock's; the full id is on its hover in the scope chip). |
+| 5 | Logs: long JSON lines ran off screen. | Fixed. A Wrap chip (on by default, key W) wraps rows over several lines with break-anywhere; off cuts at the edge with an ellipsis. Variable-height virtualised list (D10). Mock has the chip and a JSON line. |
+| 6 | Logs: first row clipped under the toolbar, big empty area. | Not reproduced after the rewrite; rows start under the "N lines" strip (`logs-json-dark.png`). The empty area below few lines is the list's own space, as in the mock. |
+| 7 | Dock session-ended was one orange block. | Fixed. Words wrap (`wrap_words`), transcript kept, warn-coloured text as in the mock (`terminals-ended-dark.png`). |
+| 8 | Tab bar: tools in the wrong order. | Fixed: terminal then assistant, as in the mock. |
+| 9 | Tab bar hid the search box and tools when many tabs were open. | Fixed: tabs scroll sideways in the space the tools leave. App better than the mock here; mock left alone. |
+| 10 | Sidebar rows 30 px apart (mock 28.8) and group headers 8 px above (mock 12 + 2 below). | Fixed in `sidebar.rs`. |
+| 11 | "Cluster" crumb above Overview; the mock passes none. | Fixed (no crumb on Overview). |
+| 12 | Sidebar group caret: the mock has none. | Kept. App better (groups collapse); mock left alone. |
+| 13 | Sidebar scrollbar is always visible and sits over the row highlight. | Not fixed: egui's bar; floating bars need a theme-wide scroll style change that touches every screen. |
+| 14 | KPI card label weight slightly heavier than the mock. | Not fixed: Overview cards are shared with the shell tests; a weight change is cosmetic and was left for the owner's call. |
+| 15 | List table, row selection and detail pane differences. | Not mine: owned by the table and detail agents. |
+| 16 | Context colours differed from the mock (kind blue, staging green, prod magenta, edge orange). | Fixed: a listed context takes the palette slot of its place in the list (the palette is the mock's order), so the demo's four contexts match the mock; test `the_four_demo_contexts_have_the_mocks_colours`. The name hash remains only as the slot a context hashes to on its own. Row 2's probing is now unnecessary: slots are distinct by construction up to eight. |
+| 17 | Overview "Needs attention": every pill read "Failing", no action buttons. | Fixed (it predated this branch): the pill shows the engine's problem kind as a status word and each row has Ask why (crash loop), Node (node problems) or Events (the rest). Interface request: `ProblemKind::ImagePull` does not say whether the status is `ImagePullBackOff` or `ErrImagePull`, so the pill says "Image pull", not the mock's "ImagePullBackOff"; the engine would need to carry the exact status. The mock's sub-lines ("2 pods, 17 restarts") are not in `Problem::summary`, which is the engine's own sentence. |

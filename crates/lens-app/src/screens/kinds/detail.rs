@@ -16,10 +16,7 @@ use crate::screens::states::{self, Tone as CardTone};
 use crate::screens::{link_cell, text_cell};
 use crate::shell::ContentCtx;
 use crate::theme::{self, Palette, Theme};
-use egui::{
-    Align, Button, Frame, Grid, Layout, Margin, RichText, ScrollArea, Sense, Stroke, Ui,
-    WidgetInfo, WidgetType, vec2,
-};
+use egui::{Button, Frame, Grid, Margin, RichText, ScrollArea, Sense, Stroke, Ui, vec2};
 use lens_core::{
     Cell, DetailSection, KindDetail, KindList, KindRow, ObjectLink, ObjectRef, QueryError,
     QueryErrorKind, QueryResult, ResourceKind, ResultScope, SectionBody, Tone,
@@ -31,8 +28,6 @@ const FORWARD_HINT: &str = "Forward a local port to this service";
 /// What the user did in the panel.
 #[derive(Debug)]
 pub(super) enum Event {
-    /// The close button.
-    Close,
     /// A link to an object that has somewhere to go.
     Open(Target),
     /// Edit: open the Edit YAML screen for the object.
@@ -135,18 +130,6 @@ fn head(
                         )
                         .wrap(),
                     );
-                });
-                ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
-                    let close = ui.add(
-                        Button::new(RichText::new(theme::icons::X).size(15.0).color(p.ink_2))
-                            .frame(false),
-                    );
-                    close.widget_info(|| {
-                        WidgetInfo::labeled(WidgetType::Button, true, "Close details")
-                    });
-                    if close.on_hover_text("Close (Esc)").clicked() {
-                        *event = Some(Event::Close);
-                    }
                 });
             });
             if let Some(target) = key.object() {
