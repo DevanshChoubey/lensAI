@@ -96,6 +96,7 @@ impl ClusterBackend for Spy {
     lens_api::delegate_wave4_reads!(self, inner);
     lens_api::delegate_reveal!(self, inner);
     lens_api::delegate_wave5!(self, inner);
+    lens_api::delegate_wave6!(self, inner);
 
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {
         self.inner.list_contexts()

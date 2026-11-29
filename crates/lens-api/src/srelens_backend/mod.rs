@@ -94,6 +94,8 @@ impl SrelensBackend {
 }
 
 impl ClusterBackend for SrelensBackend {
+    crate::unscripted_wave6!("not wired yet");
+
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {
         contexts::list_contexts(&self.paths)
     }

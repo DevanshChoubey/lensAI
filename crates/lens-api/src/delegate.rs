@@ -383,3 +383,212 @@ macro_rules! unscripted_wave5 {
         }
     };
 }
+
+/// Forwards the Wave 6 methods (Helm releases and topology) to `$field`.
+#[macro_export]
+macro_rules! delegate_wave6 {
+    ($s:ident, $field:ident) => {
+        fn list_releases(
+            &$s,
+            context: &::lens_core::ContextId,
+            scope: ::lens_core::NamespaceScope,
+        ) -> $crate::BoxFuture<::lens_core::QueryResult<::lens_core::ReleaseList>> {
+            $s.$field.list_releases(context, scope)
+        }
+
+        fn get_release(
+            &$s,
+            release: &::lens_core::ReleaseRef,
+        ) -> $crate::BoxFuture<::lens_core::QueryResult<::lens_core::ReleaseDetail>> {
+            $s.$field.get_release(release)
+        }
+
+        fn get_release_diff(
+            &$s,
+            release: &::lens_core::ReleaseRef,
+            from: i64,
+            to: i64,
+        ) -> $crate::BoxFuture<::lens_core::QueryResult<::lens_core::ReleaseDiff>> {
+            $s.$field.get_release_diff(release, from, to)
+        }
+
+        fn release_now(
+            &$s,
+            release: &::lens_core::ReleaseRef,
+        ) -> $crate::BoxFuture<Result<Option<::lens_core::ReleaseRow>, ::lens_core::QueryError>> {
+            $s.$field.release_now(release)
+        }
+
+        fn release_plan_changes(
+            &$s,
+            release: &::lens_core::ReleaseRef,
+            op: ::lens_core::HelmOp,
+        ) -> $crate::BoxFuture<Result<::lens_core::PlanChanges, ::lens_core::QueryError>> {
+            $s.$field.release_plan_changes(release, op)
+        }
+
+        fn values_permission(
+            &$s,
+            release: &::lens_core::ReleaseRef,
+        ) -> $crate::BoxFuture<Result<$crate::RevealPermission, ::lens_core::QueryError>> {
+            $s.$field.values_permission(release)
+        }
+
+        fn read_values(
+            &$s,
+            release: &::lens_core::ReleaseRef,
+            revision: i64,
+        ) -> $crate::BoxFuture<Result<::lens_core::SecretValue, ::lens_core::QueryError>> {
+            $s.$field.read_values(release, revision)
+        }
+
+        fn helm_info(
+            &$s,
+        ) -> $crate::BoxFuture<Result<::lens_core::HelmInfo, ::lens_core::HelmBlock>> {
+            $s.$field.helm_info()
+        }
+
+        fn helm_dry_run(
+            &$s,
+            release: &::lens_core::ReleaseRef,
+            op: ::lens_core::HelmOp,
+        ) -> $crate::BoxFuture<Result<String, ::lens_core::QueryError>> {
+            $s.$field.helm_dry_run(release, op)
+        }
+
+        fn helm_run(
+            &$s,
+            release: &::lens_core::ReleaseRef,
+            op: ::lens_core::HelmOp,
+        ) -> $crate::BoxFuture<Result<String, ::lens_core::QueryError>> {
+            $s.$field.helm_run(release, op)
+        }
+
+        fn watch_topology_inputs(
+            &$s,
+            context: ::lens_core::ContextId,
+            scope: ::lens_core::NamespaceScope,
+            sink: $crate::WatchSink<::lens_core::TopologyInputs>,
+        ) -> $crate::BoxFuture {
+            $s.$field.watch_topology_inputs(context, scope, sink)
+        }
+    };
+}
+
+/// Stubs for the Wave 6 methods for a backend that serves none of them: reads answer
+/// `Unsupported` with `$msg` (default "not scripted"), a Helm call is an error carrying it, the
+/// `helm` binary is reported as not found with it, and nothing is run.
+#[macro_export]
+macro_rules! unscripted_wave6 {
+    () => {
+        $crate::unscripted_wave6!("not scripted");
+    };
+    ($msg:expr) => {
+        fn list_releases(
+            &self,
+            _: &::lens_core::ContextId,
+            _: ::lens_core::NamespaceScope,
+        ) -> $crate::BoxFuture<::lens_core::QueryResult<::lens_core::ReleaseList>> {
+            Box::pin(async {
+                ::lens_core::QueryResult::Unsupported {
+                    reason: ($msg).to_owned(),
+                }
+            })
+        }
+
+        fn get_release(
+            &self,
+            _: &::lens_core::ReleaseRef,
+        ) -> $crate::BoxFuture<::lens_core::QueryResult<::lens_core::ReleaseDetail>> {
+            Box::pin(async {
+                ::lens_core::QueryResult::Unsupported {
+                    reason: ($msg).to_owned(),
+                }
+            })
+        }
+
+        fn get_release_diff(
+            &self,
+            _: &::lens_core::ReleaseRef,
+            _: i64,
+            _: i64,
+        ) -> $crate::BoxFuture<::lens_core::QueryResult<::lens_core::ReleaseDiff>> {
+            Box::pin(async {
+                ::lens_core::QueryResult::Unsupported {
+                    reason: ($msg).to_owned(),
+                }
+            })
+        }
+
+        fn release_now(
+            &self,
+            release: &::lens_core::ReleaseRef,
+        ) -> $crate::BoxFuture<Result<Option<::lens_core::ReleaseRow>, ::lens_core::QueryError>> {
+            let error = $crate::unscripted_release_error(release, $msg);
+            Box::pin(async move { Err(error) })
+        }
+
+        fn release_plan_changes(
+            &self,
+            release: &::lens_core::ReleaseRef,
+            _: ::lens_core::HelmOp,
+        ) -> $crate::BoxFuture<Result<::lens_core::PlanChanges, ::lens_core::QueryError>> {
+            let error = $crate::unscripted_release_error(release, $msg);
+            Box::pin(async move { Err(error) })
+        }
+
+        fn values_permission(
+            &self,
+            release: &::lens_core::ReleaseRef,
+        ) -> $crate::BoxFuture<Result<$crate::RevealPermission, ::lens_core::QueryError>> {
+            let error = $crate::unscripted_release_error(release, $msg);
+            Box::pin(async move { Err(error) })
+        }
+
+        fn read_values(
+            &self,
+            release: &::lens_core::ReleaseRef,
+            _: i64,
+        ) -> $crate::BoxFuture<Result<::lens_core::SecretValue, ::lens_core::QueryError>> {
+            let error = $crate::unscripted_release_error(release, $msg);
+            Box::pin(async move { Err(error) })
+        }
+
+        fn helm_info(
+            &self,
+        ) -> $crate::BoxFuture<Result<::lens_core::HelmInfo, ::lens_core::HelmBlock>> {
+            Box::pin(async {
+                Err(::lens_core::HelmBlock::NoHelm {
+                    install_hint: ($msg).to_owned(),
+                })
+            })
+        }
+
+        fn helm_dry_run(
+            &self,
+            release: &::lens_core::ReleaseRef,
+            _: ::lens_core::HelmOp,
+        ) -> $crate::BoxFuture<Result<String, ::lens_core::QueryError>> {
+            let error = $crate::unscripted_release_error(release, $msg);
+            Box::pin(async move { Err(error) })
+        }
+
+        fn helm_run(
+            &self,
+            release: &::lens_core::ReleaseRef,
+            _: ::lens_core::HelmOp,
+        ) -> $crate::BoxFuture<Result<String, ::lens_core::QueryError>> {
+            let error = $crate::unscripted_release_error(release, $msg);
+            Box::pin(async move { Err(error) })
+        }
+
+        fn watch_topology_inputs(
+            &self,
+            _: ::lens_core::ContextId,
+            _: ::lens_core::NamespaceScope,
+            sink: $crate::WatchSink<::lens_core::TopologyInputs>,
+        ) -> $crate::BoxFuture {
+            Box::pin(async move { sink.unsupported($msg) })
+        }
+    };
+}

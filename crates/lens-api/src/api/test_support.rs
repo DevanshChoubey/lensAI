@@ -60,6 +60,7 @@ pub(super) struct Wave5Calls {
 
 impl ClusterBackend for Spy {
     crate::delegate_wave4_reads!(self, inner);
+    crate::delegate_wave6!(self, inner);
 
     fn replace_dry_run(
         &self,

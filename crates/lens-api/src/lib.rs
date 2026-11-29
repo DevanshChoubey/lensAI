@@ -15,12 +15,14 @@ mod delegate;
 #[cfg(feature = "fixtures")]
 mod fixture_backend;
 mod forward;
+mod helm;
 mod kubeconfig;
 mod logs;
 mod node_shell;
 mod reveal;
 mod srelens_backend;
 mod terminal;
+mod topology;
 
 pub use actions::{ActionPlan, Confirmation};
 pub use api::{
@@ -34,6 +36,7 @@ pub use fixture_backend::{
     LogStep, RevealBehavior, Scenario, Step, fixture_epoch,
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
+pub use helm::{HelmPlan, RevealedValues, ValuesPlan};
 pub use kubeconfig::kubeconfig_paths;
 pub use logs::{DEFAULT_LOG_CAPACITY, LogRequest, LogSink, LogStream};
 pub use node_shell::{
@@ -49,6 +52,7 @@ pub use terminal::{
 };
 /// The connection a backend carries to a pod for a port forward.
 pub use tokio::net::TcpStream as ForwardStream;
+pub use topology::topology_view;
 
 /// One backend capability, as the app may list it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -106,6 +110,20 @@ pub fn unscripted_error(target: &lens_core::ObjectRef, message: &str) -> lens_co
             kind: target.kind.as_str().to_owned(),
             name: Some(target.name.clone()),
         },
+        message: message.to_owned(),
+    }
+}
+
+/// The error a test double or a stub answers with when a Helm call is not served. Test support,
+/// like [`unscripted_error`].
+#[doc(hidden)]
+pub fn unscripted_release_error(
+    release: &lens_core::ReleaseRef,
+    message: &str,
+) -> lens_core::QueryError {
+    lens_core::QueryError {
+        kind: lens_core::QueryErrorKind::Other,
+        target: helm::release_target(release),
         message: message.to_owned(),
     }
 }
