@@ -189,15 +189,42 @@ fn many_failing_says_some_not_ready_objects_are_hidden_too() {
 #[test]
 fn the_partial_banner_names_the_kind_and_marks_the_missing_box() {
     // provenance: mock partial: "Incomplete: you cannot list Ingresses" and a dashed box where
-    // the Ingress would be. The mock's two lines are "Ingresses" / "not readable"; the engine's card
-    // has the fixed kind line "Not drawn" (lens-core) over the name "Ingresses".
+    // the Ingress would be. The mock's two lines are "Ingresses" / "not readable" (`k` and `n` of
+    // the partial state); the engine now words the card itself (`TopologyNode::lines`), so the
+    // pin changed from the old fixed kind line "Not drawn Ingresses" to the mock's two lines.
     let h = harness(TopologyOutcome::View(fx::view_partial()), None);
     assert!(shown(&h, "Incomplete: you cannot list Ingresses"));
-    assert!(shown(&h, "Not drawn Ingresses"));
+    assert!(shown(&h, "Ingresses not readable"));
     assert_eq!(
         words::partial_title(&fx::view_partial().graph.missing),
         "Incomplete: you cannot list Ingresses"
     );
+}
+
+#[test]
+fn a_connecting_outcome_names_the_kinds_still_waited_for_and_claims_nothing_else() {
+    // provenance: mock state "Topology: connecting": the card reads "Connecting to <context>",
+    // "Still waiting for Ingresses and EndpointSlices." and says this is not an empty cluster;
+    // no graph, no "No workloads" and no refusal card.
+    let h = harness(
+        TopologyOutcome::Connecting {
+            waiting: vec!["Ingress".to_owned(), "EndpointSlice".to_owned()],
+        },
+        None,
+    );
+    assert!(shown(&h, "Connecting to staging-eu"));
+    assert!(shown(&h, "Still waiting for Ingresses and EndpointSlices."));
+    assert!(shown(&h, "This is not an empty cluster."));
+    assert!(!shown(&h, "No workloads"));
+    assert!(!shown(&h, "You cannot list workloads here"));
+    assert!(!shown(&h, "Topology cannot be drawn here"));
+}
+
+#[test]
+fn the_capped_box_says_hidden_over_the_count() {
+    // provenance: mock capped state: the dashed box's lines are "Hidden" and "+ 262 more objects".
+    let h = harness(TopologyOutcome::View(fx::view_capped()), None);
+    assert!(shown(&h, "Hidden + 262 more objects"));
 }
 
 #[test]
@@ -333,19 +360,30 @@ fn a_node_without_a_cell_is_reported_not_guessed() {
 
 #[test]
 fn resource_backends_are_counted_when_the_engine_counted_some() {
-    // The plan puts the count in the footer line; the mock has no such sentence yet
-    // (docs/interface-requests.md), so this wording is ours and appears only when the engine's
-    // `resource_backends` is above zero.
-    let mut view = fx::view_ok();
+    // provenance: the mock's footer under state "Topology: Ingress rules to a resource backend"
+    // says "2 Ingress rules send to a resource backend, which is not drawn."; the sentence
+    // appears only when the engine's `resource_backends` is above zero (the ok state has none).
     assert!(!shown(
-        &harness(TopologyOutcome::View(view.clone()), None),
+        &harness(TopologyOutcome::View(fx::view_ok()), None),
         "resource backend"
     ));
-    view.graph.resource_backends = 2;
-    let h = harness(TopologyOutcome::View(view), None);
+    let h = harness(TopologyOutcome::View(fx::view_resource_backends()), None);
     assert!(shown(
         &h,
         "2 Ingress rules send to a resource backend, which is not drawn."
+    ));
+}
+
+#[test]
+fn one_resource_backend_rule_reads_in_the_singular() {
+    // derived: the mock words only the plural; with a count of one the verb agrees ("1 Ingress
+    // rule sends"), plain English.
+    let mut view = fx::view_ok();
+    view.graph.resource_backends = 1;
+    let h = harness(TopologyOutcome::View(view), None);
+    assert!(shown(
+        &h,
+        "1 Ingress rule sends to a resource backend, which is not drawn."
     ));
 }
 

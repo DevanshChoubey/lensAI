@@ -8,7 +8,7 @@ use crate::screens::states::{self, Tone as CardTone};
 use crate::screens::{Request, scope_words};
 use crate::shell::NavItem;
 use crate::theme::{self, Theme};
-use egui::{Button, Label, RichText, Stroke, Ui, vec2};
+use egui::{Align, Button, Label, Layout, RichText, Stroke, Ui, vec2};
 use lens_core::{CapNotice, MissingKind, MissingNode, NamespaceScope};
 
 /// A paragraph that wraps, in the body ink.
@@ -43,6 +43,11 @@ pub(super) fn capped(ui: &mut Ui, theme: &Theme, cap: &CapNotice, out: &mut Vec<
                 out.push(Request::Open(Target::Screen(NavItem::Problems)));
             }
         }
+        // The mock's banner has the button whether or not not-ready objects were cut.
+        ui.add_space(6.0);
+        if button(ui, theme, "Choose namespaces") {
+            crate::shell::open_picker(ui.ctx());
+        }
     });
 }
 
@@ -57,6 +62,28 @@ fn button(ui: &mut Ui, theme: &Theme, label: &str) -> bool {
             .min_size(vec2(0.0, theme.spacing.control_height)),
     )
     .clicked()
+}
+
+/// Some of the six watches have not answered: nothing is drawn as current, and the card names
+/// the kinds still waited for (the mock's "connecting" state). Not an empty cluster, not a
+/// refusal (rule A1).
+pub(super) fn connecting(ui: &mut Ui, theme: &Theme, context: &str, waiting: &[String]) {
+    let names: Vec<String> = waiting.iter().map(|k| words::plural(k)).collect();
+    let still = if names.is_empty() {
+        String::new()
+    } else {
+        format!(" Still waiting for {}.", words::join_and(&names))
+    };
+    states::card(
+        ui,
+        theme,
+        CardTone::Info,
+        theme::icons::PLUGS_CONNECTED,
+        &format!("Connecting to {context}"),
+        &[format!(
+            "Topology reads Services, Ingresses, Deployments, StatefulSets, DaemonSets and EndpointSlices.{still} Nothing is drawn until all six have answered, because a kind that has not answered would look like a kind with no objects. This is not an empty cluster."
+        )],
+    );
 }
 
 /// The engine found every kind readable and no workload in scope.
@@ -82,10 +109,19 @@ pub(super) fn no_workloads(
         ],
     );
     ui.add_space(12.0);
-    ui.vertical_centered(|ui| {
-        if button(ui, theme, "Deployments") && NavItem::Deployments.is_built() {
-            out.push(Request::Open(Target::Screen(NavItem::Deployments)));
-        }
+    // The mock puts the two buttons side by side under the card, centred: two columns, the left
+    // one's button against the middle and the right one's too.
+    ui.columns_const(|[left, right]| {
+        left.with_layout(Layout::right_to_left(Align::Min), |ui| {
+            if button(ui, theme, "Choose namespaces") {
+                crate::shell::open_picker(ui.ctx());
+            }
+        });
+        right.with_layout(Layout::left_to_right(Align::Min), |ui| {
+            if button(ui, theme, "Deployments") && NavItem::Deployments.is_built() {
+                out.push(Request::Open(Target::Screen(NavItem::Deployments)));
+            }
+        });
     });
 }
 

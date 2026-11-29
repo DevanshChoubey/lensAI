@@ -62,8 +62,7 @@ fn image(app: &str, tag: &str) -> String {
 fn revision(
     number: i64,
     status: ReleaseStatus,
-    chart: &str,
-    app: &str,
+    (chart, chart_version, app): (&str, &str, &str),
     age: u64,
     description: &str,
     values: &str,
@@ -73,7 +72,7 @@ fn revision(
         readable: true,
         status,
         chart: chart.to_owned(),
-        chart_version: app.to_owned(),
+        chart_version: chart_version.to_owned(),
         app_version: app.to_owned(),
         updated: ago(age),
         description: description.to_owned(),
@@ -97,6 +96,7 @@ fn release(
         objects,
         kept: Vec::new(),
         diffs: diffs.into_iter().collect::<BTreeMap<_, _>>(),
+        pods_failing: Some(0),
     }
 }
 
@@ -130,8 +130,15 @@ fn pg_diff() -> Vec<ObjectChange> {
     ]
 }
 
+/// The mock's payments-gateway: 1 of its 3 pods ready (the Topology fixture's 1/3), so 2 fail.
 fn payments_gateway() -> StoredRelease {
-    let c = |v: &str| format!("payments-gateway-{v}");
+    StoredRelease {
+        pods_failing: Some(2),
+        ..payments_gateway_stored()
+    }
+}
+
+fn payments_gateway_stored() -> StoredRelease {
     let values = |tag: &str, host: &str| {
         format!(
             "replicaCount: 3\nimage:\n  tag: {tag}\nledgerDb:\n  host: {host}\n  user: gateway\n  password: fictional-pw-not-real-7Qx\n"
@@ -147,8 +154,7 @@ fn payments_gateway() -> StoredRelease {
             revision(
                 15,
                 ReleaseStatus::Deployed,
-                &c("7.0.0"),
-                "7.0.0",
+                ("payments-gateway", "7.0.0", "7.0.0"),
                 52 * MIN,
                 "Upgrade complete",
                 &new,
@@ -156,8 +162,7 @@ fn payments_gateway() -> StoredRelease {
             revision(
                 14,
                 ReleaseStatus::Superseded,
-                &c("6.4.2"),
-                "6.4.2",
+                ("payments-gateway", "6.4.2", "6.4.2"),
                 9 * DAY,
                 "Upgrade complete",
                 &old,
@@ -165,8 +170,7 @@ fn payments_gateway() -> StoredRelease {
             revision(
                 13,
                 ReleaseStatus::Superseded,
-                &c("6.4.1"),
-                "6.4.1",
+                ("payments-gateway", "6.4.1", "6.4.1"),
                 30 * DAY,
                 "Upgrade complete",
                 &old,
@@ -174,8 +178,7 @@ fn payments_gateway() -> StoredRelease {
             revision(
                 12,
                 ReleaseStatus::Superseded,
-                &c("6.4.0"),
-                "6.4.0",
+                ("payments-gateway", "6.4.0", "6.4.0"),
                 44 * DAY,
                 "Upgrade complete",
                 &old,
@@ -245,8 +248,7 @@ fn edge_proxy() -> StoredRelease {
             revision(
                 31,
                 ReleaseStatus::Deployed,
-                "edge-proxy-4.11.2",
-                "1.27.3",
+                ("edge-proxy", "4.11.2", "1.27.3"),
                 21 * DAY,
                 "Upgrade complete",
                 v,
@@ -254,8 +256,7 @@ fn edge_proxy() -> StoredRelease {
             revision(
                 30,
                 ReleaseStatus::Superseded,
-                "edge-proxy-4.11.1",
-                "1.27.2",
+                ("edge-proxy", "4.11.1", "1.27.2"),
                 40 * DAY,
                 "Upgrade complete",
                 v,
@@ -263,8 +264,7 @@ fn edge_proxy() -> StoredRelease {
             revision(
                 29,
                 ReleaseStatus::Superseded,
-                "edge-proxy-4.11.0",
-                "1.27.1",
+                ("edge-proxy", "4.11.0", "1.27.1"),
                 77 * DAY,
                 "Upgrade complete",
                 v,
@@ -298,8 +298,7 @@ fn metrics_relay() -> StoredRelease {
             revision(
                 6,
                 ReleaseStatus::Deployed,
-                "metrics-relay-0.8.4",
-                "0.8.4",
+                ("metrics-relay", "0.8.4", "0.8.4"),
                 55 * DAY,
                 "Upgrade complete",
                 v,
@@ -307,8 +306,7 @@ fn metrics_relay() -> StoredRelease {
             revision(
                 5,
                 ReleaseStatus::Superseded,
-                "metrics-relay-0.8.3",
-                "0.8.3",
+                ("metrics-relay", "0.8.3", "0.8.3"),
                 90 * DAY,
                 "Upgrade complete",
                 v,
@@ -375,8 +373,7 @@ fn ledger_sync() -> StoredRelease {
             revision(
                 3,
                 ReleaseStatus::PendingUpgrade,
-                "ledger-sync-1.9.0-rc2",
-                "1.9.0-rc2",
+                ("ledger-sync", "1.9.0-rc2", "1.9.0-rc2"),
                 8 * MIN,
                 "Preparing upgrade",
                 v,
@@ -384,8 +381,7 @@ fn ledger_sync() -> StoredRelease {
             revision(
                 2,
                 ReleaseStatus::Deployed,
-                "ledger-sync-1.8.4",
-                "1.8.4",
+                ("ledger-sync", "1.8.4", "1.8.4"),
                 21 * DAY,
                 "Upgrade complete",
                 v,
@@ -393,8 +389,7 @@ fn ledger_sync() -> StoredRelease {
             revision(
                 1,
                 ReleaseStatus::Superseded,
-                "ledger-sync-1.8.3",
-                "1.8.3",
+                ("ledger-sync", "1.8.3", "1.8.3"),
                 60 * DAY,
                 "Install complete",
                 v,
@@ -417,6 +412,7 @@ pub(super) fn row_of(stored: &StoredRelease) -> Option<ReleaseRow> {
         chart_version: Some(newest.chart_version.clone()),
         app_version: Some(newest.app_version.clone()),
         updated: newest.updated,
+        pods_failing: stored.pods_failing,
     })
 }
 

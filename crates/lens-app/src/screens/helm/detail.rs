@@ -301,31 +301,21 @@ fn notices(ui: &mut Ui, ctx: &ContentCtx<'_>, inputs: &Inputs<'_>, out: &mut Vec
     }
 }
 
-/// The notice for revisions of the history that did not decode.
+/// The notice for revisions of the history that did not decode. The engine counts them.
 fn unreadable_history(ui: &mut Ui, theme: &Theme, d: &ReleaseDetail, pad: Margin) {
-    let bad: Vec<String> = d
-        .history
-        .iter()
-        .filter(|e| !e.readable)
-        .map(|e| e.revision.to_string())
-        .collect();
-    if bad.is_empty() {
+    let Some(bad) = d.unreadable_revisions() else {
         return;
-    }
-    let (them, verb) = if bad.len() == 1 {
+    };
+    let (them, verb) = if bad.revisions.len() == 1 {
         ("Revision", "it is")
     } else {
         ("Revisions", "they are")
     };
-    let title = format!(
-        "{} of {} stored revisions could not be read",
-        bad.len(),
-        d.history.len()
-    );
+    let title = bad.title();
     let text = format!(
         "{them} {} did not decode, so {verb} marked in History and cannot be rolled back to. The \
          other revisions are shown as stored.",
-        bad.join(", ")
+        bad.numbers()
     );
     Frame::new().inner_margin(pad).show(ui, |ui| {
         notice(ui, theme, Kind::Warn, &title, &text, |_| {});

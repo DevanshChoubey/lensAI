@@ -364,3 +364,48 @@ fn an_unreadable_newest_manifest_is_an_error_the_plan_and_diff_never_work_around
     assert!(manifest_of(&raw(3, None)).is_err());
     assert!(manifest_of(&raw(3, Some(good(3)))).is_ok());
 }
+
+#[test]
+fn the_list_names_the_workloads_of_the_newest_manifest_only() {
+    // derived from the plan's "pods failing" join: the workloads come from the newest revision's
+    // manifest (revision 3 renders a Deployment `web`; the older revision 2 renders `old-web`),
+    // and a release whose manifest does not parse is named with `None`, never an empty list.
+    use super::pods::Named;
+    use lens_core::WorkloadKind;
+    let with_manifest = |rev: i64, text: &str| {
+        let mut d = doc("web", "shop", rev, "deployed");
+        d["manifest"] = text.into();
+        pack(&d)
+    };
+    let deployment =
+        |name: &str| format!("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {name}\n");
+    let mut broken = doc("bad", "shop", 1, "deployed");
+    broken["manifest"] = "kind: [".into();
+    let g = gathered(&[
+        (
+            "shop",
+            "sh.helm.release.v1.web.v2",
+            Some(with_manifest(2, &deployment("old-web"))),
+        ),
+        (
+            "shop",
+            "sh.helm.release.v1.web.v3",
+            Some(with_manifest(3, &deployment("web"))),
+        ),
+        ("shop", "sh.helm.release.v1.bad.v1", Some(pack(&broken))),
+    ]);
+    let (list, named): (ReleaseList, Named) = g.into_list_named();
+    assert_eq!(list.rows.len(), 2);
+    assert_eq!(
+        named.get(&("shop".to_owned(), "web".to_owned())),
+        Some(&Some(vec![(
+            WorkloadKind::Deployment,
+            "shop".to_owned(),
+            "web".to_owned()
+        )]))
+    );
+    assert_eq!(
+        named.get(&("shop".to_owned(), "bad".to_owned())),
+        Some(&None)
+    );
+}

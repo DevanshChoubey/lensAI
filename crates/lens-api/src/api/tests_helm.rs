@@ -49,6 +49,35 @@ fn row_of(api: &Api, release: &ReleaseRef) -> Option<lens_core::ReleaseRow> {
 }
 
 #[test]
+fn the_chart_label_is_the_name_and_version_once() {
+    // provenance: the mock's HELM list, `chart` and `app` per row (read 2026-11-29). The label is
+    // chart name plus chart version ("payments-gateway-7.0.0"), never the version twice, and the
+    // chart version is not the app version (edge-proxy chart 4.11.2 ships app 1.27.3).
+    let api = api_for(&HelmScenario::mock());
+    let context = ContextId("staging-eu".to_owned());
+    let QueryResult::Value(snapshot) = wait_ticket(api.releases(&context, NamespaceScope::All))
+    else {
+        panic!("expected releases");
+    };
+    let labels: Vec<_> = snapshot
+        .value
+        .rows
+        .iter()
+        .map(|r| (r.chart_label(), r.app_version.clone()))
+        .collect();
+    let want = |label: &str, app: &str| (Some(label.to_owned()), Some(app.to_owned()));
+    assert_eq!(
+        labels,
+        [
+            want("edge-proxy-4.11.2", "1.27.3"),
+            want("ledger-sync-1.9.0-rc2", "1.9.0-rc2"),
+            want("metrics-relay-0.8.4", "0.8.4"),
+            want("payments-gateway-7.0.0", "7.0.0"),
+        ]
+    );
+}
+
+#[test]
 fn releases_are_a_snapshot_sorted_by_namespace_and_name() {
     // provenance: the mock's HELM list (four releases); order derived from plan wave-6 "Sorted
     // (namespace, name)"; freshness from rule A2 (no watch, so a snapshot at the Api clock).
@@ -147,6 +176,23 @@ fn a_confirmed_rollback_creates_the_next_revision_and_is_verified_by_a_re_read()
         snapshot.value.history[1].status,
         Some(ReleaseStatus::Superseded)
     );
+}
+
+#[test]
+fn a_rollback_clears_the_pods_failing_count() {
+    // provenance: the mock's payments-gateway has `bad:true` until `S.hdone` is set by a
+    // rollback, and the badge is gone afterwards (helmView: `bad: r.bad && !S.hdone[name]`).
+    // Before: 2 of its 3 pods are not ready (the Topology fixture's 1 of 3 ready).
+    let api = api_for(&HelmScenario::mock());
+    let before = row_of(&api, &gateway()).expect("a row");
+    assert_eq!(before.pods_failing, Some(2));
+    let other = row_of(&api, &release("edge-proxy", "ingress")).expect("a row");
+    assert_eq!(other.pods_failing, Some(0));
+    let plan = rollback(&api, 14);
+    let outcome = wait_ticket(api.run_helm_op(plan, Confirmation::default()));
+    assert!(matches!(outcome, HelmOutcome::Done { .. }), "{outcome:?}");
+    let after = row_of(&api, &gateway()).expect("a row");
+    assert_eq!(after.pods_failing, Some(0));
 }
 
 #[test]

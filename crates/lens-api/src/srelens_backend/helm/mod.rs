@@ -22,6 +22,7 @@ mod info;
 mod list;
 mod manifest;
 mod mask;
+mod pods;
 mod rows;
 mod run;
 mod runner;
@@ -175,7 +176,11 @@ pub(in crate::srelens_backend) fn list_releases(
                     .collect())
             }
         };
-        list::list_scoped(&context, scope, by_ns, namespaces).await
+        let (mut result, named) = list::list_scoped_named(&context, scope, by_ns, namespaces).await;
+        if let QueryResult::Value(snapshot) = &mut result {
+            pods::fill(&cache, &context.0, &mut snapshot.value, &named).await;
+        }
+        result
     })
 }
 

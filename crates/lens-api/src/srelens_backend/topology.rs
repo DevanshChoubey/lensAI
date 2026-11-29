@@ -139,11 +139,15 @@ fn inner_sink<T>(slot: &Arc<Slot<T>>, clock: &Arc<dyn Clock>, repaint: &Repaint)
     WatchSink::new(Arc::clone(slot), Arc::clone(clock), Arc::clone(repaint))
 }
 
-/// Reports one merge on `sink`: nothing while a watch is still connecting, the merged inputs
+/// Reports one merge on `sink`: while a watch is still connecting, an inputs value that names
+/// the kinds not yet answered (`pending`) and says so in its scope; otherwise the merged inputs
 /// (partial when a kind is unreadable, stale when a readable watch dropped), or the failure.
 fn report(merged: &Merged, sink: &WatchSink<TopologyInputs>) {
     match merged {
-        Merged::Pending => {}
+        Merged::Pending { waiting } => {
+            let (inputs, scope) = connecting(waiting);
+            sink.rows(vec![inputs], scope);
+        }
         Merged::Inputs {
             inputs,
             missing,
@@ -163,6 +167,20 @@ fn report(merged: &Merged, sink: &WatchSink<TopologyInputs>) {
         }
         Merged::Failed(error) => sink.failed(error.clone()),
     }
+}
+
+/// The value reported while `waiting` kinds have not answered: inputs that hold nothing but the
+/// names (`pending`), and a partial scope saying each is still connecting.
+fn connecting(waiting: &[&'static str]) -> (TopologyInputs, ResultScope) {
+    let inputs = TopologyInputs {
+        pending: waiting.iter().map(|k| (*k).to_owned()).collect(),
+        ..TopologyInputs::default()
+    };
+    let missing = waiting
+        .iter()
+        .map(|k| format!("{k}: still connecting"))
+        .collect();
+    (inputs, ResultScope::Partial { missing })
 }
 
 /// One namespaced watch of kind `kind`, over `scope`.
@@ -454,4 +472,30 @@ pub(super) fn convert_slice(slice: &EndpointSlice) -> Converted<SliceRow> {
         total: u32::try_from(slice.endpoints.len()).unwrap_or(u32::MAX),
     };
     (k, Ok(row))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::connecting;
+    use lens_core::ResultScope;
+
+    #[test]
+    fn a_connecting_report_names_the_kinds_not_yet_answered() {
+        // derived from rule A1 and the `watch_topology_inputs` doc ("`Partial { missing }` naming
+        // each kind that is ... still connecting"): the inputs carry only the names, nothing else.
+        let (inputs, scope) = connecting(&["Ingress", "EndpointSlice"]);
+        assert_eq!(inputs.pending, ["Ingress", "EndpointSlice"]);
+        assert!(inputs.ingresses.is_empty() && inputs.services.is_empty());
+        assert!(inputs.workloads.is_empty() && inputs.endpoints.is_empty());
+        assert_eq!(inputs.missing, []);
+        assert_eq!(
+            scope,
+            ResultScope::Partial {
+                missing: vec![
+                    "Ingress: still connecting".to_owned(),
+                    "EndpointSlice: still connecting".to_owned()
+                ]
+            }
+        );
+    }
 }
