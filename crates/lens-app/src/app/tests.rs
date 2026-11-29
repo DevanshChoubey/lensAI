@@ -135,6 +135,12 @@ fn switching_context_replaces_the_open_context_and_resets_the_scope() {
     // the words say when, not "live". provenance: derived from the mock's CTX_SEEN ("healthy at
     // 14:05:40") and rule A2. The test clock stands at fixture_epoch = 500_000 h after the Unix
     // epoch = 1_800_000_000 s = 2027-01-15 08:00:00 UTC (hand-derived).
+    // The scope resets in the first frame of the switch, but kind-dev's own namespaces watch
+    // answers later, and the ring words follow it: wait for the state asserted, not for the
+    // scope that is only the first thing to change.
+    wait_until(&mut h, "kind-dev live in the rail", |h| {
+        has_label(h, "kind-dev: live")
+    });
     h.get_by_label("kind-dev: live");
     h.get_by_label("staging-eu: last seen live at 08:00:00");
 }
