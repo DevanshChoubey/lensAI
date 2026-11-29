@@ -11,5 +11,5 @@ mod status;
 
 pub use managed::{ArgoTracking, FluxKind, ManagedBy, managed_by};
 pub use object::{CustomObject, GatedPatchTarget};
-pub use presence::{CrdSeen, OperatorFamily, OperatorPresence, OperatorStatus};
+pub use presence::{CrdSeen, KindProbe, OperatorFamily, OperatorPresence, OperatorStatus};
 pub use status::{ArgoHealth, ArgoSync, FluxReady, RolloutPhase, UnknownStatus};

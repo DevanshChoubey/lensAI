@@ -15,6 +15,7 @@ mod cells;
 mod context;
 mod context_display;
 mod custom;
+mod delivery;
 mod deployments;
 mod events;
 mod forward;
@@ -63,6 +64,7 @@ pub use cells::{Cell, CellKey, KindRow, Tone};
 pub use context::{ContextId, ContextInfo, NamespaceScope};
 pub use context_display::{COLOR_SLOTS, ContextDisplay, assign_color_slots, initials};
 pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};
+pub use delivery::*;
 pub use deployments::{DeploymentCondition, DeploymentRow, DeploymentStrategy, RolloutState};
 pub use events::{EventReasonCount, EventRow, EventType, reason_counts};
 pub use forward::{ForwardId, ForwardRequest, ForwardState, ForwardSummary};
@@ -90,8 +92,8 @@ pub use nodes::{
 pub use object::{ObjectRef, ResourceKind};
 pub use operators::{
     ArgoHealth, ArgoSync, ArgoTracking, CrdSeen, CustomObject, FluxKind, FluxReady,
-    GatedPatchTarget, ManagedBy, OperatorFamily, OperatorPresence, OperatorStatus, RolloutPhase,
-    UnknownStatus, managed_by,
+    GatedPatchTarget, KindProbe, ManagedBy, OperatorFamily, OperatorPresence, OperatorStatus,
+    RolloutPhase, UnknownStatus, managed_by,
 };
 pub use overview::{
     Capacity, Count, CountState, ExcludedNode, KindCount, NodeUsage, NodeUsageCells, Overview,
