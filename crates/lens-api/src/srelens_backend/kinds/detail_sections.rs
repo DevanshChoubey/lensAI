@@ -62,6 +62,7 @@ pub(super) fn link(
         },
         label: name.to_owned(),
         tone,
+        detail: None,
     }
 }
 
@@ -179,13 +180,17 @@ pub(super) fn endpoints_sections(
                 // An absent `ready` "should be interpreted as true" (`EndpointSlice` v1).
                 let ready = endpoint.conditions.as_ref().and_then(|c| c.ready) != Some(false);
                 let tone = if ready { Tone::Ok } else { Tone::Bad };
-                items.push(link(
+                let mut item = link(
                     context,
                     ResourceKind::Pod,
                     Some(namespace),
                     name,
                     Some(tone),
-                ));
+                );
+                // The endpoint's address, as the API gave it (an `EndpointSlice` endpoint has at
+                // least one; the first is the one shown).
+                item.detail = endpoint.addresses.first().cloned();
+                items.push(item);
             }
             None => others += 1,
         }

@@ -80,6 +80,23 @@ impl Usage {
         }
     }
 
+    /// The CPU percent of `node`, the sort key of the CPU column; `None` while reading and when
+    /// the engine has no percent for it.
+    pub(super) fn cpu_percent(&self, node: &str) -> Option<u32> {
+        match self {
+            Self::Reading => None,
+            Self::Cells(cells) => cells.get(node).and_then(|c| c.cpu_percent),
+        }
+    }
+
+    /// The Memory percent of `node`; see [`Usage::cpu_percent`].
+    pub(super) fn memory_percent(&self, node: &str) -> Option<u32> {
+        match self {
+            Self::Reading => None,
+            Self::Cells(cells) => cells.get(node).and_then(|c| c.memory_percent),
+        }
+    }
+
     /// The Memory cell of `node`; see [`Usage::cpu`].
     pub(super) fn memory(&self, node: &str) -> Option<&Cell> {
         match self {

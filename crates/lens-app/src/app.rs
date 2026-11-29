@@ -377,13 +377,12 @@ impl Running {
             (Screen::Pods, false) => HintOn::Pods,
             (Screen::Deployments, _) => HintOn::Deployments,
             (Screen::Nodes, _) => HintOn::Nodes,
-            (Screen::Kind(_) | Screen::Secrets, _) => HintOn::Kinds,
+            (Screen::Kind(_) | Screen::Secrets | Screen::CustomResources, _) => HintOn::Kinds,
             (
                 Screen::Namespaces
                 | Screen::Events
                 | Screen::Problems
                 | Screen::Overview
-                | Screen::CustomResources
                 | Screen::NotBuilt,
                 _,
             ) => HintOn::Home,
@@ -460,13 +459,14 @@ impl Running {
             Screen::Pods if self.detail.is_none() => scopes.push(Scope::Pods),
             Screen::Deployments => scopes.push(Scope::Deployments),
             Screen::Nodes => scopes.push(Scope::Nodes),
-            Screen::Kind(_) | Screen::Secrets => scopes.push(Scope::Kinds),
+            Screen::Kind(_) | Screen::Secrets | Screen::CustomResources => {
+                scopes.push(Scope::Kinds);
+            }
             Screen::Pods
             | Screen::Namespaces
             | Screen::Events
             | Screen::Problems
             | Screen::Overview
-            | Screen::CustomResources
             | Screen::NotBuilt => {}
         }
         if self.palette.is_open() {

@@ -37,7 +37,8 @@ pub enum Scope {
     Deployments,
     /// The Nodes list is showing (the app).
     Nodes,
-    /// One of the generic lists (`StatefulSets` to Roles) is showing (the app).
+    /// One of the generic lists (`StatefulSets` to Roles), Secrets or Custom resources is showing
+    /// (the app).
     Kinds,
     /// A pod's detail is showing (the detail screen).
     PodDetail,
@@ -135,7 +136,7 @@ pub enum HintOn {
     Deployments,
     /// The Nodes list.
     Nodes,
-    /// One of the generic lists, `StatefulSets` to Roles.
+    /// One of the generic lists (`StatefulSets` to Roles), Secrets or Custom resources.
     Kinds,
     /// A pod's detail.
     Detail,

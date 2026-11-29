@@ -2,10 +2,9 @@
 //! sidebar entry it is, where a link to an object goes, and how a cell's tone becomes a pill's.
 //! Nothing here reads cluster state (rule C5): it names things.
 
-use crate::screens::events::{Target, link_for_object};
 use crate::screens::pill::PillTone;
 use crate::shell::NavItem;
-use lens_core::{KindList, ObjectRef, ResourceKind, Tone};
+use lens_core::{KindList, Tone};
 
 /// The list's one and many, lower case, for "Live, watching 2 services" and "No services in this
 /// cluster". The mock lower-cases its `TITLES` for the same words.
@@ -61,42 +60,4 @@ pub(super) fn pill_tone(tone: Tone) -> PillTone {
         Tone::Bad => PillTone::Bad,
         Tone::Idle => PillTone::Idle,
     }
-}
-
-/// The screen a kind's own list lives on, when it has one. Exhaustive over [`ResourceKind`]
-/// (rule A3): a new kind must say whether it has a screen.
-fn screen_of(kind: ResourceKind) -> Option<NavItem> {
-    match kind {
-        ResourceKind::Secret => Some(NavItem::Secrets),
-        ResourceKind::Pod
-        | ResourceKind::Namespace
-        | ResourceKind::Event
-        | ResourceKind::Deployment
-        | ResourceKind::Node => None,
-        ResourceKind::StatefulSet
-        | ResourceKind::DaemonSet
-        | ResourceKind::Job
-        | ResourceKind::CronJob
-        | ResourceKind::Service
-        | ResourceKind::Ingress
-        | ResourceKind::NetworkPolicy
-        | ResourceKind::ConfigMap
-        | ResourceKind::HorizontalPodAutoscaler
-        | ResourceKind::PersistentVolumeClaim
-        | ResourceKind::PersistentVolume
-        | ResourceKind::StorageClass
-        | ResourceKind::ServiceAccount
-        | ResourceKind::RoleBinding
-        | ResourceKind::ClusterRoleBinding => KindList::of_kind(kind).map(nav_item),
-    }
-}
-
-/// Where a click on a link in a detail goes: a pod opens its detail, a kind with a screen opens
-/// that screen, and anything else is plain text, never a link that goes nowhere (rule A1).
-pub(super) fn link_target(object: &ObjectRef) -> Option<Target> {
-    link_for_object(object).or_else(|| {
-        screen_of(object.kind)
-            .filter(|item| item.is_built())
-            .map(Target::Screen)
-    })
 }

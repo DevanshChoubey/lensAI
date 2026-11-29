@@ -169,7 +169,7 @@ fn clicking_an_involved_pod_leaves_it_for_the_app_to_open() {
             Some(MIN),
         ),
         event(
-            ("Job", "export", "payments"),
+            ("Widget", "export", "payments"),
             EventType::Normal,
             "Created",
             1,
@@ -182,8 +182,8 @@ fn clicking_an_involved_pod_leaves_it_for_the_app_to_open() {
         None,
     );
     wait(&mut h, "events", |h| has(h, "Pod/gw-1"));
-    // A kind the app has no screen for is text: clicking it asks for nothing.
-    h.get_by_label("Job/export").click();
+    // A kind the app has no screen for (a custom one; Job now has its Wave 4 list) is text: clicking it asks for nothing.
+    h.get_by_label("Widget/export").click();
     h.run_steps(2);
     assert_eq!(h.state().events.open, None);
     h.get_by_label("Pod/gw-1").click();

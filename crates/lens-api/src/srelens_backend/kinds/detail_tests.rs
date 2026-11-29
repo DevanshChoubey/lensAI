@@ -451,3 +451,39 @@ fn the_facts_are_the_columns_after_the_name() {
         ]
     );
 }
+
+fn details(section: &DetailSection) -> Vec<Option<&str>> {
+    let SectionBody::Links(items) = &section.body else {
+        panic!("expected links in {:?}", section.title);
+    };
+    items.iter().map(|l| l.detail.as_deref()).collect()
+}
+
+#[test]
+fn an_endpoint_link_carries_the_address_the_slice_gave() {
+    // provenance: EndpointSlice v1 reference: endpoints[].addresses holds at least one address
+    // of the slice's addressType; the first is the one shown, as the API gave it. The mock's
+    // `kindDetail` for services shows the endpoint's IP after its ready word.
+    let slice: EndpointSlice = parse(
+        r#"{"metadata":{"name":"api-x","namespace":"shop"},"addressType":"IPv4","endpoints":[
+        {"addresses":["10.0.0.2","10.0.0.9"],"targetRef":{"kind":"Pod","name":"api-a"}},
+        {"addresses":["10.0.0.1"],"targetRef":{"kind":"Pod","name":"api-b"}}]}"#,
+    );
+    let sections = s::endpoints_sections(&cx(), "shop", &[slice]);
+    assert_eq!(details(&sections[0]), [Some("10.0.0.2"), Some("10.0.0.1")]);
+}
+
+#[test]
+fn a_tls_link_has_no_expiry_because_the_secrets_metadata_has_none() {
+    // provenance: rule A1 and D7. A TLS secret's expiry is in its certificate (`tls.crt`), which
+    // is a secret value this backend never parses; the Secret's metadata carries no exact expiry
+    // (cert-manager's annotations name the issuer and certificate, not a date). So the link says
+    // nothing about expiry rather than guess one.
+    let ingress: Ingress = parse(
+        r#"{"metadata":{"name":"web","namespace":"shop"},"spec":{
+        "tls":[{"hosts":["shop.example.test"],"secretName":"shop-tls"}]}}"#,
+    );
+    let sections = s::ingress_sections(&cx(), &ingress);
+    let tls = sections.iter().find(|s| s.title == "TLS");
+    assert_eq!(tls.map(details), Some(vec![None]));
+}

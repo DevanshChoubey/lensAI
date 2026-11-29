@@ -14,6 +14,9 @@ pub struct ObjectLink {
     pub label: String,
     /// A colour, when the link carries a status (a ready or not-ready endpoint).
     pub tone: Option<Tone>,
+    /// A muted word after the label: a service endpoint's IP address, how long a TLS certificate
+    /// has left. `None` when the backend has no exact figure (never a guess).
+    pub detail: Option<String>,
 }
 
 /// The body of one detail section.
