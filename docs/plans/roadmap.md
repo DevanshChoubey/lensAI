@@ -155,3 +155,7 @@ the user marks as watched.
   interfaces in lens-api; Settings panes, lock overlay and assistant panel placeholders in lens-app;
   keyring, toml_edit, srelens-llm and srelens-agent added offline. Gates green (lens-api 624,
   lens-app 502, lens-core 177). Tasks A7, B7, C7+D7, E7, F7+G7 and H7 started in parallel.
+- 2026-11-29: Wave 7c: live end-to-end suite on kind (`e2e/`, `e2e/run.sh`, CI job `e2e-kind`).
+  Wave 2, 5 and 6 "Not verified" items checked on kind v1.30.0 with Helm 4.3.2; one defect found
+  (Helm accepts rollback and uninstall of a pending release, so the block text is false; failing
+  test kept). Findings: `docs/plans/wave-7c-e2e.md`.
