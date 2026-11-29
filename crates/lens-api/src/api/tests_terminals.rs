@@ -29,7 +29,7 @@ fn exec_kind() -> TerminalKind {
             name: POD.to_owned(),
         },
         container: "app".to_owned(),
-        command: vec!["sh".to_owned()],
+        command: Vec::new(),
     }
 }
 
@@ -351,4 +351,103 @@ fn deleting_an_unowned_pod_says_nothing_recreates_it_and_an_owned_one_says_its_c
         "{}",
         plan.effect()
     );
+}
+
+fn script_with(shells: Option<&[&str]>, start_error: Option<&str>) -> crate::ExecScript {
+    crate::ExecScript {
+        greeting: "/ $ ".to_owned(),
+        prompt: "/ $ ".to_owned(),
+        installed_shells: shells.map(|list| list.iter().map(|s| (*s).to_owned()).collect()),
+        start_error: start_error.map(str::to_owned),
+        ..crate::ExecScript::default()
+    }
+}
+
+fn programs(spy: &super::test_support::Spy) -> Vec<String> {
+    spy.exec_attempts().into_iter().map(|(_, p)| p).collect()
+}
+
+#[test]
+fn a_shell_exec_moves_past_missing_shells_to_the_first_that_exists() {
+    // observed: on a kind node (containerd 1.7.15, runc, Kubernetes 1.30.0, 2026-11-29) the
+    // runtime answers a missing absolute path with `exec: "<path>": stat <path>: no such file or
+    // directory`. derived: the order is /bin/sh, /bin/bash, /busybox/sh, /bin/ash, so a
+    // container with only /busybox/sh is asked three times and the third runs.
+    let script = script_with(Some(&["/busybox/sh"]), None);
+    let (api, spy) = api_over_fixture(FixtureBackend::demo_with_exec("checkout", POD, &script));
+    let mut session = api.open_terminal(&exec_kind(), TermSize::default());
+    wait_for_output(&session, "/ $ ");
+    assert_eq!(session.state(), TermState::Open);
+    assert_eq!(programs(&spy), ["/bin/sh", "/bin/bash", "/busybox/sh"]);
+    session.close();
+}
+
+#[test]
+fn a_container_with_no_shell_is_a_typed_state_naming_every_shell_tried() {
+    // observed: the same kind-node wording for all four shells (2026-11-29), and the owner's
+    // report of a distroless pod. derived from rule A1 and the brief: no shell is a state of its
+    // own, not "Session ended"; it lists the four shells in order, and offers a copyable
+    // `kubectl debug` command with the context, namespace, pod and `--target=<container>`.
+    let script = script_with(Some(&[]), None);
+    let (api, spy) = api_over_fixture(FixtureBackend::demo_with_exec("checkout", POD, &script));
+    let session = api.open_terminal(&exec_kind(), TermSize::default());
+    wait_until(|| !session.state().is_live());
+    let TermState::NoShell(none) = session.state() else {
+        panic!("expected NoShell, got {:?}", session.state());
+    };
+    assert_eq!(none.container, "app");
+    assert_eq!(
+        none.tried,
+        ["/bin/sh", "/bin/bash", "/busybox/sh", "/bin/ash"]
+    );
+    assert_eq!(
+        none.debug_command,
+        format!(
+            "kubectl --context staging-eu -n checkout debug -it {POD} --image=busybox:1.36 --target=app"
+        )
+    );
+    assert_eq!(programs(&spy), none.tried);
+    assert_eq!(output_of(&session), "");
+}
+
+#[test]
+fn another_failure_stops_the_walk_and_is_shown_with_one_prefix() {
+    // derived from rule A1: only "executable not found" moves to the next shell. A permission
+    // error on /bin/sh ends the session with the runtime's words and /bin/bash is never asked.
+    // The doubled "Internal error occurred: " prefix (observed 2026-11-29) is collapsed.
+    let denied = "Internal error occurred: Internal error occurred: error executing command in container: exec: \"/bin/sh\": permission denied";
+    let script = script_with(None, Some(denied));
+    let (api, spy) = api_over_fixture(FixtureBackend::demo_with_exec("checkout", POD, &script));
+    let session = api.open_terminal(&exec_kind(), TermSize::default());
+    wait_until(|| !session.state().is_live());
+    let TermState::Ended { reason, .. } = session.state() else {
+        panic!("expected Ended, got {:?}", session.state());
+    };
+    assert_eq!(
+        reason,
+        "Internal error occurred: error executing command in container: exec: \"/bin/sh\": permission denied"
+    );
+    assert_eq!(programs(&spy), ["/bin/sh"]);
+}
+
+#[test]
+fn an_explicit_command_never_falls_back_to_a_shell() {
+    // derived from the brief: only a shell request walks the list; a node shell's exact command
+    // is run as given, so the fixture is asked for no shell at all.
+    let (api, spy) = api_over_fixture(FixtureBackend::demo());
+    let TerminalKind::PodExec {
+        target, container, ..
+    } = exec_kind()
+    else {
+        panic!("exec_kind is a pod exec");
+    };
+    let kind = TerminalKind::PodExec {
+        target,
+        container,
+        command: vec!["env".to_owned()],
+    };
+    let mut session = api.open_terminal(&kind, TermSize::default());
+    wait_for_output(&session, "/app $ ");
+    assert_eq!(spy.exec_attempts().len(), 0);
+    session.close();
 }

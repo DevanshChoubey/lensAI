@@ -133,6 +133,13 @@ impl Running {
                         };
                         self.w5.open_terminal(&self.api, &kind, now);
                     }
+                    DockEvent::OpenLogs {
+                        namespace: Some(namespace),
+                        name,
+                    } => self.open_logs_of(&namespace, &name),
+                    DockEvent::OpenLogs {
+                        namespace: None, ..
+                    } => {}
                     DockEvent::NewNodeShell(name) => self.open_node_shell(ObjectRef {
                         context: context.clone(),
                         namespace: None,
@@ -164,13 +171,13 @@ impl Running {
         self.open_picked(picked, now);
     }
 
-    /// Opens `sh` in the container that was picked.
+    /// Opens a shell (the engine picks which) in the container that was picked.
     pub(super) fn open_picked(&mut self, picked: Picked, now: std::time::SystemTime) {
         if let Picked::Container(target, container) = picked {
             let kind = TerminalKind::PodExec {
                 target,
                 container,
-                command: vec!["sh".to_owned()],
+                command: Vec::new(),
             };
             self.w5.open_terminal(&self.api, &kind, now);
         }
