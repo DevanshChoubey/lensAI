@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# The live-cluster suite is its own workspace and is run only by e2e/run.sh (rules E1, E4).
+exclude = ["e2e"]
 
 [workspace.package]
 edition = "2024"
