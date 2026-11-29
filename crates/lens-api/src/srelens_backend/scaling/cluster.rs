@@ -43,7 +43,7 @@ fn owner_links(refs: Option<&Vec<OwnerReference>>) -> Vec<OwnerLink> {
         .collect()
 }
 
-/// Every Deployment and StatefulSet. A failure is the caller's error: without workloads there
+/// Every `Deployment` and `StatefulSet`. A failure is the caller's error: without workloads there
 /// is nothing to show rows for.
 pub(super) async fn workloads(client: &Client) -> Result<Vec<WorkloadInfo>, CallError> {
     let mut out = Vec::new();
@@ -158,7 +158,7 @@ pub(super) async fn pending_pods(
             .filter(|o| o.controller && o.kind == "ReplicaSet")
         {
             let key = (namespace.clone(), o.name.clone());
-            if !replica_sets.contains_key(&key) {
+            if let std::collections::btree_map::Entry::Vacant(slot) = replica_sets.entry(key) {
                 let read = match call(
                     Api::<ReplicaSet>::namespaced(client.clone(), &namespace).get_opt(&o.name),
                 )
@@ -170,7 +170,7 @@ pub(super) async fn pending_pods(
                     Ok(None) => ReplicaSetRead::Unreadable("it no longer exists".to_owned()),
                     Err(e) => ReplicaSetRead::Unreadable(why(&e, &target(context, "ReplicaSet"))),
                 };
-                replica_sets.insert(key, read);
+                slot.insert(read);
             }
         }
         let Resolved { controller, path } = resolve(&namespace, &owners, |rs| {

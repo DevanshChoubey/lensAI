@@ -1,4 +1,4 @@
-//! `autoscaling/v2` HorizontalPodAutoscaler to [`HpaDetail`], from the typed object (Wave 11,
+//! `autoscaling/v2` `HorizontalPodAutoscaler` to [`HpaDetail`], from the typed object (Wave 11,
 //! 11a). All five metric types, current values matched to their metric by type and identity
 //! (never by position), behaviour and conditions. A value the app does not understand is
 //! `Unsupported`; a missing current value is `NotReported`, never zero (rule A1).
@@ -10,8 +10,8 @@ use lens_core::{
     PolicyType, SelectPolicy, TargetRef,
 };
 use srelens_kube::k8s_openapi::api::autoscaling::v2::{
-    HPAScalingPolicy, HPAScalingRules, HorizontalPodAutoscaler, MetricIdentifier, MetricSpec,
-    MetricStatus, MetricTarget, MetricValueStatus,
+    HPAScalingPolicy, HPAScalingRules, HorizontalPodAutoscaler, HorizontalPodAutoscalerBehavior,
+    MetricIdentifier, MetricSpec, MetricStatus, MetricTarget, MetricValueStatus,
 };
 use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::{LabelSelector, Time};
 use std::time::SystemTime;
@@ -236,28 +236,30 @@ fn metrics(h: &HorizontalPodAutoscaler) -> Result<Vec<HpaMetric>, String> {
     Ok(out)
 }
 
-fn policy(p: &HPAScalingPolicy) -> Result<HpaPolicy, String> {
-    Ok(HpaPolicy {
+fn policy(p: &HPAScalingPolicy) -> HpaPolicy {
+    HpaPolicy {
         kind: PolicyType::parse("policy type", &p.type_),
         value: i64::from(p.value),
         period_seconds: i64::from(p.period_seconds),
-    })
+    }
 }
 
-fn rules(r: &HPAScalingRules) -> Result<HpaRules, String> {
-    Ok(HpaRules {
+fn rules(r: &HPAScalingRules) -> HpaRules {
+    HpaRules {
         stabilization_window_seconds: r.stabilization_window_seconds.map(i64::from),
         select_policy: r
             .select_policy
             .as_deref()
             .map(|s| SelectPolicy::parse("selectPolicy", s)),
-        policies: r
-            .policies
-            .iter()
-            .flatten()
-            .map(policy)
-            .collect::<Result<_, _>>()?,
-    })
+        policies: r.policies.iter().flatten().map(policy).collect(),
+    }
+}
+
+fn behavior(b: &HorizontalPodAutoscalerBehavior) -> HpaBehavior {
+    HpaBehavior {
+        scale_up: b.scale_up.as_ref().map(rules),
+        scale_down: b.scale_down.as_ref().map(rules),
+    }
 }
 
 fn time(t: Option<&Time>) -> Option<SystemTime> {
@@ -329,17 +331,7 @@ pub(super) fn convert(h: &HorizontalPodAutoscaler) -> Result<HpaDetail, String> 
             .map_err(fail)?,
         last_scale_time: time(status.and_then(|s| s.last_scale_time.as_ref())),
         metrics: metrics(h).map_err(fail)?,
-        behavior: spec
-            .behavior
-            .as_ref()
-            .map(|b| -> Result<HpaBehavior, String> {
-                Ok(HpaBehavior {
-                    scale_up: b.scale_up.as_ref().map(rules).transpose()?,
-                    scale_down: b.scale_down.as_ref().map(rules).transpose()?,
-                })
-            })
-            .transpose()
-            .map_err(fail)?,
+        behavior: spec.behavior.as_ref().map(behavior),
         conditions: status
             .and_then(|s| s.conditions.as_ref())
             .into_iter()

@@ -92,7 +92,7 @@ pub(super) async fn vpas(client: &Client, context: &ContextId) -> ToolRead<Vec<V
     })
 }
 
-/// KEDA: ScaledObjects, TriggerAuthentications and ClusterTriggerAuthentications.
+/// KEDA: `ScaledObjects`, `TriggerAuthentications` and `ClusterTriggerAuthentications`.
 pub(super) async fn keda(client: &Client, context: &ContextId) -> ToolRead<KedaInputs> {
     let family = OperatorFamily::Keda;
     let version = match gate(client, context, family).await {
@@ -134,7 +134,7 @@ async fn read_keda(
     })
 }
 
-/// Karpenter: NodePools, NodeClaims and each node's do-not-disrupt mark.
+/// Karpenter: `NodePools`, `NodeClaims` and each node's do-not-disrupt mark.
 pub(super) async fn karpenter(client: &Client, context: &ContextId) -> ToolRead<KarpenterInputs> {
     let family = OperatorFamily::Karpenter;
     let version = match gate(client, context, family).await {

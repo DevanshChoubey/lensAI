@@ -169,26 +169,53 @@ fn event(ns: &str, pod: &str, reason: &str, message: &str) -> PodEvent {
         reason: reason.to_owned(),
         message: message.to_owned(),
         reporting: "karpenter".to_owned(),
-        at: Some(UNIX_EPOCH + Duration::from_secs(1_700_000_100)),
+        at: Some(UNIX_EPOCH + Duration::from_mins(28_333_335)),
     }
 }
 
-/// The mock's scaling home: `orders-worker` (a paused `ScaledObject`, its HPA and three pending
-/// pods nominated to a `NodeClaim`), `fraud-score` (a VPA, a pending pod and a pool at its
-/// limit), `search-indexer` (an HPA with no metrics) and `payments-gateway` (no autoscaler,
-/// managed by Argo CD).
-pub fn mock_inputs() -> ScalingInputs {
-    let orders = workload(ScalableKind::Deployment, "checkout", "orders-worker");
-    let fraud = workload(ScalableKind::StatefulSet, "payments", "fraud-score");
-    let indexer = workload(ScalableKind::Deployment, "checkout", "search-indexer");
-    let gateway = workload(ScalableKind::Deployment, "payments", "payments-gateway");
+fn mock_workloads() -> Vec<WorkloadInfo> {
+    vec![
+        info(
+            workload(ScalableKind::Deployment, "checkout", "orders-worker"),
+            "6100",
+            5,
+            2,
+            ManagedBy::None,
+        ),
+        info(
+            workload(ScalableKind::Deployment, "checkout", "search-indexer"),
+            "6101",
+            2,
+            2,
+            ManagedBy::None,
+        ),
+        info(
+            workload(ScalableKind::StatefulSet, "payments", "fraud-score"),
+            "6102",
+            1,
+            0,
+            ManagedBy::None,
+        ),
+        info(
+            workload(ScalableKind::Deployment, "payments", "payments-gateway"),
+            "6103",
+            3,
+            3,
+            ManagedBy::ArgoCd {
+                app: "payments-gateway".into(),
+            },
+        ),
+    ]
+}
+
+fn mock_hpas() -> Vec<HpaDetail> {
     let owner = OwnerLink {
         api_version: "keda.sh/v1alpha1".into(),
         kind: "ScaledObject".into(),
         name: "orders-worker".into(),
         controller: true,
     };
-    let mut indexer_hpa = hpa(
+    let mut indexer = hpa(
         "search-indexer",
         "search-indexer",
         (1, 6),
@@ -202,42 +229,83 @@ pub fn mock_inputs() -> ScalingInputs {
         )],
         vec![],
     );
-    indexer_hpa.resource_version = "5103".into();
+    indexer.resource_version = "5103".into();
+    vec![
+        hpa(
+            "keda-hpa-orders-worker",
+            "orders-worker",
+            (2, 20),
+            (2, 5),
+            vec![cpu_metric(70, Some(91))],
+            vec![condition(
+                HpaConditionType::AbleToScale,
+                CondState::True,
+                "SucceededGetScale",
+                "the HPA controller was able to get the target's current scale",
+            )],
+            vec![owner],
+        ),
+        indexer,
+    ]
+}
+
+fn mock_pending() -> Vec<PendingPod> {
+    let orders = workload(ScalableKind::Deployment, "checkout", "orders-worker");
+    let fraud = workload(ScalableKind::StatefulSet, "payments", "fraud-score");
     let path = "Pod to ReplicaSet orders-worker-6d5 to Deployment orders-worker";
     let why = "0/4 nodes are available: 4 Insufficient cpu.";
+    let mut pods: Vec<PendingPod> = ["a", "b", "c"]
+        .iter()
+        .map(|n| {
+            pending(
+                "checkout",
+                &format!("orders-worker-6d5-{n}"),
+                &orders,
+                path,
+                why,
+            )
+        })
+        .collect();
+    pods.push(pending(
+        "payments",
+        "fraud-score-1",
+        &fraud,
+        "Pod to StatefulSet fraud-score",
+        "0/4 nodes are available: 4 Insufficient memory.",
+    ));
+    pods
+}
+
+fn mock_events() -> Vec<PodEvent> {
     let nominated = "Pod should schedule on: nodeclaim/burst-q9w4z";
+    let mut events: Vec<PodEvent> = ["a", "b", "c"]
+        .iter()
+        .map(|n| {
+            event(
+                "checkout",
+                &format!("orders-worker-6d5-{n}"),
+                "Nominated",
+                nominated,
+            )
+        })
+        .collect();
+    events.push(event(
+        "payments",
+        "fraud-score-1",
+        "FailedScheduling",
+        "all available instance types exceed limits for nodepool: \"general\"",
+    ));
+    events
+}
+
+/// The mock's scaling home: `orders-worker` (a paused `ScaledObject`, its HPA and three pending
+/// pods nominated to a `NodeClaim`), `fraud-score` (a VPA, a pending pod and a pool at its
+/// limit), `search-indexer` (an HPA with no metrics) and `payments-gateway` (no autoscaler,
+/// managed by Argo CD).
+pub fn mock_inputs() -> ScalingInputs {
     ScalingInputs {
-        workloads: vec![
-            info(orders.clone(), "6100", 5, 2, ManagedBy::None),
-            info(indexer, "6101", 2, 2, ManagedBy::None),
-            info(fraud.clone(), "6102", 1, 0, ManagedBy::None),
-            info(
-                gateway,
-                "6103",
-                3,
-                3,
-                ManagedBy::ArgoCd {
-                    app: "payments-gateway".into(),
-                },
-            ),
-        ],
-        hpas: ToolRead::Read(vec![
-            hpa(
-                "keda-hpa-orders-worker",
-                "orders-worker",
-                (2, 20),
-                (2, 5),
-                vec![cpu_metric(70, Some(91))],
-                vec![condition(
-                    HpaConditionType::AbleToScale,
-                    CondState::True,
-                    "SucceededGetScale",
-                    "the HPA controller was able to get the target's current scale",
-                )],
-                vec![owner],
-            ),
-            indexer_hpa,
-        ]),
+        workloads: mock_workloads(),
+        hpas: ToolRead::Read(mock_hpas()),
         vpas: ToolRead::Read(ok(parse_vpa(&vpa()))),
         keda: ToolRead::Read(KedaInputs {
             scaled_objects: ok(parse_scaled_object(&scaled_object())),
@@ -261,29 +329,8 @@ pub fn mock_inputs() -> ScalingInputs {
                 protection: Protection::Protected,
             }],
         }),
-        pending: vec![
-            pending("checkout", "orders-worker-6d5-a", &orders, path, why),
-            pending("checkout", "orders-worker-6d5-b", &orders, path, why),
-            pending("checkout", "orders-worker-6d5-c", &orders, path, why),
-            pending(
-                "payments",
-                "fraud-score-1",
-                &fraud,
-                "Pod to StatefulSet fraud-score",
-                "0/4 nodes are available: 4 Insufficient memory.",
-            ),
-        ],
-        events: ToolRead::Read(vec![
-            event("checkout", "orders-worker-6d5-a", "Nominated", nominated),
-            event("checkout", "orders-worker-6d5-b", "Nominated", nominated),
-            event("checkout", "orders-worker-6d5-c", "Nominated", nominated),
-            event(
-                "payments",
-                "fraud-score-1",
-                "FailedScheduling",
-                "all available instance types exceed limits for nodepool: \"general\"",
-            ),
-        ]),
+        pending: mock_pending(),
+        events: ToolRead::Read(mock_events()),
     }
 }
 
