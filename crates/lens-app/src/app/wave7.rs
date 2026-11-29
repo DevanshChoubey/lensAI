@@ -255,7 +255,8 @@ impl Running {
         }
         let theme = current_theme(ui);
         let signing_in = self.w7.unlock.ticket.is_some();
-        match lock::show(ui, &theme, self.w7.lock.0, signing_in) {
+        let after = self.api.settings_store().settings().lock_after;
+        match lock::show(ui, &theme, self.w7.lock.0, after, signing_in) {
             Some(LockEvent::SignIn) => self.w7.unlock.ticket = Some(self.api.request_unlock()),
             Some(LockEvent::Quit) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
             None => {}
@@ -435,7 +436,7 @@ impl Running {
                 }
                 Action::CheckKeychain => self.w7.keychain.ticket = Some(self.api.check_keychain()),
                 Action::SaveKey(text) => {
-                    if let Some(key) = ApiKey::new(text) {
+                    if let Some(key) = ApiKey::new(text.into_inner()) {
                         self.w7.saved.ticket = Some(self.api.save_key(key));
                     }
                 }
@@ -456,9 +457,6 @@ impl Running {
     fn apply_change(&mut self, change: &Change) {
         match change {
             Change::Theme(v) => self.write(|s| s.theme = *v),
-            Change::TextSize(v) => self.write(|s| s.text_size = *v),
-            Change::Density(v) => self.write(|s| s.density = *v),
-            Change::WatchReconnect(v) => self.write(|s| s.watch_reconnect = *v),
             Change::LockAfter(v) => self.write(|s| s.lock_after = *v),
             Change::Provider(v) => self.write(|s| s.assistant.provider = Some(*v)),
             Change::Logs(v) => self.write(|s| s.assistant.logs = *v),

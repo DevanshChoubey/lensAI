@@ -1,19 +1,24 @@
-//! The Settings screen (the mock's `SCREENS.settings`, Wave 7). Step 0 builds the shell and the
-//! plan's panes as placeholders: the nav, each pane's rows with the values the store holds, and
-//! the panes that are not built drawn disabled with the mock's words.
+//! The Settings screen (the mock's `SCREENS.settings`, Wave 7): the nav and one pane at a time.
 //!
 //! The screen draws and reports ([`Change`], [`Action`]); the app writes the store and calls the
 //! API. Nothing here derives a value (rule C5): every pressed button is the typed setting as the
-//! store gave it, and every disabled one says why.
+//! store gave it, and every control that cannot do what its name says is drawn disabled with the
+//! reason (a setting the app saves but does not apply is such a control).
 
 mod assistant_pane;
+mod later;
+mod panes;
+pub(crate) mod widgets;
+
+#[cfg(test)]
+mod tests;
 
 use super::assistant::{NoticeTone, notice};
 use crate::theme::{self, Theme};
-use egui::{Button, RichText, ScrollArea, Ui};
+use egui::{Rect, RichText, ScrollArea, Stroke, Ui, pos2, vec2};
 use lens_core::{
-    AssistantStatus, Density, KeychainState, LockAfter, LockState, LogsToModel, ProviderKind,
-    SettingValue, Settings, SettingsIssue, TextSize, Theme as ThemeChoice, WatchReconnect,
+    AssistantStatus, KeychainState, LockAfter, LockState, LogsToModel, ProviderKind, Settings,
+    SettingsIssue, Theme as ThemeChoice,
 };
 
 /// The panes, in the mock's order.
@@ -65,19 +70,66 @@ impl Pane {
         }
     }
 
-    /// What a pane that is not built says (the mock's words), or `None` for a built one.
-    fn later(self) -> Option<&'static str> {
+    /// The nav icon (the mock's `ic(...)` names, as Phosphor glyphs).
+    fn icon(self) -> &'static str {
+        use egui_phosphor::regular as ph;
+        match self {
+            Self::Appearance => ph::CIRCLE_HALF,
+            Self::Clusters => ph::HARD_DRIVES,
+            Self::Assistant => ph::CHAT_CIRCLE_TEXT,
+            Self::Mcp => ph::PLUGS_CONNECTED,
+            Self::Agent => ph::SPARKLE,
+            Self::Workspaces => ph::BRIEFCASE,
+            Self::Collections => ph::FOLDERS,
+            Self::Audit => ph::LIST_BULLETS,
+            Self::Backup => ph::DOWNLOAD_SIMPLE,
+            Self::Security => ph::SHIELD_CHECK,
+            Self::Updates => ph::ARROWS_CLOCKWISE,
+        }
+    }
+
+    /// Whether the pane is not built (drawn disabled, with the mock's words).
+    fn is_later(self) -> bool {
         match self {
             Self::Appearance
             | Self::Clusters
             | Self::Assistant
             | Self::Agent
             | Self::Security
-            | Self::Updates => None,
-            Self::Mcp | Self::Workspaces | Self::Collections | Self::Audit | Self::Backup => {
-                Some("It is built in a later wave.")
-            }
+            | Self::Updates => false,
+            Self::Mcp | Self::Workspaces | Self::Collections | Self::Audit | Self::Backup => true,
         }
+    }
+}
+
+/// A typed key being entered. `Debug` never prints it (rule D7), so neither the screen's state
+/// nor an [`Action`] can leak it into a log.
+#[derive(PartialEq, Eq)]
+pub(crate) struct KeyText(String);
+
+impl std::fmt::Debug for KeyText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("KeyText(..)")
+    }
+}
+
+impl KeyText {
+    fn empty() -> Self {
+        Self(String::new())
+    }
+
+    fn is_blank(&self) -> bool {
+        self.0.trim().is_empty()
+    }
+
+    /// Takes the text out and leaves the field empty.
+    fn take(&mut self) -> Self {
+        Self(std::mem::take(&mut self.0))
+    }
+
+    /// The text, to hand to the keychain.
+    pub(crate) fn into_inner(self) -> String {
+        self.0
     }
 }
 
@@ -85,9 +137,6 @@ impl Pane {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Change {
     Theme(ThemeChoice),
-    TextSize(TextSize),
-    Density(Density),
-    WatchReconnect(WatchReconnect),
     LockAfter(LockAfter),
     Provider(ProviderKind),
     Logs(LogsToModel),
@@ -96,7 +145,7 @@ pub(crate) enum Change {
 }
 
 /// Something the user asked of the API from Settings. Each is a user action (rule D6).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     /// Write a setting.
     Set(Change),
@@ -107,7 +156,7 @@ pub(crate) enum Action {
     /// Check the system keychain again.
     CheckKeychain,
     /// Save this key to the keychain. The text field is emptied at once.
-    SaveKey(String),
+    SaveKey(KeyText),
     /// Remove the saved key.
     RemoveKey,
     /// "Load models": asks the provider for its model list.
@@ -178,7 +227,8 @@ pub(crate) struct SettingsView<'a> {
 pub(crate) struct SettingsScreen {
     pane: Pane,
     endpoint: Option<String>,
-    key: String,
+    key: KeyText,
+    replacing: bool,
     model: Option<String>,
 }
 
@@ -188,7 +238,8 @@ impl SettingsScreen {
         Self {
             pane,
             endpoint: None,
-            key: String::new(),
+            key: KeyText::empty(),
+            replacing: false,
             model: None,
         }
     }
@@ -207,67 +258,81 @@ impl SettingsScreen {
     pub(crate) fn show(&mut self, ui: &mut Ui, view: &SettingsView<'_>) -> Vec<Action> {
         let mut actions = Vec::new();
         let p = &view.theme.palette;
-        egui::Frame::new()
-            .inner_margin(egui::Margin::symmetric(24, 0))
-            .show(ui, |ui| {
-                ui.add_space(18.0);
-                ui.label(
-                    RichText::new("Settings")
-                        .font(theme::semibold_font(20.0))
-                        .color(p.ink),
-                );
-                ui.add_space(8.0);
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(180.0);
-                        for pane in Pane::ALL {
-                            let selected = pane == self.pane;
-                            if ui.selectable_label(selected, pane.title()).clicked() {
-                                self.pane = pane;
-                            }
-                        }
-                    });
-                    ui.separator();
-                    ScrollArea::vertical()
-                        .id_salt("settings-body")
+        ui.add_space(18.0);
+        ui.horizontal(|ui| {
+            ui.add_space(24.0);
+            ui.label(
+                RichText::new("Settings")
+                    .font(theme::semibold_font(20.0))
+                    .color(p.ink),
+            );
+        });
+        ui.add_space(8.0);
+        let rect = ui.available_rect_before_wrap();
+        let nav = Rect::from_min_size(rect.min, vec2(210.0, rect.height()));
+        let body = Rect::from_min_max(pos2(nav.max.x, rect.min.y), rect.max);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(nav), |ui| {
+            self.nav(ui, view, nav);
+        });
+        ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+            ScrollArea::vertical()
+                .id_salt("settings-body")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin::symmetric(28, 22))
                         .show(ui, |ui| {
-                            ui.vertical(|ui| {
-                                ui.label(
-                                    RichText::new(self.pane.title())
-                                        .font(theme::semibold_font(16.0))
-                                        .color(p.ink),
-                                );
-                                ui.add_space(6.0);
-                                self.body(ui, view, &mut actions);
-                            });
+                            ui.set_max_width(764.0);
+                            ui.label(
+                                RichText::new(self.pane.title())
+                                    .font(theme::semibold_font(14.0))
+                                    .color(p.ink),
+                            );
+                            ui.add_space(4.0);
+                            self.body(ui, view, &mut actions);
                         });
                 });
-            });
+        });
         actions
+    }
+
+    /// The pane list (`.set-nav`): 210 wide, a line on its right.
+    fn nav(&mut self, ui: &mut Ui, view: &SettingsView<'_>, area: Rect) {
+        let p = &view.theme.palette;
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(10, 14))
+            .show(ui, |ui| {
+                ui.set_width(189.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for pane in Pane::ALL {
+                    let current = pane == self.pane;
+                    if widgets::nav_item(ui, view.theme, pane.icon(), pane.title(), current) {
+                        self.pane = pane;
+                    }
+                }
+            });
+        ui.painter().vline(
+            area.right(),
+            area.top()..=area.bottom(),
+            Stroke::new(1.0, p.line),
+        );
     }
 
     fn body(&mut self, ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<Action>) {
         for issue in view.issues {
             issue_notice(ui, view.theme, issue);
         }
-        if let Some(why) = self.pane.later() {
-            notice(
-                ui,
-                view.theme,
-                NoticeTone::Info,
-                "Not built yet",
-                why,
-                |_| {},
-            );
+        if self.pane.is_later() {
+            later::show(self.pane, ui, view.theme);
             return;
         }
         match self.pane {
-            Pane::Appearance => appearance(ui, view, actions),
-            Pane::Clusters => clusters(ui, view, actions),
+            Pane::Appearance => panes::appearance(ui, view, actions),
+            Pane::Clusters => panes::clusters(ui, view, actions),
             Pane::Assistant => assistant_pane::show(self, ui, view, actions),
-            Pane::Agent => agent(ui, view),
-            Pane::Security => security(ui, view, actions),
-            Pane::Updates => updates(ui, view),
+            Pane::Agent => panes::agent(ui, view),
+            Pane::Security => panes::security(ui, view, actions),
+            Pane::Updates => panes::updates(ui, view),
             Pane::Mcp | Pane::Workspaces | Pane::Collections | Pane::Audit | Pane::Backup => {}
         }
     }
@@ -285,205 +350,4 @@ fn issue_notice(ui: &mut Ui, theme: &Theme, issue: &SettingsIssue) {
         ),
     };
     notice(ui, theme, NoticeTone::Warn, &title, &body, |_| {});
-}
-
-/// A row: the name and its hint on the left, the control on the right.
-pub(super) fn row(
-    ui: &mut Ui,
-    theme: &Theme,
-    name: &str,
-    hint: &str,
-    control: impl FnOnce(&mut Ui),
-) {
-    let p = &theme.palette;
-    ui.add_space(6.0);
-    ui.label(
-        RichText::new(name)
-            .font(theme::semibold_font(13.0))
-            .color(p.ink),
-    );
-    if !hint.is_empty() {
-        ui.label(RichText::new(hint).color(p.ink_3));
-    }
-    control(ui);
-    ui.add_space(6.0);
-    ui.separator();
-}
-
-/// A segmented choice (the mock's `.seg`). Returns the choice clicked. A choice in `off` is drawn
-/// disabled with its reason.
-pub(super) fn seg<T: SettingValue + PartialEq>(
-    ui: &mut Ui,
-    current: T,
-    off: &[(T, &'static str)],
-    enabled: bool,
-) -> Option<T> {
-    let mut picked = None;
-    ui.horizontal_wrapped(|ui| {
-        for choice in T::ALL {
-            let reason = off.iter().find(|(c, _)| c == choice).map(|(_, why)| *why);
-            let on = *choice == current;
-            let button = Button::new(choice.label()).selected(on);
-            let response = ui.add_enabled(enabled && reason.is_none(), button);
-            let response = match reason {
-                Some(why) => response.on_disabled_hover_text(why),
-                None => response,
-            };
-            if response.clicked() && !on {
-                picked = Some(*choice);
-            }
-        }
-    });
-    picked
-}
-
-fn appearance(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<Action>) {
-    let s = view.settings;
-    row(
-        ui,
-        view.theme,
-        "Theme",
-        "Follows the system until you choose.",
-        |ui| {
-            let off = [(ThemeChoice::HighContrast, "It is built in a later wave.")];
-            if let Some(v) = seg(ui, s.theme, &off, true) {
-                actions.push(Action::Set(Change::Theme(v)));
-            }
-        },
-    );
-    row(
-        ui,
-        view.theme,
-        "Text size",
-        "Ctrl + and Ctrl - change it anywhere.",
-        |ui| {
-            if let Some(v) = seg(ui, s.text_size, &[], true) {
-                actions.push(Action::Set(Change::TextSize(v)));
-            }
-        },
-    );
-    row(ui, view.theme, "Row density", "", |ui| {
-        if let Some(v) = seg(ui, s.density, &[], true) {
-            actions.push(Action::Set(Change::Density(v)));
-        }
-    });
-}
-
-fn clusters(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<Action>) {
-    let s = view.settings;
-    row(
-        ui,
-        view.theme,
-        "Protected contexts",
-        "Destructive actions there need the object's name typed to confirm.",
-        |ui| {
-            for name in view.contexts {
-                let mut on = s.is_protected(name);
-                if ui.checkbox(&mut on, name).changed() {
-                    actions.push(Action::Set(Change::Protected(name.clone(), on)));
-                }
-            }
-        },
-    );
-    row(
-        ui,
-        view.theme,
-        "Watch reconnect",
-        "After this long a dropped watch turns the view stale.",
-        |ui| {
-            if let Some(v) = seg(ui, s.watch_reconnect, &[], true) {
-                actions.push(Action::Set(Change::WatchReconnect(v)));
-            }
-        },
-    );
-}
-
-fn agent(ui: &mut Ui, view: &SettingsView<'_>) {
-    let p = &view.theme.palette;
-    ui.label(
-        RichText::new(
-            "These capabilities stop for your confirmation whenever an agent calls them. The list \
-             comes from the backend's catalog.",
-        )
-        .color(p.ink_2),
-    );
-    let all = lens_api::capabilities();
-    let stopping = all.iter().filter(|c| c.needs_confirmation()).count();
-    ui.label(
-        RichText::new(format!(
-            "{stopping} of {} capabilities need confirmation.",
-            all.len()
-        ))
-        .color(p.ink_3),
-    );
-}
-
-fn security(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<Action>) {
-    let s = view.settings;
-    let unavailable = matches!(view.lock, LockState::Unavailable);
-    row(
-        ui,
-        view.theme,
-        "Secret values",
-        "Hidden until revealed; never sent to the assistant.",
-        |ui| {
-            ui.add_enabled(
-                false,
-                Button::new("Reveal one key at a time").selected(true),
-            );
-            ui.add_enabled(false, Button::new("Reveal all keys"))
-                .on_disabled_hover_text("It is built in a later wave.");
-        },
-    );
-    row(
-        ui,
-        view.theme,
-        "Lock now",
-        "Hides this window until you sign in to your system again. Watches, forwards and terminals keep running, and your kubeconfig files are not protected.",
-        |ui| {
-            if ui
-                .add_enabled(!unavailable, Button::new("Lock (Ctrl+L)"))
-                .clicked()
-            {
-                actions.push(Action::Lock);
-            }
-            if unavailable {
-                notice(
-                    ui,
-                    view.theme,
-                    NoticeTone::Warn,
-                    "No system sign-in is available",
-                    "This system offers no sign-in the app can ask for, so the lock cannot be used. Lock now and the idle setting are disabled.",
-                    |_| {},
-                );
-            }
-        },
-    );
-    row(
-        ui,
-        view.theme,
-        "Lock after idle",
-        "No keyboard or pointer input in the window.",
-        |ui| {
-            if let Some(v) = seg(ui, s.lock_after, &[], !unavailable) {
-                actions.push(Action::Set(Change::LockAfter(v)));
-            }
-        },
-    );
-}
-
-fn updates(ui: &mut Ui, view: &SettingsView<'_>) {
-    row(
-        ui,
-        view.theme,
-        "Check for updates",
-        "Only when you turn this on. Nothing else leaves your machine.",
-        |ui| {
-            ui.horizontal(|ui| {
-                ui.add_enabled(false, Button::new("Off").selected(true));
-                ui.add_enabled(false, Button::new("Weekly"))
-                    .on_disabled_hover_text("Nothing is checked over the network by default.");
-            });
-        },
-    );
 }
