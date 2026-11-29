@@ -527,6 +527,43 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .numin{width:84px;border:1px solid var(--line-2);border-radius:var(--r-m);padding:5px 8px;background:var(--sheet);outline:0;font-variant-numeric:tabular-nums}
 .numin:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .numin[disabled]{opacity:.5}
+/* ---------- Wave 11: Scaling and Secret sync (chain, metric rows, recommendation ranges, replica history) ---------- */
+.w11-chain{display:flex;flex-direction:column}
+.w11-node{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:4px 12px;align-items:start;border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);padding:10px 12px;box-shadow:var(--sh-1)}
+.w11-node[data-gsel],.w11-node[data-act]{cursor:pointer}
+.w11-node[data-gsel]:hover,.w11-node[data-act]:hover{border-color:var(--line-2);background:var(--sheet-2)}
+.w11-node .ki{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.w11-node .ki .ph{font-size:17px}
+.w11-node .kn{font-size:12px;color:var(--ink-3)}
+.w11-node .nm{font-weight:600;overflow-wrap:anywhere}
+.w11-node .fx{grid-column:2/-1;color:var(--ink-2);white-space:normal;overflow-wrap:anywhere}
+.w11-node.ghost{border-style:dashed;background:transparent;box-shadow:none;color:var(--ink-3)}
+.w11-node.ghost .ki{background:var(--sheet-2);color:var(--ink-3)}
+.w11-node.ghost .nm{color:var(--ink-3);font-weight:500}
+.w11-link{margin-left:27px;border-left:2px solid var(--line-2);padding:7px 0 7px 18px;font-size:12px;color:var(--ink-3);white-space:normal;overflow-wrap:anywhere}
+.w11-link b{color:var(--ink-2);font-weight:500}
+.w11-link.broken{border-left:2px dashed var(--bad);color:var(--ink-2)}
+.w11-link.broken .tt{display:flex;align-items:center;gap:8px;margin-bottom:2px;color:var(--ink)}
+.w11-met{padding:9px 0;border-top:1px solid var(--line)}
+.w11-met:first-of-type{border-top:0;padding-top:0}
+.w11-met .hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.w11-met .row{display:grid;grid-template-columns:110px auto minmax(0,1fr);gap:10px;align-items:center;margin-top:6px}
+.w11-met .row .meter{width:110px}
+.w11-met .row .meter i{background:var(--info)}
+.w11-met .row .meter i.over{background:var(--warn)}
+.w11-met .row .meter i.none{background:transparent}
+.w11-range{position:relative;height:16px;margin:4px 0 2px}
+.w11-range .tr{position:absolute;left:0;right:0;top:7px;height:2px;background:var(--sheet-3);border-radius:1px}
+.w11-range .band{position:absolute;top:4px;height:8px;border-radius:4px;background:var(--info-soft);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--info) 45%,transparent)}
+.w11-range .tg{position:absolute;top:1px;width:3px;height:14px;border-radius:2px;background:var(--info);transform:translateX(-1px)}
+.w11-range .rq{position:absolute;top:3px;width:9px;height:9px;transform:translateX(-4px) rotate(45deg);background:var(--sheet);box-shadow:inset 0 0 0 2px var(--ink-2)}
+.w11-key{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink-3);align-items:center}
+.w11-key i{display:inline-block;vertical-align:middle;margin-right:6px}
+.w11-hist{width:100%;height:auto;display:block}
+.w11-hist text{font-family:var(--sans);font-size:11px;fill:var(--ink-3)}
+.w11-hist .lbl{fill:var(--ink-2);font-weight:500}
+.w11-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px}
+.w11-tiles .kv{border:1px solid var(--line);border-radius:var(--r-l);padding:8px 10px;background:var(--sheet)}
 /* ---------- UX recheck (2026-11-30): tabs, dock, context switcher, freshness actions, topology controls ---------- */
 /* UXR-T1: every tab carries its cross, faint at rest; UXR-T2: tabs shrink to 112 px, then the strip scrolls with chevrons */
 .tab .x{opacity:.55}
@@ -739,15 +776,16 @@ const NAV = [
   ["Cluster", [["overview","Overview"],["nodes","Nodes",()=>NODES.length,()=>NODES.some(n=>n.status==="NotReady")],["namespaces","Namespaces",()=>NAMESPACES.length],["events","Events",()=>EVENTS.filter(e=>e.type==="Warning").length,()=>true],["problems","Problems",()=>5,()=>true]]],
   ["Workloads", [["pods","Pods",()=>PODS.length,()=>PODS.some(p=>p.bad)],["deployments","Deployments",()=>DEPLOYS.length],["statefulsets","StatefulSets",()=>1],["daemonsets","DaemonSets",()=>1],["jobs","Jobs",()=>4],["cronjobs","CronJobs",()=>2]]],
   ["Network", [["services","Services",()=>9],["ingresses","Ingresses",()=>3],["netpol","Network policies",()=>5],["forwards","Port forwards",()=>FORWARDS.length]]],
-  ["Config", [["configmaps","ConfigMaps",()=>22],["secrets","Secrets",()=>S.rbac==="ok"?14:"no access",()=>S.rbac!=="ok"],["hpa","Autoscalers",()=>3]]],
+  ["Config", [["configmaps","ConfigMaps",()=>22],["secrets","Secrets",()=>S.rbac==="ok"?14:"no access",()=>S.rbac!=="ok"],["hpa","Autoscalers",()=>KINDS.hpa.rows.length],["esync","Secret sync",()=>S.eso==="notinst"?"":22]]],
+  ["Scaling", [["scaling","Scaling home",()=>sclGate("hpa")==="forbid"?"":WLS.length],["keda","KEDA scalers",()=>sclGate("keda")==="ok"?SOS.length:""],["vpas","Vertical recommendations",()=>sclGate("vpa")==="ok"?VPAS.length:""],["karpenter","Karpenter",()=>sclGate("karp")==="ok"?NPOOLS.length:"",()=>sclGate("karp")==="ok"]]],
   ["Storage", [["pvc","Volume claims",()=>6],["pv","Volumes",()=>6],["sc","Storage classes",()=>2]]],
   ["Access", [["sa","Service accounts",()=>18],["roles","Roles and bindings",()=>31]]],
   ["Packages", [["helm","Helm releases",()=>S.rbac==="ok"?HELM.length:"no access",()=>S.rbac!=="ok"]]],
-  ["Delivery", [["delivery","Delivery home"],["argo-apps","Argo CD applications",()=>ARGO.length,()=>ARGO.some(a=>a.h==="Degraded")],["flux","Flux resources",()=>toolGate("flux")==="ok"?FLUX.length:"none",()=>toolGate("flux")==="ok"&&FLUX.some(f=>!f.susp&&f.ready==="False")],["rollout","Rollouts",()=>toolGate("rollouts")==="ok"?1:"no access",()=>true]]],
+  ["Delivery", [["delivery","Delivery home"],["argo-apps","Argo CD applications",()=>ARGO.length,()=>ARGO.some(a=>a.h==="Degraded")],["flux","Flux resources",()=>toolGate("flux")==="ok"?FLUX.length:"none",()=>toolGate("flux")==="ok"&&FLUX.some(f=>!f.susp&&f.ready==="False")],["rollout","Rollouts",()=>toolGate("rollouts")==="ok"?ROLLS.length:"no access",()=>true]]],
   ["Custom resources", [["crds","By API group",()=>27]]],
   ["Tools", [["topology","Topology"],["terminals","Terminals"],["toolbox","Toolbox"],["applog","App log"]]],
 ];
-const TITLES = {home:"Home",overview:"Overview",nodes:"Nodes",namespaces:"Namespaces",events:"Events",problems:"Problems",pods:"Pods",deployments:"Deployments",statefulsets:"StatefulSets",daemonsets:"DaemonSets",jobs:"Jobs",cronjobs:"CronJobs",services:"Services",ingresses:"Ingresses",netpol:"Network policies",forwards:"Port forwards",configmaps:"ConfigMaps",secrets:"Secrets",hpa:"Autoscalers",pvc:"Volume claims",pv:"Volumes",sc:"Storage classes",sa:"Service accounts",roles:"Roles and bindings",helm:"Helm releases",delivery:"Delivery","argo-apps":"Argo CD applications","argo-app":"Application",flux:"Flux resources",rollout:"Rollout",crds:"Custom resources",topology:"Topology",terminals:"Terminals",toolbox:"Toolbox",applog:"App log",logs:"Logs",yaml:"Edit YAML",settings:"Settings",welcome:"Connections",detail:"Pod",twin:"Twin",approvals:"Twin approvals",incident:"Incident",findings:"Twin findings",memory:"Twin memory",policies:"Twin policies",activity:"Twin activity log"};
+const TITLES = {home:"Home",overview:"Overview",nodes:"Nodes",namespaces:"Namespaces",events:"Events",problems:"Problems",pods:"Pods",deployments:"Deployments",statefulsets:"StatefulSets",daemonsets:"DaemonSets",jobs:"Jobs",cronjobs:"CronJobs",services:"Services",ingresses:"Ingresses",netpol:"Network policies",forwards:"Port forwards",configmaps:"ConfigMaps",secrets:"Secrets",hpa:"Autoscalers",pvc:"Volume claims",pv:"Volumes",sc:"Storage classes",sa:"Service accounts",roles:"Roles and bindings",helm:"Helm releases",delivery:"Delivery","argo-apps":"Argo CD applications","argo-app":"Application",flux:"Flux resources",rollout:"Rollouts",crds:"Custom resources",topology:"Topology",terminals:"Terminals",toolbox:"Toolbox",applog:"App log",logs:"Logs",yaml:"Edit YAML",settings:"Settings",welcome:"Connections",detail:"Pod",twin:"Twin",approvals:"Twin approvals",incident:"Incident",findings:"Twin findings",memory:"Twin memory",policies:"Twin policies",activity:"Twin activity log"};
 
 /* =====================================================================
    Shell
@@ -781,7 +819,7 @@ function renderNav(){
     h += `<div class="nav-group">${g}</div>`;
     for (const [id,label,count,bad] of items){
       const n = count ? count() : "";
-      h += `<a data-go="${id}" aria-current="${S.screen===id||(id==="pods"&&S.screen==="detail")||(id==="argo-apps"&&S.screen==="argo-app")?"page":"false"}">${ic(ICONS[id]||"circle")}<span class="lbl">${label}</span><span class="count ${bad&&bad()?"bad":""}">${n}</span></a>`;
+      h += `<a data-go="${id}" aria-current="${S.screen===id||(id==="pods"&&S.screen==="detail")||(id==="argo-apps"&&S.screen==="argo-app")||W11_PARENT[S.screen]===id?"page":"false"}">${ic(ICONS[id]||"circle")}<span class="lbl">${label}</span><span class="count ${bad&&bad()?"bad":""}">${n}</span></a>`;
     }
   }
   $("#nav").innerHTML = h;
@@ -1528,6 +1566,7 @@ const MANAGED = {
   "checkout-api":{tool:"Flux", what:"Kustomization checkout", obj:"checkout", icon:"arrows-clockwise", act:'data-act="fluxopen" data-k="checkout"', note:"A change made here is not written to Git. The Flux controller re-applies the source on its interval and replaces it."},
 };
 function kindDetail(kind, key, mode){
+  if (PANE_DETAIL[kind]) return PANE_DETAIL[kind](key, mode);
   const c = ctx();
   let title, kname, ns, facts=[], extra="", acts="", chip="";
   if (kind==="nodes"){ const n=NODES[key]; title=n.name; kname="Node"; ns="";
@@ -1537,6 +1576,8 @@ function kindDetail(kind, key, mode){
       <div class="dsec"><h3>Taints</h3>${n.status.includes("SchedulingDisabled")?'<span class="badge warn">node.kubernetes.io/unschedulable:NoSchedule</span>':n.status==="NotReady"?'<span class="badge bad">node.kubernetes.io/unreachable:NoExecute</span>':'<span class="muted">None</span>'}</div>
       <div class="dsec"><h3>Allocated</h3>${S.metrics==="ok"&&n.cpu?`<div class="muted">Requests 3.10 of 4 CPU, 9.5 of 16 GiB. Use is shown in the list.</div>`:'<div class="muted">Requests 3.10 of 4 CPU, 9.5 of 16 GiB. Use unknown.</div>'}</div>`;
     acts=`<button class="btn" data-confirm="${n.status.includes("SchedulingDisabled")?"uncordon":"cordon"}" data-node="${key}">${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}</button><button class="btn danger" data-confirm="drain" data-node="${key}">Drain</button><button class="btn danger" data-confirm="nodeshell" data-node="${key}">Node shell</button><button class="btn">Kubelet log</button>`;
+    extra += karpNodeSec(+key); acts = karpNodeAct(+key) + acts;
+    if (sclGate("karp")==="ok" && NCLAIMS.some(x=>x.node===+key&&x.prot)) chip = `<div style="margin-top:6px"><span class="badge acc">${ic("shield-check")}Protected from disruption</span></div>`;
   } else if (kind==="deployments"){ const d=DEPLOYS[key]; title=d.name; kname="Deployment"; ns=d.ns;
     const mg = MANAGED[d.name]; if (mg) chip = `<div style="margin-top:6px"><a class="badge info" style="cursor:pointer" ${mg.act} title="Open ${mg.tool} ${mg.what}">${ic(mg.icon)}Managed by ${mg.tool}: ${mg.obj}</a></div>`;
     facts=[["Ready",`<span class="st ${d.bad?"bad":"ok"}">${d.ready}</span>`],["Up to date",d.upd],["Strategy","RollingUpdate, 25% surge, 25% unavailable"],["Image",`<span class="mono">${d.img}</span>`],["Age",d.age]];
@@ -1550,6 +1591,7 @@ function kindDetail(kind, key, mode){
     extra=`<div class="dsec"><h3>Data</h3><table class="t"><tbody>${(s[2].includes("tls")?["tls.crt","tls.key"]:s[2].includes("docker")?[".dockerconfigjson"]:["host","user","password"]).map(k=>`<tr><td class="mono">${k}</td><td class="mono muted">${S.revealed&&S.revealed.name===s[0]&&S.revealed.key===k?"":"hidden, "}${k.length*9} bytes</td><td class="num">${revealCell(s[0],s[1],k)}</td></tr>`).join("")}</tbody></table>
       <div class="muted" style="margin-top:6px">Sizes come from the API. Values never reach logs or the assistant.</div></div>`;
     acts=`<button class="btn" data-go="yaml">Edit</button><button class="btn danger" data-confirm="delete" >Delete</button>`;
+    ({chip, facts, extra} = Object.assign({chip, facts, extra}, esoSecretMark(title, {chip, facts, extra})));
   } else if (kind==="crds"){ title=key; kname="CustomResourceDefinition"; ns="";
     const grp = CRD_GROUPS.find(([,ks])=>ks.some(k=>k.startsWith(key+" ")))||CRD_GROUPS[0];
     facts=[["Group",grp[0]],["Version","v1 (served, storage)"],["Scope","Namespaced"],["Schema","Structural, from the CRD"]];
@@ -1654,7 +1696,7 @@ const FORMS = {
   scale:["Scale deployment", `
     <dl class="target"><dt>Context</dt><dd class="ctxline">CTX</dd><dt>Namespace</dt><dd>payments</dd><dt>Deployment</dt><dd>payments-gateway, 3 replicas</dd></dl>
     <label>Replicas<input class="typename" type="number" value="3" min="0"></label>
-    <div class="muted" style="margin-top:8px">Next shows the confirmation with the server's dry run. Scaling to 0 is destructive and on a protected context needs the name typed. An autoscaler on this deployment would override the number: none found.</div>`, "Next"],
+    <div class="muted" style="margin-top:8px">Next shows the confirmation with the server's dry run. Scaling to 0 is destructive and on a protected context needs the name typed. HPA payments-gateway (min 2, max 6) targets this deployment and will override the number on its next sync.</div>`, "Next"],
 };
 function openForm(k){
   if (k==="forward" && S.mode==="eks"){ go("forwards"); toast("Port forwards are not available in web mode"); return; }
@@ -2549,7 +2591,7 @@ function helmConfirm(key, el){
 }
 function openConfirm(key, el){
   if (key==="nodeshell" && S.mode==="eks"){ S.dock=true; S.dockTab=2; render(); toast("Node shell is not available in web mode"); return; }
-  const c = DELIV_KEYS.includes(key) ? delivConfirm(key) : (key==="rollback"||key==="uninstall") ? helmConfirm(key, el) : CONFIRMS[key], cx = el?.dataset.cx ? byCtx(el.dataset.cx) : ctx();
+  const c = W11_KEYS.includes(key) ? w11Confirm(key) : DELIV_KEYS.includes(key) ? delivConfirm(key) : (key==="rollback"||key==="uninstall") ? helmConfirm(key, el) : CONFIRMS[key], cx = el?.dataset.cx ? byCtx(el.dataset.cx) : ctx();
   let name = S.sel || "payments-gateway-66b4d7c8f-lm5sd", ns = "payments";
   const pod = PODS.find(x=>x.name===name); if (pod) ns = pod.ns;
   if (el?.dataset.name){ name = el.dataset.name; ns = el.dataset.ns; }
@@ -2618,7 +2660,7 @@ const FLUX = [
 ];
 const READY = {True:["ok","Ready"], False:["bad","Failing"], Unknown:["warn","Reconciling"]};
 function fluxChip(f){ if(f.susp) return `<span class="st idle">Suspended</span>`; const r=READY[f.ready]; return r?`<span class="st ${r[0]}">${r[1]}</span>`:`<span class="st idle">Unsupported: ${f.ready}</span>`; }
-const fluxCur = () => FLUX.find(f=>f.n===S.fsel) || FLUX[1];
+const fluxCur = () => FLUX.find(f=>f.n===(S.gsel?.kind==="flux"?S.gsel.key:S.fsel)) || FLUX[1];
 const ROLL = {n:"checkout-web", ns:"checkout", step:2, steps:[["setWeight: 20","20% of traffic to the new version"],["pause","no duration: waits until promoted"],["setWeight: 50","50% of traffic"],["pause: 5m","waits 5 minutes"],["setWeight: 100","all traffic"]],
   analysis:[["error-rate","Failing","below 1%","0.8% , 3.1% , 4.7%","2 failed of 3 allowed"],["latency-p95","Successful","below 400 ms","212 ms , 230 ms , 227 ms","0 failed"]]};
 /* Which of the three tools this context has, for the Delivery selector. */
@@ -2626,7 +2668,7 @@ const toolGate = t => ({all:{}, notinst:{flux:"notinst"}, forbid:{rollouts:"forb
 const DTOOLS = {
   argo:{name:"Argo CD", icon:"git-branch", crd:"applications.argoproj.io", ver:"v1alpha1", go:"argo-apps", cnt:()=>`${ARGO.length} applications, 3 out of sync, 1 degraded`},
   flux:{name:"Flux", icon:"arrows-clockwise", crd:"kustomizations.kustomize.toolkit.fluxcd.io", ver:"v1", go:"flux", cnt:()=>`${FLUX.filter(f=>f.k==="Kustomization").length} Kustomizations, ${FLUX.filter(f=>f.k==="HelmRelease").length} HelmReleases, 1 failing, 1 suspended`},
-  rollouts:{name:"Rollouts", icon:"stairs", crd:"rollouts.argoproj.io", ver:"v1alpha1", go:"rollout", cnt:()=>"1 rollout, paused at step 2 of 5"},
+  rollouts:{name:"Rollouts", icon:"stairs", crd:"rollouts.argoproj.io", ver:"v1alpha1", go:"rollout", cnt:()=>`${ROLLS.length} rollouts, 2 paused, 1 with analysis failing`},
 };
 function toolPanel(id){
   const t = DTOOLS[id], g = id==="argo" ? "ok" : toolGate(id);
@@ -2639,7 +2681,7 @@ function toolPanel(id){
   return `<div class="panel"><h2>${ic(t.icon)}${t.name}<span class="sp"></span>${chip}</h2>${body}</div>`;
 }
 SCREENS.delivery = () => {
-  const attn = [["bad","Application payments-gateway","Degraded, OutOfSync","argo-app","payments-gateway"], ...(toolGate("flux")==="ok"?[["bad","Kustomization payments","Failing: dry run refused by an admission webhook","flux","payments"]]:[]), ...(toolGate("rollouts")==="ok"?[["warn","Rollout checkout-web","Paused at step 2 of 5, analysis failing","rollout",""]]:[])];
+  const attn = [["bad","Application payments-gateway","Degraded, OutOfSync","argo-app","payments-gateway"], ...(toolGate("flux")==="ok"?[["bad","Kustomization payments","Failing: dry run refused by an admission webhook","flux","payments"]]:[]), ...(toolGate("rollouts")==="ok"?[["warn","Rollout checkout-web","Paused at step 2 of 5, analysis failing","rollout","checkout-web"]]:[])];
   return header("Delivery", "", "Argo CD, Flux and Rollouts, found from the CRDs this context served when it opened") + `<div class="vb"><div class="vb-main"><div class="grid g3">${["argo","flux","rollouts"].map(toolPanel).join("")}</div>
   <div class="panel" style="margin-top:14px"><h2>Needs attention</h2><table class="t"><tbody>${attn.map(([s,o,w,g,k])=>`<tr data-act="deliverygo" data-g="${g}" data-k="${k}"><td><span class="st ${s}">${s==="bad"?"Failing":"Stuck"}</span></td><td class="nm">${o}</td><td style="white-space:normal">${w}</td><td class="muted">${ctx().name}</td></tr>`).join("")}</tbody></table>
   <div class="muted" style="margin-top:8px">A tool that is not installed or cannot be listed contributes nothing here, and is never counted as healthy.</div></div></div></div>`;
@@ -2652,6 +2694,17 @@ function toolGateScreen(id, title, crumb){
     :`lens-oss looked for <code>${t.crd}</code> when this context opened and found no such kind. Install ${t.name} to use this screen, or open <a data-go="crds">Custom resources</a> to see what the cluster serves.`}
     <div style="margin-top:12px"><button class="btn" data-go="delivery">Delivery home</button></div></div></div></div>`;
 }
+/* List -> side pane rule (owner, 2026-11-30): every list opens details the way Pods do. A single click opens the
+   object in the side pane (list stays visible), a double click or the pane's expand control shows the full details,
+   Esc collapses, then closes. Lists use data-gsel="<screen>:<key>" and wrap(); PANE_DETAIL[screen](key, mode) draws
+   the pane ("open") and the full details ("expanded"). Deep links: &gsel=<screen>:<key> and &pane=expanded. */
+const PANE_DETAIL = {};
+/* The pane's title block, shared by every Wave 10 and Wave 11 detail: same markup as kindDetail's. */
+function paneHead(icon, kname, ns, title, chips, acts){
+  const c = ctx();
+  return `<div class="dhead"><div class="ttl"><span class="kic">${ic(icon)}</span><div style="min-width:0;flex:1"><div class="crumbs" style="flex-wrap:wrap;gap:2px 5px">${kname}${ns?` in <b>${ns}</b>`:", cluster-scoped"} on <span style="display:inline-flex;align-items:center;gap:5px"><span class="swatch" style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c.color}"></span><b>${c.name}</b></span></div>
+    <h2 style="font-size:15px;word-break:break-all">${title}</h2>${chips?`<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${chips}</div>`:""}</div></div>${acts?`<div class="acts">${acts}</div>`:""}</div>`;
+}
 SCREENS["argo-apps"] = () => {
   const sel = argoSel(), n = ARGO.length;
   const unk = ARGO.filter(a=>!HEALTH[a.h]||!SYNC[a.s]);
@@ -2659,56 +2712,90 @@ SCREENS["argo-apps"] = () => {
     <button class="btn" data-confirm="argo-sync-bulk" data-name="${sel.length} applications" data-ns="argocd" data-kind="Application" ${sel.length?"":"disabled"}>${ic("arrows-clockwise")}Sync ${sel.length||""} ${sel.length===1?"application":"applications"}</button>${sel.length?`<button class="btn ghost" data-act="argoclear">Clear</button>`:""}</div>`;
   return header("Argo CD applications", `<a data-go="delivery">Delivery</a>`, `${n} applications in argocd`) + wrap(`${bar}
   ${unk.length?`<div class="notice warn"><div><div class="tt">${unk.length} application reports a value this version does not know</div><span class="mono">${unk[0].n}</span> reports health <code>${unk[0].h}</code>. It is shown as reported and never mapped to a colour or counted as healthy.</div></div>`:""}
-  <table class="t"><thead><tr><th style="width:28px"></th><th>Application</th><th>Health</th><th>Sync</th><th>Destination</th><th>Git revision</th><th class="num">Last sync</th><th></th></tr></thead><tbody>
-  ${ARGO.map(a=>`<tr data-act="argoopen" data-k="${a.n}"><td><input type="checkbox" aria-label="Select ${a.n}" data-act="argotick" data-k="${a.n}" ${sel.includes(a.n)?"checked":""}></td>
-   <td><div class="nm">${a.n}</div><div class="sub">project ${a.proj}</div></td><td>${healthChip(a.h)}</td><td>${syncChip(a.s)}</td><td>${S.ctx}, ${a.dest}</td><td class="mono">${a.git}</td><td class="num muted">${a.last}</td>
+  <table class="t"><thead><tr><th style="width:28px"></th><th>Application</th><th>Health</th><th>Sync</th><th class="opt">Destination</th><th class="opt">Git revision</th><th class="num">Last sync</th><th></th></tr></thead><tbody>
+  ${ARGO.map(a=>`<tr data-gsel="argo-apps:${a.n}" aria-selected="${isSel("argo-apps",a.n)}"><td><input type="checkbox" aria-label="Select ${a.n}" data-act="argotick" data-k="${a.n}" ${sel.includes(a.n)?"checked":""}></td>
+   <td><div class="nm">${a.n}</div><div class="sub">project ${a.proj}</div></td><td>${healthChip(a.h)}</td><td>${syncChip(a.s)}</td><td class="opt">${S.ctx}, ${a.dest}</td><td class="mono opt">${a.git}</td><td class="num muted">${a.last}</td>
    <td class="num"><span class="rowacts"><button title="Sync" aria-label="Sync ${a.n}" data-confirm="argo-sync" data-name="${a.n}" data-ns="argocd" data-kind="Application">${ic("arrows-clockwise")}</button></span></td></tr>`).join("")}</tbody></table>
-  <div class="muted" style="margin-top:10px">Health and sync come from each Application's status, written by the Argo CD controller. lens-oss shows them as reported.</div>`);
+  <div class="muted" style="margin-top:10px">Health and sync come from each Application's status, written by the Argo CD controller. lens-oss shows them as reported. Click a row for its details; double click for the full page.</div>`);
 };
-SCREENS["argo-app"] = () => {
-  const a = argoCur(), tab = S.asub==="history" ? "history" : "resources", res = argoRes(a), hist = argoHist(a);
+/* The application's details. wide: the full page (two fact columns); otherwise the side pane (one column). */
+function argoBody(a, wide){
+  const tab = S.asub==="history" ? "history" : "resources", res = argoRes(a), hist = argoHist(a);
   const facts = [["Project",a.proj],["Source",`<span class="mono">${argoRepo(a)}</span>, path <span class="mono">deploy/${S.ctx}</span>`],["Git revision",`<span class="mono">${a.git}</span>`],["Live revision",`<span class="mono">${a.live}</span>`],["Destination",`${S.ctx}, namespace ${a.dest}`],["Sync policy",a.pol],["Last sync",a.last]];
-  const note = a.cond ? `<div class="notice warn"><div><div class="tt">Application condition</div>${a.cond}</div></div>`
-    : a.drift.length ? `<div class="notice"><div><div class="tt">${a.drift.length} ${a.drift.length===1?"difference":"differences"} between Git and the cluster</div>${a.drift.map(d=>`<div>${d}</div>`).join("")}</div></div>` : "";
-  const resTab = `<table class="t"><thead><tr><th>Kind</th><th>Name</th><th>Namespace</th><th>Sync</th><th>Health</th></tr></thead><tbody>${res.map(r=>{ const di=DEPLOYS.findIndex(d=>d.name===r[1]&&r[0]==="Deployment"&&d.ns===r[2]); return `<tr ${di>=0?`data-act="argores" data-k="${di}"`:'style="cursor:default"'}><td>${r[0]}</td><td class="nm">${r[1]}</td><td>${r[2]}</td><td>${syncChip(r[3])}</td><td>${r[4]?healthChip(r[4]):'<span class="muted">none reported</span>'}</td></tr>`; }).join("")}</tbody></table>
+  const note = a.cond ? `<div class="notice warn" style="margin:0"><div><div class="tt">Application condition</div>${a.cond}</div></div>`
+    : a.drift.length ? `<div class="notice" style="margin:0"><div><div class="tt">${a.drift.length} ${a.drift.length===1?"difference":"differences"} between Git and the cluster</div>${a.drift.map(d=>`<div>${d}</div>`).join("")}</div></div>` : "";
+  const resTab = `<table class="t"><thead><tr><th>Kind</th><th>Name</th>${wide?"<th>Namespace</th>":""}<th>Sync</th><th>Health</th></tr></thead><tbody>${res.map(r=>{ const di=DEPLOYS.findIndex(d=>d.name===r[1]&&r[0]==="Deployment"&&d.ns===r[2]); return `<tr ${di>=0?`data-act="argores" data-k="${di}"`:'style="cursor:default"'}><td>${r[0]}</td><td class="nm">${r[1]}</td>${wide?`<td>${r[2]}</td>`:""}<td>${syncChip(r[3])}</td><td>${r[4]?healthChip(r[4]):'<span class="muted">none reported</span>'}</td></tr>`; }).join("")}</tbody></table>
     <div class="muted" style="padding:10px 16px">Resources come from the Application's status. A Deployment opens on the Deployments screen.</div>`;
-  const histTab = hist.length ? `<table class="t"><thead><tr><th class="num">Id</th><th>Revision</th><th>Deployed</th><th>Source path</th><th>Started by</th></tr></thead><tbody>${hist.map(h=>`<tr style="cursor:default"><td class="num">${h[0]}</td><td class="mono">${h[1]}</td><td class="muted">${h[2]}</td><td>${h[3]}</td><td>${h[4]}</td></tr>`).join("")}</tbody></table>
+  const histTab = hist.length ? `<table class="t"><thead><tr><th class="num">Id</th><th>Revision</th><th>Deployed</th>${wide?"<th>Source path</th>":""}<th>Started by</th></tr></thead><tbody>${hist.map(h=>`<tr style="cursor:default"><td class="num">${h[0]}</td><td class="mono">${h[1]}</td><td class="muted">${h[2]}</td>${wide?`<td>${h[3]}</td>`:""}<td>${h[4]}</td></tr>`).join("")}</tbody></table>
     <div class="muted" style="padding:10px 16px">Argo CD keeps the last ${hist.length>3?"10":"entries it recorded"} syncs. Older ones are gone.</div>` : `<div class="muted" style="padding:16px">No sync has run yet, so there is no history.</div>`;
-  return header(a.n, `<a data-go="delivery">Delivery</a> / <a data-go="argo-apps">Argo CD applications</a>`, `Application ${a.n} in argocd`, `<button class="btn primary" data-confirm="argo-sync" data-name="${a.n}" data-ns="argocd" data-kind="Application">${ic("arrows-clockwise")}Sync</button>`)
-  + `<div class="vb"><div class="vb-main"><div class="panel" style="padding:0"><div class="dsec" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${healthChip(a.h)}${syncChip(a.s)}<span class="muted">as reported by the Argo CD controller</span></div>
-    <div class="dsec" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px">${[facts.slice(0,4),facts.slice(4)].map(f=>`<dl class="facts">${f.map(([k,v])=>`<dt>${k}</dt><dd style="overflow-wrap:anywhere">${v}</dd>`).join("")}</dl>`).join("")}</div>${note?`<div class="dsec">${note.replace('class="notice','style="margin:0" class="notice')}</div>`:""}
-    <div class="subtabs" role="tablist">${[["resources","Resources"],["history","History"]].map(([id,l])=>`<button role="tab" data-act="argotab" data-k="${id}" aria-selected="${tab===id}">${l}</button>`).join("")}</div>${tab==="history"?histTab:resTab}</div></div></div>`;
+  const factHtml = wide ? `<div class="dsec" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px">${[facts.slice(0,4),facts.slice(4)].map(f=>`<dl class="facts">${f.map(([k,v])=>`<dt>${k}</dt><dd style="overflow-wrap:anywhere">${v}</dd>`).join("")}</dl>`).join("")}</div>`
+    : `<div class="dsec"><dl class="facts">${facts.map(([k,v])=>`<dt>${k}</dt><dd style="overflow-wrap:anywhere;white-space:normal">${v}</dd>`).join("")}</dl></div>`;
+  return `${factHtml}${note?`<div class="dsec">${note}</div>`:""}
+    <div class="subtabs" role="tablist">${[["resources","Resources"],["history","History"]].map(([id,l])=>`<button role="tab" data-act="argotab" data-k="${id}" aria-selected="${tab===id}">${l}</button>`).join("")}</div>${tab==="history"?histTab:resTab}`;
+}
+const argoSyncBtn = (a, primary) => `<button class="btn ${primary?"primary":""}" data-confirm="argo-sync" data-name="${a.n}" data-ns="argocd" data-kind="Application">${ic("arrows-clockwise")}Sync</button>`;
+PANE_DETAIL["argo-apps"] = (key, mode) => {
+  const a = ARGO.find(x=>x.n===key) || ARGO[1];
+  return `${paneBar(mode,"Application")}${paneHead("git-branch","Application","argocd",a.n,`${healthChip(a.h)}${syncChip(a.s)}<span class="muted">as reported by the Argo CD controller</span>`,argoSyncBtn(a, mode==="expanded"))}${argoBody(a, mode==="expanded")}`;
+};
+/* Kept for the Wave 10 deep link #screen=argo-app&app=...: the same details as the expanded pane. */
+SCREENS["argo-app"] = () => {
+  const a = argoCur();
+  return header(a.n, `<a data-go="delivery">Delivery</a> / <a data-go="argo-apps">Argo CD applications</a>`, `Application ${a.n} in argocd`, argoSyncBtn(a, true))
+  + `<div class="vb"><div class="vb-main"><div class="panel" style="padding:0"><div class="dsec" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${healthChip(a.h)}${syncChip(a.s)}<span class="muted">as reported by the Argo CD controller</span></div>${argoBody(a, true)}</div></div></div>`;
 };
 SCREENS.flux = () => {
   if (toolGate("flux")!=="ok") return toolGateScreen("flux","Flux resources","Delivery");
-  const f = fluxCur(), bad = FLUX.filter(x=>!x.susp&&x.ready==="False").length, sus = FLUX.filter(x=>x.susp).length;
-  const blocked = f.susp;
-  const detail = `<div class="dhead"><div class="ttl"><span class="kic">${ic("arrows-clockwise")}</span><div style="min-width:0;flex:1"><div class="crumbs">${f.k} in <b>${f.ns}</b> on <span class="swatch" style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${ctx().color}"></span> <b>${ctx().name}</b></div><h2 style="font-size:15px;word-break:break-all">${f.n}</h2></div></div>
-    <div class="acts"><button class="btn primary" data-confirm="flux-reconcile" data-name="${f.n}" data-ns="${f.ns}" data-kind="${f.k}" ${blocked?"disabled":""}>${ic("arrows-clockwise")}Reconcile</button></div></div>
+  const bad = FLUX.filter(x=>!x.susp&&x.ready==="False").length, sus = FLUX.filter(x=>x.susp).length;
+  return header("Flux resources", `<a data-go="delivery">Delivery</a>`, `${FLUX.length} resources in all namespaces`) + wrap(`
+    <div class="notice warn"><div><div class="tt">${bad} failing, ${sus} suspended</div>A suspended resource is not counted as failing or as ready. A failing one keeps the last revision it applied.</div></div>
+    <table class="t"><thead><tr><th>Kind</th><th>Name</th><th class="opt">Namespace</th><th>State</th><th>Revision</th><th class="opt">Reconciled</th></tr></thead><tbody>
+    ${FLUX.map(x=>`<tr data-gsel="flux:${x.n}" aria-selected="${isSel("flux",x.n)}"><td>${x.k}</td><td class="nm">${x.n}</td><td class="opt">${x.ns}</td><td>${fluxChip(x)}</td><td class="mono">${x.rev}</td><td class="muted opt">${x.last}</td></tr>`).join("")}</tbody></table>`);
+};
+PANE_DETAIL.flux = (key, mode) => {
+  const f = FLUX.find(x=>x.n===key) || FLUX[1], blocked = f.susp;
+  return `${paneBar(mode,f.k)}${paneHead("arrows-clockwise",f.k,f.ns,f.n,fluxChip(f),`<button class="btn primary" data-confirm="flux-reconcile" data-name="${f.n}" data-ns="${f.ns}" data-kind="${f.k}" ${blocked?"disabled":""}>${ic("arrows-clockwise")}Reconcile</button>`)}
     ${blocked?`<div class="dsec"><div class="notice warn" style="margin:0"><div><div class="tt">Suspended: reconcile is off</div>spec.suspend is true, so the Flux controller ignores a reconcile request until someone resumes it. lens-oss does not resume or suspend anything.</div></div></div>`:""}
     ${f.ready==="False"?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">${f.reason}</div>${f.msg}<div class="muted" style="margin-top:4px">Last applied: ${f.ok}</div></div></div></div>`:""}
     <div class="dsec"><dl class="facts"><dt>State</dt><dd>${fluxChip(f)}</dd><dt>${f.k==="HelmRelease"?"Chart version":"Revision"}</dt><dd class="mono">${f.rev}</dd><dt>Source</dt><dd>${f.src}</dd><dt>${f.k==="HelmRelease"?"Chart":"Path"}</dt><dd class="mono">${f.path}</dd><dt>Last reconciled</dt><dd>${f.last}</dd></dl></div>
     <div class="dsec"><h3>Ready condition</h3><div style="white-space:normal;overflow-wrap:anywhere">${f.msg}</div></div>`;
-  return header("Flux resources", `<a data-go="delivery">Delivery</a>`, `${FLUX.length} resources in all namespaces`) + `<div class="vb"><div class="split helm"><div class="pane"><div class="vb-main">
-    <div class="notice warn"><div><div class="tt">${bad} failing, ${sus} suspended</div>A suspended resource is not counted as failing or as ready. A failing one keeps the last revision it applied.</div></div>
-    <table class="t"><thead><tr><th>Kind</th><th>Name</th><th class="opt">Namespace</th><th>State</th><th>Revision</th><th class="opt">Reconciled</th></tr></thead><tbody>
-    ${FLUX.map(x=>`<tr data-act="fluxsel" data-k="${x.n}" aria-selected="${x.n===f.n}"><td>${x.k}</td><td class="nm">${x.n}</td><td class="opt">${x.ns}</td><td>${fluxChip(x)}</td><td class="mono">${x.rev}</td><td class="muted opt">${x.last}</td></tr>`).join("")}</tbody></table></div></div>
-    <div class="pane">${detail}</div></div></div>`;
 };
+/* Rollouts list (one row per Rollout). checkout-web carries the full Wave 10 detail; the others are short. */
+const ROLLS = [
+  {n:"checkout-web", ns:"checkout", strat:"Canary", st:["warn","Paused"], at:"Step 2 of 5", wt:"20% canary", an:["bad","Failing"], img:"checkout-web:3.9.0-rc1"},
+  {n:"search-api", ns:"checkout", strat:"Canary", st:["ok","Healthy"], at:"Step 5 of 5, complete", wt:"100% stable", an:["ok","Successful"], img:"search-api:2.14.1"},
+  {n:"fraud-ui", ns:"payments", strat:"BlueGreen", st:["warn","Paused"], at:"Preview ready, waiting to switch", wt:"active 1.6.0, preview 1.7.0", an:["idle","None configured"], img:"fraud-ui:1.7.0"},
+];
+const rollCur = () => ROLLS.find(r=>r.n===(S.gsel?.kind==="rollout"?S.gsel.key:"checkout-web")) || ROLLS[0];
 SCREENS.rollout = () => {
   if (toolGate("rollouts")!=="ok") return toolGateScreen("rollouts","Rollouts","Delivery");
-  const r = ROLL;
-  return header(r.n, `<a data-go="delivery">Delivery</a> / Rollouts`, `Rollout ${r.n} in ${r.ns}`, `<button class="btn danger" data-confirm="rollout-promote" data-name="${r.n}" data-ns="${r.ns}" data-kind="Rollout">${ic("skip-forward")}Promote</button>`)
-  + `<div class="vb"><div class="vb-main"><div class="notice bad"><div><div class="tt">Paused at step ${r.step} of ${r.steps.length}, and the analysis is failing</div>The canary has 20% of traffic. The pause has no duration, so the controller waits for a promotion. The error-rate check has failed 2 of the 3 measurements it allows; a third failure may abort the rollout and scale the canary back.</div></div>
-  <div class="grid g2">
-   <div class="panel"><h2>Steps</h2><table class="t"><tbody>${r.steps.map((s,i)=>`<tr style="cursor:default"><td class="num">${i+1}</td><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td>${i+1<r.step?'<span class="st ok">Done</span>':i+1===r.step?'<span class="st warn">Paused here</span>':'<span class="st idle">Waiting</span>'}</td></tr>`).join("")}</tbody></table></div>
-   <div class="panel"><h2>Versions and traffic</h2><table class="t"><thead><tr><th>ReplicaSet</th><th>Role</th><th>Ready</th><th class="num">Traffic</th></tr></thead><tbody>
+  return header("Rollouts", `<a data-go="delivery">Delivery</a>`, `${ROLLS.length} rollouts in all namespaces`) + wrap(`
+    <table class="t"><thead><tr><th>Rollout</th><th>Strategy</th><th>State</th><th>Where</th><th class="opt">Traffic</th><th>Analysis</th></tr></thead><tbody>
+    ${ROLLS.map(r=>`<tr data-gsel="rollout:${r.n}" aria-selected="${isSel("rollout",r.n)}"><td><div class="nm">${r.n}</div><div class="sub">${r.ns}</div></td><td>${r.strat}</td><td><span class="st ${r.st[0]}">${r.st[1]}</span></td><td style="white-space:normal">${r.at}</td><td class="opt">${r.wt}</td><td><span class="st ${r.an[0]}">${r.an[1]}</span></td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="margin-top:10px">State, step and traffic weight are what the Rollouts controller last wrote in each Rollout's status.</div>`);
+};
+function rollFull(){ const r = ROLL;
+  return `<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">Paused at step ${r.step} of ${r.steps.length}, and the analysis is failing</div>The canary has 20% of traffic. The pause has no duration, so the controller waits for a promotion. The error-rate check has failed 2 of the 3 measurements it allows; a third failure may abort the rollout and scale the canary back.</div></div></div>
+  <div class="dsec"><div class="grid g2">
+   <div><h3>Steps</h3><table class="t"><tbody>${r.steps.map((s,i)=>`<tr style="cursor:default"><td class="num">${i+1}</td><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td>${i+1<r.step?'<span class="st ok">Done</span>':i+1===r.step?'<span class="st warn">Paused here</span>':'<span class="st idle">Waiting</span>'}</td></tr>`).join("")}</tbody></table></div>
+   <div><h3>Versions and traffic</h3><table class="t"><thead><tr><th>ReplicaSet</th><th>Role</th><th>Ready</th><th class="num">Traffic</th></tr></thead><tbody>
     <tr style="cursor:default"><td class="nm">${r.n}-6c8f9d<div class="sub">revision 11, <span class="mono">checkout-web:3.8.0</span></div></td><td>Stable</td><td><span class="st ok">4 of 4</span></td><td class="num">80%</td></tr>
     <tr style="cursor:default"><td class="nm">${r.n}-7a41b2<div class="sub">revision 12, <span class="mono">checkout-web:3.9.0-rc1</span></div></td><td>Canary</td><td><span class="st ok">1 of 1</span></td><td class="num">20%</td></tr></tbody></table>
     <div class="muted" style="margin-top:8px">Strategy canary. Traffic split is the weight the controller last set; it is not measured here.</div></div>
-  </div>
-  <div class="panel" style="margin-top:14px"><h2>Analysis<span class="sp"></span><span class="st bad">Failing</span></h2><div class="sub" style="margin-bottom:8px">AnalysisRun <span class="mono">${r.n}-7a41b2-2</span>, started with the canary at 14:01.</div>
-   <table class="t"><thead><tr><th>Metric</th><th>Result</th><th>Passes when</th><th>Last measurements</th><th>Failures</th></tr></thead><tbody>${r.analysis.map(m=>`<tr style="cursor:default"><td class="nm">${m[0]}</td><td><span class="st ${m[1]==="Failing"?"bad":"ok"}">${m[1]}</span></td><td>${m[2]}</td><td class="mono">${m[3]}</td><td>${m[4]}</td></tr>`).join("")}</tbody></table></div></div></div>`;
+  </div></div>
+  <div class="dsec"><h3 style="display:flex;align-items:center;gap:8px">Analysis <span class="st bad">Failing</span></h3><div class="sub" style="margin-bottom:8px">AnalysisRun <span class="mono">${r.n}-7a41b2-2</span>, started with the canary at 14:01.</div>
+   <table class="t"><thead><tr><th>Metric</th><th>Result</th><th>Passes when</th><th>Last measurements</th><th>Failures</th></tr></thead><tbody>${r.analysis.map(m=>`<tr style="cursor:default"><td class="nm">${m[0]}</td><td><span class="st ${m[1]==="Failing"?"bad":"ok"}">${m[1]}</span></td><td>${m[2]}</td><td class="mono">${m[3]}</td><td>${m[4]}</td></tr>`).join("")}</tbody></table></div>`;
+}
+PANE_DETAIL.rollout = (key, mode) => {
+  const r = ROLLS.find(x=>x.n===key) || ROLLS[0], main = r.n===ROLL.n;
+  const promote = main ? `<button class="btn danger" data-confirm="rollout-promote" data-name="${r.n}" data-ns="${r.ns}" data-kind="Rollout">${ic("skip-forward")}Promote</button>`
+    : `<button class="btn" disabled title="${r.st[1]==="Healthy"?"Nothing to promote: the rollout is complete":"Not drawn in the mock"}">${ic("skip-forward")}Promote</button>`;
+  const head = `${paneBar(mode,"Rollout")}${paneHead("stairs","Rollout",r.ns,r.n,`<span class="st ${r.st[0]}">${r.st[1]}</span><span class="muted">${r.at}</span>`,promote)}`;
+  if (main && mode==="expanded") return head + rollFull();
+  const facts = `<div class="dsec"><dl class="facts"><dt>Strategy</dt><dd>${r.strat}</dd><dt>Where</dt><dd style="white-space:normal">${r.at}</dd><dt>Traffic</dt><dd>${r.wt}</dd><dt>Image</dt><dd class="mono">${r.img}</dd><dt>Analysis</dt><dd><span class="st ${r.an[0]}">${r.an[1]}</span></dd></dl></div>`;
+  if (main) return head + `<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">Paused at step 2 of 5, analysis failing</div>error-rate has failed 2 of the 3 measurements it allows. Expand for steps, versions and the analysis run.</div></div></div>${facts}
+    <div class="dsec"><h3>Steps</h3>${ROLL.steps.map((s,i)=>`<div style="padding:2px 0;display:flex;gap:8px;align-items:center"><span class="st ${i+1<ROLL.step?"ok":i+1===ROLL.step?"warn":"idle"}">${i+1}</span><span class="mono">${s[0]}</span></div>`).join("")}</div>`;
+  return head + facts + `<div class="dsec"><div class="muted">${r.strat==="BlueGreen"?"autoPromotionEnabled is false, so the controller waits for a promotion to switch the active Service to the preview ReplicaSet.":"Every step is done; the canary became the stable version 3h ago."}</div></div>`;
 };
 /* Confirmations. lens-oss writes the request; the tool's controller decides the effect, and the dialog says so. */
 const DELIV_KEYS = ["argo-sync","argo-sync-bulk","flux-reconcile","rollout-promote"];
@@ -2744,6 +2831,513 @@ function delivEl(key){
   return {dataset:m};
 }
 const DELIV_NOTE = {"argo-sync":"Sync requested. Argo CD decides what it applies; the list reads the result when the controller reports it","argo-sync-bulk":"Sync requested for each application. The controller decides what it applies; each row updates when it reports","flux-reconcile":"Reconcile requested. Flux decides what it applies; the row updates when the controller reports","rollout-promote":"Promotion requested. The Rollouts controller decides whether to continue; the page updates when it reports"};
+
+/* =====================================================================
+   Scaling and Secret sync (Wave 11). Reads HPA v2, KEDA, VPA, Karpenter and External Secrets kinds found when the
+   context opened. Writes (pin replicas, pause/resume, protect from disruption, force refresh, create from template)
+   go through the normal confirmation: lens-oss writes the request, the controller decides the effect (A1).
+   Every chain link names the field it came from; a link that cannot be established says why (never a name match).
+   Deep links: #screen=scaling&scl=nokeda|nokarp|novpa|forbid, #screen=scaling&gsel=scaling:orders-worker&pane=expanded
+   (&chain=broken, &csub=history), #screen=hpa&gsel=hpa:0, #screen=vpas&gsel=vpas:fraud-score, #screen=keda&gsel=keda:so.orders-worker
+   (&kedast=paused), #screen=karpenter&gsel=karpenter:np.general, #screen=nodes&gsel=nodes:1, #screen=esync&gsel=esync:es.payments-gateway-db,
+   #screen=esync-new, #screen=secrets&gsel=secrets:0, #confirm=pin-replicas|keda-pause|keda-resume|karp-protect|karp-unprotect|esync-refresh|esync-create.
+   ===================================================================== */
+Object.assign(S, {scl:"all", chain:"ok", csub:"chain", kedast:"active", eso:"ok"});
+Object.assign(TITLES, {scaling:"Scaling", keda:"KEDA scalers", vpas:"Vertical recommendations", karpenter:"Karpenter", esync:"Secret sync", "esync-new":"New ExternalSecret"});
+Object.assign(ICONS, {scaling:"trend-up", keda:"pulse", vpas:"arrows-vertical", karpenter:"cpu", esync:"vault", "esync-new":"file-plus"});
+const W11_PARENT = {"esync-new":"esync"};
+/* Which scaling tools this context has, for the Scaling selector. */
+const sclGate = t => ({all:{}, nokeda:{keda:"notinst"}, nokarp:{karp:"notinst"}, novpa:{vpa:"notinst"}, forbid:{hpa:"forbid"}})[S.scl]?.[t] || "ok";
+const kedaPaused = () => S.kedast==="paused";
+/* The Managed-by chip of Wave 10, same markup, for objects a delivery tool manages. */
+const mgChip = mg => mg ? `<a class="badge info" style="cursor:pointer" ${mg.act} title="Open ${mg.tool} ${mg.what}">${ic(mg.icon)}Managed by ${mg.tool}: ${mg.obj}</a>` : "";
+const FLUX_CHECKOUT = MANAGED["checkout-api"]; /* Kustomization checkout applies ./apps/checkout, so it manages orders-worker too */
+const ctrlNote = who => `<div class="notice" style="margin:8px 0"><div><div class="tt">What happens next is up to ${who}</div>lens-oss writes the request and stops. The screen shows the result once it is reported.</div></div>`;
+const cond = (st, good="True") => `<span class="st ${st===good?"ok":st==="Unknown"?"idle":"warn"}">${st}</span>`;
+const condTable = rows => `<table class="t"><tbody>${rows.map(([t,s,r,m,good])=>`<tr style="cursor:default"><td class="nm" style="width:1%;white-space:nowrap">${t}</td><td style="width:1%">${cond(s,good||"True")}</td><td style="white-space:normal"><span class="mono">${r}</span><div class="sub" style="white-space:normal">${m}</div></td></tr>`).join("")}</tbody></table>`;
+const notInstalled = (crd, name) => `lens-oss looked for the CustomResourceDefinition <code>${crd}</code> when this context opened and the cluster does not have it. Nothing is wrong with your access: ${name} is not installed here.`;
+
+/* ---------- fixtures (fictional) ---------- */
+KINDS.hpa.rows.push(["payments-gateway","payments","Deployment/payments-gateway","2 / 6","3","64% / 70%"],["keda-hpa-orders-worker","checkout","Deployment/orders-worker","1 / 20","2","no cpu metric"]);
+const WLS = [
+  {n:"orders-worker", k:"Deployment", ns:"checkout", sc:["keda","hpa"], so:"orders-worker", hpa:"keda-hpa-orders-worker", hi:3, cur:2, des:5, min:1, max:20, ready:2, pend:3, st:["warn","3 pods pending"], mg:FLUX_CHECKOUT},
+  {n:"checkout-api", k:"Deployment", ns:"checkout", sc:["hpa"], hpa:"checkout-api", hi:0, cur:3, des:3, min:3, max:10, ready:3, pend:0, st:["idle","Held at minimum"], mg:MANAGED["checkout-api"]},
+  {n:"cart-worker", k:"Deployment", ns:"checkout", sc:["hpa"], hpa:"cart-worker", hi:1, cur:2, des:2, min:2, max:6, ready:2, pend:0, st:["idle","Held at minimum"], mg:MANAGED["cart-worker"]},
+  {n:"payments-gateway", k:"Deployment", ns:"payments", sc:["hpa"], hpa:"payments-gateway", hi:2, cur:3, des:3, min:2, max:6, ready:1, pend:0, st:["ok","Within range"], mg:MANAGED["payments-gateway"]},
+  {n:"fraud-score", k:"StatefulSet", ns:"payments", sc:["vpa"], vpa:"fraud-score", cur:2, ready:1, pend:1, st:["warn","1 pod pending"]},
+  {n:"metrics-relay", k:"Deployment", ns:"monitoring", sc:[], cur:1, ready:1, pend:0, st:["ok","No autoscaler"]},
+];
+const wlCur = key => WLS.find(w=>w.n===key) || WLS[0];
+const RM_ERR = "the HPA was unable to compute the replica count: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: unable to fetch metrics from resource metrics API: the server could not find the requested resource (get pods.metrics.k8s.io)";
+/* HPA details, keyed by the Autoscalers list index. Quantities are as the HPA status reports them (integers, milli-units, Mi). */
+const HPAD = [
+  {n:"checkout-api", ns:"checkout", wl:"checkout-api", min:3, max:10, cur:3, des:3, last:"3h ago",
+    met:[["Resource","cpu","metrics.k8s.io","70% average utilisation of the request","41%",59,1],["ContainerResource","memory of container api","metrics.k8s.io","400Mi average value","310Mi",78,1],["Pods","http_requests_per_second","custom.metrics.k8s.io","50 average per pod","38",76],["Object","requests_per_second of Ingress api","custom.metrics.k8s.io","400 value","120",30],["External","queue_messages_ready, selector queue=checkout-events","external.metrics.k8s.io","30 average per pod","12",40]],
+    up:["0s",["4 pods every 15s","100% every 15s"],"Max: the policy that allows the larger change"], down:["300s",["10% every 60s"],"Max"],
+    cnd:[["AbleToScale","True","ReadyForNewScale","recommended size matches current size"],["ScalingActive","True","ValidMetricFound","the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)"],["ScalingLimited","True","TooFewReplicas","the desired replica count is less than the minimum replica count","False"]]},
+  {n:"cart-worker", ns:"checkout", wl:"cart-worker", min:2, max:6, cur:2, des:2, last:"6d ago", met:[["Resource","cpu","metrics.k8s.io","70% average utilisation of the request","18%",26,1]], up:null, down:null,
+    cnd:[["AbleToScale","True","ReadyForNewScale","recommended size matches current size"],["ScalingActive","True","ValidMetricFound","the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)"],["ScalingLimited","True","TooFewReplicas","the desired replica count is less than the minimum replica count","False"]]},
+  {n:"payments-gateway", ns:"payments", wl:"payments-gateway", min:2, max:6, cur:3, des:3, last:"52m ago", met:[["Resource","cpu","metrics.k8s.io","70% average utilisation of the request","64%",91,1]], up:null, down:["600s",["1 pod every 120s"],"Max"],
+    cnd:[["AbleToScale","True","ReadyForNewScale","recommended size matches current size"],["ScalingActive","True","ValidMetricFound","the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)"],["ScalingLimited","False","DesiredWithinRange","the desired count is within the acceptable range","False"]]},
+  {n:"keda-hpa-orders-worker", ns:"checkout", wl:"orders-worker", min:1, max:20, cur:2, des:5, last:"13:57:20", owner:"ScaledObject orders-worker",
+    met:[["External","s0-rabbitmq-orders","external.metrics.k8s.io (KEDA)","250 average per pod","620",248],["External","s1-cron-Europe-Berlin-08xx1-5-020xx1-5","external.metrics.k8s.io (KEDA)","1 average per pod","3",100],["External","s2-prometheus","external.metrics.k8s.io (KEDA)","40 average per pod","31",78]],
+    up:null, down:["300s",["100% every 15s"],"Max"],
+    cnd:[["AbleToScale","True","SucceededRescale","the HPA controller was able to update the target scale to 5"],["ScalingActive","True","ValidMetricFound","the HPA was able to successfully calculate a replica count from external metric s0-rabbitmq-orders(&amp;LabelSelector{MatchLabels:map[string]string{scaledobject.keda.sh/name: orders-worker,},MatchExpressions:[]LabelSelectorRequirement{},})"],["ScalingLimited","False","DesiredWithinRange","the desired count is within the acceptable range","False"]]},
+];
+const VPAS = [
+  {n:"fraud-score", ns:"payments", tgt:"StatefulSet fraud-score", mode:"Initial", modeTxt:"The VPA admission controller sets requests when a pod is created. Running pods are not changed or evicted.",
+    ctrs:[{c:"scorer", rows:[["cpu","500m","420m","760m","1400m",1600],["memory","2Gi","1800Mi","2560Mi","4Gi",4608]], unit:["m","Mi"]},{c:"metrics-agent", off:true}],
+    cnd:[["RecommendationProvided","True","","the recommender produced a recommendation"],["LowConfidence","False","","","False"]]},
+  {n:"ledger-sync-api", ns:"ledger-sync", tgt:"Deployment ledger-sync-api", mode:"Off", modeTxt:"Recommendations are computed and shown only. Nothing applies them.",
+    ctrs:[{c:"api", rows:[["cpu","250m","25m","63m","290m",320],["memory","256Mi","120Mi","180Mi","410Mi",512]]}],
+    cnd:[["RecommendationProvided","True","","the recommender produced a recommendation"],["LowConfidence","True","","fewer than 8 days of usage history; the pod is 8 minutes old","False"]]},
+];
+const TRIG = [
+  {t:"rabbitmq", m:"s0-rabbitmq-orders", src:"queue <span class='mono'>orders</span>, protocol amqp; host from TriggerAuthentication <span class='mono'>orders-queue-auth</span> (Secret orders-queue, key host; value not read)", tgt:"queueLength 250 per pod", act:"activationValue 10", cur:"620 average per pod", h:"Happy, 0 failures"},
+  {t:"cron", m:"s1-cron-Europe-Berlin-08xx1-5-020xx1-5", src:"timezone Europe/Berlin, start <span class='mono'>0 8 * * 1-5</span>, end <span class='mono'>0 20 * * 1-5</span>", tgt:"desiredReplicas 3", act:"inside the window", cur:"3", h:"Happy, 0 failures"},
+  {t:"prometheus", m:"s2-prometheus", src:"<span class='mono'>https://prometheus.example.com</span>, query <span class='mono'>sum(rate(orders_received_total{namespace=\"checkout\"}[2m]))</span>; ClusterTriggerAuthentication <span class='mono'>prometheus-auth</span>", tgt:"threshold 40", act:"activationThreshold 5", cur:"31 average per pod", h:"Happy, 0 failures"},
+];
+const SOS = [
+  {n:"orders-worker", ns:"checkout", tgt:"Deployment orders-worker", trig:"rabbitmq, cron, prometheus", min:1, max:20, hpa:"keda-hpa-orders-worker", mg:FLUX_CHECKOUT},
+  {n:"search-indexer", ns:"checkout", tgt:"Deployment search-indexer", trig:"prometheus", min:0, max:4, hpa:"keda-hpa-search-indexer", mg:FLUX_CHECKOUT, idle:true},
+];
+const TAS = [
+  {n:"orders-queue-auth", k:"TriggerAuthentication", ns:"checkout", refs:[["orders-queue","host"]], used:"ScaledObject orders-worker (trigger rabbitmq)"},
+  {n:"prometheus-auth", k:"ClusterTriggerAuthentication", ns:"", refs:[["prometheus-basic (in keda)","username"],["prometheus-basic (in keda)","password"]], used:"ScaledObjects orders-worker, search-indexer (trigger prometheus)"},
+];
+const NPOOLS = [
+  {n:"general", nodes:4, cpu:[16,32], mem:[64,64], at:"memory", dis:"WhenEmptyOrUnderutilized after 5m, budget 10% of nodes", exp:"720h", taint:"none", zones:"eu-a, eu-b, eu-c"},
+  {n:"burst", nodes:0, cpu:[0,32], mem:[0,128], dis:"WhenEmpty after 2m, budget 1 node", exp:"168h", taint:"dedicated=burst:NoSchedule", zones:"eu-a, eu-b", claims:1},
+];
+const NCLAIMS = [
+  {n:"general-4hx2p", pool:"general", node:0, it:"c-4x (4 cpu, 16Gi)", age:"41d", c:["True","True","True","True"]},
+  {n:"general-8kq7d", pool:"general", node:1, it:"c-4x (4 cpu, 16Gi)", age:"41d", c:["True","True","True","True"], prot:true},
+  {n:"general-c2m9s", pool:"general", node:2, it:"c-4x (4 cpu, 16Gi)", age:"88d", c:["True","True","True","True"]},
+  {n:"general-v7n3t", pool:"general", node:3, it:"c-4x (4 cpu, 16Gi)", age:"2d", c:["True","True","True","False"], msg:"Node ip-10-4-1-90.example.internal is NotReady: kubelet stopped posting node status"},
+  {n:"burst-q9w4z", pool:"burst", node:null, it:"c-8x (8 cpu, 32Gi)", age:"11m", c:["Unknown","Unknown","Unknown","Unknown"], msg:"Launched is Unknown: waiting on the instance to launch"},
+];
+const PENDING = [
+  {p:"orders-worker-6d5f8b7c9-a8k2m", ns:"checkout", wl:"orders-worker", nc:"burst-q9w4z"}, {p:"orders-worker-6d5f8b7c9-f3p9x", ns:"checkout", wl:"orders-worker", nc:"burst-q9w4z"}, {p:"orders-worker-6d5f8b7c9-r7t4w", ns:"checkout", wl:"orders-worker", nc:"burst-q9w4z"},
+  {p:"fraud-score-1", ns:"payments", wl:"fraud-score", nc:null, kmsg:'all available instance types exceed limits for nodepool: "general"'},
+];
+const SCHED_MSG = {"orders-worker":"0/4 nodes are available: 1 node(s) had untolerated taint {node.kubernetes.io/unreachable: }, 1 node(s) were unschedulable, 2 Insufficient cpu.", "fraud-score":"0/4 nodes are available: 1 node(s) were unschedulable, 1 node(s) had untolerated taint, 2 Insufficient memory."};
+const ncNode = c => c.node==null ? null : NODES[c.node];
+
+/* ---------- Scaling home ---------- */
+const STOOLS = {
+  hpa:{name:"HPA", full:"HorizontalPodAutoscaler", icon:"gauge", what:"<code>autoscaling/v2</code>, built in", res:"horizontalpodautoscalers", go:"hpa", cnt:()=>`${KINDS.hpa.rows.length} HPAs, 2 held at their minimum`},
+  keda:{name:"KEDA", full:"KEDA", icon:"pulse", crd:"scaledobjects.keda.sh", ver:"v1alpha1", go:"keda", cnt:()=>`${SOS.length} ScaledObjects, ${TAS.length} trigger authentications${kedaPaused()?", 1 paused":""}`},
+  vpa:{name:"VPA", full:"Vertical Pod Autoscaler", icon:"arrows-vertical", crd:"verticalpodautoscalers.autoscaling.k8s.io", ver:"v1", go:"vpas", cnt:()=>`${VPAS.length} VPAs, 1 applying at pod creation`},
+  karp:{name:"Karpenter", full:"Karpenter", icon:"cpu", crd:"nodepools.karpenter.sh", ver:"v1", go:"karpenter", cnt:()=>`${NPOOLS.length} NodePools, ${NCLAIMS.length} NodeClaims, 1 pool at its limit`},
+};
+function sclPanel(id){
+  const t = STOOLS[id], g = sclGate(id);
+  const chip = {ok:`<span class="st ok">Found</span>`, notinst:`<span class="st idle">Not installed</span>`, forbid:`<span class="st warn">Cannot list</span>`}[g];
+  const ms = id==="hpa" ? (S.metrics==="ok" ? `<div class="sub" style="margin-bottom:10px">Resource metrics: <code>metrics.k8s.io</code> served.</div>` : `<div class="sub" style="margin-bottom:10px;color:var(--warn)">Resource metrics: <code>metrics.k8s.io</code> is not served, so cpu and memory targets cannot be measured.</div>`) : "";
+  const body = {
+    ok:`<div class="muted" style="margin:6px 0 10px">${t.cnt()}</div><div class="sub" style="margin-bottom:10px;overflow-wrap:anywhere">${t.crd?`Found <code style="word-break:break-all">${t.crd}</code>, served as ${t.ver}.`:`Served as ${t.what}.`}</div>${ms}<button class="btn" data-go="${t.go}">Open ${({hpa:"Autoscalers",keda:"KEDA scalers",vpa:"recommendations",karp:"Karpenter"})[id]}</button>`,
+    notinst:`<div style="margin:6px 0 10px;overflow-wrap:anywhere">${notInstalled(t.crd, t.full)}</div><button class="btn" data-act="deliveryrecheck">Look again</button>`,
+    forbid:`<div style="margin:6px 0 10px">Your credentials for ${ctx().name} are not allowed to <code>list ${t.res}</code> in any namespace. This is an RBAC refusal, not a cluster without HPAs, so no count is shown and no workload is called unscaled.</div><button class="btn" data-act="deliveryrecheck">Copy the refusal</button>`,
+  }[g];
+  return `<div class="panel"><h2 title="${t.full}">${ic(t.icon)}${t.name}<span class="sp"></span>${chip}</h2>${body}</div>`;
+}
+/* A workload's scalers as chips. A tool that cannot be read is said so, never left out. */
+function scalerChips(w){
+  const out = [];
+  if (w.sc.includes("keda")) out.push(sclGate("keda")==="ok" ? `<span class="badge acc">${ic("pulse")}ScaledObject ${w.so}${kedaPaused()?", paused":""}</span>` : `<span class="badge warn" title="Its ownerReference names a keda.sh ScaledObject, a kind this cluster does not serve">${ic("pulse")}owner kind not served</span>`);
+  if (w.sc.includes("hpa")) out.push(sclGate("hpa")==="forbid" ? `<span class="badge warn">${ic("gauge")}HPAs cannot be listed</span>` : `<span class="badge">${ic("gauge")}HPA ${w.hpa}</span>`);
+  if (w.sc.includes("vpa")) out.push(sclGate("vpa")==="ok" ? `<span class="badge">${ic("arrows-vertical")}VPA ${w.vpa}, Initial</span>` : `<span class="badge warn">${ic("arrows-vertical")}VPA not installed</span>`);
+  if (!w.sc.includes("hpa") && sclGate("hpa")==="forbid") out.push(`<span class="badge warn">${ic("gauge")}HPAs cannot be listed</span>`);
+  return out.join(" ") || `<span class="muted">none found</span>`;
+}
+/* Desired, min and max: from the HPA, else the ScaledObject's spec, else said to be unknown or not applicable. */
+function wlNums(w){
+  const unk = '<span class="muted">unknown</span>', na = '<span class="muted">no autoscaler</span>';
+  if (w.sc.includes("hpa") && sclGate("hpa")!=="forbid") return [w.des, w.min, w.max];
+  if (w.sc.includes("keda")) return [unk, w.min, w.max];
+  if (sclGate("hpa")==="forbid") return [unk, unk, unk];
+  if (w.sc.includes("vpa")){ const nh = '<span class="muted">no HPA</span>'; return ['<span class="muted">not set by a VPA</span>', nh, nh]; }
+  return [na, na, na];
+}
+SCREENS.scaling = () => {
+  const attn = [
+    ["warn","Deployment orders-worker","3 pods pending; NodeClaim burst-q9w4z is launching for them","scaling","orders-worker"],
+    ...(sclGate("karp")==="ok"?[["bad","NodePool general","At its memory limit (64Gi of 64Gi). fraud-score-1 waits: no NodeClaim can be made","karpenter","np.general"]]:[]),
+    ...(sclGate("vpa")==="ok"?[["warn","VPA fraud-score","Target memory for container scorer (2560Mi) is above its request (2Gi)","vpas","fraud-score"]]:[]),
+    ...(kedaPaused()&&sclGate("keda")==="ok"?[["warn","ScaledObject orders-worker","Paused by the annotation autoscaling.keda.sh/paused","keda","so.orders-worker"]]:[]),
+    ...(sclGate("hpa")==="forbid"?[["warn","HorizontalPodAutoscalers","Cannot be listed: desired, minimum and maximum are unknown for 4 workloads","scaling",""]]:[]),
+  ];
+  const rows = WLS.map(w=>{ const [d,mn,mx] = wlNums(w); return `<tr data-gsel="scaling:${w.n}" aria-selected="${isSel("scaling",w.n)}"><td><div class="nm">${w.n}</div><div class="sub">${w.k}, ${w.ns}</div></td><td style="white-space:normal">${scalerChips(w)}</td><td class="num">${w.cur}</td><td class="num">${d}</td><td class="num opt">${mn}</td><td class="num opt">${mx}</td><td><span class="st ${w.st[0]}">${w.st[1]}</span></td></tr>`; }).join("");
+  return header("Scaling", "", "HPAs, KEDA, VPA and Karpenter, found from the kinds this context served when it opened") + wrap(`<div class="grid g4">${["hpa","keda","vpa","karp"].map(sclPanel).join("")}</div>
+  <div class="panel" style="margin-top:14px"><h2>Needs attention</h2><table class="t"><tbody>${attn.map(([s,o,w,g,k])=>`<tr data-act="w11go" data-g="${g}" data-k="${k}"><td style="width:1%"><span class="st ${s}">${s==="bad"?"Blocked":"Check"}</span></td><td class="nm">${o}</td><td style="white-space:normal">${w}</td></tr>`).join("")}</tbody></table></div>
+  <div class="panel" style="margin-top:14px;padding:0"><div style="padding:16px 16px 6px"><h2 style="margin:0">Workloads and their scalers</h2></div>
+  <table class="t"><thead><tr><th>Workload</th><th>Scalers</th><th class="num">Current</th><th class="num">Desired</th><th class="num opt">Min</th><th class="num opt">Max</th><th>State</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="muted" style="padding:10px 16px 14px">Current is the workload's replica count; desired, minimum and maximum come from its HPA (or the ScaledObject's spec when HPAs cannot be read). A scaler is linked by its target reference, never by a name. Click a row for its scaling; double click for the full chain.</div></div>`);
+};
+
+/* ---------- the scaling chain ---------- */
+function chainNode(icon, kind, name, st, fx, attrs="", ghost=false){
+  return `<div class="w11-node ${ghost?"ghost":""}" ${attrs}><span class="ki">${ic(icon)}</span><div style="min-width:0"><div class="kn">${kind}</div><div class="nm">${name}</div></div><div>${st||""}</div>${fx?`<div class="fx">${fx}</div>`:""}</div>`;
+}
+const chainLink = via => `<div class="w11-link">Linked by ${via}</div>`;
+const chainBreak = reason => `<div class="w11-link broken"><div class="tt"><span class="st bad">Not established</span></div>${reason}</div>`;
+const gselAttr = (kind, key) => `data-act="w11open" data-g="${kind}" data-k="${key}" title="Open in ${TITLES[kind]}"`;
+function chainOrders(){
+  const broken = S.chain==="broken", nok = sclGate("karp")!=="ok", nokeda = sclGate("keda")!=="ok", hpaForbid = sclGate("hpa")==="forbid";
+  let h = "";
+  if (nokeda) h += chainNode("pulse","ScaledObject","not readable",`<span class="st idle">Not installed</span>`,`KEDA is not installed (<code>scaledobjects.keda.sh</code> is not served). The HPA's ownerReference names a ScaledObject that cannot be read.`,"",true) + chainBreak("The owner kind <code>keda.sh/v1alpha1 ScaledObject</code> is not served, so the owner cannot be read.");
+  else h += chainNode("pulse","ScaledObject","orders-worker", kedaPaused()?`<span class="st idle">Paused</span>`:`<span class="st ok">Ready, Active</span>`, `3 triggers: rabbitmq, cron, prometheus. Min 1, max 20.${kedaPaused()?" Annotation <code>autoscaling.keda.sh/paused: \"true\"</code>.":""}`, gselAttr("keda","so.orders-worker"))
+    + (broken ? chainBreak("The ScaledObject reports no <code>status.hpaName</code>, and HPA keda-hpa-orders-worker has no <code>ownerReference</code> to it. Their names look alike; lens-oss does not link objects by name.")
+      : chainLink("<b>status.hpaName</b> on the ScaledObject, and the HPA's <b>ownerReference</b> (controller) to it"));
+  h += hpaForbid ? chainNode("gauge","HorizontalPodAutoscaler","cannot be listed",`<span class="st warn">Cannot list</span>`,"Your credentials cannot <code>list horizontalpodautoscalers</code>; desired replicas are unknown.","",true) + chainBreak("HPAs cannot be listed, so no HPA can be linked to the Deployment.")
+    : chainNode("gauge","HorizontalPodAutoscaler","keda-hpa-orders-worker",`<span class="st info">Desired 5</span>`,"External metric s0-rabbitmq-orders 620 average per pod, target 250. Last scaled at 13:57:20.", gselAttr("hpa","3"))
+      + chainLink("<b>spec.scaleTargetRef</b>: apps/v1 Deployment orders-worker");
+  h += chainNode("stack","Deployment","orders-worker",`<span class="st warn">2 of 5 ready</span>`,`spec.replicas 5, written by the HPA. ReplicaSet orders-worker-6d5f8b7c9. <span style="margin-left:4px">${mgChip(FLUX_CHECKOUT)}</span>`)
+    + chainLink("<b>ownerReferences</b>: Pod to ReplicaSet orders-worker-6d5f8b7c9 to Deployment");
+  h += chainNode("cube","3 pods","Pending",`<span class="st warn">Unschedulable</span>`,`<span class="mono">orders-worker-6d5f8b7c9-a8k2m, -f3p9x, -r7t4w</span><div style="margin-top:4px">PodScheduled False, reason Unschedulable: ${SCHED_MSG["orders-worker"]}</div>`, gselAttr("karpenter","pod.orders-worker-6d5f8b7c9-a8k2m"));
+  if (nok) return h + chainBreak("Karpenter is not installed: <code>nodeclaims.karpenter.sh</code> is not served. The pods wait on the scheduler alone; no node is being provisioned for them that lens-oss can see.");
+  if (broken) return h + chainBreak("No <code>Nominated</code> event was found on the 3 pending pods (events are kept about an hour), and no NodeClaim field names them. Karpenter may not have planned a node yet, or the event has expired.")
+    + chainNode("cpu","NodeClaim","not reached","", "Not drawn as linked: the link above is not established.","",true)
+    + `<div class="w11-link" style="border-left-style:dashed">Not reached</div>` + chainNode("stack-simple","NodePool","not reached","","","",true);
+  return h + `<div class="w11-link">Linked by Karpenter's <b>Nominated</b> event on each pod: "Pod should schedule on: nodeclaim/burst-q9w4z". <span class="badge warn" title="An event, not an owner reference, selector or status field. Recorded as an open question in NOTES.">event, open question</span></div>`
+    + chainNode("cpu","NodeClaim","burst-q9w4z",`<span class="st warn">Launching</span>`,"Launched Unknown: waiting on the instance to launch. Registered and Ready Unknown. Requested c-8x (8 cpu, 32Gi).", gselAttr("karpenter","nc.burst-q9w4z"))
+    + chainLink("label <b>karpenter.sh/nodepool: burst</b> on the NodeClaim")
+    + chainNode("stack-simple","NodePool","burst",`<span class="st ok">0 of 32 cpu used</span>`,"Limits cpu 32, memory 128Gi. Taint dedicated=burst:NoSchedule, which orders-worker tolerates.", gselAttr("karpenter","np.burst"));
+}
+function chainFor(w){
+  if (w.n==="orders-worker") return chainOrders();
+  if (w.sc.includes("hpa")){
+    const hd = HPAD[w.hi];
+    return (sclGate("hpa")==="forbid" ? chainNode("gauge","HorizontalPodAutoscaler","cannot be listed",`<span class="st warn">Cannot list</span>`,"","",true) + chainBreak("HPAs cannot be listed, so whether one targets this workload is unknown.")
+      : chainNode("gauge","HorizontalPodAutoscaler",hd.n,`<span class="st info">Desired ${hd.des}</span>`,`${hd.met.length} ${hd.met.length===1?"metric":"metrics"}; min ${hd.min}, max ${hd.max}.`, gselAttr("hpa",String(w.hi))) + chainLink(`<b>spec.scaleTargetRef</b>: apps/v1 Deployment ${w.n}`))
+      + chainNode("stack","Deployment",w.n,`<span class="st ${w.ready===w.cur?"ok":"bad"}">${w.ready} of ${w.cur} ready</span>`,w.mg?mgChip(w.mg):"")
+      + chainLink("<b>ownerReferences</b>: Pod to ReplicaSet to Deployment") + chainNode("cube",`${w.cur} pods`,"none pending",`<span class="st ok">Scheduled</span>`,"No pod waits for a node, so the chain ends here.");
+  }
+  if (w.sc.includes("vpa")) return (sclGate("vpa")==="ok" ? chainNode("arrows-vertical","VerticalPodAutoscaler","fraud-score",`<span class="st ok">Recommending</span>`,"Update mode Initial: sets requests when a pod is created. It does not change the replica count.", gselAttr("vpas","fraud-score")) + chainLink("<b>spec.targetRef</b>: apps/v1 StatefulSet fraud-score")
+      : chainNode("arrows-vertical","VerticalPodAutoscaler","not readable",`<span class="st idle">Not installed</span>`,"","",true) + chainBreak("The VPA CRD is absent, so whether a VPA targets this StatefulSet is unknown."))
+    + chainNode("stack-simple","StatefulSet","fraud-score",`<span class="st bad">1 of 2 ready</span>`,"") + chainLink("<b>ownerReferences</b>: Pod to StatefulSet")
+    + chainNode("cube","1 pod","fraud-score-1",`<span class="st warn">Unschedulable</span>`,`PodScheduled False, reason Unschedulable: ${SCHED_MSG["fraud-score"]}`, gselAttr("karpenter","pod.fraud-score-1"))
+    + (sclGate("karp")==="ok" ? chainBreak(`No NodeClaim: Karpenter's FailedScheduling event on the pod says <span class="mono">all available instance types exceed limits for nodepool: "general"</span>. NodePool general is at its memory limit.`) : chainBreak("Karpenter is not installed, so no node is being provisioned for this pod that lens-oss can see."));
+  return chainNode("stack","Deployment",w.n,`<span class="st ok">${w.ready} of ${w.cur} ready</span>`,"") + `<div class="w11-link">No autoscaler targets this Deployment: no HPA <b>scaleTargetRef</b>, ScaledObject <b>scaleTargetRef</b> or VPA <b>targetRef</b> points at it${sclGate("hpa")==="forbid"||sclGate("vpa")!=="ok"?", among the kinds that could be read":""}.</div>`;
+}
+/* Replica history: only what this app saw while it was open. Gaps are unknown, never interpolated. */
+function replicaHistory(){
+  const X = m => 48 + m*13, Y = r => 188 - r*28; /* minutes after 13:10; replicas 0 to 6 */
+  const seg = (pts, cls) => `<polyline points="${pts.map(([m,r])=>`${X(m)},${Y(r)}`).join(" ")}" fill="none" ${cls}/>`;
+  const des = 'stroke="var(--info)" stroke-width="2" stroke-linejoin="round"', rdy = 'stroke="var(--ink-2)" stroke-width="2" stroke-dasharray="5 4"';
+  const gap = (a,b,t) => `<rect x="${X(a)}" y="${Y(6)}" width="${X(b)-X(a)}" height="${Y(0)-Y(6)}" fill="url(#w11hatch)"/><text x="${(X(a)+X(b))/2}" y="${Y(6)-8}" text-anchor="middle" class="lbl">Unknown</text><text x="${(X(a)+X(b))/2}" y="${Y(3)}" text-anchor="middle">${t}</text>`;
+  const ticks = [[0,"13:10"],[10,"13:20"],[20,"13:30"],[30,"13:40"],[40,"13:50"],[50,"14:00"],[58,"14:08 now"]];
+  const svg = `<svg class="w11-hist" viewBox="0 0 860 230" role="img" aria-label="Desired and ready replicas of orders-worker from 13:10 to 14:08, with two unknown gaps">
+    <defs><pattern id="w11hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--sheet-2)"/><line x1="0" y1="0" x2="0" y2="7" stroke="var(--line-2)" stroke-width="2"/></pattern></defs>
+    ${[0,2,4,6].map(r=>`<line x1="${X(0)}" x2="${X(58)}" y1="${Y(r)}" y2="${Y(r)}" stroke="var(--line)" stroke-width="1"/><text x="${X(0)-10}" y="${Y(r)+4}" text-anchor="end">${r}</text>`).join("")}
+    <line x1="${X(0)}" x2="${X(58)}" y1="${Y(1)}" y2="${Y(1)}" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="2 4"/><text x="${X(58)+6}" y="${Y(1)+4}">min 1</text>
+    ${gap(21.67,34.2,"app closed")}${gap(52.17,56,"watch dropped")}
+    ${seg([[0,2],[21.67,2]],des)}${seg([[34.2,2],[47.33,2],[47.33,5],[52.17,5]],des)}${seg([[56,5],[58,5]],des)}
+    ${seg([[0,2],[21.67,2]],rdy)}${seg([[34.2,2],[52.17,2]],rdy)}${seg([[56,2],[58,2]],rdy)}
+    <circle cx="${X(47.33)}" cy="${Y(5)}" r="4" fill="var(--info)" stroke="var(--sheet)" stroke-width="2"><title>13:57:20 desired 2 to 5 (HPA keda-hpa-orders-worker)</title></circle>
+    <text x="${X(58)+6}" y="${Y(5)+4}" class="lbl">desired 5</text><text x="${X(58)+6}" y="${Y(2)+4}" class="lbl">ready 2</text>
+    ${ticks.map(([m,t])=>`<text x="${X(m)}" y="214" text-anchor="middle">${t}</text>`).join("")}</svg>`;
+  const log = [["13:10:04","Observing starts: desired 2, ready 2","context opened"],["13:31:40","Nothing observed until 13:44:12","app closed: unknown"],["13:44:12","Desired 2, ready 2","context opened again"],["13:57:20","Desired 2 to 5","HPA keda-hpa-orders-worker status; event SuccessfulRescale: New size: 5; reason: external metric s0-rabbitmq-orders above target"],["13:57:21","3 pods created, all Pending","ReplicaSet orders-worker-6d5f8b7c9"],["14:02:10","Nothing observed until 14:06:00","watch dropped: unknown"],["14:06:00","Desired 5, ready 2","watch reconnected"]];
+  return `<div class="dsec"><div class="notice" style="margin:0 0 12px"><div><div class="tt">Observed by this app while it was open</div>Kept in memory for this session only. This is not a metrics history: no Prometheus is read in this wave. The two hatched gaps are unknown, not zero and not flat.</div></div>
+    <div class="w11-key" style="margin-bottom:6px"><span><i style="width:18px;height:2px;background:var(--info)"></i>Desired (HPA status)</span><span><i style="width:18px;height:0;border-top:2px dashed var(--ink-2)"></i>Ready (Deployment status)</span><span><i style="width:14px;height:10px;background:repeating-linear-gradient(45deg,var(--line-2) 0 2px,var(--sheet-2) 2px 5px)"></i>Unknown</span><span>Max 20 is above the chart.</span></div>${svg}</div>
+    <div class="dsec"><h3>What was observed</h3><table class="t"><thead><tr><th>Time</th><th>Observed</th><th>From</th></tr></thead><tbody>${log.map(([t,w,f])=>`<tr style="cursor:default"><td class="mono">${t}</td><td style="white-space:normal">${w}</td><td style="white-space:normal" class="${f.includes("unknown")?"muted":""}">${f}</td></tr>`).join("")}</tbody></table></div>`;
+}
+PANE_DETAIL.scaling = (key, mode) => {
+  const w = wlCur(key), [d,mn,mx] = wlNums(w), wide = mode==="expanded";
+  const acts = (w.k==="Deployment" ? `<button class="btn ${wide?"primary":""}" data-confirm="pin-replicas" data-name="${w.n}" data-ns="${w.ns}" data-kind="Deployment">${ic("push-pin")}Pin replicas</button>` : "")
+    + (w.so&&sclGate("keda")==="ok" ? (kedaPaused() ? `<button class="btn" data-confirm="keda-resume" data-name="${w.so}" data-ns="${w.ns}" data-kind="ScaledObject">${ic("play")}Resume ScaledObject</button>` : `<button class="btn" data-confirm="keda-pause" data-name="${w.so}" data-ns="${w.ns}" data-kind="ScaledObject">${ic("pause")}Pause ScaledObject</button>`) : "");
+  const tiles = `<div class="dsec"><div class="w11-tiles">${[["Current",w.cur],["Desired",d],["Min",mn],["Max",mx],["Ready",w.ready],["Pending",w.pend]].map(([k,v])=>kv(k,v)).join("")}</div></div>`;
+  const head = `${paneBar(mode,w.k)}${paneHead("trend-up",`${w.k}, scaling`,w.ns,w.n,`${scalerChips(w)}${w.mg?" "+mgChip(w.mg):""}`,acts)}`;
+  const hist = w.n==="orders-worker" && S.csub==="history";
+  const tabs = w.n==="orders-worker" ? `<div class="subtabs" role="tablist">${[["chain","Scaling chain"],["history","Replica history"]].map(([id,l])=>`<button role="tab" data-act="w11csub" data-k="${id}" aria-selected="${(hist?"history":"chain")===id}">${l}</button>`).join("")}</div>` : `<div class="subtabs" role="tablist"><button role="tab" aria-selected="true">Scaling chain</button></div>`;
+  return head + tiles + tabs + (hist ? replicaHistory() : `<div class="dsec"><div class="w11-chain">${chainFor(w)}</div>
+    <div class="muted" style="margin-top:10px">Each link names the field it came from. A link lens-oss cannot establish is drawn as Not established with the reason; it is never filled in from similar names.</div></div>`);
+};
+
+/* ---------- HPA details (the Autoscalers list's side pane) ---------- */
+function metRow([type, name, src, tgt, cur, pct, rm]){
+  const gone = rm && S.metrics!=="ok";
+  return `<div class="w11-met"><div class="hd"><span class="badge info">${type}</span><b style="overflow-wrap:anywhere">${name}</b><span class="muted">from ${src}</span></div>
+    <div class="row"><span class="meter"><i class="${gone?"none":pct>100?"over":""}" style="width:${gone?0:Math.min(pct,100)}%"></i></span><span class="mono" style="font-weight:600">${gone?'<span class="muted" style="font-weight:400">unknown</span>':cur+" now"}</span><span class="muted" style="white-space:normal">target ${tgt}${gone?"; metrics.k8s.io is not served":""}</span></div></div>`;
+}
+function behave(dir, b){
+  return `<div><div class="nm" style="margin-bottom:6px">${dir}</div>${b ? `<dl class="facts"><dt>Stabilisation</dt><dd>${b[0]} window</dd><dt>Policies</dt><dd style="white-space:normal">${b[1].join("<br>")}</dd><dt>Select policy</dt><dd style="white-space:normal">${b[2]}</dd></dl>`
+    : `<div class="muted" style="white-space:normal">Not set in this HPA. The controller's defaults apply; lens-oss does not show values it did not read.</div>`}</div>`;
+}
+PANE_DETAIL.hpa = (key, mode) => {
+  const h = HPAD[+key] || HPAD[0], w = wlCur(h.wl), none = S.metrics!=="ok" && h.met.some(m=>m[6]);
+  const cnd = none ? h.cnd.map(c=>c[0]==="ScalingActive" ? ["ScalingActive","False","FailedGetResourceMetric",RM_ERR] : c) : h.cnd;
+  const lim = cnd.find(c=>c[0]==="ScalingLimited"&&c[1]==="True");
+  const chips = `<span class="st info">${h.cur} replicas, desired ${h.des}</span><span class="muted">min ${h.min}, max ${h.max}</span>${lim&&!none?`<span class="st warn">ScalingLimited: ${lim[2]}</span>`:""}${none?`<span class="st warn">ScalingActive False</span>`:""}`;
+  const acts = `<button class="btn" data-act="w11open" data-g="scaling" data-k="${h.wl}" data-x="1">${ic("flow-arrow")}Scaling chain</button>${w.k==="Deployment"?`<button class="btn" data-confirm="pin-replicas" data-name="${w.n}" data-ns="${w.ns}" data-kind="Deployment">${ic("push-pin")}Pin replicas</button>`:""}<button class="btn" data-go="yaml">Edit</button>`;
+  return `${paneBar(mode,"HorizontalPodAutoscaler")}${paneHead("gauge","HorizontalPodAutoscaler",h.ns,h.n,chips,acts)}
+    ${none?`<div class="dsec"><div class="notice warn" style="margin:0"><div><div class="tt">No metrics server</div><code>metrics.k8s.io</code> is not served in ${ctx().name}, so cpu and memory cannot be measured. The HPA reports this in its ScalingActive condition, shown below as reported.</div></div></div>`:""}
+    ${lim&&!none?`<div class="dsec"><div class="notice warn" style="margin:0"><div><div class="tt">Limited: ${lim[2]}</div>${lim[3]}. The metrics would allow fewer replicas, so the HPA holds ${h.cur}, its minimum.</div></div></div>`:""}
+    <div class="dsec"><dl class="facts"><dt>Scale target</dt><dd>${w.k} ${w.n} <span class="muted">(spec.scaleTargetRef)</span></dd>${h.owner?`<dt>Owned by</dt><dd>${h.owner} <span class="muted">(ownerReference)</span></dd>`:""}<dt>Last scaled</dt><dd>${h.last}</dd></dl></div>
+    <div class="dsec"><h3>Metrics, current against target</h3>${h.met.map(metRow).join("")}</div>
+    <div class="dsec"><h3>Conditions</h3>${condTable(cnd)}</div>
+    <div class="dsec"><h3>Behaviour</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px 24px">${behave("Scale up",h.up)}${behave("Scale down",h.down)}</div></div>`;
+};
+
+/* ---------- VPA ---------- */
+SCREENS.vpas = () => {
+  if (sclGate("vpa")!=="ok") return sclGateScreen("vpa","Vertical recommendations");
+  return header("Vertical recommendations", `<a data-go="scaling">Scaling</a>`, `${VPAS.length} VerticalPodAutoscalers in all namespaces`) + wrap(`<table class="t"><thead><tr><th>VPA</th><th>Target</th><th>Update mode</th><th>Recommendation</th></tr></thead><tbody>
+    ${VPAS.map(v=>`<tr data-gsel="vpas:${v.n}" aria-selected="${isSel("vpas",v.n)}"><td><div class="nm">${v.n}</div><div class="sub">${v.ns}</div></td><td>${v.tgt}</td><td><span class="badge">${v.mode}</span></td><td>${cond(v.cnd[0][1])} <span class="muted">${v.ctrs.filter(c=>!c.off).length} of ${v.ctrs.length} containers</span></td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="margin-top:10px">Recommendations come from each VPA's status, written by the VPA recommender. lens-oss shows them as reported and does not apply them.</div>`);
+};
+function sclGateScreen(id, title){
+  const t = STOOLS[id];
+  return header(title, `<a data-go="scaling">Scaling</a>`, "") + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic(t.icon)}</div><h2>${t.full} is not installed in ${ctx().name}</h2>${notInstalled(t.crd, t.full)} Open <a data-go="crds">Custom resources</a> to see what the cluster serves.<div style="margin-top:12px"><button class="btn" data-go="scaling">Scaling home</button></div></div></div></div>`;
+}
+const qn = s => parseInt(s,10) * (/Gi$/.test(s)?1024:1);
+function rangeRow([res, req, lo, tg, up, scale]){
+  const p = s => Math.min(100, Math.round(qn(s)*100/scale));
+  return `<tr style="cursor:default"><td class="nm">${res}</td><td class="num mono">${req}</td><td class="num mono">${lo}</td><td class="num mono" style="font-weight:600">${tg}</td><td class="num mono">${up}</td></tr>
+    <tr style="cursor:default"><td colspan="5" style="padding-top:0"><div class="w11-range" title="Lower ${lo}, target ${tg}, upper ${up}; requested now ${req}"><span class="tr"></span><span class="band" style="left:${p(lo)}%;width:${p(up)-p(lo)}%"></span><span class="tg" style="left:${p(tg)}%"></span><span class="rq" style="left:${p(req)}%"></span></div></td></tr>`;
+}
+PANE_DETAIL.vpas = (key, mode) => {
+  const v = VPAS.find(x=>x.n===key) || VPAS[0];
+  return `${paneBar(mode,"VerticalPodAutoscaler")}${paneHead("arrows-vertical","VerticalPodAutoscaler",v.ns,v.n,`<span class="badge">Update mode ${v.mode}</span><span class="st ${v.cnd[0][1]==="True"?"ok":"warn"}">Recommendation ${v.cnd[0][1]==="True"?"provided":"not provided"}</span>${v.cnd[1][1]==="True"?'<span class="st warn">Low confidence</span>':""}`,`<button class="btn" data-go="yaml">Edit</button>`)}
+    <div class="dsec"><dl class="facts"><dt>Target</dt><dd>${v.tgt} <span class="muted">(spec.targetRef)</span></dd><dt>Update mode</dt><dd style="white-space:normal">${v.mode}. ${v.modeTxt}</dd></dl></div>
+    <div class="dsec"><h3>Recommendation per container</h3>
+    ${v.ctrs.map(c=>`<div class="ctr"><div class="row"><b>${c.c}</b>${c.off?'<span class="st idle">No recommendation</span>':""}</div>${c.off
+      ? `<div class="muted" style="margin-top:4px;white-space:normal">containerPolicies sets mode Off for this container, so the VPA computes nothing for it. Not shown as zero.</div>`
+      : `<table class="t" style="margin-top:6px"><thead><tr><th>Resource</th><th class="num" style="text-align:right">Requested</th><th class="num" style="text-align:right">Lower</th><th class="num" style="text-align:right">Target</th><th class="num" style="text-align:right">Upper</th></tr></thead><tbody>${c.rows.map(rangeRow).join("")}</tbody></table>`}</div>`).join("")}
+    <div class="w11-key"><span><i style="width:18px;height:8px;border-radius:4px;background:var(--info-soft);box-shadow:inset 0 0 0 1px var(--info)"></i>Lower to upper bound</span><span><i style="width:3px;height:12px;background:var(--info)"></i>Target</span><span><i style="width:8px;height:8px;transform:rotate(45deg);box-shadow:inset 0 0 0 2px var(--ink-2)"></i>Requested now</span></div></div>
+    <div class="dsec"><h3>Conditions</h3>${condTable(v.cnd.map(([t,s,r,m,g])=>[t,s,r||t,m||"no message",g]))}</div>`;
+};
+
+/* ---------- KEDA ---------- */
+SCREENS.keda = () => {
+  if (sclGate("keda")!=="ok") return sclGateScreen("keda","KEDA scalers");
+  return header("KEDA scalers", `<a data-go="scaling">Scaling</a>`, `${SOS.length} ScaledObjects and ${TAS.length} trigger authentications`) + wrap(`
+    <div class="panel" style="padding:0"><div style="padding:16px 16px 6px"><h2 style="margin:0">ScaledObjects</h2></div><table class="t"><thead><tr><th>ScaledObject</th><th>Target</th><th>Triggers</th><th class="num opt">Min / max</th><th>State</th></tr></thead><tbody>
+    ${SOS.map(o=>{ const p = o.n==="orders-worker" && kedaPaused(); return `<tr data-gsel="keda:so.${o.n}" aria-selected="${isSel("keda","so."+o.n)}"><td><div class="nm">${o.n}</div><div class="sub">${o.ns}</div></td><td>${o.tgt}</td><td>${o.trig}</td><td class="num opt">${o.min} / ${o.max}</td><td>${p?'<span class="st idle">Paused</span>':o.idle?'<span class="st idle">Ready, not active</span>':'<span class="st ok">Ready, active</span>'}</td></tr>`; }).join("")}</tbody></table></div>
+    <div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">Trigger authentications</h2></div><table class="t"><thead><tr><th>Name</th><th>Kind</th><th>Secrets it reads (names and keys only)</th></tr></thead><tbody>
+    ${TAS.map(a=>`<tr data-gsel="keda:ta.${a.n}" aria-selected="${isSel("keda","ta."+a.n)}"><td><div class="nm">${a.n}</div><div class="sub">${a.ns||"cluster-scoped"}</div></td><td>${a.k}</td><td style="white-space:normal">${a.refs.map(([s,k])=>`<span class="mono">${s}</span> key <span class="mono">${k}</span>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
+    <div class="muted" style="margin-top:10px">ScaledJobs are listed the same way; this cluster has none. Secret values are never read: names and keys come from each authentication's secretTargetRef.</div>`);
+};
+PANE_DETAIL.keda = (key, mode) => {
+  const [kind, name] = key.split(/\.(.+)/);
+  if (kind==="ta"){ const a = TAS.find(x=>x.n===name) || TAS[0];
+    return `${paneBar(mode,a.k)}${paneHead("key",a.k,a.ns,a.n,"","")}<div class="dsec"><dl class="facts"><dt>Used by</dt><dd style="white-space:normal">${a.used}</dd></dl></div>
+      <div class="dsec"><h3>Secrets it reads</h3><table class="t"><thead><tr><th>Secret</th><th>Key</th></tr></thead><tbody>${a.refs.map(([s,k])=>`<tr style="cursor:default"><td class="mono">${s}</td><td class="mono">${k}</td></tr>`).join("")}</tbody></table>
+      <div class="muted" style="margin-top:6px">From spec.secretTargetRef. The values are never read.${a.n==="orders-queue-auth"?' Secret orders-queue is synced by <a class="cite" data-act="w11open" data-g="esync" data-k="es.orders-queue">ExternalSecret orders-queue</a>.':""}</div></div>`; }
+  const o = SOS.find(x=>x.n===name) || SOS[0], main = o.n==="orders-worker", p = main && kedaPaused();
+  const acts = (p ? `<button class="btn primary" data-confirm="keda-resume" data-name="${o.n}" data-ns="${o.ns}" data-kind="ScaledObject">${ic("play")}Resume</button>` : `<button class="btn" data-confirm="keda-pause" data-name="${o.n}" data-ns="${o.ns}" data-kind="ScaledObject" ${main?"":"disabled title=\"Not drawn in the mock\""}>${ic("pause")}Pause</button>`)
+    + `<button class="btn" data-act="w11open" data-g="scaling" data-k="${main?"orders-worker":o.n}" data-x="1" ${main?"":"disabled"}>${ic("flow-arrow")}Scaling chain</button>`;
+  const chips = `${p?'<span class="st idle">Paused</span>':o.idle?'<span class="st idle">Ready, not active</span>':'<span class="st ok">Ready</span><span class="st ok">Active</span>'}${mgChip(o.mg)}`;
+  const cnds = [["Ready","True","ScaledObjectReady","ScaledObject is defined correctly and is ready for scaling"],["Active",o.idle||p?"False":"True",o.idle?"ScalerNotActive":p?"ScaledObjectPaused":"ScalerActive",o.idle?"Scaling is not performed because triggers are not active":p?"no scaling while paused":"Scaling is performed because triggers are active",o.idle||p?"False":"True"],["Fallback","False","NoFallbackFound","No fallbacks are active on this scaled object","False"],["Paused",p?"True":"False",p?"ScaledObjectPaused":"ScaledObjectUnpaused",p?"ScaledObject is paused":"ScaledObject is not paused","False"]];
+  return `${paneBar(mode,"ScaledObject")}${paneHead("pulse","ScaledObject",o.ns,o.n,chips,acts)}
+    ${p?`<div class="dsec"><div class="notice warn" style="margin:0"><div><div class="tt">Paused</div>Annotation <code>autoscaling.keda.sh/paused: "true"</code>, set at 14:07:31 by field manager lens-oss. KEDA reports the Paused condition True. What it does with the replica count and its HPA while paused is KEDA's decision; the chain shows what it reports.</div></div></div>`:""}
+    ${mgChip(o.mg)?`<div class="dsec"><div class="notice" style="margin:0"><div><div class="tt">Managed by ${o.mg.tool}</div>${o.mg.note}</div></div></div>`:""}
+    <div class="dsec"><dl class="facts"><dt>Target</dt><dd>${o.tgt} <span class="muted">(spec.scaleTargetRef)</span></dd><dt>Min / max</dt><dd>${o.min} / ${o.max}</dd><dt>HPA</dt><dd>${o.hpa} <span class="muted">(status.hpaName)</span></dd><dt>Polling, cooldown</dt><dd>30s, 300s</dd><dt>Last active</dt><dd>${o.idle?"3d ago":"14:08:02"} <span class="muted">(status.lastActiveTime)</span></dd></dl></div>
+    ${main?`<div class="dsec"><h3>Triggers</h3>${TRIG.map(t=>`<div class="ctr"><div class="row"><span class="badge info">${t.t}</span><span class="mono muted" style="font-size:12px">${t.m}</span><span style="margin-left:auto" class="st ok">${t.h}</span></div>
+      <div style="margin-top:6px;white-space:normal;overflow-wrap:anywhere">${t.src}</div>
+      <dl class="facts" style="margin-top:6px;grid-template-columns:110px 1fr"><dt>Target</dt><dd>${t.tgt}</dd><dt>Activation</dt><dd>${t.act}</dd><dt>Current value</dt><dd class="mono">${p?'<span class="muted" style="font-family:var(--sans)">not reported while paused</span>':t.cur}</dd></dl></div>`).join("")}
+      <div class="muted">Current values are what the HPA reports for each external metric. Health and failures come from the ScaledObject's status.health. KEDA reports activity for the ScaledObject as a whole (the Active condition), not per trigger.</div></div>`:`<div class="dsec"><div class="muted">One prometheus trigger. Its details are not drawn in the mock.</div></div>`}
+    <div class="dsec"><h3>Conditions</h3>${condTable(cnds)}</div>`;
+};
+
+/* ---------- Karpenter ---------- */
+const meterRow = (used, lim, unit) => { const pct = Math.round(used*100/lim), at = used>=lim; return `<div style="display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap"><span class="meter" style="width:72px"><i style="width:${pct}%;background:${at?"var(--bad)":"var(--info)"}"></i></span><span class="mono" style="white-space:nowrap">${used}${unit} of ${lim}${unit}</span>${at?'<span class="st bad">At limit</span>':""}</div>`; };
+const ncChips = c => ["Launched","Registered","Initialized","Ready"].map((t,i)=>`<span class="st ${c.c[i]==="True"?"ok":c.c[i]==="False"?"bad":"idle"}" title="${t}: ${c.c[i]}">${t.slice(0,4)}</span>`).join(" ");
+SCREENS.karpenter = () => {
+  if (sclGate("karp")!=="ok") return sclGateScreen("karp","Karpenter");
+  return header("Karpenter", `<a data-go="scaling">Scaling</a>`, `${NPOOLS.length} NodePools, ${NCLAIMS.length} NodeClaims, ${PENDING.length} pending pods`) + wrap(`
+    <div class="notice bad"><div><div class="tt">NodePool general is at its memory limit</div>64Gi of 64Gi is used, so Karpenter makes no more NodeClaims in it. Pod fraud-score-1 waits; Karpenter's event says <span class="mono">all available instance types exceed limits for nodepool: "general"</span>.</div></div>
+    <div class="panel" style="padding:0"><div style="padding:16px 16px 6px"><h2 style="margin:0">NodePools, limits against usage</h2></div><table class="t"><thead><tr><th>NodePool</th><th class="num">Nodes</th><th>CPU</th><th>Memory</th><th class="opt">Disruption</th></tr></thead><tbody>
+    ${NPOOLS.map(n=>`<tr data-gsel="karpenter:np.${n.n}" aria-selected="${isSel("karpenter","np."+n.n)}"><td class="nm">${n.n}</td><td class="num">${n.nodes}${n.claims?` <span class="muted">+${n.claims} launching</span>`:""}</td><td>${meterRow(n.cpu[0],n.cpu[1],"")}</td><td>${meterRow(n.mem[0],n.mem[1],"Gi")}</td><td class="opt" style="white-space:normal">${n.dis}</td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="padding:8px 16px 12px">Usage is the NodePool's status.resources; limits are its spec.limits.</div></div>
+    <div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">Pending pods</h2></div><table class="t"><thead><tr><th>Pod</th><th>Scheduler says</th><th>NodeClaim</th></tr></thead><tbody>
+    ${PENDING.map(p=>`<tr data-gsel="karpenter:pod.${p.p}" aria-selected="${isSel("karpenter","pod."+p.p)}"><td><div class="nm">${p.p}</div><div class="sub">${p.ns}</div></td><td style="white-space:normal"><span class="mono">Unschedulable</span><div class="sub" style="white-space:normal">${SCHED_MSG[p.wl]}</div></td><td style="white-space:normal">${p.nc?`<span class="st warn">${p.nc}</span>`:`<span class="st bad">None</span><div class="sub" style="white-space:normal">${p.kmsg}</div>`}</td></tr>`).join("")}</tbody></table></div>
+    <div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">NodeClaims</h2></div><table class="t"><thead><tr><th>NodeClaim</th><th>NodePool</th><th>Node</th><th>Conditions</th><th class="num opt">Age</th></tr></thead><tbody>
+    ${NCLAIMS.map(c=>`<tr data-gsel="karpenter:nc.${c.n}" aria-selected="${isSel("karpenter","nc."+c.n)}"><td class="nm">${c.n}</td><td>${c.pool}</td><td>${ncNode(c)?`${nodeName(c.node)}${c.prot?` <span class="badge acc">${ic("shield-check")}protected</span>`:""}`:'<span class="muted">none yet</span>'}</td><td style="white-space:normal">${ncChips(c)}</td><td class="num muted opt">${c.age}</td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="padding:8px 16px 12px">Launched, Registered, Initialized and Ready are the NodeClaim's own conditions, as Karpenter reports them.</div></div>`);
+};
+PANE_DETAIL.karpenter = (key, mode) => {
+  const [kind, name] = key.split(/\.(.+)/);
+  if (kind==="np"){ const n = NPOOLS.find(x=>x.n===name) || NPOOLS[0], at = n.at;
+    return `${paneBar(mode,"NodePool")}${paneHead("stack-simple","NodePool","",n.n,at?`<span class="st bad">At its ${at} limit</span>`:`<span class="st ok">Within limits</span>`,`<button class="btn" data-go="yaml">Edit</button>`)}
+      ${at?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">No more NodeClaims in this pool</div>Memory used is 64Gi of the 64Gi limit. 1 pending pod (fraud-score-1) cannot get a node from it.</div></div></div>`:""}
+      <div class="dsec"><h3>Limits against usage</h3><dl class="facts"><dt>CPU</dt><dd>${meterRow(n.cpu[0],n.cpu[1],"")}</dd><dt>Memory</dt><dd>${meterRow(n.mem[0],n.mem[1],"Gi")}</dd><dt>Nodes</dt><dd>${n.nodes}${n.claims?`, ${n.claims} NodeClaim launching`:""}</dd></dl></div>
+      <div class="dsec"><dl class="facts"><dt>Zones</dt><dd>${n.zones}</dd><dt>Taints</dt><dd class="mono">${n.taint}</dd><dt>Disruption</dt><dd style="white-space:normal">${n.dis}</dd><dt>Expire after</dt><dd>${n.exp}</dd><dt>Node class</dt><dd>default <span class="muted">(spec.template.spec.nodeClassRef)</span></dd></dl></div>
+      <div class="dsec"><h3>NodeClaims</h3>${NCLAIMS.filter(c=>c.pool===n.n).map(c=>`<div style="padding:3px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a class="cite" data-act="w11open" data-g="karpenter" data-k="nc.${c.n}">${c.n}</a>${ncChips(c)}</div>`).join("")}</div>
+      <div class="dsec"><h3>Conditions</h3>${condTable([["Ready","True","Ready","NodePool is ready"]])}</div>`; }
+  if (kind==="pod"){ const p = PENDING.find(x=>x.p===name) || PENDING[0];
+    return `${paneBar(mode,"Pod")}${paneHead("cube","Pod",p.ns,p.p,`<span class="st warn">Pending</span>`,`<button class="btn" data-act="w11open" data-g="scaling" data-k="${p.wl}" data-x="1">${ic("flow-arrow")}Scaling chain</button>`)}
+      <div class="dsec"><h3>Scheduler</h3><dl class="facts"><dt>PodScheduled</dt><dd>${cond("False")}</dd><dt>Reason</dt><dd class="mono">Unschedulable</dd><dt>Message</dt><dd style="white-space:normal">${SCHED_MSG[p.wl]}</dd></dl></div>
+      <div class="dsec"><h3>Karpenter</h3>${p.nc?`<dl class="facts"><dt>Event</dt><dd class="mono">Nominated</dd><dt>Message</dt><dd style="white-space:normal">Pod should schedule on: nodeclaim/${p.nc}</dd><dt>NodeClaim</dt><dd><a class="cite" data-act="w11open" data-g="karpenter" data-k="nc.${p.nc}">${p.nc}</a>, launching</dd></dl>`
+        :`<dl class="facts"><dt>Event</dt><dd class="mono">FailedScheduling</dd><dt>Message</dt><dd style="white-space:normal" class="mono">${p.kmsg}</dd><dt>NodeClaim</dt><dd><span class="st bad">None</span></dd></dl>`}</div>`; }
+  const c = NCLAIMS.find(x=>x.n===name) || NCLAIMS[4], nd = ncNode(c);
+  const acts = nd ? (c.prot ? `<button class="btn" data-confirm="karp-unprotect" data-name="${nd.name}" data-ns="(cluster-scoped)" data-kind="Node">${ic("shield-slash")}Allow disruption</button>` : `<button class="btn" data-confirm="karp-protect" data-name="${nd.name}" data-ns="(cluster-scoped)" data-kind="Node">${ic("shield-check")}Protect from disruption</button>`) + `<button class="btn" data-act="w11node" data-k="${c.node}">Open node</button>` : "";
+  return `${paneBar(mode,"NodeClaim")}${paneHead("cpu","NodeClaim","",c.n,`${ncChips(c)}${c.prot?`<span class="badge acc">${ic("shield-check")}protected</span>`:""}`,acts)}
+    ${c.msg?`<div class="dsec"><div class="notice ${c.c[3]==="False"?"bad":"warn"}" style="margin:0"><div>${c.msg}</div></div></div>`:""}
+    <div class="dsec"><dl class="facts"><dt>NodePool</dt><dd>${c.pool} <span class="muted">(label karpenter.sh/nodepool)</span></dd><dt>Node</dt><dd>${nd?nd.name:'<span class="muted">none yet</span>'} ${nd?'<span class="muted">(status.nodeName)</span>':""}</dd><dt>Instance</dt><dd>${c.it}, on-demand</dd><dt>Age</dt><dd>${c.age}</dd></dl></div>
+    <div class="dsec"><h3>Conditions</h3>${condTable(["Launched","Registered","Initialized","Ready"].map((t,i)=>[t,c.c[i],c.c[i]==="True"?t:c.c[i]==="Unknown"?"Pending":"NodeNotReady",c.c[i]==="True"?"":c.msg||""]))}</div>`;
+};
+/* Node details (existing Nodes screen): what Karpenter says about this node, and whether it is protected. */
+function karpNodeSec(i){
+  if (sclGate("karp")!=="ok") return "";
+  const c = NCLAIMS.find(x=>x.node===i); if (!c) return "";
+  return `<div class="dsec"><h3>Node provisioning (Karpenter)</h3><dl class="facts"><dt>NodePool</dt><dd>${c.pool}</dd><dt>NodeClaim</dt><dd><a class="cite" data-act="w11open" data-g="karpenter" data-k="nc.${c.n}">${c.n}</a></dd><dt>Disruption</dt><dd>${c.prot?`<span class="badge acc">${ic("shield-check")}Protected from disruption</span>`:'<span class="muted">Not protected</span>'}</dd></dl>
+    ${c.prot?`<div class="notice" style="margin:10px 0 0"><div><div class="tt">Protected</div>Annotation <code>karpenter.sh/do-not-disrupt: "true"</code>, set at 13:40:12 by field manager lens-oss. Karpenter reads it when choosing nodes to disrupt; what it still does to this node (for example on expiry) is Karpenter's decision.</div></div>`:""}</div>`;
+}
+const karpNodeAct = i => { if (sclGate("karp")!=="ok") return ""; const c = NCLAIMS.find(x=>x.node===i); if (!c) return ""; const n = NODES[i];
+  return c.prot ? `<button class="btn" data-confirm="karp-unprotect" data-name="${n.name}" data-ns="(cluster-scoped)" data-kind="Node">Allow disruption</button>` : `<button class="btn" data-confirm="karp-protect" data-name="${n.name}" data-ns="(cluster-scoped)" data-kind="Node">Protect from disruption</button>`; };
+
+/* ---------- Secret sync (External Secrets) ---------- */
+const STORES = [
+  {n:"vault-payments", k:"SecretStore", ns:"payments", prov:"Vault, https://vault.example.com, path kv", auth:"Kubernetes auth, role payments-reader, service account payments-eso", ready:"False", reason:"InvalidProviderConfig", msg:"unable to log in to Vault: permission denied"},
+  {n:"vault-checkout", k:"SecretStore", ns:"checkout", prov:"Vault, https://vault.example.com, path kv", auth:"Kubernetes auth, role checkout-reader, service account checkout-eso", ready:"True", reason:"Valid", msg:"store validated"},
+];
+const ESS = [
+  {n:"payments-gateway-db", ns:"payments", store:"vault-payments", ri:"1h", last:"2h 04m ago", ready:"False", reason:"SecretSyncedError", msg:"could not get secret data from provider", keys:["host","user","password"], rk:"kv/payments/gateway-db",
+    pods:[["payments-gateway-66b4d7c8f-lm5sd","env DB_USER from user, DB_PASSWORD from password"],["payments-gateway-66b4d7c8f-x2v9p","env DB_USER from user, DB_PASSWORD from password"],["payments-gateway-5f7c9b8d6-q8r1t","volume db mounted at /etc/payments/db (every key)"]]},
+  {n:"fraud-score-model-key", ns:"payments", store:"vault-payments", ri:"1h", last:"2h 04m ago", ready:"False", reason:"SecretSyncedError", msg:"could not get secret data from provider", keys:["api-key"], rk:"kv/payments/fraud-model", pods:[["fraud-score-0","env MODEL_API_KEY from api-key"]]},
+  {n:"orders-queue", ns:"checkout", store:"vault-checkout", ri:"1h", last:"3h 12m ago", ready:"True", stale:true, reason:"SecretSynced", msg:"secret synced", keys:null, rk:"kv/queue.example.com/orders-worker",
+    pods:[["orders-worker-6d5f8b7c9-2kq8d","envFrom the whole Secret"],["orders-worker-6d5f8b7c9-n4w7s","envFrom the whole Secret"]], also:"TriggerAuthentication orders-queue-auth (key host)"},
+  {n:"checkout-api-config", ns:"checkout", store:"vault-checkout", ri:"1h", last:"12m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["FEATURE_TOKEN","SEARCH_KEY"], rk:"kv/checkout/api", pods:[["checkout-api-7d9f8c6b5-2xkqp","env FEATURE_TOKEN, SEARCH_KEY"],["checkout-api-7d9f8c6b5-9wq4m","env FEATURE_TOKEN, SEARCH_KEY"],["checkout-api-7d9f8c6b5-k7c2n","env FEATURE_TOKEN, SEARCH_KEY"]]},
+  {n:"cart-worker-env", ns:"checkout", store:"vault-checkout", ri:"30m", last:"6m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["QUEUE_PASSWORD"], rk:"kv/checkout/cart-worker", pods:[["cart-worker-5c8b7f9d4-hh2lz","env QUEUE_PASSWORD"],["cart-worker-5c8b7f9d4-tq8vr","env QUEUE_PASSWORD"]]},
+];
+const esCur = () => ESS.find(e=>e.n===(S.gsel?.kind==="esync"&&S.gsel.key.startsWith("es.")?S.gsel.key.slice(3):"payments-gateway-db")) || ESS[0];
+const esState = e => e.ready==="False" ? `<span class="st bad">Not ready</span>` : e.stale ? `<span class="st warn">Stale</span>` : `<span class="st ok">Synced</span>`;
+const esoVer = () => S.eso==="v1beta1" ? "v1beta1" : "v1";
+SCREENS.esync = () => {
+  const hd = header("Secret sync", "Config", S.eso==="notinst" ? "" : `22 ExternalSecrets and 2 SecretStores, read through external-secrets.io/${esoVer()}`, S.eso==="notinst"?"":`<button class="btn primary" data-go="esync-new">${ic("file-plus")}New from template</button>`);
+  if (S.eso==="notinst") return hd + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("vault")}</div><h2>External Secrets is not installed in ${ctx().name}</h2>lens-oss looked for <code>externalsecrets.external-secrets.io</code> (served as v1 or v1beta1) when this context opened and found neither. Secrets here are managed some other way; the Secrets screen still lists them.<div style="margin-top:12px"><button class="btn" data-go="secrets">Open Secrets</button></div></div></div></div>`;
+  const attn = [["bad","SecretStore vault-payments","Not ready: InvalidProviderConfig, unable to log in to Vault: permission denied. 2 ExternalSecrets use it","st.vault-payments"],["bad","ExternalSecret payments-gateway-db","Not ready: SecretSyncedError. The Secret keeps the data from 2h 04m ago","es.payments-gateway-db"],["warn","ExternalSecret orders-queue","Stale: last refreshed 3h 12m ago, refresh interval 1h. Ready is still True","es.orders-queue"]];
+  return hd + wrap(`${S.eso==="v1beta1"?`<div class="notice"><div><div class="tt">Read through v1beta1</div>This cluster serves <code>external-secrets.io</code> only as v1beta1, so lens-oss reads and writes that version. The fields shown here are the same in both.</div></div>`:""}
+    <div class="panel"><h2>Needs attention</h2><table class="t"><tbody>${attn.map(([s,o,w,k])=>`<tr data-gsel="esync:${k}" aria-selected="${isSel("esync",k)}"><td style="width:1%"><span class="st ${s}">${s==="bad"?"Failing":"Stale"}</span></td><td class="nm">${o}</td><td style="white-space:normal">${w}</td></tr>`).join("")}</tbody></table></div>
+    <div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">ExternalSecrets</h2></div><table class="t"><thead><tr><th>ExternalSecret</th><th class="opt">Store</th><th>Refresh</th><th>Last refresh</th><th>State</th></tr></thead><tbody>
+    ${ESS.map(e=>`<tr data-gsel="esync:es.${e.n}" aria-selected="${isSel("esync","es."+e.n)}"><td><div class="nm">${e.n}</div><div class="sub">${e.ns}, target Secret ${e.n}</div></td><td class="opt">${e.store}</td><td>${e.ri}</td><td class="${e.stale?"":"muted"}" style="${e.stale?"color:var(--warn);font-weight:500":""}">${e.last}</td><td>${esState(e)}</td></tr>`).join("")}
+    <tr style="cursor:default"><td colspan="5" class="muted">17 more, all Synced within their refresh interval (not drawn in the mock)</td></tr></tbody></table></div>
+    <div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">Stores</h2></div><table class="t"><thead><tr><th>Store</th><th>Kind</th><th class="opt">Provider</th><th>State</th></tr></thead><tbody>
+    ${STORES.map(s=>`<tr data-gsel="esync:st.${s.n}" aria-selected="${isSel("esync","st."+s.n)}"><td><div class="nm">${s.n}</div><div class="sub">${s.ns}</div></td><td>${s.k}</td><td class="opt">${s.prov}</td><td>${s.ready==="True"?'<span class="st ok">Ready</span>':'<span class="st bad">Not ready</span>'}</td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="padding:8px 16px 12px">State comes from each object's Ready condition and refreshTime. Stale means older than its refresh interval. Secret values are never read.</div></div>`);
+};
+/* The trace: store -> ExternalSecret -> Secret (key names only) -> pods and other users. */
+function esTrace(e){
+  const st = STORES.find(s=>s.n===e.store);
+  return chainNode("database","SecretStore",st.n,st.ready==="True"?'<span class="st ok">Ready</span>':'<span class="st bad">Not ready</span>',st.ready==="True"?st.prov:`${st.reason}: ${st.msg}`,`data-act="w11open" data-g="esync" data-k="st.${st.n}"`)
+    + chainLink(`<b>spec.secretStoreRef</b>: SecretStore ${st.n}`)
+    + chainNode("vault","ExternalSecret",e.n,esState(e),`Refresh every ${e.ri}; last refreshed ${e.last} (status.refreshTime). Remote key <span class="mono">${e.rk}</span>.${e.ready==="False"?` ${e.reason}: ${e.msg}.`:""}`)
+    + chainLink(`<b>spec.target.name</b>, and the Secret's <b>ownerReference</b> to the ExternalSecret (creationPolicy Owner)`)
+    + chainNode("key","Secret",e.n,`<span class="badge">synced by ${e.n}</span>`, e.keys ? `Keys: ${e.keys.map(k=>`<span class="mono">${k}</span>`).join(", ")} <span class="muted">(from spec.data[].secretKey; values are never read)</span>`
+        : `Keys: <span class="st idle">Unsupported</span> spec.dataFrom extracts every key under <span class="mono">${e.rk}</span>; their names are only in the Secret's data, which lens-oss does not read.`, `data-act="w11secret" data-k="${e.n}"`)
+    + chainLink(`<b>pod spec</b>: env valueFrom.secretKeyRef, envFrom.secretRef and volumes[].secret.secretName, in the pods that exist now`)
+    + chainNode("cube",`${e.pods.length} pods${e.also?", 1 other user":""}`,"use it",`<span class="st info">${e.pods.length} pods</span>`,`${e.pods.map(([p,how])=>`<div style="padding:1px 0"><span class="mono">${p}</span>: ${how}</div>`).join("")}${e.also?`<div style="padding:1px 0">${e.also}</div>`:""}${e.ready==="False"?`<div style="margin-top:4px;color:var(--warn)">They read the data last synced ${e.last}; a pod that restarts gets the same.</div>`:""}`);
+}
+PANE_DETAIL.esync = (key, mode) => {
+  const [kind, name] = key.split(/\.(.+)/);
+  if (kind==="st"){ const s = STORES.find(x=>x.n===name) || STORES[0], used = ESS.filter(e=>e.store===s.n);
+    return `${paneBar(mode,s.k)}${paneHead("database",s.k,s.ns,s.n,s.ready==="True"?'<span class="st ok">Ready</span>':'<span class="st bad">Not ready</span>',`<button class="btn" data-go="yaml">Edit</button>`)}
+      ${s.ready!=="True"?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">${s.reason}</div>${s.msg}. Every ExternalSecret that uses this store keeps its last synced data and stops refreshing until the store is Ready.</div></div></div>`:""}
+      <div class="dsec"><dl class="facts"><dt>Provider</dt><dd style="white-space:normal">${s.prov}</dd><dt>Authentication</dt><dd style="white-space:normal">${s.auth}</dd></dl></div>
+      <div class="dsec"><h3>ExternalSecrets using it (${used.length} of those drawn)</h3>${used.map(e=>`<div style="padding:3px 0;display:flex;gap:8px;align-items:center">${esState(e)}<a class="cite" data-act="w11open" data-g="esync" data-k="es.${e.n}">${e.n}</a></div>`).join("")}</div>
+      <div class="dsec"><h3>Conditions</h3>${condTable([["Ready",s.ready,s.reason,s.msg]])}</div>`; }
+  const e = ESS.find(x=>x.n===name) || ESS[0];
+  return `${paneBar(mode,"ExternalSecret")}${paneHead("vault","ExternalSecret",e.ns,e.n,`${esState(e)}<span class="muted">refresh ${e.ri}, last ${e.last}</span>`,`<button class="btn ${mode==="expanded"?"primary":""}" data-confirm="esync-refresh" data-name="${e.n}" data-ns="${e.ns}" data-kind="ExternalSecret">${ic("arrows-clockwise")}Force refresh</button><button class="btn" data-go="yaml">Edit</button>`)}
+    ${e.stale?`<div class="dsec"><div class="notice warn" style="margin:0"><div><div class="tt">Stale</div>Last refreshed ${e.last}, but its refresh interval is ${e.ri}. Ready is still True; the controller has not refreshed it since.</div></div></div>`:""}
+    <div class="subtabs" role="tablist"><button role="tab" aria-selected="true">Trace</button></div>
+    <div class="dsec"><div class="w11-chain">${esTrace(e)}</div></div>
+    <div class="dsec"><h3>Conditions</h3>${condTable([["Ready",e.ready,e.reason,e.msg]])}</div>`;
+};
+/* "Synced by" on the existing Secret details. */
+function esoSecretMark(name, d){
+  const e = S.eso!=="notinst" && ESS.find(x=>x.n===name); if (!e) return d;
+  return {chip:`<div style="margin-top:6px"><a class="badge info" style="cursor:pointer" data-act="w11open" data-g="esync" data-k="es.${e.n}" title="Open ExternalSecret ${e.n}">${ic("vault")}Synced by ExternalSecret: ${e.n}</a></div>`,
+    facts:[...d.facts.slice(0,1),["Synced by",`ExternalSecret ${e.n} <span class="muted">(ownerReference)</span>`],...d.facts.slice(1)],
+    extra:`<div class="dsec"><div class="notice ${e.ready==="False"?"warn":""}" style="margin:0"><div><div class="tt">Synced by External Secrets</div>The controller writes this Secret from store ${e.store} every ${e.ri}${e.ready==="False"?`, but the last refresh failed (${e.reason}); the data is from ${e.last}`:""}. An edit made here is replaced at the next refresh.</div></div></div>` + d.extra};
+}
+SCREENS["esync-new"] = () => {
+  const v = esoVer(), L = [
+    ['<span class="k">apiVersion</span>: <span class="s">external-secrets.io/'+v+'</span>'],['<span class="k">kind</span>: <span class="s">ExternalSecret</span>'],['<span class="k">metadata</span>:'],
+    ['  <span class="k">name</span>: <span class="s">orders-db</span>  <span class="c"># the ExternalSecret</span>'],['  <span class="k">namespace</span>: <span class="s">checkout</span>'],['<span class="k">spec</span>:'],
+    ['  <span class="k">refreshInterval</span>: <span class="s">1h</span>'],['  <span class="k">secretStoreRef</span>:'],['    <span class="k">kind</span>: <span class="s">SecretStore</span>'],['    <span class="k">name</span>: <span class="s">vault-checkout</span>  <span class="c"># Ready, in checkout</span>'],
+    ['  <span class="k">target</span>:'],['    <span class="k">name</span>: <span class="s">orders-db</span>  <span class="c"># the Secret the controller creates</span>'],['    <span class="k">creationPolicy</span>: <span class="s">Owner</span>'],
+    ['  <span class="k">data</span>:'],['    - <span class="k">secretKey</span>: <span class="s">username</span>'],['      <span class="k">remoteRef</span>:'],['        <span class="k">key</span>: <span class="s">kv/checkout/orders-db</span>'],['        <span class="k">property</span>: <span class="s">username</span>'],
+    ['    - <span class="k">secretKey</span>: <span class="s">password</span>'],['      <span class="k">remoteRef</span>:'],['        <span class="k">key</span>: <span class="s">kv/checkout/orders-db</span>'],['        <span class="k">property</span>: <span class="s">password</span>']];
+  return header("New ExternalSecret", `<a data-go="esync">Secret sync</a> / checkout`, "", `<div class="seg"><button aria-pressed="true">Edit</button><button disabled>Diff</button></div>
+    <button class="btn">Dry run <kbd>Ctrl+Enter</kbd></button><button class="btn primary" data-confirm="esync-create" data-name="orders-db" data-ns="checkout" data-kind="ExternalSecret">Create <kbd>Ctrl+Shift+Enter</kbd></button>`)
+  + `<div class="vb"><div class="split yaml"><div class="pane"><pre class="code">${L.map(([t])=>`<span class="l">${t}</span>`).join("")}</pre></div>
+    <div class="pane" style="padding:12px 14px"><div class="notice"><div><div class="tt">From the ExternalSecret template</div>Nothing has been sent. Change the names, then run a dry run; Create goes through the same server dry run and confirmation as any apply.</div></div>
+    <h3 style="margin:0 0 6px">Checks</h3>
+    <div><span class="st ok">YAML valid</span> <span class="muted">external-secrets.io/${v} ExternalSecret</span></div>
+    <div style="margin-top:4px"><span class="st idle">Dry run not run yet</span></div>
+    <div style="margin-top:4px"><span class="st ok">Store vault-checkout is Ready</span> <span class="muted">read from the cluster, not from the template</span></div>
+    <h3 style="margin:14px 0 6px">Stores in checkout</h3><table class="t"><tbody><tr style="cursor:default"><td class="nm">vault-checkout</td><td>SecretStore</td><td><span class="st ok">Ready</span></td></tr></tbody></table>
+    <div class="notice" style="margin-top:14px"><div>lens-oss creates the ExternalSecret only. The External Secrets controller then creates Secret orders-db from the store; lens-oss never writes or reads its values. Only the key names you list under <code>data</code> are shown later.</div></div></div></div></div>`;
+};
+
+/* ---------- confirmations ---------- */
+const W11_KEYS = ["pin-replicas","keda-pause","keda-resume","karp-protect","karp-unprotect","esync-refresh","esync-create"];
+function w11Confirm(key){
+  const dryPatch = (obj, path) => `Server dry run: accepted. The patch of ${obj} (${path}, field manager lens-oss) passed validation and admission. It checks the request, not what the controller will do.`;
+  const mgWarn = (tt, body) => `<div class="notice warn" style="margin:8px 0"><div><div class="tt" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${tt} ${mgChip(FLUX_CHECKOUT)}</div>${body}</div></div>`;
+  if (key==="pin-replicas"){ const p = kedaPaused();
+    return {verb:"Pin replicas", kind:"Deployment", write:true, block:false, effect:"Sets spec.replicas of Deployment checkout/orders-worker from 5 to 8.",
+      dry:dryPatch("checkout/orders-worker","spec.replicas through the scale subresource"),
+      extra:`<div class="notice warn" style="margin:8px 0"><div><div class="tt">Your number will not stay: 2 writers change it back</div>
+       <div style="margin-top:4px"><b>HPA keda-hpa-orders-worker</b>, owned by ScaledObject orders-worker. ${p?"The ScaledObject is paused (KEDA reports Paused True); whether it writes replicas while paused is KEDA's decision.":"Its scaleTargetRef is this Deployment; on its next sync it writes its desired count, now 5."}</div>
+       <div style="margin-top:6px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap">${mgChip(FLUX_CHECKOUT)}<span>re-applies ./apps/checkout on its interval; if the source sets spec.replicas, it replaces yours.</span></div>
+       <div class="muted" style="margin-top:6px">Found from this Deployment's references now. To hold a number, ${p?"keep the ScaledObject paused":"pause the ScaledObject first"} or change min and max in Git.</div></div></div>`};
+  }
+  if (key==="keda-pause" || key==="keda-resume"){ const up = key==="keda-pause";
+    return {verb:up?"Pause ScaledObject":"Resume ScaledObject", kind:"ScaledObject", write:true, block:false,
+      effect: up ? `Adds the annotation autoscaling.keda.sh/paused: "true" to ScaledObject checkout/orders-worker. It asks KEDA to stop scaling orders-worker (now 5 desired, 2 ready). Reversible with Resume.` : `Removes the annotation autoscaling.keda.sh/paused from ScaledObject checkout/orders-worker, which asks KEDA to scale orders-worker from its triggers again.`,
+      dry:dryPatch("ScaledObject checkout/orders-worker","metadata.annotations"),
+      extra: mgWarn("This ScaledObject is managed by Flux", up ? "The annotation is not in Git. If the source sets annotations on this object, the next reconcile may remove it and scaling resumes." : "Removing an annotation that is not in Git leaves the object as Git has it.") + ctrlNote("KEDA")};
+  }
+  if (key==="karp-protect" || key==="karp-unprotect"){ const up = key==="karp-protect", n = NODES[up?0:1];
+    return {verb:up?"Protect from disruption":"Allow disruption", kind:"Node", write:true, block:false,
+      effect: up ? `Adds the annotation karpenter.sh/do-not-disrupt: "true" to node ${n.name} (NodeClaim general-4hx2p). Karpenter reads it when choosing nodes to disrupt. Reversible with Allow disruption.` : `Removes the annotation karpenter.sh/do-not-disrupt from node ${n.name} (NodeClaim general-8kq7d), so Karpenter may choose it for disruption again. Pod fraud-score-0 runs on it.`,
+      dry:dryPatch(`Node ${n.name.split(".")[0]}`,"metadata.annotations"), extra:ctrlNote("Karpenter")};
+  }
+  if (key==="esync-refresh"){ const e = esCur(), st = STORES.find(s=>s.n===e.store);
+    return {verb:"Force refresh", kind:"ExternalSecret", write:true, block:false,
+      effect:`Sets the annotation force-sync to the current time on ExternalSecret ${e.ns}/${e.n}, which asks the controller to fetch from store ${e.store} now instead of waiting for its ${e.ri} interval. lens-oss never reads the values.`,
+      dry:dryPatch(`ExternalSecret ${e.ns}/${e.n}`,"metadata.annotations"),
+      extra:(st.ready!=="True"?`<div class="notice bad" style="margin:8px 0"><div><div class="tt">The store is not Ready</div>SecretStore ${st.n}: ${st.reason}, ${st.msg}. The refresh will likely fail the same way until the store is fixed; the Secret keeps its data from ${e.last}.</div></div>`:"") + ctrlNote("the External Secrets controller")};
+  }
+  return {verb:"Create ExternalSecret", kind:"ExternalSecret", write:true, block:false,
+    effect:"Creates ExternalSecret checkout/orders-db from the YAML in the editor. The External Secrets controller then creates Secret orders-db with keys username and password from store vault-checkout.",
+    dry:`Server dry run: accepted. external-secrets.io/${esoVer()} ExternalSecret checkout/orders-db would be created (field manager lens-oss); the schema and admission passed. Nothing was created yet.`, extra:ctrlNote("the External Secrets controller")};
+}
+function w11El(key){
+  const m = {"pin-replicas":{name:"orders-worker",ns:"checkout",kind:"Deployment"}, "keda-pause":{name:"orders-worker",ns:"checkout",kind:"ScaledObject"}, "keda-resume":{name:"orders-worker",ns:"checkout",kind:"ScaledObject"},
+    "karp-protect":{name:NODES[0].name,ns:"(cluster-scoped)",kind:"Node"}, "karp-unprotect":{name:NODES[1].name,ns:"(cluster-scoped)",kind:"Node"},
+    "esync-refresh":{name:esCur().n,ns:esCur().ns,kind:"ExternalSecret"}, "esync-create":{name:"orders-db",ns:"checkout",kind:"ExternalSecret"}}[key];
+  return {dataset:m};
+}
+const W11_SCREEN = {"pin-replicas":["scaling","orders-worker"], "keda-pause":["keda","so.orders-worker"], "keda-resume":["keda","so.orders-worker"], "karp-protect":["nodes","0"], "karp-unprotect":["nodes","1"], "esync-refresh":["esync","es.orders-queue"], "esync-create":["esync-new",""]};
+function w11Done(k){
+  if (k==="keda-pause") S.kedast="paused"; if (k==="keda-resume") S.kedast="active";
+  render(); toast({"pin-replicas":"Replicas set to 8. The HPA and Flux may change them back; the chain shows what they write","keda-pause":"Paused. KEDA decides what that means for replicas; the ScaledObject shows the Paused condition when it reports","keda-resume":"Resumed. KEDA scales from its triggers again when it reports","karp-protect":"Annotation added. Karpenter decides how it acts on it","karp-unprotect":"Annotation removed. Karpenter may choose this node for disruption again","esync-refresh":"Refresh requested. The controller fetches from the store; the row updates when it reports","esync-create":"ExternalSecret created. The controller creates the Secret when it can reach the store"}[k]);
+}
+/* Mock-only selectors and actions for these screens (added beside the shared ones, not inside them). */
+function w11Mockbar(sel){
+  return sel("scl",[["all","Scaling: all four found"],["nokeda","Scaling: KEDA not installed"],["nokarp","Scaling: Karpenter not installed"],["novpa","Scaling: VPA CRD absent"],["forbid","Scaling: HPA list forbidden"]])
+    + sel("chain",[["ok","Scaling chain: every link established"],["broken","Scaling chain: links not established"]])
+    + sel("kedast",[["active","KEDA: orders-worker active"],["paused","KEDA: orders-worker paused"]])
+    + sel("eso",[["ok","Secret sync: v1"],["v1beta1","Secret sync: v1beta1 only"],["notinst","Secret sync: not installed"]]);
+}
+document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(!["scl","chain","kedast","eso"].includes(k)) return; S[k]=e.target.value;
+  if (k==="scl"){ S.screen="scaling"; S.gsel=null; S.pane="open"; }
+  else if (k==="chain"){ S.screen="scaling"; S.gsel={kind:"scaling",key:"orders-worker"}; S.pane="expanded"; S.csub="chain"; }
+  else if (k==="kedast"){ S.screen="keda"; S.gsel={kind:"keda",key:"so.orders-worker"}; S.pane="open"; }
+  else { S.screen="esync"; S.gsel=null; S.pane="open"; }
+  render(); });
+function w11Act(a, el){
+  const d = el.dataset;
+  if (a==="w11go"){ go(d.g); if (d.k){ S.gsel={kind:d.g,key:d.k}; if (d.g==="scaling") S.pane="expanded"; } render(); return true; }
+  if (a==="w11open"){ if (S.screen!==d.g) go(d.g); S.gsel={kind:d.g,key:d.k}; S.pane=d.x?"expanded":"open"; render(); return true; }
+  if (a==="w11csub"){ S.csub=d.k; render(); return true; }
+  if (a==="w11node"){ go("nodes"); S.gsel={kind:"nodes",key:d.k}; render(); return true; }
+  if (a==="w11secret"){ go("secrets"); const i=SECRETS.findIndex(s=>s[0]===d.k); if (i>=0) S.gsel={kind:"secrets",key:String(i)}; else toast(`Secret ${d.k} is not in the mock's Secrets list`); render(); return true; }
+  return false;
+}
 
 /* =====================================================================
    Palette, keymap, namespace picker
@@ -2832,6 +3426,7 @@ function tickReveal(){ clearInterval(S._rt); S._rt=setInterval(()=>{ if(!S.revea
 function toast(m){ const t=$("#toast"); t.textContent=m; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2400); }
 function setTheme(t){ if(t) document.documentElement.dataset.theme=t; else { const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme==="dark" : matchMedia("(prefers-color-scheme:dark)").matches; document.documentElement.dataset.theme = dark?"light":"dark"; } try{localStorage.setItem("lens-mock-theme",document.documentElement.dataset.theme)}catch(e){} }
 function act(a, el){
+  if (w11Act(a, el)) return;
   switch(a){
     case "theme": setTheme(); break;
     case "theme-light": setTheme("light"); break;
@@ -2893,14 +3488,14 @@ function act(a, el){
     case "twnsw": S.nsw[el.dataset.k]=el.checked; render(); break;
     case "twalone": { const k=el.dataset.k; if(S.alone[k]){ delete S.alone[k]; render(); toast("Turned off: the twin proposes this again"); } else { const [cid]=k.split("|"); render(); openConfirm("act-alone",{dataset:{cx:cid,ns:"all watched namespaces",name:el.dataset.label,kind:"Policy",alone:k}}); } break; }
     case "twcite": { const d=el.dataset; if(S.ctx!==d.cx){ S.ctx=d.cx; S.ns=[]; } const m={Pod:()=>PODS.some(p=>p.name===d.cname)?openPod(d.cname):go("pods"),Deployment:()=>go("deployments"),Node:()=>go("nodes"),HelmRelease:()=>go("helm"),NetworkPolicy:()=>go("netpol"),Event:()=>go("events"),Secret:()=>go("secrets"),Certificate:()=>go("crds"),ClusterIssuer:()=>go("crds"),Runbook:()=>go("memory"),Baseline:()=>go("memory")}; (m[d.kind]||(()=>go("overview")))(); break; }
-    case "argoopen": S.app=el.dataset.k; S.asub="resources"; go("argo-app"); break;
+    case "argoopen": S.app=el.dataset.k; S.asub="resources"; go("argo-apps"); S.gsel={kind:"argo-apps",key:el.dataset.k}; S.pane="open"; render(); break;
     case "argotab": S.asub=el.dataset.k; render(); break;
     case "argotick": { const l=argoSel(), k=el.dataset.k; S.asel=(l.includes(k)?l.filter(x=>x!==k):[...l,k]).join(","); render(); break; }
     case "argoclear": S.asel=""; render(); break;
     case "argores": go("deployments"); S.gsel={kind:"deployments",key:el.dataset.k}; render(); break;
     case "fluxsel": S.fsel=el.dataset.k; render(); break;
-    case "fluxopen": S.fsel=el.dataset.k; go("flux"); break;
-    case "deliverygo": { const d=el.dataset; if(d.g==="argo-app") S.app=d.k; if(d.g==="flux") S.fsel=d.k; go(d.g); break; }
+    case "fluxopen": S.fsel=el.dataset.k; go("flux"); S.gsel={kind:"flux",key:el.dataset.k}; render(); break;
+    case "deliverygo": { const d=el.dataset, g=d.g==="argo-app"?"argo-apps":d.g; if(d.g==="argo-app") S.app=d.k; if(d.g==="flux") S.fsel=d.k; go(g); if(d.k){ S.gsel={kind:g,key:d.k}; render(); } break; }
     case "deliveryrecheck": toast("Checked again: the cluster still gives the same answer"); break;
     case "helmtab": S.hsub=el.dataset.k; render(); break;
     case "helmsel": { const d=rowDouble("helm:"+el.dataset.k,e); S.hsel=el.dataset.k; S.pane=d?"expanded":S.pane==="expanded"?"expanded":"open"; }  if(S.helm==="pending") S.helm="ok"; S.hv=null; S.hGone=false; render(); break;
@@ -2914,7 +3509,7 @@ function act(a, el){
     case "gitover": openGitOverride(); break;
     case "toposel": S.tsel=el.dataset.k; render(); break;
     case "hidereveal": S.revealGone=S.revealed; S.revealed=null; render(); break;
-    case "confirmgo": { const p=S.pending; if(p?.git){ closeOverlay(); S.appr[p.inc]=person("Priya Nair"); S.gitOver=true; render(); toast("Applied directly, not through Git. Argo CD will report drift on payments-gateway"); break; }
+    case "confirmgo": { const p=S.pending; if(p&&W11_KEYS.includes(p.key)){ closeOverlay(); w11Done(p.key); break; } if(p?.git){ closeOverlay(); S.appr[p.inc]=person("Priya Nair"); S.gitOver=true; render(); toast("Applied directly, not through Git. Argo CD will report drift on payments-gateway"); break; }
       if(p?.inc){ closeOverlay(); S.appr[p.inc]=person("Priya Nair"); render(); toast(`Approved: ${CONFIRMS[p.key].verb.toLowerCase()} on ${byCtx(p.ctx).name}, result reported by the backend`); break; }
       if(p?.key==="reveal-values"){ closeOverlay(); S.hv={rel:p.name, until:Date.now()+60000}; S.hGone=false; S.hsub="values"; tickHv(); render(); break; }
       if(p?.key==="rollback"||p?.key==="uninstall"){ closeOverlay(); helmRun(p); break; }
@@ -2979,7 +3574,7 @@ function renderMockbar(){
   $("#mockbar").innerHTML = `<button class="mb-t" data-act="mockmin" title="${mockMin?"Show":"Hide"} mock states">${ic("sliders-horizontal")}Mock states${ic(mockMin?"caret-up":"caret-down")}</button>${sel("fresh",[["live","Live"],["stale","Stale"],["snapshot","Snapshot"],["down","Disconnected"]])}
     ${sel("data",[["full","Full list"],["partial","Partial (RBAC)"],["empty","Empty"]])}${sel("metrics",[["ok","Metrics"],["none","No metrics server"]])}${sel("rbac",[["ok","Secrets allowed"],["forbidden","Secrets forbidden"]])}
     ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"],["off","Twin: not started"],["nomodel","Twin: no model set up"]])}${sel("rules",[["now","Rules: today (D6, A10)"],["later","Rules: after the owner's decision"]])}${sel("invrun",[["0","Uninvestigated incident: waiting"],["1","Uninvestigated incident: Investigate pressed"]])}${sel("propst",[["ok","Proposal: current"],["moved","Proposal: out of date"]])}${sel("gitst",[["none","Git: not managed (normal confirmation)"],["managed","Git: proposal on a managed object"],["opened","Git: pull request opened"],["refused","Git: pull request refused"],["unresolved","Git: source not resolved"],["override","Git: apply directly dialog"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: web, in-cluster"]])}${sel("web",[["in","Web: signed in"],["page","Web: sign-in page"],["busy","Web: signing in"],["failed","Web: sign-in failed"],["expired","Web: session expired"],["denied","Web: not authorised"]])}${sel("apst",[["ok","Approvals: queue"],["self","Approvals: your own request"],["taken","Approvals: approved by someone else"],["expired","Approvals: expired, object moved"],["declined","Approvals: declined with a reason"],["norole","Approvals: your role cannot approve"],["nohelm","Approvals: server has no helm"],["empty","Approvals: nothing waiting"]])}
-    ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"],["secret","YAML: a Secret (not supported)"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("dv",[["all","Delivery: all three tools"],["notinst","Delivery: Flux not installed"],["forbid","Delivery: Rollouts list forbidden"],["mixed","Delivery: one missing, one forbidden"]])}${sel("argosync",[["ok","Argo sync: dry run passed"],["refused","Argo sync: dry run refused"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"],["resource","Topology: Ingress rules to a resource backend"],["connecting","Topology: connecting (Ingresses, EndpointSlices not answered)"]])}${sel("asst",[["ok","Assistant: answer and proposal"],["empty","Assistant: nothing asked yet"],["wrongctx","Assistant: conversation on another context"],["working","Assistant: reading"],["stopped","Assistant: stopped"],["cutoff","Assistant: reply cut off"],["stale","Assistant: stale data cited"],["secret","Assistant: asked for a secret"],["nokey","Assistant: no model set up"],["keybad","Assistant: key rejected"],["unreachable","Assistant: provider unreachable"],["ratelimit","Assistant: rate limited"],["failed","Assistant: provider failed (500)"],["rounds","Assistant: needed too many rounds"],["unsourced","Assistant: a claim with no source"],["moved","Assistant: proposal, release moved"]])}${sel("kc",[["ok","Keychain: available"],["missing","Keychain: not available"]])}${sel("lockst",[["idle","Lock: after idle"],["manual","Lock: Ctrl+L"],["cancelled","Lock: sign-in cancelled"],["failed","Lock: sign-in failed"],["unavail","Lock: no system sign-in"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["noshell","Terminal: no shell in container"],["leftover","Terminal: leftover node-shell pod"]])}`;
+    ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"],["secret","YAML: a Secret (not supported)"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("dv",[["all","Delivery: all three tools"],["notinst","Delivery: Flux not installed"],["forbid","Delivery: Rollouts list forbidden"],["mixed","Delivery: one missing, one forbidden"]])}${sel("argosync",[["ok","Argo sync: dry run passed"],["refused","Argo sync: dry run refused"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"],["resource","Topology: Ingress rules to a resource backend"],["connecting","Topology: connecting (Ingresses, EndpointSlices not answered)"]])}${sel("asst",[["ok","Assistant: answer and proposal"],["empty","Assistant: nothing asked yet"],["wrongctx","Assistant: conversation on another context"],["working","Assistant: reading"],["stopped","Assistant: stopped"],["cutoff","Assistant: reply cut off"],["stale","Assistant: stale data cited"],["secret","Assistant: asked for a secret"],["nokey","Assistant: no model set up"],["keybad","Assistant: key rejected"],["unreachable","Assistant: provider unreachable"],["ratelimit","Assistant: rate limited"],["failed","Assistant: provider failed (500)"],["rounds","Assistant: needed too many rounds"],["unsourced","Assistant: a claim with no source"],["moved","Assistant: proposal, release moved"]])}${sel("kc",[["ok","Keychain: available"],["missing","Keychain: not available"]])}${sel("lockst",[["idle","Lock: after idle"],["manual","Lock: Ctrl+L"],["cancelled","Lock: sign-in cancelled"],["failed","Lock: sign-in failed"],["unavail","Lock: no system sign-in"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["noshell","Terminal: no shell in container"],["leftover","Terminal: leftover node-shell pod"]])}${w11Mockbar(sel)}`;
 }
 document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="helm"&&!S.hsel){ S.hsel="payments-gateway"; S.pane="open"; } if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="web"){ S.mode="eks"; } if(k==="gitst"){ S.gitOver=false; delete S.appr.i1; delete S.decl.i1; S.propst="ok"; S.mode="desktop"; S.inc="i1"; S.screen="incident"; S.twin="running"; if(S.gitst==="override"){ render(); openGitOverride(); return; } } if(k==="propst"&&S.propst==="moved"){ S.mode="desktop"; S.inc="i1"; S.screen="incident"; } if(k==="invrun"&&S.invrun==="1"){ S.mode="desktop"; S.inc="i2"; S.screen="incident"; S.twin="running"; } if(k==="apst"){ S.mode="eks"; S.screen="approvals"; S.aprsel = S.apst==="self"?"a3":"a1"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="dv"){ S.screen="delivery"; } if(k==="argosync"){ S.screen="argo-app"; render(); openConfirm("argo-sync",delivEl("argo-sync")); return; } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
 
@@ -3283,8 +3878,10 @@ try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentEle
 /* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */
 try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k==="mockmin") mockMin=(v==="1"); else if(k==="mockbar") mockMin=v==="0"; else if(k==="hsel") S.hsel=v; else if(k==="drawerX") S.drawerX=v==="1"; else if(k==="drawer") S.drawer=v==="1"; else if(k==="chk") S.chk=v.split(",").map(i=>PODS[+i]?.name).filter(Boolean); else if(k==="colsOpen") S.colsOpen=v==="1"; else if(k==="hideCols") v.split(",").forEach(c=>S.hideCols[c]=true); else if(k==="sel") S.sel=PODS[+v]?PODS[+v].name:v; else if(k==="gsel"){ const [a,b]=v.split(":"); S.gsel={kind:a,key:b}; } else if(k in S && typeof S[k]==="string") S[k]=v; } if(S.term==="noshell"){ S.dockTab=1; S.dock=true; } }catch(e){}
 try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(cf){ if(!new URLSearchParams(location.hash.slice(1)).get("screen")) S.screen={"argo-sync":"argo-app","argo-sync-bulk":"argo-apps","flux-reconcile":"flux","rollout-promote":"rollout"}[cf]||S.screen; if(cf==="argo-sync-bulk"&&!S.asel) S.asel="payments-gateway,cart-worker,fraud-score"; } }catch(e){}
+try{ const h=new URLSearchParams(location.hash.slice(1)), fs=h.get("fsel"), cf=h.get("confirm"); if(fs&&S.screen==="flux"&&!S.gsel) S.gsel={kind:"flux",key:fs}; if(W11_KEYS.includes(cf)&&!h.get("screen")){ const [sc,k]=W11_SCREEN[cf]; S.screen=sc; S.gsel=k?{kind:sc,key:k}:null; } }catch(e){}
 render();
 try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(DELIV_KEYS.includes(cf)) openConfirm(cf, delivEl(cf)); }catch(e){}
+try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(W11_KEYS.includes(cf)) openConfirm(cf, w11El(cf)); }catch(e){}
 try{ if(new URLSearchParams(location.hash.slice(1)).get("lock")) openLock(); }catch(e){}
 if(S.gitst==="override" && S.screen==="incident") openGitOverride();
 uxDeepLinksAfterRender();
