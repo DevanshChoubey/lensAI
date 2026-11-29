@@ -151,3 +151,7 @@ the user marks as watched.
   revisions from the engine) merged after screenshot reviews. Gates green (lens-api 578, lens-app
   484, lens-core 167 tests). Not run against a live cluster or a real `helm`: recording real dry-run
   output on a throwaway cluster is the owner's follow-up. Wave 7 step 0 in progress.
+- 2026-11-29: Wave 7 step 0 merged (f5377b2): assistant session, settings store, lock and gate
+  interfaces in lens-api; Settings panes, lock overlay and assistant panel placeholders in lens-app;
+  keyring, toml_edit, srelens-llm and srelens-agent added offline. Gates green (lens-api 624,
+  lens-app 502, lens-core 177). Tasks A7, B7, C7+D7, E7, F7+G7 and H7 started in parallel.
