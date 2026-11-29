@@ -461,7 +461,10 @@ impl Running {
         let confirm_open = self.confirm.is_open();
         keymap::set_modal(
             ctx,
-            self.palette.is_open() || self.keymap_open || confirm_open,
+            self.palette.is_open()
+                || self.keymap_open
+                || confirm_open
+                || self.screens.modal_open(self.shell.current().screen()),
         );
         let mut scopes = vec![Scope::Anywhere, Scope::Go];
         let editing = self.w5.edit.is_some();
