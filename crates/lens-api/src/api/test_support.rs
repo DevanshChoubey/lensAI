@@ -58,6 +58,13 @@ pub(super) struct Wave5Calls {
     pub(super) last_forward_port: AtomicUsize,
 }
 
+impl Spy {
+    /// Every `(pod, program)` a shell exec asked the fixture for, in order.
+    pub(super) fn exec_attempts(&self) -> Vec<(String, String)> {
+        self.inner.exec_attempts()
+    }
+}
+
 impl ClusterBackend for Spy {
     crate::delegate_wave4_reads!(self, inner);
     crate::delegate_wave6!(self, inner);

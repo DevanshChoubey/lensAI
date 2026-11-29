@@ -243,6 +243,20 @@ impl FixtureBackend {
         Self::new(contexts)
     }
 
+    /// Like [`FixtureBackend::demo`], with `staging-eu`'s terminal for the pod `name` in
+    /// `namespace` replaced by `script` (for example a container with no shell).
+    pub fn demo_with_exec(namespace: &str, name: &str, script: &ExecScript) -> Self {
+        let mut contexts = demo::contexts(Duration::from_secs(20));
+        for (info, scenario) in &mut contexts {
+            if info.id.0 == "staging-eu" {
+                scenario
+                    .exec
+                    .insert((namespace.to_owned(), name.to_owned()), script.clone());
+            }
+        }
+        Self::new(contexts)
+    }
+
     /// Makes `helm` found or missing for the whole backend, as the mock's "Check again" does.
     pub fn set_helm_availability(&self, availability: HelmAvailability) {
         self.w6.set_helm(availability);

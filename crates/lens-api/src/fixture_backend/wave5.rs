@@ -7,7 +7,10 @@ use crate::actions::target_of;
 use crate::apply::{ReplaceOutcome, ReplacePreview, parse, resource_version};
 use crate::backend::BoxFuture;
 use crate::node_shell::{NODE_SHELL_NAMESPACE, NodeShellSpec};
-use crate::terminal::{ExecRequest, TermInput, TermIo, TermSink};
+use crate::terminal::{
+    Attempt, ExecCommand, ExecError, ExecFailure, ExecRequest, Selection, TermInput, TermIo,
+    TermSink, classify, first_shell, no_shell_state, tidy,
+};
 use lens_core::ContextId;
 use lens_core::{
     DryRun, NodeShellPod, ObjectRef, QueryError, QueryErrorKind, QueryResult, ResourceKind,
@@ -46,6 +49,13 @@ pub struct ExecScript {
     /// End the session after this many commands, with the reason (for example "the pod ... was
     /// deleted"). `None` keeps it open until the user closes it.
     pub end_after: Option<(usize, String)>,
+    /// The shells this container has, by path. `None` means every shell in `SHELLS` exists. A
+    /// shell not listed is answered the way the container runtime answers a missing program
+    /// (observed wording: `exec: "<shell>": stat <shell>: no such file or directory`).
+    pub installed_shells: Option<Vec<String>>,
+    /// The runtime's failure for a shell that exists but cannot start (for example
+    /// `exec: "/bin/sh": permission denied`). `None` means it starts.
+    pub start_error: Option<String>,
 }
 
 /// What the fixture knows about node-shell pods that its tests and demo create and delete.
@@ -53,6 +63,8 @@ pub struct ExecScript {
 pub(super) struct ShellState {
     created: Vec<NodeShellPod>,
     deleted: Vec<ObjectRef>,
+    /// Every program a shell exec asked for, as `(pod, program)`, in order.
+    exec_attempts: Vec<(String, String)>,
 }
 
 pub(super) type SharedShells = Arc<Mutex<ShellState>>;
@@ -235,7 +247,72 @@ fn answer(output: &TermSink, script: &ExecScript, text: &str) {
     output.bytes(b"\r\n");
 }
 
+/// What the runtime answers when `shell` is asked for in a container made like `script`, or
+/// `None` when it starts.
+fn runtime_answer(script: &ExecScript, shell: &str) -> Option<String> {
+    let present = script
+        .installed_shells
+        .as_ref()
+        .is_none_or(|shells| shells.iter().any(|s| s == shell));
+    if !present {
+        return Some(format!(
+            "Internal error occurred: Internal error occurred: error executing command in container: failed to exec in container: failed to start exec \"0\": OCI runtime exec failed: exec failed: unable to start container process: exec: \"{shell}\": stat {shell}: no such file or directory: unknown"
+        ));
+    }
+    script.start_error.clone()
+}
+
 impl FixtureBackend {
+    /// Every `(pod, program)` a shell exec asked for so far, in order.
+    pub fn exec_attempts(&self) -> Vec<(String, String)> {
+        self.shells
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .exec_attempts
+            .clone()
+    }
+
+    fn shell_exec(
+        &self,
+        request: ExecRequest,
+        script: ExecScript,
+        io: TermIo,
+    ) -> BoxFuture<Result<(), QueryError>> {
+        let shells = Arc::clone(&self.shells);
+        Box::pin(async move {
+            let container = request.container.clone();
+            let walk = first_shell(&container, |shell| {
+                shells
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .exec_attempts
+                    .push((request.target.name.clone(), shell.to_owned()));
+                let answer = runtime_answer(&script, shell);
+                async move {
+                    Ok(match answer {
+                        Some(text) if classify(shell, &text) == ExecFailure::ExecutableNotFound => {
+                            Attempt::Missing
+                        }
+                        other => Attempt::Ran(other),
+                    })
+                }
+            })
+            .await?;
+            match walk {
+                Selection::Running(None) => run_exec(script, io).await,
+                Selection::Running(Some(text)) => {
+                    io.output.ended(tidy(&text));
+                    Ok(())
+                }
+                Selection::NoShell(ExecError::NoShell { container, tried }) => {
+                    io.output
+                        .no_shell(no_shell_state(&request.target, &container, tried));
+                    Ok(())
+                }
+            }
+        })
+    }
+
     pub(super) fn exec_script(
         &self,
         request: &ExecRequest,
@@ -268,6 +345,8 @@ impl FixtureBackend {
                     "active".to_owned(),
                 )],
                 end_after: None,
+                installed_shells: None,
+                start_error: None,
             })
         } else {
             self.scenario(&target.context).and_then(|scenario| {
@@ -281,7 +360,10 @@ impl FixtureBackend {
             })
         };
         if let Some(script) = script {
-            run_exec(script, io)
+            match &request.command {
+                ExecCommand::Shell => self.shell_exec(request.clone(), script, io),
+                ExecCommand::Explicit(_) => run_exec(script, io),
+            }
         } else {
             let error = other(
                 target,
