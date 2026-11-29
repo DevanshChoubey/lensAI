@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <pattern id="p" patternUnits="userSpaceOnUse" x="270" y="132" width="30" height="30"><rect width="23" height="23" rx="3" fill="#000"/></pattern>
+    <clipPath id="c"><circle cx="342" cy="190" r="56"/><path d="M272 400 V344 A70 64 0 0 1 412 344 V400 Z"/></clipPath>
+    <mask id="m"><rect width="512" height="512" fill="#fff"/>
+      <g fill="#000"><circle cx="170" cy="190" r="56"/><path d="M100 400 V344 A70 64 0 0 1 240 344 V400 Z"/></g>
+      <rect x="260" y="120" width="170" height="290" fill="url(#p)" clip-path="url(#c)"/></mask></defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="currentColor" mask="url(#m)"/>
+</svg>
