@@ -186,7 +186,7 @@ fn open_logs(h: &mut Harness<'static, App>) {
     h.get_by_label(CHECKOUT).click();
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
-    wait_until(h, "the detail", |h| has_label(h, "Back to Pods"));
+    wait_until(h, "the detail", |h| has_label(h, "Collapse"));
     wait_until(h, "the pod", |h| h.query_by_label("Containers").is_some());
     h.key_press(egui::Key::L);
     wait_until(h, "the lines", |h| has_label(h, "queued order 7731"));
@@ -197,9 +197,9 @@ fn leaving_the_detail_drops_the_log_stream() {
     let (mut h, live) = spied_app();
     open_logs(&mut h);
     assert_eq!(live.load(Ordering::SeqCst), 1);
-    // derived: the mock's expanded crumb collapses to list plus pane (the pane keeps its stream);
+    // derived: the expanded pane's Collapse button returns to list plus pane (the pane keeps its stream);
     // closing the pane leaves the detail and drops the stream.
-    h.get_by_label("Back to Pods").click();
+    h.get_by_label("Collapse").click();
     h.run_steps(3);
     assert!(h.state().open_detail().is_some());
     h.get_by_label("Close pod").click();

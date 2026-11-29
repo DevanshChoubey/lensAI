@@ -8,6 +8,7 @@
 //! invented password. The fixture clock starts at 08:00:00 UTC.
 
 use super::rig::{Rig, open, open_over};
+use egui_kittest::kittest::Queryable;
 use lens_api::{FixtureBackend, HelmAvailability, HelmRun, HelmScenario, MOCK_HELM_WEBHOOK_ERROR};
 
 /// The mock's invented password, shown only by a confirmed reveal.
@@ -322,4 +323,74 @@ fn the_list_is_in_namespace_then_name_order_as_the_engine_returns_it() {
         tops.windows(2).all(|w| w[0] < w[1]),
         "rows are out of order: {tops:?}"
     );
+}
+
+// The releases use the shared object side pane. provenance: derived from the owner's feedback
+// ("when we click on a pod a right pane should open in single click and double click should expand
+// that pane; currently only double click works; the right pane should be expandable.") and the
+// mock's `SCREENS.helm` after the pane change (design/mock/NOTES.md, Object side pane): the list is
+// alone until a row is picked, a click opens the pane, Enter or a double click expands it, Esc
+// steps back one mode and closes the pane last, and closing deselects the row.
+
+#[test]
+fn the_list_is_alone_until_a_release_is_picked() {
+    let mut r = open(&HelmScenario::mock(), false);
+    r.wait_for("payments-gateway");
+    assert!(!r.shown("Close details"));
+    assert!(!r.shown("Upgrade"));
+}
+
+#[test]
+fn a_click_opens_the_pane_and_esc_steps_back_then_closes_it() {
+    let mut r = open(&HelmScenario::mock(), false);
+    r.select("payments-gateway");
+    r.wait_for("Close details");
+    r.h.get_by_label("Expand");
+    // Enter expands: the list is hidden behind the page.
+    r.h.key_press(egui::Key::Enter);
+    r.h.run_steps(3);
+    r.h.get_by_label("Collapse");
+    assert!(!r.shown("edge-proxy"));
+    // Esc goes back beside the list, a second one closes the pane.
+    r.h.key_press(egui::Key::Escape);
+    r.h.run_steps(3);
+    r.h.get_by_label("Close details");
+    assert!(r.shown("edge-proxy"));
+    r.h.key_press(egui::Key::Escape);
+    r.h.run_steps(3);
+    assert!(!r.shown("Close details"));
+    assert!(r.shown("edge-proxy"));
+    assert_eq!(r.h.state().open_release(), None);
+}
+
+#[test]
+fn arrow_keys_move_the_open_release_and_the_pane_follows() {
+    let mut r = open(&HelmScenario::mock(), false);
+    r.select("payments-gateway");
+    // The engine's order is namespace, then name: payments-gateway is the last of the four.
+    r.h.key_press(egui::Key::ArrowUp);
+    r.h.run_steps(3);
+    assert_eq!(r.h.state().open_release().as_deref(), Some("metrics-relay"));
+    r.h.key_press(egui::Key::ArrowDown);
+    r.h.run_steps(3);
+    assert_eq!(
+        r.h.state().open_release().as_deref(),
+        Some("payments-gateway")
+    );
+}
+
+#[test]
+fn a_double_click_expands_the_pane() {
+    let mut r = open(&HelmScenario::mock(), false);
+    r.wait_for("payments-gateway");
+    // Frames are 250 ms apart in the harness: widen the double click window and let the earlier
+    // clicks age out so the second click is not a triple click.
+    r.h.run_steps(16);
+    r.h.ctx
+        .options_mut(|o| o.input_options.max_double_click_delay = 1.0);
+    r.h.get_by_label("payments-gateway").click();
+    r.h.step();
+    r.h.get_by_label("payments-gateway").click();
+    r.h.run_steps(3);
+    r.h.get_by_label("Collapse");
 }

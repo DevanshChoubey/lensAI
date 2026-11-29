@@ -105,7 +105,7 @@ fn open_detail(h: &mut H, name: &str) -> Result<()> {
     h.get_by_label(name).click();
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
-    wait_for(h, "the detail", |h| has(h, "Back to Pods"))
+    wait_for(h, "the detail", |h| has(h, "Collapse"))
 }
 
 fn tab(h: &mut H, name: &str) {

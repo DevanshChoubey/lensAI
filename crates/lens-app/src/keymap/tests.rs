@@ -31,7 +31,7 @@ fn listed_all() -> impl Iterator<Item = &'static super::Binding> {
 
 #[test]
 fn the_hint_bar_differs_between_home_pods_and_detail() {
-    let words = |on| hints(on).map(|b| b.short).collect::<Vec<_>>();
+    let words = |on| hints(on).map(|b| b.word(on)).collect::<Vec<_>>();
     assert_ne!(words(HintOn::Home), words(HintOn::Pods));
     assert_ne!(words(HintOn::Pods), words(HintOn::Detail));
 }
@@ -64,7 +64,7 @@ fn the_lists_column_follows_the_mocks_order() {
 
 #[test]
 fn the_bar_ends_with_search() {
-    let words: Vec<_> = hints(HintOn::Pods).map(|b| b.short).collect();
+    let words: Vec<_> = hints(HintOn::Pods).map(|b| b.word(HintOn::Pods)).collect();
     assert_eq!(words.last(), Some(&"Search"));
 }
 
@@ -119,7 +119,7 @@ fn every_list_binding_is_shown_on_the_overlay_by_a_row_with_the_same_words() {
 #[test]
 fn the_list_screens_hint_bars_end_with_search_and_offer_close() {
     for on in [HintOn::Deployments, HintOn::Nodes, HintOn::Kinds] {
-        let words: Vec<_> = hints(on).map(|b| b.short).collect();
+        let words: Vec<_> = hints(on).map(|b| b.word(on)).collect();
         assert_eq!(words.last(), Some(&"Search"), "{on:?}");
         // Custom resources, which share the Kinds bar, keep their own split and say "Open".
         let enter = if on == HintOn::Kinds {
@@ -134,7 +134,9 @@ fn the_list_screens_hint_bars_end_with_search_and_offer_close() {
         }
         assert_ne!(
             words,
-            hints(HintOn::Home).map(|b| b.short).collect::<Vec<_>>()
+            hints(HintOn::Home)
+                .map(|b| b.word(HintOn::Home))
+                .collect::<Vec<_>>()
         );
     }
 }

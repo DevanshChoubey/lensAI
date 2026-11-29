@@ -1,6 +1,7 @@
 //! The Custom resources screen (`SCREENS.crds` and `kindDetail` for `crds` in
 //! `design/mock/index.html`): the kinds discovery found, grouped by API group, and beside them,
-//! when a kind is opened, a panel with its instances and the printer columns the server sent.
+//! when a kind is opened, the shared object side pane ([`super::side_pane`]) with its instances and
+//! the printer columns the server sent.
 //!
 //! - Discovery is one read the app makes when the context opens ([`Feeds::discovery`]). While it
 //!   has not answered, or when it was refused, failed, is unsupported or is partial, the screen
@@ -13,10 +14,11 @@
 //! - Instances use the columns that travel with the rows ([`lens_core::CustomList`]); cells are
 //!   drawn by variant only and columns sort by `Cell::sort_key` (rule C5). The mock's panel has
 //!   no per-instance detail, so a row can be selected and nothing more.
-//! - Keys: the keymap's `Scope::Kinds`, as on the generic lists. With no panel open, `Rows` moves
+//! - Keys: the keymap's `Scope::Kinds`, as on the generic lists. With no pane open, `Rows` moves
 //!   a cursor over the kinds as shown, `Open` opens the cursor's kind and `Filter` focuses the
-//!   kind filter. With a panel open, `Rows` moves the selection over the instances, `Esc` closes
-//!   the panel (one thing per press) and `Open` does nothing, as an instance has no detail.
+//!   kind filter. With a pane open, `Rows` moves the selection over the instances, `Open`
+//!   expands the pane and `Esc` steps it back, then closes it (one thing per press). A click on a
+//!   kind opens its pane and a double click expands it, as on every list.
 //! - Counts per kind are not shown: discovery does not count instances, and a number the engine
 //!   did not return is a number made up (the mock's counts are sample data).
 
@@ -25,20 +27,12 @@ mod panel;
 #[cfg(test)]
 mod tests;
 
+use super::side_pane::{self, Pane};
 use super::table::Sort;
 use super::{Feeds, Request};
 use crate::shell::ContentCtx;
-use egui::{Rect, Stroke, Ui, UiBuilder};
+use egui::Ui;
 use lens_core::{Access, ContextId, CrdKind};
-
-/// Width of the panel when the table needs no more (`.split{grid-template-columns:... 380px}`).
-const PANEL_WIDTH: f32 = 380.0;
-/// The panel takes at most this share of the width, so the groups stay in view.
-const PANEL_SHARE: f32 = 0.6;
-/// Below this width the panel takes the whole width and the groups are behind it.
-const NARROWEST_SPLIT: f32 = 760.0;
-/// The gap between the kinds and the panel.
-const GUTTER: f32 = 16.0;
 
 /// An instance, named by where it lives.
 type RowKey = (Option<String>, String);
@@ -48,8 +42,8 @@ type RowKey = (Option<String>, String);
 pub(crate) struct State {
     /// The context the rest was made in; another context starts afresh.
     context: Option<ContextId>,
-    /// The kind whose panel is open.
-    open: Option<CrdKind>,
+    /// The kind whose side pane is open, and whether it is expanded ([`side_pane`]).
+    pane: Pane<CrdKind>,
     /// The kind filter above the groups.
     filter: String,
     sort: Sort,
@@ -88,7 +82,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             context: None,
-            open: None,
+            pane: Pane::default(),
             filter: String::new(),
             sort: Sort {
                 column: 0,
@@ -144,10 +138,10 @@ impl State {
         }
     }
 
-    /// Opens `crd`'s panel, with a fresh sort and no selection.
+    /// Opens `crd`'s pane, with a fresh sort and no selection.
     fn open(&mut self, crd: CrdKind) {
         self.cursor = Some(crd.clone());
-        self.open = Some(crd);
+        self.pane.select(crd);
         self.sort = Self::default().sort;
         self.selected = None;
     }
@@ -163,8 +157,7 @@ pub(super) fn step_index(at: Option<usize>, step: i32, len: usize) -> Option<usi
     }))
 }
 
-/// Draws the screen's body: the groups and, when a kind is open, its panel on the right.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+/// Draws the screen's body: the groups and, when a kind is open, its side pane.
 pub(crate) fn show(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -173,9 +166,13 @@ pub(crate) fn show(
     out: &mut Vec<Request>,
 ) {
     state.enter(ctx.view.current);
-    let full = ui.available_rect_before_wrap();
     let keys = std::mem::take(&mut state.keys);
-    let Some(crd) = state.open.clone() else {
+    // Esc steps the pane back, whatever else is on screen; the last step closes it.
+    if keys.close && state.pane.escape() {
+        state.selected = None;
+        out.push(Request::WatchCustom(None));
+    }
+    let Some(crd) = state.pane.key().cloned() else {
         let mut nav = Nav {
             step: keys.step,
             open: keys.open,
@@ -189,78 +186,76 @@ pub(crate) fn show(
             None,
             &mut nav,
         );
+        let expand = groups::take_expand(ui.ctx());
         if let Some(picked) = groups {
+            side_pane::picked(ui.ctx());
             open(state, picked, out);
+            if expand {
+                state.pane.apply(side_pane::Event::Expand);
+            }
         }
         return;
     };
-    // With a panel open the keys act on its instances; `Esc` closes it.
+    // With a pane open the keys act on its instances; Enter expands it.
     state.keys = Keys {
         close: false,
         open: false,
         ..keys
     };
-    if keys.close {
-        state.open = None;
-        state.selected = None;
-        state.keys = Keys::default();
-        out.push(Request::WatchCustom(None));
-        return show(ui, ctx, state, feeds, out);
+    if keys.open {
+        state.pane.apply(side_pane::Event::Expand);
     }
-    // The watch is asked for every frame while the panel is open: a repeat changes nothing.
+    // The watch is asked for every frame while the pane is open: a repeat changes nothing.
     // A feed of another kind is the one the app has not replaced yet: connecting, not rows.
     let feed = feeds.custom.as_ref().filter(|(open, _)| **open == crd);
     if crd.access == Access::Listable && feeds.custom.as_ref().map(|(open, _)| *open) != Some(&crd)
     {
         out.push(Request::WatchCustom(Some(crd.clone())));
     }
+    let theme = ctx.theme;
     let wanted = panel::wanted_width(feed.as_ref().and_then(|(_, f)| f.result));
-    let width = if full.width() < NARROWEST_SPLIT {
-        full.width()
-    } else {
-        wanted.clamp(PANEL_WIDTH, (full.width() * PANEL_SHARE).max(PANEL_WIDTH))
-    };
-    let area = Rect::from_min_max(egui::pos2(full.right() - width, full.top()), full.max);
-    if width < full.width() {
-        let left = Rect::from_min_max(full.min, egui::pos2(area.left() - GUTTER, full.bottom()));
-        ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
-            let mut nav = Nav {
-                focus_filter: std::mem::take(&mut state.keys.focus_filter),
-                ..Nav::default()
-            };
-            let picked = groups::show(
-                ui,
-                ctx,
-                (&mut state.filter, &mut state.cursor),
-                feeds.discovery,
-                Some(&crd),
-                &mut nav,
-            );
-            if let Some(picked) = picked {
-                open(state, picked, out);
+    let split = side_pane::begin_wanting(ui, state.pane.mode(), wanted);
+    split.list_ui(ui, |ui| {
+        let mut nav = Nav {
+            focus_filter: std::mem::take(&mut state.keys.focus_filter),
+            ..Nav::default()
+        };
+        let picked = groups::show(
+            ui,
+            ctx,
+            (&mut state.filter, &mut state.cursor),
+            feeds.discovery,
+            Some(&crd),
+            &mut nav,
+        );
+        let expand = groups::take_expand(ui.ctx());
+        if let Some(picked) = picked {
+            side_pane::picked(ui.ctx());
+            open(state, picked, out);
+            if expand {
+                state.pane.apply(side_pane::Event::Expand);
             }
-        });
-    }
-    let p = ctx.theme.palette;
-    ui.painter().rect_filled(area, 0.0, p.sheet);
-    ui.painter()
-        .vline(area.left(), area.y_range(), Stroke::new(1.0, p.line));
-    ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
+        }
+    });
+    let event = split.pane_ui(ui, &theme, ("Custom resource", "Close details"), |ui| {
         let feed = feed.as_ref().map(|(_, feed)| feed);
-        if panel::show(ui, ctx, state, &crd, feed) == Some(panel::Event::Close) {
-            state.open = None;
+        panel::show(ui, ctx, state, &crd, feed);
+    });
+    if let Some(event) = event {
+        if event == side_pane::Event::Close {
             state.selected = None;
             out.push(Request::WatchCustom(None));
         }
-    });
+        state.pane.apply(event);
+    }
     // Rows that were not there to move over are not kept for a later frame.
     state.keys = Keys::default();
 }
 
-/// Opens the panel of `crd`. A forbidden kind opens no watch, and one that was being watched
+/// Opens the pane of `crd`. A forbidden kind opens no watch, and one that was being watched
 /// stops.
 fn open(state: &mut State, crd: CrdKind, out: &mut Vec<Request>) {
-    if state.open.as_ref() == Some(&crd) {
+    if state.pane.key() == Some(&crd) {
         return;
     }
     if crd.access == Access::Forbidden {

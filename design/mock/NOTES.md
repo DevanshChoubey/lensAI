@@ -100,6 +100,21 @@ hides the state bar for screenshots.
 - **Resize**: drag the pane's left edge. 320 to 720 px, at most 60% of the list area. Kept for the session across
   screens (`S.paneW`), not across restarts.
 - Leaving the screen closes the pane (selection and pane are one thing).
+- **Helm releases** use the same pane (`S.hsel` is the open release, `S.pane` the mode; before, the first release was
+  always open at 480 px). Closed by default; `#screen=helm&hsel=payments-gateway` opens it, `&pane=expanded` expands it.
+  Custom resources already used it (`S.gsel`, kind `crds`).
+- **Pods checkbox column**: row boxes tick without opening the pane; the header box ticks every shown row. **Delete
+  selected (N)** is off with nothing ticked and asks once per pod, each through the normal confirmation naming that one
+  pod (A5: the confirmation is bound to its object); Cancel stops the rest, the unconfirmed pods stay ticked.
+  **Columns** opens a popover of the optional columns (Memory, Node, Age) with a box each. Deep links `&chk=1,3`,
+  `&colsOpen=1`, `&hideCols=mem,node`.
+- Closing the pane clears the selection. The hint bar of every list says `Esc Close`.
+- **Resizable panels, 80% limit** (owner request 2026-11-30): "panels ... always expandable ... stretchable to 80
+  percent". The object side pane and the Assistant panel (Ctrl+I) have a drag handle on the inner edge, at least 320 px
+  and at most 80% of the content width, kept for the session (`S.paneW`, `S.drawerW`). The Assistant panel also has
+  Expand (80% of the content) and Collapse (back to the set width) beside Close, as the side pane has. Deep links:
+  `#screen=pods&sel=5&paneW=2000` (clamps to 80%), `#screen=pods&drawer=1&drawerW=2000`, `&drawerX=1`.
+  No other panel is docked on the right (Settings and the dock are full width or bottom).
 
 ## Design decisions
 
