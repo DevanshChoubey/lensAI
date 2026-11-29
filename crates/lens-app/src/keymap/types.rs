@@ -33,6 +33,8 @@ pub enum Scope {
     Palette,
     /// The keyboard map is open (the app).
     Overlay,
+    /// The Topology canvas is showing (the Topology screen, `keymap/ux.rs`).
+    Topology,
 }
 
 impl Scope {
@@ -50,7 +52,8 @@ impl Scope {
             | Self::PodDetail
             | Self::EditYaml
             | Self::Shell
-            | Self::Editor => false,
+            | Self::Editor
+            | Self::Topology => false,
         }
     }
 }

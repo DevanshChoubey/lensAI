@@ -486,3 +486,5 @@ fn an_eks_arn_context_view_shows_the_cluster_name_region_and_keeps_the_arn() {
     assert_eq!(view.full, arn);
     assert_eq!(view.short, "SE");
 }
+
+mod ux;

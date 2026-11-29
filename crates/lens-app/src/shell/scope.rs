@@ -87,7 +87,8 @@ pub(super) fn scope_chips(
             chip_frame(ui, palette, false, |ui| {
                 let (sw, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
                 ui.painter().rect_filled(sw, 2, c.color);
-                ui.label(RichText::new(&c.name).size(12.0).color(palette.ink_2));
+                let name = c.name_cut(super::CONTEXT_CHIP_CHARS);
+                ui.label(RichText::new(name).size(12.0).color(palette.ink_2));
             })
             .on_hover_text(format!("Active context: {}", c.full));
         }

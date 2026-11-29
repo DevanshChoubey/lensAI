@@ -296,7 +296,7 @@ fn lines_appear_as_plain_text_and_the_stream_says_it_is_open() {
     wait_for(&mut h, "the lines", |h| has(h, "queued order 7731"));
     h.get_by_label(CHECKOUT[0]);
     h.get_by_label(CHECKOUT[4]);
-    h.get_by_label("Streaming");
+    h.get_by_label("Log stream: live");
     // Only non-zero counts, comma-joined; the tail note lives in a tooltip, not the line.
     h.get_by_label("9 lines");
     // Nothing was hidden, dropped or cut, and the header does not claim it was.
@@ -635,7 +635,7 @@ fn an_ended_stream_with_no_lines_is_not_an_empty_log_that_is_still_open() {
 fn an_open_stream_with_no_lines_yet_says_so() {
     let mut h = probe(backend(Vec::new()), 100, &[]);
     wait_for(&mut h, "open", |h| has(h, "No lines yet"));
-    h.get_by_label("Streaming");
+    h.get_by_label("Log stream: live");
 }
 
 #[test]
@@ -644,9 +644,9 @@ fn a_stream_that_never_answers_stays_connecting() {
     spy.silent = true;
     let mut h = probe(spy, 100, &[]);
     h.run_steps(3);
-    h.get_by_label("Connecting");
+    h.get_by_label("Log stream: connecting");
     h.get_by_label("Connecting to the log");
-    assert!(!has(&h, "Streaming"));
+    assert!(!has(&h, "Log stream: live"));
 }
 
 #[test]

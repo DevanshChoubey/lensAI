@@ -290,21 +290,87 @@ fn tone(palette: &Palette, kind: LineKind) -> egui::Color32 {
     }
 }
 
+/// The labelled action that ends the line (UXR-F1, the mock's `tide-act`): its words and tooltip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineAction {
+    /// The button's words, which are also its accessible name.
+    pub label: &'static str,
+    /// What it does, on hover.
+    pub tip: &'static str,
+}
+
+/// The action a line of this kind ends in, as the mock's `tideHtml` draws it. A live line, one
+/// still connecting and an unsupported one have none: there is nothing to do yet, or nothing a
+/// retry can change. `lens-api` reports no attempt count or next-try time, so none is shown.
+pub fn line_action(kind: LineKind) -> Option<LineAction> {
+    match kind {
+        LineKind::Snapshot => Some(LineAction {
+            label: "Refresh (F5)",
+            tip: "Read this list again (F5)",
+        }),
+        LineKind::Stale => Some(LineAction {
+            label: "Reconnect now",
+            tip: "Try the watch again now (F5)",
+        }),
+        LineKind::Down => Some(LineAction {
+            label: "Reconnect",
+            tip: "Connect to the API server again (F5)",
+        }),
+        LineKind::Live
+        | LineKind::Unsupported
+        | LineKind::Connecting
+        | LineKind::ConnectingSlow => None,
+    }
+}
+
+/// Where a click on a line's action waits for the app.
+const REFRESH_REQUEST: &str = "freshness-refresh-request";
+
+/// Whether a freshness line's action was clicked since the last call; the app takes it once a
+/// frame and refreshes or reconnects as `F5` does.
+pub fn take_refresh_request(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::new(REFRESH_REQUEST)))
+        .unwrap_or(false)
+}
+
+/// Draws the line's action button at the right end of `rect`; returns the width it took.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn action_button(ui: &mut Ui, palette: &Palette, rect: egui::Rect, action: LineAction) -> f32 {
+    let font = FontId::new(12.0, FontFamily::Proportional);
+    let words = ui
+        .painter()
+        .layout_no_wrap(action.label.to_owned(), font.clone(), palette.ink_2);
+    let size = Vec2::new(words.size().x + 16.0, 20.0);
+    let at = egui::Rect::from_min_size(Pos2::new(rect.right() - size.x, rect.top() - 4.0), size);
+    let button = egui::Button::new(
+        egui::RichText::new(action.label)
+            .font(font)
+            .color(palette.ink_2),
+    );
+    let response = ui.put(at, button).on_hover_text(action.tip);
+    if response.clicked() {
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(egui::Id::new(REFRESH_REQUEST), true));
+    }
+    size.x + 8.0
+}
+
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn draw(ui: &mut Ui, palette: &Palette, text: &FreshnessText, reduce_motion: bool) -> Response {
     let width = ui.available_width();
     let galley = ui
         .painter()
-        .layout_job(label_job(palette, text, (width * 0.7).max(120.0)));
+        .layout_job(label_job(palette, text, (width * 0.6).max(120.0)));
     let height = galley.size().y.max(8.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
     let name = text.full();
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &name));
+    let action_w = line_action(text.kind).map_or(0.0, |a| action_button(ui, palette, rect, a));
     if !ui.is_rect_visible(rect) {
         return response;
     }
     let label_w = galley.size().x;
-    let label_pos = Pos2::new(rect.right() - label_w, rect.top());
+    let label_pos = Pos2::new(rect.right() - action_w - label_w, rect.top());
     let line_end = (label_pos.x - 10.0).max(rect.left());
     let y = rect.top() + 6.0;
     let (from, to) = (Pos2::new(rect.left(), y), Pos2::new(line_end, y));

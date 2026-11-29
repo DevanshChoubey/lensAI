@@ -170,7 +170,7 @@ impl Running {
     }
 
     /// Reads the list and the selected release again at once.
-    fn reread_helm(&mut self) {
+    pub(in crate::app) fn reread_helm(&mut self) {
         self.w6.refresh();
         self.w6.helm.reread();
     }
