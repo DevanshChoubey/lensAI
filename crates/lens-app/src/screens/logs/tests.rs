@@ -576,6 +576,24 @@ fn the_container_chips_restart_the_stream_on_the_chosen_container() {
     assert_eq!(requests.lock().unwrap().len(), 2);
 }
 
+// derived: design/mock/index.html's logs toolbar has a "Wrap" chip that starts on (`.chip.on`) and
+// that the user can switch off; the W key does the same (the chip's hover says so).
+#[test]
+fn the_wrap_chip_starts_on_and_toggles_with_a_click_and_the_w_key() {
+    let spy = Spy::new(backend(lines(&CHECKOUT)));
+    let mut h = probe(spy, 1000, &["api"]);
+    wait_for(&mut h, "the lines", |h| has(h, "queued order 7731"));
+    assert!(h.state().view.wraps());
+    h.get_by_label("Wrap").click();
+    h.run_steps(2);
+    assert!(!h.state().view.wraps());
+    // With wrapping off the lines are still there, cut at the edge instead of wrapped.
+    assert!(has(&h, "queued order 7731"));
+    h.key_press(egui::Key::W);
+    h.run_steps(2);
+    assert!(h.state().view.wraps());
+}
+
 #[test]
 fn previous_instance_toggles_and_restarts_the_stream() {
     let spy = Spy::new(backend(lines(&CHECKOUT)));

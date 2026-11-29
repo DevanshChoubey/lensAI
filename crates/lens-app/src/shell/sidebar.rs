@@ -334,6 +334,8 @@ pub(super) fn show(
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            // The mock's nav rows are 28.8 px apart with no gap (`.nav a`).
+            ui.spacing_mut().item_spacing.y = 0.0;
             for (group, items) in NAV_GROUPS {
                 let closed = collapsed.contains(group);
                 if group_header(ui, palette, group, closed) {
@@ -364,24 +366,39 @@ fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
+                // Leave room for the caret at the right; long names truncate with a tooltip.
+                let text_w = (ui.available_width() - 22.0).max(40.0);
                 ui.vertical(|ui| {
+                    ui.set_width(text_w);
                     ui.spacing_mut().item_spacing.y = 1.0;
                     if let Some(c) = context {
+                        let lock_w = if c.protected { 20.0 } else { 0.0 };
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 7.0;
                             let (swatch, _) =
                                 ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
                             ui.painter().rect_filled(swatch, 3, c.color);
-                            ui.label(
-                                RichText::new(&c.name)
-                                    .font(theme::semibold_font(13.0))
-                                    .color(p.ink),
-                            );
+                            ui.scope(|ui| {
+                                ui.set_max_width((ui.available_width() - lock_w).max(20.0));
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&c.name)
+                                            .font(theme::semibold_font(13.0))
+                                            .color(p.ink),
+                                    )
+                                    .truncate(),
+                                )
+                                .on_hover_text(&c.full);
+                            });
                             if c.protected {
                                 ui.label(RichText::new(icons::LOCK_SIMPLE).color(p.ink_3));
                             }
                         });
-                        ui.label(RichText::new(&c.server_host).size(12.0).color(p.ink_3));
+                        ui.add(
+                            egui::Label::new(RichText::new(&c.place).size(12.0).color(p.ink_3))
+                                .truncate(),
+                        )
+                        .on_hover_text(&c.full);
                     } else {
                         ui.label(
                             RichText::new("No context open")
@@ -418,7 +435,7 @@ fn go_to_button(ui: &mut Ui, p: &Palette) -> bool {
 }
 
 fn group_header(ui: &mut Ui, p: &Palette, name: &str, closed: bool) -> bool {
-    ui.add_space(8.0);
+    ui.add_space(12.0);
     let caret = if closed {
         icons::CARET_RIGHT
     } else {
@@ -427,7 +444,12 @@ fn group_header(ui: &mut Ui, p: &Palette, name: &str, closed: bool) -> bool {
     let text = RichText::new(format!("{caret}  {name}"))
         .size(12.0)
         .color(p.ink_3);
-    let response = ui.add(egui::Button::new(text).frame(false));
+    let response = ui.add(
+        egui::Button::new(text)
+            .frame(false)
+            .min_size(Vec2::new(0.0, 21.4)),
+    );
+    ui.add_space(2.0);
     response.widget_info(|| {
         WidgetInfo::selected(WidgetType::Button, true, !closed, format!("{name} group"))
     });
@@ -443,7 +465,7 @@ fn nav_row(
 ) -> bool {
     let p = theme_palette;
     let enabled = item.is_built();
-    let size = Vec2::new(ui.available_width(), 28.0);
+    let size = Vec2::new(ui.available_width(), 28.8);
     let sense = if enabled {
         Sense::click()
     } else {

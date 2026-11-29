@@ -101,6 +101,7 @@ h3{font-size:13px}
 .nav{grid-row:1;background:var(--chrome);overflow:auto;padding:10px 10px 16px 4px}
 .nav-ctx{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-l);background:var(--sheet);box-shadow:var(--sh-1);border:1px solid var(--line);margin-bottom:8px;cursor:pointer}
 .nav-ctx .name{font-weight:600;font-size:13px;display:flex;align-items:center;gap:7px}
+.nav-ctx .name .nm,.nav-ctx .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav-ctx .swatch{width:10px;height:10px;border-radius:3px}
 .nav-ctx .meta{color:var(--ink-3);font-size:12px}
 .nav-ctx .ph{margin-left:auto;color:var(--ink-3)}
@@ -321,6 +322,8 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .logs{font-family:var(--mono);font-size:12px;line-height:1.6}
 .logs .ln{display:grid;grid-template-columns:96px 150px 52px 1fr;gap:12px;padding:1px 24px;white-space:pre-wrap}
 .logs .ln:hover{background:var(--sheet-2)}
+.logs.nowrap .ln{white-space:nowrap}
+.logs.nowrap .ln > span:last-child{overflow:hidden;text-overflow:ellipsis}
 .logs .ts{color:var(--ink-3)}
 .logs .lv.ERROR,.logs .lv.FATAL{color:var(--bad);font-weight:600}
 .logs .lv.WARN{color:var(--warn);font-weight:600}
@@ -519,9 +522,23 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 const CONTEXTS = [
   {id:"kind-dev", short:"KD", name:"kind-dev", dist:"kind 1.35", color:"#2B6390", state:"connected", protected:false, file:"~/.kube/config"},
   {id:"staging-eu", short:"SE", name:"staging-eu", dist:"k3s 1.34", color:"#1C7550", state:"connected", protected:false, file:"~/.kube/staging.yaml"},
-  {id:"prod-payments", short:"PP", name:"prod-payments", dist:"EKS 1.34", color:"#A3166F", state:"connected", protected:true, file:"~/.kube/config"},
+  {id:"prod-payments", short:"PP", name:"prod-payments", full:"arn:aws:eks:eu-west-1:111122223333:cluster/prod-payments", region:"eu-west-1", dist:"EKS 1.34", color:"#A3166F", state:"connected", protected:true, file:"~/.kube/config"},
   {id:"edge-lab", short:"EL", name:"edge-lab", dist:"unknown", color:"#9A5C06", state:"auth", protected:false, file:"~/.kube/edge.yaml"},
 ];
+/* Context display. The engine (lens-core context_display.rs) turns a machine context name into the name shown:
+   an EKS ARN becomes the cluster name with the region as the second line, gke_<project>_<location>_<cluster>
+   becomes the cluster, and so on. `full` is the kubeconfig name, shown on hover and in the switcher. The badge colour
+   is one of 8 slots chosen by FNV-1a(name, 0x1f, region) mod 8; a slot already taken moves to the next free one. */
+const SLOT_COLORS = ["#2B6390","#1C7550","#A3166F","#9A5C06","#5B4BB7","#0F7482","#B23B2E","#4D5B6B"];
+(() => {
+  const fnv = s => { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(s)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
+  const taken = new Set();
+  for (const c of CONTEXTS) {
+    let slot = fnv(c.name + "\u001f" + (c.region || "")) % 8;
+    for (let i = 0; i < 8; i++) { if (!taken.has((slot + i) % 8)) { slot = (slot + i) % 8; break; } }
+    taken.add(slot); c.color = SLOT_COLORS[slot]; c.full = c.full || c.name;
+  }
+})();
 const NAMESPACES = ["checkout","payments","ledger-sync","ingress","monitoring","kube-system"];
 const NODES = [
   {name:"ip-10-4-1-21.example.internal", role:"worker", status:"Ready", ver:"v1.34.2", cpu:[2650,4000], mem:[11.2,16], pods:"38 / 58", age:"41d", zone:"eu-a"},
@@ -624,7 +641,7 @@ function renderRail(){
   const tiles = CONTEXTS.map((c,i) => {
     const [h,txt] = c.id===cur.id && c.state!=="auth" ? fresh : CTX_SEEN[c.id];
     const tip = `${c.name}: ${txt}${c.protected?", protected":""}`;
-    return `<button class="ri ctx" style="--c:${c.color}" aria-current="${c.id===cur.id}" aria-label="${tip}" data-tip="${tip}" data-ctx="${c.id}">
+    return `<button class="ri ctx" style="--c:${c.color}" aria-current="${c.id===cur.id}" aria-label="${tip}" data-tip="${tip}" title="${c.full}" data-ctx="${c.id}">
       <span class="alt">${i+1}</span><span class="ring-av ${h}"><span class="av">${c.short}</span>${c.protected?`<span class="lk">${ic("lock-simple")}</span>`:""}</span><span class="lb">${c.name.split("-")[0]}</span></button>`; }).join("");
   const it = (attrs, icon, label, cur) => `<button class="ri" ${attrs} aria-current="${!!cur}">${ic(icon)}<span class="lb">${label}</span></button>`;
   $("#rail").innerHTML = it('data-go="home" data-tip="Home, across clusters"',"house","Home",S.screen==="home") + twinRailItem() + `<span class="sep"></span>${tiles}
@@ -638,8 +655,8 @@ function renderRail(){
 function renderNav(){
   if (TWIN.includes(S.screen)) return renderTwinNav();
   const c = ctx();
-  let h = `<div class="nav-ctx" data-go="welcome" title="Connections"><div><div class="name"><span class="swatch" style="background:${c.color}"></span>${c.name}${c.protected?ic("lock-simple","muted"):""}</div>
-    <div class="meta">${c.dist}${c.state==="auth"?", signed out":c.protected?", protected":""}</div></div>${ic("caret-up-down")}</div>
+  let h = `<div class="nav-ctx" data-go="welcome" title="${c.full}"><div style="min-width:0"><div class="name"><span class="swatch" style="background:${c.color}"></span><span class="nm">${c.name}</span>${c.protected?ic("lock-simple","muted"):""}</div>
+    <div class="meta">${c.dist}${c.region?", "+c.region:""}${c.state==="auth"?", signed out":c.protected?", protected":""}</div></div>${ic("caret-up-down")}</div>
     <button class="nav-find" data-act="palette">${ic("magnifying-glass")}Go to<kbd>Ctrl K</kbd></button>`;
   for (const [g, items] of NAV){
     h += `<div class="nav-group">${g}</div>`;
@@ -682,7 +699,7 @@ function tideHtml(what){
 function scopeHtml(){
   const c = ctx();
   return `<div class="scope">
-    <span class="chip" title="Active context"><span class="sw" style="background:${c.color}"></span>${c.name}</span>
+    <span class="chip" title="Active context: ${c.full}"><span class="sw" style="background:${c.color}"></span>${c.name}</span>
     <button class="chip ${S.ns.length?"on":""}" data-act="ns" title="Namespace scope (N)">${ic("folders")}${S.ns.length?S.ns.join(", "):"All namespaces"}${ic("caret-down")}</button>
   </div>`;
 }
@@ -1016,6 +1033,7 @@ function logLines(){
     if (i===18) out.push(`<div class="drop" role="note">1,284 lines dropped here: the stream outran the view. Pause, or narrow the filter, to keep every line.</div>`);
     out.push(`<div class="ln"><span class="ts">14:0${5+Math.floor(i/20)}:${String(s).padStart(2,"0")}.${String(i*37%1000).padStart(3,"0")}</span><span style="color:${["var(--info)","var(--accent)","var(--ok)"][i%3]}">api-${pods[i%3]}</span><span class="lv ${lv}">${lv}</span><span>${m}</span></div>`);
   }
+  out.push(`<div class="ln"><span class="ts">14:06:40.771</span><span style="color:var(--ok)">api-k7c2n</span><span class="lv INFO">INFO</span><span>{"ts":"2026-11-29T14:06:40.771Z","msg":"order queued","order":7731,"cart":"c-41827","items":[{"sku":"A-1001","qty":2},{"sku":"B-2040","qty":1}],"upstream":"payments-gateway.payments.svc.cluster.local:8443","retry":{"attempt":1,"of":3,"backoff_ms":250},"trace":"4bf92f3577b34da6a3ce929d0e0e4736"}</span></div>`);
   out.push(`<div class="ln fatal"><span class="ts">14:06:41.002</span><span style="color:var(--warn)">gateway-lm5sd</span><span class="lv FATAL">FATAL</span><span>dial tcp ledger-db.example.com:5432: connect: connection refused</span></div>`);
   return out;
 }
@@ -1024,9 +1042,9 @@ SCREENS.logs = () => header("Logs: checkout-api", `<a data-go="deployments">Depl
   <button class="btn">Previous instance</button><button class="btn">Export</button>`) + `<div class="vb" style="flex-direction:column"><div style="padding:10px 16px 0">
   <div class="toolbar"><span class="search" style="min-width:320px">${ic("magnifying-glass")}<input placeholder="Filter lines (text or /regex/)" aria-label="Filter log lines" value="payments"></span>
     <div class="seg" aria-label="Levels"><button aria-pressed="true">Error</button><button aria-pressed="true">Warn</button><button aria-pressed="true">Info</button><button aria-pressed="false">Debug</button></div>
-    <span class="chip">Since 15 min ▾</span><span class="chip">Tail 2,000 ▾</span><span class="chip on">api-2xkqp</span><span class="chip on">api-9wq4m</span><span class="chip on">api-k7c2n</span><span class="chip">+ gateway pods</span></div></div>
+    <span class="chip">Since 15 min ▾</span><span class="chip">Tail 2,000 ▾</span><span class="chip on">api-2xkqp</span><span class="chip on">api-9wq4m</span><span class="chip on">api-k7c2n</span><span class="chip">+ gateway pods</span><button class="chip ${S.logwrap===false?"":"on"}" data-act="logwrap" aria-pressed="${S.logwrap!==false}" title="Wrap long lines (W)">Wrap</button></div></div>
   <div class="hist" aria-label="Lines per 10 seconds, errors in red">${Array.from({length:90},(_,i)=>`<i class="${i%11===7||i>80&&i%3===0?"e":""}" style="height:${20+((i*37)%60)+(i>70?20:0)}%"></i>`).join("")}</div>
-  <div class="logs" style="flex:1;overflow:auto;border-top:1px solid var(--line);padding-top:6px">${logLines().join("")}</div></div>`;
+  <div class="logs ${S.logwrap===false?"nowrap":""}" style="flex:1;overflow:auto;border-top:1px solid var(--line);padding-top:6px">${logLines().join("")}</div></div>`;
 
 SCREENS.terminals = () => { S.dock = true; return header("Terminals", "Tools", "") + `<div class="vb"><div class="vb-main">
   ${S.term==="leftover"?`<div class="notice warn" style="margin-bottom:12px"><div><div class="tt">A node-shell pod was left from an earlier session</div><code>lens-node-shell-ip-10-4-2-57</code> in kube-system on staging-eu, created 2 days ago and still privileged on ip-10-4-2-57. lens-oss does not delete it without asking.
@@ -2470,6 +2488,7 @@ function act(a, el){
     case "reprepare": toast("Asked the twin to prepare the rollback again. It runs a new dry run and binds to revision 16"); break;
     case "lockquit": toast("Quit lens-oss: the window closes and every stream, forward and terminal stops"); break;
     case "dock": S.dock=!S.dock; render(); break;
+    case "logwrap": S.logwrap = S.logwrap===false; render(); break;
     case "newterm": if(S.mode==="eks"){ S.dock=true; S.dockTab=0; render(); toast("Local terminal is not available in web mode"); break; } S.dock=true; render(); toast("New local terminal bound to "+ctx().name); break;
     case "shell": S.dock=true; S.dockTab=1; render(); break;
     case "debug": toast("Debug container: choose an image (default busybox) and a container to share processes with"); break;
@@ -2561,6 +2580,7 @@ document.addEventListener("keydown", e=>{
   if(S.sel && S.screen==="pods"){ if(e.key==="l") return go("logs"); if(e.key==="s") return act("shell"); if(e.key==="y") return go("yaml"); if(e.key==="Delete") return openConfirm("delete"); }
   const m = {o:"overview",p:"pods",d:"deployments",e:"events",h:"helm",t:"topology",f:"forwards",x:"problems",n:null};
   if(e.key==="n") return openNs();
+  if((e.key==="w"||e.key==="W") && S.screen==="logs") { S.logwrap = S.logwrap===false; return render(); }
   if((e.key==="w"||e.key==="W") && S.screen!=="logs") return go("twin");
   if(m[e.key]) go(m[e.key]);
 });
@@ -2578,7 +2598,7 @@ document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ 
 
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
 /* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */
-try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k in S && typeof S[k]==="string") S[k]=v; } }catch(e){}
+try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="mockmin") mockMin=(v==="1"); else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k in S && typeof S[k]==="string") S[k]=v; } }catch(e){}
 render();
 try{ if(new URLSearchParams(location.hash.slice(1)).get("lock")) openLock(); }catch(e){}
 if(S.gitst==="override" && S.screen==="incident") openGitOverride();

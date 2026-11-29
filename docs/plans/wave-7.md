@@ -607,3 +607,29 @@ Status per item (tests in `lens-app/src/app/tests_x2.rs` unless noted):
    retry-until, and dismissed-proposal memory need data lens-api does not give; Source detail needs a new
    field; the counts are already drawn from list lengths. Nothing built; the requests in
    `docs/interface-requests.md` were made specific and marked.
+
+## U3 polish pass (wave7c/u3-polish)
+
+Owner report: the installed app on real EKS clusters (dark) "is not polished enough". Method: every
+main screen rendered by `cargo run -p lens-app --example polish --offline` (dark and light, 1440x900
+and 900x700, into `target/polish/`), the mock shot headless at the same sizes with
+`#screen=..&theme=..&mockmin=1` (a hash flag added to hide the mock-states bar), compared by eye.
+The logs, terminals and shell examples add the states the sweep does not reach.
+
+| # | Difference | Status |
+|---|---|---|
+| 1 | Context ids are full ARNs: "AA" avatars, clipped rail captions, hex endpoint in the sidebar header, whole-ARN chip. | Fixed. `lens_core::ContextDisplay` (EKS ARN, eksctl, GKE, AKS resource id, pass-through) gives name, region, initials and colour slot; the full id shows on hover, in the palette and the switcher. Eleven derived tests in `context_display.rs`. |
+| 2 | Two contexts could land on the same colour. | Fixed. Eight slots, FNV-1a, linear probing among the listed contexts (`assign_color_slots`). The old colour test was replaced because it pinned the old four-colour table. |
+| 3 | A user alias should win over the derived name. | Not done: settings has no alias key. `ContextDisplay::of(id, Some(alias))` and `ContextInfo::display` take one, so wiring it is one call once the key exists. |
+| 4 | Confirm chip shows only the display name. | Left (short chip is the mock's; the full id is on its hover in the scope chip). |
+| 5 | Logs: long JSON lines ran off screen. | Fixed. A Wrap chip (on by default, key W) wraps rows over several lines with break-anywhere; off cuts at the edge with an ellipsis. Variable-height virtualised list (D10). Mock has the chip and a JSON line. |
+| 6 | Logs: first row clipped under the toolbar, big empty area. | Not reproduced after the rewrite; rows start under the "N lines" strip (`logs-json-dark.png`). The empty area below few lines is the list's own space, as in the mock. |
+| 7 | Dock session-ended was one orange block. | Fixed. Words wrap (`wrap_words`), transcript kept, warn-coloured text as in the mock (`terminals-ended-dark.png`). |
+| 8 | Tab bar: tools in the wrong order. | Fixed: terminal then assistant, as in the mock. |
+| 9 | Tab bar hid the search box and tools when many tabs were open. | Fixed: tabs scroll sideways in the space the tools leave. App better than the mock here; mock left alone. |
+| 10 | Sidebar rows 30 px apart (mock 28.8) and group headers 8 px above (mock 12 + 2 below). | Fixed in `sidebar.rs`. |
+| 11 | "Cluster" crumb above Overview; the mock passes none. | Fixed (no crumb on Overview). |
+| 12 | Sidebar group caret: the mock has none. | Kept. App better (groups collapse); mock left alone. |
+| 13 | Sidebar scrollbar is always visible and sits over the row highlight. | Not fixed: egui's bar; floating bars need a theme-wide scroll style change that touches every screen. |
+| 14 | KPI card label weight slightly heavier than the mock. | Not fixed: Overview cards are shared with the shell tests; a weight change is cosmetic and was left for the owner's call. |
+| 15 | List table, row selection and detail pane differences. | Not mine: owned by the table and detail agents. |

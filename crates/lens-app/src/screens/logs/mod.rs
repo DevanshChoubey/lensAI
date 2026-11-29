@@ -15,6 +15,7 @@
 
 mod buffer;
 mod filter;
+mod rows;
 mod widgets;
 
 use super::pill::{PillTone, pill};
@@ -22,22 +23,15 @@ use super::states::{self, Tone};
 use crate::theme::{self, Palette, Theme};
 use buffer::{Buffer, Row};
 use egui::scroll_area::ScrollAreaOutput;
-use egui::text::{LayoutJob, TextFormat};
-use egui::{
-    Align, CornerRadius, FontId, Frame, Label, Layout, Margin, Rect, RichText, ScrollArea, Sense,
-    Shape, Stroke, TextWrapMode, Ui, UiBuilder, vec2,
-};
-use filter::{Filter, Level, LevelHit, Toggle};
+use egui::{Align, CornerRadius, Frame, Layout, Margin, RichText, ScrollArea, Stroke, Ui, vec2};
+use filter::{Filter, Toggle};
 use lens_api::{Api, DEFAULT_LOG_CAPACITY, LogRequest, LogStream};
 use lens_core::{ObjectRef, QueryError, QueryErrorKind, StreamState};
+use rows::{ROW_HEIGHT, draw_row};
 
 /// How many of the newest lines a stream starts from (`Tail 2,000` in the mock). Older lines are
 /// not fetched, and the header says so.
 pub(super) const TAIL_LINES: u32 = 2_000;
-
-/// A row's height: 12 px monospace at the mock's 1.6 line height plus its 1 px padding
-/// (`.logs .ln`), in whole pixels so rows do not blur.
-const ROW_HEIGHT: f32 = 21.0;
 
 /// Past any scroll extent: asks the list to go to its end.
 const TO_END: f32 = 1.0e9;
@@ -78,6 +72,8 @@ pub(super) struct LogsView {
     jump_to_end: bool,
     /// How many lines the last "Copy visible" copied.
     copied: Option<usize>,
+    /// Whether long lines wrap (the mock's Wrap chip, on by default) or are cut at the edge.
+    wrap: bool,
 }
 
 impl LogsView {
@@ -115,7 +111,14 @@ impl LogsView {
             mode: Mode::Follow,
             jump_to_end: false,
             copied: None,
+            wrap: true,
         }
+    }
+
+    #[cfg(test)]
+    /// Whether long lines wrap.
+    pub(super) fn wraps(&self) -> bool {
+        self.wrap
     }
 
     #[cfg(test)]
@@ -196,6 +199,11 @@ impl LogsView {
     /// state the stream is in.
     pub(super) fn show(&mut self, ui: &mut Ui, cx: &LogsCtx<'_>) {
         self.pull();
+        if !ui.ctx().egui_wants_keyboard_input()
+            && ui.input(|i| i.key_pressed(egui::Key::W) && i.modifiers.is_none())
+        {
+            self.wrap = !self.wrap;
+        }
         let state = self.stream.state();
         let p = cx.theme.palette;
         let margin = Margin::symmetric(24, 0);
@@ -279,6 +287,12 @@ impl LogsView {
                 if widgets::chip(ui, &p, name, on).clicked() && !on {
                     self.restart(cx.api, Some(name.clone()), self.request.previous);
                 }
+            }
+            if widgets::chip(ui, &p, "Wrap", self.wrap)
+                .on_hover_text("Wrap long lines (W)")
+                .clicked()
+            {
+                self.wrap = !self.wrap;
             }
         });
     }
@@ -407,14 +421,18 @@ impl LogsView {
             area = area.vertical_scroll_offset(TO_END);
         }
         let buffer = &self.buffer;
-        let out = area.show_rows(ui, ROW_HEIGHT, total, |ui, range| {
-            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            for index in range {
-                if let Some(row) = buffer.visible_row(index) {
-                    draw_row(ui, p, row);
+        let out = if self.wrap {
+            wrapped_list(ui, area, buffer, total, p)
+        } else {
+            area.show_rows(ui, ROW_HEIGHT, total, |ui, range| {
+                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                for index in range {
+                    if let Some(row) = buffer.visible_row(index) {
+                        draw_row(ui, p, row);
+                    }
                 }
-            }
-        });
+            })
+        };
         if following && !at_end(&out) {
             self.pause();
         }
@@ -438,6 +456,57 @@ impl LogsView {
         }
         (text, lines)
     }
+}
+
+/// The list with wrapping rows. Rows differ in height, so `show_rows` cannot be used: the scroll
+/// extent is the sum of each row's estimated height, the first row in view is found by adding
+/// estimates up to the viewport, and only the rows in view are laid out (rule D10).
+#[expect(
+    clippy::float_arithmetic,
+    reason = "scroll geometry in points (rule A8)"
+)]
+fn wrapped_list(
+    ui: &mut Ui,
+    area: ScrollArea,
+    buffer: &Buffer,
+    total: usize,
+    p: &Palette,
+) -> ScrollAreaOutput<()> {
+    let width = ui.available_width();
+    let glyph = rows::glyph_width(ui);
+    let height_of = |index: usize| {
+        buffer.visible_row(index).map_or(ROW_HEIGHT, |row| {
+            let lines = rows::estimated_lines(row, width, glyph);
+            lines as f32 * rows::LINE_HEIGHT + (ROW_HEIGHT - rows::LINE_HEIGHT)
+        })
+    };
+    area.show_viewport(ui, |ui, viewport| {
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        // One pass: the total height, and where the first row in view starts.
+        let (mut y, mut first, mut first_y) = (0.0_f32, None, 0.0_f32);
+        for index in 0..total {
+            let h = height_of(index);
+            if first.is_none() && y + h > viewport.min.y {
+                first = Some(index);
+                first_y = y;
+            }
+            y += h;
+        }
+        let sum = y;
+        let start = first.unwrap_or(total);
+        ui.add_space(first_y);
+        let (mut drawn_to, mut estimated_to) = (first_y, first_y);
+        for index in start..total {
+            if drawn_to > viewport.max.y {
+                break;
+            }
+            estimated_to += height_of(index);
+            if let Some(row) = buffer.visible_row(index) {
+                drawn_to += rows::draw_wrapped_row(ui, p, row);
+            }
+        }
+        ui.add_space((sum - estimated_to).max(0.0));
+    })
 }
 
 /// Whether the list shows its last row.
@@ -501,154 +570,6 @@ fn state_pill(ui: &mut Ui, p: &Palette, state: &StreamState) {
         StreamState::Failed(_) => (PillTone::Bad, "Stream failed"),
     };
     pill(ui, p, tone, text);
-}
-
-/// A level's colour (`.lv.*`).
-fn level_color(level: Level, p: &Palette) -> egui::Color32 {
-    match level {
-        Level::Fatal | Level::Error => p.bad,
-        Level::Warn => p.warn,
-        Level::Info | Level::Debug => p.ink_3,
-    }
-}
-
-/// Side margin of rows, matching the toolbar above the list.
-const SIDE: f32 = 24.0;
-/// Width of the level column, as in the mock.
-const LEVEL_COLUMN: f32 = 64.0;
-
-/// The outline of a rounded rectangle as points, for a dashed border.
-#[expect(clippy::float_arithmetic, reason = "arc geometry in points (rule A8)")]
-fn rounded_path(r: Rect, radius: f32) -> Vec<egui::Pos2> {
-    const STEPS: u16 = 6;
-    let corners = [
-        (r.right_top() + vec2(-radius, radius), -90.0_f32),
-        (r.right_bottom() + vec2(-radius, -radius), 0.0),
-        (r.left_bottom() + vec2(radius, -radius), 90.0),
-        (r.left_top() + vec2(radius, radius), 180.0),
-    ];
-    let mut path = Vec::new();
-    for (centre, start) in corners {
-        for step in 0..=STEPS {
-            let angle = (start + 90.0 * f32::from(step) / f32::from(STEPS)).to_radians();
-            path.push(centre + vec2(angle.cos(), angle.sin()) * radius);
-        }
-    }
-    if let Some(first) = path.first().copied() {
-        path.push(first);
-    }
-    path
-}
-
-/// One row: a line, or the dropped marker.
-fn draw_row(ui: &mut Ui, p: &Palette, row: &Row) {
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
-    let inset = Rect::from_min_max(rect.min + vec2(SIDE, 0.0), rect.max - vec2(SIDE, 0.0));
-    match row {
-        Row::Dropped(n) => {
-            let marker = inset.shrink2(vec2(0.0, 2.0));
-            ui.painter()
-                .rect_filled(marker, CornerRadius::same(6), p.warn_soft);
-            ui.painter().add(Shape::dashed_line(
-                &rounded_path(marker, 6.0),
-                Stroke::new(1.0, p.warn),
-                4.0,
-                3.0,
-            ));
-            ui.scope_builder(
-                UiBuilder::new()
-                    .max_rect(marker.shrink2(vec2(12.0, 0.0)))
-                    .layout(Layout::left_to_right(Align::Center)),
-                |ui| {
-                    ui.add(
-                        Label::new(RichText::new(dropped_words(*n)).size(12.0).color(p.warn))
-                            .selectable(false)
-                            .truncate(),
-                    );
-                },
-            );
-        }
-        Row::Line { line, level } => {
-            let tint = match level.as_ref().map(|hit| hit.level) {
-                Some(Level::Fatal) => Some(p.bad_soft),
-                Some(Level::Error) => Some(p.bad_soft.gamma_multiply(0.5)),
-                Some(Level::Warn | Level::Info | Level::Debug) | None => None,
-            };
-            if let Some(tint) = tint {
-                ui.painter().rect_filled(inset, 0, tint);
-            } else if response.hovered() {
-                ui.painter().rect_filled(inset, 0, p.sheet_2);
-            }
-            ui.scope_builder(
-                UiBuilder::new()
-                    .max_rect(inset.shrink2(vec2(6.0, 0.0)))
-                    .layout(Layout::left_to_right(Align::Center)),
-                |ui| {
-                    let job = line_job(ui, &line.text, level.as_ref(), p);
-                    ui.add(
-                        Label::new(job)
-                            .selectable(false)
-                            .wrap_mode(TextWrapMode::Truncate),
-                    );
-                },
-            );
-        }
-    }
-}
-
-/// A char count as points-per-glyph multiplier (lines are short; saturates).
-fn chars(s: &str) -> f32 {
-    f32::from(u16::try_from(s.chars().count()).unwrap_or(u16::MAX))
-}
-
-/// The line as styled text: anything before the level word dim (a timestamp), the level word in
-/// its colour in a fixed-width column, the message after it in ink. The job's text is the line,
-/// unchanged: the column is leading space on the message section, not characters. A line with no
-/// level leaves the column empty and starts at the message's x.
-#[expect(
-    clippy::float_arithmetic,
-    reason = "column geometry in points (rule A8)"
-)]
-fn line_job(ui: &Ui, text: &str, level: Option<&LevelHit>, p: &Palette) -> LayoutJob {
-    let font = FontId::monospace(12.0);
-    let format = |color| TextFormat {
-        font_id: font.clone(),
-        color,
-        ..TextFormat::default()
-    };
-    let memory = egui::Id::new("pod-logs-message-x");
-    let mut job = LayoutJob::default();
-    let parts = level.and_then(|hit| {
-        Some((
-            text.get(..hit.range.start)?,
-            text.get(hit.range.clone())?,
-            text.get(hit.range.end..)?,
-            hit.level,
-        ))
-    });
-    if let Some((before, word, after, level)) = parts {
-        let glyph = ui.fonts_mut(|f| f.glyph_width(&font, 'M'));
-        let word_width = glyph * chars(word);
-        ui.data_mut(|d| {
-            d.insert_temp(memory, glyph * chars(before) + LEVEL_COLUMN);
-        });
-        job.append(before, 0.0, format(p.ink_3));
-        job.append(word, 0.0, format(level_color(level, p)));
-        // The message starts at the same x on every row: the spaces that already separate it from
-        // the level word count towards the column.
-        let gap = chars(
-            after
-                .get(..after.len() - after.trim_start().len())
-                .unwrap_or(""),
-        );
-        let lead = (LEVEL_COLUMN - word_width - glyph * gap).max(0.0);
-        job.append(after, lead, format(p.ink));
-    } else {
-        let offset = ui.data(|d| d.get_temp::<f32>(memory)).unwrap_or(0.0);
-        job.append(text, offset, format(p.ink));
-    }
-    job
 }
 
 /// A stream that failed before any line arrived: what failed, and what the user can do. Exhaustive

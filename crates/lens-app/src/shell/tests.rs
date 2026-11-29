@@ -64,10 +64,19 @@ fn mock_contexts() -> Vec<ContextView> {
             status(RailHealth::Warn, "signed out"),
         ),
     ];
-    rows.iter()
-        .enumerate()
-        .map(|(i, (name, server, protected, status))| {
-            ContextView::from_info(i, &info(name, server), *protected, status.clone())
+    let infos: Vec<_> = rows
+        .iter()
+        .map(|(name, server, ..)| info(name, server))
+        .collect();
+    let displays: Vec<_> = infos.iter().map(|i| i.display(None)).collect();
+    let slots = lens_core::assign_color_slots(&displays);
+    infos
+        .iter()
+        .zip(displays)
+        .zip(slots)
+        .zip(rows.iter())
+        .map(|(((info, display), slot), (_, _, protected, status))| {
+            ContextView::from_display(info, display, slot, *protected, status.clone())
         })
         .collect()
 }
@@ -425,16 +434,37 @@ fn badges_use_the_first_letters_of_the_first_two_words() {
     assert_eq!(short_name(""), "");
 }
 
-// provenance: derived from design/mock/index.html: CONTEXTS colours by position, in order.
+// provenance: derived from design/mock/index.html (changed in Wave 7 close-out U3, with the
+// reason in the commit): context colours are one of 8 slots chosen from the name, and a slot
+// already taken moves to the next free one, so the four mock contexts never share a colour. The
+// earlier test pinned colours by list position, which the mock no longer does.
 #[test]
-fn context_colours_follow_the_mock_order() {
+fn context_colours_are_distinct_and_come_from_the_slot_palette() {
     let views = mock_contexts();
-    assert_eq!(
-        views.first().map(|v| v.color),
-        Some(theme::CONTEXT_COLORS[0])
+    assert_eq!(views.len(), 4);
+    for (i, a) in views.iter().enumerate() {
+        assert!(theme::CONTEXT_COLORS.contains(&a.color));
+        for b in views.iter().skip(i + 1) {
+            assert_ne!(a.color, b.color, "{} and {}", a.name, b.name);
+        }
+    }
+}
+
+// provenance: derived from the brief of Wave 7 close-out U3 and design/mock/index.html (`full`,
+// `region`): an EKS ARN context shows the cluster name, the region as its second line, the
+// initials of the cluster name, and keeps the ARN for hover. 111122223333 is AWS's documentation
+// account id.
+#[test]
+fn an_eks_arn_context_view_shows_the_cluster_name_region_and_keeps_the_arn() {
+    let arn = "arn:aws:eks:eu-west-1:111122223333:cluster/staging-eu";
+    let info = info(
+        arn,
+        "https://ABCDEF0123456789.gr7.eu-west-1.eks.amazonaws.com",
     );
-    assert_eq!(
-        views.get(3).map(|v| v.color),
-        Some(theme::CONTEXT_COLORS[3])
-    );
+    let display = info.display(None);
+    let view = ContextView::from_display(&info, display, 1, false, RailStatus::not_opened());
+    assert_eq!(view.name, "staging-eu");
+    assert_eq!(view.place, "eu-west-1");
+    assert_eq!(view.full, arn);
+    assert_eq!(view.short, "SE");
 }

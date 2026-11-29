@@ -172,11 +172,15 @@ impl Palette {
 /// The colours of the mock's `CONTEXTS` array, in order (`kind-dev`, `staging-eu`,
 /// `prod-payments`, `edge-lab`). They are per-context choices, the same in both themes; a user's
 /// own context colours come from settings later.
-pub const CONTEXT_COLORS: [Color32; 4] = [
+pub const CONTEXT_COLORS: [Color32; lens_core::COLOR_SLOTS] = [
     rgb(0x002B_6390),
     rgb(0x001C_7550),
     rgb(0x00A3_166F),
     rgb(0x009A_5C06),
+    rgb(0x005B_4BB7),
+    rgb(0x000F_7482),
+    rgb(0x00B2_3B2E),
+    rgb(0x004D_5B6B),
 ];
 
 /// Text on a context's coloured badge (`.ring-av .av{color:#fff}`), the same in both themes.
