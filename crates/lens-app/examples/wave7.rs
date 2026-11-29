@@ -1,4 +1,4 @@
-//! Renders the Wave 7 placeholders (the assistant panel, Settings, the lock) to PNG files:
+//! Renders the Wave 7 screens (the assistant panel, every Settings pane, every lock state) to PNG files:
 //! `cargo run -p lens-app --example wave7`. Files go to `target/screens/`.
 //!
 //! It drives the app headlessly over `FixtureBackend` (fictional data, no cluster) and renders
@@ -21,28 +21,31 @@ use lens_app::app::{App, Services};
 use lens_app::shell::ClockZone;
 use lens_core::Clock;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 type H = Harness<'static, App>;
 
-struct FixedClock;
+/// The fixture epoch plus the seconds the example advanced it by (the injected clock, rule C6).
+struct AdvClock(AtomicU64);
 
-impl Clock for FixedClock {
+impl Clock for AdvClock {
     fn now(&self) -> SystemTime {
-        fixture_epoch()
+        fixture_epoch() + Duration::from_secs(self.0.load(Ordering::SeqCst))
     }
 }
 
-fn harness(services: Services, dark: bool) -> H {
+fn harness(services: Services, dark: bool) -> (H, Arc<AdvClock>) {
+    let clock = Arc::new(AdvClock(AtomicU64::new(0)));
     let app = App::with_services(
         Arc::new(FixtureBackend::demo_dropping_after(Duration::from_hours(1))),
-        Arc::new(FixedClock),
+        clock.clone(),
         Arc::new(|| {}),
         services,
     )
     .with_zone(ClockZone::Utc);
     let h = Harness::builder()
-        .with_size(egui::vec2(1440.0, 1500.0))
+        .with_size(egui::vec2(SIZE.0, SIZE.1))
         .wgpu()
         .build_ui_state(
             |ui, app: &mut App| {
@@ -61,8 +64,11 @@ fn harness(services: Services, dark: bool) -> H {
     } else {
         egui::Theme::Light
     });
-    h
+    (h, clock)
 }
+
+/// The window of every screenshot; the mock is resized to the same before it is shot.
+const SIZE: (f32, f32) = (1440.0, 1400.0);
 
 fn wait_for(h: &mut H, what: &str, ready: impl Fn(&H) -> bool) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -109,21 +115,29 @@ fn save(h: &mut H, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn ready_services(handle: &FixtureHandle) -> Services {
+/// Services with a memory vault: the example never touches the system keychain.
+fn services(
+    vault: KeyVault,
+    auth: Option<Vec<FixtureSignIn>>,
+    endpoint: Option<&str>,
+) -> (Services, FixtureHandle) {
+    let handle = FixtureHandle::new(FixtureScript::AnswerAndProposal);
     let mut settings = lens_core::Settings::default();
     settings.protected.insert("prod-payments".to_owned());
-    settings.assistant.provider = Some(lens_core::ProviderKind::Compatible);
-    settings.assistant.endpoint = Some("http://127.0.0.1:11434/v1".to_owned());
-    settings.assistant.model = Some("example-large".to_owned());
-    Services {
-        settings: Some(Arc::new(SettingsStore::in_memory(settings))),
-        authenticator: Some(Arc::new(FixtureAuthenticator::new([
-            FixtureSignIn::Cancel,
-            FixtureSignIn::Accept,
-        ]))),
-        assistant: Some(AssistantParts::from_fixture(handle)),
-        vault: Some(KeyVault::memory()),
+    if let Some(endpoint) = endpoint {
+        settings.assistant.provider = Some(lens_core::ProviderKind::Compatible);
+        settings.assistant.endpoint = Some(endpoint.to_owned());
+        settings.assistant.model = Some("example-large".to_owned());
     }
+    let services = Services {
+        settings: Some(Arc::new(SettingsStore::in_memory(settings))),
+        authenticator: auth.map(|script| {
+            Arc::new(FixtureAuthenticator::new(script)) as Arc<dyn lens_api::Authenticator>
+        }),
+        assistant: Some(AssistantParts::from_fixture(&handle)),
+        vault: Some(vault),
+    };
+    (services, handle)
 }
 
 fn ctrl(h: &mut H, key: egui::Key) {
@@ -131,33 +145,195 @@ fn ctrl(h: &mut H, key: egui::Key) {
     h.run_steps(3);
 }
 
-fn main() -> Result<()> {
-    // No provider yet: the panel says what is still needed; Settings has no lock.
-    let mut h = harness(Services::default(), false);
+/// Opens the Settings pane `title` from the pane list (the rail also has an "Assistant" entry).
+fn pane(h: &mut H, title: &str) -> Result<()> {
+    let entry = h
+        .get_all_by_label(title)
+        .find(|n| n.rect().min.x > 300.0 && n.rect().min.x < 700.0 && n.rect().min.y > 80.0);
+    let Some(entry) = entry else {
+        bail!("the Settings pane list has no entry {title:?}");
+    };
+    entry.click();
+    h.run_steps(4);
+    Ok(())
+}
+
+fn expect(h: &H, text: &str) -> Result<()> {
+    if has(h, text) {
+        Ok(())
+    } else {
+        bail!("the screen does not show {text:?}")
+    }
+}
+
+/// The mock's provider host (`AI_HOST`), for the Settings screens.
+const MOCK_HOST: &str = "https://api.example.com/v1";
+/// A model on this machine, which needs no key: the Ask why flow of the fixture.
+const LOCAL: &str = "http://127.0.0.1:11434/v1";
+
+/// Every pane, each with a text only that pane draws (so a pane that was not reached fails).
+const PANES: [(&str, &str, &str); 11] = [
+    (
+        "Appearance",
+        "appearance",
+        "Follows the system until you choose.",
+    ),
+    (
+        "Clusters",
+        "clusters",
+        "After this long a dropped watch turns the view stale.",
+    ),
+    (
+        "MCP server",
+        "mcp",
+        "Lets an AI agent use the same capabilities",
+    ),
+    ("Agent access", "agent", "Why it stops"),
+    (
+        "Workspaces",
+        "workspaces",
+        "A workspace remembers open tabs",
+    ),
+    (
+        "Collections",
+        "collections",
+        "Saved lists of objects across clusters",
+    ),
+    ("Audit", "audit", "Every cluster-changing action"),
+    ("Backup", "backup", "Back up settings"),
+    (
+        "Security",
+        "security",
+        "Hides this window until you sign in",
+    ),
+    ("Updates", "updates", "Only when you turn this on."),
+    (
+        "Assistant",
+        "assistant",
+        "Both buttons contact the provider.",
+    ),
+];
+
+fn settings_states() -> Result<()> {
+    // A system with a sign-in and a provider, key saved: every pane.
+    let (svc, _handle) = services(
+        KeyVault::memory_with_key("fictional-key"),
+        Some(vec![]),
+        Some(MOCK_HOST),
+    );
+    let (mut h, _clock) = harness(svc, false);
+    open(&mut h, egui::Key::Num2, "Pods")?;
+    ctrl(&mut h, egui::Key::Comma);
+    for (title, name, marker) in PANES {
+        pane(&mut h, title)?;
+        // The keychain answers on its own thread: wait for the key row of the pane's state.
+        let ready = if name == "assistant" {
+            "Remove"
+        } else {
+            marker
+        };
+        wait_for(&mut h, ready, |h| has(h, ready))?;
+        h.run_steps(3);
+        expect(&h, marker)?;
+        let name = if name == "assistant" {
+            "assistant-key-saved"
+        } else {
+            name
+        };
+        save(&mut h, &format!("wave7-settings-{name}"))?;
+    }
+    // Assistant with nothing set up, a keychain with no key.
+    let (svc, _handle) = services(KeyVault::memory(), Some(vec![]), None);
+    let (mut h, _clock) = harness(svc, false);
+    open(&mut h, egui::Key::Num2, "Pods")?;
+    ctrl(&mut h, egui::Key::Comma);
+    pane(&mut h, "Assistant")?;
+    wait_for(&mut h, "the key field", |h| {
+        has(h, "Save to the system keychain")
+    })?;
+    h.run_steps(3);
+    save(&mut h, "wave7-settings-assistant-nokey")?;
+    // The keychain is not available.
+    let (svc, _handle) = services(
+        KeyVault::memory_unavailable(),
+        Some(vec![]),
+        Some(MOCK_HOST),
+    );
+    let (mut h, _clock) = harness(svc, false);
+    open(&mut h, egui::Key::Num2, "Pods")?;
+    ctrl(&mut h, egui::Key::Comma);
+    pane(&mut h, "Assistant")?;
+    wait_for(&mut h, "the keychain notice", |h| {
+        has(h, "The system keychain is not available")
+    })?;
+    h.run_steps(3);
+    save(&mut h, "wave7-settings-assistant-keychain-missing")?;
+    // No system sign-in: the Security pane's disabled lock rows.
+    let (svc, _handle) = services(KeyVault::memory(), None, None);
+    let (mut h, _clock) = harness(svc, false);
+    open(&mut h, egui::Key::Num2, "Pods")?;
+    ctrl(&mut h, egui::Key::Comma);
+    pane(&mut h, "Security")?;
+    expect(&h, "No system sign-in is available")?;
+    save(&mut h, "wave7-settings-security-unavailable")?;
+    Ok(())
+}
+
+fn lock_states() -> Result<()> {
+    let script = vec![
+        FixtureSignIn::Cancel,
+        FixtureSignIn::Fail,
+        FixtureSignIn::Accept,
+    ];
+    let (svc, _handle) = services(KeyVault::memory(), Some(script), None);
+    let (mut h, clock) = harness(svc, false);
+    open(&mut h, egui::Key::Num2, "Pods")?;
+    h.run_steps(2);
+    clock.0.fetch_add(15 * 60, Ordering::SeqCst);
+    h.run_steps(4);
+    expect(
+        &h,
+        "Locked after 15 minutes without keyboard or pointer input.",
+    )?;
+    save(&mut h, "wave7-lock-idle")?;
+    for (name, text) in [
+        ("cancelled", "Sign-in cancelled"),
+        ("failed", "The system did not accept the sign-in"),
+    ] {
+        let Some(button) = h.get_all_by_label("Unlock with system sign-in").next() else {
+            bail!("the lock card has no sign-in button");
+        };
+        button.click();
+        wait_for(&mut h, text, |h| has(h, text))?;
+        h.run_steps(3);
+        save(&mut h, &format!("wave7-lock-{name}"))?;
+    }
+    let Some(button) = h.get_all_by_label("Unlock with system sign-in").next() else {
+        bail!("the lock card has no sign-in button");
+    };
+    button.click();
+    wait_for(&mut h, "the unlock", |h| !has(h, "is locked"))?;
+    ctrl(&mut h, egui::Key::L);
+    expect(&h, "Locked with Ctrl+L.")?;
+    save(&mut h, "wave7-lock-manual")?;
+    Ok(())
+}
+
+fn assistant_states() -> Result<()> {
+    // No provider yet: the panel says what is still needed.
+    let (svc, _handle) = services(KeyVault::memory(), None, None);
+    let (mut h, _clock) = harness(svc, false);
     open(&mut h, egui::Key::Num2, "Pods")?;
     ctrl(&mut h, egui::Key::I);
     save(&mut h, "wave7-panel-setup")?;
-    ctrl(&mut h, egui::Key::Comma);
-    save(&mut h, "wave7-settings-appearance-first")?;
-    for pane in ["Assistant", "Security", "Appearance", "Audit"] {
-        // The settings list sits right of the rail and left of the panel (the rail also has an
-        // "Assistant" entry).
-        let entry = h
-            .get_all_by_label(pane)
-            .find(|n| n.rect().min.x > 300.0 && n.rect().min.x < 500.0);
-        if let Some(entry) = entry {
-            entry.click();
-        }
-        h.run_steps(3);
-        save(
-            &mut h,
-            &format!("wave7-settings-{}", pane.to_lowercase().replace(' ', "-")),
-        )?;
-    }
 
     // Ready: Ask why on the crash notice, then the answer and its proposal.
-    let handle = FixtureHandle::new(FixtureScript::AnswerAndProposal);
-    let mut h = harness(ready_services(&handle), false);
+    let (svc, _handle) = services(
+        KeyVault::memory_with_key("fictional-key"),
+        None,
+        Some(LOCAL),
+    );
+    let (mut h, _clock) = harness(svc, false);
     open(&mut h, egui::Key::Num2, "Pods")?;
     ctrl(&mut h, egui::Key::I);
     save(&mut h, "wave7-panel-ready")?;
@@ -180,9 +356,12 @@ fn main() -> Result<()> {
     }
     wait_for(&mut h, "the proposal", |h| has(h, "Proposal: "))?;
     save(&mut h, "wave7-panel-answer")?;
+    Ok(())
+}
 
-    // The lock, locked by hand.
-    ctrl(&mut h, egui::Key::L);
-    save(&mut h, "wave7-lock")?;
+fn main() -> Result<()> {
+    settings_states()?;
+    lock_states()?;
+    assistant_states()?;
     Ok(())
 }

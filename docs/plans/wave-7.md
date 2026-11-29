@@ -524,3 +524,12 @@ build `AssistantParts` over a real `ReadSource` on a given `ClusterBackend`, wit
   server's message (D7).
 - **Pre-existing failure.** `lens-app` `screens::logs::tests::paused_keeps_receiving_...` failed on the
   baseline run before any A7 change (timing under load); untouched.
+### F7 and G7 notes (2026-11-29)
+
+- F7: all ten panes follow the mock. Built: Appearance, Clusters, Assistant, Agent access, Security, Updates. Not built (MCP server, Workspaces, Collections, Audit, Backup) show the mock's description and disabled controls under a "Not built yet" notice, with none of the mock's fictional rows.
+- Text size and density are disabled with a reason; watch reconnect is disabled with the engine's `Unsupported` reason from `applied_settings()`. High contrast and weekly updates are disabled. The mock carries the same states.
+- The API key is held in `KeyText` (redacting Debug), sent only in `Action::SaveKey`. Opening Settings or the lock contacts no model.
+- G7: the lock card matches the mock's `openLock` (opaque, not dismissable, buttons side by side); the idle wording comes from the `lock_after` setting; the idle timer stays on the injected clock.
+- Geist Medium is its own family (`medium_font`) for buttons, segments and the current nav item.
+- Tests build a memory vault so they never touch the real keychain.
+- Screenshots: `cargo run --example wave7 --offline` writes `target/screens/wave7-settings-*.png` and `wave7-lock-*.png`.
