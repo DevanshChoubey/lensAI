@@ -158,17 +158,27 @@ impl Api {
         fut: crate::backend::BoxFuture,
         span: tracing::Span,
     ) -> Watch<T> {
-        let task = self.handle().map(|handle| {
+        let tasks = self.spawn_watch_task(sink, fut, span).into_iter().collect();
+        Watch { slot, tasks }
+    }
+
+    /// Runs one backend watch on the runtime. When it ends, whatever it last showed is no
+    /// longer live.
+    fn spawn_watch_task<T: Clone + Send + Sync + 'static>(
+        &self,
+        sink: WatchSink<T>,
+        fut: crate::backend::BoxFuture,
+        span: tracing::Span,
+    ) -> Option<JoinHandle<()>> {
+        self.handle().map(|handle| {
             handle.spawn(tracing::Instrument::instrument(
                 async move {
                     fut.await;
-                    // The backend's watch ended. Whatever it last showed is no longer live.
                     sink.dropped();
                 },
                 span,
             ))
-        });
-        Watch { slot, task }
+        })
     }
 }
 
@@ -212,7 +222,8 @@ impl<T> Ticket<T> {
 /// A running watch. Dropping it cancels the watch (rule D4).
 pub struct Watch<T> {
     slot: Arc<Slot<T>>,
-    task: Option<JoinHandle<()>>,
+    /// One task per backend watch; a merged list (Roles) has two.
+    tasks: Vec<JoinHandle<()>>,
 }
 
 impl<T> Watch<T> {
@@ -229,7 +240,7 @@ impl<T> Watch<T> {
 
 impl<T> Drop for Watch<T> {
     fn drop(&mut self) {
-        if let Some(task) = self.task.take() {
+        for task in self.tasks.drain(..) {
             task.abort();
         }
     }
@@ -238,7 +249,14 @@ impl<T> Drop for Watch<T> {
 mod actions;
 mod derived;
 pub use derived::ProblemSources;
+mod kinds;
+mod merge;
+mod overview;
+mod overview_capacity;
+mod overview_counts;
+pub use overview::{KindSource, OverviewSources};
 mod reads;
+mod reveal;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
@@ -247,6 +265,12 @@ mod test_support_free;
 mod tests;
 #[cfg(test)]
 mod tests_actions;
+#[cfg(test)]
+mod tests_kinds;
+#[cfg(test)]
+mod tests_overview;
+#[cfg(test)]
+mod tests_reveal;
 #[cfg(test)]
 mod tests_streams;
 #[cfg(test)]
