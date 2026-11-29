@@ -302,7 +302,7 @@ fn open_logs(h: &mut H, pod: &str) -> Result<()> {
     h.get_by_label(pod).click();
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
-    wait_for(h, "the detail", |h| has(h, "Back to Pods"))?;
+    wait_for(h, "the detail", |h| has(h, "Collapse"))?;
     wait_for(h, "the pod", |h| h.query_by_label("Containers").is_some())?;
     h.get_by_label("Logs tab").click();
     h.run_steps(2);

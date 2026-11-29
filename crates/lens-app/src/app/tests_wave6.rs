@@ -104,8 +104,10 @@ fn install_and_upgrade_are_drawn_disabled() {
     let mut h = staging();
     h.key_press(egui::Key::H);
     wait_until(&mut h, "the Helm releases screen", on_helm);
-    // Upgrade is in the detail panel, which opens on the first release once the list is read; its
-    // label leads with an icon.
+    // Upgrade is in the release's side pane, which a click on its row opens; its label leads with
+    // an icon.
+    wait_until(&mut h, "the releases", |h| shown(h, "edge-proxy"));
+    h.get_by_label("edge-proxy").click();
     wait_until(&mut h, "the Upgrade button", |h| shown(h, "Upgrade"));
     for title in ["Install chart", "Upgrade"] {
         let node = h

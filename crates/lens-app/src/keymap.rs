@@ -155,6 +155,9 @@ pub struct Binding {
     pub short: &'static str,
     /// Where the bottom bar shows it.
     pub hints: &'static [HintOn],
+    /// Where the bottom bar shows it under another word (Esc is "Back" on the page, "Close" for
+    /// the pane beside the list).
+    pub also: (&'static [HintOn], &'static str),
     /// Whether the overlay lists it. A key that shares a row with another (Down with Up, Alt+2
     /// with Alt+1) is not listed twice.
     pub listed: bool,
@@ -186,6 +189,7 @@ impl Binding {
             label,
             short: label,
             hints: &[],
+            also: (&[], ""),
             listed: true,
             in_text: false,
             repeats: false,
@@ -198,6 +202,21 @@ impl Binding {
         self.hints = on;
         self.short = short;
         self
+    }
+
+    /// Also shown in the bottom bar on `on`, as `short`.
+    const fn also_hint(mut self, on: &'static [HintOn], short: &'static str) -> Self {
+        self.also = (on, short);
+        self
+    }
+
+    /// The word the bottom bar shows for it on `on`.
+    pub fn word(&self, on: HintOn) -> &'static str {
+        if self.also.0.contains(&on) {
+            self.also.1
+        } else {
+            self.short
+        }
     }
 
     /// Not a row of its own on the overlay.
@@ -302,6 +321,7 @@ pub const BINDINGS: &[Binding] = &[
         "Close, one thing per press",
     )
     .hint(DETAIL, "Back")
+    .also_hint(POD_LIST, "Close")
     .in_text(),
     // Go, outside text fields.
     Binding::new(
@@ -760,7 +780,9 @@ pub fn listed(group: Group) -> impl Iterator<Item = &'static Binding> {
 
 /// The bindings the bottom bar shows on `on`, in table order.
 pub fn hints(on: HintOn) -> impl Iterator<Item = &'static Binding> {
-    let mut all: Vec<&'static Binding> = all().filter(|b| b.hints.contains(&on)).collect();
+    let mut all: Vec<&'static Binding> = all()
+        .filter(|b| b.hints.contains(&on) || b.also.0.contains(&on))
+        .collect();
     all.sort_by_key(|b| b.bar_order);
     all.into_iter()
 }

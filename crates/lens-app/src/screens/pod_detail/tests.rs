@@ -58,7 +58,7 @@ fn open_gateway(h: &mut AppHarness) {
     h.get_by_label(GATEWAY).click();
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
-    wait_until(h, "the detail", |h| has_label(h, "Back to Pods"));
+    wait_until(h, "the detail", |h| has_label(h, "Collapse"));
 }
 
 fn open_tab(h: &mut AppHarness, tab: &str) {
@@ -245,7 +245,7 @@ fn a_context_without_detail_says_unsupported_for_the_pod_and_the_yaml() {
         .expect("a Pods entry")
         .click();
     wait_until(&mut h, "live pods", |h| {
-        has_label(h, "hello-web-5d8f7b6c9-4vq2k")
+        h.query_by_label("hello-web-5d8f7b6c9-4vq2k").is_some()
     });
     h.get_by_label("hello-web-5d8f7b6c9-4vq2k").click();
     h.run_steps(2);
@@ -700,9 +700,9 @@ fn leaving_the_pods_screen_closes_the_detail_and_drops_the_events_watch() {
     let (mut h, dropped) = spied_app();
     open_staging_pods(&mut h);
     open_gateway(&mut h);
-    // derived: the mock's expanded crumb collapses to list plus pane; the pane's close button then
+    // derived: the expanded pane's Collapse button returns to list plus pane; the pane's close button then
     // drops the detail and its watch.
-    h.get_by_label("Back to Pods").click();
+    h.get_by_label("Collapse").click();
     h.run_steps(3);
     assert!(h.state().open_detail().is_some());
     h.get_by_label("Close pod").click();
@@ -754,4 +754,30 @@ fn the_l_key_and_the_logs_button_open_logs_and_y_shows_the_yaml() {
     h.key_press(egui::Key::Y);
     h.run_steps(2);
     assert_eq!(h.state().screen.tab(), DetailTab::Yaml);
+}
+
+#[test]
+fn the_pods_bar_offers_esc_close_beside_the_pane_and_esc_back_when_expanded() {
+    // derived: the mock's hint bar (design/mock/index.html, `Esc Close` chip with a pane open;
+    // NOTES.md, Object side pane) and the owner's expand rule.
+    let (mut h, _clock) = staging_pods();
+    h.run_steps(3);
+    h.get_by_label("Esc: Close");
+    open_gateway(&mut h);
+    h.get_by_label("Esc: Back");
+    assert!(h.query_by_label("Esc: Close").is_none());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    h.get_by_label("Esc: Close");
+}
+
+#[test]
+fn the_expanded_page_has_no_crumb_title_or_back_button() {
+    // derived: the mock's expanded page (`.expanded-page`) starts with the pane bar and the
+    // pod's own header; it has no "Pods / ns" crumb and no second title above it.
+    let (mut h, _clock) = staging_pods();
+    open_gateway(&mut h);
+    h.get_by_label("Collapse");
+    assert!(h.query_by_label_contains("Pods / ").is_none());
+    assert!(h.query_by_label("Back to Pods").is_none());
 }

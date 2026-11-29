@@ -15,6 +15,7 @@ mod deployments;
 mod events;
 mod forwards;
 mod helm;
+pub(crate) mod panel_size;
 pub(crate) use events::Target;
 pub(crate) use helm::{HelmDetailFeed, HelmRequest, RELEASES_EVERY};
 mod kinds;
@@ -298,13 +299,13 @@ impl Screens {
             crate::shell::Screen::Kind(_) => self.kinds.key(key),
             crate::shell::Screen::Secrets => self.secrets.key(key),
             crate::shell::Screen::CustomResources => self.crds.key(key),
+            crate::shell::Screen::Helm => self.helm.key(key),
             crate::shell::Screen::Namespaces
             | crate::shell::Screen::Events
             | crate::shell::Screen::Problems
             | crate::shell::Screen::Overview
             | crate::shell::Screen::PortForwards
             | crate::shell::Screen::Terminals
-            | crate::shell::Screen::Helm
             | crate::shell::Screen::Topology
             | crate::shell::Screen::NotBuilt => {}
         }
@@ -363,8 +364,30 @@ impl Screens {
     /// Forgets every selection: it named a row of a context that is no longer open.
     pub fn clear_selection(&mut self) {
         self.pods.selected = None;
+        self.pods.bulk.clear();
         self.namespaces.selected = None;
         self.helm.clear();
+    }
+
+    /// The next ticked pod of the Pods list to open a delete confirmation for, after "Delete
+    /// selected" was pressed; one at a time.
+    pub fn pods_bulk_next(&mut self, context: &ContextId) -> Option<ObjectRef> {
+        let (namespace, name) = self.pods.bulk.next()?;
+        Some(ObjectRef {
+            context: context.clone(),
+            namespace: Some(namespace),
+            kind: ResourceKind::Pod,
+            name,
+        })
+    }
+
+    /// A pod's delete confirmation closed: a confirmed one is unticked, a cancel stops the rest.
+    pub fn pods_bulk_ended(&mut self, pod: &ObjectRef, done: bool) {
+        if let Some(namespace) = &pod.namespace {
+            self.pods
+                .bulk
+                .ended(&(namespace.clone(), pod.name.clone()), done);
+        }
     }
 
     /// After the scope changed: forgets a selected pod that the new scope does not list.
@@ -406,6 +429,8 @@ impl Screens {
     /// No pod detail is open: the next one opens beside the list.
     pub(crate) fn pods_pane_closed(&mut self) {
         self.pods.mode = side_pane::Mode::Open;
+        // The row is deselected with the pane (the mock).
+        self.pods.selected = None;
     }
 
     /// Whether the open pod's detail is expanded over the list.

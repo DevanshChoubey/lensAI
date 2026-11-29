@@ -182,8 +182,8 @@ button.chip:hover{border-color:var(--line-2);color:var(--ink)}
 .split.topo-split{grid-template-columns:minmax(0,1fr) 320px}
 .split > .pane{overflow:auto;min-height:0}
 /* Object side pane: list screens that open a detail. Width is --pw (dragged, kept for the session). */
-.split.obj{grid-template-columns:minmax(0,1fr) var(--pw,380px);position:relative}
-.split.obj .grip{position:absolute;top:0;bottom:0;right:calc(var(--pw,380px) - 3px);width:7px;cursor:col-resize;z-index:5;touch-action:none}
+.split.obj{grid-template-columns:minmax(0,1fr) min(var(--pw,380px),80%);position:relative}
+.split.obj .grip{position:absolute;top:0;bottom:0;right:calc(min(var(--pw,380px),80%) - 3px);width:7px;cursor:col-resize;z-index:5;touch-action:none}
 .split.obj .grip::after{content:"";position:absolute;left:3px;top:0;bottom:0;width:1px;background:transparent}
 .split.obj .grip:hover::after,.split.obj .grip.drag::after{left:2px;width:3px;background:var(--accent)}
 .pane-bar{display:flex;align-items:center;gap:2px;padding:6px 8px 0 16px;font-size:12px;color:var(--ink-3)}
@@ -258,6 +258,12 @@ table.t{width:100%;border-collapse:separate;border-spacing:0}
 .t .nm{font-weight:500;color:var(--ink)}
 .t .sub{color:var(--ink-3);font-size:12px;white-space:normal}
 .t input[type=checkbox]{accent-color:var(--accent)}
+.cols-wrap{position:relative;display:inline-block}
+.cols-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:20;min-width:180px;background:var(--sheet);border:1px solid var(--line-2);border-radius:var(--r-m,8px);box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px}
+.cols-pop h3{font-size:11px;font-weight:600;color:var(--ink-3);margin:2px 6px 4px;text-transform:none}
+.cols-pop label{display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:6px;cursor:pointer}
+.cols-pop label:hover{background:var(--hover,var(--bg-2))}
+.t.hide-mem .mem,.t.hide-node .node,.t.hide-age .age{display:none}
 .tcard{border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden;background:var(--sheet);box-shadow:var(--sh-1)}
 .tcard .t th{background:var(--sheet-2)}
 /* status: soft pill with a dot */
@@ -382,7 +388,10 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 
 /* side drawer: assistant */
 .body-wrap{display:flex;flex:1;min-height:0;position:relative}
-.drawer{width:390px;flex:none;border-left:1px solid var(--line);background:var(--sheet);display:flex;flex-direction:column;min-height:0}
+.drawer{width:var(--dw,390px);min-width:320px;max-width:80%;position:relative;flex:none;border-left:1px solid var(--line);background:var(--sheet);display:flex;flex-direction:column;min-height:0}
+.dgrip{position:absolute;top:0;bottom:0;left:-3px;width:7px;cursor:col-resize;z-index:5;touch-action:none}
+.dgrip::after{content:"";position:absolute;left:3px;top:0;bottom:0;width:1px;background:transparent}
+.dgrip:hover::after,.dgrip.drag::after{left:2px;width:3px;background:var(--accent)}
 .drawer-h{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
 .drawer-h .ph{color:var(--accent);font-size:18px}
 .drawer-b{flex:1;overflow:auto;padding:14px 16px}
@@ -555,6 +564,95 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .w11-hist .lbl{fill:var(--ink-2);font-weight:500}
 .w11-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px}
 .w11-tiles .kv{border:1px solid var(--line);border-radius:var(--r-l);padding:8px 10px;background:var(--sheet)}
+/* ---------- UX recheck (2026-11-30): tabs, dock, context switcher, freshness actions, topology controls ---------- */
+/* UXR-T1: every tab carries its cross, faint at rest; UXR-T2: tabs shrink to 112 px, then the strip scrolls with chevrons */
+.tab .x{opacity:.55}
+.tab:hover .x,.tab[aria-selected="true"] .x{opacity:1}
+.tabs .tab{flex:0 1 auto;min-width:112px;max-width:220px}
+.tab .tlab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.tab .ctxmark,.tab .x,.tab .pin{flex:none}
+.tabs .tab.pinned{flex:none;min-width:0;max-width:none;padding-right:10px;position:sticky;left:0;z-index:1;background:var(--sheet)}
+.tabs .tab.pinned[aria-selected="true"]{background:var(--sheet-2)}
+.tab .pin{color:var(--ink-3);font-size:12px}
+.tab.preview .tlab{font-style:italic}
+.tabs-wrap{display:flex;align-items:center;gap:2px;flex:1;min-width:0}
+.tab-nav{flex:none;width:24px;height:26px;display:none;place-items:center;border-radius:var(--r-s);color:var(--ink-3)}
+.tab-nav:hover{background:var(--sheet-2);color:var(--ink)}
+.tabs-wrap.over .tab-nav{display:grid}
+.tabs-wrap.over .tabs{mask-image:linear-gradient(90deg,transparent 0,#000 12px,#000 calc(100% - 12px),transparent 100%)}
+.tab-all{flex:none;display:none;align-items:center;gap:4px;height:26px;padding:0 7px;border-radius:var(--r-s);color:var(--ink-2);font-size:12px;font-weight:500;border:1px solid var(--line)}
+.tab-all:hover{background:var(--sheet-2)}
+.tabs-wrap.over .tab-all{display:flex}
+/* menus: tab context menu, all-tabs list, dock menu, context switcher (UXR-T2, T4, K1, C3) */
+.cmenu{position:fixed;z-index:60;min-width:230px;max-height:70vh;overflow:auto;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow);padding:4px;font-size:13px}
+.cmenu > button{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border-radius:var(--r-s);text-align:left;color:var(--ink)}
+.cmenu > button:hover{background:var(--sheet-2)}
+.cmenu > button:disabled{color:var(--ink-3);pointer-events:none}
+.cmenu > button .ph{color:var(--ink-3);width:16px}
+.cmenu > button kbd{margin-left:auto}
+.cmenu .sepr{height:1px;background:var(--line);margin:4px 2px}
+.cmenu .hd{padding:6px 8px 4px;font-size:12px;color:var(--ink-3)}
+.cmenu input{width:100%;border:1px solid var(--line-2);border-radius:var(--r-m);padding:6px 8px;background:var(--sheet);color:var(--ink);outline:0;margin-bottom:4px}
+.cmenu input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.cmenu .mrow{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:var(--r-s);cursor:pointer}
+.cmenu .mrow:hover,.cmenu .mrow.on{background:var(--sheet-2)}
+.cmenu .mrow .tlab{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmenu .mrow .x{width:20px;height:20px;display:grid;place-items:center;border-radius:4px;color:var(--ink-3);flex:none}
+.cmenu .mrow .x:hover{background:var(--sheet-3);color:var(--ink)}
+.cmenu .foot{display:flex;gap:6px;padding:6px 4px 2px;border-top:1px solid var(--line);margin-top:4px;color:var(--ink-3);font-size:12px;align-items:center}
+.ctxsw{width:430px}
+.ctxsw .mrow{align-items:flex-start;padding:7px 8px}
+.ctxsw .cav{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:10.5px;font-weight:600;flex:none;margin-top:1px}
+.ctxsw .cnm{font-weight:500;display:flex;gap:6px;align-items:center}
+.ctxsw .csub{font-size:12px;color:var(--ink-3)}
+.ctxsw .cfull{font-family:var(--mono);font-size:11px;color:var(--ink-3);white-space:nowrap}
+.ctxsw .cst{margin-left:auto;flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:12px;color:var(--ink-3)}
+.empty-tabs{margin:auto;text-align:center;max-width:440px;color:var(--ink-3);padding:24px}
+.empty-tabs h2{color:var(--ink);margin:10px 0 6px}
+.empty-tabs .btns{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:12px}
+/* UXR-K1/K2/K4/K5: dock tab crosses, resize grip, maximise, ended actions, empty bar */
+.dock{position:relative}
+.dock-tabs .dt .x{width:16px;height:16px;display:grid;place-items:center;border-radius:4px;color:var(--ink-3);opacity:.6;margin-right:-4px}
+.dock-tabs .dt:hover .x,.dock-tabs .dt[aria-selected="true"] .x{opacity:1}
+.dock-tabs .dt .x:hover{background:var(--sheet-3);color:var(--ink)}
+.dock-tabs .dt .x .ph{font-size:11px}
+.dock-tabs .dt{white-space:nowrap;flex:0 1 auto;min-width:0;max-width:260px}
+.dock-tabs .dt .dl{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dock-tabs .dt .ctxmark,.dock-tabs .dt .x{flex:none}
+.tabs .tab.pinned{box-shadow:6px 0 6px -4px rgba(0,0,0,.25)}
+.keymap .kr kbd{white-space:nowrap;flex:none;align-self:flex-start}
+.dock-tabs .dt .ended{width:6px;height:6px;border-radius:50%;background:var(--ink-3)}
+.dock-grip{position:absolute;left:0;right:0;top:-4px;height:8px;cursor:ns-resize;z-index:3}
+.dock-grip:hover,.dock-grip.drag{background:linear-gradient(transparent 3px,var(--accent) 3px,var(--accent) 5px,transparent 5px)}
+.dock.closed .dock-grip{display:none}
+.dock-empty{color:var(--ink-3);display:flex;align-items:center;gap:8px}
+.term .endact{display:flex;gap:6px;margin-top:8px;font-family:var(--sans);white-space:normal}
+.term .endact .btn{background:#161B22;border-color:#2A313B;color:#D4DDE6}
+/* UXR-F1/F3: the freshness line ends in an action; the status bar freshness is a button */
+.tide .tide-act{flex:none;min-height:24px;padding:1px 8px;font-size:12px}
+.status .live{cursor:pointer;border-radius:4px;padding:0 4px}
+.status .live:hover{background:var(--sheet-3)}
+/* UXR-C4: the rail's context tiles scroll between the top and bottom groups */
+.rail-ctx{display:flex;flex-direction:column;align-items:center;gap:2px;overflow-y:auto;overflow-x:hidden;min-height:0;flex:0 1 auto;scrollbar-width:none;width:100%;
+  mask-image:linear-gradient(transparent 0,#000 8px,#000 calc(100% - 16px),transparent 100%)}
+.rail-ctx .ri{flex:none}
+.rail{min-height:0;overflow:hidden}
+/* UXR-O1/O2/P1: topology canvas pans and zooms; details panel closes */
+.topo-canvas{position:relative;overflow:auto;cursor:grab;height:480px}
+.topo-canvas.pan{cursor:grabbing}
+.topo-canvas svg.topo{min-height:0;height:auto;display:block}
+.topo-zoom{position:sticky;left:12px;bottom:12px;float:left;display:inline-flex;align-items:center;gap:2px;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--sh-1);padding:2px;margin:-46px 0 0 12px;z-index:2}
+.topo-zoom button{min-width:28px;height:26px;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;border-radius:var(--r-s);color:var(--ink-2);font-size:12px;font-weight:500;padding:0 6px}
+.topo-zoom button:hover{background:var(--sheet-2);color:var(--ink)}
+.topo-zoom .sepv{width:1px;height:16px;background:var(--line)}
+.topo .node .rdp{font-size:10.5px;font-weight:600}
+.split.topo-split.nosel{grid-template-columns:minmax(0,1fr)}
+/* UXR-L2: sortable, resizable headers */
+.t th.sortable{cursor:pointer}
+.t th.sortable:hover{color:var(--ink)}
+.t th .car{font-size:10px;margin-left:3px;color:var(--accent)}
+.t th.sortable{background-image:linear-gradient(var(--line),var(--line));background-size:1px 14px;background-position:right center;background-repeat:no-repeat}
+.t th.sortable:hover{background-size:3px 18px;cursor:pointer}
 </style>
 
 </head>
@@ -655,11 +753,11 @@ const FORWARDS = [
    State
    ===================================================================== */
 const S = {
-  ctx:"staging-eu", screen:"overview", ns:[], sel:null, pane:"open", paneW:"380", lastRow:null, detailTab:"overview",
+  ctx:"staging-eu", screen:"overview", ns:[], sel:null, pane:"open", paneW:"380", drawerW:"390", drawerX:false, lastRow:null, detailTab:"overview",
   tabs:[{id:"overview",label:"Overview"},{id:"pods",label:"Pods"},{id:"logs",label:"Logs: checkout-api"}],
   fresh:"live", yaml:"ok", term:"open", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
   pending:null, gsel:null, run:0,
-  asst:"ok", kc:"ok", lockst:"idle", propGone:false, locked:false, helm:"ok", hsub:"diff", hsel:"payments-gateway", hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, dv:"all", argosync:"ok", app:"payments-gateway", asub:"resources", asel:"", fsel:"payments", topo:"ok", tsel:"svc-pg",
+  asst:"ok", kc:"ok", lockst:"idle", propGone:false, locked:false, helm:"ok", hsub:"diff", hsel:null, chk:[], colsOpen:false, hideCols:{}, hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, dv:"all", argosync:"ok", app:"payments-gateway", asub:"resources", asel:"", fsel:"payments", topo:"ok", tsel:"svc-pg",
   web:"in", apst:"ok", aprsel:"a1", declWhy:{}, twin:"running", rules:"now", invrun:"0", propst:"ok", gitst:"none", gitOver:false, invd:{}, mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
 };
 const $ = s => document.querySelector(s);
@@ -701,10 +799,10 @@ function renderRail(){
     const [h,txt] = c.id===cur.id && c.state!=="auth" ? fresh : CTX_SEEN[c.id];
     const tip = `${c.name}: ${txt}${c.protected?", protected":""}`;
     return `<button class="ri ctx" style="--c:${c.color}" aria-current="${c.id===cur.id}" aria-label="${tip}" data-tip="${tip}" title="${c.full}" data-ctx="${c.id}">
-      <span class="alt">${i+1}</span><span class="ring-av ${h}"><span class="av">${c.short}</span>${c.protected?`<span class="lk">${ic("lock-simple")}</span>`:""}</span><span class="lb">${c.name.split("-")[0]}</span></button>`; }).join("");
+      <span class="alt">${i+1}</span><span class="ring-av ${h}"><span class="av">${c.short}</span>${c.protected?`<span class="lk">${ic("lock-simple")}</span>`:""}</span><span class="lb">${c.rail||c.name.split("-")[0]}</span></button>`; }).join("") + longTiles();
   const it = (attrs, icon, label, cur) => `<button class="ri" ${attrs} aria-current="${!!cur}">${ic(icon)}<span class="lb">${label}</span></button>`;
-  $("#rail").innerHTML = it('data-go="home" data-tip="Home, across clusters"',"house","Home",S.screen==="home") + twinRailItem() + `<span class="sep"></span>${tiles}
-    <button class="ri add" data-go="welcome" data-tip="Add a context" aria-current="${S.screen==="welcome"}">${ic("plus")}<span class="lb">Add</span></button>
+  $("#rail").innerHTML = it('data-go="home" data-tip="Home, across clusters"',"house","Home",S.screen==="home") + twinRailItem() + `<span class="sep"></span><div class="rail-ctx" id="rail-ctx">${tiles}
+    <button class="ri add" data-go="welcome" data-tip="Add a context" aria-current="${S.screen==="welcome"}">${ic("plus")}<span class="lb">Add</span></button></div>
     <span class="sp"></span>`
     + (S.mode==="eks"&&S.web==="in" ? it('data-act="who" data-tip="Signed in as Priya Nair"',"user-circle","Priya") : "")
     + it('data-act="drawer" data-tip="Assistant  Ctrl I"',"sparkle","Assistant",S.drawer)
@@ -714,7 +812,7 @@ function renderRail(){
 function renderNav(){
   if (TWIN.includes(S.screen)) return renderTwinNav();
   const c = ctx();
-  let h = `<div class="nav-ctx" data-go="welcome" title="${c.full}"><div style="min-width:0"><div class="name"><span class="swatch" style="background:${c.color}"></span><span class="nm">${c.name}</span>${c.protected?ic("lock-simple","muted"):""}</div>
+  let h = `<div class="nav-ctx" data-act="ctxsw" title="${c.full}&#10;Switch context (C)" role="button" aria-haspopup="listbox"><div style="min-width:0"><div class="name"><span class="swatch" style="background:${c.color}"></span><span class="nm">${c.name}</span>${c.protected?ic("lock-simple","muted"):""}</div>
     <div class="meta">${c.dist}${c.region?", "+c.region:""}${c.state==="auth"?", signed out":c.protected?", protected":""}</div></div>${ic("caret-up-down")}</div>
     <button class="nav-find" data-act="palette">${ic("magnifying-glass")}Go to<kbd>Ctrl K</kbd></button>`;
   for (const [g, items] of NAV){
@@ -742,23 +840,27 @@ function renderStatus(){
   $("#status").innerHTML = `<span class="keys">${k.map(([a,b])=>`<span><kbd>${a}</kbd> ${b}</span>`).join("")}</span>
     <span class="sp"></span>
     ${S.mode==="eks"?`<span>Web, lens.example.com${S.web==="in"?", signed in as Priya Nair":""}</span>`:""}<span>${S.ns.length?`Namespaces: ${S.ns.join(", ")}`:"All namespaces"}</span>
-    <span>${ctx().name}</span><span class="live ${ctx().state==="auth"?"down":S.fresh}">${fr}</span>`;
+    <span title="${ctx().full||ctx().name}">${mid(ctx().name,32)}</span><button class="live ${ctx().state==="auth"?"down":S.fresh}" data-act="connstatus" title="Connection details${S.fresh==="stale"||S.fresh==="down"?", Reconnect":""}">${fr}</button>`;
 }
 
 function tideHtml(what){
   const snapOnly = what.startsWith("~"); if (snapOnly) what = what.slice(1);
   const m = snapOnly && S.fresh==="live" ? {live:["snapshot",`<b>${what.replace(/\. .*/,"")}.</b> ${what.replace(/^[^.]*\.\s*/,"")}`]}.live : {
     live:["live",`<b>Live</b>, watching ${what}`],
-    stale:["stale",`<b>Stale since 14:02:10</b> (4 min). The watch dropped; reconnecting, attempt 3. Rows show the last state seen.`],
-    snapshot:["snapshot",`<b>Snapshot</b> taken 14:05:22. This kind has no watch; refresh with F5.`],
-    down:["down",`<b>Disconnected.</b> Nothing here is current.`],
+    stale:["stale",`<b>Stale since 14:02:10</b> (4 min). The watch dropped; reconnecting, attempt 3, next try in 8 s. Rows show the last state seen.`],
+    snapshot:["snapshot",`<b>Snapshot</b> taken 14:05:22 (4 min ago). This kind has no watch.`],
+    down:["down",`<b>Disconnected</b> at 14:06:02: the API server stopped answering (TLS handshake timeout). Nothing here is current.`],
   }[S.fresh];
-  return `<div class="tide ${m[0]}" role="status"><span class="line" aria-hidden="true"></span><span class="label">${m[1]}</span></div>`;
+  /* UX recheck (UXR-F1): the line always ends in a labelled action, so an old snapshot never looks stuck */
+  const actB = {live:"", snapshot:`<button class="btn tide-act" data-act="tiderefresh" title="Read this list again (F5)">${ic("arrow-clockwise")}Refresh <kbd>F5</kbd></button>`,
+    stale:`<button class="btn tide-act" data-act="tidereconnect" title="Try the watch again now (F5)">${ic("plugs")}Reconnect now</button>`,
+    down:`<button class="btn tide-act" data-act="tidereconnect" title="Connect to the API server again (F5)">${ic("plugs")}Reconnect</button>`}[m[0]]; const act = /not available/.test(what) ? "" : actB; /* nothing to refresh when the feature is off */
+  return `<div class="tide ${m[0]}" role="status"><span class="line" aria-hidden="true"></span><span class="label">${m[1]}</span>${act}</div>`;
 }
 function scopeHtml(){
   const c = ctx();
   return `<div class="scope">
-    <span class="chip" title="Active context: ${c.full}"><span class="sw" style="background:${c.color}"></span>${c.name}</span>
+    <span class="chip" title="Active context: ${c.full}"><span class="sw" style="background:${c.color}"></span>${mid(c.name,32)}</span>
     <button class="chip ${S.ns.length?"on":""}" data-act="ns" title="Namespace scope (N)">${ic("folders")}${S.ns.length?S.ns.join(", "):"All namespaces"}${ic("caret-down")}</button>
   </div>`;
 }
@@ -769,11 +871,23 @@ function header(title, crumbs, what, extra=""){
     ${what?tideHtml(what):""}
   </div>`;
 }
+/* UX recheck (UXR-T1, T2, T5, T6, T8): every tab has a cross, middle click closes, the strip shrinks tabs to 112 px and
+   then scrolls with chevrons and an "All tabs" list. Navigation reuses the preview tab (italic) instead of piling up tabs;
+   Ctrl+click or middle click on a sidebar item keeps a new tab. Pinned tabs sit first, with a pin and no cross. */
 function renderTabs(){
   const cur = S.screen==="detail" ? "detail" : S.screen;
-  if (!S.tabs.some(t=>t.id===cur)) S.tabs.push({id:cur,label:cur==="detail"?(S.sel||"Pod"):(TITLES[cur]||cur)});
-  return `<div class="topbar"><div class="tabs" role="tablist">${S.tabs.map(t=>`
-    <div class="tab" role="tab" aria-selected="${t.id===cur}" data-go="${t.id}"><span class="ctxmark" style="background:${ctx().color}"></span>${t.label.length>34?t.label.slice(0,32)+"…":t.label}<span class="x" data-close="${t.id}" title="Close tab">${ic("x")}</span></div>`).join("")}</div>
+  if (cur!=="notabs" && !S.tabs.some(t=>t.id===cur)){
+    const nt = {id:cur,label:cur==="detail"?`Pod: ${S.sel||"Pod"}`:(TITLES[cur]||cur),preview:!S.keepNext}, pi = S.tabs.findIndex(t=>t.preview);
+    if (pi>=0 && !S.keepNext) S.tabs[pi]=nt; else S.tabs.push(nt);
+  }
+  S.keepNext = false;
+  const c = ctx();
+  return `<div class="topbar"><div class="tabs-wrap" id="tabs-wrap">
+    <button class="tab-nav" data-act="tabscroll" data-k="-1" title="Scroll tabs left" aria-label="Scroll tabs left">${ic("caret-left")}</button>
+    <div class="tabs" role="tablist" id="tabs-strip">${S.tabs.map(t=>`
+    <div class="tab ${t.pinned?"pinned":""} ${t.preview?"preview":""}" role="tab" draggable="true" aria-selected="${t.id===cur}" data-go="${t.id}" data-tab="${t.id}" title="${t.label}${t.preview?" (preview: replaced by the next screen you open; double-click to keep)":""}&#10;${c.full}"><span class="ctxmark" style="background:${c.color}"></span><span class="tlab">${/^(Pod|Logs): /.test(t.label)?mid(t.label,30):t.label}</span>${t.pinned?`<span class="pin" aria-label="Pinned">${ic("push-pin")}</span>`:`<span class="x" data-close="${t.id}" role="button" aria-label="Close tab ${t.label}" title="Close tab (Ctrl+W, middle click)">${ic("x")}</span>`}</div>`).join("")}</div>
+    <button class="tab-nav" data-act="tabscroll" data-k="1" title="Scroll tabs right" aria-label="Scroll tabs right">${ic("caret-right")}</button>
+    <button class="tab-all" data-act="tablist" title="All tabs" aria-label="All tabs, ${S.tabs.length} open">${ic("list")}${S.tabs.length}</button></div>
     <div class="tb-tools"><button class="find-btn" data-act="palette">${ic("magnifying-glass")}<span class="lbl">Search pods, kinds, commands</span><kbd>Ctrl K</kbd></button>
       <button class="icon-btn" data-act="dock" aria-pressed="${S.dock}" title="Terminal (Ctrl+J)" aria-label="Terminal">${ic("terminal-window")}</button>
       <button class="icon-btn" data-act="drawer" aria-pressed="${S.drawer}" title="Assistant (Ctrl+I)" aria-label="Assistant">${ic("sparkle")}</button></div></div>`;
@@ -781,6 +895,9 @@ function renderTabs(){
 function dockHtml(){
   const web = S.mode==="eks";
   const tabs = web ? ["Local terminal: desktop only","sh: checkout-api-7d9f8c6b5-2xkqp","Node shell: not in web mode"] : ["kubectl: staging-eu","sh: checkout-api-7d9f8c6b5-2xkqp","node shell: ip-10-4-3-08"];
+  /* UX recheck (UXR-K1): closed sessions leave the strip; the selection moves to the first one still open */
+  const gone = dockGone(), open = [0,1,2].filter(i=>!gone.includes(i));
+  if (gone.includes(S.dockTab) && open.length) S.dockTab = open[0];
   let body = [
 `<span class="p">staging-eu</span> <span class="muted">~</span> $ kubectl get deploy -n payments
 NAME               READY   UP-TO-DATE   AVAILABLE   AGE
@@ -800,7 +917,8 @@ S.term==="noshell"
 ? `/app $ wget -qO- localhost:8080/healthz
 <span class="g">{"status":"ok","db":"ok","payments":"degraded"}</span>
 /app $
-<span class="y">Session ended at 14:09:12: the pod checkout-api-7d9f8c6b5-2xkqp was deleted. Nothing more is received; the text above is kept until you close the tab.</span>`
+<span class="y">Session ended at 14:09:12: the pod checkout-api-7d9f8c6b5-2xkqp was deleted. Nothing more is received; the text above is kept until you close the tab.</span>
+<span class="endact"><button class="btn" data-act="termreconnect">${ic("arrow-clockwise")}Reconnect</button><button class="btn" data-dclose="1">${ic("x")}Close tab</button><button class="btn" data-act="termcopy">${ic("copy")}Copy all text</button></span>`
 : `/app $ wget -qO- localhost:8080/healthz
 <span class="g">{"status":"ok","db":"ok","payments":"degraded"}</span>
 /app $ █`,
@@ -811,11 +929,18 @@ root@ip-10-4-3-08:/# █`][S.dockTab];
   if (web && S.dockTab!==1) body = S.dockTab===0
     ? `<span class="y">Local terminal is not available in web mode.</span>\nA web page cannot start a program on your computer, and the server will not run kubectl for you. Use pod exec from a pod's Shell button, or use the desktop app for a local terminal.`
     : `<span class="y">Node shell is not available in web mode.</span>\nIt creates a privileged pod with host namespaces. The server's identity never creates one for you; use the desktop app, with your own kubeconfig, for that.`;
-  return `<div class="dock ${S.dock?"":"closed"}" id="dock">
-    <div class="dock-tabs">${tabs.map((t,i)=>`<span class="dt" aria-selected="${i===S.dockTab}" data-dock="${i}" ${web&&i!==1?'style="opacity:.6"':""}><span class="ctxmark" style="width:8px;height:8px;border-radius:2px;background:${CONTEXTS[1].color}" title="Opened in staging-eu"></span>${t}</span>`).join("")}
-      <button class="dt" data-act="newterm" title="New terminal" aria-label="New terminal">${ic("plus")}</button><span class="sp"></span>
+  /* UX recheck (UXR-K1, K2, K4, K5): a cross on every session tab (middle click and the tab menu too), a grip on the top
+     edge to resize (double-click or Maximise toggles a maximised dock), an "ended" dot, and words when nothing is open */
+  const ht = S.dock ? `height:${S.dockmax==="1"?"calc(100vh - 150px)":(S.dockH||"230")+"px"}` : "";
+  const ended = i => i===1 && S.term==="ended";
+  return `<div class="dock ${S.dock?"":"closed"}" id="dock" style="${ht}">
+    <div class="dock-grip" data-dockgrip role="separator" aria-orientation="horizontal" aria-label="Resize the terminal dock" title="Drag to resize, double-click to maximise"></div>
+    <div class="dock-tabs">${open.length ? open.map(i=>{ const t=tabs[i]; return `<span class="dt" aria-selected="${i===S.dockTab}" data-dock="${i}" title="${t}, opened in staging-eu${ended(i)?", session ended":""}" ${web&&i!==1?'style="opacity:.6"':""}><span class="ctxmark" style="width:8px;height:8px;border-radius:2px;background:${CONTEXTS[1].color}"></span>${ended(i)?'<span class="ended" aria-label="Session ended"></span>':""}<span class="dl">${t}</span><span class="x" data-dclose="${i}" role="button" aria-label="Close ${t}" title="Close (Ctrl+Shift+W, middle click)">${ic("x")}</span></span>`; }).join("")
+        : `<span class="dock-empty">${ic("terminal-window")}No terminal sessions</span>`}
+      <button class="dt" data-act="newterm" title="New terminal" aria-label="New terminal">${ic("plus")}${open.length?"":"New terminal"}</button><span class="sp"></span>
+      ${S.dock?`<button class="btn ghost" data-act="dockmax" style="min-height:24px;padding:1px 8px" title="${S.dockmax==="1"?"Restore the dock height":"Maximise the dock"} (double-click the top edge)">${ic(S.dockmax==="1"?"arrows-in-simple":"arrows-out-simple")}${S.dockmax==="1"?"Restore":"Maximise"}</button>`:""}
       <button class="btn ghost" data-act="dock" style="min-height:24px;padding:1px 8px">${ic(S.dock?"caret-down":"terminal-window")}${S.dock?"Hide":"Show"} terminal <kbd>Ctrl J</kbd></button></div>
-    <div class="term">${body}</div></div>`;
+    <div class="term">${open.length?body:'<span class="muted">No terminal sessions. New terminal opens kubectl bound to the current context; Shell on a pod opens one in its container.</span>'}</div></div>`;
 }
 
 /* =====================================================================
@@ -921,20 +1046,20 @@ function podRows(list){
     const cpu = S.metrics!=="ok" ? '<span class="muted">n/a</span>' : p.cpu==null ? "" : `<span class="bar"><i class="${p.cpu>800?"hot":""}" style="width:${Math.min(100,p.cpu/10)}%"></i></span>${fmtCpu(p.cpu)}`;
     const mem = S.metrics!=="ok" ? '<span class="muted">n/a</span>' : p.mem==null ? "" : `${p.mem} MiB`;
     return `<tr data-open="${p.name}" aria-selected="${sel}" class="${p.name.endsWith("k7c2n")?"changed":""}">
-      <td><input type="checkbox" aria-label="Select ${p.name}" onclick="event.stopPropagation()"></td>
+      <td><input type="checkbox" aria-label="Select ${p.name}" ${S.chk.includes(p.name)?"checked":""} onclick="event.stopPropagation();podChk('${p.name}')"></td>
       <td><div class="nm">${p.name}</div></td><td><a class="cite" data-nsclick="${p.ns}">${p.ns}</a></td>
       <td><span class="st ${stClass(p.st)}">${p.st}</span></td><td class="num">${p.ready}</td>
       <td class="num ${p.rs>5?"":"muted"}" style="${p.rs>5?"color:var(--bad);font-weight:600":""}">${p.rs}</td>
-      <td class="num">${cpu}</td><td class="num opt narrow-hide">${mem}</td><td class="muted opt narrow-hide">${nodeName(p.node)}</td><td class="num muted opt">${p.age}</td></tr>`;
+      <td class="num">${cpu}</td><td class="num opt narrow-hide mem">${mem}</td><td class="muted opt narrow-hide node">${nodeName(p.node)}</td><td class="num muted opt age">${p.age}</td></tr>`;
   }).join("");
 }
 function filtered(list){ return S.ns.length ? list.filter(x=>S.ns.includes(x.ns)) : list; }
 
 SCREENS.pods = () => {
-  const list = S.data==="empty" ? [] : filtered(PODS);
+  const list = S.data==="empty" ? [] : podList();
   const table = S.data==="empty" || !list.length ? `<div class="empty"><div class="eic">${ic("cube")}</div><h2>No pods in ${S.ns.length?S.ns.join(", "):"this cluster"}</h2>
       The watch is connected and the namespace has no pods. Create one from YAML, or pick another namespace.<div style="margin-top:12px;display:flex;gap:6px;justify-content:center"><button class="btn" data-act="ns">Change namespace</button><button class="btn primary" data-go="yaml">Create from YAML</button></div></div>`
-    : `<table class="t"><thead><tr><th style="width:24px"><input type="checkbox" aria-label="Select all"></th><th>Name</th><th>Namespace</th><th>Status</th><th class="num">Ready</th><th class="num">Restarts</th><th class="num">CPU</th><th class="num opt narrow-hide">Memory</th><th class="opt narrow-hide">Node</th><th class="num opt">Age</th></tr></thead><tbody>${podRows(list)}</tbody></table>`;
+    : `<table class="t ${Object.keys(S.hideCols).filter(k=>S.hideCols[k]).map(k=>"hide-"+k).join(" ")}"><thead><tr><th style="width:24px"><input type="checkbox" aria-label="Select all" ${list.length&&list.every(p=>S.chk.includes(p.name))?"checked":""} onclick="event.stopPropagation();podChkAll()"></th>${sortTh("name","Name")}${sortTh("ns","Namespace")}${sortTh("st","Status")}<th class="num">Ready</th>${sortTh("rs","Restarts","num")}<th class="num">CPU</th><th class="num opt narrow-hide mem">Memory</th><th class="opt narrow-hide node">Node</th><th class="num opt age">Age</th></tr></thead><tbody>${podRows(list)}</tbody></table>`;
   const listPane = `<div class="vb-main">${toolbar("pods")}${partialNotice("pods")}${metricsNotice()}${table}</div>`;
   const hd = header("Pods", "Workloads", `${list.length} pods`);
   if (S.sel && S.pane==="expanded") return hd + `<div class="vb"><div class="expanded-page"><div class="in">${detailPane("expanded")}</div></div></div>`;
@@ -944,8 +1069,13 @@ function toolbar(kind){
   return `<div class="toolbar"><span class="search">${ic("magnifying-glass")}<input placeholder="Filter by name, label or status" aria-label="Filter"><kbd>/</kbd></span>
     <div class="seg" role="group" aria-label="Status filter"><button aria-pressed="true">All</button><button aria-pressed="false">Failing</button><button aria-pressed="false">Pending</button></div>
     <span style="flex:1"></span>
-    <button class="btn">${ic("columns")}Columns</button><button class="btn danger" data-confirm="bulk-delete">${ic("trash")}Delete selected</button></div>`;
+    ${kind==="pods"?`<span class="cols-wrap"><button class="btn" data-act="colspop" aria-expanded="${S.colsOpen}">${ic("columns")}Columns</button>${S.colsOpen?`<div class="cols-pop" role="group" aria-label="Columns"><h3>Show columns</h3>${[["mem","Memory"],["node","Node"],["age","Age"]].map(([k,l])=>`<label><input type="checkbox" ${S.hideCols[k]?"":"checked"} onclick="colToggle('${k}')"> ${l}</label>`).join("")}</div>`:""}</span>
+    <button class="btn danger" data-confirm="bulk-delete" ${S.chk.length?"":"disabled"} title="${S.chk.length?"Each selected pod asks for its own confirmation":"Tick pods to delete them"}">${ic("trash")}Delete selected${S.chk.length?` (${S.chk.length})`:""}</button>`:`<button class="btn">${ic("columns")}Columns</button><button class="btn danger" data-confirm="bulk-delete">${ic("trash")}Delete selected</button>`}</div>`;
 }
+/* Pods checkbox column: ticking never opens the pane; Delete selected asks once per pod, each through the normal confirmation. */
+function podChk(n){ S.chk = S.chk.includes(n)?S.chk.filter(x=>x!==n):[...S.chk,n]; render(); }
+function podChkAll(){ const l=filtered(PODS).map(p=>p.name); S.chk = l.every(n=>S.chk.includes(n)) ? S.chk.filter(n=>!l.includes(n)) : [...new Set([...S.chk,...l])]; render(); }
+function colToggle(k){ S.hideCols[k]=!S.hideCols[k]; render(); }
 
 function detailPane(mode){
   const p = PODS.find(x=>x.name===S.sel) || PODS[5];
@@ -1022,7 +1152,7 @@ SCREENS.problems = () => header("Problems", "Cluster", "pods, nodes and releases
      ["bad","Node/ip-10-4-1-90","","NotReady: kubelet stopped posting status","2m"],
      ["bad","Deployment/ledger-sync-api","ledger-sync","Image tag 1.9.0-rc2 not found in registry.example.com","8m"],
      ["warn","Pod/fraud-score-1","payments","Unschedulable: insufficient memory on 2 nodes, 1 cordoned","14m"],
-     ["warn","HelmRelease/ledger-sync","ledger-sync","Stuck in pending-upgrade","8m"]].map(([s,o,ns,w,t])=>`<tr><td><span class="st ${s}">${s==="bad"?"Failing":"Stuck"}</span></td><td class="nm">${o}<div class="sub">${ns}</div></td><td style="white-space:normal">${w}</td><td class="muted">${t}</td><td class="num"><button class="btn" data-act="drawer">Ask why</button></td></tr>`).join("")}
+     ["warn","HelmRelease/ledger-sync","ledger-sync","Stuck in pending-upgrade","8m"], ...(S.names==="long"?LONG_PROBLEMS:[])].map(([s,o,ns,w,t])=>`<tr><td><span class="st ${s}">${s==="bad"?"Failing":"Stuck"}</span></td><td class="nm" title="${o}">${o.length>38?o.split("/")[0]+"/"+mid(o.split("/")[1],32):o}<div class="sub">${ns}</div></td><td style="white-space:normal">${w}</td><td class="muted">${t}</td><td class="num"><button class="btn" data-act="drawer">Ask why</button></td></tr>`).join("")}
   </tbody></table></div></div>`;
 
 function yamlCode(diff){
@@ -1243,15 +1373,16 @@ SCREENS.helm = () => {
   const hd = (what, extra) => header("Helm releases", "Packages", what, extra);
   if (S.rbac!=="ok") return hd("") + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("lock-simple")}</div><h2>You cannot read Helm releases here</h2>Helm keeps each release as a Secret named <code>sh.helm.release.v1.NAME.vN</code>. Your credentials for ${ctx().name} are not allowed to <code>list secrets</code> in ${S.ns.length?S.ns.join(", "):"any namespace"}. This is an RBAC refusal, not a cluster without releases. Ask a cluster admin for the <code>secrets: list</code> permission, or switch context.<div style="margin-top:12px"><button class="btn">Copy the refusal</button></div></div></div></div>`;
   if (S.data==="empty" || !rows.length) return hd(snapNote) + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("package")}</div><h2>No Helm releases in ${S.ns.length?S.ns.join(", "):"any namespace"}</h2>lens-oss found no release Secrets. If the team installs with Helm, they may use the ConfigMap or SQL storage driver, which lens-oss does not read yet. Install a chart to create the first release, or pick other namespaces with N.<div style="margin-top:12px"><button class="btn primary" data-form="install">Install chart</button></div></div></div></div>`;
-  let cur = rows.find(r=>r.name===helmCur()) || rows[0];
+  const cur = rows.find(r=>r.name===helmCur()) || null;   /* no row is open until one is picked (object side pane) */
   const partial = S.data==="partial" ? `<div class="notice warn"><div><div class="tt">Partial list: 2 namespaces are not readable</div>Releases in 3 of 5 namespaces are shown. Your credentials are not allowed to list secrets in <code>ingress</code> and <code>kube-system</code>, so releases there (edge-proxy among them) are missing, not absent.</div></div>` : "";
   const unread = S.helm==="unreadable" ? `<div class="notice warn"><div><div class="tt">1 release could not be read</div>The Secret <code>sh.helm.release.v1.legacy-batch.v2</code> in batch did not decode. It is listed from its name only. Its chart, status and values are unknown.</div></div>` : "";
   const extraRow = S.helm==="unreadable" ? `<tr style="cursor:default"><td class="nm">legacy-batch</td><td class="opt">batch</td><td><span class="muted">unknown</span></td><td class="opt"><span class="muted">unknown</span></td><td class="num">2</td><td><span class="st warn">Could not be read</span></td><td class="muted opt">unknown</td></tr>` : "";
-  return hd(snapNote, `<button class="btn primary" data-form="install" title="Install needs chart repositories and the network. It is built in a later wave.">Install chart</button>`) + `<div class="vb"><div class="split helm">
-  <div class="pane"><div class="vb-main">${helmBanner()}${partial}${unread}<table class="t"><thead><tr><th>Release</th><th class="opt">Namespace</th><th>Chart</th><th class="opt">App version</th><th class="num">Revision</th><th>Status</th><th class="opt">Updated</th></tr></thead><tbody>
-  ${rows.map(r=>`<tr data-act="helmsel" data-k="${r.name}" aria-selected="${r.name===cur.name}"><td class="nm">${r.name}</td><td class="opt">${r.ns}</td><td>${r.chart}</td><td class="opt">${r.app}</td><td class="num">${r.rev}</td><td><span class="st ${stClass(r.st)}">${r.st}</span>${r.bad?' <span class="badge bad">pods failing</span>':""}</td><td class="muted opt">${r.upd}</td></tr>`).join("")}${extraRow}
-  </tbody></table></div></div>
-  <div class="pane">${helmDetail(cur)}</div></div></div>`;
+  const listPane = `<div class="vb-main">${helmBanner()}${partial}${unread}<table class="t"><thead><tr><th>Release</th><th class="opt">Namespace</th><th>Chart</th><th class="opt">App version</th><th class="num">Revision</th><th>Status</th><th class="opt">Updated</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr data-act="helmsel" data-k="${r.name}" aria-selected="${!!cur&&r.name===cur.name}"><td class="nm">${r.name}</td><td class="opt">${r.ns}</td><td>${r.chart}</td><td class="opt">${r.app}</td><td class="num">${r.rev}</td><td><span class="st ${stClass(r.st)}">${r.st}</span>${r.bad?' <span class="badge bad">pods failing</span>':""}</td><td class="muted opt">${r.upd}</td></tr>`).join("")}${extraRow}
+  </tbody></table></div>`;
+  const head = hd(snapNote, `<button class="btn primary" data-form="install" title="Install needs chart repositories and the network. It is built in a later wave.">Install chart</button>`);
+  if (cur && S.pane==="expanded") return head + `<div class="vb"><div class="expanded-page"><div class="in">${paneBar("expanded","Release")}${helmDetail(cur)}</div></div></div>`;
+  return head + `<div class="vb">${cur?splitHtml(listPane, paneBar("open","Release")+helmDetail(cur)):listPane}</div>`;
 };
 
 /* ---------- Topology (Wave 6). Edges come from Ingress rules, Service selectors and env vars that name hosts; they are not traffic. ---------- */
@@ -1285,15 +1416,16 @@ function topoSvg(nodes, edges, extra=""){
     <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" style="color:var(--ink-3)"/></marker></defs>
     ${edges.map(([a,b])=>{ const A=P[a],B=P[b],x1=A.x+TOPO_W,y1=A.y+30,x2=B.x,y2=B.y+30, t=N[b], cls=t.c==="bad"?"bad":t.c==="ext"?"ext":"";
       return `<path class="edge ${cls}" d="M${x1} ${y1} C ${x1+12} ${y1}, ${x2-12} ${y2}, ${x2} ${y2}"/>`; }).join("")}
-    ${nodes.map(n=>{ const p=P[n.id]; return `<g class="node ${n.c||""} ${sel===n.id?"sel":""}" data-act="toposel" data-k="${n.id}" tabindex="0" transform="translate(${p.x},${p.y})"><rect width="${TOPO_W}" height="60" rx="6"/><text class="k" x="10" y="20">${n.k}${n.ns?" · "+n.ns:""}${n.port?" · port "+n.port:""}</text><text x="10" y="42" font-weight="600">${n.n}${n.rd?"  "+n.rd:""}</text></g>`; }).join("")}${extra}</svg>`;
+    ${nodes.map(n=>{ const p=P[n.id]; return `<g class="node ${n.c||""} ${sel===n.id?"sel":""}" data-act="toposel" data-k="${n.id}" tabindex="0" transform="translate(${p.x},${p.y})"><title>${n.k}${n.ns?" in "+n.ns:""}: ${n.n}${n.rd?", "+n.rd+" ready":""}${n.ep?", "+n.ep:""}</title><rect width="${TOPO_W}" height="60" rx="6"/><text class="k" x="10" y="20">${mid(`${n.k}${n.ns?" · "+n.ns:""}${n.port?" · port "+n.port:""}`,24)}</text><text x="10" y="42" font-weight="600">${mid(n.n,n.rd?14:21)}</text>${n.rd?`<text class="rdp" x="${TOPO_W-10}" y="42" text-anchor="end" style="fill:var(--${n.c==="bad"?"bad":n.c==="warn"?"warn":"ok"})">${n.rd}</text>`:""}</g>`; }).join("")}${extra}</svg>`;
 }
 function topoSide(){
-  const n = TOPO.nodes.find(x=>x.id===S.tsel) || TOPO.nodes.find(x=>x.id==="svc-pg");
-  const into = TOPO.edges.filter(e=>e[1]===n.id), out = TOPO.edges.filter(e=>e[0]===n.id), nm = id => { const m=TOPO.nodes.find(x=>x.id===id); return `${m.k} ${m.n}`; };
+  const TN = topoNodes(), n = TN.find(x=>x.id===S.tsel) || TN.find(x=>x.id==="svc-pg");
+  const into = TOPO.edges.filter(e=>e[1]===n.id), out = TOPO.edges.filter(e=>e[0]===n.id), nm = id => { const m=TN.find(x=>x.id===id); return `${m.k} ${m.n}`; };
   const notReady = n.c==="bad"||n.c==="warn";
   const facts = `<dl class="facts"><dt>${n.k==="Service"?"Endpoints":n.rd?"Ready":"Reachability"}</dt><dd>${n.ep?`<span class="st ${n.c==="bad"?"bad":n.c==="warn"?"warn":"ok"}">${n.ep}</span>`:n.rd?`<span class="st ${n.c==="bad"?"bad":n.c==="warn"?"warn":"ok"}">${n.rd.replace("/"," of ")} ready</span>`:`<span class="st idle">Not checked</span> <span class="muted">outside the cluster</span>`}</dd>
     <dt>Calls out to</dt><dd>${out.map(e=>nm(e[1])).join(", ")||'<span class="muted">nothing found</span>'}</dd><dt>Called by</dt><dd>${into.map(e=>nm(e[0])).join(", ")||'<span class="muted">nothing found</span>'}</dd></dl>`;
-  return `<div class="dhead"><div class="crumbs">${n.k}${n.ns?` in <b>${n.ns}</b>`:""}</div><h2>${n.n}</h2></div>
+  return `<div class="pane-bar"><span>Details</span><span class="sp"></span><button class="icon-btn" data-act="toposel" data-k="none" title="Close (Esc)" aria-label="Close details">${ic("x")}</button></div>
+    <div class="dhead"><div class="crumbs">${n.k}${n.ns?` in <b>${n.ns}</b>`:""}</div><h2 style="overflow-wrap:anywhere">${n.n}</h2></div>
     <div class="dsec">${facts}</div>
     ${notReady?`<div class="dsec"><div class="notice ${n.c==="bad"?"bad":"warn"}" style="margin:0"><div>Not fully ready: ${n.ep||n.rd.replace("/"," of ")}. Red edges lead to something that is not fully ready. This shows where readiness is short, not why. <a data-go="events">Events</a> and <a data-go="logs">Logs</a> hold the reasons.</div></div></div>`:""}
     <div class="dsec"><h3>Why these edges exist</h3>${[...into,...out].map(e=>`<div style="padding:3px 0;font-size:12.5px">${e[2]}</div>`).join("")||'<span class="muted">No edges.</span>'}</div>
@@ -1304,7 +1436,7 @@ SCREENS.topology = () => {
   if (t==="empty") return header("Topology", "Tools", `workloads in ${scope}: none found`) + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("graph")}</div><h2>No workloads in ${scope}</h2>Topology draws Deployments, StatefulSets and DaemonSets with the Services and Ingresses that reach them. There are none in the current scope. Pick other namespaces with N, or switch context.<div style="margin-top:12px"><button class="btn" data-act="ns">Choose namespaces</button> <button class="btn" data-go="deployments">Deployments</button></div></div></div></div>`;
   if (t==="connecting") return header("Topology", "Tools", "") + `<div class="tide snapshot" role="status" style="margin:14px 24px 0"><span class="line" aria-hidden="true"></span><span class="label"><b>Connecting for 3s</b></span></div><div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("plugs-connected")}</div><h2>Connecting to ${ctx().name}</h2>Topology reads Services, Ingresses, Deployments, StatefulSets, DaemonSets and EndpointSlices. Still waiting for Ingresses and EndpointSlices. Nothing is drawn until all six have answered, because a kind that has not answered would look like a kind with no objects. This is not an empty cluster.</div></div></div>`;
   if (t==="noaccess") return header("Topology", "Tools", "") + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("lock-simple")}</div><h2>You cannot list workloads here</h2>Your credentials for ${ctx().name} are not allowed to <code>list</code> Deployments, StatefulSets or DaemonSets in ${scope}, so there is nothing to draw. This is an RBAC refusal, not an empty cluster. Ask a cluster admin for <code>list</code> on those kinds, or switch context.<div style="margin-top:12px"><button class="btn">Copy the refusal</button></div></div></div></div>`;
-  let nodes = TOPO.nodes, edges = TOPO.edges, extra = "", banner = "", what = "8 objects and 7 links in payments and checkout";
+  let nodes = topoNodes(), edges = TOPO.edges, extra = "", banner = "", what = "8 objects and 7 links in payments and checkout";
   if (S.ns.length){ /* namespace scope: objects outside it are dropped, unless an in-scope object links to them: then a dashed placeholder says so */
     const inS = n => !!n.ns && S.ns.includes(n.ns), ids = new Set(nodes.filter(inS).map(n=>n.id)), keepE = edges.filter(e=>ids.has(e[0])||ids.has(e[1])), keep = new Set(keepE.flatMap(e=>[e[0],e[1]]));
     nodes = nodes.filter(n=>keep.has(n.id)||ids.has(n.id)).map(n=>inS(n)||!n.ns?n:{...n, k:"Outside scope", c:"ext", rd:""}); edges = keepE.filter(e=>keep.has(e[0])&&keep.has(e[1]));
@@ -1321,9 +1453,14 @@ SCREENS.topology = () => {
     banner = `<div class="notice warn" style="margin:12px 16px 0"><div><div class="tt">Showing 150 of 412 objects</div>262 are hidden: 61 Deployments, 4 StatefulSets, 9 DaemonSets, 134 Services and 54 Ingresses. The graph keeps everything that is not fully ready first, then what links to it, then the rest by namespace and name. ${t==="capped2"?"<b>More than 150 objects are not ready</b>, so some that are not ready are hidden too: 38 of the hidden objects. Narrow the scope with <b>N</b>, or open Problems for the full list of what is failing.":"Every object that is not ready is shown. Narrow the scope with <b>N</b> to see the rest."}</div><div class="act"><button class="btn" data-act="ns">Choose namespaces</button></div></div>`;
   }
   const svg = topoSvg(nodes, edges, extra);
-  return header("Topology", "Tools", what) + `<div class="vb"><div class="split topo-split">
-    <div class="pane">${banner}${svg}<div class="muted" style="font-size:12px;padding:0 16px 12px">Red: leads to something not fully ready. Amber: partly ready. Dashed: outside the cluster or not readable; reachability is not checked.</div>${t==="resource"?'<div class="muted" style="font-size:12px;padding:0 16px 12px">2 Ingress rules send to a resource backend, which is not drawn.</div>':""}</div>
-    <div class="pane">${topoSide()}</div></div></div>`;
+  /* UX recheck (UXR-O1, P1): the canvas pans (drag) and zooms (controls, Ctrl+wheel, Ctrl+= Ctrl+- Ctrl+0); the details
+     panel is there only while a node is selected */
+  const z = +S.tzoom||100, nosel = S.tsel==="none";
+  const canvas = `<div class="topo-wrap" style="position:relative"><div class="topo-canvas" data-topocanvas tabindex="0" aria-label="Topology canvas: drag to pan, Ctrl+wheel to zoom">${svg.replace('<svg class="topo"',`<svg class="topo" style="width:${z}%"`)}</div>
+    <div class="topo-zoom" role="toolbar" aria-label="Zoom"><button data-act="tzoom" data-k="-25" title="Zoom out (Ctrl+-)" aria-label="Zoom out">${ic("minus")}</button><button data-act="tzoom" data-k="=100" title="Back to 100%" aria-label="Zoom level ${z}%, reset">${z}%</button><button data-act="tzoom" data-k="25" title="Zoom in (Ctrl+=)" aria-label="Zoom in">${ic("plus")}</button><span class="sepv"></span><button data-act="tzoom" data-k="=100" title="Fit the graph to the panel (Ctrl+0)" aria-label="Fit">${ic("corners-out")}Fit</button></div></div>`;
+  return header("Topology", "Tools", what) + `<div class="vb"><div class="split topo-split ${nosel?"nosel":""}">
+    <div class="pane">${banner}${canvas}<div class="muted" style="font-size:12px;padding:0 16px 12px">Red: leads to something not fully ready. Amber: partly ready. Dashed: outside the cluster or not readable; reachability is not checked.</div>${t==="resource"?'<div class="muted" style="font-size:12px;padding:0 16px 12px">2 Ingress rules send to a resource backend, which is not drawn.</div>':""}</div>
+    ${nosel?"":`<div class="pane">${topoSide()}</div>`}</div></div>`;
 };
 
 const CRD_GROUPS = [["cert-manager.io",["Certificate 14","Issuer 2","ClusterIssuer 1"]],["monitoring.example.com",["ServiceMonitor 31","PrometheusRule 12"]],["gateway.networking.k8s.io",["Gateway 1","HTTPRoute 8"]],["argoproj.io",["Application 19","AppProject 3"]],["external-secrets.io",["ExternalSecret 22","SecretStore 2"]],["policy.example.com",["Constraint forbidden"]]];
@@ -1737,7 +1874,7 @@ function drawerHtml(){
   const a = S.asst, off = a==="nokey", busy = a==="working", other = S.ctx!==AI_CTX;
   const Q = {working:"Is anything wrong in the checkout namespace?", stopped:"Is anything wrong in the checkout namespace?", cutoff:"Summarise the warning events in checkout this hour", stale:"Is checkout-api healthy?", secret:"What is the password in payments-db-credentials?", unsourced:"Is payments-gateway healthy?"};
   const convs = off ? [] : [[Q[a]||"Why is payments-gateway failing?","now, "+AI_CTX],["Node ip-10-4-1-90 not ready","13:40, "+AI_CTX]];
-  return `<aside class="drawer" aria-label="Assistant"><div class="drawer-h">${ic("sparkle")}<h2>Assistant</h2>${off?`<span class="badge">not set up</span>`:`<span class="badge" title="Questions and what the assistant reads go to ${AI_HOST}">cloud, example-large</span>`}<span style="flex:1"></span><button class="icon-btn" data-act="drawer" title="Close (Esc)" aria-label="Close assistant">${ic("x")}</button></div>
+  return `<aside class="drawer" aria-label="Assistant" style="--dw:${S.drawerX?"80%":S.drawerW+"px"}"><div class="grip dgrip" data-grip="drawer" role="separator" aria-orientation="vertical" aria-label="Resize the panel" title="Drag to resize"></div><div class="drawer-h">${ic("sparkle")}<h2>Assistant</h2>${off?`<span class="badge">not set up</span>`:`<span class="badge" title="Questions and what the assistant reads go to ${AI_HOST}">cloud, example-large</span>`}<span style="flex:1"></span>${S.drawerX?`<button class="icon-btn xbtn" data-act="drawercollapse" title="Back to the set width" aria-label="Collapse">${ic("arrows-in-simple")}</button>`:`<button class="icon-btn xbtn" data-act="drawerexpand" title="Expand to 80% of the window" aria-label="Expand">${ic("arrows-out-simple")}</button>`}<button class="icon-btn" data-act="drawer" title="Close (Esc)" aria-label="Close assistant">${ic("x")}</button></div>
   <div style="border-bottom:1px solid var(--line);padding:6px 8px;max-height:168px;overflow:auto" aria-label="Conversations">
     ${convs.map(([t,m],i)=>`<a data-run="${i}" style="display:block;padding:5px 8px;border-radius:var(--r-m);cursor:pointer;${S.run===i?"background:var(--accent-soft)":""}"><div style="font-weight:${S.run===i?600:400}">${t}</div><div class="sub" style="font-size:12px;color:var(--ink-3)">${m}</div></a>`).join("")}
     ${off?`<div class="muted" style="font-size:12px;padding:4px 8px">No conversations yet.</div>`:`<div class="muted" style="font-size:12px;padding:4px 8px 2px">Kept in memory until you quit.</div>`}
@@ -2423,7 +2560,7 @@ const CONFIRMS = {
   delete:{verb:"Delete pod", kind:"Pod", effect:"The pod is deleted. Its ReplicaSet creates a replacement, which may land on another node.", dry:"Dry run: allowed. 1 pod deleted, 1 created by ReplicaSet."},
   "delete-shell-pod":{verb:"Delete pod", kind:"Pod", effect:"The leftover node-shell debug pod is deleted. Nothing owns it, so nothing recreates it, and any shell still attached to it ends.", dry:"Dry run: allowed. 1 pod deleted, nothing recreated."},
   evict:{verb:"Evict pod", kind:"Pod", effect:"Eviction respects PodDisruptionBudgets. If a budget blocks it, nothing happens and you see why.", dry:"Dry run: allowed by PodDisruptionBudget payments-gateway-pdb (1 disruption allowed)."},
-  "bulk-delete":{verb:"Delete 3 pods", kind:"Pod", effect:"3 selected pods are deleted. Their controllers create replacements.", dry:"Dry run: allowed for 3 of 3."},
+  "bulk-delete":{verb:"Delete pod", kind:"Pod", effect:"The pod is deleted. Its controller creates a replacement. Every selected pod asks for its own confirmation; Cancel stops the rest.", dry:"Dry run: allowed."},
   "delete-deploy":{verb:"Delete deployment", kind:"Deployment", effect:"The deployment, its ReplicaSets and all its pods are deleted. Nothing recreates them.", dry:"Dry run: allowed. 1 Deployment, 2 ReplicaSets, 3 Pods removed."},
   drain:{verb:"Drain node", kind:"Node", effect:"The node is cordoned, then its pods are evicted, respecting disruption budgets. DaemonSet and static pods stay.", dry:"Dry run: 38 pods to evict; 1 blocked by PodDisruptionBudget fraud-score-pdb."},
   nodeshell:{verb:"Open node shell", kind:"Node", effect:"A privileged pod is created on the node with host namespaces, and you get a root shell in it. It is deleted when the tab closes.", dry:"Dry run: allowed in kube-system."},
@@ -2463,7 +2600,7 @@ function openConfirm(key, el){
   if (key==="rollback"||key==="uninstall") name = el?.dataset.name || "payments-gateway";
   if (key==="reveal-values") name = el?.dataset.name || "payments-gateway";
   if (key==="apply") name = "payments-gateway";
-  if (key==="bulk-delete") name = "3 selected pods";
+  if (key==="bulk-delete"){ const bp=PODS.find(x=>x.name===S.chk[0]); name=bp?bp.name:"(none)"; ns=bp?bp.ns:ns; }
   const kindLabel = el?.dataset.kind || c.kind;
   S.pending = {key, ctx:cx.id, asst:el?.dataset.asst, inc:el?.dataset.inc, alone:el?.dataset.alone, skey:el?.dataset.skey, name, ns, rev:el?.dataset.rev};
   if (key==="reveal-values"||key==="rollback"||key==="uninstall") ns = el?.dataset.ns || HELM.find(r=>r.name===name)?.ns || ns;
@@ -3227,7 +3364,9 @@ function runPal(i){ closeOverlay(); if(i.go) go(i.go); if(i.open) openPod(i.open
 function openKeymap(){
   const g = [["Anywhere",[["Ctrl+K","Go to"],["?","This list"],["Ctrl+J","Terminal dock"],["Ctrl+I","Assistant"],["Ctrl+,","Settings"],["Ctrl+Shift+L","Theme"],["Ctrl+L","Lock"],["N","Namespace scope"],["Alt+1…9","Switch context"],["Esc","Close, one thing per press"]]],
     ["Go (outside text fields)",[["O","Overview"],["P","Pods"],["D","Deployments"],["E","Events"],["H","Helm"],["T","Topology"],["F","Port forwards"],["X","Problems"],["W","Twin (SRE twin)"]]],
-    ["Lists and detail",[["↑ ↓","Rows"],["Enter","Expand the pane"],["Esc","Collapse, then close"],["Space","Select row"],["/","Filter"],["L","Logs"],["S","Shell"],["Y","YAML"],["Del","Delete (confirms)"]]]];
+    ["Lists and detail",[["↑ ↓","Rows"],["Enter","Expand the pane"],["Esc","Collapse, then close"],["Space","Select row"],["/","Filter"],["L","Logs"],["S","Shell"],["Y","YAML"],["Del","Delete (confirms)"],["F5","Refresh, or reconnect now"],["C","Context switcher"]]],
+    ["Tabs (not in the terminal)",[["Ctrl+W, Ctrl+F4","Close tab"],["Ctrl+Shift+T","Reopen closed tab"],["Ctrl+Tab, Ctrl+PgDn","Next tab"],["Ctrl+Shift+Tab, Ctrl+PgUp","Previous tab"],["Ctrl+1…8, Ctrl+9","Tab N, last tab"],["Ctrl+Shift+PgUp/PgDn","Move tab"],["Middle click","Close tab"],["Right click","Tab menu"]]],
+    ["Terminal dock, Topology",[["Ctrl+J","Show or hide the dock"],["Ctrl+Shift+W","Close terminal tab (dock focused)"],["Middle click","Close terminal tab"],["Ctrl+= Ctrl+-","Zoom (Topology)"],["Ctrl+0","Fit (Topology)"],["Drag","Pan (Topology)"]]]];
   $("#scrim").innerHTML = `<div class="dialog keymap" role="dialog" aria-modal="true" aria-label="Keyboard map"><div class="dialog-h"><h2>Keyboard map</h2></div><div class="cols">${g.map(([t,r])=>`<div><h3>${t}</h3>${r.map(([k,d])=>`<div class="kr"><span>${d}</span><kbd>${k}</kbd></div>`).join("")}</div>`).join("")}</div></div>`;
   $("#scrim").classList.add("open");
 }
@@ -3263,13 +3402,15 @@ function rowDouble(id, e){ const n=Date.now(), l=S.lastRow; S.lastRow={id,t:n,x:
   return !!l && l.id===id && n-l.t<400 && Math.hypot(e.clientX-l.x,e.clientY-l.y)<6; }
 function rowPickedInPane(e){ const l=S.lastRow; return l && Date.now()-l.t<400 && Math.hypot(e.clientX-l.x,e.clientY-l.y)<6 && e.target.closest(".split.obj > .pane + .pane"); }
 function moveSel(d){
-  if(S.screen==="pods"){ const l=filtered(PODS); let i=l.findIndex(p=>p.name===S.sel); i=d>0?Math.min(l.length-1,i+1):Math.max(0,i-1); S.sel=l[i].name; return render(); }
+  if(S.screen==="pods"){ const l=podList(); let i=l.findIndex(p=>p.name===S.sel); i=d>0?Math.min(l.length-1,i+1):Math.max(0,i-1); S.sel=l[i].name; return render(); }
+  if(S.screen==="helm"){ const hr=[...document.querySelectorAll("tr[data-act=helmsel]")].map(r=>r.dataset.k); if(!hr.length) return; let i=hr.indexOf(S.hsel); i=d>0?Math.min(hr.length-1,i+1):Math.max(0,i-1); S.hsel=hr[i]; S.hGone=false; S.hv=null; return render(); }
   const rows=[...document.querySelectorAll("tr[data-gsel]")].map(r=>r.dataset.gsel); if(!rows.length) return;
   let i=rows.indexOf(S.gsel?S.gsel.kind+":"+S.gsel.key:""); i=d>0?Math.min(rows.length-1,i+1):Math.max(0,i-1); const [k,v]=rows[i].split(":"); S.gsel={kind:k,key:v}; render(); }
-/* The pane's width: dragged by its left edge, 320 to 720 px and at most 60% of the split, kept for the session. */
+/* The pane's (and the assistant panel's) width: dragged by its left edge, at least 320 px and at most 80% of the content, kept for the session. */
 let gripDrag=null;
-document.addEventListener("mousedown", e=>{ const g=e.target.closest?.("[data-grip]"); if(!g) return; e.preventDefault(); gripDrag={g,split:g.parentElement}; g.classList.add("drag"); });
-document.addEventListener("mousemove", e=>{ if(!gripDrag) return; const r=gripDrag.split.getBoundingClientRect(); const w=Math.round(Math.max(320,Math.min(720,r.width*0.6,r.right-e.clientX))); S.paneW=String(w); gripDrag.split.style.setProperty("--pw",w+"px"); });
+document.addEventListener("mousedown", e=>{ const g=e.target.closest?.("[data-grip]"); if(!g) return; e.preventDefault(); gripDrag={g,split:g.dataset.grip==="drawer"?g.closest(".body-wrap"):g.parentElement,drawer:g.dataset.grip==="drawer"}; g.classList.add("drag"); });
+document.addEventListener("mousemove", e=>{ if(!gripDrag) return; const r=gripDrag.split.getBoundingClientRect(); const w=Math.round(Math.max(320,Math.min(r.width*0.8,r.right-e.clientX)));
+  if(gripDrag.drawer){ S.drawerW=String(w); S.drawerX=false; gripDrag.g.parentElement.style.setProperty("--dw",w+"px"); } else { S.paneW=String(w); gripDrag.split.style.setProperty("--pw",w+"px"); } });
 document.addEventListener("mouseup", ()=>{ if(gripDrag){ gripDrag.g.classList.remove("drag"); gripDrag=null; } });
 function switchCtx(id){ S.hv=null; S.revealed=null; S.revealGone=null; if(S.pending){ toast("Context switched: the pending confirmation was cancelled."); closeOverlay(); } S.ctx=id; S.ns=[]; render(); toast(`Switched to ${ctx().name}`); }
 /* Revealed secret value: one key, 60 seconds, then hidden again (D7). Values are fictional. */
@@ -3293,6 +3434,8 @@ function act(a, el){
     case "text-small": case "text-default": case "text-large": S.textSize=a.slice(5); document.documentElement.dataset.text=S.textSize; render(); break;
     case "density-compact": case "density-comfortable": S.density=a.slice(8); document.documentElement.dataset.density=S.density; render(); break;
     case "drawer": S.drawer=!S.drawer; render(); break;
+    case "drawerexpand": S.drawerX=true; render(); break;
+    case "drawercollapse": S.drawerX=false; render(); break;
     case "askwhy": S.drawer=true; render(); break;
     case "asstsettings": S.setPane="assistant"; go("settings"); break;
     case "asstsend": toast(S.asst==="ok"?"Sent: the assistant reads, then answers with its sources":"Sent again. The mock keeps the state chosen in Mock states"); break;
@@ -3318,7 +3461,7 @@ function act(a, el){
     case "noshellcopy": toast("Copied the kubectl debug command"); break;
     case "debug": toast("Debug container: choose an image (default busybox) and a container to share processes with"); break;
     case "forward": if(S.mode==="eks"){ go("forwards"); toast("Port forwards are not available in web mode"); break; } go("forwards"); toast("Forward started: 127.0.0.1:8080 to pod port 8080"); break;
-    case "closedetail": S.sel=null; S.gsel=null; S.pane="open"; render(); break;
+    case "closedetail": S.sel=null; S.gsel=null; if(S.screen==="helm") S.hsel=null; S.pane="open"; render(); break;
     case "paneexpand": S.pane="expanded"; render(); break;
     case "panecollapse": S.pane="open"; render(); break;
     case "lock": openLock("manual"); break;
@@ -3355,7 +3498,8 @@ function act(a, el){
     case "deliverygo": { const d=el.dataset, g=d.g==="argo-app"?"argo-apps":d.g; if(d.g==="argo-app") S.app=d.k; if(d.g==="flux") S.fsel=d.k; go(g); if(d.k){ S.gsel={kind:g,key:d.k}; render(); } break; }
     case "deliveryrecheck": toast("Checked again: the cluster still gives the same answer"); break;
     case "helmtab": S.hsub=el.dataset.k; render(); break;
-    case "helmsel": S.hsel=el.dataset.k; if(S.helm==="pending") S.helm="ok"; S.hv=null; S.hGone=false; render(); break;
+    case "helmsel": { const d=rowDouble("helm:"+el.dataset.k,e); S.hsel=el.dataset.k; S.pane=d?"expanded":S.pane==="expanded"?"expanded":"open"; }  if(S.helm==="pending") S.helm="ok"; S.hv=null; S.hGone=false; render(); break;
+    case "colspop": S.colsOpen=!S.colsOpen; render(); break;
     case "helmhide": S.hv=null; S.hGone=true; if(S.helm==="revealed") S.helm="ok"; render(); break;
     case "helmclear": S.hres=""; render(); break;
     case "helmcheck": toast("Still not found: helm is not on PATH"); break;
@@ -3371,6 +3515,7 @@ function act(a, el){
       if(p?.key==="rollback"||p?.key==="uninstall"){ closeOverlay(); helmRun(p); break; }
       if(p?.key==="reveal"){ closeOverlay(); S.revealed={name:p.name, ns:p.ns, key:p.skey, until:Date.now()+60000}; S.revealGone=null; tickReveal(); render(); break; }
       if(p?.key==="act-alone"){ closeOverlay(); S.alone[p.alone]=true; render(); toast("Opt-in saved. The twin may now act alone on this, in this context"); break; }
+      if(p?.key==="bulk-delete"){ closeOverlay(); S.chk=S.chk.filter(n=>n!==p.name); toast(`Deleted pod ${p.name}: result reported by the backend`); if(S.chk.length){ render(); openConfirm("bulk-delete"); } else render(); break; }
       const k=S.pending?.key; if(DELIV_KEYS.includes(k)){ closeOverlay(); toast(DELIV_NOTE[k]); break; } const verb=CONFIRMS[k]?.verb||"Done"; closeOverlay(); toast(`${verb.replace(/^(\w+)/,m=>({Delete:"Deleted",Evict:"Evicted",Drain:"Draining",Open:"Opened",Roll:"Rolled",Renew:"Renewed",Uninstall:"Uninstalled",Apply:"Applied",Reveal:"Revealed"})[m]||m)}: result reported by the backend`); break; }
   }
 }
@@ -3405,15 +3550,15 @@ document.addEventListener("keydown", e=>{
   if((e.ctrlKey||e.metaKey) && e.key===","){ e.preventDefault(); go("settings"); return; }
   if((e.ctrlKey||e.metaKey) && e.shiftKey && e.key.toLowerCase()==="l"){ e.preventDefault(); setTheme(); return; }
   if(e.altKey && /^[1-9]$/.test(e.key)){ const c=CONTEXTS[+e.key-1]; if(c){ e.preventDefault(); switchCtx(c.id); } return; }
-  if(e.key==="Escape"){ if(open) return closeOverlay(); if(S.drawer){ S.drawer=false; return render(); } if((S.sel&&S.screen==="pods")||(S.gsel&&S.gsel.kind===S.screen)){ if(S.pane==="expanded"){ S.pane="open"; return render(); } S.sel=S.screen==="pods"?null:S.sel; S.gsel=null; return render(); } if(S.screen==="incident") return go("twin"); return; }
+  if(e.key==="Escape"){ if(open) return closeOverlay(); if(S.drawer){ S.drawer=false; return render(); } if((S.sel&&S.screen==="pods")||(S.gsel&&S.gsel.kind===S.screen)||(S.hsel&&S.screen==="helm")){ if(S.pane==="expanded"){ S.pane="open"; return render(); } S.sel=S.screen==="pods"?null:S.sel; S.gsel=null; if(S.screen==="helm") S.hsel=null; return render(); } if(S.screen==="incident") return go("twin"); return; }
   if(open && $("#pal")){ const m=palMatches($("#pal").value);
     if(e.key==="ArrowDown"){ e.preventDefault(); palIdx=Math.min(m.length-1,palIdx+1); drawPal($("#pal").value); }
     if(e.key==="ArrowUp"){ e.preventDefault(); palIdx=Math.max(0,palIdx-1); drawPal($("#pal").value); }
     if(e.key==="Enter" && m[palIdx]){ e.preventDefault(); runPal(m[palIdx]); } return; }
   if(inField || open) return;
   if(e.key==="?"){ openKeymap(); return; }
-  if((e.key==="ArrowDown"||e.key==="ArrowUp") && (S.screen==="pods" || document.querySelector("tr[data-gsel]"))){ e.preventDefault(); moveSel(e.key==="ArrowDown"?1:-1); return; }
-  if(e.key==="Enter" && ((S.sel&&S.screen==="pods")||(S.gsel&&S.gsel.kind===S.screen))){ e.preventDefault(); S.pane="expanded"; render(); return; }
+  if((e.key==="ArrowDown"||e.key==="ArrowUp") && (S.screen==="pods" || document.querySelector("tr[data-gsel],tr[data-act=helmsel]"))){ e.preventDefault(); moveSel(e.key==="ArrowDown"?1:-1); return; }
+  if(e.key==="Enter" && ((S.sel&&S.screen==="pods")||(S.gsel&&S.gsel.kind===S.screen)||(S.hsel&&S.screen==="helm"))){ e.preventDefault(); S.pane="expanded"; render(); return; }
   if(S.sel && S.screen==="pods"){ if(e.key==="l") return go("logs"); if(e.key==="s") return act("shell"); if(e.key==="y") return go("yaml"); if(e.key==="Delete") return openConfirm("delete"); }
   const m = {o:"overview",p:"pods",d:"deployments",e:"events",h:"helm",t:"topology",f:"forwards",x:"problems",n:null};
   if(e.key==="n") return openNs();
@@ -3431,11 +3576,307 @@ function renderMockbar(){
     ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"],["off","Twin: not started"],["nomodel","Twin: no model set up"]])}${sel("rules",[["now","Rules: today (D6, A10)"],["later","Rules: after the owner's decision"]])}${sel("invrun",[["0","Uninvestigated incident: waiting"],["1","Uninvestigated incident: Investigate pressed"]])}${sel("propst",[["ok","Proposal: current"],["moved","Proposal: out of date"]])}${sel("gitst",[["none","Git: not managed (normal confirmation)"],["managed","Git: proposal on a managed object"],["opened","Git: pull request opened"],["refused","Git: pull request refused"],["unresolved","Git: source not resolved"],["override","Git: apply directly dialog"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: web, in-cluster"]])}${sel("web",[["in","Web: signed in"],["page","Web: sign-in page"],["busy","Web: signing in"],["failed","Web: sign-in failed"],["expired","Web: session expired"],["denied","Web: not authorised"]])}${sel("apst",[["ok","Approvals: queue"],["self","Approvals: your own request"],["taken","Approvals: approved by someone else"],["expired","Approvals: expired, object moved"],["declined","Approvals: declined with a reason"],["norole","Approvals: your role cannot approve"],["nohelm","Approvals: server has no helm"],["empty","Approvals: nothing waiting"]])}
     ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"],["secret","YAML: a Secret (not supported)"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("dv",[["all","Delivery: all three tools"],["notinst","Delivery: Flux not installed"],["forbid","Delivery: Rollouts list forbidden"],["mixed","Delivery: one missing, one forbidden"]])}${sel("argosync",[["ok","Argo sync: dry run passed"],["refused","Argo sync: dry run refused"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"],["resource","Topology: Ingress rules to a resource backend"],["connecting","Topology: connecting (Ingresses, EndpointSlices not answered)"]])}${sel("asst",[["ok","Assistant: answer and proposal"],["empty","Assistant: nothing asked yet"],["wrongctx","Assistant: conversation on another context"],["working","Assistant: reading"],["stopped","Assistant: stopped"],["cutoff","Assistant: reply cut off"],["stale","Assistant: stale data cited"],["secret","Assistant: asked for a secret"],["nokey","Assistant: no model set up"],["keybad","Assistant: key rejected"],["unreachable","Assistant: provider unreachable"],["ratelimit","Assistant: rate limited"],["failed","Assistant: provider failed (500)"],["rounds","Assistant: needed too many rounds"],["unsourced","Assistant: a claim with no source"],["moved","Assistant: proposal, release moved"]])}${sel("kc",[["ok","Keychain: available"],["missing","Keychain: not available"]])}${sel("lockst",[["idle","Lock: after idle"],["manual","Lock: Ctrl+L"],["cancelled","Lock: sign-in cancelled"],["failed","Lock: sign-in failed"],["unavail","Lock: no system sign-in"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["noshell","Terminal: no shell in container"],["leftover","Terminal: leftover node-shell pod"]])}${w11Mockbar(sel)}`;
 }
-document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="web"){ S.mode="eks"; } if(k==="gitst"){ S.gitOver=false; delete S.appr.i1; delete S.decl.i1; S.propst="ok"; S.mode="desktop"; S.inc="i1"; S.screen="incident"; S.twin="running"; if(S.gitst==="override"){ render(); openGitOverride(); return; } } if(k==="propst"&&S.propst==="moved"){ S.mode="desktop"; S.inc="i1"; S.screen="incident"; } if(k==="invrun"&&S.invrun==="1"){ S.mode="desktop"; S.inc="i2"; S.screen="incident"; S.twin="running"; } if(k==="apst"){ S.mode="eks"; S.screen="approvals"; S.aprsel = S.apst==="self"?"a3":"a1"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="dv"){ S.screen="delivery"; } if(k==="argosync"){ S.screen="argo-app"; render(); openConfirm("argo-sync",delivEl("argo-sync")); return; } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
+document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="helm"&&!S.hsel){ S.hsel="payments-gateway"; S.pane="open"; } if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="web"){ S.mode="eks"; } if(k==="gitst"){ S.gitOver=false; delete S.appr.i1; delete S.decl.i1; S.propst="ok"; S.mode="desktop"; S.inc="i1"; S.screen="incident"; S.twin="running"; if(S.gitst==="override"){ render(); openGitOverride(); return; } } if(k==="propst"&&S.propst==="moved"){ S.mode="desktop"; S.inc="i1"; S.screen="incident"; } if(k==="invrun"&&S.invrun==="1"){ S.mode="desktop"; S.inc="i2"; S.screen="incident"; S.twin="running"; } if(k==="apst"){ S.mode="eks"; S.screen="approvals"; S.aprsel = S.apst==="self"?"a3":"a1"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="dv"){ S.screen="delivery"; } if(k==="argosync"){ S.screen="argo-app"; render(); openConfirm("argo-sync",delivEl("argo-sync")); return; } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
+
+/* =====================================================================
+   UX recheck (2026-11-30): tabs, dock sessions, context switcher, freshness actions, topology canvas, sortable headers.
+   Issue ids (UXR-*) and the app tasks are in docs/plans/ux-recheck.md. Mock-only state lives under its own keys, so
+   string keys get deep links from the parser below for free (tabmenu, ctxset, ctxsw, dockmenu, dockclose, dockH,
+   dockmax, dockclosed, tzoom, names, sort). `tabs=many|none`, `dock=1` and `keys=1` are read here.
+   ===================================================================== */
+Object.assign(S, {tabmenu:"", tabmenuFor:"", ctxset:"", ctxsw:"", dockmenu:"", dockclose:"", dockH:"230", dockmax:"", dockclosed:"", tzoom:"100", names:"", sort:"", keepNext:false, closedTabs:[]});
+const mid = (s, n) => s.length <= n ? s : s.slice(0, Math.ceil((n-1)/2)) + "…" + s.slice(s.length - Math.floor((n-1)/2));
+const dockGone = () => S.dockclosed ? S.dockclosed.split(",").filter(x=>x!=="").map(Number) : [];
+const curTabId = () => S.screen==="detail" ? "detail" : S.screen;
+/* Long machine context names (UXR-C1, C2): display only. The rail label and initials follow the rule in the plan:
+   first segment if unique; else first·last; else 3 letters·region; else 3 letters·account's last 4 digits. */
+const LONG_CTX = [
+  {name:"payments", sec:"EKS, eu-west-1", full:"arn:aws:eks:eu-west-1:111122223333:cluster/payments", rail:"pay·euw1", ini:"PE", color:"#5B4BB7", seen:["ok","healthy at 13:58:12"]},
+  {name:"payments", sec:"EKS, us-east-1", full:"arn:aws:eks:us-east-1:111122223333:cluster/payments", rail:"pay·use1", ini:"PU", color:"#0F7482", seen:["bad","2 failing"]},
+  {name:"orders", sec:"EKS, eu-west-1, account …3333", full:"arn:aws:eks:eu-west-1:111122223333:cluster/orders", rail:"ord·3333", ini:"O3", color:"#B23B2E", seen:["none","not opened today"]},
+  {name:"orders", sec:"EKS, eu-west-1, account …6666", full:"arn:aws:eks:eu-west-1:444455556666:cluster/orders", rail:"ord·6666", ini:"O6", color:"#4D5B6B", seen:["none","not opened today"]},
+  {name:"data-platform-prod", sec:"EKS, us-east-1", full:"arn:aws:eks:us-east-1:444455556666:cluster/data-platform-prod", rail:"data·prod", ini:"DP", color:"#2B6390", seen:["ok","healthy at 13:40:02"]},
+  {name:"data-platform-dev", sec:"EKS, us-east-1", full:"arn:aws:eks:us-east-1:444455556666:cluster/data-platform-dev", rail:"data·dev", ini:"DD", color:"#9A5C06", seen:["warn","stale since 12:10:44"]},
+  {name:"analytics", sec:"GKE, europe-west4, project example-data", full:"gke_example-data_europe-west4_analytics", rail:"analytics", ini:"AN", color:"#1C7550", seen:["none","not opened today"]},
+  {name:"team-a-shared-services-admin@corp-k8s-07.example.internal", sec:"name not recognised, shown as written", full:"team-a-shared-services-admin@corp-k8s-07.example.internal", rail:"team", ini:"TA", color:"#A3166F", seen:["none","not opened today"]},
+];
+function longTiles(){
+  if (S.ctxset!=="long") return "";
+  return LONG_CTX.map((c,i)=>{ if (S.ctxcur!==undefined && +S.ctxcur===i) return ""; const tip=`${mid(c.name,40)}: ${c.seen[1]}`;
+    return `<button class="ri ctx" style="--c:${c.color}" aria-current="false" aria-label="${c.full}, ${c.seen[1]}" data-tip="${tip}" title="${c.full}" data-act="longctx" data-k="${i}">
+      ${i+CONTEXTS.length<9?`<span class="alt">${i+CONTEXTS.length+1}</span>`:""}<span class="ring-av ${c.seen[0]}"><span class="av">${c.ini}</span></span><span class="lb">${c.rail}</span></button>`; }).join("");
+}
+const LONG_PROBLEMS = [
+  ["bad","Pod/checkout-api-canary-eu-west-1b-7d9f8c6b5-2xkqp","checkout","Image cannot be pulled (status ImagePullBackOff)","not reported"],
+  ["bad","Pod/checkout-api-canary-eu-west-1b-7d9f8c6b5-9wq4m","checkout","Image cannot be pulled (status ImagePullBackOff)","not reported"],
+  ["bad","Pod/checkout-api-canary-eu-west-1b-7d9f8c6b5-k7c2n","checkout","Image cannot be pulled (status ImagePullBackOff)","not reported"],
+];
+const LONG_TOPO = {"svc-pg":"payments-gateway-internal-grpc","dep-pg":"payments-gateway-canary-eu-west-1b","dep-co":"checkout-api-canary-eu-west-1b"};
+const topoNodes = () => S.names==="long" ? TOPO.nodes.map(n=>LONG_TOPO[n.id]?{...n,n:LONG_TOPO[n.id]}:n) : TOPO.nodes;
+/* Sortable headers (UXR-L2): asc, desc, then the order the backend gave. Display order only (rule C5). */
+const SORTK = {name:p=>p.name, ns:p=>p.ns, st:p=>p.st, rs:p=>p.rs};
+function podList(){ const l = filtered(PODS); if (!S.sort) return l; const desc=S.sort.startsWith("-"), k=SORTK[S.sort.replace("-","")]; if(!k) return l;
+  return [...l].sort((a,b)=>{ const x=k(a), y=k(b); const c = typeof x==="number" ? x-y : String(x).localeCompare(String(y)); return desc?-c:c; }); }
+function sortTh(k, label, cls=""){ const on=S.sort.replace("-","")===k, desc=S.sort.startsWith("-");
+  return `<th class="sortable ${cls}" data-act="sortcol" data-k="${k}" aria-sort="${on?(desc?"descending":"ascending"):"none"}" title="Sort by ${label.toLowerCase()}; drag the edge to resize, double-click it to fit">${label}${on?`<span class="car">${ic(desc?"caret-down":"caret-up")}</span>`:""}</th>`; }
+SCREENS.notabs = () => `<div class="vb"><div class="vb-main" style="display:flex"><div class="empty-tabs"><div class="eic" style="margin:0 auto">${ic("browsers")}</div>
+  <h2>No open tabs</h2>Pick a screen in the sidebar, or press Ctrl+K to go anywhere.
+  ${S.closedTabs.length?`<div class="btns">${S.closedTabs.slice(-4).reverse().map(t=>`<button class="btn" data-act="tabreopen" data-k="${t.id}">${ic("arrow-counter-clockwise")}${t.label}</button>`).join("")}</div>`:""}
+  <div class="btns"><button class="btn" data-act="palette">${ic("magnifying-glass")}Go to <kbd>Ctrl K</kbd></button><button class="btn" data-act="tabreopen" ${S.closedTabs.length?"":"disabled"}>Reopen closed tab <kbd>Ctrl Shift T</kbd></button></div></div></div></div>`;
+TITLES.notabs = "No open tabs";
+
+/* ---------- tab operations (UXR-T1, T3, T4, T6) ---------- */
+function goTab(id){ if(id==="detail"&&!S.sel){ go("pods"); return; } go(id); }
+function closeTabs(ids){
+  const cur = curTabId(), idx = S.tabs.findIndex(t=>t.id===cur);
+  const kill = S.tabs.filter(t=>ids.includes(t.id) && !t.pinned);
+  if (!kill.length){ if (ids.length===1 && S.tabs.some(t=>t.id===ids[0]&&t.pinned)) toast("Pinned tab: unpin it to close"); return; }
+  for (const t of kill) S.closedTabs.push({...t, ctx:S.ctx, at:S.tabs.indexOf(t)});
+  S.closedTabs = S.closedTabs.slice(-20);
+  S.tabs = S.tabs.filter(t=>!kill.includes(t));
+  if (kill.some(t=>t.id===cur)){
+    const n = S.tabs[Math.min(idx, S.tabs.length-1)] || null;   // the right neighbour takes the place, else the left one
+    if (n) return goTab(n.id);
+    S.screen = "notabs"; return render();
+  }
+  render();
+}
+function reopenTab(id){
+  const i = id ? S.closedTabs.map(t=>t.id).lastIndexOf(id) : S.closedTabs.length-1; if (i<0){ toast("No closed tab to reopen"); return; }
+  const [t] = S.closedTabs.splice(i,1); if (t.ctx!==S.ctx){ S.ctx=t.ctx; S.ns=[]; }
+  if (!S.tabs.some(x=>x.id===t.id)) S.tabs.splice(Math.min(t.at, S.tabs.length), 0, {id:t.id,label:t.label,pinned:t.pinned});
+  goTab(t.id);
+}
+function cycleTab(d){ if(!S.tabs.length) return; const i=S.tabs.findIndex(t=>t.id===curTabId()); goTab(S.tabs[(i+d+S.tabs.length)%S.tabs.length].id); }
+function orderPinned(){ S.tabs = [...S.tabs.filter(t=>t.pinned), ...S.tabs.filter(t=>!t.pinned)]; }
+function moveTab(id, d){ const i=S.tabs.findIndex(t=>t.id===id), j=i+d; if(i<0||j<0||j>=S.tabs.length||!!S.tabs[j].pinned!==!!S.tabs[i].pinned) return; [S.tabs[i],S.tabs[j]]=[S.tabs[j],S.tabs[i]]; render(); }
+function keepTab(id){ const t=S.tabs.find(x=>x.id===id); if(t&&t.preview){ t.preview=false; render(); } }
+
+/* ---------- dock sessions (UXR-K1) ---------- */
+const DOCK_KIND = ["local","exec","node"];
+function dockCloseReq(list){
+  const live = list.filter(i=>(i===1 && S.term!=="ended") || i===2);
+  if (!live.length || S.mode==="eks"){ dockCloseNow(list); return; }
+  S.dockclose = list.join(","); openDockClose();
+}
+function dockCloseNow(list){ S.dockclosed = [...new Set([...dockGone(), ...list])].join(","); S.dockclose=""; closeOverlay(); render(); }
+function openDockClose(){
+  const list = S.dockclose.split(",").filter(x=>x!=="").map(Number), node = list.includes(2), exec = list.includes(1) && S.term!=="ended";
+  const one = list.length===1;
+  const title = one ? (node ? "Close the node shell on ip-10-4-3-08?" : exec ? "End the shell in checkout-api-7d9f8c6b5-2xkqp?" : "Close the local terminal?") : `Close ${list.length} terminal sessions?`;
+  const rows = [exec?`<li><b>sh: checkout-api-7d9f8c6b5-2xkqp</b> (staging-eu, checkout, container api): the shell ends and commands still running in it stop. The pod is not changed.</li>`:"",
+    node?`<li><b>node shell: ip-10-4-3-08</b> (staging-eu): the privileged pod <code>node-shell-ip-10-4-3-08-x7k2p</code> in <code>kube-system</code> is deleted. This is a change to the cluster. Dry run: passed.</li>`:"",
+    list.includes(0)?`<li><b>kubectl: staging-eu</b>: the local shell ends.</li>`:"", list.includes(1)&&!exec?`<li><b>sh: checkout-api-7d9f8c6b5-2xkqp</b>: already ended; its text is discarded.</li>`:""].join("");
+  $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="${title}"><div class="dialog-h"><div style="min-width:0"><h2>${node?ic("warning")+" ":""}${title}</h2><div class="muted" style="margin-top:4px">The text in ${one?"the tab is":"these tabs is"} discarded. Ended sessions close without asking.</div></div></div>
+    <div class="dialog-b"><ul style="margin:0;padding-left:18px;display:grid;gap:6px">${rows}</ul></div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Keep open</button><button class="btn ${node?"danger":"primary"}" data-act="dockclosego">${node?"Delete the pod and close":one&&exec?"End and close":"Close"}</button></div></div>`;
+  $("#scrim").classList.add("open");
+}
+
+/* ---------- menus: tab menu, all tabs, dock menu, context switcher ---------- */
+let menuPos = null;
+const anyMenu = () => !!(S.tabmenu || S.dockmenu || S.ctxsw);
+function closeMenus(){ S.tabmenu=""; S.dockmenu=""; S.ctxsw=""; menuPos=null; document.querySelectorAll(".cmenu").forEach(m=>m.remove()); }
+function placeMenu(m, anchor, up){
+  document.body.appendChild(m);
+  const r = anchor ? anchor.getBoundingClientRect() : null, w = m.offsetWidth, h = m.offsetHeight;
+  let x = menuPos ? menuPos.x : r ? r.left : 100, y = menuPos ? menuPos.y : r ? (up ? r.top - h - 4 : r.bottom + 4) : 100;
+  if (anchor && anchor.classList.contains("tab-all")) x = r.right - w;
+  x = Math.max(8, Math.min(x, innerWidth - w - 8)); y = Math.max(8, Math.min(y, innerHeight - h - 8));
+  m.style.left = x+"px"; m.style.top = y+"px";
+}
+function menuEl(cls, html){ const m=document.createElement("div"); m.className="cmenu "+cls; m.setAttribute("role","menu"); m.innerHTML=html; return m; }
+function drawMenus(){
+  document.querySelectorAll(".cmenu").forEach(m=>m.remove());
+  if (S.tabmenu==="ctx"){
+    const id = S.tabmenuFor || curTabId(), t = S.tabs.find(x=>x.id===id); if(!t){ S.tabmenu=""; return; }
+    const i = S.tabs.indexOf(t), others = S.tabs.filter(x=>x!==t&&!x.pinned).length, right = S.tabs.slice(i+1).filter(x=>!x.pinned).length, all = S.tabs.filter(x=>!x.pinned).length;
+    const b = (a, icon, label, k, dis) => `<button role="menuitem" data-act="${a}" data-k="${id}" ${dis?"disabled":""}>${ic(icon)}${label}${k?`<kbd>${k}</kbd>`:""}</button>`;
+    const m = menuEl("tabmenu", b("tabclose","x","Close","Ctrl W",t.pinned) + b("tabcloseothers","x-square","Close others","",!others) + b("tabcloseright","arrow-line-right","Close tabs to the right","",!right) + b("tabcloseall","stack","Close all","",!all)
+      + `<div class="sepr"></div>` + b("tabpin", "push-pin", t.pinned?"Unpin tab":"Pin tab") + (t.preview?b("tabkeep","check","Keep tab open (double-click)"):"")
+      + b("tabreopen","arrow-counter-clockwise","Reopen closed tab","Ctrl Shift T",!S.closedTabs.length)
+      + (/^(Pod|Logs): /.test(t.label)?b("tabcopy","copy","Copy name"):"")
+      + `<div class="sepr"></div><div class="hd">Pinned tabs stay on Close others and Close all</div>`);
+    placeMenu(m, document.querySelector(`.tab[data-tab="${id}"]`));
+  }
+  if (S.tabmenu==="list"){
+    const q = (S._tabq||"").toLowerCase(), cur = curTabId();
+    const rows = S.tabs.filter(t=>t.label.toLowerCase().includes(q)).map(t=>`<div class="mrow ${t.id===cur?"on":""}" role="menuitem" data-go="${t.id}" title="${t.label}"><span class="ctxmark" style="width:7px;height:7px;border-radius:2px;background:${ctx().color};flex:none"></span><span class="tlab" ${t.preview?'style="font-style:italic"':""}>${t.label}</span>${t.pinned?ic("push-pin","muted"):`<span class="x" data-close="${t.id}" data-keepmenu="1" role="button" aria-label="Close ${t.label}" title="Close">${ic("x")}</span>`}</div>`).join("") || `<div class="muted" style="padding:6px 8px">No tab matches.</div>`;
+    const m = menuEl("tablist", `<input id="tabq" placeholder="Filter ${S.tabs.length} tabs" value="${S._tabq||""}" aria-label="Filter tabs"><div id="tabq-rows">${rows}</div>
+      <div class="foot"><button class="btn ghost" style="min-height:24px;padding:1px 8px" data-act="tabcloseall" data-k="${cur}">Close all</button><button class="btn ghost" style="min-height:24px;padding:1px 8px" data-act="tabreopen" ${S.closedTabs.length?"":"disabled"}>Reopen closed</button><span class="sp" style="flex:1"></span>${S.tabs.length} open</div>`);
+    m.style.width = "300px"; placeMenu(m, document.querySelector(".tab-all") || document.querySelector("#tabs-wrap"));
+    const inp = m.querySelector("#tabq"); inp.addEventListener("input", e=>{ S._tabq=e.target.value; const p=inp.selectionStart; drawMenus(); const n=document.querySelector("#tabq"); n.focus(); n.setSelectionRange(p,p); }); if(!S._tabqNoFocus) inp.focus();
+  }
+  if (S.dockmenu!==""){
+    const i = +S.dockmenu, open = [0,1,2].filter(x=>!dockGone().includes(x)), ended = i===1 && S.term==="ended";
+    const b = (a, icon, label, k, dis) => `<button role="menuitem" data-act="${a}" data-k="${i}" ${dis?"disabled":""}>${ic(icon)}${label}${k?`<kbd>${k}</kbd>`:""}</button>`;
+    const m = menuEl("dockmenu", b("dockclose1","x","Close","Ctrl Shift W") + b("dockcloseothers","x-square","Close others","",open.length<2) + b("dockcloseall","stack","Close all")
+      + `<div class="sepr"></div>` + b("termreconnect","arrow-clockwise","Reconnect","",!ended) + b("termcopy","copy","Copy all text")
+      + `<div class="sepr"></div><div class="hd">A live pod shell or node shell asks first</div>`);
+    placeMenu(m, document.querySelector(`.dt[data-dock="${i}"]`), true);
+  }
+  if (S.ctxsw){
+    const q = (S._ctxq||"").toLowerCase();
+    const fresh = {live:["ok","live"],stale:["warn","stale since 14:02:10"],snapshot:["none","snapshot"],down:["bad","disconnected"]}[S.fresh];
+    const real = CONTEXTS.map((c,i)=>{ const [h,txt] = c.id===S.ctx && c.state!=="auth" ? fresh : CTX_SEEN[c.id];
+      return {name:c.name, sec:`${c.dist}${c.region?", "+c.region:""}${c.protected?", protected":""}`, full:c.full, ini:c.short, color:c.color, seen:[h,txt], attr:`data-ctx="${c.id}"`, alt:i+1, cur:c.id===S.ctx}; });
+    const extra = S.ctxset==="long" ? LONG_CTX.map((c,i)=>({...c, attr:`data-act="longctx" data-k="${i}"`, alt:i+CONTEXTS.length<9?i+CONTEXTS.length+1:0})) : [];
+    const dot = h => `<span class="st ${h==="none"?"idle":h}" style="padding:0 6px">${h==="ok"?"ok":h==="bad"?"failing":h==="warn"?"attention":"not open"}</span>`;
+    const rows = [...real, ...extra].filter(c=>(c.name+" "+c.full+" "+c.sec).toLowerCase().includes(q)).map(c=>`<div class="mrow ${c.cur?"on":""}" role="option" aria-selected="${!!c.cur}" ${c.attr} title="${c.full}">
+      <span class="cav" style="background:${c.color}">${c.ini}</span><div style="min-width:0;flex:1"><div class="cnm"><span class="tlab" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${mid(c.name,34)}</span>${c.cur?'<span class="badge">current</span>':""}</div>
+      <div class="csub">${c.sec}</div><div class="cfull">${mid(c.full,46)}</div></div>
+      <div class="cst">${dot(c.seen[0])}${c.alt?`<kbd>Alt ${c.alt}</kbd>`:""}</div></div>`).join("") || `<div class="muted" style="padding:6px 8px">No context matches. Search covers the name, where it runs and the full kubeconfig name.</div>`;
+    const m = menuEl("ctxsw", `<div class="hd">Switch context</div><input id="ctxq" placeholder="Search ${real.length+extra.length} contexts by name, region or ARN" value="${S._ctxq||""}" aria-label="Search contexts"><div role="listbox">${rows}</div>
+      <div class="foot"><button class="btn ghost" style="min-height:24px;padding:1px 8px" data-go="welcome">${ic("plugs-connected")}Manage connections</button><span style="flex:1"></span><span><kbd>Enter</kbd> switch <kbd>Esc</kbd> close</span></div>`);
+    placeMenu(m, document.querySelector(".nav-ctx"));
+    const inp = m.querySelector("#ctxq"); inp.addEventListener("input", e=>{ S._ctxq=e.target.value; const p=inp.selectionStart; drawMenus(); const n=document.querySelector("#ctxq"); n.focus(); n.setSelectionRange(p,p); }); inp.focus();
+  }
+}
+
+/* ---------- actions: wraps act() so the existing switch stays untouched ---------- */
+const UX_ACTS = {
+  tabscroll: el => { const s=$("#tabs-strip"); if(s) s.scrollBy({left:(+el.dataset.k)*240, behavior:"smooth"}); },
+  tablist: () => { const was=S.tabmenu==="list"; closeMenus(); if(!was){ S.tabmenu="list"; S._tabq=""; drawMenus(); } },
+  tabclose: el => { closeMenus(); closeTabs([el.dataset.k]); },
+  tabcloseothers: el => { closeMenus(); const k=el.dataset.k; if(curTabId()!==k) goTab(k); closeTabs(S.tabs.filter(t=>t.id!==k).map(t=>t.id)); },
+  tabcloseright: el => { closeMenus(); const i=S.tabs.findIndex(t=>t.id===el.dataset.k); const ids=S.tabs.slice(i+1).map(t=>t.id); if(ids.includes(curTabId())) goTab(el.dataset.k); closeTabs(ids); },
+  tabcloseall: () => { closeMenus(); closeTabs(S.tabs.map(t=>t.id)); },
+  tabpin: el => { closeMenus(); const t=S.tabs.find(x=>x.id===el.dataset.k); if(t){ t.pinned=!t.pinned; t.preview=false; orderPinned(); render(); toast(t.pinned?`Pinned ${t.label}: Close others and Close all keep it`:`Unpinned ${t.label}`); } },
+  tabkeep: el => { closeMenus(); keepTab(el.dataset.k); },
+  tabreopen: el => { closeMenus(); reopenTab(el.dataset.k); },
+  tabcopy: el => { closeMenus(); const t=S.tabs.find(x=>x.id===el.dataset.k); toast(`Copied ${t?t.label.replace(/^(Pod|Logs): /,""):"the name"}`); },
+  dockclose1: el => { closeMenus(); dockCloseReq([+el.dataset.k]); },
+  dockcloseothers: el => { closeMenus(); dockCloseReq([0,1,2].filter(i=>i!==+el.dataset.k && !dockGone().includes(i))); },
+  dockcloseall: () => { closeMenus(); dockCloseReq([0,1,2].filter(i=>!dockGone().includes(i))); },
+  dockclosego: () => { dockCloseNow(S.dockclose.split(",").filter(x=>x!=="").map(Number)); toast(S.dockclose.includes("2")?"Node shell closed: its pod was deleted, result reported by the backend":"Terminal closed"); },
+  dockmax: () => { S.dockmax = S.dockmax==="1" ? "" : "1"; S.dock=true; render(); },
+  termreconnect: () => { closeMenus(); S.term="open"; render(); toast("New shell in checkout-api-7d9f8c6b5-2xkqp: the pod was recreated, so this is a new session"); },
+  termcopy: () => { closeMenus(); toast("Copied the session's text (terminal text is never sent to the assistant)"); },
+  ctxsw: () => { const was=!!S.ctxsw; closeMenus(); if(!was){ S.ctxsw="1"; S._ctxq=""; drawMenus(); } },
+  longctx: el => { closeMenus(); const c=LONG_CTX[+el.dataset.k]; toast(`Mock: display only. In the app this opens ${c.name} (${c.full})`); },
+  tiderefresh: () => toast("Read again: the list is a new snapshot taken now"),
+  tidereconnect: () => toast("Reconnecting now: attempt 4 started, the line turns green when the watch is back"),
+  connstatus: () => toast(`Connection details for ${ctx().name}: watches, the last error, Reconnect (opens Connections in the app)`),
+  sortcol: el => { const k=el.dataset.k, cur=S.sort.replace("-",""); S.sort = cur!==k ? k : !S.sort.startsWith("-") ? "-"+k : ""; const t=S.tabs.find(x=>x.id===curTabId()); if(t) t.preview=false; render(); },
+  tzoom: el => { const k=el.dataset.k; S.tzoom = String(k.startsWith("=") ? +k.slice(1) : Math.max(50, Math.min(250, (+S.tzoom||100) + (+k)))); render(); },
+};
+const _actBase = act;
+act = function(a, el){ if (UX_ACTS[a]) return UX_ACTS[a](el); return _actBase(a, el); };
+const _renderBase = render;
+render = function(){ _renderBase(); uxAfter(); };
+function uxAfter(){
+  const w = $("#tabs-wrap"), s = $("#tabs-strip");
+  if (w && s){ w.classList.toggle("over", s.scrollWidth > s.clientWidth + 1);
+    const a = s.querySelector('.tab[aria-selected="true"]'); if (a){ const l=a.offsetLeft-s.offsetLeft, r=l+a.offsetWidth; if (l < s.scrollLeft) s.scrollLeft = l-16; else if (r > s.scrollLeft+s.clientWidth) s.scrollLeft = r-s.clientWidth+16; } }
+  const rc = $("#rail-ctx"), cur = rc && rc.querySelector('.ri.ctx[aria-current="true"]'); if (cur && rc.scrollHeight>rc.clientHeight) cur.scrollIntoView({block:"nearest"});
+  if (anyMenu()) drawMenus();
+}
+
+/* ---------- pointer: close crosses, middle click, menus, drag to reorder, dock grip, topology pan, rail tips ---------- */
+document.addEventListener("click", e=>{
+  const inMenu = e.target.closest?.(".cmenu");
+  if (anyMenu() && !inMenu && !e.target.closest?.('[data-act="tablist"],[data-act="ctxsw"]')) closeMenus();
+  const x = e.target.closest?.("[data-close]");
+  if (x){ e.stopPropagation(); const keep = x.dataset.keepmenu; if(!keep) closeMenus(); else S._tabqNoFocus=true; closeTabs([x.dataset.close]); S._tabqNoFocus=false; return; }
+  const dc = e.target.closest?.("[data-dclose]");
+  if (dc){ e.stopPropagation(); dockCloseReq([+dc.dataset.dclose]); return; }
+  if (inMenu && e.target.closest("[data-go],[data-ctx]")) closeMenus();
+  if (e.target.closest?.("#nav a[data-go]") && (e.ctrlKey||e.metaKey)) S.keepNext = true;
+  if (e.target.closest?.("tr[data-open],tr[data-gsel]")){ const t=S.tabs.find(t=>t.id===curTabId()); if(t) t.preview=false; }
+}, true);
+document.addEventListener("mousedown", e=>{ if (e.button===1 && e.target.closest?.(".tab,.dt,#nav a")) e.preventDefault(); }, true);
+document.addEventListener("auxclick", e=>{
+  if (e.button!==1) return;
+  const t = e.target.closest?.(".tab[data-tab]"); if (t){ e.preventDefault(); closeMenus(); closeTabs([t.dataset.tab]); return; }
+  const d = e.target.closest?.(".dt[data-dock]"); if (d){ e.preventDefault(); dockCloseReq([+d.dataset.dock]); return; }
+  const n = e.target.closest?.("#nav a[data-go]"); if (n){ e.preventDefault(); S.keepNext = true; go(n.dataset.go); }
+});
+document.addEventListener("dblclick", e=>{ const t = e.target.closest?.(".tab[data-tab]"); if (t) keepTab(t.dataset.tab); if (e.target.closest?.("[data-dockgrip]")) UX_ACTS.dockmax(); });
+document.addEventListener("contextmenu", e=>{
+  const t = e.target.closest?.(".tab[data-tab]"); if (t){ e.preventDefault(); closeMenus(); S.tabmenu="ctx"; S.tabmenuFor=t.dataset.tab; menuPos={x:e.clientX, y:e.clientY}; drawMenus(); return; }
+  const d = e.target.closest?.(".dt[data-dock]"); if (d){ e.preventDefault(); closeMenus(); S.dockmenu=d.dataset.dock; menuPos={x:e.clientX, y:e.clientY-8}; drawMenus(); }
+});
+let tabDrag = null;
+document.addEventListener("dragstart", e=>{ const t=e.target.closest?.(".tab[data-tab]"); if(!t) return; tabDrag=t.dataset.tab; e.dataTransfer.effectAllowed="move"; });
+document.addEventListener("dragover", e=>{ const t=e.target.closest?.(".tab[data-tab]"); if(!t||!tabDrag) return; e.preventDefault(); });
+document.addEventListener("drop", e=>{ const t=e.target.closest?.(".tab[data-tab]"); if(!t||!tabDrag) return; e.preventDefault();
+  const from=S.tabs.findIndex(x=>x.id===tabDrag), to=S.tabs.findIndex(x=>x.id===t.dataset.tab); tabDrag=null; if(from<0||to<0||from===to) return;
+  const [m]=S.tabs.splice(from,1); S.tabs.splice(to,0,m); orderPinned(); render(); });
+let dockDrag = null, panDrag = null;
+document.addEventListener("mousedown", e=>{
+  if (e.button!==0) return;
+  if (e.target.closest?.("[data-dockgrip]")){ e.preventDefault(); dockDrag = e.target.closest("[data-dockgrip]"); dockDrag.classList.add("drag"); return; }
+  const c = e.target.closest?.("[data-topocanvas]"); if (c && !e.target.closest(".node")){ panDrag={c,x:e.clientX,y:e.clientY,l:c.scrollLeft,t:c.scrollTop}; c.classList.add("pan"); }
+});
+document.addEventListener("mousemove", e=>{
+  if (dockDrag){ const h = Math.round(Math.max(120, Math.min(innerHeight*0.75, innerHeight - 28 - e.clientY))); S.dockH=String(h); S.dockmax=""; const d=$("#dock"); if(d) d.style.height=h+"px"; }
+  if (panDrag){ panDrag.c.scrollLeft = panDrag.l-(e.clientX-panDrag.x); panDrag.c.scrollTop = panDrag.t-(e.clientY-panDrag.y); }
+});
+document.addEventListener("mouseup", ()=>{ if (dockDrag){ dockDrag.classList.remove("drag"); dockDrag=null; } if (panDrag){ panDrag.c.classList.remove("pan"); panDrag=null; } });
+document.addEventListener("wheel", e=>{
+  const s = e.target.closest?.("#tabs-strip"); if (s && Math.abs(e.deltaY)>Math.abs(e.deltaX)){ e.preventDefault(); s.scrollLeft += e.deltaY; return; }
+  const c = e.target.closest?.("[data-topocanvas]"); if (c && (e.ctrlKey||e.metaKey)){ e.preventDefault(); S.tzoom=String(Math.max(50,Math.min(250,(+S.tzoom||100)+(e.deltaY<0?10:-10)))); const svg=c.querySelector("svg"); if(svg) svg.style.width=S.tzoom+"%"; const b=document.querySelector('.topo-zoom [data-k="=100"]'); if(b) b.textContent=S.tzoom+"%"; }
+}, {passive:false});
+/* rail tiles scroll, so their tips are drawn fixed instead of with ::after (which the scroll box would clip) */
+const railTip = document.createElement("div"); railTip.style.cssText="position:fixed;display:none;background:var(--ink);color:var(--sheet);font-size:12px;font-weight:500;padding:4px 8px;border-radius:6px;z-index:60;pointer-events:none;box-shadow:var(--sh-2);white-space:nowrap;transform:translateY(-50%)";
+document.body.appendChild(railTip);
+document.addEventListener("mouseover", e=>{ const t=e.target.closest?.(".rail-ctx [data-tip]"); if(!t){ railTip.style.display="none"; return; } const r=t.getBoundingClientRect(); railTip.textContent=t.dataset.tip; railTip.style.left=(r.right+10)+"px"; railTip.style.top=(r.top+r.height/2)+"px"; railTip.style.display="block"; });
+const railTipCss = document.createElement("style"); railTipCss.textContent = ".rail-ctx [data-tip]:hover::after{display:none}"; document.head.appendChild(railTipCss);
+
+/* ---------- keyboard (capture phase, before the shell's own handler) ---------- */
+document.addEventListener("keydown", e=>{
+  if ((S.locked || webGateOn()) && !e.target.closest?.("#mockbar")) return;
+  const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  const mod = e.ctrlKey || e.metaKey, k = e.key.length===1 ? e.key.toLowerCase() : e.key;
+  const inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName), scrim = $("#scrim").classList.contains("open");
+  if (anyMenu()){
+    if (e.key==="Escape"){ stop(); closeMenus(); return; }
+    if (e.key==="Enter" && S.ctxsw){ const r=document.querySelector(".ctxsw .mrow"); if(r){ stop(); r.click(); } return; }
+    if (e.key==="Enter" && S.tabmenu==="list"){ const r=document.querySelector(".tablist .mrow"); if(r){ stop(); closeMenus(); goTab(r.dataset.go); } return; }
+    if (inField) return;
+  }
+  if (scrim) return;
+  if (mod && e.shiftKey && k==="w"){ stop(); if (S.dock){ const i=S.dockTab; if(!dockGone().includes(i)) dockCloseReq([i]); } return; }
+  if ((mod && !e.shiftKey && k==="w") || (mod && e.key==="F4")){ stop(); closeTabs([curTabId()]); return; }
+  if (mod && e.shiftKey && k==="t"){ stop(); reopenTab(); return; }
+  if (mod && e.key==="Tab"){ stop(); cycleTab(e.shiftKey?-1:1); return; }
+  if (mod && (e.key==="PageDown"||e.key==="PageUp")){ stop(); if (e.shiftKey) moveTab(curTabId(), e.key==="PageDown"?1:-1); else cycleTab(e.key==="PageDown"?1:-1); return; }
+  if (mod && !e.altKey && /^[1-9]$/.test(e.key)){ stop(); const t = e.key==="9" ? S.tabs[S.tabs.length-1] : S.tabs[+e.key-1]; if (t) goTab(t.id); return; }
+  if (mod && S.screen==="topology" && ["=","+","-","0"].includes(e.key)){ stop(); act("tzoom", {dataset:{k:e.key==="0"?"=100":e.key==="-"?"-25":"25"}}); return; }
+  if (inField) return;
+  if (e.key==="F5"){ stop(); act(S.fresh==="snapshot"?"tiderefresh":S.fresh==="live"?"tiderefresh":"tidereconnect"); return; }
+  if (!mod && !e.altKey && k==="c"){ stop(); act("ctxsw"); return; }
+  if (e.key==="Escape" && S.screen==="topology" && S.tsel!=="none" && !S.drawer){ stop(); S.tsel="none"; render(); return; }
+  /* UXR-G1: a letter with a modifier never navigates (Ctrl+T is not Topology, Ctrl+W is not Twin) */
+  if ((mod || e.altKey) && /^[a-z]$/.test(k) && !(mod && ["k","j","i","l"].includes(k))) { e.stopImmediatePropagation(); return; }
+}, true);
+
+/* ---------- deep links read here (before the first render) ---------- */
+try{ const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("tabs")==="many"){ S.tabs = [{id:"overview",label:"Overview",pinned:true},{id:"namespaces",label:"Namespaces"},{id:"pods",label:"Pods"},{id:"services",label:"Services"},{id:"ingresses",label:"Ingresses"},{id:"hpa",label:"Autoscalers"},{id:"nodes",label:"Nodes"},{id:"jobs",label:"Jobs"},{id:"pvc",label:"Volume claims"},{id:"helm",label:"Helm releases"},{id:"logs",label:"Logs: payments-gateway-66b4d7c8f-lm5sd"},{id:"topology",label:"Topology"},{id:"problems",label:"Problems"},{id:"events",label:"Events",preview:true}];
+    S.closedTabs = [{id:"secrets",label:"Secrets",ctx:"staging-eu",at:3}]; }
+  if (h.get("tabs")==="none"){ S.tabs = []; S.screen = "notabs"; S.closedTabs = [{id:"pods",label:"Pods",ctx:"staging-eu",at:0},{id:"events",label:"Events",ctx:"staging-eu",at:1}]; }
+  if (h.get("dock")==="1" || h.get("term")==="ended" || h.get("dockclose") || h.get("dockmenu") || h.get("dockmax") || h.get("dockH")) S.dock = true;
+  if (h.get("term")==="ended") S.dockTab = 1;
+  /* UXR-C1: #ctxset=long&ctxcur=N makes long context N the current one, to show the card, chip and status bar */
+  const cc = h.get("ctxcur");
+  if (h.get("ctxset")==="long" && cc!==null && LONG_CTX[+cc]){ const c = LONG_CTX[+cc], id = "long-"+cc, eks = c.full.startsWith("arn:");
+    CONTEXTS.push({id, short:c.ini, name:c.name, full:c.full, region:eks?c.sec.split(", ")[1]:"", dist:eks?"EKS 1.34":c.sec, color:c.color, state:"connected", protected:false, file:"~/.kube/config", rail:c.rail});
+    CTX_SEEN[id] = c.seen; S.ctx = id; S.ctxcur = cc; }
+}catch(e){}
+function uxDeepLinksAfterRender(){
+  try{ const h = new URLSearchParams(location.hash.slice(1));
+    if (h.get("keys")==="1") openKeymap();
+    if (S.dockclose) openDockClose();
+    if (S.tabmenu==="list") S._tabqNoFocus = true;
+    if (anyMenu()) drawMenus();
+    S._tabqNoFocus = false;
+  }catch(e){}
+}
 
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
 /* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */
-try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k==="mockmin") mockMin=(v==="1"); else if(k==="mockbar") mockMin=v==="0"; else if(k==="sel") S.sel=PODS[+v]?PODS[+v].name:v; else if(k==="gsel"){ const [a,b]=v.split(":"); S.gsel={kind:a,key:b}; } else if(k in S && typeof S[k]==="string") S[k]=v; } if(S.term==="noshell"){ S.dockTab=1; S.dock=true; } }catch(e){}
+try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k==="mockmin") mockMin=(v==="1"); else if(k==="mockbar") mockMin=v==="0"; else if(k==="hsel") S.hsel=v; else if(k==="drawerX") S.drawerX=v==="1"; else if(k==="drawer") S.drawer=v==="1"; else if(k==="chk") S.chk=v.split(",").map(i=>PODS[+i]?.name).filter(Boolean); else if(k==="colsOpen") S.colsOpen=v==="1"; else if(k==="hideCols") v.split(",").forEach(c=>S.hideCols[c]=true); else if(k==="sel") S.sel=PODS[+v]?PODS[+v].name:v; else if(k==="gsel"){ const [a,b]=v.split(":"); S.gsel={kind:a,key:b}; } else if(k in S && typeof S[k]==="string") S[k]=v; } if(S.term==="noshell"){ S.dockTab=1; S.dock=true; } }catch(e){}
 try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(cf){ if(!new URLSearchParams(location.hash.slice(1)).get("screen")) S.screen={"argo-sync":"argo-app","argo-sync-bulk":"argo-apps","flux-reconcile":"flux","rollout-promote":"rollout"}[cf]||S.screen; if(cf==="argo-sync-bulk"&&!S.asel) S.asel="payments-gateway,cart-worker,fraud-score"; } }catch(e){}
 try{ const h=new URLSearchParams(location.hash.slice(1)), fs=h.get("fsel"), cf=h.get("confirm"); if(fs&&S.screen==="flux"&&!S.gsel) S.gsel={kind:"flux",key:fs}; if(W11_KEYS.includes(cf)&&!h.get("screen")){ const [sc,k]=W11_SCREEN[cf]; S.screen=sc; S.gsel=k?{kind:sc,key:k}:null; } }catch(e){}
 render();
@@ -3443,6 +3884,7 @@ try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(DEL
 try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(W11_KEYS.includes(cf)) openConfirm(cf, w11El(cf)); }catch(e){}
 try{ if(new URLSearchParams(location.hash.slice(1)).get("lock")) openLock(); }catch(e){}
 if(S.gitst==="override" && S.screen==="incident") openGitOverride();
+uxDeepLinksAfterRender();
 </script>
 </body>
 </html>
