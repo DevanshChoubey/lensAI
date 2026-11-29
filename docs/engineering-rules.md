@@ -57,7 +57,8 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
     2026-11-30: "we will ever have any prod env being touched without PR so let's only do PR hard
     only"). lens-oss never applies a change there, from the UI, the assistant, the twin or MCP:
     every write or destructive action ends in a pull request draft against the object's Git source
-    (the Argo CD or Flux source that owns it), or `Unsupported { reason }` when no source is known.
+    (the Argo CD or Flux source that owns it, else a repository the user linked to the context, matched
+    by kind, namespace and name; several matches mean the user picks, never a guess), or `Unsupported { reason }` when no source is known.
     It never falls back to a direct apply, and there is no override in the app. Allowed through A4:
     reads (logs, port forward, Secret reveal) and actions that only apply what Git already holds or
     step a release Git defines (Argo CD sync, Flux reconcile, Rollout promote and abort). Not
