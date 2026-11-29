@@ -10,8 +10,8 @@ mod cite;
 #[cfg(any(test, feature = "fixtures"))]
 mod fixture;
 mod key;
-mod provider;
 mod mask;
+mod provider;
 mod reads;
 mod reads_rows;
 mod tools;
