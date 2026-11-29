@@ -278,6 +278,36 @@ always means the rule, and tasks are called "task D7".
 A7, B7, C7, D7 and H7 start together; E7, F7 and G7 run on fixtures from step 0. H7 is red until A7 lands.
 Every UI task renders PNGs of each mock state of its screen and compares them with the mock before merge.
 
+### B7 as built (HTTP provider and key)
+
+- `assistant/provider/`: `HttpProvider` (srelens-llm's `Provider`, reqwest transport, srelens's pure builders,
+  `SseDecoder` and stream parsers), `ProviderConfig` (holds no key; Debug hides the address), `ProviderBuildError`.
+  `status.rs` is the pure status mapping; `models.rs` is our own models reader (srelens's returns an empty list
+  for a wrong shape; ours is a typed error, sorted by id, no duplicates).
+- **Mapping:** 401 and 403 `KeyRejected`; 429 `RateLimited` with `Retry-After` as delay-seconds or an IMF-fixdate
+  (the obsolete date forms and anything unreadable give `None`); a connect error, a connect timeout or no answer
+  within the read timeout `Unreachable { host, after }`; a stream that ends with no terminal item, or a connection
+  that dies mid-body, `ProviderFailed { status: None }`; any other status `ProviderFailed { status }` with the
+  body's `error.message` (key echoes replaced by `[key]`). `MaxTokens` stays with the turn loop (`CutOff`).
+  The typed error goes in the `ErrorSlot` first; the `LlmError` carries fixed text only (never URL, body or
+  transport text). **Provenance:** the status meanings are `derived` from RFC 9110 and RFC 6585, recalled on
+  2026-11-29 **without browsing** (no network in the build): section numbers were not re-read, so the owner
+  should confirm them. Vendor error bodies, header names, endpoint paths and the default hosts stay `pending`.
+- **Key:** read through `KeyVault::load` (now not test-only) on the blocking pool, on the provider's first
+  request, held in an `ApiKey` for the provider's life, never at construction. Build one provider per user
+  action (send, Load models, Test connection). The auth header is marked sensitive, the temporary header
+  `String`s are zeroed, redirects are not followed (the key header would cross hosts), and a key is never sent
+  over plain http to a host that is not loopback. A hosted provider with no saved key is `NoProvider` and sends
+  nothing; a compatible endpoint with no key sends no auth header.
+- **Models and Test connection** are both `Provider::list_models`: one GET, no body, no cluster data (tested).
+- **Timeouts:** connect 10 s, read 60 s between pieces of an answer (a read timeout, not a total, so a long
+  reply is not cut). Both are fields of `ProviderConfig`.
+- **Tests:** `provider/tests.rs` against a raw tokio loopback server (`test_server.rs`); bodies under
+  `crates/lens-api/testdata/provider/` are hand-written from the shapes srelens's parsers read (`pending`
+  against the vendors). Not tested: the real keychain (rule E4), a missing crypto provider (process-wide state).
+- **lens-app must** install a rustls crypto provider (ring) at start: reqwest's `rustls-no-provider` panics
+  inside `Client::build` without one, so `HttpProvider::new` returns `NoCryptoProvider` instead.
+
 ## Tests (E, A6)
 
 - **D7 canary:** run every `ReadTool` and every fixture script; no canary appears in any request the
