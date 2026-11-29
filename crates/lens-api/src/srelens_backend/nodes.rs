@@ -321,6 +321,28 @@ mod tests {
     }
 
     #[test]
+    fn allocatable_cpu_and_memory_are_exact_integers() {
+        // provenance: derived from the Kubernetes quantity grammar: "3920m" is 3920 millicores,
+        // "16Gi" is 16 * 2^30 = 17179869184 bytes, "15884164Ki" is 15884164 * 1024 =
+        // 16265383936 bytes. Task P checked that `node_row` already fills both fields.
+        let mut j = node_json();
+        j["status"]["allocatable"] = json!({"pods": "110", "cpu": "3920m", "memory": "16Gi"});
+        let r = row(j).expect("row");
+        assert_eq!(r.allocatable_cpu_millis, Some(3920));
+        assert_eq!(r.allocatable_memory_bytes, Some(17_179_869_184));
+        let mut j = node_json();
+        j["status"]["allocatable"] = json!({"memory": "15884164Ki"});
+        assert_eq!(
+            row(j).expect("row").allocatable_memory_bytes,
+            Some(16_265_383_936)
+        );
+        let mut j = node_json();
+        j["status"]["allocatable"]["memory"] = json!("lots");
+        let e = row(j).expect_err("a bad quantity fails the row");
+        assert_eq!(e.name, "node-a");
+    }
+
+    #[test]
     fn a_condition_time_before_1970_fails_the_update() {
         let mut j = node_json();
         j["status"]["conditions"][0]["lastTransitionTime"] = json!("1969-12-31T23:59:59Z");
