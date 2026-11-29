@@ -259,3 +259,19 @@ and lock), D10 (lists stay virtualised).
 - Review change (lead): Ready counts are red on any shortfall, as the mock and the Deployments list
   paint them, and grey at 0/0. Job completions short of the target are amber while the job runs
   and red once it has failed.
+
+## Wave 4 merged
+
+Step 0 (a32483b), P and Q (89e7de4), T (b7c1b8d), R (3308424) and S (481fbfb) merged, each UI
+task after a screenshot review against the mock. Gates green (lens-app 326, lens-api 297,
+lens-core 80 tests). Not run against a live cluster. Step 0 and Q interface changes accepted at
+wave review (`docs/interface-requests.md`).
+
+Close-out (before Wave 5 step 0):
+
+- [ ] `Capacity` carries `cpu_percent`, `memory_percent` and a tone; Overview rings only map them (C5).
+- [ ] Tones on `KindCount` (not ready) and `Count`; the stat cards and Objects by kind stop choosing tones.
+- [ ] Numeric sort key for node CPU and Memory cells; the columns become sortable.
+- [ ] `events/link.rs::for_object` opens the Wave 4 kinds' list screens, so Problems and Events links work for them.
+- [ ] HPA `CPU now / target` as a toned `Status`; `ObjectLink.detail` for endpoint IPs and TLS expiry, shown in the detail panel.
+- [ ] Keyboard map scopes for the Secrets, Custom resources and kinds screens where missing.
