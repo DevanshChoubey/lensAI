@@ -266,6 +266,15 @@ impl ClusterBackend for SrelensBackend {
         logs::stream_logs(Arc::clone(&self.cache), request, sink)
     }
 
+    fn log_tail(
+        &self,
+        target: &ObjectRef,
+        container: Option<String>,
+        lines: u32,
+    ) -> BoxFuture<QueryResult<Vec<lens_core::LogLine>>> {
+        logs::log_tail(Arc::clone(&self.cache), target, container, lines)
+    }
+
     fn watch_kind(
         &self,
         context: ContextId,

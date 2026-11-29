@@ -7,9 +7,13 @@
 
 use super::classify::query_error;
 use super::kube_error::call;
+use super::reads::read_value;
 use crate::backend::BoxFuture;
 use crate::logs::{LogRequest, LogSink};
-use lens_core::{QueryError, StreamState, Target};
+use lens_core::{
+    LogLine, ObjectRef, QueryError, QueryResult, ResourceKind, StreamState, Target,
+    sanitize_log_text,
+};
 use srelens_kube::client_cache::ClientCache;
 use srelens_kube::k8s_openapi::api::core::v1::Pod;
 use srelens_kube::kube::Api;
@@ -91,6 +95,86 @@ async fn follow(
     pump_lines(Box::pin(reader), MAX_LOG_LINE_BYTES, |text| sink.line(text))
         .await
         .map_err(|e| Box::new(query_error(target, &e.to_string())))
+}
+
+/// The most lines one tail read returns, whatever was asked.
+pub(super) const MAX_TAIL_LINES: u32 = 1000;
+
+/// Kube-rs parameters for a one-shot tail: no follow, the last `lines` lines.
+fn tail_params(container: Option<String>, lines: u32) -> LogParams {
+    LogParams {
+        container,
+        tail_lines: Some(i64::from(lines.min(MAX_TAIL_LINES))),
+        follow: false,
+        timestamps: false,
+        ..LogParams::default()
+    }
+}
+
+/// Keeps the last `limit` of `lines`, numbered from 1 and cleaned of control characters
+/// (rule D5), the same as the sink does for a followed stream.
+fn numbered_tail(lines: Vec<String>, limit: usize) -> Vec<LogLine> {
+    let skip = lines.len().saturating_sub(limit);
+    lines
+        .into_iter()
+        .skip(skip)
+        .enumerate()
+        .map(|(n, text)| LogLine {
+            seq: u64::try_from(n).unwrap_or(u64::MAX).saturating_add(1),
+            text: sanitize_log_text(text),
+        })
+        .collect()
+}
+
+/// Reads the last `lines` lines of one pod's log, once. Memory is bounded by the server's
+/// `tailLines` and by [`MAX_LOG_LINE_BYTES`] per line; dropping the future closes the connection
+/// (rule D4).
+pub(super) fn log_tail(
+    cache: Arc<ClientCache>,
+    pod: &ObjectRef,
+    container: Option<String>,
+    lines: u32,
+) -> BoxFuture<QueryResult<Vec<LogLine>>> {
+    let target = Target {
+        context: pod.context.clone(),
+        namespace: pod.namespace.clone(),
+        kind: pod.kind.as_str().to_owned(),
+        name: Some(pod.name.clone()),
+    };
+    let (Some(namespace), ResourceKind::Pod) = (pod.namespace.clone(), pod.kind) else {
+        return Box::pin(async {
+            QueryResult::Unsupported {
+                reason: "a log tail can be read only for a pod".to_owned(),
+            }
+        });
+    };
+    let (context, name) = (pod.context.0.clone(), pod.name.clone());
+    Box::pin(async move {
+        let client = match cache.get(&context).await {
+            Ok(client) => client,
+            Err(message) => return QueryResult::Error(query_error(&target, &message)),
+        };
+        let api: Api<Pod> = Api::namespaced(client, &namespace);
+        let reader = match call(api.log_stream(&name, &tail_params(container, lines))).await {
+            Ok(reader) => reader,
+            Err(e) => return QueryResult::Error(e.to_query_error(&target)),
+        };
+        let mut got = Vec::new();
+        let limit = usize::try_from(lines.min(MAX_TAIL_LINES)).unwrap_or(usize::MAX);
+        let read = pump_lines(Box::pin(reader), MAX_LOG_LINE_BYTES, |text| {
+            got.push(text);
+            // Keep memory at the limit even if the server sends more than it was asked for.
+            if got.len() > limit.saturating_mul(2) {
+                let drop_to = got.len().saturating_sub(limit);
+                got.drain(..drop_to);
+            }
+        })
+        .await;
+        match read {
+            Ok(()) => read_value(numbered_tail(got, limit)),
+            Err(e) => QueryResult::Error(query_error(&target, &e.to_string())),
+        }
+    })
 }
 
 #[cfg(test)]
@@ -223,6 +307,44 @@ mod tests {
         }
         assert!(dropped.load(Ordering::SeqCst));
         assert_eq!(lines, ["one"]);
+    }
+
+    #[test]
+    fn a_tail_keeps_the_newest_lines_numbered_from_one_and_clean() {
+        // provenance: derived from the doc of `ClusterBackend::log_tail` and rule D5: the last N
+        // lines in order, numbered from 1, with control characters (here ESC) removed, which
+        // leaves the harmless text `[31m`.
+        let lines = vec![
+            "one".to_owned(),
+            "two".to_owned(),
+            "\u{1b}[31mthree".to_owned(),
+        ];
+        let tail = numbered_tail(lines, 2);
+        assert_eq!(
+            tail,
+            vec![
+                LogLine {
+                    seq: 1,
+                    text: "two".to_owned()
+                },
+                LogLine {
+                    seq: 2,
+                    text: "[31mthree".to_owned()
+                },
+            ]
+        );
+        assert_eq!(numbered_tail(Vec::new(), 5).len(), 0);
+    }
+
+    #[test]
+    fn the_tail_request_does_not_follow_and_is_clamped() {
+        // provenance: derived from the Kubernetes API reference for pod log query parameters
+        // (`follow`, `tailLines`), read 2026-11-29; the 1000 cap is this module's own limit.
+        let params = tail_params(Some("app".to_owned()), 200);
+        assert!(!params.follow);
+        assert_eq!(params.tail_lines, Some(200));
+        assert_eq!(params.container.as_deref(), Some("app"));
+        assert_eq!(tail_params(None, 5_000_000).tail_lines, Some(1000));
     }
 
     #[test]

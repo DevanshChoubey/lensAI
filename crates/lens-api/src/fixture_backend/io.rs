@@ -5,9 +5,9 @@ use crate::actions::target_of;
 use crate::backend::BoxFuture;
 use crate::logs::{LogRequest, LogSink};
 use lens_core::{
-    Action, ActionOutcome, ContextId, DeploymentRow, DryRun, EventRow, Freshness, NamespaceScope,
-    NodeRow, ObjectRef, PodDetail, QueryError, QueryErrorKind, QueryResult, ResourceKind,
-    ResultScope, Snapshot, StreamState, Target,
+    Action, ActionOutcome, ContextId, DeploymentRow, DryRun, EventRow, Freshness, LogLine,
+    NamespaceScope, NodeRow, ObjectRef, PodDetail, QueryError, QueryErrorKind, QueryResult,
+    ResourceKind, ResultScope, Snapshot, StreamState, Target, sanitize_log_text,
 };
 
 fn other(target: &ObjectRef, message: String) -> QueryError {
@@ -483,6 +483,70 @@ pub(super) fn stream_logs(
         }
         // The script ran out: the container is still running and quiet.
         std::future::pending::<()>().await;
+    })
+}
+
+/// The namespace a scope names; `None` for every namespace.
+pub(super) fn scope_namespace(scope: &NamespaceScope) -> Option<String> {
+    match scope {
+        NamespaceScope::All => None,
+        NamespaceScope::One(ns) => Some(ns.clone()),
+    }
+}
+
+/// The last `lines` lines of the pod's log script, once: every `Line` and `Burst` step up to
+/// the first `End` or `Fail`, with no pausing. A pod without a script fails, as for a stream.
+pub(super) fn log_tail(
+    scenario: Option<&Scenario>,
+    pod: &ObjectRef,
+    lines: u32,
+) -> BoxFuture<QueryResult<Vec<LogLine>>> {
+    let key = (pod.namespace.clone().unwrap_or_default(), pod.name.clone());
+    let steps = scenario.and_then(|s| s.logs.get(&key)).cloned();
+    let pod = pod.clone();
+    Box::pin(async move {
+        let Some(steps) = steps else {
+            return QueryResult::Error(other(
+                &pod,
+                format!("the fixture has no log script for pod {}/{}", key.0, key.1),
+            ));
+        };
+        let mut all: Vec<String> = Vec::new();
+        for step in steps {
+            match step {
+                LogStep::Line(text) => all.push(text),
+                LogStep::Burst(count) => {
+                    all.extend((1..=count).map(|n| format!("burst line {n} of {count}")));
+                }
+                LogStep::Wait(_) => {}
+                LogStep::End => break,
+                LogStep::Fail(kind, message) => {
+                    return QueryResult::Error(QueryError {
+                        kind,
+                        target: target_of(&pod),
+                        message,
+                    });
+                }
+            }
+        }
+        let keep = usize::try_from(lines).unwrap_or(usize::MAX);
+        let skip = all.len().saturating_sub(keep);
+        let value = all
+            .into_iter()
+            .skip(skip)
+            .enumerate()
+            .map(|(n, text)| LogLine {
+                seq: u64::try_from(n).unwrap_or(u64::MAX).saturating_add(1),
+                text: sanitize_log_text(text),
+            })
+            .collect();
+        QueryResult::Value(Snapshot {
+            value,
+            freshness: Freshness::Snapshot {
+                at: std::time::UNIX_EPOCH,
+            },
+            scope: ResultScope::Complete,
+        })
     })
 }
 

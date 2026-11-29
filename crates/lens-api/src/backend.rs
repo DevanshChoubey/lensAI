@@ -13,10 +13,10 @@ use crate::terminal::{ExecRequest, TermIo};
 use lens_core::{
     Action, ActionOutcome, ApiGroupKinds, Clock, ContextId, ContextInfo, CrdKind, CustomList,
     DeploymentRow, DryRun, EventRow, Freshness, HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow,
-    NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef, PlanChanges,
-    PodDetail, PodRow, QueryError, QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList,
-    ReleaseRef, ReleaseRow, ResourceKind, ResultScope, SecretRow, SecretValue, Snapshot,
-    TopologyInputs,
+    LogLine, NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef,
+    PlanChanges, PodDetail, PodRow, QueryError, QueryResult, ReleaseDetail, ReleaseDiff,
+    ReleaseList, ReleaseRef, ReleaseRow, ResourceKind, ResultScope, SecretRow, SecretValue,
+    Snapshot, TopologyInputs,
 };
 use std::future::Future;
 use std::path::PathBuf;
@@ -149,6 +149,27 @@ pub trait ClusterBackend: Send + Sync + 'static {
     /// Streams a pod's log lines into `sink` until the stream ends or the future is dropped.
     /// Dropping must close the server connection (rule D4).
     fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture;
+
+    /// Reads the last `lines` lines of one pod's logs, once, without following. `target` must be
+    /// a pod; any other kind is `Unsupported`. The text has control characters removed (rule
+    /// D5). The assistant is the only caller (Wave 7), and it masks credentials itself before
+    /// anything is sent (rule D7); a backend returns the lines as the cluster gave them. As with
+    /// `get_pod`, `Api` decides freshness: the value says snapshot.
+    ///
+    /// The default is `Unsupported`, so a backend that cannot read a tail says so (rule A1)
+    /// rather than returning no lines.
+    fn log_tail(
+        &self,
+        _target: &ObjectRef,
+        _container: Option<String>,
+        _lines: u32,
+    ) -> BoxFuture<QueryResult<Vec<LogLine>>> {
+        Box::pin(async {
+            QueryResult::Unsupported {
+                reason: "this backend cannot read a log tail".to_owned(),
+            }
+        })
+    }
 
     /// Watches the objects of one `kind` in `scope`, reporting rows through `sink`, cells in
     /// `KindList::columns` order with every tone set (rule C5). `kind` is one of the kinds of a
