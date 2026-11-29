@@ -578,7 +578,7 @@ const S = {
   fresh:"live", yaml:"ok", term:"open", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
   pending:null, gsel:null, run:0,
   asst:"ok", kc:"ok", lockst:"idle", propGone:false, locked:false, helm:"ok", hsub:"diff", hsel:"payments-gateway", hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, topo:"ok", tsel:"svc-pg",
-  web:"in", apst:"ok", aprsel:"a1", declWhy:{}, twin:"running", mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
+  web:"in", apst:"ok", aprsel:"a1", declWhy:{}, twin:"running", rules:"now", invrun:"0", propst:"ok", invd:{}, mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
 };
 const $ = s => document.querySelector(s);
 const ctx = () => CONTEXTS.find(c => c.id === S.ctx);
@@ -1617,7 +1617,7 @@ function drawerHtml(){
    confirmation (rule A10). Every claim cites objects with freshness (A1, A2, C5).
    ===================================================================== */
 const TWIN = ["twin","incident","findings","memory","policies","activity","approvals"];
-const TW_STATE = {running:["ok","Running"],paused:["idle","Paused"],budget:["warn","Budget used up"],model:["warn","Model unreachable"],stale:["warn","Context stale"]};
+const TW_STATE = {running:["ok","Running"],paused:["idle","Paused"],budget:["warn","Budget used up"],model:["warn","Model unreachable"],stale:["warn","Context stale"],off:["idle","Not started"],nomodel:["warn","No model set up"]};
 const byCtx = id => CONTEXTS.find(c=>c.id===id);
 const swatch = id => `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;flex:none;background:${byCtx(id).color}"></span>`;
 const person = (n) => S.mode==="eks" ? n : "you";
@@ -1626,12 +1626,12 @@ const SEV = {high:["bad","High"],medium:["warn","Medium"],low:["info","Low"]};
 const TW_INC = [
  {id:"i1", code:"INC-0411", sev:"high", state:"proposal", ctx:"staging-eu", ns:"payments", opened:"13:14:08", age:"52m",
   title:"payments-gateway crash loops since Helm revision 15", sub:"payments, 2 of 3 pods crashing, 1 of 3 deployment replicas available",
-  diag:`The 2 new pods (chart 7.0.0, Helm revision 15) exit with code 1 on start because <code>LEDGER_DB_HOST</code> now points at <code>ledger-db.example.com</code>, and the <code>payments</code> namespace denies egress to it by default. The pod from revision 14 is the only one still serving, so the deployment is at 1 of 3. Rolling back to revision 14 puts the in-cluster host back.`,
+  diag:`The 2 new pods (chart 7.0.0, Helm revision 15) exit with code 1 on start because <code>LEDGER_DB_HOST</code> now points at <code>ledger-db.example.com</code>, and the <code>payments</code> namespace denies egress to it by default. The pod from revision 14 is the only one still serving, so the deployment is at 1 of 3. Rolling back to revision 14 undoes the revision 15 change.`,
   unk:`Whether the external host is meant to be reachable from payments. The twin cannot tell from the cluster; the owner (label <code>team=payments-core</code>) can. If the host is intended, the fix is a network policy change, not a rollback.`,
   ev:[
    {c:"Two of three pods crash on start with exit code 1, 17 and 16 restarts.", cites:[["Pod","payments-gateway-66b4d7c8f-lm5sd"],["Pod","payments-gateway-66b4d7c8f-x2v9p"]], src:"Pod status, container gateway", at:"13:17:02"},
    {c:"The last log line says the database host refuses connections: dial tcp ledger-db.example.com:5432, connection refused.", cites:[["Pod","payments-gateway-66b4d7c8f-lm5sd"]], src:"Logs, last 50 lines of container gateway", at:"13:17:05"},
-   {c:"Revision 15 changed LEDGER_DB_HOST from ledger-db.payments.svc to ledger-db.example.com. Nothing else in the chart values changed.", cites:[["HelmRelease","payments-gateway"]], src:"Helm diff, revision 14 to 15 (no watch for Helm storage)", at:"13:17:21", snap:true},
+   {c:"Helm revision 15 changed 1 object, the Deployment payments-gateway, and its LEDGER_DB_HOST is now ledger-db.example.com.", cites:[["HelmRelease","payments-gateway"],["Deployment","payments-gateway"]], src:"Helm changes, revision 14 to 15 (object list only, no values; no watch for Helm storage), and the live Deployment", at:"13:17:21", snap:true},
    {c:"The payments namespace denies egress by default and has no rule allowing that host.", cites:[["NetworkPolicy","payments-default-deny"]], src:"Policy spec", at:"13:17:30"},
    {c:"The deployment has 1 of 3 replicas available; the available one is the pod from revision 14, 9 days old.", cites:[["Deployment","payments-gateway"],["Pod","payments-gateway-5f7c9b8d6-q8r1t"]], src:"Deployment status", at:"13:17:34"},
    {c:"Warning events for the crash: BackOff, 212 times in 52 minutes.", cites:[["Event","BackOff on payments-gateway-66b4d7c8f-lm5sd"]], src:"Events, namespace payments", at:"13:17:36"}],
@@ -1702,7 +1702,7 @@ const TW_INC = [
    {c:"Normal for this workload: 0 to 2 restarts a day.", cites:[["Baseline","checkout-api restarts"]], src:"Twin memory, learned from 14 days of detector readings", at:"13:42:48"},
    {c:"No warning events on the pod or its deployment after the restart.", cites:[["Deployment","checkout-api"]], src:"Events, namespace checkout", at:"13:43:02"}],
   tl:[["13:42:03","detected","Restart detector: Pod checkout-api-7d9f8c6b5-k7c2n restarted. No model was used."],
-      ["13:42:30","investigated","Investigation started."],
+      ["13:42:30","investigated","Compared with Memory: 1 restart is inside the baseline of 0 to 2 a day. No model was used."],
       ["13:44:15","closed","Closed with no action. Reason recorded above."]],
   prop:null},
  {id:"i7", code:"INC-0410", sev:"low", state:"monitoring", ctx:"staging-eu", ns:"checkout", opened:"12:02:20", age:"2h 04m",
@@ -1722,10 +1722,20 @@ const TW_INC = [
 ];
 const twOpen = () => TW_INC.filter(i=>i.state!=="noaction");
 const watched = () => CONTEXTS.filter(c=>c.state!=="auth" && S.watch[c.id]);
+/* Wave 8, rules as they stand today: the model is contacted only when you press Investigate (D6) and the twin only proposes (A10).
+   Desktop mode shows that. Web mode, and desktop with "Rules: after the owner's decision", show the unattended behaviour. */
+const nowRules = () => S.rules==="now" && S.mode==="desktop";
+const idleTw = () => S.twin==="paused" || S.twin==="off";
+const lastRunTxt = () => S.twin==="off" ? "14:06:12" : "13:40:02";
+const started = i => !!S.invd[i.id] || S.invrun==="1";
 function incView(i){
   { const r = S.mode==="eks" && reqFor(i.id); if (r){ const q = reqStatus(r); if (q.st==="approved") return ["idle","Monitoring fix"]; if (q.st==="declined") return ["idle","Declined, watching"]; if (q.st==="expired") return ["warn","Approval expired"]; } }
   if (S.appr[i.id]) return ["idle","Monitoring fix"];
   if (S.decl[i.id]) return ["idle","Declined, watching"];
+  if (i.state==="investigating" && nowRules()){
+    if (S.twin==="model") return ["warn","Model unreachable"];
+    return started(i) && S.twin==="running" ? ["info","Investigating"] : ["idle","Not investigated"];
+  }
   if (i.state==="investigating"){
     return ({paused:["idle","Paused"],budget:["warn","Queued, budget used up"],model:["warn","Waiting for model"]})[S.twin]
       || (S.twin==="stale" && i.ctx==="staging-eu" ? ["warn","Waiting for fresh data"] : ["info","Investigating"]);
@@ -1735,7 +1745,7 @@ function incView(i){
 function twinRailItem(){
   const n = twOpen().length, hi = twOpen().some(i=>i.sev==="high");
   const lab = `Twin: ${TW_STATE[S.twin][1].toLowerCase()}, ${n} open incidents`;
-  return `<button class="ri" data-go="twin" data-tip="${lab}  W" aria-label="${lab}" aria-current="${TWIN.includes(S.screen)}">${ic("heartbeat")}<span class="bdg ${S.twin==="paused"?"":hi?"bad":"warn"}">${n}</span><span class="lb">Twin</span></button>`;
+  return `<button class="ri" data-go="twin" data-tip="${lab}  W" aria-label="${lab}" aria-current="${TWIN.includes(S.screen)}">${ic("heartbeat")}<span class="bdg ${idleTw()?"":hi?"bad":"warn"}">${n}</span><span class="lb">Twin</span></button>`;
 }
 function renderTwinNav(){
   const st = TW_STATE[S.twin];
@@ -1751,8 +1761,10 @@ function renderTwinNav(){
 function twTide(){
   const m = {running:["live","<b>Running</b>, detectors last ran 14:05:12"],
     paused:["snapshot","<b>Paused</b> by you at 13:40:02. Nothing below is current."],
-    budget:["live","<b>Detecting</b>, last run 14:05:12. Investigations are queued: budget used up."],
-    model:["stale","<b>Detecting</b>, last run 14:05:12. Model unreachable since 14:04:51, so investigations wait."],
+    off:["snapshot","<b>Not started</b>. Nothing below is current; the app was restarted at 14:07:30 and the last run was 14:06:12."],
+    nomodel:["live","<b>Detecting</b>, last run 14:05:12. No model set up, so Investigate is off."],
+    budget:["live",nowRules()?"<b>Detecting</b>, last run 14:05:12. Investigate is off: budget used up.":"<b>Detecting</b>, last run 14:05:12. Investigations are queued: budget used up."],
+    model:["stale",nowRules()?"<b>Detecting</b>, last run 14:05:12. The model did not answer at 14:04:51; Investigate can be pressed again.":"<b>Detecting</b>, last run 14:05:12. Model unreachable since 14:04:51, so investigations wait."],
     stale:["stale","<b>staging-eu stale since 14:02:10.</b> Its findings are marked stale; other contexts are live."]}[S.twin];
   return `<div class="tide ${m[0]}" role="status"><span class="line" aria-hidden="true"></span><span class="label">${m[1].replace(/\.$/,"")}. ${S.mode==="eks"?"Runs continuously in-cluster.":"Runs while the app is open."}</span></div>`;
 }
@@ -1762,8 +1774,10 @@ function twHeader(title, crumbs, extra=""){
 function twBanner(){
   const b = {
    paused:["warn","The twin is paused","Nothing is watched or investigated while it is paused. What you see is from the last run, 13:40:02, and is not current.",`<button class="btn primary" data-act="twresume">Resume</button>`],
-   budget:["warn","Budget used up for today","Detection is still running and findings keep arriving. 1 investigation is queued (INC-0414) and starts when the budget resets at 00:00 or when you raise the limit. Proposals already made stay open.",`<button class="btn" data-go="policies">Budgets</button>`],
-   model:["warn","The model is unreachable","Detectors still run and findings keep arriving. Investigations show waiting for model and resume by themselves when it answers (last try 14:04:51, timed out). Proposals already made stay open.",`<button class="btn" data-act="twretry">Retry now</button>`],
+   budget:["warn","Budget used up for today",nowRules()?"Detection is still running and findings keep arriving. Investigate is off until the budget resets at 00:00 or you raise the limit. Nothing is queued and nothing starts by itself. Proposals already made stay open.":"Detection is still running and findings keep arriving. 1 investigation is queued (INC-0414) and starts when the budget resets at 00:00 or when you raise the limit. Proposals already made stay open.",`<button class="btn" data-go="policies">Budgets</button>`],
+   model:["warn","The model is unreachable",nowRules()?`Detectors still run and findings keep arriving. The investigation of INC-0414 you started failed at 14:04:51 (${AI_HOST} timed out). It is not retried by itself; press Retry to send the request again. Proposals already made stay open.`:"Detectors still run and findings keep arriving. Investigations show waiting for model and resume by themselves when it answers (last try 14:04:51, timed out). Proposals already made stay open.",`<button class="btn" data-act="twretry">Retry now</button>`],
+   off:["warn","The twin is not started","Starting the app contacts no cluster (rule D6). Press Start to open watches on the contexts you marked as watched: kind-dev, staging-eu and prod-payments. Until then nothing below is current. The app was restarted at 14:07:30; anything that happened since the last run at 14:06:12 is unknown, not absent.",`<button class="btn primary" data-act="twstart">Start</button>`],
+   nomodel:["warn","No model set up","Detection runs without a model and keeps working. Investigations need one: set it up in Settings, Assistant (the twin uses the same provider and key as the assistant). Nothing is sent to any model until you press Investigate.",`<button class="btn" data-go="settings">Settings</button>`],
    stale:["warn","staging-eu is stale since 14:02:10","The watch dropped, so findings and evidence from staging-eu are marked stale, never shown as current. The twin starts no new investigation from stale data. Other contexts are unaffected.",""]}[S.twin];
   const alone = Object.keys(S.alone).filter(k=>S.alone[k]);
   return (b?`<div class="notice ${b[0]}"><div><div class="tt">${b[1]}</div>${b[2]}</div>${b[3]?`<div class="act">${b[3]}</div>`:""}</div>`:"")
@@ -1784,8 +1798,9 @@ function twinNote(){
 /* ---------- Twin home ---------- */
 SCREENS.twin = () => {
   const t = S.twin, eks = S.mode==="eks", w = watched();
-  const inv = {running:"1 (INC-0414)",paused:"0, paused",budget:"0, 1 queued",model:"0, 1 waiting for model",stale:"0, 1 waiting for fresh data"}[t];
-  const last = {running:"14:05:12",paused:"13:40:02 (paused)",budget:"14:05:12",model:"14:05:12",stale:"14:05:12 (staging-eu 14:01:40)"}[t];
+  const inv = (nowRules() ? {running:started(TW_INC[1])?"1 (INC-0414, started by you)":"0, 1 not investigated",paused:"0, paused",off:"0, not started",nomodel:"0, 1 not investigated",budget:"0, 1 not investigated",model:"0, INC-0414 failed: model unreachable",stale:"0, 1 not investigated"}
+    : {running:"1 (INC-0414)",paused:"0, paused",off:"0, not started",nomodel:"0, 1 not investigated",budget:"0, 1 queued",model:"0, 1 waiting for model",stale:"0, 1 waiting for fresh data"})[t];
+  const last = {running:"14:05:12",paused:"13:40:02 (paused)",off:"14:06:12 (before the restart)",nomodel:"14:05:12",budget:"14:05:12",model:"14:05:12",stale:"14:05:12 (staging-eu 14:01:40)"}[t];
   const aloneN = Object.keys(S.alone).filter(k=>S.alone[k]).length;
   const rows = ["high","medium","low"].map(s=>{
     const l = twOpen().filter(i=>i.sev===s); if(!l.length) return "";
@@ -1811,18 +1826,18 @@ SCREENS.twin = () => {
       <dt>Opened</dt><dd>7 incidents today, 1 closed with no action needed</dd>
       <dt>Approved</dt><dd>1 change, by you: cart-worker memory limit at 12:21; 1 retry at 11:31</dd>
       <dt>Needs you</dt><dd><a class="cite" data-act="openinc" data-id="i1">INC-0411: rollback proposal</a>, <a class="cite" data-act="openinc" data-id="i4">INC-0408: renewal proposal</a></dd></dl>`;
-  return twHeader("Twin", null, `<button class="btn" data-act="${t==="paused"?"twresume":"twpause"}">${ic(t==="paused"?"play":"pause")}${t==="paused"?"Resume":"Pause"}</button><button class="btn" data-go="policies">${ic("sliders-horizontal")}Policies</button>`) + `<div class="vb"><div class="vb-main">
+  return twHeader("Twin", null, `<button class="btn" data-act="${t==="paused"?"twresume":t==="off"?"twstart":"twpause"}">${ic(idleTw()?"play":"pause")}${t==="paused"?"Resume":t==="off"?"Start":"Pause"}</button><button class="btn" data-go="policies">${ic("sliders-horizontal")}Policies</button>`) + `<div class="vb"><div class="vb-main">
   ${twBanner()}
   <div class="panel" style="margin-bottom:14px"><div class="twstrip">
     ${kv("State",`<span class="st ${TW_STATE[t][0]}">${TW_STATE[t][1]}</span>`)}
-    ${kv("Watching",t==="paused"?"0 contexts, paused":`${w.length} contexts${t==="stale"?", 1 stale":""}`)}
+    ${kv("Watching",t==="paused"?"0 contexts, paused":t==="off"?"0 contexts, not started":`${w.length} contexts${t==="stale"?", 1 stale":""}`)}
     ${kv("Investigating",inv)}
     ${kv("Last detector run",last)}
     ${kv("May act alone",aloneN?`${aloneN} ${aloneN===1?"action":"actions"}`:"Nothing (default)")}
-    ${kv("Model",t==="model"?`<span class="st warn">Unreachable</span>`:t==="budget"?`<span class="st idle">Idle, budget used up</span>`:`<span class="st ok">Reachable</span>`)}</div>
+    ${kv("Model",t==="model"?`<span class="st warn">${nowRules()?"Did not answer at 14:04:51":"Unreachable"}</span>`:t==="budget"?`<span class="st idle">Idle, budget used up</span>`:t==="nomodel"?`<span class="st warn">Not set up</span>`:nowRules()?(started(TW_INC[1])?`<span class="st ok">Answered 14:05:02</span>`:`<span class="st idle">Not contacted this session</span>`):`<span class="st ok">Reachable</span>`)}</div>
     <div class="twmode">${ic(eks?"cloud":"desktop")}<div><b>${eks?"Runs continuously in-cluster.":"Runs while the app is open."}</b> ${eks
       ? `It runs as pod <code>lens-twin</code> beside the lens server, reads with its own read-only service account (no Secrets), and changes things only as the person who approves. Watched: ${w.map(c=>c.name).join(", ")}.`
-      : `Nothing is watched or investigated when the app is closed. Watched: ${w.map(c=>c.name).join(", ")}.`}
+      : `Nothing is watched or investigated when the app is closed${nowRules()?", and nothing is investigated until you press Investigate":""}. ${t==="off"?"Marked as watched":"Watched"}: ${w.map(c=>c.name).join(", ")}.`}
       <span class="st bad" style="margin-left:4px">Not watched: edge-lab</span> <span class="muted">signed out, so the twin cannot read it</span> <a class="cite" data-go="welcome">Sign in</a></div></div></div>
   <div class="twgrid">
     <div style="min-width:0">
@@ -1832,11 +1847,11 @@ SCREENS.twin = () => {
     </div>
     <div style="min-width:0">
       <div class="panel" style="margin-bottom:14px"><h2>${ic("gauge")}Budget today</h2>
-        ${fmtMeter("Investigations today", t==="budget"?20:7, 20)}${fmtMeter("Investigations this hour", t==="budget"?4:2, 4)}${fmtMeter("Model spend today", t==="budget"?5:1.84, 5, "$")}
-        <div class="muted" style="font-size:12px">Detection runs no model and costs nothing per minute. ${eks?"Model key comes from a Secret mounted in the twin's pod.":"Model key is in your OS keychain."} Limits are set in <a class="cite" data-go="policies">Policies</a>.</div></div>
+        ${fmtMeter("Investigations today", t==="budget"?20:7, 20)}${fmtMeter("Investigations this hour", t==="budget"?4:2, 4)}${fmtMeter("Model tokens today (thousands)", t==="budget"?1000:412, 1000, "k")}
+        <div class="muted" style="font-size:12px">Detection runs no model and costs nothing per minute. Tokens are the counts the provider reports; no price is guessed. ${eks?"Model key comes from a Secret mounted in the twin's pod.":"Model key is in your OS keychain."} Limits are set in <a class="cite" data-go="policies">Policies</a>.</div></div>
       <div class="panel"><h2>${ic("binoculars")}Watched contexts</h2><table class="t"><tbody>
         ${CONTEXTS.map(c=>{ const on = c.state!=="auth" && S.watch[c.id]; const n = TW_INC.filter(i=>i.ctx===c.id&&i.state!=="noaction").length;
-          return `<tr data-act="twfind" data-ctxf="${c.id}"><td><div class="nm" style="display:flex;gap:8px;align-items:center">${swatch(c.id)}${c.name}</div><div class="sub">${c.state==="auth"?"nothing known":n+" open"}</div></td><td class="num">${c.state==="auth"?'<span class="st bad">Cannot watch: signed out</span>':!on?'<span class="st idle">Not watched</span>':t==="paused"?'<span class="st idle">Paused</span>':t==="stale"&&c.id==="staging-eu"?'<span class="st warn">Stale</span>':'<span class="st ok">Watching</span>'}</td></tr>`; }).join("")}</tbody></table></div>
+          return `<tr data-act="twfind" data-ctxf="${c.id}"><td><div class="nm" style="display:flex;gap:8px;align-items:center">${swatch(c.id)}${c.name}</div><div class="sub">${c.state==="auth"?"nothing known":n+" open"}</div></td><td class="num">${c.state==="auth"?'<span class="st bad">Cannot watch: signed out</span>':!on?'<span class="st idle">Not watched</span>':t==="paused"?'<span class="st idle">Paused</span>':t==="off"?'<span class="st idle">Not started</span>':t==="stale"&&c.id==="staging-eu"?'<span class="st warn">Stale</span>':'<span class="st ok">Watching</span>'}</td></tr>`; }).join("")}</tbody></table></div>
     </div>
   </div>
   <div class="grid g2" style="margin-top:14px">
@@ -1855,9 +1870,27 @@ function citeHtml(i,[k,nm]){
 }
 function evFresh(e,i){
   if (S.twin==="stale" && i.ctx==="staging-eu") return `<span class="st warn">Stale since 14:02:10</span>`;
-  if (S.twin==="paused") return `<span class="st idle">Read ${e.at}, not refreshed</span>`;
+  if (idleTw()) return `<span class="st idle">Read ${e.at}, not refreshed</span>`;
   if (e.snap) return `<span class="st idle">Snapshot ${e.at}</span>`;
   return `<span class="st ok">Live, read ${e.at}</span>`;
+}
+function investPane(i){
+  const why = {paused:"The twin is paused, so nothing can be investigated.",off:"The twin is not started.",
+    budget:"The budget for today is used up (20 of 20 investigations). Nothing is queued: it resets at 00:00, or raise the limit in Policies.",
+    stale:"staging-eu is stale since 14:02:10. Investigating from old readings would be guessing, so it is off until the watch is live.",
+    nomodel:"No model is set up. Detection works without one; set it up in Settings, Assistant."}[S.twin];
+  const lead = `<div class="muted" style="margin:8px 0">${i.code} came from a detector, which ran no model. Nothing about it has been sent anywhere.</div>`;
+  if (S.twin==="running" && started(i)) return `<div class="proposal" style="margin-top:0"><span class="badge acc">investigating</span> <b>Started by you at 14:04:52</b>
+    <div class="muted" style="margin:8px 0">4 of 20 tool calls used, 0 min 38 s of 6 min. Reading node conditions, kubelet events and the node's pods. Nothing is written as a diagnosis until it ends.</div>
+    <div style="display:flex;gap:6px"><button class="btn" data-act="twstopinv" data-id="${i.id}">${ic("stop")}Stop</button></div>
+    <div class="muted" style="font-size:12px;margin-top:10px">Stop cancels the request and the reads. A stopped investigation writes nothing.</div></div>`;
+  if (S.twin==="model") return `<div class="proposal" style="margin-top:0;border-color:var(--warn)"><span class="badge warn">failed</span> <b>The model did not answer</b>
+    <div class="muted" style="margin:8px 0">The detector finding is real; the cause is not known. Your request to ${AI_HOST} timed out at 14:04:51. It was not retried.</div>
+    <div style="display:flex;gap:6px"><button class="btn primary" data-act="twretry">${ic("arrow-clockwise")}Retry</button></div></div>`;
+  return `<div class="proposal" style="margin-top:0"><span class="badge">not investigated</span> <b>No diagnosis yet</b>${lead}
+    <div style="display:flex;gap:6px"><button class="btn primary" data-act="twinvest" data-id="${i.id}" ${why?"disabled":""}>${ic("magnifying-glass")}Investigate</button></div>
+    ${why?`<div class="notice warn" style="margin:10px 0 0"><div>${why}</div></div>`:""}
+    <div class="muted" style="font-size:12px;margin-top:10px">Pressing Investigate sends readings about this incident to ${AI_HOST}: object names, statuses and conditions, events and masked log lines. Never Secret values, Helm values or terminal text. Limits: 20 tool calls and 6 minutes, then it stops. The twin proposes at most; you confirm any change.</div></div>`;
 }
 function proposalPane(i){
   const c = byCtx(i.ctx), eks = S.mode==="eks";
@@ -1875,6 +1908,10 @@ function proposalPane(i){
     <div class="notice" style="margin:8px 0 0"><div>Verifying: the twin re-checks at 14:12 and closes the incident when the signal clears. It reopens it if the signal comes back.</div></div></div>`;
   if (S.decl[i.id]) return `<div class="proposal" style="margin-top:0"><span class="badge">declined</span> <b>${i.prop.title}</b>
     <div class="muted" style="margin:6px 0 0">Declined by ${S.decl[i.id]} at 14:07:20. The twin will not propose the same change again for 24 hours and keeps watching.</div></div>`;
+  if (!eks && S.propst==="moved" && i.id==="i1" && !S.appr[i.id] && !S.decl[i.id]) return `<div class="proposal" style="margin-top:0;border-color:var(--warn)"><span class="badge warn">out of date</span> <b>${i.prop.title}</b>
+    <div class="muted" style="margin:6px 0">payments-gateway moved from revision 15 to 16 at 14:05:10 (an upgrade to chart 7.0.1), so the revision this was bound to is no longer current and its dry run no longer applies. Nothing ran. Approve is off until there is a new proposal.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-act="twinvest" data-id="${i.id}">${ic("magnifying-glass")}Investigate again</button><button class="btn" data-act="twdecline" data-id="${i.id}">${ic("x")}Dismiss</button></div>
+    <div class="muted" style="font-size:12px;margin-top:10px">Investigating again sends new readings to ${AI_HOST}. The old proposal stays in the timeline.</div></div>`;
   if (i.prop) return `<div class="proposal" style="margin-top:0"><div style="display:flex;align-items:center;gap:8px"><span class="badge acc">proposal</span><b>${i.prop.title}</b></div>
       <dl class="target" style="margin-top:10px"><dt>Context</dt><dd class="ctxline">${swatch(c.id)}${c.name}${c.protected?' <span class="badge acc">protected</span>':""}</dd><dt>Namespace</dt><dd>${i.prop.ns}</dd><dt>Kind</dt><dd>${i.prop.kind}</dd><dt>Name</dt><dd>${i.prop.name}</dd></dl>
       <div style="margin-bottom:8px">${i.prop.effect}</div>
@@ -1885,6 +1922,7 @@ function proposalPane(i){
   if (i.ask) return `<div class="proposal" style="margin-top:0"><span class="badge warn">waiting on you</span> <b>No proposal yet</b>
       <div style="margin:8px 0"><b>Question:</b> ${i.ask.q}</div><div class="muted">Asked of ${i.ask.who}. A rollback would be a proposal like any other, with a dry run; the twin will not make one until someone answers.</div>
       <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn" data-act="twmsg" data-msg="The twin will draft the rollback proposal and dry run for your review">Ask the twin to propose the rollback</button><button class="btn" data-act="twmsg" data-msg="Marked handled: the twin keeps watching and reopens if the signal stays">Mark as handled</button></div></div>`;
+  if (i.state==="investigating" && nowRules()) return investPane(i);
   if (i.state==="investigating") return `<div class="empty" style="padding:22px 16px"><div class="eic">${ic("magnifying-glass")}</div><h2>No proposal yet</h2>${{paused:"The twin is paused, so this investigation has stopped.",budget:"Queued: the budget for today is used up. It starts when the budget resets or you raise the limit.",model:"Waiting for model: the model is unreachable. The detector finding above is real; the explanation is not written yet.",stale:"Waiting for fresh data: staging-eu is stale, so the twin will not investigate from old readings."}[S.twin]||"The investigation is running. Evidence so far is on the left; nothing is written as a diagnosis until it ends."}</div>`;
   if (i.state==="noaction") return `<div class="proposal" style="margin-top:0;background:var(--ok-soft);border-color:var(--ok)"><span class="badge ok">no action needed</span><div style="margin:8px 0">Closed 13:44:15. The reason is the diagnosis on the left, with its evidence.</div><div class="muted">Reopens if checkout-api restarts more than twice in 24 hours.</div></div>`;
   if (i.state==="monitoring") return `<div class="proposal" style="margin-top:0"><span class="badge">monitoring fix</span><div style="margin:8px 0">Approved by ${tx("{T}")} at 12:21 and applied. The twin re-checks at 14:21 and closes this if there is no repeat.</div></div>`;
@@ -1893,7 +1931,12 @@ function proposalPane(i){
 }
 SCREENS.incident = () => {
   const i = TW_INC.find(x=>x.id===S.inc) || TW_INC[0], [cls,lab] = incView(i), c = byCtx(i.ctx);
-  let tl = i.tl.slice();
+  let tl = i.tl.map(r=>r.slice());
+  const pending = nowRules() && i.state==="investigating" && !(started(i) && S.twin==="running") && S.twin!=="model";
+  if (nowRules()) tl.forEach(r=>{ r[2]=r[2].replace("Investigation started.","Investigation started by you."); });
+  if (pending) tl = tl.slice(0,1);
+  if (nowRules() && i.state==="investigating" && S.twin==="model") tl = tl.slice(0,1).concat([["14:04:51","waiting","You pressed Investigate. The model did not answer (timed out). Not retried."]]);
+  const evs = pending ? i.ev.slice(0,1) : i.ev;
   if (S.appr[i.id]) tl.push(["14:07:20","approved",`Approved by ${S.appr[i.id]}. Dry run ran again first and passed.`],["14:07:24","applied","Applied. Result reported by the backend."],["14:07:30","waiting","Verifying: re-check at 14:12."]);
   if (S.decl[i.id]) tl.push(["14:07:20","declined",`Declined by ${S.decl[i.id]}${S.declWhy[i.id]?`. Reason: ${S.declWhy[i.id]}`:""}. Not proposed again for 24 hours.`]);
   { const r = S.mode==="eks" && reqFor(i.id), q = r && reqStatus(r);
@@ -1902,19 +1945,20 @@ SCREENS.incident = () => {
       if (q.st==="declined") tl.push([q.at,"declined",`Declined by ${q.by}. Reason: ${q.why}`]);
       if (q.st==="expired") tl.push(["14:05:10","waiting","The Helm release moved to revision 16. The approval, bound to revision 15, expired and nothing ran."]); } }
   const diagBody = i.state==="investigating"
-    ? `<div class="muted">Not written yet. The investigation is ${{paused:"paused",budget:"queued (budget used up)",model:"waiting for the model",stale:"waiting for fresh data"}[S.twin]||"running (4 of 20 tool calls used)"}. The finding that started it came from a detector and is real; the cause is not yet known. The evidence read so far is below.</div>`
+    ? (pending||S.twin==="model"&&nowRules()) ? `<div class="muted">Not investigated. The finding that started this incident came from a detector and is real; the cause is not known. Investigating sends data to a model, so it starts only when you press Investigate. The evidence below is what the detectors read.</div>`
+    : `<div class="muted">Not written yet. The investigation is ${{paused:"paused",budget:"queued (budget used up)",model:"waiting for the model",stale:"waiting for fresh data"}[S.twin]||"running (4 of 20 tool calls used)"}. The finding that started it came from a detector and is real; the cause is not yet known. The evidence read so far is below.</div>`
     : `<p style="margin:0 0 10px;max-width:78ch">${i.diag}</p>${i.unk?`<div class="notice" style="margin:0"><div><div class="tt">Not established</div>${i.unk}</div></div>`:""}`;
   const left = `${twBanner()}
     <div class="panel" style="margin-bottom:14px"><h2>${ic(i.state==="noaction"?"check-circle":"brain")}${i.state==="noaction"?"No action needed, and why":"Diagnosis"}</h2>${diagBody}
-      ${i.state==="investigating"?"":`<div class="muted" style="font-size:12px;margin-top:10px">Written by the model from the readings below. The finding that started this incident came from a detector that runs no model.</div>`}</div>
-    <div class="panel" style="margin-bottom:14px"><h2>${ic("list-checks")}Evidence<span class="sp"></span><span class="muted" style="font-weight:400">${i.ev.length} readings, each with the objects it cites</span></h2>
-      <table class="t"><tbody>${i.ev.map((e,n)=>`<tr><td class="num muted" style="width:24px;vertical-align:top">${n+1}</td><td style="white-space:normal"><div>${e.c}</div><div style="margin-top:4px;display:flex;gap:10px;flex-wrap:wrap">${e.cites.map(x=>citeHtml(i,x)).join("")}</div><div class="sub">${e.src}</div></td><td style="vertical-align:top;white-space:normal">${evFresh(e,i)}</td></tr>`).join("")}</tbody></table></div>
+      ${i.state==="investigating"?"":`<div class="muted" style="font-size:12px;margin-top:10px">${i.id==="i6"?"Written by the engine from the baseline in Memory. No model was used.":"Written by the model from the readings below. The finding that started this incident came from a detector that runs no model."}</div>`}</div>
+    <div class="panel" style="margin-bottom:14px"><h2>${ic("list-checks")}Evidence<span class="sp"></span><span class="muted" style="font-weight:400">${evs.length} readings, each with the objects it cites</span></h2>
+      <table class="t"><tbody>${evs.map((e,n)=>`<tr><td class="num muted" style="width:24px;vertical-align:top">${n+1}</td><td style="white-space:normal"><div>${e.c}</div><div style="margin-top:4px;display:flex;gap:10px;flex-wrap:wrap">${e.cites.map(x=>citeHtml(i,x)).join("")}</div><div class="sub">${e.src}</div></td><td style="vertical-align:top;white-space:normal">${evFresh(e,i)}</td></tr>`).join("")}</tbody></table></div>
     <div class="panel"><h2>${ic("clock-counter-clockwise")}Timeline</h2><ol class="tl">${tl.map(([t,k,x])=>`<li><span class="tm">${t}</span><span class="dot ${TL_TONE[k]||""}">${ic(TL_ICON[k])}</span><div><b>${TL_LABEL[k]}.</b> ${tx(x)}</div></li>`).join("")}</ol></div>`;
   const right = `<div style="padding:16px">${proposalPane(i)}
     <div style="margin-top:16px"><h3 style="color:var(--ink-2);font-weight:500;margin-bottom:8px">About this incident</h3><dl class="facts" style="grid-template-columns:96px 1fr">
       <dt>Context</dt><dd style="display:flex;gap:6px;align-items:center">${swatch(c.id)}${c.name}${c.protected?ic("lock-simple","muted"):""}</dd>
       <dt>Namespace</dt><dd>${i.ns||"cluster-scoped"}</dd><dt>Opened</dt><dd>${i.opened}, ${i.age} ago</dd>
-      <dt>Findings</dt><dd><a class="cite" data-go="findings">${TW_FIND.filter(f=>f.inc===i.id).length} linked</a></dd>
+      <dt>Findings</dt><dd><a class="cite" data-go="findings">${TW_FIND.filter(f=>f.inc===i.id).length} linked</a></dd>${i.state!=="investigating"&&i.diag?`<dt>Memory</dt><dd><button class="btn" data-act="twmsg" data-msg="Saved to Memory as a fact from ${i.code}, with its source. Edit or forget it there">Remember outcome</button></dd>`:""}
       <dt>Runbook</dt><dd><a class="cite" data-go="memory">${i.id==="i3"||i.id==="i5"?"ledger-sync rollback":i.id==="i1"?"payments-gateway rollback":"none matched"}</a></dd></dl></div></div>`;
   return twHeader(i.title, `<a data-go="twin">Twin</a> / ${i.code}`, `<span class="badge ${SEV[i.sev][0]}">${SEV[i.sev][1]} severity</span><span class="chip" title="Context"><span class="sw" style="background:${c.color}"></span>${c.name}${c.protected?ic("lock-simple"):""}</span><span class="st ${cls}">${lab}</span>`)
    + `<div class="vb"><div class="split"><div class="pane"><div class="vb-main">${left}</div></div><div class="pane">${right}</div></div></div>`;
@@ -2065,7 +2109,7 @@ const TW_FIND = [
 function fFresh(f){
   if (f.nc==="forbidden") return `<span class="st warn">Could not check: forbidden</span>`;
   if (f.nc==="signedout") return `<span class="st bad">Could not check: signed out</span>`;
-  if (S.twin==="paused") return `<span class="st idle">Paused, last run 13:40:02</span>`;
+  if (idleTw()) return `<span class="st idle">${S.twin==="off"?"Not started, last run 14:06:12":"Paused, last run 13:40:02"}</span>`;
   if (S.twin==="stale" && f.ctx==="staging-eu") return `<span class="st warn">Stale since 14:02:10</span>`;
   if (f.cleared) return `<span class="st idle">Not seen since ${f.last}</span>`;
   return `<span class="st ok">Checked ${f.chk}</span>`;
@@ -2075,7 +2119,7 @@ SCREENS.findings = () => {
   const cov = [["kind-dev","6 of 6","none","14:06:12",["ok","Checked, 0 findings"]],["staging-eu","4 of 6","kube-system, monitoring: forbidden","14:06:12",["warn",`Checked in part, ${TW_FIND.filter(f=>f.ctx==="staging-eu"&&!f.nc).length} findings`]],["prod-payments","6 of 6","none","14:05:12",["ok","Checked, 1 finding"]],["edge-lab","0","All: signed out","never",["bad","Could not check: signed out"]]];
   return twHeader("Findings", `<a data-go="twin">Twin</a>`, `<span class="muted">Detectors run no model, so every row here is deterministic</span>`) + `<div class="vb"><div class="vb-main">${twBanner()}
   <div class="panel" style="margin-bottom:14px"><h2>${ic("binoculars")}What was checked</h2><table class="t"><thead><tr><th>Context</th><th>Namespaces checked</th><th>Not checked</th><th>Last run</th><th>Result</th></tr></thead><tbody>
-    ${cov.map(([c,n,nc,lr,[k,l]])=>`<tr data-act="twfind" data-ctxf="${c}" aria-selected="${S.fCtx===c}"><td><div class="nm" style="display:flex;gap:8px;align-items:center">${swatch(c)}${c}</div></td><td>${n}</td><td>${nc==="none"?'<span class="muted">none</span>':nc}</td><td class="muted">${S.twin==="paused"&&c!=="edge-lab"?"13:40:02":lr}</td><td>${S.twin==="paused"&&c!=="edge-lab"?'<span class="st idle">Paused</span>':S.twin==="stale"&&c==="staging-eu"?'<span class="st warn">Stale since 14:02:10</span>':`<span class="st ${k}">${l}</span>`}</td></tr>`).join("")}</tbody></table>
+    ${cov.map(([c,n,nc,lr,[k,l]])=>`<tr data-act="twfind" data-ctxf="${c}" aria-selected="${S.fCtx===c}"><td><div class="nm" style="display:flex;gap:8px;align-items:center">${swatch(c)}${c}</div></td><td>${n}</td><td>${nc==="none"?'<span class="muted">none</span>':nc}</td><td class="muted">${idleTw()&&c!=="edge-lab"?lastRunTxt():lr}</td><td>${idleTw()&&c!=="edge-lab"?`<span class="st idle">${S.twin==="off"?"Not started":"Paused"}</span>`:S.twin==="stale"&&c==="staging-eu"?'<span class="st warn">Stale since 14:02:10</span>':`<span class="st ${k}">${l}</span>`}</td></tr>`).join("")}</tbody></table>
     <div class="muted" style="font-size:12px;margin-top:8px">A namespace the credentials cannot read is never counted as healthy. It shows as could not check, with the reason.</div></div>
   <div class="toolbar"><div class="seg" role="group" aria-label="Show"><button data-act="twseg" data-k="fSeg" data-v="all" aria-pressed="${seg==="all"}">All</button><button data-act="twseg" data-k="fSeg" data-v="found" aria-pressed="${seg==="found"}">Found</button><button data-act="twseg" data-k="fSeg" data-v="nc" aria-pressed="${seg==="nc"}">Could not check</button></div>
     ${S.fCtx?`<button class="chip on" data-act="twfind" data-ctxf="">${swatch(S.fCtx)}${S.fCtx}${ic("x")}</button>`:""}</div>
@@ -2085,8 +2129,8 @@ SCREENS.findings = () => {
 
 /* ---------- Memory ---------- */
 const TW_MEM = {
- base:[["m1","checkout-api","Restarts per day","0 to 2","Learned from 14 days of detector readings, staging-eu","13:44"],["m2","payments-gateway","5xx rate before revision 15","0.2%","metrics-relay samples, 14 days","yesterday"],["m3","cart-worker","Memory peak during the 12:00 batch","188 MiB","metrics-server samples, 6 batches","12:04"],["m4","fraud-score-0","Memory","1.6 to 1.9 GiB","metrics-server samples, 14 days","yesterday"],["m5","edge-proxy","Warning events per hour","0 to 3","Event history, 14 days","yesterday"]],
- facts:[["f1","payments-gateway depends on ledger-db.payments.svc port 5432","INC-0411 diagnosis, confirmed by Tomas Ruiz on 2026-11-12","Confirmed"],["f2","Node ip-10-4-3-08 was cordoned on purpose at 13:52 (planned drain)","Told by you in the assistant, 13:53","You told it"],["f3","ledger-sync 1.9.0 and later include a database migration","Runbook: ledger-sync rollback","From a runbook"],["f4","Renewing checkout-api-tls takes about 3 minutes and pods pick it up on their next restart","INC-0291, verified 2026-10-02","Learned"]],
+ base:[["m1","checkout-api","Restarts per day","0 to 2","Detector readings on 9 of the last 14 days (the app was closed on the others), staging-eu","13:44"],["m2","payments-gateway","Restarts per day before revision 15","0","Detector readings on 9 of the last 14 days, staging-eu","yesterday"],["m3","cart-worker","Memory peak during the 12:00 batch","188 MiB","metrics-server samples, 6 batches","12:04"],["m4","fraud-score-0","Memory","1.6 to 1.9 GiB","metrics-server samples on 9 of the last 14 days","yesterday"],["m5","edge-proxy","Warning events per hour","0 to 3","Detector readings on 9 of the last 14 days (the cluster keeps events about an hour)","yesterday"]],
+ facts:[["f1","payments-gateway depends on ledger-db.payments.svc port 5432","INC-0411 diagnosis, confirmed by Tomas Ruiz on 2026-11-12","Confirmed"],["f2","Node ip-10-4-3-08 was cordoned on purpose at 13:52 (planned drain)","Typed by you in Memory, 13:53","You told it"],["f3","ledger-sync 1.9.0 and later include a database migration","Runbook: ledger-sync rollback","From a runbook"],["f4","Renewing checkout-api-tls takes about 3 minutes and pods pick it up on their next restart","INC-0291, verified 2026-10-02","Learned"]],
  books:[["r1","payments-gateway rollback","wiki.example.com/runbooks/payments-gateway-rollback","Team runbook, read 2026-11-20","Used by INC-0411"],["r2","ledger-sync rollback: ask ledger-core first","wiki.example.com/runbooks/ledger-sync-rollback","Team runbook, read 2026-11-20","Used by INC-0413"],["r3","Restarting fraud-score safely","wiki.example.com/runbooks/fraud-score-restart","Team runbook, read 2026-11-18","Not used yet"]],
 };
 SCREENS.memory = () => {
@@ -2094,18 +2138,18 @@ SCREENS.memory = () => {
   const act = (id,what) => `<span class="rowacts" style="opacity:1"><button title="Edit" aria-label="Edit ${what}" data-act="twmsg" data-msg="Edit ${what}: your change is saved as a note from you, with its source">${ic("pencil-simple")}</button><button class="danger" title="Forget" aria-label="Forget ${what}" data-act="twforget" data-id="${id}" data-what="${what}">${ic("trash")}</button></span>`;
   const empty = n => n?"":`<tr><td class="muted">Nothing here. Forgotten items are not re-learned from the same reading.</td></tr>`;
   const b = TW_MEM.base.filter(x=>f(x[0])), fa = TW_MEM.facts.filter(x=>f(x[0])), r = TW_MEM.books.filter(x=>f(x[0]));
-  return twHeader("Memory", `<a data-go="twin">Twin</a>`, `<span class="muted">Everything here has a source and can be edited or forgotten</span>`) + `<div class="vb"><div class="vb-main">${twBanner()}
+  return twHeader("Memory", `<a data-go="twin">Twin</a>`, `<button class="btn" data-act="twmsg" data-msg="Add a fact: it is kept as a note from you, with its source. Text that looks like a credential is refused, not stored">${ic("plus")}Add fact</button><button class="btn" data-act="twmsg" data-msg="Import a runbook from a file or pasted text. The twin does not fetch pages by itself">${ic("plus")}Add runbook</button><span class="muted">Everything here has a source and can be edited or forgotten</span>`) + `<div class="vb"><div class="vb-main">${twBanner()}
   <div class="panel" style="margin-bottom:14px"><h2>${ic("chart-line-up")}Baselines per workload</h2><div class="muted" style="margin-bottom:8px">What normal looks like, computed by the engine from detector readings. No model writes these.</div>
     <table class="t"><thead><tr><th>Workload</th><th>Measure</th><th>Normal</th><th>Source</th><th>Updated</th><th></th></tr></thead><tbody>${b.map(([id,w,m,v,s,u])=>`<tr><td class="nm">${w}</td><td>${m}</td><td>${v}</td><td class="sub">${s}</td><td class="muted">${u}</td><td class="num">${act(id,"baseline for "+w)}</td></tr>`).join("")}${empty(b.length)}</tbody></table></div>
   <div class="panel" style="margin-bottom:14px"><h2>${ic("lightbulb")}Learned facts</h2><div class="muted" style="margin-bottom:8px">Kept only with a source. A fact the twin could not source is not kept.</div>
     <table class="t"><thead><tr><th>Fact</th><th>Source</th><th>How it got here</th><th></th></tr></thead><tbody>${fa.map(([id,t,s,k])=>`<tr><td style="white-space:normal">${t}</td><td class="sub">${s}</td><td><span class="badge ${k==="Confirmed"?"ok":k==="You told it"?"acc":""}">${k}</span></td><td class="num">${act(id,"fact")}</td></tr>`).join("")}${empty(fa.length)}</tbody></table></div>
-  <div class="panel"><h2>${ic("notebook")}Runbooks</h2><div class="muted" style="margin-bottom:8px">Written by your team. The twin reads them and cites them; it does not rewrite them.</div>
+  <div class="panel"><h2>${ic("notebook")}Runbooks</h2><div class="muted" style="margin-bottom:8px">Written by your team and imported by you from a file or pasted text; the source shows where it came from. The twin reads and cites them. It does not fetch pages by itself and does not rewrite them.</div>
     <table class="t"><thead><tr><th>Runbook</th><th>Source</th><th>Read</th><th>Use</th><th></th></tr></thead><tbody>${r.map(([id,t,u,rd,use])=>`<tr><td class="nm" style="white-space:normal">${t}</td><td class="mono">${u}</td><td class="muted">${rd}</td><td class="sub">${use}</td><td class="num">${act(id,"runbook")}</td></tr>`).join("")}${empty(r.length)}</tbody></table></div>
   </div></div>`;
 };
 
 /* ---------- Policies ---------- */
-const TW_BUD = {"kind-dev":[2,6,1,10,4],"staging-eu":[4,20,5,20,6],"prod-payments":[2,10,3,20,6]};
+const TW_BUD = {"kind-dev":[2,6,200,10,4],"staging-eu":[4,20,1000,20,6],"prod-payments":[2,10,600,20,6]};
 const TW_ALONE = [["restart","Restart a crash-looping pod (delete it so its controller recreates it)"],["jobs","Delete finished Jobs and evicted pods"],["scale","Scale a deployment within its autoscaler's limits"],["cordon","Cordon a NotReady node"],["rollback","Roll back a Helm release to its previous revision"]];
 SCREENS.policies = () => {
   const pc = S.polCtx, c = byCtx(pc), auth = c.state==="auth";
@@ -2113,7 +2157,7 @@ SCREENS.policies = () => {
   const nsRows = NAMESPACES.map(n=>{ const forb = pc==="staging-eu" && (n==="kube-system"||n==="monitoring"); const k = pc+"/"+n; const on = S.nsw[k]!==false;
     return `<tr><td class="nm">${n}</td><td>${auth?'<span class="st bad">Cannot watch: signed out</span>':forb?'<span class="st warn">Cannot watch: forbidden</span>':`<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-act="twnsw" data-k="${k}" ${on&&S.watch[pc]?"checked":""} ${S.watch[pc]?"":"disabled"} aria-label="Watch ${n}"> ${on&&S.watch[pc]?"Watched":"Not watched"}</label>`}</td><td class="sub">${forb?"These credentials cannot list pods here. Grant read access to watch it; until then it shows as could not check, never healthy.":""}</td></tr>`; }).join("");
   const alone = TW_ALONE.map(([k,l])=>`<tr><td style="white-space:normal">${l}${k==="rollback"?' <span class="badge bad">higher risk</span>':""}</td>${CONTEXTS.map(x=>{ const key=x.id+"|"+k; const off = x.protected||x.state==="auth";
-      return `<td class="num">${x.protected?'<span class="muted" title="Protected contexts can never be opted in">Never</span>':x.state==="auth"?'<span class="muted">Signed out</span>':`<input type="checkbox" data-act="twalone" data-k="${key}" data-label="${l}" ${S.alone[key]?"checked":""} aria-label="${l} on ${x.name}">`}</td>`; }).join("")}</tr>`).join("");
+      return `<td class="num">${x.protected?'<span class="muted" title="Protected contexts can never be opted in">Never</span>':x.state==="auth"?'<span class="muted">Signed out</span>':`<input type="checkbox" data-act="twalone" data-k="${key}" data-label="${l}" ${nowRules()?"disabled":""} ${S.alone[key]?"checked":""} aria-label="${l} on ${x.name}">`}</td>`; }).join("")}</tr>`).join("");
   const notif = [["kind-dev","none set","none set"],["staging-eu","#sre-staging-eu in example.slack.com","PLAT queue at tickets.example.com"],["prod-payments","#sre-prod-payments in example.slack.com","PAY queue at tickets.example.com"],["edge-lab","not set, not watched","not set, not watched"]];
   return twHeader("Policies", `<a data-go="twin">Twin</a>`, `<span class="muted">Per context and namespace</span>`) + `<div class="vb"><div class="vb-main">${twBanner()}
   <div class="toolbar"><div class="seg" role="group" aria-label="Context">${CONTEXTS.map(x=>`<button data-act="twseg" data-k="polCtx" data-v="${x.id}" aria-pressed="${pc===x.id}">${x.name}</button>`).join("")}</div></div>
@@ -2121,21 +2165,23 @@ SCREENS.policies = () => {
     ${auth?`<div class="notice warn" style="margin-bottom:10px"><div><div class="tt">edge-lab cannot be watched</div>Its session has expired, so the twin cannot read it and knows nothing about it. Sign in first, then turn watching on.</div><div class="act"><button class="btn" data-go="welcome">Sign in</button></div></div>`:""}
     <table class="t"><thead><tr><th>Namespace</th><th>Watched</th><th></th></tr></thead><tbody>${nsRows}</tbody></table></div>
   <div class="panel" style="margin-bottom:14px"><h2>${ic("gauge")}Budgets for ${c.name}</h2>
-    ${auth?'<div class="muted">No budget to set: this context cannot be watched.</div>':`<div style="display:flex;gap:22px;flex-wrap:wrap">${inp(bud[0],"Investigations per hour")}${inp(bud[1],"Investigations per day")}${inp(bud[2],"Model spend per day","dollars")}${inp(bud[3],"Tool calls per investigation")}${inp(bud[4],"Minutes per investigation")}</div>
-    <div class="muted" style="font-size:12px;margin-top:10px">When a limit is reached, detection keeps running and investigations queue. Nothing is dropped silently.</div>`}</div>
+    ${auth?'<div class="muted">No budget to set: this context cannot be watched.</div>':`<div style="display:flex;gap:22px;flex-wrap:wrap">${inp(bud[0],"Investigations per hour")}${inp(bud[1],"Investigations per day")}${inp(bud[2],"Model tokens per day","thousand")}${inp(bud[3],"Tool calls per investigation")}${inp(bud[4],"Minutes per investigation")}</div>
+    <div class="muted" style="font-size:12px;margin-top:10px">${nowRules()?"When a limit is reached, detection keeps running and Investigate is refused with the reason. Nothing is queued, and nothing starts by itself later.":"When a limit is reached, detection keeps running and investigations queue. Nothing is dropped silently."}</div>`}</div>
+  ${nowRules()?`<div class="panel" style="margin-bottom:14px"><h2>${ic("magnifying-glass")}When it investigates</h2><label style="display:flex;gap:8px;align-items:center;color:var(--ink-3)"><input type="checkbox" disabled aria-label="Investigate new findings by itself"> Investigate new findings by itself</label><div class="muted" style="font-size:12px;margin-top:8px">Not available. Sending cluster data to a model without a click needs rule D6 changed first. Today an investigation starts only when you press Investigate on an incident.</div></div>`:""}
   <div class="panel" style="margin-bottom:14px"><h2>${ic("warning-octagon")}May act alone</h2>
-    <div class="notice warn" style="margin-bottom:10px"><div><div class="tt">All off by default. Turning one on is a deliberate opt-in.</div>An action switched on here is done by the twin with nobody approving it, so a wrong diagnosis becomes a real change. Logs, events and annotations are untrusted text that can mislead it. Each switch asks you to confirm. Protected contexts can never be opted in.</div></div>
+    ${nowRules()?`<div class="notice" style="margin-bottom:10px"><div><div class="tt">Not available: the twin only proposes</div>Every change it suggests opens the normal confirmation and runs only after you confirm. Letting it act alone needs rule A10 changed first, so these switches are off and cannot be turned on. Protected contexts can never be opted in.</div></div>`:`<div class="notice warn" style="margin-bottom:10px"><div><div class="tt">All off by default. Turning one on is a deliberate opt-in.</div>An action switched on here is done by the twin with nobody approving it, so a wrong diagnosis becomes a real change. Logs, events and annotations are untrusted text that can mislead it. Each switch asks you to confirm. Protected contexts can never be opted in.</div></div>`}
     <table class="t"><thead><tr><th>Action</th>${CONTEXTS.map(x=>`<th class="num"><span style="display:inline-flex;gap:6px;align-items:center">${swatch(x.id)}${x.name}</span></th>`).join("")}</tr></thead><tbody>${alone}</tbody></table></div>
   <div class="panel"><h2>${ic("bell-ringing")}Notification targets</h2>
-    <table class="t"><thead><tr><th>Context</th><th>Slack channel</th><th>Ticket queue</th><th></th></tr></thead><tbody>${notif.map(([x,s,t])=>`<tr><td><span style="display:inline-flex;gap:6px;align-items:center">${swatch(x)}${x}</span></td><td>${s}</td><td>${t}</td><td class="num">${s.startsWith("#")?`<button class="btn" data-act="twmsg" data-msg="Test message sent to ${s.split(" ")[0]}: no incident details, no secret values">Send test</button>`:""}</td></tr>`).join("")}</tbody></table>
-    <div class="muted" style="font-size:12px;margin-top:8px">${S.mode==="eks"?"Posts go out continuously, with the approver's name on each approval.":"Posts go out only while the app is open. Close the app and nobody is told."} New high-severity incidents and proposals waiting for a person are posted; routine checks are not.</div></div>
+    ${nowRules()?`<div class="notice" style="margin-bottom:10px"><div><div class="tt">Not posting</div>A post sends incident details off this computer without a click, which rule D6 does not allow yet, and a Slack or ticket credential needs the keychain. Targets you enter here are kept; nothing is sent, including a test, until the owner decides.</div></div>`:""}
+    <table class="t"><thead><tr><th>Context</th><th>Slack channel</th><th>Ticket queue</th><th></th></tr></thead><tbody>${notif.map(([x,s,t])=>`<tr><td><span style="display:inline-flex;gap:6px;align-items:center">${swatch(x)}${x}</span></td><td>${s}</td><td>${t}</td><td class="num">${s.startsWith("#")?`<button class="btn" ${nowRules()?"disabled":""} data-act="twmsg" data-msg="Test message sent to ${s.split(" ")[0]}: no incident details, no secret values">Send test</button>`:""}</td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="font-size:12px;margin-top:8px">${nowRules()?"Nothing is posted today: the incident list and Twin home are where you see it.":S.mode==="eks"?"Posts go out continuously, with the approver's name on each approval.":"Posts go out only while the app is open. Close the app and nobody is told."} Once posting is allowed, new high-severity incidents and proposals waiting for a person are posted; routine checks are not.</div></div>
   </div></div>`;
 };
 
 /* ---------- Activity log ---------- */
 const TW_LOG = [
  ["14:06:12","read","Detector run: pods, events, nodes, rollouts in 4 of 6 namespaces of staging-eu. kube-system and monitoring not read: forbidden.","staging-eu","","the twin"],
- ["14:06:12","skipped","Secrets are never read. Skipped Secret/payments-gateway-db (metadata and values).","staging-eu","","the twin"],
+ ["14:06:12","skipped","Secret values are never read. Skipped the values of Secret/payments-gateway-db.","staging-eu","","the twin"],
  ["14:05:12","read","Detector run: all 6 namespaces of prod-payments, nothing new.","prod-payments","","the twin"],
  ["14:04:52","read","Node ip-10-4-1-90 conditions and kubelet events (4 of 20 tool calls).","staging-eu","INC-0414","the twin"],
  ["14:04:30","noted","Finding opened: node not ready. Started INC-0414.","staging-eu","INC-0414","the twin"],
@@ -2144,7 +2190,7 @@ const TW_LOG = [
  ["13:44:15","did","Closed INC-0412 with no action needed; reason recorded.","staging-eu","INC-0412","the twin"],
  ["13:42:41","read","Pod checkout-api-7d9f8c6b5-k7c2n status and the checkout-api restart baseline.","staging-eu","INC-0412","the twin"],
  ["13:17:52","proposed","Helm rollback of payments-gateway to revision 14. Dry run passed. Waiting for approval.","staging-eu","INC-0411","the twin"],
- ["13:17:21","read","Helm diff, payments-gateway revision 14 to 15. Values shown as keys and hosts; no secret values.","staging-eu","INC-0411","the twin"],
+ ["13:17:21","read","Helm changes, payments-gateway revision 14 to 15: the changed object list only. No values.","staging-eu","INC-0411","the twin"],
  ["13:17:05","read","Logs of payments-gateway-66b4d7c8f-lm5sd, last 50 lines.","staging-eu","INC-0411","the twin"],
  ["12:21:30","did","Applied approved patch: Deployment cart-worker memory limit 160 MiB to 256 MiB. Approved by {T}.","staging-eu","INC-0410","{T}"],
  ["12:09:05","proposed","Raise the memory limit of cart-worker from 160 MiB to 256 MiB. Dry run passed.","staging-eu","INC-0410","the twin"],
@@ -2157,15 +2203,20 @@ SCREENS.activity = () => {
   const dyn = {paused:[["13:40:02","did","Paused by you. Detectors and investigations stopped.","all watched","","you"]],
     budget:[["14:03:40","skipped","Investigation of INC-0414 not started: budget for today used up (20 of 20). Queued.","staging-eu","INC-0414","the twin"]],
     model:[["14:04:51","skipped","Model request timed out, third try. INC-0414 shows waiting for model; detectors unaffected.","staging-eu","INC-0414","the twin"]],
-    stale:[["14:02:10","skipped","Watch of staging-eu dropped. Findings from it are marked stale; no new investigation from stale data.","staging-eu","","the twin"]],running:[]}[S.twin];
-  const seg = S.aSeg, rows = [...dyn,...TW_LOG].filter(r=>seg==="all"||r[1]===seg);
+    stale:[["14:02:10","skipped","Watch of staging-eu dropped. Findings from it are marked stale; no new investigation from stale data.","staging-eu","","the twin"]],
+    off:[["14:07:30","noted","App restarted. The twin did not start: starting the app contacts no cluster. Not watched since the last run at 14:06:12.","all watched","","the twin"]],nomodel:[],running:[]}[S.twin];
+  const now = nowRules(), i2 = started(TW_INC[1]);
+  const dyn2 = now ? ({budget:[["14:03:40","skipped","You pressed Investigate on INC-0414: refused, budget for today used up (20 of 20). Nothing was queued.","staging-eu","INC-0414","the twin"]],
+    model:[["14:04:51","skipped","Model request for INC-0414 timed out at "+AI_HOST+" (you pressed Investigate). Not retried.","staging-eu","INC-0414","the twin"]]}[S.twin]||dyn) : dyn;
+  const log2 = now ? TW_LOG.filter(r=>!(r[4]==="INC-0414"&&r[1]==="read"&&!i2)).map(r=>r[0]==="08:00:12"?[r[0],r[1],"Wrote the daily health report. Not posted: posting is off.",...r.slice(3)]:r) : TW_LOG;
+  const seg = S.aSeg, rows = [...dyn2,...log2].filter(r=>seg==="all"||r[1]===seg);
   const kc = {read:["info","Read"],proposed:["warn","Proposed"],did:["ok","Did"],skipped:["idle","Skipped"],noted:["idle","Noted"]};
   return twHeader("Activity log", `<a data-go="twin">Twin</a>`, `<span class="muted">Everything it read, proposed and did</span>`) + `<div class="vb"><div class="vb-main">${twBanner()}
   <div class="toolbar"><div class="seg" role="group" aria-label="Kind">${[["all","All"],["read","Read"],["proposed","Proposed"],["did","Did"],["skipped","Skipped"]].map(([v,l])=>`<button data-act="twseg" data-k="aSeg" data-v="${v}" aria-pressed="${seg===v}">${l}</button>`).join("")}</div>
     <span style="flex:1"></span><button class="btn">${ic("export")}Export</button></div>
   <table class="t"><thead><tr><th>Time</th><th>Kind</th><th>What</th><th>Context</th><th>Incident</th><th>By</th></tr></thead><tbody>
   ${rows.map(([t,k,w,c,inc,by])=>`<tr ${inc?`data-act="openinc" data-id="${TW_INC.find(x=>x.code===inc)?.id}"`:'style="cursor:default"'}><td class="muted">${t}</td><td><span class="st ${kc[k][0]}">${kc[k][1]}</span></td><td style="white-space:normal;min-width:320px">${tx(w)}</td><td>${c==="all watched"?'<span class="muted">all watched</span>':`<span style="display:inline-flex;gap:6px;align-items:center">${swatch(c)}${c}</span>`}</td><td>${inc?`<span class="cite">${inc}</span>`:'<span class="muted">none</span>'}</td><td>${tx(by)}</td></tr>`).join("")}</tbody></table>
-  <div class="muted" style="font-size:12px;margin-top:10px">No secret values appear here. Secrets are never read; other values show as names and hosts only.</div></div></div>`;
+  <div class="muted" style="font-size:12px;margin-top:10px">No secret values appear here. Secret values are never read; other values show as names and hosts only.</div></div></div>`;
 };
 
 /* =====================================================================
@@ -2345,7 +2396,10 @@ function act(a, el){
     case "openinc": S.inc=el.dataset.id; go("incident"); break;
     case "twpause": S.twin="paused"; render(); toast("Twin paused: detectors and investigations stopped"); break;
     case "twresume": S.twin="running"; render(); toast("Twin resumed"); break;
-    case "twretry": toast("Model still unreachable: the twin will keep trying"); break;
+    case "twstart": S.twin="running"; render(); toast("Twin started: watches opened on the 3 contexts you marked as watched"); break;
+    case "twinvest": S.invd[el.dataset.id]=true; S.propst="ok"; render(); toast(`Investigation started: readings go to ${AI_HOST}. Stop cancels it`); break;
+    case "twstopinv": delete S.invd[el.dataset.id]; S.invrun="0"; render(); toast("Stopped: the request and the reads were cancelled and nothing was written"); break;
+    case "twretry": if(nowRules()){ S.twin="running"; S.invd.i2=true; render(); toast(`Request sent again to ${AI_HOST}`); break; } toast("Model still unreachable: the twin will keep trying"); break;
     case "twmsg": toast(el.dataset.msg); break;
     case "twforget": S.forgot[el.dataset.id]=true; render(); toast(`Forgotten: ${el.dataset.what}`); break;
     case "twdecline": if(S.mode==="eks"){ openDecline(el.dataset.id); break; } S.decl[el.dataset.id]=person("Priya Nair"); render(); toast("Declined: the twin keeps watching and will not propose it again for 24 hours"); break;
@@ -2421,10 +2475,10 @@ function renderMockbar(){
   $("#mockbar").classList.toggle("min", mockMin);
   $("#mockbar").innerHTML = `<button class="mb-t" data-act="mockmin" title="${mockMin?"Show":"Hide"} mock states">${ic("sliders-horizontal")}Mock states${ic(mockMin?"caret-up":"caret-down")}</button>${sel("fresh",[["live","Live"],["stale","Stale"],["snapshot","Snapshot"],["down","Disconnected"]])}
     ${sel("data",[["full","Full list"],["partial","Partial (RBAC)"],["empty","Empty"]])}${sel("metrics",[["ok","Metrics"],["none","No metrics server"]])}${sel("rbac",[["ok","Secrets allowed"],["forbidden","Secrets forbidden"]])}
-    ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: web, in-cluster"]])}${sel("web",[["in","Web: signed in"],["page","Web: sign-in page"],["busy","Web: signing in"],["failed","Web: sign-in failed"],["expired","Web: session expired"],["denied","Web: not authorised"]])}${sel("apst",[["ok","Approvals: queue"],["self","Approvals: your own request"],["taken","Approvals: approved by someone else"],["expired","Approvals: expired, object moved"],["declined","Approvals: declined with a reason"],["norole","Approvals: your role cannot approve"],["nohelm","Approvals: server has no helm"],["empty","Approvals: nothing waiting"]])}
+    ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"],["off","Twin: not started"],["nomodel","Twin: no model set up"]])}${sel("rules",[["now","Rules: today (D6, A10)"],["later","Rules: after the owner's decision"]])}${sel("invrun",[["0","Uninvestigated incident: waiting"],["1","Uninvestigated incident: Investigate pressed"]])}${sel("propst",[["ok","Proposal: current"],["moved","Proposal: out of date"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: web, in-cluster"]])}${sel("web",[["in","Web: signed in"],["page","Web: sign-in page"],["busy","Web: signing in"],["failed","Web: sign-in failed"],["expired","Web: session expired"],["denied","Web: not authorised"]])}${sel("apst",[["ok","Approvals: queue"],["self","Approvals: your own request"],["taken","Approvals: approved by someone else"],["expired","Approvals: expired, object moved"],["declined","Approvals: declined with a reason"],["norole","Approvals: your role cannot approve"],["nohelm","Approvals: server has no helm"],["empty","Approvals: nothing waiting"]])}
     ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"]])}${sel("asst",[["ok","Assistant: answer and proposal"],["working","Assistant: reading"],["stopped","Assistant: stopped"],["cutoff","Assistant: reply cut off"],["stale","Assistant: stale data cited"],["secret","Assistant: asked for a secret"],["nokey","Assistant: no model set up"],["keybad","Assistant: key rejected"],["unreachable","Assistant: provider unreachable"],["ratelimit","Assistant: rate limited"]])}${sel("kc",[["ok","Keychain: available"],["missing","Keychain: not available"]])}${sel("lockst",[["idle","Lock: after idle"],["manual","Lock: Ctrl+L"],["cancelled","Lock: sign-in cancelled"],["failed","Lock: sign-in failed"],["unavail","Lock: no system sign-in"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["leftover","Terminal: leftover node-shell pod"]])}`;
 }
-document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="web"){ S.mode="eks"; } if(k==="apst"){ S.mode="eks"; S.screen="approvals"; S.aprsel = S.apst==="self"?"a3":"a1"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
+document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="web"){ S.mode="eks"; } if(k==="propst"&&S.propst==="moved"){ S.mode="desktop"; S.inc="i1"; S.screen="incident"; } if(k==="invrun"&&S.invrun==="1"){ S.mode="desktop"; S.inc="i2"; S.screen="incident"; S.twin="running"; } if(k==="apst"){ S.mode="eks"; S.screen="approvals"; S.aprsel = S.apst==="self"?"a3":"a1"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
 
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
 /* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */

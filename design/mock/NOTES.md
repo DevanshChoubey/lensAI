@@ -137,9 +137,28 @@ and EKS mode (see the twin rows below).
   contexts. It needs rule A10 reworded before it can ship.
 - **Detection needs no model.** Findings come from deterministic detectors and show freshness; only
   the diagnosis uses a model. So with the model unreachable or the budget used up, detection keeps
-  running and investigations wait, visibly. A namespace or context the twin cannot read is "could
+  running and investigations wait, visibly (in web mode and "Rules: after the owner's decision"; under
+  today's rules nothing waits or retries, see the Wave 8 paragraph). A namespace or context the twin cannot read is "could
   not check", never healthy (rule A1). Desktop mode says "Runs while the app is open" and admits the
   gaps when it was closed; EKS mode says "Runs continuously in-cluster" and adds the shift handover.
+
+- **Wave 8 mock states: the twin under today's rules (D6, A10).** Selector "Rules: today (D6, A10)" is the
+  default in desktop mode; "Rules: after the owner's decision" and web mode keep the unattended behaviour
+  (investigations that start, queue and retry by themselves; "may act alone"; posts). Under today's rules:
+  an incident a detector opened shows **Not investigated** with an Investigate button that says what is sent
+  and to which host; pressing it shows **Investigating** with Stop; a refused press says why (paused, not
+  started, budget used up, context stale, no model) and nothing queues or retries by itself (**Twin: model
+  unreachable** shows a failed investigation with Retry). New selectors: "Twin: not started" (starting the app
+  contacts no cluster; Start opens watches on the contexts marked as watched), "Twin: no model set up",
+  "Investigation: running", "Proposal: out of date" (the object moved; Approve is off; Investigate again).
+  Policies: "Investigate new findings by itself", "May act alone" and Slack/ticket posting are drawn disabled
+  with the rule that blocks them. Budgets count model tokens, not dollars (no price is guessed). Memory shows
+  how many of the last 14 days a baseline was actually read, has Add fact and Add runbook (imported, never
+  fetched) and incidents have Remember outcome. Not drawn: the Add dialogs, a "credential refused" error, and
+  a model-less investigation result. Existing content changed in all modes: budgets count tokens, not dollars; baseline
+  sources state days actually read; INC-0411's evidence cites the changed object list and the live Deployment, not a
+  Helm values change (D7); INC-0412's timeline says it was compared with Memory, no model; the memory fact "told by
+  you in the assistant" is now typed in Memory; the activity log says Secret values, not Secrets, are never read.
 
 ## egui notes
 
@@ -169,8 +188,10 @@ together. Not drawn: the identity provider's own page, a session renewing, per-n
   panel can be collapsed from its title.
 - The twin screens use fixed fictional incidents that cite pods, deployments and releases from the
   rest of the mock. Approve, Decline, Forget, the policy toggles and the twin states work; budgets
-  and notification fields are display only. The mock opens a screen from the URL hash for review,
-  for example `#screen=incident&inc=i4&twin=paused&mode=eks&theme=dark`.
+  and notification fields are display only (under today's rules Policies' investigate-by-itself, may-act-alone and
+  Send test are disabled). The mock opens a screen from the URL hash for review,
+  for example `#screen=incident&inc=i4&twin=paused&mode=eks&theme=dark`, `#screen=incident&inc=i2&twin=nomodel`,
+  `#screen=incident&inc=i2&invrun=1`, `#screen=incident&inc=i1&propst=moved`, `#screen=twin&twin=off`, `&rules=later`.
 - Counts in the sidebar are fixed numbers; in the app every count comes from `lens-api` (rule C5).
 - Not drawn: the exec-plugin sign-in flow itself, the column picker, and a detail body for
   ServiceAccounts/RoleBindings beyond facts. The keyboard `L S Y Del` shortcuts work on Pods only.
