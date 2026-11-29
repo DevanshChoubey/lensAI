@@ -77,10 +77,12 @@ fn a_forbidden_cluster_role_binding_makes_roles_partial_and_names_it() {
     // script lets RoleBindings through and forbids ClusterRoleBindings.
     let api = demo_api();
     let watch = api.watch_kind(&ctx("prod-payments"), KindList::Roles, NamespaceScope::All);
-    let result = settled(
-        &watch,
-        |r| matches!(r, QueryResult::Value(s) if matches!(s.scope, ResultScope::Partial { .. })),
-    );
+    // The merge first reports "still connecting"; wait for the forbidden answer, not for the
+    // first Partial.
+    let result = settled(&watch, |r| {
+        matches!(r, QueryResult::Value(s) if matches!(&s.scope,
+            ResultScope::Partial { missing } if missing.iter().any(|m| m.contains("forbidden"))))
+    });
     let QueryResult::Value(snapshot) = result.as_ref() else {
         panic!("expected a value: {result:?}");
     };
@@ -475,4 +477,35 @@ fn custom_instances_carry_their_own_columns() {
             label: "False".to_owned()
         }
     );
+}
+
+#[test]
+fn a_cluster_scoped_list_ignores_a_namespace_scope() {
+    // provenance: the mock's `roles` and `pv` rows. A cluster-scoped kind has no namespace, so a
+    // namespace scope must not hide it: Roles in `payments` still lists the cluster-wide
+    // deploy-bot-admin next to payments-readers, and Volumes lists both mock rows.
+    let api = demo_api();
+    let one = NamespaceScope::One("payments".to_owned());
+    let roles = api.watch_kind(&ctx("staging-eu"), KindList::Roles, one.clone());
+    let roles = settled(
+        &roles,
+        |r| matches!(r, QueryResult::Value(s) if s.value.len() == 2),
+    );
+    let QueryResult::Value(roles) = roles.as_ref() else {
+        panic!("expected a value");
+    };
+    assert_eq!(
+        names(&roles.value),
+        vec![
+            (None, "deploy-bot-admin"),
+            (Some("payments"), "payments-readers")
+        ]
+    );
+    let volumes = api.watch_kind(&ctx("staging-eu"), KindList::Volumes, one);
+    let volumes = settled(&volumes, |_| true);
+    let QueryResult::Value(volumes) = volumes.as_ref() else {
+        panic!("expected a value");
+    };
+    let got: Vec<_> = volumes.value.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(got, vec!["pvc-3f2a91c0", "pvc-77b0d1e4"]);
 }

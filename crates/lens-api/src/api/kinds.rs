@@ -11,6 +11,16 @@ use lens_core::{
 };
 use std::sync::{Arc, Mutex, PoisonError};
 
+/// The scope a kind is watched in: a cluster-scoped kind has no namespace to narrow by, so it is
+/// always watched in full (a namespace scope would hide every row of it).
+fn scope_for(kind: ResourceKind, scope: NamespaceScope) -> NamespaceScope {
+    if kind.is_namespaced() {
+        scope
+    } else {
+        NamespaceScope::All
+    }
+}
+
 impl Api {
     /// Starts watching one generic list in `scope`. Dropping the [`Watch`] stops it.
     ///
@@ -26,6 +36,7 @@ impl Api {
     ) -> Watch<KindRow> {
         match list.kinds() {
             [kind] => {
+                let scope = scope_for(*kind, scope);
                 let slot = Slot::new();
                 let sink = self.sink(&slot);
                 let span = tracing::info_span!(
@@ -77,9 +88,10 @@ impl Api {
             let span = tracing::info_span!(
                 "watch", kind = %kind, context = %context, scope = ?scope
             );
+            let scope = scope_for(*kind, scope.clone());
             let fut = self
                 .backend
-                .watch_kind(context.clone(), *kind, scope.clone(), sink.clone());
+                .watch_kind(context.clone(), *kind, scope, sink.clone());
             tasks.extend(self.spawn_watch_task(sink, fut, span));
         }
         Watch { slot: outer, tasks }
