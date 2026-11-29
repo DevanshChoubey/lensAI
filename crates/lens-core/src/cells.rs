@@ -40,6 +40,8 @@ pub enum Cell {
         /// The word shown.
         label: String,
     },
+    /// An exact whole number, shown as is and sorted numerically (a count of keys, replicas).
+    Number(u64),
     /// A point in time; the UI shows it as an age.
     Time(SystemTime),
     /// A length of time, such as a job's duration.
@@ -59,13 +61,15 @@ pub enum Cell {
 /// after every value whatever the column holds; within a variant it sorts by the contents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CellKey<'a> {
-    /// Text, by bytes (so `"10"` sorts before `"9"`: converters that show numbers use
-    /// [`Cell::Count`] or zero-pad).
+    /// Text, by bytes (so `"10"` sorts before `"9"`: a number column uses
+    /// [`Cell::Number`]).
     Text(&'a str),
     /// A count, by `have` then `want`.
     Count(u32, u32),
     /// A status, by tone (declaration order) then label.
     Status(Tone, &'a str),
+    /// A whole number, by value (so 9 sorts before 10).
+    Number(u64),
     /// A time, oldest first.
     Time(SystemTime),
     /// A duration, shortest first.
@@ -84,6 +88,7 @@ impl Cell {
             Self::Text(text) => CellKey::Text(text),
             Self::Count { have, want, .. } => CellKey::Count(*have, *want),
             Self::Status { tone, label } => CellKey::Status(*tone, label),
+            Self::Number(n) => CellKey::Number(*n),
             Self::Time(at) => CellKey::Time(*at),
             Self::Duration(length) => CellKey::Duration(*length),
             Self::None => CellKey::None,
@@ -119,6 +124,27 @@ mod tests {
     }
 
     #[test]
+    fn numbers_sort_by_value_not_by_digits() {
+        // provenance: hand derivation: 9 < 10 < 12 as numbers, though the text "10" < "12" < "9".
+        let mut cells = [
+            Cell::Number(12),
+            Cell::Number(9),
+            Cell::Number(10),
+            Cell::None,
+        ];
+        cells.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
+        assert_eq!(
+            cells,
+            [
+                Cell::Number(9),
+                Cell::Number(10),
+                Cell::Number(12),
+                Cell::None
+            ]
+        );
+    }
+
+    #[test]
     fn none_and_unknown_sort_after_every_value() {
         // provenance: derived from the spec (docs/plans/wave-4.md): "total order: None and
         // Unknown last". Order checked pairwise by hand: every value variant < None < Unknown.
@@ -134,6 +160,7 @@ mod tests {
                 tone: Tone::Idle,
                 label: "zzz".to_owned(),
             },
+            Cell::Number(u64::MAX),
             Cell::Time(t),
             Cell::Duration(Duration::from_hours(1_000_000)),
         ];

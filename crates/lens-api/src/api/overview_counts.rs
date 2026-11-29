@@ -136,6 +136,7 @@ fn kind_not_ready(list: KindList, rows: &[KindRow]) -> Option<u32> {
                 | Cell::Status { .. }
                 | Cell::Time(_)
                 | Cell::Duration(_)
+                | Cell::Number(_)
                 | Cell::None
                 | Cell::Unknown { .. },
             )

@@ -164,6 +164,8 @@ Decisions where the text above left a choice or contradicted itself. Each deviat
   `allocatable_memory_bytes` (`Option<u64>`), since the text above never said where allocatable
   comes from. `Api::node_usage(&[NodeRow], &QueryResult<Vec<NodeUsage>>)` is an associated
   function (no `self`); tones warn from 80% and bad from 90%, percent rounded down.
+- **Numbers.** `Cell::Number(u64)` is an exact whole number sorted by value (9 before 10); Keys,
+  Desired, Bound roles and Replicas use it.
 - **Quantities.** `parse_cpu_millis` and `parse_bytes` are exact `u128` arithmetic, rounding up
   as Kubernetes does (`MilliValue`, `Value`), errors `Invalid`, `Negative`, `Overflow`; no floats.
 - **Fixtures.** `staging-eu` has every list, secrets, discovery (the mock's six groups, with
@@ -186,8 +188,7 @@ Decisions where the text above left a choice or contradicted itself. Each deviat
   Debug" is about the value wrapper (`SecretValue`), which has none.
 - **Known gaps.** A fixture watch with an empty script never answers (Loading), while a kind
   with no script entry says `Unsupported`; `kind-dev` and `prod-payments` have an empty secrets
-  script. Numeric columns (Keys, Desired, Bound roles, Replicas) are `Cell::Text`, since `Cell`
-  has no plain-number form, so they sort as text (1, 12, 4); a task may add one. The fixture's
+  script. The fixture's
   `watch_custom` ignores the scope.
 - **Watch lifecycle.** `Watch` now owns a list of tasks, so the merged Roles watch cancels both
   halves on drop.

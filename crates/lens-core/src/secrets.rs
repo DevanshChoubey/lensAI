@@ -71,7 +71,8 @@ impl SecretValue {
     }
 }
 
-/// Overwrites `buffer` with zeros in a way the optimiser may not remove.
+/// Overwrites `buffer` with zeros. `black_box` makes it unlikely that the optimiser removes the
+/// writes, but that is not guaranteed: this is best effort (no `unsafe`, no extra crate).
 pub fn zero_in_place(buffer: &mut [u8]) {
     for byte in buffer.iter_mut() {
         *byte = 0;
