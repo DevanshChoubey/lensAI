@@ -345,11 +345,15 @@ fn body(ui: &mut Ui, d: &mut ConfirmDialog, theme: &Theme, words: &Words) -> Rea
             } else {
                 ui.label(RichText::new("Preparing...").color(theme.palette.ink_3));
             }
-            ui.label(
-                RichText::new("Switching context or namespace cancels this confirmation.")
-                    .size(12.0)
-                    .color(theme.palette.ink_3),
-            );
+            // It only makes sense before the user confirms: once an outcome is shown there is
+            // nothing left to cancel.
+            if !matches!(d.stage, Stage::Outcome(_) | Stage::ResultUnknown) {
+                ui.label(
+                    RichText::new("Switching context or namespace cancels this confirmation.")
+                        .size(12.0)
+                        .color(theme.palette.ink_3),
+                );
+            }
         });
     reaction
 }
