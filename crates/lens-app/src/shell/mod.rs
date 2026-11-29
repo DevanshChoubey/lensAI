@@ -79,8 +79,11 @@ pub struct ContextView {
     pub name: String,
     /// The kubeconfig name as written, for tooltips and the switcher.
     pub full: String,
-    /// Two letters for the badge, from [`ContextView::name`].
+    /// Two letters for the badge, from [`ContextView::name`] (told apart from the other listed
+    /// contexts' by `lens_core::assign_rail_labels` when built with [`context_views_of`]).
     pub short: String,
+    /// The label under the rail tile (UXR-C2), from `lens_core::assign_rail_labels`.
+    pub rail: String,
     /// Its colour (from `theme::CONTEXT_COLORS`, by the slot `lens-core` assigned).
     pub color: Color32,
     /// The second line under the name: where it runs (a region), else the API server's host and
@@ -122,7 +125,11 @@ impl ContextView {
             .copied()
             .unwrap_or(Color32::GRAY);
         let server_host = server_host(&info.server);
+        let rail = lens_core::assign_rail_labels(std::slice::from_ref(&display))
+            .pop()
+            .map_or_else(|| display.name.clone(), |label| label.label);
         Self {
+            rail,
             id: info.id.clone(),
             short: display.initials,
             place: display.secondary.unwrap_or_else(|| server_host.clone()),
