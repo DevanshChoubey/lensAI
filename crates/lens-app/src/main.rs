@@ -188,7 +188,10 @@ mod tests {
     fn the_surface_does_not_wait_on_the_compositor() {
         use eframe::egui_wgpu::wgpu::PresentMode;
         let mode = wgpu_options().surface.present_mode;
-        assert!(!matches!(mode, PresentMode::AutoVsync | PresentMode::Fifo | PresentMode::FifoRelaxed));
+        assert!(!matches!(
+            mode,
+            PresentMode::AutoVsync | PresentMode::Fifo | PresentMode::FifoRelaxed
+        ));
     }
 
     // provenance: derived from the kubectl documentation on KUBECONFIG ("a list of paths"
