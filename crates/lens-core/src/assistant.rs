@@ -323,7 +323,7 @@ pub struct Proposal {
 }
 
 /// Who asked for a change. Carried by the plans, so the dialog says "Proposed by the assistant"
-/// from it and the audit log (a later wave) can record it. The twin adds a variant later.
+/// from it and the audit log (a later wave) can record it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Origin {
     /// The user's own click.
@@ -335,6 +335,12 @@ pub enum Origin {
         conversation: ConversationId,
         /// The proposal.
         proposal: ProposalId,
+    },
+    /// A proposal of the twin, made from an incident the user asked it to investigate. Review
+    /// still needs the user to confirm (rules A10, D6).
+    Twin {
+        /// The incident.
+        incident: crate::IncidentId,
     },
 }
 
