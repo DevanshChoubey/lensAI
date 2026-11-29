@@ -271,60 +271,6 @@ impl PodDetailScreen {
         }
     }
 
-    /// The crumb (the way back), then the pod's name with the context chip (`.crumb`, `h1`).
-    fn title(
-        &self,
-        ui: &mut Ui,
-        view: &DetailView<'_>,
-        context: &str,
-        events: &mut Vec<PodDetailEvent>,
-    ) {
-        let p = view.theme.palette;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let back = ui
-                .add(
-                    Label::new(RichText::new("Pods").size(12.0).color(p.info))
-                        .selectable(false)
-                        .sense(Sense::click()),
-                )
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
-            back.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Back to Pods"));
-            if back.clicked() {
-                events.push(PodDetailEvent::Close);
-            }
-            ui.label(RichText::new("/").size(12.0).color(p.ink_3));
-            if let Some(namespace) = &self.target.namespace {
-                ui.label(RichText::new(namespace).size(12.0).color(p.ink_3));
-            }
-        });
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
-            ui.add(
-                Label::new(
-                    RichText::new(&self.target.name)
-                        .font(theme::semibold_font(20.0))
-                        .color(p.ink),
-                )
-                .selectable(false)
-                .wrap_mode(egui::TextWrapMode::Extend),
-            );
-            Frame::new()
-                .stroke(Stroke::new(1.0, p.line))
-                .corner_radius(CornerRadius::same(10))
-                .inner_margin(Margin::symmetric(8, 1))
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.x = 5.0;
-                    if let Some(color) = view.context.map(|c| c.color) {
-                        let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-                        ui.painter().rect_filled(dot, 2, color);
-                    }
-                    ui.label(RichText::new(context).size(12.0).color(p.ink_2));
-                });
-        });
-    }
-
     /// The freshness line (`.tide`): a rule across, "Snapshot, read 12s ago" at its right end in
     /// the snapshot tone, and a small Refresh button after it. True when Refresh was clicked.
     fn snapshot_line(&self, ui: &mut Ui, view: &DetailView<'_>) -> bool {
