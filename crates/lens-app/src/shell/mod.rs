@@ -46,6 +46,8 @@ pub enum ShellEvent {
     TabClosed(NavItem),
     /// The Theme item was clicked.
     ThemeToggled,
+    /// The "Go to" row or the search box was clicked: the app opens the palette.
+    PaletteRequested,
 }
 
 /// One context as the rail, sidebar and chips draw it. The app builds these from
@@ -226,6 +228,8 @@ pub struct Shell {
     current: NavItem,
     collapsed: BTreeSet<&'static str>,
     reduce_motion: bool,
+    /// The number the Problems entry shows, as `Api::problems` counted it.
+    problems: Option<usize>,
 }
 
 impl Default for Shell {
@@ -242,7 +246,20 @@ impl Shell {
             current: NavItem::Namespaces,
             collapsed: BTreeSet::new(),
             reduce_motion: false,
+            problems: None,
         }
+    }
+
+    /// Opens `item` as a tab and selects it, as clicking its sidebar entry does but without the
+    /// event (the caller is the one that asked, and already knows).
+    pub fn go(&mut self, item: NavItem) {
+        self.open(item);
+    }
+
+    /// Sets the number the Problems entry shows: the engine's count of problems, or `None` when
+    /// there is no complete answer to count (rule C5: the shell never counts anything).
+    pub fn set_problem_count(&mut self, count: Option<usize>) {
+        self.problems = count;
     }
 
     /// The selected screen.
@@ -273,7 +290,7 @@ impl Shell {
         } else {
             Theme::light()
         };
-        let mut events = alt_number_events(ui, view.contexts);
+        let mut events = context_key_events(ui, view.contexts);
         let current_view = view
             .current
             .and_then(|id| view.contexts.iter().find(|c| &c.id == id));
@@ -310,8 +327,14 @@ impl Shell {
                     }),
             )
             .show(ui, |ui| {
-                let actions =
-                    sidebar::show(ui, &theme, current_view, self.current, &self.collapsed);
+                let actions = sidebar::show(
+                    ui,
+                    &theme,
+                    current_view,
+                    self.current,
+                    &self.collapsed,
+                    self.problems,
+                );
                 for action in actions {
                     self.apply_sidebar(action, &mut events);
                 }
@@ -387,6 +410,7 @@ impl Shell {
                 self.open(item);
                 events.push(ShellEvent::NavSelected(item));
             }
+            sidebar::SidebarAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
             sidebar::SidebarAction::ToggleGroup(group) => {
                 if !self.collapsed.remove(group) {
                     self.collapsed.insert(group);
@@ -401,6 +425,7 @@ impl Shell {
                 self.current = item;
                 events.push(ShellEvent::NavSelected(item));
             }
+            tabs::TabAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
             tabs::TabAction::Close(item) => {
                 self.tabs.retain(|t| *t != item);
                 events.push(ShellEvent::TabClosed(item));
@@ -415,26 +440,19 @@ impl Shell {
     }
 }
 
-/// Alt+1 to Alt+9 switch to the first to ninth context (the mock's keyboard map).
-fn alt_number_events(ui: &Ui, contexts: &[ContextView]) -> Vec<ShellEvent> {
-    const KEYS: [egui::Key; 9] = [
-        egui::Key::Num1,
-        egui::Key::Num2,
-        egui::Key::Num3,
-        egui::Key::Num4,
-        egui::Key::Num5,
-        egui::Key::Num6,
-        egui::Key::Num7,
-        egui::Key::Num8,
-        egui::Key::Num9,
-    ];
-    let mut events = Vec::new();
-    for (key, context) in KEYS.iter().zip(contexts) {
-        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, *key)) {
-            events.push(ShellEvent::ContextSelected(context.id.clone()));
-        }
-    }
-    events
+/// Alt+1 to Alt+9 switch to the first to ninth context. The keys are in [`crate::keymap`]; the
+/// shell asks it which of its bindings were pressed and turns each into an event.
+fn context_key_events(ui: &Ui, contexts: &[ContextView]) -> Vec<ShellEvent> {
+    crate::keymap::take(ui.ctx(), &[crate::keymap::Scope::Contexts])
+        .into_iter()
+        .filter_map(|action| {
+            let crate::keymap::Action::SwitchContext(index) = action else {
+                return None;
+            };
+            let context = contexts.get(usize::from(index))?;
+            Some(ShellEvent::ContextSelected(context.id.clone()))
+        })
+        .collect()
 }
 
 #[cfg(test)]

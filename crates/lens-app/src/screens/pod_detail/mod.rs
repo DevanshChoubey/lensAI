@@ -232,19 +232,27 @@ impl PodDetailScreen {
     pub fn show(&mut self, ui: &mut Ui, view: &DetailView<'_>, api: &Api) -> Vec<PodDetailEvent> {
         self.poll();
         let mut events = Vec::new();
-        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
-            events.push(PodDetailEvent::Close);
+        // The keys (Esc, L, Y) are rows of the keymap table; this screen only says what they do.
+        for action in crate::keymap::take(ui.ctx(), &[crate::keymap::Scope::PodDetail]) {
+            match action {
+                crate::keymap::Action::Back => events.push(PodDetailEvent::Close),
+                crate::keymap::Action::OpenLogs => self.open_logs(&mut events),
+                crate::keymap::Action::ShowYaml => self.tab = DetailTab::Yaml,
+                crate::keymap::Action::OpenPalette
+                | crate::keymap::Action::OpenKeymap
+                | crate::keymap::Action::ToggleTheme
+                | crate::keymap::Action::SwitchContext(_)
+                | crate::keymap::Action::Go(_)
+                | crate::keymap::Action::Up
+                | crate::keymap::Action::Down
+                | crate::keymap::Action::Open
+                | crate::keymap::Action::FocusFilter
+                | crate::keymap::Action::DeleteSelected
+                | crate::keymap::Action::Close => {}
+            }
         }
         let theme = view.theme;
         let context = view.context.map_or("this context", |c| c.name.as_str());
-        if !ui.ctx().egui_wants_keyboard_input() {
-            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::L)) {
-                self.open_logs(&mut events);
-            }
-            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Y)) {
-                self.tab = DetailTab::Yaml;
-            }
-        }
         ui.add_space(18.0);
         Frame::new()
             .inner_margin(Margin::symmetric(24, 0))

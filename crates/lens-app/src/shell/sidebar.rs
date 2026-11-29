@@ -1,8 +1,9 @@
 //! The sidebar: the context header card, the "Go to" button and the kind navigation, as in the
 //! mock's `renderNav` (`design/mock/index.html`).
 //!
-//! In Wave 1 only Namespaces and Pods are real. The rest are drawn disabled with a "Not built
-//! yet" tooltip, and show no counts: every count must come from `lens-api` (rule C5).
+//! Namespaces, Pods and (Wave 3) Deployments, Nodes, Events and Problems are real. The rest are
+//! drawn disabled with a "Not built yet" tooltip. The only count is the Problems badge, and it
+//! is whatever `Api::problems` returned; the sidebar never counts anything itself (rule C5).
 
 use super::ContextView;
 use crate::theme::{self, Palette, Theme, icons};
@@ -154,11 +155,11 @@ impl NavItem {
         match self {
             Self::Namespaces => Screen::Namespaces,
             Self::Pods => Screen::Pods,
+            Self::Deployments => Screen::Deployments,
+            Self::Nodes => Screen::Nodes,
+            Self::Events => Screen::Events,
+            Self::Problems => Screen::Problems,
             Self::Overview
-            | Self::Nodes
-            | Self::Events
-            | Self::Problems
-            | Self::Deployments
             | Self::StatefulSets
             | Self::DaemonSets
             | Self::Jobs
@@ -184,15 +185,17 @@ impl NavItem {
         }
     }
 
-    /// Whether a screen exists for it in this build. Wave 1: Namespaces and Pods.
+    /// Whether a screen exists for it in this build: Namespaces and Pods (Wave 1), Deployments,
+    /// Nodes, Events and Problems (Wave 3).
     pub fn is_built(self) -> bool {
         match self {
-            Self::Namespaces | Self::Pods => true,
-            Self::Overview
+            Self::Namespaces
+            | Self::Pods
+            | Self::Deployments
             | Self::Nodes
             | Self::Events
-            | Self::Problems
-            | Self::Deployments
+            | Self::Problems => true,
+            Self::Overview
             | Self::StatefulSets
             | Self::DaemonSets
             | Self::Jobs
@@ -219,13 +222,21 @@ impl NavItem {
     }
 }
 
-/// The screens that exist in this build (Wave 1).
+/// The screens that exist in this build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     /// The Namespaces list.
     Namespaces,
     /// The Pods list.
     Pods,
+    /// The Deployments list.
+    Deployments,
+    /// The Nodes list.
+    Nodes,
+    /// The cluster's events.
+    Events,
+    /// What is failing or stuck, worked out by the engine.
+    Problems,
     /// Drawn in the sidebar, no screen yet.
     NotBuilt,
 }
@@ -309,6 +320,8 @@ pub(super) enum SidebarAction {
     Open(NavItem),
     /// A group header was clicked.
     ToggleGroup(&'static str),
+    /// The "Go to" row was clicked.
+    OpenPalette,
 }
 
 /// Draws the sidebar into `ui` (already inside its 232 px panel).
@@ -318,12 +331,15 @@ pub(super) fn show(
     context: Option<&ContextView>,
     current: NavItem,
     collapsed: &BTreeSet<&'static str>,
+    problems: Option<usize>,
 ) -> Vec<SidebarAction> {
     let palette = &theme.palette;
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing.y = 2.0;
     context_card(ui, theme, context);
-    go_to_button(ui, palette);
+    if go_to_button(ui, palette) {
+        actions.push(SidebarAction::OpenPalette);
+    }
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -336,7 +352,8 @@ pub(super) fn show(
                     continue;
                 }
                 for item in *items {
-                    if nav_row(ui, palette, *item, *item == current) {
+                    let badge = (*item == NavItem::Problems).then_some(problems).flatten();
+                    if nav_row(ui, palette, *item, *item == current, badge) {
                         actions.push(SidebarAction::Open(*item));
                     }
                 }
@@ -395,18 +412,18 @@ fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) {
     ui.add_space(6.0);
 }
 
-fn go_to_button(ui: &mut Ui, p: &Palette) {
-    let response = ui
-        .add_enabled(
-            false,
-            egui::Button::new(
-                RichText::new(format!("{}  Go to", icons::MAGNIFYING_GLASS)).color(p.ink_3),
-            )
-            .frame(false)
-            .min_size(Vec2::new(ui.available_width(), 28.0)),
+/// The "Go to" row with its `Ctrl K` key cap. True when clicked.
+fn go_to_button(ui: &mut Ui, p: &Palette) -> bool {
+    let response = ui.add(
+        egui::Button::new(
+            RichText::new(format!("{}  Go to", icons::MAGNIFYING_GLASS)).color(p.ink_3),
         )
-        .on_disabled_hover_text(NOT_BUILT);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, false, "Go to"));
+        .frame(false)
+        .min_size(Vec2::new(ui.available_width(), 28.0)),
+    );
+    crate::keymap::view::paint_kbd_trailing(ui, p, response.rect, "Ctrl K");
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Go to"));
+    response.clicked()
 }
 
 fn group_header(ui: &mut Ui, p: &Palette, name: &str, closed: bool) -> bool {
@@ -426,7 +443,13 @@ fn group_header(ui: &mut Ui, p: &Palette, name: &str, closed: bool) -> bool {
     response.clicked()
 }
 
-fn nav_row(ui: &mut Ui, theme_palette: &Palette, item: NavItem, current: bool) -> bool {
+fn nav_row(
+    ui: &mut Ui,
+    theme_palette: &Palette,
+    item: NavItem,
+    current: bool,
+    badge: Option<usize>,
+) -> bool {
     let p = theme_palette;
     let enabled = item.is_built();
     let size = Vec2::new(ui.available_width(), 28.0);
@@ -472,6 +495,9 @@ fn nav_row(ui: &mut Ui, theme_palette: &Palette, item: NavItem, current: bool) -
             font,
             text_color.gamma_multiply(dim),
         );
+        if let Some(count) = badge {
+            problems_badge(painter, p, rect, count);
+        }
     }
     if enabled {
         response.clicked()
@@ -479,6 +505,30 @@ fn nav_row(ui: &mut Ui, theme_palette: &Palette, item: NavItem, current: bool) -
         response.on_hover_text(NOT_BUILT);
         false
     }
+}
+
+/// `.nav a .count.bad`: the number in a red pill at the row's right edge. Zero draws nothing:
+/// "no problems" is the absence of a badge, not a "0" (the mock shows the pill only when bad).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn problems_badge(painter: &egui::Painter, p: &Palette, rect: egui::Rect, count: usize) {
+    if count == 0 {
+        return;
+    }
+    let galley = painter.layout_no_wrap(count.to_string(), theme::semibold_font(11.5), p.bad);
+    let size = Vec2::new((galley.size().x + 12.0).max(18.0), 18.0);
+    let pill = egui::Rect::from_min_size(
+        egui::pos2(rect.right() - 10.0 - size.x, rect.center().y - size.y / 2.0),
+        size,
+    );
+    painter.rect_filled(pill, 9, p.bad_soft);
+    painter.galley(
+        egui::pos2(
+            pill.center().x - galley.size().x / 2.0,
+            pill.center().y - galley.size().y / 2.0,
+        ),
+        galley,
+        p.bad,
+    );
 }
 
 #[cfg(test)]
@@ -501,16 +551,29 @@ mod tests {
         assert_eq!(server_host("api.example.com"), "api.example.com");
     }
 
-    // provenance: derived from the mock's NAV array and the Wave 1 plan (docs/plans/wave-1.md):
-    // only Namespaces and Pods are built.
+    // provenance: derived from the mock's NAV array and the Wave 3 plan (docs/plans/wave-3.md,
+    // task O): Wave 1 built Namespaces and Pods; Wave 3 registers Deployments, Nodes, Events and
+    // Problems. The expected list changed from the Wave 1 one for that reason and no other; the
+    // mock's order is Nodes, Namespaces, Events, Problems (Cluster group), then Pods,
+    // Deployments (Workloads).
     #[test]
-    fn only_namespaces_and_pods_are_built_in_wave_1() {
+    fn the_built_entries_are_the_wave_1_and_wave_3_screens_in_the_mocks_order() {
         let built: Vec<NavItem> = NAV_GROUPS
             .iter()
             .flat_map(|(_, items)| items.iter().copied())
             .filter(|i| i.is_built())
             .collect();
-        assert_eq!(built, vec![NavItem::Namespaces, NavItem::Pods]);
+        assert_eq!(
+            built,
+            vec![
+                NavItem::Nodes,
+                NavItem::Namespaces,
+                NavItem::Events,
+                NavItem::Problems,
+                NavItem::Pods,
+                NavItem::Deployments,
+            ]
+        );
         let total: usize = NAV_GROUPS.iter().map(|(_, items)| items.len()).sum();
         assert_eq!(total, 29, "the mock's NAV has 29 entries");
     }
