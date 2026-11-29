@@ -256,6 +256,8 @@ fn body(
         state.pane.escape();
     }
     let Some(key) = state.pane.key().cloned() else {
+        // The mock clears the selection with the pane (design/mock/NOTES.md, Object side pane).
+        state.selected = None;
         if feeds.kind_detail.is_some() {
             out.push(Request::DropKindDetail);
         }

@@ -59,10 +59,20 @@ pub(super) struct Column {
     pub optional: bool,
 }
 
-/// Drops every optional column: the list is beside a side pane (the mock's `.split .t .opt`).
+/// How much of its width a fixed column keeps beside a side pane: the mock's table sizes its
+/// columns to their content there (`.split .t td{padding:7px 8px}`), which leaves the name more.
+const NARROWED_KEEP: f32 = 0.8;
+
+/// Prepares the columns for a list beside a side pane (the mock's `.split .t .opt`): optional
+/// columns go and the fixed ones tighten, so the flexible name column keeps more of the room.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn drop_optional(columns: &mut [Column]) {
-    for column in columns.iter_mut().filter(|c| c.optional) {
-        column.enabled = false;
+    for column in columns.iter_mut() {
+        if column.optional {
+            column.enabled = false;
+        } else if let Some(width) = column.width.as_mut() {
+            *width *= NARROWED_KEEP;
+        }
     }
 }
 

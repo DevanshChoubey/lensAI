@@ -285,14 +285,18 @@ fn the_hint_bar_changes_with_the_screen() {
         h.get_by_label(&format!("{}: {}", binding.display, binding.short));
     }
     let home_has_row_keys = hints(HintOn::Pods).any(|b| {
-        h.query_by_label(&format!("{}: {}", b.display, b.short))
+        h.query_by_label(&format!("{}: {}", b.display, b.word(HintOn::Pods)))
             .is_some()
             && !hints(HintOn::Home).any(|hb| hb.display == b.display && hb.short == b.short)
     });
     assert!(!home_has_row_keys);
     let h = staging();
     for binding in hints(HintOn::Pods) {
-        h.get_by_label(&format!("{}: {}", binding.display, binding.short));
+        h.get_by_label(&format!(
+            "{}: {}",
+            binding.display,
+            binding.word(HintOn::Pods)
+        ));
     }
 }
 

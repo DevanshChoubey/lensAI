@@ -255,6 +255,7 @@ impl Split {
     /// close named `close_label`), the content from `add`, and over the left edge the handle that
     /// resizes it. Returns what the user did to the header, or [`Event::Expand`] for the second
     /// click of a double click; in that frame the content takes no clicks.
+    #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
     pub(crate) fn pane_ui(
         &self,
         ui: &mut Ui,
@@ -266,11 +267,11 @@ impl Split {
         // An expanded pane is the page itself: no raised sheet and no rule.
         if self.mode == Mode::Open {
             ui.painter().rect_filled(self.pane, 0.0, p.sheet);
-            ui.painter().vline(
-                self.pane.left(),
-                self.pane.y_range(),
-                Stroke::new(1.0, p.line),
-            );
+            // One whole device pixel: a rule on a fractional x is drawn at half strength.
+            let ppp = ui.ctx().pixels_per_point();
+            let x = ((self.pane.left() * ppp).floor() + 0.5) / ppp;
+            ui.painter()
+                .vline(x, self.pane.y_range(), Stroke::new(1.0 / ppp, p.line));
         }
         let mut event = None;
         ui.scope_builder(UiBuilder::new().max_rect(self.pane), |ui| {

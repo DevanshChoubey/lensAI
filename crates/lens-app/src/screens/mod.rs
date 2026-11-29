@@ -403,6 +403,8 @@ impl Screens {
     /// No pod detail is open: the next one opens beside the list.
     pub(crate) fn pods_pane_closed(&mut self) {
         self.pods.mode = side_pane::Mode::Open;
+        // The row is deselected with the pane (the mock).
+        self.pods.selected = None;
     }
 
     /// Whether the open pod's detail is expanded over the list.
