@@ -117,6 +117,17 @@ pub(super) fn add(scenario: &mut Scenario, context: &ContextId) {
         node: "ip-10-4-2-57.example.internal".to_owned(),
         created: Some(super::fixture_epoch()),
     }];
+    // checkout-api: Service port 80 -> targetPort 8080 (the common mapping); metrics-relay: 9100.
+    scenario.forward_service_ports = BTreeMap::from([
+        (
+            ("checkout".to_owned(), "checkout-api".to_owned()),
+            BTreeMap::from([(80, 8080)]),
+        ),
+        (
+            ("monitoring".to_owned(), "metrics-relay".to_owned()),
+            BTreeMap::from([(80, 80), (9100, 9100)]),
+        ),
+    ]);
     scenario.forward_pods = BTreeMap::from([
         (
             ("checkout".to_owned(), "checkout-api".to_owned()),

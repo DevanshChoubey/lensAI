@@ -395,20 +395,48 @@ impl FixtureBackend {
     pub(super) fn w5_forward_pods(
         &self,
         target: &ObjectRef,
-    ) -> Result<Vec<String>, Box<QueryError>> {
+        remote_port: u16,
+    ) -> Result<Vec<crate::ForwardPod>, Box<QueryError>> {
         let scenario = self
             .scenario(&target.context)
             .ok_or_else(|| Box::new(super::unknown_context_error(target_of(target))))?;
         let namespace = target.namespace.clone().unwrap_or_default();
         if target.kind == ResourceKind::Service {
-            Ok(scenario
-                .forward_pods
-                .get(&(namespace, target.name.clone()))
-                .cloned()
-                .unwrap_or_default())
+            let key = (namespace, target.name.clone());
+            let ports = scenario.forward_service_ports.get(&key);
+            let Some(port) = ports.and_then(|p| p.get(&remote_port)).copied() else {
+                let have: Vec<String> = ports
+                    .into_iter()
+                    .flat_map(|p| p.keys())
+                    .map(u16::to_string)
+                    .collect();
+                return Err(Box::new(other(
+                    target,
+                    QueryErrorKind::Other,
+                    format!(
+                        "service {} has no port {remote_port}; its ports are: {}",
+                        target.name,
+                        if have.is_empty() {
+                            "none".to_owned()
+                        } else {
+                            have.join(", ")
+                        }
+                    ),
+                )));
+            };
+            let names = scenario.forward_pods.get(&key).into_iter().flatten();
+            Ok(names
+                .map(|name| crate::ForwardPod {
+                    name: name.clone(),
+                    port,
+                })
+                .collect())
         } else if target.kind == ResourceKind::Pod {
             Ok(if super::io::has_pod(scenario, &namespace, &target.name) {
-                vec![target.name.clone()]
+                vec![crate::ForwardPod {
+                    name: target.name.clone(),
+                    port: remote_port,
+                }]
             } else {
                 Vec::new()
             })

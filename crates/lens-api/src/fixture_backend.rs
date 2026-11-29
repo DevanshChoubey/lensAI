@@ -188,6 +188,10 @@ pub struct Scenario {
     pub node_shell_attach_failure: Option<String>,
     /// The ready pods behind each service, by `(namespace, service)`. A pod forwards to itself.
     pub forward_pods: BTreeMap<(String, String), Vec<String>>,
+    /// Each service's port map by `(namespace, service)`: service `port` to the pod's port its
+    /// `targetPort` resolves to. A service port missing here is an error naming the ports the
+    /// service has, as for a real service; a service with no entry has no ports at all.
+    pub forward_service_ports: BTreeMap<(String, String), BTreeMap<u16, u16>>,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -583,21 +587,27 @@ impl ClusterBackend for FixtureBackend {
         Box::pin(async move { result })
     }
 
-    fn forward_pods(&self, target: &ObjectRef) -> BoxFuture<Result<Vec<String>, QueryError>> {
-        let result = self.w5_forward_pods(target).map_err(|error| *error);
+    fn forward_pods(
+        &self,
+        target: &ObjectRef,
+        remote_port: u16,
+    ) -> BoxFuture<Result<Vec<crate::ForwardPod>, QueryError>> {
+        let result = self
+            .w5_forward_pods(target, remote_port)
+            .map_err(|error| *error);
         Box::pin(async move { result })
     }
 
     fn port_forward(
         &self,
         pod: &ObjectRef,
-        _remote_port: u16,
+        remote_port: u16,
         stream: crate::ForwardStream,
     ) -> BoxFuture<Result<(), QueryError>> {
         // The fixture carries no traffic: it holds the connection open, as a quiet server would,
         // until the forward closes it.
         let alive = self
-            .w5_forward_pods(pod)
+            .w5_forward_pods(pod, remote_port)
             .map(|_| ())
             .map_err(|error| *error);
         Box::pin(async move {
