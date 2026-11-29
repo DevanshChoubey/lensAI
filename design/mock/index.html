@@ -843,13 +843,13 @@ SCREENS.nodes = () => header("Nodes", "Cluster", "4 nodes") + wrap(`${metricsNot
   ${NODES.map((n,i)=>`<tr data-gsel="nodes:${i}" aria-selected="${isSel("nodes",i)}"><td class="nm">${n.name}</td><td><span class="st ${stClass(n.status)}">${n.status.replace(",SchedulingDisabled",", cordoned")}</span></td><td class="opt narrow-hide">${n.zone}</td><td>${n.ver}${n.ver!=="v1.34.2"?' <span class="badge warn">older</span>':""}</td>
     <td class="num">${n.cpu&&S.metrics==="ok"?`<span class="bar"><i class="${n.cpu[0]/n.cpu[1]>.85?"hot":""}" style="width:${n.cpu[0]/n.cpu[1]*100}%"></i></span>${(n.cpu[0]/1000).toFixed(2)} / ${n.cpu[1]/1000}`:'<span class="muted">unknown</span>'}</td>
     <td class="num opt narrow-hide">${n.mem&&S.metrics==="ok"?`${n.mem[0]} / ${n.mem[1]} GiB`:'<span class="muted">unknown</span>'}</td><td class="num opt narrow-hide">${n.pods}</td><td class="num muted opt">${n.age}</td>
-    <td class="num opt"><span class="rowacts"><button title="${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}" aria-label="${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"} ${n.name}" onclick="event.stopPropagation()">${ic(n.status.includes("SchedulingDisabled")?"play":"pause")}</button><button class="danger" title="Drain" aria-label="Drain ${n.name}" data-confirm="drain" data-node="${i}">${ic("arrow-square-out")}</button><button class="danger" title="Node shell" aria-label="Node shell on ${n.name}" data-confirm="nodeshell" data-node="${i}">${ic("terminal-window")}</button></span></td></tr>`).join("")}
+    <td class="num opt"><span class="rowacts"><button title="${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}" aria-label="${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"} ${n.name}" data-confirm="${n.status.includes("SchedulingDisabled")?"uncordon":"cordon"}" data-node="${i}">${ic(n.status.includes("SchedulingDisabled")?"play":"pause")}</button><button class="danger" title="Drain" aria-label="Drain ${n.name}" data-confirm="drain" data-node="${i}">${ic("arrow-square-out")}</button><button class="danger" title="Node shell" aria-label="Node shell on ${n.name}" data-confirm="nodeshell" data-node="${i}">${ic("terminal-window")}</button></span></td></tr>`).join("")}
   </tbody></table>`);
 
 SCREENS.deployments = () => header("Deployments", "Workloads", `${filtered(DEPLOYS).length} deployments`) + wrap(`${toolbar()}
   <table class="t"><thead><tr><th>Name</th><th>Namespace</th><th>Ready</th><th class="num">Up to date</th><th class="num">Available</th><th>Image</th><th class="num opt narrow-hide">Age</th><th class="opt"></th></tr></thead><tbody>
   ${filtered(DEPLOYS).map(d=>`<tr data-gsel="deployments:${DEPLOYS.indexOf(d)}" aria-selected="${isSel("deployments",DEPLOYS.indexOf(d))}"><td class="nm">${d.name}</td><td>${d.ns}</td><td><span class="st ${d.bad?"bad":"ok"}">${d.ready}</span></td><td class="num">${d.upd}</td><td class="num">${d.avail}</td><td class="muted mono">${d.img.replace("registry.example.com/","")}</td><td class="num muted opt narrow-hide">${d.age}</td>
-    <td class="num opt"><span class="rowacts"><button title="Scale" aria-label="Scale ${d.name}" data-form="scale">${ic("sliders-horizontal")}</button><button title="Restart" aria-label="Restart ${d.name}" onclick="event.stopPropagation()">${ic("arrows-clockwise")}</button><button class="danger" title="Delete" aria-label="Delete ${d.name}" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">${ic("trash")}</button></span></td></tr>`).join("")}
+    <td class="num opt"><span class="rowacts"><button title="Scale" aria-label="Scale ${d.name}" data-form="scale">${ic("sliders-horizontal")}</button><button title="Restart" aria-label="Restart ${d.name}" data-confirm="restart" data-name="${d.name}" data-ns="${d.ns}">${ic("arrows-clockwise")}</button><button class="danger" title="Delete" aria-label="Delete ${d.name}" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">${ic("trash")}</button></span></td></tr>`).join("")}
   </tbody></table>`);
 
 SCREENS.events = () => header("Events", "Cluster", "events in all namespaces") + `<div class="vb"><div class="vb-main">
@@ -1083,13 +1083,13 @@ function kindDetail(kind, key){
       ${[["Ready",n.status==="NotReady"?"False":"True"],["MemoryPressure","False"],["DiskPressure","False"],["PIDPressure","False"]].map(([k,v])=>`<tr><td>${k}</td><td><span class="st ${(k==="Ready")===(v==="True")?"ok":"bad"}">${v}</span></td></tr>`).join("")}</tbody></table></div>
       <div class="dsec"><h3>Taints</h3>${n.status.includes("SchedulingDisabled")?'<span class="badge warn">node.kubernetes.io/unschedulable:NoSchedule</span>':n.status==="NotReady"?'<span class="badge bad">node.kubernetes.io/unreachable:NoExecute</span>':'<span class="muted">None</span>'}</div>
       <div class="dsec"><h3>Allocated</h3>${S.metrics==="ok"&&n.cpu?`<div class="muted">Requests 3.10 of 4 CPU, 9.5 of 16 GiB. Use is shown in the list.</div>`:'<div class="muted">Requests 3.10 of 4 CPU, 9.5 of 16 GiB. Use unknown.</div>'}</div>`;
-    acts=`<button class="btn">${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}</button><button class="btn danger" data-confirm="drain" data-node="${key}">Drain</button><button class="btn danger" data-confirm="nodeshell" data-node="${key}">Node shell</button><button class="btn">Kubelet log</button>`;
+    acts=`<button class="btn" data-confirm="${n.status.includes("SchedulingDisabled")?"uncordon":"cordon"}" data-node="${key}">${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}</button><button class="btn danger" data-confirm="drain" data-node="${key}">Drain</button><button class="btn danger" data-confirm="nodeshell" data-node="${key}">Node shell</button><button class="btn">Kubelet log</button>`;
   } else if (kind==="deployments"){ const d=DEPLOYS[key]; title=d.name; kname="Deployment"; ns=d.ns;
     facts=[["Ready",`<span class="st ${d.bad?"bad":"ok"}">${d.ready}</span>`],["Up to date",d.upd],["Strategy","RollingUpdate, 25% surge, 25% unavailable"],["Image",`<span class="mono">${d.img}</span>`],["Age",d.age]];
     extra=`${d.bad?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">Rollout stuck</div>The new ReplicaSet has ${d.avail===0?"no":"1 of 3"} ready pods. Progress deadline passes in 4 min.</div><div class="act"><button class="btn" data-act="drawer">Ask why</button></div></div></div>`:""}
       <div class="dsec"><h3>ReplicaSets</h3><table class="t"><tbody><tr><td class="nm">${d.name}-66b4d7c8f</td><td>revision 15</td><td><span class="st ${d.bad?"bad":"ok"}">${d.bad?"0 of 2 ready":"3 of 3 ready"}</span></td></tr><tr><td class="nm">${d.name}-5f7c9b8d6</td><td>revision 14</td><td><span class="st ok">1 of 1 ready</span></td></tr></tbody></table></div>
       <div class="dsec"><h3>Pods</h3>${PODS.filter(p=>p.owner===d.name).map(p=>`<div style="padding:2px 0"><span class="st ${stClass(p.st)}">${p.st}</span> <a class="cite" data-open="${p.name}">${p.name}</a></div>`).join("")||'<span class="muted">None</span>'}</div>`;
-    acts=`<button class="btn" data-form="scale">Scale</button><button class="btn">Restart</button><button class="btn">Roll back</button><button class="btn" data-go="logs">Logs</button><button class="btn" data-go="yaml">Edit</button><button class="btn danger" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">Delete</button>`;
+    acts=`<button class="btn" data-form="scale">Scale</button><button class="btn" data-confirm="restart" data-name="${d.name}" data-ns="${d.ns}">Restart</button><button class="btn">Roll back</button><button class="btn" data-go="logs">Logs</button><button class="btn" data-go="yaml">Edit</button><button class="btn danger" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">Delete</button>`;
   } else if (kind==="secrets"){ const s=SECRETS[key]; title=s[0]; kname="Secret"; ns=s[1];
     facts=[["Type",s[2]],["Keys",s[3]],["Age",s[4]],["Used by",s[0]==="registry-pull"?"3 pods (image pull)":"Deployment "+s[0].replace(/-db|-tls/,"")]];
     extra=`<div class="dsec"><h3>Data</h3><table class="t"><tbody>${(s[2].includes("tls")?["tls.crt","tls.key"]:s[2].includes("docker")?[".dockerconfigjson"]:["host","user","password"]).map(k=>`<tr><td class="mono">${k}</td><td class="mono muted">hidden, ${k.length*9} bytes</td><td class="num"><button class="btn" data-confirm="reveal" data-name="${s[0]}" data-ns="${s[1]}">Reveal</button></td></tr>`).join("")}</tbody></table>
@@ -1184,13 +1184,13 @@ const FORMS = {
   scale:["Scale deployment", `
     <dl class="target"><dt>Context</dt><dd class="ctxline">CTX</dd><dt>Namespace</dt><dd>payments</dd><dt>Deployment</dt><dd>payments-gateway, 3 replicas</dd></dl>
     <label>Replicas<input class="typename" type="number" value="3" min="0"></label>
-    <div class="muted" style="margin-top:8px">Scaling to 0 is destructive and asks again with the full confirmation. An autoscaler on this deployment would override the number: none found.</div>`, "Scale"],
+    <div class="muted" style="margin-top:8px">Next shows the confirmation with the server's dry run. Scaling to 0 is destructive and on a protected context needs the name typed. An autoscaler on this deployment would override the number: none found.</div>`, "Next"],
 };
 function openForm(k){
   const [t,b,go] = FORMS[k], c = ctx();
   $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="fm-t"><div class="dialog-h"><h2 id="fm-t" style="font-size:16px">${t}</h2></div>
     <div class="dialog-b">${b.replaceAll("CTX",`<span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${c.color}"></span>${c.name}`)}</div>
-    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn primary" data-act="formgo">${go}</button></div></div>`;
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn primary" ${k==="scale"?'data-confirm="scale"':'data-act="formgo"'}>${go}</button></div></div>`;
   $("#scrim").classList.add("open");
 }
 
@@ -1696,6 +1696,10 @@ const CONFIRMS = {
   "delete-generic":{verb:"Delete", kind:"", effect:"The object is deleted. Objects that depend on it may stop working; nothing recreates it unless a controller owns it.", dry:"Dry run: allowed. 1 object removed."},
   "renew-cert":{verb:"Renew certificate", kind:"Certificate", effect:"cert-manager issues a new certificate and replaces the Secret's contents. Pods that mount it pick it up on their next restart.", dry:"Dry run: allowed. 1 Certificate gets the Issuing condition, no other object changes."},
   "act-alone":{verb:"Let the twin act alone", kind:"Policy", effect:"From now on the twin does this action on its own in this context, with nobody approving it. Each use is logged and can be reverted from the activity log.", dry:"No dry run: this changes a policy, not a cluster object. It stays on until you turn it off."},
+  scale:{verb:"Scale deployment", kind:"Deployment", write:true, effect:"Replicas go from 3 to 5. New pods are scheduled; nothing else changes. An autoscaler on this deployment would override the number: none found.", dry:"Dry run: allowed at resourceVersion 884213. 2 pods would be created."},
+  restart:{verb:"Restart deployment", kind:"Deployment", write:true, effect:"The deployment rolls its pods one by one, as its strategy allows (maxUnavailable 0). Nothing else changes.", dry:"Dry run: allowed. The pod template gets a restartedAt annotation; 3 pods roll."},
+  cordon:{verb:"Cordon node", kind:"Node", write:true, effect:"New pods are no longer scheduled on the node. Pods already on it keep running.", dry:"Dry run: allowed. spec.unschedulable becomes true."},
+  uncordon:{verb:"Uncordon node", kind:"Node", write:true, effect:"The node accepts new pods again.", dry:"Dry run: allowed. spec.unschedulable becomes false."},
   reveal:{verb:"Reveal secret values", kind:"Secret", effect:"The values are shown on screen for 60 seconds. They are not logged or sent to the assistant.", dry:"Permission check: get secrets allowed."},
 };
 function openConfirm(key, el){
@@ -1703,7 +1707,8 @@ function openConfirm(key, el){
   let name = S.sel || "payments-gateway-66b4d7c8f-lm5sd", ns = "payments";
   const pod = PODS.find(x=>x.name===name); if (pod) ns = pod.ns;
   if (el?.dataset.name){ name = el.dataset.name; ns = el.dataset.ns; }
-  if (key==="drain"||key==="nodeshell"){ name = NODES[+(el?.dataset.node||2)].name; ns = "(cluster-scoped)"; }
+  if (key==="scale"||key==="restart"){ if(!el?.dataset.name){ name = "payments-gateway"; ns = "payments"; } }
+  if (key==="drain"||key==="nodeshell"||key==="cordon"||key==="uncordon"){ name = NODES[+(el?.dataset.node||2)].name; ns = "(cluster-scoped)"; }
   if (key==="rollback"||key==="uninstall") name = "payments-gateway";
   if (key==="apply") name = "payments-gateway";
   if (key==="bulk-delete") name = "3 selected pods";
@@ -1711,7 +1716,7 @@ function openConfirm(key, el){
   S.pending = {key, ctx:cx.id, inc:el?.dataset.inc, alone:el?.dataset.alone};
   const typed = cx.protected && key!=="reveal";
   $("#scrim").innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="cf-t">
-    <div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="cf-t" style="font-size:16px">${c.verb}${key==="delete-generic"?" "+kindLabel.toLowerCase():""}?</h2><div class="muted" style="font-size:12px">Check the target before you confirm.</div></div></div>
+    <div class="dialog-h"><span class="dic"${c.write?' style="background:var(--info-soft);color:var(--info)"':""}>${ic(c.write?"info":"warning")}</span><div><h2 id="cf-t" style="font-size:16px">${c.verb}${key==="delete-generic"?" "+kindLabel.toLowerCase():""}?</h2><div class="muted" style="font-size:12px">Check the target before you confirm.</div></div></div>
     <div class="dialog-b">
       <dl class="target"><dt>Context</dt><dd class="ctxline"><span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${cx.color}"></span>${cx.name}${cx.protected?' <span class="badge acc">protected</span>':""}</dd>
         <dt>Namespace</dt><dd>${ns}</dd><dt>Kind</dt><dd>${kindLabel}</dd><dt>Name</dt><dd style="word-break:break-all">${name}</dd></dl>
@@ -1720,7 +1725,7 @@ function openConfirm(key, el){
       ${typed?`<label style="display:block;margin-top:8px">${cx.name} is protected. Type <b>${name.split(".")[0]}</b> to confirm.<input class="typename" id="cf-name" autocomplete="off" aria-label="Type the name to confirm"></label>`:""}
       <div class="muted" style="font-size:12px;margin-top:8px">Switching context or namespace cancels this confirmation.</div>
     </div>
-    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn danger solid" id="cf-go" data-act="confirmgo" data-expect="${name.split(".")[0]}" ${typed?"disabled":""}>${c.verb}</button></div></div>`;
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn ${c.write?"primary":"danger solid"}" id="cf-go" data-act="confirmgo" data-expect="${name.split(".")[0]}" ${typed?"disabled":""}>${c.verb}</button></div></div>`;
   $("#scrim").classList.add("open");
   setTimeout(()=>($("#cf-name")||$("#cf-go"))?.focus(),0);
 }
