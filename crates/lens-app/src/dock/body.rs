@@ -1,0 +1,187 @@
+//! The terminal under the strip: the selected tab's grid, its banner lines, its keyboard.
+
+use super::keys::{Typed, from_event};
+use super::paint::{self, CursorAt, Grid, Metrics};
+use super::palette::TermPalette;
+use super::tab::Tab;
+use super::{Dock, grid_id};
+use crate::shell::{ContentCtx, format_hms};
+use egui::{EventFilter, Rect, Sense, Ui, Vec2};
+use lens_api::TermWriteError;
+use lens_core::{TermCell, TermColor, TermState};
+
+/// The padding of the terminal (`.term{padding:12px 16px}`).
+const PAD: Vec2 = Vec2::new(16.0, 12.0);
+
+/// Why typed input was not sent, in words.
+pub(super) fn refusal(error: TermWriteError) -> &'static str {
+    match error {
+        TermWriteError::Full => "Input not sent: the terminal is busy. Type it again.",
+        TermWriteError::Closed => "Input not sent: the session is closed.",
+        TermWriteError::TooLong => "Input not sent: it is too long to send at once.",
+    }
+}
+
+/// Lines of `text` in `color`, wrapped to `cols` columns.
+fn banner(text: &str, color: TermColor, cols: u16) -> Vec<Vec<TermCell>> {
+    let width = usize::from(cols.max(1));
+    let chars: Vec<char> = text.chars().collect();
+    chars
+        .chunks(width)
+        .map(|chunk| {
+            chunk
+                .iter()
+                .map(|ch| TermCell {
+                    ch: *ch,
+                    fg: color,
+                    ..TermCell::BLANK
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The words a banner says for a session that is not live, if it needs one, and the colour: the
+/// reason an ended session gives (rule C5), kept below the text it ended with.
+fn session_banner(tab: &Tab, ctx: &ContentCtx<'_>) -> Option<(String, TermColor)> {
+    const WARN: TermColor = TermColor::Indexed(3);
+    const BAD: TermColor = TermColor::Indexed(1);
+    const MUTED: TermColor = TermColor::Indexed(8);
+    match tab.state() {
+        TermState::Open => None,
+        TermState::Connecting => Some(("Connecting…".to_owned(), MUTED)),
+        TermState::Ended { at, reason } => Some((
+            format!(
+                "Session ended at {}: {reason}. Nothing more is received; the text above is kept until you close the tab.",
+                format_hms(at, ctx.view.zone)
+            ),
+            WARN,
+        )),
+        TermState::Failed(error) => Some((format!("The terminal could not start: {error}"), BAD)),
+    }
+}
+
+/// The lines on show: the tab's, then the banner after its last used row.
+fn lines_of(tab: &Tab, ctx: &ContentCtx<'_>) -> Vec<Vec<TermCell>> {
+    let size = tab.size();
+    let mut lines = tab.visible(size.rows);
+    if tab.scroll() > 0 {
+        return lines;
+    }
+    let Some((text, color)) = session_banner(tab, ctx) else {
+        return lines;
+    };
+    let used = lines
+        .iter()
+        .rposition(|line| !paint::line_text(line).is_empty())
+        .map_or(0, |last| last + 1);
+    let added = banner(&text, color, size.cols);
+    let rows = usize::from(size.rows);
+    lines.truncate(used);
+    lines.extend(added);
+    let excess = lines.len().saturating_sub(rows);
+    lines.drain(..excess);
+    lines
+}
+
+/// Draws the selected tab, takes its keys, and sizes every tab to the pane.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn show(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
+    let pal = TermPalette::new();
+    let area = ui.available_rect_before_wrap();
+    let metrics = Metrics::of(ui);
+    let inner = Rect::from_min_max(area.min + PAD, area.max - PAD);
+    let size = metrics.cells_in(inner.size());
+    dock.size = size;
+    for tab in &mut dock.tabs {
+        tab.resize(size);
+    }
+    let id = grid_id();
+    let response = ui.interact(area, id, Sense::click());
+    if response.clicked() {
+        response.request_focus();
+    }
+    let modal = crate::keymap::modal_open(ui.ctx());
+    if modal {
+        ui.memory_mut(|memory| memory.surrender_focus(id));
+    } else if dock.focus_wanted && dock.selected.is_some() {
+        response.request_focus();
+        dock.focus_wanted = false;
+    }
+    let has_focus = response.has_focus();
+    if has_focus {
+        ui.memory_mut(|memory| {
+            memory.set_focus_lock_filter(
+                id,
+                EventFilter {
+                    tab: true,
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    escape: true,
+                },
+            );
+        });
+    }
+    let hovered = response.hovered();
+    let selected = dock.selected;
+    let Some(tab) = dock.tabs.iter_mut().find(|t| Some(t.id) == selected) else {
+        empty(ui, area, &pal);
+        return;
+    };
+    if has_focus && !modal {
+        take_keys(ui, tab);
+    }
+    if hovered {
+        let points = ui.input(|i| i.smooth_scroll_delta.y);
+        tab.scroll_by(metrics.lines_in(points));
+    }
+    let lines = lines_of(tab, ctx);
+    let cursor = tab.grid().cursor();
+    let live = tab.state().is_live();
+    let at = (live && cursor.visible && tab.scroll() == 0).then_some(CursorAt {
+        row: cursor.row,
+        col: cursor.col,
+        solid: has_focus,
+    });
+    let grid = Grid {
+        lines: &lines,
+        cursor: at,
+        id: id.with("row"),
+    };
+    paint::paint(ui, inner, &grid, &pal, &metrics);
+    ui.advance_cursor_after_rect(area);
+}
+
+/// What the terminal says before any tab is open.
+fn empty(ui: &mut Ui, area: Rect, pal: &TermPalette) {
+    let text = "No terminal is open. Press + for a new one, or S on a pod.";
+    ui.painter().text(
+        area.min + PAD,
+        egui::Align2::LEFT_TOP,
+        text,
+        egui::FontId::monospace(12.0),
+        pal.dim(pal.fg),
+    );
+    ui.advance_cursor_after_rect(area);
+}
+
+/// Sends this frame's typing to the program and removes it from the frame's events, so nothing
+/// else reacts to it.
+fn take_keys(ui: &Ui, tab: &mut Tab) {
+    let modes = tab.modes();
+    let events = ui.input(|i| i.events.clone());
+    let live = tab.state().is_live();
+    for event in &events {
+        match from_event(event, modes) {
+            Some(Typed::Bytes(bytes)) if live => {
+                tab.send(&bytes);
+            }
+            Some(Typed::Page(pages)) => {
+                let rows = isize::try_from(tab.size().rows).unwrap_or(0);
+                tab.scroll_by(isize::try_from(pages).unwrap_or(0).saturating_mul(rows));
+            }
+            Some(Typed::Bytes(_)) | None => {}
+        }
+    }
+    ui.input_mut(|i| i.events.retain(|e| from_event(e, modes).is_none()));
+}

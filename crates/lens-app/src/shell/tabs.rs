@@ -1,7 +1,8 @@
 //! The tab bar (the mock's `renderTabs`): one tab per open screen, each marked with the active
 //! context's colour, a close button, and the search and tool buttons on the right.
 //!
-//! Search, the terminal dock and the assistant are not built in Wave 1; they are drawn disabled.
+//! The terminal icon shows and hides the dock (task W). The assistant is not built; it is drawn
+//! disabled.
 
 use super::sidebar::{NOT_BUILT, NavItem};
 use crate::theme::{self, Theme, icons};
@@ -18,6 +19,8 @@ pub(super) enum TabAction {
     Close(NavItem),
     /// The search box was clicked.
     OpenPalette,
+    /// The terminal icon was clicked.
+    Dock,
 }
 
 /// Draws the bar. `mark` is the active context's colour (the mock's `.ctxmark`).
@@ -27,6 +30,7 @@ pub(super) fn show(
     tabs: &[NavItem],
     current: NavItem,
     mark: Option<Color32>,
+    dock_open: bool,
 ) -> Vec<TabAction> {
     let p = &theme.palette;
     let mut actions = Vec::new();
@@ -45,12 +49,12 @@ pub(super) fn show(
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    for (glyph, name) in [
-                        (icons::SPARKLE, "Assistant"),
-                        (icons::TERMINAL_WINDOW, "Terminal"),
-                    ] {
-                        disabled_tool(ui, p.ink_3, glyph, name);
+                    // The row runs right to left: the terminal is drawn first, so it sits at the
+                    // right of the assistant.
+                    if terminal_tool(ui, theme, dock_open).clicked() {
+                        actions.push(TabAction::Dock);
                     }
+                    disabled_tool(ui, p.ink_3, icons::SPARKLE, "Assistant");
                     let (rect, search) =
                         ui.allocate_exact_size(Vec2::new(290.0, 28.0), egui::Sense::click());
                     let fill = if search.hovered() { p.sheet_2 } else { p.sheet };
@@ -86,6 +90,24 @@ pub(super) fn show(
     ui.painter()
         .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line));
     actions
+}
+
+/// The terminal icon (`data-act="dock"`, `aria-pressed` while the dock is shown): pressed
+/// buttons get the selected tab's fill.
+fn terminal_tool(ui: &mut Ui, theme: &Theme, pressed: bool) -> egui::Response {
+    let p = &theme.palette;
+    let ink = if pressed { p.ink } else { p.ink_3 };
+    let fill = if pressed { p.sheet_2 } else { Color32::TRANSPARENT };
+    let response = ui
+        .add(
+            egui::Button::new(RichText::new(icons::TERMINAL_WINDOW).size(16.0).color(ink))
+                .fill(fill)
+                .frame(pressed)
+                .min_size(Vec2::splat(30.0)),
+        )
+        .on_hover_text("Terminal (Ctrl+J)");
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, pressed, "Terminal"));
+    response
 }
 
 fn disabled_tool(ui: &mut Ui, ink: Color32, glyph: &str, name: &str) {
