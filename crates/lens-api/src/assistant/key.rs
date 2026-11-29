@@ -42,6 +42,17 @@ impl ApiKey {
         std::str::from_utf8(self.0.expose()).unwrap_or_default()
     }
 
+    /// `text` with every copy of the key replaced by `[key]`, for a provider's message that
+    /// echoes what it was sent. Only a whole key is found: a provider that prints a masked
+    /// fragment is not caught, which is why such text is shown once and never logged.
+    pub(crate) fn redact(&self, text: &str) -> String {
+        let key = self.expose();
+        if key.is_empty() {
+            return text.to_owned();
+        }
+        text.replace(key, "[key]")
+    }
+
     /// How many bytes the key has.
     pub fn len(&self) -> usize {
         self.0.len()
@@ -72,5 +83,19 @@ mod tests {
         // runtime half: the length is the only thing the type reports about itself.
         let key = ApiKey::new("sk-test-0002".to_owned());
         assert_eq!(key.map(|k| k.len()), Some(12));
+    }
+
+    #[test]
+    fn redact_replaces_every_whole_copy_of_the_key() {
+        // provenance: derived from rule D7: a provider's echo of the key is replaced wherever it
+        // appears; text without the key is unchanged.
+        let Some(key) = ApiKey::new("sk-test-0005".to_owned()) else {
+            panic!("a key");
+        };
+        assert_eq!(
+            key.redact("bad sk-test-0005, again sk-test-0005."),
+            "bad [key], again [key]."
+        );
+        assert_eq!(key.redact("nothing here"), "nothing here");
     }
 }

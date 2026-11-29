@@ -140,15 +140,16 @@ impl KeyVault {
         }
     }
 
-    /// Reads the saved key, for the one place that builds a request header.
+    /// Reads the saved key, for the one place that builds a request header (the provider).
+    /// `Ok(None)` when no key is saved. May block.
     ///
     /// # Errors
     ///
     /// As [`KeyVault::save`].
-    #[cfg(test)]
     pub(crate) fn load(&self) -> Result<Option<ApiKey>, KeyError> {
         match self {
             Self::Os => os::load(),
+            #[cfg(any(test, feature = "fixtures"))]
             Self::Memory(vault) => with_memory(vault, |v| {
                 if v.available {
                     Ok(v.key.clone().and_then(ApiKey::new))
