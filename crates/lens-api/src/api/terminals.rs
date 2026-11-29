@@ -5,8 +5,8 @@ use super::{Api, Ticket};
 use crate::actions::{Confirmation, target_of};
 use crate::node_shell::{DEFAULT_NODE_SHELL_IMAGE, NodeShellPlan, NodeShellSpec, spec_for};
 use crate::terminal::{
-    CleanupCell, DEFAULT_TERMINAL_BUFFER, ExecRequest, LocalEnv, LocalPlan, PodCleanup,
-    SessionSetup, TerminalSession, run_local,
+    CleanupCell, DEFAULT_TERMINAL_BUFFER, ExecCommand, ExecRequest, LocalEnv, LocalPlan,
+    PodCleanup, SessionSetup, TerminalSession, run_local,
 };
 use lens_core::{
     DryRun, NodeShellPod, ObjectRef, QueryError, QueryErrorKind, QueryResult, ResourceKind,
@@ -74,34 +74,48 @@ impl Api {
                 target,
                 container,
                 command,
-            } => {
-                let request = ExecRequest {
-                    target: target.clone(),
-                    container: container.clone(),
-                    command: command.clone(),
-                    size,
-                };
-                let span = tracing::info_span!(
-                    "terminal",
-                    context = %target.context,
-                    namespace = ?target.namespace,
-                    pod = %target.name,
-                );
-                let backend = Arc::clone(&self.backend);
-                TerminalSession::spawn(
-                    SessionSetup {
-                        handle: self.handle(),
-                        kind: kind.clone(),
-                        capacity: DEFAULT_TERMINAL_BUFFER,
-                        repaint: Arc::clone(&self.repaint),
-                        clock: Arc::clone(&self.clock),
-                        cleanup: CleanupCell::new(None),
-                    },
-                    move |io| backend.exec(request, io),
-                    span,
-                )
-            }
+            } => self.pod_exec_session(kind, target, container, command, size),
         }
+    }
+
+    /// A pod exec session: a shell when `command` is empty, else exactly `command`.
+    fn pod_exec_session(
+        &self,
+        kind: &TerminalKind,
+        target: &ObjectRef,
+        container: &str,
+        command: &[String],
+        size: TermSize,
+    ) -> TerminalSession {
+        let request = ExecRequest {
+            target: target.clone(),
+            container: container.to_owned(),
+            command: if command.is_empty() {
+                ExecCommand::Shell
+            } else {
+                ExecCommand::Explicit(command.to_vec())
+            },
+            size,
+        };
+        let span = tracing::info_span!(
+            "terminal",
+            context = %target.context,
+            namespace = ?target.namespace,
+            pod = %target.name,
+        );
+        let backend = Arc::clone(&self.backend);
+        TerminalSession::spawn(
+            SessionSetup {
+                handle: self.handle(),
+                kind: kind.clone(),
+                capacity: DEFAULT_TERMINAL_BUFFER,
+                repaint: Arc::clone(&self.repaint),
+                clock: Arc::clone(&self.clock),
+                cleanup: CleanupCell::new(None),
+            },
+            move |io| backend.exec(request, io),
+            span,
+        )
     }
 
     /// Sets where and how local terminals run: the program, the directory of the generated
@@ -251,7 +265,7 @@ impl Api {
             let request = ExecRequest {
                 target: pod,
                 container: "shell".to_owned(),
-                command: NodeShellSpec::attach_command(),
+                command: ExecCommand::Explicit(NodeShellSpec::attach_command()),
                 size,
             };
             let handle = tokio::runtime::Handle::current();
