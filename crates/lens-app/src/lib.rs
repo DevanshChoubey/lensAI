@@ -6,10 +6,14 @@
 //! - [`shell`]: rail, sidebar, tab bar, scope chips and the freshness line.
 //! - [`screens`]: the Namespaces and Pods lists and the states they share.
 //! - [`confirm`]: the confirmation dialog for cluster-changing actions.
+//! - [`keymap`]: the one table of key bindings, and the `?` overlay and hint bar drawn from it.
+//! - [`palette`]: the `Ctrl+K` command palette.
 //! - [`app`]: owns the `Api`, the open context, the scope and the watches.
 
 pub mod app;
 pub mod confirm;
+pub mod keymap;
+pub mod palette;
 pub mod screens;
 pub mod shell;
 pub mod theme;

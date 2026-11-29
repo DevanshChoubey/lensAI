@@ -198,16 +198,27 @@ fn the_sidebar_header_names_the_context_and_its_server_host() {
     h.get_by_label_contains("10.4.0.1:6443");
 }
 
+// provenance: derived from docs/plans/wave-3.md, task O (screen registration): Wave 3 builds
+// Deployments, Nodes, Events and Problems on top of Wave 1's Namespaces and Pods. The expected
+// lists changed from the Wave 1 ones (Nodes and Deployments moved from disabled to enabled) for
+// that reason and no other; Overview, StatefulSets and Secrets stay disabled.
 #[test]
-fn only_namespaces_and_pods_are_enabled_in_the_sidebar() {
+fn only_the_built_screens_are_enabled_in_the_sidebar() {
     let h = harness(Fixture::new());
-    for built in ["Namespaces", "Pods"] {
+    for built in [
+        "Namespaces",
+        "Pods",
+        "Nodes",
+        "Deployments",
+        "Events",
+        "Problems",
+    ] {
         assert!(
             !h.get_by_label(built).accesskit_node().is_disabled(),
             "{built}"
         );
     }
-    for not_built in ["Overview", "Nodes", "Deployments", "Secrets"] {
+    for not_built in ["Overview", "StatefulSets", "Secrets"] {
         assert!(
             h.get_by_label(not_built).accesskit_node().is_disabled(),
             "{not_built}"
