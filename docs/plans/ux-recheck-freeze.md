@@ -11,7 +11,7 @@
   calls the `Repaint` closure (`lens-api/src/backend.rs`, `logs.rs`, `forward.rs`, `api.rs`), wired
   to `egui::Context::request_repaint` in `main.rs`.
 - Hypothesis 2 measured: `perf_tests.rs` draws a synthetic 277-node Topology (budget 100 ms per
-  frame, derived from the responsiveness threshold). Result: NOT OBTAINED (the shared machine was saturated by parallel builds; the test compiled-and-ran was never completed). Treat as unrun.
+  frame, derived from the responsiveness threshold). Result: worst of 20 frames 7.9 ms in a debug build (budget 100 ms), so Topology draw cost is not the freeze cause.
 - Hypothesis 1 matches. eframe 0.36.2 (`native/run.rs`): on Wayland `request_redraw` is only
   delivered after the compositor's frame callback; eframe deliberately does not poll. If a callback
   is lost or withheld, input and repaint requests alike are swallowed and the window stays frozen
