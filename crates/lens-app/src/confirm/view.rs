@@ -60,7 +60,7 @@ pub(super) enum Tone {
 
 impl Tone {
     /// The tone the action's risk gives its icon and its button.
-    fn of(risk: ActionRisk) -> Self {
+    pub(super) fn of(risk: ActionRisk) -> Self {
         match risk {
             ActionRisk::Destructive => Self::Bad,
             // The mock's write confirmations (`write:true`) get the info icon and the primary button.

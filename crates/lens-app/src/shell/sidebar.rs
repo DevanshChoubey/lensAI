@@ -8,6 +8,7 @@
 //! is whatever `Api::problems` returned; the sidebar never counts anything itself (rule C5).
 
 use super::ContextView;
+pub use super::ops_nav::OpsScreen;
 use super::fit::mid_label;
 use crate::theme::{self, Palette, Theme, icons};
 use egui::{
@@ -59,6 +60,16 @@ pub enum NavItem {
     Secrets,
     /// Config > Autoscalers.
     Autoscalers,
+    /// Config > Secret sync.
+    SecretSync,
+    /// Scaling > Scaling home.
+    ScalingHome,
+    /// Scaling > KEDA scalers.
+    KedaScalers,
+    /// Scaling > Vertical recommendations.
+    VerticalRecommendations,
+    /// Scaling > Karpenter.
+    Karpenter,
     /// Storage > Volume claims.
     VolumeClaims,
     /// Storage > Volumes.
@@ -71,6 +82,14 @@ pub enum NavItem {
     RolesAndBindings,
     /// Packages > Helm releases.
     HelmReleases,
+    /// Delivery > Delivery home.
+    DeliveryHome,
+    /// Delivery > Argo CD applications.
+    ArgoApps,
+    /// Delivery > Flux resources.
+    FluxResources,
+    /// Delivery > Rollouts.
+    Rollouts,
     /// Custom resources > By API group.
     CustomResources,
     /// Tools > Topology.
@@ -105,12 +124,22 @@ impl NavItem {
             Self::ConfigMaps => "ConfigMaps",
             Self::Secrets => "Secrets",
             Self::Autoscalers => "Autoscalers",
+            // The mock's TITLES: the page titles, which the sidebar shows too.
+            Self::SecretSync => "Secret sync",
+            Self::ScalingHome => "Scaling",
+            Self::KedaScalers => "KEDA scalers",
+            Self::VerticalRecommendations => "Vertical recommendations",
+            Self::Karpenter => "Karpenter",
             Self::VolumeClaims => "Volume claims",
             Self::Volumes => "Volumes",
             Self::StorageClasses => "Storage classes",
             Self::ServiceAccounts => "Service accounts",
             Self::RolesAndBindings => "Roles and bindings",
             Self::HelmReleases => "Helm releases",
+            Self::DeliveryHome => "Delivery",
+            Self::ArgoApps => "Argo CD applications",
+            Self::FluxResources => "Flux resources",
+            Self::Rollouts => "Rollouts",
             Self::CustomResources => "Custom resources",
             Self::Topology => "Topology",
             Self::Terminals => "Terminals",
@@ -140,12 +169,21 @@ impl NavItem {
             Self::ConfigMaps => icons::FILE_CODE,
             Self::Secrets => icons::KEY,
             Self::Autoscalers => icons::GAUGE,
+            Self::SecretSync => egui_phosphor::regular::VAULT,
+            Self::ScalingHome => egui_phosphor::regular::TREND_UP,
+            Self::KedaScalers => egui_phosphor::regular::PULSE,
+            Self::VerticalRecommendations => egui_phosphor::regular::ARROWS_VERTICAL,
+            Self::Karpenter => egui_phosphor::regular::CPU,
             Self::VolumeClaims => icons::CYLINDER,
             Self::Volumes => icons::HARD_DRIVE,
             Self::StorageClasses => icons::DATABASE,
             Self::ServiceAccounts => icons::IDENTIFICATION_CARD,
             Self::RolesAndBindings => icons::USERS,
             Self::HelmReleases => icons::PACKAGE,
+            Self::DeliveryHome => egui_phosphor::regular::ROCKET_LAUNCH,
+            Self::ArgoApps => egui_phosphor::regular::GIT_BRANCH,
+            Self::FluxResources => egui_phosphor::regular::ARROWS_CLOCKWISE,
+            Self::Rollouts => egui_phosphor::regular::STAIRS,
             Self::CustomResources => icons::BRACKETS_CURLY,
             Self::Topology => icons::GRAPH,
             Self::Terminals => icons::TERMINAL_WINDOW,
@@ -183,6 +221,15 @@ impl NavItem {
             Self::PortForwards => Screen::PortForwards,
             Self::Terminals => Screen::Terminals,
             Self::HelmReleases => Screen::Helm,
+            Self::DeliveryHome => Screen::Ops(OpsScreen::DeliveryHome),
+            Self::ArgoApps => Screen::Ops(OpsScreen::ArgoApps),
+            Self::FluxResources => Screen::Ops(OpsScreen::Flux),
+            Self::Rollouts => Screen::Ops(OpsScreen::Rollouts),
+            Self::ScalingHome => Screen::Ops(OpsScreen::ScalingHome),
+            Self::KedaScalers => Screen::Ops(OpsScreen::Keda),
+            Self::VerticalRecommendations => Screen::Ops(OpsScreen::Vpa),
+            Self::Karpenter => Screen::Ops(OpsScreen::Karpenter),
+            Self::SecretSync => Screen::Ops(OpsScreen::SecretSync),
             Self::Topology => Screen::Topology,
             Self::Toolbox | Self::AppLog => Screen::NotBuilt,
         }
@@ -229,6 +276,8 @@ pub enum Screen {
     Helm,
     /// Tools > Topology (a placeholder until its tasks land).
     Topology,
+    /// Delivery, Scaling and Secret sync (Waves 10 and 11).
+    Ops(OpsScreen),
     /// Drawn in the sidebar, no screen yet.
     NotBuilt,
 }
@@ -267,7 +316,21 @@ pub const NAV_GROUPS: &[(&str, &[NavItem])] = &[
     ),
     (
         "Config",
-        &[NavItem::ConfigMaps, NavItem::Secrets, NavItem::Autoscalers],
+        &[
+            NavItem::ConfigMaps,
+            NavItem::Secrets,
+            NavItem::Autoscalers,
+            NavItem::SecretSync,
+        ],
+    ),
+    (
+        "Scaling",
+        &[
+            NavItem::ScalingHome,
+            NavItem::KedaScalers,
+            NavItem::VerticalRecommendations,
+            NavItem::Karpenter,
+        ],
     ),
     (
         "Storage",
@@ -282,6 +345,15 @@ pub const NAV_GROUPS: &[(&str, &[NavItem])] = &[
         &[NavItem::ServiceAccounts, NavItem::RolesAndBindings],
     ),
     ("Packages", &[NavItem::HelmReleases]),
+    (
+        "Delivery",
+        &[
+            NavItem::DeliveryHome,
+            NavItem::ArgoApps,
+            NavItem::FluxResources,
+            NavItem::Rollouts,
+        ],
+    ),
     ("Custom resources", &[NavItem::CustomResources]),
     (
         "Tools",
@@ -604,8 +676,15 @@ mod tests {
     // from unbuilt to built (placeholder bodies until their tasks land), for that reason and no
     // other. Helm releases is the only Packages entry; Topology leads the Tools group, before
     // Terminals. Toolbox and App log stay unbuilt.
+    //
+    // Waves 10 and 11 (docs/plans/wave-10.md, wave-11.md; the mock's NAV, design/mock/index.html
+    // lines 850-855) add Secret sync at the end of Config, a Scaling group (Scaling home, KEDA
+    // scalers, Vertical recommendations, Karpenter) between Config and Storage, and a Delivery
+    // group (Delivery home, Argo CD applications, Flux resources, Rollouts) between Packages and
+    // Custom resources, all built. The list grew by exactly those nine, and the mock's NAV by them
+    // to 38 entries.
     #[test]
-    fn the_built_entries_are_the_wave_1_3_4_5_and_6_screens_in_the_mocks_order() {
+    fn the_built_entries_are_the_wave_1_3_4_5_6_10_and_11_screens_in_the_mocks_order() {
         let built: Vec<NavItem> = NAV_GROUPS
             .iter()
             .flat_map(|(_, items)| items.iter().copied())
@@ -632,18 +711,27 @@ mod tests {
                 NavItem::ConfigMaps,
                 NavItem::Secrets,
                 NavItem::Autoscalers,
+                NavItem::SecretSync,
+                NavItem::ScalingHome,
+                NavItem::KedaScalers,
+                NavItem::VerticalRecommendations,
+                NavItem::Karpenter,
                 NavItem::VolumeClaims,
                 NavItem::Volumes,
                 NavItem::StorageClasses,
                 NavItem::ServiceAccounts,
                 NavItem::RolesAndBindings,
                 NavItem::HelmReleases,
+                NavItem::DeliveryHome,
+                NavItem::ArgoApps,
+                NavItem::FluxResources,
+                NavItem::Rollouts,
                 NavItem::CustomResources,
                 NavItem::Topology,
                 NavItem::Terminals,
             ]
         );
         let total: usize = NAV_GROUPS.iter().map(|(_, items)| items.len()).sum();
-        assert_eq!(total, 29, "the mock's NAV has 29 entries");
+        assert_eq!(total, 38, "the mock's NAV has 38 entries");
     }
 }
