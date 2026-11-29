@@ -57,6 +57,12 @@ impl Running {
         let Some((namespace, name)) = self.subject() else {
             return;
         };
+        self.open_logs_of(&namespace, &name);
+    }
+
+    /// Shows the logs of the pod `name` in `namespace`.
+    pub(super) fn open_logs_of(&mut self, namespace: &str, name: &str) {
+        let (namespace, name) = (namespace.to_owned(), name.to_owned());
         self.shell.go(NavItem::Pods);
         let showing = self.detail.as_ref().is_some_and(|detail| {
             let target = detail.target();

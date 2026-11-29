@@ -580,7 +580,10 @@ mod tests {
     fn ended_reason(session: &TerminalSession) -> Option<String> {
         match session.state() {
             TermState::Ended { reason, .. } => Some(reason),
-            TermState::Connecting | TermState::Open | TermState::Failed(_) => None,
+            TermState::Connecting
+            | TermState::Open
+            | TermState::Failed(_)
+            | TermState::NoShell(_) => None,
         }
     }
 
