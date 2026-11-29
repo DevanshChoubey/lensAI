@@ -216,14 +216,14 @@ fn the_read_is_a_snapshot_that_says_how_old_it_is_and_refresh_reads_again() {
     let (mut h, clock) = staging_pods();
     open_gateway(&mut h);
     wait_until(&mut h, "the pod read", |h| {
-        has_label(h, "Snapshot, read 0s ago")
+        has_label(h, "Pod: snapshot, read 0s ago")
     });
     clock.advance(12);
     h.run_steps(2);
-    h.get_by_label_contains("Snapshot, read 12s ago");
+    h.get_by_label_contains("Pod: snapshot, read 12s ago");
     h.get_by_label("Refresh").click();
     wait_until(&mut h, "the second read", |h| {
-        has_label(h, "Snapshot, read 0s ago")
+        has_label(h, "Pod: snapshot, read 0s ago")
     });
 }
 

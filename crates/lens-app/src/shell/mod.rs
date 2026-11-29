@@ -11,27 +11,36 @@
 //! [`ContentCtx::freshness_line`].
 
 mod empty_tabs;
+mod fit;
 mod freshness;
 mod rail;
 mod scope;
 mod sidebar;
 mod status;
+mod switcher;
 mod tab_fit;
 mod tab_menu;
 mod tab_ops;
 mod tab_set;
 mod tabs;
 mod time;
+mod views;
 
+pub use fit::{CONTEXT_CHIP_CHARS, mid_fit, mid_label};
 pub use freshness::{
-    FreshnessOpts, FreshnessText, LineKind, SLOW_CONNECT, freshness_line, freshness_text,
+    FreshnessOpts, FreshnessText, LineAction, LineKind, SLOW_CONNECT, freshness_line,
+    freshness_text, line_action, take_refresh_request,
 };
 pub(crate) use scope::open_picker;
 pub use scope::{NamespaceChoices, namespace_choices, scope_label};
 pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, Screen, server_host};
-pub use status::{RailHealth, RailStatus, rail_status};
+pub use status::{
+    RailHealth, RailStatus, StatusAction, StatusWord, rail_status, status_right, status_word,
+};
+pub(crate) use switcher::open_switcher;
 pub use tab_ops::TabKey;
 pub use time::{ClockZone, format_hms, format_span};
+pub use views::context_views_of;
 
 use crate::theme::{CONTEXT_COLORS, Theme};
 use egui::{Color32, CornerRadius, Frame, Margin, Ui};
@@ -63,6 +72,9 @@ pub enum ShellEvent {
     AssistantToggled,
     /// The Settings item in the rail was clicked.
     SettingsRequested,
+    /// Refresh or Reconnect was asked for (a freshness line's button, the status bar, F5): the app
+    /// restarts the open context's watches (UXR-F1, F3).
+    Reconnect,
 }
 
 /// One context as the rail, sidebar and chips draw it. The app builds these from
@@ -76,8 +88,11 @@ pub struct ContextView {
     pub name: String,
     /// The kubeconfig name as written, for tooltips and the switcher.
     pub full: String,
-    /// Two letters for the badge, from [`ContextView::name`].
+    /// Two letters for the badge, from [`ContextView::name`] (told apart from the other listed
+    /// contexts' by `lens_core::assign_rail_labels` when built with [`context_views_of`]).
     pub short: String,
+    /// The label under the rail tile (UXR-C2), from `lens_core::assign_rail_labels`.
+    pub rail: String,
     /// Its colour (from `theme::CONTEXT_COLORS`, by the slot `lens-core` assigned).
     pub color: Color32,
     /// The second line under the name: where it runs (a region), else the API server's host and
@@ -119,7 +134,11 @@ impl ContextView {
             .copied()
             .unwrap_or(Color32::GRAY);
         let server_host = server_host(&info.server);
+        let rail = lens_core::assign_rail_labels(std::slice::from_ref(&display))
+            .pop()
+            .map_or_else(|| display.name.clone(), |label| label.label);
         Self {
+            rail,
             id: info.id.clone(),
             short: display.initials,
             place: display.secondary.unwrap_or_else(|| server_host.clone()),
@@ -426,6 +445,7 @@ impl Shell {
                 let actions = sidebar::show(
                     ui,
                     &theme,
+                    view.contexts,
                     current_view,
                     self.current,
                     &self.collapsed,
@@ -525,6 +545,12 @@ impl Shell {
                 events.push(ShellEvent::NavSelected(item));
             }
             sidebar::SidebarAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
+            sidebar::SidebarAction::Switch(switcher::SwitcherPick::Context(id)) => {
+                events.push(ShellEvent::ContextSelected(id));
+            }
+            sidebar::SidebarAction::Switch(switcher::SwitcherPick::Manage) => {
+                events.push(ShellEvent::SettingsRequested);
+            }
             sidebar::SidebarAction::ToggleGroup(group) => {
                 if !self.collapsed.remove(group) {
                     self.collapsed.insert(group);

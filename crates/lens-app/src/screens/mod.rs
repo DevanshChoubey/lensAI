@@ -334,6 +334,7 @@ impl Screens {
             | Key::ToggleAssistant
             | Key::Lock
             | Key::OpenSettings
+            | Key::Ux(_)
             | Key::CloseEditor
             | Key::OpenShell
             | Key::DryRun

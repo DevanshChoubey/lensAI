@@ -31,6 +31,7 @@ mod subject;
 mod terminals;
 mod title;
 mod unavailable;
+mod ux;
 mod wave4;
 mod wave5;
 mod wave6;
@@ -327,7 +328,7 @@ impl Running {
         let forwards = self.api.forwards();
         let w7_frame = self.w7_frame(ui, &views);
         let mut w7_out = wave7::Out::default();
-        self.hint_bar(ui, &views);
+        let bar = self.hint_bar(ui, &views);
         let screens = &mut self.screens;
         let api = &self.api;
         let detail = self.detail.as_mut();
@@ -391,7 +392,7 @@ impl Running {
             });
         });
         self.apply_w7(w7_out);
-        self.settle(ui, events, detail_events, &views);
+        self.settle(ui, events, detail_events, &views, bar);
     }
 
     /// Applies what the screens asked for this frame, then draws the dialogs and overlays.
@@ -401,11 +402,12 @@ impl Running {
         events: Vec<ShellEvent>,
         detail_events: Vec<PodDetailEvent>,
         views: &[ContextView],
+        bar: Option<ShellEvent>,
     ) {
-        if !events.is_empty() {
+        if !events.is_empty() || bar.is_some() {
             ui.ctx().request_repaint();
         }
-        for event in events {
+        for event in events.into_iter().chain(bar) {
             self.apply(ui, event);
         }
         for event in detail_events {
@@ -507,25 +509,16 @@ impl Running {
             Contexts::Loaded(infos) => infos,
             Contexts::Loading(_) | Contexts::Failed(_) => &[],
         };
-        // Names, letters and colour slots come from lens-core (rule C5). No alias source exists
-        // in settings yet, so none is passed.
-        let displays: Vec<_> = infos.iter().map(|info| info.display(None)).collect();
-        let slots = lens_core::assign_color_slots(&displays);
-        infos
-            .iter()
-            .zip(displays)
-            .zip(slots)
-            .map(|((info, display), slot)| {
-                let status = self
-                    .last_seen
-                    .get(&info.id)
-                    .cloned()
-                    .unwrap_or_else(RailStatus::not_opened);
-                // Protected comes from `App::with_protected`; settings do not exist yet.
-                let protected = self.protected.contains(&info.id);
-                ContextView::from_display(info, display, slot, protected, status)
-            })
-            .collect()
+        // Names, letters, colour slots and rail labels come from lens-core (rule C5). No alias
+        // source exists in settings yet, so none is passed. Protected comes from
+        // `App::with_protected`.
+        crate::shell::context_views_of(infos, |info| {
+            let status = self.last_seen.get(&info.id).cloned();
+            (
+                self.protected.contains(&info.id),
+                status.unwrap_or_else(RailStatus::not_opened),
+            )
+        })
     }
 
     fn apply(&mut self, ui: &Ui, event: ShellEvent) {
@@ -557,6 +550,7 @@ impl Running {
                 self.w5.edit = None;
                 self.close_settings();
             }
+            ShellEvent::Reconnect => self.reconnect(),
             ShellEvent::AssistantToggled => self.toggle_assistant(),
             ShellEvent::SettingsRequested => self.open_settings(),
             ShellEvent::ThemeToggled => toggle_theme(ui),
@@ -682,6 +676,8 @@ mod tests_h7_assistant;
 mod tests_h7_found;
 #[cfg(test)]
 mod tests_terminals;
+#[cfg(test)]
+mod tests_ux;
 #[cfg(test)]
 mod tests_ux_tabs;
 #[cfg(test)]

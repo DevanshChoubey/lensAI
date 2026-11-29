@@ -232,6 +232,7 @@ impl Palette {
                 | Action::ToggleAssistant
                 | Action::Lock
                 | Action::OpenSettings
+                | Action::Ux(_)
                 | Action::DeleteSelected
                 | Action::Back
                 | Action::CloseDetail => {}

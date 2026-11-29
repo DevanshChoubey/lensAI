@@ -17,6 +17,7 @@
 
 mod tabs;
 mod types;
+mod ux;
 pub mod view;
 mod wave5;
 mod wave6;
@@ -24,6 +25,7 @@ mod wave7;
 
 pub use tabs::{SECTIONS, Section, TabPress, take_tab_keys};
 pub use types::{Group, HintOn, Scope};
+pub use ux::UxAction;
 
 use crate::shell::NavItem;
 use egui::{Context, Event, Key, Modifiers};
@@ -79,6 +81,8 @@ pub enum Action {
     Lock,
     /// Open Settings (`Ctrl+,`).
     OpenSettings,
+    /// A UX recheck key (`C`, `F5`).
+    Ux(UxAction),
 }
 
 /// One row of the table.
@@ -652,6 +656,7 @@ pub fn all() -> impl Iterator<Item = &'static Binding> {
         .chain(wave5::BINDINGS)
         .chain(wave6::BINDINGS)
         .chain(wave7::BINDINGS)
+        .chain(ux::BINDINGS)
 }
 
 /// Whether `event` is a press of `binding`'s key with exactly its modifiers.

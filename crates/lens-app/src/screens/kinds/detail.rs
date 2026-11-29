@@ -173,7 +173,12 @@ fn crumb(ui: &mut Ui, ctx: &ContentCtx<'_>, key: &RowKey) {
         if let Some(context) = ctx.context() {
             let (rect, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
             ui.painter().rect_filled(rect, 2.0, context.color);
-            ui.label(RichText::new(&context.name).size(12.0).color(p.ink_2));
+            ui.label(
+                RichText::new(context.name_cut(crate::shell::CONTEXT_CHIP_CHARS))
+                    .size(12.0)
+                    .color(p.ink_2),
+            )
+            .on_hover_text(context.name_tip());
         }
     });
 }

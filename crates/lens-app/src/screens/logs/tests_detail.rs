@@ -107,7 +107,7 @@ fn opening_the_logs_tab_streams_the_first_container_and_leaving_it_stops_the_str
     wait(&mut h, "the pod", pod_read);
     h.get_by_label("Logs tab").click();
     wait(&mut h, "the lines", |h| shows(h, "queued order 7731"));
-    h.get_by_label("Streaming");
+    h.get_by_label("Log stream: live");
     assert_eq!(live.load(Ordering::SeqCst), 1);
     {
         let seen = requests.lock().unwrap();

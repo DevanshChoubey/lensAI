@@ -44,7 +44,10 @@ pub(super) fn show(
         separator(ui, &theme.palette);
         let footer_h = 3.0 * ICON_ITEM_H + 4.0;
         let top_h = (ui.available_height() - footer_h).max(CONTEXT_ITEM_H);
-        ScrollArea::vertical()
+        // UXR-C4: only the tiles scroll; Home above and the bottom group stay pinned. The bar is
+        // hidden (the rail is 72 px), so a fade marks each edge that has more beyond it.
+        let output = ScrollArea::vertical()
+            .id_salt("rail-tiles")
             .max_height(top_h)
             .min_scrolled_height(top_h)
             .auto_shrink([false, false])
@@ -53,13 +56,18 @@ pub(super) fn show(
                 ui.with_layout(Layout::top_down(Align::Center), |ui| {
                     for (index, context) in contexts.iter().enumerate() {
                         let is_current = current == Some(&context.id);
-                        if context_tile(ui, theme, index, context, is_current) {
+                        let response = context_tile(ui, theme, index, context, is_current);
+                        if is_current && newly_current(ui, &context.id) {
+                            response.scroll_to_me(Some(Align::Center));
+                        }
+                        if response.clicked() {
                             events.push(ShellEvent::ContextSelected(context.id.clone()));
                         }
                     }
                     add_item(ui, &theme.palette);
                 });
             });
+        paint_fades(ui, &theme.palette, &scroll_edges(&output));
         // Wave 7 step 0 (docs/plans/wave-7.md, "lens-app wiring") builds the assistant panel, so
         // this item moves from inert (it was drawn disabled, "Not built yet") to live, for that
         // reason and no other.
@@ -218,7 +226,7 @@ fn add_item(ui: &mut Ui, p: &Palette) {
 }
 
 /// The ring colour for a health state; `None` for the unfilled grey ring.
-fn ring_color(p: &Palette, health: RailHealth) -> Option<Color32> {
+pub(super) fn ring_color(p: &Palette, health: RailHealth) -> Option<Color32> {
     match health {
         RailHealth::Ok => Some(p.ok),
         RailHealth::Bad => Some(p.bad),
@@ -233,11 +241,6 @@ pub(super) fn tile_name(context: &ContextView) -> String {
     format!("{}: {}{protected}", context.name, context.status.note)
 }
 
-/// The short label under a tile (`prod-payments` shows `prod`).
-pub(super) fn tile_label(name: &str) -> &str {
-    name.split('-').next().unwrap_or(name)
-}
-
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn context_tile(
     ui: &mut Ui,
@@ -245,7 +248,7 @@ fn context_tile(
     index: usize,
     context: &ContextView,
     current: bool,
-) -> bool {
+) -> Response {
     let p = &theme.palette;
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ITEM_W, CONTEXT_ITEM_H), Sense::click());
@@ -280,17 +283,80 @@ fn context_tile(
                 p.ink_3,
             );
         }
-        label_text(ui, p, rect, tile_label(&context.name), 1.0, current);
+        label_text(ui, p, rect, &context.rail, 1.0, current);
     }
-    let clicked = response.clicked();
-    // The kubeconfig name is the second line when the tile shows a shorter one.
+    // The mock's tip, `mid(c.name, 40)` and the state; the kubeconfig name is the second line
+    // when it differs (UXR-C1, C2).
+    let protected = if context.protected { ", protected" } else { "" };
+    let short = format!(
+        "{}: {}{protected}",
+        context.name_cut(40),
+        context.status.note
+    );
     let tip = if context.full == context.name {
-        name
+        short
     } else {
-        format!("{name}\n{}", context.full)
+        format!("{short}\n{}", context.full)
     };
-    response.on_hover_text(tip);
-    clicked
+    response.on_hover_text(tip)
+}
+
+/// Whether `id` became the current context since the rail last drew (so it is scrolled into view
+/// once, not on every frame).
+fn newly_current(ui: &Ui, id: &ContextId) -> bool {
+    let key = egui::Id::new("rail-last-current");
+    let last = ui.ctx().data(|d| d.get_temp::<String>(key));
+    let changed = last.as_deref() != Some(id.0.as_str());
+    if changed {
+        ui.ctx().data_mut(|d| d.insert_temp(key, id.0.clone()));
+    }
+    changed
+}
+
+/// Which edges of a scroll area have content beyond them, and where the area is.
+pub(super) struct Edges {
+    /// The visible rectangle.
+    pub(super) rect: Rect,
+    /// Content is hidden above.
+    pub(super) above: bool,
+    /// Content is hidden below.
+    pub(super) below: bool,
+}
+
+/// The edges of `output` that have more content beyond them.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn scroll_edges<R>(output: &egui::scroll_area::ScrollAreaOutput<R>) -> Edges {
+    let hidden = output.content_size.y - output.inner_rect.height();
+    Edges {
+        rect: output.inner_rect,
+        above: output.state.offset.y > 0.5,
+        below: hidden - output.state.offset.y > 0.5,
+    }
+}
+
+/// A 16 px fade from the panel colour at each edge that has more beyond it (UXR-C4, L5).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn paint_fades(ui: &Ui, p: &Palette, edges: &Edges) {
+    const FADE: f32 = 16.0;
+    let rect = edges.rect;
+    let clear = p.chrome.gamma_multiply(0.0);
+    let paint = |top: f32, from: Color32, to: Color32| {
+        let band = Rect::from_min_size(Pos2::new(rect.left(), top), Vec2::new(rect.width(), FADE));
+        let mut mesh = egui::Mesh::default();
+        mesh.colored_vertex(band.left_top(), from);
+        mesh.colored_vertex(band.right_top(), from);
+        mesh.colored_vertex(band.left_bottom(), to);
+        mesh.colored_vertex(band.right_bottom(), to);
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(1, 2, 3);
+        ui.painter().add(Shape::mesh(mesh));
+    };
+    if edges.above {
+        paint(rect.top(), p.chrome, clear);
+    }
+    if edges.below {
+        paint(rect.bottom() - FADE, clear, p.chrome);
+    }
 }
 
 /// The 36 px ring with the badge inside, and the lock when protected (`.ring-av`).
@@ -332,18 +398,5 @@ fn paint_ring(ui: &Ui, p: &Palette, rect: Rect, context: &ContextView, current: 
             FontId::proportional(10.0),
             p.ink_2,
         );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // provenance: derived from design/mock/index.html (contract, F5): `c.name.split("-")[0]`.
-    #[test]
-    fn tile_label_is_the_first_dash_segment() {
-        assert_eq!(tile_label("prod-payments"), "prod");
-        assert_eq!(tile_label("kind-dev"), "kind");
-        assert_eq!(tile_label("lab"), "lab");
     }
 }

@@ -418,3 +418,25 @@ fn edge_lab() -> Scenario {
         ..Scenario::default()
     }
 }
+
+impl super::FixtureBackend {
+    /// The demo contexts with some renamed and more appended, for screens that must cope with
+    /// long machine names (UXR-C1, C2 in `docs/plans/ux-recheck.md`). Each `(old, new)` pair in
+    /// `renames` gives the demo context `old` the id `new` and keeps its data and server; each
+    /// name in `extra` is appended as a context with no data. Names are fictional (rule E7).
+    pub fn demo_with_names(renames: &[(&str, &str)], extra: &[&str]) -> Self {
+        let mut contexts = contexts(Duration::from_hours(1));
+        for (info, _) in &mut contexts {
+            if let Some((_, new)) = renames.iter().find(|(old, _)| info.id.0 == *old) {
+                info.id = lens_core::ContextId((*new).to_owned());
+                info.cluster = (*new).to_owned();
+            }
+        }
+        for name in extra {
+            let mut info = context_info(name, "~/.kube/config", false);
+            "https://api.example.com:6443".clone_into(&mut info.server);
+            contexts.push((info, Scenario::default()));
+        }
+        Self::new(contexts)
+    }
+}

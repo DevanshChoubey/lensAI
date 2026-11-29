@@ -8,10 +8,11 @@
 //! is whatever `Api::problems` returned; the sidebar never counts anything itself (rule C5).
 
 use super::ContextView;
+use super::fit::mid_label;
 use crate::theme::{self, Palette, Theme, icons};
 use egui::{
-    Align, Layout, Margin, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
-    WidgetType,
+    Align, FontId, Layout, Margin, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2,
+    WidgetInfo, WidgetType,
 };
 use lens_core::KindList;
 use std::collections::BTreeSet;
@@ -305,7 +306,7 @@ pub fn server_host(server: &str) -> String {
 }
 
 /// What the sidebar reports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum SidebarAction {
     /// A built nav entry was clicked.
     Open(NavItem),
@@ -313,12 +314,15 @@ pub(super) enum SidebarAction {
     ToggleGroup(&'static str),
     /// The "Go to" row was clicked.
     OpenPalette,
+    /// A context was picked in the switcher the card opens (UXR-C3).
+    Switch(super::switcher::SwitcherPick),
 }
 
 /// Draws the sidebar into `ui` (already inside its 232 px panel).
 pub(super) fn show(
     ui: &mut Ui,
     theme: &Theme,
+    contexts: &[ContextView],
     context: Option<&ContextView>,
     current: NavItem,
     collapsed: &BTreeSet<&'static str>,
@@ -327,7 +331,11 @@ pub(super) fn show(
     let palette = &theme.palette;
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing.y = 2.0;
-    context_card(ui, theme, context);
+    let card = context_card(ui, theme, context);
+    let open = context.map(|c| &c.id);
+    if let Some(pick) = super::switcher::show(ui, theme, &card, contexts, open) {
+        actions.push(SidebarAction::Switch(pick));
+    }
     if go_to_button(ui, palette) {
         actions.push(SidebarAction::OpenPalette);
     }
@@ -356,9 +364,10 @@ pub(super) fn show(
 }
 
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) {
+/// The card naming the open context. Clicking it opens the switcher (UXR-C3).
+fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) -> egui::Response {
     let p = &theme.palette;
-    egui::Frame::new()
+    let card = egui::Frame::new()
         .fill(p.sheet)
         .stroke(Stroke::new(1.0, p.line))
         .corner_radius(theme.radii.l)
@@ -379,27 +388,30 @@ fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) {
                             let (swatch, _) =
                                 ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
                             ui.painter().rect_filled(swatch, 3, c.color);
-                            ui.scope(|ui| {
-                                ui.set_max_width((ui.available_width() - lock_w).max(20.0));
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&c.name)
-                                            .font(theme::semibold_font(13.0))
-                                            .color(p.ink),
-                                    )
-                                    .truncate(),
-                                )
-                                .on_hover_text(&c.full);
-                            });
+                            let tip = c.name_tip();
+                            let width = (ui.available_width() - lock_w).max(20.0);
+                            mid_label(
+                                ui,
+                                &c.name,
+                                theme::semibold_font(13.0),
+                                p.ink,
+                                width,
+                                Some(&tip),
+                            );
                             if c.protected {
                                 ui.label(RichText::new(icons::LOCK_SIMPLE).color(p.ink_3));
                             }
                         });
-                        ui.add(
-                            egui::Label::new(RichText::new(&c.place).size(12.0).color(p.ink_3))
-                                .truncate(),
-                        )
-                        .on_hover_text(&c.full);
+                        let tip = c.name_tip();
+                        let width = ui.available_width();
+                        mid_label(
+                            ui,
+                            &c.place,
+                            FontId::proportional(12.0),
+                            p.ink_3,
+                            width,
+                            Some(&tip),
+                        );
                     } else {
                         ui.label(
                             RichText::new("No context open")
@@ -417,8 +429,16 @@ fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) {
                     ui.label(RichText::new(icons::CARET_UP_DOWN).color(p.ink_3));
                 });
             });
-        });
+        })
+        .response
+        .interact(Sense::click());
+    card.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Switch context (C)"));
+    let card = match context {
+        Some(c) => card.on_hover_text(format!("{}\nSwitch context (C)", c.full)),
+        None => card.on_hover_text("Switch context (C)"),
+    };
     ui.add_space(6.0);
+    card
 }
 
 /// The "Go to" row with its `Ctrl K` key cap. True when clicked.

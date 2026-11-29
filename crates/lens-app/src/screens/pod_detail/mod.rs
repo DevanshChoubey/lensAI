@@ -271,7 +271,7 @@ impl PodDetailScreen {
         }
     }
 
-    /// The freshness line (`.tide`): a rule across, "Snapshot, read 12s ago" at its right end in
+    /// The freshness line (`.tide`): a rule across, "Pod: snapshot, read 12s ago" at its right end in
     /// the snapshot tone, and a small Refresh button after it. True when Refresh was clicked.
     fn snapshot_line(&self, ui: &mut Ui, view: &DetailView<'_>) -> bool {
         let p = view.theme.palette;
@@ -365,7 +365,16 @@ impl PodDetailScreen {
                 let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
                 ui.painter().rect_filled(dot, 2, color);
             }
-            ui.label(bold(context));
+            // The display name, cut in the middle as the mock's chip is (UXR-C1).
+            match view.context {
+                Some(c) => {
+                    let name = c.name_cut(crate::shell::CONTEXT_CHIP_CHARS);
+                    ui.label(bold(&name)).on_hover_text(c.name_tip());
+                }
+                None => {
+                    ui.label(bold(context));
+                }
+            }
         });
     }
 
@@ -535,21 +544,22 @@ impl Line {
 }
 
 /// How the line says how current the pod is: exhaustive over [`Freshness`] (rule A3). A one-shot
-/// read is a snapshot: dotted, in the snapshot tone, never "Live".
+/// read is a snapshot: dotted, in the snapshot tone, never "Live". The words name their subject,
+/// the pod, so they are not read as the log stream's (UXR-F2).
 fn freshness_line(freshness: Freshness, view: &DetailView<'_>) -> Line {
     match freshness {
         Freshness::Snapshot { at } => Line::quiet(
-            "Snapshot",
+            "Pod: snapshot",
             &format!(", read {} ago", age_since(at, view.now)),
         ),
         Freshness::Live => Line {
-            lead: "Live".to_owned(),
+            lead: "Pod: live".to_owned(),
             rest: String::new(),
             tone: Some(view.theme.palette.ok),
             dash: None,
         },
         Freshness::Stale { since } => Line {
-            lead: format!("Stale since {}", format_hms(since, view.zone)),
+            lead: format!("Pod: stale since {}", format_hms(since, view.zone)),
             rest: String::new(),
             tone: Some(view.theme.palette.warn),
             dash: Some((6.0, 4.0)),

@@ -95,6 +95,7 @@ impl State {
             | Action::ToggleAssistant
             | Action::Lock
             | Action::OpenSettings
+            | Action::Ux(_)
             | Action::CloseEditor
             | Action::OpenShell
             | Action::DryRun

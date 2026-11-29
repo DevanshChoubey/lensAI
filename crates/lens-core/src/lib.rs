@@ -17,6 +17,7 @@ mod context_display;
 mod custom;
 mod delivery;
 mod deployments;
+mod ellipsis;
 mod events;
 mod forward;
 mod gateway;
@@ -35,6 +36,7 @@ mod pod_detail;
 mod problems;
 mod quantity;
 mod query;
+mod rail_labels;
 mod rows;
 mod scaling;
 mod secrets;
@@ -67,6 +69,7 @@ pub use context_display::{COLOR_SLOTS, ContextDisplay, assign_color_slots, initi
 pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};
 pub use delivery::*;
 pub use deployments::{DeploymentCondition, DeploymentRow, DeploymentStrategy, RolloutState};
+pub use ellipsis::{ELLIPSIS, middle_ellipsis};
 pub use events::{EventReasonCount, EventRow, EventType, reason_counts};
 pub use forward::{ForwardId, ForwardRequest, ForwardState, ForwardSummary};
 pub use gateway::{
@@ -107,6 +110,7 @@ pub use problems::{
 };
 pub use quantity::{InvalidQuantity, QuantityError, parse_bytes, parse_cpu_millis};
 pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, Target};
+pub use rail_labels::{RailLabel, assign_rail_labels};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 pub use scaling::*;
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
