@@ -13,7 +13,7 @@ Nothing is pushed or filed upstream without the owner.
 | 5 | Edit YAML (replace bound to the resource version, diff, dry run), terminals dock (pod exec, node shell), port forwards | in mock |
 | 6 | Helm releases (history, diff, rollback, uninstall), topology | in mock |
 | 7 | Assistant panel (reads, cites, proposes through the gate), settings, lock | in mock |
-| 8 | SRE twin, desktop: detectors, findings, incidents, investigations, memory, policies (`docs/plans/sre-agent.md`) | being mocked |
+| 8 | SRE twin, desktop: detectors, findings, incidents, investigations, memory, policies (`docs/plans/sre-agent.md`) | in mock |
 | 9 | Web / in-cluster mode and Helm chart; twin in-cluster | in mock |
 
 Rule changes the owner must agree before waves 8 and 9 ship: D6 (model contacted without a user
@@ -101,3 +101,10 @@ the user marks as watched.
   the plan starts with a one-week spike (A9) and falls back to a small approvals front end.
   Owner decisions O1..O9 in `docs/plans/wave-9.md`, including D6 and A10 wording before the twin
   runs unattended and the impersonation RBAC limits.
+- 2026-11-29: Wave 8 plan committed, with the twin mock brought under today's rules (a "Rules:
+  today (D6, A10)" selector is the default): watching starts on Start, a detector-opened incident
+  is Not investigated until the user presses Investigate, nothing queues or retries by itself,
+  budgets count tokens, and evidence no longer quotes Helm values (D7). Detectors and findings
+  are deterministic and ship under current rules; auto-investigation, auto-start, posts and
+  "may act alone" wait for the owner's D6 and A10 decision (O1..O4 in `docs/plans/wave-8.md`).
+  Every roadmap wave now has a plan and mock states.
