@@ -338,3 +338,30 @@ pub(super) fn api_with_secrets(reveal: &RevealBehavior) -> (Api, Arc<Spy>) {
         backend,
     )
 }
+
+/// An `Api` over `inner` with a spy in between, for the Wave 5 tests: it counts the dry runs,
+/// replaces, execs, real pod creates and deletes the gate let through.
+pub(super) fn api_over_fixture(inner: FixtureBackend) -> (Api, Arc<Spy>) {
+    let backend = Arc::new(Spy {
+        inner,
+        executes: AtomicUsize::new(0),
+        reveals: AtomicUsize::new(0),
+        versions: Mutex::new(Vec::new()),
+        log_future_dropped: Arc::new(AtomicBool::new(false)),
+        wave5: Wave5Calls::default(),
+    });
+    (
+        api_over(Arc::clone(&backend) as Arc<dyn ClusterBackend>),
+        backend,
+    )
+}
+
+/// `payments/payments-gateway` Deployment on `staging-eu`, the mock's Edit YAML object.
+pub(super) fn gateway_ref() -> ObjectRef {
+    ObjectRef {
+        context: ctx("staging-eu"),
+        namespace: Some("payments".to_owned()),
+        kind: ResourceKind::Deployment,
+        name: "payments-gateway".to_owned(),
+    }
+}

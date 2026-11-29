@@ -141,6 +141,9 @@ impl Prep {
                     .to_owned(),
             }));
         };
+        if let Err(check) = identity(&doc, &self.edited, target) {
+            return Ok(self.not_sent(check));
+        }
         let preview = backend
             .replace_dry_run(target, &self.edited, &opened)
             .await?;
@@ -150,9 +153,6 @@ impl Prep {
                 "the cluster's copy of the object could not be read as YAML",
             ));
         };
-        if let Err(check) = identity(&doc, &self.edited, &live_doc, target) {
-            return Ok(self.not_sent(check));
-        }
         let Some(now) = resource_version(&live_doc) else {
             return Err(boxed_failure(
                 target,
