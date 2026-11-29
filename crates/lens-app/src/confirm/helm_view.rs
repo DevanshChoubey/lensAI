@@ -133,6 +133,7 @@ fn body(ui: &mut Ui, d: &mut HelmDialog, theme: &Theme, words: &Words) -> Reacti
                 ui.label(RichText::new(&facts.effect).color(theme.palette.ink));
                 let tone = if facts.refusal { Tone::Bad } else { Tone::Info };
                 notice(ui, theme, tone, &facts.lines);
+                super::origin::line(ui, theme, d.origin);
                 if facts.needs_typed_name {
                     typed_name(ui, d, theme, &mut reaction);
                 }

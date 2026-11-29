@@ -14,16 +14,18 @@
 
 use super::wave4::Read;
 use super::{Running, current_theme};
+use crate::confirm::NotOpened;
 use crate::lock::{self, LockEvent};
-use crate::screens::assistant::{AssistantState, PanelEvent, PanelView};
+use crate::screens::assistant::{self, AssistantState, PanelEvent, PanelView};
 use crate::screens::settings::{Action, Change, Pane, SettingsData, SettingsScreen};
-use crate::shell::ContextView;
+use crate::shell::NavItem;
+use crate::shell::{ClockZone, ContextView};
 use crate::theme::Theme;
 use egui::{Context, Ui};
 use lens_api::{ApiKey, AssistantInput};
 use lens_core::{
     AssistantError, AssistantStatus, ContextId, KeychainState, LockState, LockWhy, ModelEntry,
-    ObjectRef, Settings, Theme as ThemeChoice,
+    ObjectRef, Settings, SourceKind, SourceTarget, Theme as ThemeChoice,
 };
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -102,6 +104,7 @@ pub(super) struct Frame {
     status: AssistantStatus,
     open: Option<ContextView>,
     settings: Option<SettingsData>,
+    zone: ClockZone,
 }
 
 /// What the assistant panel and Settings asked for while they were drawn.
@@ -128,18 +131,19 @@ impl Wave7 {
                 .exact_size(crate::screens::assistant::WIDTH)
                 .resizable(false)
                 .show_separator_line(true)
-                .frame(
-                    egui::Frame::new()
-                        .fill(theme.palette.sheet)
-                        .inner_margin(14),
-                )
+                .frame(assistant::panel_frame(&theme))
                 .show(ui, |ui| {
                     let view = PanelView {
                         theme: &theme,
                         status: &frame.status,
-                        context: frame.open.as_ref(),
+                        context: frame.open.as_ref().map(|c| assistant::OpenContext {
+                            id: &c.id,
+                            name: &c.name,
+                        }),
+                        zone: frame.zone,
                     };
-                    out.panel = crate::screens::assistant::show(ui, state, &view);
+                    out.panel = assistant::show(ui, state, &view);
+                    assistant::apply_local(state, &mut out.panel);
                 });
         }
         if let (Some(settings), Some(data)) = (self.settings.as_mut(), frame.settings.as_ref()) {
@@ -147,8 +151,12 @@ impl Wave7 {
         } else {
             // The panel took its width from `ui`; the screen draws in what is left, in a child
             // ui: a right panel does not narrow its top-down parent.
-            let rest = egui::UiBuilder::new().max_rect(ui.available_rect_before_wrap());
-            ui.scope_builder(rest, screen);
+            let area = ui.available_rect_before_wrap();
+            ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+                // Keep what the screen paints out from under the panel.
+                ui.set_clip_rect(area.intersect(ui.clip_rect()));
+                screen(ui);
+            });
         }
     }
 }
@@ -165,6 +173,7 @@ impl Running {
                 .find(|v| Some(&v.id) == self.current.as_ref())
                 .cloned(),
             settings: self.settings_data(names),
+            zone: self.zone,
         }
     }
 
@@ -193,8 +202,9 @@ impl Running {
             self.w7.last_input = Some(now);
         }
         if self.w7.assistant.poll() {
-            ctx.request_repaint();
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        self.open_reviewed();
         self.poll_settings_tickets(ctx);
         self.apply_theme_setting(ctx);
     }
@@ -348,12 +358,14 @@ impl Running {
         }
         let context = target.context.clone();
         let shown = format!("Ask why: {} {}", target.kind, target.name);
+        let input = AssistantInput::AskWhy(target);
         let ticket = self.api.assistant_send(
             self.w7.assistant.conversation_on(&context),
             &context,
-            AssistantInput::AskWhy(target),
+            input.clone(),
         );
-        self.w7.assistant.begin(shown, &context, ticket);
+        let now = self.clock.now();
+        self.w7.assistant.begin(shown, input, &context, ticket, now);
     }
 
     fn assistant_ready(&self) -> bool {
@@ -368,12 +380,78 @@ impl Running {
             return;
         }
         let conversation = self.w7.assistant.conversation_on(&context);
-        let ticket = self.api.assistant_send(
-            conversation,
-            &context,
-            AssistantInput::Message(text.clone()),
-        );
-        self.w7.assistant.begin(text, &context, ticket);
+        let input = AssistantInput::Message(text.clone());
+        let ticket = self
+            .api
+            .assistant_send(conversation, &context, input.clone());
+        let now = self.clock.now();
+        self.w7.assistant.begin(text, input, &context, ticket, now);
+    }
+
+    /// Sends the last question again, on the context it was asked on (the user pressed "Send
+    /// again", "Ask again" or "Read again").
+    fn resend(&mut self) {
+        let Some(input) = self.w7.assistant.last_input() else {
+            return;
+        };
+        match input {
+            AssistantInput::Message(text) => self.send_message(text),
+            AssistantInput::AskWhy(target) => self.ask_why(target),
+        }
+    }
+
+    /// Asks the engine to prepare a proposal for the dialog. The user pressed "Review and
+    /// confirm"; the engine reads the object again and runs the dry run, and nothing runs until
+    /// the dialog's own confirm (rules A4, A10).
+    fn review_proposal(&mut self, proposal: &lens_core::Proposal) {
+        let Some(current) = self.current.clone() else {
+            return;
+        };
+        let ticket = self.api.review_proposal(proposal, &current);
+        self.w7.assistant.begin_review(proposal.id, ticket);
+    }
+
+    /// Puts a reviewed proposal's plan in the confirmation dialog.
+    fn open_reviewed(&mut self) {
+        while let Some(opened) = self.w7.assistant.take_opened() {
+            let assistant::Opened {
+                proposal,
+                conversation,
+                review,
+            } = opened;
+            if let Err(why) = self.confirm.request_review(review) {
+                let text = match why {
+                    NotOpened::Busy => "Another confirmation is open. Close it and review again.",
+                    NotOpened::NoPlan => "The review did not prepare a change. Nothing ran.",
+                };
+                self.w7
+                    .assistant
+                    .review_not_opened(conversation, proposal, text);
+            }
+        }
+    }
+
+    /// Shows a source the user clicked in the app: switches to its context, then the screen that
+    /// lists it.
+    fn open_source(&mut self, kind: SourceKind, target: &SourceTarget) {
+        let (context, object) = match target {
+            SourceTarget::Object(o) => (&o.context, Some(o)),
+            SourceTarget::Release(r) => (&r.context, None),
+            SourceTarget::Namespace { context, .. } | SourceTarget::Context(context) => {
+                (context, None)
+            }
+        };
+        self.open_context(context.clone());
+        if let Some(o) = object
+            && let Some(namespace) = &o.namespace
+            && matches!(kind, SourceKind::Pods | SourceKind::Logs)
+        {
+            self.shell.go(NavItem::Pods);
+            self.screens.select_pod(namespace, &o.name);
+            self.open_pod(namespace, &o.name);
+            return;
+        }
+        self.go(nav_of(kind));
     }
 
     /// Carries out what the panel asked for.
@@ -388,7 +466,13 @@ impl Running {
                     }
                 }
                 PanelEvent::Send(text) => self.send_message(text),
+                PanelEvent::Resend => self.resend(),
                 PanelEvent::Stop => self.w7.assistant.stop(),
+                PanelEvent::Review(proposal) => self.review_proposal(&proposal),
+                PanelEvent::SwitchContext(id) => self.open_context(id),
+                PanelEvent::OpenSource(kind, target) => self.open_source(kind, &target),
+                // Taken by the panel itself (`assistant::apply_local`); nothing reaches here.
+                PanelEvent::Dismiss(_) => {}
             }
         }
     }
@@ -553,6 +637,22 @@ impl Running {
             self.api.set_protected(&id, true);
             self.protected.insert(id);
         }
+    }
+}
+
+/// The screen that lists what a source kind read.
+fn nav_of(kind: SourceKind) -> NavItem {
+    match kind {
+        SourceKind::Pods | SourceKind::Logs => NavItem::Pods,
+        SourceKind::Workload => NavItem::Deployments,
+        SourceKind::Node => NavItem::Nodes,
+        SourceKind::Events => NavItem::Events,
+        SourceKind::HelmRelease | SourceKind::HelmChanges => NavItem::HelmReleases,
+        SourceKind::NetworkPolicies => NavItem::NetworkPolicies,
+        SourceKind::Topology => NavItem::Topology,
+        SourceKind::Problems => NavItem::Problems,
+        SourceKind::SecretKeys => NavItem::Secrets,
+        SourceKind::ConfigKeys => NavItem::ConfigMaps,
     }
 }
 

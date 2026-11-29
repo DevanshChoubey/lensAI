@@ -1,124 +1,60 @@
-//! The assistant panel (the mock's assistant drawer, Wave 7). Step 0 builds the placeholder: the
-//! header, the setup notice or the contract, the conversation as plain rows and the composer. The
-//! cards (reading steps, source chips, banners, the proposal card) are task E7's.
+//! The assistant panel (the mock's assistant drawer, Wave 7): conversations, the thread with
+//! reading steps, answers with source chips and banners, the proposal card, the setup notice,
+//! provider errors, and the composer.
 //!
 //! The panel draws and reports ([`PanelEvent`]); the app sends. Opening the panel contacts no
-//! model: only Send and Ask why do (rule D6). An answer is whatever `lens-api` gave, drawn as
-//! it came (rule C5): the panel counts nothing and derives no freshness.
+//! model: only Send, Send again and Ask why do (rule D6). An answer is whatever `lens-api` gave,
+//! drawn as it came (rule C5): the panel computes no freshness, banner or tone. A proposal never
+//! runs from here: "Review and confirm" asks the engine for the plan and the normal dialog opens
+//! (rules A4, A10).
 
+mod answer;
+mod composer;
+mod frame;
 mod notice;
+mod preview;
+mod proposal;
+mod rich;
+mod state;
+mod thread;
+mod words;
+
+#[cfg(test)]
+mod tests;
 
 pub(crate) use notice::{NoticeTone, notice};
+pub use preview::{PreviewState, preview};
+pub(crate) use state::{AssistantState, Opened};
 
-use crate::shell::ContextView;
-use crate::theme::{self, Theme};
-use egui::{Button, Frame, Margin, RichText, ScrollArea, TextEdit, Ui};
-use lens_api::{TurnPoll, TurnTicket};
-use lens_core::{
-    Answer, AnswerBlock, AssistantError, AssistantStatus, ContextId, ConversationId, Proposal,
-    ReadState, ReadStep,
-};
+use crate::shell::ClockZone;
+use crate::theme::Theme;
+use egui::Ui;
+use lens_core::{AssistantStatus, ContextId, Proposal, ProposalId, SourceKind, SourceTarget};
 
-/// Width of the panel (the mock's drawer is 400 px).
-pub(crate) const WIDTH: f32 = 400.0;
-
-/// One row of the conversation.
-#[derive(Debug)]
-enum Entry {
-    /// What the user sent (for Ask why, the question the engine wrote).
-    Me(String),
-    /// What the assistant answered, and what it proposed.
-    Answer(Answer, Vec<Proposal>),
-    /// Why a turn ended without an answer.
-    Failed(AssistantError),
-}
+/// Width of the panel (the mock's drawer is 390 px; the app's right panel adds its margins).
+pub(crate) const WIDTH: f32 = 390.0;
 
 /// What the user asked of the panel. The app acts on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PanelEvent {
     /// The close button.
     Close,
-    /// "Open Settings" in the setup notice.
+    /// "Open Settings" in the setup notice, "Open assistant settings" under an error.
     OpenSettings,
     /// Send this text (the user pressed Send).
     Send(String),
+    /// Send the last question again ("Send again", "Ask again", "Read again").
+    Resend,
     /// Stop the running turn.
     Stop,
-}
-
-/// The conversation on screen, in memory only (decision O6).
-#[derive(Default)]
-pub(crate) struct AssistantState {
-    input: String,
-    entries: Vec<Entry>,
-    conversation: Option<(ConversationId, ContextId)>,
-    turn: Option<TurnTicket>,
-    steps: Vec<ReadStep>,
-}
-
-impl std::fmt::Debug for AssistantState {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AssistantState")
-            .field("entries", &self.entries.len())
-            .field("running", &self.turn.is_some())
-            .finish_non_exhaustive()
-    }
-}
-
-impl AssistantState {
-    /// Whether a turn is running.
-    pub(crate) fn running(&self) -> bool {
-        self.turn.is_some()
-    }
-
-    /// The conversation to continue on `context`, if there is one there. A conversation stays on
-    /// the context it started on (the mock: "Sending here starts a new one").
-    pub(crate) fn conversation_on(&self, context: &ContextId) -> Option<ConversationId> {
-        self.conversation
-            .as_ref()
-            .and_then(|(id, on)| (on == context).then_some(*id))
-    }
-
-    /// Starts showing a turn the app sent.
-    pub(crate) fn begin(&mut self, shown: String, context: &ContextId, ticket: TurnTicket) {
-        self.entries.push(Entry::Me(shown));
-        self.conversation = Some((ticket.conversation(), context.clone()));
-        self.steps.clear();
-        self.turn = Some(ticket);
-    }
-
-    /// Stops the running turn; the answer arrives as a failure `Cancelled`.
-    pub(crate) fn stop(&mut self) {
-        if let Some(turn) = &self.turn {
-            turn.cancel();
-        }
-    }
-
-    /// Takes what the running turn has produced since the last frame. `true` while it still runs.
-    pub(crate) fn poll(&mut self) -> bool {
-        let Some(turn) = self.turn.as_mut() else {
-            return false;
-        };
-        match turn.poll() {
-            TurnPoll::Reading(steps) => {
-                self.steps = steps;
-                return true;
-            }
-            TurnPoll::Done(answer, proposals) => {
-                self.entries.push(Entry::Answer(answer, proposals));
-            }
-            TurnPoll::Failed(error) => self.entries.push(Entry::Failed(error)),
-            TurnPoll::Taken => {}
-        }
-        self.turn = None;
-        self.steps.clear();
-        false
-    }
-
-    /// Forgets the conversation (the lock drops what is on screen).
-    pub(crate) fn clear(&mut self) {
-        *self = Self::default();
-    }
+    /// "Review and confirm": ask the engine to prepare this proposal for the dialog.
+    Review(Proposal),
+    /// "Dismiss": hide the card. Nothing ran.
+    Dismiss(ProposalId),
+    /// "Switch to <context> to review".
+    SwitchContext(ContextId),
+    /// A source chip, "Open the Secret" or "Open Helm diff": show this in the app.
+    OpenSource(SourceKind, SourceTarget),
 }
 
 /// What the panel needs from the app each frame.
@@ -127,8 +63,29 @@ pub(crate) struct PanelView<'a> {
     pub theme: &'a Theme,
     /// What setting the assistant up still needs, from `Api::assistant_status`.
     pub status: &'a AssistantStatus,
-    /// The open context, for the header chip.
-    pub context: Option<&'a ContextView>,
+    /// The open context, for the composer and the proposal card.
+    pub context: Option<OpenContext<'a>>,
+    /// The zone times are shown in.
+    pub zone: ClockZone,
+}
+
+/// The context open in the app: its id, and its name as the user reads it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OpenContext<'a> {
+    /// The id.
+    pub id: &'a ContextId,
+    /// The name.
+    pub name: &'a str,
+}
+
+/// What every part of the panel draws with this frame.
+pub(super) struct Ctx<'a> {
+    pub(super) theme: &'a Theme,
+    pub(super) zone: ClockZone,
+    /// The provider's host (empty while no model is set up).
+    pub(super) host: &'a str,
+    /// The open context.
+    pub(super) current: Option<&'a ContextId>,
 }
 
 /// Draws the panel into `ui` (already inside its side panel).
@@ -138,162 +95,86 @@ pub(crate) fn show(
     view: &PanelView<'_>,
 ) -> Vec<PanelEvent> {
     let mut events = Vec::new();
-    header(ui, view, &mut events);
+    let host = match view.status {
+        AssistantStatus::Ready { provider, .. } => provider.host.as_str(),
+        AssistantStatus::NotConfigured { .. } => "",
+    };
+    let cx = Ctx {
+        theme: view.theme,
+        zone: view.zone,
+        host,
+        current: view.context.map(|c| c.id),
+    };
+    frame::header(ui, view.theme, view.status, &mut events);
     ui.add_space(8.0);
+    let name = view.context.map_or("this context", |c| c.name);
+    let mode = match view.status {
+        AssistantStatus::NotConfigured { .. } => composer::Mode::Off,
+        AssistantStatus::Ready { .. } => composer::Mode::Ready {
+            host: cx.host,
+            on: name,
+        },
+    };
+    egui::Panel::bottom("assistant-composer")
+        .frame(egui::Frame::new())
+        .show_separator_line(true)
+        .show(ui, |ui| composer::show(ui, &cx, state, &mode, &mut events));
+    frame::conversations(ui, &cx, state);
     match view.status {
         AssistantStatus::NotConfigured { missing } => {
-            let words: Vec<&str> = missing.iter().map(|m| m.label()).collect();
-            notice(
-                ui,
-                view.theme,
-                NoticeTone::Warn,
-                "Set up the assistant",
-                &format!("Still needed: {}.", words.join(", ")),
-                |ui| {
-                    if ui.button("Open Settings").clicked() {
-                        events.push(PanelEvent::OpenSettings);
-                    }
-                },
-            );
+            frame::contract(ui, view.theme);
+            frame::setup(ui, view.theme, missing, &mut events);
         }
-        AssistantStatus::Ready {
-            provider, model, ..
-        } => {
-            contract(ui, view.theme, &provider.host, model);
-            conversation(ui, state, view);
-            composer(ui, state, &mut events);
-        }
+        AssistantStatus::Ready { .. } => thread_area(ui, &cx, state, name, &mut events),
     }
     events
 }
 
-fn header(ui: &mut Ui, view: &PanelView<'_>, events: &mut Vec<PanelEvent>) {
-    let p = &view.theme.palette;
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(format!("{}  Assistant", theme::icons::SPARKLE))
-                .font(theme::semibold_font(15.0))
-                .color(p.ink),
-        );
-        if let Some(context) = view.context {
-            ui.label(RichText::new(&context.name).color(context.color));
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .add(Button::new(RichText::new(theme::icons::X).size(14.0)).frame(false))
-                .on_hover_text("Close (Ctrl+I)")
-                .clicked()
-            {
-                events.push(PanelEvent::Close);
-            }
-        });
-    });
-}
-
-/// The mock's `.contract` line: what the assistant is and where a question goes.
-fn contract(ui: &mut Ui, theme: &Theme, host: &str, model: &str) {
-    let p = &theme.palette;
-    ui.label(
-        RichText::new(
-            "The assistant reads what this app can read and cites each source with how fresh it \
-             was. It never changes the cluster: a change it suggests is a proposal, and you \
-             confirm it in the same dialog as your own clicks. Nothing goes to the model until \
-             you press Send or Ask why.",
-        )
-        .color(p.ink_2),
+/// The contract and the selected conversation, or what to do when there is none.
+fn thread_area(
+    ui: &mut Ui,
+    cx: &Ctx<'_>,
+    state: &mut AssistantState,
+    name: &str,
+    events: &mut Vec<PanelEvent>,
+) {
+    let selected = state.selected;
+    let empty =
+        format!("Nothing yet. Ask about {name} below; nothing is sent until you press Send.");
+    thread::show(
+        ui,
+        cx,
+        selected.and_then(|i| state.conversations.get_mut(i)),
+        &empty,
+        events,
     );
-    ui.label(RichText::new(format!("Sends to {host}, model {model}.")).color(p.ink_3));
 }
 
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn conversation(ui: &mut Ui, state: &AssistantState, view: &PanelView<'_>) {
-    let p = &view.theme.palette;
-    ScrollArea::vertical()
-        .id_salt("assistant-conversation")
-        .stick_to_bottom(true)
-        .max_height(ui.available_height() - 150.0)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            for entry in &state.entries {
-                entry_row(ui, view.theme, entry);
+/// Carries out the events that only change what the panel shows: Dismiss. The app takes the rest.
+pub(crate) fn apply_local(state: &mut AssistantState, events: &mut Vec<PanelEvent>) {
+    events.retain(|event| match event {
+        PanelEvent::Dismiss(id) => {
+            if let Some(c) = state.current_mut() {
+                c.dismissed.insert(*id);
+                c.heights.rows.clear();
             }
-            for step in &state.steps {
-                let word = match &step.state {
-                    ReadState::Running => "Reading".to_owned(),
-                    ReadState::Done(_) => "Read".to_owned(),
-                    ReadState::Failed { reason } => format!("Could not read ({reason})"),
-                };
-                ui.label(RichText::new(format!("{word}: {}", step.what)).color(p.ink_3));
-            }
-        });
-}
-
-fn entry_row(ui: &mut Ui, theme: &Theme, entry: &Entry) {
-    let p = &theme.palette;
-    match entry {
-        Entry::Me(text) => {
-            ui.label(
-                RichText::new("You")
-                    .font(theme::semibold_font(12.0))
-                    .color(p.ink_3),
-            );
-            ui.label(RichText::new(text).color(p.ink));
+            false
         }
-        Entry::Answer(answer, proposals) => {
-            ui.label(
-                RichText::new("Assistant")
-                    .font(theme::semibold_font(12.0))
-                    .color(p.ink_3),
-            );
-            for block in &answer.blocks {
-                let text = match block {
-                    AnswerBlock::Claim { text, .. }
-                    | AnswerBlock::Unsourced { text }
-                    | AnswerBlock::NotEstablished { text } => text,
-                };
-                ui.label(RichText::new(text).color(p.ink));
-            }
-            for proposal in proposals {
-                ui.label(RichText::new(format!("Proposal: {}", proposal.title)).color(p.accent));
-            }
-        }
-        Entry::Failed(error) => {
-            notice(
-                ui,
-                theme,
-                NoticeTone::Bad,
-                "No answer",
-                &error.to_string(),
-                |_| {},
-            );
-        }
-    }
-    ui.add_space(8.0);
-}
-
-fn composer(ui: &mut Ui, state: &mut AssistantState, events: &mut Vec<PanelEvent>) {
-    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-        let running = state.running();
-        ui.horizontal(|ui| {
-            if running {
-                if ui.button("Stop").clicked() {
-                    events.push(PanelEvent::Stop);
-                }
-            } else {
-                let can = !state.input.trim().is_empty();
-                if ui.add_enabled(can, Button::new("Send")).clicked() {
-                    events.push(PanelEvent::Send(std::mem::take(&mut state.input)));
-                }
-            }
-        });
-        Frame::new().inner_margin(Margin::ZERO).show(ui, |ui| {
-            ui.add(
-                TextEdit::multiline(&mut state.input)
-                    .id_salt("assistant-input")
-                    .hint_text("Ask about this context")
-                    .desired_rows(3)
-                    .desired_width(f32::INFINITY),
-            );
-        });
+        PanelEvent::Close
+        | PanelEvent::OpenSettings
+        | PanelEvent::Send(_)
+        | PanelEvent::Resend
+        | PanelEvent::Stop
+        | PanelEvent::Review(_)
+        | PanelEvent::SwitchContext(_)
+        | PanelEvent::OpenSource(..) => true,
     });
+}
+
+/// The panel's own frame: `.drawer` and its padding (`.drawer-h`, `.drawer-b`: 16 px across, 14 px
+/// down), on the sheet colour.
+pub(crate) fn panel_frame(theme: &crate::theme::Theme) -> egui::Frame {
+    egui::Frame::new()
+        .fill(theme.palette.sheet)
+        .inner_margin(egui::Margin::symmetric(16, 14))
 }

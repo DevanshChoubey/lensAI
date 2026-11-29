@@ -16,7 +16,7 @@
 use super::ContextChip;
 use super::reveal::Failure;
 use lens_api::{Api, Confirmation, HelmPlan, RevealedValues, Ticket, TicketPoll, ValuesPlan};
-use lens_core::{HelmOp, HelmOutcome, NamespaceScope, QueryError, ReleaseRef};
+use lens_core::{HelmOp, HelmOutcome, NamespaceScope, Origin, QueryError, ReleaseRef};
 use std::fmt;
 
 /// What the user asked for.
@@ -141,6 +141,8 @@ pub(super) struct HelmDialog {
     pub(super) typed: String,
     /// Whether the typed-name field or the button that should have focus has been given it.
     pub(super) focused: bool,
+    /// Who asked: the user's click, or an assistant proposal they opened (the origin line).
+    pub(super) origin: Origin,
 }
 
 impl fmt::Debug for HelmDialog {
@@ -179,6 +181,29 @@ impl HelmDialog {
             stage,
             plan: None,
             facts: None,
+            typed: String::new(),
+            focused: false,
+            origin: Origin::User,
+        }
+    }
+
+    /// A dialog over a rollback plan `Api::review_proposal` prepared: shown ready, with the
+    /// plan's origin on its origin line.
+    pub(super) fn from_plan(plan: HelmPlan, chip: ContextChip) -> Self {
+        let to = match plan.op() {
+            HelmOp::Rollback { to } => Some(to),
+            HelmOp::Uninstall => None,
+        };
+        let kind = to.map_or(HelmKind::Uninstall, |to| HelmKind::Rollback { to });
+        Self {
+            kind,
+            release: plan.release().clone(),
+            chip,
+            scope: NamespaceScope::All,
+            stage: Stage::Ready,
+            facts: Some(facts_of_run(&plan)),
+            origin: plan.origin(),
+            plan: Some(Plan::Run(plan)),
             typed: String::new(),
             focused: false,
         }
