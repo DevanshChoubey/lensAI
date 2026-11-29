@@ -39,6 +39,16 @@ pub(super) const BINDINGS: &[Binding] = &[
     )
     .merged(),
     Binding::new(
+        Scope::Shell,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::S,
+        Action::OpenShell,
+        "S",
+        "Shell",
+    )
+    .merged(),
+    Binding::new(
         Scope::Editor,
         Group::Anywhere,
         Modifiers::NONE,

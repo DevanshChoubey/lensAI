@@ -93,6 +93,7 @@ impl State {
             | Action::EditYaml
             | Action::ToggleDock
             | Action::CloseEditor
+            | Action::OpenShell
             | Action::DeleteSelected
             | Action::Back
             | Action::Close => {}
