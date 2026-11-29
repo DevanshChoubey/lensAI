@@ -340,15 +340,11 @@ impl Running {
         match (self.shell.current().screen(), self.detail.is_some()) {
             (Screen::Pods, true) => HintOn::Detail,
             (Screen::Pods, false) => HintOn::Pods,
-            (
-                Screen::Namespaces
-                | Screen::Deployments
-                | Screen::Nodes
-                | Screen::Events
-                | Screen::Problems
-                | Screen::NotBuilt,
-                _,
-            ) => HintOn::Home,
+            (Screen::Deployments, _) => HintOn::Deployments,
+            (Screen::Nodes, _) => HintOn::Nodes,
+            (Screen::Namespaces | Screen::Events | Screen::Problems | Screen::NotBuilt, _) => {
+                HintOn::Home
+            }
         }
     }
 
@@ -418,8 +414,15 @@ impl Running {
             self.palette.is_open() || self.keymap_open || confirm_open,
         );
         let mut scopes = vec![Scope::Anywhere, Scope::Go];
-        if self.shell.current().screen() == Screen::Pods && self.detail.is_none() {
-            scopes.push(Scope::Pods);
+        match self.shell.current().screen() {
+            Screen::Pods if self.detail.is_none() => scopes.push(Scope::Pods),
+            Screen::Deployments => scopes.push(Scope::Deployments),
+            Screen::Nodes => scopes.push(Scope::Nodes),
+            Screen::Pods
+            | Screen::Namespaces
+            | Screen::Events
+            | Screen::Problems
+            | Screen::NotBuilt => {}
         }
         if self.palette.is_open() {
             scopes.push(Scope::Palette);
@@ -442,7 +445,9 @@ impl Running {
                 Key::Up | Key::Down | Key::Open if self.palette.is_open() => {
                     palette_keys.push(action);
                 }
-                Key::Up | Key::Down | Key::Open | Key::FocusFilter => self.screens.pods_key(action),
+                Key::Up | Key::Down | Key::Open | Key::FocusFilter | Key::CloseDetail => {
+                    self.screens.list_key(self.shell.current().screen(), action);
+                }
                 Key::OpenLogs => self.open_logs_of_subject(),
                 Key::DeleteSelected => self.delete_subject(),
                 Key::Close if self.palette.is_open() => palette_keys.push(action),

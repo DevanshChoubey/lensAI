@@ -248,6 +248,7 @@ impl PodDetailScreen {
                 | crate::keymap::Action::Open
                 | crate::keymap::Action::FocusFilter
                 | crate::keymap::Action::DeleteSelected
+                | crate::keymap::Action::CloseDetail
                 | crate::keymap::Action::Close => {}
             }
         }

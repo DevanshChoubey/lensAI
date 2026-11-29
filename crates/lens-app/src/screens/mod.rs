@@ -126,10 +126,22 @@ impl Screens {
         self.pods.selected = Some((namespace.to_owned(), name.to_owned()));
     }
 
-    /// Passes a key of the Pods list ([`crate::keymap::Scope::Pods`]) to the list. Moving and
-    /// filtering happen when the list is drawn, where the rows as shown are known; opening
-    /// needs only the selection.
-    pub fn pods_key(&mut self, key: Key) {
+    /// Passes a key of a list scope ([`crate::keymap::Scope::Pods`], `Deployments` or `Nodes`)
+    /// to the list of `screen`. Moving and filtering happen when the list is drawn, where the
+    /// rows as shown are known; opening needs only the selection.
+    pub fn list_key(&mut self, screen: crate::shell::Screen, key: Key) {
+        match screen {
+            crate::shell::Screen::Pods => self.pods_key(key),
+            crate::shell::Screen::Deployments => self.deployments.key(key),
+            crate::shell::Screen::Nodes => self.nodes.key(key),
+            crate::shell::Screen::Namespaces
+            | crate::shell::Screen::Events
+            | crate::shell::Screen::Problems
+            | crate::shell::Screen::NotBuilt => {}
+        }
+    }
+
+    fn pods_key(&mut self, key: Key) {
         match key {
             Key::Up => self.pods.step -= 1,
             Key::Down => self.pods.step += 1,
@@ -144,6 +156,7 @@ impl Screens {
             | Key::ShowYaml
             | Key::DeleteSelected
             | Key::Back
+            | Key::CloseDetail
             | Key::Close => {}
         }
     }

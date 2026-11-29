@@ -30,6 +30,10 @@ pub(crate) struct State {
     pub(super) open: Option<Target>,
 }
 
+/// What the Problems list is worked out from: the four watches `ProblemSources` takes. Releases,
+/// which the mock also names, are not an input yet.
+const PROBLEM_SOURCES: &str = "pods, deployments, nodes and events";
+
 /// Draws the Problems screen's body: the freshness line, then the list or the state it is in.
 pub(crate) fn show(
     ui: &mut Ui,
@@ -38,7 +42,9 @@ pub(crate) fn show(
     feeds: &Feeds<'_>,
     _out: &mut Vec<Request>,
 ) {
-    ctx.list_freshness_line(ui, feeds.problems, ("problem", "problems"), None);
+    // The line names the watches the list is worked out from (the mock: "watching pods, nodes
+    // and releases"), not a count of rows: the count is the list's, the freshness is the inputs'.
+    ctx.named_list_freshness_line(ui, feeds.problems, PROBLEM_SOURCES, None);
     ui.add_space(12.0);
     let theme = ctx.theme;
     let theme = &theme;

@@ -386,3 +386,24 @@ fn a_pod_link_on_events_opens_the_pod_detail() {
     wait_until(&mut h, "the detail", |h| has_label(h, "Esc: Back"));
     assert!(has_label(&h, "fraud-score-1"));
 }
+
+#[test]
+fn the_hint_bar_of_deployments_and_nodes_shows_their_keys() {
+    // derived: wave-3 close-out item 3; the chips are `display: short` of the table's rows.
+    for (entry, on) in [
+        ("Deployments", HintOn::Deployments),
+        ("Nodes", HintOn::Nodes),
+    ] {
+        let mut h = staging();
+        h.get_all_by_label(entry)
+            .next()
+            .expect("a sidebar entry")
+            .click();
+        h.run_steps(6);
+        let chips: Vec<_> = hints(on).collect();
+        assert!(!chips.is_empty());
+        for binding in chips {
+            h.get_by_label(&format!("{}: {}", binding.display, binding.short));
+        }
+    }
+}
