@@ -197,7 +197,12 @@ fn leaving_the_detail_drops_the_log_stream() {
     let (mut h, live) = spied_app();
     open_logs(&mut h);
     assert_eq!(live.load(Ordering::SeqCst), 1);
+    // derived: the mock's expanded crumb collapses to list plus pane (the pane keeps its stream);
+    // closing the pane leaves the detail and drops the stream.
     h.get_by_label("Back to Pods").click();
+    h.run_steps(3);
+    assert!(h.state().open_detail().is_some());
+    h.get_by_label("Close pod").click();
     wait_until(&mut h, "the stream to stop", |_| {
         live.load(Ordering::SeqCst) == 0
     });
