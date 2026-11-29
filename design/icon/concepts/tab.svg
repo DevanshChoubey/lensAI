@@ -1,12 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <!-- Context tab: every sheet you act on carries its cluster's colour down its edge. -->
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="496"><stop offset="0" stop-color="#C42C7B"/><stop offset="1" stop-color="#9C1D5F"/></linearGradient></defs>
   <defs><clipPath id="c"><rect x="120" y="128" width="272" height="256" rx="40"/></clipPath></defs>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="#F5F6F8"/>
-  <rect x="22" y="22" width="468" height="468" rx="106" fill="none" stroke="#C9D0D9" stroke-width="12"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#g)"/>
+  <rect x="22" y="22" width="468" height="468" rx="106" fill="none" stroke="#E0569C" stroke-width="12"/>
   <g clip-path="url(#c)">
-    <rect x="120" y="128" width="272" height="256" fill="#0F1419"/>
-    <rect x="120" y="128" width="72" height="256" fill="#B0236C"/>
+    <rect x="120" y="128" width="272" height="256" fill="#FFFFFF"/>
+    <rect x="120" y="128" width="72" height="256" fill="#151A21"/>
   </g>
-  <rect x="236" y="196" width="112" height="40" rx="20" fill="#FFFFFF"/>
-  <rect x="236" y="276" width="76" height="40" rx="20" fill="#AEB6C1"/>
+  <rect x="236" y="196" width="112" height="40" rx="20" fill="#B0236C"/>
+  <rect x="236" y="276" width="76" height="40" rx="20" fill="#E58DBB"/>
 </svg>
