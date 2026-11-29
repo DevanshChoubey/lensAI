@@ -617,6 +617,7 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .dock-tabs .dt .x:hover{background:var(--sheet-3);color:var(--ink)}
 .dock-tabs .dt .x .ph{font-size:11px}
 .dock-tabs .dt{white-space:nowrap;flex:0 1 auto;min-width:0;max-width:260px}
+.dock-tabs .dt.ai{flex-shrink:0;max-width:none}
 .dock-tabs .dt .dl{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .dock-tabs .dt .ctxmark,.dock-tabs .dt .x{flex:none}
 .tabs .tab.pinned{box-shadow:6px 0 6px -4px rgba(0,0,0,.25)}
@@ -653,6 +654,51 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .t th .car{font-size:10px;margin-left:3px;color:var(--accent)}
 .t th.sortable{background-image:linear-gradient(var(--line),var(--line));background-size:1px 14px;background-position:right center;background-repeat:no-repeat}
 .t th.sortable:hover{background-size:3px 18px;cursor:pointer}
+/* ---------- AI tools: MCP server and AI CLI handoff (owner decision 2026-11-30) ---------- */
+.set-grp{margin:14px 10px 4px;font-size:11.5px;color:var(--ink-3);font-weight:500}
+.set-nav .set-grp:first-child{margin-top:0}
+.mcp-strip{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 16px;font-size:12px;background:var(--warn-soft);color:var(--ink);border-bottom:1px solid color-mix(in srgb,var(--warn) 25%,transparent);min-width:0;flex:none}
+.mcp-strip>.ph{color:var(--warn);font-size:15px;flex:none}
+.mcp-strip b{flex:none}
+.mcp-strip .tx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
+.mcp-strip .btn{min-height:24px;padding:1px 9px;flex:none}
+.mcp-strip .sp{flex:1}
+.btn.mcp-badge{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.mcp-badge .ph{color:var(--accent-ink)}
+.status .mcp-st{display:inline-flex;align-items:center;gap:5px;color:var(--warn);font-weight:600;flex:none}
+.status .mcp-st.on{color:var(--ink-2);font-weight:500}
+.status .mcp-st .nb{background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:0 6px;font-size:11px;line-height:16px}
+.status .mcp-stop{display:inline-flex;align-items:center;gap:4px;color:var(--bad);font-weight:500;flex:none;margin-left:-8px}
+.mcp-card{border:1px solid var(--line);border-radius:var(--r-l);padding:12px 14px;margin:8px 0 12px;background:var(--sheet-2)}
+.mcp-card .r1{display:flex;gap:12px;align-items:center}
+.mcp-card .r1>.ph{font-size:22px;color:var(--accent);flex:none}
+.set-body .subtabs{padding:0;margin-bottom:4px;position:static}
+.tok{font-family:var(--mono);font-size:12px;background:var(--sheet-3);padding:2px 6px;border-radius:4px;word-break:break-all;user-select:all}
+.mcp-tbl td{white-space:normal;vertical-align:top}
+.tokrow{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.tokrow:first-child{padding-top:0}
+.tokrow .acts{display:flex;gap:6px}
+.tokrow .tokv{grid-column:1/-1}
+.mcp-tbl td.nw{white-space:nowrap}
+.mcp-tbl tr.hl td{background:var(--accent-soft)}
+.mcp-grp{margin:14px 0 6px;font-weight:600;display:flex;gap:8px;align-items:center}
+.mcp-origin{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:var(--r-m);background:var(--accent-soft);color:var(--ink);margin:0 0 6px;font-size:12.5px}
+.mcp-origin .ph{color:var(--accent);font-size:16px;flex:none;margin-top:1px}
+.ho-l{display:flex;gap:8px;align-items:center;margin:12px 0 2px;font-weight:500}
+.ho-p{width:100%;font-family:var(--mono);font-size:12px;resize:vertical;line-height:1.5;min-height:74px}
+.ho-h{color:var(--ink-3);font-size:12px;margin-top:4px}
+.dialog.ho{width:600px}
+.dialog.ho .dialog-b{max-height:calc(100vh - 210px);overflow:auto}
+.term .aiw{white-space:pre-wrap;word-break:break-word}
+.dock-tabs .dt .ai-mk{display:inline-grid;place-items:center;flex:none;color:var(--accent)}
+.dock-tabs .dt .ai-mk .ph{font-size:12px}
+.cli-empty{text-align:center;padding:28px 16px;border:1px dashed var(--line-2);border-radius:var(--r-l);margin:8px 0 12px;color:var(--ink-2)}
+.cli-empty .ph{font-size:26px;color:var(--ink-3)}
+.cli-empty h3{color:var(--ink);font-size:15px;margin:8px 0 4px}
+.cli-form{border:1px solid var(--line);border-radius:var(--r-l);padding:12px 14px;margin:10px 0;background:var(--sheet-2)}
+.cli-form label{display:block;margin:8px 0 0;font-weight:500}
+.cli-form label:first-child{margin-top:0}
+.cli-form .typename{margin-top:4px}
 </style>
 
 </head>
@@ -839,7 +885,7 @@ function renderStatus(){
   const fr = ctx().state==="auth" ? "Signed out" : {live:"Live",stale:"Stale since 14:02:10",snapshot:"Snapshot 14:05:22",down:"Disconnected"}[S.fresh];
   $("#status").innerHTML = `<span class="keys">${k.map(([a,b])=>`<span><kbd>${a}</kbd> ${b}</span>`).join("")}</span>
     <span class="sp"></span>
-    ${S.mode==="eks"?`<span>Web, lens.example.com${S.web==="in"?", signed in as Priya Nair":""}</span>`:""}<span>${S.ns.length?`Namespaces: ${S.ns.join(", ")}`:"All namespaces"}</span>
+    ${mcpStatus()}${S.mode==="eks"?`<span>Web, lens.example.com${S.web==="in"?", signed in as Priya Nair":""}</span>`:""}<span>${S.ns.length?`Namespaces: ${S.ns.join(", ")}`:"All namespaces"}</span>
     <span title="${ctx().full||ctx().name}">${mid(ctx().name,32)}</span><button class="live ${ctx().state==="auth"?"down":S.fresh}" data-act="connstatus" title="Connection details${S.fresh==="stale"||S.fresh==="down"?", Reconnect":""}">${fr}</button>`;
 }
 
@@ -895,8 +941,9 @@ function renderTabs(){
 function dockHtml(){
   const web = S.mode==="eks";
   const tabs = web ? ["Local terminal: desktop only","sh: checkout-api-7d9f8c6b5-2xkqp","Node shell: not in web mode"] : ["kubectl: staging-eu","sh: checkout-api-7d9f8c6b5-2xkqp","node shell: ip-10-4-3-08"];
+  if (S.aitab && !web) tabs.push(aiTabLabel()); /* AI CLI handoff: index 3, only while one is open */
   /* UX recheck (UXR-K1): closed sessions leave the strip; the selection moves to the first one still open */
-  const gone = dockGone(), open = [0,1,2].filter(i=>!gone.includes(i));
+  const gone = dockGone(), open = [0,1,2,3].filter(i=>i<tabs.length && !gone.includes(i));
   if (gone.includes(S.dockTab) && open.length) S.dockTab = open[0];
   let body = [
 `<span class="p">staging-eu</span> <span class="muted">~</span> $ kubectl get deploy -n payments
@@ -925,17 +972,18 @@ S.term==="noshell"
 `<span class="y">This is a privileged pod on ip-10-4-3-08. It is deleted when this tab closes.</span>
 root@ip-10-4-3-08:/# systemctl is-active kubelet
 <span class="g">active</span>
-root@ip-10-4-3-08:/# █`][S.dockTab];
-  if (web && S.dockTab!==1) body = S.dockTab===0
+root@ip-10-4-3-08:/# █`, S.aitab ? aiTermBody() : ""][S.dockTab];
+  if (web && S.dockTab!==1 && S.dockTab!==3) body = S.dockTab===0
     ? `<span class="y">Local terminal is not available in web mode.</span>\nA web page cannot start a program on your computer, and the server will not run kubectl for you. Use pod exec from a pod's Shell button, or use the desktop app for a local terminal.`
     : `<span class="y">Node shell is not available in web mode.</span>\nIt creates a privileged pod with host namespaces. The server's identity never creates one for you; use the desktop app, with your own kubeconfig, for that.`;
   /* UX recheck (UXR-K1, K2, K4, K5): a cross on every session tab (middle click and the tab menu too), a grip on the top
      edge to resize (double-click or Maximise toggles a maximised dock), an "ended" dot, and words when nothing is open */
   const ht = S.dock ? `height:${S.dockmax==="1"?"calc(100vh - 150px)":(S.dockH||"230")+"px"}` : "";
-  const ended = i => i===1 && S.term==="ended";
+  const ended = i => (i===1 && S.term==="ended") || (i===3 && S.aitab!=="running");
+  const tctx = i => i===3 ? byCtx(S.aictx||S.ctx) : CONTEXTS[1];
   return `<div class="dock ${S.dock?"":"closed"}" id="dock" style="${ht}">
     <div class="dock-grip" data-dockgrip role="separator" aria-orientation="horizontal" aria-label="Resize the terminal dock" title="Drag to resize, double-click to maximise"></div>
-    <div class="dock-tabs">${open.length ? open.map(i=>{ const t=tabs[i]; return `<span class="dt" aria-selected="${i===S.dockTab}" data-dock="${i}" title="${t}, opened in staging-eu${ended(i)?", session ended":""}" ${web&&i!==1?'style="opacity:.6"':""}><span class="ctxmark" style="width:8px;height:8px;border-radius:2px;background:${CONTEXTS[1].color}"></span>${ended(i)?'<span class="ended" aria-label="Session ended"></span>':""}<span class="dl">${t}</span><span class="x" data-dclose="${i}" role="button" aria-label="Close ${t}" title="Close (Ctrl+Shift+W, middle click)">${ic("x")}</span></span>`; }).join("")
+    <div class="dock-tabs">${open.length ? open.map(i=>{ const t=tabs[i]; return `<span class="dt${i===3?" ai":""}" aria-selected="${i===S.dockTab}" data-dock="${i}" title="${t}, opened in ${tctx(i).name}${ended(i)?", session ended":""}" ${web&&i!==1?'style="opacity:.6"':""}><span class="ctxmark" style="width:8px;height:8px;border-radius:2px;background:${tctx(i).color}"></span>${i===3?`<span class="ai-mk" aria-label="AI CLI">${ic("robot")}</span>`:""}${ended(i)?'<span class="ended" aria-label="Session ended"></span>':""}<span class="dl">${t}</span><span class="x" data-dclose="${i}" role="button" aria-label="Close ${t}" title="Close (Ctrl+Shift+W, middle click)">${ic("x")}</span></span>`; }).join("")
         : `<span class="dock-empty">${ic("terminal-window")}No terminal sessions</span>`}
       <button class="dt" data-act="newterm" title="New terminal" aria-label="New terminal">${ic("plus")}${open.length?"":"New terminal"}</button><span class="sp"></span>
       ${S.dock?`<button class="btn ghost" data-act="dockmax" style="min-height:24px;padding:1px 8px" title="${S.dockmax==="1"?"Restore the dock height":"Maximise the dock"} (double-click the top edge)">${ic(S.dockmax==="1"?"arrows-in-simple":"arrows-out-simple")}${S.dockmax==="1"?"Restore":"Maximise"}</button>`:""}
@@ -1112,7 +1160,7 @@ function detailPane(mode){
       </div>
       <div class="acts">
         <button class="btn" data-go="logs">${ic("scroll")}Logs <kbd>L</kbd></button><button class="btn" data-act="shell">${ic("terminal-window")}Shell <kbd>S</kbd></button>
-        <button class="btn" data-act="forward">${ic("plugs-connected")}Forward <kbd>F</kbd></button><button class="btn" data-go="yaml">${ic("pencil-simple")}Edit <kbd>Y</kbd></button>
+        <button class="btn" data-act="forward">${ic("plugs-connected")}Forward <kbd>F</kbd></button><button class="btn" data-go="yaml">${ic("pencil-simple")}Edit <kbd>Y</kbd></button>${handoffBtn("pod")}
         <button class="btn danger" data-confirm="evict">${ic("arrow-square-out")}Evict</button><button class="btn danger" data-confirm="delete">${ic("trash")}Delete</button>
       </div></div>
     <div class="subtabs" role="tablist">${tabs}</div>${body}`;
@@ -1152,7 +1200,7 @@ SCREENS.problems = () => header("Problems", "Cluster", "pods, nodes and releases
      ["bad","Node/ip-10-4-1-90","","NotReady: kubelet stopped posting status","2m"],
      ["bad","Deployment/ledger-sync-api","ledger-sync","Image tag 1.9.0-rc2 not found in registry.example.com","8m"],
      ["warn","Pod/fraud-score-1","payments","Unschedulable: insufficient memory on 2 nodes, 1 cordoned","14m"],
-     ["warn","HelmRelease/ledger-sync","ledger-sync","Stuck in pending-upgrade","8m"], ...(S.names==="long"?LONG_PROBLEMS:[])].map(([s,o,ns,w,t])=>`<tr><td><span class="st ${s}">${s==="bad"?"Failing":"Stuck"}</span></td><td class="nm" title="${o}">${o.length>38?o.split("/")[0]+"/"+mid(o.split("/")[1],32):o}<div class="sub">${ns}</div></td><td style="white-space:normal">${w}</td><td class="muted">${t}</td><td class="num"><button class="btn" data-act="drawer">Ask why</button></td></tr>`).join("")}
+     ["warn","HelmRelease/ledger-sync","ledger-sync","Stuck in pending-upgrade","8m"], ...(S.names==="long"?LONG_PROBLEMS:[])].map(([s,o,ns,w,t])=>`<tr><td><span class="st ${s}">${s==="bad"?"Failing":"Stuck"}</span></td><td class="nm" title="${o}">${o.length>38?o.split("/")[0]+"/"+mid(o.split("/")[1],32):o}<div class="sub">${ns}</div></td><td style="white-space:normal">${w}</td><td class="muted">${t}</td><td class="num" style="white-space:nowrap"><button class="btn" data-act="drawer">Ask why</button> ${handoffBtn("problem", o, true)}</td></tr>`).join("")}
   </tbody></table></div></div>`;
 
 function yamlCode(diff){
@@ -1585,7 +1633,7 @@ function kindDetail(kind, key, mode){
     extra=`${mg?`<div class="dsec"><div class="notice" style="margin:0"><div><div class="tt">Managed by ${mg.tool}</div>${mg.note}</div></div></div>`:""}${d.bad?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">Rollout stuck</div>The new ReplicaSet has ${d.avail===0?"no":"1 of 3"} ready pods. Progress deadline passes in 4 min.</div><div class="act"><button class="btn" data-act="drawer">Ask why</button></div></div></div>`:""}
       <div class="dsec"><h3>ReplicaSets</h3><table class="t"><tbody><tr><td class="nm">${d.name}-66b4d7c8f</td><td>revision 15</td><td><span class="st ${d.bad?"bad":"ok"}">${d.bad?"0 of 2 ready":"3 of 3 ready"}</span></td></tr><tr><td class="nm">${d.name}-5f7c9b8d6</td><td>revision 14</td><td><span class="st ok">1 of 1 ready</span></td></tr></tbody></table></div>
       <div class="dsec"><h3>Pods</h3>${PODS.filter(p=>p.owner===d.name).map(p=>`<div style="padding:2px 0"><span class="st ${stClass(p.st)}">${p.st}</span> <a class="cite" data-open="${p.name}">${p.name}</a></div>`).join("")||'<span class="muted">None</span>'}</div>`;
-    acts=`<button class="btn" data-form="scale">Scale</button><button class="btn" data-confirm="restart" data-name="${d.name}" data-ns="${d.ns}">Restart</button><button class="btn">Roll back</button><button class="btn" data-go="logs">Logs</button><button class="btn" data-go="yaml">Edit</button><button class="btn danger" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">Delete</button>`;
+    acts=`<button class="btn" data-form="scale">Scale</button><button class="btn" data-confirm="restart" data-name="${d.name}" data-ns="${d.ns}">Restart</button><button class="btn">Roll back</button><button class="btn" data-go="logs">Logs</button><button class="btn" data-go="yaml">Edit</button>${handoffBtn("workload", d.name)}<button class="btn danger" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">Delete</button>`;
   } else if (kind==="secrets"){ const s=SECRETS[key]; title=s[0]; kname="Secret"; ns=s[1];
     facts=[["Type",s[2]],["Keys",s[3]],["Age",s[4]],["Used by",s[0]==="registry-pull"?"3 pods (image pull)":"Deployment "+s[0].replace(/-db|-tls/,"")]];
     extra=`<div class="dsec"><h3>Data</h3><table class="t"><tbody>${(s[2].includes("tls")?["tls.crt","tls.key"]:s[2].includes("docker")?[".dockerconfigjson"]:["host","user","password"]).map(k=>`<tr><td class="mono">${k}</td><td class="mono muted">${S.revealed&&S.revealed.name===s[0]&&S.revealed.key===k?"":"hidden, "}${k.length*9} bytes</td><td class="num">${revealCell(s[0],s[1],k)}</td></tr>`).join("")}</tbody></table>
@@ -1736,13 +1784,8 @@ const SET_PANES = {
     <div class="set-row"><div>Pod logs<div class="hint">Logs often hold things nobody meant to log. Masking catches obvious credentials, not all. On protected contexts logs are not sent unless you turn them on there.</div></div><div>${seg(["Not sent","Last 200 lines, credentials masked"],1)}<label style="display:flex;gap:8px;margin-top:8px"><input type="checkbox"> Also on protected contexts (${CONTEXTS.filter(c=>c.protected).map(c=>c.name).join(", ")})</label></div></div>
     <div class="set-row"><div>What it can read<div class="hint">Through the same calls the screens use.</div></div><div class="muted">Pods, workloads, nodes, events, topology, Helm releases (names, revisions, status and which objects changed), pod logs (above), Secret key names and sizes, ConfigMap key names. Never Secret values, Helm values, terminal contents, Secret YAML or ConfigMap values.</div></div>
     <div class="set-row"><div>Conversations<div class="hint">Not written to disk.</div></div><div class="muted">Kept in memory until you quit.</div></div>`; }],
-  mcp:["MCP server", `
-    <div class="set-row"><div>Server<div class="hint">Lets an AI agent use the same capabilities as this app, with the same confirmations.</div></div><div><div class="seg"><button aria-pressed="true">Off</button><button aria-pressed="false">stdio</button><button aria-pressed="false">HTTP on 127.0.0.1</button></div></div></div>
-    <div class="set-row"><div>Bearer token</div><div><span class="mono">••••••••••••••••</span> <button class="btn">Reveal</button> <button class="btn">Rotate</button> <button class="btn danger">Revoke</button></div></div>
-    <div class="set-row"><div>Client setup</div><div><button class="btn">Copy config for an MCP client</button></div></div>
-    <div class="set-row"><div>Connected clients<div class="hint">Each client gets its own token and can be cut off alone.</div></div><div><table class="t"><tbody>
-      <tr><td class="nm">editor</td><td class="muted">last call 13:51</td><td class="num"><button class="btn danger">Revoke</button></td></tr>
-      <tr><td class="nm">terminal-agent</td><td class="muted">last call yesterday</td><td class="num"><button class="btn danger">Revoke</button></td></tr></tbody></table></div></div>`],
+  mcp:["MCP server", () => mcpPane()],
+  cli:["CLI tools", () => cliPane()],
   agent:["Agent access", `
     <div class="muted" style="padding:8px 0">These capabilities stop for your confirmation whenever an agent calls them. In the app this list comes from the backend's catalog (<code>lens_api::capabilities()</code>); the rows below were taken from srelens rev e46211d0 on 2026-11-29.</div>
     <table class="t"><thead><tr><th>Capability</th><th>Risk</th><th>Why it stops</th></tr></thead><tbody>
@@ -1773,7 +1816,7 @@ const SET_PANES = {
   updates:["Updates", `<div class="set-row"><div>Check for updates<div class="hint">Only when you turn this on. Nothing else leaves your machine.</div></div><div class="seg"><button aria-pressed="true">Off</button><button aria-pressed="false" disabled title="Nothing is checked over the network by default.">Weekly</button></div></div>`],
 };
 SCREENS.settings = () => `<div class="vh"><div class="vh-top"><h1>Settings</h1></div></div><div class="vb"><div class="set-wrap">
-  <div class="set-nav">${Object.entries(SET_PANES).map(([k,[l]])=>`<a data-pane="${k}" aria-current="${S.setPane===k?"page":"false"}">${ic({appearance:"circle-half",clusters:"hard-drives",assistant:"chat-circle-text",mcp:"plugs-connected",agent:"sparkle",workspaces:"briefcase",collections:"folders",audit:"list-bullets",backup:"download-simple",security:"shield-check",updates:"arrows-clockwise"}[k])}${l}</a>`).join("")}</div>
+  <div class="set-nav">${Object.entries(SET_PANES).map(([k,[l]])=>`${k==="mcp"?'<div class="set-grp">AI tools</div>':k==="workspaces"?'<div class="set-grp">App</div>':""}<a data-pane="${k}" aria-current="${S.setPane===k?"page":"false"}">${ic({appearance:"circle-half",clusters:"hard-drives",assistant:"chat-circle-text",mcp:"plugs-connected",cli:"terminal",agent:"sparkle",workspaces:"briefcase",collections:"folders",audit:"list-bullets",backup:"download-simple",security:"shield-check",updates:"arrows-clockwise"}[k])}${l}</a>`).join("")}</div>
   <div class="set-body"><h2 style="margin-bottom:4px">${SET_PANES[S.setPane][0]}</h2>${typeof SET_PANES[S.setPane][1]==="function"?SET_PANES[S.setPane][1]():SET_PANES[S.setPane][1]}</div></div></div>`;
 
 /* ---------- assistant drawer (Wave 7). The model is contacted only on Send or Ask why (D6). ---------- */
@@ -2289,6 +2332,7 @@ SCREENS.incident = () => {
       <table class="t"><tbody>${evs.map((e,n)=>`<tr><td class="num muted" style="width:24px;vertical-align:top">${n+1}</td><td style="white-space:normal"><div>${e.c}</div><div style="margin-top:4px;display:flex;gap:10px;flex-wrap:wrap">${e.cites.map(x=>citeHtml(i,x)).join("")}</div><div class="sub">${e.src}</div></td><td style="vertical-align:top;white-space:normal">${evFresh(e,i)}</td></tr>`).join("")}</tbody></table></div>
     <div class="panel"><h2>${ic("clock-counter-clockwise")}Timeline</h2><ol class="tl">${tl.map(([t,k,x])=>`<li><span class="tm">${t}</span><span class="dot ${TL_TONE[k]||""}">${ic(TL_ICON[k])}</span><div><b>${TL_LABEL[k]}.</b> ${tx(x)}</div></li>`).join("")}</ol></div>`;
   const right = `<div style="padding:16px">${proposalPane(i)}
+    <div style="margin-top:12px">${handoffBtn("incident", i.id)}</div>
     <div style="margin-top:16px"><h3 style="color:var(--ink-2);font-weight:500;margin-bottom:8px">About this incident</h3><dl class="facts" style="grid-template-columns:96px 1fr">
       <dt>Context</dt><dd style="display:flex;gap:6px;align-items:center">${swatch(c.id)}${c.name}${c.protected?ic("lock-simple","muted"):""}</dd>
       <dt>Namespace</dt><dd>${i.ns||"cluster-scoped"}</dd><dt>Opened</dt><dd>${i.opened}, ${i.age} ago</dd>
@@ -3349,6 +3393,7 @@ const PAL_ITEMS = [
   ...TW_INC.map(i=>({l:`${i.code} ${i.title}`,kind:`Incident in ${i.ctx}`,inc:i.id})),
   ...CONTEXTS.map(c=>({l:`Switch to ${c.name}`,kind:"Context",ctx:c.id})),
   {l:"Open terminal for this context",kind:"Command",act:"dock"},{l:"Toggle theme",kind:"Command",act:"theme"},{l:"Ask the assistant",kind:"Command",act:"drawer"},
+  {l:"Ask in your AI CLI (current object)",kind:"Command",act:"handoff-pal"},{l:"Stop the MCP server",kind:"Command",act:"mcpstop"},{l:"MCP server settings",kind:"Command",act:"mcpsettings"},
 ];
 let palIdx = 0;
 function openPalette(){
@@ -3389,6 +3434,7 @@ function render(){
   const body = denied ? webDenied() : authed ? (SCREENS[S.screen]||SCREENS.overview)() : authScreen();
   renderWebGate();
   $("#main").innerHTML = `${c.protected?`<div class="protected" role="note">${ic("lock-simple")}${c.name} is protected. Destructive actions need the object's name typed to confirm.</div>`:""}
+    ${mcpStrip()}
     ${["welcome","settings","home",...TWIN].includes(S.screen)?"":renderTabs()}
     <div class="body-wrap"><div style="display:flex;flex-direction:column;flex:1;min-width:0;min-height:0">${body}</div>${S.drawer?drawerHtml():""}</div>
     ${dockHtml()}`;
@@ -3655,21 +3701,21 @@ function keepTab(id){ const t=S.tabs.find(x=>x.id===id); if(t&&t.preview){ t.pre
 /* ---------- dock sessions (UXR-K1) ---------- */
 const DOCK_KIND = ["local","exec","node"];
 function dockCloseReq(list){
-  const live = list.filter(i=>(i===1 && S.term!=="ended") || i===2);
+  const live = list.filter(i=>(i===1 && S.term!=="ended") || i===2 || (i===3 && S.aitab));
   if (!live.length || S.mode==="eks"){ dockCloseNow(list); return; }
   S.dockclose = list.join(","); openDockClose();
 }
 function dockCloseNow(list){ S.dockclosed = [...new Set([...dockGone(), ...list])].join(","); S.dockclose=""; closeOverlay(); render(); }
 function openDockClose(){
-  const list = S.dockclose.split(",").filter(x=>x!=="").map(Number), node = list.includes(2), exec = list.includes(1) && S.term!=="ended";
+  const list = S.dockclose.split(",").filter(x=>x!=="").map(Number), node = list.includes(2), exec = list.includes(1) && S.term!=="ended", ai = list.includes(3) && S.aitab, aiRun = ai && S.aitab==="running";
   const one = list.length===1;
-  const title = one ? (node ? "Close the node shell on ip-10-4-3-08?" : exec ? "End the shell in checkout-api-7d9f8c6b5-2xkqp?" : "Close the local terminal?") : `Close ${list.length} terminal sessions?`;
+  const title = one ? (node ? "Close the node shell on ip-10-4-3-08?" : exec ? "End the shell in checkout-api-7d9f8c6b5-2xkqp?" : ai ? (aiRun ? `End ${aiTool().name} and close?` : `Close ${aiTabLabel()}?`) : "Close the local terminal?") : `Close ${list.length} terminal sessions?`;
   const rows = [exec?`<li><b>sh: checkout-api-7d9f8c6b5-2xkqp</b> (staging-eu, checkout, container api): the shell ends and commands still running in it stop. The pod is not changed.</li>`:"",
     node?`<li><b>node shell: ip-10-4-3-08</b> (staging-eu): the privileged pod <code>node-shell-ip-10-4-3-08-x7k2p</code> in <code>kube-system</code> is deleted. This is a change to the cluster. Dry run: passed.</li>`:"",
-    list.includes(0)?`<li><b>kubectl: staging-eu</b>: the local shell ends.</li>`:"", list.includes(1)&&!exec?`<li><b>sh: checkout-api-7d9f8c6b5-2xkqp</b>: already ended; its text is discarded.</li>`:""].join("");
+    list.includes(0)?`<li><b>kubectl: staging-eu</b>: the local shell ends.</li>`:"", list.includes(1)&&!exec?`<li><b>sh: checkout-api-7d9f8c6b5-2xkqp</b>: already ended; its text is discarded.</li>`:"", ai?aiCloseRow():""].join("");
   $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="${title}"><div class="dialog-h"><div style="min-width:0"><h2>${node?ic("warning")+" ":""}${title}</h2><div class="muted" style="margin-top:4px">The text in ${one?"the tab is":"these tabs is"} discarded. Ended sessions close without asking.</div></div></div>
     <div class="dialog-b"><ul style="margin:0;padding-left:18px;display:grid;gap:6px">${rows}</ul></div>
-    <div class="dialog-f"><button class="btn" data-act="cancel">Keep open</button><button class="btn ${node?"danger":"primary"}" data-act="dockclosego">${node?"Delete the pod and close":one&&exec?"End and close":"Close"}</button></div></div>`;
+    <div class="dialog-f"><button class="btn" data-act="cancel">Keep open</button><button class="btn ${node?"danger":"primary"}" data-act="dockclosego">${node?"Delete the pod and close":one&&(exec||aiRun)?"End and close":"Close"}</button></div></div>`;
   $("#scrim").classList.add("open");
 }
 
@@ -3746,8 +3792,8 @@ const UX_ACTS = {
   tabreopen: el => { closeMenus(); reopenTab(el.dataset.k); },
   tabcopy: el => { closeMenus(); const t=S.tabs.find(x=>x.id===el.dataset.k); toast(`Copied ${t?t.label.replace(/^(Pod|Logs): /,""):"the name"}`); },
   dockclose1: el => { closeMenus(); dockCloseReq([+el.dataset.k]); },
-  dockcloseothers: el => { closeMenus(); dockCloseReq([0,1,2].filter(i=>i!==+el.dataset.k && !dockGone().includes(i))); },
-  dockcloseall: () => { closeMenus(); dockCloseReq([0,1,2].filter(i=>!dockGone().includes(i))); },
+  dockcloseothers: el => { closeMenus(); dockCloseReq([0,1,2,3].filter(i=>(i<3||S.aitab) && i!==+el.dataset.k && !dockGone().includes(i))); },
+  dockcloseall: () => { closeMenus(); dockCloseReq([0,1,2,3].filter(i=>(i<3||S.aitab) && !dockGone().includes(i))); },
   dockclosego: () => { dockCloseNow(S.dockclose.split(",").filter(x=>x!=="").map(Number)); toast(S.dockclose.includes("2")?"Node shell closed: its pod was deleted, result reported by the backend":"Terminal closed"); },
   dockmax: () => { S.dockmax = S.dockmax==="1" ? "" : "1"; S.dock=true; render(); },
   termreconnect: () => { closeMenus(); S.term="open"; render(); toast("New shell in checkout-api-7d9f8c6b5-2xkqp: the pod was recreated, so this is a new session"); },
@@ -3851,6 +3897,386 @@ document.addEventListener("keydown", e=>{
   if ((mod || e.altKey) && /^[a-z]$/.test(k) && !(mod && ["k","j","i","l"].includes(k))) { e.stopImmediatePropagation(); return; }
 }, true);
 
+/* =====================================================================
+   AI tools (owner decision 2026-11-30, both built in full; desktop only).
+   1. MCP server: local only, off by default, started by the user. It reads and proposes (A10): a proposal opens the
+      normal confirmation (A4) with the origin line "Proposed by <client> through MCP", and the client is told the
+      result. Only contexts the user ticks are exposed (none by default). Tokens are shown once and never logged (D7).
+   2. AI CLI handoff: starts the user's own command in a dock tab with a kubeconfig for one context (0600 temp file,
+      deleted when the tab closes). That tool runs with the user's rights, outside lens-oss's confirmation; the dialog
+      says so, and a protected context asks for the typed name first.
+   Mock keys (strings, so the hash parser sets them): mcp, mcptab, mcpprop, mcptr, cli, cliedit, clidetect, handoff,
+   hsrc, hstep, hmcp, aitab, aictx, aitool. Deep links are listed in NOTES.md, "AI tools".
+   ===================================================================== */
+Object.assign(S, {mcp:"off", mcptab:"server", mcptools:"read", mcpprop:"", mcptr:"http", cli:"ok", cliedit:"", clidetect:"", handoff:"", hsrc:"", hstep:"1", hmcp:"", aitab:"", aictx:"", aitool:"0"});
+const MCP_PORT = "47615", MCP_SOCK = "/run/user/1000/lens-oss/mcp.sock";
+/* fictional, and shaped so nobody mistakes it for a real credential */
+const MCP_TOKEN = "lensmcp-EXAMPLE-not-a-real-token-4b7d2e91", MCP_TOKEN_NEW = "lensmcp-EXAMPLE-not-a-real-token-9c03af58";
+const MCP_CLIENT = "editor", AI_TMP = "/tmp/lens-oss-ai-7c41/kubeconfig";
+const mcpOn = () => ["new","running","refused","rotated"].includes(S.mcp);
+const mcpClient = () => ["running","refused"].includes(S.mcp);
+const mcpWaiting = () => S.mcpprop==="waiting" || S.mcpprop==="queued";
+const mcpExposed = () => S.mcp==="off" ? [] : ["kind-dev","staging-eu"];
+const mcpAddr = () => S.mcptr==="sock" ? MCP_SOCK : `http://127.0.0.1:${S.mcp==="port"?MCP_PORT:MCP_PORT}/mcp`;
+const desktopOnly = what => `<div class="notice warn"><div><div class="tt">Desktop only</div>${what} is not available in web mode. A web page cannot listen on your computer or start a program on it.</div></div>`;
+
+/* ---------- status bar and title-area indicator ---------- */
+function mcpStatus(){
+  if (S.mode==="eks") return "";
+  if (mcpClient()) return `<button class="mcp-st" data-act="mcpsettings" title="An AI client is connected: ${MCP_CLIENT}, through the lens-oss MCP server. Open MCP server settings.">${ic("plugs-connected")}AI client connected${mcpWaiting()?`<span class="nb" aria-label="1 proposal waiting">1</span>`:""}</button><button class="mcp-stop" data-act="mcpstop" title="Stop the MCP server now. Connected clients are disconnected.">${ic("stop")}Stop</button>`;
+  if (mcpOn()) return `<button class="mcp-st on" data-act="mcpsettings" title="The MCP server is running on this machine. No client is connected.">${ic("plugs")}MCP server on</button>`;
+  return "";
+}
+function mcpStrip(){
+  if (S.mode==="eks" || !mcpClient()) return "";
+  return `<div class="mcp-strip" role="status">${ic("plugs-connected")}<b>An AI client is connected</b>
+    <span class="tx" title="It reads ${mcpExposed().join(" and ")} and can only propose; nothing changes until you confirm.">${MCP_CLIENT} through MCP, since 14:02. It reads ${mcpExposed().length} contexts and can only propose.</span>
+    ${mcpWaiting()?`<button class="btn mcp-badge" data-act="mcpreview">${ic("bell-ringing")}1 proposal waiting</button>`:""}
+    <span class="sp"></span><button class="btn ghost" data-act="mcpsettings">Details</button><button class="btn danger" data-act="mcpstop">${ic("stop")}Stop server</button></div>`;
+}
+
+/* ---------- Settings > AI tools > MCP server ---------- */
+const MCP_READ = [
+  ["read.list","Lists of any kind the app shows, with freshness (live, stale since, snapshot)"],
+  ["read.details","One object's details, conditions and owner chain; Secrets as key names and sizes only"],
+  ["read.logs","Pod logs, last 200 lines per container, credentials masked (the assistant's rule)"],
+  ["read.events","Events for an object or a namespace"],
+  ["read.metrics","CPU and memory from the metrics server, or \"no metrics server\""],
+  ["read.helm","Releases, revisions, status and which objects changed; never values"],
+  ["read.topology","Topology edges and why each exists"],
+  ["read.problems","The Problems list with the backend's reason"],
+  ["read.delivery","Argo CD applications, Flux resources and Rollouts"],
+  ["read.scaling","Autoscalers, KEDA, recommendations, Karpenter and the scaling chain"]];
+const MCP_PROP = [
+  ["propose.delete","Delete a pod, deployment or any object","Destructive","k8s.deleteResource"],
+  ["propose.evict","Evict a pod (respects disruption budgets)","Destructive",""],
+  ["propose.scale","Scale a workload (to 0 is destructive)","Write","k8s.scale"],
+  ["propose.restart","Restart a workload","Write",""],
+  ["propose.apply","Apply an edited manifest","Write","k8s.applyManifest"],
+  ["propose.cordon / uncordon","Cordon or uncordon a node","Write",""],
+  ["propose.drain","Drain a node","Destructive","k8s.drainNode"],
+  ["propose.helm.rollback","Roll back a release (destructive under A4)","Destructive","k8s.helmRollback"],
+  ["propose.helm.uninstall","Uninstall a release","Destructive","k8s.helmUninstall"],
+  ["propose.cert.renew","Renew a cert-manager certificate","Write",""],
+  ["propose.argo.sync","Sync an Argo CD application","Write",""],
+  ["propose.flux.reconcile","Reconcile a Flux resource","Write",""],
+  ["propose.rollout.promote","Promote a rollout","Write",""],
+  ["propose.scaling.pin","Pin replicas, pause or resume KEDA, protect a node from disruption","Write",""],
+  ["propose.esync","Refresh or create an ExternalSecret","Write",""]];
+function mcpNotice(){
+  const n = (tone, tt, body, acts="") => `<div class="notice ${tone}"><div style="flex:1;min-width:0"><div class="tt">${tt}</div>${body}${acts?`<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">${acts}</div>`:""}</div></div>`;
+  if (S.mcp==="port") return n("bad",`Could not start: 127.0.0.1:${MCP_PORT} is in use`,`Another program is already listening on that port. lens-oss did not take it over, and nothing was started. Choose another port, or use a local socket.`,`<button class="btn" data-act="mcpport">Use port 47616 and start</button><button class="btn" data-act="mcpsock">Use a local socket instead</button>`);
+  if (S.mcp==="stopped") return n("warn","Stopped at 14:15:02 while a client was connected",`You stopped the server. ${MCP_CLIENT} was disconnected and told "server stopped". Its waiting proposal (scale payments-gateway in staging-eu) was cancelled and its confirmation closed; nothing ran. Nothing listens now.`);
+  if (S.mcp==="rotated") return n("", `Token for ${MCP_CLIENT} rotated at 14:16:40`,`The old token stopped working at once. ${MCP_CLIENT} was disconnected and needs the new token, shown below once. Copy it now: lens-oss keeps only a hash.`);
+  if (S.mcp==="refused") return n("warn",`${MCP_CLIENT} asked for prod-payments, which is not exposed`,`Refused at 14:12:30. ${MCP_CLIENT} was told "context not exposed"; nothing was read from prod-payments. It is logged in Activity. Tick the context under Contexts if you want clients to read it.`,`<button class="btn" data-act="mcptab" data-k="contexts">Open Contexts</button><button class="btn" data-act="mcptab" data-k="activity">Open Activity</button>`);
+  if (mcpWaiting()) return n("warn",`1 proposal from ${MCP_CLIENT} is waiting for you`,`Scale payments-gateway in staging-eu from 3 to 5, proposed 14:12:41. Nothing has run. ${MCP_CLIENT} waits for your answer.`,`<button class="btn primary" data-act="mcpreview">Review and confirm</button>`);
+  if (S.mcpprop==="confirmed") return n("",`Confirmed at 14:13:05: scale payments-gateway to 5`,`You confirmed the proposal from ${MCP_CLIENT}. The dry run ran again first and passed; the change was applied, result reported by the backend. ${MCP_CLIENT} was told: confirmed, applied.`);
+  if (S.mcpprop==="declined") return n("",`Declined at 14:13:05: scale payments-gateway to 5`,`You declined the proposal from ${MCP_CLIENT}. Nothing ran. ${MCP_CLIENT} was told: declined by the user.`);
+  return "";
+}
+function mcpServerTab(){
+  const shown = S.mcp==="new" ? MCP_TOKEN : S.mcp==="rotated" ? MCP_TOKEN_NEW : "", none = S.mcp==="off";
+  const tokRow = (nm, tok, made) => `<div class="tokrow"><div style="min-width:0"><b>${nm}</b> <span class="muted">${made}</span></div>
+    <div class="acts"><button class="btn ${tok?"primary":""}" data-act="mcpcopy" ${tok?"":`disabled title="Only a hash of the token is kept, so it cannot be copied again. Rotate to get a new one."`}>${ic("copy")}Copy</button><button class="btn" data-act="mcprotate">${ic("arrows-clockwise")}Rotate</button><button class="btn danger" data-act="mcprevoke">Revoke</button></div>
+    <div class="tokv">${tok?`<code class="tok">${tok}</code><div class="ho-h">Shown once. It is masked when you leave this page.</div>`:`<span class="mono muted">••••••••••••••••</span>`}</div></div>`;
+  const bearer = shown || "<token>";
+  const cfg = S.mcptr==="sock"
+    ? `{\n  "mcpServers": {\n    "lens-oss": {\n      "command": "lens-oss",\n      "args": ["mcp-bridge", "--socket", "${MCP_SOCK}"],\n      "env": { "LENS_OSS_MCP_TOKEN": "${bearer}" }\n    }\n  }\n}`
+    : `{\n  "mcpServers": {\n    "lens-oss": {\n      "url": "http://127.0.0.1:${MCP_PORT}/mcp",\n      "headers": {\n        "Authorization": "Bearer ${bearer}"\n      }\n    }\n  }\n}`;
+  return `
+    <div class="set-row"><div>Listen on<div class="hint">This machine only, never another address. Change it while the server is off.</div></div><div>
+      <div class="seg"><button aria-pressed="${S.mcptr!=="sock"}" data-act="mcptr" data-k="http" ${mcpOn()?"disabled":""}>HTTP on 127.0.0.1</button><button aria-pressed="${S.mcptr==="sock"}" data-act="mcptr" data-k="sock" ${mcpOn()?"disabled":""}>Local socket</button></div>
+      <div style="margin-top:8px">${S.mcptr==="sock"?`<span class="mono">${MCP_SOCK}</span> <span class="muted">(mode 0600, removed when the server stops)</span>`:`<label class="muted">Port <input class="typename" style="width:110px;margin:0 0 0 6px;display:inline-block${S.mcp==="port"?";border-color:var(--bad)":""}" value="${MCP_PORT}" aria-label="Port" ${mcpOn()?"disabled":""}></label>`}</div></div></div>
+    <div class="set-row"><div>Access tokens<div class="hint">One per client. A client without a valid token is refused. Shown once when created or rotated; lens-oss keeps only a hash, and tokens never reach logs.</div></div><div>
+      ${none?`<div class="muted">No client tokens yet. Add a client to create one; you see its token once.</div>`:`${tokRow(MCP_CLIENT, shown, S.mcp==="rotated"?"rotated 14:16":"created 14:01")}${tokRow("terminal-agent","","created Nov 24")}`}
+      <div style="margin-top:8px"><button class="btn" data-act="mcpadd">${ic("plus")}Add a client</button></div></div></div>
+    <div class="set-row"><div>Client config<div class="hint">Generic JSON for MCP clients that read an "mcpServers" block. Your client's documentation says where it goes.${shown?"":" The token is not filled in after it was shown once."}</div></div><div>
+      <pre class="code" style="border:1px solid var(--line);border-radius:var(--r-m);padding:8px 12px;white-space:pre-wrap;word-break:break-all">${cfg.replace(/</g,"&lt;")}</pre>
+      <div style="margin-top:8px"><button class="btn" data-act="mcpcfg">${ic("copy")}Copy client config</button></div></div></div>`;
+}
+function mcpContextsTab(){
+  const ex = mcpExposed();
+  return `<div class="muted" style="padding:8px 0">A client sees only the contexts ticked here. None is ticked until you choose. A call for any other context is refused and logged.</div>
+    <table class="t mcp-tbl"><thead><tr><th style="width:1%">Exposed</th><th>Context</th><th>What a client gets</th></tr></thead><tbody>
+    ${CONTEXTS.map(c=>{ const on = ex.includes(c.id), auth = c.state==="auth";
+      return `<tr><td><input type="checkbox" ${on?"checked":""} ${auth?"disabled":""} aria-label="Expose ${c.name}" data-act="mcpctx" data-k="${c.id}"></td>
+      <td class="nw"><span style="display:inline-flex;gap:6px;align-items:center">${swatch(c.id)}<b>${c.name}</b>${c.protected?` <span class="badge acc">${ic("lock-simple")}protected, production</span>`:""}</span></td>
+      <td class="muted">${auth?"Signed out. A client gets \"sign-in needed\"; sign in from Connections first."
+        : c.protected?(on?"Reads, and proposals that ask for the typed name.":"Not exposed. Ticking it asks you to confirm. Every proposal here still needs the object's name typed.")
+        : on?"Reads of what the screens show, and proposals.":"Not exposed."}</td></tr>`; }).join("")}</tbody></table>`;
+}
+function mcpToolsTab(){
+  const prop = S.mcptools==="propose";
+  const seg = `<div class="seg" style="margin:10px 0 4px"><button aria-pressed="${!prop}" data-act="mcptools" data-k="read">${ic("eye")} Read tools (${MCP_READ.length})</button><button aria-pressed="${prop}" data-act="mcptools" data-k="propose">${ic("lightbulb")} Propose tools (${MCP_PROP.length})</button></div>`;
+  if (!prop) return `${seg}
+    <div class="muted" style="margin:6px 0">Return what the screens show, through the same calls, with freshness. Never Secret values, Helm values, ConfigMap values or terminal text. Untick a tool to hide it from every client.</div>
+    <table class="t mcp-tbl"><tbody>${MCP_READ.map(([t,d])=>`<tr><td class="mono nw" style="width:1%">${t}</td><td>${d}</td><td class="num" style="width:1%"><input type="checkbox" checked aria-label="Allow ${t}"></td></tr>`).join("")}</tbody></table>`;
+  return `${seg}
+    <div class="muted" style="margin:6px 0">Change nothing. Each opens the normal confirmation in this window, marked "Proposed by &lt;client&gt; through MCP", with lens-oss's own dry run. The client is told confirmed, declined, failed or cancelled.</div>
+    <table class="t mcp-tbl"><thead><tr><th>Tool</th><th>Proposes</th><th>Risk</th><th>Backend capability</th><th></th></tr></thead><tbody>${MCP_PROP.map(([t,d,r,c])=>`<tr><td class="mono nw">${t}</td><td>${d}</td><td><span class="badge ${r==="Destructive"?"bad":"warn"}">${r}</span></td><td class="nw">${c?`<span class="mono muted">${c}</span>`:`<span class="muted" title="Not in the backend catalog (srelens rev e46211d0); lens-oss runs this action itself, through the same confirmation">lens-oss action</span>`}</td><td class="num"><input type="checkbox" checked aria-label="Allow ${t}"></td></tr>`).join("")}</tbody></table>
+    <div class="notice" style="margin-top:12px"><div><div class="tt">Not offered to clients</div>Pod shell, node shell, port forwards, revealing a Secret value and revealing Helm values. Each would hand a shell, a local port or a secret to the client, so a client that asks is told "not offered". You can still do them yourself.</div></div>`;
+}
+function mcpClientsTab(){
+  const on = mcpClient();
+  return `<div class="muted" style="padding:8px 0">The name is what the client reports, next to the token it used. Disconnect ends the session; the token keeps working until you rotate or revoke it.</div>
+    <table class="t mcp-tbl"><thead><tr><th>Client</th><th>Connected since</th><th>Last call</th><th></th></tr></thead><tbody>
+    <tr><td class="nm nw">${MCP_CLIENT}<div class="sub">token ${MCP_CLIENT}</div></td><td class="nw">${on?`<span class="st ok">14:02:15</span>`:`<span class="st idle">Not connected</span>`}</td>
+      <td>${on?(S.mcp==="refused"?`14:12:30 <span class="mono">read.list</span> on prod-payments, refused`:mcpWaiting()?`14:12:41 <span class="mono">propose.scale</span>, waiting for you`:`14:11:58 <span class="mono">read.events</span> on staging-eu`):S.mcp==="rotated"?"14:16:40, disconnected: token rotated":S.mcp==="stopped"?"14:15:02, disconnected: server stopped":"14:11:58 today"}</td>
+      <td class="num">${on?`<button class="btn danger" data-act="mcpdisc">Disconnect</button>`:""}</td></tr>
+    <tr><td class="nm nw">terminal-agent<div class="sub">token terminal-agent</div></td><td><span class="st idle">Not connected</span></td><td class="muted">yesterday 17:40</td><td></td></tr></tbody></table>`;
+}
+function mcpActivityTab(){
+  const rows = [];
+  if (S.mcp==="rotated") rows.push(["14:16:40","you","token.rotate",`token ${MCP_CLIENT}`,`<span class="st idle">Old token revoked, ${MCP_CLIENT} disconnected</span>`]);
+  if (S.mcp==="stopped") rows.push(["14:15:02","you","server.stop","127.0.0.1:"+MCP_PORT,`<span class="st idle">Stopped, 1 client disconnected</span>`],["14:15:02",MCP_CLIENT,"propose.scale","staging-eu / payments / Deployment payments-gateway, 3 to 5",`<span class="st idle">Cancelled: server stopped; client told</span>`]);
+  if (S.mcpprop) rows.push(["14:12:41",MCP_CLIENT,"propose.scale","staging-eu / payments / Deployment payments-gateway, 3 to 5",
+    {waiting:`<span class="st warn">Waiting for you</span>`,queued:`<span class="st warn">Waiting for you</span>`,confirmed:`<span class="st ok">Confirmed 14:13:05, applied; client told</span>`,declined:`<span class="st idle">Declined by you 14:13:05; client told</span>`}[S.mcpprop], "hl"]);
+  if (S.mcp==="refused") rows.push(["14:12:30",MCP_CLIENT,"read.list","prod-payments / Pods",`<span class="st bad">Refused: context not exposed</span>`,"hl"]);
+  if (S.mcp!=="off" && S.mcp!=="port") rows.push(["14:11:58",MCP_CLIENT,"read.events","staging-eu / payments, last hour",`<span class="st ok">8 events, live</span>`],
+    ["14:11:40",MCP_CLIENT,"read.logs","staging-eu / payments / payments-gateway-66b4d7c8f-lm5sd, container gateway",`<span class="st ok">200 lines, credentials masked</span>`],
+    ["14:11:02",MCP_CLIENT,"read.problems","staging-eu",`<span class="st ok">5 problems, live</span>`],
+    ["14:02:15",MCP_CLIENT,"connect",`token ${MCP_CLIENT}`,`<span class="st ok">Connected</span>`],
+    ["14:02:11","you","server.start","127.0.0.1:"+MCP_PORT,`<span class="st ok">Listening</span>`]);
+  if (S.mcp==="port") rows.push(["14:02:11","you","server.start","127.0.0.1:"+MCP_PORT,`<span class="st bad">Port in use, not started</span>`]);
+  rows.push(["13:51:40",MCP_CLIENT,"propose.scale","kind-dev / checkout / Deployment cart-worker, to 2",`<span class="st idle">Declined by you; client told</span>`]);
+  return `<div class="muted" style="padding:8px 0">Every call, newest first. Kept in memory until you quit; confirmed changes are also in Audit. It never holds tokens, Secret values or what a tool returned.</div>
+    <table class="t mcp-tbl"><thead><tr><th>Time</th><th>Client</th><th>Tool</th><th>Target</th><th>Result</th></tr></thead><tbody>
+    ${rows.map(([t,c,tool,tg,r,hl])=>`<tr class="${hl||""}"><td class="muted nw">${t}</td><td class="nw">${c}</td><td class="mono nw">${tool}</td><td>${tg}</td><td>${r}</td></tr>`).join("")}</tbody></table>`;
+}
+function mcpPane(){
+  if (S.mode==="eks") return desktopOnly("The MCP server");
+  const on = mcpOn(), cl = mcpClient();
+  const pill = S.mcp==="port" ? `<span class="st bad">Could not start</span>` : on ? `<span class="st ok">Running</span>` : `<span class="st idle">Off</span>`;
+  const sub = S.mcp==="port" ? `Nothing listens. The port was in use at 14:02:11.`
+    : on ? `Listening on <span class="mono">${mcpAddr()}</span>, this machine only. Started by you at 14:02:11; stops when lens-oss quits.`
+    : `Nothing listens.${S.mcp==="stopped"?"":" It is off until you start it, and it never starts by itself."}`;
+  const tabs = [["server","Server"],["contexts",`Contexts (${mcpExposed().length} of ${CONTEXTS.length})`],["tools",`Tools (${MCP_READ.length+MCP_PROP.length})`],["clients",`Clients${cl?" (1 connected)":""}`],["activity","Activity"]];
+  const body = {server:mcpServerTab, contexts:mcpContextsTab, tools:mcpToolsTab, clients:mcpClientsTab, activity:mcpActivityTab}[S.mcptab] || mcpServerTab;
+  return `<div class="muted" style="padding:6px 0 0">Lets an AI client on this machine read what lens-oss shows and propose changes. Proposals open the same confirmation as your own clicks; a client never changes anything by itself.</div>
+    <div class="mcp-card"><div class="r1">${ic("plugs-connected")}<div style="min-width:0;flex:1"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Server</b>${pill}${cl?`<span class="badge acc">1 client connected</span>`:""}</div>
+      <div class="muted" style="margin-top:2px">${sub}</div></div>
+      ${on?`<button class="btn danger" data-act="mcpstop">${ic("stop")}Stop server</button>`:`<button class="btn primary" data-act="mcpstart">${ic("play")}${S.mcp==="port"?"Try again":"Start"}</button>`}</div></div>
+    ${mcpNotice()}
+    <div class="subtabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${S.mcptab===k}" data-act="mcptab" data-k="${k}">${l}</button>`).join("")}</div>
+    ${body()}`;
+}
+
+/* ---------- MCP proposals: the normal confirmation, with the origin line ---------- */
+const mcpPropEl = () => ({dataset:{name:"payments-gateway", ns:"payments", cx:"staging-eu", mcp:MCP_CLIENT}});
+function openMcpProposal(){
+  if (S.ctx!=="staging-eu"){ toast(`The proposal is for staging-eu. Switch to staging-eu to review it`); return; }
+  S.mcpprop = "waiting"; S.mcp = "running"; render(); openConfirm("scale", mcpPropEl());
+}
+const _openConfirmBase = openConfirm;
+openConfirm = function(key, el){
+  _openConfirmBase(key, el);
+  if (!el?.dataset?.mcp || !S.pending) return;
+  S.pending.mcp = el.dataset.mcp;
+  const b = $("#scrim .dialog-b"), f = $("#scrim .dialog-f"), who = el.dataset.mcp;
+  if (b) b.insertAdjacentHTML("afterbegin", `<div class="mcp-origin" role="note">${ic("plugs-connected")}<div><b>Proposed by ${who} through MCP</b> at 14:12:41. The dry run below was run by lens-oss, not by the client. ${who} is told what you decide.<div class="muted" style="margin-top:2px">The client's words: payments-gateway has 1 of 3 replicas available; scaling to 5 adds capacity while the crash is investigated.</div></div></div>`);
+  if (f){ const c = f.querySelector('[data-act="cancel"]'); if (c){ c.innerHTML = `Later <kbd>Esc</kbd>`; c.title = "Close this and keep the proposal waiting"; c.insertAdjacentHTML("afterend", `<button class="btn" data-act="mcpdecline">${ic("x")}Decline</button>`); } }
+};
+const _closeOverlayBase = closeOverlay;
+closeOverlay = function(){ const p = S.pending; _closeOverlayBase(); if (p?.mcp && S.mcpprop==="waiting"){ S.mcpprop = "queued"; render(); } };
+
+/* ---------- Settings > AI tools > CLI tools ---------- */
+const CLI_TOOLS = [
+  {name:"my-ai-cli", cmd:"my-ai-cli --flag {prompt}", path:"/usr/local/bin/my-ai-cli"},
+  {name:"other-ai-cli", cmd:"other-ai-cli chat --mcp-config {mcp_config} {prompt}", path:""}];
+const aiTool = () => CLI_TOOLS[+S.aitool] || CLI_TOOLS[0];
+function cliForm(i){
+  const t = i==null ? {name:"", cmd:""} : CLI_TOOLS[i];
+  return `<div class="cli-form"><b>${i==null?"Add a CLI tool":"Edit "+t.name}</b>
+    <label>Name<input class="typename" value="${t.name}" placeholder="my-ai-cli" aria-label="Name"></label>
+    <label>Command line<input class="typename" value="${t.cmd}" placeholder="my-ai-cli --flag {prompt}" aria-label="Command line"></label>
+    <div class="ho-h">Run as you, in your home folder, with <code>KUBECONFIG</code> set to the scoped file. <code>{prompt}</code> is the starter prompt as one argument; <code>{mcp_config}</code> is a temporary MCP client config for that tab (only when "Also connect" is ticked); <code>{context}</code> is the context name. Not run through a shell.</div>
+    <div style="display:flex;gap:6px;margin-top:10px"><button class="btn primary" data-act="clisave">Save</button><button class="btn" data-act="clicancel">Cancel</button></div></div>`;
+}
+function cliPane(){
+  if (S.mode==="eks") return desktopOnly("Ask in your AI CLI");
+  const none = S.cli==="none", det = S.clidetect==="1";
+  const list = none ? (S.cliedit ? "" : `<div class="cli-empty">${ic("terminal")}<h3>No CLI tools yet</h3><div>Add the command you already use, for example <span class="mono">my-ai-cli --flag</span>. lens-oss starts only the commands you enter here.</div>
+      <div style="display:flex;gap:6px;justify-content:center;margin-top:12px"><button class="btn primary" data-act="cliadd">${ic("plus")}Add a CLI tool</button><button class="btn" disabled title="Detect looks for the programs your commands name. Add a command first.">${ic("magnifying-glass")}Detect installed</button></div></div>`)
+    : `<table class="t mcp-tbl"><thead><tr><th>Name</th><th>Command line</th><th>On PATH</th><th></th></tr></thead><tbody>${CLI_TOOLS.map((t,i)=>`<tr><td class="nm nw">${t.name}</td><td class="mono">${t.cmd}</td>
+      <td>${det?(t.path?`<span class="st ok">Found</span><div class="sub mono">${t.path}</div>`:`<span class="st warn">Not found</span>`):`<span class="muted">Not checked</span>`}</td>
+      <td class="num nw"><button class="btn" data-act="cliedit" data-k="${i}">${ic("pencil-simple")}Edit</button> <button class="btn danger" data-act="cliremove" data-k="${i}">Remove</button></td></tr>`).join("")}</tbody></table>
+      <div style="display:flex;gap:6px;margin-top:10px"><button class="btn" data-act="cliadd">${ic("plus")}Add a CLI tool</button><button class="btn" data-act="clidetect">${ic("magnifying-glass")}Detect installed</button></div>`;
+  return `<div class="muted" style="padding:8px 0">Your own command-line AI tools. "Ask in your AI CLI" on a pod, workload, problem or incident, or in Go to, starts one in a terminal tab with a kubeconfig for one context. lens-oss never downloads, installs or updates a tool.</div>
+    ${det&&!none?`<div class="notice"><div><div class="tt">Checked PATH at 14:20:03</div>Looked in the 7 directories on PATH for the programs your commands name. Nothing was downloaded, installed or run. my-ai-cli was found; other-ai-cli was not.</div></div>`:""}
+    ${list}${S.cliedit?cliForm(S.cliedit==="new"?null:+S.cliedit):""}
+    <div class="set-row" style="margin-top:12px"><div>Scoped kubeconfig<div class="hint">Written for each tab.</div></div><div class="muted">A new file under /tmp, mode 0600, holding one context, its cluster and its user. For an exec plugin that is the plugin command, not a token it returned; if your kubeconfig stores a token for that user, the file holds it too. Deleted when the tab closes, and when lens-oss quits.</div></div>
+    <div class="set-row"><div>Starter prompt<div class="hint">You see and edit it before anything starts.</div></div><div class="muted">Built from what the screen shows: kind, name, namespace, status, restarts and the last 5 events. Never logs, Secret values, Helm values or terminal text.</div></div>
+    <div class="set-row"><div>What lens-oss checks<div class="hint">Shown in every handoff.</div></div><div class="muted">Nothing the tool does. It runs with your own Kubernetes rights, outside lens-oss's confirmation, dry run and Audit. Only proposals it sends through the lens-oss MCP server are confirmed here.</div></div>`;
+}
+
+/* ---------- the handoff dialog ---------- */
+function handoffBtn(src, key="", small=false){
+  const l = small ? "AI CLI" : "Ask in AI CLI";
+  if (S.mode==="eks") return `<button class="btn" disabled title="Desktop only: a web page cannot start a program on your computer">${ic("robot")}${l}</button>`;
+  return `<button class="btn" data-act="handoff" data-src="${src}" data-k="${key}" title="Ask in your AI CLI: start your own command-line AI tool in a terminal tab, with a kubeconfig for this context only">${ic("robot")}${l}</button>`;
+}
+function hoSubject(){
+  const src = S.handoff;
+  if (src==="workload"){ const d = DEPLOYS.find(x=>x.name===S.hsrc) || DEPLOYS[2];
+    return {ctx:S.ctx, about:`Deployment <b>${d.name}</b> in ${d.ns}`, prompt:`Why is deployment ${d.name} in namespace ${d.ns} not fully available? It reports ${d.ready} ready and ${d.upd} up to date, image ${d.img}. Events: ScalingReplicaSet at 14:01:03, "Scaled up replica set ${d.name}-66b4d7c8f to 2". Pods of the new ReplicaSet are in CrashLoopBackOff.`}; }
+  if (src==="problem"){ const o = S.hsrc || "Deployment/ledger-sync-api";
+    return {ctx:S.ctx, about:`Problem: <b>${o}</b>`, prompt:`lens-oss lists ${o} on ${ctx().name} as failing: image tag 1.9.0-rc2 not found in registry.example.com, for 8 minutes. Events: Failed at 14:06:12 (x6), "Failed to pull image registry.example.com/ledger-sync-api:1.9.0-rc2: not found". Why, and what would fix it?`}; }
+  if (src==="incident"){ const i = TW_INC.find(x=>x.id===S.hsrc) || TW_INC[0];
+    return {ctx:i.ctx, about:`Incident <b>${i.code}</b>: ${i.title}`, prompt:`Incident ${i.code} on ${byCtx(i.ctx).name}${i.ns?`, namespace ${i.ns}`:""}: ${i.title}. Opened ${i.opened}. Help me find the cause and check the proposed fix before I approve it.`}; }
+  if (src==="palette" && !S.sel) return {ctx:S.ctx, about:`Context <b>${ctx().name}</b>`, prompt:`What is failing in context ${ctx().name} right now? lens-oss's Problems list has 5 entries; the worst is Deployment payments-gateway in payments, 1 of 3 replicas available.`};
+  const p = PODS.find(x=>x.name===S.sel) || PODS[5];
+  return {ctx:S.ctx, about:`Pod <b>${p.name}</b> in ${p.ns}`, prompt:`Why is pod ${p.name} in namespace ${p.ns} in ${p.st}? It has ${p.rs} restarts in ${p.age}. Events: BackOff at 14:06:41 (x212), "Back-off restarting failed container gateway".`};
+}
+function openHandoff(src, key){
+  S.handoff = src || "pod"; S.hsrc = key || ""; S.hstep = "1"; drawHandoff();
+}
+function drawHandoff(){
+  const s = hoSubject(), cx = byCtx(s.ctx), t = aiTool(), prot = cx.protected;
+  const sw = `<span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${cx.color}"></span>`;
+  let html;
+  if (S.cli==="none") html = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("robot")}</span><div><h2 id="ho-t" style="font-size:16px">Ask in your AI CLI</h2><div class="muted" style="font-size:12px">${s.about.replace(/<\/?b>/g,"")}</div></div></div>
+    <div class="dialog-b"><div class="cli-empty" style="margin:0">${ic("terminal")}<h3>No CLI tool is set up</h3><div>Add the command you already use, for example <span class="mono">my-ai-cli --flag</span>. lens-oss starts only commands you enter, and never downloads one.</div>
+      <div style="margin-top:12px"><button class="btn primary" data-act="cliadd">${ic("plus")}Add a CLI tool</button></div></div></div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button></div></div>`;
+  else if (S.hstep==="2") html = `<div class="dialog ho" role="alertdialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="ho-t" style="font-size:16px">Start ${t.name} on ${cx.name}?</h2><div class="muted" style="font-size:12px">${cx.name} is protected. This is the extra confirmation.</div></div></div>
+    <div class="dialog-b"><dl class="target"><dt>Tool</dt><dd class="mono" style="word-break:break-all">${t.cmd}</dd><dt>Context</dt><dd class="ctxline">${sw}${cx.name} <span class="badge acc">protected</span></dd><dt>Kubeconfig</dt><dd class="mono" style="font-weight:400">${AI_TMP} (0600)</dd></dl>
+      <p style="margin:8px 0">${t.name} gets your own rights on ${cx.name}. Whatever it runs there skips lens-oss: no dry run, no typed name, no Audit entry. lens-oss cannot stop a command it has already sent. Close the tab to stop the tool.</p>
+      <label style="display:block;margin-top:8px">Type <b>${cx.name}</b> to start.<input class="typename" id="cf-name" autocomplete="off" aria-label="Type the context name to start"></label></div>
+    <div class="dialog-f"><button class="btn" data-act="hoback" style="margin-right:auto">Back</button><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn danger solid" id="cf-go" data-act="holaunch" data-expect="${cx.name}" data-block="0" disabled>Start on ${cx.name}</button></div></div>`;
+  else html = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("robot")}</span><div><h2 id="ho-t" style="font-size:16px">Ask in your AI CLI</h2><div class="muted" style="font-size:12px">Starts your own tool in a terminal tab. lens-oss gives it a kubeconfig and, if you want, a starter prompt.</div></div></div>
+    <div class="dialog-b">
+      <dl class="target"><dt>Tool</dt><dd><select class="typename" style="margin:0;font-family:var(--sans,inherit)" aria-label="Tool" data-hotool>${CLI_TOOLS.map((x,i)=>`<option value="${i}" ${+S.aitool===i?"selected":""}>${x.name}: ${x.cmd}</option>`).join("")}</select></dd>
+        <dt>Context</dt><dd class="ctxline">${sw}${cx.name}${prot?' <span class="badge acc">protected</span>':""}</dd>
+        <dt>About</dt><dd style="word-break:break-all;font-weight:400">${s.about}</dd>
+        <dt>Kubeconfig</dt><dd style="font-weight:400"><span class="mono">${AI_TMP}</span><div class="ho-h" style="margin-top:2px">Mode 0600, only the context ${cx.name}. Deleted when the tab closes.</div></dd></dl>
+      <label class="ho-l"><input type="checkbox" checked> Starter prompt</label>
+      <textarea class="typename ho-p" rows="4" aria-label="Starter prompt">${s.prompt}</textarea>
+      <div class="ho-h">Built from what lens-oss shows. No logs, Secret values, Helm values or terminal text. Passed as <code>{prompt}</code>; edit it as you like.</div>
+      <label class="ho-l"><input type="checkbox" ${mcpOn()?(S.hmcp==="1"?"checked":""):"disabled"} data-hmcp> Also connect the lens-oss MCP server</label>
+      <div class="ho-h">${mcpOn()
+        ? (mcpExposed().includes(cx.id) ? `The tool gets a token for this tab only, passed as <code>{mcp_config}</code>, and reads what you exposed. What it proposes through MCP comes back here for your confirmation. The token is revoked when the tab closes.`
+          : `${cx.name} is not exposed to MCP clients, so the tool could not read it through lens-oss. Expose it in MCP server settings first.`)
+        : `The MCP server is off. This dialog never starts it. <a class="cite" data-act="mcpsettings">Open MCP server settings</a>`}</div>
+      <div class="notice warn" style="margin:12px 0 0"><div><div class="tt">${t.name} runs with your own Kubernetes rights</div>It can do anything your kubeconfig user can do on ${cx.name}. What it does happens outside lens-oss's confirmation: no dry run, no typed name, no Audit entry. lens-oss does not check its actions. Only proposals it sends through the lens-oss MCP server are confirmed here.</div></div>
+    </div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn primary" data-act="${prot?"honext":"holaunch"}">${prot?"Next":`${ic("terminal-window")}Open in terminal`}</button></div></div>`;
+  $("#scrim").innerHTML = html; $("#scrim").classList.add("open");
+  setTimeout(()=>($("#cf-name")||$("#scrim .dialog-f .btn.primary"))?.focus(),0);
+}
+function hoLaunch(){
+  const s = hoSubject(); closeOverlay();
+  S.aictx = s.ctx; S.aitab = aiTool().path ? "running" : "notfound";
+  S.dockclosed = dockGone().filter(i=>i!==3).join(","); S.dock = true; S.dockTab = 3; render();
+  toast(S.aitab==="running" ? `Started ${aiTool().name} in a new terminal tab on ${byCtx(s.ctx).name}` : `${aiTool().name} was not found on PATH. Nothing was started`);
+}
+const aiTabLabel = () => `AI: ${aiTool().name} (${byCtx(S.aictx||S.ctx).name})`;
+function aiCloseRow(){
+  const t = aiTool();
+  if (S.aitab==="notfound") return `<li><b>${aiTabLabel()}</b>: nothing was started and no kubeconfig was written.</li>`;
+  return `<li><b>${aiTabLabel()}</b>: ${S.aitab==="running"?`${t.name} is stopped (asked to end, then ended after 5 s). `:""}The scoped kubeconfig <span class="mono">${AI_TMP}</span> is deleted${S.hmcp==="1"?" and the tab's MCP token is revoked":""}. Changes the tool already made stay.</li>`;
+}
+function aiTermBody(){
+  const t = aiTool(), cx = byCtx(S.aictx||S.ctx), s = hoSubject();
+  if (S.aitab==="notfound") return `<div class="noshell"><div class="ns-h">${t.name} was not found</div>
+<div class="ns-p">lens-oss looked for <b>${t.cmd.split(" ")[0]}</b> in the 7 directories on PATH and did not find it. Nothing was started and no kubeconfig was written. lens-oss does not download or install tools.</div>
+<div class="ns-c"><button class="btn" data-act="clisettings">Edit CLI tools</button><button class="btn" data-dclose="3">Close tab</button></div>
+<div class="ns-n">PATH comes from the environment lens-oss was started with. A tool added to PATH only in a shell profile may be missing from it.</div></div>`;
+  const head = `<span class="y">lens-oss: started ${t.name} at 14:20:11 with your own rights on ${cx.name}. lens-oss does not check what it does.</span>
+<span class="muted">KUBECONFIG=${AI_TMP} (mode 0600, context ${cx.name} only, deleted when this tab closes)</span>${S.hmcp==="1"?`\n<span class="muted">MCP: connected to the lens-oss MCP server with a token for this tab; proposals come back to lens-oss for confirmation</span>`:""}
+<span class="muted">$ ${t.cmd.replace("{prompt}",`"${mid(s.prompt,64)}"`).replace("{mcp_config}","/tmp/lens-oss-ai-7c41/mcp.json")}</span>
+`;
+  const out = `<span class="p">my-ai-cli</span> (example tool output)
+&gt; ${s.prompt}
+Reading pods and events in payments with kubectl...
+The container gateway exits with code 1 on start: it cannot reach ledger-db.example.com:5432.`;
+  if (S.aitab==="exited") return `<div class="aiw">${head}${out}
+<span class="y">${t.name} exited with code 0 at 14:31:02. The scoped kubeconfig stays until you close this tab, so Run again uses the same one.</span>
+<span class="endact"><button class="btn" data-act="airerun">${ic("arrow-clockwise")}Run again</button><button class="btn" data-dclose="3">${ic("x")}Close tab</button><button class="btn" data-act="termcopy">${ic("copy")}Copy all text</button></span></div>`;
+  return `<div class="aiw">${head}${out}
+&gt; █</div>`;
+}
+
+/* ---------- actions ---------- */
+const AI_ACTS = {
+  mcpsettings: () => { closeOverlay(); S.setPane = "mcp"; go("settings"); },
+  mcptab: el => { S.mcptab = el.dataset.k; render(); },
+  mcptr: el => { S.mcptr = el.dataset.k; render(); },
+  mcptools: el => { S.mcptools = el.dataset.k; render(); },
+  mcpstart: () => { S.mcp = "new"; S.mcpprop = ""; render(); toast(`MCP server listening on ${mcpAddr()}`); },
+  mcpport: () => { S.mcp = "new"; render(); toast("Listening on http://127.0.0.1:47616/mcp. Client configs that name 47615 need the new port"); },
+  mcpsock: () => { S.mcptr = "sock"; S.mcp = "new"; render(); toast(`Listening on ${MCP_SOCK}`); },
+  mcpstop: () => { const was = mcpClient(); if (S.pending?.mcp) _closeOverlayBase(); S.mcp = was ? "stopped" : "off"; S.mcpprop = ""; render(); toast(was ? `MCP server stopped. ${MCP_CLIENT} was disconnected` : "MCP server stopped"); },
+  mcprotate: () => { S.mcp = "rotated"; S.mcptab = "server"; S.mcpprop = ""; render(); },
+  mcprevoke: () => toast(`Mock: Revoke asks for confirmation, then the token stops working and its client is disconnected`),
+  mcpadd: () => toast("Mock: Add a client asks for a name, then shows its new token once"),
+  mcpcopy: () => toast("Token copied. It is masked when you leave this page and cannot be shown again"),
+  mcpcfg: () => toast("Client config copied"),
+  mcpdisc: () => { S.mcp = "new"; S.mcpprop = ""; render(); toast(`${MCP_CLIENT} disconnected. Its token still works; rotate or revoke it to keep it out`); },
+  mcpctx: el => { if (byCtx(el.dataset.k)?.protected && el.checked) toast(`Mock: exposing ${el.dataset.k} asks for confirmation first`); },
+  mcpreview: () => openMcpProposal(),
+  mcpdecline: () => { S.mcpprop = "declined"; _closeOverlayBase(); render(); toast(`Declined. ${MCP_CLIENT} was told: declined by the user`); },
+  confirmgo: el => { if (S.pending?.mcp){ S.mcpprop = "confirmed"; _closeOverlayBase(); render(); toast(`Confirmed. Scaled payments-gateway to 5; ${MCP_CLIENT} was told the result`); return true; } return false; },
+  handoff: el => openHandoff(el?.dataset.src, el?.dataset.k),
+  "handoff-pal": () => openHandoff("palette", ""),
+  honext: () => { S.hstep = "2"; drawHandoff(); },
+  hoback: () => { S.hstep = "1"; drawHandoff(); },
+  holaunch: () => hoLaunch(),
+  airerun: () => { S.aitab = "running"; render(); toast(`${aiTool().name} started again in this tab with the same scoped kubeconfig`); },
+  clisettings: () => { closeOverlay(); S.setPane = "cli"; go("settings"); },
+  cliadd: () => { closeOverlay(); S.setPane = "cli"; S.cliedit = "new"; go("settings"); },
+  cliedit: el => { S.cliedit = el.dataset.k; render(); },
+  clisave: () => { S.cliedit = ""; render(); toast("Mock: saved. In the app the list shows the new command"); },
+  clicancel: () => { S.cliedit = ""; render(); },
+  cliremove: el => toast(`Mock: Remove asks for confirmation, then ${CLI_TOOLS[+el.dataset.k].name} leaves the list. Nothing is uninstalled`),
+  clidetect: () => { S.clidetect = "1"; render(); },
+  dockclosego: () => { const ai = S.dockclose.split(",").includes("3"); if (!ai) return false; dockCloseNow(S.dockclose.split(",").filter(x=>x!=="").map(Number)); toast(S.aitab==="notfound" ? "Closed" : `Closed. ${AI_TMP} was deleted`); return true; },
+};
+const _actAi = act;
+act = function(a, el){ const h = AI_ACTS[a]; if (h){ const r = h(el); if (r!==false) return; } return _actAi(a, el); };
+document.addEventListener("change", e=>{ if (e.target.matches?.("[data-hotool]")){ S.aitool = e.target.value; drawHandoff(); } if (e.target.matches?.("[data-hmcp]")) S.hmcp = e.target.checked ? "1" : ""; });
+function aiDeepLinksAfterRender(){
+  try{ const h = new URLSearchParams(location.hash.slice(1));
+    if (S.mcpprop==="waiting") openConfirm("scale", mcpPropEl());
+    if (S.handoff) drawHandoff();
+    if (h.get("confirm")==="dockclose-ai"){ S.dockclose = "3"; openDockClose(); }
+  }catch(e){}
+}
+function aiDeepLinksBeforeRender(){
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (S.mcpprop && !mcpOn() && S.mcp!=="stopped") S.mcp = "running";
+  if (S.aitab){ S.dock = true; S.dockTab = 3; if (!S.aictx) S.aictx = S.ctx; if (S.aitab==="notfound" && !h.get("aitool")) S.aitool = "1"; }
+  if (h.get("confirm")==="dockclose-ai" && !S.aitab){ S.aitab = "running"; S.dock = true; S.dockTab = 3; S.aictx = S.ctx; }
+}
+/* mock bar: the AI tools selectors */
+const _mockbarBase = renderMockbar;
+renderMockbar = function(){
+  _mockbarBase();
+  const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("mcp",[["off","MCP: off (default)"],["new","MCP: running, token shown once"],["running","MCP: client connected"],["refused","MCP: context not exposed, refused"],["stopped","MCP: stopped while connected"],["port","MCP: port in use"],["rotated","MCP: token rotated"]])
+    + sel("mcptab",[["server","MCP tab: server"],["contexts","MCP tab: contexts"],["tools","MCP tab: tools"],["clients","MCP tab: clients"],["activity","MCP tab: activity"]])
+    + sel("mcpprop",[["","MCP proposal: none"],["waiting","MCP proposal: waiting (dialog)"],["queued","MCP proposal: waiting (badge)"],["confirmed","MCP proposal: confirmed"],["declined","MCP proposal: declined"]])
+    + sel("cli",[["ok","CLI tools: two set up"],["none","CLI tools: none"]])
+    + sel("handoff",[["","Handoff: closed"],["pod","Handoff: from a pod"],["workload","Handoff: from a workload"],["problem","Handoff: from a problem"],["incident","Handoff: from an incident"],["palette","Handoff: from Go to"]])
+    + sel("aitab",[["","AI tab: none"],["running","AI tab: running"],["notfound","AI tab: command not found"],["exited","AI tab: tool exited"]])
+    + sel("mcptr",[["http","MCP address: loopback port"],["sock","MCP address: Unix socket"]])
+    + sel("mcptools",[["read","MCP tools: read"],["propose","MCP tools: propose"]])
+    + sel("clidetect",[["","CLI detect: not run"],["1","CLI detect: PATH result"]])
+    + sel("cliedit",[["","CLI form: closed"],["0","CLI form: edit my-ai-cli"],["new","CLI form: add"]])
+    + sel("hstep",[["1","Handoff step: dialog"],["2","Handoff step: production typed name"]]));
+};
+document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (!["mcp","mcptab","mcpprop","cli","handoff","aitab","mcptr","mcptools","clidetect","cliedit","hstep"].includes(k)) return;
+  if (k==="mcptr"||k==="mcptools"){ S.screen = "settings"; S.setPane = "mcp"; if (k==="mcptools") S.mcptab = "tools"; else { S.mcptab = "server"; if (!mcpOn()) S.mcp = "new"; } }
+  if (k==="clidetect"||k==="cliedit"){ S.screen = "settings"; S.setPane = "cli"; S.handoff = ""; if (k==="cliedit"&&S.cliedit==="0") S.cli = "ok"; }
+  if (k==="hstep" && S.hstep==="2"){ S.cli = "ok"; S.screen = "incident"; S.inc = "i4"; S.handoff = "incident"; S.hsrc = "i4"; }
+  if (k==="mcp"||k==="mcptab"){ S.screen = "settings"; S.setPane = "mcp"; if (k==="mcp") S.mcpprop = ""; }
+  if (k==="cli" && !S.handoff){ S.screen = "settings"; S.setPane = "cli"; }
+  if (k==="mcpprop" && S.mcpprop){ if (!mcpOn()) S.mcp = "running"; if (S.mcpprop==="confirmed"||S.mcpprop==="declined"){ S.screen = "settings"; S.setPane = "mcp"; S.mcptab = "activity"; } }
+  if (k==="aitab"){ if (S.aitab){ S.dock = true; S.dockTab = 3; S.aictx = S.aictx || S.ctx; S.aitool = S.aitab==="notfound" ? "1" : "0"; S.dockclosed = dockGone().filter(i=>i!==3).join(","); } else if (S.dockTab===3) S.dockTab = 0; }
+  _closeOverlayBase(); render();
+  if (S.mcpprop==="waiting") openConfirm("scale", mcpPropEl());
+  if (S.handoff){ if (k!=="hstep") S.hstep = "1"; drawHandoff(); }
+});
+
 /* ---------- deep links read here (before the first render) ---------- */
 try{ const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("tabs")==="many"){ S.tabs = [{id:"overview",label:"Overview",pinned:true},{id:"namespaces",label:"Namespaces"},{id:"pods",label:"Pods"},{id:"services",label:"Services"},{id:"ingresses",label:"Ingresses"},{id:"hpa",label:"Autoscalers"},{id:"nodes",label:"Nodes"},{id:"jobs",label:"Jobs"},{id:"pvc",label:"Volume claims"},{id:"helm",label:"Helm releases"},{id:"logs",label:"Logs: payments-gateway-66b4d7c8f-lm5sd"},{id:"topology",label:"Topology"},{id:"problems",label:"Problems"},{id:"events",label:"Events",preview:true}];
@@ -3879,12 +4305,14 @@ try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentEle
 try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k==="mockmin") mockMin=(v==="1"); else if(k==="mockbar") mockMin=v==="0"; else if(k==="hsel") S.hsel=v; else if(k==="drawerX") S.drawerX=v==="1"; else if(k==="drawer") S.drawer=v==="1"; else if(k==="chk") S.chk=v.split(",").map(i=>PODS[+i]?.name).filter(Boolean); else if(k==="colsOpen") S.colsOpen=v==="1"; else if(k==="hideCols") v.split(",").forEach(c=>S.hideCols[c]=true); else if(k==="sel") S.sel=PODS[+v]?PODS[+v].name:v; else if(k==="gsel"){ const [a,b]=v.split(":"); S.gsel={kind:a,key:b}; } else if(k in S && typeof S[k]==="string") S[k]=v; } if(S.term==="noshell"){ S.dockTab=1; S.dock=true; } }catch(e){}
 try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(cf){ if(!new URLSearchParams(location.hash.slice(1)).get("screen")) S.screen={"argo-sync":"argo-app","argo-sync-bulk":"argo-apps","flux-reconcile":"flux","rollout-promote":"rollout"}[cf]||S.screen; if(cf==="argo-sync-bulk"&&!S.asel) S.asel="payments-gateway,cart-worker,fraud-score"; } }catch(e){}
 try{ const h=new URLSearchParams(location.hash.slice(1)), fs=h.get("fsel"), cf=h.get("confirm"); if(fs&&S.screen==="flux"&&!S.gsel) S.gsel={kind:"flux",key:fs}; if(W11_KEYS.includes(cf)&&!h.get("screen")){ const [sc,k]=W11_SCREEN[cf]; S.screen=sc; S.gsel=k?{kind:sc,key:k}:null; } }catch(e){}
+try{ aiDeepLinksBeforeRender(); }catch(e){}
 render();
 try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(DELIV_KEYS.includes(cf)) openConfirm(cf, delivEl(cf)); }catch(e){}
 try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(W11_KEYS.includes(cf)) openConfirm(cf, w11El(cf)); }catch(e){}
 try{ if(new URLSearchParams(location.hash.slice(1)).get("lock")) openLock(); }catch(e){}
 if(S.gitst==="override" && S.screen==="incident") openGitOverride();
 uxDeepLinksAfterRender();
+aiDeepLinksAfterRender();
 </script>
 </body>
 </html>
