@@ -30,6 +30,7 @@ mod table;
 mod terminals;
 mod topology;
 pub(crate) use terminals::TerminalRequest;
+pub use topology::{State as TopologyState, preview as preview_topology};
 pub(crate) mod yaml;
 
 pub use pill::{PillTone, namespace_label, namespace_tone, pod_tone};
@@ -81,10 +82,6 @@ pub(crate) struct ReleasesFeed<'a> {
 
 /// The topology as the Topology screen sees it: the inputs watch, and the graph `lens-api` made
 /// of its latest value.
-#[allow(
-    dead_code,
-    reason = "the Topology screen task reads the fields the placeholder does not"
-)]
 pub(crate) struct TopologyFeed<'a> {
     /// The inputs watch (its result is a one-element list).
     pub feed: Feed<'a, TopologyInputs>,
@@ -210,6 +207,7 @@ pub struct Screens {
     secrets: secrets::State,
     crds: crds::State,
     forwards: forwards::State,
+    topology: topology::State,
     requests: Vec<Request>,
 }
 
@@ -476,8 +474,13 @@ impl Screens {
     }
 
     /// Draws the Topology screen's body.
-    pub(crate) fn show_topology(ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
-        topology::show(ui, ctx, feeds);
+    pub(crate) fn show_topology(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        topology::show(ui, ctx, &mut self.topology, feeds, &mut self.requests);
     }
 
     /// Draws the Terminals screen's body.
