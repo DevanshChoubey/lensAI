@@ -134,18 +134,35 @@ pub(super) fn non_negative(value: Option<i32>, absent: u32, what: &str) -> Resul
     }
 }
 
-/// The tone of `have` ready out of `want`: all ready is ok, none ready of some is bad, a part is
-/// a warning, and nothing wanted is idle. The mock paints any shortfall red; a part-ready set
-/// that is rolling out is a warning here, and nothing at all ready is the red one.
+/// The tone of `have` ready out of `want`: all ready is ok, any shortfall is bad (as the mock
+/// paints it, and as the Deployments list does), and nothing wanted is idle.
 pub(super) fn ready_tone(have: u32, want: u32) -> Tone {
-    if want == 0 && have == 0 {
-        Tone::Idle
-    } else if have == want {
-        Tone::Ok
-    } else if have == 0 {
+    if have == want {
+        if want == 0 { Tone::Idle } else { Tone::Ok }
+    } else {
+        Tone::Bad
+    }
+}
+
+/// The tone of `done` completions out of `want` for a job: all done is ok, none wanted is idle,
+/// and anything short is a warning, because an unfinished job is usually still running, unless
+/// the job has failed, which is bad.
+pub(super) fn progress_tone(done: u32, want: u32, failed: bool) -> Tone {
+    if done == want {
+        if want == 0 { Tone::Idle } else { Tone::Ok }
+    } else if failed {
         Tone::Bad
     } else {
         Tone::Warn
+    }
+}
+
+/// `done` of `want` completions as a count cell with its tone; `failed` when the job has failed.
+pub(super) fn progress_cell(done: u32, want: u32, failed: bool) -> Cell {
+    Cell::Count {
+        have: done,
+        want,
+        tone: progress_tone(done, want, failed),
     }
 }
 

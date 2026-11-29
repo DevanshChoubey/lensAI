@@ -255,3 +255,7 @@ snapshot with a time), A3 (closed kinds), A4 (reveal is destructive), A5 (reveal
 resource version it was confirmed for), C5 (cells and tones computed in lens-api), D7 (secret
 values: never logged, never in errors, never sent to the assistant, dropped on expiry, switch
 and lock), D10 (lists stay virtualised).
+
+- Review change (lead): Ready counts are red on any shortfall, as the mock and the Deployments list
+  paint them, and grey at 0/0. Job completions short of the target are amber while the job runs
+  and red once it has failed.
