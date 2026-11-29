@@ -9,7 +9,10 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use lens_app::{app::App, theme};
+use lens_app::{
+    app::{App, Services},
+    theme,
+};
 
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -28,8 +31,9 @@ fn main() -> anyhow::Result<()> {
             let clock: Arc<dyn Clock> = Arc::new(SystemClock);
             let app = match make_backend(demo, &clock) {
                 Ok(backend) => {
-                    let app = App::new(backend, clock, repaint);
-                    if demo { demo_protected(app) } else { app }
+                    let services = services(demo);
+                    let app = App::with_services(backend, clock, repaint, services);
+                    if demo { demo_forwards(app) } else { app }
                 }
                 Err(error) => App::unavailable(format!("{error:#}")),
             };
@@ -70,12 +74,65 @@ fn demo_backend() -> anyhow::Result<Arc<dyn ClusterBackend>> {
     anyhow::bail!("this build has no demo mode (built without the `demo` feature)")
 }
 
-/// The demo's protected context: the mock's demo data marks `prod-payments` protected, so
-/// destructive actions there ask for the typed name. Demo only: there is no settings source for
-/// protected contexts yet, and a real run marks none.
-fn demo_protected(app: App) -> App {
-    let app = app.with_protected([lens_core::ContextId("prod-payments".to_owned())]);
-    // The mock's three port forwards, as the fixture would report them (demo only).
+/// The Wave 7 services. A real run reads and writes `settings.toml` in the user's config
+/// directory, has no system sign-in (the lock ships disabled, decision O1(c)) and no provider
+/// until one is set up in Settings. `--demo` keeps its settings in memory, with the mock's
+/// protected context, a scripted sign-in and a scripted model, so the panel and the lock can be
+/// seen without an account.
+fn services(demo: bool) -> Services {
+    if demo {
+        return demo_services();
+    }
+    let settings = dirs::config_dir().map(|dir| {
+        Arc::new(lens_api::SettingsStore::open(
+            &dir.join("lens-oss").join("settings.toml"),
+        ))
+    });
+    Services {
+        settings,
+        ..Services::default()
+    }
+}
+
+#[cfg(feature = "demo")]
+fn demo_services() -> Services {
+    use lens_api::{
+        AssistantParts, FixtureAuthenticator, FixtureHandle, FixtureScript, FixtureSignIn,
+        KeyVault, SettingsStore,
+    };
+    let mut settings = lens_core::Settings::default();
+    // The mock's demo data marks `prod-payments` protected, so destructive actions there ask for
+    // the typed name. A model on this machine needs no key.
+    settings.protected.insert("prod-payments".to_owned());
+    settings.assistant.provider = Some(lens_core::ProviderKind::Compatible);
+    settings.assistant.endpoint = Some("http://127.0.0.1:11434/v1".to_owned());
+    settings.assistant.model = Some("example-large".to_owned());
+    let handle = FixtureHandle::new(FixtureScript::AnswerAndProposal);
+    Services {
+        settings: Some(Arc::new(SettingsStore::in_memory(settings))),
+        authenticator: Some(Arc::new(FixtureAuthenticator::new([
+            FixtureSignIn::Cancel,
+            FixtureSignIn::Accept,
+        ]))),
+        assistant: Some(AssistantParts::from_fixture(&handle)),
+        vault: Some(KeyVault::memory()),
+    }
+}
+
+#[cfg(not(feature = "demo"))]
+fn demo_services() -> Services {
+    Services::default()
+}
+
+/// The mock's three port forwards, as the fixture would report them (demo only).
+#[cfg_attr(
+    not(feature = "demo"),
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "empty without the demo feature"
+    )
+)]
+fn demo_forwards(app: App) -> App {
     #[cfg(feature = "demo")]
     let app = app.with_demo_forwards();
     app

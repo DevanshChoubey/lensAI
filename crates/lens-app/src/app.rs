@@ -10,13 +10,11 @@ use crate::shell::{
 };
 use crate::theme;
 use content::{LoadState, Open, Results, Started, screen};
-use egui::{RichText, Ui};
-use lens_api::{
-    Api, BackendError, ClusterBackend, ProblemSources, Repaint, Ticket, TicketPoll, Watch,
-};
+use egui::Ui;
+use lens_api::{Api, BackendError, ClusterBackend, Repaint, Ticket, TicketPoll, Watch};
 use lens_core::{
-    Clock, ContextId, ContextInfo, DeploymentRow, EventRow, Freshness, NamespaceRow,
-    NamespaceScope, NodeRow, PodRow, Problem, QueryResult, ResultScope,
+    Clock, ContextId, ContextInfo, DeploymentRow, EventRow, NamespaceRow, NamespaceScope, NodeRow,
+    PodRow, QueryResult,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::{sync::Arc, time::SystemTime};
@@ -27,13 +25,19 @@ mod forward_entry;
 mod helm_values;
 mod hints;
 mod overlays;
+mod problems;
 mod subject;
 mod terminals;
+mod unavailable;
 mod wave4;
 mod wave5;
 mod wave6;
+mod wave7;
+pub use wave7::Services;
 
 use overlays::toggle_theme;
+use problems::ProblemsCache;
+use unavailable::unavailable_window;
 
 #[cfg(test)]
 pub(crate) mod probe;
@@ -112,6 +116,8 @@ struct Running {
     w5: wave5::Wave5,
     /// The Wave 6 screens' read, watch and revealed values (see [`wave6`]).
     w6: wave6::Wave6,
+    /// The assistant panel, Settings and the lock (see [`wave7`]).
+    w7: wave7::Wave7,
 }
 
 impl App {
@@ -122,41 +128,57 @@ impl App {
     /// When the background runtime cannot start, the app is returned in its unavailable state so
     /// the window can say so.
     pub fn new(backend: Arc<dyn ClusterBackend>, clock: Arc<dyn Clock>, repaint: Repaint) -> Self {
+        Self::with_services(backend, clock, repaint, Services::default())
+    }
+
+    /// [`App::new`] with the Wave 7 services: the settings store, the system sign-in, the
+    /// assistant's provider parts and the key vault. A service left out is the API's default: no
+    /// settings file, no sign-in (the lock is disabled), no provider.
+    pub fn with_services(
+        backend: Arc<dyn ClusterBackend>,
+        clock: Arc<dyn Clock>,
+        repaint: Repaint,
+        services: Services,
+    ) -> Self {
         match Api::new(backend, Arc::clone(&clock), repaint) {
             Ok(api) => {
+                let api = services.apply(api);
                 let contexts = Contexts::Loading(api.list_contexts());
+                let mut running = Box::new(Running {
+                    api,
+                    clock,
+                    zone: ClockZone::Local,
+                    contexts,
+                    shell: Shell::new(),
+                    current: None,
+                    scope: NamespaceScope::All,
+                    namespaces: None,
+                    namespaces_started: None,
+                    pods: None,
+                    pods_started: None,
+                    deployments: None,
+                    deployments_started: None,
+                    nodes: None,
+                    nodes_started: None,
+                    events: None,
+                    events_started: None,
+                    problems: None,
+                    palette: Palette::new(),
+                    keymap_open: false,
+                    palette_keys: Vec::new(),
+                    screens: Screens::new(),
+                    detail: None,
+                    last_seen: BTreeMap::new(),
+                    confirm: Confirmations::new(),
+                    protected: BTreeSet::new(),
+                    w4: wave4::Wave4::default(),
+                    w5: wave5::Wave5::default(),
+                    w6: wave6::Wave6::default(),
+                    w7: wave7::Wave7::default(),
+                });
+                running.protect_from_settings();
                 Self {
-                    mode: Mode::Running(Box::new(Running {
-                        api,
-                        clock,
-                        zone: ClockZone::Local,
-                        contexts,
-                        shell: Shell::new(),
-                        current: None,
-                        scope: NamespaceScope::All,
-                        namespaces: None,
-                        namespaces_started: None,
-                        pods: None,
-                        pods_started: None,
-                        deployments: None,
-                        deployments_started: None,
-                        nodes: None,
-                        nodes_started: None,
-                        events: None,
-                        events_started: None,
-                        problems: None,
-                        palette: Palette::new(),
-                        keymap_open: false,
-                        palette_keys: Vec::new(),
-                        screens: Screens::new(),
-                        detail: None,
-                        last_seen: BTreeMap::new(),
-                        confirm: Confirmations::new(),
-                        protected: BTreeSet::new(),
-                        w4: wave4::Wave4::default(),
-                        w5: wave5::Wave5::default(),
-                        w6: wave6::Wave6::default(),
-                    })),
+                    mode: Mode::Running(running),
                 }
             }
             Err(error) => Self::unavailable(error.to_string()),
@@ -242,24 +264,14 @@ impl App {
     }
 }
 
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn unavailable_window(ui: &mut Ui, message: &str) {
-    let theme = current_theme(ui);
-    egui::CentralPanel::default()
-        .frame(egui::Frame::new().fill(theme.palette.sheet))
-        .show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space(ui.available_height() / 3.0);
-                ui.label(
-                    RichText::new("lens-oss cannot reach a cluster backend")
-                        .font(theme::semibold_font(20.0))
-                        .color(theme.palette.ink),
-                );
-                ui.add_space(8.0);
-                ui.label(RichText::new(message).color(theme.palette.ink_2));
-            });
-        });
-}
+type Latest<T> = Option<Arc<QueryResult<Vec<T>>>>;
+type Lists = (
+    Latest<NamespaceRow>,
+    Latest<PodRow>,
+    Latest<DeploymentRow>,
+    Latest<NodeRow>,
+    Latest<EventRow>,
+);
 
 fn current_theme(ui: &Ui) -> theme::Theme {
     if ui.visuals().dark_mode {
@@ -269,10 +281,18 @@ fn current_theme(ui: &Ui) -> theme::Theme {
     }
 }
 
-/// The problems and what they were worked out from.
-type ProblemsCache = ((u64, u64), Option<QueryResult<Vec<Problem>>>);
-
 impl Running {
+    /// The latest result of each list watch.
+    fn latest_lists(&self) -> Lists {
+        (
+            self.namespaces.as_ref().and_then(Watch::latest),
+            self.pods.as_ref().and_then(Watch::latest),
+            self.deployments.as_ref().and_then(Watch::latest),
+            self.nodes.as_ref().and_then(Watch::latest),
+            self.events.as_ref().and_then(Watch::latest),
+        )
+    }
+
     /// When the namespace and pod lists started, for the loading words.
     fn started(&self) -> Started {
         Started {
@@ -284,24 +304,20 @@ impl Running {
     fn show(&mut self, ui: &mut Ui) {
         let now = self.clock.now();
         let (session_rows, terminal_notes) = self.begin_frame(ui, now);
-
-        let infos: &[ContextInfo] = match &self.contexts {
-            Contexts::Loaded(infos) => infos,
-            Contexts::Loading(_) | Contexts::Failed(_) => &[],
-        };
-        let views = self.context_views(infos);
-        let namespaces = self.namespaces.as_ref().and_then(Watch::latest);
-        let pods = self.pods.as_ref().and_then(Watch::latest);
-        let deployments = self.deployments.as_ref().and_then(Watch::latest);
-        let nodes = self.nodes.as_ref().and_then(Watch::latest);
-        let events = self.events.as_ref().and_then(Watch::latest);
+        if self.w7_gate(ui) {
+            return;
+        }
+        let views = self.context_views();
+        let (namespaces, pods, deployments, nodes, events) = self.latest_lists();
         let started = self.started();
         let screen_now = self.shell.current().screen();
         let (latest4, latest6) = (self.w4.latest(screen_now), self.w6.latest());
         let w4 = self.w4.feeds(screen_now, &latest4);
         let w6 = self.w6.feeds(screen_now, now, &latest6);
         let forwards = self.api.forwards();
-        let (hint, right) = (self.hint_context(), self.hint_right(&views));
+        let w7_frame = self.w7_frame(ui, &views);
+        let mut w7_out = wave7::Out::default();
+        self.hint_bar(ui, &views);
         let screens = &mut self.screens;
         let api = &self.api;
         let detail = self.detail.as_mut();
@@ -344,9 +360,9 @@ impl Running {
             helm_values: w6.helm_values,
             helm_detail: w6.helm_detail,
         };
-        keymap::view::hint_bar(ui, &current_theme(ui), hint, &right);
         let edit = self.w5.edit.as_mut();
         let dock = &mut self.w5.dock;
+        let w7 = &mut self.w7;
         let events = self.shell.show(ui, &view, |ui, ctx| {
             let results = Results {
                 namespaces: namespaces.as_deref(),
@@ -360,8 +376,11 @@ impl Running {
                 edit,
             };
             dock.show(ui, ctx);
-            screen(ui, ctx, &load_state, &results, started, screens, open);
+            w7.draw(ui, &w7_frame, &mut w7_out, |ui| {
+                screen(ui, ctx, &load_state, &results, started, screens, open);
+            });
         });
+        self.apply_w7(w7_out);
         self.settle(ui, events, detail_events, &views);
     }
 
@@ -398,56 +417,17 @@ impl Running {
         self.overlays(ui, views);
     }
 
-    /// Works out the problems again when a watch changed or time moved on, and gives the
-    /// sidebar its badge: the engine's count when it has a complete, live answer, nothing
-    /// otherwise (rules A1, A2, C5).
-    fn refresh_problems(&mut self) {
-        let Some(context) = self.current.clone() else {
-            self.problems = None;
-            self.shell.set_problem_count(None);
-            return;
-        };
-        let sources = ProblemSources {
-            pods: self.pods.as_ref().map(|w| (w, &self.scope)),
-            deployments: self.deployments.as_ref().map(|w| (w, &self.scope)),
-            nodes: self.nodes.as_ref(),
-            events: self.events.as_ref(),
-        };
-        let seconds = self
-            .clock
-            .now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs() / 5);
-        let key = (sources.generation(), seconds);
-        if self.problems.as_ref().map(|(k, _)| *k) != Some(key) {
-            let result = self.api.problems(&context, &sources);
-            self.problems = Some((key, result));
-        }
-        let count = self
-            .problems
-            .as_ref()
-            .and_then(|(_, result)| result.as_ref())
-            .and_then(|result| match result {
-                QueryResult::Value(snapshot)
-                    if snapshot.scope == ResultScope::Complete
-                        && snapshot.freshness == Freshness::Live =>
-                {
-                    Some(snapshot.value.len())
-                }
-                QueryResult::Value(_) | QueryResult::Unsupported { .. } | QueryResult::Error(_) => {
-                    None
-                }
-            });
-        self.shell.set_problem_count(count);
-    }
-
     /// Takes this frame's global keys and carries them out. The keys are in [`crate::keymap`];
     /// this only says what each action does. A modal (the palette, the keyboard map, the
     /// confirmation) makes the keys of the screens behind it wait.
     fn keys(&mut self, ui: &Ui) {
         let ctx = ui.ctx();
+        if self.keys_locked(ctx) {
+            return;
+        }
         let confirm_open = self.confirm.is_open();
         let modal = self.palette.is_open()
+            || self.w7.settings.is_some()
             || self.keymap_open
             || confirm_open
             || self.picker_visible()
@@ -504,6 +484,7 @@ impl Running {
                 Key::DeleteSelected => self.delete_subject(),
                 Key::EditYaml => self.edit_selected(),
                 Key::ToggleDock => self.toggle_dock(),
+                Key::ToggleAssistant | Key::Lock | Key::OpenSettings => self.w7_key(action),
                 Key::CloseEditor => self.close_editor(),
                 Key::DryRun => self.editor_dry_run(),
                 Key::ApplyEdit => self.editor_request_apply(),
@@ -548,6 +529,7 @@ impl Running {
 
     /// Opens a screen from a key or the palette: selects its tab and drops an open pod detail.
     fn go(&mut self, item: NavItem) {
+        self.close_settings();
         self.leave_editor_for(item);
         self.detail = None;
     }
@@ -628,7 +610,11 @@ impl Running {
             .insert(id.clone(), rail_status(latest.as_deref()));
     }
 
-    fn context_views(&self, infos: &[ContextInfo]) -> Vec<ContextView> {
+    fn context_views(&self) -> Vec<ContextView> {
+        let infos: &[ContextInfo] = match &self.contexts {
+            Contexts::Loaded(infos) => infos,
+            Contexts::Loading(_) | Contexts::Failed(_) => &[],
+        };
         infos
             .iter()
             .enumerate()
@@ -672,7 +658,10 @@ impl Running {
             ShellEvent::NavSelected(_) | ShellEvent::TabClosed(_) => {
                 self.detail = None;
                 self.w5.edit = None;
+                self.close_settings();
             }
+            ShellEvent::AssistantToggled => self.toggle_assistant(),
+            ShellEvent::SettingsRequested => self.open_settings(),
             ShellEvent::ThemeToggled => toggle_theme(ui),
             ShellEvent::DockToggled => self.toggle_dock(),
             ShellEvent::PaletteRequested if !self.confirm.is_open() => {
@@ -794,5 +783,7 @@ mod tests_terminals;
 mod tests_wave5;
 #[cfg(test)]
 mod tests_wave6;
+#[cfg(test)]
+mod tests_wave7;
 #[cfg(test)]
 mod tests_yaml;

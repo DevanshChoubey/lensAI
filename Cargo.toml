@@ -21,6 +21,9 @@ srelens-llm = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5
 srelens-agent = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
 # OS keychain for the assistant's API key (rule D7, Wave 7 O2). lens-api only.
 keyring = "4.2.0"
+# The per-user config directory for settings.toml (lens-app asks, lens-api reads; C6). Already in
+# Cargo.lock at 6.0.0.
+dirs = "6"
 # settings.toml read and written with comments and unknown keys kept (Wave 7 O7). lens-api only.
 toml_edit = "0.25"
 # The `Provider` trait of srelens-llm is an async trait; the fixture provider implements it.

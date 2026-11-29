@@ -1,10 +1,8 @@
 //! The pod detail screen (`detailPane` in `design/mock/index.html`): a header with the pod's name,
-//! status pill and actions, then the Overview, YAML, Events and Logs tabs.
-//!
-//! It is opened for one pod and owns what that costs: the one-shot reads of the pod and its YAML
-//! (tickets, polled each frame, rule D1) and the watch of the pod's events. Dropping the screen
-//! drops the watch and the tickets (rule D4); the app drops it on leaving the Pods screen and on
-//! a context switch.
+//! status pill and actions, then the Overview, YAML, Events and Logs tabs. It is opened for one
+//! pod and owns what that costs: the one-shot reads of the pod and its YAML (tickets, polled each
+//! frame, rule D1) and the watch of the pod's events. Dropping the screen drops the watch and the
+//! tickets (rule D4); the app drops it on leaving the Pods screen and on a context switch.
 //!
 //! Each read shows its own non-value state (see [`notice`]); a section is never empty because a
 //! read failed (rule A1). The pod and YAML are snapshots, not live: the header says when they were
@@ -73,6 +71,8 @@ pub enum PodDetailEvent {
     Forward(ObjectRef),
     /// Open a shell in this pod (pod exec); the app asks which container when there are several.
     Shell(ObjectRef),
+    /// Ask the assistant why this pod is crashing (the notice's Ask why button).
+    AskWhy(ObjectRef),
     /// Go back to the Pods list (the crumb or Esc).
     Close,
 }
@@ -249,7 +249,7 @@ impl PodDetailScreen {
         Frame::new()
             .inner_margin(Margin::symmetric(24, 0))
             .show(ui, |ui| {
-                ui.set_max_width(MAX_WIDTH);
+                ui.set_max_width(ui.available_width().min(MAX_WIDTH));
                 self.title(ui, view, context, &mut events);
                 ui.add_space(8.0);
                 if self.snapshot_line(ui, view) {
@@ -776,7 +776,7 @@ fn body(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
     Frame::new()
         .inner_margin(Margin::symmetric(24, 0))
         .show(ui, |ui| {
-            ui.set_max_width(MAX_WIDTH);
+            ui.set_max_width(ui.available_width().min(MAX_WIDTH));
             content(ui);
         });
 }

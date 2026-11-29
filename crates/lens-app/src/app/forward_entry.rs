@@ -34,6 +34,7 @@ impl Running {
             PodDetailEvent::Forward(target) => {
                 self.open_forward(target);
             }
+            PodDetailEvent::AskWhy(target) => self.ask_why(target.clone()),
             // wired after Task J merges: open the logs view for the container.
             PodDetailEvent::OpenLogs { .. } => {}
         }

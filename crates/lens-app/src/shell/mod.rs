@@ -50,6 +50,10 @@ pub enum ShellEvent {
     PaletteRequested,
     /// The terminal icon in the tab bar was clicked: show or hide the dock.
     DockToggled,
+    /// The Assistant item (rail) or icon (tab bar) was clicked: show or hide the panel.
+    AssistantToggled,
+    /// The Settings item in the rail was clicked.
+    SettingsRequested,
 }
 
 /// One context as the rail, sidebar and chips draw it. The app builds these from
@@ -247,6 +251,7 @@ pub struct Shell {
     problems: Option<usize>,
     /// Whether the terminal dock is shown, for the pressed look of the tab bar's icon.
     dock_open: bool,
+    assistant_open: bool,
 }
 
 impl Default for Shell {
@@ -265,6 +270,7 @@ impl Shell {
             reduce_motion: false,
             problems: None,
             dock_open: false,
+            assistant_open: false,
         }
     }
 
@@ -283,6 +289,11 @@ impl Shell {
     /// Tells the tab bar whether the terminal dock is shown: its icon is drawn pressed.
     pub fn set_dock_open(&mut self, open: bool) {
         self.dock_open = open;
+    }
+
+    /// Tells the shell whether the assistant panel is shown, for the tab-bar icon's pressed look.
+    pub fn set_assistant_open(&mut self, open: bool) {
+        self.assistant_open = open;
     }
 
     /// The selected screen.
@@ -405,6 +416,7 @@ impl Shell {
                 self.current,
                 current_view.map(|c| c.color),
                 self.dock_open,
+                self.assistant_open,
             );
             for action in actions {
                 self.apply_tab(action, events);
@@ -451,6 +463,7 @@ impl Shell {
             }
             tabs::TabAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
             tabs::TabAction::Dock => events.push(ShellEvent::DockToggled),
+            tabs::TabAction::Assistant => events.push(ShellEvent::AssistantToggled),
             tabs::TabAction::Close(item) => {
                 self.tabs.retain(|t| *t != item);
                 events.push(ShellEvent::TabClosed(item));

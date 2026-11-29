@@ -92,6 +92,9 @@ impl State {
             | Action::ShowYaml
             | Action::EditYaml
             | Action::ToggleDock
+            | Action::ToggleAssistant
+            | Action::Lock
+            | Action::OpenSettings
             | Action::CloseEditor
             | Action::OpenShell
             | Action::DryRun

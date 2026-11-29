@@ -190,6 +190,75 @@ over it. The API key is never in this file.
 - srelens stubs: `SrelensBackend::log_tail` returns `Unsupported { reason: "not wired yet" }` until A7.
 - Step 0 fixes what its additions break (exhaustive matches, `ClusterBackend` doubles), by delegation.
 
+### Step 0 as built
+
+Decisions where the text above left a choice or could not be followed as written. Each one that
+changes what a later task sees has a row in `docs/interface-requests.md`.
+
+**Owner decisions** are as in `docs/plans/decisions.md`: O1(c) the lock ships disabled with the
+"No system sign-in is available" state and keeps its interfaces; O2 keyring 4.2.0, no session-only
+key; O4 srelens-llm and srelens-agent at rev e46211d0, used from `lens-api` only; O5 pod logs go to
+the model as the masked last 200 lines by default and are off on protected contexts unless turned
+on there; O6 conversations in memory only; O7 `settings.toml` through `toml_edit`; O8 the closed
+list of proposal kinds, no token streaming.
+
+**lens-core** (`assistant.rs`, `settings.rs`, `lock.rs`)
+
+- Types frozen as the plan listed them, with these differences: `Answer.oldest` is an `Option`
+  and `Answer.cut_off` was added (a cut-off answer is a `Done` with a flag, not an error);
+  `Source` carries a `SourceTarget` (not an `ObjectRef`); `LockState::Locked` carries the last
+  `SignInAttempt`; `AssistantSettings` has a second logs value, `logs_on_protected`; `ReadState::
+  Failed` carries a reason; `AssistantError::WrongContext` was added.
+- There is no `SessionOnly` key state (O2).
+
+**lens-api**
+
+- New: `Api::{with_settings, with_authenticator, with_assistant, with_key_vault, settings_store,
+  assistant_status, keychain_state, check_keychain, save_key, remove_key, assistant_send,
+  assistant_models, assistant_test, review_proposal, lock, lock_state, request_unlock, unlock}`.
+  `assistant_send(conversation, &ContextId, AssistantInput) -> TurnTicket` is the only call that
+  contacts the model (D6). `review_proposal(&Proposal, &ContextId) -> Ticket<ProposalReview>` is
+  the only path from a proposal to a plan, with `Origin::Assistant`; no confirm path exists
+  (A4, A10), and a source-scan test pins it because `Confirmation` is constructible.
+- `ContextGate` folds a lock flag and a generation into `epoch()`, so a plan prepared before a lock
+  and unlock stays refused.
+- `KeyVault` is a closed enum (system keychain, memory for tests), not a trait. `ApiKey` has no
+  `Debug` or `Clone` (D7). `Authenticator` is a second seam (system sign-in; `FixtureAuthenticator`).
+- `SettingsStore::open(&Path)` takes the settings FILE path (the plan said a directory). It never
+  fails, keeps unknown keys and comments, and writes atomically. An unknown value is a
+  `SettingsIssue` and the default is used.
+- The fixture engine is a small driver over srelens-llm's `Provider` (not `agent_loop`) so the
+  provider call count is meaningful, and it reads from a hand table (not `FixtureBackend`). The
+  answer fixture reads pod logs. `ReadTool` names are not srelens's tool names. Proposals are
+  registered by a `propose_change` pseudo-tool. `review_proposal` takes the current context.
+- Minimal edits to `actions.rs`, `helm.rs`, `api/actions.rs`, `api/helm.rs` for `Origin::Assistant`
+  (`prepare_from`, `prepare_helm_from`).
+- Not built in step 0: `log_tail` and the canary data in `FixtureBackend` (rows below).
+
+**lens-app**
+
+- Assistant panel (placeholder, right panel 400 pt, pushes the screen aside in a child ui), the
+  rail and tab-bar Assistant icons and the rail Settings icon are live (they were inert), Settings
+  with the plan's panes (Assistant, Security, Appearance, Clusters, Agent access, Updates built;
+  MCP server, Workspaces, Collections, Audit, Backup say "It is built in a later wave."), the lock
+  overlay, the idle timer on the injected `Clock`, `Ctrl+I`, `Ctrl+L`, `Ctrl+,`, the palette
+  entries "Ask the assistant" and "Lock" (Lock is disabled with a reason when the system has no
+  sign-in), and the pod crash notice's "Ask why" button wired to `AskWhy`.
+- `App::with_services(backend, clock, repaint, Services)`; `App::new` delegates with
+  `Services::default()`. `Services { settings, authenticator, assistant, vault }`.
+- While locked no key reaches the app; the lock drops the conversation, revealed values, Edit YAML
+  and Helm values. Opening the panel, Settings or the lock contacts no model (tested with the
+  fixture's call count); Ask why makes one turn of three provider rounds.
+- The pod detail screen's `set_max_width(MAX_WIDTH)` grew its column under the panel; it is now
+  `min(available, MAX_WIDTH)`.
+- `app.rs` was split for the 800-line limit: `app/problems.rs`, `app/unavailable.rs`, and the
+  Wave 7 frame in `app/wave7.rs`.
+- Text size, density and watch reconnect are saved but not applied yet; the High contrast theme is
+  disabled. The row-level Ask why on Problems stays out.
+- The lock overlay differs from the mock's: no card, centred lines instead of a bulleted list.
+
+Renders: `cargo run -p lens-app --all-features --example wave7` writes `target/screens/wave7-*.png`.
+
 ## Tasks (after step 0)
 
 Task ids (A7 to H7) share their spelling with rules A7, D7 and so on; in this plan a bare rule id such as D7
