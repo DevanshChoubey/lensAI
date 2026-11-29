@@ -778,6 +778,8 @@ impl eframe::App for App {
 #[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]
+mod tests_d6_assistant;
+#[cfg(test)]
 mod tests_terminals;
 #[cfg(test)]
 mod tests_wave5;
