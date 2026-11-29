@@ -8,6 +8,7 @@
 //! The header (title, scope chips) belongs to the app's content slot; the screens start at the
 //! freshness line.
 
+mod crds;
 mod deployments;
 mod events;
 pub(crate) use events::Target;
@@ -120,10 +121,6 @@ pub(crate) enum Request {
     /// Watch the instances of this custom kind (the Custom resources screen), or stop watching
     /// with `None`. The app opens the watch in the current scope and drops it when the screen is
     /// left.
-    #[allow(
-        dead_code,
-        reason = "the Custom resources task (S) sends it; the placeholder screen does not"
-    )]
     WatchCustom(Option<CrdKind>),
 }
 
@@ -137,6 +134,7 @@ pub struct Screens {
     events: events::State,
     problems: problems::State,
     kinds: kinds::State,
+    crds: crds::State,
     requests: Vec<Request>,
 }
 
@@ -287,9 +285,9 @@ impl Screens {
         placeholder::show(ui, ctx);
     }
 
-    /// Draws the Custom resources screen's body (a placeholder until its task lands).
-    pub(crate) fn show_custom(ui: &mut Ui, ctx: &mut ContentCtx<'_>) {
-        placeholder::show(ui, ctx);
+    /// Draws the Custom resources screen's body: the discovered kinds and an opened kind's panel.
+    pub(crate) fn show_custom(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        crds::show(ui, ctx, &mut self.crds, feeds, &mut self.requests);
     }
 
     /// Draws the Events screen's body.

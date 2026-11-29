@@ -80,12 +80,20 @@ impl Tone {
 /// The banner above a partial list: which parts are missing, and that rows from there are
 /// missing, not empty (`.notice.warn`).
 pub(super) fn partial_notice(ui: &mut Ui, theme: &Theme, kind: &str, missing: &[String]) {
-    let p = &theme.palette;
     let title = if missing.is_empty() {
         "Partial list: part of what was asked is missing".to_owned()
     } else {
         format!("Partial list: {} could not be read", missing.len())
     };
+    warn_banner(ui, theme, &title, |ui| {
+        partial_body(ui, theme, kind, missing);
+    });
+}
+
+/// A warning banner (`.notice.warn`): the warning icon, a bold title and a body the caller draws.
+/// For a partial result whose words are not about credentials (the Custom resources screen).
+pub(super) fn warn_banner(ui: &mut Ui, theme: &Theme, title: &str, body: impl FnOnce(&mut Ui)) {
+    let p = &theme.palette;
     Frame::new()
         .fill(p.warn_soft)
         .stroke(Stroke::new(1.0, p.warn.gamma_multiply(0.25)))
@@ -107,7 +115,7 @@ pub(super) fn partial_notice(ui: &mut Ui, theme: &Theme, kind: &str, missing: &[
                             .font(theme::semibold_font(13.0))
                             .color(p.ink),
                     );
-                    partial_body(ui, theme, kind, missing);
+                    body(ui);
                 });
             });
         });
