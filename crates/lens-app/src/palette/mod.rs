@@ -221,6 +221,8 @@ impl Palette {
                 | Action::ToggleDock
                 | Action::CloseEditor
                 | Action::OpenShell
+                | Action::DryRun
+                | Action::ApplyEdit
                 | Action::DeleteSelected
                 | Action::Back
                 | Action::CloseDetail => {}

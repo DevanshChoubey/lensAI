@@ -69,6 +69,8 @@ pub enum PodDetailEvent {
     },
     /// Open the Edit YAML screen for this pod.
     Edit(ObjectRef),
+    /// Open the New forward dialog for this pod (the Forward button).
+    Forward(ObjectRef),
     /// Open a shell in this pod (pod exec); the app asks which container when there are several.
     Shell(ObjectRef),
     /// Go back to the Pods list (the crumb or Esc).
@@ -489,8 +491,8 @@ impl PodDetailScreen {
         }
     }
 
-    /// The actions. Logs, Shell, Edit and Delete are real; Forward and
-    /// Evict are in the mock and not built, so they are dimmed.
+    /// The actions. Logs, Shell, Forward, Edit and Delete are real; Evict is in the mock
+    /// and not built, so it is dimmed.
     fn actions(&mut self, ui: &mut Ui, view: &DetailView<'_>, events: &mut Vec<PodDetailEvent>) {
         let p = view.theme.palette;
         ui.horizontal_wrapped(|ui| {
@@ -499,8 +501,13 @@ impl PodDetailScreen {
                 self.open_logs(events);
             }
             self.shell_button(ui, &p, events);
-            let icon = theme::icons::PLUGS_CONNECTED;
-            action(ui, &p, icon, "Forward", Some("F"), false, false).on_hover_text(NOT_BUILT);
+            let (icon, label) = (theme::icons::PLUGS_CONNECTED, "Forward");
+            if action(ui, &p, icon, label, Some("F"), false, true)
+                .on_hover_text("Forward a local port to this pod")
+                .clicked()
+            {
+                events.push(PodDetailEvent::Forward(self.target.clone()));
+            }
             if action(
                 ui,
                 &p,

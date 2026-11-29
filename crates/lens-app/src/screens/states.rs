@@ -45,6 +45,8 @@ pub(super) fn classify<T>(result: Option<&QueryResult<Vec<T>>>) -> Body<'_, T> {
         Some(QueryResult::Unsupported { reason }) => Body::Unsupported(reason),
         Some(QueryResult::Error(error)) => match error.kind {
             QueryErrorKind::Forbidden => Body::Forbidden(error),
+            // Will never work here: said as the unsupported state, with the reason.
+            QueryErrorKind::Unsupported => Body::Unsupported(&error.message),
             QueryErrorKind::NotServed
             | QueryErrorKind::ConnectionFailed
             | QueryErrorKind::AuthExpired
@@ -324,6 +326,7 @@ pub(super) fn failed(ui: &mut Ui, theme: &Theme, plural: &str, context: &str, er
         QueryErrorKind::Forbidden
         | QueryErrorKind::Conflict
         | QueryErrorKind::Refused
+        | QueryErrorKind::Unsupported
         | QueryErrorKind::Other => (
             format!("Could not list {plural}"),
             format!("No {plural} are shown, because none of them would be current."),

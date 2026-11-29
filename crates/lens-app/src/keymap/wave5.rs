@@ -5,9 +5,10 @@ use super::{Action, Binding, Group, Scope};
 use crate::shell::NavItem;
 use egui::{Key, Modifiers};
 
-/// `Ctrl+J` (terminal dock) and `F` (Port forwards) are rows of the mock's keyboard map. `Y`
-/// (Edit YAML of the selected row) and the editor's `Esc` are not in the map's rows, so they are
-/// not listed on the overlay.
+/// `Ctrl+J` (terminal dock) and `F` (Port forwards) are rows of the mock's keyboard map. `Y` (Edit
+/// YAML), `S` (Shell) and the editor's Ctrl+Enter and Ctrl+Shift+Enter are not rows of the mock's
+/// map; they are listed anyway so the `?` overlay shows every key that works. The editor's `Esc`
+/// shares the Close row.
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::new(
         Scope::Anywhere,
@@ -36,8 +37,7 @@ pub(super) const BINDINGS: &[Binding] = &[
         Action::EditYaml,
         "Y",
         "Edit YAML",
-    )
-    .merged(),
+    ),
     Binding::new(
         Scope::Shell,
         Group::Lists,
@@ -46,8 +46,27 @@ pub(super) const BINDINGS: &[Binding] = &[
         Action::OpenShell,
         "S",
         "Shell",
+    ),
+    Binding::new(
+        Scope::Editor,
+        Group::Lists,
+        Modifiers::COMMAND,
+        Key::Enter,
+        Action::DryRun,
+        "Ctrl+Enter",
+        "Dry run",
     )
-    .merged(),
+    .in_text(),
+    Binding::new(
+        Scope::Editor,
+        Group::Lists,
+        Modifiers::COMMAND.plus(Modifiers::SHIFT),
+        Key::Enter,
+        Action::ApplyEdit,
+        "Ctrl+Shift+Enter",
+        "Apply",
+    )
+    .in_text(),
     Binding::new(
         Scope::Editor,
         Group::Anywhere,

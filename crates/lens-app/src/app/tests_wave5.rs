@@ -75,8 +75,11 @@ fn f_opens_port_forwards_with_the_mocks_three_rows() {
     ] {
         assert!(shown(&h, text), "{text} is not on the screen");
     }
-    // The reconnecting forward is not listening, so it shows no address, not a made-up one.
-    assert!(shown(&h, "not listening"));
+    // Changed from "not listening" (docs/interface-requests.md, row Y): the reconnecting forward
+    // keeps its local port, and the engine now says so (`ForwardSummary::held_local`). Observed
+    // in design/mock/index.html FORWARDS: svc/metrics-relay, local "127.0.0.1:9090", reconnecting.
+    assert!(shown(&h, "127.0.0.1:9090"));
+    assert!(!shown(&h, "not listening"));
 }
 
 #[test]

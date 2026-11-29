@@ -15,14 +15,16 @@ use lens_api::{
     Api, BackendError, ClusterBackend, ProblemSources, Repaint, Ticket, TicketPoll, Watch,
 };
 use lens_core::{
-    Action as CoreAction, Clock, ContextId, ContextInfo, DeploymentRow, EventRow, Freshness,
-    NamespaceRow, NamespaceScope, NodeRow, PodRow, Problem, QueryResult, ResultScope,
+    Clock, ContextId, ContextInfo, DeploymentRow, EventRow, Freshness, NamespaceRow,
+    NamespaceScope, NodeRow, PodRow, Problem, QueryResult, ResultScope,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::SystemTime;
 
 mod content;
+mod demo_open;
+mod forward_entry;
 mod hints;
 mod overlays;
 mod subject;
@@ -489,6 +491,8 @@ impl Running {
                 Key::EditYaml => self.edit_selected(),
                 Key::ToggleDock => self.toggle_dock(),
                 Key::CloseEditor => self.close_editor(),
+                Key::DryRun => self.editor_dry_run(),
+                Key::ApplyEdit => self.editor_request_apply(),
                 Key::OpenShell => {
                     if let Some(pod) = self.shell_subject() {
                         self.open_pod_shell(pod);
@@ -563,6 +567,7 @@ impl Running {
                 self.open_editor(target);
                 true
             }
+            Request::Forward(target) => self.open_forward(&target),
             Request::Terminal(request) => self.terminal_request(request),
         }
     }
@@ -578,21 +583,6 @@ impl Running {
                 name,
                 self.clock.now(),
             ));
-        }
-    }
-
-    fn apply_detail(&mut self, event: &PodDetailEvent) {
-        match event {
-            PodDetailEvent::Close => self.detail = None,
-            // The confirmation names context, namespace, kind, name and effect (rule A4).
-            PodDetailEvent::Delete(target) => {
-                self.confirm
-                    .request(&self.api, CoreAction::DeletePod, target.clone());
-            }
-            PodDetailEvent::Edit(target) => self.open_editor(target.clone()),
-            PodDetailEvent::Shell(target) => self.open_pod_shell(target.clone()),
-            // wired after Task J merges: open the logs view for the container.
-            PodDetailEvent::OpenLogs { .. } => {}
         }
     }
 

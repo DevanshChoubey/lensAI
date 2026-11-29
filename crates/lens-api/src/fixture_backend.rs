@@ -21,12 +21,15 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+pub use gate::Gate;
+
 mod demo;
 mod demo_detail;
 mod demo_kinds;
 mod demo_sections;
 mod demo_wave5;
 mod demo_workloads;
+mod gate;
 mod io;
 mod io_wave4;
 mod wave5;
@@ -74,6 +77,9 @@ pub enum Step<T> {
     Unsupported(String),
     /// Pause for this long (tokio time, on `lens-api`'s runtime).
     Wait(Duration),
+    /// Pause until a test opens this gate: a step that needs no guess about how long the rest of
+    /// the test takes (a `Wait` races it under load).
+    Until(Gate),
     /// Stop here; later steps never run.
     Hang,
 }
@@ -352,6 +358,11 @@ impl ClusterBackend for FixtureBackend {
             Ok(scenario) => io::execute(scenario, *action, target, resource_version),
             Err(error) => ActionOutcome::Failed(*error),
         };
+        // A node-shell pod the cluster deleted is gone from the lists too; any other pod's
+        // lists are scripted and not tracked here, so the "not found" answer is dropped.
+        if matches!(outcome, ActionOutcome::Done { .. }) && *action == Action::DeletePod {
+            let _not_a_shell_pod = self.w5_delete_shell(target);
+        }
         Box::pin(async move { outcome })
     }
 
@@ -696,6 +707,7 @@ fn run<T: Clone + Send + Sync + 'static>(
                 }),
                 Step::Unsupported(reason) => sink.unsupported(reason),
                 Step::Wait(pause) => tokio::time::sleep(pause).await,
+                Step::Until(gate) => gate.opened().await,
                 Step::Hang => break,
             }
         }

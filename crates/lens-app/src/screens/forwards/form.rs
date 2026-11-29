@@ -76,6 +76,23 @@ impl Form {
         }
     }
 
+    /// A form for `target`, with its kind, namespace and name filled in and the ports left to
+    /// type. `None` for a kind that cannot be forwarded to (only services and pods can).
+    pub(super) fn for_target(target: &ObjectRef) -> Option<Self> {
+        // Compared, not matched: every other kind is the same answer, "not a target".
+        let kind = if target.kind == ResourceKind::Service {
+            TargetKind::Service
+        } else if target.kind == ResourceKind::Pod {
+            TargetKind::Pod
+        } else {
+            return None;
+        };
+        let mut form = Self::new(target.context.clone(), target.namespace.as_deref());
+        form.kind = kind;
+        form.name.clone_from(&target.name);
+        Some(form)
+    }
+
     /// Keeps digits only, at most [`MAX_DIGITS`] of them.
     pub(super) fn sanitize(&mut self) {
         for field in [&mut self.remote, &mut self.local] {

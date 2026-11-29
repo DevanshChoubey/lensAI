@@ -14,7 +14,7 @@ use crate::app::App;
 use crate::app::tests::{harness_sized, has_label, wait_until};
 use egui::accesskit::Role;
 use egui_kittest::{Harness, kittest::Queryable};
-use lens_api::{FixtureBackend, Scenario, Step, fixture_epoch};
+use lens_api::{FixtureBackend, Gate, Scenario, Step, fixture_epoch};
 use lens_core::{
     ContextId, ContextInfo, DeploymentRow, DeploymentStrategy, NamespacePhase, NamespaceRow,
     QueryErrorKind, ResultScope, RolloutState,
@@ -317,13 +317,15 @@ fn the_detail_buttons_open_the_same_confirmations() {
 
 #[test]
 fn a_detail_whose_deployment_left_the_list_says_so_instead_of_showing_old_facts() {
-    // The watch delivers two rows, then a list without the first.
+    // The watch delivers two rows, then a list without the first once the detail is open: a gate,
+    // not a pause, so a slow machine cannot drop the row before the test has opened it.
+    let gate = Gate::new();
     let steps = vec![
         Step::Rows(
             vec![row("web-api"), row("web-worker")],
             ResultScope::Complete,
         ),
-        Step::Wait(Duration::from_millis(600)),
+        Step::Until(gate.clone()),
         Step::Rows(vec![row("web-worker")], ResultScope::Complete),
         Step::Hang,
     ];
@@ -333,6 +335,7 @@ fn a_detail_whose_deployment_left_the_list_says_so_instead_of_showing_old_facts(
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
     h.get_by_label("Close deployment");
+    gate.open();
     wait_until(&mut h, "the row to leave", |h| {
         has_label(h, "web-api is no longer listed")
     });

@@ -39,7 +39,11 @@ fn the_hint_bar_differs_between_home_pods_and_detail() {
 #[test]
 fn the_lists_column_follows_the_mocks_order() {
     // derived: `openKeymap` in design/mock/index.html lists Rows, Open, Filter, Logs, YAML, Delete
-    // (confirms); Select row and Shell are left out until they exist.
+    // (confirms). Changed in the Wave 5 close-out (docs/interface-requests.md, keymap rows): Edit
+    // YAML (Y), Shell (S) and the Edit YAML screen's Dry run (Ctrl+Enter) and Apply
+    // (Ctrl+Shift+Enter) all work, so the overlay lists them after the mock's six rows, in the
+    // order the Wave 5 table declares them. They are not in the mock's map; the coordinator asked
+    // for every working key to be listed.
     let words: Vec<_> = listed(Group::Lists).map(|b| b.label).collect();
     assert_eq!(
         words,
@@ -49,7 +53,11 @@ fn the_lists_column_follows_the_mocks_order() {
             "Filter",
             "Logs",
             "YAML",
-            "Delete (confirms)"
+            "Delete (confirms)",
+            "Edit YAML",
+            "Shell",
+            "Dry run",
+            "Apply"
         ]
     );
 }

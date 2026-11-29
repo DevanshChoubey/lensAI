@@ -84,16 +84,30 @@ impl Action {
     }
 
     /// One sentence naming what the action does to `target`, shown in the confirmation (rule
-    /// A4). A target without a namespace leaves the namespace out.
+    /// A4). A target without a namespace leaves the namespace out. It does not know who owns a
+    /// pod, so a pod delete hedges ([`PodOwner::Unknown`]); `Api::prepare` reads the pod and uses
+    /// [`Action::effect_with`].
     pub fn effect(self, target: &ObjectRef) -> String {
+        self.effect_with(target, PodOwner::Unknown)
+    }
+
+    /// [`Action::effect`] with what is known about who controls the pod being deleted. Only
+    /// [`Action::DeletePod`] reads `owner`.
+    pub fn effect_with(self, target: &ObjectRef, owner: PodOwner) -> String {
         let place = match &target.namespace {
             Some(ns) => format!("{} in {ns} on {}", target.name, target.context),
             None => format!("{} on {}", target.name, target.context),
         };
         match self {
-            Self::DeletePod => {
-                format!("Deletes pod {place}. Its controller, if any, creates a replacement.")
-            }
+            Self::DeletePod => match owner {
+                PodOwner::Unowned => format!(
+                    "Deletes pod {place}. Nothing owns it, so nothing recreates it, and any \
+                     shell still attached to it ends."
+                ),
+                PodOwner::Owned | PodOwner::Unknown => {
+                    format!("Deletes pod {place}. Its controller, if any, creates a replacement.")
+                }
+            },
             Self::ScaleDeployment { replicas: 0 } => format!(
                 "Scales deployment {place} to 0 replicas. All its pods are deleted and nothing \
                  serves until it is scaled up again."
@@ -119,6 +133,17 @@ impl Action {
             ),
         }
     }
+}
+
+/// Whether a pod has a controller, as far as the read that prepared its delete could tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PodOwner {
+    /// A controller owns it, so it will be recreated.
+    Owned,
+    /// No controller owns it, so nothing recreates it.
+    Unowned,
+    /// The pod could not be read for this, so the confirmation says no more than it knows.
+    Unknown,
 }
 
 /// What the server-side dry run said (rule A4).
@@ -327,6 +352,24 @@ mod tests {
             "Deletes pod api-1 in payments on staging-eu. \
              Its controller, if any, creates a replacement."
         );
+    }
+
+    #[test]
+    fn an_unowned_pods_delete_says_nothing_recreates_it() {
+        // provenance: derived from the mock's CONFIRMS["delete-shell-pod"] effect, "Nothing owns
+        // it, so nothing recreates it, and any shell still attached to it ends."
+        assert_eq!(
+            Action::DeletePod.effect_with(&target(Some("payments")), PodOwner::Unowned),
+            "Deletes pod api-1 in payments on staging-eu. Nothing owns it, so nothing recreates \
+             it, and any shell still attached to it ends."
+        );
+        // An owned or unknown pod keeps the sentence that is true either way.
+        for owner in [PodOwner::Owned, PodOwner::Unknown] {
+            assert_eq!(
+                Action::DeletePod.effect_with(&target(None), owner),
+                Action::DeletePod.effect(&target(None)),
+            );
+        }
     }
 
     #[test]

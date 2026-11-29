@@ -289,3 +289,66 @@ fn leftover_pods_are_listed_leaving_out_live_sessions_and_delete_like_any_pod() 
     drop(session);
     wait_until(|| spy.wave5.pod_deletes.load(Ordering::SeqCst) == 1);
 }
+
+#[test]
+fn a_confirmed_delete_of_a_leftover_pod_removes_it_from_the_leftover_list() {
+    // derived: rule A4 and the plan (an earlier run's debug pod is deleted through
+    // `prepare(Action::DeletePod)` and `confirm`). A delete the cluster accepted means the pod is
+    // gone, so a list read afterwards must not offer it again (the mock's `delete-shell-pod`:
+    // "the leftover node-shell debug pod is deleted").
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo());
+    let leftover = |api: &Api| {
+        let QueryResult::Value(found) = wait_ticket(api.leftover_node_shells(&ctx("staging-eu")))
+        else {
+            panic!("expected the leftover list");
+        };
+        found.value
+    };
+    let before = leftover(&api);
+    assert_eq!(before.len(), 1);
+    let plan = wait_ticket(api.prepare(Action::DeletePod, before[0].object())).unwrap();
+    let outcome = wait_ticket(api.confirm(plan, Confirmation::default()));
+    assert!(
+        matches!(outcome, lens_core::ActionOutcome::Done { .. }),
+        "{outcome:?}"
+    );
+    assert!(leftover(&api).is_empty(), "the deleted pod is still listed");
+}
+
+#[test]
+fn deleting_an_unowned_pod_says_nothing_recreates_it_and_an_owned_one_says_its_controller_does() {
+    // derived: the mock's CONFIRMS["delete-shell-pod"] effect ("Nothing owns it, so nothing
+    // recreates it, and any shell still attached to it ends.") for the leftover node-shell pod,
+    // which has no controller; and CONFIRMS.delete ("Its ReplicaSet creates a replacement") for a
+    // pod a ReplicaSet controls (the demo's payments-gateway pod, detail owner ReplicaSet).
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo());
+    let leftover = ObjectRef {
+        context: ctx("staging-eu"),
+        namespace: Some("kube-system".to_owned()),
+        kind: ResourceKind::Pod,
+        name: "lens-node-shell-ip-10-4-2-57".to_owned(),
+    };
+    let plan = wait_ticket(api.prepare(Action::DeletePod, leftover)).unwrap();
+    assert_eq!(
+        plan.effect(),
+        "Deletes pod lens-node-shell-ip-10-4-2-57 in kube-system on staging-eu. Nothing owns it, \
+         so nothing recreates it, and any shell still attached to it ends."
+    );
+    let owned = ObjectRef {
+        context: ctx("staging-eu"),
+        namespace: Some("payments".to_owned()),
+        kind: ResourceKind::Pod,
+        name: "payments-gateway-66b4d7c8f-lm5sd".to_owned(),
+    };
+    let plan = wait_ticket(api.prepare(Action::DeletePod, owned)).unwrap();
+    assert!(
+        plan.effect().contains("creates a replacement"),
+        "{}",
+        plan.effect()
+    );
+    assert!(
+        !plan.effect().contains("Nothing owns it"),
+        "{}",
+        plan.effect()
+    );
+}

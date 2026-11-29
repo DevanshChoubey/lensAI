@@ -140,8 +140,8 @@ fn dry_run_summary(
         ));
     }
     Ok(format!(
-        "Server dry run accepted: {} {} would be replaced as edited (only if it is still at \
-         resourceVersion {resource_version})",
+        "The cluster accepted your edit as field manager lens-oss. {} {} would be replaced as \
+         edited, only if it is still at resourceVersion {resource_version}.",
         target.kind, target.name
     ))
 }

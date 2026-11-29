@@ -109,10 +109,16 @@ pub(super) fn dynamic_api(
     target: &ObjectRef,
 ) -> Result<Api<DynamicObject>, Box<QueryError>> {
     let Some(resource) = api_resource(target.kind) else {
+        let secret = target.kind == ResourceKind::Secret;
         return Err(Box::new(QueryError {
-            kind: QueryErrorKind::Other,
+            // A Secret's YAML will never be read (rule D7); another kind may simply be missing.
+            kind: if secret {
+                QueryErrorKind::Unsupported
+            } else {
+                QueryErrorKind::Other
+            },
             target: target_of(target),
-            message: if target.kind == ResourceKind::Secret {
+            message: if secret {
                 "a secret's YAML holds its values, so it is never read; use the reveal".to_owned()
             } else {
                 format!("reading {} is not available", target.kind)
