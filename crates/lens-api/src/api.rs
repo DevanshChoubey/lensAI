@@ -279,6 +279,7 @@ mod forwards;
 mod helm;
 mod terminals;
 pub use derived::ProblemSources;
+pub(crate) use derived::{ProblemResults, problems_of};
 mod wave7;
 pub use wave7::ProposalReview;
 mod kinds;

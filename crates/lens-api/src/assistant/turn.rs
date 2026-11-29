@@ -1,9 +1,12 @@
 //! One assistant turn: the loop between the model and the reads, and the ticket the UI polls.
 //!
-//! This is a small loop of our own over srelens's `Provider` trait, not `agent_loop::run`: that
-//! loop's tools are srelens's tools, and the assistant's are the closed [`ReadTool`] set plus
-//! `propose_change` (rules A4, A10). Every model round goes through `Provider::stream_turn`, so a
-//! provider that was never asked cannot have been called (rule D6).
+//! This is a small loop of our own over srelens's `Provider` trait, kept instead of
+//! `agent_loop::run` (A7 decision). `run` ends a turn with the model's text only, while this loop
+//! must also hand back what each read returned (its freshness, scope and source, for the answer's
+//! citations, rule A2) and the proposals the model made (rules A4, A10); it also enforces the
+//! turn's own limits (12 tool calls, 3 proposals) and masks what a tool result may carry. Every
+//! model round goes through `Provider::stream_turn`, so a provider that was never asked cannot
+//! have been called (rule D6).
 //!
 //! Limits: 24 rounds, 12 tool calls and 3 proposals per turn; a read adds at most 16 KiB.
 
@@ -83,28 +86,18 @@ pub(crate) struct ReadOutput {
     pub revision: Option<i64>,
 }
 
-/// Runs a read through the code a screen uses (rule C5). The real source is A7 work.
+/// Runs a read through the code a screen uses (rule C5). The real source is `reads::LiveReads`.
 pub(crate) trait ReadSource: Send + Sync {
+    /// Gives the source what it reads through. Called once by `Api::with_assistant`; sources that
+    /// do not read the backend (the fixture's) ignore it.
+    fn bind(&self, _deps: super::reads::ReadDeps) {}
+
     fn read(
         &self,
         tool: ReadTool,
         args: ReadArgs,
         context: ContextId,
     ) -> BoxFuture<Result<ReadOutput, String>>;
-}
-
-/// The source before reads are wired: every read fails with the reason (rule A1).
-pub(crate) struct UnwiredReads;
-
-impl ReadSource for UnwiredReads {
-    fn read(
-        &self,
-        _tool: ReadTool,
-        _args: ReadArgs,
-        _context: ContextId,
-    ) -> BoxFuture<Result<ReadOutput, String>> {
-        Box::pin(async { Err("reads are not wired to the screens' data yet".to_owned()) })
-    }
 }
 
 type Finished = Result<Done, AssistantError>;

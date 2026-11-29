@@ -399,3 +399,27 @@ Every UI task renders PNGs of each mock state of its screen and compares them wi
 9. **Dependence on Waves 5 and 6:** `HelmRollback` review needs Wave 6's `HelmPlan`; until merged it runs on fixtures.
 
 **Decided 2026-11-29** on the owner's delegation: see `docs/plans/decisions.md`.
+
+## A7 as built (wave7/a7)
+
+- **Driver kept, not `agent_loop::run`.** `turn.rs` stays a small loop over `Provider::stream_turn`. Reasons:
+  the answer needs each read's freshness, scope and source and the proposals the model made, which `run` does
+  not hand back; the turn has its own limits (12 reads, 3 proposals); and D6 is pinned to exactly one
+  `.stream_turn(` site. The step 0 header comment gave a wrong reason and was corrected.
+- **Reads.** `assistant/reads.rs` (`LiveReads`, bound by `Api::with_assistant`) runs the 13 tools through the
+  same backend reads the screens use. `reads_rows.rs` holds the pure row-to-line conversions; none has a
+  field for a Secret value, an env value, Helm values, a manifest or terminal text. Free text from the
+  cluster (messages, image names) is masked with the same masker.
+- **Deviation, freshness.** A list arrives through a watch, is read once and the watch dropped, so a Live
+  result is restamped `Snapshot { at: now }`; Stale and Snapshot keep what they say. Env values are not read
+  for `Workload` (`DeploymentRow` has none).
+- **Masking (O5).** `mask.rs`: bearer tokens, `Authorization` lines, `password|passwd|secret|token|apikey|
+  api_key|api-key` values, URL user info, PEM blocks and JWTs. A line it cannot be sure of is withheld and
+  counted. Heuristic, not a guarantee. The newest 200 lines are asked for; the render caps at 16 KiB keeping
+  the newest lines.
+- **`log_tail`.** On srelens: pods only, no follow, tail clamped to 1000. Fixture: plays the log script up to
+  `End`.
+- **Open reason words.** A failed read tells the model the failure kind and the object kind, never the
+  server's message (D7).
+- **Pre-existing failure.** `lens-app` `screens::logs::tests::paused_keeps_receiving_...` failed on the
+  baseline run before any A7 change (timing under load); untouched.
