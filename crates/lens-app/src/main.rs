@@ -21,6 +21,7 @@ fn main() -> anyhow::Result<()> {
     lens_app::tls::install_crypto_provider();
     let demo = std::env::args().any(|arg| arg == "--demo");
     let options = eframe::NativeOptions {
+        viewport: viewport(),
         wgpu_options: wgpu_options(),
         ..eframe::NativeOptions::default()
     };
@@ -45,6 +46,23 @@ fn main() -> anyhow::Result<()> {
         }),
     )
     .map_err(|e| anyhow::anyhow!("could not open the window: {e}"))
+}
+
+/// The window icon: the 256 px render of `design/icon/final/lens-oss.svg`, decoded by eframe's
+/// own PNG loader. The PNG is built into the binary, so a failure to decode it is a build defect;
+/// the window then opens with the platform's default icon and the failure is logged.
+const WINDOW_ICON_PNG: &[u8] = include_bytes!("../assets/icon/lens-oss-256.png");
+
+/// The main window's viewport: default size and decorations, plus the app icon.
+fn viewport() -> egui::ViewportBuilder {
+    let viewport = egui::ViewportBuilder::default();
+    match eframe::icon_data::from_png_bytes(WINDOW_ICON_PNG) {
+        Ok(icon) => viewport.with_icon(icon),
+        Err(error) => {
+            tracing::warn!(%error, "the built-in window icon did not decode; using the default");
+            viewport
+        }
+    }
 }
 
 /// The wgpu surface configuration. Presenting does not wait on the compositor (`AutoNoVsync`,
@@ -181,6 +199,16 @@ fn kubeconfig_paths(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // provenance: derived from design/icon/final/README.md: the window icon is the 256 px render,
+    // square RGBA. Checks the bundled bytes decode with eframe's loader and land on the viewport.
+    #[test]
+    fn the_window_icon_is_the_256_px_render() {
+        let icon = eframe::icon_data::from_png_bytes(WINDOW_ICON_PNG).expect("icon decodes");
+        assert_eq!((icon.width, icon.height), (256, 256));
+        assert_eq!(icon.rgba.len(), 256 * 256 * 4);
+        assert!(viewport().icon.is_some());
+    }
 
     // provenance: derived from the field reports in docs/plans/ux-recheck-freeze.md (FIFO present
     // blocks on Wayland when frame callbacks stop): the surface must not use a vsync-waiting mode.
