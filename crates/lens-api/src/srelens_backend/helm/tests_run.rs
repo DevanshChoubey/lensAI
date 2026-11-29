@@ -121,7 +121,9 @@ fn names_that_could_be_read_as_flags_are_refused() {
     assert!(validate(&release("web", "a.b"), HelmOp::Uninstall).is_err());
     assert!(validate(&release("web", "shop"), HelmOp::Rollback { to: 0 }).is_err());
     assert!(validate(&release("web", "shop"), HelmOp::Rollback { to: -1 }).is_err());
-    assert!(validate(&release(&"a".repeat(64), "shop"), HelmOp::Uninstall).is_err());
+    assert!(validate(&release(&"a".repeat(53), "shop"), HelmOp::Uninstall).is_ok());
+    assert!(validate(&release(&"a".repeat(54), "shop"), HelmOp::Uninstall).is_err());
+    assert!(validate(&release("web", &"a".repeat(64)), HelmOp::Uninstall).is_err());
 }
 
 #[test]
@@ -562,6 +564,17 @@ mod unix {
             Ok(_) | Err(_) => panic!("expected unsupported"),
         }
         fake_helm(&dir, "echo 'not a version'");
+        // A missing helm and an unsupported one are told apart by their hint, not by one text.
+        let missing = scratch_dir("absent");
+        let Err(HelmBlock::NoHelm {
+            install_hint: missing_hint,
+        }) = find_in(&missing)
+        else {
+            panic!("expected no helm")
+        };
+        assert!(missing_hint.contains("no helm program was found"));
+        assert!(!missing_hint.contains("not supported"));
+        let _ = std::fs::remove_dir_all(missing);
         assert!(matches!(find_in(&dir), Err(HelmBlock::NoHelm { .. })));
         fake_helm(&dir, "exit 1");
         assert!(matches!(find_in(&dir), Err(HelmBlock::NoHelm { .. })));

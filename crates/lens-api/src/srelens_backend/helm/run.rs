@@ -60,7 +60,7 @@ async fn go(
         Finished::StillRunning if dry_run => Err(release_error(
             release,
             QueryErrorKind::ConnectionFailed,
-            "the dry run did not finish in 2 minutes and was left to end by itself",
+            "the dry run did not finish in 2 minutes and was stopped (it changes nothing)",
         )),
         Finished::StillRunning => Err(release_error(
             release,

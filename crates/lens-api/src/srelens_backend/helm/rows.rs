@@ -47,6 +47,17 @@ pub(super) fn summary(raw: &RawRevision) -> Result<Summary, Unreadable> {
     }
 }
 
+/// The row of the newest of `revisions` (the highest number, whatever the order given). When
+/// that one cannot be read the answer is its failure, never an older revision's row (rule A5).
+/// `None` when there are no revisions. The number is the newest revision's, for the message.
+pub(super) fn newest_row(
+    revisions: &[RawRevision],
+) -> Option<(i64, Result<ReleaseRow, Unreadable>)> {
+    let newest = revisions.iter().max_by_key(|r| r.revision)?;
+    let row = summary(newest).and_then(|doc| row_of(newest, &doc).ok_or(Unreadable::NoStatus));
+    Some((newest.revision, row))
+}
+
 pub(super) fn row_of(raw: &RawRevision, doc: &Summary) -> Option<ReleaseRow> {
     let f = facts(doc)?;
     Some(ReleaseRow {
