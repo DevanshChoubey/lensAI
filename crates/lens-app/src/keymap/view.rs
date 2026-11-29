@@ -15,6 +15,8 @@ pub const HINT_BAR_HEIGHT: f32 = 28.0;
 const WIDTH: f32 = 780.0;
 /// What the overlay keeps clear on each side of a narrow window.
 const GUTTER: f32 = 32.0;
+/// A row of the overlay (`.kr{padding:3px 0}` around a 19 px key cap, less the 3 px gap).
+const ROW_HEIGHT: f32 = 22.0;
 /// The scrim's distance from the top, as a fraction of the window (`padding-top:12vh`).
 const TOP_FRACTION: f32 = 0.12;
 /// A key cap's height: a 17 px line and a 1 px border on each side, less the border drawn inside.
@@ -56,6 +58,20 @@ fn paint_kbd(ui: &Ui, p: &Palette, at: egui::Pos2, text: &str) -> f32 {
         p.ink_2,
     );
     size.x
+}
+
+/// Paints a key cap at the right end of `rect`, centred vertically (`.nav-find kbd{margin-left:auto}`).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub fn paint_kbd_trailing(ui: &Ui, p: &Palette, rect: egui::Rect, text: &str) {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), FontId::proportional(11.0), p.ink_2);
+    let width = (galley.size().x + 10.0).max(18.0);
+    let at = egui::pos2(
+        rect.right() - 8.0 - width,
+        rect.center().y - KBD_HEIGHT / 2.0,
+    );
+    paint_kbd(ui, p, at, text);
 }
 
 /// A key cap in the flow of `ui`. Its accessible name is the keys as written.
@@ -174,7 +190,7 @@ pub fn overlay(ctx: &Context, theme: &Theme) -> bool {
                 .show(ui, |ui| {
                     ui.label(
                         RichText::new("Keyboard map")
-                            .font(theme::semibold_font(16.0))
+                            .font(theme::semibold_font(14.0))
                             .color(p.ink),
                     );
                 });
@@ -201,7 +217,6 @@ pub fn overlay(ctx: &Context, theme: &Theme) -> bool {
 fn group_column(ui: &mut Ui, p: &Palette, group: Group) {
     // `.kr{padding:3px 0}`: rows 25 px apart.
     ui.spacing_mut().item_spacing.y = 3.0;
-    ui.add_space(8.0);
     ui.label(
         RichText::new(group.title())
             .font(theme::semibold_font(13.0))
@@ -209,8 +224,8 @@ fn group_column(ui: &mut Ui, p: &Palette, group: Group) {
     );
     ui.add_space(8.0);
     for binding in listed(group) {
-        ui.horizontal(|ui| {
-            ui.set_min_height(22.0);
+        let size = vec2(ui.available_width(), ROW_HEIGHT);
+        ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
             ui.label(RichText::new(binding.label).size(12.0).color(p.ink_2));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 kbd(ui, p, binding.display);

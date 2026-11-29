@@ -680,6 +680,11 @@ impl Running {
             // Leaving the Pods screen drops the detail and its events watch (rule D4).
             ShellEvent::NavSelected(_) | ShellEvent::TabClosed(_) => self.detail = None,
             ShellEvent::ThemeToggled => toggle_theme(ui),
+            ShellEvent::PaletteRequested if !self.confirm.is_open() => {
+                self.keymap_open = false;
+                self.palette.open();
+            }
+            ShellEvent::PaletteRequested => {}
         }
     }
 

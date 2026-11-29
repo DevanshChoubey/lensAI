@@ -35,3 +35,27 @@ fn the_hint_bar_differs_between_home_pods_and_detail() {
     assert_ne!(words(HintOn::Home), words(HintOn::Pods));
     assert_ne!(words(HintOn::Pods), words(HintOn::Detail));
 }
+
+#[test]
+fn the_lists_column_follows_the_mocks_order() {
+    // derived: `openKeymap` in design/mock/index.html lists Rows, Open, Filter, Logs, YAML, Delete
+    // (confirms); Select row and Shell are left out until they exist.
+    let words: Vec<_> = listed(Group::Lists).map(|b| b.label).collect();
+    assert_eq!(
+        words,
+        [
+            "Rows",
+            "Open",
+            "Filter",
+            "Logs",
+            "YAML",
+            "Delete (confirms)"
+        ]
+    );
+}
+
+#[test]
+fn the_bar_ends_with_search() {
+    let words: Vec<_> = hints(HintOn::Pods).map(|b| b.short).collect();
+    assert_eq!(words.last(), Some(&"Search"));
+}

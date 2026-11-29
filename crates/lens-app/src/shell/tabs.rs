@@ -16,6 +16,8 @@ pub(super) enum TabAction {
     Select(NavItem),
     /// A tab's close button was clicked.
     Close(NavItem),
+    /// The search box was clicked.
+    OpenPalette,
 }
 
 /// Draws the bar. `mark` is the active context's colour (the mock's `.ctxmark`).
@@ -49,18 +51,34 @@ pub(super) fn show(
                     ] {
                         disabled_tool(ui, p.ink_3, glyph, name);
                     }
-                    ui.add_enabled(
-                        false,
-                        egui::Button::new(
-                            RichText::new(format!(
-                                "{}  Search pods, kinds, commands",
-                                icons::MAGNIFYING_GLASS
-                            ))
-                            .color(p.ink_3),
+                    let (rect, search) =
+                        ui.allocate_exact_size(Vec2::new(290.0, 28.0), egui::Sense::click());
+                    let fill = if search.hovered() { p.sheet_2 } else { p.sheet };
+                    ui.painter().rect(
+                        rect,
+                        egui::CornerRadius::same(theme.radii.m),
+                        fill,
+                        Stroke::new(1.0, p.line),
+                        egui::StrokeKind::Inside,
+                    );
+                    ui.painter().text(
+                        rect.left_center() + Vec2::new(10.0, 0.0),
+                        egui::Align2::LEFT_CENTER,
+                        format!("{}  Search pods, kinds, commands", icons::MAGNIFYING_GLASS),
+                        egui::FontId::proportional(13.0),
+                        p.ink_3,
+                    );
+                    search.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::WidgetType::Button,
+                            true,
+                            "Search pods, kinds, commands",
                         )
-                        .min_size(Vec2::new(220.0, 28.0)),
-                    )
-                    .on_disabled_hover_text(NOT_BUILT);
+                    });
+                    crate::keymap::view::paint_kbd_trailing(ui, p, rect, "Ctrl K");
+                    if search.clicked() {
+                        actions.push(TabAction::OpenPalette);
+                    }
                 });
             });
         });

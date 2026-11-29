@@ -152,6 +152,8 @@ pub struct Binding {
     pub in_text: bool,
     /// Whether holding the key repeats it.
     pub repeats: bool,
+    /// Drawn after the others on the bottom bar (the mock ends it with Search).
+    pub bar_order: u8,
 }
 
 impl Binding {
@@ -177,6 +179,7 @@ impl Binding {
             listed: true,
             in_text: false,
             repeats: false,
+            bar_order: 0,
         }
     }
 
@@ -200,6 +203,11 @@ impl Binding {
     }
 
     /// Fires again while the key is held.
+    const fn bar_last(mut self) -> Self {
+        self.bar_order = 1;
+        self
+    }
+
     const fn repeats(mut self) -> Self {
         self.repeats = true;
         self
@@ -358,6 +366,17 @@ pub const BINDINGS: &[Binding] = &[
         Scope::Pods,
         Group::Lists,
         Modifiers::NONE,
+        Key::Slash,
+        Action::FocusFilter,
+        "/",
+        "Filter",
+    )
+    .hint(POD_LIST, "Search")
+    .bar_last(),
+    Binding::new(
+        Scope::Pods,
+        Group::Lists,
+        Modifiers::NONE,
         Key::L,
         Action::OpenLogs,
         "L",
@@ -395,16 +414,6 @@ pub const BINDINGS: &[Binding] = &[
         "Delete (confirms)",
     )
     .hint(POD_LIST, "Delete"),
-    Binding::new(
-        Scope::Pods,
-        Group::Lists,
-        Modifiers::NONE,
-        Key::Slash,
-        Action::FocusFilter,
-        "/",
-        "Filter",
-    )
-    .hint(POD_LIST, "Search"),
     // The palette, while it is open.
     Binding::new(
         Scope::Palette,
@@ -548,7 +557,10 @@ pub fn listed(group: Group) -> impl Iterator<Item = &'static Binding> {
 
 /// The bindings the bottom bar shows on `on`, in table order.
 pub fn hints(on: HintOn) -> impl Iterator<Item = &'static Binding> {
-    BINDINGS.iter().filter(move |b| b.hints.contains(&on))
+    let mut all: Vec<&'static Binding> =
+        BINDINGS.iter().filter(|b| b.hints.contains(&on)).collect();
+    all.sort_by_key(|b| b.bar_order);
+    all.into_iter()
 }
 
 #[cfg(test)]

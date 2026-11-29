@@ -332,3 +332,31 @@ fn commands_that_cannot_run_are_listed_last() {
     assert!(at("Switch context 2: staging-eu") > last_available);
     assert!(at("Show keyboard map") < at("Delete selected pod"));
 }
+
+#[test]
+fn a_match_in_the_name_outranks_a_match_only_in_the_namespace() {
+    // derived: the mock lists the payments-gateway objects for "pay" before fraud-score-1, whose
+    // name has no "pay" in it (only its namespace, payments, does).
+    let mut h = staging();
+    ctrl_k(&mut h);
+    type_text(&mut h, "pay");
+    let rows = rows(&h);
+    let at = |label: &str| rows.iter().position(|r| r == label).expect("listed");
+    let fraud = at("fraud-score-1");
+    assert!(at("payments-gateway") < fraud);
+    assert!(at("payments-gateway-66b4d7c8f-lm5sd") < fraud);
+    assert!(at("payments-gateway-66b4d7c8f-x2v9p") < fraud);
+}
+
+#[test]
+fn the_go_to_row_and_the_search_box_open_the_palette_and_show_the_key() {
+    for target in ["Go to", "Search pods, kinds, commands"] {
+        let mut h = staging();
+        h.get_all_by_label_contains(target)
+            .next()
+            .expect("the entry")
+            .click();
+        h.run_steps(3);
+        h.get_by_label("for commands");
+    }
+}
