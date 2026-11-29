@@ -562,11 +562,12 @@ fn dropped_words(n: u64) -> String {
     format!("{what}: the stream outran the view. Pause, or narrow the filter, to keep every line.")
 }
 
-/// The stream's state as a pill: exhaustive over [`StreamState`] (rule A3).
+/// The stream's state as a pill: exhaustive over [`StreamState`] (rule A3). Each names its
+/// subject, the log stream, so it is not read as the pod's freshness (UXR-F2).
 fn state_pill(ui: &mut Ui, p: &Palette, state: &StreamState) {
     let (tone, text) = match state {
-        StreamState::Connecting => (PillTone::Warn, "Connecting"),
-        StreamState::Open => (PillTone::Ok, "Streaming"),
+        StreamState::Connecting => (PillTone::Warn, "Log stream: connecting"),
+        StreamState::Open => (PillTone::Ok, "Log stream: live"),
         StreamState::Ended => (PillTone::Idle, "Stream ended"),
         StreamState::Failed(_) => (PillTone::Bad, "Stream failed"),
     };
