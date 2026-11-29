@@ -403,7 +403,11 @@ fn forbidden_nodes_make_problems_partial_and_name_the_nodes() {
         nodes: Some(&nodes),
         events: None,
     };
-    wait_until(|| api.problems(&context, &sources).is_some());
+    // Wait for every source's first answer: problems() already returns a value (Partial,
+    // "still connecting") once one list is in, which made this test racy.
+    wait_until(|| {
+        pods.latest().is_some() && deployments.latest().is_some() && nodes.latest().is_some()
+    });
     let Some(QueryResult::Value(snapshot)) = api.problems(&context, &sources) else {
         panic!("expected problems");
     };
