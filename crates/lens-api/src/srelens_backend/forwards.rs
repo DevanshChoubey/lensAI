@@ -112,8 +112,35 @@ fn is_tcp(protocol: Option<&str>) -> bool {
     protocol.is_none_or(|p| p == "TCP")
 }
 
+/// Why a Service's port cannot be forwarded to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum PortProblem {
+    /// The Service has no TCP port with that number, so no retry can work (rule A1:
+    /// `Unsupported`). The words name the ports it has.
+    Missing(String),
+    /// The Service's port entry is unusable (its `targetPort` is empty or out of range).
+    Invalid(String),
+}
+
+impl PortProblem {
+    /// The message, with the Service's ports where it names them.
+    pub(super) fn message(&self) -> &str {
+        match self {
+            Self::Missing(m) | Self::Invalid(m) => m,
+        }
+    }
+
+    /// The error kind it is reported as.
+    pub(super) fn kind(&self) -> QueryErrorKind {
+        match self {
+            Self::Missing(_) => QueryErrorKind::Unsupported,
+            Self::Invalid(_) => QueryErrorKind::Other,
+        }
+    }
+}
+
 /// The `targetPort` of the Service's TCP port numbered `port`, or why there is none.
-pub(super) fn target_port(service: &Service, port: u16) -> Result<TargetPort, String> {
+pub(super) fn target_port(service: &Service, port: u16) -> Result<TargetPort, PortProblem> {
     let name = service.metadata.name.as_deref().unwrap_or("the service");
     let ports = service
         .spec
@@ -134,23 +161,25 @@ pub(super) fn target_port(service: &Service, port: u16) -> Result<TargetPort, St
                 }
             })
             .collect();
-        return Err(format!(
+        return Err(PortProblem::Missing(format!(
             "service {name} has no TCP port {port}; its ports are: {}",
             if have.is_empty() {
                 "none".to_owned()
             } else {
                 have.join(", ")
             }
-        ));
+        )));
     };
     match &found.target_port {
         None => Ok(TargetPort::Number(port)),
-        Some(IntOrString::Int(n)) => port_number(*n)
-            .map(TargetPort::Number)
-            .ok_or_else(|| format!("service {name} port {port} has the invalid targetPort {n}")),
-        Some(IntOrString::String(s)) if s.is_empty() => Err(format!(
+        Some(IntOrString::Int(n)) => port_number(*n).map(TargetPort::Number).ok_or_else(|| {
+            PortProblem::Invalid(format!(
+                "service {name} port {port} has the invalid targetPort {n}"
+            ))
+        }),
+        Some(IntOrString::String(s)) if s.is_empty() => Err(PortProblem::Invalid(format!(
             "service {name} port {port} has an empty targetPort"
-        )),
+        ))),
         Some(IntOrString::String(s)) => Ok(TargetPort::Named(s.clone())),
     }
 }
@@ -241,7 +270,10 @@ async fn service_target(
     }
     let services: Api<Service> = Api::namespaced(client.clone(), namespace);
     let wanted = match call(services.get_opt(&target.name)).await {
-        Ok(Some(service)) => target_port(&service, remote_port).map_err(|m| failure(shown, m))?,
+        Ok(Some(service)) => target_port(&service, remote_port).map_err(|problem| QueryError {
+            kind: problem.kind(),
+            ..failure(shown, problem.message())
+        })?,
         Ok(None) => {
             return Err(failure(
                 shown,
@@ -523,8 +555,10 @@ mod tests {
     #[test]
     fn a_port_the_service_does_not_have_is_an_error_naming_its_ports() {
         let error = target_port(&checkout(), 8080).unwrap_err();
+        // A Service port that is not there never works on a retry: it is `Unsupported`.
+        assert_eq!(error.kind(), QueryErrorKind::Unsupported);
         assert_eq!(
-            error,
+            error.message(),
             "service checkout-api has no TCP port 8080; its ports are: 80/TCP (http), \
              9100/TCP (metrics), 8000/TCP (plain), 53/UDP (dns)"
         );
@@ -532,14 +566,16 @@ mod tests {
         assert!(target_port(&checkout(), 53).is_err());
         let bare = service(json!({"metadata": {"name": "x"}}));
         assert_eq!(
-            target_port(&bare, 80).unwrap_err(),
+            target_port(&bare, 80).unwrap_err().message(),
             "service x has no TCP port 80; its ports are: none"
         );
         let bad = service(json!({"metadata": {"name": "x"}, "spec": {"ports": [
             {"port": 80, "targetPort": 0}, {"port": 81, "targetPort": 70000},
             {"port": 82, "targetPort": ""}]}}));
         for port in [80, 81, 82] {
-            assert!(target_port(&bad, port).is_err(), "{port}");
+            let error = target_port(&bad, port).unwrap_err();
+            // A malformed entry is not "no such port": it stays an ordinary error.
+            assert_eq!(error.kind(), QueryErrorKind::Other, "{port}");
         }
     }
 }

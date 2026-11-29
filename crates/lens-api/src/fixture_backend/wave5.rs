@@ -131,11 +131,8 @@ pub(super) fn preview(
         ))
     } else {
         DryRun::Accepted {
-            summary: format!(
-                "dry run: {} {} would be replaced",
-                target.kind.as_str().to_lowercase(),
-                target.name
-            ),
+            // The mock's first sentence; `Api` adds how many fields differ.
+            summary: "The cluster accepted your edit as field manager lens-oss.".to_owned(),
         }
     };
     let server_result = matches!(dry_run, DryRun::Accepted { .. }).then(|| yaml.to_owned());
@@ -412,7 +409,7 @@ impl FixtureBackend {
                     .collect();
                 return Err(Box::new(other(
                     target,
-                    QueryErrorKind::Other,
+                    QueryErrorKind::Unsupported,
                     format!(
                         "service {} has no port {remote_port}; its ports are: {}",
                         target.name,

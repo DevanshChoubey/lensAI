@@ -6,7 +6,7 @@ use super::{Api, Ticket};
 use crate::actions::{Confirmation, target_of};
 use crate::apply::{
     ApplyPlan, PlanParts, ReplaceOutcome, ReplacePreview, field_changes, identity, key_line,
-    line_diff, owners, parse, resource_version,
+    line_diff, owners, parse, rebind_version, resource_version,
 };
 use crate::backend::ClusterBackend;
 use lens_core::{
@@ -56,6 +56,19 @@ impl Api {
         })
     }
 
+    /// "Reload, keep my edits": `text` with its `metadata.resourceVersion` line set to the
+    /// version the cluster has now (`conflict.now_version`), so a fresh dry run compares it with
+    /// the object as it is. `None` when the text has no such line to change; the text is then
+    /// the user's to fix.
+    ///
+    /// This is a rebase and never a force (rule A5): nothing is merged, nothing is sent and
+    /// nothing is applied. The result needs its own `prepare_apply`, a new confirmation and the
+    /// new version as the replace's precondition, so a second move is a second conflict.
+    #[must_use]
+    pub fn rebase(text: &str, conflict: &ApplyConflict) -> Option<String> {
+        rebind_version(text, &conflict.now_version)
+    }
+
     /// Replaces the object if the gate lets the plan through. The result is
     /// [`ApplyOutcome::Cancelled`], and the cluster is not touched, when the context epoch
     /// changed since [`Api::prepare_apply`], when a check is `Invalid` or `OutOfDate`, when the
@@ -78,6 +91,7 @@ impl Api {
                 tracing::info!(%reason, "apply refused");
                 return ApplyOutcome::Cancelled { reason };
             }
+            let prior = plan.checks().to_vec();
             let (target, edited, version) = plan.into_request();
             match backend.replace(&target, &edited, &version).await {
                 ReplaceOutcome::Done { summary } => ApplyOutcome::Done { summary },
@@ -85,7 +99,7 @@ impl Api {
                 ReplaceOutcome::Conflict {
                     cluster_now,
                     now_version,
-                } => conflict_outcome(&target, &edited, cluster_now, now_version),
+                } => conflict_outcome(&target, &edited, &prior, &version, cluster_now, now_version),
             }
         })
     }
@@ -162,17 +176,21 @@ impl Prep {
         };
         let moved = now != opened;
         let (compared, compared_text, compared_doc) = compared_with(&preview, &self.edited, &doc);
+        let changes = field_changes(&live_doc, &compared_doc);
+        let dry_run = worded_dry_run(preview.dry_run, compared, changes.len());
+        let checks = checks_for(&dry_run, &live_doc, &opened, &now);
         let conflict = moved.then(|| ApplyConflict {
             cluster_now: preview.live.clone(),
             now_version: now.clone(),
             changes_now: field_changes(&live_doc, &doc),
+            checks: checks.clone(),
         });
         Ok(ApplyPlan::new(PlanParts {
             opened_version: opened.clone(),
-            checks: checks_for(&preview.dry_run, &live_doc, &opened, &now),
+            checks,
             diff: line_diff(&preview.live, &compared_text),
-            changes: field_changes(&live_doc, &compared_doc),
-            dry_run: preview.dry_run,
+            changes,
+            dry_run,
             compared,
             conflict,
             ..self.parts()
@@ -180,11 +198,41 @@ impl Prep {
     }
 }
 
+/// An accepted dry run, worded as the mock words it, with the number of fields that differ from
+/// the object now. Every backend gets the same sentence (rule C5). When the diff is against the
+/// user's text, because the server gave no object, the backend's own words stay.
+fn worded_dry_run(dry_run: DryRun, compared: Compared, changed: usize) -> DryRun {
+    match (dry_run, compared) {
+        (DryRun::Accepted { .. }, Compared::ServerResult) => {
+            let how = match changed {
+                0 => "nothing changes".to_owned(),
+                1 => "1 field changes; nothing else moves".to_owned(),
+                n => format!("{n} fields change; nothing else moves"),
+            };
+            DryRun::Accepted {
+                summary: format!(
+                    "The cluster accepted your edit as field manager lens-oss. Compared with the \
+                     object now, {how}."
+                ),
+            }
+        }
+        (other, Compared::ServerResult | Compared::YourEdit) => other,
+    }
+}
+
 /// The Checks panel: validity (only when the server accepted), version, then ownership.
 fn checks_for(dry_run: &DryRun, live: &Value, opened: &str, now: &str) -> Vec<ApplyCheck> {
     let mut checks = Vec::new();
-    if matches!(dry_run, DryRun::Accepted { .. }) {
-        checks.push(ApplyCheck::SchemaValid);
+    match dry_run {
+        DryRun::Accepted { .. } => checks.push(ApplyCheck::SchemaValid),
+        // A dry run refused only because the object moved is the conflict, which "Out of date"
+        // below already says; it is not a verdict on the text.
+        DryRun::Rejected(error) if error.kind != QueryErrorKind::Conflict => {
+            checks.push(ApplyCheck::Refused {
+                message: error.message.clone(),
+            });
+        }
+        DryRun::Rejected(_) | DryRun::NotOffered { .. } => {}
     }
     checks.push(if now == opened {
         ApplyCheck::UpToDate {
@@ -199,6 +247,32 @@ fn checks_for(dry_run: &DryRun, live: &Value, opened: &str, now: &str) -> Vec<Ap
     checks.extend(
         owners(live)
             .into_iter()
+            .map(|(kind, name)| ApplyCheck::OwnedBy { kind, name }),
+    );
+    checks
+}
+
+/// The Checks panel for a conflict found when the confirmed replace ran: the plan's verdict on
+/// the text (the dry run it was confirmed on), then "Out of date" for the moved version, then
+/// the owners of the object as the cluster has it now (none when its copy cannot be read).
+fn conflict_checks(
+    prior: &[ApplyCheck],
+    live: Option<&Value>,
+    opened: &str,
+    now: &str,
+) -> Vec<ApplyCheck> {
+    let mut checks: Vec<ApplyCheck> = prior
+        .iter()
+        .filter(|c| matches!(c, ApplyCheck::SchemaValid | ApplyCheck::Refused { .. }))
+        .cloned()
+        .collect();
+    checks.push(ApplyCheck::OutOfDate {
+        opened: opened.to_owned(),
+        now: now.to_owned(),
+    });
+    checks.extend(
+        live.into_iter()
+            .flat_map(owners)
             .map(|(kind, name)| ApplyCheck::OwnedBy { kind, name }),
     );
     checks
@@ -222,18 +296,23 @@ fn compared_with(preview: &ReplacePreview, edited: &str, doc: &Value) -> (Compar
 fn conflict_outcome(
     target: &ObjectRef,
     edited: &str,
+    prior: &[ApplyCheck],
+    opened: &str,
     cluster_now: String,
     now_version: String,
 ) -> ApplyOutcome {
+    let checks = |live: Option<&Value>| conflict_checks(prior, live, opened, &now_version);
     match (parse(&cluster_now), parse(edited)) {
         (Ok(now), Ok(mine)) => ApplyOutcome::Conflict(ApplyConflict {
             changes_now: field_changes(&now, &mine),
+            checks: checks(Some(&now)),
             cluster_now,
             now_version,
         }),
         (Err(_), _) | (_, Err(_)) => {
             tracing::warn!(name = %target.name, "a conflict's texts could not be compared");
             ApplyOutcome::Conflict(ApplyConflict {
+                checks: checks(None),
                 cluster_now,
                 now_version,
                 changes_now: Vec::new(),
@@ -244,11 +323,14 @@ fn conflict_outcome(
 
 fn refuse_target(target: &ObjectRef) -> Option<QueryError> {
     if target.kind == ResourceKind::Secret {
-        return Some(failure(
-            target,
-            "Secrets cannot be edited as YAML: their values would pass through the editor, the \
-             diff and the clipboard. Reveal one key at a time instead",
-        ));
+        return Some(QueryError {
+            kind: QueryErrorKind::Unsupported,
+            ..failure(
+                target,
+                "Secrets cannot be edited as YAML: their values would pass through the editor, \
+                 the diff and the clipboard. Reveal one key at a time instead",
+            )
+        });
     }
     if target.kind.is_namespaced() && target.namespace.is_none() {
         return Some(failure(

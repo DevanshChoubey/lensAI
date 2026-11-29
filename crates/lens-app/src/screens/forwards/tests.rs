@@ -356,6 +356,7 @@ fn a_taken_port_names_the_forward_that_holds_it() {
         remote_port: 80,
         requested_local_port: requested,
         state,
+        held_local: None,
         opened_at: std::time::UNIX_EPOCH,
     };
     let active = ForwardState::Active {

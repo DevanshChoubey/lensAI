@@ -289,3 +289,28 @@ fn leftover_pods_are_listed_leaving_out_live_sessions_and_delete_like_any_pod() 
     drop(session);
     wait_until(|| spy.wave5.pod_deletes.load(Ordering::SeqCst) == 1);
 }
+
+#[test]
+fn a_confirmed_delete_of_a_leftover_pod_removes_it_from_the_leftover_list() {
+    // derived: rule A4 and the plan (an earlier run's debug pod is deleted through
+    // `prepare(Action::DeletePod)` and `confirm`). A delete the cluster accepted means the pod is
+    // gone, so a list read afterwards must not offer it again (the mock's `delete-shell-pod`:
+    // "the leftover node-shell debug pod is deleted").
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo());
+    let leftover = |api: &Api| {
+        let QueryResult::Value(found) = wait_ticket(api.leftover_node_shells(&ctx("staging-eu")))
+        else {
+            panic!("expected the leftover list");
+        };
+        found.value
+    };
+    let before = leftover(&api);
+    assert_eq!(before.len(), 1);
+    let plan = wait_ticket(api.prepare(Action::DeletePod, before[0].object())).unwrap();
+    let outcome = wait_ticket(api.confirm(plan, Confirmation::default()));
+    assert!(
+        matches!(outcome, lens_core::ActionOutcome::Done { .. }),
+        "{outcome:?}"
+    );
+    assert!(leftover(&api).is_empty(), "the deleted pod is still listed");
+}

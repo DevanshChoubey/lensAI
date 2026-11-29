@@ -16,14 +16,16 @@ use lens_api::{
     Api, BackendError, ClusterBackend, ProblemSources, Repaint, Ticket, TicketPoll, Watch,
 };
 use lens_core::{
-    Action as CoreAction, Clock, ContextId, ContextInfo, DeploymentRow, EventRow, Freshness,
-    NamespaceRow, NamespaceScope, NodeRow, PodRow, Problem, QueryResult, ResultScope,
+    Clock, ContextId, ContextInfo, DeploymentRow, EventRow, Freshness, NamespaceRow,
+    NamespaceScope, NodeRow, PodRow, Problem, QueryResult, ResultScope,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::SystemTime;
 
 mod content;
+mod demo_open;
+mod forward_entry;
 mod overlays;
 mod subject;
 mod wave4;
@@ -581,6 +583,7 @@ impl Running {
                 self.open_editor(target);
                 true
             }
+            Request::Forward(target) => self.open_forward(&target),
         }
     }
 
@@ -595,20 +598,6 @@ impl Running {
                 name,
                 self.clock.now(),
             ));
-        }
-    }
-
-    fn apply_detail(&mut self, event: &PodDetailEvent) {
-        match event {
-            PodDetailEvent::Close => self.detail = None,
-            // The confirmation names context, namespace, kind, name and effect (rule A4).
-            PodDetailEvent::Delete(target) => {
-                self.confirm
-                    .request(&self.api, CoreAction::DeletePod, target.clone());
-            }
-            PodDetailEvent::Edit(target) => self.open_editor(target.clone()),
-            // wired after Task J merges: open the logs view for the container.
-            PodDetailEvent::OpenLogs { .. } => {}
         }
     }
 

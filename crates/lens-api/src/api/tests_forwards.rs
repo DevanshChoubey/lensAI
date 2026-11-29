@@ -253,13 +253,41 @@ fn a_port_the_service_lacks_is_reported_and_never_guessed() {
         ..request(service("checkout", "checkout-api"), None)
     };
     let forward = api.start_forward(wrong).unwrap();
-    wait_until(|| matches!(forward.state(), ForwardState::Reconnecting { .. }));
-    let ForwardState::Reconnecting { reason } = forward.state() else {
-        panic!("expected Reconnecting");
+    // Changed from `Reconnecting` (task U's "no permanent kind fits"): a Service port the
+    // Service does not have never works on a retry, so it is `Failed` with the `Unsupported`
+    // kind (rule A1). The message is as it was.
+    wait_until(|| matches!(forward.state(), ForwardState::Failed(_)));
+    let ForwardState::Failed(error) = forward.state() else {
+        panic!("expected Failed");
     };
+    assert_eq!(error.kind, lens_core::QueryErrorKind::Unsupported);
     assert_eq!(
-        reason,
+        error.message,
         "service checkout-api has no port 8080; its ports are: 80"
     );
+    assert_eq!(forward.state().label(), "Not supported");
     assert_eq!(spy.wave5.port_forwards.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_forward_that_loses_its_pod_keeps_the_address_it_listens_on() {
+    // provenance: observed in design/mock/index.html FORWARDS: the reconnecting forward still
+    // shows its Local address (127.0.0.1:9090); the plan: it "keeps its local port". The OS picks
+    // the port here, so the test compares with the address it listened on.
+    let (mut api, _spy) = api_over_fixture(FixtureBackend::demo());
+    fast(&mut api);
+    let forward = api
+        .start_forward(request(service("monitoring", "metrics-relay"), None))
+        .unwrap();
+    wait_until(|| matches!(forward.state(), ForwardState::Reconnecting { .. }));
+    let row = &api.forwards()[0];
+    let local = row
+        .local()
+        .expect("a reconnecting forward holds its address");
+    assert_eq!(local.ip(), Ipv4Addr::LOCALHOST);
+    assert!(
+        TcpStream::connect(local).is_ok(),
+        "the listener is still open"
+    );
+    assert_eq!(row.url(), None);
 }

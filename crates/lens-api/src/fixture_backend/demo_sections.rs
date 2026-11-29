@@ -50,6 +50,7 @@ fn pods_of<'a>(
             | Step::Failed(..)
             | Step::Unsupported(_)
             | Step::Wait(_)
+            | Step::Until(_)
             | Step::Hang => None,
         })
         .flatten()
