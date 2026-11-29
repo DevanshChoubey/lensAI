@@ -112,6 +112,7 @@ fn live(dark: bool) -> Result<H> {
     open(&mut h, egui::Key::Num2, "Nodes")?;
     wait_for(&mut h, "live nodes", |h| has(h, "Live, watching 4 nodes"))?;
     wait_for(&mut h, "pod counts", |h| has(h, "5 / 58"))?;
+    wait_for(&mut h, "node usage", |h| has(h, "2650m (66%)"))?;
     Ok(h)
 }
 

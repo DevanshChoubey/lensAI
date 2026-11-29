@@ -29,7 +29,7 @@ pub(super) fn nouns(list: KindList) -> (&'static str, &'static str) {
 }
 
 /// The sidebar entry of a list.
-pub(super) fn nav_item(list: KindList) -> NavItem {
+pub(in crate::screens) fn nav_item(list: KindList) -> NavItem {
     match list {
         KindList::StatefulSets => NavItem::StatefulSets,
         KindList::DaemonSets => NavItem::DaemonSets,

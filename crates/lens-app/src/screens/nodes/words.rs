@@ -3,9 +3,12 @@
 //! (rule C5); this only names them and picks a colour, exhaustively (rule A3).
 
 use crate::screens::{Feeds, PillTone};
+use crate::theme::Palette;
+use egui::Color32;
+use lens_api::Api;
 use lens_core::{
-    ConditionStatus, NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, QueryResult,
-    ResultScope, TaintEffect,
+    Cell, ConditionStatus, NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint,
+    NodeUsageCells, QueryResult, ResultScope, TaintEffect, Tone,
 };
 use std::collections::BTreeMap;
 
@@ -48,6 +51,91 @@ impl PodCounts {
             Self::Counted(counts) => Some(counts.get(node).copied().unwrap_or(0)),
             Self::Unavailable(_) => None,
         }
+    }
+}
+
+/// The CPU and Memory figures of each node, as `Api::node_usage` made them from the metrics poll.
+/// Before the first answer there are none, which is not "unknown": the poll has not finished.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Usage {
+    /// The metrics have not been read yet.
+    Reading,
+    /// The engine's cells, one pair per node (`Cell::Unknown` naming why where there is none).
+    Cells(BTreeMap<String, NodeUsageCells>),
+}
+
+impl Usage {
+    /// Asks the engine for the cells of `rows` over the latest metrics answer.
+    pub(super) fn from_feeds(feeds: &Feeds<'_>, rows: &[NodeRow]) -> Self {
+        feeds.metrics.map_or(Self::Reading, |metrics| {
+            Self::Cells(Api::node_usage(rows, metrics))
+        })
+    }
+
+    /// The CPU cell of `node`; `None` while reading, or when the engine made none for it.
+    pub(super) fn cpu(&self, node: &str) -> Option<&Cell> {
+        match self {
+            Self::Reading => None,
+            Self::Cells(cells) => cells.get(node).map(|c| &c.cpu),
+        }
+    }
+
+    /// The Memory cell of `node`; see [`Usage::cpu`].
+    pub(super) fn memory(&self, node: &str) -> Option<&Cell> {
+        match self {
+            Self::Reading => None,
+            Self::Cells(cells) => cells.get(node).map(|c| &c.memory),
+        }
+    }
+}
+
+/// What a CPU or Memory cell says, its colour and, when there is no figure, why. The tone is the
+/// engine's (rule C5); nothing is compared here. A cell that is not a status (the engine makes
+/// only `Status` and `Unknown`) is shown as the unknown it cannot be drawn as.
+pub(super) fn usage_text(
+    p: &Palette,
+    cell: Option<&Cell>,
+    usage: &Usage,
+) -> (String, Color32, Option<String>) {
+    match cell {
+        Some(Cell::Status { tone, label }) => {
+            let color = match tone {
+                Tone::Ok => p.ink,
+                Tone::Warn => p.warn,
+                Tone::Bad => p.bad,
+                Tone::Idle => p.ink_3,
+            };
+            (label.clone(), color, None)
+        }
+        Some(Cell::Unknown { reason }) => (
+            "unknown".to_owned(),
+            p.ink_3,
+            Some(format!("No figure: {reason}.")),
+        ),
+        Some(
+            Cell::Text(_)
+            | Cell::Count { .. }
+            | Cell::Number(_)
+            | Cell::Time(_)
+            | Cell::Duration(_)
+            | Cell::None,
+        ) => (
+            "unknown".to_owned(),
+            p.ink_3,
+            Some("No figure: the engine gave a cell this column cannot show.".to_owned()),
+        ),
+        None => match usage {
+            Usage::Reading => (
+                "reading".to_owned(),
+                p.ink_3,
+                Some("The metrics have not been read yet.".to_owned()),
+            ),
+            Usage::Cells(_) => (
+                "unknown".to_owned(),
+                p.ink_3,
+                Some("No figure: the engine made none for this node.".to_owned()),
+            ),
+        },
     }
 }
 

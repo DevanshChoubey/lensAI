@@ -29,7 +29,7 @@ use super::{Feeds, Request, context_name, search_box};
 use crate::shell::ContentCtx;
 use egui::{Id, Rect, Stroke, Ui, UiBuilder};
 use lens_core::{ContextId, NodeRow};
-use words::PodCounts;
+use words::{PodCounts, Usage};
 
 /// Width of the detail panel (`.split{grid-template-columns:minmax(0,1fr) 380px}`).
 const DETAIL_WIDTH: f32 = 380.0;
@@ -148,7 +148,8 @@ pub(crate) fn show(
                 }
             } else {
                 let counts = PodCounts::from_feeds(feeds, ctx.view.scope);
-                body(ui, ctx, state, rows, &counts, out);
+                let usage = Usage::from_feeds(feeds, rows);
+                body(ui, ctx, state, rows, (&counts, &usage), out);
             }
         }
     }
@@ -177,16 +178,17 @@ fn body(
     ctx: &mut ContentCtx<'_>,
     state: &mut State,
     rows: &[NodeRow],
-    counts: &PodCounts,
+    figures: (&PodCounts, &Usage),
     out: &mut Vec<Request>,
 ) {
+    let counts = figures.0;
     let full = ui.available_rect_before_wrap();
     // Esc closes the detail whatever else is on screen, including a list narrowed to nothing.
     if std::mem::take(&mut state.close_detail) {
         state.detail = None;
     }
     let Some(key) = state.detail.clone() else {
-        list_pane(ui, ctx, state, rows, counts, out);
+        list_pane(ui, ctx, state, rows, figures, out);
         return;
     };
     let width = if full.width() < NARROWEST_SPLIT {
@@ -198,7 +200,7 @@ fn body(
     if width < full.width() {
         let left = Rect::from_min_max(full.min, egui::pos2(panel.left(), full.bottom()));
         ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
-            list_pane(ui, ctx, state, rows, counts, out);
+            list_pane(ui, ctx, state, rows, figures, out);
         });
     }
     let p = ctx.theme.palette;
@@ -222,7 +224,7 @@ fn list_pane(
     ctx: &mut ContentCtx<'_>,
     state: &mut State,
     rows: &[NodeRow],
-    counts: &PodCounts,
+    (counts, usage): (&PodCounts, &Usage),
     out: &mut Vec<Request>,
 ) {
     let theme = ctx.theme;
@@ -240,8 +242,8 @@ fn list_pane(
         return;
     }
     keys(ui, state, &shown, ctx);
-    let picked = list::show(ui, ctx, state, &shown, counts);
-    if let Some(column) = picked.sort {
+    let picked = list::show(ui, ctx, state, &shown, counts, usage);
+    if let Some(column) = picked.sort.filter(|c| list::sortable(*c)) {
         state.sort = state.sort.clicked(column);
     }
     if let Some(key) = picked.clicked {

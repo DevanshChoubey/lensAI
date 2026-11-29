@@ -21,9 +21,10 @@ mod cell;
 mod detail;
 mod list;
 mod words;
+pub(in crate::screens) use words::nav_item;
 
 #[cfg(test)]
-mod rig;
+pub(super) mod rig;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
