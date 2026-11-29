@@ -4,8 +4,8 @@ use super::*;
 use crate::backend::BoxFuture;
 use crate::logs::{LogRequest, LogSink};
 use lens_core::{
-    Action, ActionOutcome, DryRun, EventRow, Freshness, ObjectRef, PodDetail, PodPhase, QueryError,
-    QueryErrorKind, ReadyCount, ResultScope, Target,
+    Action, ActionOutcome, DeploymentRow, DryRun, EventRow, Freshness, NodeRow, ObjectRef,
+    PodDetail, PodPhase, QueryError, QueryErrorKind, ReadyCount, ResultScope, Target,
 };
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -126,6 +126,19 @@ impl ClusterBackend for Scripted {
         _: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
+        Box::pin(async move { sink.unsupported("not scripted") })
+    }
+
+    fn watch_deployments(
+        &self,
+        _: ContextId,
+        _: NamespaceScope,
+        sink: WatchSink<DeploymentRow>,
+    ) -> BoxFuture {
+        Box::pin(async move { sink.unsupported("not scripted") })
+    }
+
+    fn watch_nodes(&self, _: ContextId, sink: WatchSink<NodeRow>) -> BoxFuture {
         Box::pin(async move { sink.unsupported("not scripted") })
     }
 

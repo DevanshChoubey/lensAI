@@ -7,9 +7,9 @@
 
 use crate::logs::{LogRequest, LogSink};
 use lens_core::{
-    Action, ActionOutcome, Clock, ContextId, ContextInfo, DryRun, EventRow, Freshness,
-    NamespaceRow, NamespaceScope, ObjectRef, PodDetail, PodRow, QueryError, QueryResult,
-    ResultScope, Snapshot,
+    Action, ActionOutcome, Clock, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow,
+    Freshness, NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail, PodRow, QueryError,
+    QueryResult, ResultScope, Snapshot,
 };
 use std::future::Future;
 use std::path::PathBuf;
@@ -70,12 +70,32 @@ pub trait ClusterBackend: Send + Sync + 'static {
         sink: WatchSink<PodRow>,
     ) -> BoxFuture;
 
+    /// Watches the deployments of `context` in `scope`, reporting through `sink`. Each row
+    /// carries its conditions and a rollout state worked out with
+    /// `RolloutState::from_conditions`.
+    fn watch_deployments(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<DeploymentRow>,
+    ) -> BoxFuture;
+
+    /// Watches the nodes of `context` (cluster-scoped), reporting through `sink`. Each row's
+    /// readiness and pressures are worked out with `NodeReady::from_conditions` and
+    /// `NodePressure::active`.
+    fn watch_nodes(&self, context: ContextId, sink: WatchSink<NodeRow>) -> BoxFuture;
+
     /// Reads `target`, then asks the server for a dry run of `action` on it, and returns the
     /// object's resource version together with the dry run's result (rules A4, A5). The version
     /// is the one the dry run saw, so a later [`ClusterBackend::execute`] can bind to it.
     ///
     /// A failure to read the object or to reach the server is the `Err`; a server that refuses
-    /// the dry run is `Ok` with [`DryRun::Rejected`].
+    /// the dry run is `Ok` with [`DryRun::Rejected`]. A dry run the server does not offer is
+    /// [`DryRun::NotOffered`], and the gate then refuses an action that must be dry-run.
+    ///
+    /// For [`Action::DrainNode`] the dry run is the whole drain previewed: the cordon patch and
+    /// one eviction per evictable pod, each sent with `dryRun`. An `Accepted` summary says how
+    /// many pods would be evicted, how many a budget would block and how many are skipped.
     fn prepare(
         &self,
         action: &Action,
@@ -85,6 +105,10 @@ pub trait ClusterBackend: Send + Sync + 'static {
     /// Sends the real call with a `resourceVersion` precondition, so an object that changed
     /// since `prepare` ends as [`ActionOutcome::Conflict`], never as a silent retry (rule A5).
     /// `Api::confirm` is the only caller, and only after its gate passed.
+    ///
+    /// For [`Action::DrainNode`] the version binds the cordon only; the evictions that follow
+    /// act on the pods on the node at that moment. Anything not evicted is reported as
+    /// [`ActionOutcome::Partial`], never as `Done`.
     fn execute(
         &self,
         action: &Action,

@@ -24,17 +24,20 @@ mod kube_error;
 mod logs;
 mod pod_detail;
 mod reads;
+mod stubs;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
 mod tests_offline;
+#[cfg(test)]
+mod tests_stubs;
 mod watches;
 
 use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
 use crate::logs::{LogRequest, LogSink};
 use lens_core::{
-    Action, ActionOutcome, ContextId, ContextInfo, DryRun, EventRow, NamespaceRow, NamespaceScope,
-    ObjectRef, PodDetail, PodRow, QueryError, QueryResult,
+    Action, ActionOutcome, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow, NamespaceRow,
+    NamespaceScope, NodeRow, ObjectRef, PodDetail, PodRow, QueryError, QueryResult,
 };
 use srelens_kube::client_cache::ClientCache;
 use std::path::PathBuf;
@@ -71,6 +74,19 @@ impl ClusterBackend for SrelensBackend {
         sink: WatchSink<PodRow>,
     ) -> BoxFuture {
         watches::watch_pods(Arc::clone(&self.cache), context, scope, sink)
+    }
+
+    fn watch_deployments(
+        &self,
+        _context: ContextId,
+        _scope: NamespaceScope,
+        sink: WatchSink<DeploymentRow>,
+    ) -> BoxFuture {
+        stubs::not_wired("deployments", sink)
+    }
+
+    fn watch_nodes(&self, _context: ContextId, sink: WatchSink<NodeRow>) -> BoxFuture {
+        stubs::not_wired("nodes", sink)
     }
 
     fn prepare(
