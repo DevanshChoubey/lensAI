@@ -377,15 +377,24 @@ fn a_container_logs_button_returns_open_logs_for_that_container() {
     );
 }
 
+// provenance: derived from `gateway_logs()` in lens-api's `demo_detail.rs`, which is the mock's
+// FATAL row: three lines (INFO, WARN, FATAL) and then the server ends the stream. The Logs tab
+// used to hold a placeholder; the logs view (task J) replaced it, so this test now states what
+// the tab shows instead.
 #[test]
-fn the_logs_tab_says_the_view_arrives_in_the_next_task() {
+fn the_logs_tab_streams_the_pods_log_and_says_when_it_ended() {
     let mut h = demo_bare(GATEWAY);
     wait_bare(&mut h, "the pod", |h| {
         h.query_by_label("Containers").is_some()
     });
     h.get_by_label("Logs tab").click();
-    h.run_steps(2);
-    h.get_by_label("Logs view arrives in the next task");
+    wait_bare(&mut h, "the end of the log", |h| {
+        h.query_by_label("Stream ended").is_some()
+    });
+    h.get_by_label("14:06:40.118 INFO  payments-gateway 7.0.0 starting");
+    h.get_by_label(
+        "14:06:41.002 FATAL dial tcp ledger-db.example.com:5432: connect: connection refused",
+    );
     assert_eq!(h.state().screen.tab(), DetailTab::Logs);
 }
 
