@@ -160,6 +160,7 @@ pub struct Screens {
     kinds: kinds::State,
     secrets: secrets::State,
     crds: crds::State,
+    forwards: forwards::State,
     requests: Vec<Request>,
 }
 
@@ -380,9 +381,19 @@ impl Screens {
         problems::show(ui, ctx, &mut self.problems, feeds, &mut self.requests);
     }
 
-    /// Draws the Port forwards screen's body (a placeholder until its task lands).
-    pub(crate) fn show_forwards(ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
-        forwards::show(ui, ctx, feeds);
+    /// Draws the Port forwards screen's body.
+    pub(crate) fn show_forwards(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        forwards::show(ui, ctx, &mut self.forwards, feeds);
+    }
+
+    /// Whether a dialog of the screen on show is open, so the keys of the screens behind it wait.
+    pub(crate) fn modal_open(&self, screen: crate::shell::Screen) -> bool {
+        matches!(screen, crate::shell::Screen::PortForwards) && self.forwards.modal_open()
     }
 
     /// Draws the Terminals screen's body (a placeholder until its task lands).
