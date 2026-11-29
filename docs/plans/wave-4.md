@@ -193,6 +193,48 @@ Decisions where the text above left a choice or contradicted itself. Each deviat
 - **Watch lifecycle.** `Watch` now owns a list of tasks, so the merged Roles watch cancels both
   halves on drop.
 
+### Task P as built
+
+`crates/lens-api/src/srelens_backend/` now answers every Wave 4 method; `wave4.rs` and its two
+stub tests are deleted.
+
+- **Lists (`kinds/`).** `watch_kind` for the 15 generic kinds, cells in `KindList::columns()`
+  order, tones decided in the converter, a guard that refuses a row whose cell count differs from
+  the column count. Integers are `Cell::Number`; anything not exact is `Cell::Unknown`. Ready
+  tone: all ready ok, none of some bad, part warn, 0/0 idle (the mock paints any shortfall red;
+  a part-ready set warns here). A headless service's type reads `Headless`, as the mock does.
+  CronJob "Next run" is `Unknown` (no cron evaluator) or `suspended`.
+- **Joins.** Services need EndpointSlices and Service accounts need RoleBindings and
+  ClusterRoleBindings (cluster-wide). While a helper loads or is forbidden the dependent cell is
+  `Unknown` and the scope is `Partial` naming it; a dropped helper makes the list stale.
+- **Details.** `get_kind_detail` rereads the object, rebuilds the row, and adds the sections of
+  the mock's `kindDetail` (pods, endpoints, ingress rules and TLS secret links, recent jobs, HPA
+  target and conditions, PVC/PV links, parameters, key sizes, policy effect, subjects, bound
+  roles). A secondary list that cannot be read is a note plus `Partial`, never an empty section.
+- **Secrets.** Lists, details and the reveal check read a `SecretMeta` of our own whose values
+  deserialise to their decoded length only (integer base64 arithmetic) and whose `Debug` shows
+  names and sizes; a value never reaches a row, detail, error, log or `Debug` (sentinel tests).
+  `reveal_secret_key` compares the planned resourceVersion (`version_matches`, pure) and answers
+  `Conflict` on mismatch; the typed `Secret` is used only there and every buffer is zeroed.
+  `get_yaml` stays `None` for secrets.
+- **Discovery.** From the CRD list (not API discovery: a `.k8s.io` suffix cannot tell custom from
+  built-in kinds), storage version if served else the first served, access from a
+  SelfSubjectAccessReview for `list` (8 at a time). An access review that fails is `Partial`
+  naming the kind, not Forbidden; a forbidden CRD list is a `Forbidden` error.
+- **Custom lists.** The Table representation, polled every 5 s (a Table is not available on a
+  watch). Priority 0 columns; strings text, integers `Number` (a negative one is text), floats
+  `Unknown`, dates `Time` (the relative `Age` text is replaced by the creation timestamp). No
+  Table (406 or another body): Name/Namespace/Age and `Partial { missing: ["printer columns:
+  why"] }`. **Deviation:** wave-4.md said integers are Text; they are exact `Number`. Table date
+  semantics were derived from the API concepts page, not checked against a live server.
+- **Metrics and version.** `node_metrics`: 404 is `Unsupported("no metrics server")`, 503 and
+  other failures are errors, a bad quantity fails the read naming the node. `server_version`
+  is the API server's `gitVersion`.
+- **Node allocatable.** `nodes.rs` already filled `allocatable_cpu_millis` and
+  `allocatable_memory_bytes` in step 0; task P added a test with exact figures.
+- **Not done / unverified.** Nothing was run against a cluster. `get_kind_detail` and
+  `watch_custom`'s network paths have no offline test beyond their pure parts.
+
 ## Tasks (after step 0)
 
 | Task | Owns | Needs |

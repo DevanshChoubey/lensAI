@@ -15,14 +15,18 @@
 //!   next good update replaces the failure.
 //! - A watch that ends, with or without an error, never leaves the last value showing as live.
 
+mod access_review;
 mod actions;
 mod classify;
+mod cluster_info;
 mod contexts;
 mod convert;
+mod custom;
 mod deployments;
 mod drain;
 mod drain_plan;
 mod events;
+mod kinds;
 mod kube_error;
 mod logs;
 mod nodes;
@@ -30,12 +34,12 @@ mod patch_actions;
 mod pod_detail;
 mod raw_watch;
 mod reads;
+mod secrets;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
 mod tests_offline;
 mod watches;
-mod wave4;
 
 use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
 use crate::logs::{LogRequest, LogSink};
@@ -165,71 +169,69 @@ impl ClusterBackend for SrelensBackend {
         logs::stream_logs(Arc::clone(&self.cache), request, sink)
     }
 
-    // The Wave 4 methods answer "not wired yet" until task P (see `wave4`).
-
     fn watch_kind(
         &self,
         context: ContextId,
         kind: ResourceKind,
-        _scope: NamespaceScope,
+        scope: NamespaceScope,
         sink: WatchSink<KindRow>,
     ) -> BoxFuture {
-        wave4::watch(&context, kind.as_str(), &sink)
+        kinds::watch_kind(Arc::clone(&self.cache), context, kind, scope, sink)
     }
 
     fn get_kind_detail(&self, target: &ObjectRef) -> BoxFuture<QueryResult<KindDetail>> {
-        wave4::read(target.kind.as_str())
+        kinds::get_kind_detail(Arc::clone(&self.cache), target)
     }
 
     fn watch_secrets(
         &self,
         context: ContextId,
-        _scope: NamespaceScope,
+        scope: NamespaceScope,
         sink: WatchSink<SecretRow>,
     ) -> BoxFuture {
-        wave4::watch(&context, "Secret", &sink)
+        secrets::watch_secrets(Arc::clone(&self.cache), context, scope, sink)
     }
 
-    fn get_secret(&self, _target: &ObjectRef) -> BoxFuture<QueryResult<SecretRow>> {
-        wave4::read("Secret")
+    fn get_secret(&self, target: &ObjectRef) -> BoxFuture<QueryResult<SecretRow>> {
+        secrets::get_secret(Arc::clone(&self.cache), target)
     }
 
     fn prepare_reveal(
         &self,
         target: &ObjectRef,
-        _key: &str,
+        key: &str,
     ) -> BoxFuture<Result<RevealCheck, QueryError>> {
-        wave4::refuse(target)
+        secrets::prepare_reveal(Arc::clone(&self.cache), target, key)
     }
 
     fn reveal_secret_key(
         &self,
         target: &ObjectRef,
-        _key: &str,
-        _resource_version: &str,
+        key: &str,
+        resource_version: &str,
     ) -> BoxFuture<Result<SecretValue, QueryError>> {
-        wave4::refuse(target)
+        secrets::reveal_secret_key(Arc::clone(&self.cache), target, key, resource_version)
     }
 
-    fn discover(&self, _context: &ContextId) -> BoxFuture<QueryResult<Vec<ApiGroupKinds>>> {
-        wave4::read("custom resource discovery")
+    fn discover(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<ApiGroupKinds>>> {
+        custom::discover(Arc::clone(&self.cache), context)
     }
 
     fn watch_custom(
         &self,
         context: ContextId,
         crd: CrdKind,
-        _scope: NamespaceScope,
+        scope: NamespaceScope,
         sink: WatchSink<CustomList>,
     ) -> BoxFuture {
-        wave4::watch(&context, &crd.kind, &sink)
+        custom::watch_custom(Arc::clone(&self.cache), context, crd, scope, sink)
     }
 
-    fn node_metrics(&self, _context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>> {
-        wave4::read("node metrics")
+    fn node_metrics(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>> {
+        cluster_info::node_metrics(Arc::clone(&self.cache), context)
     }
 
-    fn server_version(&self, _context: &ContextId) -> BoxFuture<QueryResult<String>> {
-        wave4::read("server version")
+    fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>> {
+        cluster_info::server_version(Arc::clone(&self.cache), context)
     }
 }

@@ -11,8 +11,16 @@ use lens_core::{
     ResourceKind, ResultScope, Snapshot, Target,
 };
 use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::apps::v1::Deployment;
-use srelens_kube::k8s_openapi::api::core::v1::{Event, Namespace, Node, Pod};
+use srelens_kube::k8s_openapi::api::apps::v1::{DaemonSet, Deployment, StatefulSet};
+use srelens_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
+use srelens_kube::k8s_openapi::api::batch::v1::{CronJob, Job};
+use srelens_kube::k8s_openapi::api::core::v1::{
+    ConfigMap, Event, Namespace, Node, PersistentVolume, PersistentVolumeClaim, Pod, Service,
+    ServiceAccount,
+};
+use srelens_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
+use srelens_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding};
+use srelens_kube::k8s_openapi::api::storage::v1::StorageClass;
 use srelens_kube::kube::core::{ApiResource, DynamicObject};
 use srelens_kube::kube::{Api, Client};
 use srelens_kube::manifest::{get_in_server_order, readable_manifest};
@@ -21,11 +29,16 @@ use std::time::UNIX_EPOCH;
 
 /// A value read just now. `Api` replaces the freshness with the time the read finished
 /// (rule A2); a backend does not decide it.
-fn read_value<T>(value: T) -> QueryResult<T> {
+pub(super) fn read_value<T>(value: T) -> QueryResult<T> {
+    read_scoped(value, ResultScope::Complete)
+}
+
+/// A value read just now that covers `scope` of what was asked.
+pub(super) fn read_scoped<T>(value: T, scope: ResultScope) -> QueryResult<T> {
     QueryResult::Value(Snapshot {
         value,
         freshness: Freshness::Snapshot { at: UNIX_EPOCH },
-        scope: ResultScope::Complete,
+        scope,
     })
 }
 
@@ -58,9 +71,9 @@ pub(super) fn get_pod(
     })
 }
 
-/// The API resource of a kind, for the kinds whose YAML this read serves. `None` for the Wave 4
-/// kinds, which task P wires; a `Secret` stays `None` for good, because its YAML holds its values
-/// (rule D7).
+/// The API resource of a kind, for the kinds whose YAML this read serves. A `Secret` is `None`
+/// for good, not because it is unwired: its YAML holds its values (rule D7), and they are read
+/// only through the gated reveal.
 fn api_resource(kind: ResourceKind) -> Option<ApiResource> {
     match kind {
         ResourceKind::Pod => Some(ApiResource::erase::<Pod>(&())),
@@ -68,22 +81,26 @@ fn api_resource(kind: ResourceKind) -> Option<ApiResource> {
         ResourceKind::Event => Some(ApiResource::erase::<Event>(&())),
         ResourceKind::Deployment => Some(ApiResource::erase::<Deployment>(&())),
         ResourceKind::Node => Some(ApiResource::erase::<Node>(&())),
-        ResourceKind::StatefulSet
-        | ResourceKind::DaemonSet
-        | ResourceKind::Job
-        | ResourceKind::CronJob
-        | ResourceKind::Service
-        | ResourceKind::Ingress
-        | ResourceKind::NetworkPolicy
-        | ResourceKind::ConfigMap
-        | ResourceKind::Secret
-        | ResourceKind::HorizontalPodAutoscaler
-        | ResourceKind::PersistentVolumeClaim
-        | ResourceKind::PersistentVolume
-        | ResourceKind::StorageClass
-        | ResourceKind::ServiceAccount
-        | ResourceKind::RoleBinding
-        | ResourceKind::ClusterRoleBinding => None,
+        ResourceKind::StatefulSet => Some(ApiResource::erase::<StatefulSet>(&())),
+        ResourceKind::DaemonSet => Some(ApiResource::erase::<DaemonSet>(&())),
+        ResourceKind::Job => Some(ApiResource::erase::<Job>(&())),
+        ResourceKind::CronJob => Some(ApiResource::erase::<CronJob>(&())),
+        ResourceKind::Service => Some(ApiResource::erase::<Service>(&())),
+        ResourceKind::Ingress => Some(ApiResource::erase::<Ingress>(&())),
+        ResourceKind::NetworkPolicy => Some(ApiResource::erase::<NetworkPolicy>(&())),
+        ResourceKind::ConfigMap => Some(ApiResource::erase::<ConfigMap>(&())),
+        ResourceKind::HorizontalPodAutoscaler => {
+            Some(ApiResource::erase::<HorizontalPodAutoscaler>(&()))
+        }
+        ResourceKind::PersistentVolumeClaim => {
+            Some(ApiResource::erase::<PersistentVolumeClaim>(&()))
+        }
+        ResourceKind::PersistentVolume => Some(ApiResource::erase::<PersistentVolume>(&())),
+        ResourceKind::StorageClass => Some(ApiResource::erase::<StorageClass>(&())),
+        ResourceKind::ServiceAccount => Some(ApiResource::erase::<ServiceAccount>(&())),
+        ResourceKind::RoleBinding => Some(ApiResource::erase::<RoleBinding>(&())),
+        ResourceKind::ClusterRoleBinding => Some(ApiResource::erase::<ClusterRoleBinding>(&())),
+        ResourceKind::Secret => None,
     }
 }
 
@@ -92,7 +109,11 @@ fn dynamic_api(client: Client, target: &ObjectRef) -> Result<Api<DynamicObject>,
         return Err(Box::new(QueryError {
             kind: QueryErrorKind::Other,
             target: target_of(target),
-            message: format!("reading {} is not wired yet", target.kind),
+            message: if target.kind == ResourceKind::Secret {
+                "a secret's YAML holds its values, so it is never read; use the reveal".to_owned()
+            } else {
+                format!("reading {} is not available", target.kind)
+            },
         }));
     };
     match (&target.namespace, target.kind.is_namespaced()) {
@@ -227,13 +248,68 @@ mod tests {
     #[test]
     fn a_secret_has_no_api_resource_so_its_yaml_is_never_read() {
         // provenance: derived from rule D7: a Secret's YAML holds its values, so `get_yaml`
-        // never serves one; the sixteen Wave 4 kinds are not wired yet and answer the same way.
-        for kind in [
-            ResourceKind::Secret,
-            ResourceKind::StatefulSet,
-            ResourceKind::ClusterRoleBinding,
-        ] {
-            assert!(api_resource(kind).is_none(), "{kind}");
+        // never serves one. (This test also listed StatefulSet and ClusterRoleBinding while
+        // they were stubs; task P wires them, see `the_wave_4_kinds_have_their_api_resource`.)
+        assert!(api_resource(ResourceKind::Secret).is_none());
+    }
+
+    #[test]
+    fn the_wave_4_kinds_have_their_api_resource() {
+        // provenance: derived from the Kubernetes API reference (group/version, kind, plural):
+        // apps/v1 StatefulSet statefulsets and DaemonSet daemonsets; batch/v1 Job jobs and
+        // CronJob cronjobs; v1 Service services, ConfigMap configmaps,
+        // PersistentVolumeClaim persistentvolumeclaims, PersistentVolume persistentvolumes,
+        // ServiceAccount serviceaccounts; networking.k8s.io/v1 Ingress ingresses and
+        // NetworkPolicy networkpolicies; autoscaling/v2 HorizontalPodAutoscaler
+        // horizontalpodautoscalers; storage.k8s.io/v1 StorageClass storageclasses;
+        // rbac.authorization.k8s.io/v1 RoleBinding rolebindings, ClusterRoleBinding
+        // clusterrolebindings.
+        let want = [
+            (ResourceKind::StatefulSet, "apps/v1", "statefulsets"),
+            (ResourceKind::DaemonSet, "apps/v1", "daemonsets"),
+            (ResourceKind::Job, "batch/v1", "jobs"),
+            (ResourceKind::CronJob, "batch/v1", "cronjobs"),
+            (ResourceKind::Service, "v1", "services"),
+            (ResourceKind::Ingress, "networking.k8s.io/v1", "ingresses"),
+            (
+                ResourceKind::NetworkPolicy,
+                "networking.k8s.io/v1",
+                "networkpolicies",
+            ),
+            (ResourceKind::ConfigMap, "v1", "configmaps"),
+            (
+                ResourceKind::HorizontalPodAutoscaler,
+                "autoscaling/v2",
+                "horizontalpodautoscalers",
+            ),
+            (
+                ResourceKind::PersistentVolumeClaim,
+                "v1",
+                "persistentvolumeclaims",
+            ),
+            (ResourceKind::PersistentVolume, "v1", "persistentvolumes"),
+            (
+                ResourceKind::StorageClass,
+                "storage.k8s.io/v1",
+                "storageclasses",
+            ),
+            (ResourceKind::ServiceAccount, "v1", "serviceaccounts"),
+            (
+                ResourceKind::RoleBinding,
+                "rbac.authorization.k8s.io/v1",
+                "rolebindings",
+            ),
+            (
+                ResourceKind::ClusterRoleBinding,
+                "rbac.authorization.k8s.io/v1",
+                "clusterrolebindings",
+            ),
+        ];
+        for (kind, api_version, plural) in want {
+            let r = api_resource(kind).expect("a wired kind has an API resource");
+            assert_eq!(r.api_version, api_version, "{kind}");
+            assert_eq!(r.kind, kind.as_str(), "{kind}");
+            assert_eq!(r.plural, plural, "{kind}");
         }
     }
 
