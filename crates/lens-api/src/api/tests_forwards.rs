@@ -222,3 +222,44 @@ fn scripted_forwards_show_the_mocks_rows_without_binding_ports() {
     assert_eq!(rows[2].state.label(), "Reconnecting, pod restarted");
     assert_eq!(rows[0].url().as_deref(), Some("http://127.0.0.1:8080"));
 }
+
+#[test]
+fn a_service_port_is_carried_to_the_pods_target_port_not_itself() {
+    // provenance: derived from the Kubernetes Service rules (`port` is what clients use,
+    // `targetPort` the pod's port), with the fixture's checkout-api mapping 80 -> 8080 (the
+    // mock's svc/checkout-api, remote 80).
+    let (mut api, spy) = api_over_fixture(FixtureBackend::demo());
+    fast(&mut api);
+    let forward = api
+        .start_forward(request(service("checkout", "checkout-api"), None))
+        .unwrap();
+    wait_until(|| matches!(forward.state(), ForwardState::Active { .. }));
+    let ForwardState::Active { local, .. } = forward.state() else {
+        panic!("expected Active");
+    };
+    let _client = TcpStream::connect(local).unwrap();
+    wait_until(|| spy.wave5.port_forwards.load(Ordering::SeqCst) == 1);
+    assert_eq!(spy.wave5.last_forward_port.load(Ordering::SeqCst), 8080);
+}
+
+#[test]
+fn a_port_the_service_lacks_is_reported_and_never_guessed() {
+    // provenance: derived from the rule that a Service port that is not on the Service is an
+    // error naming the Service's ports (fixture checkout-api has only port 80).
+    let (mut api, spy) = api_over_fixture(FixtureBackend::demo());
+    fast(&mut api);
+    let wrong = ForwardRequest {
+        remote_port: 8080,
+        ..request(service("checkout", "checkout-api"), None)
+    };
+    let forward = api.start_forward(wrong).unwrap();
+    wait_until(|| matches!(forward.state(), ForwardState::Reconnecting { .. }));
+    let ForwardState::Reconnecting { reason } = forward.state() else {
+        panic!("expected Reconnecting");
+    };
+    assert_eq!(
+        reason,
+        "service checkout-api has no port 8080; its ports are: 80"
+    );
+    assert_eq!(spy.wave5.port_forwards.load(Ordering::SeqCst), 0);
+}

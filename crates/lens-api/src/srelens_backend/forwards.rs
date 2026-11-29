@@ -4,9 +4,11 @@
 //! - A Pod target is itself when it is ready. A Service target is the pods its `EndpointSlices`
 //!   list as ready (`discovery.k8s.io/v1`, labelled `kubernetes.io/service-name`); the Service is
 //!   read first, so a missing service is an error and not "no ready pod".
-//! - `remote_port` is the port in the pod, as for `kubectl port-forward pod/...`. For a Service
-//!   target the caller gives the pod's port, not the Service's `port`: the frozen
-//!   `port_forward` interface carries no Service port to translate.
+//! - For a Pod target `remote_port` is the pod's port, as for `kubectl port-forward pod/...`. For
+//!   a Service target it is the Service's `port`, resolved the way `kubectl` does: the
+//!   `ServicePort` with that `port` (none: an error naming the Service's ports), then its
+//!   `targetPort` (absent: the same number; a number: that; a name: the pod's container port of
+//!   that name, looked up in each chosen pod because pods can differ).
 //! - One call carries one local connection. Dropping the future aborts the WebSocket task.
 
 #![expect(
@@ -18,11 +20,12 @@ use super::classify::query_error;
 use super::kube_error::call;
 use super::write_error::describe;
 use crate::actions::target_of;
-use crate::backend::BoxFuture;
+use crate::backend::{BoxFuture, ForwardPod};
 use lens_core::{ObjectRef, QueryError, QueryErrorKind, ResourceKind, Target};
 use srelens_kube::client_cache::ClientCache;
 use srelens_kube::k8s_openapi::api::core::v1::{Pod, Service};
 use srelens_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
+use srelens_kube::k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
 use srelens_kube::kube::api::{ListParams, Portforwarder};
 use srelens_kube::kube::{Api, Client};
 use std::collections::BTreeSet;
@@ -92,10 +95,89 @@ pub(super) fn ready_pods(slices: &[EndpointSlice], namespace: &str) -> Vec<Strin
     names.into_iter().map(str::to_owned).collect()
 }
 
+/// What a Service port's `targetPort` asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum TargetPort {
+    /// A port number, the same in every pod.
+    Number(u16),
+    /// The name of a container port, whose number each pod says.
+    Named(String),
+}
+
+fn port_number(value: i32) -> Option<u16> {
+    u16::try_from(value).ok().filter(|port| *port != 0)
+}
+
+fn is_tcp(protocol: Option<&str>) -> bool {
+    protocol.is_none_or(|p| p == "TCP")
+}
+
+/// The `targetPort` of the Service's TCP port numbered `port`, or why there is none.
+pub(super) fn target_port(service: &Service, port: u16) -> Result<TargetPort, String> {
+    let name = service.metadata.name.as_deref().unwrap_or("the service");
+    let ports = service
+        .spec
+        .as_ref()
+        .and_then(|s| s.ports.as_deref())
+        .unwrap_or_default();
+    let Some(found) = ports
+        .iter()
+        .find(|p| p.port == i32::from(port) && is_tcp(p.protocol.as_deref()))
+    else {
+        let have: Vec<String> = ports
+            .iter()
+            .map(|p| {
+                let protocol = p.protocol.as_deref().unwrap_or("TCP");
+                match p.name.as_deref().filter(|n| !n.is_empty()) {
+                    Some(n) => format!("{}/{protocol} ({n})", p.port),
+                    None => format!("{}/{protocol}", p.port),
+                }
+            })
+            .collect();
+        return Err(format!(
+            "service {name} has no TCP port {port}; its ports are: {}",
+            if have.is_empty() {
+                "none".to_owned()
+            } else {
+                have.join(", ")
+            }
+        ));
+    };
+    match &found.target_port {
+        None => Ok(TargetPort::Number(port)),
+        Some(IntOrString::Int(n)) => port_number(*n)
+            .map(TargetPort::Number)
+            .ok_or_else(|| format!("service {name} port {port} has the invalid targetPort {n}")),
+        Some(IntOrString::String(s)) if s.is_empty() => Err(format!(
+            "service {name} port {port} has an empty targetPort"
+        )),
+        Some(IntOrString::String(s)) => Ok(TargetPort::Named(s.clone())),
+    }
+}
+
+/// The number of the pod's TCP container port called `name`.
+fn container_port_named(pod: &Pod, name: &str) -> Option<u16> {
+    pod.spec
+        .iter()
+        .flat_map(|spec| &spec.containers)
+        .flat_map(|container| container.ports.iter().flatten())
+        .find(|p| p.name.as_deref() == Some(name) && is_tcp(p.protocol.as_deref()))
+        .and_then(|p| port_number(p.container_port))
+}
+
+/// The port to connect to in `pod` for `target`, when it has one.
+pub(super) fn pod_port(target: &TargetPort, pod: &Pod) -> Option<u16> {
+    match target {
+        TargetPort::Number(n) => Some(*n),
+        TargetPort::Named(name) => container_port_named(pod, name),
+    }
+}
+
 async fn pods_behind(
     cache: Arc<ClientCache>,
     target: ObjectRef,
-) -> Result<Vec<String>, QueryError> {
+    remote_port: u16,
+) -> Result<Vec<ForwardPod>, QueryError> {
     let shown = target_of(&target);
     let Some(namespace) = target.namespace.as_deref() else {
         return Err(failure(
@@ -108,9 +190,9 @@ async fn pods_behind(
         .await
         .map_err(|m| query_error(&shown, &m))?;
     if target.kind == ResourceKind::Pod {
-        pod_target(client, namespace, &target, &shown).await
+        pod_target(client, namespace, &target, remote_port, &shown).await
     } else if target.kind == ResourceKind::Service {
-        service_target(client, namespace, &target, &shown).await
+        service_target(client, namespace, &target, remote_port, &shown).await
     } else {
         Err(failure(
             &shown,
@@ -126,11 +208,15 @@ async fn pod_target(
     client: Client,
     namespace: &str,
     target: &ObjectRef,
+    remote_port: u16,
     shown: &Target,
-) -> Result<Vec<String>, QueryError> {
+) -> Result<Vec<ForwardPod>, QueryError> {
     let api: Api<Pod> = Api::namespaced(client, namespace);
     match call(api.get_opt(&target.name)).await {
-        Ok(Some(pod)) if pod_ready(&pod) => Ok(vec![target.name.clone()]),
+        Ok(Some(pod)) if pod_ready(&pod) => Ok(vec![ForwardPod {
+            name: target.name.clone(),
+            port: remote_port,
+        }]),
         Ok(Some(_)) => Ok(Vec::new()),
         Ok(None) => Err(failure(
             shown,
@@ -144,8 +230,9 @@ async fn service_target(
     client: Client,
     namespace: &str,
     target: &ObjectRef,
+    remote_port: u16,
     shown: &Target,
-) -> Result<Vec<String>, QueryError> {
+) -> Result<Vec<ForwardPod>, QueryError> {
     if !selector_safe(&target.name) {
         return Err(failure(
             shown,
@@ -153,8 +240,8 @@ async fn service_target(
         ));
     }
     let services: Api<Service> = Api::namespaced(client.clone(), namespace);
-    match call(services.get_opt(&target.name)).await {
-        Ok(Some(_)) => {}
+    let wanted = match call(services.get_opt(&target.name)).await {
+        Ok(Some(service)) => target_port(&service, remote_port).map_err(|m| failure(shown, m))?,
         Ok(None) => {
             return Err(failure(
                 shown,
@@ -162,21 +249,61 @@ async fn service_target(
             ));
         }
         Err(error) => return Err(describe(&error, shown)),
-    }
-    let slices: Api<EndpointSlice> = Api::namespaced(client, namespace);
+    };
+    let slices: Api<EndpointSlice> = Api::namespaced(client.clone(), namespace);
     let params = ListParams::default().labels(&format!("{SERVICE_NAME_LABEL}={}", target.name));
     let list = call(slices.list(&params))
         .await
         .map_err(|e| describe(&e, shown))?;
-    Ok(ready_pods(&list.items, namespace))
+    let ready = ready_pods(&list.items, namespace);
+    let port_name = match &wanted {
+        TargetPort::Number(port) => {
+            return Ok(ready
+                .into_iter()
+                .map(|name| ForwardPod { name, port: *port })
+                .collect());
+        }
+        TargetPort::Named(name) => name,
+    };
+    // A named port is the pod's to say, so each ready pod is read and a pod without it is left out.
+    let pods: Api<Pod> = Api::namespaced(client, namespace);
+    let mut chosen = Vec::new();
+    for name in &ready {
+        match call(pods.get_opt(name)).await {
+            Ok(Some(pod)) => {
+                if let Some(port) = pod_port(&wanted, &pod) {
+                    chosen.push(ForwardPod {
+                        name: name.clone(),
+                        port,
+                    });
+                }
+            }
+            // Gone since the slices were read: not a pod to forward to.
+            Ok(None) => {}
+            Err(error) => return Err(describe(&error, shown)),
+        }
+    }
+    if chosen.is_empty() && !ready.is_empty() {
+        return Err(failure(
+            shown,
+            format!(
+                "service {} sends port {remote_port} to the container port named {port_name:?}, \
+                 and none of its ready pods ({}) has a container port of that name",
+                target.name,
+                ready.join(", ")
+            ),
+        ));
+    }
+    Ok(chosen)
 }
 
-/// The ready pods behind `target`, sorted by name.
+/// The ready pods behind `target`, sorted by name, each with the port to connect to.
 pub(super) fn forward_pods(
     cache: Arc<ClientCache>,
     target: &ObjectRef,
-) -> BoxFuture<Result<Vec<String>, QueryError>> {
-    Box::pin(pods_behind(cache, target.clone()))
+    remote_port: u16,
+) -> BoxFuture<Result<Vec<ForwardPod>, QueryError>> {
+    Box::pin(pods_behind(cache, target.clone(), remote_port))
 }
 
 /// Aborts the forwarder's WebSocket task when the connection ends or the future is dropped.
@@ -322,6 +449,97 @@ mod tests {
         assert!(selector_safe("payments-gateway"));
         for bad in ["", "a,b=c", "a=b", "a b", "a!=b"] {
             assert!(!selector_safe(bad), "{bad:?}");
+        }
+    }
+
+    fn service(value: serde_json::Value) -> Service {
+        serde_json::from_value(value).expect("service")
+    }
+
+    // provenance for the four tests below: derived from the Kubernetes API reference, ServicePort
+    // v1 (`port`; `targetPort` "Number or name of the port to access on the pods ... If this is a
+    // string, it will be looked up as a named port in the target Pod's container ports. If this is
+    // not specified, the value of the 'port' field is used (an identity map)"; `protocol`
+    // defaults to TCP) and ContainerPort v1 (`name`, `containerPort`)
+    // (https://kubernetes.io/docs/reference/kubernetes-api/service-resources/service-v1/
+    // #ServiceSpec, page not re-read offline; checked against the k8s-openapi 0.28.0 doc
+    // comments). The mapping 80 -> 8080 is the common one the mock's svc/checkout-api uses.
+    fn checkout() -> Service {
+        service(
+            json!({"metadata": {"name": "checkout-api"}, "spec": {"ports": [
+                {"name": "http", "port": 80, "targetPort": 8080},
+                {"name": "metrics", "port": 9100, "targetPort": "prom"},
+                {"name": "plain", "port": 8000},
+                {"name": "dns", "port": 53, "protocol": "UDP", "targetPort": 5353}
+            ]}}),
+        )
+    }
+
+    #[test]
+    fn an_integer_target_port_replaces_the_service_port() {
+        let wanted = target_port(&checkout(), 80);
+        assert_eq!(wanted, Ok(TargetPort::Number(8080)));
+        // The same in every pod, whatever the pod says.
+        assert_eq!(
+            pod_port(&TargetPort::Number(8080), &pod(json!({}))),
+            Some(8080)
+        );
+    }
+
+    #[test]
+    fn a_missing_target_port_is_the_service_port() {
+        assert_eq!(target_port(&checkout(), 8000), Ok(TargetPort::Number(8000)));
+    }
+
+    #[test]
+    fn a_named_target_port_is_looked_up_in_each_pod() {
+        assert_eq!(
+            target_port(&checkout(), 9100),
+            Ok(TargetPort::Named("prom".to_owned()))
+        );
+        let wanted = TargetPort::Named("prom".to_owned());
+        let a = pod(json!({"spec": {"containers": [
+            {"name": "app", "ports": [{"name": "http", "containerPort": 8080}]},
+            {"name": "sidecar", "ports": [{"name": "prom", "containerPort": 9102}]}
+        ]}}));
+        let b = pod(json!({"spec": {"containers": [
+            {"name": "app", "ports": [{"name": "prom", "containerPort": 9300}]}
+        ]}}));
+        let none = pod(json!({"spec": {"containers": [
+            {"name": "app", "ports": [{"name": "http", "containerPort": 8080}]},
+            {"name": "bare"}
+        ]}}));
+        let udp = pod(json!({"spec": {"containers": [
+            {"name": "app", "ports": [{"name": "prom", "containerPort": 9300, "protocol": "UDP"}]}
+        ]}}));
+        // A named port can differ between pods; a pod without it (or only over UDP) has none.
+        assert_eq!(pod_port(&wanted, &a), Some(9102));
+        assert_eq!(pod_port(&wanted, &b), Some(9300));
+        assert_eq!(pod_port(&wanted, &none), None);
+        assert_eq!(pod_port(&wanted, &udp), None);
+        assert_eq!(pod_port(&wanted, &pod(json!({}))), None);
+    }
+
+    #[test]
+    fn a_port_the_service_does_not_have_is_an_error_naming_its_ports() {
+        let error = target_port(&checkout(), 8080).unwrap_err();
+        assert_eq!(
+            error,
+            "service checkout-api has no TCP port 8080; its ports are: 80/TCP (http), \
+             9100/TCP (metrics), 8000/TCP (plain), 53/UDP (dns)"
+        );
+        // 53 exists only over UDP, which cannot be forwarded.
+        assert!(target_port(&checkout(), 53).is_err());
+        let bare = service(json!({"metadata": {"name": "x"}}));
+        assert_eq!(
+            target_port(&bare, 80).unwrap_err(),
+            "service x has no TCP port 80; its ports are: none"
+        );
+        let bad = service(json!({"metadata": {"name": "x"}, "spec": {"ports": [
+            {"port": 80, "targetPort": 0}, {"port": 81, "targetPort": 70000},
+            {"port": 82, "targetPort": ""}]}}));
+        for port in [80, 81, 82] {
+            assert!(target_port(&bad, port).is_err(), "{port}");
         }
     }
 }

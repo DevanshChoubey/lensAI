@@ -291,8 +291,12 @@ impl ClusterBackend for SrelensBackend {
         node_shell::list_node_shell_pods(Arc::clone(&self.cache), context)
     }
 
-    fn forward_pods(&self, target: &ObjectRef) -> BoxFuture<Result<Vec<String>, QueryError>> {
-        forwards::forward_pods(Arc::clone(&self.cache), target)
+    fn forward_pods(
+        &self,
+        target: &ObjectRef,
+        remote_port: u16,
+    ) -> BoxFuture<Result<Vec<crate::ForwardPod>, QueryError>> {
+        forwards::forward_pods(Arc::clone(&self.cache), target, remote_port)
     }
 
     fn port_forward(

@@ -266,18 +266,36 @@ pub trait ClusterBackend: Send + Sync + 'static {
     ) -> BoxFuture<QueryResult<Vec<NodeShellPod>>>;
 
     /// Names the ready pods behind a pod or a service, so a forward can pick one and move to
-    /// another when it goes away. A pod is itself (when it is ready); a service is its ready
-    /// endpoints' pods.
-    fn forward_pods(&self, target: &ObjectRef) -> BoxFuture<Result<Vec<String>, QueryError>>;
+    /// another when it goes away, with the port of each pod to connect to.
+    ///
+    /// `remote_port` is what the user asked for: for a pod it is the pod's port; for a service it
+    /// is the service's `port`, resolved per pod to the pod's port through the service's
+    /// `targetPort` (a number, a named container port, or the same number when absent). A service
+    /// without that port is an error naming the ports it has, and a pod that lacks a named target
+    /// port is left out (an error when that leaves no pod at all).
+    fn forward_pods(
+        &self,
+        target: &ObjectRef,
+        remote_port: u16,
+    ) -> BoxFuture<Result<Vec<ForwardPod>, QueryError>>;
 
     /// Carries one local connection to `remote_port` of the pod `pod` until either side closes
-    /// or the future is dropped.
+    /// or the future is dropped. `remote_port` is the pod's port, as [`ForwardPod::port`] gives it.
     fn port_forward(
         &self,
         pod: &ObjectRef,
         remote_port: u16,
         stream: tokio::net::TcpStream,
     ) -> BoxFuture<Result<(), QueryError>>;
+}
+
+/// A ready pod a forward can carry connections to, with the pod's port to connect to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForwardPod {
+    /// The pod's name.
+    pub name: String,
+    /// The port in this pod: what a service's `targetPort` resolves to for this pod.
+    pub port: u16,
 }
 
 /// The latest result of one watch, shared between the backend task and the screen.

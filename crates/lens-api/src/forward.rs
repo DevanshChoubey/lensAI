@@ -219,20 +219,20 @@ async fn run(shared: Arc<Shared>, backend: Arc<dyn ClusterBackend>, recheck: Dur
     };
     let live = Arc::new(AtomicUsize::new(0));
     let mut connections: JoinSet<()> = JoinSet::new();
-    let mut pod: Option<String> = None;
+    let mut pod: Option<crate::ForwardPod> = None;
     let mut tick = tokio::time::interval(recheck.max(Duration::from_millis(10)));
     loop {
         tokio::select! {
             _ = tick.tick() => {
-                match backend.forward_pods(&target).await {
+                match backend.forward_pods(&target, remote).await {
                     Ok(pods) => {
                         let still_there = pod.as_ref().is_some_and(|p| pods.contains(p));
                         if !still_there {
                             pod = pods.into_iter().next();
                             match &pod {
-                                Some(name) => shared.set(ForwardState::Active {
+                                Some(chosen) => shared.set(ForwardState::Active {
                                     local,
-                                    pod: name.clone(),
+                                    pod: chosen.name.clone(),
                                 }),
                                 None => shared.set(ForwardState::Reconnecting {
                                     reason: "no ready pod".to_owned(),
@@ -252,7 +252,7 @@ async fn run(shared: Arc<Shared>, backend: Arc<dyn ClusterBackend>, recheck: Dur
             }
             accepted = listener.accept() => {
                 let Ok((stream, _from)) = accepted else { continue };
-                let Some(name) = pod.clone() else {
+                let Some(chosen) = pod.clone() else {
                     // Nothing to carry it to yet; closing is clearer than hanging.
                     drop(stream);
                     continue;
@@ -264,11 +264,12 @@ async fn run(shared: Arc<Shared>, backend: Arc<dyn ClusterBackend>, recheck: Dur
                 }
                 let slot = Slot(Arc::clone(&live));
                 let backend = Arc::clone(&backend);
-                let pod = pod_ref(&target, &name);
+                let pod_port = chosen.port;
+                let pod = pod_ref(&target, &chosen.name);
                 connections.spawn(async move {
                     let _slot = slot;
                     // A connection that fails ends alone; the forward keeps listening.
-                    let _ended = backend.port_forward(&pod, remote, stream).await;
+                    let _ended = backend.port_forward(&pod, pod_port, stream).await;
                 });
             }
             Some(_done) = connections.join_next(), if !connections.is_empty() => {}
