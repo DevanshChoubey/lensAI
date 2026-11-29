@@ -125,7 +125,7 @@ fn derive<T, U>(
     })
 }
 
-type Held<T> = Option<Option<Arc<QueryResult<Vec<T>>>>>;
+pub(super) type Held<T> = Option<Option<Arc<QueryResult<Vec<T>>>>>;
 
 /// The latest result of each source, owned so the borrow for [`Input`] outlives the call.
 struct Latest {
@@ -147,7 +147,7 @@ impl Latest {
     }
 }
 
-fn input<T>(held: Option<&Option<Arc<QueryResult<Vec<T>>>>>) -> Input<'_, T> {
+pub(super) fn input<T>(held: Option<&Option<Arc<QueryResult<Vec<T>>>>>) -> Input<'_, T> {
     match held {
         None => Input::NotWatched,
         Some(None) => Input::Connecting,
@@ -177,14 +177,18 @@ pub(super) struct Inputs<'a> {
 
 /// What reading the sources found out about what is missing.
 #[derive(Default)]
-struct Gaps {
-    missing: Vec<String>,
-    connecting: bool,
+pub(super) struct Gaps {
+    pub(super) missing: Vec<String>,
+    pub(super) connecting: bool,
 }
 
 impl Gaps {
     /// The usable rows of one source, recording what is missing from it.
-    fn take<'a, T>(&mut self, name: &str, input: &Input<'a, T>) -> Option<Evidence<'a, T>> {
+    pub(super) fn take<'a, T>(
+        &mut self,
+        name: &str,
+        input: &Input<'a, T>,
+    ) -> Option<Evidence<'a, T>> {
         match input {
             Input::NotWatched => {
                 self.missing.push(format!("{name} (not watched)"));

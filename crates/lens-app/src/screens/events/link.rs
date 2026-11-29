@@ -55,7 +55,24 @@ pub(crate) fn for_object(object: &ObjectRef) -> Option<Target> {
         ResourceKind::Deployment => Target::screen(NavItem::Deployments),
         ResourceKind::Node => Target::screen(NavItem::Nodes),
         ResourceKind::Namespace => Target::screen(NavItem::Namespaces),
-        ResourceKind::Event => None,
+        // Wave 4 kinds have no screen to open yet: no link, not a guess (rule A3).
+        ResourceKind::Event
+        | ResourceKind::StatefulSet
+        | ResourceKind::DaemonSet
+        | ResourceKind::Job
+        | ResourceKind::CronJob
+        | ResourceKind::Service
+        | ResourceKind::Ingress
+        | ResourceKind::NetworkPolicy
+        | ResourceKind::ConfigMap
+        | ResourceKind::Secret
+        | ResourceKind::HorizontalPodAutoscaler
+        | ResourceKind::PersistentVolumeClaim
+        | ResourceKind::PersistentVolume
+        | ResourceKind::StorageClass
+        | ResourceKind::ServiceAccount
+        | ResourceKind::RoleBinding
+        | ResourceKind::ClusterRoleBinding => None,
     }
 }
 
@@ -103,6 +120,20 @@ mod tests {
             namespace: namespace.map(str::to_owned),
             kind,
             name: "x".to_owned(),
+        }
+    }
+
+    // provenance: derived from rule A1 and the Wave 4 plan: the sixteen new kinds have no screen
+    // yet, so a problem about one is plain text until its screen lands.
+    #[test]
+    fn the_wave_four_kinds_have_no_link_yet() {
+        for kind in [
+            ResourceKind::StatefulSet,
+            ResourceKind::Job,
+            ResourceKind::Secret,
+            ResourceKind::ClusterRoleBinding,
+        ] {
+            assert_eq!(for_object(&object(kind, Some("payments"))), None, "{kind}");
         }
     }
 

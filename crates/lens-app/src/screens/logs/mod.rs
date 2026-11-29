@@ -687,7 +687,7 @@ fn failed_card(ui: &mut Ui, theme: &Theme, context: &str, error: &QueryError) {
             format!("The kubeconfig entry for {context} cannot be used"),
             "Fix the entry, then open the context again.".to_owned(),
         ),
-        QueryErrorKind::Other => (
+        QueryErrorKind::Conflict | QueryErrorKind::Refused | QueryErrorKind::Other => (
             Tone::Bad,
             theme::icons::WARNING,
             "The log stream failed".to_owned(),
@@ -711,7 +711,9 @@ fn failure_banner(ui: &mut Ui, theme: &Theme, context: &str, error: &QueryError)
         QueryErrorKind::ConnectionFailed => format!("The connection to {context} broke"),
         QueryErrorKind::NotServed => format!("{context} stopped serving the log"),
         QueryErrorKind::BadKubeconfig => format!("The kubeconfig entry for {context} failed"),
-        QueryErrorKind::Other => "The log stream failed".to_owned(),
+        QueryErrorKind::Conflict | QueryErrorKind::Refused | QueryErrorKind::Other => {
+            "The log stream failed".to_owned()
+        }
     };
     Frame::new()
         .fill(p.bad_soft)

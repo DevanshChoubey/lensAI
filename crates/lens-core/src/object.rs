@@ -18,6 +18,38 @@ pub enum ResourceKind {
     Deployment,
     /// `v1` `Node`.
     Node,
+    /// `apps/v1` `StatefulSet`.
+    StatefulSet,
+    /// `apps/v1` `DaemonSet`.
+    DaemonSet,
+    /// `batch/v1` `Job`.
+    Job,
+    /// `batch/v1` `CronJob`.
+    CronJob,
+    /// `v1` `Service`.
+    Service,
+    /// `networking.k8s.io/v1` `Ingress`.
+    Ingress,
+    /// `networking.k8s.io/v1` `NetworkPolicy`.
+    NetworkPolicy,
+    /// `v1` `ConfigMap`.
+    ConfigMap,
+    /// `v1` `Secret`.
+    Secret,
+    /// `autoscaling/v2` `HorizontalPodAutoscaler`.
+    HorizontalPodAutoscaler,
+    /// `v1` `PersistentVolumeClaim`.
+    PersistentVolumeClaim,
+    /// `v1` `PersistentVolume`.
+    PersistentVolume,
+    /// `storage.k8s.io/v1` `StorageClass`.
+    StorageClass,
+    /// `v1` `ServiceAccount`.
+    ServiceAccount,
+    /// `rbac.authorization.k8s.io/v1` `RoleBinding`.
+    RoleBinding,
+    /// `rbac.authorization.k8s.io/v1` `ClusterRoleBinding`.
+    ClusterRoleBinding,
 }
 
 impl ResourceKind {
@@ -29,14 +61,49 @@ impl ResourceKind {
             Self::Event => "Event",
             Self::Deployment => "Deployment",
             Self::Node => "Node",
+            Self::StatefulSet => "StatefulSet",
+            Self::DaemonSet => "DaemonSet",
+            Self::Job => "Job",
+            Self::CronJob => "CronJob",
+            Self::Service => "Service",
+            Self::Ingress => "Ingress",
+            Self::NetworkPolicy => "NetworkPolicy",
+            Self::ConfigMap => "ConfigMap",
+            Self::Secret => "Secret",
+            Self::HorizontalPodAutoscaler => "HorizontalPodAutoscaler",
+            Self::PersistentVolumeClaim => "PersistentVolumeClaim",
+            Self::PersistentVolume => "PersistentVolume",
+            Self::StorageClass => "StorageClass",
+            Self::ServiceAccount => "ServiceAccount",
+            Self::RoleBinding => "RoleBinding",
+            Self::ClusterRoleBinding => "ClusterRoleBinding",
         }
     }
 
     /// Whether objects of this kind live inside a namespace.
     pub fn is_namespaced(self) -> bool {
         match self {
-            Self::Pod | Self::Event | Self::Deployment => true,
-            Self::Namespace | Self::Node => false,
+            Self::Pod
+            | Self::Event
+            | Self::Deployment
+            | Self::StatefulSet
+            | Self::DaemonSet
+            | Self::Job
+            | Self::CronJob
+            | Self::Service
+            | Self::Ingress
+            | Self::NetworkPolicy
+            | Self::ConfigMap
+            | Self::Secret
+            | Self::HorizontalPodAutoscaler
+            | Self::PersistentVolumeClaim
+            | Self::ServiceAccount
+            | Self::RoleBinding => true,
+            Self::Namespace
+            | Self::Node
+            | Self::PersistentVolume
+            | Self::StorageClass
+            | Self::ClusterRoleBinding => false,
         }
     }
 }
@@ -85,5 +152,43 @@ mod tests {
         assert!(ResourceKind::Deployment.is_namespaced());
         assert!(!ResourceKind::Namespace.is_namespaced());
         assert!(!ResourceKind::Node.is_namespaced());
+    }
+
+    #[test]
+    fn wave_four_kinds_have_their_kubernetes_names_and_scope() {
+        // provenance: derived from the Kubernetes API reference (workloads, services, config and
+        // storage, authorization sections), read 2026-11-29. PersistentVolume, StorageClass and
+        // ClusterRoleBinding are cluster-scoped; every other new kind is namespaced.
+        let namespaced = [
+            (ResourceKind::StatefulSet, "StatefulSet"),
+            (ResourceKind::DaemonSet, "DaemonSet"),
+            (ResourceKind::Job, "Job"),
+            (ResourceKind::CronJob, "CronJob"),
+            (ResourceKind::Service, "Service"),
+            (ResourceKind::Ingress, "Ingress"),
+            (ResourceKind::NetworkPolicy, "NetworkPolicy"),
+            (ResourceKind::ConfigMap, "ConfigMap"),
+            (ResourceKind::Secret, "Secret"),
+            (
+                ResourceKind::HorizontalPodAutoscaler,
+                "HorizontalPodAutoscaler",
+            ),
+            (ResourceKind::PersistentVolumeClaim, "PersistentVolumeClaim"),
+            (ResourceKind::ServiceAccount, "ServiceAccount"),
+            (ResourceKind::RoleBinding, "RoleBinding"),
+        ];
+        for (kind, name) in namespaced {
+            assert_eq!(kind.as_str(), name);
+            assert!(kind.is_namespaced(), "{name} is namespaced");
+        }
+        let cluster = [
+            (ResourceKind::PersistentVolume, "PersistentVolume"),
+            (ResourceKind::StorageClass, "StorageClass"),
+            (ResourceKind::ClusterRoleBinding, "ClusterRoleBinding"),
+        ];
+        for (kind, name) in cluster {
+            assert_eq!(kind.as_str(), name);
+            assert!(!kind.is_namespaced(), "{name} is cluster-scoped");
+        }
     }
 }

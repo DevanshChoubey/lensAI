@@ -93,6 +93,9 @@ impl Spy {
 }
 
 impl ClusterBackend for Spy {
+    lens_api::delegate_wave4_reads!(self, inner);
+    lens_api::delegate_reveal!(self, inner);
+
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {
         self.inner.list_contexts()
     }
@@ -256,6 +259,8 @@ fn node() -> NodeRow {
         internal_ip: None,
         zone: None,
         allocatable_pods: Some(110),
+        allocatable_cpu_millis: None,
+        allocatable_memory_bytes: None,
         taints: Vec::new(),
         pressures: Vec::new(),
         conditions: Vec::new(),

@@ -35,13 +35,16 @@ mod test_support;
 #[cfg(test)]
 mod tests_offline;
 mod watches;
+mod wave4;
 
 use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
 use crate::logs::{LogRequest, LogSink};
+use crate::reveal::RevealCheck;
 use lens_core::{
-    Action, ActionOutcome, Clock, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow,
-    NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail, PodRow, QueryError, QueryResult,
-    SystemClock,
+    Action, ActionOutcome, ApiGroupKinds, Clock, ContextId, ContextInfo, CrdKind, CustomList,
+    DeploymentRow, DryRun, EventRow, KindDetail, KindRow, NamespaceRow, NamespaceScope, NodeRow,
+    NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryResult, ResourceKind, SecretRow,
+    SecretValue, SystemClock,
 };
 use srelens_kube::client_cache::ClientCache;
 use std::path::PathBuf;
@@ -160,5 +163,73 @@ impl ClusterBackend for SrelensBackend {
 
     fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture {
         logs::stream_logs(Arc::clone(&self.cache), request, sink)
+    }
+
+    // The Wave 4 methods answer "not wired yet" until task P (see `wave4`).
+
+    fn watch_kind(
+        &self,
+        context: ContextId,
+        kind: ResourceKind,
+        _scope: NamespaceScope,
+        sink: WatchSink<KindRow>,
+    ) -> BoxFuture {
+        wave4::watch(&context, kind.as_str(), &sink)
+    }
+
+    fn get_kind_detail(&self, target: &ObjectRef) -> BoxFuture<QueryResult<KindDetail>> {
+        wave4::read(target.kind.as_str())
+    }
+
+    fn watch_secrets(
+        &self,
+        context: ContextId,
+        _scope: NamespaceScope,
+        sink: WatchSink<SecretRow>,
+    ) -> BoxFuture {
+        wave4::watch(&context, "Secret", &sink)
+    }
+
+    fn get_secret(&self, _target: &ObjectRef) -> BoxFuture<QueryResult<SecretRow>> {
+        wave4::read("Secret")
+    }
+
+    fn prepare_reveal(
+        &self,
+        target: &ObjectRef,
+        _key: &str,
+    ) -> BoxFuture<Result<RevealCheck, QueryError>> {
+        wave4::refuse(target)
+    }
+
+    fn reveal_secret_key(
+        &self,
+        target: &ObjectRef,
+        _key: &str,
+        _resource_version: &str,
+    ) -> BoxFuture<Result<SecretValue, QueryError>> {
+        wave4::refuse(target)
+    }
+
+    fn discover(&self, _context: &ContextId) -> BoxFuture<QueryResult<Vec<ApiGroupKinds>>> {
+        wave4::read("custom resource discovery")
+    }
+
+    fn watch_custom(
+        &self,
+        context: ContextId,
+        crd: CrdKind,
+        _scope: NamespaceScope,
+        sink: WatchSink<CustomList>,
+    ) -> BoxFuture {
+        wave4::watch(&context, &crd.kind, &sink)
+    }
+
+    fn node_metrics(&self, _context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>> {
+        wave4::read("node metrics")
+    }
+
+    fn server_version(&self, _context: &ContextId) -> BoxFuture<QueryResult<String>> {
+        wave4::read("server version")
     }
 }

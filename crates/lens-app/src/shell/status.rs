@@ -74,6 +74,8 @@ pub fn rail_status<T>(result: Option<&QueryResult<T>>) -> RailStatus {
             | QueryErrorKind::NotServed
             | QueryErrorKind::ConnectionFailed
             | QueryErrorKind::BadKubeconfig
+            | QueryErrorKind::Conflict
+            | QueryErrorKind::Refused
             | QueryErrorKind::Other => (RailHealth::Bad, error.kind.to_string()),
         },
     };
