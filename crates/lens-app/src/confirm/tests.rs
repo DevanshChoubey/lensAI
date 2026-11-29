@@ -417,6 +417,20 @@ fn an_action_with_a_dry_run_is_refused_when_the_server_offered_none() {
 }
 
 #[test]
+fn the_switching_note_is_shown_before_confirming_and_hidden_once_an_outcome_is_shown() {
+    // derived: the note says a context or namespace switch cancels the confirmation; after the
+    // user confirmed and an outcome is on screen there is nothing left to cancel.
+    const NOTE: &str = "Switching context or namespace cancels this confirmation.";
+    let spy = Spy::new(&ActionBehavior::Conflict);
+    let mut h = select_pod(&spy, egui::Key::Num1);
+    press_delete(&mut h);
+    h.get_by_label(NOTE);
+    h.get_by_label("Delete pod").click();
+    wait(&mut h, "the conflict", |h| has(h, "The pod changed"));
+    assert!(h.query_by_label(NOTE).is_none());
+}
+
+#[test]
 fn a_conflict_says_the_pod_changed_and_is_never_retried() {
     let spy = Spy::new(&ActionBehavior::Conflict);
     let mut h = select_pod(&spy, egui::Key::Num1);
