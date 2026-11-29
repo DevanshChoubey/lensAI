@@ -50,6 +50,7 @@ impl ClusterBackend for Scripted {
     crate::unscripted_wave4!();
     crate::unscripted_wave5!();
     crate::unscripted_wave6!();
+    crate::unscripted_topology!();
 
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {
         Ok(vec![ContextInfo {
