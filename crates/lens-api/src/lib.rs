@@ -27,7 +27,7 @@ pub use api::{
     Api, ApiError, KindSource, OverviewSources, ProblemSources, Ticket, TicketPoll, Watch,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
-pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
+pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, WatchSink};
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{
     ActionBehavior, ApplyBehavior, ExecScript, FIXTURE_RESOURCE_VERSION, FixtureBackend, LogStep,

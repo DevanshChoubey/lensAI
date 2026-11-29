@@ -281,8 +281,9 @@ macro_rules! delegate_wave5 {
         fn forward_pods(
             &$s,
             target: &::lens_core::ObjectRef,
-        ) -> $crate::BoxFuture<Result<Vec<String>, ::lens_core::QueryError>> {
-            $s.$field.forward_pods(target)
+            remote_port: u16,
+        ) -> $crate::BoxFuture<Result<Vec<$crate::ForwardPod>, ::lens_core::QueryError>> {
+            $s.$field.forward_pods(target, remote_port)
         }
 
         fn port_forward(
@@ -365,7 +366,8 @@ macro_rules! unscripted_wave5 {
         fn forward_pods(
             &self,
             target: &::lens_core::ObjectRef,
-        ) -> $crate::BoxFuture<Result<Vec<String>, ::lens_core::QueryError>> {
+            _: u16,
+        ) -> $crate::BoxFuture<Result<Vec<$crate::ForwardPod>, ::lens_core::QueryError>> {
             let error = $crate::unscripted_error(target, $msg);
             Box::pin(async move { Err(error) })
         }

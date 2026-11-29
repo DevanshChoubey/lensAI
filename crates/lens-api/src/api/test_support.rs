@@ -54,6 +54,8 @@ pub(super) struct Wave5Calls {
     pub(super) pod_creates: AtomicUsize,
     pub(super) pod_deletes: AtomicUsize,
     pub(super) port_forwards: AtomicUsize,
+    /// The pod port the last `port_forward` was asked for.
+    pub(super) last_forward_port: AtomicUsize,
 }
 
 impl ClusterBackend for Spy {
@@ -111,8 +113,12 @@ impl ClusterBackend for Spy {
         self.inner.list_node_shell_pods(context)
     }
 
-    fn forward_pods(&self, target: &ObjectRef) -> BoxFuture<Result<Vec<String>, QueryError>> {
-        self.inner.forward_pods(target)
+    fn forward_pods(
+        &self,
+        target: &ObjectRef,
+        remote_port: u16,
+    ) -> BoxFuture<Result<Vec<crate::ForwardPod>, QueryError>> {
+        self.inner.forward_pods(target, remote_port)
     }
 
     fn port_forward(
@@ -122,6 +128,9 @@ impl ClusterBackend for Spy {
         stream: crate::ForwardStream,
     ) -> BoxFuture<Result<(), QueryError>> {
         self.wave5.port_forwards.fetch_add(1, Ordering::SeqCst);
+        self.wave5
+            .last_forward_port
+            .store(usize::from(remote_port), Ordering::SeqCst);
         self.inner.port_forward(pod, remote_port, stream)
     }
 
