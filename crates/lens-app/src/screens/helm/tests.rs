@@ -300,3 +300,26 @@ fn f5_reads_the_selected_release_again_and_draws_it_for_the_current_revision() {
     r.wait_for("Diff 14 to 15 tab");
     r.wait_for("# rendered manifests, revision 14 to 15");
 }
+
+#[test]
+fn the_list_is_in_namespace_then_name_order_as_the_engine_returns_it() {
+    // provenance: derived from docs/plans/wave-6.md ("Sorted (namespace, name)") and the mock's
+    // HELM array, which lists the same four releases in that order since the close-out edit of
+    // 2026-11-29: ingress/edge-proxy, ledger-sync/ledger-sync, monitoring/metrics-relay,
+    // payments/payments-gateway. The chart labels are unique on screen, so their rows give the
+    // order.
+    use egui_kittest::kittest::Queryable;
+    let mut r = open(&HelmScenario::mock(), false);
+    r.wait_for("edge-proxy-4.11.2");
+    let top = |label: &str| r.h.get_by_label(label).rect().top();
+    let tops = [
+        top("edge-proxy-4.11.2"),
+        top("ledger-sync-1.9.0-rc2"),
+        top("metrics-relay-0.8.4"),
+        top("payments-gateway-7.0.0"),
+    ];
+    assert!(
+        tops.windows(2).all(|w| w[0] < w[1]),
+        "rows are out of order: {tops:?}"
+    );
+}

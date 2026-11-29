@@ -80,7 +80,11 @@ pub(crate) fn show(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, feeds: 
     if feeds.forwards.is_empty() {
         empty(ui, &ctx.theme);
     } else {
-        let height = table_height(ui.available_height(), feeds.forwards.len());
+        let height = table_height(
+            ui.available_height(),
+            feeds.forwards.len(),
+            super::table::row_height(ui.ctx()),
+        );
         ui.allocate_ui(vec2(ui.available_width(), height), |ui| {
             let picked = list::show(ui, ctx, feeds.forwards, copied);
             apply(ui, state, feeds, &picked);
@@ -132,9 +136,9 @@ fn still_copied(now: f64, at: f64) -> bool {
 /// The table is as tall as its rows, so the note sits right under it (as in the mock), but never
 /// taller than the room there is.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn table_height(available: f32, rows: usize) -> f32 {
+fn table_height(available: f32, rows: usize, row_height: f32) -> f32 {
     let rows = f32::from(u16::try_from(rows).unwrap_or(u16::MAX));
-    let wanted = super::table::HEADER_HEIGHT + rows * super::table::ROW_HEIGHT + 2.0;
+    let wanted = super::table::HEADER_HEIGHT + rows * row_height + 2.0;
     wanted.min((available - 30.0).max(0.0))
 }
 

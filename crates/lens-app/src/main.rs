@@ -18,6 +18,7 @@ fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
+    lens_app::tls::install_crypto_provider();
     let demo = std::env::args().any(|arg| arg == "--demo");
     let options = eframe::NativeOptions::default();
     eframe::run_native(
@@ -92,6 +93,7 @@ fn services(demo: bool) -> Services {
         settings,
         ..Services::default()
     }
+    .with_system_keychain()
 }
 
 #[cfg(feature = "demo")]

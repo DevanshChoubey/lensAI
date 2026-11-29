@@ -79,25 +79,32 @@ fn the_key_never_appears_in_debug_output() {
 }
 
 #[test]
-fn text_size_density_and_watch_reconnect_are_disabled_because_nothing_applies_them() {
-    // provenance: observed: design/mock/index.html SET_PANES.appearance and .clusters (the
-    // mock's buttons, with the disabled state added there for these three on 2026-11-29);
-    // docs/interface-requests.md row "Text size, density and watch reconnect".
+fn text_size_and_density_are_live_choices_that_send_the_change() {
+    // provenance: observed: design/mock/index.html SET_PANES.appearance after the close-out edit of
+    // 2026-11-29: Small, Default, Large and Compact, Comfortable are enabled buttons (`data-act`
+    // text-* and density-*); the pressed one is the saved value (Default and Compact).
     let mut h = open(Pane::Appearance, data());
     for label in ["Small", "Default", "Large", "Compact", "Comfortable"] {
-        assert!(disabled(&h, label), "{label}");
+        assert!(!disabled(&h, label), "{label}");
     }
-    assert!(shown(&h, "Not applied yet"));
-    assert!(
-        !disabled(&h, "Dark"),
-        "the theme is applied, so it stays enabled"
-    );
-    h.get_by_label("Small").click();
+    assert!(!shown(&h, "Not applied yet"));
+    h.get_by_label("Large").click();
     h.run_steps(2);
-    assert!(
-        h.state().actions.is_empty(),
-        "a disabled button sends nothing"
+    h.get_by_label("Comfortable").click();
+    h.run_steps(2);
+    assert_eq!(
+        h.state().actions,
+        vec![
+            Action::Set(Change::TextSize(TextSize::Large)),
+            Action::Set(Change::Density(Density::Comfortable)),
+        ]
     );
+}
+
+#[test]
+fn watch_reconnect_is_disabled_because_the_engine_cannot_apply_it() {
+    // provenance: observed: design/mock/index.html SET_PANES.clusters (the buttons are disabled
+    // with the reason); docs/interface-requests.md row "Text size, density and watch reconnect".
     let h = open(Pane::Clusters, data());
     for label in ["5 s", "15 s", "60 s"] {
         assert!(disabled(&h, label), "{label}");

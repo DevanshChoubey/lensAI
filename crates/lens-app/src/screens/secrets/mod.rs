@@ -355,12 +355,12 @@ fn keys(ui: &mut Ui, state: &mut State, shown: &[&SecretRow], ctx: &ContentCtx<'
 fn scroll_to(ui: &Ui, index: usize) {
     let id = ui.make_persistent_id(Id::new("secrets-table"));
     let mut scroll = egui::scroll_area::State::load(ui.ctx(), id).unwrap_or_default();
-    let top = table::ROW_HEIGHT * f32::from(u16::try_from(index).unwrap_or(u16::MAX));
-    let view = (ui.available_height() - table::HEADER_HEIGHT).max(table::ROW_HEIGHT);
+    let top = table::row_height(ui.ctx()) * f32::from(u16::try_from(index).unwrap_or(u16::MAX));
+    let view = (ui.available_height() - table::HEADER_HEIGHT).max(table::row_height(ui.ctx()));
     if top < scroll.offset.y {
         scroll.offset.y = top;
-    } else if top + table::ROW_HEIGHT > scroll.offset.y + view {
-        scroll.offset.y = top + table::ROW_HEIGHT - view;
+    } else if top + table::row_height(ui.ctx()) > scroll.offset.y + view {
+        scroll.offset.y = top + table::row_height(ui.ctx()) - view;
     }
     scroll.store(ui.ctx(), id);
 }

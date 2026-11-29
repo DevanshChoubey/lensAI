@@ -580,3 +580,30 @@ build `AssistantParts` over a real `ReadSource` on a given `ClusterBackend`, wit
 - Geist Medium is its own family (`medium_font`) for buttons, segments and the current nav item.
 - Tests build a memory vault so they never touch the real keychain.
 - Screenshots: `cargo run --example wave7 --offline` writes `target/screens/wave7-settings-*.png` and `wave7-lock-*.png`.
+
+## X2 close-out: app fixes (wave7c/x2-app-fixes)
+
+Status per item (tests in `lens-app/src/app/tests_x2.rs` unless noted):
+
+1. **Safe default vault: done.** `Services` moved to `app/services.rs`. `Services::default()` holds an
+   in-memory vault that reports no keychain (`KeyVault::memory_unavailable`), so tests and examples never
+   touch the real one; `Services::with_system_keychain()` is called by `main.rs` for a real run only. Test
+   `default_services_never_hold_the_system_keychain` (derived: rule E4 and the close-out brief). Limit: a
+   build with neither `cfg(test)` nor the `demo` feature cannot name a memory vault (it is fixtures-gated in
+   lens-api), so there the default stays "no choice made" and the API falls back to its own default.
+2. **Text size and density applied: done.** Text size sets egui's zoom factor when the saved value changes
+   (Small 0.92, Default 1, Large 1.15); density is read by every table through `table::row_height` (Compact
+   38 px, Comfortable 46 px). The mock had both controls disabled with no values, so it was edited first:
+   `html[data-text]` zoom rules, `html[data-density="comfortable"] .t td{padding:12px 10px}`, and live
+   Appearance buttons. The settings test that asserted them disabled was replaced (the mock changed), the
+   watch reconnect half kept. Ctrl+ and Ctrl- are egui's own zoom keys; they are not written back to the
+   setting (open). PNGs: `cargo run -p lens-app --example appearance --offline`.
+3. **rustls ring provider: done.** `lens_app::tls::install_crypto_provider()` is idempotent and is the
+   first call in `main`. Test `install_is_idempotent_and_leaves_a_default` (derived: rustls 0.23 docs).
+4. **Helm list order: mock differed, app did not.** The app shows the engine's order, (namespace, name) per
+   wave-6 and tested in lens-api. The mock's `HELM` array was in another order; it is now sorted the same
+   way. Test `the_list_is_in_namespace_then_name_order_as_the_engine_returns_it`.
+5. **E7 open rows: none is display-only.** "Now" for the newest conversation, the failed-turn time and
+   retry-until, and dismissed-proposal memory need data lens-api does not give; Source detail needs a new
+   field; the counts are already drawn from list lengths. Nothing built; the requests in
+   `docs/interface-requests.md` were made specific and marked.

@@ -30,7 +30,7 @@ mod problems;
 mod secrets;
 pub(crate) mod settings;
 mod states;
-mod table;
+pub(crate) mod table;
 mod terminals;
 mod topology;
 pub(crate) use terminals::TerminalRequest;

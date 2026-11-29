@@ -2692,6 +2692,7 @@ dependencies = [
  "lens-api",
  "lens-core",
  "regex",
+ "rustls",
  "tracing",
  "tracing-subscriber",
 ]

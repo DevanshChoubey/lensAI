@@ -225,6 +225,10 @@ button.chip:hover{border-color:var(--line-2);color:var(--ink)}
 .rowacts button:hover{background:var(--sheet-3);color:var(--ink)}
 .rowacts button.danger:hover{background:var(--bad-soft);color:var(--bad)}
 
+/* Settings > Appearance: text size scales everything (Small 0.92, Default 1, Large 1.15); density sets the row padding */
+html[data-text="small"] body{zoom:.92}
+html[data-text="large"] body{zoom:1.15}
+html[data-density="comfortable"] .t td{padding:12px 10px}
 /* tables */
 table.t{width:100%;border-collapse:separate;border-spacing:0}
 .t th{position:sticky;top:0;background:var(--sheet);text-align:left;font-weight:500;color:var(--ink-3);font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
@@ -561,10 +565,11 @@ const EVENTS = [
   {t:"13:52:22", type:"Normal", reason:"NodeSchedulingDisabled", obj:"Node/ip-10-4-3-08.example.internal", ns:"", msg:"Node ip-10-4-3-08.example.internal status is now: NodeSchedulingDisabled", n:1},
 ];
 const HELM = [
-  {name:"payments-gateway", ns:"payments", chart:"payments-gateway-7.0.0", app:"7.0.0", rev:15, st:"deployed", upd:"52m ago", bad:true},
+  // Listed as the engine returns them: sorted by namespace, then name (plan wave-6, rule A7).
   {name:"edge-proxy", ns:"ingress", chart:"edge-proxy-4.11.2", app:"1.27.3", rev:31, st:"deployed", upd:"21d ago"},
-  {name:"metrics-relay", ns:"monitoring", chart:"metrics-relay-0.8.4", app:"0.8.4", rev:6, st:"deployed", upd:"55d ago"},
   {name:"ledger-sync", ns:"ledger-sync", chart:"ledger-sync-1.9.0-rc2", app:"1.9.0-rc2", rev:3, st:"pending-upgrade", upd:"8m ago", warn:true},
+  {name:"metrics-relay", ns:"monitoring", chart:"metrics-relay-0.8.4", app:"0.8.4", rev:6, st:"deployed", upd:"55d ago"},
+  {name:"payments-gateway", ns:"payments", chart:"payments-gateway-7.0.0", app:"7.0.0", rev:15, st:"deployed", upd:"52m ago", bad:true},
 ];
 const FORWARDS = [
   {target:"svc/checkout-api", ns:"checkout", local:"127.0.0.1:8080", remote:"80", st:"active", since:"12m"},
@@ -1459,10 +1464,10 @@ function openForm(k){
 
 
 const SET_PANES = {
-  appearance:["Appearance", `
+  appearance:["Appearance", () => `
     <div class="set-row"><div>Theme<div class="hint">Follows the system until you choose.</div></div><div class="swatches"><button aria-pressed="false" data-act="theme-light"><i style="background:#FFFFFF"></i>Light</button><button aria-pressed="false" data-act="theme-dark"><i style="background:#121519"></i>Dark</button><button aria-pressed="true"><i style="background:linear-gradient(90deg,#FFFFFF 50%,#121519 50%)"></i>System</button><button aria-pressed="false" disabled title="It is built in a later wave."><i style="background:#000;border-color:#fff"></i>High contrast</button></div></div>
-    <div class="set-row"><div>Text size<div class="hint">Ctrl + and Ctrl − change it anywhere.</div></div><div><div class="seg"><button aria-pressed="false" disabled title="Not available yet. The app does not resize text from this setting.">Small</button><button aria-pressed="true" disabled title="Not available yet. The app does not resize text from this setting.">Default</button><button aria-pressed="false" disabled title="Not available yet. The app does not resize text from this setting.">Large</button></div><div class="muted" style="margin-top:8px">Not applied yet. The app does not resize text from this setting.</div></div></div>
-    <div class="set-row"><div>Row density</div><div><div class="seg"><button aria-pressed="true" disabled title="Not available yet. Tables do not change row height from this setting.">Compact</button><button aria-pressed="false" disabled title="Not available yet. Tables do not change row height from this setting.">Comfortable</button></div><div class="muted" style="margin-top:8px">Not applied yet. Tables keep one row height.</div></div></div>`],
+    <div class="set-row"><div>Text size<div class="hint">Ctrl + and Ctrl − change it anywhere.</div></div><div><div class="seg">${[["small","Small"],["default","Default"],["large","Large"]].map(([k,t])=>`<button aria-pressed="${(S.textSize||"default")===k}" data-act="text-${k}">${t}</button>`).join("")}</div></div></div>
+    <div class="set-row"><div>Row density</div><div><div class="seg">${[["compact","Compact"],["comfortable","Comfortable"]].map(([k,t])=>`<button aria-pressed="${(S.density||"compact")===k}" data-act="density-${k}">${t}</button>`).join("")}</div></div></div>`],
   clusters:["Clusters", `
     <div class="set-row"><div>Protected contexts<div class="hint">Destructive actions there need the object's name typed to confirm.</div></div><div>${CONTEXTS.map(c=>`<label style="display:flex;gap:8px;padding:2px 0"><input type="checkbox" ${c.protected?"checked":""}> ${c.name}</label>`).join("")}</div></div>
     <div class="set-row"><div>Watch reconnect<div class="hint">After this long a dropped watch turns the view stale.</div></div><div><div class="seg"><button aria-pressed="false" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">5 s</button><button aria-pressed="true" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">15 s</button><button aria-pressed="false" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">60 s</button></div><div class="muted" style="margin-top:8px">Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.</div></div></div>`],
@@ -2443,6 +2448,8 @@ function act(a, el){
     case "theme": setTheme(); break;
     case "theme-light": setTheme("light"); break;
     case "theme-dark": setTheme("dark"); break;
+    case "text-small": case "text-default": case "text-large": S.textSize=a.slice(5); document.documentElement.dataset.text=S.textSize; render(); break;
+    case "density-compact": case "density-comfortable": S.density=a.slice(8); document.documentElement.dataset.density=S.density; render(); break;
     case "drawer": S.drawer=!S.drawer; render(); break;
     case "askwhy": S.drawer=true; render(); break;
     case "asstsettings": S.setPane="assistant"; go("settings"); break;
