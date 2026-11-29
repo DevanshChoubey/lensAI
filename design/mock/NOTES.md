@@ -109,6 +109,12 @@ hides the state bar for screenshots.
   **Columns** opens a popover of the optional columns (Memory, Node, Age) with a box each. Deep links `&chk=1,3`,
   `&colsOpen=1`, `&hideCols=mem,node`.
 - Closing the pane clears the selection. The hint bar of every list says `Esc Close`.
+- **Resizable panels, 80% limit** (owner request 2026-11-30): "panels ... always expandable ... stretchable to 80
+  percent". The object side pane and the Assistant panel (Ctrl+I) have a drag handle on the inner edge, at least 320 px
+  and at most 80% of the content width, kept for the session (`S.paneW`, `S.drawerW`). The Assistant panel also has
+  Expand (80% of the content) and Collapse (back to the set width) beside Close, as the side pane has. Deep links:
+  `#screen=pods&sel=5&paneW=2000` (clamps to 80%), `#screen=pods&drawer=1&drawerW=2000`, `&drawerX=1`.
+  No other panel is docked on the right (Settings and the dock are full width or bottom).
 
 ## Design decisions
 
