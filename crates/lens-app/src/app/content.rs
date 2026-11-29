@@ -108,7 +108,7 @@ pub(super) fn screen(
                 Screen::Problems => screens.show_problems(ui, ctx, results.feeds),
                 Screen::Kind(list) => screens.show_kind(ui, ctx, list, results.feeds),
                 Screen::Overview => screens.show_overview(ui, ctx, results.feeds),
-                Screen::Secrets => Screens::show_secrets(ui, ctx),
+                Screen::Secrets => screens.show_secrets(ui, ctx, results.feeds),
                 Screen::CustomResources => Screens::show_custom(ui, ctx),
                 Screen::NotBuilt => {
                     // Only built entries can be opened, so this is unreachable from the sidebar.

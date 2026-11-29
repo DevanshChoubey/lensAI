@@ -95,6 +95,8 @@ fn marker(title: &str) -> String {
         "Storage classes" => "Live, watching 2 storage classes".to_owned(),
         "Service accounts" => "Live, watching 3 service accounts".to_owned(),
         "Roles and bindings" => "Live, watching 3 roles and bindings".to_owned(),
+        // Wave 4 task R: the Secrets screen always ends its list with this note.
+        "Secrets" => "Values stay hidden until you reveal them".to_owned(),
         other => format!("{other} arrives in this wave"),
     }
 }

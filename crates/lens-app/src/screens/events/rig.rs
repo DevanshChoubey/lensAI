@@ -105,6 +105,7 @@ impl Rig {
     fn draw(&mut self, ui: &mut egui::Ui) {
         let latest = self.watch.as_ref().and_then(Watch::latest);
         let feeds = Feeds {
+            reveal: crate::confirm::RevealView::default(),
             api: &self.api,
             pods: none(),
             deployments: none(),

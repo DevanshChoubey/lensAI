@@ -1,13 +1,15 @@
 //! The overlays drawn over every screen (the palette, the keyboard map, the confirmation dialog)
 //! and what the palette's choices do.
 
-use super::{Running, current_theme, rows, toggle_theme};
+use super::{Running, current_theme};
 use crate::confirm::ContextChip;
 use crate::keymap;
 use crate::palette::{Choice, Command, Source};
-use crate::shell::{ContextView, NavItem};
+use crate::shell::{ContextView, NavItem, Screen};
 use egui::Ui;
 use lens_api::Watch;
+use lens_core::QueryResult;
+use std::time::SystemTime;
 
 impl Running {
     /// The palette and the keyboard map, drawn over everything else.
@@ -64,6 +66,14 @@ impl Running {
         }
     }
 
+    /// The start-of-frame reveal check (rule D7): a revealed value lives only while Secrets is the
+    /// shown screen, its context is the open one and its time has not run out.
+    pub(super) fn observe_reveals(&mut self, now: SystemTime) {
+        let on_secrets = matches!(self.shell.current().screen(), Screen::Secrets);
+        self.confirm
+            .observe_reveals(self.current.as_ref(), on_secrets, now);
+    }
+
     /// The confirmation dialog and its toast. The Delete key that opens it is in the keymap.
     pub(super) fn confirmations(&mut self, ui: &Ui, views: &[ContextView]) {
         self.confirm.set_contexts(views.iter().map(|view| {
@@ -77,4 +87,22 @@ impl Running {
         self.confirm
             .show(ui.ctx(), &theme, &self.api, self.clock.now());
     }
+}
+
+/// The rows of a list result, or none while it has no value (nothing to search or show).
+pub(super) fn rows<T>(result: Option<&QueryResult<Vec<T>>>) -> &[T] {
+    match result {
+        Some(QueryResult::Value(snapshot)) => &snapshot.value,
+        Some(QueryResult::Unsupported { .. } | QueryResult::Error(_)) | None => &[],
+    }
+}
+
+/// Switches between the light and the dark theme.
+pub(super) fn toggle_theme(ui: &Ui) {
+    let next = if ui.visuals().dark_mode {
+        egui::Theme::Light
+    } else {
+        egui::Theme::Dark
+    };
+    ui.ctx().set_theme(next);
 }
