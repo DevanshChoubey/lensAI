@@ -53,9 +53,10 @@ fn main() -> anyhow::Result<()> {
 /// the window then opens with the platform's default icon and the failure is logged.
 const WINDOW_ICON_PNG: &[u8] = include_bytes!("../assets/icon/lens-oss-256.png");
 
-/// The main window's viewport: default size and decorations, plus the app icon.
+/// The main window's viewport: default size and decorations, plus the app icon and the app id the
+/// desktop entry (`lens-oss.desktop`) is matched by.
 fn viewport() -> egui::ViewportBuilder {
-    let viewport = egui::ViewportBuilder::default();
+    let viewport = egui::ViewportBuilder::default().with_app_id("lens-oss");
     match eframe::icon_data::from_png_bytes(WINDOW_ICON_PNG) {
         Ok(icon) => viewport.with_icon(icon),
         Err(error) => {
@@ -208,6 +209,14 @@ mod tests {
         assert_eq!((icon.width, icon.height), (256, 256));
         assert_eq!(icon.rgba.len(), 256 * 256 * 4);
         assert!(viewport().icon.is_some());
+    }
+
+    // provenance: derived from the desktop entry installed as `lens-oss.desktop`
+    // (design/icon/final/README.md): GNOME matches a Wayland window to its entry by app id, so the
+    // id must equal the entry's basename for the dock to show the app icon.
+    #[test]
+    fn the_window_app_id_matches_the_desktop_entry() {
+        assert_eq!(viewport().app_id.as_deref(), Some("lens-oss"));
     }
 
     // provenance: derived from the field reports in docs/plans/ux-recheck-freeze.md (FIFO present
