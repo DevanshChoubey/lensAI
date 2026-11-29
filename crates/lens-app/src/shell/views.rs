@@ -12,13 +12,18 @@ pub fn context_views_of(
 ) -> Vec<ContextView> {
     let displays: Vec<_> = infos.iter().map(|info| info.display(None)).collect();
     let slots = lens_core::assign_color_slots(&displays);
+    let labels = lens_core::assign_rail_labels(&displays);
     infos
         .iter()
         .zip(displays)
         .zip(slots)
-        .map(|((info, display), slot)| {
+        .zip(labels)
+        .map(|(((info, display), slot), label)| {
             let (protected, status) = extra(info);
-            ContextView::from_display(info, display, slot, protected, status)
+            let mut view = ContextView::from_display(info, display, slot, protected, status);
+            view.rail = label.label;
+            view.short = label.initials;
+            view
         })
         .collect()
 }

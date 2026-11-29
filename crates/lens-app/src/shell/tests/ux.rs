@@ -74,3 +74,36 @@ fn an_arn_context_is_named_by_its_cluster_on_the_card_and_chip() {
     assert!(h.query_all_by_label(LONG[0]).next().is_none());
     assert!(h.query_all_by_label("payments").count() >= 2);
 }
+
+// derived: UXR-C2 and the mock's `LONG_CTX` (`rail`, `ini`): the rail draws the label lens-core
+// assigned, so the two "payments" clusters read "pay·euw1" and "pay·use1", with PE and PU.
+#[test]
+fn rail_tiles_carry_labels_that_tell_contexts_apart() {
+    let views = long_contexts();
+    let got: Vec<(&str, &str)> = views
+        .iter()
+        .map(|v| (v.rail.as_str(), v.short.as_str()))
+        .collect();
+    assert_eq!(got[1], ("staging", "SE"));
+    assert_eq!(got[4], ("pay\u{b7}euw1", "PE"));
+    assert_eq!(got[5], ("pay\u{b7}use1", "PU"));
+    assert_eq!(got[11], ("team", "TA"));
+    for (i, a) in got.iter().enumerate() {
+        for b in got.iter().skip(i + 1) {
+            assert_ne!(a, b);
+        }
+    }
+}
+
+// derived: UXR-C4: with a dozen contexts the tiles scroll between Home and the bottom group, which
+// stays on screen, and the current context is scrolled into view. The window is 700 px high.
+#[test]
+fn the_rail_scrolls_its_tiles_keeps_settings_and_shows_the_current_one() {
+    let mut h = harness(long_fixture(UNPARSED));
+    h.run_steps(3);
+    let settings = h.get_by_label("Settings").rect();
+    assert!(settings.bottom() <= 700.0, "{settings:?}");
+    let tile = h.get_by_label(&format!("{UNPARSED}: not opened")).rect();
+    assert!(tile.bottom() <= settings.top(), "{tile:?} vs {settings:?}");
+    assert!(tile.top() >= 0.0, "{tile:?}");
+}

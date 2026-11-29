@@ -31,6 +31,7 @@ mod pod_detail;
 mod problems;
 mod quantity;
 mod query;
+mod rail_labels;
 mod rows;
 mod secrets;
 mod settings;
@@ -83,6 +84,7 @@ pub use problems::{
 };
 pub use quantity::{InvalidQuantity, QuantityError, parse_bytes, parse_cpu_millis};
 pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, Target};
+pub use rail_labels::{RailLabel, assign_rail_labels};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
 pub use settings::{
