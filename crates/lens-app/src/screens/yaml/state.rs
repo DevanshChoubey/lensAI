@@ -249,7 +249,7 @@ impl Editor {
     }
 
     /// Asks the server for a dry run of the text on screen.
-    pub(super) fn dry_run(&mut self, api: &Api) {
+    pub(crate) fn dry_run(&mut self, api: &Api) {
         if !self.can_dry_run() {
             return;
         }
@@ -286,7 +286,7 @@ impl Editor {
     }
 
     /// Apply: hands the plan to the app, which opens the confirmation. Nothing is sent yet.
-    pub(super) fn request_apply(&mut self) {
+    pub(crate) fn request_apply(&mut self) {
         if !self.can_apply() {
             return;
         }

@@ -491,6 +491,8 @@ impl Running {
                 Key::EditYaml => self.edit_selected(),
                 Key::ToggleDock => self.toggle_dock(),
                 Key::CloseEditor => self.close_editor(),
+                Key::DryRun => self.editor_dry_run(),
+                Key::ApplyEdit => self.editor_request_apply(),
                 Key::OpenShell => {
                     if let Some(pod) = self.shell_subject() {
                         self.open_pod_shell(pod);
