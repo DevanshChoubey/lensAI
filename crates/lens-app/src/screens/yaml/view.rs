@@ -215,7 +215,7 @@ fn left_pane(ui: &mut Ui, theme: &Theme, editor: &mut Editor) {
             ui.add_space(12.0);
             ui.label(RichText::new("  Reading the object...").color(theme.palette.ink_3));
         }
-        Load::Failed(_) => {
+        Load::Failed(_) | Load::Unsupported(_) => {
             ui.add_space(12.0);
             ui.label(RichText::new("  Nothing to edit.").color(theme.palette.ink_3));
         }
@@ -223,7 +223,8 @@ fn left_pane(ui: &mut Ui, theme: &Theme, editor: &mut Editor) {
             let marked = editor.plan().and_then(|plan| {
                 plan.checks().iter().find_map(|check| match check {
                     ApplyCheck::Invalid { line, .. } => *line,
-                    ApplyCheck::SchemaValid
+                    ApplyCheck::Refused { .. }
+                    | ApplyCheck::SchemaValid
                     | ApplyCheck::UpToDate { .. }
                     | ApplyCheck::OutOfDate { .. }
                     | ApplyCheck::OwnedBy { .. } => None,
