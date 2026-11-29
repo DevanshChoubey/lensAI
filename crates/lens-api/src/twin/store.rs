@@ -29,8 +29,14 @@ struct Out<'a, T: Serialize> {
 
 #[derive(Deserialize)]
 struct In<T> {
-    schema_version: u32,
     items: T,
+}
+
+/// Just the version, read first: a newer file may hold items this version cannot parse, and the
+/// answer must still be "newer schema", not "not valid".
+#[derive(Deserialize)]
+struct Versioned {
+    schema_version: u32,
 }
 
 /// What `open` found.
@@ -105,20 +111,22 @@ impl TwinStore {
                 return T::default();
             }
         };
-        match serde_json::from_str::<In<T>>(&text) {
-            Ok(parsed) if parsed.schema_version == SCHEMA_VERSION => parsed.items,
-            Ok(parsed) => {
-                let reason = format!(
-                    "schema version {} is not one this version reads ({SCHEMA_VERSION})",
-                    parsed.schema_version
-                );
-                self.block(file, reason, issues);
-                T::default()
-            }
-            Err(_) => {
-                self.block(file, "is not valid, so it was not used".to_owned(), issues);
-                T::default()
-            }
+        let Ok(Versioned { schema_version }) = serde_json::from_str::<Versioned>(&text) else {
+            self.block(file, "is not valid, so it was not used".to_owned(), issues);
+            return T::default();
+        };
+        if schema_version != SCHEMA_VERSION {
+            let reason = format!(
+                "schema version {schema_version} is not one this version reads ({SCHEMA_VERSION})"
+            );
+            self.block(file, reason, issues);
+            return T::default();
+        }
+        if let Ok(parsed) = serde_json::from_str::<In<T>>(&text) {
+            parsed.items
+        } else {
+            self.block(file, "is not valid, so it was not used".to_owned(), issues);
+            T::default()
         }
     }
 
