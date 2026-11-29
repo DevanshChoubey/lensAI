@@ -7,6 +7,7 @@
 use lens_core::ActionRisk;
 
 mod actions;
+mod ai_cli;
 mod api;
 mod apply;
 mod assistant;
@@ -22,6 +23,7 @@ mod helm;
 mod kubeconfig;
 mod lock;
 mod logs;
+mod mcp;
 mod merge_patch;
 mod node_shell;
 mod reveal;
@@ -32,9 +34,14 @@ mod topology;
 mod twin;
 
 pub use actions::{ActionPlan, Confirmation};
+pub use ai_cli::{
+    AI_CLI_NOT_ON_PRODUCTION, AiCliError, AiCliLaunch, PrivateFile, StarterInput, find_on_path,
+    mcp_client_config, plan_launch, scoped_kubeconfig_text, starter_prompt,
+};
 pub use api::{
-    ATTENTION_AFTER, Api, ApiError, DeliveryPlan, DeliveryPrepareError, KindSource, MappedWatch,
-    OverviewSources, ProblemSources, ProposalReview, Ticket, TicketPoll, Watch,
+    ATTENTION_AFTER, AiCliMcp, AiCliRequest, Api, ApiError, DeliveryPlan, DeliveryPrepareError,
+    KindSource, MappedWatch, McpPlan, McpPlanKind, McpReview, OverviewSources, ProblemSources,
+    ProposalReview, Ticket, TicketPoll, Watch,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use assistant::{
@@ -60,6 +67,8 @@ pub use lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticat
 #[cfg(feature = "fixtures")]
 pub use lock::{FixtureAuthenticator, FixtureSignIn};
 pub use logs::{DEFAULT_LOG_CAPACITY, LogRequest, LogSink, LogStream};
+pub use mcp::bridge as mcp_bridge;
+pub use mcp::{McpError, McpToken, TokenError};
 pub use merge_patch::{CONTROLLER_NOTE, MergePatchPlan, MergePatchRequest};
 pub use node_shell::{
     DEFAULT_NODE_SHELL_IMAGE, MANAGED_BY_LABEL, MANAGED_BY_VALUE, NODE_SHELL_LABEL,

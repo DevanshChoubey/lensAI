@@ -27,6 +27,7 @@ mod kinds;
 mod known;
 mod lock;
 mod logs;
+mod mcp;
 mod nodes;
 mod object;
 mod operators;
@@ -86,6 +87,11 @@ pub use kinds::KindList;
 pub use known::{KindServed, Known, pick_version};
 pub use lock::{LockState, LockWhy, SignInAttempt};
 pub use logs::{LogLine, LogNotice, StreamState, is_kubelet_restart_line, sanitize_log_text};
+pub use mcp::{
+    AiCliTool, DeliveryTarget, McpActivity, McpCallResult, McpChange, McpClientId, McpClientRow,
+    McpIndicator, McpOutcome, McpProposal, McpProposalState, PRODUCTION_IS_PR_ONLY,
+    PullRequestDraft,
+};
 pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
 };
