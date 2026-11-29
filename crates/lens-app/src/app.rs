@@ -26,6 +26,7 @@ mod helm_values;
 mod hints;
 mod overlays;
 mod problems;
+mod services;
 mod subject;
 mod terminals;
 mod unavailable;
@@ -33,7 +34,7 @@ mod wave4;
 mod wave5;
 mod wave6;
 mod wave7;
-pub use wave7::Services;
+pub use services::Services;
 
 use overlays::toggle_theme;
 use problems::ProblemsCache;
@@ -787,5 +788,7 @@ mod tests_wave5;
 mod tests_wave6;
 #[cfg(test)]
 mod tests_wave7;
+#[cfg(test)]
+mod tests_x2;
 #[cfg(test)]
 mod tests_yaml;

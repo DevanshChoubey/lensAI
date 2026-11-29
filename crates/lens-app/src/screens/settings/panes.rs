@@ -12,11 +12,6 @@ use lens_core::{
     WatchReconnectEffect,
 };
 
-/// Why text size cannot be chosen: the app saves it and applies nothing from it.
-const TEXT_SIZE_OFF: &str = "Not available yet. The app does not resize text from this setting.";
-/// Why row density cannot be chosen.
-const DENSITY_OFF: &str = "Not available yet. Tables do not change row height from this setting.";
-
 fn swatch_for(choice: ThemeChoice) -> Swatch {
     let white = Color32::from_rgb(0xFF, 0xFF, 0xFF);
     let night = Color32::from_rgb(0x12, 0x15, 0x19);
@@ -61,18 +56,19 @@ pub(super) fn appearance(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec
         "Text size",
         "Ctrl + and Ctrl \u{2212} change it anywhere.",
         |ui| {
-            let _ =
-                widgets::seg::<TextSize>(ui, theme, Some(s.text_size), &[], Some(TEXT_SIZE_OFF));
-            muted(
-                ui,
-                theme,
-                "Not applied yet. The app does not resize text from this setting.",
-            );
+            if let Some(choice) = widgets::seg::<TextSize>(ui, theme, Some(s.text_size), &[], None)
+                && choice != s.text_size
+            {
+                actions.push(Action::Set(Change::TextSize(choice)));
+            }
         },
     );
     row(ui, theme, "Row density", "", |ui| {
-        let _ = widgets::seg::<Density>(ui, theme, Some(s.density), &[], Some(DENSITY_OFF));
-        muted(ui, theme, "Not applied yet. Tables keep one row height.");
+        if let Some(choice) = widgets::seg::<Density>(ui, theme, Some(s.density), &[], None)
+            && choice != s.density
+        {
+            actions.push(Action::Set(Change::Density(choice)));
+        }
     });
 }
 

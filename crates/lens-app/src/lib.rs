@@ -8,6 +8,7 @@
 //! - [`confirm`]: the confirmation dialog for cluster-changing actions.
 //! - [`keymap`]: the one table of key bindings, and the `?` overlay and hint bar drawn from it.
 //! - [`palette`]: the `Ctrl+K` command palette.
+//! - [`tls`]: the process-wide TLS crypto provider, installed once at start.
 //! - [`app`]: owns the `Api`, the open context, the scope and the watches.
 
 pub mod app;
@@ -19,6 +20,7 @@ pub mod palette;
 pub mod screens;
 pub mod shell;
 pub mod theme;
+pub mod tls;
 
 #[cfg(test)]
 mod test_support {

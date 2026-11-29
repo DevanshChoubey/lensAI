@@ -25,43 +25,10 @@ use egui::{Context, Ui};
 use lens_api::{ApiKey, AssistantInput};
 use lens_core::{
     AssistantError, AssistantStatus, ContextId, KeychainState, LockState, LockWhy, ModelEntry,
-    ObjectRef, Settings, SourceKind, SourceTarget, Theme as ThemeChoice,
+    ObjectRef, Settings, SourceKind, SourceTarget, TextSize, Theme as ThemeChoice,
 };
 use std::collections::BTreeSet;
-use std::sync::Arc;
 use std::time::SystemTime;
-
-/// The Wave 7 services an app is built with. Each is optional: what is left out is the API's
-/// default (no settings file, no system sign-in, no provider).
-#[derive(Default)]
-pub struct Services {
-    /// Where `settings.toml` is read and written.
-    pub settings: Option<Arc<lens_api::SettingsStore>>,
-    /// The system sign-in the lock asks for. Without one the lock is disabled.
-    pub authenticator: Option<Arc<dyn lens_api::Authenticator>>,
-    /// The assistant's provider and what it reads.
-    pub assistant: Option<lens_api::AssistantParts>,
-    /// The key vault (the system keychain unless a test gives another).
-    pub vault: Option<lens_api::KeyVault>,
-}
-
-impl Services {
-    pub(super) fn apply(self, mut api: lens_api::Api) -> lens_api::Api {
-        if let Some(settings) = self.settings {
-            api = api.with_settings(settings);
-        }
-        if let Some(authenticator) = self.authenticator {
-            api = api.with_authenticator(authenticator);
-        }
-        if let Some(parts) = self.assistant {
-            api = api.with_assistant(parts);
-        }
-        if let Some(vault) = self.vault {
-            api = api.with_key_vault(vault);
-        }
-        api
-    }
-}
 
 /// The lock as last read from the API. Unlocked until the first frame says otherwise.
 pub(super) struct LockCell(pub(super) LockState);
@@ -96,6 +63,9 @@ pub(super) struct Wave7 {
     last_input: Option<SystemTime>,
     /// The theme choice last applied to egui, so a change is applied once.
     applied_theme: Option<ThemeChoice>,
+    /// The text size last applied to egui, so a change is applied once and the user's Ctrl+ and
+    /// Ctrl- in between are not undone each frame.
+    applied_text: Option<TextSize>,
 }
 
 /// What the Wave 7 parts draw this frame, taken before the frame's borrows begin.
@@ -207,6 +177,7 @@ impl Running {
         self.open_reviewed();
         self.poll_settings_tickets(ctx);
         self.apply_theme_setting(ctx);
+        self.apply_display_settings(ctx);
     }
 
     fn poll_unlock(&mut self) {
@@ -542,6 +513,8 @@ impl Running {
     fn apply_change(&mut self, change: &Change) {
         match change {
             Change::Theme(v) => self.write(|s| s.theme = *v),
+            Change::TextSize(v) => self.write(|s| s.text_size = *v),
+            Change::Density(v) => self.write(|s| s.density = *v),
             Change::LockAfter(v) => self.write(|s| s.lock_after = *v),
             Change::Provider(v) => self.write(|s| s.assistant.provider = Some(*v)),
             Change::Logs(v) => self.write(|s| s.assistant.logs = *v),
@@ -608,6 +581,18 @@ impl Running {
         self.w7.keychain.result = None;
     }
 
+    /// Applies text size and row density as the engine reports them (rule C5). Text size is the
+    /// egui zoom factor, set when the saved value changes (Small 0.92, Large 1.15, the mock's
+    /// `html[data-text]` rules); density is read by every table through `table::row_height`.
+    fn apply_display_settings(&mut self, ctx: &Context) {
+        let applied = self.api.applied_settings();
+        if self.w7.applied_text != Some(applied.text_size) {
+            self.w7.applied_text = Some(applied.text_size);
+            ctx.set_zoom_factor(zoom_for(applied.text_size));
+        }
+        crate::screens::table::set_density(ctx, applied.density);
+    }
+
     /// Applies the theme setting to egui when it changes. The first frame only records it, so a
     /// default "System" does not override a theme the host chose.
     fn apply_theme_setting(&mut self, ctx: &Context) {
@@ -658,4 +643,14 @@ fn nav_of(kind: SourceKind) -> NavItem {
 fn non_empty(text: &str) -> Option<String> {
     let t = text.trim();
     (!t.is_empty()).then(|| t.to_owned())
+}
+
+/// The egui zoom factor for a text size: the mock's `html[data-text="small"] body{zoom:.92}` and
+/// `html[data-text="large"] body{zoom:1.15}`.
+pub(super) const fn zoom_for(size: TextSize) -> f32 {
+    match size {
+        TextSize::Small => 0.92,
+        TextSize::Default => 1.0,
+        TextSize::Large => 1.15,
+    }
 }
