@@ -107,3 +107,54 @@ fn the_rail_scrolls_its_tiles_keeps_settings_and_shows_the_current_one() {
     assert!(tile.bottom() <= settings.top(), "{tile:?} vs {settings:?}");
     assert!(tile.top() >= 0.0, "{tile:?}");
 }
+
+// derived: UXR-C3 and the mock's `ctxsw` menu: clicking the card opens "Switch context", whose rows
+// carry the full kubeconfig name cut by `mid(c.full, 46)`: head ceil(45/2) = 23, tail 22, so
+// "arn:aws:eks:eu-west-1:1" + "…" + "23333:cluster/payments".
+#[test]
+fn clicking_the_card_opens_the_switcher_with_the_full_names_cut() {
+    let mut h = harness(long_fixture(LONG[0]));
+    h.get_by_label("Switch context (C)").click();
+    h.run();
+    h.get_by_label("Switch context");
+    h.get_by_label("arn:aws:eks:eu-west-1:1\u{2026}23333:cluster/payments");
+    h.get_by_label("arn:aws:eks:us-east-1:1\u{2026}23333:cluster/payments");
+    h.get_by_label("Manage connections");
+}
+
+// derived: UXR-C3: the search covers the name, where it runs and the full name; "orders" leaves
+// the two orders clusters, Enter switches to the first, and the switcher closes.
+#[test]
+fn searching_the_switcher_and_pressing_enter_switches_to_the_first_match() {
+    let mut h = harness(long_fixture(LONG[0]));
+    h.get_by_label("Switch context (C)").click();
+    h.run();
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text("orders");
+    h.run();
+    assert_eq!(h.query_all_by_label("Switch to orders").count(), 2);
+    assert!(h.query_all_by_label("Switch to payments").next().is_none());
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(
+        h.state().events,
+        vec![ShellEvent::ContextSelected(ContextId(LONG[2].to_owned()))]
+    );
+    assert!(h.query_all_by_label("Switch context").next().is_none());
+}
+
+// derived: UXR-C3: Esc closes the switcher without switching; `open_switcher` (the `C` key) opens
+// it again.
+#[test]
+fn esc_closes_the_switcher_and_open_switcher_reopens_it() {
+    let mut h = harness(long_fixture(LONG[0]));
+    h.get_by_label("Switch context (C)").click();
+    h.run();
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.query_all_by_label("Switch context").next().is_none());
+    assert_eq!(h.state().events, Vec::<ShellEvent>::new());
+    crate::shell::open_switcher(&h.ctx);
+    h.run();
+    h.get_by_label("Switch context");
+}

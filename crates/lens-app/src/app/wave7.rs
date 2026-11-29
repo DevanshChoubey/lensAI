@@ -298,6 +298,7 @@ impl Running {
             | Key::DeleteSelected
             | Key::EditYaml
             | Key::ToggleDock
+            | Key::Ux(_)
             | Key::CloseEditor
             | Key::DryRun
             | Key::ApplyEdit

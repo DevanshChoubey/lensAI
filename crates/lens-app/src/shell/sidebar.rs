@@ -306,7 +306,7 @@ pub fn server_host(server: &str) -> String {
 }
 
 /// What the sidebar reports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum SidebarAction {
     /// A built nav entry was clicked.
     Open(NavItem),
@@ -314,12 +314,15 @@ pub(super) enum SidebarAction {
     ToggleGroup(&'static str),
     /// The "Go to" row was clicked.
     OpenPalette,
+    /// A context was picked in the switcher the card opens (UXR-C3).
+    Switch(super::switcher::SwitcherPick),
 }
 
 /// Draws the sidebar into `ui` (already inside its 232 px panel).
 pub(super) fn show(
     ui: &mut Ui,
     theme: &Theme,
+    contexts: &[ContextView],
     context: Option<&ContextView>,
     current: NavItem,
     collapsed: &BTreeSet<&'static str>,
@@ -328,7 +331,11 @@ pub(super) fn show(
     let palette = &theme.palette;
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing.y = 2.0;
-    context_card(ui, theme, context);
+    let card = context_card(ui, theme, context);
+    let open = context.map(|c| &c.id);
+    if let Some(pick) = super::switcher::show(ui, theme, &card, contexts, open) {
+        actions.push(SidebarAction::Switch(pick));
+    }
     if go_to_button(ui, palette) {
         actions.push(SidebarAction::OpenPalette);
     }
@@ -357,9 +364,10 @@ pub(super) fn show(
 }
 
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) {
+/// The card naming the open context. Clicking it opens the switcher (UXR-C3).
+fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) -> egui::Response {
     let p = &theme.palette;
-    egui::Frame::new()
+    let card = egui::Frame::new()
         .fill(p.sheet)
         .stroke(Stroke::new(1.0, p.line))
         .corner_radius(theme.radii.l)
@@ -421,8 +429,16 @@ fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) {
                     ui.label(RichText::new(icons::CARET_UP_DOWN).color(p.ink_3));
                 });
             });
-        });
+        })
+        .response
+        .interact(Sense::click());
+    card.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Switch context (C)"));
+    let card = match context {
+        Some(c) => card.on_hover_text(format!("{}\nSwitch context (C)", c.full)),
+        None => card.on_hover_text("Switch context (C)"),
+    };
     ui.add_space(6.0);
+    card
 }
 
 /// The "Go to" row with its `Ctrl K` key cap. True when clicked.

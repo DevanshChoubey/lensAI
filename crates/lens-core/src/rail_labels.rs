@@ -143,6 +143,10 @@ fn pick(facts: &[Facts], steps: &[Step], fallback: fn(&Facts, usize) -> String) 
         .collect()
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a `Step`: every step has the same signature"
+)]
 fn label_first(f: &Facts) -> Option<String> {
     Some(f.first().to_owned())
 }
@@ -172,6 +176,10 @@ fn label_account(f: &Facts) -> Option<String> {
     ))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a `Step`: every step has the same signature"
+)]
 fn initials_usual(f: &Facts) -> Option<String> {
     Some(crate::initials(&f.name))
 }

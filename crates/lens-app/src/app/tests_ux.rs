@@ -62,3 +62,15 @@ fn the_status_bar_connection_word_is_a_button() {
         egui::accesskit::Role::Button
     );
 }
+
+// derived: UXR-C3 and the mock's keyboard handler (`k==="c"` opens `ctxsw`): `C` opens the context
+// switcher, which lists the demo's contexts by display name.
+#[test]
+fn c_opens_the_context_switcher() {
+    let mut h = long_staging();
+    assert!(h.query_by_label("Switch context").is_none());
+    h.key_press(egui::Key::C);
+    h.run_steps(2);
+    h.get_by_label("Switch context");
+    h.get_by_label("Switch to kind-dev");
+}
