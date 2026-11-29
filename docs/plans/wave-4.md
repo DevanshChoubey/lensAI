@@ -179,6 +179,16 @@ Decisions where the text above left a choice or contradicted itself. Each deviat
   and `unscripted_wave4!()` (doc-hidden macros) forward or stub the ten new methods, so a future
   backend method breaks one place, not five doubles. `self` is passed in because macro hygiene
   hides the caller's `self`.
+- **Scope.** `Api::watch_kind` watches a cluster-scoped kind (Volumes, Storage classes, the
+  `ClusterRoleBinding` half of Roles) in `All` whatever the screen's scope, so a namespace never
+  hides its rows; backends inherit this.
+- **`Revealed` has a `Debug`** that prints the key, the expiry and `<hidden>`; the spec's "no
+  Debug" is about the value wrapper (`SecretValue`), which has none.
+- **Known gaps.** A fixture watch with an empty script never answers (Loading), while a kind
+  with no script entry says `Unsupported`; `kind-dev` and `prod-payments` have an empty secrets
+  script. Numeric columns (Keys, Desired, Bound roles, Replicas) are `Cell::Text`, since `Cell`
+  has no plain-number form, so they sort as text (1, 12, 4); a task may add one. The fixture's
+  `watch_custom` ignores the scope.
 - **Watch lifecycle.** `Watch` now owns a list of tasks, so the merged Roles watch cancels both
   halves on drop.
 

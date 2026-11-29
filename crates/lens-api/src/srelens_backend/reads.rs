@@ -225,6 +225,19 @@ mod tests {
     }
 
     #[test]
+    fn a_secret_has_no_api_resource_so_its_yaml_is_never_read() {
+        // provenance: derived from rule D7: a Secret's YAML holds its values, so `get_yaml`
+        // never serves one; the sixteen Wave 4 kinds are not wired yet and answer the same way.
+        for kind in [
+            ResourceKind::Secret,
+            ResourceKind::StatefulSet,
+            ResourceKind::ClusterRoleBinding,
+        ] {
+            assert!(api_resource(kind).is_none(), "{kind}");
+        }
+    }
+
+    #[test]
     fn every_known_kind_has_its_api_resource() {
         // provenance: derived from the Kubernetes API reference: Pod, Namespace, Event and Node
         // are core/v1 kinds (plurals pods, namespaces, events, nodes); Deployment is apps/v1

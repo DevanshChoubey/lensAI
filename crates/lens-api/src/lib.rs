@@ -25,8 +25,8 @@ pub use api::{
 pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{
-    ActionBehavior, FIXTURE_RESOURCE_VERSION, FixtureBackend, LogStep, Scenario, Step,
-    fixture_epoch,
+    ActionBehavior, FIXTURE_RESOURCE_VERSION, FixtureBackend, LogStep, RevealBehavior, Scenario,
+    Step, fixture_epoch,
 };
 pub use kubeconfig::kubeconfig_paths;
 pub use logs::{DEFAULT_LOG_CAPACITY, LogRequest, LogSink, LogStream};
