@@ -125,6 +125,9 @@ pub(crate) enum Request {
     /// Open the Edit YAML screen for this object (the detail panels' Edit button). Nothing is
     /// sent: the screen reads the object first.
     Edit(ObjectRef),
+    /// Open the New forward dialog for this Service or pod (the detail panels' Forward button).
+    /// Nothing is started: the dialog asks for the ports.
+    Forward(ObjectRef),
     /// Go to an object a row links to: a pod's detail, or the list screen of its kind.
     Open(Target),
     /// Read the detail of a row of a generic list (`Api::get_kind_detail`). The app answers it
@@ -380,6 +383,11 @@ impl Screens {
         feeds: &Feeds<'_>,
     ) {
         problems::show(ui, ctx, &mut self.problems, feeds, &mut self.requests);
+    }
+
+    /// Opens the New forward dialog for `target` (the detail panels' Forward buttons).
+    pub(crate) fn open_forward_dialog(&mut self, target: &lens_core::ObjectRef) -> bool {
+        self.forwards.open_for(target)
     }
 
     /// Draws the Port forwards screen's body.
