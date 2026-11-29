@@ -2662,6 +2662,8 @@ dependencies = [
  "keyring",
  "lens-core",
  "portable-pty",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "serde_yaml",

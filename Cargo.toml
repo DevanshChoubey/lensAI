@@ -19,6 +19,13 @@ srelens-kube = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d
 # and B7 wire them.
 srelens-llm = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
 srelens-agent = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
+# HTTP client for the assistant's provider transport (Wave 7 B7). Already in Cargo.lock through
+# srelens; same features as srelens-llm, so nothing new is built. lens-api only (C3). The crypto
+# provider for https is installed by the binary, never by a library.
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider"] }
+# Only to ask whether a process-wide crypto provider is installed, so a missing one is a typed
+# error and not reqwest's panic (reqwest's `rustls-no-provider`). Same 0.23 line as in the lock.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 # OS keychain for the assistant's API key (rule D7, Wave 7 O2). lens-api only.
 keyring = "4.2.0"
 # The per-user config directory for settings.toml (lens-app asks, lens-api reads; C6). Already in

@@ -10,6 +10,7 @@ mod cite;
 #[cfg(any(test, feature = "fixtures"))]
 mod fixture;
 mod key;
+mod provider;
 mod tools;
 mod turn;
 mod vault;
@@ -22,6 +23,7 @@ pub use cite::ReadLog;
 #[cfg(feature = "fixtures")]
 pub use fixture::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use key::ApiKey;
+pub use provider::{HttpProvider, ProviderBuildError, ProviderConfig};
 pub use tools::{PROPOSE_TOOL, ReadArgs, ReadTool};
 pub use turn::{AssistantInput, TurnPoll, TurnTicket};
 pub(crate) use turn::{
