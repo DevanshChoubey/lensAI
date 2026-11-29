@@ -411,6 +411,34 @@ pub(super) fn target_grid(
     target: &lens_core::ObjectRef,
     protected: bool,
 ) {
+    target_grid_of(
+        ui,
+        theme,
+        chip,
+        &Target {
+            namespace: target.namespace.as_deref(),
+            kind: target.kind.as_str(),
+            name: &target.name,
+        },
+        protected,
+    );
+}
+
+/// A target named by plain words, for things that are not a `ResourceKind` (a Helm release).
+pub(super) struct Target<'a> {
+    pub(super) namespace: Option<&'a str>,
+    pub(super) kind: &'a str,
+    pub(super) name: &'a str,
+}
+
+/// `.target` for any [`Target`].
+pub(super) fn target_grid_of(
+    ui: &mut Ui,
+    theme: &Theme,
+    chip: &super::ContextChip,
+    target: &Target<'_>,
+    protected: bool,
+) {
     let p = theme.palette;
     Frame::new()
         .fill(p.sheet_2)
@@ -443,14 +471,14 @@ pub(super) fn target_grid(
                     });
                     ui.end_row();
                     label(ui, "Namespace");
-                    let namespace = target.namespace.as_deref().unwrap_or("(cluster-scoped)");
+                    let namespace = target.namespace.unwrap_or("(cluster-scoped)");
                     ui.label(RichText::new(namespace).color(p.ink));
                     ui.end_row();
                     label(ui, "Kind");
-                    ui.label(RichText::new(target.kind.as_str()).color(p.ink));
+                    ui.label(RichText::new(target.kind).color(p.ink));
                     ui.end_row();
                     label(ui, "Name");
-                    ui.add(egui::Label::new(RichText::new(&target.name).color(p.ink)).wrap());
+                    ui.add(egui::Label::new(RichText::new(target.name).color(p.ink)).wrap());
                     ui.end_row();
                 });
         });
