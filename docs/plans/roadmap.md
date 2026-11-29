@@ -49,3 +49,7 @@ the user marks as watched.
   target), L (Deployments, a confirmation for every action) and M (Nodes) merged, each UI task
   after a screenshot review against the mock. Gates green (lens-app 256 tests). Not yet run
   against a live cluster. Next: Wave 3 close-out (accepted interface requests), then Wave 4.
+- 2026-11-29: Wave 3 close-out merged (15eacd2): one clock shared by app and backend, optional
+  node fields shown as "not reported", Deployments and Nodes in the keyboard map, Problems line
+  names its sources, drain plurals. Gates green (lens-app 262 tests). Wave 4 plan and mock reveal
+  states committed (2b3e03c). Wave 4 step 0 in progress.
