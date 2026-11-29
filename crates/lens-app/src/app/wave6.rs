@@ -16,9 +16,10 @@
 use super::Running;
 use super::helm_values::{HelmValues, HelmValuesView, Observed};
 use super::wave4::{Opened, Read};
-use crate::screens::{Feed, ReleasesFeed, TopologyFeed};
+use crate::screens::{Feed, HelmDetailFeed, ReleasesFeed, TopologyFeed};
 use crate::shell::Screen;
 use egui::Context;
+use helm_reads::HelmReads;
 use lens_api::{Api, Watch};
 use lens_core::{
     ContextId, NamespaceScope, QueryResult, ReleaseList, TopologyInputs, TopologyOutcome,
@@ -26,9 +27,12 @@ use lens_core::{
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+#[path = "helm_reads.rs"]
+mod helm_reads;
+
 /// How often the releases are read again while Helm releases is shown (the mock's snapshot
 /// note: "read again every 30 seconds and with F5").
-pub(super) const RELEASES_EVERY: Duration = Duration::from_secs(30);
+pub(super) const RELEASES_EVERY: Duration = crate::screens::RELEASES_EVERY;
 
 /// The releases read: the latest answer, the scope it was asked for and when the next read is due.
 #[derive(Default)]
@@ -37,6 +41,8 @@ struct Releases {
     scope: Option<NamespaceScope>,
     started: Option<SystemTime>,
     next: Option<SystemTime>,
+    /// How many reads have answered, so the reads of the selected release follow the list.
+    answers: u64,
 }
 
 /// The topology graph and what it was worked out from.
@@ -53,6 +59,8 @@ pub(super) struct Wave6 {
     worked: Option<Worked>,
     /// The revealed Helm values, if any.
     pub(super) values: HelmValues,
+    /// The reads for the selected Helm release.
+    pub(super) helm: HelmReads,
 }
 
 /// The Wave 6 fields of `Feeds`.
@@ -60,11 +68,11 @@ pub(super) struct Wave6Feeds<'a> {
     pub(super) releases: Option<ReleasesFeed<'a>>,
     pub(super) topology: Option<TopologyFeed<'a>>,
     pub(super) helm_values: Option<HelmValuesView<'a>>,
+    pub(super) helm_detail: Option<HelmDetailFeed<'a>>,
 }
 
 impl Wave6 {
     /// Makes the next releases read due now (F5, the Refresh button).
-    #[allow(dead_code, reason = "the Helm releases screen task wires F5 to it")]
     pub(super) fn refresh(&mut self) {
         self.releases.next = None;
     }
@@ -101,6 +109,9 @@ impl Wave6 {
             releases,
             topology,
             helm_values: self.values.view(now),
+            helm_detail: matches!(screen, Screen::Helm)
+                .then(|| self.helm.feed(&self.values))
+                .flatten(),
         }
     }
 
@@ -116,7 +127,11 @@ impl Wave6 {
                 ..Releases::default()
             };
         }
+        let reading = self.releases.read.ticket.is_some();
         self.releases.read.poll();
+        if reading && self.releases.read.ticket.is_none() {
+            self.releases.answers += 1;
+        }
         let due = self.releases.next.is_none_or(|next| run.now >= next);
         if self.releases.read.ticket.is_none() && due {
             self.releases.read.ticket = Some(api.releases(context, run.scope.clone()));
@@ -196,7 +211,7 @@ impl Running {
     pub(super) fn sync_wave6(&mut self, egui: &Context) {
         let now = self.clock.now();
         let screen = self.shell.current().screen();
-        let selection = crate::screens::Screens::helm_selection();
+        let selection = self.screens.helm_selection();
         self.w6.values.observe(&Observed {
             context: self.current.as_ref(),
             scope: &self.scope,
@@ -216,6 +231,10 @@ impl Running {
             now,
         };
         self.w6.sync_releases(&self.api, egui, &context, &run);
+        let shown = selection.filter(|_| matches!(screen, Screen::Helm));
+        self.w6
+            .helm
+            .sync(&self.api, egui, shown, self.w6.releases.answers);
         self.w6.sync_topology(&self.api, &context, &run);
     }
 }

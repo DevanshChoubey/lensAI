@@ -136,6 +136,7 @@ impl Running {
         self.poll_contexts();
         self.sync_wave4(ui.ctx());
         self.sync_wave6(ui.ctx());
+        self.helm_step(ui);
         self.observe_reveals(now);
         self.remember_current_status();
         self.refresh_problems();

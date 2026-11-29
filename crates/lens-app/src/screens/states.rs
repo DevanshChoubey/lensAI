@@ -159,6 +159,19 @@ pub(super) fn card(
     title: &str,
     lines: &[String],
 ) {
+    card_with(ui, theme, tone, icon, title, lines, |_| {});
+}
+
+/// [`card`] with something drawn under the words, inside the card (a button).
+pub(super) fn card_with(
+    ui: &mut Ui,
+    theme: &Theme,
+    tone: Tone,
+    icon: &str,
+    title: &str,
+    lines: &[String],
+    extra: impl FnOnce(&mut Ui),
+) {
     let p = &theme.palette;
     let (ink, soft) = tone.colors(p);
     let outline = Frame::new()
@@ -187,6 +200,7 @@ pub(super) fn card(
                 for line in lines {
                     ui.label(RichText::new(line).color(p.ink_2));
                 }
+                extra(ui);
             });
         })
         .response

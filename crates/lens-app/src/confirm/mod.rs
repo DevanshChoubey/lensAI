@@ -24,6 +24,8 @@
 
 mod apply;
 mod apply_view;
+mod helm;
+mod helm_view;
 mod node_shell;
 mod node_shell_view;
 mod reveal;
@@ -31,6 +33,7 @@ mod reveal_view;
 mod scale;
 mod view;
 pub use apply::ApplyEnd;
+pub use helm::{HelmEnd, HelmKind, HelmRan};
 pub use node_shell::NodeShellEnd;
 pub use reveal::{RevealView, ShownView};
 use view::Press;
@@ -44,8 +47,8 @@ use crate::theme::Theme;
 use egui::{Color32, Context};
 use lens_api::{ActionPlan, Api, ApplyPlan, Confirmation, Ticket, TicketPoll};
 use lens_core::{
-    Action, ActionOutcome, ActionRisk, ContextId, DryRun, ObjectRef, QueryError, ResourceKind,
-    TermSize,
+    Action, ActionOutcome, ActionRisk, ContextId, DryRun, NamespaceScope, ObjectRef, QueryError,
+    ReleaseRef, ResourceKind, TermSize,
 };
 use std::collections::BTreeMap;
 use std::fmt;
@@ -372,6 +375,10 @@ pub struct Confirmations {
     node_shell: Option<node_shell::NodeShellDialog>,
     /// How the last node-shell dialog ended, until the app takes it.
     node_shell_end: Option<NodeShellEnd>,
+    /// The Helm confirmation (rollback, uninstall, values), when one is open.
+    helm: Option<helm::HelmDialog>,
+    /// How the last Helm dialog ended, until the app takes it.
+    helm_end: Option<HelmEnd>,
 }
 
 impl Confirmations {
@@ -391,6 +398,7 @@ impl Confirmations {
             || self.reveals.is_open()
             || self.apply.is_some()
             || self.node_shell.is_some()
+            || self.helm.is_some()
     }
 
     /// The open dialog, if any.
@@ -483,6 +491,36 @@ impl Confirmations {
         self.node_shell_end.take()
     }
 
+    /// Opens the Helm confirmation for `release` (rule A4: destructive style, the typed release
+    /// name on a protected context). Nothing runs until the user confirms. Returns false, and
+    /// does nothing, while another dialog is open.
+    pub fn request_helm(
+        &mut self,
+        api: &Api,
+        release: ReleaseRef,
+        kind: HelmKind,
+        scope: NamespaceScope,
+    ) -> bool {
+        if self.is_open() {
+            return false;
+        }
+        let chip = self
+            .chips
+            .get(&release.context)
+            .cloned()
+            .unwrap_or_else(|| ContextChip {
+                name: release.context.as_str().to_owned(),
+                color: Color32::GRAY,
+            });
+        self.helm = Some(helm::HelmDialog::open(api, release, kind, chip, scope));
+        true
+    }
+
+    /// How the Helm dialog ended, once: values to hold, a run's outcome, or closed.
+    pub fn take_helm_end(&mut self) -> Option<HelmEnd> {
+        self.helm_end.take()
+    }
+
     /// Hide: drops the revealed value now (it is zeroed as it is dropped).
     pub fn hide_reveal(&mut self) {
         self.reveals.hide();
@@ -527,6 +565,9 @@ impl Confirmations {
         if self.node_shell.as_ref().is_some_and(|d| !d.is_in_flight()) {
             self.node_shell = None;
         }
+        if self.helm.as_ref().is_some_and(|d| !d.is_in_flight()) {
+            self.helm = None;
+        }
     }
 
     /// Draws the dialog and the toast, and turns a finished action into the toast.
@@ -548,6 +589,7 @@ impl Confirmations {
         self.show_reveal(ctx, theme, api, now);
         self.show_apply(ctx, theme, api, now);
         self.show_node_shell(ctx, theme, api);
+        self.show_helm(ctx, theme, api);
         if let Some(toast) = &self.toast {
             match toast.until.duration_since(now) {
                 Ok(left) if !left.is_zero() => {
@@ -568,6 +610,7 @@ impl fmt::Debug for Confirmations {
             .field("toast", &self.toast_text())
             .field("reveals", &self.reveals)
             .field("apply_open", &self.apply.is_some())
+            .field("helm_open", &self.helm.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -626,6 +669,29 @@ impl Confirmations {
             }
             Some(other) => self.apply_end = Some(other),
             None => self.apply = Some(dialog),
+        }
+    }
+
+    /// Polls and draws the Helm dialog; an answer that closes it goes to the app.
+    fn show_helm(&mut self, ctx: &Context, theme: &Theme, api: &Api) {
+        let Some(dialog) = &mut self.helm else {
+            return;
+        };
+        if let Some(end) = dialog.poll() {
+            self.helm = None;
+            self.helm_end = Some(end);
+            return;
+        }
+        // A ticket may answer at any moment: look again soon.
+        ctx.request_repaint_after(Duration::from_millis(100));
+        let reaction = helm_view::draw(dialog, ctx, theme);
+        match reaction.pressed {
+            Some(Press::Confirm) => dialog.confirm(api),
+            Some(Press::Cancel) if !dialog.is_in_flight() => {
+                self.helm = None;
+                self.helm_end = Some(HelmEnd::Dismissed);
+            }
+            Some(Press::Cancel | Press::Next) | None => {}
         }
     }
 
