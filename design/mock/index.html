@@ -349,6 +349,9 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .topo .node text.k{fill:var(--ink-3);font-size:11px}
 .topo .edge{stroke:var(--ink-3);stroke-width:1.4;fill:none;marker-end:url(#arr)}
 .topo .edge.bad{stroke:var(--bad);stroke-dasharray:6 4}
+.topo .edge.ext{stroke-dasharray:2 4}
+.topo .node{cursor:pointer}
+.topo .node.warn rect{stroke:var(--warn);stroke-width:1.8}
 
 /* side drawer: assistant */
 .body-wrap{display:flex;flex:1;min-height:0;position:relative}
@@ -541,6 +544,7 @@ const S = {
   tabs:[{id:"overview",label:"Overview"},{id:"pods",label:"Pods"},{id:"logs",label:"Logs: checkout-api"}],
   fresh:"live", yaml:"ok", term:"open", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
   pending:null, gsel:null, run:0,
+  helm:"ok", hsub:"diff", hsel:"payments-gateway", hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, topo:"ok", tsel:"svc-pg",
   twin:"running", mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
 };
 const $ = s => document.querySelector(s);
@@ -550,7 +554,7 @@ const ICONS = {home:"house",overview:"squares-four",nodes:"hard-drives",namespac
 let mockMin = false;
 const nodeName = i => i == null ? "" : NODES[i].name.split(".")[0];
 const fmtCpu = m => m == null ? "" : m < 1000 ? `${m}m` : `${(m/1000).toFixed(2)}`;
-const stClass = s => ({Running:"ok",Completed:"idle",Pending:"warn",CrashLoopBackOff:"bad",ImagePullBackOff:"bad",Ready:"ok",NotReady:"bad",deployed:"ok","pending-upgrade":"warn",active:"ok",reconnecting:"warn"})[s] || (s.includes("SchedulingDisabled") ? "warn" : "idle");
+const stClass = s => ({Running:"ok",Completed:"idle",Pending:"warn",CrashLoopBackOff:"bad",ImagePullBackOff:"bad",Ready:"ok",NotReady:"bad",deployed:"ok","pending-upgrade":"warn","pending-install":"warn","pending-rollback":"warn",uninstalling:"warn",failed:"bad",superseded:"idle",unknown:"idle",active:"ok",reconnecting:"warn"})[s] || (s.includes("SchedulingDisabled") ? "warn" : "idle");
 
 /* =====================================================================
    Navigation model
@@ -562,7 +566,7 @@ const NAV = [
   ["Config", [["configmaps","ConfigMaps",()=>22],["secrets","Secrets",()=>S.rbac==="ok"?14:"no access",()=>S.rbac!=="ok"],["hpa","Autoscalers",()=>3]]],
   ["Storage", [["pvc","Volume claims",()=>6],["pv","Volumes",()=>6],["sc","Storage classes",()=>2]]],
   ["Access", [["sa","Service accounts",()=>18],["roles","Roles and bindings",()=>31]]],
-  ["Packages", [["helm","Helm releases",()=>HELM.length]]],
+  ["Packages", [["helm","Helm releases",()=>S.rbac==="ok"?HELM.length:"no access",()=>S.rbac!=="ok"]]],
   ["Custom resources", [["crds","By API group",()=>27]]],
   ["Tools", [["topology","Topology"],["terminals","Terminals"],["toolbox","Toolbox"],["applog","App log"]]],
 ];
@@ -624,7 +628,8 @@ function renderStatus(){
 }
 
 function tideHtml(what){
-  const m = {
+  const snapOnly = what.startsWith("~"); if (snapOnly) what = what.slice(1);
+  const m = snapOnly && S.fresh==="live" ? {live:["snapshot",`<b>${what.replace(/\. .*/,"")}.</b> ${what.replace(/^[^.]*\.\s*/,"")}`]}.live : {
     live:["live",`<b>Live</b>, watching ${what}`],
     stale:["stale",`<b>Stale since 14:02:10</b> (4 min). The watch dropped; reconnecting, attempt 3. Rows show the last state seen.`],
     snapshot:["snapshot",`<b>Snapshot</b> taken 14:05:22. This kind has no watch; refresh with F5.`],
@@ -985,33 +990,190 @@ SCREENS.forwards = () => header("Port forwards", "Network", "3 forwards across a
   </tbody></table>
   <div class="muted" style="margin-top:10px">Forwards listen on 127.0.0.1 only. They stop when the app quits.</div></div></div>`;
 
-SCREENS.helm = () => header("Helm releases", "Packages", "4 releases (Helm storage secrets)", `<button class="btn primary" data-form="install">Install chart</button>`) + `<div class="vb"><div class="split helm">
-  <div class="pane"><div class="vb-main"><table class="t"><thead><tr><th>Release</th><th class="opt">Namespace</th><th>Chart</th><th class="opt">App version</th><th class="num">Revision</th><th>Status</th><th class="opt">Updated</th></tr></thead><tbody>
-  ${HELM.map((r,i)=>`<tr aria-selected="${i===0}"><td class="nm">${r.name}</td><td class="opt">${r.ns}</td><td>${r.chart}</td><td class="opt">${r.app}</td><td class="num">${r.rev}</td><td><span class="st ${stClass(r.st)}">${r.st}</span>${r.bad?' <span class="badge bad">pods failing</span>':""}</td><td class="muted opt">${r.upd}</td></tr>`).join("")}
+/* ---------- Helm releases (Wave 6). Reads come from Helm's storage Secrets; rollback and uninstall run the helm program. ---------- */
+const HELMD = {
+  "payments-gateway":{ prev:14, objs:7,
+    hist:[[15,"payments-gateway-7.0.0","7.0.0","deployed","52m ago","Upgrade complete"],[14,"payments-gateway-6.4.2","6.4.2","superseded","9d ago","Upgrade complete"],[13,"payments-gateway-6.4.1","6.4.1","superseded","30d ago","Upgrade complete"],[12,"payments-gateway-6.4.0","6.4.0","superseded","44d ago","Upgrade complete"]],
+    diff:[["# rendered manifests, revision 14 to 15","c"],["  Deployment payments/payments-gateway",""],["-     image: registry.example.com/payments-gateway:6.4.2","del"],["+     image: registry.example.com/payments-gateway:7.0.0","add"],["-     - name: LEDGER_DB_HOST","del"],["-       value: ledger-db.payments.svc","del"],["+     - name: LEDGER_DB_HOST","add"],["+       value: ledger-db.example.com","add"],["  Secret payments/payments-gateway-db: unchanged",""],["  ConfigMap payments/gateway-config: unchanged",""]],
+    notes:"Gateway 7.0.0 is installed.\nRun: kubectl -n payments get deploy payments-gateway\nMetrics are served on port 9100.",
+    vals:[["replicaCount: ","3"],["image:",""],["  tag: ","7.0.0"],["ledgerDb:",""],["  host: ","ledger-db.example.com"],["  user: ","gateway"],["  password: ","fictional-pw-not-real-7Qx"]] },
+  "edge-proxy":{ prev:30, objs:12,
+    hist:[[31,"edge-proxy-4.11.2","1.27.3","deployed","21d ago","Upgrade complete"],[30,"edge-proxy-4.11.1","1.27.2","superseded","40d ago","Upgrade complete"],[29,"edge-proxy-4.11.0","1.27.1","superseded","77d ago","Upgrade complete"]],
+    diff:[["# rendered manifests, revision 30 to 31","c"],["  Deployment ingress/edge-proxy",""],["-     image: registry.example.com/edge-proxy:1.27.2","del"],["+     image: registry.example.com/edge-proxy:1.27.3","add"],["  env UPSTREAM_API_TOKEN: changed, value not shown (the name looks sensitive)","c"],["  Secret ingress/edge-proxy-tls: keys changed: tls.crt, tls.key (values are never shown)","c"]],
+    notes:"edge-proxy 1.27.3 is listening on ports 80 and 443.",
+    vals:[["replicaCount: ","2"],["tls:",""],["  secretName: ","edge-proxy-tls"],["upstream:",""],["  apiToken: ","fictional-token-not-real-3Vd"]] },
+  "metrics-relay":{ prev:5, objs:5,
+    hist:[[6,"metrics-relay-0.8.4","0.8.4","deployed","55d ago","Upgrade complete"],[5,"metrics-relay-0.8.3","0.8.3","superseded","90d ago","Upgrade complete"]],
+    diff:[["# rendered manifests, revision 5 to 6","c"],["  Deployment monitoring/metrics-relay",""],["-     image: registry.example.com/metrics-relay:0.8.3","del"],["+     image: registry.example.com/metrics-relay:0.8.4","add"],["  ConfigMap monitoring/relay-config: unchanged",""]],
+    notes:"This chart has no notes.", vals:[["replicaCount: ","1"],["remoteWrite:",""],["  url: ","https://metrics.example.com/api/v1/write"]] },
+  "ledger-sync":{ prev:2, objs:9,
+    hist:[[3,"ledger-sync-1.9.0-rc2","1.9.0-rc2","pending-upgrade","8m ago","Preparing upgrade"],[2,"ledger-sync-1.8.4","1.8.4","deployed","21d ago","Upgrade complete"],[1,"ledger-sync-1.8.3","1.8.3","superseded","60d ago","Install complete"]],
+    diff:[["# rendered manifests, revision 2 to 3","c"],["  Deployment ledger-sync/ledger-sync-api",""],["-     image: registry.example.com/ledger-sync-api:1.8.4","del"],["+     image: registry.example.com/ledger-sync-api:1.9.0-rc2","add"],["  Job ledger-sync/ledger-migrate: added","add"]],
+    notes:"ledger-sync 1.9.0-rc2 includes a schema migration.", vals:[["replicaCount: ","2"],["image:",""],["  tag: ","1.9.0-rc2"]] },
+};
+const helmCur = () => S.helm==="pending" ? "ledger-sync" : S.hsel;
+/* A release as the screen shows it, after a rollback or another change the mock applied. */
+function helmView(name){
+  const r = HELM.find(x=>x.name===name), d = HELMD[name]; let hist = d.hist.map(h=>h.slice()), st = r.st, rev = r.rev, chart = r.chart, app = r.app, upd = r.upd;
+  if (S.hdone[name]==="rolled"){ hist[0][3]="superseded"; hist.unshift([rev+1,`${name}-6.4.2`,"6.4.2","deployed","just now",`Rollback to ${d.prev}`]); rev++; chart=`${name}-6.4.2`; app="6.4.2"; upd="just now"; }
+  if (S.hdone[name]==="moved"){ hist[0][3]="superseded"; hist.unshift([rev+1,`${name}-7.0.1`,"7.0.1","deployed","just now","Upgrade complete"]); rev++; chart=`${name}-7.0.1`; app="7.0.1"; upd="just now"; }
+  if (S.hdone[name]==="failed"){ hist.unshift([rev+1,`${name}-6.4.2`,"6.4.2","failed","just now",`Rollback to ${d.prev}`]); rev++; st="failed"; upd="just now"; }
+  if (S.hdone[name]==="rolled"||S.hdone[name]==="moved") st="deployed";
+  let diff = d.diff;
+  if (S.hdone[name]==="rolled") diff = [[`# rendered manifests, revision ${rev-1} to ${rev}`,"c"],["  Deployment payments/payments-gateway",""],["-     image: registry.example.com/payments-gateway:7.0.0","del"],["+     image: registry.example.com/payments-gateway:6.4.2","add"],["-     - name: LEDGER_DB_HOST","del"],["-       value: ledger-db.example.com","del"],["+     - name: LEDGER_DB_HOST","add"],["+       value: ledger-db.payments.svc","add"],["  Secret payments/payments-gateway-db: unchanged",""],["  ConfigMap payments/gateway-config: unchanged",""]];
+  if (S.hdone[name]==="moved") diff = [[`# rendered manifests, revision ${rev-1} to ${rev}`,"c"],["  Deployment payments/payments-gateway",""],["-     image: registry.example.com/payments-gateway:7.0.0","del"],["+     image: registry.example.com/payments-gateway:7.0.1","add"]];
+  if (S.hdone[name]==="failed") diff = [[`# revision ${rev} failed: its manifests were not applied, so there is nothing to compare`,"c"]];
+  if (S.helm==="unreadable" && name==="payments-gateway") hist = hist.map(h=>h[0]===12?[12,"","","unreadable","",""]:h);
+  const cur = hist.find(h=>h[3]!=="unreadable"), prevRow = hist.slice(1).find(h=>h[3]==="superseded"||h[3]==="deployed");
+  return {name, ns:r.ns, rev, st, chart, app, upd, hist, prev: prevRow?prevRow[0]:null, d:{...d, diff}, bad:r.bad && !S.hdone[name]};
+}
+const helmRows = () => {
+  let rows = HELM.filter(r=>S.hdone[r.name]!=="gone");
+  if (S.data==="partial") rows = rows.filter(r=>r.ns!=="ingress");
+  return rows.map(r=>helmView(r.name));
+};
+function tickHv(){ clearInterval(S._ht); S._ht=setInterval(()=>{ if(!S.hv){ clearInterval(S._ht); return; } if(Date.now()>=S.hv.until){ S.hv=null; S.hGone=true; if(S.helm==="revealed") S.helm="ok"; } render(); },1000); }
+function helmBanner(){
+  const i = S.hinfo; if(!S.hres||!i) return "";
+  const t = {
+    rolled:["ok","Rolled back "+i.name,`Helm created revision ${i.newRev} from revision ${i.to} and returned once the objects were submitted. Pod readiness is not checked here: watch the Deployment on the Deployments screen. The release was read again from Helm storage.`],
+    gone:["ok","Uninstalled "+i.name,`Helm removed the release and its ${i.count} stored revisions. The release was read again from Helm storage and is gone. Objects marked to keep, and claims created from volume templates, are still in the cluster.`],
+    moved:["bad","Nothing was changed: "+i.name+" moved",`You confirmed at revision ${i.from}. When lens-oss checked just before running Helm, the release was at revision ${i.newRev}, so it did not run Helm. Look at what revision ${i.newRev} changed, then start the action again.`],
+    failed:["bad","Helm failed on "+i.name,`helm exited with code 1. The release was read again: it is at revision ${i.newRev}, status failed, and revision ${i.to} was not applied. Helm said: Error: failed to create resource: admission webhook "images.policy.example.com" denied the request: images must come from registry.example.com/approved/. This text is shown here only; it is not written to the app log.`],
+  }[S.hres];
+  return `<div class="notice ${t[0]==="ok"?"":"bad"}" ${t[0]==="ok"?'style="background:var(--ok-soft);border-left-color:var(--ok)"':""}><div><div class="tt">${t[1]}</div>${t[2]}</div><div class="act"><button class="btn" data-act="helmclear">Dismiss</button></div></div>`;
+}
+function helmRun(p){
+  const n=p.name, v=helmView(n), up=p.key==="uninstall", to=p.rev?+p.rev:v.prev; S.hv=null;
+  S.hinfo={name:n, from:v.rev, to, newRev:v.rev+1, count:v.hist.length};
+  if (S.helm==="moved"){ S.hdone[n]="moved"; S.hres="moved"; }
+  else if (S.helm==="failed" && !up){ S.hdone[n]="failed"; S.hres="failed"; }
+  else if (up){ S.hdone[n]="gone"; S.hres="gone"; S.hsel=HELM.find(r=>r.name!==n&&S.hdone[r.name]!=="gone")?.name||""; }
+  else { S.hdone[n]="rolled"; S.hres="rolled"; }
+  render();
+}
+function helmValues(v){
+  const hv = S.hv && S.hv.rel===v.name ? S.hv : null;
+  if (!hv) return `<div style="padding:16px"><div class="empty" style="padding:28px 20px"><div class="eic">${ic("lock-simple")}</div><h2>Values are hidden</h2>The values you supplied for revision ${v.rev} are stored in a Secret and can include passwords. They show for 60 seconds after you confirm, and are never logged or sent to the assistant.${S.hGone?'<div class="muted" style="margin-top:8px">Hidden again after 60 seconds.</div>':""}
+    <div style="margin-top:12px"><button class="btn danger" data-confirm="reveal-values" data-name="${v.name}" data-ns="${v.ns}">${ic("eye")}Reveal values</button></div></div></div>`;
+  const left = Math.max(0, Math.ceil((hv.until-Date.now())/1000));
+  return `<div style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)"><span class="st warn">Revealed</span><span class="muted">Values supplied for revision ${v.rev}. Hidden in ${left} s.</span><span style="flex:1"></span><button class="btn" data-act="helmhide">Hide</button></div>
+    <pre class="code">${v.d.vals.map(([k,val])=>`<span class="l"><span class="k">${k.trimEnd()}</span>${val?" ":""}${val&&/^[0-9]+$/.test(val)?`<span class="n">${val}</span>`:val?`<span class="s">${val}</span>`:""}</span>`).join("")}</pre>`;
+}
+function helmDetail(v){
+  const pending = v.st.startsWith("pending-"), nohelm = S.helm==="nohelm", unread = S.helm==="unreadable" && v.name==="payments-gateway";
+  const blocked = pending || nohelm || v.prev==null;
+  const why = pending ? `Helm does not start a new operation on a release in ${v.st}, and lens-oss does not guess whether the earlier one is still running. Upgrade, roll back and uninstall are off until it finishes. If nothing is running (a deploy job was killed, for example), ask whoever runs your deploys, or look at the revision Secret <a data-go="secrets"><code>sh.helm.release.v1.${v.name}.v${v.rev}</code></a>. lens-oss will not change it.`
+    : nohelm ? `Rolling back and uninstalling run the <code>helm</code> program, and it is not on PATH. Install Helm 3 or 4 (helm.sh/docs/intro/install), then check again. Reading releases, values and history does not need it.`
+    : v.prev==null ? `This release has no earlier revision to roll back to.` : "";
+  const notice = (pending ? `<div class="notice warn" style="margin:12px 16px 0"><div><div class="tt">${v.name} is ${v.st}, revision ${v.rev}, for ${v.upd.replace(" ago","")}</div>${why}</div></div>` : "")
+    + (nohelm ? `<div class="notice warn" style="margin:12px 16px 0"><div><div class="tt">Helm is not installed or not on PATH</div>${why}<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" data-act="helmcheck">Check again</button><button class="btn" data-go="toolbox">Toolbox</button></div></div></div>` : "");
+  const rbTo = v.prev;
+  const acts = `<button class="btn" data-form="upgrade" ${pending||nohelm?"disabled":""} title="Upgrade needs chart repositories and the network. It is built in a later wave.">${ic("cloud-arrow-down")}Upgrade</button>
+    <button class="btn danger" data-confirm="rollback" data-name="${v.name}" data-ns="${v.ns}" ${blocked?"disabled":""} ${blocked&&why?`title="${why.replace(/<[^>]+>/g,"").replace(/"/g,"'").slice(0,140)}"`:""}>${ic("arrow-u-up-left")}${rbTo==null?"No earlier revision":`Roll back to ${rbTo}`}</button>
+    <button class="btn danger" data-confirm="uninstall" data-name="${v.name}" data-ns="${v.ns}" ${pending||nohelm?"disabled":""}>${ic("trash")}Uninstall</button>`;
+  const tab = S.hsub;
+  const body = tab==="values" ? helmValues(v)
+    : tab==="history" ? `<div class="dsec" style="border-bottom:0"><table class="t"><thead><tr><th class="num">Rev</th><th>Chart version</th><th>Status</th><th></th></tr></thead><tbody>${v.hist.map(h=>h[3]==="unreadable"
+        ? `<tr style="cursor:default"><td class="num">${h[0]}</td><td colspan="2"><span class="st warn">Could not be read</span> <span class="muted">The Secret sh.helm.release.v1.${v.name}.v${h[0]} did not decode. Its chart and status are unknown.</span></td><td class="num"><button class="btn danger" disabled>Roll back to ${h[0]}</button></td></tr>`
+        : `<tr style="cursor:default"><td class="num">${h[0]}</td><td>${h[2]}<div class="sub">${h[5]}, ${h[4]}</div></td><td><span class="st ${stClass(h[3])}">${h[3]}</span></td><td class="num"><button class="btn danger" data-confirm="rollback" data-name="${v.name}" data-ns="${v.ns}" data-rev="${h[0]}" ${blocked||h[0]===v.rev||h[3]==="failed"||h[3]==="pending-upgrade"?"disabled":""}>Roll back to ${h[0]}</button></td></tr>`).join("")}</tbody></table>
+        <div class="muted" style="font-size:12px;margin-top:8px">Helm keeps 10 revisions by default. Older ones are gone and cannot be rolled back to.</div></div>`
+    : tab==="notes" ? `<pre class="code" style="white-space:pre-wrap">${v.d.notes.split("\n").map(l=>`<span class="l">${l}</span>`).join("")}</pre>`
+    : `<pre class="code">${v.d.diff.map(([t,c])=>`<span class="l ${c}">${t}</span>`).join("")}</pre>
+       <div class="muted" style="font-size:12px;padding:6px 16px 12px">Rendered manifests, newest revision against the one before it. Secret contents and values whose names look sensitive (password, token, key, secret) are never shown; other values appear as rendered and can still hold anything the chart's author put there.</div>`;
+  const tabs = [["values","Values"],["diff",`Diff ${v.prev??"-"} to ${v.rev}`],["history","History"],["notes","Notes"]];
+  return `<div class="dhead"><div class="ttl"><span class="kic">${ic("package")}</span><div><div class="crumbs">Release in <b>${v.ns}</b></div><h2>${v.name}</h2></div></div><div class="acts">${acts}</div></div>
+    ${notice}
+    ${unread?`<div class="notice warn" style="margin:12px 16px 0"><div><div class="tt">1 of 4 stored revisions could not be read</div>Revision 12 did not decode, so it is marked in History and cannot be rolled back to. The other revisions are shown as stored.</div></div>`:""}
+    <div class="subtabs" role="tablist">${tabs.map(([id,l])=>`<button role="tab" data-act="helmtab" data-k="${id}" aria-selected="${tab===id}">${l}${id==="values"&&!(S.hv&&S.hv.rel===v.name)?` ${ic("lock-simple")}`:""}</button>`).join("")}</div>${body}`;
+}
+SCREENS.helm = () => {
+  if (S.helm==="revealed" && !S.hv && !S.hGone){ S.hv={rel:"payments-gateway", until:Date.now()+60000}; S.hsub="values"; tickHv(); }
+  const rows = helmRows(), snapNote = "~Snapshot taken 14:05:22. Helm storage has no watch: the list is read again every 30 seconds and with F5.";
+  const hd = (what, extra) => header("Helm releases", "Packages", what, extra);
+  if (S.rbac!=="ok") return hd("") + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("lock-simple")}</div><h2>You cannot read Helm releases here</h2>Helm keeps each release as a Secret named <code>sh.helm.release.v1.NAME.vN</code>. Your credentials for ${ctx().name} are not allowed to <code>list secrets</code> in ${S.ns.length?S.ns.join(", "):"any namespace"}. This is an RBAC refusal, not a cluster without releases. Ask a cluster admin for the <code>secrets: list</code> permission, or switch context.<div style="margin-top:12px"><button class="btn">Copy the refusal</button></div></div></div></div>`;
+  if (S.data==="empty" || !rows.length) return hd(snapNote) + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("package")}</div><h2>No Helm releases in ${S.ns.length?S.ns.join(", "):"any namespace"}</h2>lens-oss found no release Secrets. If the team installs with Helm, they may use the ConfigMap or SQL storage driver, which lens-oss does not read yet. Install a chart to create the first release, or pick other namespaces with N.<div style="margin-top:12px"><button class="btn primary" data-form="install">Install chart</button></div></div></div></div>`;
+  let cur = rows.find(r=>r.name===helmCur()) || rows[0];
+  const partial = S.data==="partial" ? `<div class="notice warn"><div><div class="tt">Partial list: 2 namespaces are not readable</div>Releases in 3 of 5 namespaces are shown. Your credentials are not allowed to list secrets in <code>ingress</code> and <code>kube-system</code>, so releases there (edge-proxy among them) are missing, not absent.</div></div>` : "";
+  const unread = S.helm==="unreadable" ? `<div class="notice warn"><div><div class="tt">1 release could not be read</div>The Secret <code>sh.helm.release.v1.legacy-batch.v2</code> in batch did not decode. It is listed from its name only. Its chart, status and values are unknown.</div></div>` : "";
+  const extraRow = S.helm==="unreadable" ? `<tr style="cursor:default"><td class="nm">legacy-batch</td><td class="opt">batch</td><td><span class="muted">unknown</span></td><td class="opt"><span class="muted">unknown</span></td><td class="num">2</td><td><span class="st warn">Could not be read</span></td><td class="muted opt">unknown</td></tr>` : "";
+  return hd(snapNote, `<button class="btn primary" data-form="install" title="Install needs chart repositories and the network. It is built in a later wave.">Install chart</button>`) + `<div class="vb"><div class="split helm">
+  <div class="pane"><div class="vb-main">${helmBanner()}${partial}${unread}<table class="t"><thead><tr><th>Release</th><th class="opt">Namespace</th><th>Chart</th><th class="opt">App version</th><th class="num">Revision</th><th>Status</th><th class="opt">Updated</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr data-act="helmsel" data-k="${r.name}" aria-selected="${r.name===cur.name}"><td class="nm">${r.name}</td><td class="opt">${r.ns}</td><td>${r.chart}</td><td class="opt">${r.app}</td><td class="num">${r.rev}</td><td><span class="st ${stClass(r.st)}">${r.st}</span>${r.bad?' <span class="badge bad">pods failing</span>':""}</td><td class="muted opt">${r.upd}</td></tr>`).join("")}${extraRow}
   </tbody></table></div></div>
-  <div class="pane"><div class="dhead"><div class="ttl"><span class="kic">${ic("package")}</span><div><div class="crumbs">Release in <b>payments</b></div><h2>payments-gateway</h2></div></div>
-    <div class="acts"><button class="btn" data-form="upgrade">${ic("cloud-arrow-down")}Upgrade</button><button class="btn danger" data-confirm="rollback">${ic("arrow-u-up-left")}Roll back to 14</button><button class="btn danger" data-confirm="uninstall">${ic("trash")}Uninstall</button></div></div>
-    <div class="subtabs"><button aria-selected="false">Values</button><button aria-selected="true">Diff 14 to 15</button><button aria-selected="false">History</button><button aria-selected="false">Notes</button></div>
-    <pre class="code"><span class="l c"># rendered manifests, revision 14 to 15</span><span class="l">  Deployment payments/payments-gateway</span><span class="l del">-     image: registry.example.com/payments-gateway:6.4.2</span><span class="l add">+     image: registry.example.com/payments-gateway:7.0.0</span><span class="l del">-     - name: LEDGER_DB_HOST</span><span class="l del">-       value: ledger-db.payments.svc</span><span class="l add">+     - name: LEDGER_DB_HOST</span><span class="l add">+       value: ledger-db.example.com</span><span class="l">  ConfigMap payments/gateway-config: unchanged</span></pre>
-    <div class="dsec"><h3>History</h3><table class="t"><tbody><tr><td class="num">15</td><td>payments-gateway-7.0.0</td><td><span class="st ok">deployed</span></td><td class="muted">52m ago</td></tr><tr><td class="num">14</td><td>payments-gateway-6.4.2</td><td><span class="st idle">superseded</span></td><td class="muted">9d ago</td></tr><tr><td class="num">13</td><td>payments-gateway-6.4.1</td><td><span class="st idle">superseded</span></td><td class="muted">30d ago</td></tr></tbody></table></div>
-  </div></div></div>`;
+  <div class="pane">${helmDetail(cur)}</div></div></div>`;
+};
 
-SCREENS.topology = () => header("Topology", "Tools", "services, workloads and their calls in payments and checkout") + `<div class="vb"><div class="split topo-split">
-  <div class="pane"><svg class="topo" viewBox="0 0 900 470" role="img" aria-label="Topology: edge proxy calls checkout-api, which calls payments-gateway, which fails to reach ledger-db">
+/* ---------- Topology (Wave 6). Edges come from Ingress rules, Service selectors and env vars that name hosts; they are not traffic. ---------- */
+const TOPO_L = 20, TOPO_W = 150, TOPO_GAP = 22, TOPO_ROW = 92;
+const TOPO = {
+  nodes:[
+    {id:"ing", k:"Ingress", ns:"checkout", n:"shop.example.com", L:0, r:1},
+    {id:"svc-co", k:"Service", ns:"checkout", n:"checkout-api", L:1, r:1, ep:"3 of 3 ready"},
+    {id:"dep-co", k:"Deployment", ns:"checkout", n:"checkout-api", L:2, r:1, rd:"3/3"},
+    {id:"svc-fs", k:"Service", ns:"payments", n:"fraud-score", L:3, r:0, ep:"1 of 2 ready", c:"warn"},
+    {id:"svc-pg", k:"Service", ns:"payments", n:"payments-gateway", L:3, r:1, ep:"1 of 3 ready", c:"bad"},
+    {id:"sts-fs", k:"StatefulSet", ns:"payments", n:"fraud-score", L:4, r:0, rd:"1/2", c:"warn"},
+    {id:"dep-pg", k:"Deployment", ns:"payments", n:"payments-gateway", L:4, r:1, rd:"1/3", c:"bad"},
+    {id:"ext", k:"External host", ns:"", n:"ledger-db.example.com", L:5, r:1, c:"ext", port:"5432"},
+  ],
+  edges:[
+    ["ing","svc-co","Ingress rule: shop.example.com / sends to Service checkout-api, port 80"],
+    ["svc-co","dep-co","Service selector app=checkout-api matches Deployment checkout-api"],
+    ["dep-co","svc-fs","env FRAUD_SCORE_URL on Deployment checkout-api names fraud-score.payments.svc"],
+    ["dep-co","svc-pg","env PAYMENTS_URL on Deployment checkout-api names payments-gateway.payments.svc"],
+    ["svc-fs","sts-fs","Service selector app=fraud-score matches StatefulSet fraud-score"],
+    ["svc-pg","dep-pg","Service selector app=payments-gateway matches Deployment payments-gateway"],
+    ["dep-pg","ext","env LEDGER_DB_HOST on Deployment payments-gateway names ledger-db.example.com, port 5432"],
+  ],
+};
+const tpos = n => ({x:TOPO_L+n.L*(TOPO_W+TOPO_GAP), y:24+n.r*TOPO_ROW});
+function topoSvg(nodes, edges, extra=""){
+  const P = Object.fromEntries(nodes.map(n=>[n.id,tpos(n)])), N = Object.fromEntries(nodes.map(n=>[n.id,n]));
+  const sel = S.tsel;
+  return `<svg class="topo" viewBox="0 0 1030 290" role="img" aria-label="Topology: Ingress shop.example.com reaches checkout-api, which calls payments-gateway and fraud-score; payments-gateway names the external host ledger-db.example.com. payments-gateway has 1 of 3 replicas ready.">
     <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" style="color:var(--ink-3)"/></marker></defs>
-    <path class="edge" d="M190 80 C 250 80, 250 200, 310 200"/>
-    <path class="edge" d="M490 200 L 560 200"/>
-    <path class="edge" d="M400 230 L 400 330"/>
-    <path class="edge bad" d="M740 200 C 790 200, 790 330, 720 360"/>
-    <path class="edge" d="M650 230 L 650 330"/>
-    ${[["ingress","Ingress","shop.example.com",30,50,"",""],["svc","Service","checkout-api",310,170,"",""],["dep","Deployment","checkout-api  3/3",310,330,"",""],["svc2","Service","payments-gateway",560,170,"bad sel",""],["dep2","Deployment","payments-gateway  1/3",560,330,"bad",""],["ext","External","ledger-db.example.com:5432",560,420,"ext bad",""]].map(([id,k,n,x,y,c])=>`
-      <g class="node ${c}" transform="translate(${x},${y})"><rect width="180" height="${id==="ext"?40:60}" rx="6"/><text class="k" x="12" y="20">${k}</text><text x="12" y="${id==="ext"?34:42}" font-weight="600">${n}</text></g>`).join("")}
-  </svg></div>
-  <div class="pane"><div class="dhead"><div class="crumbs">Service in <b>payments</b></div><h2>payments-gateway</h2></div>
-    <div class="dsec"><dl class="facts"><dt>Endpoints</dt><dd><span class="st bad">1 of 3 ready</span></dd><dt>Calls out to</dt><dd>ledger-db.example.com:5432</dd><dt>Called by</dt><dd>checkout-api</dd></dl></div>
-    <div class="dsec"><div class="notice bad" style="margin:0"><div>The failure starts here: new pods cannot reach ledger-db.example.com. Calls from checkout-api fall back to the 1 old pod.</div></div></div>
-    <div class="dsec muted" style="font-size:12px">Edges come from Service selectors, Ingress rules and environment variables that name hosts. They are not traffic measurements.</div></div>
-  </div></div>`;
+    ${edges.map(([a,b])=>{ const A=P[a],B=P[b],x1=A.x+TOPO_W,y1=A.y+30,x2=B.x,y2=B.y+30, t=N[b], cls=t.c==="bad"?"bad":t.c==="ext"?"ext":"";
+      return `<path class="edge ${cls}" d="M${x1} ${y1} C ${x1+12} ${y1}, ${x2-12} ${y2}, ${x2} ${y2}"/>`; }).join("")}
+    ${nodes.map(n=>{ const p=P[n.id]; return `<g class="node ${n.c||""} ${sel===n.id?"sel":""}" data-act="toposel" data-k="${n.id}" tabindex="0" transform="translate(${p.x},${p.y})"><rect width="${TOPO_W}" height="60" rx="6"/><text class="k" x="10" y="20">${n.k}${n.ns?" · "+n.ns:""}${n.port?" · port "+n.port:""}</text><text x="10" y="42" font-weight="600">${n.n}${n.rd?"  "+n.rd:""}</text></g>`; }).join("")}${extra}</svg>`;
+}
+function topoSide(){
+  const n = TOPO.nodes.find(x=>x.id===S.tsel) || TOPO.nodes.find(x=>x.id==="svc-pg");
+  const into = TOPO.edges.filter(e=>e[1]===n.id), out = TOPO.edges.filter(e=>e[0]===n.id), nm = id => { const m=TOPO.nodes.find(x=>x.id===id); return `${m.k} ${m.n}`; };
+  const notReady = n.c==="bad"||n.c==="warn";
+  const facts = `<dl class="facts"><dt>${n.k==="Service"?"Endpoints":n.rd?"Ready":"Reachability"}</dt><dd>${n.ep?`<span class="st ${n.c==="bad"?"bad":n.c==="warn"?"warn":"ok"}">${n.ep}</span>`:n.rd?`<span class="st ${n.c==="bad"?"bad":n.c==="warn"?"warn":"ok"}">${n.rd.replace("/"," of ")} ready</span>`:`<span class="st idle">Not checked</span> <span class="muted">outside the cluster</span>`}</dd>
+    <dt>Calls out to</dt><dd>${out.map(e=>nm(e[1])).join(", ")||'<span class="muted">nothing found</span>'}</dd><dt>Called by</dt><dd>${into.map(e=>nm(e[0])).join(", ")||'<span class="muted">nothing found</span>'}</dd></dl>`;
+  return `<div class="dhead"><div class="crumbs">${n.k}${n.ns?` in <b>${n.ns}</b>`:""}</div><h2>${n.n}</h2></div>
+    <div class="dsec">${facts}</div>
+    ${notReady?`<div class="dsec"><div class="notice ${n.c==="bad"?"bad":"warn"}" style="margin:0"><div>Not fully ready: ${n.ep||n.rd.replace("/"," of ")}. Red edges lead to something that is not fully ready. This shows where readiness is short, not why. <a data-go="events">Events</a> and <a data-go="logs">Logs</a> hold the reasons.</div></div></div>`:""}
+    <div class="dsec"><h3>Why these edges exist</h3>${[...into,...out].map(e=>`<div style="padding:3px 0;font-size:12.5px">${e[2]}</div>`).join("")||'<span class="muted">No edges.</span>'}</div>
+    <div class="dsec muted" style="font-size:12px">Edges come from Ingress rules, Service selectors and environment variables that name hosts (host and port only; values from Secrets and ConfigMaps are not read). They are not traffic measurements.</div>`;
+}
+SCREENS.topology = () => {
+  const t = S.topo, scope = S.ns.length?S.ns.join(", "):"all namespaces";
+  if (t==="empty") return header("Topology", "Tools", `workloads in ${scope}: none found`) + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("graph")}</div><h2>No workloads in ${scope}</h2>Topology draws Deployments, StatefulSets and DaemonSets with the Services and Ingresses that reach them. There are none in the current scope. Pick other namespaces with N, or switch context.<div style="margin-top:12px"><button class="btn" data-act="ns">Choose namespaces</button> <button class="btn" data-go="deployments">Deployments</button></div></div></div></div>`;
+  if (t==="noaccess") return header("Topology", "Tools", "") + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("lock-simple")}</div><h2>You cannot list workloads here</h2>Your credentials for ${ctx().name} are not allowed to <code>list</code> Deployments, StatefulSets or DaemonSets in ${scope}, so there is nothing to draw. This is an RBAC refusal, not an empty cluster. Ask a cluster admin for <code>list</code> on those kinds, or switch context.<div style="margin-top:12px"><button class="btn">Copy the refusal</button></div></div></div></div>`;
+  let nodes = TOPO.nodes, edges = TOPO.edges, extra = "", banner = "", what = "8 objects and 7 links in payments and checkout";
+  if (S.ns.length){ /* namespace scope: objects outside it are dropped, unless an in-scope object links to them: then a dashed placeholder says so */
+    const inS = n => !!n.ns && S.ns.includes(n.ns), ids = new Set(nodes.filter(inS).map(n=>n.id)), keepE = edges.filter(e=>ids.has(e[0])||ids.has(e[1])), keep = new Set(keepE.flatMap(e=>[e[0],e[1]]));
+    nodes = nodes.filter(n=>keep.has(n.id)||ids.has(n.id)).map(n=>inS(n)||!n.ns?n:{...n, k:"Outside scope", c:"ext", rd:""}); edges = keepE.filter(e=>keep.has(e[0])&&keep.has(e[1]));
+    const ext = nodes.filter(n=>n.k==="Outside scope").length; what = `${nodes.length-ext} objects in ${S.ns.join(", ")}`+(ext?`; ${ext} linked ${ext===1?"object":"objects"} outside the scope`:"");
+  }
+  if (t==="partial"){
+    nodes = nodes.map(n=>n.id==="ing"?{...n, k:"Ingresses", ns:"", n:"not readable", c:"ext", port:""}:n); edges = edges.filter(e=>e[0]!=="ing");
+    what = "8 objects, 6 links; Ingresses not readable";
+    banner = `<div class="notice warn" style="margin:12px 16px 0"><div><div class="tt">Incomplete: you cannot list Ingresses</div>Your credentials are not allowed to <code>list ingresses</code> in checkout and payments, so nothing from outside is drawn. Services, workloads and their links are complete. The dashed box marks what is missing. Ask a cluster admin for the <code>ingresses: list</code> permission.</div></div>`;
+  }
+  if (t==="capped"||t==="capped2"){
+    what = "150 of 412 objects (262 hidden)";
+    extra = `<g class="node ext" transform="translate(${TOPO_L},${24+2*TOPO_ROW})"><rect width="${TOPO_W}" height="60" rx="6"/><text class="k" x="10" y="20">Hidden</text><text x="10" y="42" font-weight="600">+ 262 more objects</text></g>`;
+    banner = `<div class="notice warn" style="margin:12px 16px 0"><div><div class="tt">Showing 150 of 412 objects</div>262 are hidden: 61 Deployments, 4 StatefulSets, 9 DaemonSets, 134 Services and 54 Ingresses. The graph keeps everything that is not fully ready first, then what links to it, then the rest by namespace and name. ${t==="capped2"?"<b>More than 150 objects are not ready</b>, so some that are not ready are hidden too: 38 of the hidden objects. Narrow the scope with <b>N</b>, or open Problems for the full list of what is failing.":"Every object that is not ready is shown. Narrow the scope with <b>N</b> to see the rest."}</div><div class="act"><button class="btn" data-act="ns">Choose namespaces</button></div></div>`;
+  }
+  const svg = topoSvg(nodes, edges, extra);
+  return header("Topology", "Tools", what) + `<div class="vb"><div class="split topo-split">
+    <div class="pane">${banner}${svg}<div class="muted" style="font-size:12px;padding:0 16px 12px">Red: leads to something not fully ready. Amber: partly ready. Dashed: outside the cluster or not readable; reachability is not checked.</div></div>
+    <div class="pane">${topoSide()}</div></div></div>`;
+};
 
 const CRD_GROUPS = [["cert-manager.io",["Certificate 14","Issuer 2","ClusterIssuer 1"]],["monitoring.example.com",["ServiceMonitor 31","PrometheusRule 12"]],["gateway.networking.k8s.io",["Gateway 1","HTTPRoute 8"]],["argoproj.io",["Application 19","AppProject 3"]],["external-secrets.io",["ExternalSecret 22","SecretStore 2"]],["policy.example.com",["Constraint forbidden"]]];
 SCREENS.crds = () => header("Custom resources", "Discovered when the context opened", "27 kinds in 6 API groups") + wrap(`
@@ -1030,7 +1192,7 @@ SCREENS.secrets = () => header("Secrets", "Config", S.rbac==="ok"?"14 secrets":"
 SCREENS.toolbox = () => header("Toolbox", "Tools", "") + `<div class="vb"><div class="vb-main"><div class="grid g2">
   <div class="panel"><h2>Command-line tools</h2><table class="t"><tbody>
     <tr><td class="nm">kubectl</td><td>1.34.2</td><td><span class="st ok">On PATH</span></td></tr>
-    <tr><td class="nm">helm</td><td>3.19.0</td><td><span class="st ok">On PATH</span></td></tr>
+    ${S.helm==="nohelm"?'<tr><td class="nm">helm</td><td></td><td><span class="st warn">Not found on PATH</span></td><td class="num"><button class="btn" data-act="helmcheck">Check again</button></td></tr>':'<tr><td class="nm">helm</td><td>3.19.0</td><td><span class="st ok">On PATH</span></td></tr>'}
     <tr><td class="nm">kubelogin</td><td></td><td><span class="st idle">Not installed</span></td><td class="num"><button class="btn">Install</button></td></tr></tbody></table></div>
   <div class="panel"><h2>Auth plugins your kubeconfigs use</h2><table class="t"><tbody>
     <tr><td class="nm">example-auth</td><td>edge-lab</td><td><span class="st warn">Session expired</span></td><td class="num"><button class="btn" data-act="dock">Sign in</button></td></tr>
@@ -1725,8 +1887,9 @@ const CONFIRMS = {
   "delete-deploy":{verb:"Delete deployment", kind:"Deployment", effect:"The deployment, its ReplicaSets and all its pods are deleted. Nothing recreates them.", dry:"Dry run: allowed. 1 Deployment, 2 ReplicaSets, 3 Pods removed."},
   drain:{verb:"Drain node", kind:"Node", effect:"The node is cordoned, then its pods are evicted, respecting disruption budgets. DaemonSet and static pods stay.", dry:"Dry run: 38 pods to evict; 1 blocked by PodDisruptionBudget fraud-score-pdb."},
   nodeshell:{verb:"Open node shell", kind:"Node", effect:"A privileged pod is created on the node with host namespaces, and you get a root shell in it. It is deleted when the tab closes.", dry:"Dry run: allowed in kube-system."},
-  rollback:{verb:"Roll back release", kind:"HelmRelease", effect:"Release payments-gateway goes from revision 15 to 14. The Deployment's image and LEDGER_DB_HOST change back.", dry:"Dry run: renders 1 changed Deployment, 0 others."},
-  uninstall:{verb:"Uninstall release", kind:"HelmRelease", effect:"Every object in the release is deleted, and its history is removed.", dry:"Dry run: 7 objects deleted."},
+  rollback:{verb:"Roll back release", kind:"HelmRelease", effect:"Helm creates revision 16 from revision 14's chart and values and applies its manifests, so the live release moves from revision 15 to the content of 14. The Deployment's image and LEDGER_DB_HOST change back. It runs only if the release is still at revision 15. Helm returns when the objects are submitted; it does not wait for pods to become ready.", dry:"Dry run: Helm accepted the rollback. Stored manifests of revisions 15 and 14 differ in 1 Deployment; 1 ConfigMap and 1 Secret are unchanged. Bound to revision 15."},
+  uninstall:{verb:"Uninstall release", kind:"HelmRelease", effect:"Helm deletes the 7 objects in revision 15's manifest and removes the release's 4 stored revisions, so it can no longer be rolled back. Objects marked helm.sh/resource-policy: keep and claims created from volume templates stay. It runs only if the release is still at revision 15.", dry:"Dry run: Helm accepted the uninstall. The stored manifest lists 7 objects (1 Deployment, 1 Service, 1 ConfigMap, 1 Secret, 1 ServiceAccount, 1 HorizontalPodAutoscaler, 1 PodDisruptionBudget); none is marked to keep. Bound to revision 15."},
+  "reveal-values":{verb:"Reveal release values", kind:"HelmRelease", effect:"The values you supplied for this revision are shown on screen for 60 seconds, then hidden again. They can include passwords. They are not logged or sent to the assistant.", dry:"Permission check: get secrets allowed in the release's namespace."},
   apply:{verb:"Apply changes", kind:"Deployment", effect:"1 field changes: the gateway image goes from 7.0.0 to 6.4.2. The object is replaced as you edited it, as field manager lens-oss, only if it is still at resourceVersion 884213.", dry:"Dry run: passed at resourceVersion 884213."},
   "delete-generic":{verb:"Delete", kind:"", effect:"The object is deleted. Objects that depend on it may stop working; nothing recreates it unless a controller owns it.", dry:"Dry run: allowed. 1 object removed."},
   "renew-cert":{verb:"Renew certificate", kind:"Certificate", effect:"cert-manager issues a new certificate and replaces the Secret's contents. Pods that mount it pick it up on their next restart.", dry:"Dry run: allowed. 1 Certificate gets the Issuing condition, no other object changes."},
@@ -1737,18 +1900,32 @@ const CONFIRMS = {
   uncordon:{verb:"Uncordon node", kind:"Node", write:true, effect:"The node accepts new pods again.", dry:"Dry run: allowed. spec.unschedulable becomes false."},
   reveal:{verb:"Reveal secret value", kind:"Secret", effect:"The value of one key is shown on screen for 60 seconds, then hidden again. It is not logged or sent to the assistant.", dry:"Permission check: get secrets allowed."},
 };
+/* Rollback and uninstall are bound to the revision the release was at when the dialog opened (rule A5). */
+function helmConfirm(key, el){
+  const name = el?.dataset.name || "payments-gateway", v = helmView(name), up = key==="uninstall", to = el?.dataset.rev ? +el.dataset.rev : v.prev, c = CONFIRMS[key];
+  const base = {verb:c.verb, kind:c.kind};
+  if (S.helm==="dryfail") return {...base, block:true, effect: up ? c.effect : c.effect, dry: up
+    ? `Dry run refused by Helm: Error: uninstall: Release not loaded: ${name}: release: not found. The release may have been removed by someone else. Read it again with F5. Nothing was changed.`
+    : `Dry run refused by Helm: Error: rollback failed: admission webhook "images.policy.example.com" denied the request: images must come from registry.example.com/approved/. Nothing was changed, and you cannot confirm until a dry run passes.`};
+  if (up) return {...base, effect:`Helm deletes the ${v.d.objs} objects in revision ${v.rev}'s manifest and removes the release's ${v.hist.length} stored revisions, so it can no longer be rolled back. Objects marked helm.sh/resource-policy: keep and claims created from volume templates stay. It runs only if the release is still at revision ${v.rev}.`,
+    dry:`Dry run: Helm accepted the uninstall. The stored manifest lists ${v.d.objs} objects; none is marked to keep. Bound to revision ${v.rev}.`};
+  return {...base, effect:`Helm creates revision ${v.rev+1} from revision ${to}'s chart and values and applies its manifests, so the live release moves from revision ${v.rev} to the content of ${to}. ${name==="payments-gateway"&&to===14?"The Deployment's image and LEDGER_DB_HOST change back. ":""}It runs only if the release is still at revision ${v.rev}. Helm returns when the objects are submitted; it does not wait for pods to become ready.`,
+    dry:`Dry run: Helm accepted the rollback. ${name==="payments-gateway"&&to===14?"Stored manifests of revisions 15 and 14 differ in 1 Deployment; 1 ConfigMap and 1 Secret are unchanged. ":`Stored manifests of revisions ${v.rev} and ${to} were compared. `}Bound to revision ${v.rev}.`};
+}
 function openConfirm(key, el){
-  const c = CONFIRMS[key], cx = el?.dataset.cx ? byCtx(el.dataset.cx) : ctx();
+  const c = (key==="rollback"||key==="uninstall") ? helmConfirm(key, el) : CONFIRMS[key], cx = el?.dataset.cx ? byCtx(el.dataset.cx) : ctx();
   let name = S.sel || "payments-gateway-66b4d7c8f-lm5sd", ns = "payments";
   const pod = PODS.find(x=>x.name===name); if (pod) ns = pod.ns;
   if (el?.dataset.name){ name = el.dataset.name; ns = el.dataset.ns; }
   if (key==="scale"||key==="restart"){ if(!el?.dataset.name){ name = "payments-gateway"; ns = "payments"; } }
   if (key==="drain"||key==="nodeshell"||key==="cordon"||key==="uncordon"){ name = NODES[+(el?.dataset.node||2)].name; ns = "(cluster-scoped)"; }
-  if (key==="rollback"||key==="uninstall") name = "payments-gateway";
+  if (key==="rollback"||key==="uninstall") name = el?.dataset.name || "payments-gateway";
+  if (key==="reveal-values") name = el?.dataset.name || "payments-gateway";
   if (key==="apply") name = "payments-gateway";
   if (key==="bulk-delete") name = "3 selected pods";
   const kindLabel = el?.dataset.kind || c.kind;
-  S.pending = {key, ctx:cx.id, inc:el?.dataset.inc, alone:el?.dataset.alone, skey:el?.dataset.skey, name, ns};
+  S.pending = {key, ctx:cx.id, inc:el?.dataset.inc, alone:el?.dataset.alone, skey:el?.dataset.skey, name, ns, rev:el?.dataset.rev};
+  if (key==="reveal-values"||key==="rollback"||key==="uninstall") ns = el?.dataset.ns || HELM.find(r=>r.name===name)?.ns || ns;
   const typed = cx.protected;
   $("#scrim").innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="cf-t">
     <div class="dialog-h"><span class="dic"${c.write?' style="background:var(--info-soft);color:var(--info)"':""}>${ic(c.write?"info":"warning")}</span><div><h2 id="cf-t" style="font-size:16px">${c.verb}${key==="delete-generic"?" "+kindLabel.toLowerCase():""}?</h2><div class="muted" style="font-size:12px">Check the target before you confirm.</div></div></div>
@@ -1756,11 +1933,11 @@ function openConfirm(key, el){
       <dl class="target"><dt>Context</dt><dd class="ctxline"><span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${cx.color}"></span>${cx.name}${cx.protected?' <span class="badge acc">protected</span>':""}</dd>
         <dt>Namespace</dt><dd>${ns}</dd><dt>Kind</dt><dd>${kindLabel}</dd><dt>Name</dt><dd style="word-break:break-all">${name}</dd></dl>
       <p style="margin:8px 0">${key==="reveal"&&el?.dataset.skey?`Key <span class="mono">${el.dataset.skey}</span>. `:""}${c.effect}</p>
-      <div class="notice" style="margin:8px 0"><div>${c.dry}</div></div>${twinNote()}
+      <div class="notice ${c.block?"bad":""}" style="margin:8px 0"><div>${c.dry}</div></div>${twinNote()}
       ${typed?`<label style="display:block;margin-top:8px">${cx.name} is protected. Type <b>${name.split(".")[0]}</b> to confirm.<input class="typename" id="cf-name" autocomplete="off" aria-label="Type the name to confirm"></label>`:""}
       <div class="muted" style="font-size:12px;margin-top:8px">Switching context or namespace cancels this confirmation.</div>
     </div>
-    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn ${c.write?"primary":"danger solid"}" id="cf-go" data-act="confirmgo" data-expect="${name.split(".")[0]}" ${typed?"disabled":""}>${c.verb}</button></div></div>`;
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn ${c.write?"primary":"danger solid"}" id="cf-go" data-act="confirmgo" data-expect="${name.split(".")[0]}" data-block="${c.block?1:0}" ${typed||c.block?"disabled":""}>${c.verb}</button></div></div>`;
   $("#scrim").classList.add("open");
   setTimeout(()=>($("#cf-name")||$("#cf-go"))?.focus(),0);
 }
@@ -1818,7 +1995,7 @@ function render(){
 }
 function go(id){ if(id==="detail"&&!S.sel) S.sel=PODS[5].name; if(id!==S.screen) S.gsel=null; S.screen=id; if(id!=="pods"&&id!=="detail") S.detailTab="overview"; render(); }
 function openPod(name){ S.sel=name; S.gsel=null; S.screen="pods"; render(); }
-function switchCtx(id){ S.revealed=null; S.revealGone=null; if(S.pending){ toast("Context switched: the pending confirmation was cancelled."); closeOverlay(); } S.ctx=id; S.ns=[]; render(); toast(`Switched to ${ctx().name}`); }
+function switchCtx(id){ S.hv=null; S.revealed=null; S.revealGone=null; if(S.pending){ toast("Context switched: the pending confirmation was cancelled."); closeOverlay(); } S.ctx=id; S.ns=[]; render(); toast(`Switched to ${ctx().name}`); }
 /* Revealed secret value: one key, 60 seconds, then hidden again (D7). Values are fictional. */
 const FAKE_VALUES = {host:"db.payments.svc.cluster.local", user:"gateway", password:"fictional-pw-not-real-7Qx", "tls.crt":"-----BEGIN CERTIFICATE----- (fictional)", "tls.key":"-----BEGIN PRIVATE KEY----- (fictional)", ".dockerconfigjson":'{"auths":{"registry.example.com":{"auth":"(fictional)"}}}'};
 function revealCell(name, ns, k){
@@ -1865,8 +2042,16 @@ function act(a, el){
     case "twnsw": S.nsw[el.dataset.k]=el.checked; render(); break;
     case "twalone": { const k=el.dataset.k; if(S.alone[k]){ delete S.alone[k]; render(); toast("Turned off: the twin proposes this again"); } else { const [cid]=k.split("|"); render(); openConfirm("act-alone",{dataset:{cx:cid,ns:"all watched namespaces",name:el.dataset.label,kind:"Policy",alone:k}}); } break; }
     case "twcite": { const d=el.dataset; if(S.ctx!==d.cx){ S.ctx=d.cx; S.ns=[]; } const m={Pod:()=>PODS.some(p=>p.name===d.cname)?openPod(d.cname):go("pods"),Deployment:()=>go("deployments"),Node:()=>go("nodes"),HelmRelease:()=>go("helm"),NetworkPolicy:()=>go("netpol"),Event:()=>go("events"),Secret:()=>go("secrets"),Certificate:()=>go("crds"),ClusterIssuer:()=>go("crds"),Runbook:()=>go("memory"),Baseline:()=>go("memory")}; (m[d.kind]||(()=>go("overview")))(); break; }
+    case "helmtab": S.hsub=el.dataset.k; render(); break;
+    case "helmsel": S.hsel=el.dataset.k; if(S.helm==="pending") S.helm="ok"; S.hv=null; S.hGone=false; render(); break;
+    case "helmhide": S.hv=null; S.hGone=true; if(S.helm==="revealed") S.helm="ok"; render(); break;
+    case "helmclear": S.hres=""; render(); break;
+    case "helmcheck": toast("Still not found: helm is not on PATH"); break;
+    case "toposel": S.tsel=el.dataset.k; render(); break;
     case "hidereveal": S.revealGone=S.revealed; S.revealed=null; render(); break;
     case "confirmgo": { const p=S.pending; if(p?.inc){ closeOverlay(); S.appr[p.inc]=person("Priya Nair"); render(); toast(`Approved: ${CONFIRMS[p.key].verb.toLowerCase()} on ${byCtx(p.ctx).name}, result reported by the backend`); break; }
+      if(p?.key==="reveal-values"){ closeOverlay(); S.hv={rel:p.name, until:Date.now()+60000}; S.hGone=false; S.hsub="values"; tickHv(); render(); break; }
+      if(p?.key==="rollback"||p?.key==="uninstall"){ closeOverlay(); helmRun(p); break; }
       if(p?.key==="reveal"){ closeOverlay(); S.revealed={name:p.name, ns:p.ns, key:p.skey, until:Date.now()+60000}; S.revealGone=null; tickReveal(); render(); break; }
       if(p?.key==="act-alone"){ closeOverlay(); S.alone[p.alone]=true; render(); toast("Opt-in saved. The twin may now act alone on this, in this context"); break; }
       const k=S.pending?.key; const verb=CONFIRMS[k]?.verb||"Done"; closeOverlay(); toast(`${verb.replace(/^(\w+)/,m=>({Delete:"Deleted",Evict:"Evicted",Drain:"Draining",Open:"Opened",Roll:"Rolled",Renew:"Renewed",Uninstall:"Uninstalled",Apply:"Applied",Reveal:"Revealed"})[m]||m)}: result reported by the backend`); break; }
@@ -1890,7 +2075,7 @@ document.addEventListener("click", e=>{
   if(t.dataset.gsel){ const [k,v]=t.dataset.gsel.split(":"); S.gsel={kind:k,key:v}; render(); return; }
   if(t.dataset.dock){ S.dockTab=+t.dataset.dock; render(); }
 });
-document.addEventListener("input", e=>{ if(e.target.id==="cf-name"){ const b=$("#cf-go"); b.disabled = e.target.value.trim()!==b.dataset.expect; } });
+document.addEventListener("input", e=>{ if(e.target.id==="cf-name"){ const b=$("#cf-go"); b.disabled = b.dataset.block==="1" || e.target.value.trim()!==b.dataset.expect; } });
 document.addEventListener("keydown", e=>{
   const inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
   const open = $("#scrim").classList.contains("open");
@@ -1923,9 +2108,9 @@ function renderMockbar(){
   $("#mockbar").innerHTML = `<button class="mb-t" data-act="mockmin" title="${mockMin?"Show":"Hide"} mock states">${ic("sliders-horizontal")}Mock states${ic(mockMin?"caret-up":"caret-down")}</button>${sel("fresh",[["live","Live"],["stale","Stale"],["snapshot","Snapshot"],["down","Disconnected"]])}
     ${sel("data",[["full","Full list"],["partial","Partial (RBAC)"],["empty","Empty"]])}${sel("metrics",[["ok","Metrics"],["none","No metrics server"]])}${sel("rbac",[["ok","Secrets allowed"],["forbidden","Secrets forbidden"]])}
     ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: EKS"]])}
-    ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["leftover","Terminal: leftover node-shell pod"]])}`;
+    ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["leftover","Terminal: leftover node-shell pod"]])}`;
 }
-document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; render(); } });
+document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
 
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
 /* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */
