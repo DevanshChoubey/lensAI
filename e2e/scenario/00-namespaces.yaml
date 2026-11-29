@@ -1,0 +1,15 @@
+# Fictional scenario for the lens-oss kind e2e job. Mirrors the mock's staging-eu "payments" story
+# where one node allows. Every expected value in e2e/tests is derived from these manifests.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: payments
+  labels:
+    lens-e2e: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: billing
+  labels:
+    lens-e2e: "true"
