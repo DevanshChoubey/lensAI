@@ -32,8 +32,8 @@ pub use cite::ReadLog;
 #[cfg(feature = "fixtures")]
 pub use fixture::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use key::ApiKey;
-pub use provider::{HttpProvider, ProviderBuildError, ProviderConfig};
 pub(crate) use mask::mask_lines;
+pub use provider::{HttpProvider, ProviderBuildError, ProviderConfig};
 pub(crate) use reads::ReadDeps;
 pub use tools::{PROPOSE_TOOL, ReadArgs, ReadTool};
 pub use turn::{AssistantInput, TurnPoll, TurnTicket};

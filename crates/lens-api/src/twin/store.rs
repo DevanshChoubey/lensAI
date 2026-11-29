@@ -5,9 +5,7 @@
 //!
 //! Step 0 freezes the shape and the guarantees. The runner (task B8) decides when to write.
 
-use lens_core::{
-    ActivityEntry, Finding, Incident, MemorySnapshot, TwinError, TwinIssue,
-};
+use lens_core::{ActivityEntry, Finding, Incident, MemorySnapshot, TwinError, TwinIssue};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -129,7 +127,11 @@ impl TwinStore {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
             Err(e) => {
-                self.block(ACTIVITY, format!("could not be read ({})", e.kind()), issues);
+                self.block(
+                    ACTIVITY,
+                    format!("could not be read ({})", e.kind()),
+                    issues,
+                );
                 return Vec::new();
             }
         };
@@ -139,7 +141,11 @@ impl TwinStore {
             .map(serde_json::from_str)
             .collect();
         parsed.unwrap_or_else(|_| {
-            self.block(ACTIVITY, "is not valid, so it was not used".to_owned(), issues);
+            self.block(
+                ACTIVITY,
+                "is not valid, so it was not used".to_owned(),
+                issues,
+            );
             Vec::new()
         })
     }

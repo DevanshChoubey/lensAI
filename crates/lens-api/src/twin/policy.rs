@@ -3,9 +3,7 @@
 //! the mock draws disabled have no setting at all (rules D6, A10).
 
 use super::data::TwinData;
-use lens_core::{
-    ActivityKind, Budget, PolicyChange, Subject, TwinError, TwinPolicy,
-};
+use lens_core::{ActivityKind, Budget, PolicyChange, Subject, TwinError, TwinPolicy};
 use std::time::SystemTime;
 
 /// The most any budget limit may be set to. Engine choices, not provenance-backed numbers: they
@@ -51,7 +49,14 @@ pub(crate) fn apply(
     let (context, what) = match &change {
         PolicyChange::WatchContext { context, watched } => (
             context.clone(),
-            format!("{} {context}.", if *watched { "Watching" } else { "Stopped watching" }),
+            format!(
+                "{} {context}.",
+                if *watched {
+                    "Watching"
+                } else {
+                    "Stopped watching"
+                }
+            ),
         ),
         PolicyChange::WatchNamespace {
             context,
@@ -61,10 +66,16 @@ pub(crate) fn apply(
             context.clone(),
             format!(
                 "{} namespace {namespace} of {context}.",
-                if *watched { "Watching" } else { "Stopped watching" }
+                if *watched {
+                    "Watching"
+                } else {
+                    "Stopped watching"
+                }
             ),
         ),
-        PolicyChange::SetBudget { context, .. } => (context.clone(), format!("Changed the budget of {context}.")),
+        PolicyChange::SetBudget { context, .. } => {
+            (context.clone(), format!("Changed the budget of {context}."))
+        }
     };
     let entry = data
         .policy
@@ -97,6 +108,13 @@ pub(crate) fn apply(
             entry.budget = budget;
         }
     }
-    data.note(now, Subject::Local, ActivityKind::Noted, &context, None, what);
+    data.note(
+        now,
+        Subject::Local,
+        ActivityKind::Noted,
+        &context,
+        None,
+        what,
+    );
     Ok(data.policy.clone())
 }

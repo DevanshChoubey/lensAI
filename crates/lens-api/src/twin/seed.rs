@@ -59,7 +59,11 @@ fn count(what: &str, n: i64) -> Reading {
 }
 
 fn text(what: &str, value: &str) -> Reading {
-    reading(what, ReadingValue::Text(value.to_owned()), ReadingUnit::None)
+    reading(
+        what,
+        ReadingValue::Text(value.to_owned()),
+        ReadingUnit::None,
+    )
 }
 
 /// Builds the diagnosis claims of one incident.
@@ -88,7 +92,11 @@ impl Claims {
         snapshot: bool,
     ) -> Self {
         let at = self.now - Duration::from_secs(ago);
-        let id = SourceId(u32::try_from(self.sources.len()).unwrap_or(u32::MAX).saturating_add(1));
+        let id = SourceId(
+            u32::try_from(self.sources.len())
+                .unwrap_or(u32::MAX)
+                .saturating_add(1),
+        );
         self.sources.push(Source {
             id,
             kind,
@@ -139,7 +147,13 @@ impl Claims {
     }
 }
 
-fn entry(now: SystemTime, ago: u64, kind: TimelineKind, who: Subject, words: &str) -> TimelineEntry {
+fn entry(
+    now: SystemTime,
+    ago: u64,
+    kind: TimelineKind,
+    who: Subject,
+    words: &str,
+) -> TimelineEntry {
     TimelineEntry {
         at: now - Duration::from_secs(ago),
         kind,
@@ -220,7 +234,10 @@ impl Seeding {
             suppressed_until: None,
             fix_as_text: None,
         };
-        self.data.incidents.entry(IncidentId(id)).or_insert(incident)
+        self.data
+            .incidents
+            .entry(IncidentId(id))
+            .or_insert(incident)
     }
 }
 
@@ -354,7 +371,10 @@ fn seed_gateway(s: &mut Seeding) {
             obj(c, ResourceKind::Pod, ns, pod),
             411,
             3_124,
-            vec![text("status", "CrashLoopBackOff"), count("restarts", restarts)],
+            vec![
+                text("status", "CrashLoopBackOff"),
+                count("restarts", restarts),
+            ],
             FindingState::Open,
         );
     }
@@ -384,10 +404,7 @@ fn seed_gateway(s: &mut Seeding) {
         411,
         c,
         "payments",
-        ProposalKind::HelmRollback {
-            release,
-            to: 14,
-        },
+        ProposalKind::HelmRollback { release, to: 14 },
         "Roll back payments-gateway to revision 14",
         "Revision 15 changed the Deployment's database host and the new pods crash on start.",
         2_900,
@@ -406,10 +423,34 @@ fn seed_gateway(s: &mut Seeding) {
     i.diagnosis = Some(diagnosis);
     i.proposal = Some(rollback);
     i.timeline = vec![
-        entry(now, 3_124, TimelineKind::Detected, Subject::Twin, "Crash-loop detector found Pod payments-gateway-66b4d7c8f-lm5sd in CrashLoopBackOff with 5 restarts. No model was used."),
-        entry(now, 3_091, TimelineKind::Investigated, Subject::Local, "Investigation started. Budget: 20 tool calls, 6 minutes."),
-        entry(now, 2_912, TimelineKind::Investigated, Subject::Twin, "Diagnosis written from 5 readings, 9 tool calls, 2 min 59 s."),
-        entry(now, 2_900, TimelineKind::Proposed, Subject::Twin, "Proposed: roll back payments-gateway to revision 14."),
+        entry(
+            now,
+            3_124,
+            TimelineKind::Detected,
+            Subject::Twin,
+            "Crash-loop detector found Pod payments-gateway-66b4d7c8f-lm5sd in CrashLoopBackOff with 5 restarts. No model was used.",
+        ),
+        entry(
+            now,
+            3_091,
+            TimelineKind::Investigated,
+            Subject::Local,
+            "Investigation started. Budget: 20 tool calls, 6 minutes.",
+        ),
+        entry(
+            now,
+            2_912,
+            TimelineKind::Investigated,
+            Subject::Twin,
+            "Diagnosis written from 5 readings, 9 tool calls, 2 min 59 s.",
+        ),
+        entry(
+            now,
+            2_900,
+            TimelineKind::Proposed,
+            Subject::Twin,
+            "Proposed: roll back payments-gateway to revision 14.",
+        ),
     ];
 }
 
@@ -421,7 +462,10 @@ fn seed_node_and_image(s: &mut Seeding) {
         obj(c, ResourceKind::Node, None, "ip-10-4-1-90.example.internal"),
         414,
         102,
-        vec![text("Ready condition", "Unknown"), count("pods on the node", 58)],
+        vec![
+            text("Ready condition", "Unknown"),
+            count("pods on the node", 58),
+        ],
         FindingState::Open,
     );
     let i = s.incident(
@@ -435,7 +479,13 @@ fn seed_node_and_image(s: &mut Seeding) {
         },
         IncidentState::New,
     );
-    i.timeline = vec![entry(now, 102, TimelineKind::Detected, Subject::Twin, "Node detector: Ready condition Unknown for more than 60 seconds. No model was used.")];
+    i.timeline = vec![entry(
+        now,
+        102,
+        TimelineKind::Detected,
+        Subject::Twin,
+        "Node detector: Ready condition Unknown for more than 60 seconds. No model was used.",
+    )];
 
     let ns = Some("ledger-sync");
     s.finding(
@@ -466,10 +516,34 @@ fn seed_node_and_image(s: &mut Seeding) {
     );
     i.diagnosis = Some(diagnosis);
     i.timeline = vec![
-        entry(now, 452, TimelineKind::Detected, Subject::Twin, "Image-pull detector: Deployment ledger-sync-api has 0 of 1 available, ImagePullBackOff. No model was used."),
-        entry(now, 430, TimelineKind::Investigated, Subject::Local, "Investigation started."),
-        entry(now, 324, TimelineKind::Investigated, Subject::Twin, "Diagnosis written from 2 readings."),
-        entry(now, 317, TimelineKind::Waiting, Subject::Twin, "No proposal: the runbook for ledger-sync says to ask its owners first."),
+        entry(
+            now,
+            452,
+            TimelineKind::Detected,
+            Subject::Twin,
+            "Image-pull detector: Deployment ledger-sync-api has 0 of 1 available, ImagePullBackOff. No model was used.",
+        ),
+        entry(
+            now,
+            430,
+            TimelineKind::Investigated,
+            Subject::Local,
+            "Investigation started.",
+        ),
+        entry(
+            now,
+            324,
+            TimelineKind::Investigated,
+            Subject::Twin,
+            "Diagnosis written from 2 readings.",
+        ),
+        entry(
+            now,
+            317,
+            TimelineKind::Waiting,
+            Subject::Twin,
+            "No proposal: the runbook for ledger-sync says to ask its owners first.",
+        ),
     ];
 }
 
@@ -480,10 +554,18 @@ fn seed_others(s: &mut Seeding) {
     // names the TLS Secret (metadata only) and says so in a reading.
     s.finding(
         DetectorKind::CertificateExpiry,
-        obj("prod-payments", ResourceKind::Secret, Some("checkout"), "checkout-api-tls"),
+        obj(
+            "prod-payments",
+            ResourceKind::Secret,
+            Some("checkout"),
+            "checkout-api-tls",
+        ),
         408,
         29_169,
-        vec![text("Certificate", "checkout-api-tls"), count("days left", 11)],
+        vec![
+            text("Certificate", "checkout-api-tls"),
+            count("days left", 11),
+        ],
         FindingState::Open,
     );
     let i = s.incident(
@@ -500,15 +582,30 @@ fn seed_others(s: &mut Seeding) {
         },
     );
     i.fix_as_text = Some("Renew certificate checkout-api-tls (cert-manager). It does not restart pods; they pick the new certificate up on their next restart.".to_owned());
-    i.timeline = vec![entry(now, 29_169, TimelineKind::Detected, Subject::Twin, "Certificate-expiry check (every 6 hours): 1 certificate within 30 days. No model was used.")];
+    i.timeline = vec![entry(
+        now,
+        29_169,
+        TimelineKind::Detected,
+        Subject::Twin,
+        "Certificate-expiry check (every 6 hours): 1 certificate within 30 days. No model was used.",
+    )];
 
     // INC-0409: Helm release stuck, reopened.
     s.finding(
         DetectorKind::HelmReleaseStuck,
-        obj(c, ResourceKind::Deployment, Some("ledger-sync"), "ledger-sync-api"),
+        obj(
+            c,
+            ResourceKind::Deployment,
+            Some("ledger-sync"),
+            "ledger-sync-api",
+        ),
         409,
         480,
-        vec![text("Helm release", "ledger-sync"), text("status", "pending-upgrade"), count("revision", 3)],
+        vec![
+            text("Helm release", "ledger-sync"),
+            text("status", "pending-upgrade"),
+            count("revision", 3),
+        ],
         FindingState::Open,
     );
     let i = s.incident(
@@ -523,19 +620,66 @@ fn seed_others(s: &mut Seeding) {
         IncidentState::Reopened,
     );
     i.timeline = vec![
-        entry(now, 9_962, TimelineKind::Detected, Subject::Twin, "Helm detector: release ledger-sync in pending-upgrade for 10 minutes."),
-        entry(now, 9_702, TimelineKind::Proposed, Subject::Twin, "Proposed: retry the release. Dry run passed."),
-        entry(now, 9_310, TimelineKind::Approved, Subject::Local, "Approved by you."),
-        entry(now, 9_292, TimelineKind::Applied, Subject::Engine, "Applied: release retried."),
-        entry(now, 8_772, TimelineKind::Verified, Subject::Engine, "Verified: release deployed, Deployment 1 of 1 available."),
-        entry(now, 5_172, TimelineKind::Closed, Subject::Engine, "Closed after the signal stayed clear for 1 hour."),
-        entry(now, 480, TimelineKind::Reopened, Subject::Engine, "Reopened, not a new incident, so its history stays together: the release is in pending-upgrade again at revision 3."),
+        entry(
+            now,
+            9_962,
+            TimelineKind::Detected,
+            Subject::Twin,
+            "Helm detector: release ledger-sync in pending-upgrade for 10 minutes.",
+        ),
+        entry(
+            now,
+            9_702,
+            TimelineKind::Proposed,
+            Subject::Twin,
+            "Proposed: retry the release. Dry run passed.",
+        ),
+        entry(
+            now,
+            9_310,
+            TimelineKind::Approved,
+            Subject::Local,
+            "Approved by you.",
+        ),
+        entry(
+            now,
+            9_292,
+            TimelineKind::Applied,
+            Subject::Engine,
+            "Applied: release retried.",
+        ),
+        entry(
+            now,
+            8_772,
+            TimelineKind::Verified,
+            Subject::Engine,
+            "Verified: release deployed, Deployment 1 of 1 available.",
+        ),
+        entry(
+            now,
+            5_172,
+            TimelineKind::Closed,
+            Subject::Engine,
+            "Closed after the signal stayed clear for 1 hour.",
+        ),
+        entry(
+            now,
+            480,
+            TimelineKind::Reopened,
+            Subject::Engine,
+            "Reopened, not a new incident, so its history stays together: the release is in pending-upgrade again at revision 3.",
+        ),
     ];
 
     // INC-0412: a restart inside its baseline, closed with its reason.
     s.finding(
         DetectorKind::Restart,
-        obj(c, ResourceKind::Pod, Some("checkout"), "checkout-api-7d9f8c6b5-k7c2n"),
+        obj(
+            c,
+            ResourceKind::Pod,
+            Some("checkout"),
+            "checkout-api-7d9f8c6b5-k7c2n",
+        ),
         412,
         1_449,
         vec![count("restarts today", 1)],
@@ -560,15 +704,38 @@ fn seed_others(s: &mut Seeding) {
         },
     );
     i.timeline = vec![
-        entry(now, 1_449, TimelineKind::Detected, Subject::Twin, "Restart detector: Pod checkout-api-7d9f8c6b5-k7c2n restarted. No model was used."),
-        entry(now, 1_422, TimelineKind::Investigated, Subject::Engine, "Compared with Memory: 1 restart is inside the baseline of 0 to 2 a day. No model was used."),
-        entry(now, 1_317, TimelineKind::Closed, Subject::Engine, "Closed with no action. Reason recorded."),
+        entry(
+            now,
+            1_449,
+            TimelineKind::Detected,
+            Subject::Twin,
+            "Restart detector: Pod checkout-api-7d9f8c6b5-k7c2n restarted. No model was used.",
+        ),
+        entry(
+            now,
+            1_422,
+            TimelineKind::Investigated,
+            Subject::Engine,
+            "Compared with Memory: 1 restart is inside the baseline of 0 to 2 a day. No model was used.",
+        ),
+        entry(
+            now,
+            1_317,
+            TimelineKind::Closed,
+            Subject::Engine,
+            "Closed with no action. Reason recorded.",
+        ),
     ];
 
     // INC-0410: OOM kills, fix applied, watching.
     s.finding(
         DetectorKind::OomKill,
-        obj(c, ResourceKind::Pod, Some("checkout"), "cart-worker-5c8b7f9d4-tq8vr"),
+        obj(
+            c,
+            ResourceKind::Pod,
+            Some("checkout"),
+            "cart-worker-5c8b7f9d4-tq8vr",
+        ),
         410,
         7_432,
         vec![count("OOMKilled in 2 hours", 3)],
@@ -588,10 +755,40 @@ fn seed_others(s: &mut Seeding) {
         },
     );
     i.timeline = vec![
-        entry(now, 7_432, TimelineKind::Detected, Subject::Twin, "OOM detector: 3 OOMKilled in 2 hours on Pod cart-worker-5c8b7f9d4-tq8vr. No model was used."),
-        entry(now, 7_000, TimelineKind::Proposed, Subject::Twin, "Proposed: raise the memory limit of cart-worker from 160 MiB to 256 MiB."),
-        entry(now, 6_302, TimelineKind::Approved, Subject::Local, "Approved by you."),
-        entry(now, 6_282, TimelineKind::Applied, Subject::Engine, "Applied: Deployment cart-worker patched, pods replaced."),
-        entry(now, 6_252, TimelineKind::Waiting, Subject::Twin, "Verifying: no OOMKilled until the re-check closes it; a repeat reopens it."),
+        entry(
+            now,
+            7_432,
+            TimelineKind::Detected,
+            Subject::Twin,
+            "OOM detector: 3 OOMKilled in 2 hours on Pod cart-worker-5c8b7f9d4-tq8vr. No model was used.",
+        ),
+        entry(
+            now,
+            7_000,
+            TimelineKind::Proposed,
+            Subject::Twin,
+            "Proposed: raise the memory limit of cart-worker from 160 MiB to 256 MiB.",
+        ),
+        entry(
+            now,
+            6_302,
+            TimelineKind::Approved,
+            Subject::Local,
+            "Approved by you.",
+        ),
+        entry(
+            now,
+            6_282,
+            TimelineKind::Applied,
+            Subject::Engine,
+            "Applied: Deployment cart-worker patched, pods replaced.",
+        ),
+        entry(
+            now,
+            6_252,
+            TimelineKind::Waiting,
+            Subject::Twin,
+            "Verifying: no OOMKilled until the re-check closes it; a repeat reopens it.",
+        ),
     ];
 }

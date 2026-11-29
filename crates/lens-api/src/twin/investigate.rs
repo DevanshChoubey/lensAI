@@ -6,15 +6,15 @@
 //! accepted only for an object the incident's findings name (rule A10); everything else it says
 //! is diagnosis text with no button. Step 0 runs this against the fixture provider.
 
-use std::fmt::Write as _;
 use super::data::{Registered, Spend, TwinData, locked};
 use crate::assistant::{Done, TurnTicket};
 use lens_core::{
-    ActivityKind, AssistantError, Diagnosis, Incident, IncidentId, IncidentProposal,
-    IncidentState, Investigation, InvestigationError, InvestigationState, InvestigationUse,
-    NoAction, ObjectRef, Proposal, ProposalKind, ProposalStatus, ReleaseRef, Subject,
-    TimelineEntry, TimelineKind, TwinRun,
+    ActivityKind, AssistantError, Diagnosis, Incident, IncidentId, IncidentProposal, IncidentState,
+    Investigation, InvestigationError, InvestigationState, InvestigationUse, NoAction, ObjectRef,
+    Proposal, ProposalKind, ProposalStatus, ReleaseRef, Subject, TimelineEntry, TimelineKind,
+    TwinRun,
 };
+use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -259,11 +259,29 @@ fn prompt_for(data: &TwinData, incident: &Incident) -> String {
             .map_or_else(|| o.name.clone(), |ns| format!("{ns}/{}", o.name));
         let _ = writeln!(out, "- {}: {} {place}", finding.detector.label(), o.kind);
     }
-    for fact in data.memory.facts.iter().filter(|f| f.context == incident.context) {
-        let _ = writeln!(out, "Remembered by the user (not verified now): {}", fact.text);
+    for fact in data
+        .memory
+        .facts
+        .iter()
+        .filter(|f| f.context == incident.context)
+    {
+        let _ = writeln!(
+            out,
+            "Remembered by the user (not verified now): {}",
+            fact.text
+        );
     }
-    for book in data.memory.runbooks.iter().filter(|r| r.context == incident.context) {
-        let _ = writeln!(out, "Runbook \"{}\" (imported by the user):\n{}", book.title, book.text);
+    for book in data
+        .memory
+        .runbooks
+        .iter()
+        .filter(|r| r.context == incident.context)
+    {
+        let _ = writeln!(
+            out,
+            "Runbook \"{}\" (imported by the user):\n{}",
+            book.title, book.text
+        );
     }
     out.push_str(
         "Read what you need, cite each claim with its source id, and say what you could not \
@@ -326,7 +344,8 @@ pub(crate) fn finish_ok(
     let Some(incident) = data.incidents.get(&id).cloned() else {
         return;
     };
-    let seconds = u32::try_from(now.duration_since(started).unwrap_or_default().as_secs()).unwrap_or(u32::MAX);
+    let seconds = u32::try_from(now.duration_since(started).unwrap_or_default().as_secs())
+        .unwrap_or(u32::MAX);
     let reads = u32::try_from(done.answer.reads.len()).unwrap_or(u32::MAX);
     let diagnosis = Diagnosis {
         blocks: done.answer.blocks,
@@ -341,7 +360,14 @@ pub(crate) fn finish_ok(
         written_at: now,
     };
     for source in &diagnosis.reads {
-        data.note(now, Subject::Twin, ActivityKind::Read, &incident.context, Some(id), format!("Read: {}.", source.label));
+        data.note(
+            now,
+            Subject::Twin,
+            ActivityKind::Read,
+            &incident.context,
+            Some(id),
+            format!("Read: {}.", source.label),
+        );
     }
     let mut updated = incident.clone();
     let mut accepted: Option<Proposal> = None;
@@ -352,9 +378,23 @@ pub(crate) fn finish_ok(
                 .as_ref()
                 .is_some_and(|p| p.proposal.kind == proposal.kind);
         if proposal.context != incident.context || !names_target(data, &incident, &proposal.kind) {
-            data.note(now, Subject::Engine, ActivityKind::Skipped, &incident.context, Some(id), "Dropped a proposal for an object no finding of this incident names.");
+            data.note(
+                now,
+                Subject::Engine,
+                ActivityKind::Skipped,
+                &incident.context,
+                Some(id),
+                "Dropped a proposal for an object no finding of this incident names.",
+            );
         } else if suppressed {
-            data.note(now, Subject::Engine, ActivityKind::Skipped, &incident.context, Some(id), "Dropped a proposal you declined less than 24 hours ago.");
+            data.note(
+                now,
+                Subject::Engine,
+                ActivityKind::Skipped,
+                &incident.context,
+                Some(id),
+                "Dropped a proposal you declined less than 24 hours ago.",
+            );
         } else if accepted.is_none() {
             data.registry.insert(
                 proposal.id,
@@ -379,7 +419,12 @@ pub(crate) fn finish_ok(
     data.incidents.insert(id, updated);
 }
 
-fn settle(data: &mut TwinData, incident: &mut Incident, accepted: Option<Proposal>, now: SystemTime) {
+fn settle(
+    data: &mut TwinData,
+    incident: &mut Incident,
+    accepted: Option<Proposal>,
+    now: SystemTime,
+) {
     let id = incident.id;
     if let Some(proposal) = accepted {
         incident.timeline.push(TimelineEntry {
@@ -388,7 +433,14 @@ fn settle(data: &mut TwinData, incident: &mut Incident, accepted: Option<Proposa
             who: Subject::Twin,
             text: format!("Proposed: {}.", proposal.title),
         });
-        data.note(now, Subject::Twin, ActivityKind::Proposed, &incident.context, Some(id), format!("{} Waiting for approval.", proposal.title));
+        data.note(
+            now,
+            Subject::Twin,
+            ActivityKind::Proposed,
+            &incident.context,
+            Some(id),
+            format!("{} Waiting for approval.", proposal.title),
+        );
         incident.state = IncidentState::ProposalReady;
         incident.proposal = Some(IncidentProposal {
             proposal,
@@ -397,17 +449,17 @@ fn settle(data: &mut TwinData, incident: &mut Incident, accepted: Option<Proposa
         return;
     }
     incident.proposal = None;
-    let namespace = incident.namespace.clone().unwrap_or_default().to_lowercase();
-    let ask = data
-        .memory
-        .runbooks
-        .iter_mut()
-        .find(|r| {
-            r.context == incident.context
-                && r.ask_first
-                && !namespace.is_empty()
-                && r.title.to_lowercase().contains(&namespace)
-        });
+    let namespace = incident
+        .namespace
+        .clone()
+        .unwrap_or_default()
+        .to_lowercase();
+    let ask = data.memory.runbooks.iter_mut().find(|r| {
+        r.context == incident.context
+            && r.ask_first
+            && !namespace.is_empty()
+            && r.title.to_lowercase().contains(&namespace)
+    });
     if let Some(book) = ask {
         book.used_by.push(id);
         let question = format!(
@@ -418,7 +470,8 @@ fn settle(data: &mut TwinData, incident: &mut Incident, accepted: Option<Proposa
             at: now,
             kind: TimelineKind::Waiting,
             who: Subject::Twin,
-            text: "No proposal: a runbook for this namespace says to ask its owners first.".to_owned(),
+            text: "No proposal: a runbook for this namespace says to ask its owners first."
+                .to_owned(),
         });
         incident.state = IncidentState::WaitingOnYou { question };
     } else {
@@ -426,7 +479,8 @@ fn settle(data: &mut TwinData, incident: &mut Incident, accepted: Option<Proposa
             at: now,
             kind: TimelineKind::Closed,
             who: Subject::Twin,
-            text: "The investigation found nothing to change. Reason recorded in the diagnosis.".to_owned(),
+            text: "The investigation found nothing to change. Reason recorded in the diagnosis."
+                .to_owned(),
         });
         incident.state = IncidentState::NoActionNeeded {
             reason: NoAction::Investigated,
@@ -456,18 +510,31 @@ pub(crate) fn abort(
     };
     let text = match why {
         AssistantError::Cancelled => "Investigation stopped. Nothing was written.".to_owned(),
-        AssistantError::Locked => "Investigation cancelled: the app locked. Nothing was written.".to_owned(),
+        AssistantError::Locked => {
+            "Investigation cancelled: the app locked. Nothing was written.".to_owned()
+        }
         AssistantError::Unreachable { .. }
         | AssistantError::ProviderFailed { .. }
         | AssistantError::RateLimited { .. }
         | AssistantError::KeyRejected { .. } => {
             data.model_unreachable = Some(now);
-            format!("The model request to {host} did not get an answer (you pressed Investigate). Not retried.")
+            format!(
+                "The model request to {host} did not get an answer (you pressed Investigate). Not retried."
+            )
         }
         AssistantError::NoProvider
         | AssistantError::CutOff
         | AssistantError::RoundLimit
-        | AssistantError::WrongContext => "The investigation ended without a diagnosis. Nothing was written.".to_owned(),
+        | AssistantError::WrongContext => {
+            "The investigation ended without a diagnosis. Nothing was written.".to_owned()
+        }
     };
-    data.note(now, Subject::Twin, ActivityKind::Skipped, &context, Some(id), text);
+    data.note(
+        now,
+        Subject::Twin,
+        ActivityKind::Skipped,
+        &context,
+        Some(id),
+        text,
+    );
 }
