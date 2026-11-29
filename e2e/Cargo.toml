@@ -1,0 +1,18 @@
+[package]
+name = "lens-e2e"
+description = "Live-cluster end-to-end suite for lens-api, run only by e2e/run.sh against a local kind cluster."
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "AGPL-3.0-or-later"
+publish = false
+
+# Its own workspace root: `cargo test --workspace` at the repo root never builds or runs it.
+[workspace]
+
+[dependencies]
+lens-api = { path = "../crates/lens-api" }
+lens-core = { path = "../crates/lens-core" }
+
+[lints.rust]
+unsafe_code = "forbid"
