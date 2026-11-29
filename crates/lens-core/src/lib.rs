@@ -15,6 +15,7 @@ mod context;
 mod context_display;
 mod custom;
 mod deployments;
+mod ellipsis;
 mod events;
 mod forward;
 mod helm;
@@ -53,6 +54,7 @@ pub use context::{ContextId, ContextInfo, NamespaceScope};
 pub use context_display::{COLOR_SLOTS, ContextDisplay, assign_color_slots, initials};
 pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};
 pub use deployments::{DeploymentCondition, DeploymentRow, DeploymentStrategy, RolloutState};
+pub use ellipsis::{ELLIPSIS, middle_ellipsis};
 pub use events::{EventReasonCount, EventRow, EventType, reason_counts};
 pub use forward::{ForwardId, ForwardRequest, ForwardState, ForwardSummary};
 pub use helm::{
