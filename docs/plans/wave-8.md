@@ -399,3 +399,5 @@ PNG of each mock state of its screen and compares it with the mock before merge.
       `Unsupported`). Mock states before code (F5): managed proposal with patch, PR opened, PR refused by the
       host, source not resolved, direct-write override dialog.
     - **Wave 9 approvals** follow the same split: an approved managed change opens the PR as the approver.
+
+**Decided 2026-11-29** on the owner's delegation: see `docs/plans/decisions.md`.

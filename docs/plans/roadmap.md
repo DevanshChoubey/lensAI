@@ -136,3 +136,9 @@ the user marks as watched.
   raced under load fixed at the cause. Gates green (lens-api 419, lens-app 410, lens-core 152
   tests). Not run against a live cluster: replace, exec, node shell and port-forward need the
   owner's end-to-end check on a throwaway kind cluster. Next: Wave 6 step 0 (Helm, topology).
+- 2026-11-29: Wave 6 step 0 merged: Helm and topology interfaces, the Helm gate bound to the
+  revision, the 60 s values reveal, fixtures for every mock state, `H` and `T` wired, srelens stubs.
+  Gates green (lens-api 441, lens-app 429, lens-core 165 tests). The owner delegated every open
+  decision; they are recorded in `docs/plans/decisions.md`. D6 and A10 are unchanged. Downloads
+  that some choices need wait for the owner's yes: Wave 9's `openidconnect`, the SQLite crate and
+  the wasm toolchain, and kind for the end-to-end test. In progress: H1 to H4.

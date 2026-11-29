@@ -272,3 +272,5 @@ Every UI task renders PNGs of each mock state of its screen and compares them wi
 7. **Settings scope:** the built and disabled split in the table; `settings.toml` via `toml_edit` or JSON.
 8. **Proposal kinds** (closed list above) and **no token streaming** this wave.
 9. **Dependence on Waves 5 and 6:** `HelmRollback` review needs Wave 6's `HelmPlan`; until merged it runs on fixtures.
+
+**Decided 2026-11-29** on the owner's delegation: see `docs/plans/decisions.md`.

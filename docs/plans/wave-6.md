@@ -324,10 +324,12 @@ before merge.
 Decisions where the text above left a choice or could not be followed as written. Each one that
 changes what a later task sees has a row in `docs/interface-requests.md`.
 
-**Owner decisions still open: the plan's defaults are used.** Quitting the app does not wait for a
+**Owner decisions: decided 2026-11-29 on the owner's delegation (`docs/plans/decisions.md`).** Quitting the app does not wait for a
 running Helm rollback or uninstall (a confirmed run is detached from its ticket, so closing the
 screen or switching context does not cancel it either, D4). Release notes are shown openly on the
-screen, never logged and never sent to the assistant. No crate was added.
+screen, never logged and never sent to the assistant. No crate was added. Task H1 starts `helm`
+so it outlives the app (no `kill_on_drop`, its own process group), with a test, so quitting never
+leaves a release pending.
 
 **lens-core** (`helm.rs`, `topology.rs`)
 

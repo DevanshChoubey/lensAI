@@ -324,3 +324,5 @@ Every UI task renders each mock state of its screen and compares it with the moc
 10. **Dependence on Waves 7 and 8:** `Origin`, `Proposal`, `review_proposal` (Wave 7) and the twin engine
     (Wave 8) are used as designed in `docs/plans/wave-7.md` and `docs/plans/sre-agent.md`; until merged, step 0
     runs on fixtures.
+
+**Decided 2026-11-29** on the owner's delegation: see `docs/plans/decisions.md`.
