@@ -780,6 +780,10 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod tests_d6_assistant;
 #[cfg(test)]
+mod tests_h7_assistant;
+#[cfg(test)]
+mod tests_h7_found;
+#[cfg(test)]
 mod tests_terminals;
 #[cfg(test)]
 mod tests_wave5;
