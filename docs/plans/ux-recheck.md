@@ -123,3 +123,20 @@ Counts: 3 blockers, 14 majors and 16 minors (33 issues), plus 2 that are fixed o
 | `C` | Context switcher | Outside text fields |
 | `F5` | Refresh a snapshot, or reconnect now | Outside the terminal |
 | `Ctrl+=`, `Ctrl+-`, `Ctrl+0` | Zoom in, zoom out, fit | Topology canvas focused |
+
+## As built (branch wave10/ux-ctx)
+
+| Id | State | Notes |
+|---|---|---|
+| UXR-C1 | done | `lens_core::middle_ellipsis` (the mock's `mid`), `shell/fit.rs` (`mid_fit`, `mid_label`, `name_cut`, `name_tip`). Card, rail tooltip, scope chip, status bar, pod "on" line and detail chips. Terminals (`screens/terminals`), the palette and the dock strip still print the name as is. |
+| UXR-C2 | done | `lens_core::assign_rail_labels`. Follows the mock's drawn labels (`data·prod`), not the plan's extra "last segment alone" step, which the mock does not use. |
+| UXR-C3 | done | `shell/switcher.rs`; `C` in `keymap/ux.rs`. "Manage connections" opens Settings (there is no Connections page). |
+| UXR-C4 | done | Rail tiles in a `ScrollArea`, fades at the scrolling edge, current tile scrolled into view. |
+| UXR-F1 | partly | Labelled action on every line, `F5`. Open: the attempt number and next-try time; `lens-api` reports neither (interface request). |
+| UXR-F2 | done | "Pod: snapshot, read …", "Log stream: live" / "Log stream: connecting". |
+| UXR-F3 | done | Status bar connection word is a button with a popup and Reconnect. |
+| UXR-P1 | done | Panel only with a selection, Close and Esc. With none, a one-line hint over the full-width canvas (kept so the existing hint tests stay valid; the mock draws no hint). |
+| UXR-P2 | done | Cap banner is one line with a Details disclosure (closed by default). The partial banner is unchanged. |
+| UXR-O1 | partly | Pan by drag and wheel, zoom by Ctrl+wheel, controls and Ctrl+= / Ctrl+- / Ctrl+0 (`Scope::Topology`). Open: Ctrl+wheel zooms toward the pointer (it zooms about the top left), Space+drag, and scrolling a selected node into view. |
+| UXR-O2 | done | Ready count as its own pill, middle-ellipsis names, the card tooltip has kind, name, namespace and readiness. |
+| UXR-L1 to L5 | open | Not started on this branch (time). L3's `W` already toggles wrap in the logs screen; the horizontal scroll is not built. L5 can reuse `shell/rail.rs` `scroll_edges` and `paint_fades`. |

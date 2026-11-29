@@ -15,6 +15,7 @@
 //! Matching is exact: Alt+1 is not "1", and `L` is not Alt+L or Ctrl+L. (egui's own
 //! `consume_key` ignores extra Shift and Alt, which would make them the same.)
 
+mod tabs;
 mod types;
 mod ux;
 pub mod view;
@@ -22,69 +23,12 @@ mod wave5;
 mod wave6;
 mod wave7;
 
-pub use types::{Group, HintOn};
+pub use tabs::{SECTIONS, Section, TabPress, take_tab_keys};
+pub use types::{Group, HintOn, Scope};
 pub use ux::UxAction;
 
 use crate::shell::NavItem;
 use egui::{Context, Event, Key, Modifiers};
-
-/// Who is listening for a binding. A scope is only asked for when it applies, so the same key
-/// can mean different things in different places (`L` opens the logs from the list and from the
-/// detail).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Scope {
-    /// Everywhere (the app).
-    Anywhere,
-    /// Alt+1 to Alt+9 (the shell).
-    Contexts,
-    /// "Go" keys, outside text fields (the app).
-    Go,
-    /// The Pods list is showing (the app).
-    Pods,
-    /// The Deployments list is showing (the app).
-    Deployments,
-    /// The Nodes list is showing (the app).
-    Nodes,
-    /// One of the generic lists (`StatefulSets` to Roles), Secrets or Custom resources is showing
-    /// (the app).
-    Kinds,
-    /// A pod's detail is showing (the detail screen).
-    PodDetail,
-    /// A list whose selected row can be edited as YAML is showing: Pods (no detail open),
-    /// Deployments, Nodes or a generic list (the app).
-    EditYaml,
-    /// The Edit YAML screen is open (the app).
-    Editor,
-    /// The Pods list or a pod's detail is showing, so `S` opens a shell in the pod (the app).
-    Shell,
-    /// The command palette is open (the app, for the palette).
-    Palette,
-    /// The keyboard map is open (the app).
-    Overlay,
-    /// The Topology canvas is showing (the Topology screen, `keymap/ux.rs`).
-    Topology,
-}
-
-impl Scope {
-    /// Whether the scope's keys still work while a modal (the palette, the keyboard map, a
-    /// confirmation) is open. The screens' own keys wait: `L` in the palette's input is a
-    /// letter, and `Del` behind a confirmation must not ask twice.
-    const fn works_under_modal(self) -> bool {
-        match self {
-            Self::Anywhere | Self::Contexts | Self::Palette | Self::Overlay => true,
-            Self::Go
-            | Self::Pods
-            | Self::Deployments
-            | Self::Nodes
-            | Self::Kinds
-            | Self::PodDetail
-            | Self::EditYaml
-            | Self::Shell
-            | Self::Editor
-            | Self::Topology => false,
-        }
-    }
-}
 
 /// What a key asks for. The owner of the scope decides how; the table only names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -717,25 +661,30 @@ pub fn all() -> impl Iterator<Item = &'static Binding> {
 
 /// Whether `event` is a press of `binding`'s key with exactly its modifiers.
 fn matches(event: &Event, binding: &Binding) -> bool {
+    pressed(event, binding.key, binding.modifiers, binding.repeats)
+}
+
+/// Whether `event` is a press of `want` with exactly `modifiers` (a held key only if `repeats`).
+fn pressed(event: &Event, want: Key, modifiers: Modifiers, repeats: bool) -> bool {
     let Event::Key {
         key,
         pressed: true,
         repeat,
-        modifiers,
+        modifiers: down,
         ..
     } = event
     else {
         return false;
     };
-    if *key != binding.key || (*repeat && !binding.repeats) {
+    if *key != want || (*repeat && !repeats) {
         return false;
     }
     // `?` is Shift+/ on most layouts: the key already says it.
-    let mut pressed = *modifiers;
-    if binding.key == Key::Questionmark {
-        pressed.shift = false;
+    let mut down = *down;
+    if want == Key::Questionmark {
+        down.shift = false;
     }
-    pressed.matches_exact(binding.modifiers)
+    down.matches_exact(modifiers)
 }
 
 /// Where [`set_modal`] keeps its flag.

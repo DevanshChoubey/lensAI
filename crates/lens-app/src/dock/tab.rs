@@ -220,3 +220,33 @@ impl Tab {
         self.session
     }
 }
+
+impl Tab {
+    /// Every line the tab holds, the scrollback then the screen, as text with the trailing blank
+    /// lines left off ("Copy all text", UXR-K1 and K4).
+    pub(super) fn all_text(&self) -> String {
+        let mut lines = self.grid.scrollback(self.grid.scrollback_len());
+        for row in 0..self.size.rows {
+            let line = (0..self.size.cols)
+                .map(|col| self.grid.cell(row, col).unwrap_or(TermCell::BLANK))
+                .collect();
+            lines.push(line);
+        }
+        let mut text: Vec<String> = lines.iter().map(|l| super::paint::line_text(l)).collect();
+        while text.last().is_some_and(String::is_empty) {
+            text.pop();
+        }
+        text.join("\n")
+    }
+
+    /// Whether closing the tab asks first (the mock's `dockCloseReq`): a live pod shell, whose
+    /// commands would stop, or a node shell, whose privileged pod is deleted. A local terminal
+    /// and an ended session close at once.
+    pub(super) fn asks_before_closing(&self) -> bool {
+        match self.kind() {
+            TerminalKind::NodeShell { .. } => true,
+            TerminalKind::PodExec { .. } => self.state().is_live(),
+            TerminalKind::Local { .. } => false,
+        }
+    }
+}

@@ -10,6 +10,8 @@ mod actions;
 mod api;
 mod apply;
 mod assistant;
+#[macro_use]
+mod backend_delivery;
 mod backend;
 #[doc(hidden)]
 mod delegate;
@@ -20,6 +22,7 @@ mod helm;
 mod kubeconfig;
 mod lock;
 mod logs;
+mod merge_patch;
 mod node_shell;
 mod reveal;
 mod settings;
@@ -30,8 +33,8 @@ mod twin;
 
 pub use actions::{ActionPlan, Confirmation};
 pub use api::{
-    Api, ApiError, KindSource, OverviewSources, ProblemSources, ProposalReview, Ticket, TicketPoll,
-    Watch,
+    ATTENTION_AFTER, Api, ApiError, DeliveryPlan, DeliveryPrepareError, KindSource, MappedWatch,
+    OverviewSources, ProblemSources, ProposalReview, Ticket, TicketPoll, Watch,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use assistant::{
@@ -44,10 +47,11 @@ pub use assistant::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, WatchSink};
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{
-    ActionBehavior, ApplyBehavior, ExecScript, FIXTURE_RESOURCE_VERSION, FixtureBackend, Gate,
-    HelmAvailability, HelmRun, HelmScenario, LogStep, MOCK_HELM_WEBHOOK_ERROR,
-    MOCK_UNREADABLE_REASON, RevealBehavior, Scenario, Step, StoredRelease, StoredRevision,
-    fixture_epoch, topology_fixtures_pub as topology_fixtures,
+    ActionBehavior, AppliedPatch, ApplyBehavior, DeliveryScenario, ExecScript,
+    FIXTURE_RESOURCE_VERSION, FixtureBackend, Gate, HelmAvailability, HelmRun, HelmScenario,
+    LogStep, MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, NetScenario, RevealBehavior,
+    Scenario, Step, StoredRelease, StoredRevision, crd_kind, fixture_epoch,
+    topology_fixtures_pub as topology_fixtures,
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
 pub use helm::{HelmPlan, RevealedValues, ValuesPlan};
@@ -56,6 +60,7 @@ pub use lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticat
 #[cfg(feature = "fixtures")]
 pub use lock::{FixtureAuthenticator, FixtureSignIn};
 pub use logs::{DEFAULT_LOG_CAPACITY, LogRequest, LogSink, LogStream};
+pub use merge_patch::{CONTROLLER_NOTE, MergePatchPlan, MergePatchRequest};
 pub use node_shell::{
     DEFAULT_NODE_SHELL_IMAGE, MANAGED_BY_LABEL, MANAGED_BY_VALUE, NODE_SHELL_LABEL,
     NODE_SHELL_NAMESPACE, NodeShellPlan, NodeShellSpec,

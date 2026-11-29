@@ -1,10 +1,12 @@
 //! The terminal under the strip: the selected tab's grid, its banner lines, its keyboard.
 
 use super::keys::{Typed, from_event};
+use super::menu;
 use super::no_shell;
 use super::paint::{self, CursorAt, Grid, Metrics};
 use super::palette::TermPalette;
 use super::tab::Tab;
+use super::tab::TabId;
 use super::{Dock, grid_id};
 use crate::shell::{ContentCtx, format_hms};
 use egui::{EventFilter, Rect, Sense, Ui, Vec2};
@@ -175,7 +177,15 @@ pub(super) fn show(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
         let points = ui.input(|i| i.smooth_scroll_delta.y);
         tab.scroll_by(metrics.lines_in(points));
     }
-    let lines = lines_of(tab, ctx);
+    let mut lines = lines_of(tab, ctx);
+    // An ended session keeps two rows under its banner for Reconnect, Close tab and Copy all
+    // text (UXR-K4).
+    let ended = menu::ended_now(tab);
+    if ended {
+        let room = usize::from(tab.size().rows).saturating_sub(2);
+        let excess = lines.len().saturating_sub(room);
+        lines.drain(..excess);
+    }
     let cursor = tab.grid().cursor();
     let live = tab.state().is_live();
     let at = (live && cursor.visible && tab.scroll() == 0).then_some(CursorAt {
@@ -189,12 +199,29 @@ pub(super) fn show(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
         id: id.with("row"),
     };
     paint::paint(ui, inner, &grid, &pal, &metrics);
+    if ended {
+        let id = tab.id;
+        ended_row(ui, dock, inner, lines.len(), &metrics, id);
+    }
     ui.advance_cursor_after_rect(area);
+}
+
+/// The ended session's buttons, on the row after its last line.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn ended_row(ui: &mut Ui, dock: &mut Dock, inner: Rect, used: usize, metrics: &Metrics, id: TabId) {
+    let rows = f32::from(u16::try_from(used).unwrap_or(u16::MAX));
+    let top = inner.top() + rows * metrics.row_h + 4.0;
+    let rect = Rect::from_min_max(egui::pos2(inner.left(), top), inner.max);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    if let Some(choice) = menu::ended_actions(&mut child, id) {
+        dock.choose(ui, choice);
+    }
 }
 
 /// What the terminal says before any tab is open.
 fn empty(ui: &mut Ui, area: Rect, pal: &TermPalette) {
-    let text = "No terminal is open. Press + for a new one, or S on a pod.";
+    // The mock's words with no session open (UXR-K5).
+    let text = "No terminal sessions. New terminal opens kubectl bound to the current context; Shell on a pod opens one in its container.";
     ui.painter().text(
         area.min + PAD,
         egui::Align2::LEFT_TOP,

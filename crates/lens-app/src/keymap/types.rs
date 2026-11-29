@@ -1,6 +1,64 @@
-//! The overlay column and bottom-bar screen names of the keymap table.
+//! The scopes, overlay columns and bottom-bar screen names of the keymap table.
 
-/// The column a binding is listed in on the `?` overlay (the mock's three groups).
+/// Who is listening for a binding. A scope is only asked for when it applies, so the same key
+/// can mean different things in different places (`L` opens the logs from the list and from the
+/// detail).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// Everywhere (the app).
+    Anywhere,
+    /// Alt+1 to Alt+9 (the shell).
+    Contexts,
+    /// "Go" keys, outside text fields (the app).
+    Go,
+    /// The Pods list is showing (the app).
+    Pods,
+    /// The Deployments list is showing (the app).
+    Deployments,
+    /// The Nodes list is showing (the app).
+    Nodes,
+    /// One of the generic lists (`StatefulSets` to Roles), Secrets or Custom resources is showing
+    /// (the app).
+    Kinds,
+    /// A pod's detail is showing (the detail screen).
+    PodDetail,
+    /// A list whose selected row can be edited as YAML is showing: Pods (no detail open),
+    /// Deployments, Nodes or a generic list (the app).
+    EditYaml,
+    /// The Edit YAML screen is open (the app).
+    Editor,
+    /// The Pods list or a pod's detail is showing, so `S` opens a shell in the pod (the app).
+    Shell,
+    /// The command palette is open (the app, for the palette).
+    Palette,
+    /// The keyboard map is open (the app).
+    Overlay,
+    /// The Topology canvas is showing (the Topology screen, `keymap/ux.rs`).
+    Topology,
+}
+
+impl Scope {
+    /// Whether the scope's keys still work while a modal (the palette, the keyboard map, a
+    /// confirmation) is open. The screens' own keys wait: `L` in the palette's input is a
+    /// letter, and `Del` behind a confirmation must not ask twice.
+    pub(super) const fn works_under_modal(self) -> bool {
+        match self {
+            Self::Anywhere | Self::Contexts | Self::Palette | Self::Overlay => true,
+            Self::Go
+            | Self::Pods
+            | Self::Deployments
+            | Self::Nodes
+            | Self::Kinds
+            | Self::PodDetail
+            | Self::EditYaml
+            | Self::Shell
+            | Self::Editor
+            | Self::Topology => false,
+        }
+    }
+}
+
+/// The column a binding is listed in on the `?` overlay (the mock's first three groups).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
     /// "Anywhere".

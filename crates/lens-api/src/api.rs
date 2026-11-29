@@ -277,9 +277,16 @@ impl<T> Drop for Watch<T> {
 
 mod actions;
 mod apply;
+mod delivery;
+mod delivery_actions;
+pub use delivery::ATTENTION_AFTER;
+pub use delivery_actions::{DeliveryPlan, DeliveryPrepareError};
+mod delivery_watch;
+pub use delivery_watch::MappedWatch;
 mod derived;
 mod forwards;
 mod helm;
+mod net;
 mod terminals;
 pub use derived::ProblemSources;
 pub(crate) use derived::{ProblemResults, problems_of};
@@ -288,6 +295,7 @@ mod wave7;
 pub use wave7::ProposalReview;
 mod kinds;
 mod merge;
+mod merge_patch;
 mod overview;
 mod overview_capacity;
 mod overview_counts;
@@ -305,11 +313,18 @@ mod tests_actions;
 #[cfg(test)]
 mod tests_apply;
 #[cfg(test)]
+mod tests_delivery;
+#[cfg(feature = "fixtures")]
+#[cfg(test)]
+mod tests_delivery_engine;
+#[cfg(test)]
 mod tests_forwards;
 #[cfg(test)]
 mod tests_helm;
 #[cfg(test)]
 mod tests_kinds;
+#[cfg(test)]
+mod tests_net;
 #[cfg(test)]
 mod tests_overview;
 #[cfg(test)]
