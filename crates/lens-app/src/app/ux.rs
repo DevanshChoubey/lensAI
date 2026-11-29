@@ -27,7 +27,26 @@ impl Running {
     pub(super) fn ux_key(&mut self, ctx: &egui::Context, action: crate::keymap::UxAction) {
         match action {
             crate::keymap::UxAction::ContextSwitcher => crate::shell::open_switcher(ctx),
-            crate::keymap::UxAction::Refresh => self.reconnect(),
+            crate::keymap::UxAction::Refresh => self.refresh(),
+        }
+    }
+}
+
+impl Running {
+    /// The start-of-frame step: a freshness line's Refresh or Reconnect button (UXR-F1).
+    pub(super) fn ux_step(&mut self, ctx: &egui::Context) {
+        if crate::shell::take_refresh_request(ctx) {
+            self.refresh();
+        }
+    }
+
+    /// Refresh or Reconnect, from a freshness line or `F5`: Helm reads its releases again (it has
+    /// no watch); every other screen restarts the open context's watches.
+    fn refresh(&mut self) {
+        if self.shell.current().screen() == crate::shell::Screen::Helm {
+            self.reread_helm();
+        } else {
+            self.reconnect();
         }
     }
 }

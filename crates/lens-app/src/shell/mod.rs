@@ -23,7 +23,8 @@ mod views;
 
 pub use fit::{CONTEXT_CHIP_CHARS, mid_fit, mid_label};
 pub use freshness::{
-    FreshnessOpts, FreshnessText, LineKind, SLOW_CONNECT, freshness_line, freshness_text,
+    FreshnessOpts, FreshnessText, LineAction, LineKind, SLOW_CONNECT, freshness_line,
+    freshness_text, line_action, take_refresh_request,
 };
 pub(crate) use scope::open_picker;
 pub use scope::{NamespaceChoices, namespace_choices, scope_label};
