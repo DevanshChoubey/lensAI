@@ -9,9 +9,12 @@
 
 use super::classify::query_error;
 use super::kube_error::{CallError, call};
+use super::{drain, patch_actions};
 use crate::actions::target_of;
 use crate::backend::BoxFuture;
-use lens_core::{Action, ActionOutcome, DryRun, ObjectRef, QueryError, QueryErrorKind, Target};
+use lens_core::{
+    Action, ActionOutcome, Clock, DryRun, ObjectRef, QueryError, QueryErrorKind, Target,
+};
 use srelens_kube::client_cache::ClientCache;
 use srelens_kube::k8s_openapi::api::core::v1::Pod;
 use srelens_kube::kube::Api;
@@ -118,36 +121,33 @@ fn delete_outcome(
     }
 }
 
-/// The honest answer for an action this build does not send yet. Replaced by the Wave 3
-/// srelens task; until then nothing reaches the cluster.
-fn not_wired(action: Action, target: &ObjectRef) -> QueryError {
-    QueryError {
-        kind: QueryErrorKind::Other,
-        target: target_of(target),
-        message: format!(
-            "{} is not wired in this build yet; nothing was changed",
-            action.verb()
-        ),
-    }
-}
-
 pub(super) fn prepare(
     cache: Arc<ClientCache>,
+    clock: Arc<dyn Clock>,
     action: Action,
     target: &ObjectRef,
 ) -> BoxFuture<Result<(String, DryRun), QueryError>> {
+    let target = target.clone();
     match action {
-        Action::DeletePod => {}
+        Action::DeletePod => delete_prepare(cache, target),
         Action::ScaleDeployment { .. }
         | Action::RestartDeployment
         | Action::CordonNode
-        | Action::UncordonNode
-        | Action::DrainNode => {
-            let error = not_wired(action, target);
-            return Box::pin(async move { Err(error) });
+        | Action::UncordonNode => Box::pin(async move {
+            patch_actions::prepare(&cache, clock.as_ref(), action, &target)
+                .await
+                .map_err(|e| *e)
+        }),
+        Action::DrainNode => {
+            Box::pin(async move { drain::prepare(&cache, &target).await.map_err(|e| *e) })
         }
     }
-    let target = target.clone();
+}
+
+fn delete_prepare(
+    cache: Arc<ClientCache>,
+    target: ObjectRef,
+) -> BoxFuture<Result<(String, DryRun), QueryError>> {
     Box::pin(async move {
         let shown = target_of(&target);
         let client = cache
@@ -183,23 +183,32 @@ pub(super) fn prepare(
 
 pub(super) fn execute(
     cache: Arc<ClientCache>,
+    clock: Arc<dyn Clock>,
     action: Action,
     target: &ObjectRef,
     resource_version: &str,
 ) -> BoxFuture<ActionOutcome> {
+    let target = target.clone();
+    let resource_version = resource_version.to_owned();
     match action {
-        Action::DeletePod => {}
+        Action::DeletePod => delete_execute(cache, target, resource_version),
         Action::ScaleDeployment { .. }
         | Action::RestartDeployment
         | Action::CordonNode
-        | Action::UncordonNode
-        | Action::DrainNode => {
-            let error = not_wired(action, target);
-            return Box::pin(async move { ActionOutcome::Failed(error) });
+        | Action::UncordonNode => Box::pin(async move {
+            patch_actions::execute(&cache, clock.as_ref(), action, &target, &resource_version).await
+        }),
+        Action::DrainNode => {
+            Box::pin(async move { drain::execute(&cache, &target, &resource_version).await })
         }
     }
-    let target = target.clone();
-    let resource_version = resource_version.to_owned();
+}
+
+fn delete_execute(
+    cache: Arc<ClientCache>,
+    target: ObjectRef,
+    resource_version: String,
+) -> BoxFuture<ActionOutcome> {
     Box::pin(async move {
         let shown = target_of(&target);
         if resource_version.is_empty() {
