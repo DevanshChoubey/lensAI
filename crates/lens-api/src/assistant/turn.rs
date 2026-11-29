@@ -138,6 +138,12 @@ impl TurnShared {
         change(&mut self.lock().steps);
     }
 
+    /// Whether the turn already ended (stopped, failed or answered) or was taken.
+    pub(crate) fn ended(&self) -> bool {
+        let inner = self.lock();
+        inner.result.is_some() || inner.taken
+    }
+
     /// Ends the turn with `result` unless it already ended or was taken.
     pub(crate) fn finish(&self, result: Result<(Answer, Vec<Proposal>), AssistantError>) {
         let mut inner = self.lock();
@@ -493,6 +499,11 @@ pub(crate) async fn drive(input: TurnInput, shared: &TurnShared) -> Finished {
         sent: input.prompt.len() as u64,
     };
     for _ in 0..MAX_ROUNDS {
+        // Stop aborts the task only at its next `.await`; a task still running when Stop lands
+        // must not start another round (D4, D6).
+        if shared.ended() {
+            return Err(AssistantError::Cancelled);
+        }
         let round = one_round(&input, &turns, &tools).await?;
         match round.stop {
             Some(StopReason::EndTurn) => {
