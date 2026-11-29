@@ -60,6 +60,20 @@ impl Running {
         }
     }
 
+    /// Ctrl+Enter on the Edit YAML screen: the server dry run of the text as it stands.
+    pub(super) fn editor_dry_run(&mut self) {
+        if let Some(editor) = &mut self.w5.edit {
+            editor.dry_run(&self.api);
+        }
+    }
+
+    /// Ctrl+Shift+Enter on the Edit YAML screen: asks to apply (the confirmation follows).
+    pub(super) fn editor_request_apply(&mut self) {
+        if let Some(editor) = &mut self.w5.edit {
+            editor.request_apply();
+        }
+    }
+
     /// Esc on the Edit YAML screen: closes it, but edited text asks for a second press first.
     pub(super) fn close_editor(&mut self) {
         if self.w5.edit.as_mut().is_none_or(Editor::may_close) {

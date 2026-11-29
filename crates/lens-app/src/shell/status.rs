@@ -70,6 +70,7 @@ pub fn rail_status<T>(result: Option<&QueryResult<T>>) -> RailStatus {
         Some(QueryResult::Unsupported { .. }) => (RailHealth::Warn, "not supported".to_owned()),
         Some(QueryResult::Error(error)) => match error.kind {
             QueryErrorKind::AuthExpired => (RailHealth::Warn, "signed out".to_owned()),
+            QueryErrorKind::Unsupported => (RailHealth::Warn, "not supported".to_owned()),
             QueryErrorKind::Forbidden
             | QueryErrorKind::NotServed
             | QueryErrorKind::ConnectionFailed

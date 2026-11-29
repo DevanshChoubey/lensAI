@@ -16,7 +16,7 @@ use crate::app::App;
 use crate::app::tests::{harness_sized, has_label, wait_until};
 use egui::accesskit::Role;
 use egui_kittest::{Harness, kittest::Queryable};
-use lens_api::{FixtureBackend, Scenario, Step, fixture_epoch};
+use lens_api::{FixtureBackend, Gate, Scenario, Step, fixture_epoch};
 use lens_core::{
     Action, ActionRisk, ContextId, ContextInfo, NamespacePhase, NamespaceRow, NodeReady, NodeRow,
     QueryErrorKind, ResultScope,
@@ -330,18 +330,22 @@ fn a_blocked_drain_shows_the_partial_outcome_through_the_real_app_path() {
 
 #[test]
 fn a_detail_whose_node_left_the_list_says_so_instead_of_showing_old_facts() {
+    // The list loses the first node once the detail is open: a gate, not a pause, so a slow
+    // machine cannot drop the row before the test has opened it.
+    let gate = Gate::new();
     let steps = vec![
         Step::Rows(
             vec![bare_node("web-1"), bare_node("web-2")],
             ResultScope::Complete,
         ),
-        Step::Wait(Duration::from_millis(600)),
+        Step::Until(gate.clone()),
         Step::Rows(vec![bare_node("web-2")], ResultScope::Complete),
         Step::Hang,
     ];
     let mut h = open_nodes(lab(steps), egui::Key::Num1);
     select_and_open(&mut h, "web-1");
     h.get_by_label("Close node");
+    gate.open();
     wait_until(&mut h, "the node to leave", |h| {
         has_label(h, "web-1 is no longer listed")
     });
@@ -394,8 +398,10 @@ fn without_a_metrics_server_the_cpu_and_memory_cells_say_unknown_never_zero() {
     wait_until(&mut h, "live nodes", |h| {
         has_label(h, "Live, watching 1 node")
     });
+    // `query_all`, not `get_all`: the latter panics while no cell says "unknown" yet, which would
+    // end the wait on the first frame instead of waiting for the usage read to answer.
     wait_until(&mut h, "unknown usage", |h| {
-        h.get_all_by_label("unknown").count() >= 2
+        h.query_all_by_label("unknown").count() >= 2
     });
     assert!(h.query_all_by_label_contains("(0%)").next().is_none());
 }

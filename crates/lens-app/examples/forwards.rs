@@ -73,7 +73,7 @@ fn wait_for(h: &mut H, what: &str, ready: impl Fn(&H) -> bool) -> Result<()> {
 }
 
 fn has(h: &H, text: &str) -> bool {
-    h.query_by_label_contains(text).is_some()
+    h.query_all_by_label_contains(text).next().is_some()
 }
 
 fn save(h: &mut H, name: &str) -> Result<()> {
@@ -129,5 +129,41 @@ fn main() -> Result<()> {
     h.get_by_label("Start forward").click();
     h.run_steps(4);
     save(&mut h, "forwards-invalid")?;
+
+    // The Forward buttons of a Service's detail and of a pod's detail open the same dialog,
+    // filled in for the object (Wave 5 close-out).
+    let mut h = live(false)?;
+    if let Some(entry) = h.get_all_by_label("Services").next() {
+        entry.click();
+    }
+    wait_for(&mut h, "the services", |h| has(h, "checkout-api"))?;
+    h.get_by_label("checkout-api").click();
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    wait_for(&mut h, "the detail", |h| has(h, "Close details"))?;
+    h.run_steps(4);
+    save(&mut h, "detail-service-forward")?;
+    h.get_by_label("Forward").click();
+    wait_for(&mut h, "the dialog", |h| has(h, "New port forward"))?;
+    save(&mut h, "forwards-from-service")?;
+
+    let mut h = live(false)?;
+    if let Some(entry) = h.get_all_by_label("Services").next() {
+        entry.click();
+    }
+    wait_for(&mut h, "the services", |h| has(h, "checkout-api"))?;
+    h.get_by_label("checkout-api").click();
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    wait_for(&mut h, "the detail", |h| {
+        has(h, "checkout-api-7d9f8c6b5-2xkqp")
+    })?;
+    h.get_by_label("checkout-api-7d9f8c6b5-2xkqp").click();
+    wait_for(&mut h, "the pod", |h| has(h, "Containers"))?;
+    h.run_steps(4);
+    save(&mut h, "detail-pod-forward")?;
+    h.get_by_label("Forward").click();
+    wait_for(&mut h, "the dialog", |h| has(h, "New port forward"))?;
+    save(&mut h, "forwards-from-pod")?;
     Ok(())
 }

@@ -98,21 +98,29 @@ fn body(ui: &mut Ui, theme: &Theme, editor: &Editor) -> Option<PanelAction> {
             notice(ui, theme, Look::Bad, Some("Could not read the object"), why);
             return None;
         }
+        Load::Unsupported(why) => {
+            notice(ui, theme, Look::Warn, Some("Not supported"), why);
+            return None;
+        }
         Load::Ready => {}
     }
     let mut action = None;
     let plan = editor.plan();
+    // A conflict keeps its own checks: when it was found at confirm the plan is gone, and the
+    // mock still lists "Out of date" and "Owned by Helm" beside both versions.
+    let mut listed: Option<&[ApplyCheck]> = plan.map(ApplyPlan::checks);
     if let Some((opened, conflict)) = editor.conflict() {
         conflict_notice(ui, theme, editor, opened, conflict);
         action = conflict_table(ui, theme, conflict);
+        listed = Some(&conflict.checks);
     } else {
         dry_run_notice(ui, theme, editor, plan);
         if let Some(plan) = plan {
             changes(ui, theme, plan);
         }
     }
-    if let Some(plan) = plan {
-        checks(ui, theme, plan);
+    if let Some(list) = listed {
+        checks(ui, theme, list);
     }
     ui.add_space(10.0);
     notice(
@@ -140,6 +148,10 @@ fn dry_run_notice(ui: &mut Ui, theme: &Theme, editor: &Editor, plan: Option<&App
     }
     if let Prepare::Failed(why) = &editor.prepare {
         notice(ui, theme, Look::Bad, Some("The dry run did not run"), why);
+        return;
+    }
+    if let Prepare::Unsupported(why) = &editor.prepare {
+        notice(ui, theme, Look::Warn, Some("Not supported"), why);
         return;
     }
     let Some(plan) = plan else {
@@ -383,9 +395,9 @@ fn change_row(ui: &mut Ui, theme: &Theme, change: &FieldChange) {
     ui.add_space(4.0);
 }
 
-fn checks(ui: &mut Ui, theme: &Theme, plan: &ApplyPlan) {
+fn checks(ui: &mut Ui, theme: &Theme, list: &[ApplyCheck]) {
     heading(ui, theme, "Checks", 14.0);
-    for check in plan.checks() {
+    for check in list {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             pill(

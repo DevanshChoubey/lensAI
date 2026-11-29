@@ -8,8 +8,8 @@
 
 use crate::confirm::ApplyEnd;
 use lens_api::{Api, ApplyPlan, Ticket, TicketPoll};
-use lens_core::{ApplyCheck, ApplyConflict, ObjectRef, QueryError, QueryResult};
-use std::fmt::{self, Write as _};
+use lens_core::{ApplyCheck, ApplyConflict, ObjectRef, QueryError, QueryErrorKind, QueryResult};
+use std::fmt;
 
 /// Which half of the left pane is shown (the mock's Edit and Diff buttons).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +26,8 @@ pub(super) enum Load {
     Loading(Ticket<QueryResult<String>>),
     /// The object could not be read; nothing is editable. The words say why.
     Failed(String),
+    /// The object will never be editable here (a Secret, rule D7). The engine's reason.
+    Unsupported(String),
     /// The text is loaded.
     Ready,
 }
@@ -38,6 +40,8 @@ pub(super) enum Prepare {
     Running(Ticket<Result<ApplyPlan, QueryError>>),
     /// It failed to reach the cluster; no plan exists.
     Failed(String),
+    /// The engine refused the object for good (a Secret, rule D7); no dry run will ever run.
+    Unsupported(String),
 }
 
 /// A plan and the text it was prepared for.
@@ -168,7 +172,11 @@ impl Editor {
                     self.load = Load::Failed(format!("This object cannot be read: {reason}"));
                 }
                 TicketPoll::Ready(QueryResult::Error(error)) => {
-                    self.load = Load::Failed(format!("{}: {}", error.kind, error.message));
+                    self.load = if error.kind == QueryErrorKind::Unsupported {
+                        Load::Unsupported(error.message)
+                    } else {
+                        Load::Failed(format!("{}: {}", error.kind, error.message))
+                    };
                 }
                 TicketPoll::Lost => {
                     self.load = Load::Failed("the read stopped before it answered".to_owned());
@@ -199,7 +207,11 @@ impl Editor {
                 self.prepare = Prepare::Idle;
             }
             TicketPoll::Ready(Err(error)) => {
-                self.prepare = Prepare::Failed(format!("{}: {}", error.kind, error.message));
+                self.prepare = if error.kind == QueryErrorKind::Unsupported {
+                    Prepare::Unsupported(error.message)
+                } else {
+                    Prepare::Failed(format!("{}: {}", error.kind, error.message))
+                };
             }
             TicketPoll::Lost => {
                 self.prepare = Prepare::Failed("the dry run stopped before it answered".to_owned());
@@ -237,7 +249,7 @@ impl Editor {
     }
 
     /// Asks the server for a dry run of the text on screen.
-    pub(super) fn dry_run(&mut self, api: &Api) {
+    pub(crate) fn dry_run(&mut self, api: &Api) {
         if !self.can_dry_run() {
             return;
         }
@@ -274,7 +286,7 @@ impl Editor {
     }
 
     /// Apply: hands the plan to the app, which opens the confirmation. Nothing is sent yet.
-    pub(super) fn request_apply(&mut self) {
+    pub(crate) fn request_apply(&mut self) {
         if !self.can_apply() {
             return;
         }
@@ -345,7 +357,7 @@ impl Editor {
         };
         let (now_version, cluster_now) =
             (conflict.now_version.clone(), conflict.cluster_now.clone());
-        let Some(rebound) = rebind_version(&self.text, &now_version) else {
+        let Some(rebound) = Api::rebase(&self.text, conflict) else {
             self.banner = Some(
                 "The text has no metadata.resourceVersion line this screen can rewrite. Use \
                  Discard my edits, or set the version by hand."
@@ -386,34 +398,6 @@ impl Editor {
 
 fn is_invalid(check: &ApplyCheck) -> bool {
     matches!(check, ApplyCheck::Invalid { .. })
-}
-
-/// `text` with the `metadata.resourceVersion` line set to `version`, quoted as the API server
-/// writes it. `None` when `metadata:` has no such line. Only that one line changes.
-pub(super) fn rebind_version(text: &str, version: &str) -> Option<String> {
-    let mut in_metadata = false;
-    let mut child_indent: Option<usize> = None;
-    let mut out = String::with_capacity(text.len() + 8);
-    let mut done = false;
-    for piece in text.split_inclusive('\n') {
-        let line = piece.trim_end_matches(['\n', '\r']);
-        let indent = line.len() - line.trim_start().len();
-        if indent == 0 && !line.trim().is_empty() {
-            in_metadata = line.trim_end() == "metadata:";
-            child_indent = None;
-        } else if in_metadata && !line.trim().is_empty() {
-            let wanted = *child_indent.get_or_insert(indent);
-            if !done && indent == wanted && line.trim_start().starts_with("resourceVersion:") {
-                out.push_str(&" ".repeat(indent));
-                let _ = write!(out, "resourceVersion: \"{version}\"");
-                out.push_str(piece.get(line.len()..).unwrap_or(""));
-                done = true;
-                continue;
-            }
-        }
-        out.push_str(piece);
-    }
-    done.then_some(out)
 }
 
 #[cfg(test)]
@@ -460,33 +444,13 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        assert!(matches!(editor.load, Load::Failed(_)));
+        // The engine's refusal is the permanent kind, so the screen can say "not supported"
+        // instead of "could not read" (rule A1).
+        let Load::Unsupported(why) = &editor.load else {
+            panic!("expected Unsupported");
+        };
+        assert!(why.contains("never read"), "{why}");
         assert_eq!(editor.text, "");
         assert!(!editor.can_dry_run());
-    }
-
-    // provenance: derived from how the API server writes an object: `resourceVersion` is a
-    // quoted string directly under `metadata`; a nested `resourceVersion` (in `ownerReferences`
-    // or a template) is another field and must not change.
-    #[test]
-    fn only_the_metadata_resource_version_line_is_rewritten() {
-        let text = "kind: X\nmetadata:\n  name: a\n  resourceVersion: \"1\"\n  other:\n    resourceVersion: \"9\"\nspec:\n  resourceVersion: \"7\"\n";
-        let got = rebind_version(text, "42").expect("a version line");
-        assert_eq!(
-            got,
-            "kind: X\nmetadata:\n  name: a\n  resourceVersion: \"42\"\n  other:\n    resourceVersion: \"9\"\nspec:\n  resourceVersion: \"7\"\n"
-        );
-    }
-
-    #[test]
-    fn a_text_without_the_line_is_left_alone() {
-        assert_eq!(rebind_version("kind: X\nmetadata:\n  name: a\n", "2"), None);
-        assert_eq!(rebind_version("", "2"), None);
-    }
-
-    #[test]
-    fn a_bare_version_and_crlf_endings_are_kept_in_shape() {
-        let got = rebind_version("metadata:\r\n  resourceVersion: 5\r\n", "6").expect("found");
-        assert_eq!(got, "metadata:\r\n  resourceVersion: \"6\"\r\n");
     }
 }

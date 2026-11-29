@@ -25,6 +25,8 @@ struct Shared {
     request: ForwardRequest,
     opened_at: SystemTime,
     state: Mutex<ForwardState>,
+    /// The loopback address the listener holds, once bound.
+    held: Mutex<Option<SocketAddr>>,
     generation: AtomicU64,
     task: Mutex<Option<JoinHandle<()>>>,
     repaint: Repaint,
@@ -57,12 +59,21 @@ impl Forward {
         state: ForwardState,
         repaint: Repaint,
     ) -> Self {
+        // A scripted Reconnecting forward (demo, tests) holds the port it asked for, as a real
+        // one does: it keeps its local port while it looks for a pod.
+        let held = match (&state, request.local_port) {
+            (ForwardState::Reconnecting { .. }, Some(port)) => {
+                Some(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
+            }
+            _ => None,
+        };
         Self {
             shared: Arc::new(Shared {
                 id,
                 request,
                 opened_at,
                 state: Mutex::new(state),
+                held: Mutex::new(held),
                 generation: AtomicU64::new(0),
                 task: Mutex::new(None),
                 repaint,
@@ -97,6 +108,11 @@ impl Forward {
             remote_port: self.shared.request.remote_port,
             requested_local_port: self.shared.request.local_port,
             state: self.state(),
+            held_local: *self
+                .shared
+                .held
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
             opened_at: self.shared.opened_at,
         }
     }
@@ -160,11 +176,12 @@ fn error(target: &ObjectRef, kind: QueryErrorKind, message: String) -> QueryErro
     }
 }
 
-/// Whether trying again could help. A forbidden or unserved request, expired sign-in or bad
+/// Whether trying again could help. A forbidden, unsupported or unserved request, expired sign-in or bad
 /// kubeconfig will not fix itself; everything else may.
 fn is_permanent(kind: QueryErrorKind) -> bool {
     match kind {
         QueryErrorKind::Forbidden
+        | QueryErrorKind::Unsupported
         | QueryErrorKind::NotServed
         | QueryErrorKind::AuthExpired
         | QueryErrorKind::BadKubeconfig => true,
@@ -193,28 +210,39 @@ impl Drop for Slot {
     }
 }
 
-async fn run(shared: Arc<Shared>, backend: Arc<dyn ClusterBackend>, recheck: Duration) {
-    let target = shared.request.target.clone();
-    let remote = shared.request.remote_port;
+/// Binds the forward's loopback listener and records the address it holds. On failure the
+/// forward is already `Failed` and `None` comes back.
+async fn listen(shared: &Shared) -> Option<(TcpListener, SocketAddr)> {
+    let target = &shared.request.target;
     // Only the loopback address is ever bound (never 0.0.0.0): a forward is for this machine.
     let wanted = SocketAddr::from((Ipv4Addr::LOCALHOST, shared.request.local_port.unwrap_or(0)));
     let listener = match TcpListener::bind(wanted).await {
         Ok(listener) => listener,
         Err(io) => {
             shared.set(ForwardState::Failed(error(
-                &target,
+                target,
                 QueryErrorKind::Other,
                 format!("could not listen on {wanted}: {io}"),
             )));
-            return;
+            return None;
         }
     };
     let Ok(local) = listener.local_addr() else {
         shared.set(ForwardState::Failed(error(
-            &target,
+            target,
             QueryErrorKind::Other,
             "the listener has no address".to_owned(),
         )));
+        return None;
+    };
+    *shared.held.lock().unwrap_or_else(PoisonError::into_inner) = Some(local);
+    Some((listener, local))
+}
+
+async fn run(shared: Arc<Shared>, backend: Arc<dyn ClusterBackend>, recheck: Duration) {
+    let target = shared.request.target.clone();
+    let remote = shared.request.remote_port;
+    let Some((listener, local)) = listen(&shared).await else {
         return;
     };
     let live = Arc::new(AtomicUsize::new(0));

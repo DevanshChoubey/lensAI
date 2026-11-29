@@ -61,6 +61,10 @@ pub enum QueryErrorKind {
     /// The confirmation gate refused the request before any call to the cluster: the context
     /// changed, permission is missing or the typed name was wrong. Nothing was read or changed.
     Refused,
+    /// What was asked for cannot work, now or on a retry, and the request was understood: a
+    /// Secret in the YAML editor (its values must not pass through one, rule D7), or a forward
+    /// to a Service port the Service does not have. Nothing was sent; `message` says why.
+    Unsupported,
     /// Any other failure; `message` says what happened.
     Other,
 }
@@ -100,6 +104,7 @@ impl fmt::Display for QueryErrorKind {
             Self::BadKubeconfig => "kubeconfig entry unusable",
             Self::Conflict => "the object changed since it was shown",
             Self::Refused => "refused before any request was sent",
+            Self::Unsupported => "not supported",
             Self::Other => "request failed",
         })
     }

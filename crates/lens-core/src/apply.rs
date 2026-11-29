@@ -55,6 +55,12 @@ pub enum OwnerKind {
 pub enum ApplyCheck {
     /// The server's strict dry run accepted the object, so its fields are the schema's.
     SchemaValid,
+    /// The server's strict dry run refused the text: a type error, an unknown field or an
+    /// admission webhook. The reason is the server's, shown in the notice above the checks.
+    Refused {
+        /// The server's message, verbatim.
+        message: String,
+    },
     /// The text cannot be applied and nothing was sent: it is not valid YAML, or it names a
     /// different object than the one being edited, or it lacks the `resourceVersion` it was
     /// opened at.
@@ -90,7 +96,7 @@ impl ApplyCheck {
     pub fn tone(&self) -> Tone {
         match self {
             Self::SchemaValid | Self::UpToDate { .. } => Tone::Ok,
-            Self::Invalid { .. } | Self::OutOfDate { .. } => Tone::Bad,
+            Self::Refused { .. } | Self::Invalid { .. } | Self::OutOfDate { .. } => Tone::Bad,
             Self::OwnedBy { .. } => Tone::Warn,
         }
     }
@@ -99,6 +105,7 @@ impl ApplyCheck {
     pub fn label(&self) -> String {
         match self {
             Self::SchemaValid => "Schema valid".to_owned(),
+            Self::Refused { .. } => "Refused by the cluster".to_owned(),
             Self::Invalid { .. } => "Not valid YAML".to_owned(),
             Self::UpToDate { .. } => "Up to date".to_owned(),
             Self::OutOfDate { .. } => "Out of date".to_owned(),
@@ -117,6 +124,9 @@ impl ApplyCheck {
     pub fn explanation(&self) -> String {
         match self {
             Self::SchemaValid => "checked by the cluster's strict dry run".to_owned(),
+            Self::Refused { .. } => {
+                "strict field validation and admission ran in the dry run".to_owned()
+            }
             Self::Invalid {
                 line: Some(line),
                 message,
@@ -156,6 +166,11 @@ pub struct ApplyConflict {
     /// cluster's value now, `after` is the user's. These are the "Cluster now" and "Your edit"
     /// columns.
     pub changes_now: Vec<FieldChange>,
+    /// The Checks panel for the conflict, as the mock keeps it: "Out of date" (opened version
+    /// against now), the schema check the dry run gave, and who else manages the object. It is
+    /// the plan's checks brought up to date with the cluster's copy, so the screen still has
+    /// them when the plan was consumed by the confirmed replace.
+    pub checks: Vec<ApplyCheck>,
 }
 
 /// How a confirmed apply ended (rule A5).
@@ -233,6 +248,24 @@ mod tests {
         assert_eq!(
             up.explanation(),
             "resourceVersion 884213 matches the cluster"
+        );
+    }
+
+    #[test]
+    fn a_refused_dry_run_has_the_mocks_pill_and_words() {
+        // provenance: observed in design/mock/index.html SCREENS.yaml, the `rejected` state:
+        // a bad pill "Refused by the cluster" then "strict field validation and admission ran in
+        // the dry run" in the grey words.
+        let refused = ApplyCheck::Refused {
+            message: "admission webhook denied it".to_owned(),
+        };
+        assert_eq!(
+            (refused.tone(), refused.label().as_str()),
+            (Tone::Bad, "Refused by the cluster")
+        );
+        assert_eq!(
+            refused.explanation(),
+            "strict field validation and admission ran in the dry run"
         );
     }
 }

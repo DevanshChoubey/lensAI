@@ -199,6 +199,7 @@ fn error_lead(kind: QueryErrorKind) -> &'static str {
         QueryErrorKind::BadKubeconfig => "Kubeconfig entry unusable.",
         QueryErrorKind::Conflict => "Changed since shown.",
         QueryErrorKind::Refused => "Refused.",
+        QueryErrorKind::Unsupported => "Not supported.",
         QueryErrorKind::Other => "Request failed.",
     }
 }
@@ -214,6 +215,7 @@ fn error_rest(kind: QueryErrorKind, message: &str) -> String {
         | QueryErrorKind::BadKubeconfig
         | QueryErrorKind::Conflict
         | QueryErrorKind::Refused
+        | QueryErrorKind::Unsupported
         | QueryErrorKind::Other => {
             let message = message.trim_end();
             if message.is_empty() {

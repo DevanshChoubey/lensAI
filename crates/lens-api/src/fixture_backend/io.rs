@@ -22,9 +22,12 @@ fn other(target: &ObjectRef, message: String) -> QueryError {
 fn find_row<T>(steps: &[Step<T>], pred: impl Fn(&T) -> bool) -> Option<&T> {
     steps.iter().find_map(|step| match step {
         Step::Rows(rows, _) => rows.iter().find(|row| pred(row)),
-        Step::Dropped | Step::Failed(..) | Step::Unsupported(_) | Step::Wait(_) | Step::Hang => {
-            None
-        }
+        Step::Dropped
+        | Step::Failed(..)
+        | Step::Unsupported(_)
+        | Step::Wait(_)
+        | Step::Until(_)
+        | Step::Hang => None,
     })
 }
 
@@ -170,6 +173,7 @@ fn drain_plan(scenario: &Scenario, node: &str) -> (usize, Vec<String>) {
             | Step::Failed(..)
             | Step::Unsupported(_)
             | Step::Wait(_)
+            | Step::Until(_)
             | Step::Hang => None,
         })
         .and_then(|rows| lens_core::pods_per_node(rows).get(node).copied())
@@ -357,11 +361,18 @@ pub(super) fn get_pod(
     namespace: &str,
     name: &str,
 ) -> QueryResult<PodDetail> {
+    let leftover = scenario
+        .leftover_node_shell_pods
+        .iter()
+        .find(|pod| pod.namespace == namespace && pod.name == name);
     match scenario
         .pod_details
         .get(&(namespace.to_owned(), name.to_owned()))
     {
         Some(detail) => snapshot(detail.clone()),
+        // A node-shell debug pod an earlier session left: the pod `create_node_shell_pod` makes
+        // has no owner, so its detail has none.
+        None if leftover.is_some() => snapshot(unowned_shell_detail(namespace, name, leftover)),
         None => QueryResult::Unsupported {
             reason: format!("the fixture has no detail for pod {namespace}/{name} on {context}"),
         },
@@ -369,6 +380,15 @@ pub(super) fn get_pod(
 }
 
 pub(super) fn get_yaml(scenario: &Scenario, object: &ObjectRef) -> QueryResult<String> {
+    if object.kind == ResourceKind::Secret {
+        // As the srelens backend: a Secret's YAML holds its values (rule D7), so it is never read.
+        return QueryResult::Error(QueryError {
+            kind: QueryErrorKind::Unsupported,
+            target: target_of(object),
+            message: "a secret's YAML holds its values, so it is never read; use the reveal"
+                .to_owned(),
+        });
+    }
     if object.kind != ResourceKind::Pod {
         let key = (object.kind, object.namespace.clone(), object.name.clone());
         return match scenario.objects.get(&key) {
@@ -464,4 +484,32 @@ pub(super) fn stream_logs(
         // The script ran out: the container is still running and quiet.
         std::future::pending::<()>().await;
     })
+}
+
+/// The detail of a leftover node-shell pod: running, privileged, owned by nothing.
+fn unowned_shell_detail(
+    namespace: &str,
+    name: &str,
+    leftover: Option<&lens_core::NodeShellPod>,
+) -> PodDetail {
+    PodDetail {
+        row: lens_core::PodRow {
+            namespace: namespace.to_owned(),
+            name: name.to_owned(),
+            phase: lens_core::PodPhase::Running,
+            status: "Running".to_owned(),
+            ready: lens_core::ReadyCount { ready: 1, total: 1 },
+            restarts: 0,
+            node: leftover.map(|pod| pod.node.clone()),
+            created: leftover.and_then(|pod| pod.created),
+        },
+        labels: std::collections::BTreeMap::new(),
+        annotations: std::collections::BTreeMap::new(),
+        containers: Vec::new(),
+        conditions: Vec::new(),
+        owner: None,
+        pod_ip: None,
+        qos_class: None,
+        service_account: None,
+    }
 }

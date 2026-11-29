@@ -2,7 +2,7 @@
 //! per-context state the gate checks (rules A4, A5). `Api::prepare` and `Api::confirm` are the
 //! only users, so the UI, the CLI and MCP share one gate.
 
-use lens_core::{Action, ActionRisk, ContextId, DryRun, ObjectRef, Target};
+use lens_core::{Action, ActionRisk, ContextId, DryRun, ObjectRef, PodOwner, Target};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
@@ -28,8 +28,9 @@ impl ActionPlan {
         dry_run: DryRun,
         epoch: u64,
         needs_typed_name: bool,
+        owner: PodOwner,
     ) -> Self {
-        let effect = action.effect(&target);
+        let effect = action.effect_with(&target, owner);
         Self {
             action,
             target,

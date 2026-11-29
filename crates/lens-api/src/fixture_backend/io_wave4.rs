@@ -27,9 +27,12 @@ fn boxed(target: &ObjectRef, kind: QueryErrorKind, message: String) -> Box<Query
 fn first<T>(steps: &[Step<T>], pred: impl Fn(&T) -> bool) -> Option<&T> {
     steps.iter().find_map(|step| match step {
         Step::Rows(rows, _) => rows.iter().find(|row| pred(row)),
-        Step::Dropped | Step::Failed(..) | Step::Unsupported(_) | Step::Wait(_) | Step::Hang => {
-            None
-        }
+        Step::Dropped
+        | Step::Failed(..)
+        | Step::Unsupported(_)
+        | Step::Wait(_)
+        | Step::Until(_)
+        | Step::Hang => None,
     })
 }
 

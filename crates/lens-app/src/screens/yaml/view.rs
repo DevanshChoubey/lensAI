@@ -10,8 +10,8 @@ use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Align, Button, CornerRadius, FontId, Frame, Key, Layout, Margin, Modifiers, Rect, RichText,
-    Sense, Stroke, Ui, UiBuilder, pos2, vec2,
+    Align, Button, CornerRadius, FontId, Frame, Layout, Margin, Rect, RichText, Sense, Stroke, Ui,
+    UiBuilder, pos2, vec2,
 };
 use lens_api::Api;
 use lens_core::ApplyCheck;
@@ -22,29 +22,12 @@ const EDGE: f32 = 24.0;
 /// The right pane's width (`.split.yaml` in the mock).
 const PANE: f32 = 340.0;
 
-/// Ctrl+Enter and Ctrl+Shift+Enter: Dry run and Apply. Taken before the text field sees them, so
-/// they never insert a newline.
-fn take_keys(ui: &Ui, editor: &mut Editor, api: &Api) {
-    let (apply, dry) = ui.input_mut(|i| {
-        let apply = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Enter);
-        let dry = i.consume_key(Modifiers::COMMAND, Key::Enter);
-        (apply, dry)
-    });
-    if dry {
-        editor.dry_run(api);
-    }
-    if apply {
-        editor.request_apply();
-    }
-}
-
 /// Draws the Edit YAML body.
 pub(crate) fn show(ui: &mut Ui, ctx: &mut ContentCtx<'_>, editor: &mut Editor, api: &Api) {
     editor.poll(api);
     if matches!(editor.load, Load::Loading(_)) || editor.is_waiting() {
         ui.ctx().request_repaint_after(Duration::from_millis(100));
     }
-    take_keys(ui, editor, api);
     let theme = ctx.theme;
     ui.add_space(18.0);
     crumb(ui, ctx, editor);
@@ -215,7 +198,7 @@ fn left_pane(ui: &mut Ui, theme: &Theme, editor: &mut Editor) {
             ui.add_space(12.0);
             ui.label(RichText::new("  Reading the object...").color(theme.palette.ink_3));
         }
-        Load::Failed(_) => {
+        Load::Failed(_) | Load::Unsupported(_) => {
             ui.add_space(12.0);
             ui.label(RichText::new("  Nothing to edit.").color(theme.palette.ink_3));
         }
@@ -223,7 +206,8 @@ fn left_pane(ui: &mut Ui, theme: &Theme, editor: &mut Editor) {
             let marked = editor.plan().and_then(|plan| {
                 plan.checks().iter().find_map(|check| match check {
                     ApplyCheck::Invalid { line, .. } => *line,
-                    ApplyCheck::SchemaValid
+                    ApplyCheck::Refused { .. }
+                    | ApplyCheck::SchemaValid
                     | ApplyCheck::UpToDate { .. }
                     | ApplyCheck::OutOfDate { .. }
                     | ApplyCheck::OwnedBy { .. } => None,

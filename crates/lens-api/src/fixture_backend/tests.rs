@@ -216,3 +216,29 @@ fn custom_scenarios_replay_unsupported_and_wait_steps() {
         matches!(r.as_ref(), QueryResult::Value(s) if s.value.is_empty() && s.freshness.is_live())
     );
 }
+
+#[test]
+fn a_watch_waits_at_a_gate_until_the_test_opens_it() {
+    // derived: `Step::Until` is the latch of the second list. Nothing after it may arrive while
+    // it is closed (checked over a pause long enough for a missing gate to show), and the rows
+    // arrive once it is open.
+    let info = context_info("lab", "~/.kube/config", true);
+    let gate = Gate::new();
+    let scenario = Scenario {
+        pods: vec![
+            Step::Until(gate.clone()),
+            Step::Rows(vec![], ResultScope::Complete),
+            Step::Hang,
+        ],
+        ..Scenario::default()
+    };
+    let api = api(FixtureBackend::new(vec![(info, scenario)]));
+    let pods = api.watch_pods(&id("lab"), NamespaceScope::All);
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(pods.latest().is_none(), "the gate was closed");
+    gate.open();
+    let r = wait_for(&pods, is_value);
+    assert!(matches!(r.as_ref(), QueryResult::Value(s) if s.value.is_empty()));
+    assert_eq!(gate, gate.clone());
+    assert_ne!(gate, Gate::new());
+}

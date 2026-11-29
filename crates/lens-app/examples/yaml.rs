@@ -168,5 +168,60 @@ fn main() -> Result<()> {
     edit_image(&mut h);
     dry_run(&mut h, "Conflict:")?;
     save(&mut h, "conflict")?;
+
+    wave5_states()?;
+    Ok(())
+}
+
+/// The states added in the Wave 5 close-out: a conflict at confirm and a Secret.
+fn wave5_states() -> Result<()> {
+    // The object moved after the dry run: the confirmation reports the conflict and keeps the
+    // checks that ran (Wave 5 close-out).
+    let mut h = harness(
+        FixtureBackend::demo_with_apply(&ApplyBehavior::MovedAfterPrepare),
+        false,
+    );
+    open_editor(&mut h)?;
+    edit_image(&mut h);
+    dry_run(&mut h, "Server dry run passed")?;
+    h.key_press_modifiers(
+        egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+        egui::Key::Enter,
+    );
+    wait_for(&mut h, "the apply dialog", |h| has(h, "Apply changes?"))?;
+    h.run_steps(5);
+    h.get_by_label("Apply changes").click();
+    wait_for(&mut h, "the conflict", |h| has(h, "Conflict"))?;
+    save(&mut h, "conflict-confirm")?;
+
+    // A Secret is never read by the editor: the screen says it is not supported.
+    let mut h = harness(
+        FixtureBackend::demo_with_apply(&ApplyBehavior::Accept),
+        false,
+    );
+    wait_for(&mut h, "the context list", |h| has(h, "Pick a context"))?;
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
+    wait_for(&mut h, "the namespaces answer", |h| {
+        has(h, "Live, watching")
+    })?;
+    if let Some(entry) = h.get_all_by_label("Secrets").next() {
+        entry.click();
+    }
+    wait_for(&mut h, "the context to be live", |h| {
+        has(h, "Live, watching")
+    })?;
+    let secret = lens_core::ObjectRef {
+        context: lens_core::ContextId("staging-eu".to_owned()),
+        namespace: Some("payments".to_owned()),
+        kind: lens_core::ResourceKind::Secret,
+        name: "payments-gateway-db".to_owned(),
+    };
+    if !h.state_mut().open_editor_for(secret) {
+        bail!("the editor did not open");
+    }
+    wait_for(&mut h, "the not-supported notice", |h| {
+        has(h, "Not supported")
+    })?;
+    save(&mut h, "secret")?;
     Ok(())
 }

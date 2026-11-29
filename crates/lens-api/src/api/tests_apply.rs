@@ -211,7 +211,10 @@ fn a_secret_is_refused_before_anything_is_read_or_sent() {
     let error =
         wait_ticket(api.prepare_apply(secret_ref("staging-eu"), "kind: Secret\n".to_owned()))
             .unwrap_err();
-    assert_eq!(error.kind, QueryErrorKind::Other);
+    // Changed from `Other` with the `Unsupported` kind (docs/interface-requests.md, Wave 5 step 0
+    // row): the refusal is permanent, rule D7, and has its own words on screen. The message is
+    // as it was.
+    assert_eq!(error.kind, QueryErrorKind::Unsupported);
     assert!(error.message.contains("Secrets cannot be edited"));
     assert_eq!(spy.wave5.dry_runs.load(Ordering::SeqCst), 0);
 }
@@ -257,4 +260,132 @@ fn the_gate_refuses_after_cancel_pending_and_on_a_protected_context_without_the_
     let outcome = wait_ticket(api.apply(plan, typed));
     assert!(matches!(outcome, ApplyOutcome::Done { .. }), "{outcome:?}");
     assert_eq!(spy.wave5.replaces.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_rejected_dry_run_is_a_refused_check_and_not_schema_valid() {
+    // provenance: observed in design/mock/index.html SCREENS.yaml, `rejected`: the Checks list
+    // "Refused by the cluster" in place of "Schema valid"; then "Up to date" and "Owned by Helm".
+    let apply = ApplyBehavior::Reject(FixtureBackend::MOCK_WEBHOOK_REJECTION.to_owned());
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo_with_apply(&apply));
+    let plan = wait_ticket(api.prepare_apply(gateway_ref(), edited())).unwrap();
+    let [
+        ApplyCheck::Refused { message },
+        ApplyCheck::UpToDate { .. },
+        ApplyCheck::OwnedBy { .. },
+    ] = plan.checks()
+    else {
+        panic!("unexpected checks {:?}", plan.checks());
+    };
+    assert!(message.contains("images.policy.example.com"), "{message}");
+    assert!(plan.blocked().is_some());
+}
+
+#[test]
+fn a_conflict_found_at_confirm_still_has_the_checks_the_mock_lists() {
+    // provenance: observed in design/mock/index.html SCREENS.yaml, `conflict`: "Schema valid",
+    // "Out of date" (opened at 884213, the cluster has 884297) and "Owned by Helm".
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo_with_apply(
+        &ApplyBehavior::MovedAfterPrepare,
+    ));
+    let plan = wait_ticket(api.prepare_apply(gateway_ref(), edited())).unwrap();
+    let ApplyOutcome::Conflict(conflict) = wait_ticket(api.apply(plan, Confirmation::default()))
+    else {
+        panic!("expected a conflict");
+    };
+    assert_eq!(
+        conflict.checks,
+        [
+            ApplyCheck::SchemaValid,
+            ApplyCheck::OutOfDate {
+                opened: OPENED.to_owned(),
+                now: NOW.to_owned()
+            },
+            ApplyCheck::OwnedBy {
+                kind: OwnerKind::Helm,
+                name: "payments-gateway".to_owned()
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_conflict_found_at_prepare_carries_the_plans_checks_without_a_refusal() {
+    // derived: a dry run refused only because the object moved is the conflict, and "Out of
+    // date" says so; it must not also show "Refused by the cluster" (the mock's conflict state
+    // has no such pill).
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo_with_apply(
+        &ApplyBehavior::MovedBeforePrepare,
+    ));
+    let plan = wait_ticket(api.prepare_apply(gateway_ref(), edited())).unwrap();
+    let conflict = plan.conflict().expect("moved");
+    assert_eq!(conflict.checks, plan.checks());
+    assert!(
+        !conflict
+            .checks
+            .iter()
+            .any(|c| matches!(c, ApplyCheck::Refused { .. }))
+    );
+    assert!(matches!(conflict.checks[0], ApplyCheck::OutOfDate { .. }));
+}
+
+#[test]
+fn rebase_changes_only_the_version_and_applies_nothing() {
+    // derived: rule A5. "Reload, keep my edits" is a rebase: the text keeps every edit and
+    // names the cluster's version; a replace still needs a new dry run and a new confirmation.
+    let (api, spy) = api_over_fixture(FixtureBackend::demo_with_apply(
+        &ApplyBehavior::MovedBeforePrepare,
+    ));
+    let plan = wait_ticket(api.prepare_apply(gateway_ref(), edited())).unwrap();
+    let conflict = plan.conflict().expect("moved");
+    let rebased = crate::Api::rebase(&edited(), conflict).expect("the text has a version line");
+    assert_eq!(rebased, edited().replace("\"884213\"", "\"884297\""));
+    assert_eq!(spy.wave5.replaces.load(Ordering::SeqCst), 0);
+    // No version line, nothing to rebase.
+    assert_eq!(
+        crate::Api::rebase(
+            &edited().replace("  resourceVersion: \"884213\"\n", ""),
+            conflict
+        ),
+        None
+    );
+}
+
+#[test]
+fn a_secrets_yaml_is_never_read_and_says_unsupported() {
+    // derived: rule D7 and the Wave 5 step 0 text: a Secret's YAML holds its values, so the
+    // read is refused for good, as the permanent `Unsupported` kind and not an ordinary error.
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo());
+    let result = wait_ticket(api.get_yaml(&secret_ref("staging-eu")));
+    let lens_core::QueryResult::Error(error) = result else {
+        panic!("expected an error");
+    };
+    assert_eq!(error.kind, QueryErrorKind::Unsupported);
+}
+
+#[test]
+fn the_dry_run_is_worded_as_the_mock_with_the_number_of_changed_fields() {
+    // provenance: observed in design/mock/index.html SCREENS.yaml, `ok`: "The cluster accepted
+    // your edit as field manager lens-oss. Compared with the object now, 1 field changes;
+    // nothing else moves." Two fields (derived: the plural of the same sentence) is "2 fields
+    // change". The count is the plan's own, so the screen does not count.
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo());
+    let plan = wait_ticket(api.prepare_apply(gateway_ref(), edited())).unwrap();
+    let DryRun::Accepted { summary } = plan.dry_run() else {
+        panic!("expected an accepted dry run");
+    };
+    assert_eq!(
+        summary,
+        "The cluster accepted your edit as field manager lens-oss. Compared with the object now, \
+         1 field changes; nothing else moves."
+    );
+    let two = edited().replace("replicas: 3", "replicas: 5");
+    let plan = wait_ticket(api.prepare_apply(gateway_ref(), two)).unwrap();
+    let DryRun::Accepted { summary } = plan.dry_run() else {
+        panic!("expected an accepted dry run");
+    };
+    assert!(
+        summary.ends_with("2 fields change; nothing else moves."),
+        "{summary}"
+    );
 }

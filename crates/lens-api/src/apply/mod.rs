@@ -4,11 +4,13 @@
 
 mod changes;
 mod parse;
+mod rebase;
 
 pub(crate) use changes::{field_changes, line_diff};
 #[cfg(test)]
 pub(crate) use parse::text;
 pub(crate) use parse::{identity, key_line, owners, parse, resource_version};
+pub(crate) use rebase::rebind_version;
 
 use crate::actions::{Confirmation, ContextGate, gate_refusal};
 use lens_core::{
@@ -185,6 +187,9 @@ impl ApplyPlan {
                         "the object moved from resourceVersion {opened} to {now} after the \
                          editor opened it; nothing was changed"
                     ));
+                }
+                ApplyCheck::Refused { message } => {
+                    return Some(format!("the cluster refused the text: {message}"));
                 }
                 ApplyCheck::SchemaValid
                 | ApplyCheck::UpToDate { .. }

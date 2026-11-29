@@ -138,6 +138,8 @@ impl State {
             | Action::ToggleDock
             | Action::CloseEditor
             | Action::OpenShell
+            | Action::DryRun
+            | Action::ApplyEdit
             | Action::DeleteSelected
             | Action::Back
             | Action::Close => {}
@@ -288,6 +290,7 @@ fn body(
             Some(detail::Event::Close) => state.detail = None,
             Some(detail::Event::Open(target)) => out.push(Request::Open(target)),
             Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
+            Some(detail::Event::Forward(target)) => out.push(Request::Forward(target)),
             None => {}
         }
     });

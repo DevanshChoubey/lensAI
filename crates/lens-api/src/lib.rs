@@ -30,8 +30,8 @@ pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, WatchSink};
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{
-    ActionBehavior, ApplyBehavior, ExecScript, FIXTURE_RESOURCE_VERSION, FixtureBackend, LogStep,
-    RevealBehavior, Scenario, Step, fixture_epoch,
+    ActionBehavior, ApplyBehavior, ExecScript, FIXTURE_RESOURCE_VERSION, FixtureBackend, Gate,
+    LogStep, RevealBehavior, Scenario, Step, fixture_epoch,
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
 pub use kubeconfig::kubeconfig_paths;
