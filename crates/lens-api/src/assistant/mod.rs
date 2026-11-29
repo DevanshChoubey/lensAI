@@ -11,6 +11,7 @@ mod cite;
 mod fixture;
 mod key;
 mod mask;
+mod parts_backend;
 mod provider;
 mod reads;
 mod reads_rows;
