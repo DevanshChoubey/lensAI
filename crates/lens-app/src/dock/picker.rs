@@ -6,7 +6,10 @@
 //! sent to the cluster until a container is picked.
 
 use crate::theme::Theme;
-use egui::{Align2, Button, Color32, Context, CornerRadius, Frame, Id, Margin, Modal, RichText, Stroke, vec2};
+use egui::{
+    Align2, Button, Color32, Context, CornerRadius, Frame, Id, Margin, Modal, RichText, Stroke,
+    vec2,
+};
 use lens_api::{Api, Ticket, TicketPoll};
 use lens_core::{ContainerDetail, ContainerState, ObjectRef, PodDetail, QueryResult};
 

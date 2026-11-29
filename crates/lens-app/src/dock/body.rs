@@ -85,7 +85,6 @@ fn lines_of(tab: &Tab, ctx: &ContentCtx<'_>) -> Vec<Vec<TermCell>> {
 }
 
 /// Draws the selected tab, takes its keys, and sizes every tab to the pane.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn show(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
     let pal = TermPalette::new();
     let area = ui.available_rect_before_wrap();

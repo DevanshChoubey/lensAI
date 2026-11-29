@@ -10,10 +10,11 @@
 //! Step 0 gives the screens placeholder bodies; the real screens read these same handles.
 
 use super::Running;
+use super::terminals::Leftover;
+use crate::dock::{CleanupNote, Dock, Picker, SessionRow};
 use crate::screens::yaml::Editor;
 use crate::shell::{NavItem, Screen};
-use super::terminals::Leftover;
-use crate::dock::{Dock, Picker};
+use egui::Ui;
 use lens_api::Api;
 use lens_core::{ObjectRef, TerminalKind};
 use std::time::SystemTime;
@@ -111,6 +112,25 @@ impl Running {
     }
 
     /// `Ctrl+J`: shows or hides the terminal dock.
+    /// The start of a frame: what polls, then the keys. Returns the dock's session rows and notes
+    /// for the screens.
+    pub(super) fn begin_frame(
+        &mut self,
+        ui: &Ui,
+        now: SystemTime,
+    ) -> (Vec<SessionRow>, Vec<CleanupNote>) {
+        self.poll_contexts();
+        self.sync_wave4(ui.ctx());
+        self.observe_reveals(now);
+        self.remember_current_status();
+        self.refresh_problems();
+        self.w5.dock.pump();
+        self.shell.set_dock_open(self.w5.dock.is_open());
+        self.terminal_step();
+        self.keys(ui);
+        (self.w5.dock.rows(), self.w5.dock.notes().to_vec())
+    }
+
     pub(super) fn toggle_dock(&mut self) {
         self.w5.dock.toggle();
     }

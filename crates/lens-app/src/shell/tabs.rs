@@ -97,7 +97,11 @@ pub(super) fn show(
 fn terminal_tool(ui: &mut Ui, theme: &Theme, pressed: bool) -> egui::Response {
     let p = &theme.palette;
     let ink = if pressed { p.ink } else { p.ink_3 };
-    let fill = if pressed { p.sheet_2 } else { Color32::TRANSPARENT };
+    let fill = if pressed {
+        p.sheet_2
+    } else {
+        Color32::TRANSPARENT
+    };
     let response = ui
         .add(
             egui::Button::new(RichText::new(icons::TERMINAL_WINDOW).size(16.0).color(ink))

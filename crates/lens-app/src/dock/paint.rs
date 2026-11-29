@@ -5,7 +5,9 @@
 //! invisible widget labelled with its text; that is what a screen reader, and the tests, read.
 
 use super::palette::TermPalette;
-use egui::{Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType};
+use egui::{
+    Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType,
+};
 use lens_core::{TermAttrs, TermCell, TermSize};
 
 /// The font size of the grid (`.term{font-size:12px}`).
@@ -92,7 +94,9 @@ fn colours(cell: &TermCell, pal: &TermPalette) -> (Color32, Option<Color32>) {
     let mut fg = pal.resolve(cell.fg, pal.fg);
     let mut bg = match cell.bg {
         lens_core::TermColor::Default => None,
-        other => Some(pal.resolve(other, pal.bg)),
+        other @ (lens_core::TermColor::Indexed(_) | lens_core::TermColor::Rgb(..)) => {
+            Some(pal.resolve(other, pal.bg))
+        }
     };
     if cell.attrs.contains(TermAttrs::INVERSE) {
         let back = bg.unwrap_or(pal.bg);
@@ -133,7 +137,13 @@ pub(super) fn paint(ui: &Ui, rect: Rect, grid: &Grid<'_>, pal: &TermPalette, m: 
 
 /// Draws one row: backgrounds first, then the text runs.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn paint_row(painter: &egui::Painter, row: Rect, line: &[TermCell], pal: &TermPalette, m: &Metrics) {
+fn paint_row(
+    painter: &egui::Painter,
+    row: Rect,
+    line: &[TermCell],
+    pal: &TermPalette,
+    m: &Metrics,
+) {
     let x_of = |col: u16| row.left() + f32::from(col) * m.cell_w;
     let mut run: Option<Run> = None;
     let mut runs = Vec::new();
@@ -237,7 +247,12 @@ fn paint_cursor(
             );
         }
     } else {
-        painter.rect_stroke(cell, 1.0, Stroke::new(1.0, pal.fg), egui::StrokeKind::Inside);
+        painter.rect_stroke(
+            cell,
+            1.0,
+            Stroke::new(1.0, pal.fg),
+            egui::StrokeKind::Inside,
+        );
     }
 }
 

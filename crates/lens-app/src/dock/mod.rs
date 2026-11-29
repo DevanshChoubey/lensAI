@@ -30,7 +30,10 @@ const OPEN_HEIGHT: f32 = 230.0;
 /// The dock's height with only the strip (`.dock.closed{height:34px}`).
 const STRIP_HEIGHT: f32 = 34.0;
 /// The size a tab has before the pane has been measured.
-const FIRST_SIZE: TermSize = TermSize { cols: 100, rows: 10 };
+const FIRST_SIZE: TermSize = TermSize {
+    cols: 100,
+    rows: 10,
+};
 
 /// What the dock asks the app to do: it has no engine handle, no context and no confirmation
 /// of its own.
@@ -236,15 +239,11 @@ impl Dock {
         while let Some(closing) = self.closing.get(index) {
             let note = match closing.session.cleanup() {
                 NodeShellCleanup::Pending | NodeShellCleanup::OnClose => None,
-                NodeShellCleanup::NotNeeded => Some((
-                    format!("The shell on {} closed.", closing.node),
-                    false,
-                )),
+                NodeShellCleanup::NotNeeded => {
+                    Some((format!("The shell on {} closed.", closing.node), false))
+                }
                 NodeShellCleanup::Deleted => Some((
-                    format!(
-                        "The privileged debug pod on {} was deleted.",
-                        closing.node
-                    ),
+                    format!("The privileged debug pod on {} was deleted.", closing.node),
                     false,
                 )),
                 NodeShellCleanup::Failed(error) => Some((
