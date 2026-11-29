@@ -135,6 +135,7 @@ impl Running {
     ) -> (Vec<SessionRow>, Vec<CleanupNote>) {
         self.poll_contexts();
         self.sync_wave4(ui.ctx());
+        self.sync_wave6(ui.ctx());
         self.observe_reveals(now);
         self.remember_current_status();
         self.refresh_problems();
@@ -165,6 +166,8 @@ impl Running {
             | Screen::CustomResources
             | Screen::PortForwards
             | Screen::Terminals
+            | Screen::Helm
+            | Screen::Topology
             | Screen::NotBuilt => false,
         }
     }

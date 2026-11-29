@@ -210,6 +210,10 @@ fn the_sidebar_header_names_the_context_and_its_server_host() {
 // Wave 5 step 0 (docs/plans/wave-5.md, "lens-app wiring") builds Port forwards and Terminals as
 // placeholder screens, so those two move to the enabled list. The disabled list shrinks to the
 // entries no Wave 5 task builds: Helm releases and Topology.
+//
+// Wave 6 step 0 (docs/plans/wave-6.md, "lens-app wiring") builds Helm releases and Topology as
+// placeholder screens, so those two move from the disabled list to the enabled one, for that
+// reason and no other. Toolbox and App log are still unbuilt and are now asserted disabled.
 #[test]
 fn only_the_built_screens_are_enabled_in_the_sidebar() {
     let h = harness(Fixture::new());
@@ -225,13 +229,15 @@ fn only_the_built_screens_are_enabled_in_the_sidebar() {
         "Secrets",
         "Port forwards",
         "Terminals",
+        "Helm releases",
+        "Topology",
     ] {
         assert!(
             !h.get_by_label(built).accesskit_node().is_disabled(),
             "{built}"
         );
     }
-    for not_built in ["Helm releases", "Topology"] {
+    for not_built in ["Toolbox", "App log"] {
         assert!(
             h.get_by_label(not_built).accesskit_node().is_disabled(),
             "{not_built}"
