@@ -5,7 +5,7 @@ use crate::confirm::{Confirmations, ContextChip};
 use crate::keymap::{self, Action as Key, HintOn, Scope};
 use crate::palette::{Choice, Command, Palette, Source};
 use crate::screens::{
-    DetailTab, DetailView, Feed, Feeds, PodDetailEvent, PodDetailScreen, Request, Screens,
+    DetailTab, DetailView, Feed, Feeds, PodDetailEvent, PodDetailScreen, Request, Screens, Target,
 };
 use crate::shell::{
     ClockZone, ContentCtx, ContextView, NAV_GROUPS, NavItem, RailStatus, Screen, Shell, ShellEvent,
@@ -515,6 +515,12 @@ impl Running {
             Request::Confirm { action, target } => {
                 self.confirm.request(&self.api, action, target);
             }
+            Request::Open(Target::Pod { namespace, name }) => {
+                self.shell.go(NavItem::Pods);
+                self.screens.select_pod(&namespace, &name);
+                self.open_pod(&namespace, &name);
+            }
+            Request::Open(Target::Screen(item)) => self.go(item),
         }
     }
 

@@ -28,7 +28,8 @@ use crate::theme::{self, Theme};
 use egui::{Button, CornerRadius, Frame, Margin, RichText, Stroke, Ui, vec2};
 use lens_core::EventRow;
 
-pub(super) use link::{Target, for_object as link_for_object, object_cell};
+pub(crate) use link::Target;
+pub(super) use link::{for_object as link_for_object, object_cell};
 
 /// What the Events screen remembers between frames.
 #[derive(Debug, Clone, Default)]
@@ -37,8 +38,7 @@ pub(crate) struct State {
     pub(super) warnings_only: bool,
     /// The filter text.
     pub(super) filter: String,
-    /// The object the user clicked, for the app to open (the app does not read it yet; see the
-    /// task N report).
+    /// The object the user clicked, for the app to open ([`Request::Open`]).
     pub(super) open: Option<Target>,
 }
 

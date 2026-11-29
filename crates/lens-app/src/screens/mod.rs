@@ -10,6 +10,7 @@
 
 mod deployments;
 mod events;
+pub(crate) use events::Target;
 mod logs;
 mod namespaces;
 mod nodes;
@@ -83,6 +84,8 @@ pub(crate) enum Request {
         /// What to do it to.
         target: ObjectRef,
     },
+    /// Go to an object a row links to: a pod's detail, or the list screen of its kind.
+    Open(Target),
 }
 
 /// What the list screens remember between frames: sort order, filter text and the selected row.
@@ -146,7 +149,14 @@ impl Screens {
 
     /// What the screens asked of the app since the last call.
     pub(crate) fn take_requests(&mut self) -> Vec<Request> {
-        std::mem::take(&mut self.requests)
+        let mut requests = std::mem::take(&mut self.requests);
+        requests.extend(
+            [self.events.open.take(), self.problems.open.take()]
+                .into_iter()
+                .flatten()
+                .map(Request::Open),
+        );
+        requests
     }
 
     /// The selected namespace, if one is selected.
