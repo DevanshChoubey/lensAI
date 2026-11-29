@@ -188,11 +188,11 @@ impl Screens {
             crate::shell::Screen::Nodes => self.nodes.key(key),
             crate::shell::Screen::Kind(_) => self.kinds.key(key),
             crate::shell::Screen::Secrets => self.secrets.key(key),
+            crate::shell::Screen::CustomResources => self.crds.key(key),
             crate::shell::Screen::Namespaces
             | crate::shell::Screen::Events
             | crate::shell::Screen::Problems
             | crate::shell::Screen::Overview
-            | crate::shell::Screen::CustomResources
             | crate::shell::Screen::NotBuilt => {}
         }
     }

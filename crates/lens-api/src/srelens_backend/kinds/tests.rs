@@ -432,7 +432,7 @@ fn an_autoscaler_shows_its_target_bounds_replicas_and_cpu() {
             text("Deployment/api"),
             text("1 / 6"),
             Cell::Number(3),
-            text("41% / 70%")
+            status(Tone::Ok, "41% / 70%")
         ]
     );
 }
@@ -625,4 +625,29 @@ fn a_row_with_a_different_number_of_cells_than_columns_is_refused() {
         serde_json::from_str(r#"{"name":"x","namespace":"n"}"#).expect("meta");
     let result = converted(ResourceKind::ConfigMap, 4, &meta, |_| Ok(vec![Cell::None]));
     assert!(result.1.is_err());
+}
+
+#[test]
+fn an_autoscaler_over_its_target_is_a_warning() {
+    // provenance: HorizontalPodAutoscaler v2 reference: above the utilisation target the
+    // controller adds replicas. Worth a look, not a failure: 85% of a 70% target is `Warn`; 70%
+    // of 70% is on target and `Ok`.
+    let row_at = |now: u32| {
+        let json = format!(
+            r#"{{{},"spec":{{"scaleTargetRef":{{"kind":"Deployment","name":"api"}},"maxReplicas":6,
+            "metrics":[{{"type":"Resource","resource":{{"name":"cpu","target":{{"type":"Utilization",
+            "averageUtilization":70}}}}}}]}},
+            "status":{{"currentReplicas":3,"desiredReplicas":3,"currentMetrics":[{{"type":"Resource",
+            "resource":{{"name":"cpu","current":{{"averageUtilization":{now}}}}}}}]}}}}"#,
+            meta("api", true)
+        );
+        ok(
+            rows::hpa(&parse::<HorizontalPodAutoscaler>(&json)),
+            KindList::Autoscalers,
+        )
+        .cells[5]
+            .clone()
+    };
+    assert_eq!(row_at(85), status(Tone::Warn, "85% / 70%"));
+    assert_eq!(row_at(70), status(Tone::Ok, "70% / 70%"));
 }

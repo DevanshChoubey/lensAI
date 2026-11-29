@@ -34,13 +34,15 @@ impl Api {
             .iter()
             .map(|node| {
                 let cells = if let Some(usage) = samples.iter().find(|u| u.node == node.name) {
+                    let (cpu, cpu_percent) =
+                        usage_cell(usage.cpu_millis, node.allocatable_cpu_millis, fmt_cpu);
+                    let (memory, memory_percent) =
+                        usage_cell(usage.memory_bytes, node.allocatable_memory_bytes, fmt_bytes);
                     NodeUsageCells {
-                        cpu: usage_cell(usage.cpu_millis, node.allocatable_cpu_millis, fmt_cpu),
-                        memory: usage_cell(
-                            usage.memory_bytes,
-                            node.allocatable_memory_bytes,
-                            fmt_bytes,
-                        ),
+                        cpu,
+                        memory,
+                        cpu_percent,
+                        memory_percent,
                     }
                 } else {
                     let unknown = || Cell::Unknown {
@@ -49,6 +51,8 @@ impl Api {
                     NodeUsageCells {
                         cpu: unknown(),
                         memory: unknown(),
+                        cpu_percent: None,
+                        memory_percent: None,
                     }
                 };
                 (node.name.clone(), cells)
@@ -69,6 +73,8 @@ fn all_unknown(nodes: &[NodeRow], reason: &str) -> BTreeMap<String, NodeUsageCel
                 NodeUsageCells {
                     cpu: unknown(),
                     memory: unknown(),
+                    cpu_percent: None,
+                    memory_percent: None,
                 },
             )
         })
@@ -76,27 +82,52 @@ fn all_unknown(nodes: &[NodeRow], reason: &str) -> BTreeMap<String, NodeUsageCel
 }
 
 /// One cell: the use, and its percent of allocatable (rounded down) when allocatable is known.
-fn usage_cell(used: u64, allocatable: Option<u64>, format: fn(u64) -> String) -> Cell {
-    match allocatable {
-        Some(total) if total > 0 => {
-            let percent = u128::from(used) * 100 / u128::from(total);
-            let tone = if percent >= BAD_PERCENT {
-                Tone::Bad
-            } else if percent >= WARN_PERCENT {
-                Tone::Warn
-            } else {
-                Tone::Ok
-            };
-            Cell::Status {
-                tone,
-                label: format!("{} ({percent}%)", format(used)),
-            }
-        }
-        Some(_) | None => Cell::Status {
-            tone: Tone::Idle,
-            label: format(used),
-        },
+/// The percent comes back too, as the column's sort key.
+fn usage_cell(
+    used: u64,
+    allocatable: Option<u64>,
+    format: fn(u64) -> String,
+) -> (Cell, Option<u32>) {
+    if let Some(total) = allocatable.filter(|total| *total > 0) {
+        let percent = u128::from(used) * 100 / u128::from(total);
+        let cell = Cell::Status {
+            tone: tone_of(used, total),
+            label: format!("{} ({percent}%)", format(used)),
+        };
+        return (cell, u32::try_from(percent).ok());
     }
+    let cell = Cell::Status {
+        tone: Tone::Idle,
+        label: format(used),
+    };
+    (cell, None)
+}
+
+/// The tone of `used` out of `total`: `Warn` from 80% and `Bad` from 90%, compared exactly
+/// (`used * 100 >= 80 * total`), so 79.9% is not 80%. `Idle` when `total` is 0.
+fn tone_of(used: u64, total: u64) -> Tone {
+    if total == 0 {
+        return Tone::Idle;
+    }
+    let scaled = u128::from(used) * 100;
+    let total = u128::from(total);
+    if scaled >= BAD_PERCENT * total {
+        Tone::Bad
+    } else if scaled >= WARN_PERCENT * total {
+        Tone::Warn
+    } else {
+        Tone::Ok
+    }
+}
+
+/// `used * 100 / total` rounded half up (the mock's `Math.round`), in integer arithmetic.
+/// `None` when `total` is 0: there is no share of nothing.
+fn percent_half_up(used: u64, total: u64) -> Option<u32> {
+    let total = u128::from(total);
+    if total == 0 {
+        return None;
+    }
+    u32::try_from((u128::from(used) * 200 + total) / (2 * total)).ok()
 }
 
 /// Millicores as `420m`.
@@ -211,6 +242,10 @@ fn sum_capacity(
             cpu_allocatable_millis: sums.cpu_total,
             memory_used_bytes: sums.mem_used,
             memory_allocatable_bytes: sums.mem_total,
+            cpu_percent: percent_half_up(sums.cpu_used, sums.cpu_total),
+            memory_percent: percent_half_up(sums.mem_used, sums.mem_total),
+            cpu_tone: tone_of(sums.cpu_used, sums.cpu_total),
+            memory_tone: tone_of(sums.mem_used, sums.mem_total),
             nodes_counted: sums.nodes,
             excluded,
             sampled_at,

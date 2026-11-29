@@ -342,10 +342,10 @@ fn render(result: Option<QueryResult<Vec<ApiGroupKinds>>>) -> Harness<'static, B
                     groups::body(
                         ui,
                         &Theme::light(),
-                        body.result.as_ref(),
-                        "staging-eu",
-                        &mut body.filter,
+                        (body.result.as_ref(), "staging-eu"),
+                        (&mut body.filter, &mut None),
                         None,
+                        &mut super::Nav::default(),
                     );
                 }
             },
@@ -489,5 +489,65 @@ fn crd(group: &str, kind: &str) -> CrdKind {
         plural: format!("{}s", kind.to_lowercase()),
         namespaced: true,
         access: Access::Listable,
+    }
+}
+
+// ---- Keys: the keymap's `Scope::Kinds` ----
+
+#[test]
+fn rows_start_at_the_first_and_stop_at_the_ends() {
+    // derived: the generic lists' rule (`kinds/mod.rs::keys`): with nothing under the cursor a
+    // move in either direction lands on the first row; the ends hold.
+    use super::step_index;
+    assert_eq!(step_index(None, 1, 3), Some(0));
+    assert_eq!(step_index(None, -1, 3), Some(0));
+    assert_eq!(step_index(Some(0), 1, 3), Some(1));
+    assert_eq!(step_index(Some(2), 1, 3), Some(2));
+    assert_eq!(step_index(Some(0), -1, 3), Some(0));
+    assert_eq!(step_index(Some(1), -5, 3), Some(0));
+    assert_eq!(step_index(Some(1), 2, 0), None);
+}
+
+#[test]
+fn down_and_enter_open_the_kind_under_the_cursor_and_escape_closes_the_panel() {
+    // derived: the lab's one group lists Plain then Widget (the engine's order). Down lands on
+    // the first, Down again on Widget; Enter opens it (the same as a click) and Esc closes it,
+    // one thing per press, dropping the watch.
+    let mut h = rig::open(lab(), egui::Key::Num1);
+    rig::go(&mut h, "Custom resources");
+    see(&mut h, "2 kinds in 1 API group");
+    h.key_press(egui::Key::ArrowDown);
+    h.key_press(egui::Key::ArrowDown);
+    h.run_steps(2);
+    assert!(!shown(&h, "Live, watching 3 widgets"), "Down only moves");
+    h.key_press(egui::Key::Enter);
+    see(&mut h, "Live, watching 3 widgets");
+    h.key_press(egui::Key::Escape);
+    see(&mut h, "2 kinds in 1 API group");
+    assert!(!shown(&h, "Live, watching 3 widgets"));
+}
+
+#[test]
+fn the_slash_key_puts_the_cursor_in_the_kind_filter() {
+    // derived: the keymap's `Filter` (`/`) on every list screen; the filter is the screen's one
+    // text field.
+    let mut h = rig::open(lab(), egui::Key::Num1);
+    rig::go(&mut h, "Custom resources");
+    see(&mut h, "2 kinds in 1 API group");
+    assert!(!h.get_by_role(Role::TextInput).is_focused());
+    h.key_press(egui::Key::Slash);
+    h.run_steps(3);
+    assert!(h.get_by_role(Role::TextInput).is_focused());
+}
+
+#[test]
+fn the_custom_resources_screen_has_the_list_hint_bar() {
+    // derived: wave-3 close-out: a list screen's bottom bar offers Rows, Open, Close and ends with
+    // Search; the Home bar (no keys) must not be what this screen shows.
+    let mut h = rig::open(lab(), egui::Key::Num1);
+    rig::go(&mut h, "Custom resources");
+    see(&mut h, "2 kinds in 1 API group");
+    for word in ["Rows", "Open", "Close", "Search"] {
+        assert!(shown(&h, word), "the bar offers {word}");
     }
 }

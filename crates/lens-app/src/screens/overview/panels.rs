@@ -12,7 +12,8 @@ use crate::shell::{ClockZone, format_hms};
 use crate::theme::{self, Palette, Theme};
 use egui::{RichText, Sense, Ui, WidgetInfo, WidgetType};
 use lens_core::{
-    CountState, EventRow, KindCount, Overview, Problem, QueryResult, ResultScope, sanitize_log_text,
+    CountState, EventRow, KindCount, Overview, Problem, QueryResult, ResultScope, Tone,
+    sanitize_log_text,
 };
 
 const ROW: f32 = 46.0;
@@ -222,12 +223,20 @@ fn count_cell(ui: &mut Ui, theme: &Theme, count: &KindCount) {
     }
 }
 
-/// The not-ready figure is the engine's, drawn as given. A kind that has no readiness shows a
-/// dash with the reason on hover, not the mock's muted 0.
+/// The not-ready figure is the engine's, drawn as given, with the engine's tone: a red pill above
+/// 0 and the mock's muted 0 otherwise. A kind that has no readiness shows a dash with the reason
+/// on hover.
 fn not_ready_cell(ui: &mut Ui, p: &Palette, count: &KindCount) {
-    match count.not_ready {
-        Some(n) => text_cell(ui, RichText::new(n.to_string()).color(p.ink)),
-        None => {
+    match (count.not_ready, count.not_ready_tone) {
+        (Some(n), Tone::Bad) => {
+            pill(ui, p, PillTone::Bad, &n.to_string());
+        }
+        (Some(n), Tone::Warn) => {
+            pill(ui, p, PillTone::Warn, &n.to_string());
+        }
+        (Some(n), Tone::Ok) => text_cell(ui, RichText::new(n.to_string()).color(p.ink)),
+        (Some(n), Tone::Idle) => text_cell(ui, RichText::new(n.to_string()).color(p.ink_3)),
+        (None, _) => {
             text_cell_response(ui, RichText::new("-").color(p.ink_3))
                 .on_hover_text("This kind has no readiness, or its count is not known.");
         }

@@ -23,8 +23,8 @@ const STATUS: usize = 1;
 const ROLES: usize = 2;
 const ZONE: usize = 3;
 const VERSION: usize = 4;
-const CPU: usize = 5;
-const MEMORY: usize = 6;
+pub(super) const CPU: usize = 5;
+pub(super) const MEMORY: usize = 6;
 const PODS: usize = 7;
 const AGE: usize = 8;
 const ACTIONS: usize = 9;
@@ -64,16 +64,40 @@ pub(super) struct Picked {
     pub(super) action: Option<(Action, ObjectRef)>,
 }
 
-/// Whether a click on the header of `column` sorts by it. CPU and Memory do not: the engine's
-/// cell carries a label (`2650m (66%)`), whose text order is not the order of the figures, and the
-/// screen must not parse it (rule C5). They stay in the order of the other columns.
+/// Whether a click on the header of `column` sorts by it. Every data column does; the actions
+/// column does not. CPU and Memory sort by the percent the engine gives (`NodeUsageCells`), never
+/// by the label's text (rule C5).
 pub(super) fn sortable(column: usize) -> bool {
-    column != CPU && column != MEMORY
+    column != ACTIONS
+}
+
+/// Orders two optional percents, a node with no figure last whichever way the column runs.
+fn by_percent(a: Option<u32>, b: Option<u32>, descending: bool) -> Ordering {
+    match (a, b) {
+        (Some(a), Some(b)) if descending => b.cmp(&a),
+        (Some(a), Some(b)) => a.cmp(&b),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
 }
 
 /// Orders by the sorted column, then by name (rule A7: a stable tie-break, the same whichever way
 /// the column runs).
-fn compare(a: &NodeRow, b: &NodeRow, sort: Sort, counts: &PodCounts) -> Ordering {
+fn compare(
+    a: &NodeRow,
+    b: &NodeRow,
+    sort: Sort,
+    (counts, usage): (&PodCounts, &Usage),
+) -> Ordering {
+    let usage_key = |row: &NodeRow| match sort.column {
+        CPU => usage.cpu_percent(&row.name),
+        _ => usage.memory_percent(&row.name),
+    };
+    if sort.column == CPU || sort.column == MEMORY {
+        return by_percent(usage_key(a), usage_key(b), sort.descending)
+            .then_with(|| a.name.cmp(&b.name));
+    }
     let primary = match sort.column {
         STATUS => status_label(a).cmp(&status_label(b)),
         ROLES => a.roles.cmp(&b.roles),
@@ -97,7 +121,7 @@ pub(super) fn visible<'a>(
     rows: &'a [NodeRow],
     filter: &str,
     sort: Sort,
-    counts: &PodCounts,
+    (counts, usage): (&PodCounts, &Usage),
 ) -> Vec<&'a NodeRow> {
     let needle = filter.trim().to_lowercase();
     let mut shown: Vec<&NodeRow> = rows
@@ -111,7 +135,7 @@ pub(super) fn visible<'a>(
                 || r.roles.iter().any(|x| x.to_lowercase().contains(&needle))
         })
         .collect();
-    shown.sort_by(|a, b| compare(a, b, sort, counts));
+    shown.sort_by(|a, b| compare(a, b, sort, (counts, usage)));
     shown
 }
 

@@ -511,3 +511,73 @@ fn a_cluster_scoped_list_ignores_a_namespace_scope() {
     let got: Vec<_> = volumes.value.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(got, vec!["pvc-3f2a91c0", "pvc-77b0d1e4"]);
 }
+
+#[test]
+fn the_autoscalers_cpu_cell_is_a_status_and_on_target_is_ok() {
+    // provenance: design/mock/index.html `hpa` rows: checkout-api 41% / 70% and cart-worker
+    // 18% / 70%, both under their 70% target, so `Ok` (a toned status, as the converter makes it).
+    let api = demo_api();
+    let watch = api.watch_kind(
+        &ctx("staging-eu"),
+        KindList::Autoscalers,
+        NamespaceScope::All,
+    );
+    let result = settled(&watch, |_| true);
+    let QueryResult::Value(rows) = result.as_ref() else {
+        panic!("expected values");
+    };
+    let cpu = |name: &str| rows.value.iter().find(|r| r.name == name).unwrap().cells[5].clone();
+    let ok = |label: &str| Cell::Status {
+        tone: Tone::Ok,
+        label: label.to_owned(),
+    };
+    assert_eq!(cpu("checkout-api"), ok("41% / 70%"));
+    assert_eq!(cpu("cart-worker"), ok("18% / 70%"));
+}
+
+fn detail_of(kind: ResourceKind, namespace: &str, name: &str) -> lens_core::KindDetail {
+    let api = demo_api();
+    let target = lens_core::ObjectRef {
+        context: ctx("staging-eu"),
+        namespace: Some(namespace.to_owned()),
+        kind,
+        name: name.to_owned(),
+    };
+    let result = wait_ticket(api.get_kind_detail(&target));
+    let QueryResult::Value(snapshot) = result else {
+        panic!("expected a detail, got {result:?}");
+    };
+    snapshot.value
+}
+
+#[test]
+fn the_demo_service_endpoints_carry_the_mocks_addresses_and_the_tls_link_its_expiry() {
+    // provenance: design/mock/index.html `kindDetail` for services: each endpoint line is
+    // "<ready word> 10.42.<node>.<17 + restarts> <pod>", with `node` the pod's index in NODES
+    // (checkout-api-7d9f8c6b5-2xkqp is on node 0, 0 restarts: 10.42.0.17). For ingresses: "Secret
+    // <name>-tls, expires in 31 days".
+    let service = detail_of(ResourceKind::Service, "checkout", "checkout-api");
+    let endpoints = service
+        .sections
+        .iter()
+        .find(|s| s.title == "Endpoints")
+        .unwrap();
+    let lens_core::SectionBody::Links(links) = &endpoints.body else {
+        panic!("endpoints are links");
+    };
+    assert_ne!(links.len(), 0);
+    let first = links.iter().find(|l| l.label.ends_with("2xkqp"));
+    assert_eq!(
+        first.and_then(|l| l.detail.as_deref()),
+        Some("10.42.0.17"),
+        "{links:?}"
+    );
+    assert!(links.iter().all(|l| l.detail.is_some()));
+    let ingress = detail_of(ResourceKind::Ingress, "ingress", "shop");
+    let tls = ingress.sections.iter().find(|s| s.title == "TLS").unwrap();
+    let lens_core::SectionBody::Links(links) = &tls.body else {
+        panic!("tls is links");
+    };
+    assert_eq!(links[0].label, "shop-tls");
+    assert_eq!(links[0].detail.as_deref(), Some("expires in 31 days"));
+}

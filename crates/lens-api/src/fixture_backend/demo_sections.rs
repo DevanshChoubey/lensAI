@@ -56,6 +56,25 @@ fn pods_of<'a>(
         .filter(move |pod| Some(&pod.namespace) == namespace && pod.name.starts_with(&prefix))
 }
 
+/// The node names in the mock's `NODES` order, whose index is the mock's `p.node`.
+const NODES: [&str; 4] = [
+    "ip-10-4-1-21.example.internal",
+    "ip-10-4-2-57.example.internal",
+    "ip-10-4-3-08.example.internal",
+    "ip-10-4-1-90.example.internal",
+];
+
+/// The mock's endpoint address, `10.42.<node index>.<17 + restarts>` (`p.node ?? 0`, `p.rs`).
+/// A made-up address in the private range (rule E7).
+fn endpoint_ip(pod: &PodRow) -> String {
+    let node = pod
+        .node
+        .as_deref()
+        .and_then(|name| NODES.iter().position(|n| *n == name))
+        .unwrap_or(0);
+    format!("10.42.{node}.{}", u64::from(pod.restarts) + 17)
+}
+
 fn endpoints(scenario: &Scenario, target: &ObjectRef) -> DetailSection {
     let links: Vec<ObjectLink> = pods_of(scenario, target.namespace.as_ref(), &target.name)
         .map(|pod| ObjectLink {
@@ -71,6 +90,7 @@ fn endpoints(scenario: &Scenario, target: &ObjectRef) -> DetailSection {
             } else {
                 Tone::Bad
             }),
+            detail: Some(endpoint_ip(pod)),
         })
         .collect();
     if links.is_empty() {
@@ -99,6 +119,8 @@ fn ingress(row: &KindRow, target: &ObjectRef) -> Vec<DetailSection> {
         },
         label: format!("{}-tls", target.name),
         tone: None,
+        // The mock's words; the demo's certificate dates are not real data.
+        detail: Some("expires in 31 days".to_owned()),
     };
     vec![
         section(

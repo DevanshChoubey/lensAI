@@ -269,9 +269,9 @@ wave review (`docs/interface-requests.md`).
 
 Close-out (before Wave 5 step 0):
 
-- [ ] `Capacity` carries `cpu_percent`, `memory_percent` and a tone; Overview rings only map them (C5).
-- [ ] Tones on `KindCount` (not ready) and `Count`; the stat cards and Objects by kind stop choosing tones.
-- [ ] Numeric sort key for node CPU and Memory cells; the columns become sortable.
-- [ ] `events/link.rs::for_object` opens the Wave 4 kinds' list screens, so Problems and Events links work for them.
-- [ ] HPA `CPU now / target` as a toned `Status`; `ObjectLink.detail` for endpoint IPs and TLS expiry, shown in the detail panel.
-- [ ] Keyboard map scopes for the Secrets, Custom resources and kinds screens where missing.
+- [x] `Capacity` carries `cpu_percent`, `memory_percent` and a tone; Overview rings only map them (C5).
+- [x] Tones on `KindCount` (not ready) and `Count`; the stat cards and Objects by kind stop choosing tones.
+- [x] Numeric sort key for node CPU and Memory cells; the columns become sortable.
+- [x] `events/link.rs::for_object` opens the Wave 4 kinds' list screens, so Problems and Events links work for them.
+- [x] HPA `CPU now / target` as a toned `Status`; `ObjectLink.detail` for endpoint IPs and TLS expiry, shown in the detail panel.
+- [x] Keyboard map scopes for the Secrets, Custom resources and kinds screens where missing.

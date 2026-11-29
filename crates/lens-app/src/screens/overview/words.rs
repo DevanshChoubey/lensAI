@@ -1,7 +1,7 @@
 //! The words and display-only figures of the Overview. Counts, states and tones are the engine's
-//! (rule C5); this only names them. Exact integer arithmetic throughout (rule A8): the ring's
-//! percent and the "6.78 of 12 cores" text are made from the engine's sums by rounding, not by
-//! floating point.
+//! (rule C5); this only names them. The ring's percent and tone are the engine's. Exact integer
+//! arithmetic throughout (rule A8): the "6.78 of 12 cores" text is made from the engine's sums by
+//! rounding, not by floating point.
 
 use crate::shell::NavItem;
 use lens_core::{Count, CountState, KindList, NodeReady, ResourceKind};
@@ -90,16 +90,6 @@ pub(super) fn ready_word(ready: NodeReady) -> &'static str {
     }
 }
 
-/// `used` of `total` as a whole percent, rounded half up (the mock's `Math.round`), for the ring's
-/// label. `None` when `total` is 0: there is no share of nothing. Display only.
-pub(super) fn percent(used: u64, total: u64) -> Option<u32> {
-    let total = u128::from(total);
-    if total == 0 {
-        return None;
-    }
-    u32::try_from((u128::from(used) * 200 + total) / (2 * total)).ok()
-}
-
 /// Millicores as cores with at most two decimals, trailing zeros dropped: `6.78`, `12`, `0.4`.
 pub(super) fn cores(millis: u64) -> String {
     let hundredths = (u128::from(millis) + 5) / 10;
@@ -123,17 +113,7 @@ fn trim(text: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // provenance: derived by hand from the mock's capacity panel: 6780 of 12000 millicores is
-    // 56.5 percent, which `Math.round` shows as 57; 28.9 of 48 GiB is 60.2 percent, so 60.
-    #[test]
-    fn percent_rounds_half_up_like_the_mock_and_has_no_share_of_nothing() {
-        assert_eq!(percent(6780, 12_000), Some(57));
-        assert_eq!(percent(30_303_847 * 1024, 48 * (1 << 30)), Some(60));
-        assert_eq!(percent(0, 12_000), Some(0));
-        assert_eq!(percent(13_000, 12_000), Some(108));
-        assert_eq!(percent(5, 0), None);
-    }
+    use lens_core::Tone;
 
     // provenance: derived by hand: 6780 millicores is 6.78 cores, 12000 is 12, 400 is 0.4;
     // 30303847 KiB is 28.9000 GiB (30303847 / 1048576), 48 GiB is "48".
@@ -156,6 +136,7 @@ mod tests {
             of,
             state,
             unmet: Vec::new(),
+            tone: Tone::Idle,
         };
         let loading = figure(&count(CountState::Loading, None, None));
         assert_eq!(

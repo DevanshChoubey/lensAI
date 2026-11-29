@@ -399,3 +399,92 @@ fn without_a_metrics_server_the_cpu_and_memory_cells_say_unknown_never_zero() {
     });
     assert!(h.query_all_by_label_contains("(0%)").next().is_none());
 }
+
+/// Rows with the mock's CPU figures over 4000 m and 16 GiB allocatable each; `None` use means
+/// metrics-server has no sample for the node.
+fn usage_rows(figures: &[(&str, Option<(u64, u64)>)]) -> (Vec<NodeRow>, super::words::Usage) {
+    use lens_core::{Freshness, NodeUsage, QueryResult, Snapshot};
+    let rows: Vec<NodeRow> = figures
+        .iter()
+        .map(|(name, _)| NodeRow {
+            allocatable_cpu_millis: Some(4000),
+            allocatable_memory_bytes: Some(16 << 30),
+            ..bare_node(name)
+        })
+        .collect();
+    let at = fixture_epoch();
+    let samples = figures
+        .iter()
+        .filter_map(|(name, use_)| {
+            use_.map(|(cpu_millis, memory_bytes)| NodeUsage {
+                node: (*name).to_owned(),
+                cpu_millis,
+                memory_bytes,
+                at,
+            })
+        })
+        .collect();
+    let metrics = QueryResult::Value(Snapshot {
+        value: samples,
+        freshness: Freshness::Snapshot { at },
+        scope: ResultScope::Complete,
+    });
+    let usage = super::words::Usage::Cells(lens_api::Api::node_usage(&rows, &metrics));
+    (rows, usage)
+}
+
+fn order_by(
+    rows: &[NodeRow],
+    usage: &super::words::Usage,
+    column: usize,
+    descending: bool,
+) -> Vec<String> {
+    let counts = super::words::PodCounts::Unavailable("not counted".to_owned());
+    let sort = crate::screens::table::Sort { column, descending };
+    super::list::visible(rows, "", sort, (&counts, usage))
+        .iter()
+        .map(|r| r.name.clone())
+        .collect()
+}
+
+#[test]
+fn the_cpu_column_sorts_by_the_percent_so_410m_comes_before_2650m() {
+    // derived: the mock's NODES use 410 m, 2650 m and 3720 m of 4000 m allocatable, which the
+    // engine rounds down to 10%, 66% and 93%. Numerically 410 < 2650 < 3720; as label text
+    // ("2650m (66%)" < "3720m (93%)" < "410m (10%)") the order would be 2650, 3720, 410. A node
+    // with no sample has no percent and goes last whichever way the column runs.
+    let (rows, usage) = usage_rows(&[
+        ("a-2650", Some((2650, 0))),
+        ("b-nosample", None),
+        ("c-410", Some((410, 0))),
+        ("d-3720", Some((3720, 0))),
+    ]);
+    let cpu = super::list::CPU;
+    assert!(super::list::sortable(cpu));
+    assert_eq!(
+        order_by(&rows, &usage, cpu, false),
+        ["c-410", "a-2650", "d-3720", "b-nosample"]
+    );
+    assert_eq!(
+        order_by(&rows, &usage, cpu, true),
+        ["d-3720", "a-2650", "c-410", "b-nosample"]
+    );
+}
+
+#[test]
+fn the_memory_column_sorts_by_the_percent() {
+    // derived: 14.6, 11.2 and 3.1 GiB of 16 GiB allocatable are 91.25%, 70% and 19.4%, shown
+    // as 91, 70 and 19; "14.6 GiB (91%)" sorts before "3.1 GiB (19%)" as text, but not as a
+    // figure. Bytes: 14.6 GiB = 14950 MiB (14950.4, rounded), 11.2 GiB = 11469 MiB, 3.1 GiB = 3174 MiB.
+    let mib = 1 << 20;
+    let (rows, usage) = usage_rows(&[
+        ("a-14", Some((0, 14_950 * mib))),
+        ("b-3", Some((0, 3_174 * mib))),
+        ("c-11", Some((0, 11_469 * mib))),
+    ]);
+    let memory = super::list::MEMORY;
+    assert_eq!(
+        order_by(&rows, &usage, memory, false),
+        ["b-3", "c-11", "a-14"]
+    );
+}

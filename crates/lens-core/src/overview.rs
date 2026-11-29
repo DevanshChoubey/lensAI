@@ -2,8 +2,8 @@
 //! (Wave 4). Built in `lens-api` from the watches' latest results (rule C5).
 
 use crate::{
-    Cell, EventRow, NodeReady, Problem, QuantityError, QueryResult, ResourceKind, parse_bytes,
-    parse_cpu_millis,
+    Cell, EventRow, NodeReady, Problem, QuantityError, QueryResult, ResourceKind, Tone,
+    parse_bytes, parse_cpu_millis,
 };
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
@@ -50,6 +50,11 @@ pub struct NodeUsageCells {
     pub cpu: Cell,
     /// Memory use, for example `6.5 GiB (40%)`; `Cell::Unknown` when there is no figure.
     pub memory: Cell,
+    /// CPU use as a whole percent of allocatable, rounded down as the cell's label shows it:
+    /// the column's sort key. `None` when there is no figure or no allocatable (sorts last).
+    pub cpu_percent: Option<u32>,
+    /// Memory use as a whole percent of allocatable (see `cpu_percent`).
+    pub memory_percent: Option<u32>,
 }
 
 /// A figure that is a number only when it was counted (rule A1: never 0 for "not yet known").
@@ -81,6 +86,11 @@ pub struct Count {
     /// sorted; for pods, `"<n> <status>"` words (for example `3 CrashLoopBackOff`), most
     /// first, then by word. Empty when everything is in the good state or there is no number.
     pub unmet: Vec<String>,
+    /// How the card is coloured, decided by `lens-api`: `Ok` when the count is complete and
+    /// everything is in the good state; the card's shortfall tone (`Bad` for nodes and pods,
+    /// `Warn` for deployments, as the mock paints them) when something is short; `Idle` when
+    /// there is no verdict (partial, loading, forbidden, failed).
+    pub tone: Tone,
 }
 
 /// One row of the "Objects by kind" table.
@@ -95,6 +105,9 @@ pub struct KindCount {
     pub not_ready: Option<u32>,
     /// Whether `count` is a total, a lower bound or missing.
     pub state: CountState,
+    /// How the not-ready figure is coloured: `Bad` when it is above 0 (the mock paints it red),
+    /// `Idle` for 0 (muted) and when there is no figure.
+    pub not_ready_tone: Tone,
 }
 
 /// A node left out of the capacity totals, and why.
@@ -120,6 +133,16 @@ pub struct Capacity {
     pub memory_used_bytes: u64,
     /// Memory allocatable over the counted nodes, in bytes.
     pub memory_allocatable_bytes: u64,
+    /// CPU use as a whole percent of allocatable: `used * 100 / allocatable` rounded half up
+    /// (the mock's `Math.round`), in integer arithmetic. `None` when allocatable is 0.
+    pub cpu_percent: Option<u32>,
+    /// Memory use as a whole percent of allocatable, rounded as `cpu_percent` is.
+    pub memory_percent: Option<u32>,
+    /// CPU ring tone: `Ok` below 80% of allocatable, `Warn` from 80%, `Bad` from 90% (the
+    /// thresholds of the node usage cells); `Idle` when there is no percent.
+    pub cpu_tone: Tone,
+    /// Memory ring tone, by the same thresholds.
+    pub memory_tone: Tone,
     /// How many nodes the sums cover.
     pub nodes_counted: u32,
     /// The nodes left out because they are not ready, sorted by name.
