@@ -13,11 +13,18 @@ pub enum OperatorFamily {
     Flux,
     /// Argo Rollouts (`argoproj.io` `Rollout`).
     ArgoRollouts,
+    /// External Secrets (`external-secrets.io` `ExternalSecret`).
+    ExternalSecrets,
 }
 
 impl OperatorFamily {
     /// Every family, in the order screens show them.
-    pub const ALL: [Self; 3] = [Self::ArgoCd, Self::Flux, Self::ArgoRollouts];
+    pub const ALL: [Self; 4] = [
+        Self::ArgoCd,
+        Self::Flux,
+        Self::ArgoRollouts,
+        Self::ExternalSecrets,
+    ];
 
     /// The name shown to the user: the upstream project's own name.
     pub fn label(self) -> &'static str {
@@ -25,6 +32,7 @@ impl OperatorFamily {
             Self::ArgoCd => "Argo CD",
             Self::Flux => "Flux",
             Self::ArgoRollouts => "Argo Rollouts",
+            Self::ExternalSecrets => "External Secrets",
         }
     }
 
@@ -35,6 +43,7 @@ impl OperatorFamily {
             Self::ArgoCd => "applications.argoproj.io",
             Self::Flux => "kustomizations.kustomize.toolkit.fluxcd.io",
             Self::ArgoRollouts => "rollouts.argoproj.io",
+            Self::ExternalSecrets => "externalsecrets.external-secrets.io",
         }
     }
 
@@ -43,6 +52,7 @@ impl OperatorFamily {
         match self {
             Self::ArgoCd | Self::ArgoRollouts => "argoproj.io",
             Self::Flux => "kustomize.toolkit.fluxcd.io",
+            Self::ExternalSecrets => "external-secrets.io",
         }
     }
 
@@ -52,6 +62,7 @@ impl OperatorFamily {
             Self::ArgoCd => "applications",
             Self::Flux => "kustomizations",
             Self::ArgoRollouts => "rollouts",
+            Self::ExternalSecrets => "externalsecrets",
         }
     }
 
@@ -60,6 +71,7 @@ impl OperatorFamily {
         match self {
             Self::ArgoCd | Self::ArgoRollouts => &["v1alpha1"],
             Self::Flux => &["v1"],
+            Self::ExternalSecrets => &["v1", "v1beta1"],
         }
     }
 }

@@ -16,6 +16,7 @@ mod context;
 mod context_display;
 mod custom;
 mod deployments;
+pub mod esync;
 mod events;
 mod forward;
 mod gateway;

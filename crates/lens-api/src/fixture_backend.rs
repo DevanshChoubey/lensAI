@@ -29,6 +29,8 @@ mod demo_kinds;
 mod demo_sections;
 mod demo_wave5;
 mod demo_workloads;
+mod esync;
+mod esync_demo;
 mod gate;
 mod io;
 use io::scope_namespace;
@@ -48,6 +50,7 @@ mod wave6;
 mod wave6_data;
 
 pub use delivery::{AppliedPatch, DeliveryScenario, crd_kind};
+pub use esync::{CreatedExternalSecret, CreatedLog, EsyncScenario};
 pub(crate) use helpers::context_info;
 use helpers::{no_script, run, target, unknown_context, unknown_context_error};
 pub use net::NetScenario;
@@ -201,6 +204,8 @@ pub struct Scenario {
     pub net: NetScenario,
     /// Operator presence and custom objects of the delivery tools (Wave 10).
     pub delivery: DeliveryScenario,
+    /// Secret metadata, pod uses and creates of External Secrets (Wave 11).
+    pub esync: EsyncScenario,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -595,6 +600,7 @@ impl ClusterBackend for FixtureBackend {
     }
 
     net_backend_methods!();
+    esync_fixture_methods!();
     fn operator_presence(
         &self,
         context: &ContextId,

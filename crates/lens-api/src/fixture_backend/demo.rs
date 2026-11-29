@@ -37,6 +37,7 @@ pub(super) fn contexts(drop_after: Duration) -> Vec<(ContextInfo, Scenario)> {
     ];
     for (info, scenario) in &mut all {
         scenario.delivery = super::delivery::demo_for(&info.id.0);
+        super::esync_demo::add_to(&info.id.0, scenario);
     }
     all
 }
