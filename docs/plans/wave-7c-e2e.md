@@ -27,10 +27,15 @@ loopback; ten tests in `e2e/src/tests.rs` prove it refuses everything else). Eve
    lists it only during the `CrashLoopBackOff` windows. Not a defect by the stated rules; a screen
    may flicker.
 6. While a crash-looping container is being replaced, the kubelet answers a log request with the
-   line `unable to retrieve container logs for containerd://<id>`. lens-api shows it as a log
-   line, like `kubectl logs` does.
+   line `unable to retrieve container logs for containerd://<id>`. Fixed in the fixes branch:
+   lens-api no longer shows it as a log line; `LogStream::notice()` returns
+   `LogNotice::ContainerRestarting` until a real line arrives (a one-shot tail with only that line
+   is `Unsupported`). **Interface request for lens-app (not built here):** the Logs screen should
+   read `stream.notice()` and show "Container is restarting, no logs from the old instance yet"
+   in the stream pill/summary. Until then the screen shows nothing for that moment.
 7. The default node-shell image `busybox:1.36` was not pulled (only `alpine:3.22` is allowed).
 8. A pod whose FailedScheduling event exists is a Pending problem at once, not after
-   `PENDING_GRACE`; that is the stated rule (the field doc in `ProblemInputs` omits the event).
+   `PENDING_GRACE`; that is the stated rule. The `ProblemInputs` doc now says so.
 9. Without `fixtures`, `lens-api` has a dead-code warning (`SignInProof::new`, used by tests
-   only). The `e2e-kind` job therefore sets `RUSTFLAGS=""`.
+   only). Fixed: `SignInProof::new` is cfg-gated and the `RUSTFLAGS` override is removed from
+   the `e2e-kind` job.

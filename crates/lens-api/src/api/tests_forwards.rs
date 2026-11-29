@@ -68,6 +68,32 @@ fn a_forward_listens_on_loopback_only_and_stop_closes_it() {
 }
 
 #[test]
+fn stopped_is_only_shown_once_the_listener_is_closed() {
+    // derived: rule A1/A2 (a state is never shown ahead of the fact). `Stopped` says the port is
+    // free, so the moment `stop()` returns, a connect to the old address must be refused. The
+    // listener is owned by the forward's task, which `abort` only schedules for dropping, so a
+    // `Stopped` set before that leaves a window in which the port still accepts. Repeated so a
+    // lucky schedule does not hide it.
+    for round in 0..25 {
+        let (mut api, _spy) = api_over_fixture(FixtureBackend::demo());
+        fast(&mut api);
+        let forward = api
+            .start_forward(request(service("checkout", "checkout-api"), None))
+            .unwrap();
+        wait_until(|| matches!(forward.state(), ForwardState::Active { .. }));
+        let ForwardState::Active { local, .. } = forward.state() else {
+            panic!("expected Active");
+        };
+        forward.stop();
+        assert_eq!(forward.state(), ForwardState::Stopped, "round {round}");
+        assert!(
+            TcpStream::connect(local).is_err(),
+            "round {round}: Stopped was shown while {local} still accepted a connection"
+        );
+    }
+}
+
+#[test]
 fn a_service_with_no_ready_pod_is_reconnecting_the_mocks_state() {
     let (mut api, _spy) = api_over_fixture(FixtureBackend::demo());
     fast(&mut api);

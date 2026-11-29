@@ -67,6 +67,11 @@ impl ReadSource for LiveReads {
             namespace: args.namespace.filter(|n| !n.is_empty()),
             name: args.name.filter(|n| !n.is_empty()),
         };
+        // A hostile or malformed name is refused before any read: the cluster would answer with
+        // an empty list, which the model would read as "nothing there" (rule A1).
+        if let Err(refusal) = ask.validate() {
+            return Box::pin(async move { Err(refusal) });
+        }
         Box::pin(async move { run(&deps, tool, ask).await })
     }
 }
@@ -78,7 +83,46 @@ struct Ask {
     name: Option<String>,
 }
 
+/// Whether `text` is a DNS-1123 label: 1 to 63 of `a-z`, `0-9`, `-`, starting and ending with an
+/// alphanumeric.
+fn is_dns_label(text: &str) -> bool {
+    is_dns_part(text, 63)
+}
+
+/// Whether `text` is a DNS-1123 subdomain: dot-separated labels, at most 253 bytes. Kubernetes
+/// object names and Helm release names fit this.
+fn is_dns_subdomain(text: &str) -> bool {
+    text.len() <= 253 && text.split('.').all(|part| is_dns_part(part, 63))
+}
+
+fn is_dns_part(text: &str, max: usize) -> bool {
+    let edge = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+    !text.is_empty()
+        && text.len() <= max
+        && text.starts_with(edge)
+        && text.ends_with(edge)
+        && text.chars().all(|c| edge(c) || c == '-')
+}
+
 impl Ask {
+    /// Refuses a namespace that is not a DNS-1123 label and a name that is not a DNS-1123
+    /// subdomain. The refusal never repeats the argument.
+    fn validate(&self) -> Result<(), String> {
+        if self.namespace.as_deref().is_some_and(|n| !is_dns_label(n)) {
+            return Err(
+                "the namespace argument is not a valid Kubernetes namespace name (lowercase letters, digits and '-', at most 63 characters); nothing was read"
+                    .to_owned(),
+            );
+        }
+        if self.name.as_deref().is_some_and(|n| !is_dns_subdomain(n)) {
+            return Err(
+                "the name argument is not a valid Kubernetes object name (lowercase letters, digits, '-' and '.', at most 253 characters); nothing was read"
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    }
+
     fn scope(&self) -> NamespaceScope {
         self.namespace
             .clone()

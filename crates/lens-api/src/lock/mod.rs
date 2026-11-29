@@ -15,6 +15,7 @@ use crate::backend::BoxFuture;
 pub struct SignInProof(());
 
 impl SignInProof {
+    #[cfg(any(test, feature = "fixtures"))]
     pub(crate) fn new() -> Self {
         Self(())
     }

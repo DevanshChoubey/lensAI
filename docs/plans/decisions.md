@@ -39,6 +39,7 @@ Some limits stay in force after the delegation:
 |---|---|
 | Quit while a Helm rollback or uninstall runs | Quitting does not wait. Task H1 must start `helm` so that it outlives the app: never `kill_on_drop`, and in its own process group, so the app's exit signal does not reach it. A test must show that dropping the runner leaves the child running. That way Helm finishes and never stays stuck in a pending status because the app quit. On the next open, the release is read again. |
 | Release notes | Shown openly. Never logged and never sent to the assistant. |
+| Pending release: lift the block for rollback and uninstall? (owner decision, open) | Default: keep blocking all three. Observed 2026-11-29 on Helm 4.3.2: rollback and uninstall of a pending-upgrade release are accepted (only upgrade refuses). The block reason now says so. Lifting it for rollback and uninstall needs the owner's choice. |
 
 ## Wave 7 (`wave-7.md`)
 
