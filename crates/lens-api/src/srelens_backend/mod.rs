@@ -25,6 +25,8 @@ mod cluster_info;
 mod contexts;
 mod convert;
 mod custom;
+#[macro_use]
+mod delivery;
 mod deployments;
 mod drain;
 mod drain_plan;
@@ -47,6 +49,7 @@ mod raw_watch;
 mod reads;
 mod replace;
 mod secrets;
+mod status_patch;
 mod terminal_exec;
 #[cfg(test)]
 mod test_support;
@@ -343,6 +346,8 @@ impl ClusterBackend for SrelensBackend {
     ) -> BoxFuture {
         custom::watch_custom(Arc::clone(&self.cache), context, crd, scope, sink)
     }
+
+    srelens_delivery_methods!();
 
     fn operator_presence(
         &self,

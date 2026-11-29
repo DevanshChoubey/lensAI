@@ -57,7 +57,7 @@ kind load docker-image "$IMAGE" --name "$NAME"
 k wait --for=condition=Ready node --all --timeout=120s
 
 echo "e2e: resetting the scenario namespaces"
-k delete namespace payments billing net-e2e scale-e2e --ignore-not-found --wait=true --timeout=180s
+k delete namespace payments billing net-e2e delivery-e2e scale-e2e --ignore-not-found --wait=true --timeout=180s
 # Wave 13 (13a): cluster-scoped net objects are not removed with their namespace. Delete them by
 # explicit name (a file-based delete fails with "no matches for kind" when the CRDs are absent).
 k delete validatingadmissionpolicybinding lens-e2e-net-binding --ignore-not-found --wait=true --timeout=60s
@@ -83,6 +83,13 @@ k wait --for=condition=Established --timeout=60s \
   crd/nodepools.karpenter.sh \
   crd/nodeclaims.karpenter.sh
 k apply -f "$SCENARIO/31-scaling.yaml"
+# Wave 10: the hand-written delivery CRDs are cluster-scoped, so they go by explicit name.
+k delete crd applications.argoproj.io rollouts.argoproj.io analysisruns.argoproj.io kustomizations.kustomize.toolkit.fluxcd.io --ignore-not-found --wait=true --timeout=120s
+k apply -f "$SCENARIO/30-delivery-crds.yaml"
+k wait --for=condition=Established --timeout=60s \
+  crd/applications.argoproj.io crd/rollouts.argoproj.io crd/analysisruns.argoproj.io \
+  crd/kustomizations.kustomize.toolkit.fluxcd.io
+k apply -f "$SCENARIO/31-delivery.yaml"
 
 CHART="$SCENARIO/charts/ledger-svc"
 # ledger: revision 1 good, revision 2 broken (pods crash) but "deployed". The suite rolls it back.

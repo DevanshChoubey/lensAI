@@ -1,7 +1,7 @@
 //! The terminal dock (`.dock` in `design/mock/index.html`), toggled with `Ctrl+J`.
 //!
 //! - A strip of tabs is always on show, 34 points high; open, the dock is 230 points with the
-//!   terminal under the strip. Each tab is bound to the context it was opened in and carries that
+//!   terminal under the strip, and its top edge drags it taller or shorter (UXR-K2). Each tab is bound to the context it was opened in and carries that
 //!   context's colour. Tabs stay open while the user moves between screens and contexts.
 //! - Every tab is pumped every frame, shown or not: bytes are read from the session's ring and
 //!   folded into its grid, and the grid's answers are written back ([`Tab::pump`]).
@@ -9,11 +9,14 @@
 //! - The words of a session's state, and of an ended session's reason, are the engine's (rule C5).
 
 mod body;
+mod close;
 mod keys;
+mod menu;
 mod no_shell;
 mod paint;
 mod palette;
 mod picker;
+mod size;
 mod strip;
 mod tab;
 
@@ -51,6 +54,9 @@ pub(crate) enum DockEvent {
         /// The pod.
         name: String,
     },
+    /// Reconnect on an ended session (UXR-K4): open the same session again. The ended tab is
+    /// already closed.
+    Reconnect(TerminalKind),
 }
 
 /// A node shell's closed tab, kept until its debug pod's deletion has an answer.
@@ -106,6 +112,12 @@ pub(crate) struct Dock {
     closing: Vec<Closing>,
     notes: Vec<CleanupNote>,
     node: Option<String>,
+    /// The open height the user dragged to (UXR-K2).
+    height: f32,
+    /// Whether the dock fills the window but for the bars above.
+    maximised: bool,
+    /// The tabs a close is waiting to be confirmed for (UXR-K1).
+    asking: Option<Vec<TabId>>,
 }
 
 impl Default for Dock {
@@ -121,6 +133,9 @@ impl Default for Dock {
             closing: Vec::new(),
             notes: Vec::new(),
             node: None,
+            height: OPEN_HEIGHT,
+            maximised: false,
+            asking: None,
         }
     }
 }
@@ -277,10 +292,15 @@ impl Dock {
         }
     }
 
-    /// Draws the dock at the bottom of the main sheet.
+    /// Draws the dock at the bottom of the main sheet, and the close confirmation over it.
     pub(crate) fn show(&mut self, ui: &mut Ui, ctx: &ContentCtx<'_>) {
-        let height = if self.open { OPEN_HEIGHT } else { STRIP_HEIGHT };
-        egui::Panel::bottom("terminal-dock")
+        let window = ui.ctx().content_rect().height();
+        let height = if self.open {
+            self.open_height(window)
+        } else {
+            STRIP_HEIGHT
+        };
+        let panel = egui::Panel::bottom("terminal-dock")
             .exact_size(height)
             .resizable(false)
             .show_separator_line(false)
@@ -292,5 +312,9 @@ impl Dock {
                     body::show(ui, self, ctx);
                 }
             });
+        if self.open {
+            size::grip(ui, self, panel.response.rect, window);
+        }
+        close::dialog(ui.ctx(), self, &ctx.theme);
     }
 }
