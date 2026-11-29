@@ -47,8 +47,8 @@ pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, 
 pub use fixture_backend::{
     ActionBehavior, AppliedPatch, ApplyBehavior, DeliveryScenario, ExecScript,
     FIXTURE_RESOURCE_VERSION, FixtureBackend, Gate, HelmAvailability, HelmRun, HelmScenario,
-    LogStep, MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, RevealBehavior, Scenario, Step,
-    StoredRelease, StoredRevision, crd_kind, fixture_epoch,
+    LogStep, MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, NetScenario, RevealBehavior,
+    Scenario, Step, StoredRelease, StoredRevision, crd_kind, fixture_epoch,
     topology_fixtures_pub as topology_fixtures,
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};

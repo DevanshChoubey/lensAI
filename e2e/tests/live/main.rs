@@ -8,6 +8,7 @@ mod apply;
 mod contexts;
 mod forward;
 mod helm;
+mod net;
 mod secrets;
 mod terminals;
 mod workloads;
