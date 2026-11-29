@@ -23,6 +23,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub use gate::Gate;
 
 mod delivery;
+#[macro_use]
+mod delivery_reads;
+mod delivery_data;
 mod demo;
 mod demo_detail;
 mod demo_kinds;
@@ -282,6 +285,11 @@ impl FixtureBackend {
     /// The patches this backend accepted through `gated_merge_patch`, in order.
     pub fn applied_patches(&self) -> Vec<AppliedPatch> {
         self.delivery.applied()
+    }
+
+    /// The patches this backend accepted on the `status` subresource, in order.
+    pub fn applied_status_patches(&self) -> Vec<AppliedPatch> {
+        delivery_reads::applied_status(&self.delivery)
     }
 
     /// Simulates another writer: the object behind `target` moves to `version`, so a patch bound
@@ -601,6 +609,7 @@ impl ClusterBackend for FixtureBackend {
 
     net_backend_methods!();
     esync_fixture_methods!();
+    fixture_delivery_methods!();
     fn operator_presence(
         &self,
         context: &ContextId,

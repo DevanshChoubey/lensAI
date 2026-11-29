@@ -207,12 +207,41 @@ fn closing_a_node_shell_tab_reports_the_pod_deletion() {
     h.run_steps(5);
     h.get_by_label("Open node shell").click();
     wait_until(&mut h, "the tab", |h| shown(h, "node shell: "));
-    h.get_by_label("Close terminal tab").click();
+    // UXR-K1 (docs/plans/ux-recheck.md, the mock's `openDockClose`): every tab's cross is named
+    // after its tab, and a node shell asks before its pod is deleted.
+    h.get_by_label(&format!("Close node shell: {NODE}")).click();
+    wait_until(&mut h, "the close confirmation", |h| {
+        shown(h, &format!("Close the node shell on {NODE}?"))
+    });
+    // The dialog is sized over its first frames; it is clicked once it has settled.
+    h.run_steps(5);
+    h.get_by_label("Delete the pod and close").click();
     wait_until(&mut h, "the cleanup note", |h| shown(h, "Dismiss"));
     assert!(shown(
         &h,
         &format!("The privileged debug pod on {NODE} was deleted.")
     ));
+}
+
+// UXR-K1: "Keep open" in the confirmation leaves the node shell's tab open and deletes nothing.
+// provenance: derived from the mock's `openDockClose` buttons ("Keep open", "Delete the pod and
+// close").
+#[test]
+fn keeping_a_node_shell_open_from_the_close_confirmation_closes_nothing() {
+    let mut h = staging(false);
+    open_node_shell_dialog(&mut h);
+    wait_until(&mut h, "the dry run", |h| shown(h, "Dry run: allowed"));
+    h.run_steps(5);
+    h.get_by_label("Open node shell").click();
+    wait_until(&mut h, "the tab", |h| shown(h, "node shell: "));
+    h.get_by_label(&format!("Close node shell: {NODE}")).click();
+    wait_until(&mut h, "the close confirmation", |h| shown(h, "Keep open"));
+    h.run_steps(5);
+    h.get_by_label("Keep open").click();
+    h.run_steps(5);
+    assert!(!shown(&h, "Keep open"), "the dialog closed");
+    h.get_by_label(&format!("Close node shell: {NODE}"));
+    assert!(!shown(&h, "Dismiss"), "no pod was deleted");
 }
 
 #[test]
