@@ -25,6 +25,7 @@ mod lock;
 mod logs;
 mod nodes;
 mod object;
+mod operators;
 mod overview;
 mod pod_detail;
 mod problems;
@@ -70,6 +71,11 @@ pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
 };
 pub use object::{ObjectRef, ResourceKind};
+pub use operators::{
+    ArgoHealth, ArgoSync, ArgoTracking, CrdSeen, CustomObject, FluxKind, FluxReady,
+    GatedPatchTarget, ManagedBy, OperatorFamily, OperatorPresence, OperatorStatus, RolloutPhase,
+    UnknownStatus, managed_by,
+};
 pub use overview::{
     Capacity, Count, CountState, ExcludedNode, KindCount, NodeUsage, NodeUsageCells, Overview,
 };
