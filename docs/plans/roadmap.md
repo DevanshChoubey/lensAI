@@ -16,6 +16,10 @@ Nothing is pushed or filed upstream without the owner.
 | 8 | SRE twin, desktop: detectors, findings, incidents, investigations, memory, policies (`docs/plans/sre-agent.md`) | in mock |
 | 9 | Web / in-cluster mode and Helm chart; twin in-cluster | in mock |
 
+Owner decision (2026-11-29, `docs/plans/wave-8.md` O14): a twin proposal for an object managed from
+Git (Argo CD, Flux, Helm) lands as a pull request or a copied patch, never a direct write; everything
+else goes through the normal confirmation. Applies to Wave 9 approvals too.
+
 Rule changes the owner must agree before waves 8 and 9 ship: D6 (model contacted without a user
 action) and A10 (opt-in autonomy). Until then the twin is propose-only and only runs on contexts
 the user marks as watched.

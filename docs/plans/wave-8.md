@@ -381,3 +381,21 @@ PNG of each mock state of its screen and compares it with the mock before merge.
 11. **O11, model spend:** tokens only, dollars only from a price the user types (default).
 12. **O12, provider:** the twin uses the assistant's provider, model and key (default), not a separate one.
 13. **O13, order:** Wave 7 step 0 merges before this wave's step 0; Helm detector waits on Wave 6 or runs on fixtures.
+14. **O14, how an approved change lands (decided by the owner, 2026-11-29): a pull request for objects managed
+    from Git, the confirmation gate for everything else.**
+    - **Managed objects:** an object carrying a GitOps manager's marks (Argo CD tracking label or annotation,
+      Flux kustomize or helm labels) or owned by a Helm release is never written directly by a twin proposal.
+      The proposal is a patch against the source repository: shown as a diff, with "Copy patch" (no
+      credentials) and "Open pull request" (one human click, outward-facing, never automatic, never retried).
+    - **Everything else** (restart, delete a stuck pod, cordon, scale an unmanaged workload, an emergency Helm
+      rollback the user picks explicitly): the normal confirmation, bound to the object version, as today.
+    - **Unknown source:** when the manager is known but the repository, path or file cannot be resolved, the
+      proposal says so (`Unsupported { reason }`, A1) and offers the copied patch only; it never falls back to a
+      direct write. A manual override to write directly is a separate, Destructive confirmation that names the
+      manager and says the change will be reverted or reported as drift.
+    - **Costs:** a closed `ProposalKind::GitPatch` (or a `Delivery { Gate, PullRequest }` on the proposal),
+      frozen in Wave 8 step 0; manager and repository detection in `lens-api`; a git host credential in the
+      keychain (Wave 7 O2, D7: never logged, never sent to the model); the PR client (GitHub first, others
+      `Unsupported`). Mock states before code (F5): managed proposal with patch, PR opened, PR refused by the
+      host, source not resolved, direct-write override dialog.
+    - **Wave 9 approvals** follow the same split: an approved managed change opens the PR as the approver.
