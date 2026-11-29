@@ -65,6 +65,45 @@ fn endpoints(ns: &str, service: &str, ready: u32, total: u32) -> EndpointsInput 
     }
 }
 
+/// The mock's eight nodes plus 404 more objects in a `batch` namespace (60 Ingresses with no
+/// rule, 130 Services, 200 Deployments, 10 `StatefulSets` and 4 `DaemonSets`, all ready), 412 in
+/// all: what the engine's cap makes of a big cluster, for the capped state drawn from the
+/// engine's own output rather than a hand-built view.
+pub fn inputs_capped() -> TopologyInputs {
+    let mut inputs = inputs_ok();
+    for i in 0..60 {
+        inputs.ingresses.push(IngressInput {
+            namespace: "batch".to_owned(),
+            name: format!("edge-{i:03}"),
+            rules: Vec::new(),
+            default_backend: None,
+        });
+    }
+    for i in 0..130 {
+        inputs
+            .services
+            .push(service("batch", &format!("svc-{i:03}"), 8080));
+    }
+    let sets = [
+        (WorkloadKind::Deployment, 200, "worker"),
+        (WorkloadKind::StatefulSet, 10, "store"),
+        (WorkloadKind::DaemonSet, 4, "agent"),
+    ];
+    for (kind, count, base) in sets {
+        for i in 0..count {
+            inputs.workloads.push(workload(
+                kind,
+                "batch",
+                &format!("{base}-{i:03}"),
+                2,
+                2,
+                Vec::new(),
+            ));
+        }
+    }
+    inputs
+}
+
 /// The mock's eight nodes: Ingress `shop.example.com` to `checkout-api`, which calls
 /// `fraud-score` (1 of 2) and `payments-gateway` (1 of 3), which names `ledger-db.example.com`.
 pub fn inputs_ok() -> TopologyInputs {
@@ -123,6 +162,7 @@ pub fn inputs_ok() -> TopologyInputs {
             endpoints("payments", "payments-gateway", 1, 3),
         ],
         missing: Vec::new(),
+        pending: Vec::new(),
     }
 }
 
@@ -592,6 +632,14 @@ fn capped(hidden_not_ready: u32) -> TopologyView {
         graph,
         layout: layout(6, rows, placed_nodes),
     })
+}
+
+/// The mock's "Ingress rules to a resource backend": the ok graph, and two rules that send to a
+/// resource backend, which is not drawn.
+pub fn view_resource_backends() -> TopologyView {
+    let mut view = view_ok();
+    view.graph.resource_backends = 2;
+    view
 }
 
 /// The mock's "capped": 150 of 412 shown, every not-ready object among them.

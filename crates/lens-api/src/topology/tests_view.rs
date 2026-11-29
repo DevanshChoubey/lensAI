@@ -21,7 +21,8 @@ fn missing(kinds: &[(&str, QueryErrorKind)]) -> Vec<MissingKind> {
 fn view(outcome: TopologyOutcome) -> TopologyView {
     match outcome {
         TopologyOutcome::View(view) => view,
-        other @ (TopologyOutcome::NoWorkloads
+        other @ (TopologyOutcome::Connecting { .. }
+        | TopologyOutcome::NoWorkloads
         | TopologyOutcome::NoAccess { .. }
         | TopologyOutcome::Unsupported { .. }) => panic!("expected a view, got {other:?}"),
     }
@@ -455,6 +456,62 @@ mod fixtures {
             (engine.layout.layers, engine.layout.rows),
             (hand.layout.layers, hand.layout.rows)
         );
+    }
+
+    #[test]
+    fn the_engine_caps_the_412_object_fixture_and_puts_the_box_on_the_first_screen() {
+        // derived: `inputs_capped` is the mock's 8 objects plus 60 Ingresses, 130 Services, 214
+        // workloads (200 + 10 + 4) = 412 objects, so the cap shows 150 and hides 262, as the
+        // mock's capped banner says. The not-ready objects (checkout-api's callees: 4 of them)
+        // are kept first. Layer 0 holds every source (the Ingresses and the Services nothing
+        // selects), well over a screen's rows, so the box must not be at its foot: it takes row 1.
+        let v = view(topology_view(&fx::inputs_capped(), &NamespaceScope::All));
+        let cap = v.graph.cap.as_ref().expect("capped");
+        assert_eq!((cap.total, cap.shown, cap.hidden_not_ready), (412, 150, 0));
+        let more = v
+            .graph
+            .nodes
+            .iter()
+            .find(|n| n.kind == NodeKind::Placeholder)
+            .expect("the more box");
+        assert_eq!(more.name, "+ 262 more objects");
+        let cell = v.placed(&more.id).expect("a cell");
+        assert_eq!((cell.layer, cell.row), (0, 1));
+        let layer_zero = v.layout.placed.iter().filter(|p| p.layer == 0).count();
+        assert!(
+            layer_zero > 20,
+            "layer 0 has {layer_zero} nodes: a long first column"
+        );
+    }
+
+    #[test]
+    fn a_watch_still_connecting_is_never_no_workloads_or_no_access() {
+        // derived from rule A1 and the mock's connecting state: with Ingresses and EndpointSlices
+        // not yet answered, nothing is drawn as current. Even inputs that otherwise read as "no
+        // workloads" (nothing listed) or "no access" (every workload kind missing) answer
+        // `Connecting`, naming the kinds, so neither a refusal nor an empty cluster is claimed.
+        let waiting = vec!["Ingress".to_owned(), "EndpointSlice".to_owned()];
+        let empty = TopologyInputs {
+            pending: waiting.clone(),
+            ..TopologyInputs::default()
+        };
+        let all_missing = TopologyInputs {
+            pending: waiting.clone(),
+            missing: missing(&[
+                ("Deployment", QueryErrorKind::Forbidden),
+                ("StatefulSet", QueryErrorKind::Forbidden),
+                ("DaemonSet", QueryErrorKind::Forbidden),
+            ]),
+            ..TopologyInputs::default()
+        };
+        for inputs in [&empty, &all_missing] {
+            assert_eq!(
+                topology_view(inputs, &NamespaceScope::All),
+                TopologyOutcome::Connecting {
+                    waiting: waiting.clone()
+                }
+            );
+        }
     }
 
     #[test]

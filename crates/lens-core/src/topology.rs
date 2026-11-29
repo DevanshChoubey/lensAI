@@ -150,6 +150,10 @@ pub struct TopologyInputs {
     pub endpoints: Vec<EndpointsInput>,
     /// The kinds that could not be listed, sorted by kind.
     pub missing: Vec<MissingKind>,
+    /// The kinds whose first answer has not arrived, in watch order. Non-empty only while the
+    /// watches connect, and then `topology_view` answers [`TopologyOutcome::Connecting`], never a
+    /// graph or "no workloads".
+    pub pending: Vec<String>,
 }
 
 /// What a node stands for.
@@ -492,6 +496,12 @@ pub struct TopologyLayout {
 /// instead. The screen never decides between "no workloads" and "no access" itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TopologyOutcome {
+    /// Not every watch has answered yet: nothing is drawn as current, and the kinds still
+    /// waited for are named. This is not an empty cluster and not a refusal (rule A1).
+    Connecting {
+        /// The kinds that have not answered, in watch order (`Ingress`, `EndpointSlice`, ...).
+        waiting: Vec<String>,
+    },
     /// A graph with its layout.
     View(TopologyView),
     /// Every kind was listed and there is no workload in scope: the empty state.
