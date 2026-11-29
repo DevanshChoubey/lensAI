@@ -29,6 +29,9 @@ use std::time::Duration;
 const FIRST_ANSWER: Duration = Duration::from_secs(15);
 /// How often a waiting read looks at its watch.
 const LOOK_EVERY: Duration = Duration::from_millis(5);
+/// How a read that the backend does not support starts its reason, so the MCP server can keep it
+/// `Unsupported` (rule A1).
+pub(crate) const UNSUPPORTED: &str = "not supported: ";
 /// How many log lines a read asks for (Wave 7 O5).
 pub(crate) const LOG_LINES: u32 = 200;
 
@@ -195,14 +198,14 @@ pub(crate) fn failure(error: &QueryError) -> String {
 }
 
 /// A one-shot result settled as a snapshot taken now (rule A2).
-fn settle<T>(result: QueryResult<T>, clock: &dyn Clock) -> Result<Snapshot<T>, String> {
+pub(crate) fn settle<T>(result: QueryResult<T>, clock: &dyn Clock) -> Result<Snapshot<T>, String> {
     match result {
         QueryResult::Value(mut snapshot) => {
             snapshot.freshness = Freshness::Snapshot { at: clock.now() };
             Ok(snapshot)
         }
         QueryResult::Unsupported { reason } => Err(format!(
-            "not supported: {}",
+            "{UNSUPPORTED}{}",
             super::reads_rows::free_text(&reason)
         )),
         QueryResult::Error(error) => Err(failure(&error)),
@@ -211,7 +214,7 @@ fn settle<T>(result: QueryResult<T>, clock: &dyn Clock) -> Result<Snapshot<T>, S
 
 /// A watch's first list settled: live becomes a snapshot taken now (the watch is dropped right
 /// after), stale and snapshot keep what they say.
-fn settle_list<T>(
+pub(crate) fn settle_list<T>(
     result: QueryResult<Vec<T>>,
     clock: &dyn Clock,
 ) -> Result<Snapshot<Vec<T>>, String> {
@@ -231,7 +234,7 @@ fn settle_list<T>(
 
 /// Starts one watch, waits for its first result and drops it. A result that is already stale
 /// when it is first looked at (the watch dropped at once) is returned as stale.
-async fn first_result<T: Clone + Send + Sync + 'static>(
+pub(crate) async fn first_result<T: Clone + Send + Sync + 'static>(
     deps: &ReadDeps,
     start: impl FnOnce(WatchSink<T>) -> BoxFuture,
 ) -> Result<QueryResult<Vec<T>>, String> {

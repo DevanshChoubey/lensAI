@@ -1,0 +1,230 @@
+//! The MCP server's state: registered clients and their tokens, the exposed contexts, the
+//! activity log, the proposal registry and the open connections. `Api` owns one [`McpState`];
+//! a running server shares it with its tasks through [`Deps`].
+
+use super::limits::{ActivityLog, RateLimiter};
+use super::registry::Registry;
+use super::token::McpToken;
+use crate::actions::ContextGate;
+use crate::assistant::LiveReads;
+use crate::backend::{ClusterBackend, Repaint};
+use crate::settings::SettingsStore;
+use lens_core::{Clock, ContextId, McpActivity, McpCallResult, McpClientId, McpClientRow};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::SystemTime;
+use tokio::sync::Notify;
+use tokio::task::AbortHandle;
+
+pub(crate) fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One registered client.
+pub(crate) struct Client {
+    pub(crate) name: String,
+    pub(crate) token: McpToken,
+    pub(crate) limiter: RateLimiter,
+    pub(crate) calls: u64,
+    pub(crate) last_call: Option<SystemTime>,
+}
+
+/// The token is never printed (rule D7).
+impl fmt::Debug for Client {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Client")
+            .field("name", &self.name)
+            .field("token", &self.token)
+            .field("calls", &self.calls)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One open connection.
+#[derive(Debug)]
+pub(crate) struct Connection {
+    pub(crate) client: McpClientId,
+    /// Ends the session: it stops reading, drops its calls in flight and closes.
+    pub(crate) stop: Arc<Notify>,
+}
+
+/// The listener, while the server runs.
+#[derive(Debug, Default)]
+pub(crate) struct Listening {
+    pub(crate) socket: Option<PathBuf>,
+    pub(crate) accept: Option<AbortHandle>,
+    pub(crate) failed: Option<String>,
+}
+
+/// Everything the server's tasks and `Api` share.
+#[derive(Debug, Default)]
+pub(crate) struct Core {
+    pub(crate) clients: Mutex<BTreeMap<McpClientId, Client>>,
+    next_client: AtomicU64,
+    pub(crate) exposed: Mutex<BTreeSet<ContextId>>,
+    pub(crate) activity: Mutex<ActivityLog>,
+    pub(crate) registry: Mutex<Registry>,
+    pub(crate) connections: Mutex<BTreeMap<u64, Connection>>,
+    next_connection: AtomicU64,
+    pub(crate) listening: Mutex<Listening>,
+}
+
+impl Core {
+    pub(crate) fn add_client(&self, name: String, token: McpToken) -> McpClientId {
+        let id = McpClientId(
+            self.next_client
+                .fetch_add(1, Ordering::SeqCst)
+                .saturating_add(1),
+        );
+        locked(&self.clients).insert(
+            id,
+            Client {
+                name,
+                token,
+                limiter: RateLimiter::default(),
+                calls: 0,
+                last_call: None,
+            },
+        );
+        id
+    }
+
+    /// The client whose token is `presented`. Every client's token is compared, whatever
+    /// matched first, so the time taken does not say which one matched.
+    pub(crate) fn authenticate(&self, presented: &[u8]) -> Option<McpClientId> {
+        let clients = locked(&self.clients);
+        let mut found = None;
+        for (id, client) in clients.iter() {
+            if client.token.matches(presented) && found.is_none() {
+                found = Some(*id);
+            }
+        }
+        found
+    }
+
+    pub(crate) fn client_name(&self, id: McpClientId) -> Option<String> {
+        locked(&self.clients).get(&id).map(|c| c.name.clone())
+    }
+
+    pub(crate) fn next_connection(&self) -> u64 {
+        self.next_connection.fetch_add(1, Ordering::SeqCst)
+    }
+
+    pub(crate) fn connection_count(&self) -> usize {
+        locked(&self.connections).len()
+    }
+
+    /// Ends every connection of `client`, or every connection when `None`.
+    pub(crate) fn disconnect(&self, client: Option<McpClientId>) {
+        let mut connections = locked(&self.connections);
+        let ids: Vec<u64> = connections
+            .iter()
+            .filter(|(_, c)| client.is_none_or(|want| c.client == want))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in ids {
+            if let Some(conn) = connections.remove(&id) {
+                conn.stop.notify_one();
+            }
+        }
+    }
+
+    pub(crate) fn is_exposed(&self, context: &ContextId) -> bool {
+        locked(&self.exposed).contains(context)
+    }
+
+    pub(crate) fn record(&self, line: McpActivity) {
+        locked(&self.activity).push(line);
+    }
+
+    /// Records a call for the activity log, with the client's name as it is now.
+    pub(crate) fn note(
+        &self,
+        at: SystemTime,
+        client: McpClientId,
+        tool: &str,
+        target: String,
+        result: McpCallResult,
+    ) {
+        let client_name = self.client_name(client).unwrap_or_default();
+        self.record(McpActivity {
+            at,
+            client,
+            client_name,
+            tool: tool.to_owned(),
+            target,
+            result,
+        });
+    }
+
+    pub(crate) fn client_rows(&self) -> Vec<McpClientRow> {
+        let connections = locked(&self.connections);
+        locked(&self.clients)
+            .iter()
+            .map(|(id, c)| McpClientRow {
+                id: *id,
+                name: c.name.clone(),
+                connections: connections.values().filter(|k| k.client == *id).count(),
+                last_call: c.last_call,
+                calls: c.calls,
+            })
+            .collect()
+    }
+
+    /// Counts a call against `client`'s budget; `false` when it is over.
+    pub(crate) fn admit(&self, client: McpClientId, now: SystemTime) -> bool {
+        let mut clients = locked(&self.clients);
+        let Some(entry) = clients.get_mut(&client) else {
+            return false;
+        };
+        entry.calls = entry.calls.saturating_add(1);
+        entry.last_call = Some(now);
+        entry.limiter.admit(now)
+    }
+}
+
+/// The state `Api` holds. Dropping it stops the server and removes its socket.
+#[derive(Debug, Default)]
+pub(crate) struct McpState {
+    pub(crate) core: Arc<Core>,
+}
+
+impl McpState {
+    /// Stops the listener and every connection and removes the socket file. Idempotent.
+    pub(crate) fn stop(&self) -> bool {
+        let mut listening = locked(&self.core.listening);
+        let was = listening.accept.is_some();
+        if let Some(accept) = listening.accept.take() {
+            accept.abort();
+        }
+        if let Some(socket) = listening.socket.take() {
+            super::server::remove_socket(&socket);
+        }
+        drop(listening);
+        self.core.disconnect(None);
+        was
+    }
+}
+
+impl Drop for McpState {
+    fn drop(&mut self) {
+        let _was_running = self.stop();
+    }
+}
+
+/// What a running server's tasks read through: the same backend, clock, gate and proposal ids
+/// the app uses, bound when the user starts the server.
+pub(crate) struct Deps {
+    pub(crate) core: Arc<Core>,
+    pub(crate) backend: Arc<dyn ClusterBackend>,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) gate: Arc<ContextGate>,
+    pub(crate) proposal_ids: Arc<AtomicU64>,
+    pub(crate) twin: Arc<Mutex<crate::twin::TwinData>>,
+    pub(crate) settings: Arc<SettingsStore>,
+    pub(crate) reads: Arc<LiveReads>,
+    pub(crate) repaint: Repaint,
+}
