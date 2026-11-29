@@ -68,18 +68,8 @@ fn a_scripted_session_runs_the_mocks_wget_then_ends_saying_why() {
 }
 
 #[test]
-fn a_local_terminal_and_a_node_shell_through_open_terminal_are_failed_not_opened() {
+fn a_node_shell_through_open_terminal_is_failed_not_opened() {
     let (api, spy) = api_over_fixture(FixtureBackend::demo());
-    let local = api.open_terminal(
-        &TerminalKind::Local {
-            context: ctx("staging-eu"),
-        },
-        TermSize::default(),
-    );
-    let TermState::Failed(error) = local.state() else {
-        panic!("expected Failed");
-    };
-    assert!(error.message.contains("not wired yet"), "{}", error.message);
     // A node shell cannot skip the gate by going through open_terminal.
     let shell = api.open_terminal(
         &TerminalKind::NodeShell { node: node_ref() },
@@ -88,6 +78,72 @@ fn a_local_terminal_and_a_node_shell_through_open_terminal_are_failed_not_opened
     assert!(matches!(shell.state(), TermState::Failed(_)));
     assert_eq!(spy.wave5.pod_creates.load(Ordering::SeqCst), 0);
     assert_eq!(spy.wave5.execs.load(Ordering::SeqCst), 0);
+}
+
+#[cfg(unix)]
+fn local_kind() -> TerminalKind {
+    TerminalKind::Local {
+        context: ctx("staging-eu"),
+    }
+}
+
+#[cfg(unix)]
+fn scripted_shell(dir: &std::path::Path, script: &str) -> crate::LocalTerminalConfig {
+    crate::LocalTerminalConfig {
+        shell: Some("/bin/sh".into()),
+        shell_args: vec!["-c".into(), script.into()],
+        runtime_dir: Some(dir.to_path_buf()),
+        user_kubeconfigs: Some(vec![std::path::PathBuf::from("/fixture/home/.kube/config")]),
+        working_dir: Some(dir.to_path_buf()),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_local_terminal_opens_runs_the_shell_and_ends_saying_how() {
+    // Provenance: derived from docs/plans/wave-5.md (Terminals, Local): the tab runs a shell
+    // and a finished shell is Ended with its exit code. The shell is a `/bin/sh -c` script, not
+    // the user's own, and no cluster is contacted.
+    let dir = std::env::temp_dir().join(format!("lens-api-local-open-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (api, spy) = api_over_fixture(FixtureBackend::demo());
+    api.set_local_terminal(scripted_shell(&dir, "echo hello-local; exit 2"));
+    let session = api.open_terminal(&local_kind(), TermSize::default());
+    wait_for_output(&session, "hello-local");
+    wait_until(|| !session.state().is_live());
+    let TermState::Ended { reason, .. } = session.state() else {
+        panic!("expected Ended, got {:?}", session.state());
+    };
+    assert_eq!(reason, "the shell exited with code 2");
+    assert_eq!(spy.wave5.execs.load(Ordering::SeqCst), 0);
+    assert_eq!(spy.wave5.pod_creates.load(Ordering::SeqCst), 0);
+    wait_until(|| std::fs::read_dir(&dir).is_ok_and(|d| d.count() == 0));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_local_terminal_whose_shell_cannot_start_is_failed_and_says_why() {
+    // Provenance: derived from rules A1 and A2: a tab that cannot start is Failed with a reason
+    // and never looks open.
+    let dir = std::env::temp_dir().join(format!("lens-api-local-fail-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo());
+    let mut config = scripted_shell(&dir, "true");
+    config.shell = Some("/nonexistent/lens-test-shell".into());
+    api.set_local_terminal(config);
+    let session = api.open_terminal(&local_kind(), TermSize::default());
+    wait_until(|| matches!(session.state(), TermState::Failed(_)));
+    let TermState::Failed(error) = session.state() else {
+        panic!("expected Failed");
+    };
+    assert!(
+        error.message.contains("/nonexistent/lens-test-shell"),
+        "{}",
+        error.message
+    );
+    assert_eq!(session.state().tone(), lens_core::Tone::Bad);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 fn node_ref() -> ObjectRef {

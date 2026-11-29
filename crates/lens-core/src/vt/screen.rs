@@ -323,6 +323,18 @@ impl Term {
         }
         let (row, col, pen) = (self.row, self.col, self.pen);
         if let Some(line) = self.line_mut(row) {
+            // Only the cells next to the write can lose a half: the character that began
+            // before `col` (when `col` is a right half) and the one that ends after the write.
+            let last = col + width - 1;
+            if line.get(col).is_some_and(TermCell::is_tail) && col > 0 {
+                blank_cell(line, col - 1);
+            }
+            if line
+                .get(last)
+                .is_some_and(|c| !c.is_tail() && char_width(c.ch) == 2)
+            {
+                blank_cell(line, last + 1);
+            }
             let head = TermCell {
                 ch,
                 fg: pen.fg,
@@ -340,7 +352,6 @@ impl Term {
                     ..head
                 };
             }
-            fix_wide(line);
         }
         self.last_char = Some(ch);
         self.col += width;
@@ -592,6 +603,17 @@ impl Term {
             return Err("scrollback over its limit".to_owned());
         }
         Ok(())
+    }
+}
+
+/// Replaces the character at `at` with a space, keeping its colours.
+fn blank_cell(line: &mut [TermCell], at: usize) {
+    if let Some(cell) = line.get_mut(at) {
+        *cell = TermCell {
+            ch: ' ',
+            attrs: TermAttrs::NONE,
+            ..*cell
+        };
     }
 }
 
