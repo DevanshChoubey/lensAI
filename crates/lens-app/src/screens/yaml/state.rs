@@ -436,6 +436,35 @@ mod tests {
         assert!(printed.contains("text_bytes"));
     }
 
+    // provenance: derived from rule D7 and the Api contract (`Api::get_yaml` never serves a
+    // Secret, `Api::prepare_apply` refuses one): the editor shows the Api's refusal as the load
+    // failure, with no text and no dry run, and decides nothing about the kind itself (rule C5).
+    #[test]
+    fn a_secret_the_api_will_not_read_opens_as_a_failure_with_no_text() {
+        use lens_api::FixtureBackend;
+        use std::sync::Arc;
+        let backend = Arc::new(FixtureBackend::demo());
+        let clock = Arc::new(lens_core::SystemClock);
+        let api = Api::new(backend, clock, Arc::new(|| {})).expect("the api starts");
+        let target = ObjectRef {
+            context: lens_core::ContextId("staging-eu".to_owned()),
+            namespace: Some("payments".to_owned()),
+            kind: lens_core::ResourceKind::Secret,
+            name: "db-credentials".to_owned(),
+        };
+        let mut editor = Editor::open(&api, target);
+        for _ in 0..200 {
+            editor.poll(&api);
+            if !matches!(editor.load, Load::Loading(_)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(matches!(editor.load, Load::Failed(_)));
+        assert_eq!(editor.text, "");
+        assert!(!editor.can_dry_run());
+    }
+
     // provenance: derived from how the API server writes an object: `resourceVersion` is a
     // quoted string directly under `metadata`; a nested `resourceVersion` (in `ownerReferences`
     // or a template) is another field and must not change.

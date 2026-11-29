@@ -215,7 +215,7 @@ fn plan_notice(ui: &mut Ui, theme: &Theme, plan: &ApplyPlan) {
             Some("Server dry run rejected"),
             &format!(
                 "The cluster refused the change: {} Nothing was applied.",
-                error.message
+                sentence(&error.message)
             ),
         ),
         DryRun::NotOffered { reason } => {
