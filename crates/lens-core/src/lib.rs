@@ -9,6 +9,7 @@ use std::time::SystemTime;
 mod action;
 mod age;
 mod apply;
+mod assistant;
 mod cells;
 mod context;
 mod custom;
@@ -19,6 +20,7 @@ mod helm;
 mod helm_history;
 mod kind_detail;
 mod kinds;
+mod lock;
 mod logs;
 mod nodes;
 mod object;
@@ -29,6 +31,7 @@ mod quantity;
 mod query;
 mod rows;
 mod secrets;
+mod settings;
 mod terminal;
 mod topology;
 mod vt;
@@ -37,6 +40,11 @@ pub use action::{Action, ActionOutcome, DryRun, PodOwner};
 pub use age::{age_since, human_age};
 pub use apply::{
     ApplyCheck, ApplyConflict, ApplyOutcome, Compared, DiffKind, DiffLine, FieldChange, OwnerKind,
+};
+pub use assistant::{
+    Answer, AnswerBlock, AssistantError, AssistantStatus, ConversationId, KeyState, KeychainState,
+    ModelEntry, Origin, PROVIDER_MESSAGE_CAP, Proposal, ProposalId, ProposalKind, ProposedAction,
+    ProviderLabel, ReadState, ReadStep, SetupStep, Source, SourceId, SourceKind, SourceTarget,
 };
 pub use cells::{Cell, CellKey, KindRow, Tone};
 pub use context::{ContextId, ContextInfo, NamespaceScope};
@@ -53,6 +61,7 @@ pub use helm::{
 pub use helm_history::UnreadableRevisions;
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
 pub use kinds::KindList;
+pub use lock::{LockState, LockWhy, SignInAttempt};
 pub use logs::{LogLine, StreamState, sanitize_log_text};
 pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
@@ -71,6 +80,10 @@ pub use quantity::{InvalidQuantity, QuantityError, parse_bytes, parse_cpu_millis
 pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, Target};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
+pub use settings::{
+    AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind, RevealMode, SettingValue,
+    Settings, SettingsIssue, TextSize, Theme, WatchReconnect,
+};
 pub use terminal::{NodeShellPod, TermSize, TermState, TerminalKind};
 pub use topology::{
     CapNotice, CardLines, EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, HiddenCount,

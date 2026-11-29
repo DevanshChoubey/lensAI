@@ -2,8 +2,9 @@
 //! per-context state the gate checks (rules A4, A5). `Api::prepare` and `Api::confirm` are the
 //! only users, so the UI, the CLI and MCP share one gate.
 
-use lens_core::{Action, ActionRisk, ContextId, DryRun, ObjectRef, PodOwner, Target};
+use lens_core::{Action, ActionRisk, ContextId, DryRun, ObjectRef, Origin, PodOwner, Target};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 /// An action read, dry-run and ready to confirm. Opaque: only `Api::prepare` makes one, so a
@@ -18,6 +19,7 @@ pub struct ActionPlan {
     dry_run: DryRun,
     epoch: u64,
     needs_typed_name: bool,
+    origin: Origin,
 }
 
 impl ActionPlan {
@@ -39,7 +41,21 @@ impl ActionPlan {
             dry_run,
             epoch,
             needs_typed_name,
+            origin: Origin::User,
         }
+    }
+
+    /// Marks the plan as one the assistant proposed (rule A10). Only the engine's proposal review
+    /// calls this; it changes what the dialog says, never what the gate checks.
+    #[must_use]
+    pub(crate) fn with_origin(mut self, origin: Origin) -> Self {
+        self.origin = origin;
+        self
+    }
+
+    /// Who asked for the action: the user's own click, or an assistant proposal the user opened.
+    pub fn origin(&self) -> Origin {
+        self.origin
     }
 
     /// The action the user is asked to confirm.
@@ -146,6 +162,11 @@ pub(crate) fn gate_refusal_named(
     gate: &ContextGate,
     middle: impl FnOnce() -> Option<String>,
 ) -> Option<String> {
+    if gate.is_locked() {
+        return Some(format!(
+            "the app is locked; nothing was changed on {context}"
+        ));
+    }
     if gate.epoch(context) != planned_epoch {
         return Some(format!(
             "the context or namespace changed after this confirmation was prepared; \
@@ -178,12 +199,33 @@ pub struct Confirmation {
 pub(crate) struct ContextGate {
     epochs: Mutex<BTreeMap<ContextId, u64>>,
     protected: Mutex<BTreeSet<ContextId>>,
+    /// Goes up when the app locks, so every plan prepared before refuses (Wave 7 lock).
+    generation: AtomicU64,
+    /// While true every change path refuses, whatever its epoch.
+    locked: AtomicBool,
 }
 
 impl ContextGate {
     pub(crate) fn epoch(&self, context: &ContextId) -> u64 {
         let epochs = self.epochs.lock().unwrap_or_else(PoisonError::into_inner);
-        epochs.get(context).copied().unwrap_or(0)
+        // Both parts only go up, so the sum changes on every bump of either.
+        epochs
+            .get(context)
+            .copied()
+            .unwrap_or(0)
+            .saturating_add(self.generation.load(Ordering::SeqCst))
+    }
+
+    /// Locks or unlocks. Locking also invalidates every plan prepared before it.
+    pub(crate) fn set_locked(&self, locked: bool) {
+        if locked {
+            self.generation.fetch_add(1, Ordering::SeqCst);
+        }
+        self.locked.store(locked, Ordering::SeqCst);
+    }
+
+    pub(crate) fn is_locked(&self) -> bool {
+        self.locked.load(Ordering::SeqCst)
     }
 
     pub(crate) fn bump(&self, context: &ContextId) {

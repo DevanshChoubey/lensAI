@@ -8,6 +8,7 @@
 //! The header (title, scope chips) belongs to the app's content slot; the screens start at the
 //! freshness line.
 
+pub(crate) mod assistant;
 mod crds;
 mod deployments;
 mod events;
@@ -26,6 +27,7 @@ mod pod_detail;
 mod pods;
 mod problems;
 mod secrets;
+pub(crate) mod settings;
 mod states;
 mod table;
 mod terminals;
@@ -319,6 +321,9 @@ impl Screens {
             | Key::DeleteSelected
             | Key::EditYaml
             | Key::ToggleDock
+            | Key::ToggleAssistant
+            | Key::Lock
+            | Key::OpenSettings
             | Key::CloseEditor
             | Key::OpenShell
             | Key::DryRun

@@ -60,20 +60,36 @@ pub(super) fn show(
                     add_item(ui, &theme.palette);
                 });
             });
-        icon_item(
+        // Wave 7 step 0 (docs/plans/wave-7.md, "lens-app wiring") builds the assistant panel, so
+        // this item moves from inert (it was drawn disabled, "Not built yet") to live, for that
+        // reason and no other.
+        if icon_item(
             ui,
             theme,
             icons::SPARKLE,
             "Assistant",
-            "Assistant",
+            "Assistant (Ctrl+I)",
+            true,
             false,
-            false,
-        );
+        ) {
+            events.push(ShellEvent::AssistantToggled);
+        }
         let theme_clicked = icon_item(ui, theme, icons::CIRCLE_HALF, "Theme", "Theme", true, false);
         if theme_clicked {
             events.push(ShellEvent::ThemeToggled);
         }
-        icon_item(ui, theme, icons::GEAR, "Settings", "Settings", false, false);
+        // Settings is built with the same step: the item opens the Settings screen.
+        if icon_item(
+            ui,
+            theme,
+            icons::GEAR,
+            "Settings",
+            "Settings (Ctrl+,)",
+            true,
+            false,
+        ) {
+            events.push(ShellEvent::SettingsRequested);
+        }
     });
     events
 }
