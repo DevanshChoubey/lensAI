@@ -1,0 +1,246 @@
+//! The Nodes table (`SCREENS.nodes` in `design/mock/index.html`): name, status, roles, zone,
+//! version, pods, age and a Cordon or Uncordon button per row. Every figure and word is the
+//! row's or the engine's (rule C5); the screen sorts and filters for display only. The mock's CPU
+//! and memory columns need metrics, which this wave does not read, so they are left out rather
+//! than shown as zeros.
+
+use super::words::{
+    PodCounts, pods_text, roles_text, status_detail, status_label, status_tone, version_text,
+};
+use super::{RowKey, State};
+use crate::screens::pill::pill;
+use crate::screens::table::{self, Column, Sort, TableSpec};
+use crate::screens::{text_cell, text_cell_response};
+use crate::shell::ContentCtx;
+use crate::theme::Theme;
+use egui::{Button, RichText, Ui, WidgetInfo, WidgetType, vec2};
+use lens_core::{Action, NodeRow, ObjectRef, ResourceKind, age_since};
+use std::cmp::{Ordering, Reverse};
+
+pub(super) const NAME: usize = 0;
+const STATUS: usize = 1;
+const ROLES: usize = 2;
+const ZONE: usize = 3;
+const VERSION: usize = 4;
+const PODS: usize = 5;
+const AGE: usize = 6;
+const ACTIONS: usize = 7;
+
+const fn column(title: &'static str, width: Option<f32>, right: bool, optional: bool) -> Column {
+    Column {
+        title,
+        width,
+        min_width: 180.0,
+        right,
+        enabled: true,
+        optional,
+    }
+}
+
+const COLUMNS: [Column; 8] = [
+    column("Name", None, false, false),
+    column("Status", Some(230.0), false, false),
+    column("Roles", Some(90.0), false, true),
+    column("Zone", Some(80.0), false, true),
+    column("Version", Some(100.0), false, false),
+    column("Pods", Some(130.0), true, true),
+    column("Age", Some(60.0), true, false),
+    column("", Some(48.0), true, false),
+];
+
+/// What the user did in the list this frame, for the screen to act on.
+#[derive(Debug, Default)]
+pub(super) struct Picked {
+    pub(super) sort: Option<usize>,
+    pub(super) clicked: Option<RowKey>,
+    pub(super) opened: Option<RowKey>,
+    pub(super) action: Option<(Action, ObjectRef)>,
+}
+
+/// Orders by the sorted column, then by name (rule A7: a stable tie-break, the same whichever way
+/// the column runs).
+fn compare(a: &NodeRow, b: &NodeRow, sort: Sort, counts: &PodCounts) -> Ordering {
+    let primary = match sort.column {
+        STATUS => status_label(a).cmp(&status_label(b)),
+        ROLES => a.roles.cmp(&b.roles),
+        ZONE => a.zone.cmp(&b.zone),
+        VERSION => a.kubelet_version.cmp(&b.kubelet_version),
+        PODS => counts.of(&a.name).cmp(&counts.of(&b.name)),
+        // Ascending age is youngest first, so the creation time runs backwards.
+        AGE => Reverse(a.created).cmp(&Reverse(b.created)),
+        _ => a.name.cmp(&b.name),
+    };
+    let primary = if sort.descending {
+        primary.reverse()
+    } else {
+        primary
+    };
+    primary.then_with(|| a.name.cmp(&b.name))
+}
+
+/// Rows whose name, zone or role contains `filter`, ignoring case, in display order.
+pub(super) fn visible<'a>(
+    rows: &'a [NodeRow],
+    filter: &str,
+    sort: Sort,
+    counts: &PodCounts,
+) -> Vec<&'a NodeRow> {
+    let needle = filter.trim().to_lowercase();
+    let mut shown: Vec<&NodeRow> = rows
+        .iter()
+        .filter(|r| {
+            needle.is_empty()
+                || r.name.to_lowercase().contains(&needle)
+                || r.zone
+                    .as_ref()
+                    .is_some_and(|z| z.to_lowercase().contains(&needle))
+                || r.roles.iter().any(|x| x.to_lowercase().contains(&needle))
+        })
+        .collect();
+    shown.sort_by(|a, b| compare(a, b, sort, counts));
+    shown
+}
+
+/// The object a button acts on, in the context that is open now. Nodes belong to no namespace.
+pub(super) fn target_of(ctx: &ContentCtx<'_>, row: &NodeRow) -> Option<ObjectRef> {
+    Some(ObjectRef {
+        context: ctx.view.current?.clone(),
+        namespace: None,
+        kind: ResourceKind::Node,
+        name: row.name.clone(),
+    })
+}
+
+/// The action the Cordon-or-Uncordon button of `row` asks for: a cordoned node is uncordoned.
+pub(super) fn cordon_action(row: &NodeRow) -> Action {
+    if row.unschedulable {
+        Action::UncordonNode
+    } else {
+        Action::CordonNode
+    }
+}
+
+/// Draws the table over `shown`; returns what was clicked.
+pub(super) fn show(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    state: &State,
+    shown: &[&NodeRow],
+    counts: &PodCounts,
+) -> Picked {
+    let spec = TableSpec {
+        id: "nodes-table",
+        columns: &COLUMNS,
+        sort: state.sort,
+        row_count: shown.len(),
+    };
+    let mut picked = Picked::default();
+    let key_of = |row: &NodeRow| {
+        ctx.view.current.map(|context| RowKey {
+            context: context.clone(),
+            name: row.name.clone(),
+        })
+    };
+    let events = table::show(
+        ui,
+        &ctx.theme,
+        &spec,
+        &|row| {
+            shown
+                .get(row)
+                .and_then(|r| key_of(r))
+                .is_some_and(|key| state.selected.as_ref() == Some(&key))
+        },
+        &mut |ui, row, col| {
+            if let Some(node) = shown.get(row) {
+                cell(ui, ctx, node, counts, col, &mut picked);
+            }
+        },
+    );
+    picked.sort = events.header_clicked;
+    picked.clicked = events
+        .row_clicked
+        .and_then(|row| shown.get(row))
+        .and_then(|r| key_of(r));
+    picked.opened = events
+        .row_double_clicked
+        .and_then(|row| shown.get(row))
+        .and_then(|r| key_of(r));
+    picked
+}
+
+/// One cell of a visible row.
+fn cell(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    row: &NodeRow,
+    counts: &PodCounts,
+    col: usize,
+    picked: &mut Picked,
+) {
+    let p = ctx.theme.palette;
+    match col {
+        NAME => text_cell(ui, RichText::new(&row.name).color(p.ink)),
+        STATUS => {
+            let response = pill(ui, &p, status_tone(row), &status_label(row));
+            if let Some(detail) = status_detail(row) {
+                response.on_hover_text(detail);
+            }
+        }
+        ROLES => text_cell(ui, RichText::new(roles_text(row)).color(p.ink_3)),
+        ZONE => text_cell(
+            ui,
+            RichText::new(row.zone.as_deref().unwrap_or("not set")).color(p.ink_3),
+        ),
+        VERSION => text_cell(ui, RichText::new(version_text(row)).color(p.ink)),
+        PODS => {
+            let (text, why) = pods_text(counts, row);
+            let color = if why.is_some() { p.ink_3 } else { p.ink };
+            let response = text_cell_response(ui, RichText::new(text).color(color));
+            if let Some(why) = why {
+                response.on_hover_text(why);
+            }
+        }
+        AGE => text_cell(
+            ui,
+            RichText::new(row.created.map_or_else(
+                || "unknown".to_owned(),
+                |created| age_since(created, ctx.view.now),
+            ))
+            .color(p.ink_3),
+        ),
+        ACTIONS => actions_cell(ui, ctx, row, picked),
+        _ => {}
+    }
+}
+
+/// The Cordon or Uncordon button (`.rowacts` in the mock). It asks for a confirmation; it changes
+/// nothing. Drain is in the detail panel, where its consequences are in view.
+fn actions_cell(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &NodeRow, picked: &mut Picked) {
+    let Some(target) = target_of(ctx, row) else {
+        return;
+    };
+    let action = cordon_action(row);
+    let icon = if row.unschedulable {
+        egui_phosphor::regular::PLAY
+    } else {
+        egui_phosphor::regular::PAUSE
+    };
+    if icon_button(ui, &ctx.theme, icon, action.verb(), &row.name) {
+        picked.action = Some((action, target));
+    }
+}
+
+/// A frameless icon button named "<verb> <name>" for assistive technology and tests.
+fn icon_button(ui: &mut Ui, theme: &Theme, icon: &str, verb: &str, name: &str) -> bool {
+    let response = ui.add(
+        Button::new(RichText::new(icon).size(15.0).color(theme.palette.ink_2))
+            .frame(false)
+            .min_size(vec2(28.0, 28.0)),
+    );
+    let label = format!("{verb} {name}");
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+    let clicked = response.clicked();
+    response.on_hover_text(verb);
+    clicked
+}

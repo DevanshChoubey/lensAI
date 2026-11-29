@@ -68,11 +68,12 @@ fn type_text(h: &mut AppHarness, text: &str) {
 }
 
 /// Text only the screen `title` shows: its placeholder until its task lands, then a line of the
-/// built screen (task L built Deployments, task N Events and Problems; the demo's staging-eu
+/// built screen (task L built Deployments, task M Nodes, task N Events and Problems; the demo's staging-eu
 /// has six deployments, lens-api `demo_workloads.rs`).
 fn marker(title: &str) -> String {
     match title {
         "Deployments" => "Live, watching 6 deployments".to_owned(),
+        "Nodes" => "Live, watching 4 nodes".to_owned(),
         "Events" => EVENTS.to_owned(),
         "Problems" => "Everything in this cluster that is failing or stuck".to_owned(),
         other => format!("{other} arrives in this wave"),
