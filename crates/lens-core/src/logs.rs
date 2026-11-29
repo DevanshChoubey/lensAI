@@ -35,6 +35,33 @@ pub enum StreamState {
     Failed(QueryError),
 }
 
+/// What the kubelet said about a container instead of giving its logs. It is the kubelet
+/// speaking, not the container, so it is not a log line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LogNotice {
+    /// The container is being replaced (for example a crash loop), so the kubelet has no log
+    /// stream for the old instance right now.
+    ContainerRestarting,
+}
+
+/// Whether `text` is exactly the kubelet's answer while a container is being replaced:
+/// `unable to retrieve container logs for <runtime>://<hex id>`, and nothing else. A line that
+/// merely looks like it is the container's own text.
+pub fn is_kubelet_restart_line(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix("unable to retrieve container logs for ") else {
+        return false;
+    };
+    let Some((runtime, id)) = rest.split_once("://") else {
+        return false;
+    };
+    !runtime.is_empty()
+        && runtime
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !id.is_empty()
+        && id.chars().all(|c| c.is_ascii_hexdigit())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -412,6 +412,7 @@ impl Api {
     }
 
     /// A fresh proposal id, from the counter the assistant uses (ids are unique in the app run).
+    #[cfg(any(test, feature = "fixtures"))]
     pub(super) fn next_proposal_id(&self) -> ProposalId {
         ProposalId(self.w7.proposal_ids.fetch_add(1, Ordering::SeqCst))
     }

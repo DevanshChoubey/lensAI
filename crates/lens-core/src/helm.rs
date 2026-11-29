@@ -448,11 +448,13 @@ impl HelmBlock {
     pub fn reason(&self) -> String {
         match self {
             Self::Pending(status) => format!(
-                "Helm does not start a new operation on a release in {}, and lens-oss does not \
-                 guess whether the earlier one is still running. Upgrade, roll back and \
-                 uninstall are off until it finishes. If nothing is running (a deploy job was \
-                 killed, for example), ask whoever runs your deploys, or look at the revision \
-                 Secret. lens-oss will not change it.",
+                "This release is {}. lens-oss waits while a release is pending, because it \
+                 cannot tell whether the earlier operation is still running. Helm itself would \
+                 accept a rollback or an uninstall now (only an upgrade is refused), so lens-oss \
+                 is being more careful than Helm. Check that no operation is still running (a \
+                 deploy job, for example) before you act outside lens-oss. Upgrade, roll back \
+                 and uninstall are off until the release is no longer pending. lens-oss will not \
+                 change it.",
                 status.label()
             ),
             Self::NoHelm { install_hint } => format!(

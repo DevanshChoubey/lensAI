@@ -191,9 +191,25 @@ compared with the mock, including the failure states, before merge.
 
 ## Not verified in this wave
 
-Replace with a precondition, exec, the node shell and port-forward are built against fixtures and
-srelens, not run on a live cluster. The owner is asked to check them end to end on a throwaway
-kind cluster.
+**Verified on a live kind cluster (v1.30.0, one node) on 2026-11-29** by the `e2e/` suite
+(`e2e/run.sh`, `e2e/tests/live/`): Replace with a resourceVersion precondition (a dry-run diff of
+one field, a real replace read back with kubectl, a moved object is a `Conflict` that changes
+nothing, a Secret is refused); pod exec (a command, an interactive shell with typed input, a
+missing binary is reported, not a quiet end); the node shell (gated on a protected context, lands
+in the node's namespaces, the debug pod is deleted on close, no leftover); port-forward to a
+Service and to a Pod (real HTTP through it, the port closes after stop, a Service with no ready pod
+is never Active).
+
+Differences found live, not yet fixed (details in `docs/plans/wave-7c-e2e.md`):
+
+- The default node-shell image `busybox:1.36` is not in the e2e cluster; the suite sets
+  `alpine:3.22`. Nothing else was pulled, so whether the default pulls fine on a normal cluster is
+  still not checked.
+- `Forward::stop` flips the state to Stopped at once but the listener closes when the runtime next
+  polls the aborted task, so the port can accept a connection for a moment after "Stopped".
+
+Not covered by the suite: Replace of a resource owned by Helm or a controller (the `OwnerKind`
+checks), and node shell on a node without `nsenter` in the image.
 
 ### Step 0 as built
 

@@ -210,6 +210,11 @@ impl Running {
         self.w5.edit = None;
         self.w6.values = super::helm_values::HelmValues::default();
         self.confirm.observe_reveals(None, false, now);
+        // An open confirmation is cancelled, never confirmed; one already on its way stays so its
+        // outcome is reported.
+        if let Some(current) = self.current.clone() {
+            self.confirm.switched_from(&self.api, &current);
+        }
         self.keymap_open = false;
     }
 
