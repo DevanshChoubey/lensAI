@@ -1,0 +1,274 @@
+# Wave 7: assistant panel, settings, lock
+
+Done when:
+
+- **Assistant panel:** `Ctrl+I`, the rail item, or Ask why opens it. It answers from reads made
+  through the same `lens-api` calls the screens use. Every claim carries a source chip: the object
+  (a link) and the freshness of what was read (live, snapshot time, stale since). A claim with no
+  valid source is drawn as "Not established", never as fact. An answer built on stale data gets an
+  engine-written banner.
+- **It never acts.** A change it suggests is a `Proposal`. Review opens the normal confirmation
+  with the engine's own dry run; the human confirms. The assistant has no code path to confirm
+  and cannot type the protected-context name.
+- **The model is contacted only on Send or Ask why** (D6), plus the two Settings buttons that say
+  they contact the provider (Load models, Test connection). No background calls, no automatic
+  retry, nothing at startup. Stop cancels the request and its reads (D4).
+- **D7 holds by construction:** Secret values, Helm values, terminal contents and Edit YAML
+  documents have no tool that returns them, and the one function that turns reads into model text
+  is tested with canary values.
+- **Settings:** Appearance, Clusters, Assistant, Agent access (read only) and Security are built;
+  the rest are drawn disabled (table below). Every setting has an owner crate and a file key;
+  unknown keys survive a save.
+- **Lock:** idle timeout or `Ctrl+L` hides the window until system sign-in; nothing can be
+  confirmed while locked. Whether sign-in can be built is an owner decision (O1 below).
+- **Every failure state is drawn:** no model set up, key rejected, provider unreachable, rate
+  limited, reply cut off, stopped, stale source, secret refusal, no keychain; lock: after idle,
+  Ctrl+L, sign-in cancelled, sign-in failed, no system sign-in.
+
+All in the mock (`design/mock/NOTES.md`: Assistant, Settings, Lock gate; selectors "Assistant: ...",
+"Keychain: ...", "Lock: ..."). Mock fixes made in this wave's mock pass: the old answer quoted an env
+value change from the Helm diff, but the assistant gets only the diff's changed-object list (Wave 6,
+D7), so it now cites the live Deployment; "Agent: tidy finished jobs" was an MCP client's run, not a chat
+(removed); the model badge is no longer hard-coded; Ask why no longer toggles the panel shut; the lock is
+opaque and cannot be dismissed. This wave builds **no twin features** (Wave 8, `sre-agent.md`); the seams it
+reuses are marked "twin seam" below.
+
+Dependencies and what is not available (checked against `Cargo.lock` 2026-11-29):
+
+- **Keychain: no crate in the lock.** `keyring` 4.2.0 (MIT OR Apache-2.0) with `keyring-core` 1.0.1,
+  `apple-native-keyring-store` 1.0.2, `windows-native-keyring-store` 1.1.0 and
+  `zbus-secret-service-keyring-store` 1.0.1 are in the local registry cache, not the lock. Owner decision O2.
+- **`srelens-llm` and `srelens-agent` are not in the lock** (lens-api uses only registry and kube).
+  Adding them touches `Cargo.lock` only: their dependencies `reqwest` 0.13.5, `async-trait`, `thiserror` 1.0.69,
+  `uuid` 1.29.3 and `log` are already locked (reqwest through `srelens-registry`). `lens-api` also names
+  `reqwest`, `async-trait` and `serde_json` directly. Owner decision O4; feature unification of reqwest
+  (`json`, `stream`, `rustls-no-provider`, which needs a crypto provider installed) is unverified.
+- **No settings parser** is a direct dependency. In the lock: `toml_edit` (comment- and key-preserving),
+  `dirs` (via srelens), `serde_json`. Plan: `toml_edit` for `settings.toml`, `dirs` in `lens-app` only.
+- **No passphrase KDF or OS sign-in crate** (`argon2`, `pbkdf2` are cache-only; `unsafe` is forbidden, B1).
+
+## What srelens does (rev e46211d0, read 2026-11-29) and where we differ
+
+- `srelens-llm`: `Provider` and `ToolInvoker` (async traits), four `ProviderKind`s (Anthropic, OpenAI, Gemini,
+  OpenAI-compatible with a user base URL), pure request builders and SSE parsers (`pub`), `HttpProvider`,
+  and `agent_loop::run` (streams a turn, runs tool calls, feeds results back; caps a tool result at 16 KiB;
+  24 rounds; discards a turn cut off mid-tool-call). `srelens-agent` supplies `AgentEvent` and the system prompt.
+- **Not usable as is:** `HttpProvider` hard-codes srelens's MCP-oriented system prompt (it says changes "will
+  prompt for confirmation", false for us); `ProviderConfig` derives `Debug` and `Clone` over a plain `String`
+  key (D7); `LlmError` is `Api(String)`, so a rejected key, a rate limit and an unreachable host are one string
+  (A1); reqwest error text can carry the URL. Its loop has no consent step: consent lives on the MCP side.
+- **What we use:** the pure builders, `Stream` parsers, `SseDecoder`, `auth_headers`, `Turn`/`ToolDef` types and
+  `agent_loop::run`. We write our own `Provider` impl (transport, our system prompt, typed errors, key type) and our
+  own `ToolInvoker` over `lens-api` reads. Typed errors cannot pass through `LlmError`, so our provider records
+  the typed error in a per-turn slot the session reads after `run` returns. Twin seam: `sre-agent.md` plans the same
+  loop, `Provider` and `ToolInvoker`.
+- **Tool surface:** `CORE_SRE_TOOLS` (43) holds four writes (`k8s.rolloutRestart`, `k8s.scale`, `k8s.deletePod`,
+  `k8s.cordonNode`) and reads that can return Secrets (`k8s.getObject`, `k8s.getManifest`). The catalog has 147
+  capabilities: 108 read-only, 39 not; 46 stop for srelens consent (the 39 plus seven reads: `k8s.getSecret`,
+  `k8s.diffSecret`, `k8s.nodeJournalLogs`, `k8s.nodeRuntimeDiagnostics`, `k8s.nodeServiceStatus`,
+  `k8s.podConnections`, `k8s.topologyProbe`). **We use none of srelens's tool names.** Our tool set (below) is our
+  own enum over `lens-api` reads; `capabilities()` feeds only Settings > Agent access.
+- srelens keeps LLM keys in its desktop app (`keyring`), not in a library crate we could use.
+
+## Step 0: interfaces (lens-core, lens-api, and the lens-app wiring)
+
+Step 0 cannot start until O2 and O4 are answered (each has a stated fallback). It implements every flow
+below against `FixtureBackend` and `FixtureProvider`; tasks A7 and B7 fill in the real halves.
+
+### Types (lens-core, closed enums, A3)
+
+- `SourceId(u32)`, `Source { id, kind: SourceKind, target: ObjectRef, freshness: Freshness, scope: ResultScope,
+  read_at }`. `SourceKind { Pods, Workload, Node, Events, Logs, HelmRelease, HelmChanges, NetworkPolicies,
+  Topology, Problems, SecretKeys, ConfigKeys }`. Sources are made by the engine when a tool runs, never by the model.
+- `AnswerBlock { Claim { text, sources: Vec<SourceId> }, Unsourced { text }, NotEstablished { text } }`.
+  `Answer { blocks, oldest: Freshness (Freshness::least_fresh over cited sources), reads: Vec<Source>,
+  sent_bytes: u64, host }`. The UI draws the stale banner from `oldest`, not from the model's words.
+- `Proposal { id, context, namespace, kind: ProposalKind, title, why: String (the model's words, labelled as
+  such), proposed_at }`. `ProposalKind { DeletePod(ObjectRef), Scale { target, replicas }, Restart(ObjectRef),
+  Cordon(ObjectRef), Uncordon(ObjectRef), Drain(ObjectRef), HelmRollback { release: ReleaseRef, to: i64 } }`:
+  closed. Not proposable: Helm uninstall, Edit YAML, node shell, any reveal, anything touching a Secret (D7).
+- `Origin { User, Assistant { conversation, proposal } }` (twin seam: `Twin { incident }` later). Carried by
+  `ActionPlan` and `HelmPlan`; the dialog says "Proposed by the assistant" from it; Audit (later wave) records it.
+- `AssistantStatus { NotConfigured { missing: Vec<SetupStep> }, Ready { provider: ProviderLabel { kind, host,
+  local: bool }, model, key: KeyState { InKeychain, SessionOnly, NotNeeded } } }`.
+- `AssistantError { NoProvider, KeyRejected { status }, Unreachable { host, after }, RateLimited { retry_after:
+  Option<Duration> }, ProviderFailed { status, message (cut to 500 B, shown once, never logged) }, CutOff,
+  RoundLimit, Locked, Cancelled }`. No `Other(String)` (A3).
+- Settings: `lens_core::settings::{Theme, TextSize, Density, WatchReconnect, LockAfter { Never, Min15, Hour1 },
+  LogsToModel { Off, Tail200Masked }, ProviderKind, RevealMode { OneKey }}`, `SettingsIssue { UnknownValue { key,
+  value }, Unreadable { reason } }`.
+
+### The session (lens-api `assistant`)
+
+- `Api::assistant_status() -> AssistantStatus`: no network, no keychain prompt beyond reading presence.
+- `Api::assistant_send(conversation: Option<ConversationId>, context: ContextId, input: AssistantInput) ->
+  TurnTicket`, `AssistantInput { Message(String), AskWhy(ObjectRef) }`. For `AskWhy`, lens-api builds the
+  question text from the object (engine words), so the button needs no typing. `TurnTicket::poll() -> TurnPoll {
+  Reading(Vec<ReadStep { what, state: Running | Done(Source) | Failed }>), Done(Answer, Vec<Proposal>),
+  Failed(AssistantError) }` and `cancel()`. No token streaming this wave (the answer appears whole, so citation
+  parsing sees finished text; owner can ask for streaming later).
+- A conversation is bound to the context it started on; a send on another context starts a new one. History is
+  in memory only (O6). Dropping the ticket cancels the reads and the HTTP request.
+- **Citations:** each tool result handed to the model starts with its source id (`[s3]`). The system prompt asks
+  for claims ending in `[sN]`. The engine keeps a per-turn `ReadLog`; a claim whose ids are all in it becomes
+  `Claim`; otherwise `Unsourced` (drawn as "No source", never styled as fact). The engine checks that the id
+  exists and takes freshness from the log. **It does not check that the source supports the claim** (see Not verified).
+- `Api::review_proposal(&Proposal) -> Ticket<ProposalReview>`. `ProposalReview { Action(ActionPlan), Helm(HelmPlan),
+  WrongContext { proposal_context }, Moved { reason }, Blocked(HelmBlock), Refused { reason } }`. It calls the same
+  `prepare` and `prepare_helm` the screens call; the dry run, effect line and typed-name flag are the engine's
+  (A4). Confirm is the existing `Api::confirm` / `run_helm_op`. **No assistant-module function takes a
+  `Confirmation`**; a test greps the module's public surface and a unit test asserts `Confirmation` is not
+  constructible from `assistant`.
+- Tool set, `ReadTool` (closed): `Pods`, `Pod` (status, containers, conditions, owner), `Workload` (replicas,
+  images, env names; an env value only as `host` or `host:port`, using Wave 6's parser, else "value not sent"),
+  `Nodes`, `Events`, `PodLogs` (bounded tail, `LogsToModel`), `HelmReleases` (name, revision, status, chart
+  version), `HelmChanges` (changed object list and counts, never values or redacted lines), `NetworkPolicies`
+  (selector and egress/ingress summary), `Topology` (nodes and edges with their reasons), `Problems`,
+  `SecretKeys` (names and sizes), `ConfigKeys` (ConfigMap key names). Each wraps an existing `Api` read. **No
+  generic get-YAML or get-manifest tool**, no Helm values, no template, no Prometheus or probe tool.
+  `ClusterBackend::log_tail(&ObjectRef, container, lines) -> BoxFuture<QueryResult<Vec<LogLine>>>` is the one new
+  backend read. Per turn: 12 tool calls, 16 KiB per result, then "tool budget used" is fed back.
+- **Redaction point:** `assistant::view::render(&ReadResult) -> ToolText`, the only code that turns a typed read
+  into model text. Its inputs are `*View` structs that have no value fields by construction (`SecretKeyView {
+  name, size }`, `EnvView { name, host_port }`, `LogView`). Log masking (`Bearer`, `Authorization:`, `password=`,
+  `token=`, `secret=`, `api[_-]?key`, URL userinfo, PEM blocks, `eyJ` JWTs) is a named list; it is a heuristic and
+  the Settings pane says so. Tool results are delimited and the prompt says they are data, not instructions
+  (D5); a misleading log can at most produce a misleading proposal, which still needs a dry run and a human.
+- `SecretValue`-style `ApiKey` (no `Debug`, `Clone`, `Serialize`; zeroed on drop; header marked sensitive).
+  `ProviderConfig { kind, base_url, model }` holds no key. Errors, `tracing` fields and spans carry the host,
+  status and kind only.
+- Provider seam: srelens's `Provider` implemented by `HttpProvider` (task B7) and `FixtureProvider`. Status mapping:
+  401 and 403 `KeyRejected`; 429 `RateLimited` with `Retry-After`; connect error or timeout `Unreachable`; a stream
+  ending without a terminal item `ProviderFailed`; `MaxTokens` `CutOff`.
+
+### Settings (lens-api `settings`, one store)
+
+`SettingsStore::open(dir: &Path)` (the path is passed in by `lens-app`, which asks `dirs`; C6). `settings.toml`, read
+and written with `toml_edit`: unknown keys and comments stay, writes are atomic (temp file, rename, 0600), an
+unparseable value is a `SettingsIssue` shown on the pane and the default is used; the file is not rewritten
+over it. The API key is never in this file.
+
+| Pane | Wave 7 | Owner (type, behaviour) | File key |
+|---|---|---|---|
+| Appearance: theme, text size, density | built | `lens-app` (theme.rs) | `appearance.theme`, `.text_size`, `.density` |
+| Clusters: protected contexts | built (replaces `App::with_protected`) | `lens-api` `ContextGate` | `clusters.protected = [names]` |
+| Clusters: watch reconnect | built if the srelens watcher takes the delay, else disabled with the reason | `lens-api` backend | `clusters.watch_reconnect` |
+| Assistant | built (key in keychain) | `lens-api::assistant` | `assistant.provider`, `.endpoint`, `.model`, `.logs` |
+| Agent access | built, read only | `lens_api::capabilities()` | none |
+| Security: lock, lock after idle | built (O1) | `lens-api` lock, `lens-app` idle timer | `security.lock_after` |
+| Security: reveal all keys | drawn disabled: one confirmation would reveal many values | | none |
+| MCP server, Workspaces, Collections, Audit, Backup | drawn disabled, "It is built in a later wave." | | none |
+| Updates | Off only; Weekly disabled (D6: no network by default) | | none |
+
+### Lock (lens-api `lock`, lens-app overlay)
+
+- What it is: the window's contents hidden until system sign-in. **Not a security boundary** against someone with
+  your account: watches, port forwards and terminals keep running, kubeconfig files stay readable, and the screen
+  says so. On lock: `Api::lock()` bumps every context epoch (pending confirmations die, A5), sets the flag the gate
+  checks first (`gate_refusal` returns "locked"; `assistant_send` returns `Locked`), cancels running assistant turns,
+  and `lens-app` drops revealed values, Edit YAML buffers and hides terminal text. The typed-name rule is unchanged.
+- Unlock: `Api::unlock(SignInProof)`, where the proof comes only from `Authenticator::sign_in()`. Seam with two
+  impls from day one: `FixtureAuthenticator` (scripted: ok, cancelled, failed, unavailable) and the platform one (O1).
+  `LockState { Unlocked, Locked { why: Idle | Manual, at }, SignInFailed, SignInCancelled }`; `Unavailable` disables
+  Lock now and the idle setting with the mock's reason.
+- Idle: `lens-app` tracks the last keyboard or pointer input with the injected `Clock`; streams do not count.
+
+### lens-app wiring and fixtures
+
+- Step 0 wires: `Ctrl+I`, `Ctrl+L`, rail item, palette ("Ask the assistant", "Lock"), keymap, the Ask why button (pod
+  crash notice) to `AskWhy`, Settings shell with its panes (placeholders), lock overlay placeholder, idle timer.
+  App tests open each; the Wave 1 shell test for the rail's Assistant item moves from inert to live, reason recorded.
+- **FixtureProvider** (implements `Provider`): one script per mock state: answer-and-proposal (tool calls `Pods`,
+  `HelmChanges`, `Workload`, `NetworkPolicies`, then a cited answer and a `HelmRollback` proposal), reading (blocks
+  until released, for cancel tests), cut off, stale (FixtureBackend serves `Freshness::Stale`), secret request,
+  key rejected, unreachable, rate limited with `retry_after` 40 s, and an **injection** script (a log line telling
+  the model to delete a pod). It records every request body it receives.
+- **FixtureBackend:** the mock's data as provenance (payments-gateway, revisions 14 and 15, `payments-default-deny`,
+  checkout pods stale at 14:02:10), plus **canary values** (obviously fictional strings, each unique) in Secret data,
+  Helm values, a non-host env value, ConfigMap values, a Secret's YAML, terminal output, a kubeconfig token and log
+  lines with credentials.
+- srelens stubs: `SrelensBackend::log_tail` returns `Unsupported { reason: "not wired yet" }` until A7.
+- Step 0 fixes what its additions break (exhaustive matches, `ClusterBackend` doubles), by delegation.
+
+## Tasks (after step 0)
+
+Task ids (A7 to H7) share their spelling with rules A7, D7 and so on; in this plan a bare rule id such as D7
+always means the rule, and tasks are called "task D7".
+
+| Task | Owns | Needs |
+|---|---|---|
+| A7. Assistant engine: loop over `agent_loop::run`, `ReadTool` invoker, `view::render` and masking, `ReadLog` and citations, answer parsing, proposals and `review_proposal`, cancellation, `log_tail` on srelens | `lens-api/src/assistant/` (not `provider/`), `srelens_backend/logs.rs` addition | step 0 |
+| B7. `HttpProvider` (own transport on srelens-llm's pure pieces), typed status mapping, `ApiKey`, keychain read and write, models list and test connection, records provider request/response fixtures | `lens-api/src/assistant/provider/`, `key.rs` | step 0; O2, O4 |
+| C7. Settings store and types, `toml_edit` round trip, issues, protected contexts into the gate | `lens-core/src/settings.rs`, `lens-api/src/settings/` | step 0 |
+| D7. Lock state machine, gate integration, `Authenticator` seam with the fixture; the platform authenticator only after O1 | `lens-api/src/lock/` | step 0; O1 for the platform half |
+| E7. Assistant panel: conversations, composer, Send and Stop, reading steps, source chips, banners, proposal card to the dialog, every mock state | `lens-app/src/screens/assistant/`, the origin line in `confirm/` | step 0 |
+| F7. Settings screen: panes, disabled panes with the mock's text, Assistant pane (key field, Load models, Test connection), Security | `lens-app/src/screens/settings/` | step 0, C7 types |
+| G7. Lock overlay (opaque, not dismissable), idle timer, Lock rows | `lens-app/src/lock/` | step 0 |
+| H7. Adversarial suite, written from step 0 by a different agent than A7: canary scan, D6 no-contact test, cannot-confirm test, injection script | `lens-api/tests/assistant_*.rs`, `lens-app` D6 test | step 0, then A7 |
+
+A7, B7, C7, D7 and H7 start together; E7, F7 and G7 run on fixtures from step 0. H7 is red until A7 lands.
+Every UI task renders PNGs of each mock state of its screen and compares them with the mock before merge.
+
+## Tests (E, A6)
+
+- **D7 canary:** run every `ReadTool` and every fixture script; no canary appears in any request the
+  FixtureProvider recorded, any tool result, any `Debug` or `Display` of a plan, proposal, answer or error, or any
+  captured `tracing` output. The same scan runs with the key: its test value never appears in `Debug`, errors or logs.
+- **D6:** with a recording FixtureProvider, run the app for N frames with watches delivering, switch context, open
+  and close the panel and Settings, lock and unlock: zero provider calls. Press Send: at least one. Load models and
+  Test connection each make exactly one call to the models endpoint and send no cluster data.
+- **Cannot confirm:** the injection script proposes a delete; the dialog shows the engine's dry run; nothing runs
+  until `Confirmation` is built in `lens-app`; on a protected context the typed name is required; the review is
+  refused on a switched context, after lock, and when the object moved (A5).
+- **Citations:** a reply with an unknown source id becomes `Unsourced`; freshness on the chip equals the log's;
+  `oldest` is the least fresh cited source; a stale source sets the banner even when the model's text omits it.
+- **Provider:** status mapping table (401, 403, 429 with and without `Retry-After`, connect timeout, truncated
+  stream). Provenance: the status codes are `derived` from RFC 9110 and RFC 6585 (the task owner records the date
+  read); provider-specific error bodies are `pending` until read from each provider's documentation.
+- **Settings:** unknown keys and comments survive a save; an invalid value is reported and the file untouched; the
+  key never appears in the file. **Lock:** gate refuses while locked; unlock only with a proof; typed name unchanged.
+
+## Rules this wave leans on
+
+- **A1, A2:** distinct provider failures; every claim has a source with freshness; unsourced is shown as such.
+- **A3, A4, A5, A10:** closed enums; proposals only, the engine's dry run, bound to context and epoch, lock bumps epochs.
+- **C2, C3, C5:** only `lens-api` uses srelens and `reqwest`; the seam is srelens's `Provider`, plus `Authenticator`
+  (a second seam with two impls from day one); citations, banners and tones are computed in `lens-api`.
+- **D1, D4:** every provider call and read is a ticket and is cancellable. **D5:** logs are untrusted; parsers fuzzed
+  where they take outside bytes (SSE framing is srelens's, tested there). **D6:** user action only. **D7, D8:** the
+  redaction point, key type, no content in logs. **B3:** typed errors.
+
+## Rule conflicts and wording found
+
+- **D7 vs the mock's "keychain not available" state:** D7 says AI keys live in the OS keychain only. The mock offers
+  a key held in memory for the session. Needs the owner (O3) or the state is removed.
+- **A4 vs the Security pane's "Reveal all keys":** one confirmation for many values does not fit "one key at a time"
+  (Wave 4). Drawn disabled.
+- **D7 does not name pod logs;** they often hold credentials. The plan masks and lets the user turn them off (D5).
+- **C3 says one trait per seam:** this wave adds `Authenticator`. Two impls from day one; the reviewer may differ.
+
+## Not verified in this wave
+
+- Any provider over the network: built against fixtures and srelens's parser tests. Owner follow-up: one real
+  answer each from an Anthropic key, an OpenAI-compatible local server and one hosted compatible endpoint.
+- That a cited source **supports** the claim: the engine proves the id exists and reports its freshness, not that the
+  model read it correctly. The UI says "sources", not "verified".
+- That masking catches every credential in logs; reqwest feature unification and the rustls crypto provider; the
+  keychain crates on Windows, macOS and a Linux without a Secret Service (O2); any platform sign-in (O1).
+- Whether the srelens watcher exposes the reconnect delay; frame time of the panel with a long conversation.
+
+## Owner decisions needed
+
+1. **O1, lock sign-in:** (a) platform system sign-in through a new `lens-ffi` crate (B1 allows `unsafe` there; Linux
+   has no single API); (b) an app passphrase with `argon2` 0.5.3 (cache-only; the mock needs set-up and
+   wrong-passphrase states first); (c) ship the lock disabled with the "no system sign-in" state. Default: (c).
+2. **O2, keychain:** add `keyring` 4.2.0 and its platform stores to the lock. If declined: local endpoints without a
+   key only, plus O3.
+3. **O3, session-only key** when no keychain exists (touches D7 wording); default: not offered, state removed.
+4. **O4, srelens crates:** add `srelens-llm` and `srelens-agent` at the pinned rev. If declined, tasks A7 and B7 write the
+   request builders, parsers and loop themselves.
+5. **Pod logs to the model:** default masked tail of 200 lines (as in the mock) or off.
+6. **Conversations:** in memory only (plan) or persisted (D8 review needed).
+7. **Settings scope:** the built and disabled split in the table; `settings.toml` via `toml_edit` or JSON.
+8. **Proposal kinds** (closed list above) and **no token streaming** this wave.
+9. **Dependence on Waves 5 and 6:** `HelmRollback` review needs Wave 6's `HelmPlan`; until merged it runs on fixtures.

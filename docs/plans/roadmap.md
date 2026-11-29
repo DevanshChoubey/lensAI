@@ -84,3 +84,12 @@ the user marks as watched.
   Helm rollback or uninstall (the plan defaults to not blocking the quit), and whether release
   notes go behind the reveal too (shown openly in the plan, never logged or sent to the
   assistant).
+- 2026-11-29: Wave 7 plan and mock states committed (assistant: answers that cite every source
+  with its freshness, proposals that open the normal confirmation, reading, stopped, cut off,
+  stale data, asked for a secret, no model, key rejected, unreachable, rate limited; Settings >
+  Assistant; lock: idle, Ctrl+L, sign-in cancelled or failed, no system sign-in). Owner decisions
+  before Wave 7 step 0 (O1..O9 in `docs/plans/wave-7.md`, each with a default): the lock's
+  sign-in (default: lock shipped disabled), the `keyring` crate for API keys (in the local cache,
+  not the lock), whether a session-only key is offered without a keychain (default no; D7),
+  adding `srelens-llm` and `srelens-agent` at the pinned rev, pod logs to the model (masked last
+  200 lines or off), conversations in memory only, settings scope and format, proposal kinds.
