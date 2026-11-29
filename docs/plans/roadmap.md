@@ -142,3 +142,12 @@ the user marks as watched.
   decision; they are recorded in `docs/plans/decisions.md`. D6 and A10 are unchanged. Downloads
   that some choices need wait for the owner's yes: Wave 9's `openidconnect`, the SQLite crate and
   the wasm toolchain, and kind for the end-to-end test. In progress: H1 to H4.
+- 2026-11-29: Wave 6 complete. H1 (Helm read from release Secrets with a bounded decode, masked
+  diffs, rollback and uninstall through the user's `helm` 3 or 4, a runner that outlives the app so
+  a quit never leaves a release pending), H2 (Helm screen, values reveal, dialogs bound to the
+  revision), H3 (topology engine: merge, edges with reasons, cap at 150, integer layered layout,
+  srelens watches), H4 (topology screen) and the close-out (topology tones as the mock draws them,
+  a connecting state, "+ N more objects" on the first screen, pods failing and unreadable
+  revisions from the engine) merged after screenshot reviews. Gates green (lens-api 578, lens-app
+  484, lens-core 167 tests). Not run against a live cluster or a real `helm`: recording real dry-run
+  output on a throwaway cluster is the owner's follow-up. Wave 7 step 0 in progress.
