@@ -36,6 +36,9 @@ pub(super) struct Outcome {
 
 /// The accessible label of a card: kind, name, namespace, port and readiness.
 pub(super) fn node_label(node: &TopologyNode) -> String {
+    if let Some(lines) = &node.lines {
+        return format!("{} {}", lines.first, lines.second);
+    }
     let ns = node
         .namespace
         .as_ref()
@@ -221,7 +224,8 @@ fn dashed_rect(
 }
 
 /// The two lines of a card: `Kind · namespace · port N`, then the name and, for a workload, its
-/// ready count (`rd` in the mock). Text is cut with an ellipsis at the card's edge.
+/// ready count (`rd` in the mock). A node the engine worded itself (a placeholder) draws its two
+/// lines as given. Text is cut with an ellipsis at the card's edge.
 #[expect(clippy::float_arithmetic, reason = "geometry in points (rule A8)")]
 fn text_lines(painter: &egui::Painter, p: &Palette, scale: Scale, node: &TopologyNode, rect: Rect) {
     let inset = scale.len(10.0);
@@ -233,11 +237,16 @@ fn text_lines(painter: &egui::Painter, p: &Palette, scale: Scale, node: &Topolog
     let port = node
         .port
         .map_or_else(String::new, |p| format!(" \u{b7} port {p}"));
-    let kind = format!("{}{ns}{port}", node.kind.label());
-    let name = ready_short(node).map_or_else(
-        || node.name.clone(),
-        |short| format!("{}  {short}", node.name),
-    );
+    let (kind, name) = match &node.lines {
+        Some(lines) => (lines.first.clone(), lines.second.clone()),
+        None => (
+            format!("{}{ns}{port}", node.kind.label()),
+            ready_short(node).map_or_else(
+                || node.name.clone(),
+                |short| format!("{}  {short}", node.name),
+            ),
+        ),
+    };
     let small = FontId::proportional(scale.len(11.0).max(9.0));
     let bold = theme::semibold_font(scale.len(12.0).max(9.5));
     one_line(

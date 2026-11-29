@@ -4,10 +4,10 @@
 use super::cap;
 use super::tone::counted;
 use lens_core::{
-    EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, IngressBackend, IngressInput, MissingKind,
-    MissingNode, NamespaceScope, NodeId, NodeKind, PortRef, Readiness, ServiceInput, Tone,
-    TopologyEdge, TopologyGraph, TopologyInputs, TopologyNode, TopologySummary, WorkloadInput,
-    WorkloadKind,
+    CardLines, EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, IngressBackend, IngressInput,
+    MissingKind, MissingNode, NamespaceScope, NodeId, NodeKind, PortRef, Readiness, ServiceInput,
+    Tone, TopologyEdge, TopologyGraph, TopologyInputs, TopologyNode, TopologySummary,
+    WorkloadInput, WorkloadKind,
 };
 use std::collections::BTreeMap;
 
@@ -163,6 +163,7 @@ impl Builder {
                 // An Ingress has no replicas to count: it is not checked, and it is not failing.
                 readiness: Readiness::NotChecked,
                 tone: Tone::Ok,
+                lines: None,
             });
             self.add_ingress_edges(ctx, ing, &id);
         }
@@ -234,6 +235,7 @@ impl Builder {
                 port: None,
                 readiness,
                 tone,
+                lines: None,
             });
         }
     }
@@ -250,6 +252,7 @@ impl Builder {
                 port: None,
                 readiness,
                 tone,
+                lines: None,
             });
         }
     }
@@ -351,6 +354,7 @@ impl Builder {
             port: env.port,
             readiness: Readiness::NotChecked,
             tone: Tone::Idle,
+            lines: None,
         });
         id
     }
@@ -365,6 +369,7 @@ impl Builder {
             port: None,
             readiness: Readiness::NotChecked,
             tone: Tone::Idle,
+            lines: None,
         });
         id
     }
@@ -382,7 +387,9 @@ impl Builder {
             .collect();
         for e in &mut edges {
             e.style = match tones.get(&e.to) {
-                Some((NodeKind::ExternalHost, _)) => EdgeStyle::Dotted,
+                // The mock's `topoSvg` dots an edge whose target has `c:"ext"`: an external host, and the
+                // "Outside scope" box a namespace scope turns a linked object into.
+                Some((NodeKind::ExternalHost | NodeKind::OutOfScope, _)) => EdgeStyle::Dotted,
                 Some((_, Tone::Bad)) => EdgeStyle::Bad,
                 Some(_) | None => EdgeStyle::Plain,
             };
@@ -443,8 +450,8 @@ fn classify(host: &str, own_ns: &str) -> HostForm {
     }
 }
 
-/// The word for a kind's placeholder: the kind in the plural (`Ingresses`). The kind line above
-/// it says "Not drawn".
+/// The word for a kind's placeholder: the kind in the plural (`Ingresses`), the first of its two
+/// card lines; the second says "not readable".
 fn placeholder_name(kind: &str) -> String {
     match kind {
         "Ingress" => "Ingresses".to_owned(),
@@ -470,6 +477,7 @@ fn placeholders(missing: &[MissingKind]) -> (Vec<TopologyNode>, Vec<MissingNode>
             port: None,
             readiness: Readiness::NotChecked,
             tone: Tone::Idle,
+            lines: Some(CardLines::unreadable(&placeholder_name(&m.kind))),
         });
         named.push(MissingNode {
             kind: m.kind.clone(),

@@ -21,6 +21,7 @@ fn node(kind: NodeKind, name: &str) -> TopologyNode {
         port: None,
         readiness: Readiness::NotChecked,
         tone: Tone::Ok,
+        lines: None,
     }
 }
 
@@ -206,6 +207,7 @@ fn unreadable_ingresses_keep_layer_zero_for_their_placeholder() {
         port: None,
         readiness: Readiness::NotChecked,
         tone: Tone::Idle,
+        lines: None,
     };
     g.missing = vec![MissingNode {
         kind: "Ingress".to_owned(),
@@ -472,4 +474,40 @@ fn a_capped_random_graph_still_lays_out_within_the_cap() {
     assert!(g.cap.is_some());
     let l = layout(&g);
     assert_eq!(l.placed.len(), 151);
+}
+
+#[test]
+fn a_stand_in_box_sits_under_the_first_node_of_its_layer_not_at_the_foot() {
+    // derived from the mock's capped state: the one Ingress is in layer 0 at `r:1` and the
+    // "+ N more objects" box at `translate(TOPO_L, 24+2*TOPO_ROW)`, directly under it. With a
+    // long layer 0 the box must stay near the top: here five unlinked Deployments a..e (layer 0,
+    // rows 0..4 in sort order, no edges so no barycenter moves them) and a placeholder. The
+    // placeholder takes row 1 and b..e shift down one: a 0, box 1, b 2, c 3, d 4, e 5.
+    let mut g = graph(&["a", "b", "c", "d", "e"], &[]);
+    g.nodes.push(TopologyNode {
+        id: NodeId("Placeholder//more".to_owned()),
+        kind: NodeKind::Placeholder,
+        namespace: None,
+        name: "+ 9 more objects".to_owned(),
+        port: None,
+        readiness: Readiness::NotChecked,
+        tone: Tone::Idle,
+        lines: None,
+    });
+    let l = layout(&g);
+    let mut got = cells(&g, &l);
+    got.sort_by_key(|(_, layer, row)| (*layer, *row));
+    let want: Vec<(String, u16, u16)> = [
+        ("a", 0, 0),
+        ("+ 9 more objects", 0, 1),
+        ("b", 0, 2),
+        ("c", 0, 3),
+        ("d", 0, 4),
+        ("e", 0, 5),
+    ]
+    .iter()
+    .map(|(n, l, r)| ((*n).to_owned(), *l, *r))
+    .collect();
+    assert_eq!(got, want);
+    assert_eq!((l.layers, l.rows), (1, 6));
 }
