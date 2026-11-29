@@ -2,8 +2,8 @@
 //! mock's `KINDS` (`design/mock/index.html`), in `KindList::columns` order.
 
 use super::common::{
-    Meta, age_cell, count_cell, name_cell, namespace_cell, non_negative, status_cell, text,
-    text_or_none, time_of, unknown,
+    Meta, age_cell, count_cell, name_cell, namespace_cell, non_negative, progress_cell,
+    status_cell, text, text_or_none, time_of, unknown,
 };
 use lens_core::{Cell, Tone};
 use srelens_kube::k8s_openapi::api::apps::v1::{DaemonSet, StatefulSet};
@@ -136,11 +136,17 @@ fn job_duration(job: &Job) -> Result<Cell, String> {
 /// Jobs: Name, Namespace, Completions, Duration, Status, Age.
 pub(super) fn job_cells(job: &Job, m: &Meta) -> Result<Vec<Cell>, String> {
     let spec = job.spec.as_ref().ok_or("it has no spec")?;
+    let state = job_state(job);
+    let failed = state.tone == Tone::Bad;
     let completions = match (job.status.as_ref(), spec.completions) {
         (None, _) => unknown(NOT_REPORTED),
         (Some(status), Some(want)) => {
             let want = non_negative(Some(want), 0, "spec.completions")?;
-            count_cell(non_negative(status.succeeded, 0, "succeeded")?, want)
+            progress_cell(
+                non_negative(status.succeeded, 0, "succeeded")?,
+                want,
+                failed,
+            )
         }
         // A work-queue job has no fixed number of completions: only the count so far is true.
         (Some(status), None) => text(format!(
@@ -148,7 +154,6 @@ pub(super) fn job_cells(job: &Job, m: &Meta) -> Result<Vec<Cell>, String> {
             non_negative(status.succeeded, 0, "succeeded")?
         )),
     };
-    let state = job_state(job);
     Ok(vec![
         name_cell(m),
         namespace_cell(m),

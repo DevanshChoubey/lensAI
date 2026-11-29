@@ -84,7 +84,8 @@ fn a_stateful_set_shows_ready_of_wanted_and_its_service() {
         [
             text("db"),
             text("shop"),
-            count(2, 3, Tone::Warn),
+            // provenance: design/mock/index.html KINDS: any shortfall in Ready is red (fraud-score 1/2).
+            count(2, 3, Tone::Bad),
             text("db"),
             created()
         ]
@@ -212,6 +213,8 @@ fn a_failed_job_is_bad_and_a_running_one_has_no_duration_yet() {
         r#""completions":1,"#,
     );
     let row = ok(rows::job(&parse::<Job>(&running)), KindList::Jobs);
+    // provenance: derived: a running job that has not finished is a warning, not a failure.
+    assert_eq!(row.cells.get(2), Some(&count(0, 1, Tone::Warn)));
     assert_eq!(row.cells.get(3), Some(&Cell::None));
     assert_eq!(row.cells.get(4), Some(&status(Tone::Ok, "Running")));
 }
