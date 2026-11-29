@@ -316,4 +316,6 @@ mod tests_terminals;
 #[cfg(test)]
 mod tests_wave7;
 #[cfg(test)]
+mod tests_wave7_cd;
+#[cfg(test)]
 mod tests_workloads;
