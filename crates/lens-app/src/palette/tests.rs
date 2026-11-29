@@ -97,6 +97,8 @@ fn marker(title: &str) -> String {
         "Roles and bindings" => "Live, watching 3 roles and bindings".to_owned(),
         // Wave 4 task R: the Secrets screen always ends its list with this note.
         "Secrets" => "Values stay hidden until you reveal them".to_owned(),
+        // Wave 4 task S: the screen is built; staging-eu's discovery has 12 kinds in 6 groups.
+        "Custom resources" => "12 kinds in 6 API groups".to_owned(),
         other => format!("{other} arrives in this wave"),
     }
 }

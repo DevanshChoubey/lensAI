@@ -11,7 +11,7 @@ use lens_api::FixtureBackend;
 pub(in crate::screens) type H = Harness<'static, App>;
 
 /// A wide window, so the list and its detail panel sit side by side.
-pub(super) const WIDE: egui::Vec2 = egui::vec2(1440.0, 900.0);
+pub(in crate::screens) const WIDE: egui::Vec2 = egui::vec2(1440.0, 900.0);
 
 /// The demo fixtures with the app open on `context` (Alt+N: 2 is staging-eu, 3 is prod-payments).
 pub(in crate::screens) fn open(backend: FixtureBackend, alt: egui::Key) -> H {

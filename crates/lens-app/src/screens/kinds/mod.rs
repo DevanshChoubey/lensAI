@@ -17,14 +17,14 @@
 //! - A selection and an open detail belong to the context and list they were made in; they are
 //!   dropped when either changes.
 
-mod cell;
+pub(in crate::screens) mod cell;
 mod detail;
-mod list;
+pub(in crate::screens) mod list;
 mod words;
 pub(in crate::screens) use words::nav_item;
 
 #[cfg(test)]
-pub(super) mod rig;
+pub(in crate::screens) mod rig;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

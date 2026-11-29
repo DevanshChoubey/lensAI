@@ -16,7 +16,7 @@ const NO_REASON: &str = "unknown";
 /// Draws the Name column's cell: the object's name in the medium weight the mock gives `.nm`
 /// (`font-weight:500`; the nearest face the theme has is the semibold one). Anything but text is
 /// [`draw`].
-pub(super) fn draw_name(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
+pub(in crate::screens) fn draw_name(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
     match cell {
         Cell::Text(text) => {
             text_cell_response(
@@ -55,7 +55,7 @@ pub(super) fn draw_full(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) 
 }
 
 /// Draws one cell.
-pub(super) fn draw(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
+pub(in crate::screens) fn draw(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
     match cell {
         Cell::Text(text) => {
             text_cell_response(ui, RichText::new(text).color(p.ink)).on_hover_text(text);
