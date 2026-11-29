@@ -16,6 +16,8 @@
 //! - A watch that ends, with or without an error, never leaves the last value showing as live.
 
 mod access_review;
+#[macro_use]
+mod scaling;
 mod actions;
 mod admission;
 mod classify;
@@ -353,6 +355,8 @@ impl ClusterBackend for SrelensBackend {
     ) -> BoxFuture<QueryResult<Vec<lens_core::OperatorStatus>>> {
         operators::operator_presence(Arc::clone(&self.cache), context)
     }
+
+    scaling_srelens_methods!();
 
     fn watch_objects(
         &self,
