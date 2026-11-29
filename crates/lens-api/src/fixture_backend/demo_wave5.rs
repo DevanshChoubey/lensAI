@@ -67,6 +67,8 @@ fn wget_script(pod: &str, end_after: Option<usize>) -> ExecScript {
             r#"{"status":"ok","db":"ok","payments":"degraded"}"#.to_owned(),
         )],
         end_after: end_after.map(|n| (n, format!("the pod {pod} was deleted"))),
+        installed_shells: None,
+        start_error: None,
     }
 }
 

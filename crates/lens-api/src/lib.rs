@@ -26,6 +26,7 @@ mod settings;
 mod srelens_backend;
 mod terminal;
 mod topology;
+mod twin;
 
 pub use actions::{ActionPlan, Confirmation};
 pub use api::{
@@ -63,13 +64,18 @@ pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Rev
 pub use settings::{SettingsError, SettingsStore};
 pub use srelens_backend::SrelensBackend;
 pub use terminal::{
-    DEFAULT_TERMINAL_BUFFER, ExecRequest, LocalEnv, LocalTerminalConfig, MAX_OUTPUT_CHUNK,
-    MAX_WRITE, NodeShellCleanup, TermInput, TermIo, TermOutput, TermSink, TermWriteError,
-    TerminalSession,
+    DEFAULT_TERMINAL_BUFFER, ExecCommand, ExecError, ExecRequest, LocalEnv, LocalTerminalConfig,
+    MAX_OUTPUT_CHUNK, MAX_WRITE, NodeShellCleanup, SHELLS, TermInput, TermIo, TermOutput, TermSink,
+    TermWriteError, TerminalSession,
 };
 /// The connection a backend carries to a pod for a port forward.
 pub use tokio::net::TcpStream as ForwardStream;
 pub use topology::{build_graph, layout, topology_view};
+#[cfg(feature = "fixtures")]
+pub use twin::TwinSeed;
+pub use twin::{
+    InvestigationPoll, InvestigationTicket, Loaded, SCHEMA_VERSION, TwinStore, TwinTick,
+};
 
 /// One backend capability, as the app may list it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

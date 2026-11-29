@@ -24,18 +24,14 @@ mod tests;
 #[cfg(test)]
 mod tests_leaks;
 
+use super::side_pane::{self, Pane};
 use super::states::{self, Body};
 use super::table::{self, Sort};
 use super::{Feeds, Request, context_name, scope_words, search_box};
 use crate::confirm::RevealView;
 use crate::shell::ContentCtx;
-use egui::{Id, Rect, Stroke, Ui, UiBuilder, vec2};
+use egui::{Id, Ui, vec2};
 use lens_core::{ContextId, ObjectRef, ResourceKind, SecretRow};
-
-/// Width of the detail panel (`.split{grid-template-columns:minmax(0,1fr) 380px}`).
-const DETAIL_WIDTH: f32 = 380.0;
-/// Below this width the panel takes the whole window and the table is behind it.
-const NARROWEST_SPLIT: f32 = 760.0;
 
 /// A secret, named by where it lives. The context is part of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,8 +71,8 @@ pub(crate) struct State {
     sort: Sort,
     filter: String,
     selected: Option<Key>,
-    /// The secret whose panel is open.
-    detail: Option<Key>,
+    /// The secret whose side pane is open, and whether it is expanded.
+    pane: Pane<Key>,
     focus_filter: bool,
     /// Net Up and Down presses since the list was last drawn.
     step: i32,
@@ -93,7 +89,7 @@ impl Default for State {
             },
             filter: String::new(),
             selected: None,
-            detail: None,
+            pane: Pane::default(),
             focus_filter: false,
             step: 0,
             open: false,
@@ -106,6 +102,10 @@ impl State {
     /// Takes a key of the list scope; the list applies it when it is drawn.
     pub(crate) fn key(&mut self, key: crate::keymap::Action) {
         use crate::keymap::Action;
+        // The list is not drawn behind an expanded pane, so only Esc means anything.
+        if self.pane.is_expanded() && !matches!(key, Action::CloseDetail) {
+            return;
+        }
         match key {
             Action::Up => self.step -= 1,
             Action::Down => self.step += 1,
@@ -143,9 +143,7 @@ impl State {
         if stale(&self.selected) {
             self.selected = None;
         }
-        if stale(&self.detail) {
-            self.detail = None;
-        }
+        self.pane.close_if(|key| Some(&key.context) != current);
     }
 }
 
@@ -196,8 +194,7 @@ pub(crate) fn show(
     }
 }
 
-/// The filter and table on the left and, when a panel is open, the panel on the right.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+/// The filter and table on the left and, when a row is open, the side pane on the right.
 fn body(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -206,79 +203,53 @@ fn body(
     reveal: RevealView<'_>,
     out: &mut Vec<Request>,
 ) {
-    let full = ui.available_rect_before_wrap();
     if std::mem::take(&mut state.close_detail) {
-        state.detail = None;
+        state.pane.escape();
     }
     let open = state
-        .detail
-        .clone()
-        .and_then(|key| rows.iter().find(|r| key.is(r)).map(|row| (key, row)));
+        .pane
+        .key()
+        .cloned()
+        .map(|key| (key.clone(), rows.iter().find(|r| key.is(r))));
     // A value is shown only in the panel of its own secret: closing the panel, opening another
     // one or losing the row hides it (rule D7).
-    let shown_here = open
-        .as_ref()
-        .is_some_and(|(key, _)| reveal.shown.is_some_and(|s| s.target == &key.object()));
+    let shown_here = open.as_ref().is_some_and(|(key, row)| {
+        row.is_some() && reveal.shown.is_some_and(|s| s.target == &key.object())
+    });
     if reveal.shown.is_some() && !shown_here {
         out.push(Request::HideReveal);
     }
     let Some((key, row)) = open else {
-        list_pane(ui, ctx, state, rows);
-        if let Some(key) = state.detail.clone() {
-            gone_panel(ui, ctx, state, &key, full);
-        }
+        list_pane(ui, ctx, state, rows, false);
         return;
     };
-    let width = if full.width() < NARROWEST_SPLIT {
-        full.width()
-    } else {
-        DETAIL_WIDTH
-    };
-    let panel = Rect::from_min_size(
-        egui::pos2(full.right() - width, full.top()),
-        egui::vec2(width, full.height()),
-    );
-    if width < full.width() {
-        let left = Rect::from_min_max(full.min, egui::pos2(panel.left(), full.bottom()));
-        ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
-            list_pane(ui, ctx, state, rows);
-        });
+    let theme = ctx.theme;
+    let split = side_pane::begin(ui, state.pane.mode());
+    split.list_ui(ui, |ui| list_pane(ui, ctx, state, rows, true));
+    let event = split.pane_ui(ui, &theme, ("Secret", "Close details"), |ui| {
+        let Some(row) = row else {
+            // The latest list does not have it: said plainly (rule A1).
+            detail::gone(ui, ctx, &key);
+            return;
+        };
+        detail::show(ui, ctx, &key, row, reveal, out);
+    });
+    if let Some(event) = event {
+        state.pane.apply(event);
     }
-    let p = ctx.theme.palette;
-    ui.painter().rect_filled(panel, 0.0, p.sheet);
-    ui.painter()
-        .vline(panel.left(), panel.y_range(), Stroke::new(1.0, p.line));
-    ui.scope_builder(UiBuilder::new().max_rect(panel), |ui| {
-        match detail::show(ui, ctx, &key, row, reveal, out) {
-            Some(detail::Event::Close) => state.detail = None,
-            None => {}
-        }
-    });
-}
-
-/// The panel of a secret the latest list no longer has: said plainly (rule A1).
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn gone_panel(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, key: &Key, full: Rect) {
-    let panel = Rect::from_min_max(
-        egui::pos2(full.right() - DETAIL_WIDTH, full.top()),
-        full.max,
-    );
-    let p = ctx.theme.palette;
-    ui.painter().rect_filled(panel, 0.0, p.sheet);
-    ui.painter()
-        .vline(panel.left(), panel.y_range(), Stroke::new(1.0, p.line));
-    ui.scope_builder(UiBuilder::new().max_rect(panel), |ui| {
-        if detail::gone(ui, ctx, key) {
-            state.detail = None;
-        }
-    });
 }
 
 /// The room the note under the list takes: its gap and one line.
 const NOTE_HEIGHT: f32 = 34.0;
 
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn list_pane(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut State, rows: &[SecretRow]) {
+fn list_pane(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    state: &mut State,
+    rows: &[SecretRow],
+    narrowed: bool,
+) {
     let theme = ctx.theme;
     let filter = search_box(ui, &theme, &mut state.filter, "Filter by name");
     if std::mem::take(&mut state.focus_filter) {
@@ -297,17 +268,20 @@ fn list_pane(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut State, rows: &[S
     let height = (ui.available_height() - NOTE_HEIGHT).max(0.0);
     let picked = ui
         .allocate_ui(vec2(ui.available_width(), height), |ui| {
-            list::show(ui, ctx, state, &shown)
+            list::show(ui, ctx, state, &shown, narrowed)
         })
         .inner;
     if let Some(column) = picked.sort {
         state.sort = state.sort.clicked(column);
     }
     if let Some(key) = picked.clicked {
-        state.selected = Some(key);
+        // A single click selects the row and opens its pane.
+        state.selected = Some(key.clone());
+        state.pane.select(key);
+        side_pane::picked(ui.ctx());
     }
     if let Some(key) = picked.opened {
-        state.detail = Some(key);
+        state.pane.expand(key);
     }
     ui.add_space(10.0);
     ui.label(
@@ -343,10 +317,14 @@ fn keys(ui: &mut Ui, state: &mut State, shown: &[&SecretRow], ctx: &ContentCtx<'
             .min(last),
         };
         state.selected = shown.get(target).map(|r| Key::of(current, r));
+        // The pane follows the selection.
+        if let Some(key) = state.selected.clone() {
+            state.pane.select(key);
+        }
         scroll_to(ui, target);
     }
     if enter && let Some(selected) = state.selected.clone() {
-        state.detail = Some(selected);
+        state.pane.expand(selected);
     }
 }
 

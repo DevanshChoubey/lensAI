@@ -19,13 +19,6 @@ use egui::{
 };
 use lens_core::{SecretKey, SecretRow, SecretValue, age_since};
 
-/// What the user did in the panel.
-#[derive(Debug)]
-pub(super) enum Event {
-    /// The close button.
-    Close,
-}
-
 /// Draws the panel for the secret `row`, which is `key`'s object in the latest list.
 pub(super) fn show(
     ui: &mut Ui,
@@ -34,25 +27,22 @@ pub(super) fn show(
     row: &SecretRow,
     reveal: RevealView<'_>,
     out: &mut Vec<Request>,
-) -> Option<Event> {
-    let mut event = None;
+) {
     ScrollArea::vertical()
         .id_salt("secret-detail")
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            head(ui, ctx, key, &mut event);
+            head(ui, ctx, key);
             facts(ui, ctx, row);
             keys(ui, ctx, key, row, reveal, out);
         });
-    event
 }
 
-/// The panel of a secret the latest list does not have. `true` when it was closed.
-pub(super) fn gone(ui: &mut Ui, ctx: &ContentCtx<'_>, key: &Key) -> bool {
-    let mut event = None;
+/// The panel of a secret the latest list does not have.
+pub(super) fn gone(ui: &mut Ui, ctx: &ContentCtx<'_>, key: &Key) {
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-    head(ui, ctx, key, &mut event);
+    head(ui, ctx, key);
     let p = ctx.theme.palette;
     section(ui, &ctx.theme, |ui| {
         ui.label(
@@ -72,7 +62,6 @@ pub(super) fn gone(ui: &mut Ui, ctx: &ContentCtx<'_>, key: &Key) -> bool {
             .wrap(),
         );
     });
-    event.is_some()
 }
 
 /// A padded block with a rule under it (`.dsec`).
@@ -93,7 +82,7 @@ fn section(ui: &mut Ui, theme: &Theme, add: impl FnOnce(&mut Ui)) {
 }
 
 /// The key icon, "Secret in payments on <context>", the name and the close button.
-fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, key: &Key, event: &mut Option<Event>) {
+fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, key: &Key) {
     let p = ctx.theme.palette;
     Frame::new()
         .inner_margin(Margin {
@@ -127,18 +116,6 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, key: &Key, event: &mut Option<Event>)
                         )
                         .wrap(),
                     );
-                });
-                ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
-                    let close = ui.add(
-                        Button::new(RichText::new(theme::icons::X).size(15.0).color(p.ink_2))
-                            .frame(false),
-                    );
-                    close.widget_info(|| {
-                        WidgetInfo::labeled(WidgetType::Button, true, "Close details")
-                    });
-                    if close.on_hover_text("Close (Esc)").clicked() {
-                        *event = Some(Event::Close);
-                    }
                 });
             });
         });

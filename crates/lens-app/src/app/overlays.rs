@@ -60,7 +60,7 @@ impl Running {
             Choice::Pod { namespace, name } => {
                 self.shell.go(NavItem::Pods);
                 self.screens.select_pod(&namespace, &name);
-                self.open_pod(&namespace, &name);
+                self.open_pod_page(&namespace, &name);
             }
             Choice::Deployment { .. } => self.go(NavItem::Deployments),
             Choice::Context(id) => self.open_context(id),

@@ -374,7 +374,7 @@ pub const BINDINGS: &[Binding] = &[
         "Enter",
         "Open",
     )
-    .hint(POD_LIST, "Open"),
+    .hint(POD_LIST, "Expand"),
     Binding::new(
         Scope::Pods,
         Group::Lists,
@@ -461,7 +461,7 @@ pub const BINDINGS: &[Binding] = &[
         "Enter",
         "Open",
     )
-    .hint(DEPLOYMENT_LIST, "Open")
+    .hint(DEPLOYMENT_LIST, "Expand")
     .merged(),
     Binding::new(
         Scope::Deployments,
@@ -520,7 +520,7 @@ pub const BINDINGS: &[Binding] = &[
         "Enter",
         "Open",
     )
-    .hint(NODE_LIST, "Open")
+    .hint(NODE_LIST, "Expand")
     .merged(),
     Binding::new(
         Scope::Nodes,
