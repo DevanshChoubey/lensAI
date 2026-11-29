@@ -158,3 +158,52 @@ fn esc_closes_the_switcher_and_open_switcher_reopens_it() {
     h.run();
     h.get_by_label("Switch context");
 }
+
+// derived: UXR-F1 and the mock's `tideHtml`: the line always ends in a labelled action. Snapshot:
+// "Refresh F5" ("Read this list again (F5)"); stale: "Reconnect now"; disconnected: "Reconnect";
+// live: none.
+#[test]
+fn the_freshness_line_ends_in_a_labelled_action_per_state() {
+    let later = t0() + Duration::from_mins(4);
+    let snapshot = Some(value(
+        Freshness::Snapshot { at: t0() },
+        ResultScope::Complete,
+    ));
+    line_harness(snapshot, None, later).get_by_label("Refresh (F5)");
+    let stale = Some(value(
+        Freshness::Stale { since: t0() },
+        ResultScope::Complete,
+    ));
+    line_harness(stale, None, later).get_by_label("Reconnect now");
+    let down = QueryResult::Error(QueryError {
+        kind: QueryErrorKind::ConnectionFailed,
+        target: Target {
+            context: ContextId("edge-lab".to_owned()),
+            namespace: None,
+            kind: "Pod".to_owned(),
+            name: None,
+        },
+        message: "connection refused".to_owned(),
+    });
+    line_harness(Some(down), None, later).get_by_label("Reconnect");
+    let live = Some(value(Freshness::Live, ResultScope::Complete));
+    let h = line_harness(live, None, later);
+    assert!(h.query_by_label("Reconnect").is_none());
+    assert!(h.query_by_label("Refresh (F5)").is_none());
+}
+
+// derived: UXR-F1: the button asks the app for a refresh, which it takes once.
+#[test]
+fn clicking_the_lines_action_asks_the_app_to_refresh_once() {
+    let later = t0() + Duration::from_mins(4);
+    let snapshot = Some(value(
+        Freshness::Snapshot { at: t0() },
+        ResultScope::Complete,
+    ));
+    let mut h = line_harness(snapshot, None, later);
+    assert!(!crate::shell::take_refresh_request(&h.ctx));
+    h.get_by_label("Refresh (F5)").click();
+    h.run();
+    assert!(crate::shell::take_refresh_request(&h.ctx));
+    assert!(!crate::shell::take_refresh_request(&h.ctx));
+}
