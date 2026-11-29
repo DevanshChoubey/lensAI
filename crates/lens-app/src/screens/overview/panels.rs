@@ -65,7 +65,7 @@ fn problem_row(ui: &mut Ui, theme: &Theme, problem: &Problem, out: &mut Vec<Requ
     let p = &theme.palette;
     let cols = [
         Col {
-            width: Some(100.0),
+            width: Some(172.0),
             right: false,
         },
         Col {
@@ -135,7 +135,10 @@ fn row_button(ui: &mut Ui, problem: &Problem, out: &mut Vec<Request>) {
             Request::Open(Target::Screen(crate::shell::NavItem::Nodes)),
         ),
     };
-    if ui.button(label).clicked() {
+    if ui
+        .add(egui::Button::new(label).min_size(egui::vec2(72.0, 0.0)))
+        .clicked()
+    {
         out.push(request);
     }
 }
