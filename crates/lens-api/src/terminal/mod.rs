@@ -6,12 +6,17 @@
 //! Input is a bounded queue and `write` never blocks: a full queue is an error the screen shows.
 
 mod local;
+mod shell;
 
 pub use local::{LocalEnv, LocalTerminalConfig};
 pub(crate) use local::{LocalPlan, run_local};
+pub(crate) use shell::{
+    Attempt, ExecFailure, Selection, classify, first_shell, no_shell_state, tidy,
+};
+pub use shell::{ExecCommand, ExecError, SHELLS};
 
 use crate::backend::{BoxFuture, ClusterBackend, Repaint};
-use lens_core::{Clock, ObjectRef, QueryError, TermSize, TermState, TerminalKind};
+use lens_core::{Clock, NoShell, ObjectRef, QueryError, TermSize, TermState, TerminalKind};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -57,8 +62,8 @@ pub struct ExecRequest {
     pub target: ObjectRef,
     /// The container.
     pub container: String,
-    /// The command, for example `["sh"]`.
-    pub command: Vec<String>,
+    /// What to run: a shell chosen from [`SHELLS`], or an exact command.
+    pub command: ExecCommand,
     /// The size to start at.
     pub size: TermSize,
 }
@@ -170,12 +175,17 @@ impl TermSink {
         self.shared.set_state(TermState::Failed(error));
     }
 
+    /// The container has no shell: nothing was run in it.
+    pub fn no_shell(&self, found: NoShell) {
+        self.shared.set_state(TermState::NoShell(found));
+    }
+
     /// The backend future returned. A session that was not already ended or failed is now ended
     /// or failed, never left looking open (rule A2).
     fn finish(&self, result: &Result<(), QueryError>) {
         let state = self.shared.lock().state.clone();
         match (state, result) {
-            (TermState::Ended { .. } | TermState::Failed(_), _) => {}
+            (TermState::Ended { .. } | TermState::Failed(_) | TermState::NoShell(_), _) => {}
             (TermState::Connecting, Err(error)) => self.failed(error.clone()),
             (TermState::Open, Err(error)) => {
                 self.ended(format!("connection lost: {}", error.message));
