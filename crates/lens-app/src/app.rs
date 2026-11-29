@@ -567,6 +567,10 @@ impl Running {
                 true
             }
             Request::Forward(target) => self.open_forward(&target),
+            Request::AskWhy(target) => {
+                self.ask_why(target);
+                true
+            }
             Request::Terminal(request) => self.terminal_request(request),
             Request::Helm(request) => self.helm_request(request),
         }

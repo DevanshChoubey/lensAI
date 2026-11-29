@@ -175,6 +175,9 @@ pub(crate) enum Request {
     /// Open the New forward dialog for this Service or pod (the detail panels' Forward button).
     /// Nothing is started: the dialog asks for the ports.
     Forward(ObjectRef),
+    /// Ask the assistant why this object is failing (the Overview's "Ask why" button). The
+    /// press is the user's action; the engine writes the question (rule D6).
+    AskWhy(ObjectRef),
     /// Go to an object a row links to: a pod's detail, or the list screen of its kind.
     Open(Target),
     /// Read the detail of a row of a generic list (`Api::get_kind_detail`). The app answers it
