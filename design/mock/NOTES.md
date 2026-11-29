@@ -70,9 +70,36 @@ and EKS mode (see the twin rows below).
 | `N` | Namespace scope |
 | `O P D E H T F X` | Overview, Pods, Deployments, Events, Helm, Topology, Forwards, Problems |
 | `W` | Twin home (on the Logs screen `W` stays "wrap") |
-| `↑` `↓`, `Enter` | Move through rows, open |
+| `↑` `↓`, `Enter` | Move through rows (the side pane follows), expand the pane to the full page |
 | `L S Y`, `Del` | Logs, shell, YAML, delete (on a selected pod) |
-| `Esc` | Close one thing per press: overlay, then assistant, then detail panel; on an incident, back to Twin |
+| `Esc` | Close one thing per press: overlay, then assistant, then the expanded page back to list and pane, then the pane; on an incident, back to Twin |
+
+## Object side pane (every list that opens a detail)
+
+Owner feedback after using the app on a real cluster: "when we click on a pod a right pane should open in
+single click and double click should expand that pane; currently only double click works; the right pane
+should be expandable." Applies to Pods, Deployments, Nodes, Secrets and the generic kind lists; the egui
+build routes all of them through one container (`screens/side_pane.rs`), not a copy per screen.
+Deep links: `#screen=pods&sel=5` (open), `&pane=expanded`, `&paneW=560`, `#screen=nodes&gsel=nodes:1`, `&mockbar=0`
+hides the state bar for screenshots.
+
+| State | What is drawn |
+| --- | --- |
+| Closed | The list alone. Nothing selected. |
+| Open | List (left, narrowed: `opt` and `narrow-hide` columns hidden, as in `.split`) and the pane (right, 380 px). The header row has the kind, an Expand button and Close. Header, actions and tabs are the detail's own (Pods: Overview, YAML, Events, Logs). |
+| Expanded | The pane alone as the full detail page (Pods: the page double click opens today). The header row has Collapse and Close. |
+| Narrow window (under 1240 px) | The pane takes the whole width and the list is behind it until Close or Esc. Expand and the resize handle are hidden (it is already the full width). |
+
+- **Single click** on a row selects it and opens the pane. Clicking another row moves the pane to that object.
+- **Double click** on a row, **Enter** on the selection, or the **Expand** button expands. **Collapse** returns to list
+  and pane. A second click that lands on the pane (the list narrowed after the first click) within 400 ms and 6 px of the
+  first still counts as the double click.
+- **Esc** steps back one mode: expanded to list and pane, then pane to closed. **Close** (x) closes from either.
+- **Arrows** move the selection and the pane follows, in every list. With nothing selected the first row is chosen.
+- **Checkbox** (Pods): clicking it ticks the row and does not select or open anything.
+- **Resize**: drag the pane's left edge. 320 to 720 px, at most 60% of the list area. Kept for the session across
+  screens (`S.paneW`), not across restarts.
+- Leaving the screen closes the pane (selection and pane are one thing).
 
 ## Design decisions
 
