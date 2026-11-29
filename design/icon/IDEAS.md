@@ -264,3 +264,85 @@ the hollow copy makes it a twin, and neither depends on the product name.
 
 Before choosing, check it against Material `support_agent` and `group` side by side. Drop Split,
 Twin + person and Reflection as app icons; they fail at small sizes as noted above.
+
+---
+
+# Final round: On call + Mirror
+
+The owner chose to combine two round 2 concepts:
+
+- the human SRE as a solid figure wearing a headset;
+- beside them, an outline copy that stands for the digital twin.
+
+The pulse line is kept only where it survives.
+
+This round has four variants, each with a mono version. The sheet is `contact-sheet-final.png`; to
+regenerate it, run `python3 -I design/icon/tools/render.py final`.
+
+Each variant also has hand-simplified 16/24 px files: `<slug>-small.svg` and
+`<slug>-small-mono.svg`. `render.py` uses them for the 16 and 24 px renders. They drop the
+microphone, the pulse and the twin's headset, use heavier strokes, and make both figures larger in
+the frame. In mono at small sizes the headband merges into the head, which gives one silhouette
+with a band. An earlier attempt cut a gap between band and head, but that gap chopped the head into
+noise at 16 px, so it was removed.
+
+Colours in every variant:
+
+| Element | Colour |
+| --- | --- |
+| Tile | Raspberry |
+| Human | White |
+| Headset | Ink `#151A21` |
+| Twin outline | White |
+| Pulse | `#F6B8D8` |
+
+## Variants
+
+| Variant | Layout | At 16/24 px |
+| --- | --- | --- |
+| A. Side by side (`sre-side`) | The human stands beside the twin with no overlap. The twin has no headset, and the pulse is inside its chest. | Reads as two figures, but the twin is smaller and lighter than the human. The pulse appears only at 48 px and up. |
+| B. Overlap (`sre-overlap`) | The twin stands just behind and up-right of the human, cut out by a gap in the tile colour. The twin has no headset, and there is no pulse. | The best small-size read: a solid figure in front and a ring figure behind. It holds in mono too. |
+| C. Pair (`sre-pair`) | Both wear headsets, with the twin's drawn in outline, and the pulse sits between them. | Shares A's small version. At 48 px and above, the twin's outline headset looks like radio waves. The figures are the smallest of the four, so the pulse crowds them. |
+| D. Heavy overlap (`sre-heavy`) | Like B, but the twin's outline is thicker (34 units), it wears a matching outline headset, and the pulse is inside its head. | Shares B's small version. The pulse and the twin's headset show at 48 px and up, faintly at 32 px. |
+
+What survives at 16 px in all four:
+
+- solid versus outline, so you can tell the human from the twin;
+- the headset band as a dark arc over the human's head (in colour).
+
+The pulse does not survive at 16 px in any variant. It is a detail for 32 px and up.
+
+## Risks
+
+- **Material `supervisor_account`.** A large figure in front with a smaller one behind and to the
+  right is close to this glyph, and it is the same layout as B and D. The differences:
+  - our rear figure is the same size, drawn hollow and not solid;
+  - the front figure wears a headset;
+  - D's twin carries a pulse.
+
+  Compare them side by side before adopting either.
+- **Material `support_agent`.** That is a single figure with a headset. Every variant here has two
+  figures, and the hollow twin is the distinguishing element. Without the twin, any of these would
+  collapse into `support_agent`.
+- **Stock "people" glyphs.** These are two solid figures side by side, like A and C with the
+  outline filled in. A and C rely entirely on the hollow twin to look different from them.
+- **No trademark search.** I could not run one, so none of this is cleared.
+
+## Pick
+
+**D. Heavy overlap** for 32 px and up, with **B's simplified version** for 16 and 24 px. The
+`sre-heavy-small` files already contain B's simplified version.
+
+- The overlap gives one compact, ownable silhouette instead of two separate people. That moves it
+  furthest from the stock "people" glyphs.
+- At large sizes the twin wearing the same headset, with a pulse in its head, makes the story
+  explicit: the SRE and their digital twin, both on call.
+- At small sizes it reduces cleanly to "solid person in front, hollow person behind".
+
+**Runner-up:** B. It is plainer and slightly more robust, but closer to `supervisor_account`.
+
+**Next steps:**
+
+- Hint the 16 px version by hand, snapping the twin's ring to whole pixels.
+- Try one version where the twin is offset to the left instead of the right. That would move it
+  further from `supervisor_account`.
