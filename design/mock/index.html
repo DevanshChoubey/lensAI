@@ -311,7 +311,7 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .code{font-family:var(--mono);font-size:12px;line-height:1.7;background:var(--sheet);counter-reset:ln;margin:0;padding:8px 0}
 .code .l{display:block;padding:0 14px 0 54px;position:relative;white-space:pre}
 .code .l::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;width:38px;text-align:right;color:var(--ink-3);opacity:.7}
-.code .l.add{background:var(--ok-soft);box-shadow:inset 2px 0 0 var(--ok)} .code .l.del{background:var(--bad-soft);box-shadow:inset 2px 0 0 var(--bad)}
+.code .l.add{background:var(--ok-soft);box-shadow:inset 2px 0 0 var(--ok)} .code .l.err{background:var(--warn-soft);box-shadow:inset 2px 0 0 var(--warn)} .code .l.del{background:var(--bad-soft);box-shadow:inset 2px 0 0 var(--bad)}
 .code .k{color:var(--info)} .code .s{color:var(--ok)} .code .c{color:var(--ink-3)} .code .n{color:var(--accent)}
 .code .l.err{box-shadow:inset 2px 0 0 var(--bad)}
 .logs{font-family:var(--mono);font-size:12px;line-height:1.6}
@@ -539,7 +539,7 @@ const FORWARDS = [
 const S = {
   ctx:"staging-eu", screen:"overview", ns:[], sel:null, detailTab:"overview",
   tabs:[{id:"overview",label:"Overview"},{id:"pods",label:"Pods"},{id:"logs",label:"Logs: checkout-api"}],
-  fresh:"live", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
+  fresh:"live", yaml:"ok", term:"open", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
   pending:null, gsel:null, run:0,
   twin:"running", mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
 };
@@ -667,7 +667,12 @@ REVISION  CHANGE-CAUSE
 14        chart payments-gateway-6.4.2
 15        chart payments-gateway-7.0.0
 <span class="p">staging-eu</span> <span class="muted">~</span> $ █`,
-`/app $ wget -qO- localhost:8080/healthz
+S.term==="ended"
+? `/app $ wget -qO- localhost:8080/healthz
+<span class="g">{"status":"ok","db":"ok","payments":"degraded"}</span>
+/app $
+<span class="y">Session ended at 14:09:12: the pod checkout-api-7d9f8c6b5-2xkqp was deleted. Nothing more is received; the text above is kept until you close the tab.</span>`
+: `/app $ wget -qO- localhost:8080/healthz
 <span class="g">{"status":"ok","db":"ok","payments":"degraded"}</span>
 /app $ █`,
 `<span class="y">This is a privileged pod on ip-10-4-3-08. It is deleted when this tab closes.</span>
@@ -881,7 +886,9 @@ function yamlCode(diff){
     ['  <span class="k">labels</span>:'],
     ['    <span class="k">app</span>: <span class="s">payments-gateway</span>'],
     ['<span class="k">spec</span>:'],
-    ['  <span class="k">replicas</span>: <span class="n">3</span>'],
+    ...(S.yaml==="invalid"
+      ? [['  <span class="k">replicas</span>: [<span class="n">3</span>',"err"]]
+      : [['  <span class="k">replicas</span>: <span class="n">3</span>']]),
     ['  <span class="k">template</span>:'],
     ['    <span class="k">spec</span>:'],
     ['      <span class="k">containers</span>:'],
@@ -900,20 +907,45 @@ function yamlCode(diff){
   ];
   return `<pre class="code">${L.map(([t,c])=>`<span class="l ${c||""}">${t}</span>`).join("")}</pre>`;
 }
-SCREENS.yaml = () => header("Edit YAML", `<a data-go="deployments">Deployments</a> / payments / payments-gateway`, "", `
-  <div class="seg"><button aria-pressed="false">Edit</button><button aria-pressed="true">Diff</button></div>
-  <button class="btn">Dry run <kbd>Ctrl+Enter</kbd></button><button class="btn primary" data-confirm="apply">Apply <kbd>Ctrl+Shift+Enter</kbd></button>`) + `<div class="vb"><div class="split yaml">
-  <div class="pane">${yamlCode(true)}</div>
+SCREENS.yaml = () => {
+  const y = S.yaml, blocked = y==="invalid"||y==="rejected"||y==="conflict";
+  const notice = {
+    ok:`<div class="notice" style="background:var(--ok-soft);border-left-color:var(--ok)"><div><div class="tt">Server dry run passed</div>The cluster accepted your edit as field manager <code>lens-oss</code>. Compared with the object now, 1 field changes; nothing else moves.</div></div>`,
+    invalid:`<div class="notice bad"><div><div class="tt">Not valid YAML</div>Line 9: a list opened with <code>[</code> is never closed. Fix it before a dry run; nothing was sent to the cluster.</div></div>`,
+    rejected:`<div class="notice bad"><div><div class="tt">Server dry run rejected</div>The cluster refused the change: admission webhook <code>images.policy.example.com</code> denied it: images must come from registry.example.com/approved/. Nothing was applied. Type errors such as a string in <code>spec.replicas</code> come back here too, with the field's path, because the cluster checks the schema.</div></div>`,
+    conflict:`<div class="notice bad"><div><div class="tt">Conflict: the Deployment changed since you opened it</div>You opened resourceVersion 884213; the cluster now has 884297. Nothing was applied. Both versions are below.</div></div>`,
+  }[y];
+  const changes = y==="conflict"
+    ? `<h3 style="margin-bottom:6px">Cluster now and your edit</h3>
+       <table class="t"><thead><tr><th>Field</th><th>Cluster now</th><th>Your edit</th></tr></thead><tbody>
+         <tr><td class="mono" style="white-space:normal;overflow-wrap:anywhere">spec.replicas</td><td><span class="badge warn">4</span></td><td><span class="badge acc">3</span></td></tr>
+         <tr><td class="mono" style="white-space:normal;overflow-wrap:anywhere">spec.template.spec.containers[gateway].image</td><td><span class="badge warn">7.0.1</span></td><td><span class="badge acc">6.4.2</span></td></tr>
+       </tbody></table>
+       <div style="display:flex;gap:6px;margin-top:10px"><button class="btn">Reload, keep my edits</button><button class="btn">Discard my edits</button></div>`
+    : `<h3 style="margin-bottom:6px">What changes</h3>
+       <table class="t"><tbody><tr><td class="mono" style="white-space:normal;overflow-wrap:anywhere">spec.template.spec.containers[gateway].image</td></tr><tr><td><span class="badge bad">7.0.0</span> to <span class="badge ok">6.4.2</span></td></tr></tbody></table>`;
+  const schema = y==="invalid"
+    ? `<span class="st bad">Not valid YAML</span> <span class="muted">line 9; the schema is checked by the cluster's dry run once the text parses</span>`
+    : y==="rejected"
+      ? `<span class="st bad">Refused by the cluster</span> <span class="muted">strict field validation and admission ran in the dry run</span>`
+      : `<span class="st ok">Schema valid</span> <span class="muted">apps/v1 Deployment, checked by the cluster's strict dry run</span>`;
+  const fresh = y==="conflict"
+    ? `<span class="st bad">Out of date</span> <span class="muted">opened at resourceVersion 884213, the cluster has 884297</span>`
+    : `<span class="st ok">Up to date</span> <span class="muted">resourceVersion 884213 matches the cluster</span>`;
+  return header("Edit YAML", `<a data-go="deployments">Deployments</a> / payments / payments-gateway`, "", `
+  <div class="seg"><button aria-pressed="${y==="invalid"}">Edit</button><button aria-pressed="${y!=="invalid"}">Diff</button></div>
+  <button class="btn" ${y==="invalid"?"disabled":""}>Dry run <kbd>Ctrl+Enter</kbd></button><button class="btn primary" data-confirm="apply" ${blocked?"disabled":""}>Apply <kbd>Ctrl+Shift+Enter</kbd></button>`) + `<div class="vb"><div class="split yaml">
+  <div class="pane">${yamlCode(y!=="invalid")}</div>
   <div class="pane" style="padding:12px 14px">
-    <div class="notice" style="background:var(--ok-soft);border-left-color:var(--ok)"><div><div class="tt">Server dry run passed</div>Applied as field manager <code>lens-oss</code>. 1 field changes, nothing else moves.</div></div>
-    <h3 style="margin-bottom:6px">What changes</h3>
-    <table class="t"><tbody><tr><td class="mono" style="white-space:normal;overflow-wrap:anywhere">spec.template.spec.containers[gateway].image</td></tr><tr><td><span class="badge bad">7.0.0</span> to <span class="badge ok">6.4.2</span></td></tr></tbody></table>
+    ${notice}
+    ${changes}
     <h3 style="margin:14px 0 6px">Checks</h3>
-    <div><span class="st ok">Schema valid</span> <span class="muted">apps/v1 Deployment, from this cluster's OpenAPI</span></div>
-    <div style="margin-top:4px"><span class="st ok">Up to date</span> <span class="muted">resourceVersion 884213 matches the cluster</span></div>
+    <div>${schema}</div>
+    <div style="margin-top:4px">${fresh}</div>
     <div style="margin-top:4px"><span class="st warn">Owned by Helm</span> <span class="muted">release payments-gateway will report drift; a rollback there may be the better fix</span></div>
     <div class="notice" style="margin-top:14px"><div>If the object changes before you apply, the apply stops with a conflict and shows both versions. It never overwrites a newer version silently.</div></div>
   </div></div></div>`;
+};
 
 function logLines(){
   const pods = ["2xkqp","9wq4m","k7c2n"];
@@ -937,6 +969,8 @@ SCREENS.logs = () => header("Logs: checkout-api", `<a data-go="deployments">Depl
   <div class="logs" style="flex:1;overflow:auto;border-top:1px solid var(--line);padding-top:6px">${logLines().join("")}</div></div>`;
 
 SCREENS.terminals = () => { S.dock = true; return header("Terminals", "Tools", "") + `<div class="vb"><div class="vb-main">
+  ${S.term==="leftover"?`<div class="notice warn" style="margin-bottom:12px"><div><div class="tt">A node-shell pod was left from an earlier session</div><code>lens-node-shell-ip-10-4-2-57</code> in kube-system on staging-eu, created 2 days ago and still privileged on ip-10-4-2-57. lens-oss does not delete it without asking.
+    <div style="margin-top:8px"><button class="btn danger" data-confirm="delete-shell-pod" data-name="lens-node-shell-ip-10-4-2-57" data-ns="kube-system">Delete pod</button></div></div></div>`:""}
   <div class="muted" style="margin-bottom:12px;max-width:70ch">Terminals live in the dock at the bottom of the window, so they stay open while you move between screens. Each one is bound to the context it was opened in, and its tab carries that context's colour.</div>
   <table class="t"><thead><tr><th>Session</th><th>Kind</th><th>Context</th><th>Started</th><th></th></tr></thead><tbody>
     <tr><td class="nm">kubectl: staging-eu</td><td>Local terminal, KUBECONFIG and context set</td><td>staging-eu</td><td class="muted">14:01</td><td class="num"><button class="btn">Close</button></td></tr>
@@ -1685,6 +1719,7 @@ SCREENS.activity = () => {
    ===================================================================== */
 const CONFIRMS = {
   delete:{verb:"Delete pod", kind:"Pod", effect:"The pod is deleted. Its ReplicaSet creates a replacement, which may land on another node.", dry:"Dry run: allowed. 1 pod deleted, 1 created by ReplicaSet."},
+  "delete-shell-pod":{verb:"Delete pod", kind:"Pod", effect:"The leftover node-shell debug pod is deleted. Nothing owns it, so nothing recreates it, and any shell still attached to it ends.", dry:"Dry run: allowed. 1 pod deleted, nothing recreated."},
   evict:{verb:"Evict pod", kind:"Pod", effect:"Eviction respects PodDisruptionBudgets. If a budget blocks it, nothing happens and you see why.", dry:"Dry run: allowed by PodDisruptionBudget payments-gateway-pdb (1 disruption allowed)."},
   "bulk-delete":{verb:"Delete 3 pods", kind:"Pod", effect:"3 selected pods are deleted. Their controllers create replacements.", dry:"Dry run: allowed for 3 of 3."},
   "delete-deploy":{verb:"Delete deployment", kind:"Deployment", effect:"The deployment, its ReplicaSets and all its pods are deleted. Nothing recreates them.", dry:"Dry run: allowed. 1 Deployment, 2 ReplicaSets, 3 Pods removed."},
@@ -1692,7 +1727,7 @@ const CONFIRMS = {
   nodeshell:{verb:"Open node shell", kind:"Node", effect:"A privileged pod is created on the node with host namespaces, and you get a root shell in it. It is deleted when the tab closes.", dry:"Dry run: allowed in kube-system."},
   rollback:{verb:"Roll back release", kind:"HelmRelease", effect:"Release payments-gateway goes from revision 15 to 14. The Deployment's image and LEDGER_DB_HOST change back.", dry:"Dry run: renders 1 changed Deployment, 0 others."},
   uninstall:{verb:"Uninstall release", kind:"HelmRelease", effect:"Every object in the release is deleted, and its history is removed.", dry:"Dry run: 7 objects deleted."},
-  apply:{verb:"Apply changes", kind:"Deployment", effect:"1 field changes: the gateway image goes from 7.0.0 to 6.4.2. Applied with server-side apply as lens-oss.", dry:"Dry run: passed at resourceVersion 884213."},
+  apply:{verb:"Apply changes", kind:"Deployment", effect:"1 field changes: the gateway image goes from 7.0.0 to 6.4.2. The object is replaced as you edited it, as field manager lens-oss, only if it is still at resourceVersion 884213.", dry:"Dry run: passed at resourceVersion 884213."},
   "delete-generic":{verb:"Delete", kind:"", effect:"The object is deleted. Objects that depend on it may stop working; nothing recreates it unless a controller owns it.", dry:"Dry run: allowed. 1 object removed."},
   "renew-cert":{verb:"Renew certificate", kind:"Certificate", effect:"cert-manager issues a new certificate and replaces the Secret's contents. Pods that mount it pick it up on their next restart.", dry:"Dry run: allowed. 1 Certificate gets the Issuing condition, no other object changes."},
   "act-alone":{verb:"Let the twin act alone", kind:"Policy", effect:"From now on the twin does this action on its own in this context, with nobody approving it. Each use is logged and can be reverted from the activity log.", dry:"No dry run: this changes a policy, not a cluster object. It stays on until you turn it off."},
@@ -1887,7 +1922,8 @@ function renderMockbar(){
   $("#mockbar").classList.toggle("min", mockMin);
   $("#mockbar").innerHTML = `<button class="mb-t" data-act="mockmin" title="${mockMin?"Show":"Hide"} mock states">${ic("sliders-horizontal")}Mock states${ic(mockMin?"caret-up":"caret-down")}</button>${sel("fresh",[["live","Live"],["stale","Stale"],["snapshot","Snapshot"],["down","Disconnected"]])}
     ${sel("data",[["full","Full list"],["partial","Partial (RBAC)"],["empty","Empty"]])}${sel("metrics",[["ok","Metrics"],["none","No metrics server"]])}${sel("rbac",[["ok","Secrets allowed"],["forbidden","Secrets forbidden"]])}
-    ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: EKS"]])}`;
+    ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: EKS"]])}
+    ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["leftover","Terminal: leftover node-shell pod"]])}`;
 }
 document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; render(); } });
 
