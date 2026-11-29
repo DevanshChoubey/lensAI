@@ -15,10 +15,12 @@
 //! cluster. A delete is the app's to route to the confirmation (rule A4).
 
 mod events;
+mod logs_tab;
 mod notice;
 mod overview;
 mod yaml;
 
+use super::logs::LogsView;
 use super::pill::{PillTone, pill, pod_tone};
 use crate::shell::{ClockZone, ContextView, format_hms};
 use crate::theme::{self, Theme};
@@ -77,7 +79,7 @@ pub enum DetailTab {
     Yaml,
     /// Events about the pod.
     Events,
-    /// Logs (built by the logs task).
+    /// The pod's log, streamed (the logs view).
     Logs,
 }
 
@@ -149,6 +151,10 @@ pub struct PodDetailScreen {
     events: Watch<EventRow>,
     events_since: SystemTime,
     tab: DetailTab,
+    /// The log stream, alive only while the Logs tab is shown (rule D4).
+    logs: Option<LogsView>,
+    /// The container the next log stream starts with, when the user asked for one.
+    logs_container: Option<String>,
 }
 
 impl PodDetailScreen {
@@ -179,6 +185,8 @@ impl PodDetailScreen {
             events,
             events_since: now,
             tab: DetailTab::Overview,
+            logs: None,
+            logs_container: None,
             target,
         }
     }
@@ -196,6 +204,7 @@ impl PodDetailScreen {
     /// Selects a tab.
     pub fn select_tab(&mut self, tab: DetailTab) {
         self.tab = tab;
+        self.drop_logs_unless_shown();
     }
 
     /// Reads the pod and its YAML again. What was shown is replaced by "reading", not kept: it
@@ -250,6 +259,7 @@ impl PodDetailScreen {
                 self.head(ui, view, context, &mut events);
                 self.tab_bar(ui, &theme);
             });
+        self.drop_logs_unless_shown();
         match self.tab {
             // The scroll area spans the content slot, so its bar sits at the slot's right edge
             // and not in the middle of the page; the content keeps its own maximum width.
@@ -276,17 +286,20 @@ impl PodDetailScreen {
                     self.events_since,
                 );
             }),
-            DetailTab::Logs => body(ui, |ui| logs_placeholder(ui, &theme)),
+            DetailTab::Logs => self.show_logs(ui, view, context, api),
         }
         events
     }
 
-    /// Asks for the logs: the first container's, and the Logs tab (built by a later task).
+    /// Asks for the logs: the Logs tab, starting with the first container.
     fn open_logs(&mut self, events: &mut Vec<PodDetailEvent>) {
         self.tab = DetailTab::Logs;
         if let ReadState::Done(QueryResult::Value(snapshot)) = &self.pod.state
             && let Some(first) = snapshot.value.containers.first()
         {
+            if self.logs.is_none() {
+                self.logs_container = Some(first.name.clone());
+            }
             events.push(PodDetailEvent::OpenLogs {
                 container: first.name.clone(),
             });
@@ -762,18 +775,6 @@ fn body(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
             ui.set_max_width(MAX_WIDTH);
             content(ui);
         });
-}
-
-/// The Logs tab until the logs task builds it. Says so; it is not an empty tab.
-fn logs_placeholder(ui: &mut Ui, theme: &Theme) {
-    super::states::card(
-        ui,
-        theme,
-        super::states::Tone::Quiet,
-        theme::icons::SCROLL,
-        "Logs view arrives in the next task",
-        &["Nothing is shown here yet. This is not an empty log.".to_owned()],
-    );
 }
 
 /// A pill of the given tone for the detail's sections.

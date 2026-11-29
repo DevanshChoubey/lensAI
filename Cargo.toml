@@ -28,6 +28,8 @@ anyhow = "1"
 # Kubeconfig YAML (lens-api). Already in the tree through srelens/kube; no new parser.
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# Log line filter (/regex/). Linear-time matching; already in the tree through tracing-subscriber.
+regex = "1"
 # Tests
 # UI (lens-app only, rule C1)
 # Held at 0.36: srelens pins kube 4.0.0 -> serde-saphyr 0.0.27 -> smallvec <1.16, and egui 0.37

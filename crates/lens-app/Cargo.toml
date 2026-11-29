@@ -27,6 +27,7 @@ egui.workspace = true
 eframe.workspace = true
 egui-phosphor.workspace = true
 anyhow.workspace = true
+regex.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
