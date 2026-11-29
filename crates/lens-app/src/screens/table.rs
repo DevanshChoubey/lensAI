@@ -131,7 +131,6 @@ pub(super) struct TableSpec<'a> {
 
 /// Draws the table and returns what the user did. `selected(row)` says whether a row is
 /// highlighted; `cell(ui, row, column)` draws one cell of a visible row.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn show(
     ui: &mut Ui,
     theme: &Theme,
@@ -139,11 +138,26 @@ pub(super) fn show(
     selected: &dyn Fn(usize) -> bool,
     cell: &mut dyn FnMut(&mut Ui, usize, usize),
 ) -> TableEvents {
+    show_titled(ui, theme, spec, None, selected, cell)
+}
+
+/// Like [`show`], with the header texts from `titles` (by column index) where the columns come
+/// from the server and their headings are not known at compile time. A column with no entry keeps
+/// its [`Column::title`].
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn show_titled(
+    ui: &mut Ui,
+    theme: &Theme,
+    spec: &TableSpec<'_>,
+    titles: Option<&[String]>,
+    selected: &dyn Fn(usize) -> bool,
+    cell: &mut dyn FnMut(&mut Ui, usize, usize),
+) -> TableEvents {
     let total = ui.available_width();
     let shown = visible_columns(spec.columns, total);
     let widths = widths(spec.columns, &shown, total);
     let mut events = TableEvents {
-        header_clicked: header(ui, theme, spec, &shown, &widths),
+        header_clicked: header(ui, theme, spec, titles, &shown, &widths),
         ..TableEvents::default()
     };
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
@@ -220,6 +234,7 @@ fn header(
     ui: &mut Ui,
     theme: &Theme,
     spec: &TableSpec<'_>,
+    titles: Option<&[String]>,
     shown: &[usize],
     widths: &[f32],
 ) -> Option<usize> {
@@ -251,9 +266,13 @@ fn header(
             // In a right-to-left cell the first widget lands rightmost: arrow, then title.
             let mut title = |ui: &mut Ui| {
                 let label = egui::Label::new(
-                    RichText::new(column.title)
-                        .font(egui::FontId::proportional(12.0))
-                        .color(colour),
+                    RichText::new(
+                        titles
+                            .and_then(|t| t.get(*col))
+                            .map_or(column.title, String::as_str),
+                    )
+                    .font(egui::FontId::proportional(12.0))
+                    .color(colour),
                 )
                 .sense(Sense::click());
                 let response = ui.add(label);

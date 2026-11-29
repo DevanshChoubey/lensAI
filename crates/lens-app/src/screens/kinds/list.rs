@@ -11,7 +11,7 @@ use lens_core::{Cell, CellKey, KindList, KindRow};
 use std::cmp::Ordering;
 
 /// The Name column's index: the default sort.
-pub(super) const NAME: usize = 0;
+pub(in crate::screens) const NAME: usize = 0;
 
 /// Columns after this index are dropped, last first, when the window is narrow (the mock's
 /// `narrow-hide`); the detail panel has every fact.
@@ -85,7 +85,11 @@ fn compare(a: &KindRow, b: &KindRow, sort: Sort) -> Ordering {
 }
 
 /// Rows whose name contains `filter`, ignoring case, in display order.
-pub(super) fn visible<'a>(rows: &'a [KindRow], filter: &str, sort: Sort) -> Vec<&'a KindRow> {
+pub(in crate::screens) fn visible<'a>(
+    rows: &'a [KindRow],
+    filter: &str,
+    sort: Sort,
+) -> Vec<&'a KindRow> {
     let needle = filter.trim().to_lowercase();
     let mut shown: Vec<&KindRow> = rows
         .iter()
