@@ -220,6 +220,7 @@ fn body(
         out.push(Request::HideReveal);
     }
     let Some((key, row)) = open else {
+        state.selected = None;
         list_pane(ui, ctx, state, rows, false);
         return;
     };

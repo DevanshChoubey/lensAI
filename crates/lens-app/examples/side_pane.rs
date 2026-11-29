@@ -116,12 +116,65 @@ fn state(h: &mut H, dark: bool, suffix: &str) -> Result<()> {
     Ok(())
 }
 
+/// Drags the handle labelled `label` to `x`.
+fn drag_to(h: &mut H, label: &str, x: f32) {
+    let grip = h.get_by_label(label).rect().center();
+    h.hover_at(grip);
+    h.drag_at(grip);
+    h.event(egui::Event::PointerMoved(egui::pos2(x, grip.y)));
+    h.run_steps(2);
+    h.drop_at(egui::pos2(x, grip.y));
+    h.run_steps(3);
+}
+
+/// Pods checkboxes and Columns, the pane and the Assistant dragged to 80 %, Helm through the pane.
+fn extras(dark: bool) -> Result<()> {
+    const GATEWAY: &str = "payments-gateway-66b4d7c8f-lm5sd";
+    const OTHER: &str = "payments-gateway-66b4d7c8f-x2v9p";
+    let sfx = if dark { "-dark" } else { "" };
+    let long = Duration::from_hours(1);
+    let mut h = harness(FixtureBackend::demo_dropping_after(long), dark);
+    open(&mut h, egui::Key::Num2, "Pods")?;
+    wait_for(&mut h, "live pods", |h| has(h, "Live, watching 8 pods"))?;
+    h.get_by_label(&format!("Select {GATEWAY}")).click();
+    h.get_by_label(&format!("Select {OTHER}")).click();
+    save(&mut h, &format!("pane-pods-checked{sfx}"))?;
+    h.get_by_label("Columns").click();
+    save(&mut h, &format!("pane-pods-cols{sfx}"))?;
+    h.get_by_label("Columns").click();
+    h.run_steps(2);
+    h.get_by_label(GATEWAY).click();
+    wait_for(&mut h, "the pane", |h| has(h, "0/1 ready, 17"))?;
+    drag_to(&mut h, "Resize the pane", 200.0);
+    save(&mut h, &format!("pane-pods-wide{sfx}"))?;
+    h.key_press(egui::Key::Escape);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::I);
+    wait_for(&mut h, "the assistant", |h| has(h, "Resize the panel"))?;
+    h.run_steps(3);
+    save(&mut h, &format!("pane-assistant{sfx}"))?;
+    drag_to(&mut h, "Resize the panel", 200.0);
+    save(&mut h, &format!("pane-assistant-wide{sfx}"))?;
+    let mut h = harness(FixtureBackend::demo_dropping_after(long), dark);
+    open(&mut h, egui::Key::Num2, "Helm releases")?;
+    h.run_steps(8);
+    save(&mut h, &format!("pane-helm-closed{sfx}"))?;
+    if let Some(row) = h.query_all_by_label_contains("edge-proxy").next() {
+        row.click();
+    }
+    h.run_steps(8);
+    save(&mut h, &format!("pane-helm-open{sfx}"))?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let long = Duration::from_hours(1);
     let new = |dark| harness(FixtureBackend::demo_dropping_after(long), dark);
     for dark in [false, true] {
         let mut h = new(dark);
         state(&mut h, dark, "")?;
+        extras(dark)?;
     }
     // Narrow: the pane takes the whole width and the list is behind it.
     let mut h = new(false);

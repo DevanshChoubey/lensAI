@@ -12,25 +12,22 @@ pub(super) struct Page {
     pub(super) margin: i8,
     /// The widest the content draws.
     pub(super) max_width: f32,
-    /// Whether the page has its own crumb and title (a pane's header row has them).
-    title: bool,
     /// Space above the first line.
     top: f32,
 }
 
 impl Page {
-    /// The full page: the mock's `max-width:900px` column inset 24.
+    /// The expanded pane: the mock's `.expanded-page .in{max-width:900px}` column inset 24, with
+    /// the same head as the pane (the pane's header row above it has the kind and the buttons).
     pub(super) const PAGE: Self = Self {
         margin: 24,
         max_width: 900.0,
-        title: true,
-        top: 18.0,
+        top: 0.0,
     };
     /// A side pane's content: as wide as the pane, inset 16 (`.dhead{padding:16px}`).
     pub(super) const PANE: Self = Self {
         margin: 16,
         max_width: f32::INFINITY,
-        title: false,
         top: 0.0,
     };
 }
@@ -58,10 +55,6 @@ impl PodDetailScreen {
             .inner_margin(Margin::symmetric(page.margin, 0))
             .show(ui, |ui| {
                 ui.set_max_width(ui.available_width().min(page.max_width));
-                if page.title {
-                    self.title(ui, view, context, &mut events);
-                    ui.add_space(8.0);
-                }
                 if self.snapshot_line(ui, view) {
                     self.refresh(api);
                 }

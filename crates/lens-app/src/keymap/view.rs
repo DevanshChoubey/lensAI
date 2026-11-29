@@ -146,7 +146,7 @@ pub fn hint_bar(ui: &mut Ui, theme: &Theme, on: HintOn, right: &[String]) {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 14.0;
                 for binding in hints(on) {
-                    chip_and_label(ui, &p, binding.display, binding.short);
+                    chip_and_label(ui, &p, binding.display, binding.word(on));
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 16.0;

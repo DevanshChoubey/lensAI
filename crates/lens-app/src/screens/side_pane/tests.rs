@@ -9,10 +9,13 @@
 //! the selection and the pane follows, Enter expands, the grip resizes between 320 and 720 px and
 //! at most 60% of the split, the width is kept for the session).
 
-use super::{DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, clamp_width, stored_width};
+use super::{DEFAULT_WIDTH, MAX_SHARE, MIN_WIDTH, clamp_width, stored_width};
 use crate::app::App;
 use crate::app::tests::{harness_sized, has_label, wait_until};
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use lens_api::FixtureBackend;
 use std::time::Duration;
 
@@ -186,7 +189,7 @@ fn dragging_the_edge_resizes_and_clamps_and_the_width_is_kept() {
     h.run_steps(2);
     h.drop_at(egui::pos2(0.0, grip.y));
     h.run_steps(2);
-    assert!(stored_width(&h.ctx) <= MAX_WIDTH);
+    assert!(stored_width(&h.ctx) <= 1440.0 * MAX_SHARE);
     assert!(stored_width(&h.ctx) > DEFAULT_WIDTH);
     // Far to the right: narrower, but never below the minimum.
     let grip = h.get_by_label("Resize the pane").rect().center();
@@ -206,11 +209,13 @@ fn dragging_the_edge_resizes_and_clamps_and_the_width_is_kept() {
 }
 
 #[test]
-fn the_width_is_clamped_on_use_to_the_limits_and_to_sixty_percent_of_the_room() {
-    assert!((clamp_width(1000.0, 2000.0) - MAX_WIDTH).abs() < f32::EPSILON);
+fn the_width_is_clamped_on_use_to_the_minimum_and_to_eighty_percent_of_the_room() {
+    // derived: owner request 2026-11-30, "stretchable to 80 percent": a drag beyond 80% of the
+    // room clamps to 80% (1600 of 2000), with no fixed pixel cap.
+    assert!((clamp_width(5000.0, 2000.0) - 1600.0).abs() < 0.01);
     assert!((clamp_width(10.0, 2000.0) - MIN_WIDTH).abs() < f32::EPSILON);
-    // 60% of 800 is 480: a 600 wide pane is drawn 480 wide.
-    assert!((clamp_width(600.0, 800.0) - 480.0).abs() < 0.01);
+    // 80% of 800 is 640: a 700 wide pane is drawn 640 wide.
+    assert!((clamp_width(700.0, 800.0) - 640.0).abs() < 0.01);
     // A room too small for the minimum still gets the minimum (the narrow rule hides the list).
     assert!((clamp_width(400.0, 400.0) - MIN_WIDTH).abs() < f32::EPSILON);
 }
@@ -310,4 +315,89 @@ fn the_down_arrow_on_pods_moves_the_pane_to_the_next_pod() {
     assert!(second.is_some());
     assert_ne!(first, second, "the pane followed the selection");
     h.get_by_label("Close pod");
+}
+
+const OTHER: &str = "payments-gateway-66b4d7c8f-x2v9p";
+
+fn ticked(h: &H, name: &str) -> bool {
+    h.get_by_label(&format!("Select {name}"))
+        .accesskit_node()
+        .toggled()
+        == Some(egui::accesskit::Toggled::True)
+}
+
+// derived: design/mock/NOTES.md, Pods checkboxes: ticking a box neither selects the row nor opens
+// the pane; Delete selected is off until a pod is ticked.
+#[test]
+fn ticking_a_pod_does_not_open_the_pane_and_enables_delete_selected() {
+    let mut h = pods();
+    assert!(
+        h.get_by_label("Delete selected")
+            .accesskit_node()
+            .is_disabled()
+    );
+    h.get_by_label(&format!("Select {GATEWAY}")).click();
+    h.run_steps(4);
+    assert!(ticked(&h, GATEWAY));
+    assert_eq!(h.state().open_detail(), None);
+    assert!(
+        !h.get_by_label("Delete selected")
+            .accesskit_node()
+            .is_disabled()
+    );
+}
+
+// derived: the mock's `podChkAll`.
+#[test]
+fn the_header_box_selects_every_pod_and_clears_them() {
+    let mut h = pods();
+    h.get_by_label("Select all").click();
+    h.run_steps(4);
+    assert!(ticked(&h, GATEWAY) && ticked(&h, OTHER));
+    h.get_by_label("Select all").click();
+    h.run_steps(4);
+    assert!(!ticked(&h, GATEWAY) && !ticked(&h, OTHER));
+}
+
+// derived: rule A4 and the mock's `bulk-delete`: every ticked pod gets the normal confirmation
+// naming it; Cancel stops the rest and leaves the unconfirmed pods ticked.
+#[test]
+fn delete_selected_asks_per_pod_and_cancel_stops_the_rest() {
+    let mut h = pods();
+    h.get_by_label(&format!("Select {GATEWAY}")).click();
+    h.get_by_label(&format!("Select {OTHER}")).click();
+    h.run_steps(4);
+    h.get_by_label("Delete selected").click();
+    wait_until(&mut h, "the first confirmation", |h| {
+        has_label(h, "Delete pod?")
+    });
+    let effect = |name: &str| format!("Deletes pod {name} in payments on staging-eu.");
+    wait_until(&mut h, "its effect", |h| {
+        has_label(h, &effect(GATEWAY)) || has_label(h, &effect(OTHER))
+    });
+    h.get_by_label_contains("Cancel").click();
+    h.run_steps(6);
+    assert!(!has_label(&h, "Delete pod?"), "no second confirmation");
+    assert!(ticked(&h, GATEWAY) && ticked(&h, OTHER));
+    assert_eq!(h.state().open_detail(), None);
+}
+
+// derived: the mock's Columns popover (`colToggle`): Node and Age can be turned off and on.
+#[test]
+fn the_columns_button_hides_and_shows_an_optional_column() {
+    let mut h = pods();
+    let nodes = |h: &H| h.query_all_by_label("Node").count();
+    assert_eq!(nodes(&h), 1, "the Node header");
+    h.get_by_label("Columns").click();
+    h.run_steps(3);
+    assert_eq!(nodes(&h), 2, "the header and the popover entry");
+    h.get_all_by_label("Node")
+        .last()
+        .expect("the popover entry")
+        .click();
+    h.run_steps(4);
+    assert_eq!(nodes(&h), 1, "only the popover entry is left");
+    h.get_by_label("Node").click();
+    h.run_steps(4);
+    assert_eq!(nodes(&h), 2, "the column is back");
 }
