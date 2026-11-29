@@ -361,7 +361,12 @@ fn a_secrets_yaml_is_never_read_and_says_unsupported() {
         panic!("expected an error");
     };
     assert_eq!(error.kind, QueryErrorKind::Unsupported);
+    // provenance: observed in design/mock/index.html SCREENS.yaml, state `secret`.
+    assert_eq!(error.message, SECRET_YAML_REFUSAL);
 }
+
+const SECRET_YAML_REFUSAL: &str = "A Secret's YAML holds its values, so it is never read or sent \
+     anywhere. Use Reveal values on the Secret to see one key at a time.";
 
 #[test]
 fn the_dry_run_is_worded_as_the_mock_with_the_number_of_changed_fields() {

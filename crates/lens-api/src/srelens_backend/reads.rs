@@ -119,7 +119,7 @@ pub(super) fn dynamic_api(
             },
             target: target_of(target),
             message: if secret {
-                "a secret's YAML holds its values, so it is never read; use the reveal".to_owned()
+                "A Secret's YAML holds its values, so it is never read or sent anywhere. Use Reveal values on the Secret to see one key at a time.".to_owned()
             } else {
                 format!("reading {} is not available", target.kind)
             },
