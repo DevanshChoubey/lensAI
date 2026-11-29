@@ -55,6 +55,12 @@ pub enum QueryErrorKind {
     AuthExpired,
     /// The kubeconfig entry for the context could not be used.
     BadKubeconfig,
+    /// The object changed since it was shown, so a request bound to the version that was shown
+    /// was refused (rule A5). Never retried against the newer version.
+    Conflict,
+    /// The confirmation gate refused the request before any call to the cluster: the context
+    /// changed, permission is missing or the typed name was wrong. Nothing was read or changed.
+    Refused,
     /// Any other failure; `message` says what happened.
     Other,
 }
@@ -92,6 +98,8 @@ impl fmt::Display for QueryErrorKind {
             Self::ConnectionFailed => "connection failed",
             Self::AuthExpired => "sign-in expired",
             Self::BadKubeconfig => "kubeconfig entry unusable",
+            Self::Conflict => "the object changed since it was shown",
+            Self::Refused => "refused before any request was sent",
             Self::Other => "request failed",
         })
     }
