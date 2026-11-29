@@ -355,6 +355,7 @@ pub(super) fn show(
     actions
 }
 
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) {
     let p = &theme.palette;
     egui::Frame::new()

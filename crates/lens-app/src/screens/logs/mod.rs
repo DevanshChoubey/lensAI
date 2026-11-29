@@ -477,7 +477,8 @@ fn wrapped_list(
     let height_of = |index: usize| {
         buffer.visible_row(index).map_or(ROW_HEIGHT, |row| {
             let lines = rows::estimated_lines(row, width, glyph);
-            lines as f32 * rows::LINE_HEIGHT + (ROW_HEIGHT - rows::LINE_HEIGHT)
+            f32::from(u16::try_from(lines).unwrap_or(u16::MAX)) * rows::LINE_HEIGHT
+                + (ROW_HEIGHT - rows::LINE_HEIGHT)
         })
     };
     area.show_viewport(ui, |ui, viewport| {
