@@ -11,7 +11,7 @@ use egui::{
 use lens_core::{Action, ActionOutcome, ActionRisk, DryRun};
 
 /// The dialog's width in points (`.dialog{width:540px}`).
-const WIDTH: f32 = 540.0;
+pub(super) const WIDTH: f32 = 540.0;
 /// Space kept either side on a narrow window (`max-width:calc(100vw - 32px)`).
 const GUTTER: f32 = 32.0;
 /// How far from the top the dialog sits (`padding-top:12vh`), as a fraction of the window.
@@ -52,7 +52,7 @@ impl Reaction {
 
 /// How an icon, notice or button is coloured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tone {
+pub(super) enum Tone {
     Bad,
     Warn,
     Info,
@@ -69,7 +69,7 @@ impl Tone {
     }
 
     /// (ink, soft background).
-    fn colors(self, p: &Palette) -> (Color32, Color32) {
+    pub(super) fn colors(self, p: &Palette) -> (Color32, Color32) {
         match self {
             Self::Bad => (p.bad, p.bad_soft),
             Self::Warn => (p.warn, p.warn_soft),
@@ -80,11 +80,11 @@ impl Tone {
 
 /// The words around one stage: the header, and a banner that replaces the effect and the dry run
 /// when there is nothing to confirm.
-struct Words {
-    title: String,
-    subtitle: String,
-    tone: Tone,
-    banner: Option<(Tone, Vec<String>)>,
+pub(super) struct Words {
+    pub(super) title: String,
+    pub(super) subtitle: String,
+    pub(super) tone: Tone,
+    pub(super) banner: Option<(Tone, Vec<String>)>,
 }
 
 /// How the action reads in the past tense, for "was not deleted".
@@ -237,7 +237,7 @@ fn partial_state(action: Action, kind: &str) -> String {
 
 /// The dialog's width and its distance from the top of a window of this size.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn placement(screen: egui::Rect) -> (f32, f32) {
+pub(super) fn placement(screen: egui::Rect) -> (f32, f32) {
     let width = WIDTH.min(screen.width() - GUTTER).max(0.0);
     (width, screen.height() * TOP_FRACTION)
 }
@@ -278,7 +278,7 @@ pub(super) fn draw(d: &mut ConfirmDialog, ctx: &Context, theme: &Theme) -> React
 }
 
 /// `.dialog-h`: the round icon, the title and the line under it.
-fn header(ui: &mut Ui, theme: &Theme, words: &Words) {
+pub(super) fn header(ui: &mut Ui, theme: &Theme, words: &Words) {
     let p = theme.palette;
     let (ink, soft) = words.tone.colors(&p);
     Frame::new()
@@ -328,7 +328,8 @@ fn body(ui: &mut Ui, d: &mut ConfirmDialog, theme: &Theme, words: &Words) -> Rea
         })
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 8.0);
-            target_grid(ui, d, theme);
+            let protected = d.view.as_ref().is_some_and(|v| v.needs_typed_name);
+            target_grid(ui, theme, &d.chip, &d.target, protected);
             let before_plan = matches!(
                 d.stage,
                 Stage::Form | Stage::Preparing(_) | Stage::Ready | Stage::Unavailable(_)
@@ -403,7 +404,13 @@ fn ready_body(
 }
 
 /// `.target`: a labelled box naming context, namespace, kind and name.
-fn target_grid(ui: &mut Ui, d: &ConfirmDialog, theme: &Theme) {
+pub(super) fn target_grid(
+    ui: &mut Ui,
+    theme: &Theme,
+    chip: &super::ContextChip,
+    target: &lens_core::ObjectRef,
+    protected: bool,
+) {
     let p = theme.palette;
     Frame::new()
         .fill(p.sheet_2)
@@ -428,29 +435,29 @@ fn target_grid(ui: &mut Ui, d: &ConfirmDialog, theme: &Theme) {
                     ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
                         let (rect, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
-                        ui.painter().rect_filled(rect, 2.0, d.chip.color);
-                        ui.label(RichText::new(&d.chip.name).color(p.ink));
-                        if d.view.as_ref().is_some_and(|v| v.needs_typed_name) {
+                        ui.painter().rect_filled(rect, 2.0, chip.color);
+                        ui.label(RichText::new(&chip.name).color(p.ink));
+                        if protected {
                             badge(ui, theme, "protected");
                         }
                     });
                     ui.end_row();
                     label(ui, "Namespace");
-                    let namespace = d.target.namespace.as_deref().unwrap_or("(cluster-scoped)");
+                    let namespace = target.namespace.as_deref().unwrap_or("(cluster-scoped)");
                     ui.label(RichText::new(namespace).color(p.ink));
                     ui.end_row();
                     label(ui, "Kind");
-                    ui.label(RichText::new(d.target.kind.as_str()).color(p.ink));
+                    ui.label(RichText::new(target.kind.as_str()).color(p.ink));
                     ui.end_row();
                     label(ui, "Name");
-                    ui.add(egui::Label::new(RichText::new(&d.target.name).color(p.ink)).wrap());
+                    ui.add(egui::Label::new(RichText::new(&target.name).color(p.ink)).wrap());
                     ui.end_row();
                 });
         });
 }
 
 /// `.badge.acc`: the soft accent chip that says "protected".
-fn badge(ui: &mut Ui, theme: &Theme, text: &str) {
+pub(super) fn badge(ui: &mut Ui, theme: &Theme, text: &str) {
     let p = theme.palette;
     Frame::new()
         .fill(p.accent_soft)
@@ -462,7 +469,7 @@ fn badge(ui: &mut Ui, theme: &Theme, text: &str) {
 }
 
 /// `.notice`: a soft box with an icon, for the dry-run result and for outcomes.
-fn notice(ui: &mut Ui, theme: &Theme, tone: Tone, lines: &[String]) {
+pub(super) fn notice(ui: &mut Ui, theme: &Theme, tone: Tone, lines: &[String]) {
     let p = theme.palette;
     let (ink, soft) = tone.colors(&p);
     let icon = match tone {

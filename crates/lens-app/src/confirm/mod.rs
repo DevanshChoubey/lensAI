@@ -16,11 +16,17 @@
 //! prepared until the user presses Next, and any edit of the field afterwards drops the plan and
 //! goes back to `Form`, so a plan is only ever confirmed for the number the field shows.
 //!
+//! The secret reveal is not an action and has its own dialog and holder ([`reveal`]); it sits in
+//! [`Confirmations`] so that it shares the modality, the cancel-on-switch and the clock.
+//!
 //! [`Confirmations`] is what the app owns: the open dialog, the toast after it, and the colour of
 //! each context's chip.
 
+mod reveal;
+mod reveal_view;
 mod scale;
 mod view;
+pub use reveal::{RevealView, ShownView};
 use view::Press;
 
 #[cfg(test)]
@@ -35,6 +41,7 @@ use lens_core::{
     Action, ActionOutcome, ActionRisk, ContextId, DryRun, ObjectRef, QueryError, ResourceKind,
 };
 use std::collections::BTreeMap;
+use std::fmt;
 use std::time::{Duration, SystemTime};
 
 /// How long the toast after a finished action stays.
@@ -349,6 +356,7 @@ pub struct Confirmations {
     dialog: Option<ConfirmDialog>,
     chips: BTreeMap<ContextId, ContextChip>,
     toast: Option<Toast>,
+    reveals: reveal::Reveals,
 }
 
 impl Confirmations {
@@ -364,7 +372,7 @@ impl Confirmations {
 
     /// Whether a dialog is open.
     pub fn is_open(&self) -> bool {
-        self.dialog.is_some()
+        self.dialog.is_some() || self.reveals.is_open()
     }
 
     /// The open dialog, if any.
@@ -387,19 +395,60 @@ impl Confirmations {
     /// the deployment has now (the row's `desired`): the dialog opens on a replicas field holding
     /// it, says "Currently N", and prepares the number the user enters when they press Next.
     pub fn request(&mut self, api: &Api, action: Action, target: ObjectRef) -> bool {
-        if self.dialog.is_some() {
+        if self.is_open() {
             return false;
         }
-        let chip = self
-            .chips
+        let chip = self.chip_of(&target);
+        self.dialog = Some(ConfirmDialog::open(api, action, target, chip));
+        true
+    }
+
+    fn chip_of(&self, target: &ObjectRef) -> ContextChip {
+        self.chips
             .get(&target.context)
             .cloned()
             .unwrap_or_else(|| ContextChip {
                 name: target.context.as_str().to_owned(),
                 color: Color32::GRAY,
-            });
-        self.dialog = Some(ConfirmDialog::open(api, action, target, chip));
-        true
+            })
+    }
+
+    /// Opens the reveal confirmation for one `key` of the secret `target` (rule A4: destructive
+    /// style, typed name on a protected context). Nothing is read until the user confirms.
+    /// Returns false, and does nothing, while another dialog is open.
+    pub fn request_reveal(&mut self, api: &Api, target: ObjectRef, key: String) -> bool {
+        if self.is_open() {
+            return false;
+        }
+        let chip = self.chip_of(&target);
+        self.reveals.request(api, target, key, chip)
+    }
+
+    /// Hide: drops the revealed value now (it is zeroed as it is dropped).
+    pub fn hide_reveal(&mut self) {
+        self.reveals.hide();
+    }
+
+    /// Drops every reveal: the dialog, the value and the "hidden again" marker. A lock must call
+    /// this (the app has no lock yet); a context or namespace switch does.
+    pub fn wipe_reveals(&mut self) {
+        self.reveals.wipe();
+    }
+
+    /// The start-of-frame check (rule D7): a value lives only while Secrets is the shown screen,
+    /// its context is the open one and its 60 seconds have not run out.
+    pub fn observe_reveals(
+        &mut self,
+        current: Option<&ContextId>,
+        on_secrets: bool,
+        now: SystemTime,
+    ) {
+        self.reveals.observe(current, on_secrets, now);
+    }
+
+    /// What the Secrets screen may know about a reveal this frame.
+    pub fn reveal_view(&self, now: SystemTime) -> RevealView<'_> {
+        self.reveals.view(now)
     }
 
     /// The context or namespace is being switched away from `context`: every pending
@@ -408,6 +457,8 @@ impl Confirmations {
     /// its outcome is reported; it names its own context.
     pub fn switched_from(&mut self, api: &Api, context: &ContextId) {
         api.cancel_pending(context);
+        // A value read for the old context or scope is never shown for the new one.
+        self.reveals.wipe();
         if self.dialog.as_ref().is_some_and(|d| !d.is_in_flight()) {
             self.dialog = None;
         }
@@ -429,6 +480,7 @@ impl Confirmations {
                 }
             }
         }
+        self.show_reveal(ctx, theme, api, now);
         if let Some(toast) = &self.toast {
             match toast.until.duration_since(now) {
                 Ok(left) if !left.is_zero() => {
@@ -437,6 +489,37 @@ impl Confirmations {
                 }
                 Ok(_) | Err(_) => self.toast = None,
             }
+        }
+    }
+}
+
+impl fmt::Debug for Confirmations {
+    /// What is open and what the toast says: never a revealed value (rule D7).
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Confirmations")
+            .field("dialog_open", &self.dialog.is_some())
+            .field("toast", &self.toast_text())
+            .field("reveals", &self.reveals)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Confirmations {
+    /// Polls and draws the reveal dialog, and wakes the frame when the countdown next changes.
+    fn show_reveal(&mut self, ctx: &Context, theme: &Theme, api: &Api, now: SystemTime) {
+        self.reveals.poll();
+        if let Some(dialog) = &mut self.reveals.dialog {
+            // A ticket may answer at any moment: look again soon.
+            ctx.request_repaint_after(Duration::from_millis(100));
+            let reaction = reveal_view::draw(dialog, ctx, theme);
+            match reaction.pressed {
+                Some(Press::Confirm) => dialog.confirm(api),
+                Some(Press::Cancel) if !dialog.is_in_flight() => self.reveals.dialog = None,
+                Some(Press::Cancel | Press::Next) | None => {}
+            }
+        }
+        if let Some(wait) = self.reveals.next_tick(now) {
+            ctx.request_repaint_after(wait);
         }
     }
 }
