@@ -12,9 +12,11 @@ use crate::reveal::RevealCheck;
 use crate::terminal::{ExecRequest, TermIo};
 use lens_core::{
     Action, ActionOutcome, ApiGroupKinds, Clock, ContextId, ContextInfo, CrdKind, CustomList,
-    DeploymentRow, DryRun, EventRow, Freshness, KindDetail, KindRow, NamespaceRow, NamespaceScope,
-    NodeRow, NodeShellPod, NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryResult,
-    ResourceKind, ResultScope, SecretRow, SecretValue, Snapshot,
+    DeploymentRow, DryRun, EventRow, Freshness, HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow,
+    NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef, PlanChanges,
+    PodDetail, PodRow, QueryError, QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList,
+    ReleaseRef, ReleaseRow, ResourceKind, ResultScope, SecretRow, SecretValue, Snapshot,
+    TopologyInputs,
 };
 use std::future::Future;
 use std::path::PathBuf;
@@ -287,6 +289,96 @@ pub trait ClusterBackend: Send + Sync + 'static {
         remote_port: u16,
         stream: tokio::net::TcpStream,
     ) -> BoxFuture<Result<(), QueryError>>;
+
+    /// Lists the Helm releases of `scope` from the storage Secrets labelled `owner=helm` of type
+    /// `helm.sh/release.v1`, the highest revision of each (namespace, name), without a `helm`
+    /// binary. A Secret that does not decode is listed from its name in
+    /// [`ReleaseList::unreadable`], never dropped. When the cluster-wide list is forbidden the
+    /// backend lists per namespace and answers `Partial { missing }` naming the forbidden ones;
+    /// nothing readable is `Forbidden`. Helm storage has no watch, so `Api` stamps the answer as
+    /// a snapshot (rule A2).
+    fn list_releases(
+        &self,
+        context: &ContextId,
+        scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<ReleaseList>>;
+
+    /// Reads one release's history and notes (newest revision first). Holds no values and no
+    /// manifest (rule D7). A revision whose Secret does not decode is an entry with
+    /// `readable: false`.
+    fn get_release(&self, release: &ReleaseRef) -> BoxFuture<QueryResult<ReleaseDetail>>;
+
+    /// Compares the rendered manifests of revisions `from` and `to`. A Secret object carries key
+    /// names only and sensitive-looking values are redacted before they leave the backend
+    /// (rule D7).
+    fn get_release_diff(
+        &self,
+        release: &ReleaseRef,
+        from: i64,
+        to: i64,
+    ) -> BoxFuture<QueryResult<ReleaseDiff>>;
+
+    /// Reads the newest revision of one release again: `Ok(None)` when it has no revision Secret
+    /// (gone). This is the re-read the run uses before and after Helm (rule A5). The plan did
+    /// not name this method; `Api` needs "release is gone" without a `NotFound` error kind.
+    fn release_now(
+        &self,
+        release: &ReleaseRef,
+    ) -> BoxFuture<Result<Option<ReleaseRow>, QueryError>>;
+
+    /// Works out, from the stored manifests, what `op` would change (the Helm dry run prints no
+    /// diff). The plan did not name this method; raw manifests must not cross into `Api`.
+    fn release_plan_changes(
+        &self,
+        release: &ReleaseRef,
+        op: HelmOp,
+    ) -> BoxFuture<Result<PlanChanges, QueryError>>;
+
+    /// Asks the server (a `SelfSubjectAccessReview` for `get secrets` in the release's namespace)
+    /// whether the user may read the release's values. Reads no value.
+    fn values_permission(
+        &self,
+        release: &ReleaseRef,
+    ) -> BoxFuture<Result<crate::reveal::RevealPermission, QueryError>>;
+
+    /// Re-decodes one revision and returns the values the user supplied, as YAML. A missing or
+    /// unreadable revision is [`lens_core::QueryErrorKind::Conflict`]. `Api::reveal_values` is
+    /// the only caller, after its gate passed. The value never appears in an error or a tracing
+    /// field (rule D7).
+    fn read_values(
+        &self,
+        release: &ReleaseRef,
+        revision: i64,
+    ) -> BoxFuture<Result<SecretValue, QueryError>>;
+
+    /// Finds `helm` on PATH (looked up on every call) and reads `helm version --short`. Majors 3
+    /// and 4 are supported; anything else is [`HelmBlock::NoHelm`] naming what was found.
+    fn helm_info(&self) -> BoxFuture<Result<HelmInfo, HelmBlock>>;
+
+    /// Runs `helm rollback` or `helm uninstall` with the dry-run flag for the installed major
+    /// and returns what Helm said as the accepted summary (which names the mode used). Helm's
+    /// stderr is the error's message, cut to 2 KiB, shown once and never logged (rule D7).
+    fn helm_dry_run(
+        &self,
+        release: &ReleaseRef,
+        op: HelmOp,
+    ) -> BoxFuture<Result<String, QueryError>>;
+
+    /// Runs the real `helm rollback` or `helm uninstall`. `Api::run_helm_op` is the only
+    /// caller, after its gate and its re-read passed. Not cancelled when the ticket is dropped.
+    fn helm_run(&self, release: &ReleaseRef, op: HelmOp) -> BoxFuture<Result<String, QueryError>>;
+
+    /// Watches the Services, Ingresses, Deployments, `StatefulSets`, `DaemonSets` and `EndpointSlices`
+    /// of `scope` and reports them merged as one [`TopologyInputs`] (a one-element list). The
+    /// freshness is the least fresh of the six and the scope is `Partial { missing }` naming each
+    /// kind that is forbidden, failing or still connecting. Environment values are reduced to
+    /// host and port and `valueFrom` is never resolved (rule D7).
+    fn watch_topology_inputs(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<TopologyInputs>,
+    ) -> BoxFuture;
 }
 
 /// A ready pod a forward can carry connections to, with the pod's port to connect to.

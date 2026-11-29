@@ -123,7 +123,29 @@ pub(crate) fn gate_refusal(
     gate: &ContextGate,
     middle: impl FnOnce() -> Option<String>,
 ) -> Option<String> {
-    let context = &target.context;
+    gate_refusal_named(
+        &target.context,
+        &target.name,
+        planned_epoch,
+        planned_typed_name,
+        confirmation,
+        gate,
+        middle,
+    )
+}
+
+/// The gate for a target that is not an [`ObjectRef`] (a Helm release): the same three checks,
+/// with `name` as what the user types on a protected context. One function, so the Helm flows
+/// cannot drift from the others (rule A4).
+pub(crate) fn gate_refusal_named(
+    context: &ContextId,
+    name: &str,
+    planned_epoch: u64,
+    planned_typed_name: bool,
+    confirmation: &Confirmation,
+    gate: &ContextGate,
+    middle: impl FnOnce() -> Option<String>,
+) -> Option<String> {
     if gate.epoch(context) != planned_epoch {
         return Some(format!(
             "the context or namespace changed after this confirmation was prepared; \
@@ -134,10 +156,9 @@ pub(crate) fn gate_refusal(
         return Some(reason);
     }
     let protected = planned_typed_name || gate.is_protected(context);
-    if protected && confirmation.typed_name.as_deref() != Some(target.name.as_str()) {
+    if protected && confirmation.typed_name.as_deref() != Some(name) {
         return Some(format!(
-            "{context} is a protected context: type the name {} to confirm",
-            target.name
+            "{context} is a protected context: type the name {name} to confirm"
         ));
     }
     None

@@ -263,6 +263,7 @@ impl FixtureBackend {
 }
 
 impl ClusterBackend for FixtureBackend {
+    crate::unscripted_wave6!("TEMP");
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {
         Ok(self.contexts.iter().map(|(info, _)| info.clone()).collect())
     }

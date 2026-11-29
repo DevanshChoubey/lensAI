@@ -403,6 +403,27 @@ pub struct TopologyLayout {
     pub reversed_edges: Vec<u32>,
 }
 
+/// What the topology engine made of the inputs (rule A1): a graph to draw, or the state to draw
+/// instead. The screen never decides between "no workloads" and "no access" itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TopologyOutcome {
+    /// A graph with its layout.
+    View(TopologyView),
+    /// Every kind was listed and there is no workload in scope: the empty state.
+    NoWorkloads,
+    /// Every workload kind is forbidden or failed: the page-level "no access" panel, never "no
+    /// workloads".
+    NoAccess {
+        /// The kinds that could not be read, with why.
+        kinds: Vec<MissingKind>,
+    },
+    /// The engine does not handle this; `reason` says what is missing.
+    Unsupported {
+        /// What is not handled, in words a user can act on.
+        reason: String,
+    },
+}
+
 /// The graph with its layout: what the screen draws.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct TopologyView {

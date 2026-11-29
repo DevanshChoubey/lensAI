@@ -42,6 +42,9 @@ pub struct Api {
     forward_list: Mutex<Vec<crate::Forward>>,
     next_forward: AtomicU64,
     forward_recheck: Duration,
+    /// One lock per Helm release, so two runs on a release never overlap inside this app.
+    helm_locks:
+        Mutex<std::collections::BTreeMap<lens_core::ReleaseRef, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl Api {
@@ -72,6 +75,7 @@ impl Api {
             forward_list: Mutex::default(),
             next_forward: AtomicU64::new(1),
             forward_recheck: crate::forward::DEFAULT_FORWARD_RECHECK,
+            helm_locks: Mutex::default(),
         })
     }
 
@@ -269,6 +273,7 @@ mod actions;
 mod apply;
 mod derived;
 mod forwards;
+mod helm;
 mod terminals;
 pub use derived::ProblemSources;
 mod kinds;
