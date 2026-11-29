@@ -298,6 +298,8 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    scaling_trait_methods!();
+
     /// Wave 10: watches the instances of one custom kind as raw objects (metadata, spec,
     /// status), through one generic watch. Each report is the full list. Default: the sink is
     /// told `Unsupported { "not wired yet" }`.

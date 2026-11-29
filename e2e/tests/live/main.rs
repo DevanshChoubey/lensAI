@@ -9,6 +9,7 @@ mod contexts;
 mod forward;
 mod helm;
 mod net;
+mod scaling;
 mod secrets;
 mod terminals;
 mod workloads;

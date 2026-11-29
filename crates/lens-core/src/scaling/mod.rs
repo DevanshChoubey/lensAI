@@ -30,7 +30,7 @@ pub use chain::{
 pub use common::{Amount, Milli, OwnerLink, ScalableKind, TargetRef, ToolRead, WorkloadRef};
 pub use history::{GapReason, HISTORY_LABEL, HistoryEntry, ReplicaHistory, ReplicaRecorder};
 pub use home::{
-    AttentionItem, AttentionKind, AttentionLevel, CountLine, RowStatus, ScalerKind, Scaler,
+    AttentionItem, AttentionKind, AttentionLevel, CountLine, RowStatus, Scaler, ScalerKind,
     ScalingHome, ScalingRow, ScalingTool, ToolStatus, scaling_home,
 };
 pub use hpa::{

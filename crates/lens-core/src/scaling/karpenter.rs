@@ -285,7 +285,11 @@ pub fn parse_node_pool(v: &Value) -> Result<NodePool, String> {
 /// A reason when the name, version or a quantity is missing or malformed.
 pub fn parse_node_claim(v: &Value) -> Result<NodeClaim, String> {
     let meta = Meta::of(v, "NodeClaim")?;
-    let s = |k: &str| path(v, &["status", k]).and_then(Value::as_str).map(str::to_owned);
+    let s = |k: &str| {
+        path(v, &["status", k])
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
     Ok(NodeClaim {
         nodepool_label: meta.labels.get(NODEPOOL_LABEL).cloned(),
         instance_type: meta.labels.get("node.kubernetes.io/instance-type").cloned(),

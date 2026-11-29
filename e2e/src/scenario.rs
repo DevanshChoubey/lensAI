@@ -28,3 +28,5 @@ pub const PENDING_BIG: &str = "pending-big";
 pub const NET: &str = "net-e2e";
 /// The kind node (one node: `kind create cluster --name lens-e2e`).
 pub const NODE: &str = "lens-e2e-control-plane";
+/// Namespace of the Wave 11 scaling scenario (`31-scaling.yaml`).
+pub const SCALE: &str = "scale-e2e";

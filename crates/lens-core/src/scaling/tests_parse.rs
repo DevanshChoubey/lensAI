@@ -8,7 +8,10 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn ann(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-    pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect()
 }
 
 #[test]
@@ -29,7 +32,10 @@ fn amounts_use_the_unit_of_their_resource() {
     // derived: Karpenter NodePool `spec.limits` is a ResourceList; cpu in cores/millicores,
     // memory in bytes, `nodes` a plain count (Karpenter NodePool docs, limits, read 2026-11-30).
     assert_eq!(Amount::parse("cpu", "32").unwrap(), Amount::Cpu(32_000));
-    assert_eq!(Amount::parse("memory", "64Gi").unwrap(), Amount::Bytes(64 * 1024 * 1024 * 1024));
+    assert_eq!(
+        Amount::parse("memory", "64Gi").unwrap(),
+        Amount::Bytes(64 * 1024 * 1024 * 1024)
+    );
     assert_eq!(Amount::parse("nodes", "10").unwrap(), Amount::Count(10));
     assert_eq!(Amount::Bytes(64 * 1024 * 1024 * 1024).display(), "64Gi");
     assert_eq!(Amount::Cpu(32_000).display(), "32");
@@ -51,8 +57,14 @@ fn keda_pause_states_follow_the_two_annotations() {
         k(&ann(&[(KEDA_PAUSED_REPLICAS, "0")])),
         KedaPause::PausedAtReplicas { replicas: 0 }
     );
-    assert!(matches!(k(&ann(&[(KEDA_PAUSED, "yes")])), KedaPause::Unsupported { .. }));
-    assert!(matches!(k(&ann(&[(KEDA_PAUSED_REPLICAS, "many")])), KedaPause::Unsupported { .. }));
+    assert!(matches!(
+        k(&ann(&[(KEDA_PAUSED, "yes")])),
+        KedaPause::Unsupported { .. }
+    ));
+    assert!(matches!(
+        k(&ann(&[(KEDA_PAUSED_REPLICAS, "many")])),
+        KedaPause::Unsupported { .. }
+    ));
     // the docs do not say which wins when both are set: the app says it does not know.
     assert!(matches!(
         k(&ann(&[(KEDA_PAUSED, "true"), (KEDA_PAUSED_REPLICAS, "2")])),
@@ -68,7 +80,10 @@ fn protection_reads_only_the_documented_true() {
     // 2026-11-30): `karpenter.sh/do-not-disrupt: "true"` on a node or pod blocks voluntary
     // disruption; pods also accept a duration, which this app does not interpret.
     assert_eq!(Protection::of(&ann(&[])), Protection::NotProtected);
-    assert_eq!(Protection::of(&ann(&[(DO_NOT_DISRUPT, "true")])), Protection::Protected);
+    assert_eq!(
+        Protection::of(&ann(&[(DO_NOT_DISRUPT, "true")])),
+        Protection::Protected
+    );
     assert!(matches!(
         Protection::of(&ann(&[(DO_NOT_DISRUPT, "30m")])),
         Protection::Unsupported { .. }
@@ -94,22 +109,45 @@ fn node_claim_stage_follows_the_lifecycle_order() {
     // Initialized, then Ready, read 2026-11-30): the first of those that is not True is where the
     // claim is; all three True with Ready not True is NotReady.
     let stage = |c: &[(&str, &str)]| claim(c).stage();
-    let ready = [("Launched", "True"), ("Registered", "True"), ("Initialized", "True"), ("Ready", "True")];
+    let ready = [
+        ("Launched", "True"),
+        ("Registered", "True"),
+        ("Initialized", "True"),
+        ("Ready", "True"),
+    ];
     assert_eq!(stage(&ready), Known::Value(NodeClaimStage::Ready));
     assert_eq!(
-        stage(&[("Launched", "Unknown"), ("Registered", "Unknown"), ("Ready", "Unknown")]),
+        stage(&[
+            ("Launched", "Unknown"),
+            ("Registered", "Unknown"),
+            ("Ready", "Unknown")
+        ]),
         Known::Value(NodeClaimStage::Launching)
     );
     assert_eq!(
-        stage(&[("Launched", "True"), ("Registered", "False"), ("Ready", "False")]),
+        stage(&[
+            ("Launched", "True"),
+            ("Registered", "False"),
+            ("Ready", "False")
+        ]),
         Known::Value(NodeClaimStage::Registering)
     );
     assert_eq!(
-        stage(&[("Launched", "True"), ("Registered", "True"), ("Initialized", "False"), ("Ready", "False")]),
+        stage(&[
+            ("Launched", "True"),
+            ("Registered", "True"),
+            ("Initialized", "False"),
+            ("Ready", "False")
+        ]),
         Known::Value(NodeClaimStage::Initializing)
     );
     assert_eq!(
-        stage(&[("Launched", "True"), ("Registered", "True"), ("Initialized", "True"), ("Ready", "False")]),
+        stage(&[
+            ("Launched", "True"),
+            ("Registered", "True"),
+            ("Initialized", "True"),
+            ("Ready", "False")
+        ]),
         Known::Value(NodeClaimStage::NotReady)
     );
     // an unknown status string is unsupported, not mapped to the nearest stage (rule A3)
@@ -138,7 +176,11 @@ fn node_pool_limits_are_read_against_usage() {
         "status": {"resources": {"cpu": "16", "memory": "64Gi", "nodes": "4"}}
     }))
     .unwrap();
-    let by: BTreeMap<_, _> = pool.limits.iter().map(|l| (l.resource.as_str(), l.at_limit())).collect();
+    let by: BTreeMap<_, _> = pool
+        .limits
+        .iter()
+        .map(|l| (l.resource.as_str(), l.at_limit()))
+        .collect();
     assert_eq!(by["cpu"], Some(false));
     assert_eq!(by["memory"], Some(true));
     assert_eq!(pool.at_limit().len(), 1);
@@ -178,16 +220,25 @@ fn scaled_object_defaults_and_names_only() {
     assert_eq!((so.min_replicas, so.max_replicas), (Some(1), Some(20)));
     assert_eq!(so.pause, KedaPause::Paused);
     assert_eq!(so.hpa_name.as_deref(), Some("keda-hpa-orders-worker"));
-    assert_eq!(so.triggers[0].metadata_keys, vec!["host".to_owned(), "queueName".to_owned()]);
+    assert_eq!(
+        so.triggers[0].metadata_keys,
+        vec!["host".to_owned(), "queueName".to_owned()]
+    );
     assert_eq!(
         so.triggers[1].auth.as_ref().unwrap().kind,
         Known::Value(AuthKind::ClusterTriggerAuthentication)
     );
     assert_eq!(so.health[0].status, Known::Value(MetricHealthStatus::Happy));
-    assert_eq!(so.condition("Ready").unwrap().status, Known::Value(CondState::True));
+    assert_eq!(
+        so.condition("Ready").unwrap().status,
+        Known::Value(CondState::True)
+    );
     assert!(matches!(so.managed_by, crate::ManagedBy::Flux { .. }));
     let dump = serde_json::to_string(&so).unwrap();
-    assert!(!dump.contains("TOPSECRET-VALUE") && !dump.contains("amqp://"), "{dump}");
+    assert!(
+        !dump.contains("TOPSECRET-VALUE") && !dump.contains("amqp://"),
+        "{dump}"
+    );
 }
 
 #[test]
@@ -205,11 +256,21 @@ fn trigger_authentication_keeps_names_and_keys_only() {
     assert_eq!(
         ta.sources,
         vec![
-            AuthSource::Secret { parameter: "host".into(), secret: "orders-queue".into(), key: "host".into() },
-            AuthSource::Other { field: "hashiCorpVault".into() },
+            AuthSource::Secret {
+                parameter: "host".into(),
+                secret: "orders-queue".into(),
+                key: "host".into()
+            },
+            AuthSource::Other {
+                field: "hashiCorpVault".into()
+            },
         ]
     );
-    assert!(!serde_json::to_string(&ta).unwrap().contains("vault.example.com"));
+    assert!(
+        !serde_json::to_string(&ta)
+            .unwrap()
+            .contains("vault.example.com")
+    );
 }
 
 #[test]
@@ -230,8 +291,14 @@ fn used_by_follows_the_authentication_ref_and_scope() {
         &json!({"metadata": {"name": "q-auth", "namespace": "a", "resourceVersion": "1"}, "spec": {}}),
     )
     .unwrap();
-    let keda = KedaInputs { scaled_objects: vec![so("a"), so("b")], auths: vec![ta.clone()] };
-    assert_eq!(keda.used_by(&ta), vec![("a".into(), "w".into(), "rabbitmq".into())]);
+    let keda = KedaInputs {
+        scaled_objects: vec![so("a"), so("b")],
+        auths: vec![ta.clone()],
+    };
+    assert_eq!(
+        keda.used_by(&ta),
+        vec![("a".into(), "w".into(), "rabbitmq".into())]
+    );
 }
 
 #[test]
@@ -257,11 +324,22 @@ fn vpa_ranges_join_policy_and_recommendation_by_container_name() {
     let cpu = scorer.cpu.as_ref().unwrap();
     assert_eq!(
         (cpu.lower, cpu.target, cpu.upper),
-        (Some(Amount::Cpu(420)), Some(Amount::Cpu(760)), Some(Amount::Cpu(1400)))
+        (
+            Some(Amount::Cpu(420)),
+            Some(Amount::Cpu(760)),
+            Some(Amount::Cpu(1400))
+        )
     );
     // 2560Mi = 2560 * 1048576 bytes
-    assert_eq!(scorer.memory.as_ref().unwrap().target, Some(Amount::Bytes(2560 * 1_048_576)));
-    let off = vpa.containers.iter().find(|c| c.name == "metrics-agent").unwrap();
+    assert_eq!(
+        scorer.memory.as_ref().unwrap().target,
+        Some(Amount::Bytes(2560 * 1_048_576))
+    );
+    let off = vpa
+        .containers
+        .iter()
+        .find(|c| c.name == "metrics-agent")
+        .unwrap();
     assert_eq!(off.mode, Some(Known::Value(VpaContainerMode::Off)));
     assert!(off.cpu.is_none());
     // an unknown update mode is unsupported, not Auto
@@ -289,7 +367,10 @@ fn scaling_families_name_their_crds() {
     for f in crate::OperatorFamily::SCALING {
         assert_eq!(f.crd_name(), format!("{}.{}", f.plural(), f.group()));
     }
-    assert_eq!(crate::OperatorFamily::Vpa.crd_name(), "verticalpodautoscalers.autoscaling.k8s.io");
+    assert_eq!(
+        crate::OperatorFamily::Vpa.crd_name(),
+        "verticalpodautoscalers.autoscaling.k8s.io"
+    );
     assert_eq!(crate::OperatorFamily::Keda.known_versions(), &["v1alpha1"]);
 }
 
@@ -297,7 +378,16 @@ fn scaling_families_name_their_crds() {
 fn scalable_kinds_match_group_and_kind_only() {
     // derived: `scaleTargetRef.apiVersion` is `group/version`; the kind lives in one group
     // (Kubernetes API reference). A kind from another group with a known name is not it.
-    assert_eq!(ScalableKind::from_target("apps/v1", "Deployment"), Known::Value(ScalableKind::Deployment));
-    assert!(matches!(ScalableKind::from_target("example.com/v1", "Deployment"), Known::Unsupported { .. }));
-    assert!(matches!(ScalableKind::from_target("apps/v1", "DaemonSet"), Known::Unsupported { .. }));
+    assert_eq!(
+        ScalableKind::from_target("apps/v1", "Deployment"),
+        Known::Value(ScalableKind::Deployment)
+    );
+    assert!(matches!(
+        ScalableKind::from_target("example.com/v1", "Deployment"),
+        Known::Unsupported { .. }
+    ));
+    assert!(matches!(
+        ScalableKind::from_target("apps/v1", "DaemonSet"),
+        Known::Unsupported { .. }
+    ));
 }

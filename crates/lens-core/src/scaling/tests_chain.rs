@@ -13,7 +13,12 @@ fn orders() -> WorkloadRef {
 }
 
 fn owner_so() -> OwnerLink {
-    OwnerLink { api_version: "keda.sh/v1alpha1".into(), kind: "ScaledObject".into(), name: "orders-worker".into(), controller: true }
+    OwnerLink {
+        api_version: "keda.sh/v1alpha1".into(),
+        kind: "ScaledObject".into(),
+        name: "orders-worker".into(),
+        controller: true,
+    }
 }
 
 fn so(hpa_name: Option<&str>) -> ScaledObject {
@@ -30,7 +35,8 @@ fn so(hpa_name: Option<&str>) -> ScaledObject {
 }
 
 fn claim(name: &str, pool: &str, owner: Option<&str>) -> NodeClaim {
-    let mut meta = json!({"name": name, "resourceVersion": "1", "labels": {"karpenter.sh/nodepool": pool}});
+    let mut meta =
+        json!({"name": name, "resourceVersion": "1", "labels": {"karpenter.sh/nodepool": pool}});
     if let Some(o) = owner {
         meta["ownerReferences"] = json!([{"apiVersion": "karpenter.sh/v1", "kind": "NodePool", "name": o, "controller": true}]);
     }
@@ -67,24 +73,41 @@ fn full() -> ScalingInputs {
     let w = orders();
     let mut i = empty_inputs();
     i.workloads = vec![info(&w, 2, 5, ManagedBy::None)];
-    let mut h = hpa("checkout", "keda-hpa-orders-worker", ("Deployment", "orders-worker"), (1, 20), (2, 5));
+    let mut h = hpa(
+        "checkout",
+        "keda-hpa-orders-worker",
+        ("Deployment", "orders-worker"),
+        (1, 20),
+        (2, 5),
+    );
     h.owners = vec![owner_so()];
     i.hpas = ToolRead::Read(vec![h]);
-    i.keda = ToolRead::Read(KedaInputs { scaled_objects: vec![so(Some("keda-hpa-orders-worker"))], auths: vec![] });
+    i.keda = ToolRead::Read(KedaInputs {
+        scaled_objects: vec![so(Some("keda-hpa-orders-worker"))],
+        auths: vec![],
+    });
     i.pending = vec![pod("p1", &w), pod("p2", &w)];
     i.karpenter = ToolRead::Read(KarpenterInputs {
         pools: vec![pool("burst")],
         claims: vec![claim("burst-q9w4z", "burst", None)],
         nodes: vec![],
     });
-    i.events = ToolRead::Read(vec![nominated("p1", "burst-q9w4z"), nominated("p2", "burst-q9w4z")]);
+    i.events = ToolRead::Read(vec![
+        nominated("p1", "burst-q9w4z"),
+        nominated("p2", "burst-q9w4z"),
+    ]);
     i
 }
 
 fn fields(l: &LinkState) -> Vec<String> {
     match l {
-        LinkState::Established { evidence: LinkEvidence::Fields(f), .. } => f.clone(),
-        other @ (LinkState::Established { .. } | LinkState::NotEstablished { .. } | LinkState::NotApplicable { .. }) => {
+        LinkState::Established {
+            evidence: LinkEvidence::Fields(f),
+            ..
+        } => f.clone(),
+        other @ (LinkState::Established { .. }
+        | LinkState::NotEstablished { .. }
+        | LinkState::NotApplicable { .. }) => {
             panic!("not a field link: {other:?}")
         }
     }
@@ -100,24 +123,51 @@ fn a_full_chain_names_the_field_behind_every_link() {
     assert_eq!(c.links.len(), 5);
     assert_eq!(
         fields(&c.links[0]),
-        vec!["HPA metadata.ownerReferences (ScaledObject)".to_owned(), "ScaledObject status.hpaName".to_owned()]
+        vec![
+            "HPA metadata.ownerReferences (ScaledObject)".to_owned(),
+            "ScaledObject status.hpaName".to_owned()
+        ]
     );
-    assert_eq!(fields(&c.links[1]), vec!["HPA spec.scaleTargetRef".to_owned()]);
-    assert_eq!(fields(&c.links[2]), vec!["ownerReferences: Pod to ReplicaSet orders-worker-6d5 to Deployment".to_owned()]);
+    assert_eq!(
+        fields(&c.links[1]),
+        vec!["HPA spec.scaleTargetRef".to_owned()]
+    );
+    assert_eq!(
+        fields(&c.links[2]),
+        vec!["ownerReferences: Pod to ReplicaSet orders-worker-6d5 to Deployment".to_owned()]
+    );
     // the pod-to-NodeClaim link is an event, and says so
     match &c.links[3] {
-        LinkState::Established { evidence: LinkEvidence::Event { reason, reporting, at }, unlinked } => {
-            assert_eq!((reason.as_str(), reporting.as_str()), ("Nominated", "karpenter"));
+        LinkState::Established {
+            evidence:
+                LinkEvidence::Event {
+                    reason,
+                    reporting,
+                    at,
+                },
+            unlinked,
+        } => {
+            assert_eq!(
+                (reason.as_str(), reporting.as_str()),
+                ("Nominated", "karpenter")
+            );
             assert!(at.is_some() && unlinked.is_empty());
         }
-        other @ (LinkState::Established { .. } | LinkState::NotEstablished { .. } | LinkState::NotApplicable { .. }) => {
+        other @ (LinkState::Established { .. }
+        | LinkState::NotEstablished { .. }
+        | LinkState::NotApplicable { .. }) => {
             panic!("{other:?}")
         }
     }
-    assert_eq!(fields(&c.links[4]), vec!["NodeClaim label karpenter.sh/nodepool".to_owned()]);
+    assert_eq!(
+        fields(&c.links[4]),
+        vec!["NodeClaim label karpenter.sh/nodepool".to_owned()]
+    );
     let names = |n: &ChainNode| match &n.presence {
         NodePresence::Found { items } => items.iter().map(|i| i.name.clone()).collect::<Vec<_>>(),
-        other @ (NodePresence::NotReadable { .. } | NodePresence::NotInstalled { .. } | NodePresence::Nothing { .. }) => {
+        other @ (NodePresence::NotReadable { .. }
+        | NodePresence::NotInstalled { .. }
+        | NodePresence::Nothing { .. }) => {
             panic!("{other:?}")
         }
     };
@@ -138,10 +188,18 @@ fn look_alike_names_are_not_a_link() {
     if let ToolRead::Read(h) = &mut i.hpas {
         h[0].owners.clear();
     }
-    i.keda = ToolRead::Read(KedaInputs { scaled_objects: vec![so(None)], auths: vec![] });
+    i.keda = ToolRead::Read(KedaInputs {
+        scaled_objects: vec![so(None)],
+        auths: vec![],
+    });
     let c = scaling_chain(&i, &orders());
-    assert!(matches!(&c.links[0], LinkState::NotEstablished { reason } if reason.contains("not used to link")));
-    assert_eq!(fields(&c.links[1]), vec!["HPA spec.scaleTargetRef".to_owned()]);
+    assert!(
+        matches!(&c.links[0], LinkState::NotEstablished { reason } if reason.contains("not used to link"))
+    );
+    assert_eq!(
+        fields(&c.links[1]),
+        vec!["HPA spec.scaleTargetRef".to_owned()]
+    );
 }
 
 #[test]
@@ -151,7 +209,9 @@ fn no_nominated_event_means_no_nodeclaim_link_and_says_why() {
     let mut i = full();
     i.events = ToolRead::Read(vec![]);
     let c = scaling_chain(&i, &orders());
-    assert!(matches!(&c.links[3], LinkState::NotEstablished { reason } if reason.contains("Nominated")));
+    assert!(
+        matches!(&c.links[3], LinkState::NotEstablished { reason } if reason.contains("Nominated"))
+    );
     assert!(matches!(c.nodes[4].presence, NodePresence::Nothing { .. }));
     assert!(matches!(c.links[4], LinkState::NotApplicable { .. }));
 }
@@ -174,8 +234,12 @@ fn a_nominated_event_for_some_pods_lists_the_rest_as_unlinked() {
     let mut i = full();
     i.events = ToolRead::Read(vec![nominated("p1", "burst-q9w4z")]);
     match &scaling_chain(&i, &orders()).links[3] {
-        LinkState::Established { unlinked, .. } => assert_eq!(unlinked, &vec!["checkout/p2".to_owned()]),
-        other @ (LinkState::NotEstablished { .. } | LinkState::NotApplicable { .. }) => panic!("{other:?}"),
+        LinkState::Established { unlinked, .. } => {
+            assert_eq!(unlinked, &vec!["checkout/p2".to_owned()]);
+        }
+        other @ (LinkState::NotEstablished { .. } | LinkState::NotApplicable { .. }) => {
+            panic!("{other:?}")
+        }
     }
 }
 
@@ -183,8 +247,14 @@ fn a_nominated_event_for_some_pods_lists_the_rest_as_unlinked() {
 fn a_nominated_claim_that_does_not_exist_is_not_linked() {
     // derived: an event naming a NodeClaim that was not read is not evidence of a NodeClaim.
     let mut i = full();
-    i.events = ToolRead::Read(vec![nominated("p1", "gone-claim"), nominated("p2", "gone-claim")]);
-    assert!(matches!(scaling_chain(&i, &orders()).links[3], LinkState::NotEstablished { .. }));
+    i.events = ToolRead::Read(vec![
+        nominated("p1", "gone-claim"),
+        nominated("p2", "gone-claim"),
+    ]);
+    assert!(matches!(
+        scaling_chain(&i, &orders()).links[3],
+        LinkState::NotEstablished { .. }
+    ));
 }
 
 #[test]
@@ -198,13 +268,19 @@ fn nodeclaim_to_nodepool_prefers_owner_references_and_refuses_a_conflict() {
         nodes: vec![],
     });
     let c = scaling_chain(&i, &orders());
-    assert_eq!(fields(&c.links[4]), vec!["NodeClaim metadata.ownerReferences (NodePool)".to_owned()]);
+    assert_eq!(
+        fields(&c.links[4]),
+        vec!["NodeClaim metadata.ownerReferences (NodePool)".to_owned()]
+    );
     i.karpenter = ToolRead::Read(KarpenterInputs {
         pools: vec![pool("burst"), pool("general")],
         claims: vec![claim("burst-q9w4z", "burst", Some("general"))],
         nodes: vec![],
     });
-    assert!(matches!(scaling_chain(&i, &orders()).links[4], LinkState::NotEstablished { .. }));
+    assert!(matches!(
+        scaling_chain(&i, &orders()).links[4],
+        LinkState::NotEstablished { .. }
+    ));
 }
 
 #[test]
@@ -212,15 +288,25 @@ fn keda_not_installed_with_an_hpa_that_names_a_scaled_object() {
     // derived: mock `scl=nokeda` chain: "KEDA is not installed (scaledobjects.keda.sh is not
     // served). The HPA's ownerReference names a ScaledObject that cannot be read."
     let mut i = full();
-    i.keda = ToolRead::NotInstalled { crd: "scaledobjects.keda.sh".into() };
+    i.keda = ToolRead::NotInstalled {
+        crd: "scaledobjects.keda.sh".into(),
+    };
     let c = scaling_chain(&i, &orders());
-    assert!(matches!(c.nodes[0].presence, NodePresence::NotInstalled { .. }));
-    assert!(matches!(&c.links[0], LinkState::NotEstablished { reason } if reason.contains("ownerReference")));
+    assert!(matches!(
+        c.nodes[0].presence,
+        NodePresence::NotInstalled { .. }
+    ));
+    assert!(
+        matches!(&c.links[0], LinkState::NotEstablished { reason } if reason.contains("ownerReference"))
+    );
     // without such an owner there is simply nothing to link
     if let ToolRead::Read(h) = &mut i.hpas {
         h[0].owners.clear();
     }
-    assert!(matches!(scaling_chain(&i, &orders()).links[0], LinkState::NotApplicable { .. }));
+    assert!(matches!(
+        scaling_chain(&i, &orders()).links[0],
+        LinkState::NotApplicable { .. }
+    ));
 }
 
 #[test]
@@ -228,10 +314,17 @@ fn karpenter_not_installed_ends_the_chain_with_that_reason() {
     // derived: mock `scl=nokarp` chain: "Karpenter is not installed ... no node is being
     // provisioned for them that lens-oss can see."
     let mut i = full();
-    i.karpenter = ToolRead::NotInstalled { crd: "nodepools.karpenter.sh".into() };
+    i.karpenter = ToolRead::NotInstalled {
+        crd: "nodepools.karpenter.sh".into(),
+    };
     let c = scaling_chain(&i, &orders());
-    assert!(matches!(c.nodes[4].presence, NodePresence::NotInstalled { .. }));
-    assert!(matches!(&c.links[3], LinkState::NotApplicable { reason } if reason.contains("not installed")));
+    assert!(matches!(
+        c.nodes[4].presence,
+        NodePresence::NotInstalled { .. }
+    ));
+    assert!(
+        matches!(&c.links[3], LinkState::NotApplicable { reason } if reason.contains("not installed"))
+    );
 }
 
 #[test]
@@ -239,9 +332,14 @@ fn an_unlistable_hpa_kind_does_not_become_no_hpa() {
     // derived: mock `scl=forbid`: "HPAs cannot be listed, so no HPA can be linked to the
     // Deployment." (rule A1: forbidden is not empty).
     let mut i = full();
-    i.hpas = ToolRead::NotReadable { reason: "forbidden".into() };
+    i.hpas = ToolRead::NotReadable {
+        reason: "forbidden".into(),
+    };
     let c = scaling_chain(&i, &orders());
-    assert!(matches!(c.nodes[1].presence, NodePresence::NotReadable { .. }));
+    assert!(matches!(
+        c.nodes[1].presence,
+        NodePresence::NotReadable { .. }
+    ));
     assert!(matches!(c.links[1], LinkState::NotEstablished { .. }));
 }
 
@@ -266,7 +364,10 @@ fn a_vpa_workload_with_a_pool_at_its_limit_has_no_nodeclaim() {
         "spec": {"limits": {"memory": "64Gi"}}, "status": {"resources": {"memory": "64Gi"}}
     }))
     .unwrap();
-    i.karpenter = ToolRead::Read(KarpenterInputs { pools: vec![general], ..Default::default() });
+    i.karpenter = ToolRead::Read(KarpenterInputs {
+        pools: vec![general],
+        ..Default::default()
+    });
     i.events = ToolRead::Read(vec![PodEvent {
         namespace: "payments".into(),
         pod: "fraud-score-1".into(),
@@ -277,8 +378,13 @@ fn a_vpa_workload_with_a_pool_at_its_limit_has_no_nodeclaim() {
     }]);
     let c = scaling_chain(&i, &w);
     assert!(matches!(c.vpas, NodePresence::Found { .. }));
-    assert!(matches!(&c.links[3], LinkState::NotEstablished { reason } if reason.contains("exceed limits for nodepool")));
-    assert_eq!(c.pools_at_limit, vec!["general: memory 64Gi of 64Gi".to_owned()]);
+    assert!(
+        matches!(&c.links[3], LinkState::NotEstablished { reason } if reason.contains("exceed limits for nodepool"))
+    );
+    assert_eq!(
+        c.pools_at_limit,
+        vec!["general: memory 64Gi of 64Gi".to_owned()]
+    );
 }
 
 #[test]
@@ -297,12 +403,19 @@ fn the_nominated_message_is_read_as_a_nodeclaim_name() {
     // pending: the message format `Pod should schedule on: nodeclaim/<name>` is recalled from
     // Karpenter's nomination event, not yet checked against output observed on a real cluster.
     use super::chain::nodeclaim_in;
-    assert_eq!(nodeclaim_in("Pod should schedule on: nodeclaim/burst-q9w4z").as_deref(), Some("burst-q9w4z"));
     assert_eq!(
-        nodeclaim_in("Pod should schedule on: node/ip-10-0-0-1, nodeclaim/general-v7n3t").as_deref(),
+        nodeclaim_in("Pod should schedule on: nodeclaim/burst-q9w4z").as_deref(),
+        Some("burst-q9w4z")
+    );
+    assert_eq!(
+        nodeclaim_in("Pod should schedule on: node/ip-10-0-0-1, nodeclaim/general-v7n3t")
+            .as_deref(),
         Some("general-v7n3t")
     );
-    assert_eq!(nodeclaim_in("Pod should schedule on: node/ip-10-0-0-1"), None);
+    assert_eq!(
+        nodeclaim_in("Pod should schedule on: node/ip-10-0-0-1"),
+        None
+    );
     assert_eq!(nodeclaim_in("something else nodeclaim/x"), None);
     let _ = cond; // shared helper used by sibling tests
 }

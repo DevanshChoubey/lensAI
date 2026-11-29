@@ -187,13 +187,12 @@ fn autoscalers(inputs: &ScalingInputs, w: &WorkloadRef) -> Autoscalers {
         .filter_map(|h| h.scaled_object_owner().map(|o| (*h, o)))
         .collect();
     let keda = inputs.keda.value();
-    let targeting: Vec<_> = keda
-        .map_or_default(|k| {
-            k.scaled_objects
-                .iter()
-                .filter(|s| s.target.points_at(&s.namespace, w))
-                .collect()
-        });
+    let targeting: Vec<_> = keda.map_or_default(|k| {
+        k.scaled_objects
+            .iter()
+            .filter(|s| s.target.points_at(&s.namespace, w))
+            .collect()
+    });
     let (scaled_objects, so_to_hpa) = match (&inputs.keda, keda) {
         (_, Some(k)) => keda_nodes(k, &hpas, &owners, &targeting),
         (problem, None) if !owners.is_empty() => {
@@ -202,10 +201,7 @@ fn autoscalers(inputs: &ScalingInputs, w: &WorkloadRef) -> Autoscalers {
                 owners.first().map_or("", |(_, o)| o.name.as_str()),
                 problem.why_not().unwrap_or_default()
             );
-            (
-                read_problem(problem),
-                LinkState::NotEstablished { reason },
-            )
+            (read_problem(problem), LinkState::NotEstablished { reason })
         }
         (problem, None) => (
             read_problem(problem),
@@ -226,14 +222,18 @@ fn unread_hpas<T>(problem: &ToolRead<T>) -> Autoscalers {
     let reason = problem.why_not().unwrap_or_default();
     Autoscalers {
         scaled_objects: NodePresence::NotReadable {
-            reason: format!("HPAs cannot be read, so which ScaledObject owns one is unknown: {reason}"),
+            reason: format!(
+                "HPAs cannot be read, so which ScaledObject owns one is unknown: {reason}"
+            ),
         },
         hpas: read_problem(problem),
         so_to_hpa: LinkState::NotEstablished {
             reason: format!("HPAs cannot be read: {reason}"),
         },
         hpa_to_workload: LinkState::NotEstablished {
-            reason: format!("HPAs cannot be read, so no HPA can be linked to the workload: {reason}"),
+            reason: format!(
+                "HPAs cannot be read, so no HPA can be linked to the workload: {reason}"
+            ),
         },
     }
 }
@@ -244,7 +244,10 @@ fn keda_nodes(
     owners: &[(&super::hpa::HpaDetail, &super::common::OwnerLink)],
     targeting: &[&super::keda::ScaledObject],
 ) -> (NodePresence, LinkState) {
-    let mut items: Vec<ChainItem> = targeting.iter().map(|s| item(&s.namespace, &s.name)).collect();
+    let mut items: Vec<ChainItem> = targeting
+        .iter()
+        .map(|s| item(&s.namespace, &s.name))
+        .collect();
     let mut fields = Vec::new();
     let mut broken = Vec::new();
     for (h, o) in owners {
@@ -341,10 +344,14 @@ fn pods_to_claims(inputs: &ScalingInputs, pods: &[&PendingPod]) -> (NodePresence
             let reason = problem.why_not().unwrap_or_default();
             let link = if problem.is_not_installed() {
                 LinkState::NotApplicable {
-                    reason: format!("Karpenter is not installed, so no node is being provisioned for these pods that this app can see: {reason}"),
+                    reason: format!(
+                        "Karpenter is not installed, so no node is being provisioned for these pods that this app can see: {reason}"
+                    ),
                 }
             } else {
-                LinkState::NotEstablished { reason: format!("Karpenter cannot be read: {reason}") }
+                LinkState::NotEstablished {
+                    reason: format!("Karpenter cannot be read: {reason}"),
+                }
             };
             return (read_problem(problem), link);
         }
@@ -361,7 +368,9 @@ fn pods_to_claims(inputs: &ScalingInputs, pods: &[&PendingPod]) -> (NodePresence
     }
     let events = match &inputs.events {
         ToolRead::Read(e) => e.as_slice(),
-        ToolRead::NotInstalled { .. } | ToolRead::NotReadable { .. } | ToolRead::UnsupportedVersion { .. } => &[],
+        ToolRead::NotInstalled { .. }
+        | ToolRead::NotReadable { .. }
+        | ToolRead::UnsupportedVersion { .. } => &[],
     };
     let mut found: Vec<(String, Option<SystemTime>)> = Vec::new();
     let mut unlinked = Vec::new();
@@ -379,7 +388,9 @@ fn pods_to_claims(inputs: &ScalingInputs, pods: &[&PendingPod]) -> (NodePresence
     if names.is_empty() {
         let reason = no_claim_reason(events, pods);
         return (
-            NodePresence::Nothing { reason: "no NodeClaim linked to a pending pod".to_owned() },
+            NodePresence::Nothing {
+                reason: "no NodeClaim linked to a pending pod".to_owned(),
+            },
             LinkState::NotEstablished { reason },
         );
     }
@@ -388,7 +399,10 @@ fn pods_to_claims(inputs: &ScalingInputs, pods: &[&PendingPod]) -> (NodePresence
         NodePresence::Found {
             items: names
                 .into_iter()
-                .map(|n| ChainItem { namespace: None, name: n })
+                .map(|n| ChainItem {
+                    namespace: None,
+                    name: n,
+                })
                 .collect(),
         },
         LinkState::Established {
@@ -421,51 +435,33 @@ fn claims_to_pools(inputs: &ScalingInputs, claims: &NodePresence) -> (NodePresen
             },
         );
     };
-    let mut pools = Vec::new();
-    let mut fields = Vec::new();
-    let mut unlinked = Vec::new();
-    for i in items {
-        let Some(c) = k.claims.iter().find(|c| c.name == i.name) else {
-            unlinked.push(i.name.clone());
-            continue;
-        };
-        let owner = c.owners.iter().find(|o| o.kind == "NodePool").map(|o| o.name.clone());
-        let source = match (&owner, &c.nodepool_label) {
-            (Some(a), Some(b)) if a != b => {
-                unlinked.push(format!(
-                    "{}: ownerReference names NodePool {a} but label {NODEPOOL_LABEL} says {b}",
-                    c.name
-                ));
-                continue;
-            }
-            (Some(a), _) => Some((a.clone(), "NodeClaim metadata.ownerReferences (NodePool)")),
-            (None, Some(b)) => Some((b.clone(), "NodeClaim label karpenter.sh/nodepool")),
-            (None, None) => None,
-        };
-        match source {
-            Some((pool, field)) if k.pools.iter().any(|p| p.name == pool) => {
-                pools.push(pool);
-                fields.push(field.to_owned());
-            }
-            Some((pool, _)) => unlinked.push(format!("{}: NodePool {pool} was not found", c.name)),
-            None => unlinked.push(format!("{}: no NodePool owner or label", c.name)),
-        }
-    }
+    let (mut pools, mut fields, unlinked) = pool_of_each(k, items);
     pools.sort();
     pools.dedup();
     fields.sort();
     fields.dedup();
     if pools.is_empty() {
         return (
-            NodePresence::Nothing { reason: "no NodePool linked to a NodeClaim".to_owned() },
+            NodePresence::Nothing {
+                reason: "no NodePool linked to a NodeClaim".to_owned(),
+            },
             LinkState::NotEstablished {
-                reason: format!("the NodeClaim names no NodePool that was found: {}", unlinked.join("; ")),
+                reason: format!(
+                    "the NodeClaim names no NodePool that was found: {}",
+                    unlinked.join("; ")
+                ),
             },
         );
     }
     (
         NodePresence::Found {
-            items: pools.into_iter().map(|n| ChainItem { namespace: None, name: n }).collect(),
+            items: pools
+                .into_iter()
+                .map(|n| ChainItem {
+                    namespace: None,
+                    name: n,
+                })
+                .collect(),
         },
         LinkState::Established {
             evidence: LinkEvidence::Fields(fields),
@@ -527,7 +523,11 @@ pub fn scaling_chain(inputs: &ScalingInputs, w: &WorkloadRef) -> ScalingChain {
         }
     } else {
         NodePresence::Nothing {
-            reason: format!("{} {} was not found among the workloads read", w.kind.kind_name(), w.name),
+            reason: format!(
+                "{} {} was not found among the workloads read",
+                w.kind.kind_name(),
+                w.name
+            ),
         }
     };
     let pods: Vec<&PendingPod> = inputs
@@ -558,12 +558,30 @@ pub fn scaling_chain(inputs: &ScalingInputs, w: &WorkloadRef) -> ScalingChain {
     ScalingChain {
         workload: w.clone(),
         nodes: vec![
-            ChainNode { stage: ChainStage::ScaledObject, presence: a.scaled_objects },
-            ChainNode { stage: ChainStage::Hpa, presence: a.hpas },
-            ChainNode { stage: ChainStage::Workload, presence: workload },
-            ChainNode { stage: ChainStage::PendingPods, presence: pods_node },
-            ChainNode { stage: ChainStage::NodeClaim, presence: claims },
-            ChainNode { stage: ChainStage::NodePool, presence: pools },
+            ChainNode {
+                stage: ChainStage::ScaledObject,
+                presence: a.scaled_objects,
+            },
+            ChainNode {
+                stage: ChainStage::Hpa,
+                presence: a.hpas,
+            },
+            ChainNode {
+                stage: ChainStage::Workload,
+                presence: workload,
+            },
+            ChainNode {
+                stage: ChainStage::PendingPods,
+                presence: pods_node,
+            },
+            ChainNode {
+                stage: ChainStage::NodeClaim,
+                presence: claims,
+            },
+            ChainNode {
+                stage: ChainStage::NodePool,
+                presence: pools,
+            },
         ],
         links: vec![
             a.so_to_hpa,
@@ -581,12 +599,60 @@ pub fn scaling_chain(inputs: &ScalingInputs, w: &WorkloadRef) -> ScalingChain {
 fn no_claim_reason(events: &[PodEvent], pods: &[&PendingPod]) -> String {
     let says = pods.iter().find_map(|p| {
         events.iter().find(|e| {
-            e.reason == "FailedScheduling" && e.reporting == "karpenter" && e.namespace == p.namespace && e.pod == p.name
+            e.reason == "FailedScheduling"
+                && e.reporting == "karpenter"
+                && e.namespace == p.namespace
+                && e.pod == p.name
         })
     });
     let mut reason = "no Nominated event from Karpenter names a NodeClaim for these pods (events are kept only about an hour), and no NodeClaim field names a pending pod".to_owned();
     if let Some(e) = says {
-        reason = format!("{reason}; Karpenter's FailedScheduling event says {:?}", e.message);
+        reason = format!(
+            "{reason}; Karpenter's FailedScheduling event says {:?}",
+            e.message
+        );
     }
     reason
+}
+
+/// Each claim's pool: `(pools, the field each came from, claims that could not be linked)`.
+fn pool_of_each(
+    k: &super::inputs::KarpenterInputs,
+    items: &[ChainItem],
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let mut pools = Vec::new();
+    let mut fields = Vec::new();
+    let mut unlinked = Vec::new();
+    for i in items {
+        let Some(c) = k.claims.iter().find(|c| c.name == i.name) else {
+            unlinked.push(i.name.clone());
+            continue;
+        };
+        let owner = c
+            .owners
+            .iter()
+            .find(|o| o.kind == "NodePool")
+            .map(|o| o.name.clone());
+        let source = match (&owner, &c.nodepool_label) {
+            (Some(a), Some(b)) if a != b => {
+                unlinked.push(format!(
+                    "{}: ownerReference names NodePool {a} but label {NODEPOOL_LABEL} says {b}",
+                    c.name
+                ));
+                continue;
+            }
+            (Some(a), _) => Some((a.clone(), "NodeClaim metadata.ownerReferences (NodePool)")),
+            (None, Some(b)) => Some((b.clone(), "NodeClaim label karpenter.sh/nodepool")),
+            (None, None) => None,
+        };
+        match source {
+            Some((pool, field)) if k.pools.iter().any(|p| p.name == pool) => {
+                pools.push(pool);
+                fields.push(field.to_owned());
+            }
+            Some((pool, _)) => unlinked.push(format!("{}: NodePool {pool} was not found", c.name)),
+            None => unlinked.push(format!("{}: no NodePool owner or label", c.name)),
+        }
+    }
+    (pools, fields, unlinked)
 }

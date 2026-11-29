@@ -39,9 +39,9 @@ impl<T> ToolRead<T> {
     pub fn value(&self) -> Option<&T> {
         match self {
             Self::Read(value) => Some(value),
-            Self::NotInstalled { .. } | Self::NotReadable { .. } | Self::UnsupportedVersion { .. } => {
-                None
-            }
+            Self::NotInstalled { .. }
+            | Self::NotReadable { .. }
+            | Self::UnsupportedVersion { .. } => None,
         }
     }
 
@@ -337,12 +337,11 @@ pub(crate) fn count(v: &Value, keys: &[&str]) -> Result<Option<u32>, String> {
 }
 
 pub(crate) fn string_map(v: Option<&Value>) -> std::collections::BTreeMap<String, String> {
-    v.and_then(Value::as_object)
-        .map_or_default(|m| {
-            m.iter()
-                .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_owned())))
-                .collect()
-        })
+    v.and_then(Value::as_object).map_or_default(|m| {
+        m.iter()
+            .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_owned())))
+            .collect()
+    })
 }
 
 pub(crate) fn owners(meta: &Value) -> Vec<OwnerLink> {
@@ -354,7 +353,10 @@ pub(crate) fn owners(meta: &Value) -> Vec<OwnerLink> {
                     api_version: text(o, "apiVersion").unwrap_or("").to_owned(),
                     kind: text(o, "kind").unwrap_or("").to_owned(),
                     name: text(o, "name").unwrap_or("").to_owned(),
-                    controller: o.get("controller").and_then(Value::as_bool).unwrap_or(false),
+                    controller: o
+                        .get("controller")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
                 })
                 .collect()
         })
@@ -372,7 +374,9 @@ pub(crate) struct Meta {
 
 impl Meta {
     pub(crate) fn of(v: &Value, kind: &str) -> Result<Self, String> {
-        let meta = v.get("metadata").ok_or_else(|| format!("{kind} has no metadata"))?;
+        let meta = v
+            .get("metadata")
+            .ok_or_else(|| format!("{kind} has no metadata"))?;
         let name = text(meta, "name")
             .filter(|n| !n.is_empty())
             .ok_or_else(|| format!("{kind} has no name"))?
@@ -384,7 +388,9 @@ impl Meta {
             })?
             .to_owned();
         Ok(Self {
-            namespace: text(meta, "namespace").filter(|n| !n.is_empty()).map(str::to_owned),
+            namespace: text(meta, "namespace")
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned),
             name,
             resource_version,
             labels: string_map(meta.get("labels")),
