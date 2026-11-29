@@ -5,6 +5,7 @@
 //! What discovery answered, when it is not a list of groups, is said in words (rule A1): not
 //! answered yet, refused, failed, unsupported, empty, and partial naming what could not be read.
 
+use super::Nav;
 use crate::screens::states::{self, Body, Tone};
 use crate::screens::{search_box, text_cell};
 use crate::shell::ContentCtx;
@@ -31,14 +32,22 @@ const KINDS: &str = "custom resource kinds";
 pub(super) fn show(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
-    filter: &mut String,
+    (filter, cursor): (&mut String, &mut Option<CrdKind>),
     result: Option<&QueryResult<Vec<ApiGroupKinds>>>,
     open: Option<&CrdKind>,
+    nav: &mut Nav,
 ) -> Option<CrdKind> {
     ctx.named_list_freshness_line(ui, result, KINDS, None);
     ui.add_space(12.0);
     let context = ctx.context().map_or("this context", |c| c.name.as_str());
-    body(ui, &ctx.theme, result, context, filter, open)
+    body(
+        ui,
+        &ctx.theme,
+        (result, context),
+        (filter, cursor),
+        open,
+        nav,
+    )
 }
 
 /// "12 kinds in 6 API groups", counted from what discovery returned.
@@ -57,10 +66,10 @@ fn count_words(groups: &[ApiGroupKinds]) -> String {
 pub(super) fn body(
     ui: &mut Ui,
     theme: &Theme,
-    result: Option<&QueryResult<Vec<ApiGroupKinds>>>,
-    context: &str,
-    filter: &mut String,
+    (result, context): (Option<&QueryResult<Vec<ApiGroupKinds>>>, &str),
+    (filter, cursor): (&mut String, &mut Option<CrdKind>),
     open: Option<&CrdKind>,
+    nav: &mut Nav,
 ) -> Option<CrdKind> {
     match states::classify(result) {
         Body::Connecting => {
@@ -105,7 +114,7 @@ pub(super) fn body(
                 empty(ui, theme, missing.is_some());
                 return None;
             }
-            groups(ui, theme, rows, filter, open)
+            groups(ui, theme, rows, (filter, cursor), (open, nav))
         }
     }
 }
@@ -162,11 +171,14 @@ fn groups(
     ui: &mut Ui,
     theme: &Theme,
     all: &[ApiGroupKinds],
-    filter: &mut String,
-    open: Option<&CrdKind>,
+    (filter, cursor): (&mut String, &mut Option<CrdKind>),
+    (open, nav): (Option<&CrdKind>, &mut Nav),
 ) -> Option<CrdKind> {
     ui.horizontal(|ui| {
-        search_box(ui, theme, filter, "Filter by kind or API group");
+        let search = search_box(ui, theme, filter, "Filter by kind or API group");
+        if std::mem::take(&mut nav.focus_filter) {
+            search.request_focus();
+        }
         ui.label(RichText::new(count_words(all)).color(theme.palette.ink_3));
     });
     ui.add_space(12.0);
@@ -175,11 +187,27 @@ fn groups(
         states::no_match(ui, theme, "kinds", filter.trim());
         return None;
     }
+    // The cursor moves over the kinds as shown, group after group; `Open` picks its kind.
+    let flat: Vec<&CrdKind> = shown.iter().flat_map(|g| g.kinds.iter()).collect();
+    let at = cursor
+        .as_ref()
+        .and_then(|c| flat.iter().position(|k| *k == c));
+    let step = std::mem::take(&mut nav.step);
+    if step != 0 {
+        *cursor = super::step_index(at, step, flat.len())
+            .and_then(|target| flat.get(target))
+            .map(|k| (*k).clone());
+    }
     let mut picked = None;
+    if std::mem::take(&mut nav.open) {
+        picked = cursor.clone().filter(|c| flat.contains(&c));
+    }
     egui::ScrollArea::vertical()
         .id_salt("crds-groups")
         .auto_shrink([false, false])
-        .show(ui, |ui| grid(ui, theme, &shown, open, &mut picked));
+        .show(ui, |ui| {
+            grid(ui, theme, &shown, (open, cursor.as_ref()), &mut picked);
+        });
     picked
 }
 
@@ -228,7 +256,7 @@ fn grid(
     ui: &mut Ui,
     theme: &Theme,
     groups: &[ApiGroupKinds],
-    open: Option<&CrdKind>,
+    marks: (Option<&CrdKind>, Option<&CrdKind>),
     picked: &mut Option<CrdKind>,
 ) {
     let width = ui.available_width();
@@ -241,7 +269,7 @@ fn grid(
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;
             for group in row {
-                if let Some(crd) = group_panel(ui, theme, group, (card, height), open) {
+                if let Some(crd) = group_panel(ui, theme, group, (card, height), marks) {
                     *picked = Some(crd);
                 }
             }
@@ -258,7 +286,7 @@ fn group_panel(
     theme: &Theme,
     group: &ApiGroupKinds,
     (width, height): (f32, f32),
-    open: Option<&CrdKind>,
+    (open, cursor): (Option<&CrdKind>, Option<&CrdKind>),
 ) -> Option<CrdKind> {
     let p = theme.palette;
     let mut picked = None;
@@ -283,7 +311,7 @@ fn group_panel(
                 );
                 ui.add_space(20.0);
                 for kind in &group.kinds {
-                    if kind_row(ui, theme, kind, open == Some(kind)) {
+                    if kind_row(ui, theme, kind, (open == Some(kind), cursor == Some(kind))) {
                         picked = Some(kind.clone());
                     }
                 }
@@ -294,7 +322,7 @@ fn group_panel(
 
 /// One kind's row: its name, and on the right where its instances live, or the `forbidden`
 /// badge. True when clicked.
-fn kind_row(ui: &mut Ui, theme: &Theme, kind: &CrdKind, open: bool) -> bool {
+fn kind_row(ui: &mut Ui, theme: &Theme, kind: &CrdKind, (open, cursor): (bool, bool)) -> bool {
     let p = theme.palette;
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), KIND_ROW), Sense::click());
@@ -311,6 +339,11 @@ fn kind_row(ui: &mut Ui, theme: &Theme, kind: &CrdKind, open: bool) -> bool {
     });
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if cursor {
+        // The key cursor: the row `Open` would open.
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(theme.radii.s), p.sheet_2);
     }
     let mut row = ui.new_child(
         egui::UiBuilder::new()

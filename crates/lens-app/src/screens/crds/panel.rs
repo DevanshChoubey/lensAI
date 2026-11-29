@@ -357,6 +357,8 @@ fn table(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, list: &CustomList
         ui.add_space(6.0);
     }
     let shown = list::visible(&list.rows, "", state.sort);
+    let step = std::mem::take(&mut state.keys.step);
+    move_selection(ui, state, &shown, step);
     let spec = TableSpec {
         id: "crds-instances",
         columns: &columns,
@@ -400,4 +402,34 @@ fn table(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, list: &CustomList
     if let Some(row) = events.row_clicked.and_then(|row| shown.get(row)) {
         state.selected = Some(key_of(row));
     }
+}
+
+/// Moves the selected instance by `step` rows over the rows as shown (the keymap's `Rows`),
+/// starting at the first when none is selected, and scrolls it into view.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn move_selection(ui: &Ui, state: &mut State, shown: &[&KindRow], step: i32) {
+    if step == 0 {
+        return;
+    }
+    let at = state.selected.as_ref().and_then(|key| {
+        shown
+            .iter()
+            .position(|r| (r.namespace.clone(), r.name.clone()) == *key)
+    });
+    let Some(target) = super::step_index(at, step, shown.len()) else {
+        return;
+    };
+    state.selected = shown
+        .get(target)
+        .map(|r| (r.namespace.clone(), r.name.clone()));
+    let id = ui.make_persistent_id(egui::Id::new("crds-instances"));
+    let mut scroll = egui::scroll_area::State::load(ui.ctx(), id).unwrap_or_default();
+    let top = table::ROW_HEIGHT * f32::from(u16::try_from(target).unwrap_or(u16::MAX));
+    let view = (ui.available_height() - table::HEADER_HEIGHT).max(table::ROW_HEIGHT);
+    if top < scroll.offset.y {
+        scroll.offset.y = top;
+    } else if top + table::ROW_HEIGHT > scroll.offset.y + view {
+        scroll.offset.y = top + table::ROW_HEIGHT - view;
+    }
+    scroll.store(ui.ctx(), id);
 }

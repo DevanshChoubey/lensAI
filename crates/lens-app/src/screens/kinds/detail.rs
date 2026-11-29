@@ -7,9 +7,9 @@
 //! them is in the action set yet, and a button that does nothing is worse than none (rule A4).
 
 use super::cell;
-use super::words::{link_target, nav_item};
+use super::words::nav_item;
 use super::{DetailRead, RowKey};
-use crate::screens::events::Target;
+use crate::screens::events::{Target, link_for_object};
 use crate::screens::pill::pill;
 use crate::screens::states::{self, Tone as CardTone};
 use crate::screens::{link_cell, text_cell};
@@ -409,13 +409,17 @@ fn link_row(ui: &mut Ui, ctx: &ContentCtx<'_>, link: &ObjectLink, event: &mut Op
             ui.painter()
                 .circle_filled(rect.center(), 4.0, dot(&p, tone));
         }
-        match link_target(&link.target) {
+        match link_for_object(&link.target) {
             Some(target) => {
                 if link_cell(ui, &ctx.theme, &link.label) {
                     *event = Some(Event::Open(target));
                 }
             }
             None => text_cell(ui, RichText::new(&link.label).color(p.ink)),
+        }
+        // The backend's word about the object (an address, an expiry), muted, after the label.
+        if let Some(detail) = &link.detail {
+            text_cell(ui, RichText::new(detail).color(p.ink_3));
         }
     });
 }

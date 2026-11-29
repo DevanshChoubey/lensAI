@@ -80,6 +80,37 @@ impl ResourceKind {
         }
     }
 
+    /// Every kind, in declaration order.
+    pub const ALL: [Self; 21] = [
+        Self::Pod,
+        Self::Namespace,
+        Self::Event,
+        Self::Deployment,
+        Self::Node,
+        Self::StatefulSet,
+        Self::DaemonSet,
+        Self::Job,
+        Self::CronJob,
+        Self::Service,
+        Self::Ingress,
+        Self::NetworkPolicy,
+        Self::ConfigMap,
+        Self::Secret,
+        Self::HorizontalPodAutoscaler,
+        Self::PersistentVolumeClaim,
+        Self::PersistentVolume,
+        Self::StorageClass,
+        Self::ServiceAccount,
+        Self::RoleBinding,
+        Self::ClusterRoleBinding,
+    ];
+
+    /// The kind whose Kubernetes name is `name` (`Service`), as an event's involved object or a
+    /// link spells it; `None` for a kind the app does not handle. Case-sensitive, like the API.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == name)
+    }
+
     /// Whether objects of this kind live inside a namespace.
     pub fn is_namespaced(self) -> bool {
         match self {
@@ -141,6 +172,21 @@ mod tests {
         // apps/v1 Deployment and core/v1 Node, same reference.
         assert_eq!(ResourceKind::Deployment.as_str(), "Deployment");
         assert_eq!(ResourceKind::Node.to_string(), "Node");
+    }
+
+    #[test]
+    fn a_kind_is_found_by_its_kubernetes_name_and_only_by_it() {
+        // provenance: derived: `from_name` is the inverse of `as_str` over every kind, and the
+        // API's kind names are case-sensitive; ALL has each of the 21 kinds once.
+        for kind in ResourceKind::ALL {
+            assert_eq!(ResourceKind::from_name(kind.as_str()), Some(kind));
+        }
+        let mut names: Vec<&str> = ResourceKind::ALL.iter().map(|k| k.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), 21);
+        assert_eq!(ResourceKind::from_name("service"), None);
+        assert_eq!(ResourceKind::from_name("Widget"), None);
     }
 
     #[test]

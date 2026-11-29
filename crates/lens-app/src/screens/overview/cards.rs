@@ -7,16 +7,16 @@ use super::words::{Figure, figure};
 use crate::theme::{self, Palette, Theme};
 use egui::{Align2, CornerRadius, FontId, RichText, Sense, Ui, vec2};
 use egui_phosphor::regular as icon;
-use lens_core::{Count, CountState, Overview};
+use lens_core::{Count, CountState, Overview, Tone};
 
 /// How an icon box is tinted (`.sic.ok`, `.sic.warn`, `.sic.bad`, or the quiet default).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Health {
     /// Everything is in the good state.
     Ok,
-    /// Something is short of it, and the mock paints that amber.
+    /// Something is short of it, and the engine says amber.
     Warn,
-    /// Something is short of it, and the mock paints that red.
+    /// Something is short of it, and the engine says red.
     Bad,
     /// No verdict: the count is missing or partial.
     Neutral,
@@ -31,16 +31,13 @@ struct Card<'a> {
     detail: String,
 }
 
-/// The health of a count. The engine says when everything is in the good state (`unmet` is empty
-/// for a complete count); a count that is missing or partial gives no verdict. `shortfall` is the
-/// tone the mock gives that card when something is short.
-fn health(count: &Count, shortfall: Health) -> Health {
-    match count.state {
-        CountState::Counted if count.unmet.is_empty() => Health::Ok,
-        CountState::Counted => shortfall,
-        CountState::Partial | CountState::Loading | CountState::Forbidden | CountState::Failed => {
-            Health::Neutral
-        }
+/// The health of a count: the engine's tone, drawn as the card's icon tint (rule C5).
+fn health(count: &Count) -> Health {
+    match count.tone {
+        Tone::Ok => Health::Ok,
+        Tone::Warn => Health::Warn,
+        Tone::Bad => Health::Bad,
+        Tone::Idle => Health::Neutral,
     }
 }
 
@@ -77,21 +74,18 @@ pub(super) fn draw(
             icon::HARD_DRIVES,
             "Nodes ready",
             &o.nodes_ready,
-            Health::Bad,
             ("Every node is ready.", "Not ready: "),
         ),
         (1, Some(o)) => count_card(
             icon::CUBE,
             "Pods running",
             &o.pods_running,
-            Health::Bad,
             ("Every pod is running and ready.", "Not running: "),
         ),
         (2, Some(o)) => count_card(
             icon::STACK,
             "Deployments available",
             &o.deployments_available,
-            Health::Warn,
             ("Every deployment has its replicas.", "Short of replicas: "),
         ),
         (_, Some(o)) => control_plane(o.control_plane.as_deref()),
@@ -104,12 +98,11 @@ fn count_card<'a>(
     glyph: &'a str,
     label: &'a str,
     count: &Count,
-    shortfall: Health,
     (all_good, unmet_lead): (&str, &str),
 ) -> Card<'a> {
     Card {
         icon: glyph,
-        health: health(count, shortfall),
+        health: health(count),
         figure: figure(count),
         label,
         detail: detail(count, all_good, unmet_lead),
