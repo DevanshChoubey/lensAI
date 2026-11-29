@@ -113,8 +113,8 @@ fn tracking_of(data: &BTreeMap<String, String>) -> TrackingKnowledge {
     }
 }
 
-/// Argo CD's tracking method from its ConfigMap, looked up by name in every namespace the user
-/// may list. A refusal, no ConfigMap or several is `Unknown` with the reason.
+/// Argo CD's tracking method from its `ConfigMap`, looked up by name in every namespace the user
+/// may list. A refusal, no `ConfigMap` or several is `Unknown` with the reason.
 pub(super) fn argo_tracking(
     cache: Arc<ClientCache>,
     context: &ContextId,

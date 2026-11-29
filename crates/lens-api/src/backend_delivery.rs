@@ -46,7 +46,7 @@ macro_rules! delivery_trait_methods {
             })
         }
 
-        /// Wave 10: Argo CD's tracking method, read from its `argocd-cm` ConfigMap. `Unknown`
+        /// Wave 10: Argo CD's tracking method, read from its `argocd-cm` `ConfigMap`. `Unknown`
         /// (with a reason) when it is not found, not unique, not readable or not set.
         fn argo_tracking(
             &self,

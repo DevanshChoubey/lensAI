@@ -78,7 +78,7 @@ impl Api {
         crd: CrdKind,
         namespace: &str,
         name: &str,
-        build: impl FnOnce(&CustomObject) -> Result<Built, Refusal> + Send + 'static,
+        make: impl FnOnce(&CustomObject) -> Result<Built, Refusal> + Send + 'static,
     ) -> Ticket<Result<DeliveryPlan, DeliveryPrepareError>> {
         let span = tracing::info_span!("prepare_delivery", context = %context, kind = %crd.kind, name = %name);
         let read = self
@@ -94,7 +94,7 @@ impl Api {
                 }
                 QueryResult::Error(e) => return Err(DeliveryPrepareError::Failed(e)),
             };
-            let built = build(&object).map_err(DeliveryPrepareError::Refused)?;
+            let built = make(&object).map_err(DeliveryPrepareError::Refused)?;
             let request = MergePatchRequest {
                 target: target_of(&context, &crd, &object),
                 resource_version: object.resource_version.clone(),
