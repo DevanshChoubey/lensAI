@@ -401,3 +401,53 @@ PNG of each mock state of its screen and compares it with the mock before merge.
     - **Wave 9 approvals** follow the same split: an approved managed change opens the PR as the approver.
 
 **Decided 2026-11-29** on the owner's delegation: see `docs/plans/decisions.md`.
+
+## Step 0 as built (partial)
+
+Status: **lens-core types and the lens-api engine surface are built on fixtures; lens-app wiring
+(rail, `W`, sidebar, palette, placeholders, PNGs) is NOT built.** It is the open row below.
+
+### Built
+
+- `lens-core::twin`: closed enums and records for incidents, findings (`DetectorKind`, `FindingKey`),
+  coverage, investigations (`InvestigationError`), budget (default 6/hour, 20/day, 20 tool calls,
+  6 minutes), activity, memory (`Fact`, `Runbook` with `ask_first`, `Baseline`), policy
+  (`PolicyChange`), the `Landing` / `LandingOutcome` seam (O14), `TwinView` and `TwinBadge`
+  (precedence: Paused, NotStarted, ContextStale, ModelUnreachable, BudgetUsed, NoModel, Running),
+  `TwinError`, and `Origin::Twin { incident }`.
+- `lens-api`: `Api::{with_twin_seed, with_twin_store, twin_tick, twin_tick_handle, twin_status,
+  twin_start, twin_pause, twin_resume, twin_findings, twin_coverage, twin_incidents, twin_incident,
+  twin_investigate, twin_review, twin_decline, twin_landing, twin_copy_patch,
+  twin_open_pull_request, twin_activity, twin_approvals, twin_memory, twin_add_fact,
+  twin_import_runbook, twin_remember_outcome, twin_forget, twin_edit_baseline,
+  twin_reset_baseline, twin_policy, twin_set_policy}`; exported `InvestigationTicket`,
+  `InvestigationPoll`, `TwinTick`, `TwinStore`, `Loaded`, `SCHEMA_VERSION`, `TwinSeed` (fixtures).
+  Confirming a twin-origin plan records its outcome on the incident (`actions.rs`, `helm.rs`).
+- `lens-app`: only the `Origin::Twin` arm of the confirmation origin line ("Proposed by the twin").
+
+### Deviations
+
+- The twin has its own proposal registry; a twin proposal cannot be reviewed as an assistant one.
+- A proposal is accepted only when a finding names its target (same name, or an owned-name prefix).
+- Policies are in memory; settings keys are task E8.
+- `ResourceKind` has no Certificate or HelmRelease, so findings name the Secret or Deployment and
+  carry the real kind in a reading. Cert and memory-limit fixes are shown as text (O6).
+- Budget upper caps are engine choices: 60/hour, 500/day, 100 tool calls, 60 minutes.
+- Seeded incidents INC-0412..0410 (the NoActionNeeded, Monitoring and closed ones) lack diagnoses.
+- Real clusters: `twin_start` returns `Unsupported "not built yet"` (halves A8-E8).
+- `twin_copy_patch` / `twin_open_pull_request` return `Unsupported "not built yet"` when the
+  landing is a patch or pull request (O14 seam); no mock screens were built for these states.
+
+### Open rows
+
+- lens-app: rail item and badge, `W`, twin sidebar, palette entries, keymap scope, Esc back,
+  cite links, Approve into the existing dialog, placeholders for home, incident, findings,
+  memory, policies, activity; app tests; PNGs compared with the mock. **Not done.**
+- FixtureScript variants for the twin (node cordon, no-action, timeout); the twin currently
+  reuses `AnswerAndProposal`.
+- Fixture-backend read additions and IR-1 to IR-3 stubs on `ClusterBackend`; rows in
+  `docs/interface-requests.md`.
+- Tests still to write: store (corrupt, unknown version, 0600, forget leaves no bytes), landing
+  variants, policy validation, badge precedence, the seven incident severities (pending: derive
+  from the plan table), DetectorKind severities, `FindingKey` determinism.
+- Injection test: a proposal for an object no finding names is rejected (code exists, untested).
