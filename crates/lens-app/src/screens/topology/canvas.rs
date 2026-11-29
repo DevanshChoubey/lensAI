@@ -224,8 +224,9 @@ fn dashed_rect(
 }
 
 /// The two lines of a card: `Kind · namespace · port N`, then the name and, for a workload, its
-/// ready count (`rd` in the mock). A node the engine worded itself (a placeholder) draws its two
-/// lines as given. Text is cut with an ellipsis at the card's edge.
+/// ready count (`rd` in the mock) as its own pill at the right, never cut (UXR-O2). A node the
+/// engine worded itself (a placeholder) draws its two lines as given. Names are cut in the middle
+/// so the end that tells nodes apart stays; the card's tooltip has them whole.
 #[expect(clippy::float_arithmetic, reason = "geometry in points (rule A8)")]
 fn text_lines(painter: &egui::Painter, p: &Palette, scale: Scale, node: &TopologyNode, rect: Rect) {
     let inset = scale.len(10.0);
@@ -237,34 +238,63 @@ fn text_lines(painter: &egui::Painter, p: &Palette, scale: Scale, node: &Topolog
     let port = node
         .port
         .map_or_else(String::new, |p| format!(" \u{b7} port {p}"));
-    let (kind, name) = match &node.lines {
-        Some(lines) => (lines.first.clone(), lines.second.clone()),
-        None => (
-            format!("{}{ns}{port}", node.kind.label()),
-            ready_short(node).map_or_else(
-                || node.name.clone(),
-                |short| format!("{}  {short}", node.name),
-            ),
-        ),
-    };
     let small = FontId::proportional(scale.len(11.0).max(9.0));
     let bold = theme::semibold_font(scale.len(12.0).max(9.5));
+    let (kind, name, ready) = match &node.lines {
+        Some(lines) => (lines.first.clone(), lines.second.clone(), None),
+        None => {
+            let (name, ready) = name_and_ready(painter, node, &bold, width);
+            (format!("{}{ns}{port}", node.kind.label()), name, ready)
+        }
+    };
+    let kind = crate::shell::mid_fit(painter, &kind, &small, width);
     one_line(
         painter,
         &kind,
-        small,
+        small.clone(),
         p.ink_3,
         pos2(rect.left() + inset, rect.top() + scale.len(8.0)),
         width,
     );
-    one_line(
-        painter,
-        &name,
-        bold,
-        p.ink,
-        pos2(rect.left() + inset, rect.top() + scale.len(30.0)),
-        width,
-    );
+    let name_at = pos2(rect.left() + inset, rect.top() + scale.len(30.0));
+    one_line(painter, &name, bold, p.ink, name_at, width);
+    if let Some(ready) = ready {
+        let tone = match node.tone {
+            Tone::Bad => p.bad,
+            Tone::Warn => p.warn,
+            Tone::Ok => p.ok,
+            Tone::Idle => p.ink_3,
+        };
+        let galley = painter.layout_no_wrap(ready, small, tone);
+        let size = galley.size() + vec2(scale.len(10.0), scale.len(4.0));
+        let pill = Rect::from_min_size(
+            pos2(rect.right() - inset - size.x, name_at.y - scale.len(1.0)),
+            size,
+        );
+        painter.rect_filled(pill, CornerRadius::same(255), tone.gamma_multiply(0.14));
+        painter.galley(pill.center() - galley.size() / 2.0, galley, tone);
+    }
+}
+
+/// The name a card draws, cut in the middle to the width left beside the ready pill, and the
+/// pill's words (`None` when the kind carries no count). The count is never cut (UXR-O2).
+#[expect(clippy::float_arithmetic, reason = "geometry in points (rule A8)")]
+pub(super) fn name_and_ready(
+    painter: &egui::Painter,
+    node: &TopologyNode,
+    font: &FontId,
+    width: f32,
+) -> (String, Option<String>) {
+    let ready = ready_short(node);
+    let pill = ready.as_ref().map_or(0.0, |r| {
+        painter
+            .layout_no_wrap(r.clone(), font.clone(), Color32::PLACEHOLDER)
+            .size()
+            .x
+            + 18.0
+    });
+    let name = crate::shell::mid_fit(painter, &node.name, font, (width - pill).max(0.0));
+    (name, ready)
 }
 
 /// The ready count a workload's card carries; other kinds carry none (the mock's `rd`).

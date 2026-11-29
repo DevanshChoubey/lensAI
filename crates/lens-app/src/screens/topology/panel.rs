@@ -56,24 +56,21 @@ pub(super) fn edges_of<'a>(
     (into, out)
 }
 
-/// Draws the panel for `node`, or the hint when nothing is selected. A click on a link is pushed
-/// to `out`.
+/// Draws the details panel for `node`, with its Close bar. A click on a link is pushed to `out`;
+/// true when Close was clicked.
 pub(super) fn show(
     ui: &mut Ui,
     theme: &Theme,
     view: &TopologyView,
-    node: Option<&TopologyNode>,
+    node: &TopologyNode,
     out: &mut Vec<Request>,
-) {
+) -> bool {
+    let closed = bar(ui, &theme.palette);
     ScrollArea::vertical()
         .id_salt("topology-panel")
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            let Some(node) = node else {
-                hint(ui, &theme.palette);
-                return;
-            };
             head(ui, &theme.palette, node);
             facts(ui, &theme.palette, view, node);
             if let Some(extra) = not_ready_notice(node) {
@@ -91,24 +88,46 @@ pub(super) fn show(
                 ui.label(RichText::new(FOOTER).size(12.0).color(theme.palette.ink_3));
             });
         });
+    closed
 }
+
+/// The mock's `.pane-bar`: "Details" and a Close button (UXR-P1). True when Close was clicked.
+fn bar(ui: &mut Ui, p: &Palette) -> bool {
+    let mut closed = false;
+    Frame::new()
+        .inner_margin(Margin::symmetric(12, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Details").size(12.0).color(p.ink_3));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let close = ui
+                        .add(
+                            egui::Button::new(RichText::new(theme::icons::X).color(p.ink_3))
+                                .frame(false),
+                        )
+                        .on_hover_text("Close (Esc)");
+                    close.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Close details")
+                    });
+                    closed = close.clicked();
+                });
+            });
+        });
+    ui.painter().hline(
+        ui.min_rect().x_range(),
+        ui.min_rect().bottom(),
+        Stroke::new(1.0, p.line),
+    );
+    closed
+}
+
+/// The words over the canvas while nothing is selected.
+pub(super) const HINT: &str =
+    "Select a node to see what it calls, what calls it and why each edge exists.";
 
 /// The mock's closing words of the panel.
 pub(super) const FOOTER: &str = "Edges come from Ingress rules, Service selectors and environment variables that name hosts (host and port only; values from Secrets and ConfigMaps are not read). They are not traffic measurements.";
-
-fn hint(ui: &mut Ui, p: &Palette) {
-    Frame::new().inner_margin(Margin::same(16)).show(ui, |ui| {
-        ui.add(
-            Label::new(
-                RichText::new(
-                    "Select a node to see what it calls, what calls it and why each edge exists.",
-                )
-                .color(p.ink_3),
-            )
-            .wrap(),
-        );
-    });
-}
 
 /// `.dhead`: "Service in <b>payments</b>" and the name.
 fn head(ui: &mut Ui, p: &Palette, node: &TopologyNode) {

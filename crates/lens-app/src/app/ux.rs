@@ -28,6 +28,10 @@ impl Running {
         match action {
             crate::keymap::UxAction::ContextSwitcher => crate::shell::open_switcher(ctx),
             crate::keymap::UxAction::Refresh => self.refresh(),
+            // The Topology screen takes its zoom keys itself (`Scope::Topology`).
+            crate::keymap::UxAction::ZoomIn
+            | crate::keymap::UxAction::ZoomOut
+            | crate::keymap::UxAction::ZoomFit => {}
         }
     }
 }

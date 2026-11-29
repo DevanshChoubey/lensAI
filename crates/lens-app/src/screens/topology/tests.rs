@@ -163,8 +163,11 @@ fn the_cap_banner_names_what_was_hidden() {
     // provenance: mock capped banner: "Showing 150 of 412 objects", "262 are hidden: 61
     // Deployments, 4 StatefulSets, 9 DaemonSets, 134 Services and 54 Ingresses" (the engine now
     // orders the hidden kinds as the mock does), "Every object that is not ready is shown."
-    let h = harness(TopologyOutcome::View(fx::view_capped()), None);
+    let mut h = harness(TopologyOutcome::View(fx::view_capped()), None);
     assert!(shown(&h, "Showing 150 of 412 objects"));
+    // The counts sit behind the one-line banner's Details (UXR-P2).
+    h.get_by_label("Details").click();
+    h.run_steps(3);
     assert!(shown(
         &h,
         "262 are hidden: 61 Deployments, 4 StatefulSets, 9 DaemonSets, 134 Services and 54 Ingresses."
@@ -177,7 +180,10 @@ fn the_cap_banner_names_what_was_hidden() {
 fn many_failing_says_some_not_ready_objects_are_hidden_too() {
     // provenance: mock capped2: "More than 150 objects are not ready, so some that are not
     // ready are hidden too: 38 of the hidden objects" and a way to Problems.
-    let h = harness(TopologyOutcome::View(fx::view_capped_many_failing()), None);
+    let mut h = harness(TopologyOutcome::View(fx::view_capped_many_failing()), None);
+    // The counts sit behind the one-line banner's Details (UXR-P2).
+    h.get_by_label("Details").click();
+    h.run_steps(3);
     assert!(shown(
         &h,
         "More than 150 objects are not ready, so some that are not ready are hidden too: 38 of the hidden objects."
