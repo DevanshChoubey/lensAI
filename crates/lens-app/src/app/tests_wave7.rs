@@ -41,7 +41,9 @@ fn open_staging(h: &mut H) {
     });
 }
 
-fn build(services: Services) -> (H, Arc<TestClock>) {
+fn build(mut services: Services) -> (H, Arc<TestClock>) {
+    // Never the real keychain: opening the Assistant pane asks the vault whether it exists.
+    services.vault.get_or_insert_with(KeyVault::memory);
     let clock = Arc::new(TestClock::default());
     let app = App::with_services(
         Arc::new(FixtureBackend::demo()),
@@ -250,9 +252,88 @@ fn the_lock_hides_the_window_and_unlocks_after_a_cancel_then_a_sign_in() {
     wait_until(&mut h, "the cancelled sign-in", |h| {
         has_label(h, "Sign-in cancelled")
     });
+    // The card is centred by its last frame's size; let it settle under the new notice.
+    h.run_steps(2);
     h.get_by_label("Unlock with system sign-in").click();
     wait_until(&mut h, "the unlock", |h| has_label(h, "Port forwards"));
     assert!(!shown(&h, "is locked"));
+}
+
+#[test]
+fn the_lock_card_has_the_mocks_words_and_its_buttons_side_by_side() {
+    // provenance: observed: design/mock/index.html openLock("manual"): the card's title, the four
+    // list items, the two buttons in one row (`display:flex;gap:8px;justify-content:center`) and
+    // the footer.
+    let (mut h, _clock) = signing_in([]);
+    ctrl(&mut h, egui::Key::L);
+    h.run_steps(2);
+    for text in [
+        "lens-oss is locked",
+        "Locked with Ctrl+L.",
+        "Watches, port forwards and terminals keep running. Terminal text is hidden.",
+        "Confirmations that were waiting were cancelled, and revealed values were hidden.",
+        "A question the assistant was working on was stopped.",
+        "Nothing can be confirmed or changed until you unlock.",
+        "Locking hides this window. It does not protect your kubeconfig files.",
+    ] {
+        assert!(shown(&h, text), "{text}");
+    }
+    let go = h.get_by_label("Unlock with system sign-in").rect();
+    let quit = h.get_by_label("Quit lens-oss").rect();
+    assert!((go.center().y - quit.center().y).abs() < 1.0, "one row");
+    assert!(quit.min.x > go.max.x, "Quit is right of Unlock");
+    assert!(quit.min.x - go.max.x < 12.0, "a gap of 8");
+    let centre = SIZE.x / 2.0;
+    assert!(
+        (f32::midpoint(go.min.x, quit.max.x) - centre).abs() < 40.0,
+        "centred"
+    );
+}
+
+#[test]
+fn escape_and_clicks_do_not_dismiss_the_lock() {
+    // provenance: observed: design/mock/NOTES.md "Lock gate": "Opaque, not dismissable (Esc and
+    // clicks do nothing)".
+    let (mut h, _clock) = signing_in([]);
+    ctrl(&mut h, egui::Key::L);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    for pos in [egui::pos2(60.0, 300.0), egui::pos2(700.0, 880.0)] {
+        h.event(egui::Event::PointerMoved(pos));
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+    }
+    h.run_steps(2);
+    assert!(shown(&h, "is locked"));
+    assert!(!shown(&h, "Port forwards"));
+}
+
+#[test]
+fn an_idle_lock_names_the_idle_time_from_the_setting() {
+    // provenance: observed: design/mock/index.html openLock("idle") names the 15 minute setting;
+    // the 1 h wording is derived from the same sentence with the setting's own label.
+    let settings = Settings {
+        lock_after: lens_core::LockAfter::Hour1,
+        ..Settings::default()
+    };
+    let (mut h, clock) = build(Services {
+        settings: Some(Arc::new(SettingsStore::in_memory(settings))),
+        authenticator: Some(Arc::new(FixtureAuthenticator::new([]))),
+        ..Services::default()
+    });
+    h.run_steps(2);
+    clock.advance(60 * 60);
+    h.run_steps(3);
+    assert!(shown(
+        &h,
+        "Locked after 1 hour without keyboard or pointer input."
+    ));
 }
 
 #[test]
@@ -309,7 +390,12 @@ fn the_idle_timer_locks_after_the_setting_on_the_injected_clock() {
     clock.advance(60);
     h.run_steps(2);
     assert!(shown(&h, "is locked"));
-    assert!(shown(&h, "Locked after no keyboard or pointer input."));
+    // observed: design/mock/index.html openLock("idle"): "Locked after 15 minutes without
+    // keyboard or pointer input."
+    assert!(shown(
+        &h,
+        "Locked after 15 minutes without keyboard or pointer input."
+    ));
 }
 
 #[test]
