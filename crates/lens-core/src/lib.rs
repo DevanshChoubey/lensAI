@@ -35,6 +35,7 @@ mod problems;
 mod quantity;
 mod query;
 mod rows;
+mod scaling;
 mod secrets;
 mod settings;
 mod terminal;
@@ -105,6 +106,7 @@ pub use problems::{
 pub use quantity::{InvalidQuantity, QuantityError, parse_bytes, parse_cpu_millis};
 pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, Target};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
+pub use scaling::*;
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
 pub use settings::{
     AppliedSettings, AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind, RevealMode,
