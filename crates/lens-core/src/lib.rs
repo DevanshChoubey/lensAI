@@ -16,6 +16,7 @@ mod deployments;
 mod events;
 mod forward;
 mod helm;
+mod helm_history;
 mod kind_detail;
 mod kinds;
 mod logs;
@@ -49,6 +50,7 @@ pub use helm::{
     ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ReleaseStatus, RevisionEntry,
     UnreadableRelease, release_secret_name,
 };
+pub use helm_history::UnreadableRevisions;
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
 pub use kinds::KindList;
 pub use logs::{LogLine, StreamState, sanitize_log_text};

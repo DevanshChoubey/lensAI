@@ -13,12 +13,14 @@
 //!   banner), and a capped one (what was hidden, by kind).
 //! - A node is selected by clicking its card. The selection is a [`NodeId`]; one that is no longer
 //!   in the graph shows the hint, not a stale panel.
-//! - Left out, not faked: the mock's "Choose namespaces" and "Copy the refusal" buttons (nothing
-//!   in the app opens the scope picker from a screen, and the refusal carries no server text),
-//!   and a link to Logs (Logs opens from a pod, not from a screen). The words point at the scope
-//!   chip instead.
-//! - The mock's "+ N more objects" box is a placeholder node the engine places (layer 0, below the
-//!   rest), drawn like any other node; the cap banner carries the per-kind counts.
+//! - "Choose namespaces" (empty state, cap banner) opens the scope chip's list through
+//!   `shell::open_picker`; the screen owns no scope (rule D4).
+//! - Left out, not faked: the mock's "Copy the refusal" button (the refusal carries no server
+//!   text) and a link to Logs (Logs opens from a pod, not from a screen). The words point at the
+//!   scope chip instead.
+//! - The mock's "+ N more objects" box is a placeholder node the engine places (layer 0, under
+//!   the first node, as the mock puts it under the Ingress), drawn like any other node; the cap
+//!   banner carries the per-kind counts.
 
 mod canvas;
 mod geometry;

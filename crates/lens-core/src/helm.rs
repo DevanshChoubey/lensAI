@@ -149,6 +149,12 @@ pub struct ReleaseRow {
     pub app_version: Option<String>,
     /// When this revision was last deployed.
     pub updated: Option<SystemTime>,
+    /// How many pods of the release's workloads (Deployments, `StatefulSets` and `DaemonSets` named
+    /// in its manifest) are not ready, for the list's "pods failing" badge. `None` when the
+    /// engine could not read it (no manifest, no access to the workloads, a workload that is not
+    /// there): never `Some(0)` for a number nobody read (rule A1). Helm's storage holds no pod
+    /// status, so this is the live status joined to the manifest.
+    pub pods_failing: Option<u32>,
 }
 
 impl ReleaseRow {
@@ -594,6 +600,7 @@ mod tests {
             chart_version: Some("7.0.0".to_owned()),
             app_version: Some("7.0.0".to_owned()),
             updated: Some(UNIX_EPOCH),
+            pods_failing: None,
         }
     }
 

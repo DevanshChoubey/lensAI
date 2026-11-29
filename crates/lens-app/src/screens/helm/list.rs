@@ -133,7 +133,14 @@ fn row_cell(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &ReleaseRow, col: usize) {
         APP_VERSION => or_unknown(ui, row.app_version.clone()),
         REVISION => text_cell(ui, RichText::new(row.revision.to_string()).color(p.ink)),
         STATUS => {
-            pill(ui, &p, PillTone::of(row.status.tone()), row.status.label());
+            ui.horizontal(|ui| {
+                pill(ui, &p, PillTone::of(row.status.tone()), row.status.label());
+                // The engine counted the pods (rule C5): the badge appears for a number above
+                // zero, and an unread count (`None`) draws nothing, as the mock's badge-less rows.
+                if row.pods_failing.is_some_and(|n| n > 0) {
+                    pill(ui, &p, PillTone::Bad, "pods failing");
+                }
+            });
         }
         UPDATED => match row.updated {
             Some(at) => text_cell(

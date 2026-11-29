@@ -17,6 +17,16 @@ pub fn scope_label(scope: &NamespaceScope) -> &str {
     }
 }
 
+/// The popup's id: the chip toggles it, and a screen's "Choose namespaces" button opens it.
+const POPUP_ID: &str = "scope-chip";
+
+/// Opens the namespace list the scope chip opens (the mock's `data-act="ns"` buttons). The
+/// chip draws the popup and reports the pick as it does for a click on the chip; a screen only
+/// asks, and owns no scope (rule D4).
+pub(crate) fn open_picker(ctx: &egui::Context) {
+    Popup::open_id(ctx, Id::new(POPUP_ID));
+}
+
 /// What the popup lists, as data (pure, so it is tested without a UI).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NamespaceChoices {
@@ -85,7 +95,7 @@ pub(super) fn scope_chips(
             NamespaceScope::All => false,
             NamespaceScope::One(_) => true,
         };
-        let id = Id::new("scope-chip");
+        let id = Id::new(POPUP_ID);
         let button = chip_frame(ui, palette, on, |ui| {
             let ink = if on { palette.accent } else { palette.ink_2 };
             let icon = if on { palette.accent } else { palette.ink_3 };
