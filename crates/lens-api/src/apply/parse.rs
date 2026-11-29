@@ -129,15 +129,9 @@ pub(crate) fn key_line(text: &str, path: &[&str]) -> Option<u32> {
 }
 
 /// Whether `edited` still names the object being edited: `apiVersion`, `kind`, name and
-/// namespace. `live` supplies the `apiVersion` the cluster serves the object under; the kind's
-/// own is the fallback when the live document lacks one.
-pub(crate) fn identity(
-    edited: &Value,
-    text: &str,
-    live: &Value,
-    target: &ObjectRef,
-) -> Result<(), ApplyCheck> {
-    let expected_api = text_of(live, &["apiVersion"]).unwrap_or(target.kind.api_version());
+/// namespace. Every kind the app edits is a built-in one, so the `apiVersion` is the kind's own.
+pub(crate) fn identity(edited: &Value, text: &str, target: &ObjectRef) -> Result<(), ApplyCheck> {
+    let expected_api = target.kind.api_version();
     let wrong = |path: &[&str], found: Option<&str>, expected: &str| {
         let what = path.join(".");
         let at =
@@ -258,18 +252,16 @@ mod tests {
     fn a_changed_identity_is_invalid_and_points_at_the_field() {
         // provenance: derived from docs/plans/wave-5.md step 0 (Edit YAML, point 3): apiVersion,
         // kind, name and namespace must equal the target's; a changed identity is Invalid.
-        let live = parse(MOCK_INVALID.replace("[3", "3").as_str()).unwrap();
         let target = deployment();
         let ok = MOCK_INVALID.replace("[3", "3");
         let doc = parse(&ok).unwrap();
-        assert_eq!(identity(&doc, &ok, &live, &target), Ok(()));
+        assert_eq!(identity(&doc, &ok, &target), Ok(()));
         let renamed = ok.replace(
             "name: payments-gateway\n  namespace",
             "name: other\n  namespace",
         );
         let doc = parse(&renamed).unwrap();
-        let Err(ApplyCheck::Invalid { line, message }) = identity(&doc, &renamed, &live, &target)
-        else {
+        let Err(ApplyCheck::Invalid { line, message }) = identity(&doc, &renamed, &target) else {
             panic!("a rename must be refused");
         };
         assert_eq!(line, Some(4));
@@ -277,19 +269,19 @@ mod tests {
         let moved = ok.replace("namespace: payments", "namespace: other");
         let doc = parse(&moved).unwrap();
         assert!(matches!(
-            identity(&doc, &moved, &live, &target),
+            identity(&doc, &moved, &target),
             Err(ApplyCheck::Invalid { line: Some(5), .. })
         ));
         let kind = ok.replace("kind: Deployment", "kind: StatefulSet");
         let doc = parse(&kind).unwrap();
         assert!(matches!(
-            identity(&doc, &kind, &live, &target),
+            identity(&doc, &kind, &target),
             Err(ApplyCheck::Invalid { line: Some(2), .. })
         ));
         let api = ok.replace("apps/v1", "apps/v1beta1");
         let doc = parse(&api).unwrap();
         assert!(matches!(
-            identity(&doc, &api, &live, &target),
+            identity(&doc, &api, &target),
             Err(ApplyCheck::Invalid { line: Some(1), .. })
         ));
     }

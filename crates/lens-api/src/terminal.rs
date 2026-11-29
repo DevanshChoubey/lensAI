@@ -487,3 +487,178 @@ impl Drop for TerminalSession {
         self.cleanup.run();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lens_core::{QueryErrorKind, Target};
+    use std::time::{Duration, UNIX_EPOCH};
+
+    struct Fixed;
+
+    impl Clock for Fixed {
+        fn now(&self) -> std::time::SystemTime {
+            UNIX_EPOCH + Duration::from_secs(1_000)
+        }
+    }
+
+    fn session(
+        capacity: usize,
+        start: impl FnOnce(TermIo) -> BoxFuture<Result<(), QueryError>>,
+    ) -> (tokio::runtime::Runtime, TerminalSession) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let session = TerminalSession::spawn(
+            SessionSetup {
+                handle: Some(runtime.handle()),
+                kind: TerminalKind::Local {
+                    context: lens_core::ContextId("c".to_owned()),
+                },
+                capacity,
+                repaint: Arc::new(|| {}),
+                clock: Arc::new(Fixed),
+                cleanup: CleanupCell::new(None),
+            },
+            start,
+            tracing::Span::none(),
+        );
+        (runtime, session)
+    }
+
+    fn error(kind: QueryErrorKind, message: &str) -> QueryError {
+        QueryError {
+            kind,
+            target: Target {
+                context: lens_core::ContextId("c".to_owned()),
+                namespace: None,
+                kind: "Pod".to_owned(),
+                name: None,
+            },
+            message: message.to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_ring_is_bounded_and_counts_what_it_dropped() {
+        // provenance: derived from rule D3 (bounded buffers that count what they drop) and the
+        // documented chunking: 100,000 bytes into a ring of one 16,384-byte chunk keeps only the
+        // newest whole chunk; the byte count of what was dropped is exact.
+        let total = 100_000_usize;
+        let (runtime, session) = session(MAX_OUTPUT_CHUNK, move |io| {
+            Box::pin(async move {
+                io.output.bytes(&vec![b'a'; total]);
+                Ok(())
+            })
+        });
+        runtime.block_on(tokio::task::yield_now());
+        let out = session.read_from(0);
+        assert!(out.bytes.len() <= MAX_OUTPUT_CHUNK, "{}", out.bytes.len());
+        assert_eq!(out.next, total as u64);
+        assert_eq!(out.missed + out.bytes.len() as u64, total as u64);
+        assert_eq!(session.dropped_bytes(), out.missed);
+        // Asking again from where it left off finds nothing new and nothing missed.
+        let again = session.read_from(out.next);
+        assert_eq!((again.bytes.is_empty(), again.missed), (true, 0));
+    }
+
+    #[test]
+    fn a_reader_that_keeps_up_misses_nothing() {
+        // provenance: derived from rule D3: only an overflowing ring drops bytes.
+        let (runtime, session) = session(DEFAULT_TERMINAL_BUFFER, |io| {
+            Box::pin(async move {
+                io.output.bytes(b"hello ");
+                io.output.bytes(b"world");
+                Ok(())
+            })
+        });
+        runtime.block_on(tokio::task::yield_now());
+        let first = session.read_from(0);
+        assert_eq!(
+            (first.bytes.as_slice(), first.missed),
+            (&b"hello world"[..], 0)
+        );
+        assert_eq!(session.dropped_bytes(), 0);
+    }
+
+    #[test]
+    fn input_is_bounded_and_refusals_are_visible() {
+        // provenance: derived from rule D3 and the documented write contract: a paste over 64 KiB
+        // is refused whole, a full queue says so, and nothing blocks.
+        let (_runtime, session) = session(MAX_OUTPUT_CHUNK, |io| {
+            // Holds the input but never reads it, so the queue fills.
+            Box::pin(async move {
+                let _held = io;
+                std::future::pending::<Result<(), QueryError>>().await
+            })
+        });
+        assert_eq!(
+            session.write(&vec![0; MAX_WRITE + 1]),
+            Err(TermWriteError::TooLong)
+        );
+        let mut refused = None;
+        for _ in 0..(INPUT_QUEUE + 8) {
+            if let Err(error) = session.write(b"x") {
+                refused = Some(error);
+                break;
+            }
+        }
+        assert_eq!(refused, Some(TermWriteError::Full));
+    }
+
+    #[test]
+    fn how_the_backend_ends_decides_the_final_state() {
+        // provenance: derived from rule A2: a session never keeps looking open once its source is
+        // gone, and the reason is concrete.
+        let (runtime, failed) = session(MAX_OUTPUT_CHUNK, |_io| {
+            Box::pin(async { Err(error(QueryErrorKind::ConnectionFailed, "no route")) })
+        });
+        runtime.block_on(tokio::task::yield_now());
+        assert!(matches!(failed.state(), TermState::Failed(e) if e.message == "no route"));
+
+        let (runtime, lost) = session(MAX_OUTPUT_CHUNK, |io| {
+            Box::pin(async move {
+                io.output.bytes(b"x");
+                Err(error(QueryErrorKind::ConnectionFailed, "reset"))
+            })
+        });
+        runtime.block_on(tokio::task::yield_now());
+        assert!(matches!(
+            lost.state(),
+            TermState::Ended { reason, .. } if reason == "connection lost: reset"
+        ));
+
+        let (runtime, closed) = session(MAX_OUTPUT_CHUNK, |_io| Box::pin(async { Ok(()) }));
+        runtime.block_on(tokio::task::yield_now());
+        assert!(matches!(
+            closed.state(),
+            TermState::Ended { reason, .. } if reason == "the connection closed"
+        ));
+    }
+
+    #[test]
+    fn dropping_the_session_drops_the_backend_future() {
+        // provenance: derived from rule D4: dropping a session closes the server connection, so
+        // the backend future must be dropped promptly.
+        struct Flag(Arc<std::sync::atomic::AtomicBool>);
+        impl Drop for Flag {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = Flag(Arc::clone(&dropped));
+        let (runtime, session) = session(MAX_OUTPUT_CHUNK, move |_io| {
+            Box::pin(async move {
+                let _flag = flag;
+                std::future::pending::<()>().await;
+                Ok(())
+            })
+        });
+        runtime.block_on(tokio::task::yield_now());
+        assert!(!dropped.load(Ordering::SeqCst));
+        drop(session);
+        runtime.block_on(tokio::task::yield_now());
+        assert!(dropped.load(Ordering::SeqCst));
+    }
+}

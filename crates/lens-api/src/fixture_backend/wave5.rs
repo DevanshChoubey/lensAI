@@ -253,6 +253,13 @@ impl FixtureBackend {
             .iter()
             .find(|pod| pod.object() == *target)
             .cloned();
+        let attach_failure = self
+            .scenario(&target.context)
+            .and_then(|scenario| scenario.node_shell_attach_failure.clone());
+        if let (Some(_), Some(message)) = (&created, attach_failure) {
+            let error = other(target, QueryErrorKind::ConnectionFailed, message);
+            return Box::pin(async move { Err(error) });
+        }
         let script = if let Some(pod) = created {
             let host = pod.node.split('.').next().unwrap_or(&pod.node).to_owned();
             let prompt = format!("root@{host}:/# ");

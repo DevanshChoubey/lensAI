@@ -25,10 +25,38 @@ mod demo;
 mod demo_detail;
 mod demo_kinds;
 mod demo_sections;
+mod demo_wave5;
 mod demo_workloads;
 mod io;
 mod io_wave4;
 mod wave5;
+
+impl FixtureBackend {
+    /// A copy of `context`'s scenario, for a test to change and hand back.
+    #[cfg(test)]
+    pub(crate) fn scenario_for_tests(&self, context: &str) -> Scenario {
+        self.scenario(&ContextId(context.to_owned()))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// This backend with `context`'s scenario replaced.
+    #[cfg(test)]
+    pub(crate) fn with_scenario_for_tests(mut self, context: &str, scenario: &Scenario) -> Self {
+        for (info, current) in &mut self.contexts {
+            if info.id.0 == context {
+                *current = scenario.clone();
+            }
+        }
+        self
+    }
+}
+
+/// The demo's Deployment text, for tests that edit it.
+#[cfg(test)]
+pub(crate) fn payments_gateway_yaml_for_tests(version: &str, replicas: u32, tag: &str) -> String {
+    demo_wave5::payments_gateway_yaml(version, replicas, tag)
+}
 
 pub use wave5::{ApplyBehavior, ExecScript};
 
@@ -155,6 +183,9 @@ pub struct Scenario {
     pub exec: BTreeMap<(String, String), ExecScript>,
     /// Node-shell debug pods an earlier session left behind (the leftover offer).
     pub leftover_node_shell_pods: Vec<lens_core::NodeShellPod>,
+    /// When set, a node shell's attach fails with this message after the pod was created, to
+    /// check that the pod is deleted at once.
+    pub node_shell_attach_failure: Option<String>,
     /// The ready pods behind each service, by `(namespace, service)`. A pod forwards to itself.
     pub forward_pods: BTreeMap<(String, String), Vec<String>>,
 }
@@ -192,6 +223,21 @@ impl FixtureBackend {
     pub fn demo_dropping_after(drop_after: Duration) -> Self {
         Self::new(demo::contexts(drop_after))
     }
+
+    /// Like [`FixtureBackend::demo`], with `staging-eu` answering Edit YAML applies as `apply`
+    /// says: accepted, rejected by the mock's admission webhook, or moved (the mock's conflict).
+    pub fn demo_with_apply(apply: &ApplyBehavior) -> Self {
+        let mut contexts = demo::contexts(Duration::from_secs(20));
+        for (info, scenario) in &mut contexts {
+            if info.id.0 == "staging-eu" {
+                scenario.apply = apply.clone();
+            }
+        }
+        Self::new(contexts)
+    }
+
+    /// The webhook text the mock shows for a rejected apply.
+    pub const MOCK_WEBHOOK_REJECTION: &'static str = "admission webhook images.policy.example.com denied it: images must come from registry.example.com/approved/";
 
     fn scenario_for(&self, target: &ObjectRef) -> Result<&Scenario, Box<QueryError>> {
         self.scenario(&target.context)

@@ -285,6 +285,10 @@ mod tests;
 #[cfg(test)]
 mod tests_actions;
 #[cfg(test)]
+mod tests_apply;
+#[cfg(test)]
+mod tests_forwards;
+#[cfg(test)]
 mod tests_kinds;
 #[cfg(test)]
 mod tests_overview;
@@ -292,5 +296,7 @@ mod tests_overview;
 mod tests_reveal;
 #[cfg(test)]
 mod tests_streams;
+#[cfg(test)]
+mod tests_terminals;
 #[cfg(test)]
 mod tests_workloads;
