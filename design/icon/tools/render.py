@@ -14,10 +14,14 @@ SIZES = [512, 128, 48, 32, 24, 16]
 NAMES = {"confirm": "Confirm", "twin": "Twin", "prompt": "Prompt", "tab": "Context tab",
          "bars": "Honest bars", "bridge": "Bridge",
          "mirror": "Mirror", "pixel": "Pixel twin", "split": "Split", "headset": "On call",
-         "twinhuman": "Twin + person", "reflection": "Reflection"}
+         "twinhuman": "Twin + person", "reflection": "Reflection",
+         "sre-side": "A. Side by side", "sre-overlap": "B. Overlap", "sre-pair": "C. Pair",
+         "sre-heavy": "D. Heavy overlap"}
+SMALL = (16, 24)  # sizes that use <slug>-small.svg / <slug>-small-mono.svg when those exist
 # set name -> (concept order, contact sheet file)
 SETS = {"abstract": (["twin", "confirm", "bridge", "bars", "prompt", "tab"], "contact-sheet.png"),
-        "twin": (["mirror", "pixel", "headset", "twinhuman", "split", "reflection"], "contact-sheet-twin.png")}
+        "twin": (["mirror", "pixel", "headset", "twinhuman", "split", "reflection"], "contact-sheet-twin.png"),
+        "final": (["sre-side", "sre-overlap", "sre-pair", "sre-heavy"], "contact-sheet-final.png")}
 LIGHT, DARK = (242, 243, 245), (24, 26, 30)
 
 
@@ -34,9 +38,12 @@ def render_concept(s: str) -> None:
     """
     jobs, parts, y = [], [], PAD
     for suffix, color in VARIANTS:
-        body = (CON / f"{s}{'-mono' if suffix else ''}.svg").read_text()
+        mono = "-mono" if suffix else ""
+        body_big = (CON / f"{s}{mono}.svg").read_text()
+        small = CON / f"{s}-small{mono}.svg"
         x = PAD
         for z in SIZES:
+            body = small.read_text() if z in SMALL and small.exists() else body_big
             # Inline SVGs share one document, so give each copy its own ids.
             n = len(jobs)
             body_n = re.sub(r'id="([\w-]+)"', rf'id="\1-{n}"', body)

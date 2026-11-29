@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Pair: both wear headsets; the pulse runs between the human SRE and the twin. -->
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="496"><stop offset="0" stop-color="#C42C7B"/><stop offset="1" stop-color="#9C1D5F"/></linearGradient></defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#g)"/>
+  <rect x="22" y="22" width="468" height="468" rx="106" fill="none" stroke="#E0569C" stroke-width="12"/>
+  <g fill="#FFFFFF"><circle cx="150" cy="222" r="50"/><path d="M82 400 V360 A68 54 0 0 1 218 360 V400 Z"/></g>
+  <g fill="#151A21" stroke="#151A21"><path d="M82 222 A68 68 0 0 1 218 222" fill="none" stroke-width="24"/><rect x="67" y="205" width="30" height="52" rx="13" stroke="none"/><rect x="203" y="205" width="30" height="52" rx="13" stroke="none"/></g>
+  <g fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round"><circle cx="362" cy="222" r="37"/><path d="M306 386 V360 A56 40 0 0 1 418 360 V386 Z"/></g>
+  <g stroke="#FFFFFF"><path d="M294 222 A68 68 0 0 1 430 222" fill="none" stroke-width="18"/></g>
+  <g stroke="#F6B8D8"><path d="M226 258 H244 L256 226 L272 292 L284 258 H290" fill="none" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>
