@@ -365,7 +365,16 @@ impl PodDetailScreen {
                 let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
                 ui.painter().rect_filled(dot, 2, color);
             }
-            ui.label(bold(context));
+            // The display name, cut in the middle as the mock's chip is (UXR-C1).
+            match view.context {
+                Some(c) => {
+                    let name = c.name_cut(crate::shell::CONTEXT_CHIP_CHARS);
+                    ui.label(bold(&name)).on_hover_text(c.name_tip());
+                }
+                None => {
+                    ui.label(bold(context));
+                }
+            }
         });
     }
 

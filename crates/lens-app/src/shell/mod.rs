@@ -10,6 +10,7 @@
 //! context and helpers for the two shared header widgets: [`ContentCtx::scope_chips`] and
 //! [`ContentCtx::freshness_line`].
 
+mod fit;
 mod freshness;
 mod rail;
 mod scope;
@@ -17,15 +18,20 @@ mod sidebar;
 mod status;
 mod tabs;
 mod time;
+mod views;
 
+pub use fit::{CONTEXT_CHIP_CHARS, mid_fit, mid_label};
 pub use freshness::{
     FreshnessOpts, FreshnessText, LineKind, SLOW_CONNECT, freshness_line, freshness_text,
 };
 pub(crate) use scope::open_picker;
 pub use scope::{NamespaceChoices, namespace_choices, scope_label};
 pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, Screen, server_host};
-pub use status::{RailHealth, RailStatus, rail_status};
+pub use status::{
+    RailHealth, RailStatus, StatusAction, StatusWord, rail_status, status_right, status_word,
+};
 pub use time::{ClockZone, format_hms, format_span};
+pub use views::context_views_of;
 
 use crate::theme::{CONTEXT_COLORS, Theme};
 use egui::{Color32, CornerRadius, Frame, Margin, Ui};
@@ -57,6 +63,9 @@ pub enum ShellEvent {
     AssistantToggled,
     /// The Settings item in the rail was clicked.
     SettingsRequested,
+    /// Refresh or Reconnect was asked for (a freshness line's button, the status bar, F5): the app
+    /// restarts the open context's watches (UXR-F1, F3).
+    Reconnect,
 }
 
 /// One context as the rail, sidebar and chips draw it. The app builds these from

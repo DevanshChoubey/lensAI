@@ -113,20 +113,10 @@ pub fn chip_and_label(ui: &mut Ui, p: &Palette, keys: &str, words: &str) {
         .widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, format!("{keys}: {words}")));
 }
 
-/// A line of the bar's right side, painted so that it is one widget named `name`.
-fn status_text(ui: &mut Ui, p: &Palette, text: &str, name: &str) {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), FontId::proportional(12.0), p.ink_3);
-    let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
-    ui.painter().galley(rect.min, galley, p.ink_3);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, name));
-}
-
-/// Draws the bottom bar for the screen `on`: its keys on the left, `right` (the scope and the
-/// context) on the right.
+/// Draws the bottom bar for the screen `on`: its keys on the left, and `right` (the scope, the
+/// context and the connection button, `shell::status_right`) drawn right to left at the right.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub fn hint_bar(ui: &mut Ui, theme: &Theme, on: HintOn, right: &[String]) {
+pub fn hint_bar(ui: &mut Ui, theme: &Theme, on: HintOn, right: impl FnOnce(&mut Ui)) {
     let p = theme.palette;
     egui::Panel::bottom("keymap-hint-bar")
         .exact_size(HINT_BAR_HEIGHT)
@@ -150,9 +140,7 @@ pub fn hint_bar(ui: &mut Ui, theme: &Theme, on: HintOn, right: &[String]) {
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 16.0;
-                    for text in right.iter().rev() {
-                        status_text(ui, &p, text, &format!("Status: {text}"));
-                    }
+                    right(ui);
                 });
             });
         });

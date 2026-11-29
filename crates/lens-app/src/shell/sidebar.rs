@@ -8,10 +8,11 @@
 //! is whatever `Api::problems` returned; the sidebar never counts anything itself (rule C5).
 
 use super::ContextView;
+use super::fit::mid_label;
 use crate::theme::{self, Palette, Theme, icons};
 use egui::{
-    Align, Layout, Margin, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
-    WidgetType,
+    Align, FontId, Layout, Margin, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2,
+    WidgetInfo, WidgetType,
 };
 use lens_core::KindList;
 use std::collections::BTreeSet;
@@ -379,27 +380,30 @@ fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) {
                             let (swatch, _) =
                                 ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
                             ui.painter().rect_filled(swatch, 3, c.color);
-                            ui.scope(|ui| {
-                                ui.set_max_width((ui.available_width() - lock_w).max(20.0));
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&c.name)
-                                            .font(theme::semibold_font(13.0))
-                                            .color(p.ink),
-                                    )
-                                    .truncate(),
-                                )
-                                .on_hover_text(&c.full);
-                            });
+                            let tip = c.name_tip();
+                            let width = (ui.available_width() - lock_w).max(20.0);
+                            mid_label(
+                                ui,
+                                &c.name,
+                                theme::semibold_font(13.0),
+                                p.ink,
+                                width,
+                                Some(&tip),
+                            );
                             if c.protected {
                                 ui.label(RichText::new(icons::LOCK_SIMPLE).color(p.ink_3));
                             }
                         });
-                        ui.add(
-                            egui::Label::new(RichText::new(&c.place).size(12.0).color(p.ink_3))
-                                .truncate(),
-                        )
-                        .on_hover_text(&c.full);
+                        let tip = c.name_tip();
+                        let width = ui.available_width();
+                        mid_label(
+                            ui,
+                            &c.place,
+                            FontId::proportional(12.0),
+                            p.ink_3,
+                            width,
+                            Some(&tip),
+                        );
                     } else {
                         ui.label(
                             RichText::new("No context open")

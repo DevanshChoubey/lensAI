@@ -2,13 +2,29 @@
 
 use super::Running;
 use crate::keymap::HintOn;
-use crate::shell::{ContextView, Screen, scope_label};
+use crate::shell::{
+    ContextView, Screen, ShellEvent, StatusAction, scope_label, status_right, status_word,
+};
 
 impl Running {
-    /// Draws the bottom hint bar.
-    pub(super) fn hint_bar(&self, ui: &mut egui::Ui, views: &[ContextView]) {
-        let right = self.hint_right(views);
-        crate::keymap::view::hint_bar(ui, &super::current_theme(ui), self.hint_context(), &right);
+    /// Draws the bottom hint bar; its connection button's Reconnect becomes
+    /// [`ShellEvent::Reconnect`] (UXR-F3).
+    pub(super) fn hint_bar(&self, ui: &mut egui::Ui, views: &[ContextView]) -> Option<ShellEvent> {
+        let theme = super::current_theme(ui);
+        let context = self
+            .current
+            .as_ref()
+            .and_then(|id| views.iter().find(|view| &view.id == id));
+        let latest = self.namespaces.as_ref().and_then(super::Watch::latest);
+        let word = status_word(latest.as_deref(), self.zone);
+        let scope = scope_label(&self.scope).to_owned();
+        let mut action = None;
+        crate::keymap::view::hint_bar(ui, &theme, self.hint_context(), |ui| {
+            action = status_right(ui, &theme.palette, &scope, context, Some(&word));
+        });
+        action.map(|action| match action {
+            StatusAction::Reconnect => ShellEvent::Reconnect,
+        })
     }
 
     /// What the bottom bar lists keys for: the pod detail, the Pods list, or any other screen.
@@ -32,17 +48,5 @@ impl Running {
                 _,
             ) => HintOn::Home,
         }
-    }
-
-    /// The bottom bar's right side: the namespace scope and the open context's name, as the mock.
-    pub(super) fn hint_right(&self, views: &[ContextView]) -> Vec<String> {
-        let Some(context) = self
-            .current
-            .as_ref()
-            .and_then(|id| views.iter().find(|view| &view.id == id))
-        else {
-            return Vec::new();
-        };
-        vec![scope_label(&self.scope).to_owned(), context.name.clone()]
     }
 }
