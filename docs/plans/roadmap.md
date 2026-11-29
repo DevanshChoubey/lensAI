@@ -60,3 +60,7 @@ the user marks as watched.
   the detail, a full stop in the freshness line. Gates green (lens-app 283, lens-api 297 tests).
   Not run against a live cluster. In progress: R (Secrets and reveal), S (custom resources),
   T (Overview, Nodes CPU and Memory).
+- 2026-11-29: Wave 4 merged: T (Overview, Nodes CPU and Memory, b7c1b8d), R (Secrets and the
+  guarded reveal, 3308424), S (custom resources, 481fbfb), each after a screenshot review. Gates
+  green (lens-app 326 tests). Not run against a live cluster. Next: Wave 4 close-out (engine tones
+  and percentages, numeric sort for usage, links for the new kinds), then Wave 5.
