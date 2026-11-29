@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Mirror: the human SRE is solid; their digital twin is the same figure drawn only in lines. -->
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="496"><stop offset="0" stop-color="#C42C7B"/><stop offset="1" stop-color="#9C1D5F"/></linearGradient></defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#g)"/>
+  <rect x="22" y="22" width="468" height="468" rx="106" fill="none" stroke="#E0569C" stroke-width="12"/>
+  <g fill="#FFFFFF"><circle cx="170" cy="190" r="56"/><path d="M100 400 V344 A70 64 0 0 1 240 344 V400 Z"/></g>
+  <g fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linejoin="round">
+    <circle cx="342" cy="190" r="42"/><path d="M286 386 V344 A56 50 0 0 1 398 344 V386 Z"/>
+  </g>
+</svg>

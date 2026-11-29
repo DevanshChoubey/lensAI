@@ -158,3 +158,109 @@ The wordmark is separate from the icon. These are typeface styles only; no fonts
 3. **Humanist sans, sentence case, semibold, open apertures.** Calmer and friendlier, for a project
    that wants to read as trustworthy rather than hacker-ish. Set it in ink, with the accent used
    only in the icon.
+
+---
+
+# Round 2: the human SRE and their digital twin
+
+The owner asked for icons that read as "a human SRE and their digital twin" rather than abstract
+shapes. All six concepts below:
+
+- use the raspberry tile;
+- are hand-written SVGs on a 512 canvas, with a mono version;
+- have renders in `renders/<slug>/`;
+- appear on the separate sheet `contact-sheet-twin.png`.
+
+To regenerate only this set, run `python3 -I design/icon/tools/render.py twin`. The round 1 sheet
+is unchanged.
+
+**No eye.** The round 2 brief suggested a "watching eye". I left it out on purpose: the original
+brief bans eyes and lenses because of the commercial "Lens" trademark. A pulse line stands for the
+watching instead.
+
+**Common risk:** a head-and-shoulders bust is the stock "user / account" glyph. Each concept below
+has to earn its difference through the twin element.
+
+## R2-1. On call (`headset`)
+
+- **Idea:** A solid human bust wearing a dark headset, the on-call engineer. Beside it is a
+  heartbeat line: the twin is the pulse they watch.
+- **Colours:** Raspberry tile, white bust, ink `#151A21` headset, `#F6B8D8` pulse.
+- **Small sizes:**
+  - The headset silhouette survives at 16 px on both strips, and it is the most "SRE" read of the
+    set.
+  - The pulse fades to a faint smudge at 16 px but is clear from 24 px up.
+  - In the mono version at 16 px the headband merges with the head into one larger blob.
+- **Risks:**
+  - Close to Material Symbols' `support_agent` glyph and to many help-desk icons. Without the pulse
+    it would read as "customer support".
+
+## R2-2. Mirror (`mirror`)
+
+- **Idea:** Two identical busts side by side. The human is solid; the digital twin is the same
+  figure drawn only in outline. It is the most literal "person and their copy".
+- **Colours:** Raspberry tile and white for both figures, so the difference is form, not colour.
+- **Small sizes:** Good. The difference between solid and ring is visible at 16 px in colour and in
+  mono.
+- **Risks:**
+  - Close to the stock "people / group / contacts" glyph (Material `group`, and the like). Nothing
+    in it says "operations" until you notice that the second figure is hollow.
+
+## R2-3. Pixel twin (`pixel`)
+
+- **Idea:** As Mirror, but the twin is built from a grid of pixels, so "digital" is spelled out.
+- **Colours:** Raspberry tile, white solid bust, white pixel tiles.
+- **Small sizes:**
+  - At 48 px and above the grid is clear.
+  - At 24 and 16 px it blurs into a paler figure. It still reads as "solid person plus a lighter
+    copy", but no longer as "pixels".
+- **Risks:** The same "group" resemblance as Mirror. The pixel grid also echoes generic "AI
+  avatar" art.
+
+## R2-4. Split (`split`)
+
+- **Idea:** One large bust split down the middle. The left half is a solid human; the right half is
+  an outline with a circuit trace in the head and a pulse across the chest.
+- **Colours:** Raspberry tile, white.
+- **Small sizes:** Partly fails.
+  - At 16 px the right half becomes noise, and the mono version is mush.
+  - At 128 px the circuit trace inside the head can read as a "Θ" or a "no entry" bar.
+  - It works only from about 48 px up.
+- **Risks:** Half-human, half-circuit faces are a stock "AI / cyborg" cliché.
+
+## R2-5. Twin + person (`twinhuman`)
+
+- **Idea:** An evolution of round 1's Twin. The outlined tile is the digital twin. The solid dark
+  tile in front now holds a white bust: the human who confirms.
+- **Colours:** Raspberry tile, white outline, ink tile, white bust.
+- **Small sizes:**
+  - Partly fails. The tile pair survives at 16 px, but the person shrinks to a white dot.
+  - The human element only reads from 32 px up.
+- **Risks:**
+  - It looks like a "contact card" or "switch user" glyph.
+  - It also keeps the "duplicate" resemblance of the original Twin.
+
+## R2-6. Reflection (`reflection`)
+
+- **Idea:** The human stands above a line, with their twin mirrored below it in scan lines, like a
+  reflection on glass.
+- **Colours:** Raspberry tile, white figure and line, `#F6B8D8` striped reflection.
+- **Small sizes:** Fails. The figure is too small in the frame, and at 16 px the whole glyph
+  collapses into a thin vertical mark. Keep it only as an illustration or splash idea, not as an
+  app icon.
+- **Risks:** It looks like a keyhole or an hourglass at a glance.
+
+## Round 2 ranking
+
+1. **On call.** The only concept that says "SRE" rather than just "person". The headset holds at
+   16 px, and the pulse carries the twin.
+2. **Mirror.** The clearest "human and digital copy", and the most robust at 16 px in both colour
+   and mono.
+3. **Pixel twin.** The most explicit "digital", but its point disappears below 32 px.
+
+**Recommendation:** Merge the first two. Use the On call figure solid, with its outline copy beside
+it in place of the pulse, or with the pulse inside the outline copy. The headset makes it an SRE,
+the hollow copy makes it a twin, and neither depends on the product name.
+
+Before choosing, check it against Material `support_agent` and `group` side by side. Drop Split,
+Twin + person and Reflection as app icons; they fail at small sizes as noted above.
