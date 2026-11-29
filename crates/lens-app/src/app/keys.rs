@@ -63,7 +63,7 @@ impl Running {
                 }
                 Key::ToggleTheme => toggle_theme(ui),
                 Key::Go(item) => self.go(item),
-                Key::Up | Key::Down | Key::Open if self.palette.is_open() => {
+                Key::Up | Key::Down | Key::Open | Key::Close if self.palette.is_open() => {
                     palette_keys.push(action);
                 }
                 Key::Up | Key::Down | Key::Open | Key::FocusFilter | Key::CloseDetail => {
@@ -85,7 +85,6 @@ impl Running {
                         self.open_pod_shell(pod);
                     }
                 }
-                Key::Close if self.palette.is_open() => palette_keys.push(action),
                 Key::Close => self.keymap_open = false,
                 // The pod detail takes these for itself (`Scope::PodDetail`); Alt+1 to Alt+9 are
                 // the shell's (`Scope::Contexts`).

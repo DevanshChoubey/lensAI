@@ -678,6 +678,7 @@ mod tests_h7_found;
 mod tests_terminals;
 #[cfg(test)]
 mod tests_ux;
+#[cfg(test)]
 mod tests_ux_tabs;
 #[cfg(test)]
 mod tests_wave5;

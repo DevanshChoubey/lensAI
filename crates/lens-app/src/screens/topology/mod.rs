@@ -98,11 +98,15 @@ impl State {
     fn keys(&mut self, ui: &Ui) {
         use crate::keymap::{Action, Scope, UxAction};
         for action in crate::keymap::take(ui.ctx(), &[Scope::Topology]) {
-            match action {
-                Action::Ux(UxAction::ZoomIn) => self.step_zoom(true),
-                Action::Ux(UxAction::ZoomOut) => self.step_zoom(false),
-                Action::Ux(UxAction::ZoomFit) => self.zoom = FIT,
-                _ => {}
+            // `Scope::Topology` holds only the zoom keys; anything else is not this screen's.
+            let Action::Ux(key) = action else {
+                continue;
+            };
+            match key {
+                UxAction::ZoomIn => self.step_zoom(true),
+                UxAction::ZoomOut => self.step_zoom(false),
+                UxAction::ZoomFit => self.zoom = FIT,
+                UxAction::ContextSwitcher | UxAction::Refresh => {}
             }
         }
         if self.selected.is_some()
