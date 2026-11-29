@@ -86,3 +86,24 @@ Some limits stay in force after the delegation:
 | O7 model key in a pod | A mounted Secret, never logged and never sent anywhere but the provider. |
 | O8 inbound alert webhooks | Off. |
 | O9 D6 and A10 | Unchanged. The twin proposes only on watched contexts. No autonomy. |
+
+## Waves 10 to 13 (`wave-10.md` to `wave-13.md`), 2026-11-30
+
+Source: the owner asked to turn a commercial desktop app's paid features from 2023 to 2026 into an open
+plan (`docs/research/desktop-k8s-release-features-2023-2026.md`). Clean room: the notes say what to
+build, and the mock decides how it looks.
+
+| # | Choice |
+|---|---|
+| P1 order | **delegated.** Wave 10 is custom resources and delivery: Argo CD, Flux and Rollouts. Wave 11 is scaling and External Secrets. Wave 12 is security, access review and spend. Wave 13 is built-in kinds and workspace. Wave 13 runs alongside 10 to 12. 11 and 12 start after Wave 10 step 0. |
+| P2 CRD access | **delegated.** Use kube 4.2.1 through `srelens_kube::kube`. That is no new dependency, and `derive` is not used. There is one generic watcher and one gated merge patch. |
+| P3 operators in tests | **delegated.** Tests use hand-written minimal CRDs, so no operator images or charts are downloaded. Controller effects stay `pending`. |
+| P4 scanning | **delegated.** The app reads Trivy Operator reports and runs its own PSS checks. It does not scan images itself, because that needs a vulnerability database download. |
+| P5 spend | **delegated.** Spend comes from OpenCost or prices the user types, otherwise `Unsupported`. There is no built-in price table. |
+| P6 held: MCP server | **owner decision needed.** An external AI tool would drive the cluster through the app. A read-only server, off by default and started by the user, may fit D6. Any write needs a new rule beside A10. It also needs a download (an MCP crate). |
+| P7 held: external AI CLI handoff | **owner decision needed.** This opens a terminal with the context and runs the user's own AI CLI. That CLI acts with the user's full rights, outside A10's propose-only rule. |
+| P8 held: AI that reads the screen and drives navigation | **owner decision needed.** It conflicts with D6 for any step that is not a user action. |
+| P9 held: cloud import (EKS, AKS, GKE) | **owner decision needed.** It needs cloud SDK crates (a download), it handles cloud credentials, and it cannot be tested on kind. Clusters reached through kubeconfig exec plugins already work. |
+| P10 held: extension API and marketplace | Needs its own design (sandboxing, signing). It is not planned. |
+| P11 dropped | Shared team spaces, SSO/SCIM, central feature management, licence and offline activation, and account hierarchy. These belong to a hosted commercial service, and this app has no account. |
+| P12 naming | Plans, mock and UI use neutral names ("Delivery", "Scaling", "Secret sync", "Security", "Spend"). Never another product's feature names. |
