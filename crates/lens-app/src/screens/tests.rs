@@ -307,7 +307,7 @@ fn picking_a_namespace_restarts_the_pods_watch_in_that_scope_and_drops_the_names
     wait_until(&mut h, "pods only in checkout", |h| {
         h.query_by_label("payments-gateway-66b4d7c8f-lm5sd")
             .is_none()
-            && has_label(h, "cart-worker-5c8b7f9d4-hh2lz")
+            && h.query_by_label("cart-worker-5c8b7f9d4-hh2lz").is_some()
     });
     assert!(h.query_by_label("Namespace").is_none());
 }
@@ -340,7 +340,8 @@ fn a_namespace_link_in_the_pods_table_sets_the_scope_like_the_chip() {
         has_label(h, "Namespace scope: payments")
     });
     wait_until(&mut h, "pods only in payments", |h| {
-        h.query_by_label("checkout-api-7d9f8c6b5-2xkqp").is_none() && has_label(h, "fraud-score-1")
+        h.query_by_label("checkout-api-7d9f8c6b5-2xkqp").is_none()
+            && h.query_by_label("fraud-score-1").is_some()
     });
 }
 

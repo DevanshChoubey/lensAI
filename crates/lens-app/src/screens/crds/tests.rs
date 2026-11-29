@@ -551,3 +551,29 @@ fn the_custom_resources_screen_has_the_list_hint_bar() {
         assert!(shown(&h, word), "the bar offers {word}");
     }
 }
+
+#[test]
+fn enter_expands_the_kinds_pane_and_esc_steps_back_then_closes_it() {
+    // derived: the owner's feedback ("a right pane should open in single click and double click
+    // should expand that pane") and the mock's Esc rule (design/mock/NOTES.md, Object side
+    // pane): a pane opened by a click expands with Enter, Esc goes back beside the list, and a
+    // second Esc closes it, dropping the watch.
+    let mut h = rig::open(lab(), egui::Key::Num1);
+    rig::go(&mut h, "Custom resources");
+    see(&mut h, "2 kinds in 1 API group");
+    h.key_press(egui::Key::ArrowDown);
+    h.key_press(egui::Key::ArrowDown);
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    see(&mut h, "Live, watching 3 widgets");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    h.get_by_label("Collapse");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    h.get_by_label("Close details");
+    assert!(shown(&h, "Live, watching 3 widgets"));
+    h.key_press(egui::Key::Escape);
+    see(&mut h, "2 kinds in 1 API group");
+    assert!(!shown(&h, "Live, watching 3 widgets"));
+}

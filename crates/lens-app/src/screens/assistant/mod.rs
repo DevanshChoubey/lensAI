@@ -34,6 +34,9 @@ use lens_core::{AssistantStatus, ContextId, Proposal, ProposalId, SourceKind, So
 /// Width of the panel (the mock's drawer is 390 px; the app's right panel adds its margins).
 pub(crate) const WIDTH: f32 = 390.0;
 
+/// The key the panel's width and expansion are kept under ([`super::panel_size`]).
+pub(crate) const PANEL_KEY: &str = "assistant";
+
 /// What the user asked of the panel. The app acts on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PanelEvent {

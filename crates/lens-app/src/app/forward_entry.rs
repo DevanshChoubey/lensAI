@@ -20,6 +20,23 @@ impl Running {
         true
     }
 
+    /// Once a frame: the Pods list's Delete selected asks for one confirmation per ticked pod,
+    /// the next only after the one before closed. A cancel stops the rest.
+    pub(super) fn bulk_delete_step(&mut self) {
+        if let Some((pod, done)) = self.confirm.take_delete_end() {
+            self.screens.pods_bulk_ended(&pod, done);
+        }
+        if self.confirm.is_open() {
+            return;
+        }
+        let Some(context) = self.current.clone() else {
+            return;
+        };
+        if let Some(pod) = self.screens.pods_bulk_next(&context) {
+            self.confirm.request(&self.api, CoreAction::DeletePod, pod);
+        }
+    }
+
     /// Carries out what the pod detail screen asked for.
     pub(super) fn apply_detail(&mut self, event: &PodDetailEvent) {
         match event {
