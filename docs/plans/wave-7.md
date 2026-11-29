@@ -284,6 +284,24 @@ Step 0 had most of both; this pass audited them against the plan and finished th
   shipped `UnavailableAuthenticator` keeps the lock `Unavailable` with the reason.
 - Known gap: choosing the default value for a key whose file value is invalid writes nothing
   (old and new typed values are equal), so the issue stays until the user picks another value.
+### E7 as built (assistant panel)
+
+- Code: `lens-app/src/screens/assistant/` (`mod`, `state`, `thread`, `answer`, `proposal`, `frame`, `composer`,
+  `words`, `rich`, `notice`, `preview`, `tests`), `confirm/origin.rs` (the "Proposed by the assistant" line and
+  `Confirmations::request_review`). The panel is 390 px wide with the mock's 16 by 14 padding (`panel_frame`).
+- The thread is virtualised (`show_viewport`, cached row heights, invalidated on a width change; the conversation
+  list uses `show_rows`), so a long conversation lays out only what is in view (D10).
+- Opening the panel contacts nothing (D6): `show` has no `Api`; only Send, Ask why, Send again, Stop, Review and
+  the source buttons raise `PanelEvent`s that `app/wave7.rs` turns into calls.
+- "Review and confirm" calls `review_proposal`; the answer opens the normal dialog (`ConfirmDialog::from_plan`,
+  `HelmDialog::from_plan`) with the assistant named as origin. WrongContext, Moved and Refused open no dialog and
+  the card says why ("Not opened"). Nothing runs until the user's own confirmation (A4, A10).
+- Every mock state is drawn by `examples/assistant.rs` (hand-built, from the mock's own data) and the
+  fixture-scripted ones again by `examples/wave7.rs` through the real app: PNGs in `target/screens/`.
+- Mock additions (mock first): Assistant selector states nothing asked yet, conversation on another context, a claim
+  with no source, provider failed (500), too many rounds, proposal with the release moved; the proposal card quotes
+  the model's words; wording for failed, unreachable, stale and stopped now says only what the engine returns; the
+  Secret refusal lines are drawn as "No source".
 
 ## Tasks (after step 0)
 

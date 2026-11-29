@@ -319,6 +319,125 @@ fn lock_states() -> Result<()> {
     Ok(())
 }
 
+/// Services for a provider on this machine with a key saved, answering from `handle`'s script.
+fn ready_services(handle: &FixtureHandle) -> Services {
+    let mut settings = lens_core::Settings::default();
+    settings.protected.insert("prod-payments".to_owned());
+    settings.assistant.provider = Some(lens_core::ProviderKind::Compatible);
+    settings.assistant.endpoint = Some(LOCAL.to_owned());
+    settings.assistant.model = Some("example-large".to_owned());
+    Services {
+        settings: Some(Arc::new(SettingsStore::in_memory(settings))),
+        authenticator: None,
+        assistant: Some(AssistantParts::from_fixture(handle)),
+        vault: Some(KeyVault::memory_with_key("fictional-key")),
+    }
+}
+
+/// Types `question` into the panel's composer and presses Enter.
+fn ask(h: &mut H, question: &str) -> Result<()> {
+    {
+        let input = h
+            .get_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .next()
+            .or_else(|| h.get_all_by_role(egui::accesskit::Role::TextInput).next())
+            .context("the composer")?;
+        input.click();
+    }
+    h.run_steps(2);
+    h.event(egui::Event::Text(question.to_owned()));
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    Ok(())
+}
+
+/// One live conversation against the fixture assistant scripted as `script`: the panel as it is
+/// once `marker` is on screen, saved as `wave7-panel-<name>`.
+fn live(script: FixtureScript, name: &str, marker: &str) -> Result<()> {
+    let handle = FixtureHandle::new(script);
+    let (mut h, _clock) = harness(ready_services(&handle), false);
+    open(&mut h, egui::Key::Num2, "Pods")?;
+    ctrl(&mut h, egui::Key::I);
+    ask(&mut h, "Why is payments-gateway failing?")?;
+    wait_for(&mut h, marker, |h| has(h, marker))?;
+    save(&mut h, &format!("wave7-panel-{name}"))
+}
+
+/// "reading", then Stop, then "stopped".
+fn reading_and_stopped() -> Result<()> {
+    let handle = FixtureHandle::new(FixtureScript::Reading);
+    let (mut h, _clock) = harness(ready_services(&handle), false);
+    open(&mut h, egui::Key::Num2, "Pods")?;
+    ctrl(&mut h, egui::Key::I);
+    ask(&mut h, "Is anything wrong in the checkout namespace?")?;
+    wait_for(&mut h, "Stop", |h| has(h, "Stops the reads"))?;
+    save(&mut h, "wave7-panel-reading")?;
+    if let Some(stop) = h
+        .get_all_by_label_contains("Stop")
+        .find(|n| n.rect().width() < 120.0)
+    {
+        stop.click();
+    }
+    wait_for(&mut h, "stopped", |h| has(h, "Ask again"))?;
+    save(&mut h, "wave7-panel-stopped")
+}
+
+/// The proposal's own confirmation, opened from "Review and confirm".
+fn review() -> Result<()> {
+    let handle = FixtureHandle::new(FixtureScript::AnswerAndProposal);
+    let (mut h, _clock) = harness(ready_services(&handle), false);
+    open(&mut h, egui::Key::Num2, "Pods")?;
+    ctrl(&mut h, egui::Key::I);
+    ask(&mut h, "Why is payments-gateway failing?")?;
+    wait_for(&mut h, "the proposal", |h| has(h, "Review and confirm"))?;
+    if let Some(button) = h.get_all_by_label("Review and confirm").next() {
+        button.click();
+    }
+    wait_for(&mut h, "the dialog", |h| {
+        has(h, "Proposed by the assistant")
+    })?;
+    save(&mut h, "wave7-proposal-confirm")
+}
+
+/// The panel live against each fixture script, then Stop and the proposal's review.
+fn panel_states() -> Result<()> {
+    live(
+        FixtureScript::AnswerAndProposal,
+        "live-answer",
+        "Review and confirm",
+    )?;
+    live(FixtureScript::CutOff, "live-cutoff", "Ask it to continue")?;
+    live(
+        FixtureScript::Stale,
+        "live-stale",
+        "Part of this answer is stale",
+    )?;
+    live(
+        FixtureScript::SecretRequest,
+        "live-secret",
+        "Open the Secret",
+    )?;
+    live(
+        FixtureScript::KeyRejected,
+        "live-keybad",
+        "The provider rejected the key",
+    )?;
+    live(
+        FixtureScript::Unreachable,
+        "live-unreachable",
+        "Could not reach",
+    )?;
+    live(
+        FixtureScript::RateLimited,
+        "live-ratelimit",
+        "rate limiting this key",
+    )?;
+    reading_and_stopped()?;
+    review()?;
+    Ok(())
+}
+
 fn assistant_states() -> Result<()> {
     // No provider yet: the panel says what is still needed.
     let (svc, _handle) = services(KeyVault::memory(), None, None);
@@ -354,7 +473,7 @@ fn assistant_states() -> Result<()> {
     if let Some(button) = h.get_all_by_label("Ask why").next() {
         button.click();
     }
-    wait_for(&mut h, "the proposal", |h| has(h, "Proposal: "))?;
+    wait_for(&mut h, "the proposal", |h| has(h, "Review and confirm"))?;
     save(&mut h, "wave7-panel-answer")?;
     Ok(())
 }
@@ -363,5 +482,6 @@ fn main() -> Result<()> {
     settings_states()?;
     lock_states()?;
     assistant_states()?;
+    panel_states()?;
     Ok(())
 }
