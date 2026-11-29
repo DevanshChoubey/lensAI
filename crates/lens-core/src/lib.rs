@@ -91,9 +91,9 @@ pub use nodes::{
 };
 pub use object::{ObjectRef, ResourceKind};
 pub use operators::{
-    ArgoHealth, ArgoSync, ArgoTracking, CrdSeen, CustomObject, FluxKind, FluxReady,
-    GatedPatchTarget, KindProbe, ManagedBy, OperatorFamily, OperatorPresence, OperatorStatus,
-    RolloutPhase, UnknownStatus, managed_by,
+    ARGO_DEFAULT_INSTANCE_LABEL, ArgoHealth, ArgoSync, ArgoTracking, CrdSeen, CustomObject,
+    FluxKind, FluxReady, GatedPatchTarget, KindProbe, ManagedBy, OperatorFamily, OperatorPresence,
+    OperatorStatus, RolloutPhase, UnknownStatus, managed_by,
 };
 pub use overview::{
     Capacity, Count, CountState, ExcludedNode, KindCount, NodeUsage, NodeUsageCells, Overview,

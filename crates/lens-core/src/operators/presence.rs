@@ -120,25 +120,29 @@ pub struct OperatorStatus {
     pub presence: OperatorPresence,
 }
 
+impl OperatorFamily {
+    /// What to look for to tell whether the family's probe kind is installed.
+    pub fn probe(self) -> KindProbe {
+        KindProbe {
+            label: self.label().to_owned(),
+            crd_name: self.crd_name().to_owned(),
+            group: self.group().to_owned(),
+            plural: self.plural().to_owned(),
+            known_versions: self
+                .known_versions()
+                .iter()
+                .map(|v| (*v).to_owned())
+                .collect(),
+        }
+    }
+}
+
 impl OperatorPresence {
     /// Judges what was seen. Order of checks when more than one applies: an unreadable lookup
     /// and a forbidden list are `NotReadable` before the version is judged, because nothing
     /// could be parsed either way.
     pub fn judge(family: OperatorFamily, seen: CrdSeen) -> Self {
-        Self::judge_kind(
-            &KindProbe {
-                label: family.label().to_owned(),
-                crd_name: family.crd_name().to_owned(),
-                group: family.group().to_owned(),
-                plural: family.plural().to_owned(),
-                known_versions: family
-                    .known_versions()
-                    .iter()
-                    .map(|v| (*v).to_owned())
-                    .collect(),
-            },
-            seen,
-        )
+        Self::judge_kind(&family.probe(), seen)
     }
 
     /// The same judgement for any one kind, named by its probe (Wave 10: Flux and Rollouts have
