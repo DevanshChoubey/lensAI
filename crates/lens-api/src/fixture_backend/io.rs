@@ -385,7 +385,7 @@ pub(super) fn get_yaml(scenario: &Scenario, object: &ObjectRef) -> QueryResult<S
         return QueryResult::Error(QueryError {
             kind: QueryErrorKind::Unsupported,
             target: target_of(object),
-            message: "a secret's YAML holds its values, so it is never read; use the reveal"
+            message: "A Secret's YAML holds its values, so it is never read or sent anywhere. Use Reveal values on the Secret to see one key at a time."
                 .to_owned(),
         });
     }

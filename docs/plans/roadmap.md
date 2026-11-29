@@ -122,3 +122,13 @@ the user marks as watched.
   Close-out list: a permanent "unsupported" error kind (Secrets in Edit YAML, a Service port that
   does not exist), the forward's local address while reconnecting, Forward buttons on pod and
   Service details, fixture dry-run wording, two more lens-app tests that race under load.
+- 2026-11-29: Wave 5 complete. W (terminal dock with Ctrl+J, pod exec with `S`, local kubectl,
+  node shell through the destructive confirmation, Terminals screen with the leftover-pod notice)
+  and the close-out merged after a screenshot review: a permanent `Unsupported` error kind (a
+  Secret in Edit YAML, now a mock state; a Service port that does not exist), checks shown on a
+  conflict at confirm, the resourceVersion rebase moved into lens-api, the forward's local address
+  kept while reconnecting, Forward buttons on pod and Service details, editor keys in the keyboard
+  map, an owner-aware delete effect (an unowned pod says nothing recreates it), and four tests that
+  raced under load fixed at the cause. Gates green (lens-api 419, lens-app 410, lens-core 152
+  tests). Not run against a live cluster: replace, exec, node shell and port-forward need the
+  owner's end-to-end check on a throwaway kind cluster. Next: Wave 6 step 0 (Helm, topology).
