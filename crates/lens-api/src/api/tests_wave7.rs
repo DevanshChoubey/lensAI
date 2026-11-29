@@ -156,7 +156,8 @@ fn the_answer_and_proposal_state_cites_four_reads_and_proposes_one_rollback() {
     );
     assert!(matches!(
         answer.blocks.last(),
-        Some(AnswerBlock::NotEstablished { text }) if text.starts_with("Not established")
+        Some(AnswerBlock::NotEstablished { text })
+            if text == "whether that policy is what refuses the connection."
     ));
     let kinds: Vec<SourceKind> = answer.reads.iter().map(|s| s.kind).collect();
     assert_eq!(

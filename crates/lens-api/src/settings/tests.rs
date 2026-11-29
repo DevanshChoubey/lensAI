@@ -301,3 +301,60 @@ fn every_written_key_is_a_documented_one_and_no_secret_shaped_key_exists() {
         ]
     );
 }
+
+#[test]
+fn an_endpoint_with_credentials_is_refused_before_it_is_stored_and_the_error_hides_them() {
+    // provenance: derived from rule D7 (no secret in the settings file or in an error) and the
+    // plan's rule that the key lives only in the keychain: userinfo (`user:password@`) and
+    // credential-like query parameters (key, api_key, token, access_token ...) are refused with
+    // a typed error, the file is not created or changed, and the error text holds no part of
+    // the address.
+    let bad = [
+        "https://alice:CANARY-PW-0001@llm.example.com/v1",
+        "https://CANARY-TOKEN-0002@llm.example.com/v1",
+        "https://llm.example.com/v1?key=CANARY-KEY-0003",
+        "https://llm.example.com/v1?a=1&API_KEY=CANARY-KEY-0004",
+        "https://llm.example.com/v1?access_token=CANARY-KEY-0005",
+        "https://llm.example.com/v1?Token=CANARY-KEY-0006",
+        "https://llm.example.com/v1?x-api-key=CANARY-KEY-0007",
+        "llm.example.com/v1?key=CANARY-KEY-0008",
+    ];
+    for endpoint in bad {
+        let path = scratch("creds");
+        let store = SettingsStore::open(&path);
+        let result = store.update(|s| s.assistant.endpoint = Some(endpoint.to_owned()));
+        let Err(error) = result else {
+            panic!("{endpoint} was stored");
+        };
+        assert!(
+            matches!(error, SettingsError::EndpointHasCredentials { .. }),
+            "{endpoint}: {error:?}"
+        );
+        for text in [error.to_string(), format!("{error:?}")] {
+            assert!(!text.contains("CANARY"), "{text}");
+            assert!(!text.contains("llm.example.com"), "{text}");
+        }
+        assert!(!path.exists(), "{endpoint} reached the file");
+        assert_eq!(store.settings().assistant.endpoint, None);
+    }
+}
+
+#[test]
+fn an_endpoint_without_credentials_is_stored() {
+    // provenance: derived from the same rule: a plain address, a port, a path and a harmless
+    // query name (`keyed`, `tokens` are not credentials) are all kept as written.
+    for endpoint in [
+        "http://127.0.0.1:11434",
+        "https://llm.example.com/v1",
+        "https://llm.example.com:8443/v1?region=eu&keyed=1&tokens=2",
+    ] {
+        let store = SettingsStore::open(&scratch("plain"));
+        store
+            .update(|s| s.assistant.endpoint = Some(endpoint.to_owned()))
+            .unwrap();
+        assert_eq!(
+            store.settings().assistant.endpoint.as_deref(),
+            Some(endpoint)
+        );
+    }
+}
