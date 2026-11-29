@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 /// user-guide/resource_tracking/, read 2026-11-30).
 const ARGO_TRACKING_ID: &str = "argocd.argoproj.io/tracking-id";
 /// Argo CD's default instance label (`application.instanceLabelKey` default).
-pub(super) const ARGO_DEFAULT_INSTANCE_LABEL: &str = "app.kubernetes.io/instance";
+pub const ARGO_DEFAULT_INSTANCE_LABEL: &str = "app.kubernetes.io/instance";
 const FLUX_KUSTOMIZE_NAME: &str = "kustomize.toolkit.fluxcd.io/name";
 const FLUX_HELM_NAME: &str = "helm.toolkit.fluxcd.io/name";
 const HELM_RELEASE_NAME: &str = "meta.helm.sh/release-name";

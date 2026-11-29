@@ -2,14 +2,13 @@
 //! the watches that depend on them (rules D1, D4). The shell draws and reports; this reacts.
 
 use crate::confirm::Confirmations;
-use crate::keymap::{self, Action as Key, Scope};
 use crate::palette::Palette;
 use crate::screens::{Feed, Feeds, PodDetailEvent, PodDetailScreen, Request, Screens, Target};
 use crate::shell::{
-    ClockZone, ContextView, NavItem, RailStatus, Screen, Shell, ShellEvent, ShellView, rail_status,
+    ClockZone, ContextView, NavItem, RailStatus, Shell, ShellEvent, ShellView, rail_status,
 };
 use crate::theme;
-use content::{LoadState, Open, Results, Started, screen};
+use content::{LoadState, Open, Results, Started, sheet};
 use egui::Ui;
 use lens_api::{Api, BackendError, ClusterBackend, Repaint, Ticket, TicketPoll, Watch};
 use lens_core::{
@@ -24,11 +23,13 @@ mod demo_open;
 mod forward_entry;
 mod helm_values;
 mod hints;
+mod keys;
 mod overlays;
 mod problems;
 mod services;
 mod subject;
 mod terminals;
+mod title;
 mod unavailable;
 mod wave4;
 mod wave5;
@@ -98,7 +99,7 @@ struct Running {
     /// Whether the keyboard map (`?`) is open.
     keymap_open: bool,
     /// The palette's keys (arrows, Enter, Esc) taken this frame, for it to act on when drawn.
-    palette_keys: Vec<Key>,
+    palette_keys: Vec<crate::keymap::Action>,
     /// Sort, filter and selection of the list screens.
     screens: Screens,
     /// The open pod detail, shown in the Pods slot. Dropping it drops its reads and its events
@@ -386,7 +387,7 @@ impl Running {
             };
             dock.show(ui, ctx);
             w7.draw(ui, &w7_frame, &mut w7_out, |ui| {
-                screen(ui, ctx, &load_state, &results, started, screens, open);
+                sheet(ui, ctx, &load_state, &results, started, screens, open);
             });
         });
         self.apply_w7(w7_out);
@@ -424,120 +425,8 @@ impl Running {
             ui.ctx().request_repaint();
         }
         self.overlays(ui, views);
-    }
-
-    /// Takes this frame's global keys and carries them out. The keys are in [`crate::keymap`];
-    /// this only says what each action does. A modal (the palette, the keyboard map, the
-    /// confirmation) makes the keys of the screens behind it wait.
-    fn keys(&mut self, ui: &Ui) {
-        let ctx = ui.ctx();
-        if self.keys_locked(ctx) {
-            return;
-        }
-        let confirm_open = self.confirm.is_open();
-        let modal = self.palette.is_open()
-            || self.w7.settings.is_some()
-            || self.keymap_open
-            || confirm_open
-            || self.picker_visible()
-            || self.screens.modal_open(self.shell.current().screen());
-        keymap::set_modal(ctx, modal);
-        if !modal && self.w5.dock.is_open() && crate::dock::Dock::has_keyboard(ctx) {
-            // The terminal has the keyboard: every key is the program's but the one that hides it.
-            let hide = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::J);
-            if ctx.input_mut(|input| input.consume_shortcut(&hide)) {
-                self.toggle_dock();
-            }
-            return;
-        }
-        let mut scopes = vec![Scope::Anywhere, Scope::Go];
-        let editing = self.w5.edit.is_some();
-        if self.editable_list_shown() {
-            scopes.push(Scope::EditYaml);
-        }
-        if self.w5.edit.is_none() && self.shell.current().screen() == Screen::Pods {
-            scopes.push(Scope::Shell);
-        }
-        if editing && !self.palette.is_open() && !self.keymap_open && !confirm_open {
-            scopes.push(Scope::Editor);
-        }
-        // The lists behind the Edit YAML screen wait for it.
-        if !editing {
-            scopes.extend(self.list_scope());
-        }
-        if self.palette.is_open() {
-            scopes.push(Scope::Palette);
-        }
-        if self.keymap_open {
-            scopes.push(Scope::Overlay);
-        }
-        let mut palette_keys = Vec::new();
-        for action in keymap::take(ctx, &scopes) {
-            match action {
-                Key::OpenPalette if !confirm_open => {
-                    self.keymap_open = false;
-                    self.palette.open();
-                }
-                Key::OpenKeymap if !confirm_open && !self.palette.is_open() => {
-                    self.keymap_open = true;
-                }
-                Key::ToggleTheme => toggle_theme(ui),
-                Key::Go(item) => self.go(item),
-                Key::Up | Key::Down | Key::Open if self.palette.is_open() => {
-                    palette_keys.push(action);
-                }
-                Key::Up | Key::Down | Key::Open | Key::FocusFilter | Key::CloseDetail => {
-                    self.screens.list_key(self.shell.current().screen(), action);
-                }
-                Key::OpenLogs => self.open_logs_of_subject(),
-                Key::DeleteSelected => self.delete_subject(),
-                Key::EditYaml => self.edit_selected(),
-                Key::ToggleDock => self.toggle_dock(),
-                Key::ToggleAssistant | Key::Lock | Key::OpenSettings => self.w7_key(action),
-                Key::CloseEditor => self.close_editor(),
-                Key::DryRun => self.editor_dry_run(),
-                Key::ApplyEdit => self.editor_request_apply(),
-                Key::OpenShell => {
-                    if let Some(pod) = self.shell_subject() {
-                        self.open_pod_shell(pod);
-                    }
-                }
-                Key::Close if self.palette.is_open() => palette_keys.push(action),
-                Key::Close => self.keymap_open = false,
-                // The pod detail takes these for itself (`Scope::PodDetail`); Alt+1 to Alt+9 are
-                // the shell's (`Scope::Contexts`).
-                Key::OpenPalette
-                | Key::OpenKeymap
-                | Key::SwitchContext(_)
-                | Key::ShowYaml
-                | Key::Back => {}
-            }
-        }
-        self.palette_keys = palette_keys;
-    }
-
-    /// The keymap scope of the screen on show, when it has keys of its own.
-    fn list_scope(&self) -> Option<Scope> {
-        match self.shell.current().screen() {
-            // The pod pane beside the list leaves the list its keys; an expanded one is a page.
-            Screen::Pods if self.detail.is_none() || !self.screens.pods_expanded() => {
-                Some(Scope::Pods)
-            }
-            Screen::Deployments => Some(Scope::Deployments),
-            Screen::Nodes => Some(Scope::Nodes),
-            Screen::Kind(_) | Screen::Secrets | Screen::CustomResources | Screen::Helm => {
-                Some(Scope::Kinds)
-            }
-            Screen::Pods
-            | Screen::Namespaces
-            | Screen::Events
-            | Screen::Problems
-            | Screen::Overview
-            | Screen::PortForwards
-            | Screen::Terminals
-            | Screen::Topology
-            | Screen::NotBuilt => None,
-        }
+        // After this frame's changes, so the title names the tab now on show (UXR-G2).
+        self.send_title(ui, views);
     }
 
     /// Opens a screen from a key or the palette: selects its tab and drops an open pod detail.
@@ -793,6 +682,8 @@ mod tests_h7_assistant;
 mod tests_h7_found;
 #[cfg(test)]
 mod tests_terminals;
+#[cfg(test)]
+mod tests_ux_tabs;
 #[cfg(test)]
 mod tests_wave5;
 #[cfg(test)]

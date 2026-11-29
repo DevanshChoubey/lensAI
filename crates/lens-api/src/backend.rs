@@ -288,6 +288,8 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    delivery_trait_methods!();
+
     /// Wave 10: whether each operator family (Argo CD, Flux, Argo Rollouts) is installed and
     /// readable, one entry per [`lens_core::OperatorFamily`], in `OperatorFamily::ALL` order.
     /// Default: `Unsupported` (rule A1).
