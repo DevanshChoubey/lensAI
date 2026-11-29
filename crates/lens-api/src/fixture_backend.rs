@@ -12,7 +12,7 @@ use crate::logs::{LogRequest, LogSink};
 use crate::reveal::RevealCheck;
 use lens_core::{
     Action, ActionOutcome, ApiGroupKinds, ContextId, ContextInfo, CrdKind, CustomList,
-    DeploymentRow, DryRun, EventRow, KindDetail, KindRow, NamespacePhase, NamespaceRow,
+    DeploymentRow, DryRun, EventRow, KindDetail, KindRow, LogLine, NamespacePhase, NamespaceRow,
     NamespaceScope, NodeRow, NodeUsage, ObjectRef, PodDetail, PodPhase, PodRow, QueryError,
     QueryErrorKind, QueryResult, ReadyCount, ResourceKind, ResultScope, SecretRow, SecretValue,
     StreamState, Target,
@@ -31,6 +31,7 @@ mod demo_wave5;
 mod demo_workloads;
 mod gate;
 mod io;
+use io::scope_namespace;
 mod io_wave4;
 #[cfg(test)]
 mod test_hooks;
@@ -656,6 +657,15 @@ impl ClusterBackend for FixtureBackend {
             Box::pin(async {})
         }
     }
+
+    fn log_tail(
+        &self,
+        pod: &ObjectRef,
+        _container: Option<String>,
+        lines: u32,
+    ) -> BoxFuture<QueryResult<Vec<LogLine>>> {
+        io::log_tail(self.scenario(&pod.context), pod, lines)
+    }
 }
 
 fn target(context: &ContextId, namespace: Option<String>, kind: &str) -> Target {
@@ -675,13 +685,6 @@ fn unknown_context_error(target: Target) -> QueryError {
             target.context
         ),
         target,
-    }
-}
-
-fn scope_namespace(scope: &NamespaceScope) -> Option<String> {
-    match scope {
-        NamespaceScope::All => None,
-        NamespaceScope::One(ns) => Some(ns.clone()),
     }
 }
 
