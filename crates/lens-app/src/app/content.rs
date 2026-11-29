@@ -123,7 +123,7 @@ pub(super) fn screen(
                 Screen::CustomResources => screens.show_custom(ui, ctx, results.feeds),
                 Screen::PortForwards => screens.show_forwards(ui, ctx, results.feeds),
                 Screen::Terminals => screens.show_terminals(ui, ctx, results.feeds),
-                Screen::Helm => Screens::show_helm(ui, ctx, results.feeds),
+                Screen::Helm => screens.show_helm(ui, ctx, results.feeds),
                 Screen::Topology => screens.show_topology(ui, ctx, results.feeds),
                 Screen::NotBuilt => {
                     // Only built entries can be opened, so this is unreachable from the sidebar.

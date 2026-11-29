@@ -14,6 +14,7 @@ mod events;
 mod forwards;
 mod helm;
 pub(crate) use events::Target;
+pub(crate) use helm::{HelmDetailFeed, HelmRequest, RELEASES_EVERY};
 mod kinds;
 pub(crate) use kinds::DetailRead;
 mod logs;
@@ -146,6 +147,9 @@ pub(crate) struct Feeds<'a> {
     pub topology: Option<TopologyFeed<'a>>,
     /// The revealed Helm values on screen, if any (rule D7: draw, never copy).
     pub helm_values: Option<crate::app::HelmValuesView<'a>>,
+    /// What was read for the selected Helm release; `Some` only while Helm releases is shown and
+    /// a release is selected.
+    pub helm_detail: Option<helm::HelmDetailFeed<'a>>,
 }
 
 /// What a screen asks the app to do. The app is the one that talks to the confirmation gate and
@@ -192,6 +196,8 @@ pub(crate) enum Request {
     WatchCustom(Option<CrdKind>),
     /// A terminal asked for from the Terminals screen, a pod's or a node's detail.
     Terminal(terminals::TerminalRequest),
+    /// Something the Helm releases screen asks for.
+    Helm(helm::HelmRequest),
 }
 
 /// What the list screens remember between frames: sort order, filter text and the selected row.
@@ -208,6 +214,7 @@ pub struct Screens {
     crds: crds::State,
     forwards: forwards::State,
     topology: topology::State,
+    helm: helm::State,
     requests: Vec<Request>,
 }
 
@@ -343,6 +350,7 @@ impl Screens {
     pub fn clear_selection(&mut self) {
         self.pods.selected = None;
         self.namespaces.selected = None;
+        self.helm.clear();
     }
 
     /// After the scope changed: forgets a selected pod that the new scope does not list.
@@ -461,16 +469,23 @@ impl Screens {
         [helm::INSTALL_HOVER, helm::UPGRADE_HOVER]
     }
 
-    /// The release and revision the Helm releases screen has selected, which a revealed values
-    /// text must match to stay on screen. A placeholder until the screen task lands: no release is
-    /// selected, so nothing revealed survives a frame.
-    pub(crate) fn helm_selection() -> Option<(lens_core::ReleaseRef, i64)> {
-        None
+    /// The release and revision the Helm releases screen is showing, which a revealed values text
+    /// must match to stay on screen. `None` until the screen has drawn a release.
+    pub(crate) fn helm_selection(&self) -> Option<(lens_core::ReleaseRef, i64)> {
+        self.helm.selection()
+    }
+
+    /// Puts what a rollback or uninstall left on the Helm screen as its banner. A run the gate
+    /// refused leaves none: it stayed in the dialog.
+    pub(crate) fn helm_ran(&mut self, ran: &crate::confirm::HelmRan) {
+        if let Some(banner) = helm::Banner::of(ran) {
+            self.helm.set_banner(Some(banner));
+        }
     }
 
     /// Draws the Helm releases screen's body.
-    pub(crate) fn show_helm(ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
-        helm::show(ui, ctx, feeds);
+    pub(crate) fn show_helm(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        helm::show(ui, ctx, &mut self.helm, feeds, &mut self.requests);
     }
 
     /// Draws the Topology screen's body.
