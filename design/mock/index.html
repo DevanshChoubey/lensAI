@@ -392,6 +392,14 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .lock .card ul{text-align:left;margin:12px 0;padding:10px 14px 10px 30px;border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet-2);color:var(--ink-2);font-size:12px}
 .lock .card .notice{text-align:left;margin:12px 0 0}
 body.locked .mockbar{z-index:70} body.locked .toast{z-index:80}
+/* web mode (Wave 9): sign-in overlay reuses the lock gate's frame */
+.lock .card.wide{width:480px}
+.lock .card .spin{display:inline-block;animation:spin 1s linear infinite} @keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.lock .card .spin{animation:none}}
+.lock .card dl.facts{text-align:left;margin:12px 0;grid-template-columns:120px 1fr;font-size:12px}
+.webnote{display:flex;gap:8px;align-items:flex-start;color:var(--ink-2);font-size:12px;margin-top:8px}
+.btn.off{opacity:.55;cursor:not-allowed}
+dl.facts.aprd dd{white-space:normal;overflow:visible}
 
 /* overlays */
 .scrim{position:fixed;inset:0;background:rgba(10,14,18,.42);display:none;align-items:flex-start;justify-content:center;padding-top:12vh;z-index:50}
@@ -493,6 +501,7 @@ body.locked .mockbar{z-index:70} body.locked .toast{z-index:80}
 
 <div class="scrim" id="scrim" role="presentation"></div>
 <div class="lock" id="lock"></div>
+<div class="lock" id="signin"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="mockbar" id="mockbar" aria-label="Mock states (not part of the app)"></div>
 
@@ -569,7 +578,7 @@ const S = {
   fresh:"live", yaml:"ok", term:"open", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
   pending:null, gsel:null, run:0,
   asst:"ok", kc:"ok", lockst:"idle", propGone:false, locked:false, helm:"ok", hsub:"diff", hsel:"payments-gateway", hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, topo:"ok", tsel:"svc-pg",
-  twin:"running", mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
+  web:"in", apst:"ok", aprsel:"a1", declWhy:{}, twin:"running", mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
 };
 const $ = s => document.querySelector(s);
 const ctx = () => CONTEXTS.find(c => c.id === S.ctx);
@@ -594,7 +603,7 @@ const NAV = [
   ["Custom resources", [["crds","By API group",()=>27]]],
   ["Tools", [["topology","Topology"],["terminals","Terminals"],["toolbox","Toolbox"],["applog","App log"]]],
 ];
-const TITLES = {home:"Home",overview:"Overview",nodes:"Nodes",namespaces:"Namespaces",events:"Events",problems:"Problems",pods:"Pods",deployments:"Deployments",statefulsets:"StatefulSets",daemonsets:"DaemonSets",jobs:"Jobs",cronjobs:"CronJobs",services:"Services",ingresses:"Ingresses",netpol:"Network policies",forwards:"Port forwards",configmaps:"ConfigMaps",secrets:"Secrets",hpa:"Autoscalers",pvc:"Volume claims",pv:"Volumes",sc:"Storage classes",sa:"Service accounts",roles:"Roles and bindings",helm:"Helm releases",crds:"Custom resources",topology:"Topology",terminals:"Terminals",toolbox:"Toolbox",applog:"App log",logs:"Logs",yaml:"Edit YAML",settings:"Settings",welcome:"Connections",detail:"Pod",twin:"Twin",incident:"Incident",findings:"Twin findings",memory:"Twin memory",policies:"Twin policies",activity:"Twin activity log"};
+const TITLES = {home:"Home",overview:"Overview",nodes:"Nodes",namespaces:"Namespaces",events:"Events",problems:"Problems",pods:"Pods",deployments:"Deployments",statefulsets:"StatefulSets",daemonsets:"DaemonSets",jobs:"Jobs",cronjobs:"CronJobs",services:"Services",ingresses:"Ingresses",netpol:"Network policies",forwards:"Port forwards",configmaps:"ConfigMaps",secrets:"Secrets",hpa:"Autoscalers",pvc:"Volume claims",pv:"Volumes",sc:"Storage classes",sa:"Service accounts",roles:"Roles and bindings",helm:"Helm releases",crds:"Custom resources",topology:"Topology",terminals:"Terminals",toolbox:"Toolbox",applog:"App log",logs:"Logs",yaml:"Edit YAML",settings:"Settings",welcome:"Connections",detail:"Pod",twin:"Twin",approvals:"Twin approvals",incident:"Incident",findings:"Twin findings",memory:"Twin memory",policies:"Twin policies",activity:"Twin activity log"};
 
 /* =====================================================================
    Shell
@@ -613,6 +622,7 @@ function renderRail(){
   $("#rail").innerHTML = it('data-go="home" data-tip="Home, across clusters"',"house","Home",S.screen==="home") + twinRailItem() + `<span class="sep"></span>${tiles}
     <button class="ri add" data-go="welcome" data-tip="Add a context" aria-current="${S.screen==="welcome"}">${ic("plus")}<span class="lb">Add</span></button>
     <span class="sp"></span>`
+    + (S.mode==="eks"&&S.web==="in" ? it('data-act="who" data-tip="Signed in as Priya Nair"',"user-circle","Priya") : "")
     + it('data-act="drawer" data-tip="Assistant  Ctrl I"',"sparkle","Assistant",S.drawer)
     + it('data-act="theme" data-tip="Theme  Ctrl Shift L"',"circle-half","Theme",false)
     + it('data-go="settings" data-tip="Settings  Ctrl ,"',"gear","Settings",S.screen==="settings");
@@ -647,7 +657,7 @@ function renderStatus(){
   const fr = ctx().state==="auth" ? "Signed out" : {live:"Live",stale:"Stale since 14:02:10",snapshot:"Snapshot 14:05:22",down:"Disconnected"}[S.fresh];
   $("#status").innerHTML = `<span class="keys">${k.map(([a,b])=>`<span><kbd>${a}</kbd> ${b}</span>`).join("")}</span>
     <span class="sp"></span>
-    <span>${S.ns.length?`Namespaces: ${S.ns.join(", ")}`:"All namespaces"}</span>
+    ${S.mode==="eks"?`<span>Web, lens.example.com${S.web==="in"?", signed in as Priya Nair":""}</span>`:""}<span>${S.ns.length?`Namespaces: ${S.ns.join(", ")}`:"All namespaces"}</span>
     <span>${ctx().name}</span><span class="live ${ctx().state==="auth"?"down":S.fresh}">${fr}</span>`;
 }
 
@@ -685,8 +695,9 @@ function renderTabs(){
       <button class="icon-btn" data-act="drawer" aria-pressed="${S.drawer}" title="Assistant (Ctrl+I)" aria-label="Assistant">${ic("sparkle")}</button></div></div>`;
 }
 function dockHtml(){
-  const tabs = ["kubectl: staging-eu","sh: checkout-api-7d9f8c6b5-2xkqp","node shell: ip-10-4-3-08"];
-  const body = [
+  const web = S.mode==="eks";
+  const tabs = web ? ["Local terminal: desktop only","sh: checkout-api-7d9f8c6b5-2xkqp","Node shell: not in web mode"] : ["kubectl: staging-eu","sh: checkout-api-7d9f8c6b5-2xkqp","node shell: ip-10-4-3-08"];
+  let body = [
 `<span class="p">staging-eu</span> <span class="muted">~</span> $ kubectl get deploy -n payments
 NAME               READY   UP-TO-DATE   AVAILABLE   AGE
 payments-gateway   1/3     2            1           240d
@@ -708,8 +719,11 @@ S.term==="ended"
 root@ip-10-4-3-08:/# systemctl is-active kubelet
 <span class="g">active</span>
 root@ip-10-4-3-08:/# █`][S.dockTab];
+  if (web && S.dockTab!==1) body = S.dockTab===0
+    ? `<span class="y">Local terminal is not available in web mode.</span>\nA web page cannot start a program on your computer, and the server will not run kubectl for you. Use pod exec from a pod's Shell button, or use the desktop app for a local terminal.`
+    : `<span class="y">Node shell is not available in web mode.</span>\nIt creates a privileged pod with host namespaces. The server's identity never creates one for you; use the desktop app, with your own kubeconfig, for that.`;
   return `<div class="dock ${S.dock?"":"closed"}" id="dock">
-    <div class="dock-tabs">${tabs.map((t,i)=>`<span class="dt" aria-selected="${i===S.dockTab}" data-dock="${i}"><span class="ctxmark" style="width:8px;height:8px;border-radius:2px;background:${CONTEXTS[1].color}" title="Opened in staging-eu"></span>${t}</span>`).join("")}
+    <div class="dock-tabs">${tabs.map((t,i)=>`<span class="dt" aria-selected="${i===S.dockTab}" data-dock="${i}" ${web&&i!==1?'style="opacity:.6"':""}><span class="ctxmark" style="width:8px;height:8px;border-radius:2px;background:${CONTEXTS[1].color}" title="Opened in staging-eu"></span>${t}</span>`).join("")}
       <button class="dt" data-act="newterm" title="New terminal" aria-label="New terminal">${ic("plus")}</button><span class="sp"></span>
       <button class="btn ghost" data-act="dock" style="min-height:24px;padding:1px 8px">${ic(S.dock?"caret-down":"terminal-window")}${S.dock?"Hide":"Show"} terminal <kbd>Ctrl J</kbd></button></div>
     <div class="term">${body}</div></div>`;
@@ -722,26 +736,30 @@ const SCREENS = {};
 
 SCREENS.welcome = () => `<div class="vb"><div class="vb-main"><div class="welcome">
   <h1 style="font-size:24px">Connections</h1>
-  <p class="lead">Contexts come from your kubeconfig files. Nothing is contacted until you open a context, and your credentials go only to that cluster's API server.</p>
+  <p class="lead">${S.mode==="eks"?"In web mode the contexts are the clusters your administrator registered with this server. Your own kubeconfig files are not read, and nothing here is contacted from your computer.":"Contexts come from your kubeconfig files. Nothing is contacted until you open a context, and your credentials go only to that cluster's API server."}</p>
+  ${S.mode==="eks"?webLimits():""}
   <div class="grid welcome-cols" style="grid-template-columns:260px minmax(0,1fr)">
-    <div class="panel"><h2>Kubeconfig files</h2>
-      <table class="t"><tbody>
+    <div class="panel"><h2>${S.mode==="eks"?"Registered by your administrator":"Kubeconfig files"}</h2>
+      ${S.mode==="eks"?`<table class="t"><tbody><tr><td><div class="nm">Helm values <code>clusters</code></div><div class="sub">4 contexts, read when the server starts</div></td></tr></tbody></table>
+      <div style="display:flex;gap:6px;margin-top:10px"><button class="btn" disabled>Add file</button><button class="btn" disabled>Paste kubeconfig</button></div>
+      <div class="muted" style="font-size:12px;margin-top:8px">Add file and Paste kubeconfig are desktop only: this server does not read files from your computer and does not store pasted credentials. Ask your administrator to add a cluster to the chart values.</div>`:""}
+      <table class="t" ${S.mode==="eks"?'style="display:none"':""}><tbody>
         <tr><td><div class="nm">~/.kube/config</div><div class="sub">2 contexts, watched for changes</div></td></tr>
         <tr><td><div class="nm">~/.kube/staging.yaml</div><div class="sub">1 context</div></td></tr>
         <tr><td><div class="nm">~/.kube/edge.yaml</div><div class="sub">1 context, uses an exec plugin</div></td></tr>
       </tbody></table>
-      <div style="display:flex;gap:6px;margin-top:10px"><button class="btn">Add file</button><button class="btn">Paste kubeconfig</button></div>
+      <div style="display:flex;gap:6px;margin-top:10px" ${S.mode==="eks"?'style="display:none"':""}><button class="btn">Add file</button><button class="btn">Paste kubeconfig</button></div>
     </div>
     <div class="panel"><h2>Contexts<span class="sp"></span><span class="search" style="min-width:200px">${ic("magnifying-glass")}<input placeholder="Filter contexts" aria-label="Filter contexts"></span></h2>
       <table class="t"><thead><tr><th>Name</th><th>Cluster</th><th>File</th><th>State</th><th></th></tr></thead><tbody>
       ${CONTEXTS.map(c=>`<tr data-ctx="${c.id}"><td><span class="st" style="color:${c.color}"></span> <span class="nm">${c.name}</span> ${c.protected?'<span class="badge acc">protected</span>':""}</td>
-        <td>${c.dist}</td><td class="muted">${c.file}</td>
+        <td>${c.dist}</td><td class="muted">${S.mode==="eks"?"chart values":c.file}</td>
         <td>${c.state==="connected"?'<span class="st ok">Connected</span>':'<span class="st warn">Sign-in needed</span>'}</td>
         <td class="num"><button class="btn">${c.state==="connected"?"Open":"Sign in"}</button></td></tr>`).join("")}
       </tbody></table>
       <div class="notice warn" style="margin:12px 0 0"><div><div class="tt">edge-lab needs you to sign in again</div>
-        Its exec plugin <code>example-auth</code> reported an expired session, so every request to this cluster fails. Run the plugin's sign-in in a terminal, then retry.</div>
-        <div class="act"><button class="btn" data-act="dock">Open terminal</button><button class="btn primary">Retry</button></div></div>
+        Its exec plugin <code>example-auth</code> reported an expired session, so every request to this cluster fails. ${S.mode==="eks"?"The server cannot run a sign-in plugin for you; ask your administrator to refresh the cluster's credentials in the chart values.":"Run the plugin's sign-in in a terminal, then retry."}</div>
+        <div class="act">${S.mode==="eks"?'<button class="btn" disabled>Open terminal: desktop only</button>':'<button class="btn" data-act="dock">Open terminal</button>'}<button class="btn primary">Retry</button></div></div>
     </div>
   </div>
   <div class="panel" style="margin-top:12px"><h2>Context identity</h2>
@@ -1007,7 +1025,7 @@ SCREENS.terminals = () => { S.dock = true; return header("Terminals", "Tools", "
     <tr><td class="nm">node shell: ip-10-4-3-08</td><td>Privileged debug pod, deleted on close</td><td>staging-eu</td><td class="muted">14:05</td><td class="num"><button class="btn danger">Close and delete pod</button></td></tr>
   </tbody></table></div></div>`; };
 
-SCREENS.forwards = () => header("Port forwards", "Network", "3 forwards across all clusters", `<button class="btn primary" data-form="forward">New forward</button>`) + `<div class="vb"><div class="vb-main">
+SCREENS.forwards = () => S.mode==="eks" ? header("Port forwards", "Network", "~Port forwards are not available in web mode. Nothing is forwarded.", `<button class="btn primary" disabled>New forward</button>`) + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("plugs-connected")}</div><h2>Port forwards are not available in web mode</h2>A forward listens on a port on your own computer, and a web page cannot open one. Forwards you started in the desktop app are not shown here. To reach a Service from the browser, ask your administrator to expose it through the Ingress, or use the desktop app.<div style="margin-top:12px"><button class="btn" data-go="welcome">What web mode cannot do</button></div></div></div></div>` : header("Port forwards", "Network", "3 forwards across all clusters", `<button class="btn primary" data-form="forward">New forward</button>`) + `<div class="vb"><div class="vb-main">
   <table class="t"><thead><tr><th>Target</th><th>Namespace</th><th>Local address</th><th class="num">Remote port</th><th>State</th><th>Open for</th><th></th></tr></thead><tbody>
   ${FORWARDS.map(f=>`<tr><td class="nm">${f.target}</td><td>${f.ns}</td><td class="mono">${f.local}</td><td class="num">${f.remote}</td><td><span class="st ${stClass(f.st)}">${f.st==="active"?"Active":"Reconnecting, pod restarted"}</span></td><td class="muted">${f.since}</td>
     <td class="num"><button class="btn">Copy URL</button> <button class="btn">Stop</button></td></tr>`).join("")}
@@ -1334,7 +1352,7 @@ function kindDetail(kind, key){
       netpol:`<div class="dsec"><h3>Effect</h3><div class="muted">Pods matched: ${r[2]}. ${r[3].includes("Egress")?"Egress allowed only to the rules below; everything else is dropped.":"Ingress allowed only from the rules below."}</div></div>`,
     }[kind]||"";
     extra = X;
-    acts = ({cronjobs:`<button class="btn">Run now</button><button class="btn">${r[3]==="Yes"?"Resume":"Suspend"}</button>`,services:`<button class="btn" data-form="forward">Forward</button>`,jobs:`<button class="btn" data-go="logs">Logs</button>`,configmaps:`<button class="btn" data-go="yaml">Edit data</button>`}[kind]||"")
+    acts = ({cronjobs:`<button class="btn">Run now</button><button class="btn">${r[3]==="Yes"?"Resume":"Suspend"}</button>`,services:S.mode==="eks"?`<button class="btn" disabled>Forward: desktop only</button>`:`<button class="btn" data-form="forward">Forward</button>`,jobs:`<button class="btn" data-go="logs">Logs</button>`,configmaps:`<button class="btn" data-go="yaml">Edit data</button>`}[kind]||"")
       + `<button class="btn" data-go="yaml">Edit</button><button class="btn danger" data-confirm="delete-generic" data-name="${r[0]}" data-ns="${ns||"(cluster-scoped)"}" data-kind="${kname}">Delete</button>`;
   }
   return `<div class="dhead"><div class="ttl"><span class="kic">${ic(ICONS[kind]||"cube")}</span><div style="min-width:0;flex:1"><div class="crumbs">${kname}${ns?` in <b>${ns}</b>`:", cluster-scoped"} on <span class="swatch" style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c.color}"></span> <b>${c.name}</b></div>
@@ -1422,6 +1440,7 @@ const FORMS = {
     <div class="muted" style="margin-top:8px">Next shows the confirmation with the server's dry run. Scaling to 0 is destructive and on a protected context needs the name typed. An autoscaler on this deployment would override the number: none found.</div>`, "Next"],
 };
 function openForm(k){
+  if (k==="forward" && S.mode==="eks"){ go("forwards"); toast("Port forwards are not available in web mode"); return; }
   const [t,b,go] = FORMS[k], c = ctx();
   $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="fm-t"><div class="dialog-h"><h2 id="fm-t" style="font-size:16px">${t}</h2></div>
     <div class="dialog-b">${b.replaceAll("CTX",`<span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${c.color}"></span>${c.name}`)}</div>
@@ -1597,7 +1616,7 @@ function drawerHtml(){
    Detection runs no model. The twin only proposes: Approve opens the normal
    confirmation (rule A10). Every claim cites objects with freshness (A1, A2, C5).
    ===================================================================== */
-const TWIN = ["twin","incident","findings","memory","policies","activity"];
+const TWIN = ["twin","incident","findings","memory","policies","activity","approvals"];
 const TW_STATE = {running:["ok","Running"],paused:["idle","Paused"],budget:["warn","Budget used up"],model:["warn","Model unreachable"],stale:["warn","Context stale"]};
 const byCtx = id => CONTEXTS.find(c=>c.id===id);
 const swatch = id => `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;flex:none;background:${byCtx(id).color}"></span>`;
@@ -1704,6 +1723,7 @@ const TW_INC = [
 const twOpen = () => TW_INC.filter(i=>i.state!=="noaction");
 const watched = () => CONTEXTS.filter(c=>c.state!=="auth" && S.watch[c.id]);
 function incView(i){
+  { const r = S.mode==="eks" && reqFor(i.id); if (r){ const q = reqStatus(r); if (q.st==="approved") return ["idle","Monitoring fix"]; if (q.st==="declined") return ["idle","Declined, watching"]; if (q.st==="expired") return ["warn","Approval expired"]; } }
   if (S.appr[i.id]) return ["idle","Monitoring fix"];
   if (S.decl[i.id]) return ["idle","Declined, watching"];
   if (i.state==="investigating"){
@@ -1722,7 +1742,7 @@ function renderTwinNav(){
   let h = `<div class="nav-ctx" data-go="twin" title="Twin home"><div><div class="name"><i class="ph ph-heartbeat" aria-hidden="true" style="margin-left:0;color:var(--accent)"></i>SRE twin</div><div class="meta">${st[1]}, ${S.mode==="eks"?"in-cluster":"while the app is open"}</div></div></div>
     <button class="nav-find" data-act="palette">${ic("magnifying-glass")}Go to<kbd>Ctrl K</kbd></button><div class="nav-group">Twin</div>`;
   const link = (go,label,icon,count,cur) => `<a data-go="${go}" aria-current="${cur?"page":"false"}">${ic(icon)}<span class="lbl">${label}</span><span class="count">${count??""}</span></a>`;
-  h += link("twin","Home","heartbeat",twOpen().length,S.screen==="twin")+link("findings","Findings","binoculars",TW_FIND.length,S.screen==="findings")+link("memory","Memory","brain","",S.screen==="memory")+link("policies","Policies","sliders-horizontal","",S.screen==="policies")+link("activity","Activity log","scroll","",S.screen==="activity");
+  h += link("twin","Home","heartbeat",twOpen().length,S.screen==="twin")+link("findings","Findings","binoculars",TW_FIND.length,S.screen==="findings")+link("memory","Memory","brain","",S.screen==="memory")+link("policies","Policies","sliders-horizontal","",S.screen==="policies")+link("approvals","Approvals","seal-check",S.mode==="eks"?aprPending():"",S.screen==="approvals")+link("activity","Activity log","scroll","",S.screen==="activity");
   h += `<div class="nav-group">Open incidents</div>`;
   for (const i of twOpen()) h += `<a data-act="openinc" data-id="${i.id}" aria-current="${S.screen==="incident"&&S.inc===i.id?"page":"false"}">${swatch(i.ctx)}<span class="lbl">${i.title}</span></a>`;
   h += `<div class="nav-group">Back to the cluster</div><a data-go="overview">${ic("squares-four")}<span class="lbl">Overview of ${ctx().name}</span></a>`;
@@ -1759,7 +1779,7 @@ const kv = (k,v) => `<div class="kv"><span class="k">${k}</span><span class="v">
 function twinNote(){
   if (S.pending?.asst) return `<div class="muted" style="font-size:12px;margin:8px 0">Proposed by the assistant, not yet applied. The dry run above was run for this review, not taken from the assistant. Your confirmation is the approval; the change runs as you. The assistant cannot confirm and cannot type the name.</div>`;
   if (!S.pending?.inc) return "";
-  return `<div class="muted" style="font-size:12px;margin:8px 0">${S.mode==="eks"?"Proposed by the twin, not yet applied. You approve as Priya Nair (group sre-oncall). The change runs as you, through impersonation; the twin's own account cannot write.":"Proposed by the twin, not yet applied. Your confirmation is the approval; the change runs as you."}</div>`;
+  return `<div class="muted" style="font-size:12px;margin:8px 0">${S.mode==="eks"?"Proposed by the twin, not yet applied. You approve as Priya Nair (group sre-oncall). The change runs as you, through impersonation; the twin's own account cannot write.":"Proposed by the twin, not yet applied. Your confirmation is the approval; the change runs as you."}${S.mode==="eks"?" The approval is single use: if someone else approves or declines first, yours is refused and nothing runs twice. It is written to the approval audit log with your name.":""}</div>`;
 }
 /* ---------- Twin home ---------- */
 SCREENS.twin = () => {
@@ -1842,6 +1862,14 @@ function evFresh(e,i){
 function proposalPane(i){
   const c = byCtx(i.ctx), eks = S.mode==="eks";
   const me = eks ? "Priya Nair" : "you";
+  const rq = eks && reqFor(i.id), qs = rq && reqStatus(rq);
+  if (rq && qs.st==="approved" && qs.other) return `<div class="proposal" style="margin-top:0"><span class="badge ok">approved</span> <b>${i.prop.title}</b>
+    <div class="muted" style="margin:6px 0">Approved by ${qs.by} at ${qs.at}, before you. It ran once, as ${qs.by}. This page refreshed at 14:08:04; nothing was run twice.</div>
+    <div class="notice" style="margin:8px 0 0"><div>Verifying: the twin re-checks at 14:13 and closes the incident when the signal clears. <a class="cite" data-go="approvals">${rq.code}</a></div></div></div>`;
+  if (rq && qs.st==="expired") return `<div class="proposal" style="margin-top:0;border-color:var(--warn)"><span class="badge warn">approval expired</span> <b>${i.prop.title}</b>
+    <div class="muted" style="margin:6px 0">${rq.moved} Nothing was run. The twin has to prepare the change again so the dry run and the revision are current. <a class="cite" data-go="approvals">${rq.code}</a></div></div>`;
+  if (rq && qs.st==="declined" && qs.other) return `<div class="proposal" style="margin-top:0"><span class="badge">declined</span> <b>${i.prop.title}</b>
+    <div class="muted" style="margin:6px 0">Declined by ${qs.by} at ${qs.at}. Reason: ${qs.why}</div><div class="muted">The twin will not propose the same change again for 24 hours and keeps watching. <a class="cite" data-go="approvals">${rq.code}</a></div></div>`;
   if (S.appr[i.id]) return `<div class="proposal" style="margin-top:0"><span class="badge ok">approved</span> <b>${i.prop.title}</b>
     <div class="muted" style="margin:6px 0">Approved by ${S.appr[i.id]} at 14:07:20. The dry run ran again first and still passed (rule A5). Applied; the result was reported by the backend.</div>
     <div class="notice" style="margin:8px 0 0"><div>Verifying: the twin re-checks at 14:12 and closes the incident when the signal clears. It reopens it if the signal comes back.</div></div></div>`;
@@ -1851,9 +1879,9 @@ function proposalPane(i){
       <dl class="target" style="margin-top:10px"><dt>Context</dt><dd class="ctxline">${swatch(c.id)}${c.name}${c.protected?' <span class="badge acc">protected</span>':""}</dd><dt>Namespace</dt><dd>${i.prop.ns}</dd><dt>Kind</dt><dd>${i.prop.kind}</dd><dt>Name</dt><dd>${i.prop.name}</dd></dl>
       <div style="margin-bottom:8px">${i.prop.effect}</div>
       <div class="notice" style="margin:0 0 10px;background:var(--ok-soft)"><div><div class="tt">Dry run passed</div>${i.prop.dry} ${S.twin==="stale"&&i.ctx==="staging-eu"?"The evidence is stale, so approving runs the dry run again first.":"Approving runs it again first."}</div></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-confirm="${i.prop.key}" data-cx="${i.ctx}" data-ns="${i.prop.ns}" data-name="${i.prop.name}" data-kind="${i.prop.kind}" data-inc="${i.id}">${ic("check")}Approve</button>
-        <button class="btn" data-act="twdecline" data-id="${i.id}">${ic("x")}Decline</button><button class="btn ghost" data-act="askwhy">Ask the assistant</button></div>
-      <div class="muted" style="font-size:12px;margin-top:10px">The twin only proposes. Approve opens the same confirmation as a click you make yourself, with the typed name on protected contexts.${eks?` Approvers: members of group <code>sre-oncall</code> (Priya Nair, Tomas Ruiz). You are signed in as ${me}. The change runs as the approver; the twin's own account cannot write.`:""}</div></div>`;
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${rq&&aprGate(rq)?`<button class="btn primary" disabled>${ic("check")}Approve</button>`:`<button class="btn primary" data-confirm="${i.prop.key}" data-cx="${i.ctx}" data-ns="${i.prop.ns}" data-name="${i.prop.name}" data-kind="${i.prop.kind}" data-inc="${i.id}">${ic("check")}Approve</button>`}
+        <button class="btn" data-act="twdecline" data-id="${i.id}" ${rq&&aprGate(rq)&&aprGate(rq).nodecline?"disabled":""}>${ic("x")}Decline</button><button class="btn ghost" data-act="askwhy">Ask the assistant</button></div>
+      ${rq&&aprGate(rq)?`<div class="notice warn" style="margin:10px 0 0"><div>${aprGate(rq).why}</div></div>`:""}${rq?`<div class="muted" style="font-size:12px;margin-top:8px">Approval request <a class="cite" data-go="approvals">${rq.code}</a>, proposed 13:17:52, waiting.</div>`:""}<div class="muted" style="font-size:12px;margin-top:10px">The twin only proposes. Approve opens the same confirmation as a click you make yourself, with the typed name on protected contexts.${eks?` Approvers: members of group <code>sre-oncall</code> (Priya Nair, Tomas Ruiz). You are signed in as ${me}. The change runs as the approver; the twin's own account cannot write.`:""}</div></div>`;
   if (i.ask) return `<div class="proposal" style="margin-top:0"><span class="badge warn">waiting on you</span> <b>No proposal yet</b>
       <div style="margin:8px 0"><b>Question:</b> ${i.ask.q}</div><div class="muted">Asked of ${i.ask.who}. A rollback would be a proposal like any other, with a dry run; the twin will not make one until someone answers.</div>
       <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn" data-act="twmsg" data-msg="The twin will draft the rollback proposal and dry run for your review">Ask the twin to propose the rollback</button><button class="btn" data-act="twmsg" data-msg="Marked handled: the twin keeps watching and reopens if the signal stays">Mark as handled</button></div></div>`;
@@ -1867,7 +1895,12 @@ SCREENS.incident = () => {
   const i = TW_INC.find(x=>x.id===S.inc) || TW_INC[0], [cls,lab] = incView(i), c = byCtx(i.ctx);
   let tl = i.tl.slice();
   if (S.appr[i.id]) tl.push(["14:07:20","approved",`Approved by ${S.appr[i.id]}. Dry run ran again first and passed.`],["14:07:24","applied","Applied. Result reported by the backend."],["14:07:30","waiting","Verifying: re-check at 14:12."]);
-  if (S.decl[i.id]) tl.push(["14:07:20","declined",`Declined by ${S.decl[i.id]}. Not proposed again for 24 hours.`]);
+  if (S.decl[i.id]) tl.push(["14:07:20","declined",`Declined by ${S.decl[i.id]}${S.declWhy[i.id]?`. Reason: ${S.declWhy[i.id]}`:""}. Not proposed again for 24 hours.`]);
+  { const r = S.mode==="eks" && reqFor(i.id), q = r && reqStatus(r);
+    if (q && !S.appr[i.id] && !S.decl[i.id]){
+      if (q.st==="approved") tl.push([q.at,"approved",`Approved by ${q.by}. Dry run ran again first and passed.`],["14:08:07","applied","Applied once. Result reported by the backend."],["14:08:20","waiting","Verifying: re-check at 14:13."]);
+      if (q.st==="declined") tl.push([q.at,"declined",`Declined by ${q.by}. Reason: ${q.why}`]);
+      if (q.st==="expired") tl.push(["14:05:10","waiting","The Helm release moved to revision 16. The approval, bound to revision 15, expired and nothing ran."]); } }
   const diagBody = i.state==="investigating"
     ? `<div class="muted">Not written yet. The investigation is ${{paused:"paused",budget:"queued (budget used up)",model:"waiting for the model",stale:"waiting for fresh data"}[S.twin]||"running (4 of 20 tool calls used)"}. The finding that started it came from a detector and is real; the cause is not yet known. The evidence read so far is below.</div>`
     : `<p style="margin:0 0 10px;max-width:78ch">${i.diag}</p>${i.unk?`<div class="notice" style="margin:0"><div><div class="tt">Not established</div>${i.unk}</div></div>`:""}`;
@@ -1885,6 +1918,131 @@ SCREENS.incident = () => {
       <dt>Runbook</dt><dd><a class="cite" data-go="memory">${i.id==="i3"||i.id==="i5"?"ledger-sync rollback":i.id==="i1"?"payments-gateway rollback":"none matched"}</a></dd></dl></div></div>`;
   return twHeader(i.title, `<a data-go="twin">Twin</a> / ${i.code}`, `<span class="badge ${SEV[i.sev][0]}">${SEV[i.sev][1]} severity</span><span class="chip" title="Context"><span class="sw" style="background:${c.color}"></span>${c.name}${c.protected?ic("lock-simple"):""}</span><span class="st ${cls}">${lab}</span>`)
    + `<div class="vb"><div class="split"><div class="pane"><div class="vb-main">${left}</div></div><div class="pane">${right}</div></div></div>`;
+};
+
+
+/* =====================================================================
+   Web mode (Wave 9): sign-in, who you are, approvals, what web cannot do.
+   Mode "eks" is the in-cluster web mode. The sign-in page, signing in, failed and expired
+   states are a full-window gate like the lock; not authorised is a page-level panel.
+   ===================================================================== */
+const webGateOn = () => S.mode==="eks" && ["page","busy","failed","expired"].includes(S.web);
+function renderWebGate(){
+  const el = $("#signin"), on = webGateOn();
+  if (!on){ if(el.classList.contains("on")){ el.classList.remove("on"); el.innerHTML=""; } if(!S.locked){ $("#win").inert=false; document.body.classList.remove("locked"); } return; }
+  S.pending = null; $("#scrim").classList.remove("open"); $("#scrim").innerHTML = "";
+  const w = S.web;
+  const head = w==="expired" ? ["clock-countdown","Your session expired","It ended at 14:09:40, after 1 hour without activity."]
+    : w==="busy" ? ["circle-notch","Signing in","Waiting for id.example.com. Finish the sign-in there; this page continues by itself."]
+    : ["cloud","Sign in to lens-oss","lens.example.com, the in-cluster console for your organisation's clusters."];
+  const body = {
+   page:`<div style="display:flex;gap:8px;justify-content:center"><button class="btn primary" data-act="signin" id="si-go">${ic("sign-in")}Sign in with your organisation account</button></div>
+     <dl class="facts"><dt>Identity provider</dt><dd>id.example.com (the one your clusters already trust)</dd><dt>Requests run as</dt><dd>You. The server sends each Kubernetes request as your user and groups, through impersonation, so your cluster permissions apply. It has no admin access of its own.</dd><dt>Your password</dt><dd>Stays with id.example.com. This server never sees it.</dd></dl>
+     <div class="webnote">${ic("info")}<span>Web mode cannot open a local terminal, forward a port to your computer or read your kubeconfig. Those stay in the desktop app.</span></div>`,
+   busy:`<div class="notice"><div>If nothing happens in 2 minutes the sign-in stops. Nothing has been signed in or changed yet.</div></div><div style="display:flex;gap:8px;justify-content:center"><button class="btn" data-act="signincancel" id="si-go">Cancel</button></div>`,
+   failed:`<div class="notice bad"><div><div class="tt">Sign-in failed</div>id.example.com did not accept the request: the sign-in link had expired (login_timeout). Nobody was signed in and nothing was changed. Sign in again from the start. If it keeps failing, ask your administrator to check the issuer URL in the chart values.</div></div>
+     <div style="display:flex;gap:8px;justify-content:center"><button class="btn primary" data-act="signin" id="si-go">${ic("sign-in")}Sign in again</button></div>`,
+   expired:`<ul><li>Confirmations that were waiting were cancelled: 1 (restart of deployment fraud-score in payments, staging-eu). Nothing was applied. Open it again to confirm it after you sign in.</li><li>Open logs, exec sessions and watches in this tab were stopped.</li><li>The twin kept running in the cluster. Approval requests are still waiting; none was approved or declined by this expiry.</li></ul>
+     <div style="display:flex;gap:8px;justify-content:center"><button class="btn primary" data-act="signin" id="si-go">${ic("sign-in")}Sign in again</button></div>
+     <div class="webnote">${ic("info")}<span>A session ends after 1 hour without activity, or 8 hours after sign-in. Yours was idle for 61 minutes.</span></div>`}[w];
+  el.innerHTML = `<div class="card wide" role="dialog" aria-modal="true" aria-labelledby="si-t"><span class="dic">${ic(head[0], w==="busy"?"spin":"")}</span><h2 id="si-t" style="font-size:17px">${head[1]}</h2><p class="muted" style="margin:4px 0 12px">${head[2]}</p>${body}</div>`;
+  el.classList.add("on"); $("#win").inert = true; document.body.classList.add("locked");
+}
+function webDenied(){
+  return `<div class="vh"><div class="vh-top"><h1>Not allowed here</h1></div></div><div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("lock-simple")}</div><h2>You are signed in, but you cannot use lens-oss on this server</h2>You signed in as <b>priya.nair@example.com</b>, with groups <code>viewers</code>. This server lets only members of <code>lens-users</code>, <code>sre-oncall</code> or <code>platform-admin</code> in. This is a refusal by the server's access list, not an empty cluster, and nothing was read from any cluster as you. Ask your administrator to add your group to <code>auth.allowedGroups</code> in the chart values.<div style="margin-top:12px;display:flex;gap:6px;justify-content:center"><button class="btn" data-act="twmsg" data-msg="Copied: user priya.nair@example.com, groups viewers, refused at 14:10:02">Copy the refusal</button><button class="btn" data-act="signout">Sign out</button></div></div></div></div>`;
+}
+function webLimits(){
+  const rows = [["terminal-window","Local terminal","Not available","A web page cannot start a program on your computer, and the server does not run kubectl for you."],["plugs-connected","Port forwards","Not available","A forward listens on your computer, which a web page cannot open."],["file-code","Local kubeconfig contexts","Not available","Contexts are the clusters your administrator registered; your own files are not read and pasted credentials are not stored."],["hard-drives","Node shell","Not available","It creates a privileged pod. The server never does that for you; use the desktop app."],["terminal","Pod exec","Available","Runs through the server as you, over a stream that stops when the session ends."]];
+  return `<div class="panel" style="margin-bottom:12px"><h2>${ic("globe")}What web mode cannot do</h2><table class="t"><tbody>${rows.map(([i,n,st,why])=>`<tr><td style="width:26px">${ic(i)}</td><td class="nm">${n}</td><td><span class="st ${st==="Available"?"ok":"idle"}">${st}</span></td><td style="white-space:normal" class="muted">${why}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function openWho(){
+  $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="who-t"><div class="dialog-h"><h2 id="who-t" style="font-size:16px">Signed in as Priya Nair</h2></div><div class="dialog-b">
+    <dl class="facts" style="grid-template-columns:130px 1fr"><dt>Account</dt><dd>priya.nair@example.com</dd><dt>Groups</dt><dd>sre-oncall, lens-users</dd><dt>Kubernetes requests run as</dt><dd style="white-space:normal">User <code>priya.nair@example.com</code>, groups <code>sre-oncall</code>, <code>lens-users</code>, through impersonation by the server's service account <code>lens-server</code>. Your cluster permissions apply, not the server's.</dd><dt>Session</dt><dd>Signed in 13:09. Ends after 1 hour without activity, or at 21:09 at the latest</dd><dt>Can approve</dt><dd>Twin requests on contexts where you may do the action yourself, except ones you asked for</dd></dl>
+    <div class="muted" style="font-size:12px">Your identity provider token is not kept after sign-in; the server keeps only your name, groups and session.</div></div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Close <kbd>Esc</kbd></button><button class="btn" data-act="signout">Sign out</button></div></div>`;
+  $("#scrim").classList.add("open");
+}
+function openDecline(id){
+  const r = APPRS.find(x=>(x.inc||x.id)===id) || {};
+  $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dc-t"><div class="dialog-h"><h2 id="dc-t" style="font-size:16px">Decline this proposal?</h2></div><div class="dialog-b">
+    <p style="margin:0 0 8px">${r.title||"The twin's proposal"}. Nothing runs. The twin will not propose the same change again for 24 hours and keeps watching.</p>
+    <label style="display:block">Reason, shown to the next person and kept in the audit log<textarea class="typename" id="dc-why" rows="3" style="width:100%" aria-label="Reason for declining"></textarea></label></div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn danger solid" id="dc-go" data-act="declinego" data-id="${id}" disabled>Decline</button></div></div>`;
+  $("#scrim").classList.add("open"); setTimeout(()=>$("#dc-why")?.focus(),0);
+}
+
+/* ---------- Approvals (in-cluster): one source of truth with the incident's proposal ---------- */
+const APPRS = [
+ {id:"a1", code:"AR-0231", inc:"i1", ctx:"staging-eu", ns:"payments", kind:"HelmRelease", name:"payments-gateway", key:"rollback", title:"Roll back payments-gateway to revision 14", by:"SRE twin", asked:null, at:"13:17:52", age:"52m", bound:"Helm revision 15",
+  dry:"Dry run passed at 13:17:52: renders 1 changed Deployment, 0 others.", moved:"payments-gateway moved from revision 15 to 16 at 14:05:10 (an upgrade to chart 7.0.1 by the deploy pipeline), so the revision this was bound to no longer exists as the current one."},
+ {id:"a2", code:"AR-0232", inc:"i4", ctx:"prod-payments", ns:"checkout", kind:"Certificate", name:"checkout-api-tls", key:"renew-cert", title:"Renew certificate checkout-api-tls", by:"SRE twin", asked:null, at:"06:02:11", age:"8h 06m", bound:"resourceVersion 5521904",
+  dry:"Dry run passed at 06:02:11: 1 Certificate gets the Issuing condition, no other object changes.", moved:""},
+ {id:"a3", code:"AR-0233", inc:null, ctx:"staging-eu", ns:"payments", kind:"Deployment", name:"fraud-score", key:"restart", title:"Restart deployment fraud-score", by:"SRE twin", asked:"Priya Nair", at:"13:52:30", age:"17m", bound:"resourceVersion 884301",
+  dry:"Dry run passed at 13:52:30: the pod template gets a restartedAt annotation; 2 pods roll.", moved:""},
+];
+const reqFor = id => APPRS.find(r=>r.inc===id);
+const aprKey = r => r.inc || r.id;
+function reqStatus(r){
+  const k = aprKey(r);
+  if (S.appr[k]) return {st:"approved", by:S.appr[k], at:"14:07:20", mine:true};
+  if (S.decl[k]) return {st:"declined", by:S.decl[k], at:"14:07:20", why:S.declWhy[k]||"No reason given.", mine:true};
+  if (r.id==="a1" && S.apst==="taken") return {st:"approved", by:"Tomas Ruiz", at:"14:08:03", other:true};
+  if (r.id==="a1" && S.apst==="expired") return {st:"expired"};
+  if (r.id==="a1" && S.apst==="declined") return {st:"declined", by:"Tomas Ruiz", at:"14:06:40", why:"The new database host is intended. Open egress to ledger-db.example.com in payments-default-deny instead of rolling back (PLAT-2305).", other:true};
+  return {st:"pending"};
+}
+function aprGate(r){
+  const q = reqStatus(r);
+  if (q.st!=="pending") return {why:"This request is no longer waiting, so it cannot be approved.", nodecline:true};
+  if (S.apst==="nohelm" && r.key==="rollback") return {why:"This server cannot run a Helm rollback: its image has no helm binary. Nothing ran and nothing was changed. Ask your administrator to enable Helm in the chart values, or do the rollback in the desktop app.", nodecline:false};
+  if (S.apst==="norole") return {why:"Your role cannot approve. Approving needs group sre-oncall; you are in group lens-users, which can read requests only. Ask a member of sre-oncall, or your administrator.", nodecline:true};
+  if (r.asked==="Priya Nair") return {why:"You asked the twin for this change, so someone else must approve it (four eyes). Ask another member of sre-oncall, for example Tomas Ruiz. You can still decline it, which withdraws your request."};
+  return null;
+}
+const aprPending = () => S.apst==="empty" ? 0 : APPRS.filter(r=>reqStatus(r).st==="pending").length;
+function aprStTag(r){
+  const q = reqStatus(r);
+  return q.st==="pending" ? `<span class="st warn">Waiting for approval</span>` : q.st==="approved" ? `<span class="st ok">Approved by ${q.by}</span>` : q.st==="declined" ? `<span class="st idle">Declined by ${q.by}</span>` : `<span class="st bad">Expired, object moved</span>`;
+}
+function aprDetail(r){
+  const q = reqStatus(r), g = aprGate(r), c = byCtx(r.ctx);
+  const note = q.st==="approved" && q.other ? `<div class="notice"><div><div class="tt">Approved by ${q.by} at ${q.at} while you were looking</div>This page refreshed at 14:08:04. The change ran once, as ${q.by}. Your Approve button is off because a second approval would be refused: nothing runs twice.</div></div>`
+   : q.st==="approved" ? `<div class="notice" style="background:var(--ok-soft)"><div><div class="tt">Approved by you at ${q.at}</div>The dry run ran again first and passed, the revision still matched, and the change ran once as you. Verifying: the twin re-checks and closes the incident when the signal clears.</div></div>`
+   : q.st==="declined" ? `<div class="notice"><div><div class="tt">Declined by ${q.by} at ${q.at}</div>Reason: ${q.why}<br>The twin will not propose the same change again for 24 hours and keeps watching.</div></div>`
+   : q.st==="expired" ? `<div class="notice bad"><div><div class="tt">Expired: the object moved since it was proposed</div>${r.moved} Nothing was run. The twin must prepare the change again, with a new dry run, before anyone can approve it.</div><div class="act"><button class="btn primary" data-act="reprepare">Ask the twin to prepare again</button></div></div>`
+   : S.apst==="nohelm" && g ? `<div class="notice warn"><div><div class="tt">The server cannot run this change</div>${g.why}</div></div>`
+   : S.apst==="norole" ? `<div class="notice warn"><div><div class="tt">You can read this request but not approve it</div>${g.why}</div></div>`
+   : g ? `<div class="notice warn"><div><div class="tt">You cannot approve this request</div>${g.why}</div></div>` : "";
+  const acts = q.st==="pending" ? `${g?`<button class="btn primary" disabled>${ic("check")}Approve</button>`:`<button class="btn primary" data-confirm="${r.key}" data-cx="${r.ctx}" data-ns="${r.ns}" data-name="${r.name}" data-kind="${r.kind}" data-inc="${aprKey(r)}">${ic("check")}Approve</button>`}<button class="btn" data-act="twdecline" data-id="${aprKey(r)}" ${g&&g.nodecline?"disabled":""}>${ic("x")}${r.asked==="Priya Nair"?"Withdraw":"Decline"}</button>` : "";
+  return `<div style="padding:16px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge acc">${r.code}</span><b>${r.title}</b></div><div style="margin:8px 0">${aprStTag(r)}</div>${note}
+    <dl class="facts aprd" style="grid-template-columns:120px 1fr;margin:12px 0">
+    <dt>Context</dt><dd style="display:flex;gap:6px;align-items:center">${swatch(c.id)}${c.name}${c.protected?` <span class="badge acc">protected</span>`:""}</dd>
+    <dt>Namespace</dt><dd>${r.ns}</dd><dt>Object</dt><dd>${r.kind} <code>${r.name}</code></dd>
+    <dt>Proposed by</dt><dd>${r.by}, ${r.at}${r.inc?`, from <a class="cite" data-act="openinc" data-id="${r.inc}">${TW_INC.find(i=>i.id===r.inc).code}</a>`:""}</dd>
+    <dt>Asked by</dt><dd>${r.asked?`${r.asked}, in the twin chat at ${r.at.replace(/:\d\d$/,"")}`:"Nobody: a detector found it"}</dd>
+    <dt>Bound to</dt><dd>${r.bound}</dd>
+    <dt>Who can approve</dt><dd>Members of <code>sre-oncall</code>, except the person who asked${c.protected?"; the typed name is required here":""}</dd>
+    <dt>Runs as</dt><dd>The approver, through impersonation. The twin's own account cannot write.</dd></dl>
+    <div class="notice" style="margin:0 0 10px;background:var(--ok-soft)"><div><div class="tt">Dry run, as proposed</div>${r.dry} Approving runs it again first; if the result differs or the object moved, the request expires instead of running.</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${acts}${r.inc?`<button class="btn ghost" data-act="openinc" data-id="${r.inc}">Open incident</button>`:""}</div>
+    <div class="muted" style="font-size:12px;margin-top:10px">Approve opens the same confirmation as any change: the engine's dry run, the bound version, and the typed name on protected contexts. The twin cannot approve, and one approval runs one change.</div></div>`;
+}
+SCREENS.approvals = () => {
+  if (S.mode!=="eks") return twHeader("Approvals", `<a data-go="twin">Twin</a> / Approvals`) + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("seal-check")}</div><h2>The approval queue is for web mode</h2>On the desktop there is one person, so you approve on the incident itself and the change runs as you. In web mode, proposals wait here for a member of the right group, and the person who asked cannot approve their own request.<div style="margin-top:12px"><button class="btn" data-go="twin">Back to Twin</button></div></div></div></div>`;
+  const empty = S.apst==="empty";
+  const list = empty ? [] : APPRS;
+  const sel = list.find(r=>r.id===S.aprsel) || list[0];
+  const waiting = list.filter(r=>reqStatus(r).st==="pending"), done = list.filter(r=>reqStatus(r).st!=="pending");
+  const row = r => `<tr data-act="aprsel" data-id="${r.id}" aria-selected="${sel&&sel.id===r.id}"><td style="white-space:normal"><div class="nm" style="display:flex;gap:8px;align-items:center">${swatch(r.ctx)}${r.title}</div><div class="sub">${r.code}, ${r.ctx}, ${r.ns}, proposed by ${r.by} ${r.age} ago${r.asked?`, asked by ${r.asked}`:""}</div></td><td>${aprStTag(r)}</td></tr>`;
+  const aud = [["12:21:10","Tomas Ruiz","Approved","AR-0225","Ran once, as Tomas Ruiz"],["11:31:02","Priya Nair","Approved","AR-0219","Ran once, as Priya Nair"],["10:48:40","Tomas Ruiz","Approve refused","AR-0217","The dry run changed: 1 pod was blocked by a disruption budget. Nothing ran"]];
+  const auditRows = (S.appr.i1?[["14:07:20","Priya Nair","Approved","AR-0231","Ran once, as Priya Nair"]]:[]).concat(S.apst==="taken"?[["14:08:03","Tomas Ruiz","Approved","AR-0231","Ran once, as Tomas Ruiz"]]:[],S.apst==="declined"?[["14:06:40","Tomas Ruiz","Declined","AR-0231","Reason recorded"]]:[],S.apst==="expired"?[["14:05:10","lens-server","Expired","AR-0231","Release moved to revision 16. Nothing ran"]]:[],aud);
+  const audit = `<div class="panel" style="margin-top:14px"><h2>${ic("scroll")}Approval audit log</h2><div class="muted" style="font-size:12px;margin-bottom:8px">Every attempt, including refused ones. No secret values.</div><table class="t"><thead><tr><th>Time</th><th>Who</th><th>What</th><th>Request</th></tr></thead><tbody>${auditRows.map(a=>`<tr><td class="mono">${a[0]}</td><td>${a[1]}</td><td style="white-space:normal">${a[2]}<div class="sub">${a[4]}</div></td><td>${a[3]}</td></tr>`).join("")}</tbody></table></div>`;
+  const body = empty ? `<div class="empty"><div class="eic">${ic("seal-check")}</div><h2>Nothing is waiting for approval</h2>The twin has no proposal open. This is read from the cluster at 14:08:00, not assumed. New proposals appear here and in the incident that raised them.</div>`
+   : `<div class="split"><div class="pane"><div class="vb-main">${S.apst==="norole"?`<div class="notice warn"><div><div class="tt">You can read requests but not approve them</div>Your group is lens-users. Approve and Decline are off until you are in sre-oncall.</div></div>`:""}
+      <div class="panel" style="margin-bottom:14px"><h2>${ic("hourglass")}Waiting for approval<span class="sp"></span><span class="muted" style="font-weight:400">${waiting.length}</span></h2><table class="t"><tbody>${waiting.map(row).join("")||`<tr><td class="muted">None.</td></tr>`}</tbody></table></div>
+      <div class="panel"><h2>${ic("check-circle")}Settled<span class="sp"></span><span class="muted" style="font-weight:400">${done.length}</span></h2><table class="t"><tbody>${done.map(row).join("")||`<tr><td class="muted">None yet today.</td></tr>`}</tbody></table></div>${audit}</div></div>
+    <div class="pane">${sel?aprDetail(sel):""}</div></div>`;
+  return twHeader("Approvals", `<a data-go="twin">Twin</a> / Approvals`) + `<div class="vb">${empty?`<div class="vb-main">${body}${audit}</div>`:body}</div>`;
 };
 
 /* ---------- Findings ---------- */
@@ -2047,6 +2205,7 @@ function helmConfirm(key, el){
     dry:`Dry run: Helm accepted the rollback. ${name==="payments-gateway"&&to===14?"Stored manifests of revisions 15 and 14 differ in 1 Deployment; 1 ConfigMap and 1 Secret are unchanged. ":`Stored manifests of revisions ${v.rev} and ${to} were compared. `}Bound to revision ${v.rev}.`};
 }
 function openConfirm(key, el){
+  if (key==="nodeshell" && S.mode==="eks"){ S.dock=true; S.dockTab=2; render(); toast("Node shell is not available in web mode"); return; }
   const c = (key==="rollback"||key==="uninstall") ? helmConfirm(key, el) : CONFIRMS[key], cx = el?.dataset.cx ? byCtx(el.dataset.cx) : ctx();
   let name = S.sel || "payments-gateway-66b4d7c8f-lm5sd", ns = "payments";
   const pod = PODS.find(x=>x.name===name); if (pod) ns = pod.ns;
@@ -2120,7 +2279,9 @@ function render(){
   renderRail(); renderNav(); renderStatus();
   const c = ctx();
   const authed = c.state!=="auth" || ["welcome","settings","home",...TWIN].includes(S.screen);
-  const body = authed ? (SCREENS[S.screen]||SCREENS.overview)() : authScreen();
+  const denied = S.mode==="eks" && S.web==="denied";
+  const body = denied ? webDenied() : authed ? (SCREENS[S.screen]||SCREENS.overview)() : authScreen();
+  renderWebGate();
   $("#main").innerHTML = `${c.protected?`<div class="protected" role="note">${ic("lock-simple")}${c.name} is protected. Destructive actions need the object's name typed to confirm.</div>`:""}
     ${["welcome","settings","home",...TWIN].includes(S.screen)?"":renderTabs()}
     <div class="body-wrap"><div style="display:flex;flex-direction:column;flex:1;min-width:0;min-height:0">${body}</div>${S.drawer?drawerHtml():""}</div>
@@ -2158,12 +2319,19 @@ function act(a, el){
     case "asstkey": toast("The key is sent to the system keychain and cleared from the field"); break;
     case "asstmodels": toast("Asked "+AI_HOST+" for its model list. No cluster data is sent"); break;
     case "lockunlock": unlockMock(); break;
+    case "who": openWho(); break;
+    case "signin": S.web="busy"; render(); clearTimeout(S._wt); S._wt=setTimeout(()=>{ if(S.web==="busy"){ S.web="in"; render(); toast("Signed in as Priya Nair"); } },1400); break;
+    case "signincancel": clearTimeout(S._wt); S.web="page"; render(); break;
+    case "signout": closeOverlay(); S.web="page"; render(); break;
+    case "aprsel": S.aprsel=el.dataset.id; render(); break;
+    case "declinego": { const id=el.dataset.id, v=$("#dc-why").value.trim(); if(!v) break; closeOverlay(); S.decl[id]="Priya Nair"; S.declWhy[id]=v; render(); toast("Declined: the twin keeps watching and will not propose it again for 24 hours"); break; }
+    case "reprepare": toast("Asked the twin to prepare the rollback again. It runs a new dry run and binds to revision 16"); break;
     case "lockquit": toast("Quit lens-oss: the window closes and every stream, forward and terminal stops"); break;
     case "dock": S.dock=!S.dock; render(); break;
-    case "newterm": S.dock=true; render(); toast("New local terminal bound to "+ctx().name); break;
+    case "newterm": if(S.mode==="eks"){ S.dock=true; S.dockTab=0; render(); toast("Local terminal is not available in web mode"); break; } S.dock=true; render(); toast("New local terminal bound to "+ctx().name); break;
     case "shell": S.dock=true; S.dockTab=1; render(); break;
     case "debug": toast("Debug container: choose an image (default busybox) and a container to share processes with"); break;
-    case "forward": go("forwards"); toast("Forward started: 127.0.0.1:8080 to pod port 8080"); break;
+    case "forward": if(S.mode==="eks"){ go("forwards"); toast("Port forwards are not available in web mode"); break; } go("forwards"); toast("Forward started: 127.0.0.1:8080 to pod port 8080"); break;
     case "closedetail": S.sel=null; render(); break;
     case "closegsel": S.gsel=null; render(); break;
     case "lock": openLock("manual"); break;
@@ -2180,7 +2348,7 @@ function act(a, el){
     case "twretry": toast("Model still unreachable: the twin will keep trying"); break;
     case "twmsg": toast(el.dataset.msg); break;
     case "twforget": S.forgot[el.dataset.id]=true; render(); toast(`Forgotten: ${el.dataset.what}`); break;
-    case "twdecline": S.decl[el.dataset.id]=person("Priya Nair"); render(); toast("Declined: the twin keeps watching and will not propose it again for 24 hours"); break;
+    case "twdecline": if(S.mode==="eks"){ openDecline(el.dataset.id); break; } S.decl[el.dataset.id]=person("Priya Nair"); render(); toast("Declined: the twin keeps watching and will not propose it again for 24 hours"); break;
     case "twseg": S[el.dataset.k]=el.dataset.v; render(); break;
     case "twfind": S.fCtx=el.dataset.ctxf; S.fSeg="all"; go("findings"); break;
     case "twwatch": S.watch[el.dataset.k]=el.checked; render(); break;
@@ -2220,9 +2388,9 @@ document.addEventListener("click", e=>{
   if(t.dataset.gsel){ const [k,v]=t.dataset.gsel.split(":"); S.gsel={kind:k,key:v}; render(); return; }
   if(t.dataset.dock){ S.dockTab=+t.dataset.dock; render(); }
 });
-document.addEventListener("input", e=>{ if(e.target.id==="cf-name"){ const b=$("#cf-go"); b.disabled = b.dataset.block==="1" || e.target.value.trim()!==b.dataset.expect; } });
+document.addEventListener("input", e=>{ if(e.target.id==="dc-why"){ $("#dc-go").disabled = !e.target.value.trim(); } if(e.target.id==="cf-name"){ const b=$("#cf-go"); b.disabled = b.dataset.block==="1" || e.target.value.trim()!==b.dataset.expect; } });
 document.addEventListener("keydown", e=>{
-  if (S.locked && !e.target.closest?.("#mockbar")) return;
+  if ((S.locked || webGateOn()) && !e.target.closest?.("#mockbar")) return;
   const inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
   const open = $("#scrim").classList.contains("open");
   if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="k"){ e.preventDefault(); openPalette(); return; }
@@ -2253,10 +2421,10 @@ function renderMockbar(){
   $("#mockbar").classList.toggle("min", mockMin);
   $("#mockbar").innerHTML = `<button class="mb-t" data-act="mockmin" title="${mockMin?"Show":"Hide"} mock states">${ic("sliders-horizontal")}Mock states${ic(mockMin?"caret-up":"caret-down")}</button>${sel("fresh",[["live","Live"],["stale","Stale"],["snapshot","Snapshot"],["down","Disconnected"]])}
     ${sel("data",[["full","Full list"],["partial","Partial (RBAC)"],["empty","Empty"]])}${sel("metrics",[["ok","Metrics"],["none","No metrics server"]])}${sel("rbac",[["ok","Secrets allowed"],["forbidden","Secrets forbidden"]])}
-    ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: EKS"]])}
+    ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: web, in-cluster"]])}${sel("web",[["in","Web: signed in"],["page","Web: sign-in page"],["busy","Web: signing in"],["failed","Web: sign-in failed"],["expired","Web: session expired"],["denied","Web: not authorised"]])}${sel("apst",[["ok","Approvals: queue"],["self","Approvals: your own request"],["taken","Approvals: approved by someone else"],["expired","Approvals: expired, object moved"],["declined","Approvals: declined with a reason"],["norole","Approvals: your role cannot approve"],["nohelm","Approvals: server has no helm"],["empty","Approvals: nothing waiting"]])}
     ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"]])}${sel("asst",[["ok","Assistant: answer and proposal"],["working","Assistant: reading"],["stopped","Assistant: stopped"],["cutoff","Assistant: reply cut off"],["stale","Assistant: stale data cited"],["secret","Assistant: asked for a secret"],["nokey","Assistant: no model set up"],["keybad","Assistant: key rejected"],["unreachable","Assistant: provider unreachable"],["ratelimit","Assistant: rate limited"]])}${sel("kc",[["ok","Keychain: available"],["missing","Keychain: not available"]])}${sel("lockst",[["idle","Lock: after idle"],["manual","Lock: Ctrl+L"],["cancelled","Lock: sign-in cancelled"],["failed","Lock: sign-in failed"],["unavail","Lock: no system sign-in"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["leftover","Terminal: leftover node-shell pod"]])}`;
 }
-document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
+document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="web"){ S.mode="eks"; } if(k==="apst"){ S.mode="eks"; S.screen="approvals"; S.aprsel = S.apst==="self"?"a3":"a1"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
 
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
 /* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */
