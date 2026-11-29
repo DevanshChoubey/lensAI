@@ -25,6 +25,8 @@ impl PodDetailScreen {
             | Action::ToggleDock
             | Action::CloseEditor
             | Action::OpenShell
+            | Action::DryRun
+            | Action::ApplyEdit
             | Action::Close => {}
         }
     }

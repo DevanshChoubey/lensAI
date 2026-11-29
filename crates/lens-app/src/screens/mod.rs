@@ -275,6 +275,8 @@ impl Screens {
             | Key::ToggleDock
             | Key::CloseEditor
             | Key::OpenShell
+            | Key::DryRun
+            | Key::ApplyEdit
             | Key::Back
             | Key::CloseDetail
             | Key::Close => {}
