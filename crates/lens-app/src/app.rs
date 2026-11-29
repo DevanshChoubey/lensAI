@@ -30,6 +30,8 @@ mod content;
 mod overlays;
 mod wave4;
 
+use overlays::toggle_theme;
+
 #[cfg(test)]
 pub(crate) mod probe;
 
@@ -211,6 +213,16 @@ impl App {
         }
     }
 
+    /// What the screens and the confirmations remember, as `Debug` prints it (tests only: it
+    /// must never hold a secret value, rule D7).
+    #[cfg(test)]
+    pub(crate) fn state_debug(&self) -> String {
+        match &self.mode {
+            Mode::Unavailable(message) => message.clone(),
+            Mode::Running(r) => format!("{:?} {:?}", r.screens, r.confirm),
+        }
+    }
+
     /// Draws one frame into `ui`.
     pub fn show(&mut self, ui: &mut Ui) {
         match &mut self.mode {
@@ -255,6 +267,7 @@ impl Running {
         self.poll_contexts();
         self.sync_wave4(ui.ctx());
         let now = self.clock.now();
+        self.observe_reveals(now);
         self.remember_current_status();
         self.refresh_problems();
         self.keys(ui);
@@ -305,6 +318,7 @@ impl Running {
             kind: w4.kind,
             kind_detail: w4.kind_detail,
             secrets: w4.secrets,
+            reveal: self.confirm.reveal_view(now),
             custom: w4.custom,
             discovery: w4.discovery,
             metrics: w4.metrics,
@@ -363,13 +377,12 @@ impl Running {
             (Screen::Pods, false) => HintOn::Pods,
             (Screen::Deployments, _) => HintOn::Deployments,
             (Screen::Nodes, _) => HintOn::Nodes,
-            (Screen::Kind(_), _) => HintOn::Kinds,
+            (Screen::Kind(_) | Screen::Secrets, _) => HintOn::Kinds,
             (
                 Screen::Namespaces
                 | Screen::Events
                 | Screen::Problems
                 | Screen::Overview
-                | Screen::Secrets
                 | Screen::CustomResources
                 | Screen::NotBuilt,
                 _,
@@ -447,13 +460,12 @@ impl Running {
             Screen::Pods if self.detail.is_none() => scopes.push(Scope::Pods),
             Screen::Deployments => scopes.push(Scope::Deployments),
             Screen::Nodes => scopes.push(Scope::Nodes),
-            Screen::Kind(_) => scopes.push(Scope::Kinds),
+            Screen::Kind(_) | Screen::Secrets => scopes.push(Scope::Kinds),
             Screen::Pods
             | Screen::Namespaces
             | Screen::Events
             | Screen::Problems
             | Screen::Overview
-            | Screen::Secrets
             | Screen::CustomResources
             | Screen::NotBuilt => {}
         }
@@ -571,6 +583,11 @@ impl Running {
             }
             Request::ReadKindDetail(target) => self.w4.read_detail(&self.api, target),
             Request::DropKindDetail => self.w4.drop_detail(),
+            Request::Reveal { target, key } => self.confirm.request_reveal(&self.api, target, key),
+            Request::HideReveal => {
+                self.confirm.hide_reveal();
+                true
+            }
             Request::WatchCustom(crd) => self.w4.want_custom(crd),
         }
     }
@@ -770,24 +787,6 @@ fn feed_of<'a, T>(
         result,
         started,
     }
-}
-
-/// The rows of a list result, or none while it has no value (nothing to search or show).
-fn rows<T>(result: Option<&QueryResult<Vec<T>>>) -> &[T] {
-    match result {
-        Some(QueryResult::Value(snapshot)) => &snapshot.value,
-        Some(QueryResult::Unsupported { .. } | QueryResult::Error(_)) | None => &[],
-    }
-}
-
-/// Switches between the light and the dark theme.
-fn toggle_theme(ui: &Ui) {
-    let next = if ui.visuals().dark_mode {
-        egui::Theme::Light
-    } else {
-        egui::Theme::Dark
-    };
-    ui.ctx().set_theme(next);
 }
 
 impl eframe::App for App {

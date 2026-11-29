@@ -22,12 +22,14 @@ mod placeholder;
 mod pod_detail;
 mod pods;
 mod problems;
+mod secrets;
 mod states;
 mod table;
 
 pub use pill::{PillTone, namespace_label, namespace_tone, pod_tone};
 pub use pod_detail::{DetailTab, DetailView, PodDetailEvent, PodDetailScreen};
 
+use crate::confirm::RevealView;
 use crate::keymap::Action as Key;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
@@ -82,6 +84,8 @@ pub(crate) struct Feeds<'a> {
     pub kind_detail: Option<&'a DetailRead>,
     /// The secrets of the open context in the current scope; open only while Secrets is shown.
     pub secrets: Option<Feed<'a, SecretRow>>,
+    /// What the Secrets screen may know of a reveal this frame: the value on screen, if any.
+    pub reveal: RevealView<'a>,
     /// The instances of the custom kind the Custom resources screen asked for with
     /// [`Request::WatchCustom`]; open only while that screen is shown.
     pub custom: Option<(&'a CrdKind, Feed<'a, CustomList>)>,
@@ -118,6 +122,16 @@ pub(crate) enum Request {
     ReadKindDetail(ObjectRef),
     /// The generic list's detail is closed: drop its read.
     DropKindDetail,
+    /// Reveal one key of a secret: opens the confirmation (rule A4); nothing is read until the
+    /// user confirms it.
+    Reveal {
+        /// The Secret.
+        target: ObjectRef,
+        /// The key to reveal.
+        key: String,
+    },
+    /// Hide the revealed value now.
+    HideReveal,
     /// Watch the instances of this custom kind (the Custom resources screen), or stop watching
     /// with `None`. The app opens the watch in the current scope and drops it when the screen is
     /// left.
@@ -138,6 +152,7 @@ pub struct Screens {
     events: events::State,
     problems: problems::State,
     kinds: kinds::State,
+    secrets: secrets::State,
     requests: Vec<Request>,
 }
 
@@ -175,11 +190,11 @@ impl Screens {
             crate::shell::Screen::Deployments => self.deployments.key(key),
             crate::shell::Screen::Nodes => self.nodes.key(key),
             crate::shell::Screen::Kind(_) => self.kinds.key(key),
+            crate::shell::Screen::Secrets => self.secrets.key(key),
             crate::shell::Screen::Namespaces
             | crate::shell::Screen::Events
             | crate::shell::Screen::Problems
             | crate::shell::Screen::Overview
-            | crate::shell::Screen::Secrets
             | crate::shell::Screen::CustomResources
             | crate::shell::Screen::NotBuilt => {}
         }
@@ -288,9 +303,14 @@ impl Screens {
         overview::show(ui, ctx, feeds, &mut self.requests);
     }
 
-    /// Draws the Secrets screen's body (a placeholder until its task lands).
-    pub(crate) fn show_secrets(ui: &mut Ui, ctx: &mut ContentCtx<'_>) {
-        placeholder::show(ui, ctx);
+    /// Draws the Secrets screen's body.
+    pub(crate) fn show_secrets(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        secrets::show(ui, ctx, &mut self.secrets, feeds, &mut self.requests);
     }
 
     /// Draws the Custom resources screen's body (a placeholder until its task lands).

@@ -119,7 +119,7 @@ fn the_secrets_screen_watches_secrets_while_shown() {
     let (mut h, _clock, live) = staging();
     rig::go(&mut h, "Secrets");
     wait_until(&mut h, "the secrets watch", |_| live.secrets());
-    see(&mut h, "Secrets arrives in this wave");
+    see(&mut h, "Values stay hidden");
     rig::go(&mut h, "Nodes");
     wait_until(&mut h, "the watch to stop", |_| !live.secrets());
 }
