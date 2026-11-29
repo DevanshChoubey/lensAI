@@ -83,7 +83,7 @@ and EKS mode (see the twin rows below).
 - **Type: Geist and Geist Mono.** Mono for hashes, images and YAML; tabular figures everywhere.
 - **Icons: Phosphor regular.** Every nav item, rail button, row action and detail action has one.
   Row actions on Nodes and Deployments are icon buttons that appear on hover or selection, each
-  with a title and an accessible name; destructive ones still open the full confirmation.
+  with a title and an accessible name; each opens the confirmation (see below).
 - **Overview uses ring gauges** for CPU and memory, and stat cards with an icon tinted by health.
   With no metrics server the rings are replaced by a "No usage figures" state, never 0%.
 - **Signature: the freshness line.** Every list and detail view has a line under its header: solid
@@ -99,6 +99,10 @@ and EKS mode (see the twin rows below).
   lock and a tinted strip across the top.
 - **Confirmations name the target.** Context, namespace, kind, name and effect, with the dry-run
   result before the real call (rules A4, A5). Switching context cancels a pending confirmation.
+  Every change confirms, not only destructive ones (the product's promise: never change a cluster
+  without the user's confirmation): Scale, Restart, Cordon and Uncordon open the same dialog with
+  an info icon and a primary button; destructive actions keep the warning icon and the red button.
+  Scale's form is the first step ("Next"), then the confirmation with the dry run.
 - **Non-values look different from values.** Forbidden, no metrics, partial and empty each have
   their own wording and never render as zero or as an empty table.
 - **Terminals are a dock, not a screen,** so a shell survives moving between screens.
