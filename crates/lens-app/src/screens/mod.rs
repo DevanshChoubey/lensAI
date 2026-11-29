@@ -23,6 +23,7 @@ pub(crate) use kinds::DetailRead;
 mod logs;
 mod namespaces;
 mod nodes;
+pub(crate) mod ops;
 mod overview;
 mod pill;
 mod pod_detail;
@@ -155,6 +156,8 @@ pub(crate) struct Feeds<'a> {
     /// What was read for the selected Helm release; `Some` only while Helm releases is shown and
     /// a release is selected.
     pub helm_detail: Option<helm::HelmDetailFeed<'a>>,
+    /// What the operator screens read; `Some` only while one of them is shown.
+    pub ops: Option<ops::OpsFeed<'a>>,
 }
 
 /// What a screen asks the app to do. The app is the one that talks to the confirmation gate and
@@ -206,6 +209,8 @@ pub(crate) enum Request {
     Terminal(terminals::TerminalRequest),
     /// Something the Helm releases screen asks for.
     Helm(helm::HelmRequest),
+    /// Something an operator screen (Waves 10 and 11) asks of the app.
+    Ops(ops::OpsRequest),
 }
 
 /// What the list screens remember between frames: sort order, filter text and the selected row.
@@ -223,6 +228,7 @@ pub struct Screens {
     forwards: forwards::State,
     topology: topology::State,
     helm: helm::State,
+    ops: ops::State,
     requests: Vec<Request>,
 }
 
@@ -284,6 +290,7 @@ impl Screens {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
+            | Screen::Ops(_)
             | Screen::NotBuilt => None,
         }
     }
@@ -300,6 +307,7 @@ impl Screens {
             crate::shell::Screen::Secrets => self.secrets.key(key),
             crate::shell::Screen::CustomResources => self.crds.key(key),
             crate::shell::Screen::Helm => self.helm.key(key),
+            crate::shell::Screen::Ops(screen) => self.ops.key(screen, key),
             crate::shell::Screen::Namespaces
             | crate::shell::Screen::Events
             | crate::shell::Screen::Problems
@@ -368,6 +376,7 @@ impl Screens {
         self.pods.bulk.clear();
         self.namespaces.selected = None;
         self.helm.clear();
+        self.ops.clear();
     }
 
     /// The next ticked pod of the Pods list to open a delete confirmation for, after "Delete
@@ -566,6 +575,17 @@ impl Screens {
     /// Draws the Helm releases screen's body.
     pub(crate) fn show_helm(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
         helm::show(ui, ctx, &mut self.helm, feeds, &mut self.requests);
+    }
+
+    /// Draws the body of an operator screen (Waves 10 and 11).
+    pub(crate) fn show_ops(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        screen: crate::shell::OpsScreen,
+        feeds: &Feeds<'_>,
+    ) {
+        ops::show(ui, ctx, screen, &mut self.ops, feeds.ops.as_ref(), &mut self.requests);
     }
 
     /// Draws the Topology screen's body.

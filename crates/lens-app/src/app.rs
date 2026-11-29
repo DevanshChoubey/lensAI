@@ -36,6 +36,7 @@ mod wave4;
 mod wave5;
 mod wave6;
 mod wave7;
+mod wave11;
 pub use services::Services;
 
 use overlays::toggle_theme;
@@ -121,6 +122,8 @@ struct Running {
     w6: wave6::Wave6,
     /// The assistant panel, Settings and the lock (see [`wave7`]).
     w7: wave7::Wave7,
+    /// The operator screens' watches, reads and snapshots (see [`wave11`]).
+    w11: wave11::Wave11,
 }
 
 impl App {
@@ -178,6 +181,7 @@ impl App {
                     w5: wave5::Wave5::default(),
                     w6: wave6::Wave6::default(),
                     w7: wave7::Wave7::default(),
+                    w11: wave11::Wave11::default(),
                 });
                 running.protect_from_settings();
                 Self {
@@ -325,6 +329,8 @@ impl Running {
         let (latest4, latest6) = (self.w4.latest(screen_now), self.w6.latest());
         let w4 = self.w4.feeds(screen_now, &latest4);
         let w6 = self.w6.feeds(screen_now, now, &latest6);
+        let latest11 = self.w11.latest();
+        let w11 = self.w11.feeds(screen_now, &latest11);
         let forwards = self.api.forwards();
         let w7_frame = self.w7_frame(ui, &views);
         let mut w7_out = wave7::Out::default();
@@ -370,6 +376,7 @@ impl Running {
             topology: w6.topology,
             helm_values: w6.helm_values,
             helm_detail: w6.helm_detail,
+            ops: w11,
         };
         let edit = self.w5.edit.as_mut();
         let dock = &mut self.w5.dock;
@@ -476,6 +483,7 @@ impl Running {
             }
             Request::Terminal(request) => self.terminal_request(request),
             Request::Helm(request) => self.helm_request(request),
+            Request::Ops(request) => self.ops_request(request),
         }
     }
 
@@ -593,6 +601,8 @@ impl Running {
         self.w4 = wave4::Wave4::opened(&self.api, &id);
         // Helm releases, the topology and any revealed values were the old context's.
         self.w6 = wave6::Wave6::default();
+        // The operator screens' watches, reads and snapshots were the old context's.
+        self.w11 = wave11::Wave11::default();
         // The palette's lists and the keys' targets were the old context's.
         self.palette.close();
         self.keymap_open = false;

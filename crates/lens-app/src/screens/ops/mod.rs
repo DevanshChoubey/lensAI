@@ -1,0 +1,342 @@
+//! The operator screens of Waves 10 and 11 (`SCREENS.delivery`, `argo-apps`, `flux`, `rollout`,
+//! `scaling`, `keda`, `vpas`, `karpenter` and `esync` in `design/mock/index.html`).
+//!
+//! - Reads are the engine's: the delivery watches, the detail reads, the presence read, the
+//!   scaling snapshot and the External Secrets snapshot, all held by the app (`app/wave11.rs`)
+//!   and handed over in an [`OpsFeed`] each frame. The views are `lens-core`'s (`scaling_home`,
+//!   `scaling_chain`, `EsyncView::trace`); this module formats what they return and works out no
+//!   figure itself (rule C5). Where the mock draws a figure the engine does not give, the screen
+//!   leaves it out and `docs/interface-requests.md` names it.
+//! - Every list opens its object in the right side pane ([`super::side_pane`]): a single click
+//!   opens it, a double click or the pane's control expands it, Esc collapses, then closes.
+//! - Every write is an [`OpsAsk`] for the app, which opens the confirmation (rule A4) through the
+//!   Api's prepare and confirm paths. Nothing here sends anything.
+//! - Unsupported, not installed, not readable and failed are each drawn as themselves (rule A1).
+
+mod argo;
+mod common;
+mod delivery;
+mod esync;
+mod flux;
+mod rollouts;
+mod scaling;
+mod scaling_lists;
+mod scaling_pane;
+mod words;
+
+
+use super::Request;
+use super::side_pane::Pane;
+use crate::shell::{ContentCtx, OpsScreen};
+use egui::Ui;
+use lens_core::esync::EsyncState;
+use lens_core::{
+    ArgoAppDetail, ArgoAppRow, ContextId, FluxDetail, FluxResourceKind, FluxRow,
+    OperatorStatus, ProtectKind, QueryResult, RolloutDetail, RolloutRow, ScalingHome,
+    ScalingInputs, WorkloadRef,
+};
+use std::collections::BTreeMap;
+use std::time::{Duration, SystemTime};
+
+/// How often the scaling and External Secrets snapshots are read again while their screens are
+/// shown (the mock's snapshot note: "read again every 30 seconds and with F5").
+pub(crate) const SNAPSHOT_EVERY: Duration = Duration::from_secs(30);
+
+/// The Flux kinds the Flux resources screen lists, in the mock's order (`FLUX`: Kustomizations,
+/// then HelmReleases).
+pub(crate) const FLUX_KINDS: [FluxResourceKind; 2] =
+    [FluxResourceKind::Kustomization, FluxResourceKind::HelmRelease];
+
+/// One watch as an operator screen sees it.
+pub(crate) struct Listing<'a, T> {
+    /// The latest answer; `None` until the first.
+    pub result: Option<&'a QueryResult<Vec<T>>>,
+    /// When the app started the watch.
+    pub started: Option<SystemTime>,
+}
+
+/// One snapshot read as a screen sees it.
+pub(crate) struct Snap<'a, T> {
+    /// The latest answer; `None` until the first.
+    pub result: Option<&'a QueryResult<T>>,
+    /// When the screen first asked.
+    pub started: Option<SystemTime>,
+}
+
+/// The detail read of the object whose pane is open.
+pub(crate) struct Detail<'a, T> {
+    /// What was read.
+    pub key: &'a DetailKey,
+    /// The answer; `None` while it is being read.
+    pub result: Option<&'a QueryResult<T>>,
+}
+
+/// What the operator screens read, for the frame. Each part is `None` when its screen is not
+/// shown: the app opens a read for the screen on show and drops it when the screen is left.
+#[derive(Default)]
+pub(crate) struct OpsFeed<'a> {
+    /// Which operator families the context serves; read once per context and with F5.
+    pub presence: Option<&'a QueryResult<Vec<OperatorStatus>>>,
+    /// The Argo CD applications.
+    pub argo: Option<Listing<'a, ArgoAppRow>>,
+    /// The Flux resources, one watch per kind of [`FLUX_KINDS`].
+    pub flux: Vec<(FluxResourceKind, Listing<'a, FluxRow>)>,
+    /// The rollouts.
+    pub rollouts: Option<Listing<'a, RolloutRow>>,
+    /// The open application's detail.
+    pub argo_detail: Option<Detail<'a, ArgoAppDetail>>,
+    /// The open Flux resource's detail.
+    pub flux_detail: Option<Detail<'a, FluxDetail>>,
+    /// The open rollout's detail.
+    pub rollout_detail: Option<Detail<'a, RolloutDetail>>,
+    /// The scaling snapshot.
+    pub scaling: Option<Snap<'a, ScalingInputs>>,
+    /// What `lens_core::scaling_home` made of the latest scaling snapshot.
+    pub scaling_home: Option<&'a ScalingHome>,
+    /// The External Secrets snapshot.
+    pub esync: Option<Snap<'a, EsyncState>>,
+}
+
+/// The object a detail read is for, with the resource version the list showed: a new version
+/// reads it again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum DetailKey {
+    /// An Argo CD application.
+    Argo {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// The version the list showed.
+        version: String,
+    },
+    /// A Flux resource.
+    Flux {
+        /// Its kind.
+        kind: FluxResourceKind,
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// The version the list showed.
+        version: String,
+    },
+    /// An Argo rollout.
+    Rollout {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// The version the list showed.
+        version: String,
+    },
+}
+
+/// A write the user asked to confirm. Nothing has been sent: the app prepares it through the Api
+/// (dry run, bound to the version shown) and opens the confirmation (rules A4, A5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum OpsAsk {
+    /// Sync an Argo CD application (`Api::prepare_argo_sync`).
+    ArgoSync {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+    },
+    /// Ask Flux to reconcile now (`Api::prepare_flux_reconcile`).
+    FluxReconcile {
+        /// The kind.
+        kind: FluxResourceKind,
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+    },
+    /// Promote a paused rollout one step (`Api::prepare_rollout` with `Promote`).
+    RolloutPromote {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+    },
+    /// Pin a workload's replicas; the dialog asks for the number first.
+    PinReplicas {
+        /// The workload.
+        workload: WorkloadRef,
+        /// What the workload runs now, to seed the field.
+        current: u32,
+    },
+    /// Pause or resume a KEDA `ScaledObject`.
+    KedaPause {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// `true` pauses, `false` resumes.
+        pause: bool,
+    },
+    /// Mark a node or `NodeClaim` do-not-disrupt, or clear the mark.
+    Protect {
+        /// What carries the mark.
+        what: ProtectKind,
+        /// Its name.
+        name: String,
+        /// `true` protects, `false` allows disruption again.
+        on: bool,
+    },
+    /// Ask External Secrets to fetch an `ExternalSecret` now.
+    ForceRefresh {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+    },
+}
+
+/// What the operator screens ask of the app.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum OpsRequest {
+    /// Read the snapshots and the presence again now (F5, Refresh, Look again).
+    Refresh,
+    /// Read this object's detail (asked every frame its pane is open; the app reads once per
+    /// key).
+    Read(DetailKey),
+    /// Confirm a write.
+    Confirm(OpsAsk),
+}
+
+/// What the keymap asked of the next frame, which knows the rows as shown.
+#[derive(Debug, Clone, Copy, Default)]
+struct Keys {
+    step: i32,
+    open: bool,
+    close: bool,
+}
+
+/// One screen's memory: the open pane, the keys for the next frame and the open tab.
+#[derive(Debug, Clone, Default)]
+struct Sub {
+    pane: Pane<String>,
+    keys: Keys,
+    tab: usize,
+}
+
+/// What the operator screens remember between frames. No value and no ticket.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct State {
+    subs: BTreeMap<OpsScreen, Sub>,
+    context: Option<ContextId>,
+}
+
+impl State {
+    /// Forgets every pane: they were another context's.
+    pub(crate) fn clear(&mut self) {
+        self.subs.clear();
+    }
+
+    /// Takes a key of the keymap's `Scope::Kinds` for `screen`.
+    pub(crate) fn key(&mut self, screen: OpsScreen, key: crate::keymap::Action) {
+        use crate::keymap::Action;
+        let keys = &mut self.subs.entry(screen).or_default().keys;
+        match key {
+            Action::Up => keys.step -= 1,
+            Action::Down => keys.step += 1,
+            Action::Open => keys.open = true,
+            Action::CloseDetail => keys.close = true,
+            Action::FocusFilter
+            | Action::OpenPalette
+            | Action::OpenKeymap
+            | Action::ToggleTheme
+            | Action::SwitchContext(_)
+            | Action::Go(_)
+            | Action::OpenLogs
+            | Action::ShowYaml
+            | Action::EditYaml
+            | Action::ToggleDock
+            | Action::ToggleAssistant
+            | Action::Lock
+            | Action::OpenSettings
+            | Action::Ux(_)
+            | Action::CloseEditor
+            | Action::OpenShell
+            | Action::DryRun
+            | Action::ApplyEdit
+            | Action::DeleteSelected
+            | Action::Back
+            | Action::Close => {}
+        }
+    }
+
+    /// The pane key open on `screen`, if any (tests).
+    #[cfg(test)]
+    pub(crate) fn open_key(&self, screen: OpsScreen) -> Option<&String> {
+        self.subs.get(&screen).and_then(|s| s.pane.key())
+    }
+
+    fn enter(&mut self, current: Option<&ContextId>) {
+        if self.context.as_ref() != current {
+            self.clear();
+            self.context = current.cloned();
+        }
+    }
+}
+
+/// Draws the body of `screen`.
+pub(crate) fn show(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    screen: OpsScreen,
+    state: &mut State,
+    feed: Option<&OpsFeed<'_>>,
+    out: &mut Vec<Request>,
+) {
+    state.enter(ctx.view.current);
+    let empty = OpsFeed::default();
+    let feed = feed.unwrap_or(&empty);
+    let mut asks = Vec::new();
+    if screen == OpsScreen::DeliveryHome {
+        if let Some((target, key)) = delivery::show(ui, ctx, feed, &mut asks) {
+            state.subs.entry(target).or_default().pane.select(key);
+            asks.push(Out::Go(nav_of(target)));
+        }
+    }
+    let sub = state.subs.entry(screen).or_default();
+    match screen {
+        OpsScreen::DeliveryHome => {}
+        OpsScreen::ArgoApps => argo::show(ui, ctx, sub, feed, &mut asks),
+        OpsScreen::Flux => flux::show(ui, ctx, sub, feed, &mut asks),
+        OpsScreen::Rollouts => rollouts::show(ui, ctx, sub, feed, &mut asks),
+        OpsScreen::ScalingHome => scaling::show(ui, ctx, sub, feed, &mut asks),
+        OpsScreen::Keda => scaling_lists::keda(ui, ctx, sub, feed, &mut asks),
+        OpsScreen::Vpa => scaling_lists::vpa(ui, ctx, sub, feed, &mut asks),
+        OpsScreen::Karpenter => scaling_lists::karpenter(ui, ctx, sub, feed, &mut asks),
+        OpsScreen::SecretSync => esync::show(ui, ctx, sub, feed, &mut asks),
+    }
+    out.extend(asks.into_iter().map(|ask| match ask {
+        Out::Ops(request) => Request::Ops(request),
+        Out::Go(item) => Request::Open(super::Target::Screen(item)),
+    }));
+}
+
+/// The sidebar entry of `screen`.
+fn nav_of(screen: OpsScreen) -> crate::shell::NavItem {
+    use crate::shell::NavItem;
+    match screen {
+        OpsScreen::DeliveryHome => NavItem::DeliveryHome,
+        OpsScreen::ArgoApps => NavItem::ArgoApps,
+        OpsScreen::Flux => NavItem::FluxResources,
+        OpsScreen::Rollouts => NavItem::Rollouts,
+        OpsScreen::ScalingHome => NavItem::ScalingHome,
+        OpsScreen::Keda => NavItem::KedaScalers,
+        OpsScreen::Vpa => NavItem::VerticalRecommendations,
+        OpsScreen::Karpenter => NavItem::Karpenter,
+        OpsScreen::SecretSync => NavItem::SecretSync,
+    }
+}
+
+/// What a screen asks for this frame: an operator request, or another screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Out {
+    Ops(OpsRequest),
+    Go(crate::shell::NavItem),
+}

@@ -107,7 +107,11 @@ impl Running {
             }
             Screen::Deployments => Some(Scope::Deployments),
             Screen::Nodes => Some(Scope::Nodes),
-            Screen::Kind(_) | Screen::Secrets | Screen::CustomResources | Screen::Helm => {
+            Screen::Kind(_)
+            | Screen::Secrets
+            | Screen::CustomResources
+            | Screen::Helm
+            | Screen::Ops(_) => {
                 Some(Scope::Kinds)
             }
             Screen::Pods
