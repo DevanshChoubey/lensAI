@@ -73,7 +73,8 @@ fn the_hand_written_crds_are_installed_and_a_missing_kind_is_not_installed() {
         match status.presence {
             OperatorPresence::Installed { served_versions } => {
                 let want = match status.family {
-                    OperatorFamily::Flux => "v1",
+                    // 22-esync-crds.yaml serves v1 only.
+                    OperatorFamily::Flux | OperatorFamily::ExternalSecrets => "v1",
                     OperatorFamily::ArgoCd | OperatorFamily::ArgoRollouts => "v1alpha1",
                 };
                 assert_eq!(

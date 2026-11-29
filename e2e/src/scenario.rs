@@ -26,6 +26,10 @@ pub const PULL_FAIL: &str = "pull-fail";
 pub const PENDING_BIG: &str = "pending-big";
 /// Namespace of the Wave 13 (13a) net scenario (`21-net.yaml`).
 pub const NET: &str = "net-e2e";
+/// Namespace of the Wave 11 Secret sync scenario (`23-esync.yaml`).
+pub const ESYNC: &str = "esync-e2e";
+/// Its canary: a Secret value that must never appear anywhere lens-api shows.
+pub const ESYNC_CANARY: &str = "CANARY-esync-9c41d7aa";
 /// Namespace of the Wave 10 delivery scenario (`31-delivery.yaml`).
 pub const DELIVERY: &str = "delivery-e2e";
 /// The kind node (one node: `kind create cluster --name lens-e2e`).

@@ -1,0 +1,71 @@
+# Wave 11 (Secret sync) scenario: a store, two ExternalSecrets and the Secret one of them
+# "wrote". No operator runs, so the test writes status through the status subresource the way a
+# controller would (controller effects stay pending, decision P3). The Secret value below is a
+# canary: lens-api must never show it (rule D7). Every expected value in
+# e2e/tests/live/esync.rs is derived from this file.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: esync-e2e
+  labels:
+    lens-e2e: "true"
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: vault-e2e
+  namespace: esync-e2e
+spec:
+  provider:
+    vault:
+      server: https://vault.example.com
+      auth:
+        tokenSecretRef: {name: vault-token, key: token}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: db-creds
+  namespace: esync-e2e
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {name: vault-e2e, kind: SecretStore}
+  target: {name: db-credentials}
+  data:
+    - secretKey: username
+      remoteRef: {key: esync/db}
+    - secretKey: password
+      remoteRef: {key: esync/db}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: all-keys
+  namespace: esync-e2e
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {name: vault-e2e, kind: SecretStore}
+  dataFrom:
+    - extract: {key: esync/all}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-credentials
+  namespace: esync-e2e
+stringData:
+  username: svc_esync
+  password: CANARY-esync-9c41d7aa
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: esync-user
+  namespace: esync-e2e
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+      env:
+        - name: DB_PASSWORD
+          valueFrom: {secretKeyRef: {name: db-credentials, key: password}}

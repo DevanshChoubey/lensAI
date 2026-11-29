@@ -19,11 +19,18 @@ pub enum OperatorFamily {
     Karpenter,
     /// Vertical Pod Autoscaler (`autoscaling.k8s.io` `VerticalPodAutoscaler`), Wave 11.
     Vpa,
+    /// External Secrets (`external-secrets.io` `ExternalSecret`).
+    ExternalSecrets,
 }
 
 impl OperatorFamily {
-    /// The delivery families (Wave 10), in the order screens show them.
-    pub const ALL: [Self; 3] = [Self::ArgoCd, Self::Flux, Self::ArgoRollouts];
+    /// The delivery and secret sync families, in the order screens show them.
+    pub const ALL: [Self; 4] = [
+        Self::ArgoCd,
+        Self::Flux,
+        Self::ArgoRollouts,
+        Self::ExternalSecrets,
+    ];
 
     /// The scaling families (Wave 11), in the order the scaling home shows them.
     pub const SCALING: [Self; 3] = [Self::Keda, Self::Vpa, Self::Karpenter];
@@ -37,6 +44,7 @@ impl OperatorFamily {
             Self::Keda => "KEDA",
             Self::Karpenter => "Karpenter",
             Self::Vpa => "Vertical Pod Autoscaler",
+            Self::ExternalSecrets => "External Secrets",
         }
     }
 
@@ -50,6 +58,7 @@ impl OperatorFamily {
             Self::Keda => "scaledobjects.keda.sh",
             Self::Karpenter => "nodepools.karpenter.sh",
             Self::Vpa => "verticalpodautoscalers.autoscaling.k8s.io",
+            Self::ExternalSecrets => "externalsecrets.external-secrets.io",
         }
     }
 
@@ -61,6 +70,7 @@ impl OperatorFamily {
             Self::Keda => "keda.sh",
             Self::Karpenter => "karpenter.sh",
             Self::Vpa => "autoscaling.k8s.io",
+            Self::ExternalSecrets => "external-secrets.io",
         }
     }
 
@@ -73,6 +83,7 @@ impl OperatorFamily {
             Self::Keda => "scaledobjects",
             Self::Karpenter => "nodepools",
             Self::Vpa => "verticalpodautoscalers",
+            Self::ExternalSecrets => "externalsecrets",
         }
     }
 
@@ -81,6 +92,7 @@ impl OperatorFamily {
         match self {
             Self::ArgoCd | Self::ArgoRollouts | Self::Keda => &["v1alpha1"],
             Self::Flux | Self::Karpenter | Self::Vpa => &["v1"],
+            Self::ExternalSecrets => &["v1", "v1beta1"],
         }
     }
 }

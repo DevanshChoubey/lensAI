@@ -194,6 +194,21 @@ pub(super) fn applied_status(state: &DeliveryState) -> Vec<delivery::AppliedPatc
 /// The delivery reads of `ClusterBackend`, for `FixtureBackend`'s impl.
 macro_rules! fixture_delivery_methods {
     () => {
+        fn operator_presence(
+            &self,
+            context: &ContextId,
+        ) -> BoxFuture<QueryResult<Vec<lens_core::OperatorStatus>>> {
+            let result = match self.scenario(context) {
+                Some(scenario) => delivery::presence(scenario),
+                None => QueryResult::Error(unknown_context_error(target(
+                    context,
+                    None,
+                    "CustomResourceDefinition",
+                ))),
+            };
+            Box::pin(async move { result })
+        }
+
         fn get_custom_object(
             &self,
             context: &ContextId,

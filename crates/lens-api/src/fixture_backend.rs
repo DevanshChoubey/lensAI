@@ -32,6 +32,8 @@ mod demo_kinds;
 mod demo_sections;
 mod demo_wave5;
 mod demo_workloads;
+mod esync;
+mod esync_demo;
 mod gate;
 mod io;
 use io::scope_namespace;
@@ -53,6 +55,7 @@ mod wave6;
 mod wave6_data;
 
 pub use delivery::{AppliedPatch, DeliveryScenario, crd_kind};
+pub use esync::{CreatedExternalSecret, CreatedLog, EsyncScenario};
 pub(crate) use helpers::context_info;
 use helpers::{no_script, run, target, unknown_context, unknown_context_error};
 pub use net::NetScenario;
@@ -209,6 +212,8 @@ pub struct Scenario {
     pub delivery: DeliveryScenario,
     /// What the scaling tools show (Wave 11).
     pub scaling: ScalingScenario,
+    /// Secret metadata, pod uses and creates of External Secrets (Wave 11).
+    pub esync: EsyncScenario,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -609,22 +614,8 @@ impl ClusterBackend for FixtureBackend {
 
     net_backend_methods!();
     scaling_fixture_methods!();
+    esync_fixture_methods!();
     fixture_delivery_methods!();
-    fn operator_presence(
-        &self,
-        context: &ContextId,
-    ) -> BoxFuture<QueryResult<Vec<lens_core::OperatorStatus>>> {
-        let result = match self.scenario(context) {
-            Some(scenario) => delivery::presence(scenario),
-            None => QueryResult::Error(unknown_context_error(target(
-                context,
-                None,
-                "CustomResourceDefinition",
-            ))),
-        };
-        Box::pin(async move { result })
-    }
-
     fn watch_objects(
         &self,
         context: ContextId,

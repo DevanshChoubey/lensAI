@@ -18,6 +18,7 @@ mod custom;
 mod delivery;
 mod deployments;
 mod ellipsis;
+pub mod esync;
 mod events;
 mod forward;
 mod gateway;

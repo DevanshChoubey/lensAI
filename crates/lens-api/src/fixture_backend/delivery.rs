@@ -362,6 +362,7 @@ pub fn crd_kind(family: OperatorFamily) -> CrdKind {
         OperatorFamily::Keda => ("v1alpha1", "ScaledObject"),
         OperatorFamily::Karpenter => ("v1", "NodePool"),
         OperatorFamily::Vpa => ("v1", "VerticalPodAutoscaler"),
+        OperatorFamily::ExternalSecrets => ("v1", "ExternalSecret"),
     };
     CrdKind {
         group: family.group().to_owned(),
@@ -479,6 +480,11 @@ fn rollouts() -> (Vec<CustomObject>, Vec<CustomObject>) {
     (vec![rollout], vec![analysis])
 }
 
+/// The `(group, plural)` key of an External Secrets kind's script.
+pub(super) fn scripted_objects(plural: &str) -> (String, String) {
+    ("external-secrets.io".to_owned(), plural.to_owned())
+}
+
 fn objects_for_staging() -> BTreeMap<(String, String), Vec<Step<CustomObject>>> {
     let (rollouts, analysis) = rollouts();
     let mut map = BTreeMap::new();
@@ -522,6 +528,7 @@ pub(super) fn demo_for(context: &str) -> DeliveryScenario {
                 installed(OperatorFamily::ArgoCd),
                 installed(OperatorFamily::Flux),
                 judged(OperatorFamily::ArgoRollouts, CrdSeen::Absent),
+                judged(OperatorFamily::ExternalSecrets, CrdSeen::Absent),
             ]),
             objects: BTreeMap::new(),
             ..super::delivery_data::kind_dev_extras()
@@ -540,6 +547,13 @@ pub(super) fn demo_for(context: &str) -> DeliveryScenario {
                     OperatorFamily::ArgoRollouts,
                     CrdSeen::Present {
                         served: vec!["v2".to_owned()],
+                        access: Access::Listable,
+                    },
+                ),
+                judged(
+                    OperatorFamily::ExternalSecrets,
+                    CrdSeen::Present {
+                        served: vec!["v1beta1".to_owned()],
                         access: Access::Listable,
                     },
                 ),
