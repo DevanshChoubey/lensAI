@@ -37,7 +37,7 @@ fn shown(h: &H, text: &str) -> bool {
 }
 
 fn on_helm(h: &H) -> bool {
-    shown(h, "The Helm releases screen is built in a later task")
+    shown(h, "Helm storage has no watch")
 }
 
 fn on_topology(h: &H) -> bool {
@@ -59,7 +59,7 @@ fn click_sidebar(h: &mut H, title: &str) {
 fn the_sidebar_opens_helm_releases_and_topology() {
     let mut h = staging();
     click_sidebar(&mut h, "Helm releases");
-    wait_until(&mut h, "the Helm placeholder", on_helm);
+    wait_until(&mut h, "the Helm releases screen", on_helm);
     click_sidebar(&mut h, "Topology");
     wait_until(&mut h, "the Topology placeholder", on_topology);
     assert!(!on_helm(&h));
@@ -69,7 +69,7 @@ fn the_sidebar_opens_helm_releases_and_topology() {
 fn h_and_t_open_the_screens() {
     let mut h = staging();
     h.key_press(egui::Key::H);
-    wait_until(&mut h, "the Helm placeholder", on_helm);
+    wait_until(&mut h, "the Helm releases screen", on_helm);
     h.key_press(egui::Key::T);
     wait_until(&mut h, "the Topology placeholder", on_topology);
 }
@@ -84,11 +84,12 @@ fn the_palette_lists_and_opens_both_screens() {
 }
 
 #[test]
-fn the_helm_placeholder_reads_the_release_list() {
-    // provenance: the demo's staging-eu has the mock's four releases, so the read succeeds.
+fn the_helm_screen_reads_the_release_list() {
+    // provenance: the demo's staging-eu has the mock's four releases, so the read succeeds and
+    // the freshness line says when the snapshot was taken (engine text, `shell::freshness_line`).
     let mut h = staging();
     h.key_press(egui::Key::H);
-    wait_until(&mut h, "the read", |h| shown(h, "Helm storage was read."));
+    wait_until(&mut h, "the read", |h| shown(h, "Snapshot taken"));
 }
 
 #[test]
@@ -97,9 +98,15 @@ fn install_and_upgrade_are_drawn_disabled() {
     // text in `screens::helm::{INSTALL_HOVER, UPGRADE_HOVER}` (checked against the mock's text).
     let mut h = staging();
     h.key_press(egui::Key::H);
-    wait_until(&mut h, "the Helm placeholder", on_helm);
+    wait_until(&mut h, "the Helm releases screen", on_helm);
+    // Upgrade is in the detail panel, which opens on the first release once the list is read; its
+    // label leads with an icon.
+    wait_until(&mut h, "the Upgrade button", |h| shown(h, "Upgrade"));
     for title in ["Install chart", "Upgrade"] {
-        let node = h.get_by_label(title);
+        let node = h
+            .query_all_by_label_contains(title)
+            .next()
+            .expect("the button");
         assert!(node.accesskit_node().is_disabled(), "{title} is enabled");
     }
     assert_eq!(
