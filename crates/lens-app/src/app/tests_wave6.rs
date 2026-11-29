@@ -40,11 +40,13 @@ fn on_helm(h: &H) -> bool {
     shown(h, "Helm storage has no watch")
 }
 
-// The Topology screen (task H4) draws the engine's `Unsupported` answer as this card; the step-0
-// stub of `topology_view` answers it, so it is the marker while H3's engine is not merged. When it
-// is, this marker moves to a line every outcome draws.
+// The marker for "the Topology screen is open" is the freshness line's subject, "the topology",
+// which the screen draws for every outcome that has a feed (graph, empty, no access,
+// unsupported). It was the card title "Topology cannot be drawn here" while the step-0 stub of
+// `topology_view` answered Unsupported; with the engine merged (task H3) that card is only one of
+// the outcomes, so the marker moved to the line all of them draw.
 fn on_topology(h: &H) -> bool {
-    shown(h, "Topology cannot be drawn here")
+    shown(h, "the topology")
 }
 
 fn click_sidebar(h: &mut H, title: &str) {
@@ -122,11 +124,14 @@ fn install_and_upgrade_are_drawn_disabled() {
 }
 
 #[test]
-fn the_topology_placeholder_says_the_engine_is_not_built() {
-    // The step-0 stub of `lens_api::topology_view` answers Unsupported with this reason.
+fn the_topology_screen_draws_the_engines_answer() {
+    // Renamed from `the_topology_placeholder_says_the_engine_is_not_built`: that pinned the
+    // step-0 stub's reason ("the topology engine is not built yet"), which the real
+    // `lens_api::topology_view` (task H3) no longer gives. The staging fixture context has
+    // workloads, so the engine answers a graph; its header names the objects, as the engine's
+    // summary counts them.
     let mut h = staging();
     h.key_press(egui::Key::T);
-    wait_until(&mut h, "the reason", |h| {
-        shown(h, "the topology engine is not built yet")
-    });
+    wait_until(&mut h, "the graph", |h| shown(h, "objects and"));
+    assert!(!shown(&h, "the topology engine is not built yet"));
 }

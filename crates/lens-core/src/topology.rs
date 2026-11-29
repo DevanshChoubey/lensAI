@@ -199,7 +199,21 @@ impl NodeKind {
             Self::DaemonSet => "DaemonSet",
             Self::ExternalHost => "External host",
             Self::OutOfScope => "Outside scope",
-            Self::Placeholder => "Not readable",
+            Self::Placeholder => "Not drawn",
+        }
+    }
+
+    /// Whether this kind is an object of the graph (counted in the header) rather than a dashed
+    /// stand-in for something out of scope, hidden or unreadable.
+    pub fn is_object(self) -> bool {
+        match self {
+            Self::Ingress
+            | Self::Service
+            | Self::Deployment
+            | Self::StatefulSet
+            | Self::DaemonSet
+            | Self::ExternalHost => true,
+            Self::OutOfScope | Self::Placeholder => false,
         }
     }
 
@@ -376,6 +390,44 @@ pub struct TopologyGraph {
     pub missing: Vec<MissingNode>,
     /// How many `resource` Ingress backends were not drawn (the footer line says so).
     pub resource_backends: u32,
+    /// The counts for the header line, worked out by the engine (rule C5).
+    pub summary: TopologySummary,
+}
+
+/// What the header line says about a graph: counts of what the graph holds, never of cluster
+/// state. Stand-in boxes (a kind that could not be read, the `+ N more objects` box and objects
+/// outside the scope) are not objects.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct TopologySummary {
+    /// The objects the graph holds: Ingresses, Services, workloads and external hosts.
+    pub objects: u32,
+    /// The links between nodes.
+    pub edges: u32,
+    /// The namespaces of those objects, the one with the most objects first, ties by name (the
+    /// mock's "payments and checkout": four payments objects, three checkout).
+    pub namespaces: Vec<String>,
+}
+
+impl TopologySummary {
+    /// The summary of a graph made of `nodes` and `edges` links.
+    pub fn of(nodes: &[TopologyNode], edges: usize) -> Self {
+        let mut per: BTreeMap<&str, u32> = BTreeMap::new();
+        let mut objects: u32 = 0;
+        for node in nodes.iter().filter(|n| n.kind.is_object()) {
+            objects = objects.saturating_add(1);
+            if let Some(ns) = node.namespace.as_deref() {
+                let held = per.entry(ns).or_insert(0);
+                *held = held.saturating_add(1);
+            }
+        }
+        let mut ordered: Vec<(&str, u32)> = per.into_iter().collect();
+        ordered.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        Self {
+            objects,
+            edges: u32::try_from(edges).unwrap_or(u32::MAX),
+            namespaces: ordered.into_iter().map(|(ns, _)| ns.to_owned()).collect(),
+        }
+    }
 }
 
 /// One node's cell in the layout.
