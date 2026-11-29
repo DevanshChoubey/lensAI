@@ -1,0 +1,50 @@
+//! A [`Cell`] as a widget, by variant only (rule C5): the UI never compares a number or works a
+//! state out. Text is text, a count or status is a pill in the tone the converter chose, a time is
+//! an age, a duration is a duration, `None` is "none" and `Unknown` says why.
+
+use super::words::pill_tone;
+use crate::screens::pill::pill;
+use crate::screens::{text_cell, text_cell_response};
+use crate::theme::Palette;
+use egui::{Response, RichText, Ui};
+use lens_core::{Cell, age_since, human_age};
+use std::time::SystemTime;
+
+/// What `Unknown` shows when its reason is empty: never a blank cell (rule A1).
+const NO_REASON: &str = "unknown";
+
+/// Draws one cell.
+pub(super) fn draw(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
+    match cell {
+        Cell::Text(text) => {
+            text_cell_response(ui, RichText::new(text).color(p.ink)).on_hover_text(text);
+        }
+        Cell::Number(n) => {
+            text_cell(ui, RichText::new(n.to_string()).color(p.ink));
+        }
+        Cell::Count { have, want, tone } => {
+            pill(ui, p, pill_tone(*tone), &format!("{have}/{want}"));
+        }
+        Cell::Status { tone, label } => {
+            pill(ui, p, pill_tone(*tone), label);
+        }
+        Cell::Time(at) => {
+            text_cell(ui, RichText::new(age_since(*at, now)).color(p.ink_3));
+        }
+        Cell::Duration(length) => {
+            text_cell(ui, RichText::new(human_age(*length)).color(p.ink));
+        }
+        Cell::None => {
+            text_cell(ui, RichText::new("none").color(p.ink_3));
+        }
+        Cell::Unknown { reason } => {
+            unknown(ui, p, reason);
+        }
+    }
+}
+
+/// An `Unknown` cell: its reason, muted, so a missing figure is never read as zero.
+fn unknown(ui: &mut Ui, p: &Palette, reason: &str) -> Response {
+    let text = if reason.is_empty() { NO_REASON } else { reason };
+    text_cell_response(ui, RichText::new(text).color(p.ink_3)).on_hover_text(text)
+}

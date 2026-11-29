@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// A clock the test moves by hand.
+#[derive(Default)]
 pub(crate) struct TestClock(AtomicU64);
 
 impl TestClock {
