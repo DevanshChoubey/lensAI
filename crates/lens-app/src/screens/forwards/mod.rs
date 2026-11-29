@@ -64,7 +64,7 @@ pub(crate) fn show(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, feeds: 
     let now = ui.input(|i| i.time);
     let copied = state
         .copied
-        .filter(|(_, at)| now - at < COPIED_FOR)
+        .filter(|(_, at)| still_copied(now, *at))
         .map(|(id, _)| id);
     if feeds.forwards.is_empty() {
         empty(ui, &ctx.theme);
@@ -107,6 +107,15 @@ fn top_bar(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, feeds: &Feeds<'
             }
         });
     });
+}
+
+/// Whether a copy made at `at` still shows as "Copied" at `now`.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "time in seconds, display only (rule A8)"
+)]
+fn still_copied(now: f64, at: f64) -> bool {
+    now - at < COPIED_FOR
 }
 
 /// The table is as tall as its rows, so the note sits right under it (as in the mock), but never
