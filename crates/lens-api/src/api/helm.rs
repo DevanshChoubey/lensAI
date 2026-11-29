@@ -102,13 +102,26 @@ impl Api {
         release: &ReleaseRef,
         op: HelmOp,
     ) -> Ticket<Result<HelmPlan, QueryError>> {
+        self.prepare_helm_from(release, op, lens_core::Origin::User)
+    }
+
+    /// [`Api::prepare_helm`] for a plan that carries who asked for it. Only the proposal review
+    /// passes an assistant origin; the checks are the same (rule A10).
+    pub(crate) fn prepare_helm_from(
+        &self,
+        release: &ReleaseRef,
+        op: HelmOp,
+        origin: lens_core::Origin,
+    ) -> Ticket<Result<HelmPlan, QueryError>> {
         let span = release_span("prepare_helm", release);
         let epoch = self.gate.epoch(&release.context);
         let typed = self.gate.is_protected(&release.context);
         let backend = Arc::clone(&self.backend);
         let release = release.clone();
         self.spawn_ticket(span, async move {
-            prepare(backend.as_ref(), release, op, epoch, typed).await
+            prepare(backend.as_ref(), release, op, epoch, typed)
+                .await
+                .map(|plan| plan.with_origin(origin))
         })
     }
 

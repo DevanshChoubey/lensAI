@@ -9,6 +9,7 @@ use lens_core::ActionRisk;
 mod actions;
 mod api;
 mod apply;
+mod assistant;
 mod backend;
 #[doc(hidden)]
 mod delegate;
@@ -17,18 +18,27 @@ mod fixture_backend;
 mod forward;
 mod helm;
 mod kubeconfig;
+mod lock;
 mod logs;
 mod node_shell;
 mod reveal;
+mod settings;
 mod srelens_backend;
 mod terminal;
 mod topology;
 
 pub use actions::{ActionPlan, Confirmation};
 pub use api::{
-    Api, ApiError, KindSource, OverviewSources, ProblemSources, Ticket, TicketPoll, Watch,
+    Api, ApiError, KindSource, OverviewSources, ProblemSources, ProposalReview, Ticket, TicketPoll,
+    Watch,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
+pub use assistant::{
+    ApiKey, AssistantInput, AssistantParts, KeyError, KeyNames, KeyVault, LogView, PROPOSE_TOOL,
+    ReadArgs, ReadLog, ReadResult, ReadTool, TurnPoll, TurnTicket, render,
+};
+#[cfg(feature = "fixtures")]
+pub use assistant::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, WatchSink};
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{
@@ -40,12 +50,16 @@ pub use fixture_backend::{
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
 pub use helm::{HelmPlan, RevealedValues, ValuesPlan};
 pub use kubeconfig::kubeconfig_paths;
+pub use lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticator};
+#[cfg(feature = "fixtures")]
+pub use lock::{FixtureAuthenticator, FixtureSignIn};
 pub use logs::{DEFAULT_LOG_CAPACITY, LogRequest, LogSink, LogStream};
 pub use node_shell::{
     DEFAULT_NODE_SHELL_IMAGE, MANAGED_BY_LABEL, MANAGED_BY_VALUE, NODE_SHELL_LABEL,
     NODE_SHELL_NAMESPACE, NodeShellPlan, NodeShellSpec,
 };
 pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Revealed};
+pub use settings::{SettingsError, SettingsStore};
 pub use srelens_backend::SrelensBackend;
 pub use terminal::{
     DEFAULT_TERMINAL_BUFFER, ExecRequest, LocalEnv, LocalTerminalConfig, MAX_OUTPUT_CHUNK,
