@@ -206,6 +206,10 @@ fn the_sidebar_header_names_the_context_and_its_server_host() {
 // Wave 4 task Q (docs/plans/wave-4.md) enables Overview, StatefulSets and Secrets with the rest of
 // its screens, so those three move to the enabled list. The disabled list now holds three entries
 // no Wave 4 task builds: Port forwards, Helm releases and Topology.
+//
+// Wave 5 step 0 (docs/plans/wave-5.md, "lens-app wiring") builds Port forwards and Terminals as
+// placeholder screens, so those two move to the enabled list. The disabled list shrinks to the
+// entries no Wave 5 task builds: Helm releases and Topology.
 #[test]
 fn only_the_built_screens_are_enabled_in_the_sidebar() {
     let h = harness(Fixture::new());
@@ -219,13 +223,15 @@ fn only_the_built_screens_are_enabled_in_the_sidebar() {
         "Overview",
         "StatefulSets",
         "Secrets",
+        "Port forwards",
+        "Terminals",
     ] {
         assert!(
             !h.get_by_label(built).accesskit_node().is_disabled(),
             "{built}"
         );
     }
-    for not_built in ["Port forwards", "Helm releases", "Topology"] {
+    for not_built in ["Helm releases", "Topology"] {
         assert!(
             h.get_by_label(not_built).accesskit_node().is_disabled(),
             "{not_built}"

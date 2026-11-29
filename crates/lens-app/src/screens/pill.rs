@@ -3,7 +3,7 @@
 
 use crate::theme::{self, Palette};
 use egui::{Color32, CornerRadius, Frame, Margin, Response, RichText, Ui, Vec2};
-use lens_core::{NamespacePhase, PodPhase};
+use lens_core::{NamespacePhase, PodPhase, Tone};
 
 /// How a pill is coloured (the mock's `.st` classes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,6 +19,16 @@ pub enum PillTone {
 }
 
 impl PillTone {
+    /// The pill tone of a tone the engine chose (rule C5): the UI picks nothing.
+    pub fn of(tone: Tone) -> Self {
+        match tone {
+            Tone::Ok => Self::Ok,
+            Tone::Warn => Self::Warn,
+            Tone::Bad => Self::Bad,
+            Tone::Idle => Self::Idle,
+        }
+    }
+
     fn colors(self, p: &Palette) -> (Color32, Color32) {
         match self {
             Self::Ok => (p.ok, p.ok_soft),
@@ -91,7 +101,7 @@ pub fn namespace_label(phase: &NamespacePhase) -> String {
 }
 
 /// Draws a pill with `text`. Its accessible name is the text.
-pub(super) fn pill(ui: &mut Ui, palette: &Palette, tone: PillTone, text: &str) -> Response {
+pub(crate) fn pill(ui: &mut Ui, palette: &Palette, tone: PillTone, text: &str) -> Response {
     let (ink, soft) = tone.colors(palette);
     Frame::new()
         .fill(soft)

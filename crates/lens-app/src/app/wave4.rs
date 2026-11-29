@@ -169,6 +169,8 @@ fn wanted_kinds(screen: Screen) -> Vec<KindList> {
         | Screen::Problems
         | Screen::Secrets
         | Screen::CustomResources
+        | Screen::PortForwards
+        | Screen::Terminals
         | Screen::NotBuilt => Vec::new(),
     }
 }
@@ -240,6 +242,8 @@ impl Wave4 {
             | Screen::Overview
             | Screen::Secrets
             | Screen::CustomResources
+            | Screen::PortForwards
+            | Screen::Terminals
             | Screen::NotBuilt => None,
         };
         Latest {
@@ -269,6 +273,8 @@ impl Wave4 {
             | Screen::Overview
             | Screen::Secrets
             | Screen::CustomResources
+            | Screen::PortForwards
+            | Screen::Terminals
             | Screen::NotBuilt => None,
         };
         Wave4Feeds {
@@ -334,6 +340,8 @@ impl Wave4 {
             | Screen::Overview
             | Screen::Kind(_)
             | Screen::Secrets
+            | Screen::PortForwards
+            | Screen::Terminals
             | Screen::NotBuilt => None,
         };
         let keep = match (&self.custom, &wanted) {

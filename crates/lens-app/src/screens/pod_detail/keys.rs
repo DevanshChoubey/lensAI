@@ -1,0 +1,30 @@
+//! What the detail's own keys do (their rows are in the keymap table).
+
+use super::{DetailTab, PodDetailEvent, PodDetailScreen};
+use crate::keymap::Action;
+
+impl PodDetailScreen {
+    /// Carries out one key of [`crate::keymap::Scope::PodDetail`].
+    pub(super) fn key(&mut self, action: Action, events: &mut Vec<PodDetailEvent>) {
+        match action {
+            Action::Back => events.push(PodDetailEvent::Close),
+            Action::OpenLogs => self.open_logs(events),
+            Action::ShowYaml => self.tab = DetailTab::Yaml,
+            Action::OpenPalette
+            | Action::OpenKeymap
+            | Action::ToggleTheme
+            | Action::SwitchContext(_)
+            | Action::Go(_)
+            | Action::Up
+            | Action::Down
+            | Action::Open
+            | Action::FocusFilter
+            | Action::DeleteSelected
+            | Action::CloseDetail
+            | Action::EditYaml
+            | Action::ToggleDock
+            | Action::CloseEditor
+            | Action::Close => {}
+        }
+    }
+}

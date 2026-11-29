@@ -12,6 +12,7 @@
 
 pub mod app;
 pub mod confirm;
+mod dock;
 pub mod keymap;
 pub mod palette;
 pub mod screens;
