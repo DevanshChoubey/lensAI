@@ -28,7 +28,7 @@ and EKS mode (see the twin rows below).
 | Pod detail | Click a pod, or `↑`/`↓` on Pods | Overview, YAML, Events, Logs tabs; actions with keys; crash notice |
 | Deployments | `D` | Ready, up to date, image; row opens rollout state, ReplicaSets, pods, scale dialog |
 | Other kinds | Sidebar (StatefulSets ... Roles) | Real lists with fictional rows; each row opens a detail panel (Service endpoints, Ingress rules and TLS, Job pods, CronJob runs, and so on) |
-| Secrets | Config > Secrets | Row opens keys with sizes, values hidden; reveal is confirmed; forbidden state |
+| Secrets | Config > Secrets | Row opens keys with sizes, values hidden; Reveal shows one key for 60 seconds after a confirmation (destructive style, rule A4; typed name on protected contexts), with a countdown, Hide, and "Hidden again" after it expires or on a context switch; forbidden state |
 | Custom resources | Custom resources > By API group | Kinds grouped by API group, forbidden kinds marked; a kind opens its definition and instances |
 | Edit YAML | `Y` on a pod, or Edit | Diff view, dry-run result, what changes, schema/version/owner checks |
 | Logs | `L`, or Logs tab | Multi-pod stream, level and pod filters, volume histogram, dropped-lines marker |
