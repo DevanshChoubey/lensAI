@@ -15,6 +15,12 @@ impl Running {
     /// The palette and the keyboard map, drawn over everything else.
     pub(super) fn overlays(&mut self, ui: &Ui, views: &[ContextView]) {
         let theme = current_theme(ui);
+        if let Some(picker) = self.w5.picker.as_mut()
+            && let Some(picked) = picker.show(ui.ctx(), &theme)
+        {
+            self.w5.picker = None;
+            self.open_picked(picked, self.clock.now());
+        }
         if self.keymap_open && keymap::view::overlay(ui.ctx(), &theme) {
             self.keymap_open = false;
         }

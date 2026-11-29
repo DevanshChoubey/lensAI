@@ -24,11 +24,14 @@
 
 mod apply;
 mod apply_view;
+mod node_shell;
+mod node_shell_view;
 mod reveal;
 mod reveal_view;
 mod scale;
 mod view;
 pub use apply::ApplyEnd;
+pub use node_shell::NodeShellEnd;
 pub use reveal::{RevealView, ShownView};
 use view::Press;
 
@@ -42,6 +45,7 @@ use egui::{Color32, Context};
 use lens_api::{ActionPlan, Api, ApplyPlan, Confirmation, Ticket, TicketPoll};
 use lens_core::{
     Action, ActionOutcome, ActionRisk, ContextId, DryRun, ObjectRef, QueryError, ResourceKind,
+    TermSize,
 };
 use std::collections::BTreeMap;
 use std::fmt;
@@ -364,6 +368,10 @@ pub struct Confirmations {
     apply: Option<apply::ApplyDialog>,
     /// How the last apply dialog ended, until the Edit YAML screen takes it.
     apply_end: Option<ApplyEnd>,
+    /// The node-shell confirmation, when one is open.
+    node_shell: Option<node_shell::NodeShellDialog>,
+    /// How the last node-shell dialog ended, until the app takes it.
+    node_shell_end: Option<NodeShellEnd>,
 }
 
 impl Confirmations {
@@ -379,7 +387,10 @@ impl Confirmations {
 
     /// Whether a dialog is open.
     pub fn is_open(&self) -> bool {
-        self.dialog.is_some() || self.reveals.is_open() || self.apply.is_some()
+        self.dialog.is_some()
+            || self.reveals.is_open()
+            || self.apply.is_some()
+            || self.node_shell.is_some()
     }
 
     /// The open dialog, if any.
@@ -455,6 +466,23 @@ impl Confirmations {
         self.apply.is_some()
     }
 
+    /// Opens the node-shell confirmation for `node` of the context it names (rules A4, A5). The
+    /// dialog asks the engine for a plan and its dry run; nothing is created until the user
+    /// confirms. `size` is the terminal's size. Returns false while another dialog is open.
+    pub fn request_node_shell(&mut self, api: &Api, node: ObjectRef, size: TermSize) -> bool {
+        if self.is_open() {
+            return false;
+        }
+        let chip = self.chip_of(&node);
+        self.node_shell = Some(node_shell::NodeShellDialog::open(api, chip, node, size));
+        true
+    }
+
+    /// How the node-shell dialog ended, once: the open session, or closed.
+    pub fn take_node_shell_end(&mut self) -> Option<NodeShellEnd> {
+        self.node_shell_end.take()
+    }
+
     /// Hide: drops the revealed value now (it is zeroed as it is dropped).
     pub fn hide_reveal(&mut self) {
         self.reveals.hide();
@@ -496,6 +524,9 @@ impl Confirmations {
         if self.apply.as_ref().is_some_and(|d| !d.is_in_flight()) {
             self.apply = None;
         }
+        if self.node_shell.as_ref().is_some_and(|d| !d.is_in_flight()) {
+            self.node_shell = None;
+        }
     }
 
     /// Draws the dialog and the toast, and turns a finished action into the toast.
@@ -516,6 +547,7 @@ impl Confirmations {
         }
         self.show_reveal(ctx, theme, api, now);
         self.show_apply(ctx, theme, api, now);
+        self.show_node_shell(ctx, theme, api);
         if let Some(toast) = &self.toast {
             match toast.until.duration_since(now) {
                 Ok(left) if !left.is_zero() => {
@@ -541,6 +573,29 @@ impl fmt::Debug for Confirmations {
 }
 
 impl Confirmations {
+    /// Polls and draws the node-shell dialog; a session that opened, or a close, ends it.
+    fn show_node_shell(&mut self, ctx: &Context, theme: &Theme, api: &Api) {
+        let Some(mut dialog) = self.node_shell.take() else {
+            return;
+        };
+        if let Some(session) = dialog.poll() {
+            self.node_shell_end = Some(NodeShellEnd::Opened(session));
+            return;
+        }
+        // A ticket may answer at any moment: look again soon.
+        ctx.request_repaint_after(Duration::from_millis(100));
+        let reaction = node_shell_view::draw(&mut dialog, ctx, theme);
+        match reaction.pressed {
+            Some(Press::Confirm) => dialog.confirm(api),
+            Some(Press::Cancel) if !dialog.is_in_flight() => {
+                self.node_shell_end = Some(NodeShellEnd::Dismissed);
+                return;
+            }
+            Some(Press::Cancel | Press::Next) | None => {}
+        }
+        self.node_shell = Some(dialog);
+    }
+
     /// Polls and draws the apply dialog. A conflict, a done and a close end it, and the Edit YAML
     /// screen takes how it ended.
     fn show_apply(&mut self, ctx: &Context, theme: &Theme, api: &Api, now: SystemTime) {

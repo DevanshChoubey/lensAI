@@ -30,6 +30,7 @@ impl Running {
                     .request(&self.api, CoreAction::DeletePod, target.clone());
             }
             PodDetailEvent::Edit(target) => self.open_editor(target.clone()),
+            PodDetailEvent::Shell(target) => self.open_pod_shell(target.clone()),
             PodDetailEvent::Forward(target) => {
                 self.open_forward(target);
             }

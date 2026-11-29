@@ -10,7 +10,7 @@ use egui_kittest::{
     kittest::{NodeT, Queryable},
 };
 use lens_api::FixtureBackend;
-use lens_core::{TermSize, TerminalKind};
+use lens_core::TerminalKind;
 
 type H = Harness<'static, App>;
 
@@ -123,20 +123,27 @@ fn a_terminal_session_is_listed_on_the_terminals_screen_and_in_the_dock() {
         };
         running
             .w5
-            .open_terminal(&running.api, &kind, TermSize::default());
+            .open_terminal(&running.api, &kind, SystemTime::UNIX_EPOCH);
     }
     go(&mut h, "Terminals");
     wait_until(&mut h, "the session", |h| {
         shown(h, "sh: checkout-api-7d9f8c6b5-2xkqp")
     });
-    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::J);
-    h.run_steps(3);
-    assert!(shown(&h, "The dock arrives with its task"));
+    // Task W replaced the step-0 placeholder ("The dock arrives with its task") with the real
+    // dock: opening a session shows the dock, whose tab carries the session's title.
+    assert!(shown(&h, "Hide terminal"), "a new session shows the dock");
     assert!(
         h.query_all_by_label_contains("sh: checkout-api-7d9f8c6b5-2xkqp")
             .count()
             >= 2,
         "the session is listed on the screen and in the dock"
+    );
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::J);
+    h.run_steps(3);
+    assert!(shown(&h, "Show terminal"));
+    assert!(
+        shown(&h, "sh: checkout-api-7d9f8c6b5-2xkqp"),
+        "the strip keeps its tabs while the dock is hidden"
     );
 }
 
@@ -144,13 +151,14 @@ fn a_terminal_session_is_listed_on_the_terminals_screen_and_in_the_dock() {
 fn ctrl_j_shows_and_hides_the_dock_even_from_a_text_field() {
     // derived: the mock's `Ctrl+J Terminal dock`; chords fire while a text field has the keyboard.
     let mut h = staging();
-    assert!(!shown(&h, "The dock arrives with its task"));
+    // Task W: the placeholder text is gone; the dock's strip says what Ctrl+J will do.
+    assert!(shown(&h, "Show terminal"));
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::J);
     h.run_steps(3);
-    assert!(shown(&h, "The dock arrives with its task"));
+    assert!(shown(&h, "Hide terminal"));
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::J);
     h.run_steps(3);
-    assert!(!shown(&h, "The dock arrives with its task"));
+    assert!(shown(&h, "Show terminal"));
 }
 
 #[test]
