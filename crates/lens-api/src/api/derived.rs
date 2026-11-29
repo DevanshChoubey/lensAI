@@ -280,5 +280,40 @@ pub(super) fn assemble_problems(
     }))
 }
 
+/// First lists read one at a time (the assistant's `problems` read), not held watches.
+#[derive(Default)]
+pub(crate) struct ProblemResults {
+    /// Pods, read across every namespace.
+    pub pods: Option<QueryResult<Vec<PodRow>>>,
+    /// Deployments, read across every namespace.
+    pub deployments: Option<QueryResult<Vec<DeploymentRow>>>,
+    /// Nodes.
+    pub nodes: Option<QueryResult<Vec<NodeRow>>>,
+    /// Events: only used to say why a pod is unscheduled.
+    pub events: Option<QueryResult<Vec<EventRow>>>,
+}
+
+/// [`Api::problems`] over lists that were read once: a missing list is "not watched".
+pub(crate) fn problems_of(
+    context: &ContextId,
+    now: SystemTime,
+    results: &ProblemResults,
+) -> Option<QueryResult<Vec<Problem>>> {
+    fn held<T>(r: Option<&QueryResult<Vec<T>>>) -> Input<'_, T> {
+        r.map_or(Input::NotWatched, Input::Result)
+    }
+    assemble_problems(
+        context,
+        now,
+        &Inputs {
+            pods: held(results.pods.as_ref()),
+            deployments: held(results.deployments.as_ref()),
+            nodes: held(results.nodes.as_ref()),
+            events: held(results.events.as_ref()),
+            narrowed: Vec::new(),
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests;
