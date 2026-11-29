@@ -71,7 +71,11 @@ struct Reading<'a> {
 
 impl<'a> Reading<'a> {
     /// The rows of one part, or nothing and a note of why.
-    fn take<T: Clone>(&mut self, kind: &'static str, held: &'a Held<T>) -> Vec<T> {
+    fn take<T: Clone>(
+        &mut self,
+        kind: &'static str,
+        held: Option<&'a Arc<QueryResult<Vec<T>>>>,
+    ) -> Vec<T> {
         let Some(result) = held else {
             self.connecting = true;
             return Vec::new();
@@ -118,12 +122,12 @@ impl<'a> Reading<'a> {
 ///   with every kind missing.
 pub(crate) fn merge_parts(parts: &Parts) -> Merged {
     let mut reading = Reading::default();
-    let ingresses = reading.take("Ingress", &parts.ingresses);
-    let services = reading.take("Service", &parts.services);
-    let mut workloads = reading.take("Deployment", &parts.deployments);
-    workloads.extend(reading.take("StatefulSet", &parts.stateful_sets));
-    workloads.extend(reading.take("DaemonSet", &parts.daemon_sets));
-    let slices = reading.take("EndpointSlice", &parts.slices);
+    let ingresses = reading.take("Ingress", parts.ingresses.as_ref());
+    let services = reading.take("Service", parts.services.as_ref());
+    let mut workloads = reading.take("Deployment", parts.deployments.as_ref());
+    workloads.extend(reading.take("StatefulSet", parts.stateful_sets.as_ref()));
+    workloads.extend(reading.take("DaemonSet", parts.daemon_sets.as_ref()));
+    let slices = reading.take("EndpointSlice", parts.slices.as_ref());
     if reading.connecting {
         return Merged::Pending;
     }
@@ -215,6 +219,10 @@ mod tests {
     use lens_core::{ContextId, Snapshot, Target};
     use std::time::{Duration, UNIX_EPOCH};
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "builds the `Held` the merge reads"
+    )]
     fn live<T>(rows: Vec<T>) -> Held<T> {
         Some(Arc::new(QueryResult::Value(Snapshot {
             value: rows,
@@ -223,6 +231,10 @@ mod tests {
         })))
     }
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "builds the `Held` the merge reads"
+    )]
     fn failed<T>(kind: QueryErrorKind) -> Held<T> {
         Some(Arc::new(QueryResult::Error(QueryError {
             kind,

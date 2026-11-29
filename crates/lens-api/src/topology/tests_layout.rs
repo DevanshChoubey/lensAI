@@ -83,7 +83,7 @@ fn a_chain_has_one_node_per_layer() {
     let l = layout(&g);
     assert_eq!(cells(&g, &l), [c("a", 0, 0), c("b", 1, 0), c("c", 2, 0)]);
     assert_eq!((l.layers, l.rows), (3, 1));
-    assert!(l.reversed_edges.is_empty());
+    assert_eq!(l.reversed_edges, Vec::<u32>::new());
 }
 
 #[test]
@@ -390,7 +390,7 @@ fn shuffled_nodes_and_edges_lay_out_identically() {
     }
 }
 
-/// Random inputs: Services, Deployments, StatefulSets with selectors, env hosts naming one
+/// Random inputs: Services, Deployments, `StatefulSets` with selectors, env hosts naming one
 /// another, external hosts and a few unready workloads, over 3 namespaces.
 fn random_inputs(rng: &mut Rng, size: usize) -> TopologyInputs {
     use super::tests_graph::{endpoints, env, service, workload};

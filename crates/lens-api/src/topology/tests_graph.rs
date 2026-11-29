@@ -751,5 +751,5 @@ fn edges_of_hidden_nodes_are_dropped() {
     assert!(!present.contains(&"Deployment/n/d150"));
     assert!(!present.contains(&"Deployment/n/d149"));
     assert!(present.contains(&"Service/n/s"));
-    assert!(g.edges.is_empty());
+    assert_eq!(g.edges, []);
 }
