@@ -24,5 +24,9 @@ pub const CONFIG_MAP: &str = "payments-config";
 pub const PULL_FAIL: &str = "pull-fail";
 /// The pod that asks for 512 CPUs.
 pub const PENDING_BIG: &str = "pending-big";
+/// Namespace of the Wave 13 (13a) net scenario (`21-net.yaml`).
+pub const NET: &str = "net-e2e";
+/// Namespace of the Wave 10 delivery scenario (`31-delivery.yaml`).
+pub const DELIVERY: &str = "delivery-e2e";
 /// The kind node (one node: `kind create cluster --name lens-e2e`).
 pub const NODE: &str = "lens-e2e-control-plane";

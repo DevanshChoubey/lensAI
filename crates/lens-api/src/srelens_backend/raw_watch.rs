@@ -141,14 +141,28 @@ pub(super) async fn run<K, T>(
     K: Resource<DynamicType = ()> + Clone + DeserializeOwned + Debug + Send + 'static,
     T: Clone + Send + Sync + 'static,
 {
-    let mut stream = watcher::watcher(api, Config::default())
+    let stream = watcher::watcher(api, Config::default())
         .default_backoff()
         .boxed();
+    pump(stream, convert, target, sink).await;
+}
+
+/// Folds a watcher's events into the sink (the loop of [`run`], on any event stream, so a test
+/// can feed it events and a dynamic kind can feed it its own watcher).
+pub(super) async fn pump<K, T, S>(
+    mut stream: S,
+    convert: impl Fn(&K) -> Converted<T>,
+    target: Target,
+    sink: WatchSink<T>,
+) where
+    S: futures::Stream<Item = Result<Event<K>, watcher::Error>> + Unpin,
+    T: Clone + Send + Sync + 'static,
+{
     let mut reducer = Reducer::new();
     let mut delivered = false;
     while let Some(item) = stream.next().await {
         match item {
-            Ok(event) => match reducer.apply(event, convert) {
+            Ok(event) => match reducer.apply(event, &convert) {
                 Step::Quiet => {}
                 Step::Dropped => sink.dropped(),
                 Step::Rows(rows) => {

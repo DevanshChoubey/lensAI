@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
 mod action;
+mod admission;
 mod age;
 mod apply;
 mod assistant;
@@ -14,18 +15,22 @@ mod cells;
 mod context;
 mod context_display;
 mod custom;
+mod delivery;
 mod deployments;
 mod ellipsis;
 mod events;
 mod forward;
+mod gateway;
 mod helm;
 mod helm_history;
 mod kind_detail;
 mod kinds;
+mod known;
 mod lock;
 mod logs;
 mod nodes;
 mod object;
+mod operators;
 mod overview;
 mod pod_detail;
 mod problems;
@@ -41,6 +46,13 @@ mod twin;
 mod vt;
 
 pub use action::{Action, ActionOutcome, DryRun, PodOwner};
+pub use admission::{
+    ADMISSION_GROUP, AdmissionBody, AdmissionDetail, AdmissionFacts, AdmissionKind,
+    AdmissionKindState, AdmissionRow, AdmissionRule, ClientTarget, FailurePolicy, MatchPolicy,
+    MatchView, MutationView, NamedExpression, Operation, ParamKind, ParamNotFound, ParamRefView,
+    PatchType, ReinvocationPolicy, RuleScope, SelectorOp, SelectorRequirement, SelectorView,
+    SideEffects, ValidationAction, ValidationView, WebhookView,
+};
 pub use age::{age_since, human_age};
 pub use apply::{
     ApplyCheck, ApplyConflict, ApplyOutcome, Compared, DiffKind, DiffLine, FieldChange, OwnerKind,
@@ -54,10 +66,17 @@ pub use cells::{Cell, CellKey, KindRow, Tone};
 pub use context::{ContextId, ContextInfo, NamespaceScope};
 pub use context_display::{COLOR_SLOTS, ContextDisplay, assign_color_slots, initials};
 pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};
+pub use delivery::*;
 pub use deployments::{DeploymentCondition, DeploymentRow, DeploymentStrategy, RolloutState};
 pub use ellipsis::{ELLIPSIS, middle_ellipsis};
 pub use events::{EventReasonCount, EventRow, EventType, reason_counts};
 pub use forward::{ForwardId, ForwardRequest, ForwardState, ForwardSummary};
+pub use gateway::{
+    AllowedFrom, AncestorView, BackendView, CondState, GATEWAY_GROUP, GatewayBody, GatewayDetail,
+    GatewayFacts, GatewayKind, GatewayKindState, GatewayRow, GrantFrom, GrantTo, GwCondition,
+    GwRef, Health, ListenerView, ParentView, ReferenceStatus, RuleView, ServiceRoute, TlsMode,
+    health_of, route_health, service_routes, worst_health,
+};
 pub use helm::{
     ChangeBody, ChangeKind, HelmBlock, HelmButton, HelmConflict, HelmInfo, HelmOp, HelmOutcome,
     ManifestLine, ManifestLineKind, ObjectChange, ObjectKey, PlanChanges, ReleaseDetail,
@@ -67,12 +86,18 @@ pub use helm::{
 pub use helm_history::UnreadableRevisions;
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
 pub use kinds::KindList;
+pub use known::{KindServed, Known, pick_version};
 pub use lock::{LockState, LockWhy, SignInAttempt};
 pub use logs::{LogLine, LogNotice, StreamState, is_kubelet_restart_line, sanitize_log_text};
 pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
 };
 pub use object::{ObjectRef, ResourceKind};
+pub use operators::{
+    ARGO_DEFAULT_INSTANCE_LABEL, ArgoHealth, ArgoSync, ArgoTracking, CrdSeen, CustomObject,
+    FluxKind, FluxReady, GatedPatchTarget, KindProbe, ManagedBy, OperatorFamily, OperatorPresence,
+    OperatorStatus, RolloutPhase, UnknownStatus, managed_by,
+};
 pub use overview::{
     Capacity, Count, CountState, ExcludedNode, KindCount, NodeUsage, NodeUsageCells, Overview,
 };

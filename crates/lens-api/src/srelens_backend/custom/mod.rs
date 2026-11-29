@@ -2,6 +2,7 @@
 //! columns the server evaluates (Wave 4, task P).
 
 mod discover;
+mod objects;
 mod table;
 mod watch;
 
@@ -9,4 +10,5 @@ mod watch;
 mod tests;
 
 pub(in crate::srelens_backend) use discover::discover;
+pub(in crate::srelens_backend) use objects::{convert, watch_objects};
 pub(in crate::srelens_backend) use watch::watch_custom;

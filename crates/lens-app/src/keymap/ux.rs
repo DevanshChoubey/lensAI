@@ -23,7 +23,8 @@ pub enum UxAction {
     ZoomFit,
 }
 
-/// `C`, `F5` and the Topology zoom keys. None fires while a text field has the keyboard or a modal
+/// `C`, `F5` and the Topology zoom keys (listed in the Go column; the Lists column is pinned to the
+/// mock's order). None fires while a text field has the keyboard or a modal
 /// is open. `Ctrl+Shift+=` (`+`) zooms in as well and shares the `Ctrl+=` row.
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::new(
@@ -46,7 +47,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::new(
         Scope::Topology,
-        Group::Lists,
+        Group::Go,
         Modifiers::COMMAND,
         Key::Equals,
         Action::Ux(UxAction::ZoomIn),
@@ -55,7 +56,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::new(
         Scope::Topology,
-        Group::Lists,
+        Group::Go,
         Modifiers::COMMAND.plus(Modifiers::SHIFT),
         Key::Plus,
         Action::Ux(UxAction::ZoomIn),
@@ -65,7 +66,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     .merged(),
     Binding::new(
         Scope::Topology,
-        Group::Lists,
+        Group::Go,
         Modifiers::COMMAND,
         Key::Minus,
         Action::Ux(UxAction::ZoomOut),
@@ -74,7 +75,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::new(
         Scope::Topology,
-        Group::Lists,
+        Group::Go,
         Modifiers::COMMAND,
         Key::Num0,
         Action::Ux(UxAction::ZoomFit),

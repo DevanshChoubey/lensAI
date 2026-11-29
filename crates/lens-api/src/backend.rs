@@ -11,12 +11,14 @@ use crate::node_shell::NodeShellSpec;
 use crate::reveal::RevealCheck;
 use crate::terminal::{ExecRequest, TermIo};
 use lens_core::{
-    Action, ActionOutcome, ApiGroupKinds, CertificateStatus, Clock, ContextId, ContextInfo,
-    CrdKind, CustomList, DeploymentRow, DryRun, EventRow, Freshness, HelmBlock, HelmInfo, HelmOp,
-    KindDetail, KindRow, LogLine, NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage,
-    ObjectRef, PlanChanges, PodController, PodDetail, PodRow, PodUsage, QueryError, QueryResult,
-    ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResourceKind, ResultScope,
-    SecretRow, SecretValue, Snapshot, TopologyInputs, WorkloadConfig,
+    Action, ActionOutcome, AdmissionDetail, AdmissionKind, AdmissionKindState, AdmissionRow,
+    ApiGroupKinds, CertificateStatus, Clock, ContextId, ContextInfo, CrdKind, CustomList,
+    CustomObject, DeploymentRow, DryRun, EventRow, Freshness, GatedPatchTarget, GatewayDetail,
+    GatewayKind, GatewayKindState, GatewayRow, HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow,
+    LogLine, NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef,
+    OperatorStatus, PlanChanges, PodController, PodDetail, PodRow, PodUsage, QueryError,
+    QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResourceKind,
+    ResultScope, SecretRow, SecretValue, ServiceRoute, Snapshot, TopologyInputs, WorkloadConfig,
 };
 use std::future::Future;
 use std::path::PathBuf;
@@ -286,6 +288,66 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    delivery_trait_methods!();
+
+    /// Wave 10: whether each operator family (Argo CD, Flux, Argo Rollouts) is installed and
+    /// readable, one entry per [`lens_core::OperatorFamily`], in `OperatorFamily::ALL` order.
+    /// Default: `Unsupported` (rule A1).
+    fn operator_presence(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<OperatorStatus>>> {
+        not_wired()
+    }
+
+    /// Wave 10: watches the instances of one custom kind as raw objects (metadata, spec,
+    /// status), through one generic watch. Each report is the full list. Default: the sink is
+    /// told `Unsupported { "not wired yet" }`.
+    fn watch_objects(
+        &self,
+        _context: ContextId,
+        _crd: CrdKind,
+        _scope: NamespaceScope,
+        sink: WatchSink<CustomObject>,
+    ) -> BoxFuture {
+        Box::pin(async move { sink.unsupported("not wired yet") })
+    }
+
+    /// Wave 10: asks the server for a dry run (`dryRun=All`) of the JSON merge `patch` on
+    /// `target`, with `resource_version` as the precondition (the version the user was shown).
+    /// A server that refuses it, a stale version included, is `Ok` with [`DryRun::Rejected`];
+    /// failing to reach the server is the `Err`. Changes nothing. Default: `NotOffered`, so the
+    /// gate refuses.
+    fn prepare_merge_patch(
+        &self,
+        _target: &GatedPatchTarget,
+        _resource_version: &str,
+        _patch: &serde_json::Value,
+    ) -> BoxFuture<Result<DryRun, QueryError>> {
+        Box::pin(async {
+            Ok(DryRun::NotOffered {
+                reason: "not wired yet".to_owned(),
+            })
+        })
+    }
+
+    /// Wave 10: sends the JSON merge `patch` on `target` for real, bound to `resource_version`
+    /// (written into `metadata.resourceVersion` of the patch), as field manager `lens-oss`. A
+    /// moved object is [`ActionOutcome::Conflict`], never retried (rule A5). `Api` calls it
+    /// only after the gate passed. Default: `Cancelled`, nothing sent.
+    fn gated_merge_patch(
+        &self,
+        _target: &GatedPatchTarget,
+        _resource_version: &str,
+        _patch: &serde_json::Value,
+    ) -> BoxFuture<ActionOutcome> {
+        Box::pin(async {
+            ActionOutcome::Cancelled {
+                reason: "not wired yet".to_owned(),
+            }
+        })
+    }
+
     /// Reads `target` and asks the server for a strict dry run of replacing it with `yaml`, sent
     /// with `resource_version` as the precondition (the version the editor opened). Changes
     /// nothing. A server that refuses the dry run, including with a conflict, is `Ok` with
@@ -446,6 +508,78 @@ pub trait ClusterBackend: Send + Sync + 'static {
         scope: NamespaceScope,
         sink: WatchSink<TopologyInputs>,
     ) -> BoxFuture;
+
+    /// Wave 13 (13a): which Gateway API kinds (`gateway.networking.k8s.io`) the cluster serves, one
+    /// entry per kind: served at a version, not installed (naming the group and kind looked for),
+    /// or served at no version this app parses. Default: `Unsupported`.
+    fn gateway_kinds(&self, _context: &ContextId) -> BoxFuture<QueryResult<Vec<GatewayKindState>>> {
+        not_wired()
+    }
+
+    /// Wave 13 (13a): lists one Gateway API kind in `scope` (a cluster-scoped kind ignores it).
+    /// A kind that is not served is `Unsupported` naming the group and kind. Default:
+    /// `Unsupported`.
+    fn list_gateway(
+        &self,
+        _context: &ContextId,
+        _kind: GatewayKind,
+        _scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<Vec<GatewayRow>>> {
+        not_wired()
+    }
+
+    /// Wave 13 (13a): reads one Gateway API object with its detail (listeners, parents,
+    /// backends, conditions). Default: `Unsupported`.
+    fn get_gateway(
+        &self,
+        _context: &ContextId,
+        _kind: GatewayKind,
+        _namespace: Option<&str>,
+        _name: &str,
+    ) -> BoxFuture<QueryResult<GatewayDetail>> {
+        not_wired()
+    }
+
+    /// Wave 13 (13a): the routes whose `backendRefs` name the Service `namespace/name`, worked out
+    /// with `lens_core::service_routes`. `Partial` when a route kind could not be listed.
+    /// Default: `Unsupported`.
+    fn service_routes(
+        &self,
+        _context: &ContextId,
+        _namespace: &str,
+        _name: &str,
+    ) -> BoxFuture<QueryResult<Vec<ServiceRoute>>> {
+        not_wired()
+    }
+
+    /// Wave 13 (13a): which admission kinds (`admissionregistration.k8s.io`) the cluster serves,
+    /// including whether `MutatingAdmissionPolicy` is. Default: `Unsupported`.
+    fn admission_kinds(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<AdmissionKindState>>> {
+        not_wired()
+    }
+
+    /// Wave 13 (13a): lists one admission kind (all are cluster-scoped). Default: `Unsupported`.
+    fn list_admission(
+        &self,
+        _context: &ContextId,
+        _kind: AdmissionKind,
+    ) -> BoxFuture<QueryResult<Vec<AdmissionRow>>> {
+        not_wired()
+    }
+
+    /// Wave 13 (13a): reads one admission object with its rules, selectors, targets and CEL text.
+    /// Default: `Unsupported`.
+    fn get_admission(
+        &self,
+        _context: &ContextId,
+        _kind: AdmissionKind,
+        _name: &str,
+    ) -> BoxFuture<QueryResult<AdmissionDetail>> {
+        not_wired()
+    }
 }
 
 /// A ready pod a forward can carry connections to, with the pod's port to connect to.

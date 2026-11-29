@@ -17,7 +17,7 @@ const HOUR: Duration = Duration::from_hours(1);
 const DAY: Duration = Duration::from_hours(24);
 
 pub(super) fn contexts(drop_after: Duration) -> Vec<(ContextInfo, Scenario)> {
-    vec![
+    let mut all = vec![
         (
             context_info("kind-dev", "~/.kube/config", false),
             kind_dev(),
@@ -34,7 +34,11 @@ pub(super) fn contexts(drop_after: Duration) -> Vec<(ContextInfo, Scenario)> {
             context_info("edge-lab", "~/.kube/edge.yaml", false),
             edge_lab(),
         ),
-    ]
+    ];
+    for (info, scenario) in &mut all {
+        scenario.delivery = super::delivery::demo_for(&info.id.0);
+    }
+    all
 }
 
 fn live<T>(rows: Vec<T>) -> Step<T> {
@@ -135,6 +139,7 @@ fn kind_dev() -> Scenario {
         pods: vec![live(pods), Step::Hang],
         deployments: vec![live(vec![kind_dev_deployment()]), Step::Hang],
         nodes: vec![live(vec![kind_dev_node()]), Step::Hang],
+        net: super::net_data::bare(),
         ..Scenario::default()
     }
 }
@@ -270,6 +275,7 @@ fn staging_eu(drop_after: Duration) -> Scenario {
         &lens_core::ContextId("staging-eu".to_owned()),
     );
     scenario.helm = super::HelmScenario::mock();
+    scenario.net = super::net_data::staging();
     scenario
 }
 
