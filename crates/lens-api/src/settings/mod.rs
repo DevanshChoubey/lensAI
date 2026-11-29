@@ -23,6 +23,15 @@ pub enum SettingsError {
         /// Why, for the user.
         reason: String,
     },
+    /// The assistant endpoint address carries a credential, so it was not stored (rule D7: the
+    /// key lives only in the keychain). Carries no part of the address.
+    #[error(
+        "the endpoint address has {what} in it, so it was not saved: keep keys in the keychain"
+    )]
+    EndpointHasCredentials {
+        /// What was found, in a fixed phrase.
+        what: &'static str,
+    },
     /// The new file could not be written; the old one is unchanged.
     #[error("settings.toml could not be written: {reason}")]
     Write {
@@ -120,6 +129,12 @@ impl SettingsStore {
         }
         let mut next = state.settings.clone();
         change(&mut next);
+        let endpoint = &next.assistant.endpoint;
+        if *endpoint != state.settings.assistant.endpoint
+            && let Some(what) = endpoint.as_deref().and_then(credential_in)
+        {
+            return Err(SettingsError::EndpointHasCredentials { what });
+        }
         let mut doc = state.doc.clone();
         write_changes(&mut doc, &state.settings, &next)
             .map_err(|reason| SettingsError::Write { reason })?;
@@ -132,6 +147,78 @@ impl SettingsStore {
         state.settings = next.clone();
         Ok(next)
     }
+}
+
+/// What credential an endpoint address carries, if any: user info before the host, or a query
+/// parameter whose name says it is a key, token, secret or password. Never returns the text.
+fn credential_in(endpoint: &str) -> Option<&'static str> {
+    let without_fragment = endpoint.split('#').next().unwrap_or_default();
+    let (before_query, query) = without_fragment
+        .split_once('?')
+        .unwrap_or((without_fragment, ""));
+    let rest = before_query
+        .split_once("://")
+        .map_or(before_query, |(_, r)| r);
+    let authority = rest.split('/').next().unwrap_or_default();
+    if authority.contains('@') {
+        return Some("a user name or password");
+    }
+    query
+        .split(['&', ';'])
+        .filter_map(|pair| pair.split('=').next())
+        .any(|name| is_credential_name(&percent_decode(name)))
+        .then_some("a key or token")
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while let Some(&b) = bytes.get(i) {
+        let hex = |at: usize| bytes.get(at).and_then(|c| char::from(*c).to_digit(16));
+        if let (b'%', Some(hi), Some(lo)) = (b, hex(i + 1), hex(i + 2)) {
+            out.push(u8::try_from(hi * 16 + lo).unwrap_or(b'?'));
+            i += 3;
+        } else {
+            out.push(b);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Whole query-parameter names that carry a credential (lower case, `-` read as `_`).
+const EXACT: [&str; 12] = [
+    "key",
+    "apikey",
+    "token",
+    "auth",
+    "authorization",
+    "password",
+    "passwd",
+    "pwd",
+    "secret",
+    "sig",
+    "signature",
+    "bearer",
+];
+
+fn is_credential_name(name: &str) -> bool {
+    let n: String = name
+        .trim()
+        .chars()
+        .map(|c| {
+            if c == '-' {
+                '_'
+            } else {
+                c.to_ascii_lowercase()
+            }
+        })
+        .collect();
+    EXACT.contains(&n.as_str())
+        || ["_key", "_token", "_secret", "_password"]
+            .iter()
+            .any(|suffix| n.ends_with(suffix))
 }
 
 fn load(path: &Path) -> State {
