@@ -200,8 +200,9 @@ impl Term {
                 true
             }
             b'b' => {
-                // REP: repeat the last printed character, at most one screenful.
-                let n = usize::from(csi.num(0, 1)).min(self.cols * self.rows);
+                // REP: repeat the last printed character, at most one line's worth (an 8-byte
+                // sequence must not cost a screenful of work, rule D5).
+                let n = usize::from(csi.num(0, 1)).min(self.cols);
                 if let Some(ch) = self.last_char {
                     for _ in 0..n {
                         self.print(ch);
@@ -234,15 +235,15 @@ impl Term {
         }
     }
 
-    /// DECSTBM: `CSI top ; bottom r`. An empty or invalid pair is refused (the top must be
-    /// above the bottom, which must be on the screen); a valid one homes the cursor.
+    /// DECSTBM: `CSI top ; bottom r`. A bottom past the last row is cut to it; a pair whose top
+    /// is not above the bottom is refused; a valid one homes the cursor.
     fn set_margins(&mut self, csi: &Csi) -> bool {
         let top = usize::from(csi.num(0, 1));
         let bottom = match csi.get(1).filter(|v| *v != 0) {
-            Some(v) => usize::from(v),
+            Some(v) => usize::from(v).min(self.rows),
             None => self.rows,
         };
-        if top >= bottom || bottom > self.rows {
+        if top >= bottom {
             return false;
         }
         self.top = top.saturating_sub(1);
