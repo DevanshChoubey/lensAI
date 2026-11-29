@@ -187,13 +187,14 @@ impl Wave4 {
     }
 
     /// Reads the detail of `target`; asking again for the object being read does nothing.
-    pub(super) fn read_detail(&mut self, api: &Api, target: ObjectRef) {
+    /// `true` when a read was started.
+    pub(super) fn read_detail(&mut self, api: &Api, target: ObjectRef) -> bool {
         if self
             .detail
             .as_ref()
             .is_some_and(|d| d.read.target == target)
         {
-            return;
+            return false;
         }
         let ticket = api.get_kind_detail(&target);
         self.detail = Some(Detail {
@@ -204,16 +205,22 @@ impl Wave4 {
             },
             ticket: Some(ticket),
         });
+        true
     }
 
-    /// Drops the open detail read.
-    pub(super) fn drop_detail(&mut self) {
-        self.detail = None;
+    /// Drops the open detail read. `true` when there was one.
+    pub(super) fn drop_detail(&mut self) -> bool {
+        self.detail.take().is_some()
     }
 
-    /// Asks for the instances of `crd` (or none) while Custom resources is shown.
-    pub(super) fn want_custom(&mut self, crd: Option<CrdKind>) {
+    /// Asks for the instances of `crd` (or none) while Custom resources is shown. `true` when
+    /// that changes what was asked.
+    pub(super) fn want_custom(&mut self, crd: Option<CrdKind>) -> bool {
+        if self.wanted_custom == crd {
+            return false;
+        }
         self.wanted_custom = crd;
+        true
     }
 
     /// The latest result of the watch the shown screen draws.
@@ -356,9 +363,10 @@ impl Wave4 {
             self.metrics = Metrics::default();
             return;
         }
-        let before = self.metrics.read.result.is_some();
+        let was_reading = self.metrics.read.ticket.is_some();
         self.metrics.read.poll();
-        if self.metrics.read.result.is_some() && !before {
+        if was_reading && self.metrics.read.ticket.is_none() {
+            // An answer (or a lost ticket) arrived: the Overview is worked out again.
             self.metrics.stamp = self.metrics.stamp.saturating_add(1);
         }
         let due = self.metrics.next.is_none_or(|next| env.now >= next);

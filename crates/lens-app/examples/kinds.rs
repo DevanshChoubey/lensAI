@@ -114,8 +114,8 @@ fn save(h: &mut H, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn list(screen: &str, line: &str, name: &str) -> Result<()> {
-    let mut h = harness(false);
+fn list(screen: &str, line: &str, name: &str, dark: bool) -> Result<()> {
+    let mut h = harness(dark);
     open(&mut h, egui::Key::Num2, screen)?;
     wait_for(&mut h, line, |h| has(h, line))?;
     save(&mut h, name)
@@ -144,12 +144,19 @@ fn main() -> Result<()> {
         "StatefulSets",
         "Live, watching 2 statefulsets",
         "kinds-statefulsets",
+        false,
     )?;
-    list("Services", "Live, watching 4 services", "kinds-services")?;
+    list(
+        "Services",
+        "Live, watching 4 services",
+        "kinds-services",
+        false,
+    )?;
     list(
         "Roles and bindings",
         "Live, watching 3 roles and bindings",
         "kinds-roles",
+        false,
     )?;
     detail(
         "Services",
@@ -168,12 +175,5 @@ fn main() -> Result<()> {
         false,
     )?;
     forbidden()?;
-    detail(
-        "Services",
-        "Live, watching 4 services",
-        "checkout-api",
-        "checkout-api-7d9f8c6b5-2xkqp",
-        "kinds-dark",
-        true,
-    )
+    list("Services", "Live, watching 4 services", "kinds-dark", true)
 }

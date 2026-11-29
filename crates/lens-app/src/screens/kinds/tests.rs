@@ -107,6 +107,8 @@ fn roles_on_prod_says_the_cluster_role_bindings_are_forbidden() {
     wait_until(&mut h, "the missing kind", |h| {
         shown(h, "ClusterRoleBinding")
     });
+    // The notice says it is partial and that the kind could not be read.
+    assert!(shown(&h, "Partial list"));
     assert!(shown(&h, "payments-readers"));
 }
 

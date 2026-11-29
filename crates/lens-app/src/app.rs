@@ -348,8 +348,9 @@ impl Running {
             self.open_pod(&namespace, &name);
         }
         for request in self.screens.take_requests() {
-            self.apply_request(request);
-            ui.ctx().request_repaint();
+            if self.apply_request(request) {
+                ui.ctx().request_repaint();
+            }
         }
         self.confirmations(ui, views);
         self.overlays(ui, views);
@@ -549,17 +550,25 @@ impl Running {
         }
     }
 
-    fn apply_request(&mut self, request: Request) {
+    /// Carries out a screen's request. `true` when it changed something that needs another frame:
+    /// the kinds screen repeats its read and drop requests every frame, and those must not keep
+    /// the app repainting once they have been answered.
+    fn apply_request(&mut self, request: Request) -> bool {
         match request {
             Request::Confirm { action, target } => {
                 self.confirm.request(&self.api, action, target);
+                true
             }
             Request::Open(Target::Pod { namespace, name }) => {
                 self.shell.go(NavItem::Pods);
                 self.screens.select_pod(&namespace, &name);
                 self.open_pod(&namespace, &name);
+                true
             }
-            Request::Open(Target::Screen(item)) => self.go(item),
+            Request::Open(Target::Screen(item)) => {
+                self.go(item);
+                true
+            }
             Request::ReadKindDetail(target) => self.w4.read_detail(&self.api, target),
             Request::DropKindDetail => self.w4.drop_detail(),
             Request::WatchCustom(crd) => self.w4.want_custom(crd),
