@@ -193,7 +193,7 @@ fn a_stale_sync_is_a_conflict_and_changes_nothing() {
         matches!(outcome, ActionOutcome::Conflict { .. }),
         "{outcome:?}"
     );
-    assert!(backend.applied_patches().is_empty());
+    assert_eq!(backend.applied_patches().len(), 0);
 }
 
 #[test]

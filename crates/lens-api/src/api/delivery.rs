@@ -115,7 +115,7 @@ impl Api {
         )
     }
 
-    /// Watches the Argo CD ApplicationSets.
+    /// Watches the Argo CD `ApplicationSets`.
     pub fn watch_argo_appsets(
         &self,
         context: &ContextId,
@@ -129,7 +129,7 @@ impl Api {
         )
     }
 
-    /// Watches the Argo CD AppProjects.
+    /// Watches the Argo CD `AppProjects`.
     pub fn watch_argo_projects(
         &self,
         context: &ContextId,

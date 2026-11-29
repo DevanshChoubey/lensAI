@@ -1,5 +1,5 @@
 //! More fictional delivery states for the demo contexts (rule E7): Argo CD history and resources
-//! on one application, ApplicationSets and AppProjects, Flux sources and HelmReleases, Argo CD
+//! on one application, `ApplicationSets` and `AppProjects`, Flux sources and `HelmReleases`, Argo CD
 //! Secrets (already reduced to the allowed keys), the tracking method and the marks of one
 //! managed Deployment. Field shapes follow the controllers' CRD references; whether a live
 //! controller writes exactly these is `pending` until the e2e run on kind.

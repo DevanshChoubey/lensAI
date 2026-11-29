@@ -44,6 +44,10 @@ impl Api {
     }
 
     /// The future behind `prepare_merge_patch` and `prepare_status_patch`.
+    #[expect(
+        clippy::result_large_err,
+        reason = "QueryError is the backend trait's error type; the plan future returns it as is"
+    )]
     fn plan_future(
         &self,
         request: MergePatchRequest,
@@ -133,6 +137,10 @@ impl Api {
 
 /// Dry-runs `request` on `subresource` and builds the plan bound to `epoch`. A request with no
 /// resource version is refused: it would be unconditional (rule A5).
+#[expect(
+    clippy::result_large_err,
+    reason = "QueryError is the backend trait's error type; the plan future returns it as is"
+)]
 pub(super) async fn plan_with(
     backend: Arc<dyn crate::backend::ClusterBackend>,
     request: MergePatchRequest,
