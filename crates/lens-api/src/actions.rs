@@ -2,10 +2,11 @@
 //! per-context state the gate checks (rules A4, A5). `Api::prepare` and `Api::confirm` are the
 //! only users, so the UI, the CLI and MCP share one gate.
 
+use crate::settings::SettingsStore;
 use lens_core::{Action, ActionRisk, ContextId, DryRun, ObjectRef, Origin, PodOwner, Target};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// An action read, dry-run and ready to confirm. Opaque: only `Api::prepare` makes one, so a
 /// plan always carries the resource version and context epoch it was prepared at (rule A5).
@@ -199,7 +200,10 @@ pub struct Confirmation {
 pub(crate) struct ContextGate {
     epochs: Mutex<BTreeMap<ContextId, u64>>,
     protected: Mutex<BTreeSet<ContextId>>,
-    /// Goes up when the app locks, so every plan prepared before refuses (Wave 7 lock).
+    /// The settings document: its `clusters.protected` names count as protected too, read live
+    /// so a change in Settings reaches the gate with no second call (Wave 7 C7).
+    settings: Mutex<Option<Arc<SettingsStore>>>,
+    /// Goes up when the app locks or unlocks, so every plan prepared before refuses (Wave 7).
     generation: AtomicU64,
     /// While true every change path refuses, whatever its epoch.
     locked: AtomicBool,
@@ -216,12 +220,16 @@ impl ContextGate {
             .saturating_add(self.generation.load(Ordering::SeqCst))
     }
 
-    /// Locks or unlocks. Locking also invalidates every plan prepared before it.
+    /// Locks or unlocks. Both invalidate every plan prepared before: a plan made while locked
+    /// (it can be prepared, never confirmed) must not become valid on unlock either.
     pub(crate) fn set_locked(&self, locked: bool) {
-        if locked {
-            self.generation.fetch_add(1, Ordering::SeqCst);
-        }
+        self.generation.fetch_add(1, Ordering::SeqCst);
         self.locked.store(locked, Ordering::SeqCst);
+    }
+
+    /// Reads the protected contexts from `settings` from now on.
+    pub(crate) fn use_settings(&self, settings: Arc<SettingsStore>) {
+        *self.settings.lock().unwrap_or_else(PoisonError::into_inner) = Some(settings);
     }
 
     pub(crate) fn is_locked(&self) -> bool {
@@ -247,11 +255,18 @@ impl ContextGate {
     }
 
     pub(crate) fn is_protected(&self, context: &ContextId) -> bool {
-        let set = self
+        let marked = self
             .protected
             .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        set.contains(context)
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(context);
+        marked
+            || self
+                .settings
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_ref()
+                .is_some_and(|s| s.is_protected(context.as_str()))
     }
 }
 

@@ -135,3 +135,169 @@ fn in_memory_settings_change_without_a_file() {
     store.update(|s| s.theme = Theme::HighContrast).unwrap();
     assert_eq!(store.settings().theme, Theme::HighContrast);
 }
+
+#[test]
+fn opening_a_file_with_an_invalid_value_leaves_its_bytes_alone() {
+    // provenance: derived from the plan ("the file is not rewritten over it"): reading never
+    // writes, so the bytes, comments and the bad value are exactly as the user left them.
+    let path = scratch("untouched");
+    let text = "# note\n[clusters]\nwatch_reconnect = \"2s\"\nprotected = [1, 2]\n";
+    std::fs::write(&path, text).unwrap();
+    let store = SettingsStore::open(&path);
+    assert_eq!(store.settings(), Settings::default());
+    let mut issues = store.issues();
+    issues.sort_by_key(|i| format!("{i:?}"));
+    assert_eq!(
+        issues,
+        vec![
+            SettingsIssue::UnknownValue {
+                key: "clusters.protected".to_owned(),
+                value: "[1, 2]".to_owned(),
+            },
+            SettingsIssue::UnknownValue {
+                key: "clusters.watch_reconnect".to_owned(),
+                value: "\"2s\"".to_owned(),
+            },
+        ]
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+}
+
+#[test]
+fn a_section_that_is_not_a_table_is_an_issue_and_a_write_there_is_refused() {
+    // provenance: derived from rule A1: `appearance = 5` is a value this build cannot read, so it
+    // is reported (not silently defaulted) and never overwritten.
+    let path = scratch("nottable");
+    std::fs::write(&path, "appearance = 5\n").unwrap();
+    let store = SettingsStore::open(&path);
+    assert_eq!(
+        store.issues(),
+        vec![SettingsIssue::UnknownValue {
+            key: "appearance".to_owned(),
+            value: "5".to_owned(),
+        }]
+    );
+    let result = store.update(|s| s.theme = Theme::Dark);
+    assert!(matches!(result, Err(SettingsError::Write { .. })));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "appearance = 5\n");
+}
+
+#[test]
+fn an_edit_made_outside_the_app_survives_the_next_save() {
+    // provenance: derived from O7 (unknown keys and comments survive): a save starts from the
+    // file as it is now, not as it was at open.
+    let path = scratch("external");
+    let store = SettingsStore::open(&path);
+    store.update(|s| s.theme = Theme::Dark).unwrap();
+    let mut text = std::fs::read_to_string(&path).unwrap();
+    text.push_str("\n# added by hand\n[extra]\nn = 3\n");
+    std::fs::write(&path, text).unwrap();
+    store.update(|s| s.density = Density::Comfortable).unwrap();
+    let saved = std::fs::read_to_string(&path).unwrap();
+    for kept in [
+        "# added by hand",
+        "[extra]",
+        "n = 3",
+        "theme = \"dark\"",
+        "comfortable",
+    ] {
+        assert!(saved.contains(kept), "lost {kept:?} in {saved}");
+    }
+}
+
+#[test]
+fn a_file_fixed_by_hand_becomes_writable_again() {
+    // provenance: derived from the module doc: the refusal is about the file as read; once the
+    // user fixes it the next save works.
+    let path = scratch("fixed");
+    std::fs::write(&path, "= = [").unwrap();
+    let store = SettingsStore::open(&path);
+    assert!(store.update(|s| s.theme = Theme::Light).is_err());
+    std::fs::write(&path, "[appearance]\ntheme = \"dark\"\n").unwrap();
+    let saved = store.update(|s| s.density = Density::Comfortable).unwrap();
+    assert_eq!(saved.theme, Theme::Dark);
+    assert_eq!(store.issues(), Vec::new());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_write_leaves_the_old_file_and_the_old_settings() {
+    // provenance: derived from the plan ("writes are atomic"): when the temp file cannot be made
+    // (here its name is taken by a directory) the old file is byte-identical and the in-memory
+    // settings are unchanged.
+    let path = scratch("failwrite");
+    std::fs::write(&path, "[appearance]\ntheme = \"dark\"\n").unwrap();
+    std::fs::create_dir(path.with_extension("toml.tmp")).unwrap();
+    let store = SettingsStore::open(&path);
+    let result = store.update(|s| s.theme = Theme::Light);
+    assert!(matches!(result, Err(SettingsError::Write { .. })));
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "[appearance]\ntheme = \"dark\"\n"
+    );
+    assert_eq!(store.settings().theme, Theme::Dark);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_leftover_loose_temp_file_does_not_loosen_the_saved_mode() {
+    // provenance: derived from O7 ("0600"): a stale temp file with mode 0644 from a crash must
+    // not decide the mode of the file that replaces settings.toml.
+    use std::os::unix::fs::PermissionsExt;
+    let path = scratch("leftover");
+    let tmp = path.with_extension("toml.tmp");
+    std::fs::write(&tmp, "junk").unwrap();
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644)).unwrap();
+    SettingsStore::open(&path)
+        .update(|s| s.theme = Theme::Light)
+        .unwrap();
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+    assert!(!tmp.exists());
+}
+
+#[test]
+fn every_written_key_is_a_documented_one_and_no_secret_shaped_key_exists() {
+    // provenance: derived from rule D7 and the plan's table of file keys: after writing every
+    // setting, the file's keys are exactly the documented ones.
+    let path = scratch("allkeys");
+    let store = SettingsStore::open(&path);
+    store
+        .update(|s| {
+            s.theme = Theme::Dark;
+            s.text_size = TextSize::Large;
+            s.density = Density::Comfortable;
+            s.protected.insert("p".to_owned());
+            s.watch_reconnect = WatchReconnect::Secs5;
+            s.assistant.provider = Some(ProviderKind::OpenAi);
+            s.assistant.endpoint = Some("https://example.com".to_owned());
+            s.assistant.model = Some("m".to_owned());
+            s.assistant.logs = LogsToModel::Off;
+            s.assistant.logs_on_protected = true;
+            s.lock_after = LockAfter::Never;
+        })
+        .unwrap();
+    let doc: DocumentMut = std::fs::read_to_string(&path).unwrap().parse().unwrap();
+    let mut keys = Vec::new();
+    for (table, item) in doc.iter() {
+        for (key, _) in item.as_table().unwrap() {
+            keys.push(format!("{table}.{key}"));
+        }
+    }
+    assert_eq!(
+        keys,
+        [
+            "appearance.theme",
+            "appearance.text_size",
+            "appearance.density",
+            "clusters.protected",
+            "clusters.watch_reconnect",
+            "assistant.provider",
+            "assistant.endpoint",
+            "assistant.model",
+            "assistant.logs",
+            "assistant.logs_on_protected",
+            "security.lock_after",
+        ]
+    );
+}
