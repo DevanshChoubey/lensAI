@@ -57,7 +57,25 @@ pub(super) struct Open<'a> {
 
 /// The content slot: the header (title, scope chips) and the selected list screen, or the open
 /// pod's detail in place of the Pods list.
-pub(super) fn screen(
+/// The tab's screen, or with no tab open the sheet that says so (UXR-T1); the dock and the
+/// assistant are drawn around it either way.
+pub(super) fn sheet(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    load: &LoadState,
+    results: &Results<'_>,
+    started: Started,
+    screens: &mut Screens,
+    open: Open<'_>,
+) {
+    if ctx.has_tab() {
+        screen(ui, ctx, load, results, started, screens, open);
+    } else {
+        ctx.empty_sheet(ui);
+    }
+}
+
+fn screen(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
     load: &LoadState,

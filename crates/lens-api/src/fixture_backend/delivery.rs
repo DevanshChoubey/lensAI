@@ -13,8 +13,8 @@ use super::{Scenario, Step, no_script, run, scope_namespace, target, unknown_con
 use crate::backend::{BoxFuture, WatchSink};
 use lens_core::{
     Access, ActionOutcome, ContextId, CrdKind, CrdSeen, CustomObject, DryRun, GatedPatchTarget,
-    NamespaceScope, OperatorFamily, OperatorPresence, OperatorStatus, QueryError, QueryErrorKind,
-    QueryResult, ResultScope,
+    NamespaceScope, ObjectMarks, OperatorFamily, OperatorPresence, OperatorStatus, QueryError,
+    QueryErrorKind, QueryResult, RawArgoSecret, ResourceKind, ResultScope, TrackingKnowledge,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -27,6 +27,13 @@ pub struct DeliveryScenario {
     pub presence: Option<Vec<OperatorStatus>>,
     /// The script for each custom kind's objects, by `(group, plural)`.
     pub objects: BTreeMap<(String, String), Vec<Step<CustomObject>>>,
+    /// What `argo_tracking` answers; `None` is unsupported.
+    pub tracking: Option<TrackingKnowledge>,
+    /// The Argo CD Secrets after the backend kept only the allowed keys; `None` is unsupported.
+    pub secrets: Option<Vec<RawArgoSecret>>,
+    /// Labels and annotations of objects outside the custom kinds, by
+    /// `(kind, namespace, name)`, for "Managed by". An object not listed is an error.
+    pub marks: BTreeMap<(ResourceKind, Option<String>, String), ObjectMarks>,
 }
 
 /// One patch the fixture accepted, for tests to read.
@@ -49,6 +56,8 @@ type Key = (String, String, String, Option<String>, String);
 pub(super) struct DeliveryState {
     versions: Arc<Mutex<BTreeMap<Key, String>>>,
     applied: Arc<Mutex<Vec<AppliedPatch>>>,
+    /// Patches accepted on the `status` subresource, kept apart from `applied`.
+    pub(super) applied_status: Arc<Mutex<Vec<AppliedPatch>>>,
 }
 
 fn key_of(t: &GatedPatchTarget) -> Key {
@@ -93,6 +102,7 @@ impl DeliveryState {
         Self {
             versions: Arc::new(Mutex::new(versions)),
             applied: Arc::default(),
+            applied_status: Arc::default(),
         }
     }
 
@@ -112,7 +122,15 @@ impl DeliveryState {
             .insert(key_of(target), version.to_owned());
     }
 
-    fn current(&self, target: &GatedPatchTarget) -> Option<String> {
+    /// The patches accepted on the `status` subresource, in order.
+    pub(super) fn applied_status(&self) -> Vec<AppliedPatch> {
+        self.applied_status
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn current(&self, target: &GatedPatchTarget) -> Option<String> {
         self.versions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -182,6 +200,42 @@ pub(super) fn execute(
     resource_version: &str,
     patch: &Value,
 ) -> ActionOutcome {
+    execute_into(
+        state,
+        &state.applied,
+        known,
+        target,
+        resource_version,
+        patch,
+    )
+}
+
+/// The same as [`execute`], recorded as a `status` subresource patch.
+pub(super) fn execute_status(
+    state: &DeliveryState,
+    known: bool,
+    target: &GatedPatchTarget,
+    resource_version: &str,
+    patch: &Value,
+) -> ActionOutcome {
+    execute_into(
+        state,
+        &state.applied_status,
+        known,
+        target,
+        resource_version,
+        patch,
+    )
+}
+
+fn execute_into(
+    state: &DeliveryState,
+    record: &Mutex<Vec<AppliedPatch>>,
+    known: bool,
+    target: &GatedPatchTarget,
+    resource_version: &str,
+    patch: &Value,
+) -> ActionOutcome {
     if !known {
         return ActionOutcome::Failed(unknown_context_error_for(target));
     }
@@ -213,8 +267,7 @@ pub(super) fn execute(
         .map_or_else(|| format!("{now}-1"), |n| n.to_string());
     versions.insert(key, next);
     drop(versions);
-    state
-        .applied
+    record
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .push(AppliedPatch {
@@ -442,6 +495,7 @@ fn objects_for_staging() -> BTreeMap<(String, String), Vec<Step<CustomObject>>> 
         ("argoproj.io".to_owned(), "rollouts".to_owned()),
         vec![live(rollouts)],
     );
+    super::delivery_data::more_objects(&mut map);
     map.insert(
         ("argoproj.io".to_owned(), "analysisruns".to_owned()),
         vec![live(analysis)],
@@ -459,6 +513,7 @@ pub(super) fn demo_for(context: &str) -> DeliveryScenario {
         "staging-eu" => DeliveryScenario {
             presence: Some(OperatorFamily::ALL.into_iter().map(all).collect()),
             objects: objects_for_staging(),
+            ..super::delivery_data::staging_extras()
         },
         "kind-dev" => DeliveryScenario {
             presence: Some(vec![
@@ -468,6 +523,7 @@ pub(super) fn demo_for(context: &str) -> DeliveryScenario {
                 judged(OperatorFamily::ExternalSecrets, CrdSeen::Absent),
             ]),
             objects: BTreeMap::new(),
+            ..super::delivery_data::kind_dev_extras()
         },
         "prod-payments" => DeliveryScenario {
             presence: Some(vec![
@@ -495,6 +551,10 @@ pub(super) fn demo_for(context: &str) -> DeliveryScenario {
                 ),
             ]),
             objects: BTreeMap::new(),
+            tracking: Some(lens_core::TrackingKnowledge::Unknown {
+                reason: "the user may not read ConfigMaps in the Argo CD namespace".to_owned(),
+            }),
+            ..DeliveryScenario::default()
         },
         _ => DeliveryScenario::default(),
     }

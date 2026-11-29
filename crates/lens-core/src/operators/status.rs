@@ -15,7 +15,7 @@ pub struct UnknownStatus {
 }
 
 impl UnknownStatus {
-    fn new(field: &str, value: &str) -> Self {
+    pub(crate) fn new(field: &str, value: &str) -> Self {
         Self {
             field: field.to_owned(),
             value: value.to_owned(),

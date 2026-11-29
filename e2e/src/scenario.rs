@@ -30,5 +30,7 @@ pub const NET: &str = "net-e2e";
 pub const ESYNC: &str = "esync-e2e";
 /// Its canary: a Secret value that must never appear anywhere lens-api shows.
 pub const ESYNC_CANARY: &str = "CANARY-esync-9c41d7aa";
+/// Namespace of the Wave 10 delivery scenario (`31-delivery.yaml`).
+pub const DELIVERY: &str = "delivery-e2e";
 /// The kind node (one node: `kind create cluster --name lens-e2e`).
 pub const NODE: &str = "lens-e2e-control-plane";
