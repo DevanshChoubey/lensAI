@@ -454,8 +454,8 @@ selection; web mode uses the existing mode selector).
 | cli-11-handoff-pod-mcp | Same with the MCP server running and "Also connect the lens-oss MCP server" ticked | `#screen=pods&sel=5&handoff=pod&mcp=running&hmcp=1` |
 | cli-12-handoff-workload | Handoff from a deployment | `#screen=deployments&gsel=deployments:2&handoff=workload&hsrc=payments-gateway` |
 | cli-13-handoff-problem | Handoff from a Problems row | `#screen=problems&handoff=problem&hsrc=Deployment/ledger-sync-api` |
-| cli-14-handoff-incident-prod | Handoff from an incident on a protected (production) context: Next instead of Open | `#screen=incident&inc=i4&handoff=incident&hsrc=i4` |
-| cli-15-handoff-prod-confirm | Extra production confirmation: type the context name to start | `#screen=incident&inc=i4&handoff=incident&hsrc=i4&hstep=2` |
+| cli-14-handoff-incident-prod | Handoff from an incident on a protected (production) context: "Ask in AI CLI" disabled with the reason (A11; the AI CLI runs with the user's own rights) | `#screen=incident&inc=i4&handoff=incident&hsrc=i4` |
+| cli-15-handoff-prod-confirm | Removed. A protected context gets no typed-name step; the handoff is disabled instead (see cli-14) | none |
 | cli-16-handoff-palette | Handoff from the palette ("Ask in your AI CLI") | `#screen=overview&handoff=palette` |
 | cli-17-handoff-no-tool | Handoff with no tool configured: empty state with Add a CLI tool | `#screen=pods&sel=5&handoff=pod&cli=none` |
 | cli-18-tab-running | Result: dock tab "AI: my-ai-cli (staging-eu)" running | `#screen=pods&aitab=running&dockH=380` |
@@ -474,6 +474,81 @@ Open questions for the owner:
 - The CLI handoff sits outside A10 (it is the user's own tool, like the local terminal); the CLI may
   reach its own cloud service (D6 covers lens-oss itself).
 - The scoped kubeconfig carries a token if the user's kubeconfig stores one.
+
+## Production is PR-only (A11)
+
+Owner decision, 2026-11-30 (rule A11 in `docs/engineering-rules.md`). A protected context (`protected:
+true`, the existing production flag) gets no direct write from lens-oss. Every write to it (scale, a
+proposal from the MCP client, a twin proposal) becomes a pull request draft against the Git source that
+owns the object. Rules: A4 (a write is confirmed), A10 (the MCP server only proposes), A11. Fictional
+names only: `git.example.com`, `platform/cluster-config`, `platform/payments-deploy`, `payments-gateway-prod`.
+
+What changes on a protected context:
+
+- **Scale** opens the PR draft dialog, not the direct confirmation. Restart, roll back, delete, cordon,
+  uncordon, drain, evict, pod and node shell, the AI CLI handoff and "Apply directly" are not offered.
+  Each disabled control gives its reason in place (for example "Not offered on production: restart,
+  evict, delete and shell"). Delete and the other blocked writes show a toast if reached from the palette.
+- **Source lookup**, in order: the Argo CD Application or Flux Kustomization that tracks the object (the
+  "Found by" line names it and its tracking label); then a linked repository for the context (Settings >
+  Clusters, "Linked repositories", order matters, one repository can serve several contexts); otherwise
+  "No Git source", which has no apply fallback. Copy patch sends nothing; Create branch and commit works
+  against a local clone; Open pull request stays disabled until a Git host is connected (Settings >
+  Git hosts, a placeholder pane: nothing is sent to any host).
+- **Multiple matches** (a linked repository has a Deployment in `clusters/` and a Kustomize patch in
+  `overlays/`): lens-oss does not choose. The dialog lists both files and the change applies to the one
+  picked. Found-by lines show the repository, the local clone path and the clean commit it was read at.
+- **MCP proposals** go through the same dialog with the line "Proposed by editor through MCP"; Later
+  keeps it waiting, Decline tells the client.
+- **Twin proposal** on a protected context is a simple pull request draft (Renew certificate, a
+  `renewBefore` change in `envs/prod-payments/checkout/certificate.yaml`). The twin never writes to
+  the cluster. No working-folder or trace work is drawn; that is deferred to an owner discussion.
+- **Turn off production** (Settings > Clusters, the protected checkbox): the name is typed, the change
+  is recorded in Audit, and the dialog says that turning it off removes the pull request requirement;
+  "That is the owner's call; lens-oss does not make it for you." The mock does not change the protected
+  flag in other states.
+
+Deep links (add `&theme=dark&mockmin=1` for screenshots). Also in the "Mock states" panel as
+"Production", plus the Git hosts pane and Linked repositories section of Settings.
+
+| State | What it shows | Deep link |
+| --- | --- | --- |
+| prod-01-scale-argo | Scale on prod-payments: PR draft dialog, Found by Argo CD app, file `envs/prod-payments/values.yaml`, branch, title, body, Create branch and commit, Push and open | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=scale` |
+| prod-02-scale-linked | Same dialog, found by a linked repository (cluster-config, matched kind and name), local clone path and clean commit | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=scale-linked` |
+| prod-03-scale-pick | Two files match in the linked repository: picker, no default, Push disabled until one is chosen | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=scale-pick` |
+| prod-04-no-source | No Git source owns the object: "No Git source" error, no apply fallback, Link a repository offered | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=nosource` |
+| prod-05-mcp-proposal | Editor's proposal through MCP in the PR dialog, Later and Decline | `#screen=pods&ctx=prod-payments&prodpr=mcp&mcp=running&mcpprop=waiting` |
+| prod-06-twin-proposal | Twin's proposal on INC-0408: simple PR draft for the certificate renewal, no working-folder panel | `#screen=incident&inc=i4&prodpr=twin` |
+| prod-07-ai-cli-disabled | Handoff from an incident on prod: "Ask in AI CLI" disabled with the A11 reason | `#screen=incident&inc=i4&handoff=incident&hsrc=i4` |
+| prod-08-pod-actions | Pod side pane on prod: Shell disabled, Evict and Delete hidden, reasons shown, handoff disabled | `#screen=pods&ctx=prod-payments&sel=5` |
+| prod-09-node-actions | Node pane on prod: Cordon and Drain disabled with reasons, Node shell not offered | `#screen=nodes&ctx=prod-payments&gsel=nodes:2` |
+| prod-10-turn-off-flag | Settings > Clusters: turn off production, typed name, Audit note, owner's-call warning | `#screen=settings&setPane=clusters&prodpr=protoff` |
+| prod-11-linked-repos | Settings > Clusters: Linked repositories table (order, context, repository, path rules) and Link a repository form | `#screen=settings&setPane=clusters&prodpr=linked` |
+| prod-12-git-hosts | Settings > Git hosts: no host connected, branch prefix `lens/`, Open pull request stays disabled | `#screen=settings&setPane=githosts` |
+
+The `prodpr` values are `scale`, `scale-linked`, `scale-pick`, `nosource`, `mcp` (with `mcpprop=waiting`),
+`twin` (incident i4 only), `protoff`, `linked` and `githosts`. `prodpick` holds the picker's choice
+(`&prodpick=0` or `1`). Every deep link above was checked with a headless DOM dump.
+
+Open questions for the owner:
+
+- Helm values files and Kustomize patches when the field is not literally in a manifest (for example a
+  value set through a chart default or a generator): does lens-oss refuse, or show the value's source?
+- Should non-production contexts also default to a pull request? The mock keeps them direct (A11 is
+  about protected contexts only).
+- Verification: may lens-oss render with the user's own `helm` and `kustomize` binaries before it
+  drafts a PR? Those binaries run code from the user's chart or patch, so the draft would need a
+  confirmation first.
+- Delete on prod is blocked with a toast in the palette, not turned into a PR. Should a delete ever be a
+  PR draft?
+- Roll back on prod is shown disabled. Is a Git revert a PR draft the owner wants?
+- karp-protect and karp-unprotect are blocked on prod; the owner should confirm that is intended.
+- The certificate renewal in the twin draft uses `renewBefore` (720h to 744h) as a placeholder. The
+  real mechanism (a cert-manager renewal or a Secret rotation) is not decided.
+- The protected flag in the mock is not changed by Turn off production; the owner decides whether the
+  flag change itself needs a second approval.
+- Git host choice is pending. The Git hosts pane is a placeholder and nothing is sent to a host.
+- Twin working folder is deferred to an owner discussion and is not drawn.
 
 ## Limitations of the mock
 
