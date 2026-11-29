@@ -15,6 +15,14 @@ before the investigation is built for real clusters. This file holds the current
 - **Production is PR-only (A11, 2026-11-30):** on a production context the proposal is a pull request
   draft against the object's Git source, never an apply. No known source means no proposal, with a reason.
 
+- **Working folder (owner, 2026-11-30):** the user picks a folder for the twin, a local clone of the team's
+  infrastructure repo, the way a coding assistant works in a folder. The twin may list, search and read files
+  there (bounded, cited as `[sN]` with path and lines, shown in the "what was sent" record). It never reads
+  .gitignore'd files or the deny list (.env, keys, certificates, files that look like unencrypted Secrets;
+  user-editable). It never writes: its proposal is a diff, which the engine checks (inside the folder, not
+  denied, and for plain manifests the target object and field match; Helm or Kustomize show "Not verified").
+  The user applies it to a new branch with their own git, then pushes and opens the PR (A11).
+
 ## How it works today (as designed in Wave 8)
 
 1. **Detect, no model.** Detectors over the app's own watches (crash loop, image pull, pending pod, OOM,
@@ -61,6 +69,9 @@ before the investigation is built for real clusters. This file holds the current
    automatic runs and a stronger one for button runs?
 9. **Automatic runs.** On which findings: all, or only high severity? Debounce: wait N minutes for a
    finding to settle before investigating? Re-investigate on worsening only?
+11. **Folder reads with automatic runs.** May an automatic investigation read the working folder, or only
+    button runs? Does non-production also default to a PR when a folder is linked?
+12. **Rendering.** May lens-oss run the user's own helm or kustomize to verify a diff against the target?
 10. **Privacy view.** Should every investigation show "what was sent to the model" as a viewable record
     (the exact rendered text), stored with the incident?
 
