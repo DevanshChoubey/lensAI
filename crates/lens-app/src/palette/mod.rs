@@ -308,7 +308,11 @@ fn search(entries: &[Entry], query: &str) -> Vec<usize> {
         let (Some(a), Some(b)) = (entries.get(*a), entries.get(*b)) else {
             return std::cmp::Ordering::Equal;
         };
-        sb.cmp(sa)
+        // What cannot run now goes last, so the first row is always one Enter can run.
+        a.unavailable
+            .is_some()
+            .cmp(&b.unavailable.is_some())
+            .then_with(|| sb.cmp(sa))
             .then_with(|| a.rank.cmp(&b.rank))
             .then_with(|| a.label.cmp(&b.label))
             .then_with(|| a.kind.cmp(&b.kind))

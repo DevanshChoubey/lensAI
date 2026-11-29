@@ -101,7 +101,7 @@ fn enter_on_a_pod_opens_its_detail() {
     ctrl_k(&mut h);
     type_text(&mut h, "payments-gateway-66b4d7c8f-lm5sd");
     h.key_press(Key::Enter);
-    wait_until(&mut h, "the detail", |h| has_label(h, "CrashLoopBackOff"));
+    wait_until(&mut h, "the detail", |h| has_label(h, "Esc: Back"));
     assert!(h.query_by_label("for commands").is_none());
 }
 
@@ -122,7 +122,7 @@ fn enter_on_a_context_switches_to_it() {
     ctrl_k(&mut h);
     type_text(&mut h, "Switch to edge-lab");
     h.key_press(Key::Enter);
-    wait_until(&mut h, "edge-lab", |h| has_label(h, "edge-lab"));
+    wait_until(&mut h, "edge-lab", |h| has_label(h, "edge-lab: signed out"));
     h.run_steps(3);
     assert!(h.query_by_label("for commands").is_none());
 }
@@ -191,6 +191,11 @@ fn the_question_mark_lists_every_listed_binding() {
         h.get_by_label(group.title());
         for binding in crate::keymap::listed(group) {
             assert!(
+                h.query_all_by_label(binding.display).next().is_some(),
+                "{} has no key cap",
+                binding.display
+            );
+            assert!(
                 h.query_all_by_label(binding.label).next().is_some(),
                 "{} is not listed",
                 binding.label
@@ -220,23 +225,49 @@ fn the_hint_bar_changes_with_the_screen() {
     }
 }
 
+/// The overlay, the Events placeholder and the confirmation: what a stray key would open.
+fn nothing_opened(h: &AppHarness) -> bool {
+    h.query_by_label("Keyboard map").is_none()
+        && !has_label(h, "Events arrives in this wave")
+        && h.query_by_label("Delete pod?").is_none()
+}
+
+#[test]
+fn a_go_key_navigates_when_nothing_has_the_keyboard() {
+    // The positive control for the two tests below: `E` is the Go key for Events.
+    let mut h = staging();
+    h.key_press(Key::E);
+    wait_until(&mut h, "events", |h| {
+        has_label(h, "Events arrives in this wave")
+    });
+}
+
 #[test]
 fn no_binding_fires_while_typing_in_the_palette() {
     let mut h = staging();
+    h.get_by_label(GATEWAY).click();
+    h.run_steps(2);
     ctrl_k(&mut h);
-    // `?`, `l`, `p` and `/` are bindings elsewhere; typed into the query they are only text.
-    type_text(&mut h, "l?p");
-    assert!(h.query_by_label("Keyboard map").is_none());
+    // `?`, `E`, `L` and Delete are bindings elsewhere; with the query focused they are text.
+    for key in [Key::Questionmark, Key::E, Key::L, Key::Delete] {
+        h.key_press(key);
+        h.run_steps(3);
+    }
+    assert!(nothing_opened(&h));
     h.get_by_label("for commands");
 }
 
 #[test]
 fn no_binding_fires_while_typing_in_a_filter() {
     let mut h = staging();
+    h.get_by_label(GATEWAY).click();
     h.get_by_role(egui::accesskit::Role::TextInput).click();
     h.run_steps(2);
-    type_text(&mut h, "?");
-    assert!(h.query_by_label("Keyboard map").is_none());
+    for key in [Key::Questionmark, Key::E, Key::L, Key::Delete] {
+        h.key_press(key);
+        h.run_steps(3);
+    }
+    assert!(nothing_opened(&h));
 }
 
 #[test]
@@ -245,7 +276,7 @@ fn down_and_enter_open_a_pod_in_the_list() {
     h.key_press(Key::ArrowDown);
     h.run_steps(2);
     h.key_press(Key::Enter);
-    wait_until(&mut h, "a detail", |h| has_label(h, "Back"));
+    wait_until(&mut h, "a detail", |h| has_label(h, "Esc: Back"));
 }
 
 #[test]
@@ -260,4 +291,44 @@ fn results_are_the_same_every_time() {
             .collect::<Vec<_>>()
     };
     assert_eq!(order(), order());
+}
+
+#[test]
+fn the_switch_context_command_opens_that_context() {
+    let mut h = staging();
+    ctrl_k(&mut h);
+    type_text(&mut h, ">switch context 4");
+    h.key_press(Key::Enter);
+    wait_until(&mut h, "edge-lab", |h| has_label(h, "edge-lab: signed out"));
+    assert!(!has_label(&h, "staging-eu: live"));
+}
+
+#[test]
+fn the_logs_command_opens_the_logs_tab_of_the_selected_pod() {
+    let mut h = staging();
+    h.get_by_label(GATEWAY).click();
+    h.run_steps(2);
+    ctrl_k(&mut h);
+    type_text(&mut h, ">logs");
+    h.key_press(Key::Enter);
+    wait_until(&mut h, "the logs tab", |h| {
+        // Only the Logs tab shows the end of a stream.
+        has_label(h, "Stream ended")
+    });
+}
+
+#[test]
+fn commands_that_cannot_run_are_listed_last() {
+    // derived: with no pod selected, "Delete selected pod" and "Open logs of selected pod" are
+    // unavailable; the first row must be one that Enter can run.
+    let mut h = staging();
+    ctrl_k(&mut h);
+    type_text(&mut h, ">");
+    let rows = rows(&h);
+    let at = |label: &str| rows.iter().position(|r| r == label).expect("listed");
+    let last_available = at("Toggle theme").max(at("Switch context 4: edge-lab"));
+    assert!(at("Delete selected pod") > last_available);
+    assert!(at("Open logs of selected pod") > last_available);
+    assert!(at("Switch context 2: staging-eu") > last_available);
+    assert!(at("Show keyboard map") < at("Delete selected pod"));
 }

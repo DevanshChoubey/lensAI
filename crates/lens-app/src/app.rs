@@ -546,6 +546,8 @@ impl Running {
         let keys = std::mem::take(&mut self.palette_keys);
         if let Some(choice) = self.palette.show(ui.ctx(), &theme, &source, &keys) {
             self.run(ui, choice);
+            // The screen and the hint bar were drawn before the choice ran: draw them again.
+            ui.ctx().request_repaint();
         }
     }
 
