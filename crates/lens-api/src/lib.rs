@@ -16,7 +16,7 @@ mod logs;
 mod srelens_backend;
 
 pub use actions::{ActionPlan, Confirmation};
-pub use api::{Api, ApiError, Ticket, TicketPoll, Watch};
+pub use api::{Api, ApiError, ProblemSources, Ticket, TicketPoll, Watch};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, Repaint, WatchSink};
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{

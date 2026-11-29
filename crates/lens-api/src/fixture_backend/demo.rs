@@ -1,8 +1,14 @@
 //! The four demo contexts, named as in the design mock (`design/mock/index.html`). All data is
 //! fictional (rule E7).
 
-use super::{Scenario, Step, context_info, demo_detail, namespace, pod};
-use lens_core::{ContextInfo, NamespaceRow, PodRow, QueryErrorKind, ResultScope};
+use super::demo_workloads::{deployment, node};
+use super::{
+    Scenario, Step, context_info, demo_deployments, demo_detail, demo_nodes, namespace, pod,
+};
+use lens_core::{
+    ContextInfo, DeploymentRow, NamespaceRow, NodeReady, NodeRow, PodRow, QueryErrorKind,
+    ResultScope,
+};
 use std::time::Duration;
 
 const MIN: Duration = Duration::from_mins(1);
@@ -32,6 +38,30 @@ pub(super) fn contexts(drop_after: Duration) -> Vec<(ContextInfo, Scenario)> {
 
 fn live<T>(rows: Vec<T>) -> Step<T> {
     Step::Rows(rows, ResultScope::Complete)
+}
+
+fn kind_dev_deployment() -> DeploymentRow {
+    deployment(
+        "default",
+        "hello-web",
+        (2, 2, 2, 2),
+        "hello-web:1.0.0",
+        3 * HOUR,
+        true,
+    )
+}
+
+fn kind_dev_node() -> NodeRow {
+    node(
+        "kind-control-plane",
+        NodeReady::Ready,
+        false,
+        "v1.34.0",
+        "172.18.0.2",
+        "local-a",
+        6 * DAY,
+        &[],
+    )
 }
 
 fn kind_dev() -> Scenario {
@@ -102,6 +132,8 @@ fn kind_dev() -> Scenario {
             Step::Hang,
         ],
         pods: vec![live(pods), Step::Hang],
+        deployments: vec![live(vec![kind_dev_deployment()]), Step::Hang],
+        nodes: vec![live(vec![kind_dev_node()]), Step::Hang],
         ..Scenario::default()
     }
 }
@@ -206,6 +238,17 @@ fn staging_eu(drop_after: Duration) -> Scenario {
             Step::Dropped,
         ],
         pods: vec![live(rows), Step::Wait(drop_after), Step::Dropped],
+        deployments: vec![
+            live(demo_deployments()),
+            Step::Wait(drop_after),
+            Step::Dropped,
+        ],
+        nodes: vec![live(demo_nodes()), Step::Wait(drop_after), Step::Dropped],
+        // A budget protects the payments gateway: draining its node leaves that pod running.
+        drain_blocked: std::collections::BTreeMap::from([(
+            "ip-10-4-2-57.example.internal".to_owned(),
+            vec!["payments/payments-gateway-66b4d7c8f-lm5sd".to_owned()],
+        )]),
         pod_details: detail.pod_details,
         yaml: detail.yaml,
         events: detail.events,
@@ -261,6 +304,28 @@ fn prod_payments() -> Scenario {
             Step::Rows(pods, ResultScope::Partial { missing }),
             Step::Hang,
         ],
+        deployments: vec![
+            Step::Rows(
+                vec![deployment(
+                    "payments",
+                    "payments-gateway",
+                    (1, 1, 1, 1),
+                    "payments-gateway:7.0.0",
+                    9 * DAY,
+                    true,
+                )],
+                ResultScope::Partial {
+                    missing: vec!["namespace billing-secure (forbidden)".to_owned()],
+                },
+            ),
+            Step::Hang,
+        ],
+        // Listing nodes is not allowed for this user: a typed error, not an empty list.
+        nodes: vec![Step::Failed(
+            QueryErrorKind::Forbidden,
+            "nodes is forbidden: User \"demo-user\" cannot list resource \"nodes\" at the cluster scope"
+                .to_owned(),
+        )],
         ..Scenario::default()
     }
 }
@@ -273,6 +338,14 @@ fn edge_lab() -> Scenario {
             expired.to_owned(),
         )],
         pods: vec![Step::Failed(
+            QueryErrorKind::AuthExpired,
+            expired.to_owned(),
+        )],
+        deployments: vec![Step::Failed(
+            QueryErrorKind::AuthExpired,
+            expired.to_owned(),
+        )],
+        nodes: vec![Step::Failed(
             QueryErrorKind::AuthExpired,
             expired.to_owned(),
         )],

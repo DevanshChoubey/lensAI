@@ -70,6 +70,11 @@ struct Words {
 fn past(action: Action) -> &'static str {
     match action {
         Action::DeletePod => "deleted",
+        Action::ScaleDeployment { .. } => "scaled",
+        Action::RestartDeployment => "restarted",
+        Action::CordonNode => "cordoned",
+        Action::UncordonNode => "uncordoned",
+        Action::DrainNode => "drained",
     }
 }
 
@@ -155,6 +160,14 @@ fn outcome_words(d: &ConfirmDialog, outcome: &ActionOutcome, kind: &str) -> Word
                 format!("{}: {}", error.kind, error.message),
                 format!("Look at the list before you try again: the {kind} may be unchanged."),
             ],
+        ),
+        ActionOutcome::Partial { done, remaining } => (
+            format!("{verb} partly done"),
+            "Some of it ran and some of it did not.".to_owned(),
+            Tone::Warn,
+            std::iter::once(format!("Done: {done}"))
+                .chain(remaining.iter().map(|r| format!("Not done: {r}")))
+                .collect(),
         ),
         ActionOutcome::Done { summary } => (
             format!("{verb} accepted"),

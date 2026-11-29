@@ -10,9 +10,9 @@ use crate::actions::target_of;
 use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
 use crate::logs::{LogRequest, LogSink};
 use lens_core::{
-    Action, ActionOutcome, ContextId, ContextInfo, DryRun, EventRow, NamespacePhase, NamespaceRow,
-    NamespaceScope, ObjectRef, PodDetail, PodPhase, PodRow, QueryError, QueryErrorKind,
-    QueryResult, ReadyCount, ResultScope, StreamState, Target,
+    Action, ActionOutcome, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow, NamespacePhase,
+    NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail, PodPhase, PodRow, QueryError,
+    QueryErrorKind, QueryResult, ReadyCount, ResultScope, StreamState, Target,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -20,6 +20,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod demo;
 mod demo_detail;
+mod demo_workloads;
 mod io;
 
 /// One scripted step of a watch. A watch runs its steps in order, then stays connected and silent
@@ -87,6 +88,14 @@ pub struct Scenario {
     pub pod_details: BTreeMap<(String, String), PodDetail>,
     /// What `get_yaml` returns per pod. A pod without an entry is reported as unsupported.
     pub yaml: BTreeMap<(String, String), String>,
+    /// The script for the Deployments watch. `NamespaceScope::One` keeps only that namespace's
+    /// rows.
+    pub deployments: Vec<Step<DeploymentRow>>,
+    /// The script for the Nodes watch.
+    pub nodes: Vec<Step<NodeRow>>,
+    /// Pods a `PodDisruptionBudget` blocks from eviction, per node name, as `namespace/pod`. A
+    /// drain of that node previews them as blocked and ends as `ActionOutcome::Partial`.
+    pub drain_blocked: BTreeMap<String, Vec<String>>,
     /// The script for the Events watch. `scope` and `involved` filter the delivered rows.
     pub events: Vec<Step<EventRow>>,
     /// The log script per pod. The same script serves the previous container instance and
@@ -173,6 +182,41 @@ impl ClusterBackend for FixtureBackend {
                     Some(ns) => rows.into_iter().filter(|p| &p.namespace == ns).collect(),
                 },
             ),
+            None => unknown_context(target, sink),
+        }
+    }
+
+    fn watch_deployments(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<DeploymentRow>,
+    ) -> BoxFuture {
+        let namespace = match &scope {
+            NamespaceScope::All => None,
+            NamespaceScope::One(ns) => Some(ns.clone()),
+        };
+        let target = target(&context, namespace.clone(), "Deployment");
+        match self.scenario(&context) {
+            Some(scenario) => {
+                run(
+                    scenario.deployments.clone(),
+                    target,
+                    sink,
+                    move |rows| match &namespace {
+                        None => rows,
+                        Some(ns) => rows.into_iter().filter(|d| &d.namespace == ns).collect(),
+                    },
+                )
+            }
+            None => unknown_context(target, sink),
+        }
+    }
+
+    fn watch_nodes(&self, context: ContextId, sink: WatchSink<NodeRow>) -> BoxFuture {
+        let target = target(&context, None, "Node");
+        match self.scenario(&context) {
+            Some(scenario) => run(scenario.nodes.clone(), target, sink, |rows| rows),
             None => unknown_context(target, sink),
         }
     }
@@ -331,6 +375,8 @@ pub(crate) fn context_info(name: &str, source: &str, is_current: bool) -> Contex
         is_current,
     }
 }
+
+pub(crate) use demo_workloads::{deployments as demo_deployments, nodes as demo_nodes};
 
 /// An Active namespace created `age` before [`fixture_epoch`].
 pub(crate) fn namespace(name: &str, age: Duration) -> NamespaceRow {
