@@ -2498,6 +2498,7 @@ dependencies = [
  "jiff",
  "lens-api",
  "lens-core",
+ "regex",
  "tracing",
  "tracing-subscriber",
 ]

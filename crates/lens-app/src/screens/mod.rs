@@ -7,6 +7,7 @@
 //! The header (title, scope chips) belongs to the app's content slot; the screens start at the
 //! freshness line.
 
+mod logs;
 mod namespaces;
 mod pill;
 mod pod_detail;
