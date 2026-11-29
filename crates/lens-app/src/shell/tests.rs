@@ -438,6 +438,24 @@ fn badges_use_the_first_letters_of_the_first_two_words() {
 // reason in the commit): context colours are one of 8 slots chosen from the name, and a slot
 // already taken moves to the next free one, so the four mock contexts never share a colour. The
 // earlier test pinned colours by list position, which the mock no longer does.
+// derived: the `CONTEXTS` array in design/mock/index.html gives kind-dev #2B6390 (blue),
+// staging-eu #1C7550 (green), prod-payments #A3166F (magenta), edge-lab #9A5C06 (orange), listed
+// in that order; the demo backend lists them in that order too.
+#[test]
+fn the_four_demo_contexts_have_the_mocks_colours() {
+    let views = mock_contexts();
+    let got: Vec<_> = views.iter().map(|v| (v.name.as_str(), v.color)).collect();
+    assert_eq!(
+        got,
+        vec![
+            ("kind-dev", egui::Color32::from_rgb(0x2B, 0x63, 0x90)),
+            ("staging-eu", egui::Color32::from_rgb(0x1C, 0x75, 0x50)),
+            ("prod-payments", egui::Color32::from_rgb(0xA3, 0x16, 0x6F)),
+            ("edge-lab", egui::Color32::from_rgb(0x9A, 0x5C, 0x06)),
+        ]
+    );
+}
+
 #[test]
 fn context_colours_are_distinct_and_come_from_the_slot_palette() {
     let views = mock_contexts();

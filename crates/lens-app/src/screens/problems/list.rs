@@ -46,6 +46,50 @@ pub(in crate::screens) fn severity_word(severity: Severity) -> &'static str {
     }
 }
 
+/// The word on a problem's status pill (the mock's `.st` in "Needs attention"): the specific
+/// status, not just the severity. Exhaustive over [`ProblemKind`] (rule A3). `ImagePull` covers
+/// `ImagePullBackOff` and `ErrImagePull`, which the engine does not tell apart, so it says
+/// "Image pull" rather than naming one of them.
+pub(in crate::screens) fn status_word(kind: &ProblemKind) -> &'static str {
+    match kind {
+        ProblemKind::CrashLoop => "CrashLoopBackOff",
+        ProblemKind::ImagePull => "Image pull",
+        ProblemKind::Pending { .. } => "Pending",
+        ProblemKind::NodeNotReady => "NotReady",
+        ProblemKind::NodeUnreachable => "Unreachable",
+        ProblemKind::NodePressure { .. } => "Pressure",
+        ProblemKind::RolloutStuck => "Rollout stuck",
+        ProblemKind::ReplicaFailure { .. } => "ReplicaFailure",
+        ProblemKind::Unavailable => "Unavailable",
+    }
+}
+
+/// What a problem row's button does (the mock's "Ask why", "Events" and "Node").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::screens) enum RowAction {
+    /// Ask the assistant why (the user's press is what sends it; rule D6).
+    AskWhy,
+    /// Go to the Events screen.
+    Events,
+    /// Go to the Nodes screen.
+    Node,
+}
+
+/// The button for a kind of problem. Exhaustive over [`ProblemKind`] (rule A3).
+pub(in crate::screens) fn row_action(kind: &ProblemKind) -> RowAction {
+    match kind {
+        ProblemKind::CrashLoop => RowAction::AskWhy,
+        ProblemKind::NodeNotReady
+        | ProblemKind::NodeUnreachable
+        | ProblemKind::NodePressure { .. } => RowAction::Node,
+        ProblemKind::ImagePull
+        | ProblemKind::Pending { .. }
+        | ProblemKind::RolloutStuck
+        | ProblemKind::ReplicaFailure { .. }
+        | ProblemKind::Unavailable => RowAction::Events,
+    }
+}
+
 pub(in crate::screens) fn severity_tone(severity: Severity) -> PillTone {
     match severity {
         Severity::Failing => PillTone::Bad,
@@ -171,5 +215,25 @@ fn cell(
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::*;
+
+    // derived: design/mock/index.html "Needs attention" shows CrashLoopBackOff with "Ask why",
+    // NotReady with "Node", Pending with "Events"; the engine's ProblemKind doc says CrashLoop is
+    // a `CrashLoopBackOff` status and NodeNotReady a `Ready=False` node.
+    #[test]
+    fn the_pill_words_and_buttons_follow_the_mock() {
+        assert_eq!(status_word(&ProblemKind::CrashLoop), "CrashLoopBackOff");
+        assert_eq!(row_action(&ProblemKind::CrashLoop), RowAction::AskWhy);
+        assert_eq!(status_word(&ProblemKind::NodeNotReady), "NotReady");
+        assert_eq!(row_action(&ProblemKind::NodeNotReady), RowAction::Node);
+        let pending = ProblemKind::Pending { reason: None };
+        assert_eq!(status_word(&pending), "Pending");
+        assert_eq!(row_action(&pending), RowAction::Events);
+        assert_eq!(row_action(&ProblemKind::ImagePull), RowAction::Events);
     }
 }

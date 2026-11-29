@@ -23,7 +23,8 @@ pub struct ContextDisplay {
     pub full: String,
     /// The one or two letters for the badge.
     pub initials: String,
-    /// The colour slot the name prefers, below [`COLOR_SLOTS`]. See [`assign_color_slots`].
+    /// The colour slot the name alone hashes to, below [`COLOR_SLOTS`]. A listed context takes its
+    /// slot from its place in the list instead ([`assign_color_slots`]).
     pub color_slot: u8,
 }
 
@@ -74,28 +75,14 @@ pub fn initials(name: &str) -> String {
     letters.to_uppercase()
 }
 
-/// Colour slots for `displays`, in order: each context gets the slot its name prefers, and moves
-/// to the next free slot while an earlier context holds it, so up to [`COLOR_SLOTS`] contexts
-/// never share one. Deterministic: the same list gives the same slots.
+/// Colour slots for `displays`, in order: the n-th listed context takes slot n, so the first
+/// [`COLOR_SLOTS`] contexts never share a colour and the palette's order is the mock's (blue,
+/// green, magenta, orange for the four demo contexts). Past [`COLOR_SLOTS`] contexts the slots
+/// start over. Deterministic: the same list gives the same slots.
 pub fn assign_color_slots(displays: &[ContextDisplay]) -> Vec<u8> {
-    let mut taken = [false; COLOR_SLOTS];
-    let mut out = Vec::with_capacity(displays.len());
-    for display in displays {
-        let start = usize::from(display.color_slot) % COLOR_SLOTS;
-        let mut slot = start;
-        for step in 0..COLOR_SLOTS {
-            let candidate = (start + step) % COLOR_SLOTS;
-            if taken.get(candidate) == Some(&false) {
-                slot = candidate;
-                break;
-            }
-        }
-        if let Some(flag) = taken.get_mut(slot) {
-            *flag = true;
-        }
-        out.push(u8::try_from(slot).unwrap_or(0));
-    }
-    out
+    (0..displays.len())
+        .map(|index| u8::try_from(index % COLOR_SLOTS).unwrap_or(0))
+        .collect()
 }
 
 fn slot_of(seed: &str) -> u8 {
@@ -341,17 +328,12 @@ mod tests {
         assert_eq!(u32::from(a.color_slot), fnv1a(seed.as_bytes()) % 8);
     }
 
+    // derived: the n-th context takes slot n; the ninth starts the palette over (9 % 8 = 1 after
+    // slot 0 of the first, so the list is 0..=7 then 0).
     #[test]
-    fn assigned_slots_are_distinct_for_up_to_eight_contexts() {
-        // derived: the rule in `assign_color_slots`: a taken slot moves to the next free one, so
-        // eight contexts that all prefer slot 3 take 3,4,5,6,7,0,1,2 in order.
-        let mut d = ContextDisplay::of("x", None);
-        d.color_slot = 3;
-        let slots = assign_color_slots(&vec![d; COLOR_SLOTS]);
-        assert_eq!(slots, vec![3, 4, 5, 6, 7, 0, 1, 2]);
-        // A ninth has no free slot and shares its preferred one.
-        let mut d = ContextDisplay::of("x", None);
-        d.color_slot = 3;
-        assert_eq!(assign_color_slots(&vec![d; 9]).last(), Some(&3));
+    fn assigned_slots_follow_list_order_and_wrap_after_eight() {
+        let d = ContextDisplay::of("x", None);
+        let slots = assign_color_slots(&vec![d; 9]);
+        assert_eq!(slots, vec![0, 1, 2, 3, 4, 5, 6, 7, 0]);
     }
 }
