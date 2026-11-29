@@ -30,9 +30,9 @@ and EKS mode (see the twin rows below).
 | Other kinds | Sidebar (StatefulSets ... Roles) | Real lists with fictional rows; each row opens a detail panel (Service endpoints, Ingress rules and TLS, Job pods, CronJob runs, and so on) |
 | Secrets | Config > Secrets | Row opens keys with sizes, values hidden; Reveal shows one key for 60 seconds after a confirmation (destructive style, rule A4; typed name on protected contexts), with a countdown, Hide, and "Hidden again" after it expires or on a context switch; forbidden state |
 | Custom resources | Custom resources > By API group | Kinds grouped by API group, forbidden kinds marked; a kind opens its definition and instances |
-| Edit YAML | `Y` on a pod, or Edit | Diff view, dry-run result, what changes, schema/version/owner checks |
+| Edit YAML | `Y` on a pod, or Edit | Diff view, dry-run result, what changes, schema/version/owner checks. Mock states: dry run passed, not valid YAML (Edit view, the parse error line marked, Dry run and Apply disabled, nothing sent), dry run rejected by the server (admission webhook or a field type error from strict validation, Apply disabled), conflict (both versions side by side, reload keeping edits or discard) |
 | Logs | `L`, or Logs tab | Multi-pod stream, level and pod filters, volume histogram, dropped-lines marker |
-| Terminals | Tools > Terminals, `Ctrl+J` | Dock at the bottom: local kubectl, pod exec, node shell, each bound to a context |
+| Terminals | Tools > Terminals, `Ctrl+J` | Dock at the bottom: local kubectl, pod exec, node shell, each bound to a context. Mock states: open, session ended (why and when, text kept until the tab closes), leftover node-shell pod found on start (offered for deletion through the confirmation, never deleted silently) |
 | Port forwards | `F` | Active and reconnecting forwards; New forward dialog |
 | Helm releases | `H` | Releases, revision diff, history; install, upgrade (dialogs), rollback, uninstall |
 | Topology | `T` | Ingress, services, deployments and an external host, with the failure path |
@@ -130,7 +130,7 @@ and EKS mode (see the twin rows below).
 - Nothing needs blur or translucency. Shadows are one or two soft layers (egui `Shadow`); the
   protected strip's fade is a two-stop gradient mesh or a flat tint; ring gauges are painter arcs;
   the freshness line's dot is one animated circle (respect reduced motion).
-- Hard widgets, each worth its own task: the YAML editor with diff and schema errors
+- Hard widgets, each worth its own task: the YAML editor with diff and parse errors
   (`egui_code_editor` or a custom `TextEdit` layouter), the terminal (a VT parser such as `vte`
   plus a grid widget), the topology graph (a layered layout computed in `lens-api`, drawn with the
   painter), and the 10,000-row virtualised table (`egui_extras::TableBuilder` with row

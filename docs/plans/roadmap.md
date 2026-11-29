@@ -10,7 +10,7 @@ Nothing is pushed or filed upstream without the owner.
 | 2 | Confirmation gate (A4, A5) with dry run; delete pod; pod detail (overview, YAML read-only, events); logs stream with dropped-lines marker | in mock |
 | 3 | Deployments (scale, restart, rollout state), Nodes (cordon, drain), Events, Problems, command palette, keyboard map | in mock |
 | 4 | Other kinds (StatefulSets ... Roles), Secrets with confirmed reveal, custom resources, Overview with metrics | in mock |
-| 5 | Edit YAML (server-side apply, diff, dry run), terminals dock (pod exec, node shell), port forwards | in mock |
+| 5 | Edit YAML (replace bound to the resource version, diff, dry run), terminals dock (pod exec, node shell), port forwards | in mock |
 | 6 | Helm releases (history, diff, rollback, uninstall), topology | in mock |
 | 7 | Assistant panel (reads, cites, proposes through the gate), settings, lock | in mock |
 | 8 | SRE twin, desktop: detectors, findings, incidents, investigations, memory, policies (`docs/plans/sre-agent.md`) | being mocked |
@@ -64,3 +64,8 @@ the user marks as watched.
   guarded reveal, 3308424), S (custom resources, 481fbfb), each after a screenshot review. Gates
   green (lens-app 326 tests). Not run against a live cluster. Next: Wave 4 close-out (engine tones
   and percentages, numeric sort for usage, links for the new kinds), then Wave 5.
+- 2026-11-29: Wave 5 plan and mock states committed: Edit YAML (not valid, rejected, conflict),
+  ended exec session, leftover node-shell pod. Edit YAML applies as a replace bound to the
+  resource version, not server-side apply, so deleted fields are really deleted and nothing is
+  forced. Owner to confirm: `vte` 0.14 (MIT or Apache-2.0, already in the local cargo cache) as
+  the terminal parser; if declined, it is written by hand behind the same `TermGrid` interface.
