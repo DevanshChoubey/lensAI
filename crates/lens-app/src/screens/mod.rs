@@ -9,6 +9,7 @@
 //! freshness line.
 
 pub(crate) mod assistant;
+pub use assistant::{PreviewState as AssistantPreviewState, preview as preview_assistant};
 mod crds;
 mod deployments;
 mod events;

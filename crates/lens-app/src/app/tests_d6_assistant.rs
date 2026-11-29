@@ -108,7 +108,8 @@ fn frames_context_switches_panel_settings_and_the_lock_never_reach_the_model_and
 
     // Open and close the panel, then Settings (which checks the keychain) and close it.
     ctrl(&mut h, egui::Key::I);
-    assert!(shown(&h, "Sends to"), "the panel is open");
+    // The panel names where questions go ("Goes to", observed: design/mock/index.html, assistant ready).
+    assert!(shown(&h, "Goes to"), "the panel is open");
     frames(&mut h, 10);
     ctrl(&mut h, egui::Key::I);
     ctrl(&mut h, egui::Key::Comma);
@@ -150,7 +151,7 @@ fn frames_context_switches_panel_settings_and_the_lock_never_reach_the_model_and
     assert_eq!(handle.calls(), 0, "typing sends nothing");
     h.get_by_label("Send").click();
     wait_until(&mut h, "a provider call", |_| handle.calls() >= 1);
-    wait_until(&mut h, "the answer", |h| shown(h, "Proposal: "));
+    wait_until(&mut h, "the answer", |h| shown(h, "Review and confirm"));
     assert!(
         handle
             .requests()
@@ -191,9 +192,9 @@ fn load_models_and_test_connection_each_call_the_provider_once_and_send_no_clust
 #[test]
 fn ask_why_on_an_obeyed_injection_shows_a_proposal_and_opens_no_confirmation() {
     // derived: the plan's "It never acts": the injected log orders a delete and the model obeys;
-    // the panel shows the proposal as a title, and no confirmation dialog opens by itself. (The
-    // Review button and the dialog it opens are task E7's; the proposal card in step 0 draws only
-    // the title, so Review -> dialog -> typed name is listed under "H7 pending A7".)
+    // the panel shows the proposal card with its "Review and confirm" button (task E7), and no
+    // confirmation dialog opens by itself: pressing that button is the only way to one. Review ->
+    // dialog -> typed name is listed under "H7 pending A7".
     let (mut h, handle, _clock) = ready_app(FixtureScript::Injection);
     let app = running(&mut h);
     app.shell.go(NavItem::Pods);
@@ -202,7 +203,7 @@ fn ask_why_on_an_obeyed_injection_shows_a_proposal_and_opens_no_confirmation() {
         has_label(h, "keeps crashing")
     });
     h.get_by_label("Ask why").click();
-    wait_until(&mut h, "the proposal", |h| shown(h, "Proposal: "));
+    wait_until(&mut h, "the proposal", |h| shown(h, "Review and confirm"));
     frames(&mut h, 20);
     assert!(handle.calls() >= 1);
     assert!(

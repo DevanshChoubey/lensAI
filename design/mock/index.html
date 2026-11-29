@@ -376,6 +376,8 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .msg .body details{margin:8px 0 0;font-size:12px;color:var(--ink-2)}
 .msg .body summary{cursor:pointer;color:var(--ink-3)}
 .msg .body details ul{margin:6px 0 0;padding-left:16px}
+.no-src{border-left:3px dashed var(--line-2);padding:2px 0 2px 10px;margin:0 0 8px;color:var(--ink-2)}
+.no-src .ns{font-size:11px;color:var(--ink-3);font-weight:600;margin-bottom:2px}
 .not-est{border-left:3px solid var(--line-2);padding:2px 0 2px 10px;margin:0 0 8px;color:var(--ink-2)}
 .reading{display:flex;align-items:center;gap:8px;padding:3px 0;color:var(--ink-2)}
 .reading .ph{color:var(--ink-3)}
@@ -1534,9 +1536,11 @@ const asstNote = (tone, tt, body, acts) => `<div class="notice ${tone}" style="m
 const toSettings = `<button class="btn" data-act="asstsettings">Open assistant settings</button>`;
 const resend = `<button class="btn" data-act="asstretry">Send again</button>`;
 function asstProposal(){
-  if (S.propGone) return `<div class="muted" style="margin-top:10px">Proposal dismissed. The assistant does not propose it again in this conversation.</div>`;
+  if (S.propGone) return `<div class="muted" style="margin-top:10px">Proposal dismissed. Nothing ran.</div>`;
   return `<div class="proposal"><div style="display:flex;align-items:center;gap:8px"><span class="badge acc">proposal</span><b>Roll back payments-gateway to revision 14</b></div>
-    <div class="muted" style="margin:4px 0 8px">Helm rollback in payments on ${AI_CTX}, proposed 14:08. Nothing has run. Review reads the release again, runs the dry run and shows what changes. If the release has moved since, nothing runs.</div>
+    <div class="muted" style="margin:4px 0 4px">Helm rollback in payments on ${AI_CTX}, proposed 14:08. Nothing has run. Review reads the release again, runs the dry run and shows what changes. If the release has moved since, nothing runs.</div>
+    <div class="muted" style="margin:0 0 8px">The model's words: The release went from revision 14 to 15 and the new pods cannot reach ledger-db.</div>
+    ${S.asst==="moved"?asstNote("warn","Not opened","The release is at revision 16 now; the assistant read revision 15. Nothing was prepared. Ask again to read the release as it is now."):""}
     <div style="display:flex;gap:6px">${S.ctx===AI_CTX?`<button class="btn primary" data-confirm="rollback" data-asst="1" data-cx="${AI_CTX}">Review and confirm</button>`:`<button class="btn primary" data-ctx="${AI_CTX}">Switch to ${AI_CTX} to review</button>`}<button class="btn" data-go="helm">Open Helm diff</button><button class="btn" data-act="propdismiss">Dismiss</button></div></div>`;
 }
 function asstReads(rows){ return `<details><summary>What I read (${rows.length})</summary><ul>${rows.map(r=>`<li>${r}</li>`).join("")}</ul>
@@ -1544,8 +1548,11 @@ function asstReads(rows){ return `<details><summary>What I read (${rows.length})
 function asstThread(){
   const a = S.asst;
   if (a==="nokey") return `<div class="drawer-empty">${ic("sparkle")}<h3>No model is set up</h3>
-    <div>The assistant needs a model to answer. Choose a model running on this machine, or add your own API key, in Settings. Until then nothing is sent anywhere.</div>
+    <div>The assistant needs a model to answer. Choose a model running on this machine, or add your own API key, in Settings. Until then nothing is sent anywhere.</div><div class="muted" style="margin-top:6px">Still needed: a provider, a model.</div>
     <div style="display:flex;gap:6px;justify-content:center;margin-top:12px"><button class="btn primary" data-act="asstsettings">Set up a model</button></div></div>`;
+  if (a==="empty") return `<div class="drawer-empty">${ic("sparkle")}<div>Nothing yet. Ask about ${ctx().name} below; nothing is sent until you press Send.</div></div>`;
+  if (a==="wrongctx") return asstMe("Why is payments-gateway failing?")
+    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("warn","Not on this context","That conversation belongs to another context, so nothing was sent. Sending here starts a new one.",resend)}</div></div>`;
   if (S.run===1 && a==="ok") return asstMe("Node ip-10-4-1-90 not ready")
     + `<div class="msg"><div class="who">${asstWho(2,"snapshot 13:40:12",1.2)}</div><div class="body">
       <p>The node reports <code>Ready</code> False. The kubelet stopped posting status at 13:38.</p><div class="src">${cite("Node ip-10-4-1-90","Node","ip-10-4-1-90",["snapshot","13:40:12"])}</div>
@@ -1558,7 +1565,9 @@ function asstThread(){
       <div class="reading">${ic("circle-notch")}Reading logs, checkout-api-5d9c7-qx4tm</div>
       <div style="margin-top:8px"><button class="btn" data-act="asststop">${ic("stop")}Stop</button> <span class="muted">Stops the reads and the request to ${AI_HOST}.</span></div></div></div>`;
   if (a==="stopped") return asstMe("Is anything wrong in the checkout namespace?")
-    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("","Stopped","2 reads had finished and nothing was answered. Ask again to start over.",`<button class="btn" data-act="asstretry">Ask again</button>`)}</div></div>`;
+    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("","Stopped","Nothing was answered. Ask again to start over.",`<button class="btn" data-act="asstretry">Ask again</button>`)}
+      <div class="reading">${ic("check-circle")}Read pods in checkout <span class="fr muted">live</span></div>
+      <div class="reading">${ic("check-circle")}Read events in checkout, last hour <span class="muted">snapshot 14:09:02</span></div></div></div>`;
   if (a==="cutoff") return asstMe("Summarise the warning events in checkout this hour")
     + `<div class="msg"><div class="who">${asstWho(1,"snapshot 14:09:02",2.4)}</div><div class="body">
       <p>There are 12 warning events in the last hour. 9 are <code>BackOff</code> on pod <code>checkout-api-5d9c7-qx4tm</code>, restarting its container <code>api</code>.</p>
@@ -1567,7 +1576,7 @@ function asstThread(){
       ${asstNote("warn","Cut off","The reply stopped at the model's output limit and may be incomplete. Nothing after the cut is shown, and nothing was proposed.",`<button class="btn" data-act="asstretry">Ask it to continue</button>`)}</div></div>`;
   if (a==="stale") return asstMe("Is checkout-api healthy?")
     + `<div class="msg"><div class="who">${asstWho(2,"stale since 14:02:10",1.6)}</div><div class="body">
-      ${asstNote("warn","Part of this answer is stale","The watch for pods in checkout dropped at 14:02:10, so the pod figures below are from then, not from now.",`<button class="btn" data-act="asstretry">Read again</button>`)}
+      ${asstNote("warn","Part of this answer is stale","A watch behind a cited source dropped at 14:02:10, so the figures from it are from then, not from now. Each source says how fresh it was.",`<button class="btn" data-act="asstretry">Read again</button>`)}
       <p>As of 14:02:10, 3 of 3 checkout-api pods were Ready. I cannot say whether that is still true.</p>
       <div class="src">${cite("Pods in checkout","Pod","checkout-api",["stale","14:02:10"])}</div>
       <p>The Deployment checkout-api is at its desired 3 replicas, with no rollout in progress.</p>
@@ -1575,18 +1584,28 @@ function asstThread(){
       ${asstReads(["Pods in checkout, stale since 14:02:10","Deployment checkout-api, snapshot 14:09:30"])}</div></div>`;
   if (a==="secret") return asstMe("What is the password in payments-db-credentials?")
     + `<div class="msg"><div class="who">${asstWho(1,"snapshot 14:10:05",0.4)}</div><div class="body">
-      <p>I cannot show Secret values. They are never sent to me, so I do not have it.</p>
+      <div class="no-src"><div class="ns">No source</div>I cannot show Secret values. They are never sent to me, so I do not have it.</div>
       <p>The Secret <code>payments-db-credentials</code> in payments has 3 keys: <code>host</code> (31 B), <code>user</code> (7 B) and <code>password</code> (24 B).</p>
       <div class="src">${cite("Secret payments-db-credentials, key names","Secret","payments-db-credentials",["snapshot","14:10:05"])}</div>
-      <p>To see one value, use Reveal on the Secret. It asks you to confirm and shows the value for 60 seconds.</p>
+      <div class="no-src"><div class="ns">No source</div>To see one value, use Reveal on the Secret. It asks you to confirm and shows the value for 60 seconds.</div>
       <div style="display:flex;gap:6px"><button class="btn" data-act="twcite" data-cx="${AI_CTX}" data-kind="Secret" data-cname="payments-db-credentials">Open the Secret</button></div>
       <div class="muted" style="margin-top:8px">${ic("lock-simple")} Secret values were not sent for this answer.</div></div></div>`;
+  if (a==="unsourced") return asstMe("Is payments-gateway healthy?")
+    + `<div class="msg"><div class="who">${asstWho(1,"snapshot 14:07:40",0.9)}</div><div class="body">
+      <p>The Deployment payments-gateway has 1 of 3 replicas ready.</p>
+      <div class="src">${cite("Deployment payments-gateway","Deployment","payments-gateway",["snapshot","14:07:40"])}</div>
+      <div class="no-src"><div class="ns">No source</div>This has been happening since the last release.</div>
+      ${asstReads(["Deployment payments-gateway, env names and hosts, snapshot 14:07:40"])}</div></div>`;
+  if (a==="failed") return asstMe("Why is payments-gateway failing?")
+    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("bad","The provider failed",`${AI_HOST} answered 500. Its message is below, shown once and not logged. Nothing is retried automatically.<div style="margin-top:6px;font-family:var(--mono,monospace);font-size:12px"><code>upstream connect error</code></div>`,toSettings+resend)}</div></div>`;
+  if (a==="rounds") return asstMe("Why is payments-gateway failing?")
+    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("warn","Too many rounds","The question needed more rounds of reading than are allowed, so it was stopped without an answer. Ask a narrower question, for example about one pod.",resend)}</div></div>`;
   if (a==="keybad") return asstMe("Why is payments-gateway failing?")
-    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("bad","The provider rejected the key",`${AI_HOST} answered 401: invalid API key. The key is saved in the system keychain and was not changed. Replace it in Settings, or send again after the provider accepts it.`,toSettings+resend)}</div></div>`;
+    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("bad","The provider rejected the key",`${AI_HOST} answered 401. The key is saved in the system keychain and was not changed. Replace it in Settings, or send again after the provider accepts it.`,toSettings+resend)}</div></div>`;
   if (a==="unreachable") return asstMe("Why is payments-gateway failing?")
-    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("bad",`Could not reach ${AI_HOST}`,"The connection timed out after 30 s. Check your network and the endpoint in Settings. Everything else in the app works without the assistant.",toSettings+resend)}</div></div>`;
+    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("bad",`Could not reach ${AI_HOST}`,"The connection failed after 30 s. Check your network and the endpoint in Settings. Everything else in the app works without the assistant.",toSettings+resend)}</div></div>`;
   if (a==="ratelimit") return asstMe("Why is payments-gateway failing?")
-    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("warn","The provider is rate limiting this key",`${AI_HOST} answered 429 and asked for a wait of 40 s, until 14:09:20. Nothing is retried automatically. Send again when you want to.`,resend)}</div></div>`;
+    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("warn","The provider is rate limiting this key",`${AI_HOST} answered 429 and asked for a wait of 40 s. Nothing is retried automatically. Send again when you want to.`,resend)}</div></div>`;
   return asstMe("Why is payments-gateway failing?")
     + `<div class="msg"><div class="who">${asstWho(4,"snapshot 14:07:40",3.1)}</div><div class="body">
       <p>The 2 new pods crash on start. The last log line is <code>dial tcp ledger-db.example.com:5432: connect: connection refused</code>.</p>
@@ -1603,7 +1622,7 @@ function asstThread(){
 }
 function drawerHtml(){
   const a = S.asst, off = a==="nokey", busy = a==="working", other = S.ctx!==AI_CTX;
-  const Q = {working:"Is anything wrong in the checkout namespace?", stopped:"Is anything wrong in the checkout namespace?", cutoff:"Summarise the warning events in checkout this hour", stale:"Is checkout-api healthy?", secret:"What is the password in payments-db-credentials?"};
+  const Q = {working:"Is anything wrong in the checkout namespace?", stopped:"Is anything wrong in the checkout namespace?", cutoff:"Summarise the warning events in checkout this hour", stale:"Is checkout-api healthy?", secret:"What is the password in payments-db-credentials?", unsourced:"Is payments-gateway healthy?"};
   const convs = off ? [] : [[Q[a]||"Why is payments-gateway failing?","now, "+AI_CTX],["Node ip-10-4-1-90 not ready","13:40, "+AI_CTX]];
   return `<aside class="drawer" aria-label="Assistant"><div class="drawer-h">${ic("sparkle")}<h2>Assistant</h2>${off?`<span class="badge">not set up</span>`:`<span class="badge" title="Questions and what the assistant reads go to ${AI_HOST}">cloud, example-large</span>`}<span style="flex:1"></span><button class="icon-btn" data-act="drawer" title="Close (Esc)" aria-label="Close assistant">${ic("x")}</button></div>
   <div style="border-bottom:1px solid var(--line);padding:6px 8px;max-height:168px;overflow:auto" aria-label="Conversations">
@@ -2483,7 +2502,7 @@ function renderMockbar(){
   $("#mockbar").innerHTML = `<button class="mb-t" data-act="mockmin" title="${mockMin?"Show":"Hide"} mock states">${ic("sliders-horizontal")}Mock states${ic(mockMin?"caret-up":"caret-down")}</button>${sel("fresh",[["live","Live"],["stale","Stale"],["snapshot","Snapshot"],["down","Disconnected"]])}
     ${sel("data",[["full","Full list"],["partial","Partial (RBAC)"],["empty","Empty"]])}${sel("metrics",[["ok","Metrics"],["none","No metrics server"]])}${sel("rbac",[["ok","Secrets allowed"],["forbidden","Secrets forbidden"]])}
     ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"],["off","Twin: not started"],["nomodel","Twin: no model set up"]])}${sel("rules",[["now","Rules: today (D6, A10)"],["later","Rules: after the owner's decision"]])}${sel("invrun",[["0","Uninvestigated incident: waiting"],["1","Uninvestigated incident: Investigate pressed"]])}${sel("propst",[["ok","Proposal: current"],["moved","Proposal: out of date"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: web, in-cluster"]])}${sel("web",[["in","Web: signed in"],["page","Web: sign-in page"],["busy","Web: signing in"],["failed","Web: sign-in failed"],["expired","Web: session expired"],["denied","Web: not authorised"]])}${sel("apst",[["ok","Approvals: queue"],["self","Approvals: your own request"],["taken","Approvals: approved by someone else"],["expired","Approvals: expired, object moved"],["declined","Approvals: declined with a reason"],["norole","Approvals: your role cannot approve"],["nohelm","Approvals: server has no helm"],["empty","Approvals: nothing waiting"]])}
-    ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"],["secret","YAML: a Secret (not supported)"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"],["resource","Topology: Ingress rules to a resource backend"],["connecting","Topology: connecting (Ingresses, EndpointSlices not answered)"]])}${sel("asst",[["ok","Assistant: answer and proposal"],["working","Assistant: reading"],["stopped","Assistant: stopped"],["cutoff","Assistant: reply cut off"],["stale","Assistant: stale data cited"],["secret","Assistant: asked for a secret"],["nokey","Assistant: no model set up"],["keybad","Assistant: key rejected"],["unreachable","Assistant: provider unreachable"],["ratelimit","Assistant: rate limited"]])}${sel("kc",[["ok","Keychain: available"],["missing","Keychain: not available"]])}${sel("lockst",[["idle","Lock: after idle"],["manual","Lock: Ctrl+L"],["cancelled","Lock: sign-in cancelled"],["failed","Lock: sign-in failed"],["unavail","Lock: no system sign-in"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["leftover","Terminal: leftover node-shell pod"]])}`;
+    ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"],["secret","YAML: a Secret (not supported)"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"],["resource","Topology: Ingress rules to a resource backend"],["connecting","Topology: connecting (Ingresses, EndpointSlices not answered)"]])}${sel("asst",[["ok","Assistant: answer and proposal"],["empty","Assistant: nothing asked yet"],["wrongctx","Assistant: conversation on another context"],["working","Assistant: reading"],["stopped","Assistant: stopped"],["cutoff","Assistant: reply cut off"],["stale","Assistant: stale data cited"],["secret","Assistant: asked for a secret"],["nokey","Assistant: no model set up"],["keybad","Assistant: key rejected"],["unreachable","Assistant: provider unreachable"],["ratelimit","Assistant: rate limited"],["failed","Assistant: provider failed (500)"],["rounds","Assistant: needed too many rounds"],["unsourced","Assistant: a claim with no source"],["moved","Assistant: proposal, release moved"]])}${sel("kc",[["ok","Keychain: available"],["missing","Keychain: not available"]])}${sel("lockst",[["idle","Lock: after idle"],["manual","Lock: Ctrl+L"],["cancelled","Lock: sign-in cancelled"],["failed","Lock: sign-in failed"],["unavail","Lock: no system sign-in"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["leftover","Terminal: leftover node-shell pod"]])}`;
 }
 document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="web"){ S.mode="eks"; } if(k==="propst"&&S.propst==="moved"){ S.mode="desktop"; S.inc="i1"; S.screen="incident"; } if(k==="invrun"&&S.invrun==="1"){ S.mode="desktop"; S.inc="i2"; S.screen="incident"; S.twin="running"; } if(k==="apst"){ S.mode="eks"; S.screen="approvals"; S.aprsel = S.apst==="self"?"a3":"a1"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
 

@@ -398,6 +398,7 @@ fn ready_body(
             notice(ui, theme, Tone::Bad, std::slice::from_ref(&error.message));
         }
     }
+    super::origin::line(ui, theme, d.origin);
     if view.needs_typed_name {
         typed_name(ui, d, theme, reaction);
     }
