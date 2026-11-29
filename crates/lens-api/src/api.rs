@@ -280,6 +280,7 @@ mod apply;
 mod derived;
 mod forwards;
 mod helm;
+mod net;
 mod terminals;
 pub use derived::ProblemSources;
 pub(crate) use derived::{ProblemResults, problems_of};
@@ -313,6 +314,8 @@ mod tests_forwards;
 mod tests_helm;
 #[cfg(test)]
 mod tests_kinds;
+#[cfg(test)]
+mod tests_net;
 #[cfg(test)]
 mod tests_overview;
 #[cfg(test)]

@@ -17,6 +17,7 @@
 
 mod access_review;
 mod actions;
+mod admission;
 mod classify;
 mod cluster_info;
 mod contexts;
@@ -27,11 +28,14 @@ mod drain;
 mod drain_plan;
 mod events;
 mod forwards;
+mod gateway;
 mod helm;
 mod kinds;
 mod kube_error;
 mod logs;
 mod merge_patch;
+mod net_json;
+mod net_read;
 mod node_shell;
 mod nodes;
 mod operators;
@@ -57,12 +61,14 @@ use crate::node_shell::NodeShellSpec;
 use crate::reveal::{RevealCheck, RevealPermission};
 use crate::terminal::{ExecRequest, TermIo};
 use lens_core::{
-    Action, ActionOutcome, ApiGroupKinds, CertificateStatus, Clock, ContextId, ContextInfo,
-    CrdKind, CustomList, DeploymentRow, DryRun, EventRow, HelmBlock, HelmInfo, HelmOp, KindDetail,
-    KindRow, NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef,
-    PlanChanges, PodController, PodDetail, PodRow, PodUsage, QueryError, QueryResult,
-    ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResourceKind, SecretRow,
-    SecretValue, SystemClock, TopologyInputs, WorkloadConfig,
+    Action, ActionOutcome, AdmissionDetail, AdmissionKind, AdmissionKindState, AdmissionRow,
+    ApiGroupKinds, CertificateStatus, Clock, ContextId, ContextInfo, CrdKind, CustomList,
+    DeploymentRow, DryRun, EventRow, GatewayDetail, GatewayKind, GatewayKindState, GatewayRow,
+    HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow, NamespaceRow, NamespaceScope, NodeRow,
+    NodeShellPod, NodeUsage, ObjectRef, PlanChanges, PodController, PodDetail, PodRow, PodUsage,
+    QueryError, QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow,
+    ResourceKind, SecretRow, SecretValue, ServiceRoute, SystemClock, TopologyInputs,
+    WorkloadConfig,
 };
 use srelens_kube::client_cache::ClientCache;
 use std::path::PathBuf;
@@ -377,6 +383,63 @@ impl ClusterBackend for SrelensBackend {
 
     fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>> {
         cluster_info::server_version(Arc::clone(&self.cache), context)
+    }
+
+    // Wave 13 (13a): Gateway API and admission reads.
+    fn gateway_kinds(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<GatewayKindState>>> {
+        gateway::presence(Arc::clone(&self.cache), context)
+    }
+
+    fn list_gateway(
+        &self,
+        context: &ContextId,
+        kind: GatewayKind,
+        scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<Vec<GatewayRow>>> {
+        gateway::list(Arc::clone(&self.cache), context, kind, scope)
+    }
+
+    fn get_gateway(
+        &self,
+        context: &ContextId,
+        kind: GatewayKind,
+        namespace: Option<&str>,
+        name: &str,
+    ) -> BoxFuture<QueryResult<GatewayDetail>> {
+        gateway::detail(Arc::clone(&self.cache), context, kind, namespace, name)
+    }
+
+    fn service_routes(
+        &self,
+        context: &ContextId,
+        namespace: &str,
+        name: &str,
+    ) -> BoxFuture<QueryResult<Vec<ServiceRoute>>> {
+        gateway::routes_of_service(Arc::clone(&self.cache), context, namespace, name)
+    }
+
+    fn admission_kinds(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<AdmissionKindState>>> {
+        admission::presence(Arc::clone(&self.cache), context)
+    }
+
+    fn list_admission(
+        &self,
+        context: &ContextId,
+        kind: AdmissionKind,
+    ) -> BoxFuture<QueryResult<Vec<AdmissionRow>>> {
+        admission::list(Arc::clone(&self.cache), context, kind)
+    }
+
+    fn get_admission(
+        &self,
+        context: &ContextId,
+        kind: AdmissionKind,
+        name: &str,
+    ) -> BoxFuture<QueryResult<AdmissionDetail>> {
+        admission::detail(Arc::clone(&self.cache), context, kind, name)
     }
 
     // IR-1 to IR-3 (Wave 8): not wired to srelens yet. Explicit, so a later wiring replaces them.

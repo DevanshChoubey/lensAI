@@ -12,10 +12,9 @@ use crate::logs::{LogRequest, LogSink};
 use crate::reveal::RevealCheck;
 use lens_core::{
     Action, ActionOutcome, ApiGroupKinds, ContextId, ContextInfo, CrdKind, CustomList,
-    DeploymentRow, DryRun, EventRow, KindDetail, KindRow, LogLine, NamespacePhase, NamespaceRow,
-    NamespaceScope, NodeRow, NodeUsage, ObjectRef, PodDetail, PodPhase, PodRow, QueryError,
-    QueryErrorKind, QueryResult, ReadyCount, ResourceKind, ResultScope, SecretRow, SecretValue,
-    StreamState, Target,
+    DeploymentRow, DryRun, EventRow, KindDetail, KindRow, LogLine, NamespaceRow, NamespaceScope,
+    NodeRow, NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryErrorKind, QueryResult,
+    ResourceKind, ResultScope, SecretRow, SecretValue, StreamState, Target,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -38,12 +37,21 @@ mod io_wave4;
 mod test_hooks;
 #[cfg(test)]
 pub(crate) use test_hooks::payments_gateway_yaml_for_tests;
+#[macro_use]
+mod net;
+mod helpers;
+mod net_data;
+mod row_helpers;
 mod topology_fixtures;
 mod wave5;
 mod wave6;
 mod wave6_data;
 
 pub use delivery::{AppliedPatch, DeliveryScenario, crd_kind};
+pub(crate) use helpers::context_info;
+use helpers::{no_script, run, target, unknown_context, unknown_context_error};
+pub use net::NetScenario;
+pub(crate) use row_helpers::{namespace, pod};
 pub use wave5::{ApplyBehavior, ExecScript};
 pub use wave6::{HelmAvailability, HelmRun, HelmScenario, StoredRelease, StoredRevision};
 pub use wave6_data::{MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON};
@@ -189,6 +197,8 @@ pub struct Scenario {
     pub forward_service_ports: BTreeMap<(String, String), BTreeMap<u16, u16>>,
     /// Helm releases and the topology script for this context.
     pub helm: HelmScenario,
+    /// Gateway API and admission data (Wave 13, 13a).
+    pub net: NetScenario,
     /// Operator presence and custom objects of the delivery tools (Wave 10).
     pub delivery: DeliveryScenario,
 }
@@ -297,6 +307,19 @@ impl FixtureBackend {
     fn scenario_for(&self, target: &ObjectRef) -> Result<&Scenario, Box<QueryError>> {
         self.scenario(&target.context)
             .ok_or_else(|| Box::new(unknown_context_error(target_of(target))))
+    }
+
+    /// Answers a Wave 13 read from the context's net scenario; an unknown context is an error.
+    fn net_of<T>(
+        &self,
+        context: &ContextId,
+        kind: &str,
+        read: impl FnOnce(&NetScenario) -> QueryResult<T>,
+    ) -> QueryResult<T> {
+        match self.scenario(context) {
+            Some(scenario) => read(&scenario.net),
+            None => QueryResult::Error(unknown_context_error(target(context, None, kind))),
+        }
     }
 
     fn scenario(&self, context: &ContextId) -> Option<&Scenario> {
@@ -571,6 +594,7 @@ impl ClusterBackend for FixtureBackend {
         }
     }
 
+    net_backend_methods!();
     fn operator_presence(
         &self,
         context: &ContextId,
@@ -748,128 +772,9 @@ impl ClusterBackend for FixtureBackend {
     }
 }
 
-fn target(context: &ContextId, namespace: Option<String>, kind: &str) -> Target {
-    Target {
-        context: context.clone(),
-        namespace,
-        kind: kind.to_owned(),
-        name: None,
-    }
-}
-
-fn unknown_context_error(target: Target) -> QueryError {
-    QueryError {
-        kind: QueryErrorKind::BadKubeconfig,
-        message: format!(
-            "no context named {} in the fixture scenarios",
-            target.context
-        ),
-        target,
-    }
-}
-
-/// A watch the scenario has no script for: unsupported, and silent after that.
-fn no_script<T: Send + Sync + 'static>(what: &str, sink: WatchSink<T>) -> BoxFuture {
-    let reason = format!("the fixture has no script for {what}");
-    Box::pin(async move {
-        sink.unsupported(reason);
-        std::future::pending::<()>().await;
-    })
-}
-
-fn unknown_context<T: Send + Sync + 'static>(target: Target, sink: WatchSink<T>) -> BoxFuture {
-    Box::pin(async move {
-        sink.failed(unknown_context_error(target));
-        std::future::pending::<()>().await;
-    })
-}
-
-/// Replays `steps` into `sink`, passing delivered rows through `select`, then stays silent.
-fn run<T: Clone + Send + Sync + 'static>(
-    steps: Vec<Step<T>>,
-    target: Target,
-    sink: WatchSink<T>,
-    select: impl Fn(Vec<T>) -> Vec<T> + Send + 'static,
-) -> BoxFuture {
-    Box::pin(async move {
-        for step in steps {
-            match step {
-                Step::Rows(rows, scope) => sink.rows(select(rows), scope),
-                Step::Dropped => sink.dropped(),
-                Step::Failed(kind, message) => sink.failed(QueryError {
-                    kind,
-                    target: target.clone(),
-                    message,
-                }),
-                Step::Unsupported(reason) => sink.unsupported(reason),
-                Step::Wait(pause) => tokio::time::sleep(pause).await,
-                Step::Until(gate) => gate.opened().await,
-                Step::Hang => break,
-            }
-        }
-        // Ending the future would make the Api mark the value stale; a script only drops when
-        // it says `Dropped`.
-        std::future::pending::<()>().await;
-    })
-}
-
-/// A fictional kubeconfig context for a scenario.
-pub(crate) fn context_info(name: &str, source: &str, is_current: bool) -> ContextInfo {
-    ContextInfo {
-        id: ContextId(name.to_owned()),
-        cluster: name.to_owned(),
-        server: format!("https://{name}.example.com:6443"),
-        user: format!("{name}-user"),
-        namespace: None,
-        source: PathBuf::from(source),
-        is_current,
-    }
-}
-
 #[cfg(test)]
 pub(crate) use demo_kinds::secrets as demo_secrets;
 pub(crate) use demo_workloads::{deployments as demo_deployments, nodes as demo_nodes};
-
-/// An Active namespace created `age` before [`fixture_epoch`].
-pub(crate) fn namespace(name: &str, age: Duration) -> NamespaceRow {
-    NamespaceRow {
-        name: name.to_owned(),
-        phase: NamespacePhase::Active,
-        created: fixture_epoch().checked_sub(age),
-    }
-}
-
-/// A pod as `kubectl get pods` would list it: `status` is the STATUS word, `ready` is
-/// ready/total containers.
-pub(crate) fn pod(
-    namespace: &str,
-    name: &str,
-    status: &str,
-    ready: (u32, u32),
-    restarts: u32,
-    node: Option<&str>,
-    age: Duration,
-) -> PodRow {
-    let phase = match status {
-        "Running" | "CrashLoopBackOff" => PodPhase::Running,
-        "Pending" | "ImagePullBackOff" => PodPhase::Pending,
-        "Completed" => PodPhase::Succeeded,
-        other => PodPhase::Other(other.to_owned()),
-    };
-    PodRow {
-        namespace: namespace.to_owned(),
-        name: name.to_owned(),
-        phase,
-        status: status.to_owned(),
-        ready: ReadyCount {
-            ready: ready.0,
-            total: ready.1,
-        },
-        restarts,
-        node: node.map(str::to_owned),
-        created: fixture_epoch().checked_sub(age),
-    }
-}
 
 #[cfg(test)]
 mod tests;
