@@ -226,7 +226,7 @@ fn add_item(ui: &mut Ui, p: &Palette) {
 }
 
 /// The ring colour for a health state; `None` for the unfilled grey ring.
-fn ring_color(p: &Palette, health: RailHealth) -> Option<Color32> {
+pub(super) fn ring_color(p: &Palette, health: RailHealth) -> Option<Color32> {
     match health {
         RailHealth::Ok => Some(p.ok),
         RailHealth::Bad => Some(p.bad),

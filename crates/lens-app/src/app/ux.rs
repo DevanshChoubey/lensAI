@@ -21,3 +21,13 @@ impl Running {
         self.start_events();
     }
 }
+
+impl Running {
+    /// Does what a UX recheck key asks for (`C`, `F5`).
+    pub(super) fn ux_key(&mut self, ctx: &egui::Context, action: crate::keymap::UxAction) {
+        match action {
+            crate::keymap::UxAction::ContextSwitcher => crate::shell::open_switcher(ctx),
+            crate::keymap::UxAction::Refresh => self.reconnect(),
+        }
+    }
+}

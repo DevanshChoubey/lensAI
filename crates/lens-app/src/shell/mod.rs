@@ -16,6 +16,7 @@ mod rail;
 mod scope;
 mod sidebar;
 mod status;
+mod switcher;
 mod tabs;
 mod time;
 mod views;
@@ -30,6 +31,7 @@ pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, Screen, server_host};
 pub use status::{
     RailHealth, RailStatus, StatusAction, StatusWord, rail_status, status_right, status_word,
 };
+pub(crate) use switcher::open_switcher;
 pub use time::{ClockZone, format_hms, format_span};
 pub use views::context_views_of;
 
@@ -392,6 +394,7 @@ impl Shell {
                 let actions = sidebar::show(
                     ui,
                     &theme,
+                    view.contexts,
                     current_view,
                     self.current,
                     &self.collapsed,
@@ -475,6 +478,12 @@ impl Shell {
                 events.push(ShellEvent::NavSelected(item));
             }
             sidebar::SidebarAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
+            sidebar::SidebarAction::Switch(switcher::SwitcherPick::Context(id)) => {
+                events.push(ShellEvent::ContextSelected(id));
+            }
+            sidebar::SidebarAction::Switch(switcher::SwitcherPick::Manage) => {
+                events.push(ShellEvent::SettingsRequested);
+            }
             sidebar::SidebarAction::ToggleGroup(group) => {
                 if !self.collapsed.remove(group) {
                     self.collapsed.insert(group);
