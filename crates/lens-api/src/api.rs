@@ -36,6 +36,8 @@ pub struct Api {
     owned_shells: Arc<Mutex<Vec<lens_core::ObjectRef>>>,
     /// The image node shells run; empty means the default.
     node_shell_image: Mutex<String>,
+    /// Where and how local terminal tabs run.
+    local_terminal: Mutex<crate::LocalTerminalConfig>,
     /// Port forwards, oldest first, and the next id.
     forward_list: Mutex<Vec<crate::Forward>>,
     next_forward: AtomicU64,
@@ -66,6 +68,7 @@ impl Api {
             gate: Arc::default(),
             owned_shells: Arc::default(),
             node_shell_image: Mutex::default(),
+            local_terminal: Mutex::default(),
             forward_list: Mutex::default(),
             next_forward: AtomicU64::new(1),
             forward_recheck: crate::forward::DEFAULT_FORWARD_RECHECK,

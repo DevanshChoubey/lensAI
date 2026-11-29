@@ -2477,6 +2477,7 @@ dependencies = [
  "futures",
  "jiff",
  "lens-core",
+ "portable-pty",
  "serde",
  "serde_yaml",
  "similar",

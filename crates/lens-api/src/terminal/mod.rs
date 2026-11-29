@@ -5,6 +5,11 @@
 //! dropped and counted, so "N bytes dropped" can be shown and nothing is lost silently (D3).
 //! Input is a bounded queue and `write` never blocks: a full queue is an error the screen shows.
 
+mod local;
+
+pub use local::{LocalEnv, LocalTerminalConfig};
+pub(crate) use local::{LocalPlan, run_local};
+
 use crate::backend::{BoxFuture, ClusterBackend, Repaint};
 use lens_core::{Clock, ObjectRef, QueryError, TermSize, TermState, TerminalKind};
 use std::collections::VecDeque;

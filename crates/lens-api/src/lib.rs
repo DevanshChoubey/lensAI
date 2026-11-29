@@ -43,8 +43,9 @@ pub use node_shell::{
 pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Revealed};
 pub use srelens_backend::SrelensBackend;
 pub use terminal::{
-    DEFAULT_TERMINAL_BUFFER, ExecRequest, MAX_OUTPUT_CHUNK, MAX_WRITE, NodeShellCleanup, TermInput,
-    TermIo, TermOutput, TermSink, TermWriteError, TerminalSession,
+    DEFAULT_TERMINAL_BUFFER, ExecRequest, LocalEnv, LocalTerminalConfig, MAX_OUTPUT_CHUNK,
+    MAX_WRITE, NodeShellCleanup, TermInput, TermIo, TermOutput, TermSink, TermWriteError,
+    TerminalSession,
 };
 /// The connection a backend carries to a pod for a port forward.
 pub use tokio::net::TcpStream as ForwardStream;

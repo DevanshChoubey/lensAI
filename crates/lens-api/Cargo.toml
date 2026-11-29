@@ -22,6 +22,7 @@ jiff.workspace = true
 futures.workspace = true
 serde_yaml.workspace = true
 similar.workspace = true
+portable-pty.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
