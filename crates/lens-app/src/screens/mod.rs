@@ -1,4 +1,5 @@
-//! The list screens: Namespaces and Pods. Each draws the freshness line, a filter where the mock
+//! The list screens: Namespaces, Pods and, from Wave 3, Deployments, Nodes, Events and Problems.
+//! Each draws the freshness line, a filter where the mock
 //! has one, and then exactly one of: the table, or the state the result is in (forbidden,
 //! partial, empty, connecting, unsupported, failed; see [`states`]). Rows come from `lens-api`
 //! as given; the screens sort and filter them for display but never count, classify or compute
@@ -7,28 +8,93 @@
 //! The header (title, scope chips) belongs to the app's content slot; the screens start at the
 //! freshness line.
 
+mod deployments;
+mod events;
 mod logs;
 mod namespaces;
+mod nodes;
 mod pill;
 mod pod_detail;
 mod pods;
+mod problems;
 mod states;
 mod table;
 
 pub use pill::{PillTone, namespace_label, namespace_tone, pod_tone};
 pub use pod_detail::{DetailTab, DetailView, PodDetailEvent, PodDetailScreen};
 
+use crate::keymap::Action as Key;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{Frame, Label, Margin, Response, RichText, Sense, Stroke, TextEdit, Ui};
-use lens_core::{NamespaceRow, NamespaceScope, PodRow, QueryResult};
+use lens_api::{Api, Watch};
+use lens_core::{
+    Action, DeploymentRow, EventRow, NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodRow,
+    Problem, QueryResult,
+};
 use std::time::SystemTime;
+
+/// One watch as a screen sees it: the latest result and when the app started it.
+#[allow(
+    dead_code,
+    reason = "tasks L, M and N read the fields their screens need; the placeholders read some"
+)]
+pub(crate) struct Feed<'a, T> {
+    /// The watch itself, for the derived figures that take one (`Api::pods_per_node`,
+    /// `Api::event_reasons`). `None` before the context is open.
+    pub watch: Option<&'a Watch<T>>,
+    /// Its latest result; `None` until the first answer (the screen says "connecting").
+    pub result: Option<&'a QueryResult<Vec<T>>>,
+    /// When the app started the watch, for "Connecting for 42s".
+    pub started: Option<SystemTime>,
+}
+
+/// Everything the Wave 3 screens read, as of this frame. The app builds it once; a screen takes
+/// the feeds it needs and ignores the rest.
+#[allow(
+    dead_code,
+    reason = "tasks L, M and N read the feeds their screens need; the placeholders read some"
+)]
+pub(crate) struct Feeds<'a> {
+    /// For figures the engine derives from watches (rule C5).
+    pub api: &'a Api,
+    /// The pods of the open context in the current scope.
+    pub pods: Feed<'a, PodRow>,
+    /// The deployments of the open context in the current scope.
+    pub deployments: Feed<'a, DeploymentRow>,
+    /// The nodes of the open context (cluster-scoped, so the namespace scope does not apply).
+    pub nodes: Feed<'a, NodeRow>,
+    /// The events of the open context in the current scope.
+    pub events: Feed<'a, EventRow>,
+    /// What `Api::problems` made of the watches above; `None` until the first lists arrive.
+    pub problems: Option<&'a QueryResult<Vec<Problem>>>,
+}
+
+/// What a screen asks the app to do. The app is the one that talks to the confirmation gate and
+/// owns the open detail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Request {
+    /// Ask to confirm `action` on `target`: the gate shows the dry run and the typed name where
+    /// they are due (rule A4); nothing has changed yet.
+    #[expect(dead_code, reason = "task L (Deployments) and M (Nodes) send it")]
+    Confirm {
+        /// What to do.
+        action: Action,
+        /// What to do it to.
+        target: ObjectRef,
+    },
+}
 
 /// What the list screens remember between frames: sort order, filter text and the selected row.
 #[derive(Debug, Clone, Default)]
 pub struct Screens {
     pods: pods::PodsState,
     namespaces: namespaces::NamespacesState,
+    deployments: deployments::State,
+    nodes: nodes::State,
+    events: events::State,
+    problems: problems::State,
+    requests: Vec<Request>,
 }
 
 impl Screens {
@@ -49,6 +115,38 @@ impl Screens {
     /// its detail.
     pub fn take_open_request(&mut self) -> Option<(String, String)> {
         self.pods.open.take()
+    }
+
+    /// Selects the pod `namespace`/`name` in the Pods list, as a click on its row does.
+    pub fn select_pod(&mut self, namespace: &str, name: &str) {
+        self.pods.selected = Some((namespace.to_owned(), name.to_owned()));
+    }
+
+    /// Passes a key of the Pods list ([`crate::keymap::Scope::Pods`]) to the list. Moving and
+    /// filtering happen when the list is drawn, where the rows as shown are known; opening
+    /// needs only the selection.
+    pub fn pods_key(&mut self, key: Key) {
+        match key {
+            Key::Up => self.pods.step -= 1,
+            Key::Down => self.pods.step += 1,
+            Key::FocusFilter => self.pods.focus_filter = true,
+            Key::Open => self.pods.open.clone_from(&self.pods.selected),
+            Key::OpenPalette
+            | Key::OpenKeymap
+            | Key::ToggleTheme
+            | Key::SwitchContext(_)
+            | Key::Go(_)
+            | Key::OpenLogs
+            | Key::ShowYaml
+            | Key::DeleteSelected
+            | Key::Back
+            | Key::Close => {}
+        }
+    }
+
+    /// What the screens asked of the app since the last call.
+    pub(crate) fn take_requests(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.requests)
     }
 
     /// The selected namespace, if one is selected.
@@ -84,6 +182,36 @@ impl Screens {
         connecting_since: Option<SystemTime>,
     ) {
         pods::show(ui, ctx, &mut self.pods, result, connecting_since);
+    }
+
+    /// Draws the Deployments screen's body.
+    pub(crate) fn show_deployments(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        deployments::show(ui, ctx, &mut self.deployments, feeds, &mut self.requests);
+    }
+
+    /// Draws the Nodes screen's body.
+    pub(crate) fn show_nodes(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        nodes::show(ui, ctx, &mut self.nodes, feeds, &mut self.requests);
+    }
+
+    /// Draws the Events screen's body.
+    pub(crate) fn show_events(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        events::show(ui, ctx, &mut self.events, feeds, &mut self.requests);
+    }
+
+    /// Draws the Problems screen's body.
+    pub(crate) fn show_problems(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        problems::show(ui, ctx, &mut self.problems, feeds, &mut self.requests);
     }
 
     /// Draws the Namespaces screen's body: freshness line, then the table or the state.
@@ -141,8 +269,9 @@ fn link_cell(ui: &mut Ui, theme: &Theme, text: &str) -> bool {
     response.clicked()
 }
 
-/// The filter box (`.search`): a magnifier and a text field.
-fn search_box(ui: &mut Ui, theme: &Theme, text: &mut String, hint: &str) {
+/// The filter box (`.search`): a magnifier and a text field. Returns the field's response (the
+/// `/` key focuses it).
+fn search_box(ui: &mut Ui, theme: &Theme, text: &mut String, hint: &str) -> Response {
     let p = &theme.palette;
     Frame::new()
         .fill(p.sheet)
@@ -162,9 +291,11 @@ fn search_box(ui: &mut Ui, theme: &Theme, text: &mut String, hint: &str) {
                         .hint_text(hint)
                         .frame(egui::Frame::NONE)
                         .desired_width(230.0),
-                );
-            });
-        });
+                )
+            })
+            .inner
+        })
+        .inner
 }
 
 #[cfg(test)]

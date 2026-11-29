@@ -14,7 +14,7 @@ use egui_phosphor::regular::{CARET_DOWN, CARET_UP};
 /// Height of one body row: 8 px padding twice around a 19 px pill, plus the rule.
 pub(super) const ROW_HEIGHT: f32 = 38.0;
 /// Height of the header row.
-const HEADER_HEIGHT: f32 = 32.0;
+pub(super) const HEADER_HEIGHT: f32 = 32.0;
 /// Cell padding on each side.
 const CELL_PAD: f32 = 10.0;
 
