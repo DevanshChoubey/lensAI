@@ -38,15 +38,15 @@ and EKS mode (see the twin rows below).
 | Topology | `T` | Ingress, Services, workloads and external hosts in layers, with a side panel that says why each edge exists. Red edges lead to something not fully ready; edges to hosts outside the cluster are dotted and "not checked". Mock states (Topology selector): ok, no workloads in scope, every workload kind forbidden (page-level no access panel) (says what to do), partial (Ingresses forbidden: the dashed "not readable" box stands where they would be), capped (150 of 412 objects; hidden counts by kind; every not-ready object is always shown) |
 | Toolbox | Tools > Toolbox | CLI tools on PATH, exec-auth plugins and their state |
 | App log | Tools > App log | The app's own log, with no secrets or object contents |
-| Assistant | `Ctrl+I`, the sparkle icon in the rail or the tab bar | Runs rail, contract, cited answer, proposal that goes through the normal confirmation |
+| Assistant | `Ctrl+I`, the sparkle icon in the rail or the tab bar, or Ask why on a crash notice (it opens the panel and never closes it) | Conversations (kept in memory), contract, answer whose every claim carries a source chip with the source's freshness (live, snapshot time, stale since), "Not established" for what no source shows, "What I read", proposal that opens the normal confirmation ("Proposed by the assistant"; only on the proposal's own context). Mock states (Assistant selector): answer and proposal, reading (Stop), stopped, reply cut off, stale data cited (engine banner), asked for a secret (refusal, key names and sizes only), no model set up (what to set up), key rejected (401), provider unreachable, rate limited (429, nothing retried automatically) |
 | Twin home | `W`, or the heartbeat icon under Home in the rail (badge: open incidents) | Status strip (state, watching, investigating, last run, may act alone, model), open incidents by severity across contexts, budget meter, watched contexts (edge-lab: cannot watch, signed out), last shift summary (desktop) or shift handover (EKS), routine checks |
 | Incident | A row on Twin home, Findings or Activity log, or the sidebar list | Timeline (detected, investigated, proposed, approved or declined, applied, verified, closed, reopened), evidence where each claim cites objects with freshness, diagnosis with "not established", proposal card with dry run, Approve (opens the normal confirmation) and Decline. Examples: proposal ready, investigating, waiting on you, reopened, no action needed with the reason, monitoring fix |
 | Twin findings | Twin sidebar, or a context row on Twin home | What each context's detectors checked; every detector output with first and last seen, freshness and linked incident. Forbidden namespaces and the signed-out context show "could not check", never healthy |
 | Twin memory | Twin sidebar | Baselines per workload, learned facts, runbooks; each with a source, Edit and Forget |
 | Twin policies | Twin sidebar, or the button on Twin home | Per context and namespace: watched on or off, budgets, "may act alone" (all off; each switch asks for confirmation; never on protected contexts), Slack and ticket targets |
 | Twin activity log | Twin sidebar | Everything the twin read, proposed and did, with times and who; no secret values |
-| Settings | `Ctrl+,` | Appearance, clusters, MCP server and clients, agent access (real capability ids), workspaces, collections, audit, backup, security, updates |
-| Lock gate | `Ctrl+L`, or Settings > Security | Locked overlay; streams keep running |
+| Settings | `Ctrl+,` | Appearance, clusters, assistant (provider, endpoint, key in the system keychain, model, pod logs, what it can read; Keychain selector: available, not available), MCP server and clients, agent access (real capability ids), workspaces, collections, audit, backup, security (lock; Lock selector: no system sign-in disables it with the reason), updates |
+| Lock gate | `Ctrl+L`, idle timeout, or Settings > Security | Opaque, not dismissable (Esc and clicks do nothing); says why it locked, what keeps running (watches, forwards, terminals with their text hidden) and what it did (cancelled waiting confirmations, hid revealed values, stopped a running assistant question). Unlock with system sign-in. Mock states (Lock selector): after idle, Ctrl+L, sign-in cancelled, sign-in failed, no system sign-in (Settings > Security only). The lock hides the window; it is not a security boundary against someone with your account |
 | Confirmation | Any red button | Context (with colour), namespace, kind, name, effect, dry-run result; typed name on protected contexts |
 | Command palette | `Ctrl+K` | Screens, pods, deployments, contexts; `>` for commands |
 | Namespace scope | `N`, or the scope chip | Multi-select; forbidden namespaces marked |
@@ -107,7 +107,16 @@ and EKS mode (see the twin rows below).
   their own wording and never render as zero or as an empty table.
 - **Terminals are a dock, not a screen,** so a shell survives moving between screens.
 - **Assistant proposes only.** Its proposals use the same confirmation dialog as a human click
-  (rule A10), and its answers cite the objects they came from.
+  (rule A10), and its answers cite the objects they came from, each with the freshness of what was
+  read. A claim with no source is shown as "Not established", not as fact. A proposal opens the
+  review only on its own context (it offers a switch otherwise), and the review re-runs the dry run:
+  the card carries no dry-run result, because the engine, not the assistant, computes it.
+- **The model is contacted only when you press Send or Ask why** (rule D6): no background calls,
+  no automatic retry after an error, and the provider's host is on screen. Secret values, Helm
+  values, terminal contents and Secret YAML are never sent; the panel says so, and an answer that
+  read a Secret adds "Secret values were not sent".
+- **Lock hides, it does not guard.** It never claims to protect kubeconfig files or stop streams,
+  and the typed-name rule on protected contexts is unchanged after unlocking.
 
 - **The twin is its own pillar, separate from the assistant.** The assistant answers when asked;
   the twin works unasked: it watches, investigates, proposes and remembers, and carries each problem
@@ -150,6 +159,16 @@ and EKS mode (see the twin rows below).
 - The Helm screen's detail pane always shows one of four fixed releases; a rollback or uninstall
   changes what the list shows for the rest of the page's life, and any Helm selector change
   resets that. Topology nodes are fixed fictional data; clicking one shows its edges.
+- Assistant: answers, sources and sizes are fixed fictional text. Send, Stop (the one that changes
+  state), Dismiss and the proposal's review work; the typed text goes nowhere. Retry buttons only
+  show a toast, so the chosen state stays. The conversation list holds two entries; the second shows
+  a short fixed answer in the "answer and proposal" state only. Changing the Assistant selector opens
+  the panel; the Keychain selector opens Settings > Assistant; the Lock selector opens the lock.
+  Deep links: `#asst=nokey&screen=pods`, `#kc=missing&screen=settings`, `#lock=1&lockst=failed`.
+- The mock bar and toast stay above the lock overlay so every lock state can be reached.
+- Not drawn: a passphrase lock (the mock assumes the system sign-in; if the owner picks a passphrase,
+  its set-up and wrong-passphrase states are drawn first), a saved conversation history, the
+  Settings > Assistant "Load models" result list, and MCP clients waiting while locked.
 - The Agent access rows were taken from `lens_api::capabilities()` at srelens rev e46211d0 on
   2026-11-29. srelens marks `k8s.helmRollback` as a write (gated by its own consent step), while
   rule A4 calls rollback destructive; the mock's confirmation follows A4.

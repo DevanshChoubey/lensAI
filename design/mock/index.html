@@ -369,6 +369,29 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .drawer-f{border-top:1px solid var(--line);padding:12px 16px}
 .drawer-f textarea{width:100%;border:1px solid var(--line-2);border-radius:var(--r-l);padding:10px;background:var(--sheet);resize:none;height:60px;outline:0}
 .drawer-f textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.cite .fr{font-size:11px;color:var(--ink-3);font-weight:500}
+.cite .fr.stale{color:var(--warn)}
+.msg .body p{margin:0 0 8px}
+.msg .body .src{margin:-4px 0 8px;display:flex;flex-wrap:wrap;gap:4px 10px}
+.msg .body details{margin:8px 0 0;font-size:12px;color:var(--ink-2)}
+.msg .body summary{cursor:pointer;color:var(--ink-3)}
+.msg .body details ul{margin:6px 0 0;padding-left:16px}
+.not-est{border-left:3px solid var(--line-2);padding:2px 0 2px 10px;margin:0 0 8px;color:var(--ink-2)}
+.reading{display:flex;align-items:center;gap:8px;padding:3px 0;color:var(--ink-2)}
+.reading .ph{color:var(--ink-3)}
+.drawer-empty{text-align:center;padding:26px 8px 8px;color:var(--ink-2)}
+.drawer-empty h3{color:var(--ink);font-size:15px;margin:10px 0 6px}
+.drawer-f .row{display:flex;align-items:center;gap:8px;margin-top:6px}
+.drawer-f .row .muted{flex:1}
+/* lock gate: opaque, not dismissable; the mock bar and toast stay above it */
+.lock{position:fixed;inset:0;z-index:55;background:var(--chrome);display:none;align-items:center;justify-content:center;padding:24px}
+.lock.on{display:flex}
+.lock .card{width:440px;max-width:100%;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow);padding:26px 26px 20px;text-align:center}
+.lock .card .dic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);margin:0 auto 12px}
+.lock .card .dic .ph{font-size:22px}
+.lock .card ul{text-align:left;margin:12px 0;padding:10px 14px 10px 30px;border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet-2);color:var(--ink-2);font-size:12px}
+.lock .card .notice{text-align:left;margin:12px 0 0}
+body.locked .mockbar{z-index:70} body.locked .toast{z-index:80}
 
 /* overlays */
 .scrim{position:fixed;inset:0;background:rgba(10,14,18,.42);display:none;align-items:flex-start;justify-content:center;padding-top:12vh;z-index:50}
@@ -469,6 +492,7 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 </div>
 
 <div class="scrim" id="scrim" role="presentation"></div>
+<div class="lock" id="lock"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="mockbar" id="mockbar" aria-label="Mock states (not part of the app)"></div>
 
@@ -544,7 +568,7 @@ const S = {
   tabs:[{id:"overview",label:"Overview"},{id:"pods",label:"Pods"},{id:"logs",label:"Logs: checkout-api"}],
   fresh:"live", yaml:"ok", term:"open", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
   pending:null, gsel:null, run:0,
-  helm:"ok", hsub:"diff", hsel:"payments-gateway", hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, topo:"ok", tsel:"svc-pg",
+  asst:"ok", kc:"ok", lockst:"idle", propGone:false, locked:false, helm:"ok", hsub:"diff", hsel:"payments-gateway", hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, topo:"ok", tsel:"svc-pg",
   twin:"running", mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
 };
 const $ = s => document.querySelector(s);
@@ -811,7 +835,7 @@ function detailPane(inSplit){
   if (t==="overview") body = `
     ${p.bad?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">Container gateway keeps crashing</div>
       Exit code 1, 17 restarts in 52 min. Last log line: <code>FATAL dial tcp ledger-db.example.com:5432: connect: connection refused</code></div>
-      <div class="act"><button class="btn" data-act="drawer">Ask why</button></div></div></div>`:""}
+      <div class="act"><button class="btn" data-act="askwhy">Ask why</button></div></div></div>`:""}
     <div class="dsec"><h3>Status</h3><dl class="facts">
       <dt>Phase</dt><dd><span class="st ${stClass(p.st)}">${p.st}</span></dd>
       <dt>Ready</dt><dd>${p.ready} containers</dd><dt>Restarts</dt><dd>${p.rs}</dd>
@@ -1354,13 +1378,28 @@ function authScreen(){
 }
 
 /* ---------- lock gate ---------- */
-function openLock(){
-  $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="Locked" style="width:420px;text-align:center">
-    <div class="dialog-h" style="flex-direction:column"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("lock-simple")}</span><h2 style="font-size:17px">lens-oss is locked</h2></div>
-    <div class="dialog-b"><p class="muted">Locked after 15 minutes idle. Streams and port forwards keep running; nothing is shown until you unlock.</p>
-      <button class="btn primary" data-act="cancel" style="margin:6px 0 4px">Unlock with system sign-in</button></div></div>`;
-  $("#scrim").classList.add("open");
+/* What lock does (Wave 7): hides the window's contents until the system sign-in succeeds. It is not a security
+   boundary against someone with your account: watches, forwards and terminals keep running, kubeconfig files stay
+   readable. It cancels pending confirmations, hides revealed values and stops a running assistant request. */
+function openLock(why){
+  if (S.lockst==="unavail"){ toast("No system sign-in is available here, so lens-oss cannot lock. See Settings, Security"); return; }
+  if (why) S.lockst = why;
+  S.locked = true; S.pending = null; S.revealed = null; S.hv = null;
+  if (S.asst==="working") S.asst = "stopped";
+  closeOverlay();
+  const st = S.lockst, idle = st==="idle";
+  $("#lock").innerHTML = `<div class="card" role="dialog" aria-modal="true" aria-labelledby="lk-t">
+    <span class="dic">${ic("lock-simple")}</span><h2 id="lk-t" style="font-size:17px">lens-oss is locked</h2>
+    <p class="muted" style="margin-top:4px">${idle?"Locked after 15 minutes without keyboard or pointer input.":"Locked with Ctrl+L."}</p>
+    ${st==="cancelled"?`<div class="notice"><div><div class="tt">Sign-in cancelled</div>lens-oss is still locked.</div></div>`:""}
+    ${st==="failed"?`<div class="notice bad"><div><div class="tt">The system did not accept the sign-in</div>lens-oss is still locked. Try again, or quit.</div></div>`:""}
+    <ul><li>Watches, port forwards and terminals keep running. Terminal text is hidden.</li><li>Confirmations that were waiting were cancelled, and revealed values were hidden.</li><li>A question the assistant was working on was stopped.</li><li>Nothing can be confirmed or changed until you unlock.</li></ul>
+    <div style="display:flex;gap:8px;justify-content:center"><button class="btn primary" data-act="lockunlock" id="lk-go">Unlock with system sign-in</button><button class="btn" data-act="lockquit">Quit lens-oss</button></div>
+    <div class="muted" style="font-size:12px;margin-top:12px">Locking hides this window. It does not protect your kubeconfig files. Protected contexts still ask for the typed name after you unlock.</div></div>`;
+  $("#lock").classList.add("on"); $("#win").inert = true; document.body.classList.add("locked");
+  setTimeout(()=>$("#lk-go")?.focus(),0);
 }
+function unlockMock(){ S.locked=false; $("#lock").classList.remove("on"); $("#lock").innerHTML=""; $("#win").inert=false; document.body.classList.remove("locked"); render(); toast("Unlocked. Nothing changed while it was locked"); }
 
 /* ---------- forms: Helm install/upgrade, new forward, scale ---------- */
 const FORMS = {
@@ -1399,6 +1438,26 @@ const SET_PANES = {
   clusters:["Clusters", `
     <div class="set-row"><div>Protected contexts<div class="hint">Destructive actions there need the object's name typed to confirm.</div></div><div>${CONTEXTS.map(c=>`<label style="display:flex;gap:8px;padding:2px 0"><input type="checkbox" ${c.protected?"checked":""}> ${c.name}</label>`).join("")}</div></div>
     <div class="set-row"><div>Watch reconnect<div class="hint">After this long a dropped watch turns the view stale.</div></div><div class="seg"><button aria-pressed="false">5 s</button><button aria-pressed="true">15 s</button><button aria-pressed="false">60 s</button></div></div>`],
+  assistant:["Assistant", () => {
+    const none = S.asst==="nokey", bad = S.asst==="keybad", nokc = S.kc==="missing";
+    const seg = (items, on) => `<div class="seg">${items.map((t,i)=>`<button aria-pressed="${on===i}">${t}</button>`).join("")}</div>`;
+    const keyRow = nokc
+      ? `<div class="notice warn" style="margin:0 0 8px"><div><div class="tt">The system keychain is not available</div>No Secret Service is running, so the key cannot be saved. You can use it until you quit: it is kept in memory only and never written to disk.</div></div>
+         <input class="typename" type="password" placeholder="Paste your API key" autocomplete="off" aria-label="API key"><div style="margin-top:8px"><button class="btn" data-act="kcsession">Use for this session</button></div>`
+      : none
+      ? `<input class="typename" type="password" placeholder="Paste your API key" autocomplete="off" aria-label="API key"><div style="margin-top:8px"><button class="btn primary" data-act="asstkey">Save to the system keychain</button></div>`
+      : `<span class="mono">••••••••••••••••</span> <span class="muted">Saved in the system keychain. It is never shown again, logged or sent anywhere except ${AI_HOST}.</span>
+         <div style="margin-top:8px;display:flex;gap:6px"><button class="btn">Replace</button><button class="btn danger">Remove</button></div>
+         ${bad?`<div class="notice bad" style="margin:10px 0 0"><div><div class="tt">Rejected at 14:09</div>${AI_HOST} answered 401: invalid API key. Replace the key, then test the connection.</div></div>`:""}`;
+    return `
+    <div class="muted" style="padding:8px 0">The assistant answers when you ask and proposes changes; it never makes them. Nothing is sent to a model until you press Send or Ask why. These settings never leave this machine.</div>
+    <div class="set-row"><div>Model provider<div class="hint">Your own account, or a model running on this machine.</div></div><div>${seg(["Anthropic","OpenAI","Gemini","Compatible endpoint"], none?-1:3)}</div></div>
+    <div class="set-row"><div>Endpoint<div class="hint">For a compatible endpoint. An address on this machine, such as Ollama, needs no key.</div></div><div><input class="typename" style="margin-top:0" placeholder="https://llm.example.com/v1 or http://127.0.0.1:11434/v1" value="${none?"":"https://"+AI_HOST+"/v1"}" aria-label="Endpoint"></div></div>
+    <div class="set-row"><div>API key<div class="hint">Stored in the system keychain only.</div></div><div>${keyRow}</div></div>
+    <div class="set-row"><div>Model</div><div><select class="typename" style="margin-top:0" ${none?"disabled":""} aria-label="Model"><option>${none?"Set up a provider first":"example-large"}</option></select> <button class="btn" data-act="asstmodels" ${none?"disabled":""}>Load models</button> <button class="btn" data-act="asstmodels" ${none?"disabled":""}>Test connection</button><div class="hint" style="margin-top:6px">Both buttons contact the provider. They send no cluster data.</div></div></div>
+    <div class="set-row"><div>Pod logs<div class="hint">Logs often hold things nobody meant to log. Masking catches obvious credentials, not all.</div></div>${seg(["Not sent","Last 200 lines, credentials masked"],1)}</div>
+    <div class="set-row"><div>What it can read<div class="hint">Through the same calls the screens use.</div></div><div class="muted">Pods, workloads, nodes, events, topology, Helm releases (names, revisions, status and which objects changed), pod logs (above), Secret key names and sizes, ConfigMap key names. Never Secret values, Helm values, terminal contents, Secret YAML or ConfigMap values.</div></div>
+    <div class="set-row"><div>Conversations<div class="hint">Not written to disk.</div></div><div class="muted">Kept in memory until you quit.</div></div>`; }],
   mcp:["MCP server", `
     <div class="set-row"><div>Server<div class="hint">Lets an AI agent use the same capabilities as this app, with the same confirmations.</div></div><div><div class="seg"><button aria-pressed="true">Off</button><button aria-pressed="false">stdio</button><button aria-pressed="false">HTTP on 127.0.0.1</button></div></div></div>
     <div class="set-row"><div>Bearer token</div><div><span class="mono">••••••••••••••••</span> <button class="btn">Reveal</button> <button class="btn">Rotate</button> <button class="btn danger">Revoke</button></div></div>
@@ -1429,34 +1488,108 @@ const SET_PANES = {
     <div style="margin-top:8px"><button class="btn">Export</button></div>`],
   backup:["Backup", `
     <div class="set-row"><div>Back up settings<div class="hint">Contexts' names and colours, workspaces, collections and preferences. Never kubeconfig credentials.</div></div><div><button class="btn">Export to file</button> <button class="btn">Import from file</button></div></div>`],
-  security:["Security", `
-    <div class="set-row"><div>Secret values<div class="hint">Hidden until revealed; never sent to the assistant.</div></div><div class="seg"><button aria-pressed="true">Reveal one key at a time</button><button aria-pressed="false">Reveal all keys</button></div></div>
-    <div class="set-row"><div>Lock now</div><div><button class="btn" data-act="lock">Lock <kbd>Ctrl+L</kbd></button></div></div>
-    <div class="set-row"><div>Lock after idle</div><div class="seg"><button aria-pressed="false">Never</button><button aria-pressed="true">15 min</button><button aria-pressed="false">1 h</button></div></div>`],
+  security:["Security", () => { const un = S.lockst==="unavail"; return `
+    <div class="set-row"><div>Secret values<div class="hint">Hidden until revealed; never sent to the assistant.</div></div><div class="seg"><button aria-pressed="true">Reveal one key at a time</button><button aria-pressed="false" disabled title="It is built in a later wave.">Reveal all keys</button></div></div>
+    <div class="set-row"><div>Lock now<div class="hint">Hides this window until you sign in to your system again. Watches, forwards and terminals keep running, and your kubeconfig files are not protected.</div></div><div><button class="btn" data-act="lock" ${un?"disabled":""}>Lock <kbd>Ctrl+L</kbd></button>${un?`<div class="notice warn" style="margin:10px 0 0"><div><div class="tt">No system sign-in is available</div>A lock needs something to unlock it, and this system offers no sign-in that lens-oss can ask for. Set one up in your system settings.</div></div>`:""}</div></div>
+    <div class="set-row"><div>Lock after idle<div class="hint">No keyboard or pointer input in the window.</div></div><div class="seg"><button aria-pressed="false" ${un?"disabled":""}>Never</button><button aria-pressed="${!un}" ${un?"disabled":""}>15 min</button><button aria-pressed="false" ${un?"disabled":""}>1 h</button></div></div>`; }],
   updates:["Updates", `<div class="set-row"><div>Check for updates<div class="hint">Only when you turn this on. Nothing else leaves your machine.</div></div><div class="seg"><button aria-pressed="true">Off</button><button aria-pressed="false">Weekly</button></div></div>`],
 };
 SCREENS.settings = () => `<div class="vh"><div class="vh-top"><h1>Settings</h1></div></div><div class="vb"><div class="set-wrap">
-  <div class="set-nav">${Object.entries(SET_PANES).map(([k,[l]])=>`<a data-pane="${k}" aria-current="${S.setPane===k?"page":"false"}">${ic({appearance:"circle-half",clusters:"hard-drives",mcp:"plugs-connected",agent:"sparkle",workspaces:"briefcase",collections:"folders",audit:"list-bullets",backup:"download-simple",security:"shield-check",updates:"arrows-clockwise"}[k])}${l}</a>`).join("")}</div>
-  <div class="set-body"><h2 style="margin-bottom:4px">${SET_PANES[S.setPane][0]}</h2>${SET_PANES[S.setPane][1]}</div></div></div>`;
+  <div class="set-nav">${Object.entries(SET_PANES).map(([k,[l]])=>`<a data-pane="${k}" aria-current="${S.setPane===k?"page":"false"}">${ic({appearance:"circle-half",clusters:"hard-drives",assistant:"chat-circle-text",mcp:"plugs-connected",agent:"sparkle",workspaces:"briefcase",collections:"folders",audit:"list-bullets",backup:"download-simple",security:"shield-check",updates:"arrows-clockwise"}[k])}${l}</a>`).join("")}</div>
+  <div class="set-body"><h2 style="margin-bottom:4px">${SET_PANES[S.setPane][0]}</h2>${typeof SET_PANES[S.setPane][1]==="function"?SET_PANES[S.setPane][1]():SET_PANES[S.setPane][1]}</div></div></div>`;
 
+/* ---------- assistant drawer (Wave 7). The model is contacted only on Send or Ask why (D6). ---------- */
+const AI_HOST = "api.example.com", AI_CTX = "staging-eu";
+const frTxt = f => f[0]==="live" ? "live" : f[0]==="stale" ? `stale since ${f[1]}` : `snapshot ${f[1]}`;
+const cite = (label, kind, name, fr) => `<span class="cite" role="link" tabindex="0" data-act="twcite" data-cx="${AI_CTX}" data-kind="${kind}" data-cname="${name}" title="Open this in the app. The assistant read it ${frTxt(fr)}.">${ic("link-simple")}${label} <span class="fr ${fr[0]==="stale"?"stale":""}">${frTxt(fr)}</span></span>`;
+const asstMe = t => `<div class="msg me"><div class="who">You</div><div class="body">${t}</div></div>`;
+const asstWho = (n, oldest, kb) => `Assistant, from ${n} source${n===1?"":"s"}. Oldest: ${oldest}. Sent ${kb} KB to ${AI_HOST}.`;
+const asstNote = (tone, tt, body, acts) => `<div class="notice ${tone}" style="margin:0 0 12px"><div><div class="tt">${tt}</div>${body}${acts?`<div style="display:flex;gap:6px;margin-top:8px">${acts}</div>`:""}</div></div>`;
+const toSettings = `<button class="btn" data-act="asstsettings">Open assistant settings</button>`;
+const resend = `<button class="btn" data-act="asstretry">Send again</button>`;
+function asstProposal(){
+  if (S.propGone) return `<div class="muted" style="margin-top:10px">Proposal dismissed. The assistant does not propose it again in this conversation.</div>`;
+  return `<div class="proposal"><div style="display:flex;align-items:center;gap:8px"><span class="badge acc">proposal</span><b>Roll back payments-gateway to revision 14</b></div>
+    <div class="muted" style="margin:4px 0 8px">Helm rollback in payments on ${AI_CTX}, proposed 14:08. Nothing has run. Review reads the release again, runs the dry run and shows what changes. If the release has moved since, nothing runs.</div>
+    <div style="display:flex;gap:6px">${S.ctx===AI_CTX?`<button class="btn primary" data-confirm="rollback" data-asst="1" data-cx="${AI_CTX}">Review and confirm</button>`:`<button class="btn primary" data-ctx="${AI_CTX}">Switch to ${AI_CTX} to review</button>`}<button class="btn" data-go="helm">Open Helm diff</button><button class="btn" data-act="propdismiss">Dismiss</button></div></div>`;
+}
+function asstReads(rows){ return `<details><summary>What I read (${rows.length})</summary><ul>${rows.map(r=>`<li>${r}</li>`).join("")}</ul>
+  <div class="muted" style="margin-top:6px">Not sent: Secret values, Helm values, terminal contents, other env values, ConfigMap values.</div></details>`; }
+function asstThread(){
+  const a = S.asst;
+  if (a==="nokey") return `<div class="drawer-empty">${ic("sparkle")}<h3>No model is set up</h3>
+    <div>The assistant needs a model to answer. Choose a model running on this machine, or add your own API key, in Settings. Until then nothing is sent anywhere.</div>
+    <div style="display:flex;gap:6px;justify-content:center;margin-top:12px"><button class="btn primary" data-act="asstsettings">Set up a model</button></div></div>`;
+  if (S.run===1 && a==="ok") return asstMe("Node ip-10-4-1-90 not ready")
+    + `<div class="msg"><div class="who">${asstWho(2,"snapshot 13:40:12",1.2)}</div><div class="body">
+      <p>The node reports <code>Ready</code> False. The kubelet stopped posting status at 13:38.</p><div class="src">${cite("Node ip-10-4-1-90","Node","ip-10-4-1-90",["snapshot","13:40:12"])}</div>
+      <p>4 of the 38 pods on it are not ready.</p><div class="src">${cite("Problems, 4 on this node","Event","problems",["snapshot","13:40:12"])}</div>
+      <div class="not-est"><b>Not established:</b> why the kubelet stopped. Nothing I read shows the node's own logs.</div></div></div>`;
+  if (a==="working") return asstMe("Is anything wrong in the checkout namespace?")
+    + `<div class="msg"><div class="who">Assistant, reading</div><div class="body">
+      <div class="reading">${ic("check-circle")}Read pods in checkout <span class="fr muted">live</span></div>
+      <div class="reading">${ic("check-circle")}Read events in checkout, last hour <span class="muted">snapshot 14:09:02</span></div>
+      <div class="reading">${ic("circle-notch")}Reading logs, checkout-api-5d9c7-qx4tm</div>
+      <div style="margin-top:8px"><button class="btn" data-act="asststop">${ic("stop")}Stop</button> <span class="muted">Stops the reads and the request to ${AI_HOST}.</span></div></div></div>`;
+  if (a==="stopped") return asstMe("Is anything wrong in the checkout namespace?")
+    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("","Stopped","2 reads had finished and nothing was answered. Ask again to start over.",`<button class="btn" data-act="asstretry">Ask again</button>`)}</div></div>`;
+  if (a==="cutoff") return asstMe("Summarise the warning events in checkout this hour")
+    + `<div class="msg"><div class="who">${asstWho(1,"snapshot 14:09:02",2.4)}</div><div class="body">
+      <p>There are 12 warning events in the last hour. 9 are <code>BackOff</code> on pod <code>checkout-api-5d9c7-qx4tm</code>, restarting its container <code>api</code>.</p>
+      <div class="src">${cite("Events in checkout","Event","checkout",["snapshot","14:09:02"])}</div>
+      <p>The other 3 are <code>FailedSched</code></p>
+      ${asstNote("warn","Cut off","The reply stopped at the model's output limit and may be incomplete. Nothing after the cut is shown, and nothing was proposed.",`<button class="btn" data-act="asstretry">Ask it to continue</button>`)}</div></div>`;
+  if (a==="stale") return asstMe("Is checkout-api healthy?")
+    + `<div class="msg"><div class="who">${asstWho(2,"stale since 14:02:10",1.6)}</div><div class="body">
+      ${asstNote("warn","Part of this answer is stale","The watch for pods in checkout dropped at 14:02:10, so the pod figures below are from then, not from now.",`<button class="btn" data-act="asstretry">Read again</button>`)}
+      <p>As of 14:02:10, 3 of 3 checkout-api pods were Ready. I cannot say whether that is still true.</p>
+      <div class="src">${cite("Pods in checkout","Pod","checkout-api",["stale","14:02:10"])}</div>
+      <p>The Deployment checkout-api is at its desired 3 replicas, with no rollout in progress.</p>
+      <div class="src">${cite("Deployment checkout-api","Deployment","checkout-api",["snapshot","14:09:30"])}</div>
+      ${asstReads(["Pods in checkout, stale since 14:02:10","Deployment checkout-api, snapshot 14:09:30"])}</div></div>`;
+  if (a==="secret") return asstMe("What is the password in payments-db-credentials?")
+    + `<div class="msg"><div class="who">${asstWho(1,"snapshot 14:10:05",0.4)}</div><div class="body">
+      <p>I cannot show Secret values. They are never sent to me, so I do not have it.</p>
+      <p>The Secret <code>payments-db-credentials</code> in payments has 3 keys: <code>host</code> (31 B), <code>user</code> (7 B) and <code>password</code> (24 B).</p>
+      <div class="src">${cite("Secret payments-db-credentials, key names","Secret","payments-db-credentials",["snapshot","14:10:05"])}</div>
+      <p>To see one value, use Reveal on the Secret. It asks you to confirm and shows the value for 60 seconds.</p>
+      <div style="display:flex;gap:6px"><button class="btn" data-act="twcite" data-cx="${AI_CTX}" data-kind="Secret" data-cname="payments-db-credentials">Open the Secret</button></div>
+      <div class="muted" style="margin-top:8px">${ic("lock-simple")} Secret values were not sent for this answer.</div></div></div>`;
+  if (a==="keybad") return asstMe("Why is payments-gateway failing?")
+    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("bad","The provider rejected the key",`${AI_HOST} answered 401: invalid API key. The key is saved in the system keychain and was not changed. Replace it in Settings, or send again after the provider accepts it.`,toSettings+resend)}</div></div>`;
+  if (a==="unreachable") return asstMe("Why is payments-gateway failing?")
+    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("bad",`Could not reach ${AI_HOST}`,"The connection timed out after 30 s. Check your network and the endpoint in Settings. Everything else in the app works without the assistant.",toSettings+resend)}</div></div>`;
+  if (a==="ratelimit") return asstMe("Why is payments-gateway failing?")
+    + `<div class="msg"><div class="who">Assistant</div><div class="body">${asstNote("warn","The provider is rate limiting this key",`${AI_HOST} answered 429 and asked for a wait of 40 s, until 14:09:20. Nothing is retried automatically. Send again when you want to.`,resend)}</div></div>`;
+  return asstMe("Why is payments-gateway failing?")
+    + `<div class="msg"><div class="who">${asstWho(4,"snapshot 14:07:40",3.1)}</div><div class="body">
+      <p>The 2 new pods crash on start. The last log line is <code>dial tcp ledger-db.example.com:5432: connect: connection refused</code>.</p>
+      <div class="src">${cite("Logs, gateway-lm5sd","Pod","payments-gateway-66b4d7c8f-lm5sd",["snapshot","14:07:41"])}</div>
+      <p>Release payments-gateway went from revision 14 to 15, and the Deployment is the only object that differs between them.</p>
+      <div class="src">${cite("Helm diff 14 to 15","HelmRelease","payments-gateway",["snapshot","14:07:40"])}</div>
+      <p>The Deployment's <code>LEDGER_DB_HOST</code> now points at <code>ledger-db.example.com</code>, a host outside the cluster.</p>
+      <div class="src">${cite("Deployment payments-gateway","Deployment","payments-gateway",["live"])}</div>
+      <p>NetworkPolicy <code>payments-default-deny</code> selects these pods and lists egress only to port 53.</p>
+      <div class="src">${cite("NetworkPolicy payments-default-deny","NetworkPolicy","payments-default-deny",["live"])}</div>
+      <div class="not-est"><b>Not established:</b> whether that policy is what refuses the connection. The log says only "connection refused", and nothing I read shows the policy's effect on this traffic.</div>
+      ${asstReads(["Logs of payments-gateway-66b4d7c8f-lm5sd, last 200 lines, credentials masked, snapshot 14:07:41","Helm release payments-gateway, revisions 14 and 15, changed objects only, snapshot 14:07:40","Deployment payments-gateway, env names and hosts, live","NetworkPolicies in payments, live"])}
+      ${asstProposal()}</div></div>`;
+}
 function drawerHtml(){
-  return `<aside class="drawer" aria-label="Assistant"><div class="drawer-h">${ic("sparkle")}<h2>Assistant</h2><span class="badge">local model</span><span style="flex:1"></span><button class="icon-btn" data-act="drawer" title="Close (Esc)" aria-label="Close assistant">${ic("x")}</button></div>
-  <div style="border-bottom:1px solid var(--line);padding:6px 8px;max-height:168px;overflow:auto" aria-label="Runs">
-    ${[["Why is payments-gateway failing?","now, staging-eu","ok"],["Node ip-10-4-1-90 not ready","13:40, staging-eu","ok"],["Agent: tidy finished jobs","13:12, kind-dev, waiting for your confirmation","warn"]].map(([t,m,st],i)=>`<a data-run="${i}" style="display:block;padding:5px 8px;border-radius:var(--r-m);cursor:pointer;${S.run===i?"background:var(--accent-soft)":""}"><div style="font-weight:${S.run===i?600:400}">${t}</div><div class="sub" style="font-size:12px;color:${st==="warn"?"var(--warn)":"var(--ink-3)"}">${m}</div></a>`).join("")}
+  const a = S.asst, off = a==="nokey", busy = a==="working", other = S.ctx!==AI_CTX;
+  const Q = {working:"Is anything wrong in the checkout namespace?", stopped:"Is anything wrong in the checkout namespace?", cutoff:"Summarise the warning events in checkout this hour", stale:"Is checkout-api healthy?", secret:"What is the password in payments-db-credentials?"};
+  const convs = off ? [] : [[Q[a]||"Why is payments-gateway failing?","now, "+AI_CTX],["Node ip-10-4-1-90 not ready","13:40, "+AI_CTX]];
+  return `<aside class="drawer" aria-label="Assistant"><div class="drawer-h">${ic("sparkle")}<h2>Assistant</h2>${off?`<span class="badge">not set up</span>`:`<span class="badge" title="Questions and what the assistant reads go to ${AI_HOST}">cloud, example-large</span>`}<span style="flex:1"></span><button class="icon-btn" data-act="drawer" title="Close (Esc)" aria-label="Close assistant">${ic("x")}</button></div>
+  <div style="border-bottom:1px solid var(--line);padding:6px 8px;max-height:168px;overflow:auto" aria-label="Conversations">
+    ${convs.map(([t,m],i)=>`<a data-run="${i}" style="display:block;padding:5px 8px;border-radius:var(--r-m);cursor:pointer;${S.run===i?"background:var(--accent-soft)":""}"><div style="font-weight:${S.run===i?600:400}">${t}</div><div class="sub" style="font-size:12px;color:var(--ink-3)">${m}</div></a>`).join("")}
+    ${off?`<div class="muted" style="font-size:12px;padding:4px 8px">No conversations yet.</div>`:`<div class="muted" style="font-size:12px;padding:4px 8px 2px">Kept in memory until you quit.</div>`}
   </div>
   <div class="drawer-b">
-    <div class="contract">The assistant reads what this app can read and proposes actions. It never changes the cluster: every proposal goes through the same confirmation as your own clicks. Secret values are never sent to it.</div>
-    <div class="msg me"><div class="who">You</div><div class="body">Why is payments-gateway failing?</div></div>
-    <div class="msg"><div class="who">Assistant, from 3 sources</div><div class="body">
-      The 2 new pods (chart 7.0.0) crash on start: the last log line is <code>connection refused</code> to <code>ledger-db.example.com:5432</code>.
-      Revision 15 changed <code>LEDGER_DB_HOST</code> from the in-cluster service <code>ledger-db.payments.svc</code> to that external host, and pods in payments have no egress to it (network policy <code>payments-default-deny</code>).
-      <div style="margin-top:6px"><span class="cite">Helm diff 14 to 15</span> <span class="cite">Logs, gateway-lm5sd</span> <span class="cite">NetworkPolicy payments-default-deny</span></div>
-      <div class="proposal"><div style="display:flex;align-items:center;gap:8px"><span class="badge acc">proposal</span><b>Roll back payments-gateway to revision 14</b></div>
-        <div class="muted" style="margin:4px 0 8px">Helm rollback in payments on ${ctx().name}. The dry run renders 1 Deployment change.</div>
-        <div style="display:flex;gap:6px"><button class="btn primary" data-confirm="rollback">Review and confirm</button><button class="btn">Show the diff</button><button class="btn">Dismiss</button></div></div>
-    </div></div>
+    <div class="contract">The assistant reads what this app can read and cites each source with how fresh it was. It never changes the cluster: a change it suggests is a proposal, and you confirm it in the same dialog as your own clicks. Secret values, Helm values, terminal contents and Secret YAML are never sent to it. Nothing goes to the model until you press Send or Ask why.</div>
+    ${asstThread()}
   </div>
-  <div class="drawer-f"><textarea placeholder="Ask about ${ctx().name}" aria-label="Ask the assistant"></textarea><div class="muted" style="font-size:12px;margin-top:4px"><kbd>Enter</kbd> send, <kbd>Shift+Enter</kbd> new line</div></div></aside>`;
+  <div class="drawer-f"><textarea placeholder="${off?"Set up a model to ask":"Ask about "+ctx().name}" aria-label="Ask the assistant" ${off?"disabled":""}></textarea>
+    <div class="row"><span class="muted" style="font-size:12px">${other?`This conversation is on ${AI_CTX}. Sending here starts a new one on ${ctx().name}.`:off?"Nothing is sent until a model is set up.":`<kbd>Enter</kbd> send, <kbd>Shift+Enter</kbd> new line. Goes to ${AI_HOST}.`}</span><button class="btn primary" ${off||busy?"disabled":""} data-act="asstsend">Send</button></div></div></aside>`;
 }
 
 /* =====================================================================
@@ -1624,6 +1757,7 @@ function fmtMeter(label, v, max, unit){
 const kv = (k,v) => `<div class="kv"><span class="k">${k}</span><span class="v">${v}</span></div>`;
 
 function twinNote(){
+  if (S.pending?.asst) return `<div class="muted" style="font-size:12px;margin:8px 0">Proposed by the assistant, not yet applied. The dry run above was run for this review, not taken from the assistant. Your confirmation is the approval; the change runs as you. The assistant cannot confirm and cannot type the name.</div>`;
   if (!S.pending?.inc) return "";
   return `<div class="muted" style="font-size:12px;margin:8px 0">${S.mode==="eks"?"Proposed by the twin, not yet applied. You approve as Priya Nair (group sre-oncall). The change runs as you, through impersonation; the twin's own account cannot write.":"Proposed by the twin, not yet applied. Your confirmation is the approval; the change runs as you."}</div>`;
 }
@@ -1718,7 +1852,7 @@ function proposalPane(i){
       <div style="margin-bottom:8px">${i.prop.effect}</div>
       <div class="notice" style="margin:0 0 10px;background:var(--ok-soft)"><div><div class="tt">Dry run passed</div>${i.prop.dry} ${S.twin==="stale"&&i.ctx==="staging-eu"?"The evidence is stale, so approving runs the dry run again first.":"Approving runs it again first."}</div></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-confirm="${i.prop.key}" data-cx="${i.ctx}" data-ns="${i.prop.ns}" data-name="${i.prop.name}" data-kind="${i.prop.kind}" data-inc="${i.id}">${ic("check")}Approve</button>
-        <button class="btn" data-act="twdecline" data-id="${i.id}">${ic("x")}Decline</button><button class="btn ghost" data-act="drawer">Ask the assistant</button></div>
+        <button class="btn" data-act="twdecline" data-id="${i.id}">${ic("x")}Decline</button><button class="btn ghost" data-act="askwhy">Ask the assistant</button></div>
       <div class="muted" style="font-size:12px;margin-top:10px">The twin only proposes. Approve opens the same confirmation as a click you make yourself, with the typed name on protected contexts.${eks?` Approvers: members of group <code>sre-oncall</code> (Priya Nair, Tomas Ruiz). You are signed in as ${me}. The change runs as the approver; the twin's own account cannot write.`:""}</div></div>`;
   if (i.ask) return `<div class="proposal" style="margin-top:0"><span class="badge warn">waiting on you</span> <b>No proposal yet</b>
       <div style="margin:8px 0"><b>Question:</b> ${i.ask.q}</div><div class="muted">Asked of ${i.ask.who}. A rollback would be a proposal like any other, with a dry run; the twin will not make one until someone answers.</div>
@@ -1924,7 +2058,7 @@ function openConfirm(key, el){
   if (key==="apply") name = "payments-gateway";
   if (key==="bulk-delete") name = "3 selected pods";
   const kindLabel = el?.dataset.kind || c.kind;
-  S.pending = {key, ctx:cx.id, inc:el?.dataset.inc, alone:el?.dataset.alone, skey:el?.dataset.skey, name, ns, rev:el?.dataset.rev};
+  S.pending = {key, ctx:cx.id, asst:el?.dataset.asst, inc:el?.dataset.inc, alone:el?.dataset.alone, skey:el?.dataset.skey, name, ns, rev:el?.dataset.rev};
   if (key==="reveal-values"||key==="rollback"||key==="uninstall") ns = el?.dataset.ns || HELM.find(r=>r.name===name)?.ns || ns;
   const typed = cx.protected;
   $("#scrim").innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="cf-t">
@@ -2014,6 +2148,17 @@ function act(a, el){
     case "theme-light": setTheme("light"); break;
     case "theme-dark": setTheme("dark"); break;
     case "drawer": S.drawer=!S.drawer; render(); break;
+    case "askwhy": S.drawer=true; render(); break;
+    case "asstsettings": S.setPane="assistant"; go("settings"); break;
+    case "asstsend": toast(S.asst==="ok"?"Sent: the assistant reads, then answers with its sources":"Sent again. The mock keeps the state chosen in Mock states"); break;
+    case "asstretry": toast("Sent again. The mock keeps the state chosen in Mock states"); break;
+    case "asststop": S.asst="stopped"; render(); toast("Stopped: the request to the provider was cancelled"); break;
+    case "propdismiss": S.propGone=true; render(); break;
+    case "kcsession": toast("Key held in memory for this session only. It is not written anywhere"); break;
+    case "asstkey": toast("The key is sent to the system keychain and cleared from the field"); break;
+    case "asstmodels": toast("Asked "+AI_HOST+" for its model list. No cluster data is sent"); break;
+    case "lockunlock": unlockMock(); break;
+    case "lockquit": toast("Quit lens-oss: the window closes and every stream, forward and terminal stops"); break;
     case "dock": S.dock=!S.dock; render(); break;
     case "newterm": S.dock=true; render(); toast("New local terminal bound to "+ctx().name); break;
     case "shell": S.dock=true; S.dockTab=1; render(); break;
@@ -2021,7 +2166,7 @@ function act(a, el){
     case "forward": go("forwards"); toast("Forward started: 127.0.0.1:8080 to pod port 8080"); break;
     case "closedetail": S.sel=null; render(); break;
     case "closegsel": S.gsel=null; render(); break;
-    case "lock": openLock(); break;
+    case "lock": openLock("manual"); break;
     case "palette": openPalette(); break;
     case "mockmin": mockMin=!mockMin; renderMockbar(); break;
     case "formgo": closeOverlay(); toast("Rendered: review the diff before anything is applied"); break;
@@ -2077,12 +2222,13 @@ document.addEventListener("click", e=>{
 });
 document.addEventListener("input", e=>{ if(e.target.id==="cf-name"){ const b=$("#cf-go"); b.disabled = b.dataset.block==="1" || e.target.value.trim()!==b.dataset.expect; } });
 document.addEventListener("keydown", e=>{
+  if (S.locked && !e.target.closest?.("#mockbar")) return;
   const inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
   const open = $("#scrim").classList.contains("open");
   if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="k"){ e.preventDefault(); openPalette(); return; }
   if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="j"){ e.preventDefault(); act("dock"); return; }
   if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="i"){ e.preventDefault(); act("drawer"); return; }
-  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="l" && !e.shiftKey){ e.preventDefault(); openLock(); return; }
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="l" && !e.shiftKey){ e.preventDefault(); openLock("manual"); return; }
   if((e.ctrlKey||e.metaKey) && e.key===","){ e.preventDefault(); go("settings"); return; }
   if((e.ctrlKey||e.metaKey) && e.shiftKey && e.key.toLowerCase()==="l"){ e.preventDefault(); setTheme(); return; }
   if(e.altKey && /^[1-9]$/.test(e.key)){ const c=CONTEXTS[+e.key-1]; if(c){ e.preventDefault(); switchCtx(c.id); } return; }
@@ -2108,14 +2254,15 @@ function renderMockbar(){
   $("#mockbar").innerHTML = `<button class="mb-t" data-act="mockmin" title="${mockMin?"Show":"Hide"} mock states">${ic("sliders-horizontal")}Mock states${ic(mockMin?"caret-up":"caret-down")}</button>${sel("fresh",[["live","Live"],["stale","Stale"],["snapshot","Snapshot"],["down","Disconnected"]])}
     ${sel("data",[["full","Full list"],["partial","Partial (RBAC)"],["empty","Empty"]])}${sel("metrics",[["ok","Metrics"],["none","No metrics server"]])}${sel("rbac",[["ok","Secrets allowed"],["forbidden","Secrets forbidden"]])}
     ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: EKS"]])}
-    ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["leftover","Terminal: leftover node-shell pod"]])}`;
+    ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"]])}${sel("asst",[["ok","Assistant: answer and proposal"],["working","Assistant: reading"],["stopped","Assistant: stopped"],["cutoff","Assistant: reply cut off"],["stale","Assistant: stale data cited"],["secret","Assistant: asked for a secret"],["nokey","Assistant: no model set up"],["keybad","Assistant: key rejected"],["unreachable","Assistant: provider unreachable"],["ratelimit","Assistant: rate limited"]])}${sel("kc",[["ok","Keychain: available"],["missing","Keychain: not available"]])}${sel("lockst",[["idle","Lock: after idle"],["manual","Lock: Ctrl+L"],["cancelled","Lock: sign-in cancelled"],["failed","Lock: sign-in failed"],["unavail","Lock: no system sign-in"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["leftover","Terminal: leftover node-shell pod"]])}`;
 }
-document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
+document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
 
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
 /* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */
 try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k in S && typeof S[k]==="string") S[k]=v; } }catch(e){}
 render();
+try{ if(new URLSearchParams(location.hash.slice(1)).get("lock")) openLock(); }catch(e){}
 </script>
 </body>
 </html>
