@@ -363,12 +363,13 @@ fn the_failed_job_is_a_bad_status_and_the_stateful_set_is_not_ready() {
         .iter()
         .find(|r| r.name == "db-migrate-7-0-0")
         .unwrap();
+    // provenance: derived: a failed job's unfinished completions are bad, as its status is.
     assert_eq!(
         failed.cells[2],
         Cell::Count {
             have: 0,
             want: 1,
-            tone: Tone::Warn
+            tone: Tone::Bad
         }
     );
     assert_eq!(
@@ -378,13 +379,14 @@ fn the_failed_job_is_a_bad_status_and_the_stateful_set_is_not_ready() {
             label: "Failed".to_owned()
         }
     );
+    // provenance: design/mock/index.html KINDS paints fraud-score 1/2 red (any shortfall).
     let fraud = sets.value.iter().find(|r| r.name == "fraud-score").unwrap();
     assert_eq!(
         fraud.cells[2],
         Cell::Count {
             have: 1,
             want: 2,
-            tone: Tone::Warn
+            tone: Tone::Bad
         }
     );
 }

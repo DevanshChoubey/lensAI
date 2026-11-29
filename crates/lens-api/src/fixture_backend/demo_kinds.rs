@@ -78,6 +78,8 @@ const CRONJOBS: Raw = &[
         "suspended",
     ],
 ];
+// Endpoints follow this fixture's pod list (ready pods of the service's pods), not the mock's
+// numbers, so a Service's list cell and the endpoints its detail links agree.
 const SERVICES: Raw = &[
     &[
         "checkout-api",
@@ -85,7 +87,7 @@ const SERVICES: Raw = &[
         "ClusterIP",
         "10.43.12.40",
         "80/TCP",
-        "3 of 3",
+        "2 of 2",
     ],
     &[
         "payments-gateway",
@@ -93,7 +95,7 @@ const SERVICES: Raw = &[
         "ClusterIP",
         "10.43.18.7",
         "80/TCP",
-        "1 of 3",
+        "0 of 2",
     ],
     &[
         "edge-proxy",
@@ -101,7 +103,7 @@ const SERVICES: Raw = &[
         "LoadBalancer",
         "10.43.0.90",
         "80/TCP, 443/TCP",
-        "2 of 2",
+        "1 of 1",
     ],
     &[
         "fraud-score-headless",
@@ -292,11 +294,37 @@ fn age(text: &str) -> Option<Duration> {
     digits.is_empty().then(|| Duration::from_secs(total))
 }
 
-/// `a/b` as a count, ok when complete.
-fn count(text: &str) -> Option<Cell> {
-    let (have, want) = text.split_once('/')?;
+/// The tone of a ready count: ok when complete, idle at 0/0, bad on any shortfall (the mock
+/// paints fraud-score 1/2 red; the same rule as the srelens converter).
+fn ready_tone(have: u32, want: u32) -> Tone {
+    match (have == want, want) {
+        (true, 0) => Tone::Idle,
+        (true, _) => Tone::Ok,
+        (false, _) => Tone::Bad,
+    }
+}
+
+/// `a<sep>b` as a ready count.
+fn ready_count(text: &str, sep: &str) -> Option<Cell> {
+    let (have, want) = text.split_once(sep)?;
     let (have, want) = (have.parse().ok()?, want.parse().ok()?);
-    let tone = if have == want { Tone::Ok } else { Tone::Warn };
+    Some(Cell::Count {
+        have,
+        want,
+        tone: ready_tone(have, want),
+    })
+}
+
+/// `a/b` job completions: ok when complete, bad when the job failed, else a warning while short
+/// (the job may still run). The same rule as the srelens converter.
+fn count(text: &str, failed: bool) -> Option<Cell> {
+    let (have, want) = text.split_once('/')?;
+    let (have, want): (u32, u32) = (have.parse().ok()?, want.parse().ok()?);
+    let tone = match (have == want, failed) {
+        (true, _) => Tone::Ok,
+        (false, true) => Tone::Bad,
+        (false, false) => Tone::Warn,
+    };
     Some(Cell::Count { have, want, tone })
 }
 
@@ -319,13 +347,15 @@ fn cell(list: KindList, column: &str, text: &str, row: &[&str]) -> Cell {
         return Cell::None;
     }
     let converted = match (list, column) {
-        (KindList::StatefulSets, "Ready") | (KindList::Jobs, "Completions") => count(text),
+        (KindList::StatefulSets, "Ready") => ready_count(text, "/"),
+        (KindList::Services, "Endpoints") => ready_count(text, " of "),
+        (KindList::Jobs, "Completions") => count(text, row.get(4) == Some(&"Failed")),
         (KindList::DaemonSets, "Ready") => {
             let (have, want) = (text.parse().ok(), row.get(2).and_then(|d| d.parse().ok()));
             have.zip(want).map(|(have, want): (u32, u32)| Cell::Count {
                 have,
                 want,
-                tone: if have == want { Tone::Ok } else { Tone::Warn },
+                tone: ready_tone(have, want),
             })
         }
         (KindList::ConfigMaps, "Keys")
