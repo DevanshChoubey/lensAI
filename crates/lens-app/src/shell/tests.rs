@@ -201,7 +201,11 @@ fn the_sidebar_header_names_the_context_and_its_server_host() {
 // provenance: derived from docs/plans/wave-3.md, task O (screen registration): Wave 3 builds
 // Deployments, Nodes, Events and Problems on top of Wave 1's Namespaces and Pods. The expected
 // lists changed from the Wave 1 ones (Nodes and Deployments moved from disabled to enabled) for
-// that reason and no other; Overview, StatefulSets and Secrets stay disabled.
+// that reason and no other; Overview, StatefulSets and Secrets stayed disabled.
+//
+// Wave 4 task Q (docs/plans/wave-4.md) enables Overview, StatefulSets and Secrets with the rest of
+// its screens, so those three move to the enabled list. The disabled list now holds three entries
+// no Wave 4 task builds: Port forwards, Helm releases and Topology.
 #[test]
 fn only_the_built_screens_are_enabled_in_the_sidebar() {
     let h = harness(Fixture::new());
@@ -212,13 +216,16 @@ fn only_the_built_screens_are_enabled_in_the_sidebar() {
         "Deployments",
         "Events",
         "Problems",
+        "Overview",
+        "StatefulSets",
+        "Secrets",
     ] {
         assert!(
             !h.get_by_label(built).accesskit_node().is_disabled(),
             "{built}"
         );
     }
-    for not_built in ["Overview", "StatefulSets", "Secrets"] {
+    for not_built in ["Port forwards", "Helm releases", "Topology"] {
         assert!(
             h.get_by_label(not_built).accesskit_node().is_disabled(),
             "{not_built}"

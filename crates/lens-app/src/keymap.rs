@@ -37,6 +37,8 @@ pub enum Scope {
     Deployments,
     /// The Nodes list is showing (the app).
     Nodes,
+    /// One of the generic lists (`StatefulSets` to Roles) is showing (the app).
+    Kinds,
     /// A pod's detail is showing (the detail screen).
     PodDetail,
     /// The command palette is open (the app, for the palette).
@@ -52,7 +54,12 @@ impl Scope {
     const fn works_under_modal(self) -> bool {
         match self {
             Self::Anywhere | Self::Contexts | Self::Palette | Self::Overlay => true,
-            Self::Go | Self::Pods | Self::Deployments | Self::Nodes | Self::PodDetail => false,
+            Self::Go
+            | Self::Pods
+            | Self::Deployments
+            | Self::Nodes
+            | Self::Kinds
+            | Self::PodDetail => false,
         }
     }
 }
@@ -86,7 +93,7 @@ pub enum Action {
     DeleteSelected,
     /// Go back from a detail to its list.
     Back,
-    /// Close the detail panel beside the Deployments or Nodes list.
+    /// Close the detail panel beside a Deployments, Nodes or other-kinds list.
     CloseDetail,
     /// Close the palette or the keyboard map.
     Close,
@@ -128,6 +135,8 @@ pub enum HintOn {
     Deployments,
     /// The Nodes list.
     Nodes,
+    /// One of the generic lists, `StatefulSets` to Roles.
+    Kinds,
     /// A pod's detail.
     Detail,
     /// The palette's own footer.
@@ -245,6 +254,7 @@ const HOME: &[HintOn] = &[HintOn::Home];
 const POD_LIST: &[HintOn] = &[HintOn::Pods];
 const DEPLOYMENT_LIST: &[HintOn] = &[HintOn::Deployments];
 const NODE_LIST: &[HintOn] = &[HintOn::Nodes];
+const KIND_LIST: &[HintOn] = &[HintOn::Kinds];
 const DETAIL: &[HintOn] = &[HintOn::Detail];
 const PALETTE: &[HintOn] = &[HintOn::Palette];
 
@@ -543,6 +553,64 @@ pub const BINDINGS: &[Binding] = &[
         "Close, one thing per press",
     )
     .hint(NODE_LIST, "Close")
+    .merged(),
+    // The keys of the generic lists (`StatefulSets` to Roles): the same five, with the same words.
+    Binding::new(
+        Scope::Kinds,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::ArrowUp,
+        Action::Up,
+        "↑ ↓",
+        "Rows",
+    )
+    .hint(KIND_LIST, "Rows")
+    .merged()
+    .repeats(),
+    Binding::new(
+        Scope::Kinds,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::ArrowDown,
+        Action::Down,
+        "↑ ↓",
+        "Rows",
+    )
+    .merged()
+    .repeats(),
+    Binding::new(
+        Scope::Kinds,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::Enter,
+        Action::Open,
+        "Enter",
+        "Open",
+    )
+    .hint(KIND_LIST, "Open")
+    .merged(),
+    Binding::new(
+        Scope::Kinds,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::Slash,
+        Action::FocusFilter,
+        "/",
+        "Filter",
+    )
+    .hint(KIND_LIST, "Search")
+    .merged()
+    .bar_last(),
+    Binding::new(
+        Scope::Kinds,
+        Group::Anywhere,
+        Modifiers::NONE,
+        Key::Escape,
+        Action::CloseDetail,
+        "Esc",
+        "Close, one thing per press",
+    )
+    .hint(KIND_LIST, "Close")
     .merged(),
     // The palette, while it is open.
     Binding::new(

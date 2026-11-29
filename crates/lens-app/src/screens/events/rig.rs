@@ -115,6 +115,13 @@ impl Rig {
                 started: None,
             },
             problems: self.problem_result.as_ref(),
+            kind: None,
+            kind_detail: None,
+            secrets: None,
+            custom: None,
+            discovery: None,
+            metrics: None,
+            overview: None,
         };
         let scope = NamespaceScope::All;
         let view = ShellView {

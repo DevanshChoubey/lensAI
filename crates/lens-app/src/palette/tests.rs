@@ -76,6 +76,22 @@ fn marker(title: &str) -> String {
         "Nodes" => "Live, watching 4 nodes".to_owned(),
         "Events" => EVENTS.to_owned(),
         "Problems" => "Everything in this cluster that is failing or stuck".to_owned(),
+        // Wave 4 task Q: the row counts are the mock's `KINDS` (`design/mock/index.html`), which
+        // the fixture's staging-eu repeats.
+        "StatefulSets" => "Live, watching 2 statefulsets".to_owned(),
+        "DaemonSets" => "Live, watching 2 daemonsets".to_owned(),
+        "Jobs" => "Live, watching 4 jobs".to_owned(),
+        "CronJobs" => "Live, watching 2 cronjobs".to_owned(),
+        "Services" => "Live, watching 4 services".to_owned(),
+        "Ingresses" => "Live, watching 3 ingresses".to_owned(),
+        "Network policies" => "Live, watching 3 network policies".to_owned(),
+        "ConfigMaps" => "Live, watching 3 configmaps".to_owned(),
+        "Autoscalers" => "Live, watching 2 autoscalers".to_owned(),
+        "Volume claims" => "Live, watching 3 volume claims".to_owned(),
+        "Volumes" => "Live, watching 2 volumes".to_owned(),
+        "Storage classes" => "Live, watching 2 storage classes".to_owned(),
+        "Service accounts" => "Live, watching 3 service accounts".to_owned(),
+        "Roles and bindings" => "Live, watching 3 roles and bindings".to_owned(),
         other => format!("{other} arrives in this wave"),
     }
 }
@@ -87,12 +103,47 @@ const EVENTS: &str = "Reasons";
 fn every_new_nav_entry_opens_its_screen() {
     // derived: wave-3 plan tasks O and N: each entry opens its screen, or its placeholder
     // while the screen is not built.
-    for title in ["Deployments", "Nodes", "Events", "Problems"] {
+    for title in [
+        "Deployments",
+        "Nodes",
+        "Events",
+        "Problems",
+        "Overview",
+        "Secrets",
+        "Custom resources",
+        "StatefulSets",
+        "DaemonSets",
+        "Jobs",
+        "CronJobs",
+        "Services",
+        "Ingresses",
+        "Network policies",
+        "ConfigMaps",
+        "Autoscalers",
+        "Volume claims",
+        "Volumes",
+        "Storage classes",
+        "Service accounts",
+        "Roles and bindings",
+    ] {
         let mut h = staging();
-        h.get_all_by_label(title)
-            .next()
-            .expect("a sidebar entry")
-            .click();
+        // The group header "Custom resources" comes before the entry of the same name.
+        let entries: Vec<_> = h.get_all_by_label(title).collect();
+        let entry = if title == "Custom resources" {
+            entries.last()
+        } else {
+            entries.first()
+        };
+        // The sidebar scrolls: the lower entries start out of view.
+        entry.expect("a sidebar entry").scroll_to_me();
+        h.run_steps(3);
+        let entries: Vec<_> = h.get_all_by_label(title).collect();
+        let entry = if title == "Custom resources" {
+            entries.last()
+        } else {
+            entries.first()
+        };
+        entry.expect("a sidebar entry").click();
         wait_until(&mut h, title, |h| has_label(h, &marker(title)));
     }
 }

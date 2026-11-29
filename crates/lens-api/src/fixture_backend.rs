@@ -24,6 +24,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 mod demo;
 mod demo_detail;
 mod demo_kinds;
+mod demo_sections;
 mod demo_workloads;
 mod io;
 mod io_wave4;

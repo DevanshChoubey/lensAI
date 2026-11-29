@@ -33,8 +33,8 @@ fn first<T>(steps: &[Step<T>], pred: impl Fn(&T) -> bool) -> Option<&T> {
     })
 }
 
-/// A generic row's detail: its cells as facts, named by the list's columns. No sections: the
-/// fixture does not model the per-kind extras.
+/// A generic row's detail: its cells as facts, named by the list's columns, and the mock's
+/// per-kind sections (`demo_sections`).
 pub(super) fn kind_detail(scenario: &Scenario, target: &ObjectRef) -> QueryResult<KindDetail> {
     let found = scenario
         .kinds
@@ -59,10 +59,11 @@ pub(super) fn kind_detail(scenario: &Scenario, target: &ObjectRef) -> QueryResul
         .filter(|(column, _)| **column != "Name" && **column != "Namespace")
         .map(|(column, cell)| ((*column).to_owned(), cell.clone()))
         .collect();
+    let sections = super::demo_sections::sections(scenario, target, &row);
     snapshot(KindDetail {
         row,
         facts,
-        sections: Vec::new(),
+        sections,
     })
 }
 
