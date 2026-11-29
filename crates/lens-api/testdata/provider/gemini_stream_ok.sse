@@ -1,0 +1,4 @@
+data: {"candidates":[{"content":{"parts":[{"text":"Two pods "}]}}]}
+
+data: {"candidates":[{"content":{"parts":[{"text":"crash [s1]."}]},"finishReason":"STOP"}]}
+

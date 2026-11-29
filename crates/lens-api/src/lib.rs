@@ -34,8 +34,9 @@ pub use api::{
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use assistant::{
-    ApiKey, AssistantInput, AssistantParts, KeyError, KeyNames, KeyVault, LogView, PROPOSE_TOOL,
-    ReadArgs, ReadLog, ReadResult, ReadTool, TurnPoll, TurnTicket, render,
+    ApiKey, AssistantInput, AssistantParts, HttpProvider, KeyError, KeyNames, KeyVault, LogView,
+    PROPOSE_TOOL, ProviderBuildError, ProviderConfig, ReadArgs, ReadLog, ReadResult, ReadTool,
+    TurnPoll, TurnTicket, render,
 };
 #[cfg(feature = "fixtures")]
 pub use assistant::{FIXTURE_HOST, FixtureHandle, FixtureScript};
