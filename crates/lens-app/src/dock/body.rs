@@ -1,6 +1,7 @@
 //! The terminal under the strip: the selected tab's grid, its banner lines, its keyboard.
 
 use super::keys::{Typed, from_event};
+use super::no_shell;
 use super::paint::{self, CursorAt, Grid, Metrics};
 use super::palette::TermPalette;
 use super::tab::Tab;
@@ -48,7 +49,8 @@ fn session_banner(tab: &Tab, ctx: &ContentCtx<'_>) -> Option<(String, TermColor)
     const BAD: TermColor = TermColor::Indexed(1);
     const MUTED: TermColor = TermColor::Indexed(8);
     match tab.state() {
-        TermState::Open => None,
+        // `NoShell` is drawn as its own card by `no_shell`, never as a banner.
+        TermState::Open | TermState::NoShell(_) => None,
         TermState::Connecting => Some(("Connecting…".to_owned(), MUTED)),
         TermState::Ended { at, reason } => Some((
             format!(
@@ -127,6 +129,12 @@ pub(super) fn show(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
         empty(ui, area, &pal);
         return;
     };
+    if let TermState::NoShell(found) = tab.state() {
+        let event = no_shell::show(ui, inner, &found, &pal);
+        dock.events.extend(event);
+        ui.advance_cursor_after_rect(area);
+        return;
+    }
     if has_focus && !modal {
         take_keys(ui, tab);
     }

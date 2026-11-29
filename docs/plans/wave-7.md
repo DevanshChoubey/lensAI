@@ -637,3 +637,16 @@ expand that pane; currently only double click works; the right pane should be ex
    - Pane-to-pane arrow moves on Pods re-ask the app, which ignores the pod already shown.
 4. **PNGs:** `cargo run -p lens-app --example side_pane --offline` writes `target/screens/pane-*.png`
    (pods closed/open/expanded, light and dark; narrow; deployments open). Mock: `<scratch folder>`.
+
+### U2 shell selection as built (wave7c/u2-shell)
+
+Bug: Shell on a distroless pod ended with "Session ended ...: Internal error occurred: Internal
+error occurred: ... exec: "sh": executable file not found in $PATH". The failure arrives on the
+exec status channel after the connection is up, so the fallback wraps connect, first-output probe
+and status together (`srelens_backend/terminal_exec.rs`), driven by `terminal/shell.rs::first_shell`
+(shared with the fixture). `SHELLS` = `/bin/sh`, `/bin/bash`, `/busybox/sh`, `/bin/ash`; the walk
+moves on only when the runtime's message is one of the two observed not-found forms for that very
+program (`classify`). Silent for 3 s counts as running. Explicit commands (node shell) never fall
+back. None found: `TermState::NoShell` (typed), drawn as a card (mock `#term=noshell`) with the
+shells tried, Copy command (`kubectl debug ...`) and Open logs. Doubled prefixes are collapsed
+(`tidy`). Not built: the gated "Start a debug container..." (see `docs/interface-requests.md`).

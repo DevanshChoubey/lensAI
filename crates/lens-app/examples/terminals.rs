@@ -15,7 +15,7 @@
 
 use anyhow::{Context as _, Result, bail};
 use egui_kittest::{Harness, kittest::Queryable};
-use lens_api::{FixtureBackend, LocalTerminalConfig, fixture_epoch};
+use lens_api::{ExecScript, FixtureBackend, LocalTerminalConfig, fixture_epoch};
 use lens_app::app::App;
 use lens_app::shell::ClockZone;
 use lens_core::Clock;
@@ -61,15 +61,15 @@ fn local_config(dir: PathBuf) -> LocalTerminalConfig {
 }
 
 fn harness(dark: bool) -> Result<H> {
+    harness_over(dark, FixtureBackend::demo())
+}
+
+fn harness_over(dark: bool, backend: FixtureBackend) -> Result<H> {
     let dir = std::env::temp_dir().join(format!("lens-terminals-example-{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
-    let app = App::new(
-        Arc::new(FixtureBackend::demo()),
-        Arc::new(TwoDaysLater),
-        Arc::new(|| {}),
-    )
-    .with_zone(ClockZone::Utc)
-    .with_local_terminal(local_config(dir));
+    let app = App::new(Arc::new(backend), Arc::new(TwoDaysLater), Arc::new(|| {}))
+        .with_zone(ClockZone::Utc)
+        .with_local_terminal(local_config(dir));
     let h = Harness::builder()
         .with_size(egui::vec2(1440.0, 900.0))
         .wgpu()
@@ -223,7 +223,33 @@ fn run(dark: bool) -> Result<()> {
     wait_for(&mut h, "the node shell confirmation", |h| {
         has(h, "Open node shell")
     })?;
-    save(&mut h, "nodeshell-confirm", dark)
+    save(&mut h, "nodeshell-confirm", dark)?;
+    drop(h);
+
+    // A container with none of the shells the engine tries (mock: `#term=noshell`).
+    let script = ExecScript {
+        installed_shells: Some(Vec::new()),
+        ..ExecScript::default()
+    };
+    let backend =
+        FixtureBackend::demo_with_exec("checkout", "checkout-api-7d9f8c6b5-2xkqp", &script);
+    let mut h = harness_over(dark, backend)?;
+    open_staging(&mut h)?;
+    go(&mut h, "Pods");
+    wait_for(&mut h, "the pods", |h| {
+        has(h, "checkout-api-7d9f8c6b5-2xkqp")
+    })?;
+    h.get_by_label("checkout-api-7d9f8c6b5-2xkqp").click();
+    h.run_steps(2);
+    h.key_press(egui::Key::S);
+    wait_for(&mut h, "the container picker", |h| {
+        has(h, "Which container")
+    })?;
+    h.get_by_label("Open shell in container api").click();
+    wait_for(&mut h, "the no-shell card", |h| {
+        has(h, "This container has no shell")
+    })?;
+    save(&mut h, "noshell", dark)
 }
 
 fn main() -> Result<()> {

@@ -1,0 +1,77 @@
+//! Live check of shell selection against the throwaway kind cluster, never part of the gates:
+//!
+//! ```text
+//! KUBECONFIG=e2e/.kube/config \
+//!   cargo run -p lens-api --example shell_check --offline -- nosh withsh
+//! ```
+//!
+//! It refuses to run unless `KUBECONFIG` is exactly that file and the context is exactly
+//! `kind-lens-e2e`, so it can never reach another cluster. It opens a shell exec on each named pod
+//! in namespace `shell-check` and prints the session's final state and output.
+
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a command-line tool that reports what it saw"
+)]
+
+use lens_api::{Api, SrelensBackend};
+use lens_core::{
+    ContextId, ObjectRef, ResourceKind, SystemClock, TermSize, TermState, TerminalKind,
+};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const KUBECONFIG: &str = "e2e/.kube/config";
+const CONTEXT: &str = "kind-lens-e2e";
+const NAMESPACE: &str = "shell-check";
+
+fn main() {
+    if std::env::var("KUBECONFIG").as_deref() != Ok(KUBECONFIG) {
+        eprintln!("refusing: KUBECONFIG must be exactly {KUBECONFIG}");
+        std::process::exit(2);
+    }
+    let pods: Vec<String> = std::env::args().skip(1).collect();
+    if pods.is_empty() {
+        eprintln!("usage: shell_check <pod>...   (pods in namespace {NAMESPACE})");
+        std::process::exit(2);
+    }
+    let Ok(api) = Api::new(
+        Arc::new(SrelensBackend::new(vec![PathBuf::from(KUBECONFIG)])),
+        Arc::new(SystemClock),
+        Arc::new(|| {}),
+    ) else {
+        eprintln!("could not start the runtime");
+        std::process::exit(1);
+    };
+    for pod in pods {
+        let kind = TerminalKind::PodExec {
+            target: ObjectRef {
+                context: ContextId(CONTEXT.to_owned()),
+                namespace: Some(NAMESPACE.to_owned()),
+                kind: ResourceKind::Pod,
+                name: pod.clone(),
+            },
+            container: if pod == "nosh" { "pause" } else { "alpine" }.to_owned(),
+            command: Vec::new(),
+        };
+        let mut session = api.open_terminal(&kind, TermSize::default());
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while session.state() == TermState::Connecting && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        if session.state() == TermState::Open {
+            let _ = session.write(b"echo shell=$0; exit 0\r");
+            let end = Instant::now() + Duration::from_secs(10);
+            while session.state().is_live() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+        let out = session.read_from(0);
+        println!("== pod {pod}");
+        println!("state: {:?}", session.state());
+        println!("output: {:?}", String::from_utf8_lossy(&out.bytes));
+        session.close();
+    }
+}

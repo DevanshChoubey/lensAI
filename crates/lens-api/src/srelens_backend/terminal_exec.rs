@@ -18,7 +18,10 @@ use super::kube_error::call;
 use super::write_error::describe;
 use crate::actions::target_of;
 use crate::backend::BoxFuture;
-use crate::terminal::{ExecRequest, TermInput, TermIo};
+use crate::terminal::{
+    Attempt, ExecCommand, ExecError, ExecFailure, ExecRequest, Selection, TermInput, TermIo,
+    classify, first_shell, no_shell_state, tidy,
+};
 use futures::channel::mpsc::Sender;
 use lens_core::{QueryError, QueryErrorKind, Target};
 use srelens_kube::client_cache::ClientCache;
@@ -26,9 +29,11 @@ use srelens_kube::k8s_openapi::api::core::v1::Pod;
 use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::Status;
 use srelens_kube::kube::Api;
 use srelens_kube::kube::api::{AttachParams, AttachedProcess, TerminalSize};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// How long a container may take to start before the exec gives up. A debug pod on a node that
 /// has to pull its image is the slow case.
@@ -168,11 +173,11 @@ pub(super) fn exit_reason(status: Option<&Status>) -> Option<String> {
         return Some(format!("the shell exited with code {code}"));
     }
     let said = |field: &Option<String>| field.clone().filter(|s| !s.is_empty());
-    Some(
-        said(&status.message)
+    Some(tidy(
+        &said(&status.message)
             .or_else(|| said(&status.reason))
             .unwrap_or_else(|| "the command failed".to_owned()),
-    )
+    ))
 }
 
 /// Why a session whose output ended sent no status: the pod is gone, when the cluster says so.
@@ -186,6 +191,147 @@ async fn reason_without_status(api: &Api<Pod>, pod: &str) -> Option<String> {
     }
 }
 
+type Stdout = Box<dyn AsyncRead + Send + Unpin>;
+type Stdin = Box<dyn AsyncWrite + Send + Unpin>;
+type StatusFuture = Pin<Box<dyn Future<Output = Option<Status>> + Send>>;
+
+/// How long a shell may stay silent before it counts as running. A shell that does not exist
+/// fails at once; one that starts prints a prompt on a TTY.
+const PROBE: Duration = Duration::from_secs(3);
+/// How long to wait for output that was already on its way when the status arrived.
+const DRAIN: Duration = Duration::from_millis(50);
+
+/// An exec that is connected: its streams, its status and the first output read.
+struct Started {
+    attached: AttachedProcess,
+    status: Option<StatusFuture>,
+    size_tx: Option<Sender<TerminalSize>>,
+    stdout: Stdout,
+    stdin: Stdin,
+    /// Output read while finding out whether the command started; shown first.
+    first: Vec<u8>,
+}
+
+/// What one start of a command came to, once it is known not to be a missing program.
+enum Outcome {
+    /// It is running.
+    Live(Started),
+    /// It ended before showing anything: the reason when the exec says one, and any output.
+    Over {
+        reason: Option<String>,
+        tail: Vec<u8>,
+    },
+}
+
+fn clean(mut error: QueryError) -> QueryError {
+    error.message = tidy(&error.message);
+    error
+}
+
+/// Connects the exec and takes its streams. Sends the first size.
+async fn connect(
+    api: &Api<Pod>,
+    request: &ExecRequest,
+    command: Vec<String>,
+    shown: &Target,
+) -> Result<Started, QueryError> {
+    let params = attach_params(&request.container);
+    let mut attached = call(api.exec(&request.target.name, command, &params))
+        .await
+        .map_err(|e| clean(describe(&e, shown)))?;
+    let mut size_tx = attached.terminal_size();
+    if let Some(tx) = size_tx.as_mut() {
+        let _ = tx.try_send(TerminalSize {
+            width: request.size.cols,
+            height: request.size.rows,
+        });
+    }
+    let status = attached
+        .take_status()
+        .map(|f| -> StatusFuture { Box::pin(f) });
+    let stdout: Stdout = Box::new(
+        attached
+            .stdout()
+            .ok_or_else(|| failure(shown, "the exec returned no output stream"))?,
+    );
+    let stdin: Stdin = Box::new(
+        attached
+            .stdin()
+            .ok_or_else(|| failure(shown, "the exec returned no input stream"))?,
+    );
+    Ok(Started {
+        attached,
+        status,
+        size_tx,
+        stdout,
+        stdin,
+        first: Vec::new(),
+    })
+}
+
+/// Waits for the first output or the end of the exec. The failure a missing program causes
+/// arrives on the status channel after the connection is up, with no output.
+async fn probe(mut started: Started) -> (Outcome, Option<Status>) {
+    let mut buf = vec![0_u8; READ_CHUNK];
+    let mut status = started.status.take();
+    let ended = tokio::select! {
+        read = started.stdout.read(&mut buf) => match read {
+            Ok(n) if n > 0 => {
+                started.first = buf.get(..n).unwrap_or_default().to_vec();
+                started.status = status;
+                return (Outcome::Live(started), None);
+            }
+            Ok(_) | Err(_) => None,
+        },
+        done = async { match status.as_mut() { Some(f) => f.await, None => std::future::pending().await } } => Some(done),
+        () = tokio::time::sleep(PROBE) => {
+            started.status = status;
+            return (Outcome::Live(started), None);
+        }
+    };
+    let mut tail = Vec::new();
+    while let Ok(Ok(n)) = tokio::time::timeout(DRAIN, started.stdout.read(&mut buf)).await {
+        if n == 0 {
+            break;
+        }
+        tail.extend_from_slice(buf.get(..n).unwrap_or_default());
+    }
+    let _ended = started.attached.join().await;
+    let final_status = match ended {
+        Some(done) => done,
+        None => match status {
+            Some(f) => f.await,
+            None => None,
+        },
+    };
+    (Outcome::Over { reason: None, tail }, final_status)
+}
+
+/// Starts `program` as a shell and says whether the runtime found it.
+async fn attempt(
+    api: &Api<Pod>,
+    request: &ExecRequest,
+    program: &'static str,
+    shown: &Target,
+) -> Result<Attempt<Outcome>, QueryError> {
+    let started = connect(api, request, vec![program.to_owned()], shown).await?;
+    let (outcome, status) = probe(started).await;
+    let Outcome::Over { tail, .. } = outcome else {
+        return Ok(Attempt::Ran(outcome));
+    };
+    let reason = exit_reason(status.as_ref());
+    if let Some(text) = &reason
+        && classify(program, text) == ExecFailure::ExecutableNotFound
+    {
+        return Ok(Attempt::Missing);
+    }
+    let reason = match reason {
+        Some(reason) => Some(reason),
+        None => reason_without_status(api, &request.target.name).await,
+    };
+    Ok(Attempt::Ran(Outcome::Over { reason, tail }))
+}
+
 /// How the pump stopped.
 enum Stop {
     /// The command's output ended: it exited or the connection closed.
@@ -195,29 +341,23 @@ enum Stop {
 }
 
 async fn pump(
-    attached: &mut AttachedProcess,
+    stdout: &mut Stdout,
+    stdin: &mut Stdin,
     mut size_tx: Option<Sender<TerminalSize>>,
     io: &mut TermIo,
-    shown: &Target,
-) -> Result<Stop, QueryError> {
-    let mut stdout = attached
-        .stdout()
-        .ok_or_else(|| failure(shown, "the exec returned no output stream"))?;
-    let mut stdin = attached
-        .stdin()
-        .ok_or_else(|| failure(shown, "the exec returned no input stream"))?;
+) -> Stop {
     let mut buf = vec![0_u8; READ_CHUNK];
     loop {
         tokio::select! {
             read = stdout.read(&mut buf) => match read {
-                Ok(0) | Err(_) => return Ok(Stop::Output),
+                Ok(0) | Err(_) => return Stop::Output,
                 Ok(n) => io.output.bytes(buf.get(..n).unwrap_or_default()),
             },
             input = io.input.recv() => match input {
-                None => return Ok(Stop::Closed),
+                None => return Stop::Closed,
                 Some(TermInput::Bytes(bytes)) => {
                     if stdin.write_all(&bytes).await.is_err() || stdin.flush().await.is_err() {
-                        return Ok(Stop::Output);
+                        return Stop::Output;
                     }
                 }
                 Some(TermInput::Resize(size)) => {
@@ -231,16 +371,55 @@ async fn pump(
     }
 }
 
-async fn run(
-    cache: Arc<ClientCache>,
-    request: ExecRequest,
+/// Shows what a started command does until it ends or the session is closed.
+async fn serve(
+    api: &Api<Pod>,
+    name: &str,
+    outcome: Outcome,
     mut io: TermIo,
 ) -> Result<(), QueryError> {
+    let mut started = match outcome {
+        Outcome::Live(started) => started,
+        Outcome::Over { reason, tail } => {
+            io.output.bytes(&tail);
+            if let Some(reason) = reason {
+                io.output.ended(tidy(&reason));
+            }
+            return Ok(());
+        }
+    };
+    io.output.bytes(&started.first);
+    io.output.opened();
+    let size_tx = started.size_tx.take();
+    let stop = pump(&mut started.stdout, &mut started.stdin, size_tx, &mut io).await;
+    match stop {
+        // Dropping `started` aborts the connection.
+        Stop::Closed => Ok(()),
+        Stop::Output => {
+            // Join first: it lets the connection task finish and post its status.
+            let _ended = started.attached.join().await;
+            let status = match started.status.take() {
+                Some(status) => status.await,
+                None => None,
+            };
+            let reason = match exit_reason(status.as_ref()) {
+                Some(reason) => Some(reason),
+                None => reason_without_status(api, name).await,
+            };
+            if let Some(reason) = reason {
+                io.output.ended(reason);
+            }
+            Ok(())
+        }
+    }
+}
+
+async fn run(cache: Arc<ClientCache>, request: ExecRequest, io: TermIo) -> Result<(), QueryError> {
     let shown = target_of(&request.target);
     let Some(namespace) = request.target.namespace.as_deref() else {
         return Err(failure(&shown, "a pod needs a namespace"));
     };
-    if request.command.is_empty() {
+    if matches!(&request.command, ExecCommand::Explicit(c) if c.is_empty()) {
         return Err(failure(&shown, "no command was given to run"));
     }
     let client = cache
@@ -250,39 +429,27 @@ async fn run(
     let api: Api<Pod> = Api::namespaced(client, namespace);
     let name = request.target.name.as_str();
     wait_for_running(&api, name, &request.container, &shown).await?;
-    let params = attach_params(&request.container);
-    let mut attached = call(api.exec(name, request.command.clone(), &params))
-        .await
-        .map_err(|e| describe(&e, &shown))?;
-    let mut size_tx = attached.terminal_size();
-    if let Some(tx) = size_tx.as_mut() {
-        let _ = tx.try_send(TerminalSize {
-            width: request.size.cols,
-            height: request.size.rows,
-        });
-    }
-    let status = attached.take_status();
-    io.output.opened();
-    match pump(&mut attached, size_tx, &mut io, &shown).await? {
-        // Dropping `attached` aborts the connection.
-        Stop::Closed => Ok(()),
-        Stop::Output => {
-            // Join first: it lets the connection task finish and post its status.
-            let _ended = attached.join().await;
-            let status = match status {
-                Some(status) => status.await,
-                None => None,
-            };
-            let reason = match exit_reason(status.as_ref()) {
-                Some(reason) => Some(reason),
-                None => reason_without_status(&api, name).await,
-            };
-            if let Some(reason) = reason {
-                io.output.ended(reason);
-            }
-            Ok(())
+    let outcome = match &request.command {
+        ExecCommand::Explicit(command) => {
+            let started = connect(&api, &request, command.clone(), &shown).await?;
+            Outcome::Live(started)
         }
-    }
+        ExecCommand::Shell => {
+            let walk = first_shell(&request.container, |program| {
+                attempt(&api, &request, program, &shown)
+            })
+            .await?;
+            match walk {
+                Selection::Running(outcome) => outcome,
+                Selection::NoShell(ExecError::NoShell { container, tried }) => {
+                    io.output
+                        .no_shell(no_shell_state(&request.target, &container, tried));
+                    return Ok(());
+                }
+            }
+        }
+    };
+    serve(&api, name, outcome, io).await
 }
 
 /// Runs `request.command` in the container with a TTY until it ends or the future is dropped.
@@ -430,5 +597,20 @@ mod tests {
             Some("the command failed")
         );
         assert_eq!(exit_reason(None), None);
+    }
+
+    #[test]
+    fn a_failure_with_a_doubled_prefix_is_shown_with_one() {
+        // observed: the owner's report of 2026-11-29 and `kubectl exec` on a kind node the same
+        // day show "Internal error occurred: Internal error occurred: " at the start of the
+        // server's message. Expected: derived by hand, a single prefix and the cause untouched.
+        let doubled = status(json!({"status": "Failure", "message":
+            "Internal error occurred: Internal error occurred: error executing command in container: exec: \"sh\": executable file not found in $PATH"}));
+        assert_eq!(
+            exit_reason(Some(&doubled)).as_deref(),
+            Some(
+                "Internal error occurred: error executing command in container: exec: \"sh\": executable file not found in $PATH"
+            )
+        );
     }
 }

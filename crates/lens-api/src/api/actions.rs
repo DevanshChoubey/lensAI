@@ -98,14 +98,26 @@ impl Api {
         );
         let gate = std::sync::Arc::clone(&self.gate);
         let backend = std::sync::Arc::clone(&self.backend);
+        let recorder = self.twin_recorder(
+            plan.origin(),
+            lens_core::BoundTo {
+                context: plan.target().context.clone(),
+                namespace: plan.target().namespace.clone(),
+                version: Some(plan.resource_version().to_owned()),
+            },
+        );
         self.spawn_ticket(span, async move {
             if let Some(reason) = plan.refusal(&confirmation, &gate) {
                 tracing::info!(%reason, "confirmation refused");
                 return ActionOutcome::Cancelled { reason };
             }
-            backend
+            let outcome = backend
                 .execute(&plan.action(), plan.target(), plan.resource_version())
-                .await
+                .await;
+            if let Some(recorder) = recorder {
+                recorder.record(&crate::twin::Ended::from(&outcome));
+            }
+            outcome
         })
     }
 

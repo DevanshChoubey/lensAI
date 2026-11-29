@@ -10,6 +10,7 @@
 
 mod body;
 mod keys;
+mod no_shell;
 mod paint;
 mod palette;
 mod picker;
@@ -43,6 +44,13 @@ pub(crate) enum DockEvent {
     NewLocal,
     /// "New terminal", node shell on the named node of the open context.
     NewNodeShell(String),
+    /// "Open logs" on a pod whose container has no shell.
+    OpenLogs {
+        /// The pod's namespace.
+        namespace: Option<String>,
+        /// The pod.
+        name: String,
+    },
 }
 
 /// A node shell's closed tab, kept until its debug pod's deletion has an answer.
