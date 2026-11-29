@@ -8,11 +8,11 @@
 //!   written by hand from the mock's node and edge lists, never produced by `topology_view`.
 
 use lens_core::{
-    CapNotice, EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, HiddenCount, IngressBackend,
-    IngressInput, IngressRule, MissingKind, MissingNode, NodeId, NodeKind, Placed, PortRef,
-    QueryErrorKind, Readiness, ServiceInput, TOPOLOGY_NODE_CAP, Tone, TopologyEdge, TopologyGraph,
-    TopologyInputs, TopologyLayout, TopologyNode, TopologySummary, TopologyView, WorkloadInput,
-    WorkloadKind,
+    CapNotice, CardLines, EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, HiddenCount,
+    IngressBackend, IngressInput, IngressRule, MissingKind, MissingNode, NodeId, NodeKind, Placed,
+    PortRef, QueryErrorKind, Readiness, ServiceInput, TOPOLOGY_NODE_CAP, Tone, TopologyEdge,
+    TopologyGraph, TopologyInputs, TopologyLayout, TopologyNode, TopologySummary, TopologyView,
+    WorkloadInput, WorkloadKind,
 };
 use std::collections::BTreeMap;
 
@@ -263,6 +263,7 @@ fn node(
         port,
         readiness,
         tone,
+        lines: None,
     }
 }
 
@@ -491,18 +492,18 @@ pub fn view_partial() -> TopologyView {
         why: QueryErrorKind::Forbidden,
         node: NodeId("missing-ingress".to_owned()),
     }];
-    graph.nodes.insert(
-        0,
-        node(
-            "missing-ingress",
-            NodeKind::Placeholder,
-            None,
-            "Ingresses",
-            Readiness::NotChecked,
-            Tone::Idle,
-            None,
-        ),
+    let mut stand_in = node(
+        "missing-ingress",
+        NodeKind::Placeholder,
+        None,
+        "Ingresses",
+        Readiness::NotChecked,
+        Tone::Idle,
+        None,
     );
+    // The mock's dashed box: "Ingresses" over "not readable".
+    stand_in.lines = Some(CardLines::unreadable("Ingresses"));
+    graph.nodes.insert(0, stand_in);
     summarised(TopologyView {
         graph,
         layout: layout(
@@ -527,7 +528,8 @@ fn capped(hidden_not_ready: u32) -> TopologyView {
     for i in 0..filler {
         let id = format!("fill-{i}");
         let layer = u16::try_from(i % 6).unwrap_or(0);
-        let row = u16::try_from(2 + i / 6).unwrap_or(u16::MAX);
+        // Rows from 3: the mock's Ingress is at row 1 and its "+ 262 more objects" box at row 2.
+        let row = u16::try_from(3 + i / 6).unwrap_or(u16::MAX);
         graph.nodes.push(node(
             &id,
             NodeKind::Deployment,
@@ -566,14 +568,10 @@ fn capped(hidden_not_ready: u32) -> TopologyView {
         ],
         hidden_not_ready,
     });
-    // The mock puts the "+ 262 more objects" box in layer 0, below the last node of that layer.
-    let below = placed_nodes
-        .iter()
-        .filter(|p| p.layer == 0)
-        .map(|p| p.row.saturating_add(1))
-        .max()
-        .unwrap_or(0);
-    graph.nodes.push(node(
+    // The mock puts the "+ 262 more objects" box in layer 0 at row 2, under its one Ingress
+    // (`translate(TOPO_L, 24+2*TOPO_ROW)`), not at the foot of the layer: the filler above starts
+    // at row 3.
+    let mut more = node(
         "more",
         NodeKind::Placeholder,
         None,
@@ -581,8 +579,10 @@ fn capped(hidden_not_ready: u32) -> TopologyView {
         Readiness::NotChecked,
         Tone::Idle,
         None,
-    ));
-    placed_nodes.push(placed("more", 0, below));
+    );
+    more.lines = Some(CardLines::hidden(262));
+    graph.nodes.push(more);
+    placed_nodes.push(placed("more", 0, 2));
     let rows = placed_nodes
         .iter()
         .map(|p| p.row)

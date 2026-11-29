@@ -7,7 +7,7 @@
 //! 2. Layer by longest path (Kahn's algorithm, queue in sort order).
 //! 3. Order each layer by four barycenter sweeps (down, up, down, up). Barycenters are compared
 //!    by cross-multiplication, ties by previous row, then by sort order. Placeholders then move
-//!    below the rest of their layer.
+//!    to just under the first node of their layer.
 
 use lens_core::{NodeId, NodeKind, Placed, TopologyGraph, TopologyLayout, TopologyNode};
 use std::cmp::Ordering;
@@ -272,10 +272,18 @@ fn order_layers(layer: &[usize], succ: &Adjacency, pred: &Adjacency, last: &[boo
             }
         }
     }
-    // A stand-in box has no links, so no barycenter places it: it goes below the rest of its
-    // layer, as the mock draws "+ N more objects".
+    // A stand-in box has no links, so no barycenter places it: it goes directly under the first
+    // node of its layer, as the mock draws "+ N more objects" under its one Ingress. (At the
+    // foot of a long first layer it would be off screen.)
     for list in &mut members {
-        list.sort_by_key(|p| (at(last, *p, false), at(&row, *p, 0)));
+        let (boxes, real): (Vec<usize>, Vec<usize>) =
+            list.iter().copied().partition(|p| at(last, *p, false));
+        let mut real = real;
+        real.sort_by_key(|p| at(&row, *p, 0));
+        let mut ordered: Vec<usize> = real.iter().take(1).copied().collect();
+        ordered.extend(boxes);
+        ordered.extend(real.iter().skip(1).copied());
+        *list = ordered;
         for (r, p) in list.iter().enumerate() {
             put(&mut row, *p, r);
         }

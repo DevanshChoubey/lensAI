@@ -282,9 +282,42 @@ pub struct TopologyNode {
     pub port: Option<u16>,
     /// How ready it is.
     pub readiness: Readiness,
-    /// Its colour: Bad when fewer are ready than wanted and none are, Warn when partly ready, Ok
-    /// when all are, Idle when not checked (rule C5).
+    /// Its colour: Bad when none are ready or fewer than half are, Warn when at least half but
+    /// not all are, Ok when all are, Idle when not checked (rule C5).
     pub tone: Tone,
+    /// The card's two text lines when the engine words them itself: a placeholder says
+    /// "Ingresses" over "not readable", or "Hidden" over "+ 262 more objects" (the mock's two
+    /// boxes). `None` for every other node, whose card is drawn from its kind, namespace, port,
+    /// name and readiness.
+    pub lines: Option<CardLines>,
+}
+
+/// The two text lines of a placeholder's card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardLines {
+    /// The small first line.
+    pub first: String,
+    /// The bold second line.
+    pub second: String,
+}
+
+impl CardLines {
+    /// The lines of a stand-in for a kind that could not be read: the kind in the plural over
+    /// "not readable".
+    pub fn unreadable(kind_plural: &str) -> Self {
+        Self {
+            first: kind_plural.to_owned(),
+            second: "not readable".to_owned(),
+        }
+    }
+
+    /// The lines of the `+ N more objects` box the cap leaves.
+    pub fn hidden(count: u32) -> Self {
+        Self {
+            first: "Hidden".to_owned(),
+            second: format!("+ {count} more objects"),
+        }
+    }
 }
 
 /// Why an edge exists (the side panel's "Why these edges exist").

@@ -189,15 +189,23 @@ fn many_failing_says_some_not_ready_objects_are_hidden_too() {
 #[test]
 fn the_partial_banner_names_the_kind_and_marks_the_missing_box() {
     // provenance: mock partial: "Incomplete: you cannot list Ingresses" and a dashed box where
-    // the Ingress would be. The mock's two lines are "Ingresses" / "not readable"; the engine's card
-    // has the fixed kind line "Not drawn" (lens-core) over the name "Ingresses".
+    // the Ingress would be. The mock's two lines are "Ingresses" / "not readable" (`k` and `n` of
+    // the partial state); the engine now words the card itself (`TopologyNode::lines`), so the
+    // pin changed from the old fixed kind line "Not drawn Ingresses" to the mock's two lines.
     let h = harness(TopologyOutcome::View(fx::view_partial()), None);
     assert!(shown(&h, "Incomplete: you cannot list Ingresses"));
-    assert!(shown(&h, "Not drawn Ingresses"));
+    assert!(shown(&h, "Ingresses not readable"));
     assert_eq!(
         words::partial_title(&fx::view_partial().graph.missing),
         "Incomplete: you cannot list Ingresses"
     );
+}
+
+#[test]
+fn the_capped_box_says_hidden_over_the_count() {
+    // provenance: mock capped state: the dashed box's lines are "Hidden" and "+ 262 more objects".
+    let h = harness(TopologyOutcome::View(fx::view_capped()), None);
+    assert!(shown(&h, "Hidden + 262 more objects"));
 }
 
 #[test]

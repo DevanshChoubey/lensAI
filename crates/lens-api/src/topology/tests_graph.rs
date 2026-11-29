@@ -173,22 +173,25 @@ fn s(text: &str) -> String {
 fn nodes_and_tones_of_the_scenario() {
     // provenance: derived by hand from the plan. Sorted by (kind rank, namespace, name); ids
     // are `Kind/namespace/name`. Tones by the documented rule: all ready Ok, none ready of
-    // some Bad, partly ready Warn, nothing wanted Idle. Services read their EndpointSlice
-    // counts (risk/scorer 0 of 1 Bad, shop/cache 1 of 3 Warn, shop/web 2 of 2 Ok); a Service
+    // under half ready Bad, half or more but not all Warn, nothing wanted Idle (changed in the
+    // close-out of Wave 6 from "Bad only when none are ready": the mock's `TOPO` paints 1 of 3
+    // red, so shop/cache at 1 of 3 is now Bad, as is its StatefulSet; 1 of 2 stays Warn in
+    // `tests_view`). Services read their EndpointSlice
+    // counts (risk/scorer 0 of 1 Bad, shop/cache 1 of 3 Bad, shop/web 2 of 2 Ok); a Service
     // with no slice has 0 of 0 endpoints (headless: Idle). Workloads read ready of desired
-    // (risk/scorer 0/1 Bad, shop/web 2/2 Ok, shop/cache 1/3 Warn). External hosts are Idle, Not
+    // (risk/scorer 0/1 Bad, shop/web 2/2 Ok, shop/cache 1/3 Bad). External hosts are Idle, Not
     // checked, id `ExternalHost//host[:port]`; `report.shop` is two labels naming no Service
     // `report` in `shop`, so it is a public name; an Ingress is Ok, Not checked.
     let g = build_graph(&scenario(), &NamespaceScope::All);
     let expected = vec![
         (s("Ingress/shop/web"), Tone::Ok, Readiness::NotChecked),
         (s("Service/risk/scorer"), Tone::Bad, counts(0, 1)),
-        (s("Service/shop/cache"), Tone::Warn, counts(1, 3)),
+        (s("Service/shop/cache"), Tone::Bad, counts(1, 3)),
         (s("Service/shop/headless"), Tone::Idle, counts(0, 0)),
         (s("Service/shop/web"), Tone::Ok, counts(2, 2)),
         (s("Deployment/risk/scorer"), Tone::Bad, counts(0, 1)),
         (s("Deployment/shop/web"), Tone::Ok, counts(2, 2)),
-        (s("StatefulSet/shop/cache"), Tone::Warn, counts(1, 3)),
+        (s("StatefulSet/shop/cache"), Tone::Bad, counts(1, 3)),
         (
             s("ExternalHost//db.example.com:5432"),
             Tone::Idle,
@@ -212,7 +215,8 @@ fn edges_say_why_they_exist() {
     // default backend is an edge too. Selector: Service to each workload of its namespace whose
     // pod labels hold every selector pair (the headless Service has no selector: none). Env:
     // `scorer.risk.svc` is Service scorer in risk (Bad: red edge); `db.example.com:5432` is
-    // external (dotted); `cache` is Service cache in the workload's own namespace (Warn: plain);
+    // external (dotted); `cache` is Service cache in the workload's own namespace (1 of 3 ready
+    // is under half, so Bad: red edge, as the mock's edges to payments-gateway at 1 of 3);
     // `nothing` is a bare name matching no Service: no edge; `report.shop` is not a Service:
     // external (dotted). Sorted by (from, to, why).
     let g = build_graph(&scenario(), &NamespaceScope::All);
@@ -240,7 +244,7 @@ fn edges_say_why_they_exist() {
             "Deployment/shop/web",
             "Service/shop/cache",
             "env CACHE_HOST on Deployment web names cache",
-            EdgeStyle::Plain,
+            EdgeStyle::Bad,
         ),
         e(
             "Ingress/shop/web",
@@ -270,7 +274,7 @@ fn edges_say_why_they_exist() {
             "Service/shop/cache",
             "StatefulSet/shop/cache",
             "Service selector app=cache matches StatefulSet cache",
-            EdgeStyle::Plain,
+            EdgeStyle::Bad,
         ),
         e(
             "Service/shop/web",
@@ -329,8 +333,10 @@ fn a_namespace_scope_drops_other_objects_and_marks_a_linked_service_outside_it()
     // namespace outside the scope becomes a dashed OutOfScope placeholder, never silence"; and
     // from the mock's namespace-scope branch (a linked object outside it is "Outside scope",
     // not readable, dashed). `scorer.risk.svc` names namespace `risk` for certain (`.svc`), so
-    // in scope `shop` it is an `OutOfScope` node: Idle, Not checked, a plain (not dotted)
-    // edge, because the Service is in the cluster. The `risk` Service and Deployment are gone.
+    // in scope `shop` it is an `OutOfScope` node: Idle, Not checked, and a dotted edge: the
+    // mock's `topoSvg` classes an edge by its target's `c==="ext"`, which the "Outside scope"
+    // box has (changed in the Wave 6 close-out from a plain edge "because the Service is in the
+    // cluster"; the mock is the contract). The `risk` Service and Deployment are gone.
     let g = build_graph(&scenario(), &NamespaceScope::One(s("shop")));
     let ids: Vec<&str> = g.nodes.iter().map(|n| n.id.0.as_str()).collect();
     assert_eq!(
@@ -365,7 +371,7 @@ fn a_namespace_scope_drops_other_objects_and_marks_a_linked_service_outside_it()
         .iter()
         .find(|e| e.to == outside.id)
         .expect("an edge to it");
-    assert_eq!(edge.style, EdgeStyle::Plain);
+    assert_eq!(edge.style, EdgeStyle::Dotted);
     assert_eq!(
         edge.why,
         "env SCORER_URL on Deployment web names scorer.risk.svc"
