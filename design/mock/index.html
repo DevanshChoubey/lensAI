@@ -688,7 +688,9 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .ho-p{width:100%;font-family:var(--mono);font-size:12px;resize:vertical;line-height:1.5;min-height:74px}
 .ho-h{color:var(--ink-3);font-size:12px;margin-top:4px}
 .dialog.ho{width:600px}
-.dialog.ho .dialog-b{max-height:calc(100vh - 210px);overflow:auto}
+.dialog.ho{max-height:calc(100vh - 32px);display:flex;flex-direction:column}
+.dialog.ho .dialog-b{max-height:calc(100vh - 210px);overflow:auto;min-height:0;flex:1 1 auto}
+.dialog.ho .dialog-f{flex:none}
 .term .aiw{white-space:pre-wrap;word-break:break-word}
 .dock-tabs .dt .ai-mk{display:inline-grid;place-items:center;flex:none;color:var(--accent)}
 .dock-tabs .dt .ai-mk .ph{font-size:12px}
@@ -699,6 +701,19 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .cli-form label{display:block;margin:8px 0 0;font-weight:500}
 .cli-form label:first-child{margin-top:0}
 .cli-form .typename{margin-top:4px}
+.prodbtn{display:inline-flex;flex-direction:column;align-items:flex-start;vertical-align:top;max-width:380px}
+.prodbtn .ho-h{margin-top:4px}
+.prodnote-block{padding-top:0}
+.prpr{margin-top:10px}
+.prpr label{display:block;margin:8px 0 0;font-weight:500}
+.prpr .typename{display:block;width:100%;margin-top:4px}
+.prsrc{margin-top:10px}
+.prsrc dd{word-break:break-all}
+.prpick{display:grid;gap:6px;margin-top:8px}
+.prpick .pk{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-m);cursor:pointer;font-weight:400}
+.prpick .pk .sub{display:block;color:var(--ink-3);font-size:12px}
+.prdiff{margin-top:8px}
+.prcmd{margin-top:10px}
 </style>
 
 </head>
@@ -1144,7 +1159,7 @@ function detailPane(mode){
     <div class="dsec"><h3>Containers</h3>
       <div class="ctr"><div class="row"><span class="st ${p.bad?"bad":"ok"}">${p.bad?"Waiting":"Running"}</span><b>${p.owner==="checkout-api"?"api":"gateway"}</b><span class="muted mono">registry.example.com/${p.owner}:${p.owner==="payments-gateway"?"7.0.0":"4.12.0"}</span></div>
         <div class="muted" style="margin-top:4px">Requests 250m CPU, 256 MiB. Limits 1 CPU, 512 MiB. Ports 8080/TCP.</div>
-        <div style="display:flex;gap:6px;margin-top:8px"><button class="btn" data-go="logs">Logs</button><button class="btn" data-act="shell">Shell</button><button class="btn" data-act="debug">Debug container</button></div></div>
+        <div style="display:flex;gap:6px;margin-top:8px"><button class="btn" data-go="logs">Logs</button>${P(`<button class="btn" data-act="shell">Shell</button>`,"Shell","terminal-window")}${P(`<button class="btn" data-act="debug">Debug container</button>`,"Debug container","terminal-window")}</div></div>
       ${p.owner==="checkout-api"?`<div class="ctr"><div class="row"><span class="st ok">Running</span><b>mesh-proxy</b><span class="muted mono">registry.example.com/mesh-proxy:1.21</span></div></div>`:""}
     </div>
     <div class="dsec"><h3>Labels</h3>${["app="+p.owner,"tier=backend","team=payments-core"].map(l=>`<span class="badge" style="margin:0 4px 4px 0">${l}</span>`).join("")}</div>`;
@@ -1159,10 +1174,11 @@ function detailPane(mode){
         <div style="margin-top:6px"><span class="st ${stClass(p.st)}">${p.st}</span> <span class="muted">${p.ready} ready, ${p.rs} restarts, ${p.age}</span></div></div>
       </div>
       <div class="acts">
-        <button class="btn" data-go="logs">${ic("scroll")}Logs <kbd>L</kbd></button><button class="btn" data-act="shell">${ic("terminal-window")}Shell <kbd>S</kbd></button>
+        <button class="btn" data-go="logs">${ic("scroll")}Logs <kbd>L</kbd></button>${P(`<button class="btn" data-act="shell">${ic("terminal-window")}Shell <kbd>S</kbd></button>`,"Shell","terminal-window")}
         <button class="btn" data-act="forward">${ic("plugs-connected")}Forward <kbd>F</kbd></button><button class="btn" data-go="yaml">${ic("pencil-simple")}Edit <kbd>Y</kbd></button>${handoffBtn("pod")}
-        <button class="btn danger" data-confirm="evict">${ic("arrow-square-out")}Evict</button><button class="btn danger" data-confirm="delete">${ic("trash")}Delete</button>
+        ${isProd(ctx())?"":`<button class="btn danger" data-confirm="evict">${ic("arrow-square-out")}Evict</button><button class="btn danger" data-confirm="delete">${ic("trash")}Delete</button>`}
       </div></div>
+    ${isProd(ctx())?prodNote("restart, evict, delete and shell"):""}
     <div class="subtabs" role="tablist">${tabs}</div>${body}`;
 }
 SCREENS.detail = () => {
@@ -1623,7 +1639,8 @@ function kindDetail(kind, key, mode){
       ${[["Ready",n.status==="NotReady"?"False":"True"],["MemoryPressure","False"],["DiskPressure","False"],["PIDPressure","False"]].map(([k,v])=>`<tr><td>${k}</td><td><span class="st ${(k==="Ready")===(v==="True")?"ok":"bad"}">${v}</span></td></tr>`).join("")}</tbody></table></div>
       <div class="dsec"><h3>Taints</h3>${n.status.includes("SchedulingDisabled")?'<span class="badge warn">node.kubernetes.io/unschedulable:NoSchedule</span>':n.status==="NotReady"?'<span class="badge bad">node.kubernetes.io/unreachable:NoExecute</span>':'<span class="muted">None</span>'}</div>
       <div class="dsec"><h3>Allocated</h3>${S.metrics==="ok"&&n.cpu?`<div class="muted">Requests 3.10 of 4 CPU, 9.5 of 16 GiB. Use is shown in the list.</div>`:'<div class="muted">Requests 3.10 of 4 CPU, 9.5 of 16 GiB. Use unknown.</div>'}</div>`;
-    acts=`<button class="btn" data-confirm="${n.status.includes("SchedulingDisabled")?"uncordon":"cordon"}" data-node="${key}">${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}</button><button class="btn danger" data-confirm="drain" data-node="${key}">Drain</button><button class="btn danger" data-confirm="nodeshell" data-node="${key}">Node shell</button><button class="btn">Kubelet log</button>`;
+    acts=`${P(`<button class="btn" data-confirm="${n.status.includes("SchedulingDisabled")?"uncordon":"cordon"}" data-node="${key}">${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}</button>`,n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon","arrow-u-up-left")}${P(`<button class="btn danger" data-confirm="drain" data-node="${key}">Drain</button>`,"Drain","arrow-square-out")}${P(`<button class="btn danger" data-confirm="nodeshell" data-node="${key}">Node shell</button>`,"Node shell","terminal-window")}<button class="btn">Kubelet log</button>`;
+    if (isProd(ctx())) extra += prodNote("cordon, drain and node shell");
     extra += karpNodeSec(+key); acts = karpNodeAct(+key) + acts;
     if (sclGate("karp")==="ok" && NCLAIMS.some(x=>x.node===+key&&x.prot)) chip = `<div style="margin-top:6px"><span class="badge acc">${ic("shield-check")}Protected from disruption</span></div>`;
   } else if (kind==="deployments"){ const d=DEPLOYS[key]; title=d.name; kname="Deployment"; ns=d.ns;
@@ -1633,7 +1650,8 @@ function kindDetail(kind, key, mode){
     extra=`${mg?`<div class="dsec"><div class="notice" style="margin:0"><div><div class="tt">Managed by ${mg.tool}</div>${mg.note}</div></div></div>`:""}${d.bad?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">Rollout stuck</div>The new ReplicaSet has ${d.avail===0?"no":"1 of 3"} ready pods. Progress deadline passes in 4 min.</div><div class="act"><button class="btn" data-act="drawer">Ask why</button></div></div></div>`:""}
       <div class="dsec"><h3>ReplicaSets</h3><table class="t"><tbody><tr><td class="nm">${d.name}-66b4d7c8f</td><td>revision 15</td><td><span class="st ${d.bad?"bad":"ok"}">${d.bad?"0 of 2 ready":"3 of 3 ready"}</span></td></tr><tr><td class="nm">${d.name}-5f7c9b8d6</td><td>revision 14</td><td><span class="st ok">1 of 1 ready</span></td></tr></tbody></table></div>
       <div class="dsec"><h3>Pods</h3>${PODS.filter(p=>p.owner===d.name).map(p=>`<div style="padding:2px 0"><span class="st ${stClass(p.st)}">${p.st}</span> <a class="cite" data-open="${p.name}">${p.name}</a></div>`).join("")||'<span class="muted">None</span>'}</div>`;
-    acts=`<button class="btn" data-form="scale">Scale</button><button class="btn" data-confirm="restart" data-name="${d.name}" data-ns="${d.ns}">Restart</button><button class="btn">Roll back</button><button class="btn" data-go="logs">Logs</button><button class="btn" data-go="yaml">Edit</button>${handoffBtn("workload", d.name)}<button class="btn danger" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">Delete</button>`;
+    acts=`<button class="btn" data-form="scale">Scale</button>${P(`<button class="btn" data-confirm="restart" data-name="${d.name}" data-ns="${d.ns}">Restart</button>`,"Restart","arrow-clockwise")}${P(`<button class="btn">Roll back</button>`,"Roll back","arrow-u-up-left")}<button class="btn" data-go="logs">Logs</button><button class="btn" data-go="yaml">Edit</button>${handoffBtn("workload", d.name)}${P(`<button class="btn danger" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">Delete</button>`,"Delete","trash")}`;
+    if (isProd(ctx())) extra += prodNote("restart, roll back and delete");
   } else if (kind==="secrets"){ const s=SECRETS[key]; title=s[0]; kname="Secret"; ns=s[1];
     facts=[["Type",s[2]],["Keys",s[3]],["Age",s[4]],["Used by",s[0]==="registry-pull"?"3 pods (image pull)":"Deployment "+s[0].replace(/-db|-tls/,"")]];
     extra=`<div class="dsec"><h3>Data</h3><table class="t"><tbody>${(s[2].includes("tls")?["tls.crt","tls.key"]:s[2].includes("docker")?[".dockerconfigjson"]:["host","user","password"]).map(k=>`<tr><td class="mono">${k}</td><td class="mono muted">${S.revealed&&S.revealed.name===s[0]&&S.revealed.key===k?"":"hidden, "}${k.length*9} bytes</td><td class="num">${revealCell(s[0],s[1],k)}</td></tr>`).join("")}</tbody></table>
@@ -1761,9 +1779,11 @@ const SET_PANES = {
     <div class="set-row"><div>Theme<div class="hint">Follows the system until you choose.</div></div><div class="swatches"><button aria-pressed="false" data-act="theme-light"><i style="background:#FFFFFF"></i>Light</button><button aria-pressed="false" data-act="theme-dark"><i style="background:#121519"></i>Dark</button><button aria-pressed="true"><i style="background:linear-gradient(90deg,#FFFFFF 50%,#121519 50%)"></i>System</button><button aria-pressed="false" disabled title="It is built in a later wave."><i style="background:#000;border-color:#fff"></i>High contrast</button></div></div>
     <div class="set-row"><div>Text size<div class="hint">Ctrl + and Ctrl − change it anywhere.</div></div><div><div class="seg">${[["small","Small"],["default","Default"],["large","Large"]].map(([k,t])=>`<button aria-pressed="${(S.textSize||"default")===k}" data-act="text-${k}">${t}</button>`).join("")}</div></div></div>
     <div class="set-row"><div>Row density</div><div><div class="seg">${[["compact","Compact"],["comfortable","Comfortable"]].map(([k,t])=>`<button aria-pressed="${(S.density||"compact")===k}" data-act="density-${k}">${t}</button>`).join("")}</div></div></div>`],
-  clusters:["Clusters", `
-    <div class="set-row"><div>Protected contexts<div class="hint">Destructive actions there need the object's name typed to confirm.</div></div><div>${CONTEXTS.map(c=>`<label style="display:flex;gap:8px;padding:2px 0"><input type="checkbox" ${c.protected?"checked":""}> ${c.name}</label>`).join("")}</div></div>
+  clusters:["Clusters", () => `
+    <div class="set-row"><div>Protected contexts<div class="hint">Production changes there go through a pull request (A11). Turning the flag off needs the name typed and is recorded in Audit.</div></div><div>${CONTEXTS.map(c=>`<label style="display:flex;gap:8px;padding:2px 0"><input type="checkbox" ${c.protected?"checked":""} ${c.protected?`data-act="protoff" data-k="${c.id}"`:""}> ${c.name}</label>`).join("")}</div></div>
+    ${linkedRepoSec()}
     <div class="set-row"><div>Watch reconnect<div class="hint">After this long a dropped watch turns the view stale.</div></div><div><div class="seg"><button aria-pressed="false" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">5 s</button><button aria-pressed="true" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">15 s</button><button aria-pressed="false" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">60 s</button></div><div class="muted" style="margin-top:8px">Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.</div></div></div>`],
+  githosts:["Git hosts", () => githostsPane()],
   assistant:["Assistant", () => {
     const none = S.asst==="nokey", bad = S.asst==="keybad", nokc = S.kc==="missing";
     const seg = (items, on) => `<div class="seg">${items.map((t,i)=>`<button aria-pressed="${on===i}">${t}</button>`).join("")}</div>`;
@@ -2266,6 +2286,7 @@ function openGitOverride(){
 }
 function proposalPane(i){
   const c = byCtx(i.ctx), eks = S.mode==="eks";
+  if (S.prodpr==="twin" && i.id==="i4") return prodTwinPanel();
   const me = eks ? "Priya Nair" : "you";
   const rq = eks && reqFor(i.id), qs = rq && reqStatus(rq);
   if (rq && qs.st==="approved" && qs.other) return `<div class="proposal" style="margin-top:0"><span class="badge ok">approved</span> <b>${i.prop.title}</b>
@@ -3433,7 +3454,7 @@ function render(){
   const denied = S.mode==="eks" && S.web==="denied";
   const body = denied ? webDenied() : authed ? (SCREENS[S.screen]||SCREENS.overview)() : authScreen();
   renderWebGate();
-  $("#main").innerHTML = `${c.protected?`<div class="protected" role="note">${ic("lock-simple")}${c.name} is protected. Destructive actions need the object's name typed to confirm.</div>`:""}
+  $("#main").innerHTML = `${c.protected?`<div class="protected" role="note">${ic("lock-simple")}${c.name} is protected. Changes go through a pull request, so nothing is applied from here.</div>`:""}
     ${mcpStrip()}
     ${["welcome","settings","home",...TWIN].includes(S.screen)?"":renderTabs()}
     <div class="body-wrap"><div style="display:flex;flex-direction:column;flex:1;min-width:0;min-height:0">${body}</div>${S.drawer?drawerHtml():""}</div>
@@ -4113,6 +4134,8 @@ function cliPane(){
 function handoffBtn(src, key="", small=false){
   const l = small ? "AI CLI" : "Ask in AI CLI";
   if (S.mode==="eks") return `<button class="btn" disabled title="Desktop only: a web page cannot start a program on your computer">${ic("robot")}${l}</button>`;
+  const hc = src==="incident" ? byCtx((TW_INC.find(x=>x.id===key)||TW_INC[0]).ctx) : ctx();
+  if (hc?.protected) return `<span class="prodbtn"><button class="btn" disabled title="${PROD_AI}">${ic("robot")}${l}</button><span class="ho-h">${PROD_AI}</span></span>`;
   return `<button class="btn" data-act="handoff" data-src="${src}" data-k="${key}" title="Ask in your AI CLI: start your own command-line AI tool in a terminal tab, with a kubeconfig for this context only">${ic("robot")}${l}</button>`;
 }
 function hoSubject(){
@@ -4138,11 +4161,10 @@ function drawHandoff(){
     <div class="dialog-b"><div class="cli-empty" style="margin:0">${ic("terminal")}<h3>No CLI tool is set up</h3><div>Add the command you already use, for example <span class="mono">my-ai-cli --flag</span>. lens-oss starts only commands you enter, and never downloads one.</div>
       <div style="margin-top:12px"><button class="btn primary" data-act="cliadd">${ic("plus")}Add a CLI tool</button></div></div></div>
     <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button></div></div>`;
-  else if (S.hstep==="2") html = `<div class="dialog ho" role="alertdialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="ho-t" style="font-size:16px">Start ${t.name} on ${cx.name}?</h2><div class="muted" style="font-size:12px">${cx.name} is protected. This is the extra confirmation.</div></div></div>
-    <div class="dialog-b"><dl class="target"><dt>Tool</dt><dd class="mono" style="word-break:break-all">${t.cmd}</dd><dt>Context</dt><dd class="ctxline">${sw}${cx.name} <span class="badge acc">protected</span></dd><dt>Kubeconfig</dt><dd class="mono" style="font-weight:400">${AI_TMP} (0600)</dd></dl>
-      <p style="margin:8px 0">${t.name} gets your own rights on ${cx.name}. Whatever it runs there skips lens-oss: no dry run, no typed name, no Audit entry. lens-oss cannot stop a command it has already sent. Close the tab to stop the tool.</p>
-      <label style="display:block;margin-top:8px">Type <b>${cx.name}</b> to start.<input class="typename" id="cf-name" autocomplete="off" aria-label="Type the context name to start"></label></div>
-    <div class="dialog-f"><button class="btn" data-act="hoback" style="margin-right:auto">Back</button><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn danger solid" id="cf-go" data-act="holaunch" data-expect="${cx.name}" data-block="0" disabled>Start on ${cx.name}</button></div></div>`;
+  else if (prot) html = `<div class="dialog ho" role="alertdialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="ho-t" style="font-size:16px">Ask in your AI CLI</h2><div class="muted" style="font-size:12px">${cx.name} is protected: production.</div></div></div>
+    <div class="dialog-b"><dl class="target"><dt>Context</dt><dd class="ctxline">${sw}${cx.name} <span class="badge acc">protected</span></dd><dt>About</dt><dd style="word-break:break-all;font-weight:400">${s.about}</dd></dl>
+    <div class="notice bad" style="margin:12px 0 0"><div><div class="tt">Not offered on production</div>${PROD_AI}</div></div></div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Close <kbd>Esc</kbd></button><button class="btn primary" disabled title="${PROD_AI}">${ic("robot")}Ask in AI CLI</button></div></div>`;
   else html = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("robot")}</span><div><h2 id="ho-t" style="font-size:16px">Ask in your AI CLI</h2><div class="muted" style="font-size:12px">Starts your own tool in a terminal tab. lens-oss gives it a kubeconfig and, if you want, a starter prompt.</div></div></div>
     <div class="dialog-b">
       <dl class="target"><dt>Tool</dt><dd><select class="typename" style="margin:0;font-family:var(--sans,inherit)" aria-label="Tool" data-hotool>${CLI_TOOLS.map((x,i)=>`<option value="${i}" ${+S.aitool===i?"selected":""}>${x.name}: ${x.cmd}</option>`).join("")}</select></dd>
@@ -4218,8 +4240,6 @@ const AI_ACTS = {
   confirmgo: el => { if (S.pending?.mcp){ S.mcpprop = "confirmed"; _closeOverlayBase(); render(); toast(`Confirmed. Scaled payments-gateway to 5; ${MCP_CLIENT} was told the result`); return true; } return false; },
   handoff: el => openHandoff(el?.dataset.src, el?.dataset.k),
   "handoff-pal": () => openHandoff("palette", ""),
-  honext: () => { S.hstep = "2"; drawHandoff(); },
-  hoback: () => { S.hstep = "1"; drawHandoff(); },
   holaunch: () => hoLaunch(),
   airerun: () => { S.aitab = "running"; render(); toast(`${aiTool().name} started again in this tab with the same scoped kubeconfig`); },
   clisettings: () => { closeOverlay(); S.setPane = "cli"; go("settings"); },
@@ -4261,13 +4281,11 @@ renderMockbar = function(){
     + sel("mcptr",[["http","MCP address: loopback port"],["sock","MCP address: Unix socket"]])
     + sel("mcptools",[["read","MCP tools: read"],["propose","MCP tools: propose"]])
     + sel("clidetect",[["","CLI detect: not run"],["1","CLI detect: PATH result"]])
-    + sel("cliedit",[["","CLI form: closed"],["0","CLI form: edit my-ai-cli"],["new","CLI form: add"]])
-    + sel("hstep",[["1","Handoff step: dialog"],["2","Handoff step: production typed name"]]));
+    + sel("cliedit",[["","CLI form: closed"],["0","CLI form: edit my-ai-cli"],["new","CLI form: add"]]));
 };
-document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (!["mcp","mcptab","mcpprop","cli","handoff","aitab","mcptr","mcptools","clidetect","cliedit","hstep"].includes(k)) return;
+document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (!["mcp","mcptab","mcpprop","cli","handoff","aitab","mcptr","mcptools","clidetect","cliedit"].includes(k)) return;
   if (k==="mcptr"||k==="mcptools"){ S.screen = "settings"; S.setPane = "mcp"; if (k==="mcptools") S.mcptab = "tools"; else { S.mcptab = "server"; if (!mcpOn()) S.mcp = "new"; } }
   if (k==="clidetect"||k==="cliedit"){ S.screen = "settings"; S.setPane = "cli"; S.handoff = ""; if (k==="cliedit"&&S.cliedit==="0") S.cli = "ok"; }
-  if (k==="hstep" && S.hstep==="2"){ S.cli = "ok"; S.screen = "incident"; S.inc = "i4"; S.handoff = "incident"; S.hsrc = "i4"; }
   if (k==="mcp"||k==="mcptab"){ S.screen = "settings"; S.setPane = "mcp"; if (k==="mcp") S.mcpprop = ""; }
   if (k==="cli" && !S.handoff){ S.screen = "settings"; S.setPane = "cli"; }
   if (k==="mcpprop" && S.mcpprop){ if (!mcpOn()) S.mcp = "running"; if (S.mcpprop==="confirmed"||S.mcpprop==="declined"){ S.screen = "settings"; S.setPane = "mcp"; S.mcptab = "activity"; } }
@@ -4276,6 +4294,192 @@ document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (!
   if (S.mcpprop==="waiting") openConfirm("scale", mcpPropEl());
   if (S.handoff){ if (k!=="hstep") S.hstep = "1"; drawHandoff(); }
 });
+
+/* =====================================================================
+   Production is PR-only (A11, owner decision 2026-11-30). A protected context gets no direct write from lens-oss.
+   A write (scale, a proposal from the MCP client or the twin) becomes a pull request draft against the Git source
+   that owns the object, found in order: the Argo CD Application or Flux Kustomization that tracks it; then a linked
+   repository (owner addition 2026-11-30) searched for a manifest or Kustomize patch that matches kind, namespace and
+   name; otherwise "No Git source" with no apply fallback. Restart, cordon, drain, evict, shells and the AI CLI are not
+   offered. Turning the flag off is in Settings > Clusters, with the name typed and an Audit entry.
+   Deep links: prodpr=scale | scale-linked | scale-pick | nosource | mcp (with mcpprop=waiting) | twin (incident i4)
+   | protoff | linked | githosts. Mock keys: prodpr, prodpick.
+   ===================================================================== */
+Object.assign(S, {prodpr:"", prodpick:""});
+const PROD_NO = "Not offered on production: this changes the cluster outside Git, and production changes are PR-only.";
+const PROD_AI = "Not offered on production: your AI CLI runs with your own rights, and production changes are PR-only.";
+const PROD_BLOCK = {restart:PROD_NO, cordon:PROD_NO, uncordon:PROD_NO, drain:PROD_NO, evict:PROD_NO, delete:PROD_NO, "bulk-delete":PROD_NO,
+  "delete-deploy":PROD_NO, "delete-generic":PROD_NO, nodeshell:PROD_NO, apply:PROD_NO, "karp-protect":PROD_NO, "karp-unprotect":PROD_NO};
+const isProd = c => !!c?.protected;
+const prodOff = (label, icon) => `<button class="btn" disabled title="${PROD_NO}">${ic(icon)}${label}</button>`;
+const P = (html, label, icon) => isProd(ctx()) ? prodOff(label, icon) : html;
+const prodNote = list => `<div class="dsec prodnote-block"><div class="muted">Not offered on production: ${list}. Production changes go through a pull request.</div></div>`;
+
+/* Fictional sources. Argo CD and Flux come first; then the linked repository cluster-config (order 1). */
+const PR_ARGO_PAY = {app:"payments-gateway-prod", repo:"git.example.com/platform/payments-deploy", path:"envs/prod-payments/values.yaml", rev:"3f9a1c2"};
+const PR_ARGO_LINES = [["gateway:","c"],["  image: registry.example.com/payments-gateway:7.0.0","c"],["-  replicas: 3","del"],["+  replicas: 5","add"],["  maxUnavailable: 0","c"]];
+const PR_CANDS = [
+  {path:"clusters/prod-payments/payments/payments-gateway.yaml", why:"Deployment payments-gateway in namespace payments", lines:[["spec:","c"],["-  replicas: 3","del"],["+  replicas: 5","add"],["  selector:","c"],["    matchLabels:","c"]]},
+  {path:"overlays/prod-payments/payments-gateway/replicas-patch.yaml", why:"Kustomize patch that sets replicas on Deployment payments-gateway", lines:[["- op: replace","c"],["  path: /spec/replicas","c"],["-  value: 3","del"],["+  value: 5","add"]]}];
+const PR_JOB = {
+  scale:{title:"Scale payments-gateway to 5 replicas", branch:"lens/scale-payments-gateway-5",
+    body:"Changes replicas from 3 to 5 for Deployment payments/payments-gateway in prod-payments.\n\nRequested from lens-oss at 14:18:40. Nothing was applied to the cluster; the merged change is applied by Argo CD at its next sync.",
+    argo:PR_ARGO_PAY, argoLines:PR_ARGO_LINES, cands:PR_CANDS},
+  mcp:{title:"Scale payments-gateway to 5 replicas (proposed by editor)", branch:"lens/mcp-scale-payments-gateway-5",
+    body:"Proposed through MCP by editor at 14:12:41. Its words: payments-gateway has 1 of 3 replicas available; scaling to 5 adds capacity while the crash is investigated.\n\nNothing was applied to the cluster.",
+    argo:PR_ARGO_PAY, argoLines:PR_ARGO_LINES},
+  twin:{title:"Renew certificate checkout-api-tls (INC-0408)", branch:"lens/inc-0408-renew-checkout-api-tls",
+    body:"Proposed by the twin at 06:02:11 from its dry run. Nothing was applied to the cluster.",
+    argo:{app:"checkout-prod", repo:"git.example.com/platform/checkout-deploy", path:"envs/prod-payments/checkout/certificate.yaml", rev:"b71d0a4"},
+    argoLines:[["spec:","c"],["  secretName: checkout-api-tls","c"],["-  renewBefore: 720h","del"],["+  renewBefore: 744h","add"]]}
+};
+const LINKS = [
+  {ctx:"prod-payments", ord:1, repo:"cluster-config", url:"git.example.com/platform/cluster-config", branch:"main", clone:"~/src/cluster-config", rules:"clusters/{context}/{namespace}/", scanned:"14:19:40", n:212},
+  {ctx:"prod-payments", ord:2, repo:"payments-charts", url:"git.example.com/platform/payments-charts", branch:"main", clone:"not cloned (URL only)", rules:"charts/{namespace}/", scanned:"14:19:41", n:38},
+  {ctx:"staging-eu", ord:1, repo:"cluster-config", url:"git.example.com/platform/cluster-config", branch:"staging", clone:"~/src/cluster-config", rules:"clusters/{context}/{namespace}/", scanned:"14:19:40", n:212}];
+
+const prodFile = (job, src, picked) => src==="argo" ? {path:job.argo.path, lines:job.argoLines}
+  : src==="linked" ? job.cands[0] : src==="pick" ? (picked==null ? null : job.cands[picked]) : null;
+function prodSrc(job, src, file){
+  const rows = src==="argo"
+    ? [["Found by",`Argo CD app <code>${job.argo.app}</code>, tracking label on the object`],["Repository",`<code>${job.argo.repo}</code>`],["File",`<code>${file.path}</code>`],["Revision",`<code>${job.argo.rev}</code>, branch <code>main</code>`]]
+    : [["Found by",`linked repo cluster-config, matched kind/name${src==="pick"?" in 2 files; you picked this one":""}`],["Repository","<code>git.example.com/platform/cluster-config</code>, branch <code>main</code>"],["Local clone","<code>~/src/cluster-config</code>, clean at <code>8e41c0d</code>"],["File",`<code>${file.path}</code>`]];
+  return `<dl class="target prsrc">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+}
+const prodLines = (file, cls) => [["--- a/"+file.path,"c"],["+++ b/"+file.path,"c"],...file.lines].map(([t,c])=>`<span class="l ${c}">${t.replace(/</g,"&lt;")}</span>`).join("");
+const prodDiff = file => `<pre class="code prdiff" style="border:1px solid var(--line);border-radius:var(--r-l);overflow:auto">${prodLines(file)}</pre>`;
+function prodPicker(job, picked){
+  return `<div class="notice warn" style="margin:10px 0 0"><div><div class="tt">Several files match</div>Two files in cluster-config match kind and name for payments-gateway. lens-oss will not choose one: pick the file this change belongs in.</div></div>
+    <div class="prpick" role="radiogroup" aria-label="Matching file">${job.cands.map((c,i)=>`<label class="pk"><input type="radio" name="prpick" ${picked===i?"checked":""} data-act="prodpick" data-k="${i}"><span><span class="mono">${c.path}</span><span class="sub">${c.why}</span></span></label>`).join("")}</div></div>`;
+}
+function prodBody(job, src, picked){
+  if (src==="none") return `<div class="notice bad" style="margin:10px 0 0"><div><div class="tt">No Git source</div>No Git source owns this object, so lens-oss cannot open a pull request. Production changes are PR-only.</div></div>
+    <div class="muted" style="margin-top:8px">Checked in order: the Argo CD Applications and Flux Kustomizations that track Deployment payments-gateway (none), then the linked repositories for prod-payments (none linked). Nothing was applied. There is no apply fallback.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" disabled title="No Git source owns this object, so lens-oss cannot open a pull request. Production changes are PR-only.">${ic("git-pull-request")}Open pull request</button><button class="btn" data-act="prodlink">${ic("link")}Link a repository</button></div>`;
+  const file = prodFile(job, src, picked), local = src==="linked" || src==="pick";
+  let h = "";
+  if (src==="pick") h += prodPicker(job, picked);
+  if (file) h += prodSrc(job, src, file) + prodDiff(file)
+    + `<div class="prpr"><label>Branch<input class="typename" value="${job.branch}" aria-label="Branch name"></label><label>Pull request title<input class="typename" value="${job.title}" aria-label="Pull request title"></label><label>Pull request body<textarea class="typename ho-p" rows="4" aria-label="Pull request body">${job.body}</textarea></label></div>`;
+  if (local && file){
+    const cmds = ["cd ~/src/cluster-config", `git checkout -b ${job.branch} main`, `git add ${file.path}`, `git commit -m "${job.title} in prod-payments"`];
+    h += `<div class="muted prcmd">Create branch and commit runs these with your own git, in your clone. They change only that folder. Nothing is pushed.</div>
+      <pre class="code prdiff" style="border:1px solid var(--line);border-radius:var(--r-l);overflow:auto">${cmds.map(t=>`<span class="l">${t.replace(/"/g,"&quot;")}</span>`).join("")}</pre>`;
+  }
+  if (src==="argo") h += `<div class="muted" style="margin-top:8px">Nothing is written to the cluster. Merging the pull request is the change; Argo CD applies it at its next sync.</div>`;
+  const off = src==="pick" && picked==null;
+  let row = `<button class="btn" data-act="prodcopy" ${off?"disabled":""}>${ic("copy")}Copy patch</button>`;
+  if (local) row += `<button class="btn" data-act="prodcommit" ${off?"disabled":""}>${ic("git-branch")}Create branch and commit</button>`;
+  row += `<button class="btn primary" disabled title="Connect a Git host in Settings to open pull requests">${ic("git-pull-request")}${local?"Push and open pull request":"Open pull request"}</button>`;
+  h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${row}</div>`;
+  h += `<div class="ho-h">${off?"Choose the file first: lens-oss does not pick one. ":""}Connect a Git host in Settings to open pull requests. <a class="cite" data-act="prodgithosts">Git hosts</a></div>`;
+  h += `<div class="muted" style="font-size:12px;margin-top:6px">Copy patch sends nothing and needs no credentials.</div>`;
+  return h;
+}
+const prodHumanSrc = () => S.prodpr==="scale-linked" ? "linked" : S.prodpr==="scale-pick" ? "pick" : S.prodpr==="nosource" ? "none" : "argo";
+function openProdPr(src, mcp){
+  const cx = byCtx("prod-payments"), job = mcp ? PR_JOB.mcp : PR_JOB.scale;
+  const picked = src==="pick" && S.prodpick!=="" ? +S.prodpick : null;
+  S.pending = {key:"scale", ctx:cx.id, name:"payments-gateway", ns:"payments", mcp: mcp ? MCP_CLIENT : undefined};
+  const origin = mcp ? `<div class="mcp-origin" role="note">${ic("plugs-connected")}<div><b>Proposed by ${MCP_CLIENT} through MCP</b> at 14:12:41. The file and the diff below were found by lens-oss, not by the client. ${MCP_CLIENT} is told what you decide.</div></div>` : "";
+  const target = `<dl class="target"><dt>Context</dt><dd class="ctxline">${swatch(cx.id)}${cx.name} <span class="badge acc">${ic("lock-simple")}protected, production</span></dd><dt>Object</dt><dd>Deployment payments/payments-gateway</dd><dt>Change</dt><dd>Replicas 3 to 5</dd></dl>`;
+  $("#scrim").innerHTML = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="pr-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("git-pull-request")}</span><div><h2 id="pr-t" style="font-size:16px">Production changes go through a pull request</h2><div class="muted" style="font-size:12px">${cx.name} is protected. lens-oss does not apply this change; it prepares it for Git.</div></div></div>
+    <div class="dialog-b">${origin}${target}${prodBody(job, src, picked)}</div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">${mcp?`Later <kbd>Esc</kbd>`:`Cancel <kbd>Esc</kbd>`}</button>${mcp?`<button class="btn ghost" data-act="mcpdecline">${ic("x")}Decline</button>`:""}</div></div>`;
+  $("#scrim").classList.add("open");
+}
+function prodTwinPanel(){
+  const job = PR_JOB.twin;
+  return `<div class="proposal" style="margin-top:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="badge acc">proposal, as a pull request</span><b>${job.title}</b></div>
+    <div class="mcp-origin" role="note" style="margin-top:8px">${ic("brain")}<div><b>Proposed by the twin</b> at 06:02:11 from its dry run. The twin does not write to the cluster; lens-oss prepares the change as a pull request draft.</div></div>
+    ${prodBody(job, "argo", null)}
+    <div style="margin-top:8px"><button class="btn ghost" data-act="twdecline" data-id="i4">${ic("x")}Decline</button></div></div>`;
+}
+function openProtOff(){
+  const cx = byCtx("prod-payments");
+  S.pending = {key:"protoff", ctx:cx.id};
+  $("#scrim").innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="po-t"><div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="po-t" style="font-size:16px">Turn off production for ${cx.name}?</h2><div class="muted" style="font-size:12px">The change is recorded in Audit.</div></div></div>
+    <div class="dialog-b"><dl class="target"><dt>Context</dt><dd class="ctxline">${swatch(cx.id)}${cx.name}</dd><dt>Setting</dt><dd>Protected (production)</dd><dt>Change</dt><dd>On, to off</dd></dl>
+    <p style="margin:8px 0">With the flag off, ${cx.name} is an ordinary context in lens-oss. Turning it off unlocks:</p>
+    <ul style="margin:0 0 8px 18px"><li>Restart, cordon, drain, evict, pod and node shell, and Ask in AI CLI, each with its normal confirmation.</li><li>Direct apply for scale and other writes, through the normal confirmation, instead of a pull request.</li></ul>
+    <div class="notice warn" style="margin:8px 0"><div>Production changes would no longer need a pull request on this context. That is the owner's call; lens-oss does not make it for you.</div></div>
+    <label style="display:block;margin-top:8px">Type <b>${cx.name}</b> to turn it off.<input class="typename" id="cf-name" autocomplete="off" aria-label="Type the context name to turn off production"></label>
+    <div class="muted" style="font-size:12px;margin-top:8px">Recorded in Audit with the time, your name and the context. Switching context cancels this.</div></div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn danger solid" id="cf-go" data-act="protoffgo" data-expect="${cx.name}" data-block="0" disabled>Turn off production</button></div></div>`;
+  $("#scrim").classList.add("open"); setTimeout(()=>$("#cf-name")?.focus(),0);
+}
+function linkForm(){
+  return `<div class="cli-form"><b>Link a repository to prod-payments</b>
+    <label>Repository URL<input class="typename" value="git.example.com/platform/cluster-config" aria-label="Repository URL"></label>
+    <label>Default branch<input class="typename" value="main" aria-label="Default branch"></label>
+    <label>Local clone folder (an existing checkout)<input class="typename" value="~/src/cluster-config" aria-label="Local clone folder"></label>
+    <label>Path rules, optional<input class="typename" value="clusters/{context}/{namespace}/" aria-label="Path rules"></label>
+    <div class="ho-h">lens-oss reads the clone and the repository's file list. It never changes the folder by itself: a commit runs only when you press Create branch and commit, and a push only through a Git host.</div>
+    <div style="display:flex;gap:6px;margin-top:10px"><button class="btn primary" data-act="linksave">Link and scan</button><button class="btn" data-act="linkcancel">Cancel</button></div></div>`;
+}
+function linkedRepoSec(){
+  const rows = LINKS.map(l=>`<tr><td class="num">${l.ord}</td><td class="nw">${swatch(l.ctx==="prod-payments"?"prod-payments":"staging-eu")}${l.ctx}</td><td class="nw"><b>${l.repo}</b><div class="sub mono">${l.url}, ${l.branch}</div></td><td class="mono">${l.rules}</td><td>${l.clone}</td><td><span class="st ok">Linked</span><div class="sub">scanned ${l.scanned}, ${l.n} manifests indexed</div></td></tr>`).join("");
+  return `<div class="set-row"><div>Linked repositories<div class="hint">Searched in order, after Argo CD and Flux, to find the file behind an object they do not own. One repository can serve several contexts.</div></div><div>
+    <table class="t mcp-tbl"><thead><tr><th>Order</th><th>Context</th><th>Repository</th><th>Path rules</th><th>Local clone</th><th>State</th></tr></thead><tbody>${rows}</tbody></table>
+    <div style="margin-top:8px"><button class="btn" data-act="linkadd">${ic("plus")}Link a repository</button></div>
+    ${S.prodpr==="linked"?linkForm():""}</div></div>`;
+}
+function githostsPane(){
+  return `<div class="muted" style="padding:8px 0">Production changes are proposed as pull requests on a Git host you connect here. lens-oss never applies them to a production context. Without a host, Open pull request stays disabled; Copy patch and Create branch and commit (with a local clone) still work.</div>
+    <div class="notice warn"><div><div class="tt">No Git host connected</div>Pull requests need a host. Which host is still open (see NOTES.md), so this pane is a placeholder: nothing is sent to any host.</div></div>
+    <div class="set-row"><div>Git host<div class="hint">For example git.example.com.</div></div><div><input class="typename" placeholder="git.example.com" disabled aria-label="Git host"> <button class="btn" disabled title="Host choice pending">Connect</button></div></div>
+    <div class="set-row"><div>Token<div class="hint">Kept in the system keychain, never shown again.</div></div><div class="muted">Not set</div></div>
+    <div class="set-row"><div>Branch prefix<div class="hint">Branches lens-oss creates start with this.</div></div><div><span class="mono">lens/</span></div></div>
+    <div class="set-row"><div>Repositories a pull request may target<div class="hint">Only repositories with a link.</div></div><div class="muted">None. Connect a host first.</div></div>`;
+}
+const PROD_ACTS = {
+  prodcopy: () => toast("Patch copied: no credentials in it. Nothing was sent anywhere"),
+  prodcommit: () => toast(`Committed on ${PR_JOB.scale.branch} in ~/src/cluster-config (local only). Nothing was pushed`),
+  prodpick: el => { S.prodpick = el.dataset.k; openProdPr("pick", !!S.pending?.mcp); },
+  prodgithosts: () => { closeOverlay(); S.setPane = "githosts"; go("settings"); },
+  prodlink: () => { closeOverlay(); S.prodpr = "linked"; S.setPane = "clusters"; go("settings"); },
+  linkadd: () => { S.prodpr = "linked"; render(); },
+  linkcancel: () => { S.prodpr = ""; render(); },
+  linksave: () => toast("Mock: linked and scanned: 212 manifests indexed in cluster-config"),
+  protoff: () => { openProtOff(); render(); },
+  protoffgo: () => { closeOverlay(); toast("Mock: the flag is not changed in this mock. Recorded in Audit at 14:24:10"); },
+};
+const _actProd = act;
+act = function(a, el){ const h = PROD_ACTS[a]; if (h){ const r = h(el); if (r!==false) return; } return _actProd(a, el); };
+const _openConfirmProd = openConfirm;
+openConfirm = function(key, el){
+  if (el?.dataset?.mcp && S.prodpr==="mcp"){ openProdPr("argo", true); return; }
+  const cx = el?.dataset?.cx ? byCtx(el.dataset.cx) : ctx();
+  if (!isProd(cx)) return _openConfirmProd(key, el);
+  if (key==="scale"){ openProdPr(prodHumanSrc(), false); return; }
+  if (PROD_BLOCK[key]){ toast(PROD_BLOCK[key]); return; }
+  return _openConfirmProd(key, el);
+};
+function prodAfterRender(){
+  const p = S.prodpr;
+  if (p==="scale") openProdPr("argo", false);
+  else if (p==="scale-linked") openProdPr("linked", false);
+  else if (p==="scale-pick") openProdPr("pick", false);
+  else if (p==="nosource") openProdPr("none", false);
+  else if (p==="mcp" && S.mcpprop==="waiting") openConfirm("scale", mcpPropEl());
+  else if (p==="protoff") openProtOff();
+}
+const _mockbarProd = renderMockbar;
+renderMockbar = function(){
+  _mockbarProd();
+  const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("prodpr",[["","Production: none"],["scale","Production: Scale, Argo CD source"],["scale-linked","Production: Scale, linked repo and clone"],["scale-pick","Production: Scale, two files match"],["nosource","Production: no Git source"],["mcp","Production: MCP proposal as a PR"],["twin","Production: twin proposal as a PR"],["protoff","Production: turn the flag off"],["linked","Settings: linked repositories"],["githosts","Settings: Git hosts"]]));
+};
+document.addEventListener("change", e=>{ if(e.target.dataset?.mock!=="prodpr") return;
+  const v = e.target.value; S.prodpr = v; S.prodpick = "";
+  if (["scale","scale-linked","scale-pick","nosource"].includes(v)){ S.screen = "deployments"; S.ctx = "prod-payments"; S.gsel = {kind:"deployments", key:"2"}; }
+  if (v==="mcp"){ S.screen = "pods"; S.ctx = "prod-payments"; S.sel = PODS[5].name; S.mcp = "running"; S.mcpprop = "waiting"; }
+  if (v==="twin"){ S.screen = "incident"; S.inc = "i4"; }
+  if (v==="protoff"||v==="linked"){ S.screen = "settings"; S.setPane = "clusters"; }
+  if (v==="githosts"){ S.screen = "settings"; S.setPane = "githosts"; }
+  _closeOverlayBase(); render(); prodAfterRender();
+});
+
 
 /* ---------- deep links read here (before the first render) ---------- */
 try{ const h = new URLSearchParams(location.hash.slice(1));
@@ -4313,6 +4517,7 @@ try{ if(new URLSearchParams(location.hash.slice(1)).get("lock")) openLock(); }ca
 if(S.gitst==="override" && S.screen==="incident") openGitOverride();
 uxDeepLinksAfterRender();
 aiDeepLinksAfterRender();
+prodAfterRender();
 </script>
 </body>
 </html>
