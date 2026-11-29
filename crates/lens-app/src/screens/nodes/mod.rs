@@ -233,7 +233,7 @@ fn list_pane(
         filter.request_focus();
     }
     ui.add_space(12.0);
-    let shown = list::visible(rows, &state.filter, state.sort, counts);
+    let shown = list::visible(rows, &state.filter, state.sort, (counts, usage));
     if shown.is_empty() {
         // Nothing to move over or open: the keys do not wait for rows that may come later.
         state.step = 0;

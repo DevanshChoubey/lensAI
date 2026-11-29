@@ -328,6 +328,17 @@ fn count(text: &str, failed: bool) -> Option<Cell> {
     Some(Cell::Count { have, want, tone })
 }
 
+/// `41% / 70%` as a status: ok at or under the target, a warning over it (the srelens rule).
+fn hpa_cpu(text: &str) -> Option<Cell> {
+    let (now, wanted) = text.split_once(" / ")?;
+    let now: u32 = now.strip_suffix('%')?.parse().ok()?;
+    let wanted: u32 = wanted.strip_suffix('%')?.parse().ok()?;
+    Some(Cell::Status {
+        tone: if now > wanted { Tone::Warn } else { Tone::Ok },
+        label: text.to_owned(),
+    })
+}
+
 fn status(text: &str) -> Cell {
     let tone = match text {
         "Complete" | "Bound" => Tone::Ok,
@@ -362,6 +373,7 @@ fn cell(list: KindList, column: &str, text: &str, row: &[&str]) -> Cell {
         | (KindList::DaemonSets, "Desired")
         | (KindList::ServiceAccounts, "Bound roles")
         | (KindList::Autoscalers, "Replicas") => text.parse().ok().map(Cell::Number),
+        (KindList::Autoscalers, "CPU now / target") => hpa_cpu(text),
         (KindList::Jobs, "Duration") => age(text).map(Cell::Duration),
         (_, "Age") => age(text).and_then(|a| fixture_epoch().checked_sub(a).map(Cell::Time)),
         (KindList::Jobs | KindList::VolumeClaims | KindList::Volumes, "Status") => {

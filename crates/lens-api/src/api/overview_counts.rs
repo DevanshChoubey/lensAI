@@ -5,6 +5,7 @@ use super::derived::Input;
 use lens_core::{
     Cell, Count, CountState, DeploymentRow, KindCount, KindList, KindRow, NodeReady, NodeRow,
     PodPhase, PodRow, QueryErrorKind, QueryResult, ResourceKind, ResultScope, SecretRow, Snapshot,
+    Tone,
 };
 use std::collections::BTreeMap;
 
@@ -49,15 +50,33 @@ fn no_number(state: CountState) -> Count {
         of: None,
         state,
         unmet: Vec::new(),
+        tone: Tone::Idle,
     }
 }
 
-fn counted(state: CountState, have: usize, of: usize, unmet: Vec<String>) -> Count {
+/// A count with its numbers. The tone: `Ok` for a complete count with nothing unmet, `shortfall`
+/// for a complete count with something unmet (the mock paints nodes and pods red, deployments
+/// amber), `Idle` for a lower bound: no verdict.
+fn counted(
+    state: CountState,
+    have: usize,
+    of: usize,
+    unmet: Vec<String>,
+    shortfall: Tone,
+) -> Count {
+    let tone = match state {
+        CountState::Counted if unmet.is_empty() => Tone::Ok,
+        CountState::Counted => shortfall,
+        CountState::Partial | CountState::Loading | CountState::Forbidden | CountState::Failed => {
+            Tone::Idle
+        }
+    };
     Count {
         have: Some(to_u32(have)),
         of: Some(to_u32(of)),
         state,
         unmet,
+        tone,
     }
 }
 
@@ -82,7 +101,13 @@ pub(super) fn nodes_ready(input: &Input<'_, NodeRow>) -> Count {
             .map(|n| n.name.clone())
             .collect();
         unmet.sort();
-        counted(state, rows.len() - unmet.len(), rows.len(), unmet)
+        counted(
+            state,
+            rows.len() - unmet.len(),
+            rows.len(),
+            unmet,
+            Tone::Bad,
+        )
     })
 }
 
@@ -105,7 +130,7 @@ pub(super) fn pods_running(input: &Input<'_, PodRow>, narrowed: bool) -> Count {
         ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
         let unmet_pods: usize = ranked.iter().map(|(_, n)| *n).sum();
         let unmet = ranked.iter().map(|(w, n)| format!("{n} {w}")).collect();
-        counted(state, rows.len() - unmet_pods, rows.len(), unmet)
+        counted(state, rows.len() - unmet_pods, rows.len(), unmet, Tone::Bad)
     })
 }
 
@@ -118,7 +143,13 @@ pub(super) fn deployments_available(input: &Input<'_, DeploymentRow>, narrowed: 
             .map(|d| d.name.clone())
             .collect();
         unmet.sort();
-        counted(state, rows.len() - unmet.len(), rows.len(), unmet)
+        counted(
+            state,
+            rows.len() - unmet.len(),
+            rows.len(),
+            unmet,
+            Tone::Warn,
+        )
     })
 }
 
@@ -158,6 +189,10 @@ fn entry(
         count: len.map(to_u32),
         not_ready: not_ready.filter(|_| known),
         state,
+        not_ready_tone: match not_ready.filter(|_| known) {
+            Some(n) if n > 0 => Tone::Bad,
+            Some(_) | None => Tone::Idle,
+        },
     }
 }
 

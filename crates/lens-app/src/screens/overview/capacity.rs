@@ -2,12 +2,12 @@
 //! and the nodes left out of the totals, named. With no metrics server there are no rings, only
 //! the words "No usage figures": use that was not measured is never drawn as 0% (rule A1).
 
-use super::words::{cores, gib, percent, ready_word};
+use super::words::{cores, gib, ready_word};
 use crate::shell::{ClockZone, format_hms};
 use crate::theme::{self, Palette, Theme};
 use egui::{Align2, CornerRadius, FontId, RichText, Sense, Shape, Stroke, Ui, pos2, vec2};
 use egui_phosphor::regular::CLOUD_SLASH;
-use lens_core::{Capacity, NodeUsage, Overview, QueryResult, ResultScope, Snapshot};
+use lens_core::{Capacity, NodeUsage, Overview, QueryResult, ResultScope, Snapshot, Tone};
 
 /// The reason the backend gives when the metrics API is not served (`NO_METRICS` in `lens-api`).
 pub(super) const NO_METRICS: &str = "no metrics server";
@@ -74,7 +74,7 @@ fn figures(ui: &mut Ui, theme: &Theme, zone: ClockZone, snapshot: &Snapshot<Capa
             ui,
             p,
             "CPU",
-            percent(c.cpu_used_millis, c.cpu_allocatable_millis),
+            (c.cpu_percent, c.cpu_tone),
             &format!(
                 "{} of {} cores",
                 cores(c.cpu_used_millis),
@@ -85,7 +85,7 @@ fn figures(ui: &mut Ui, theme: &Theme, zone: ClockZone, snapshot: &Snapshot<Capa
             ui,
             p,
             "Memory",
-            percent(c.memory_used_bytes, c.memory_allocatable_bytes),
+            (c.memory_percent, c.memory_tone),
             &format!(
                 "{} of {} GiB",
                 gib(c.memory_used_bytes),
@@ -144,10 +144,10 @@ fn quiet(ui: &mut Ui, p: &Palette, text: &str) {
 }
 
 /// One gauge: the ring with its percent, and its name and "used of total" beside it.
-fn gauge(ui: &mut Ui, p: &Palette, name: &str, percent: Option<u32>, of: &str) {
+fn gauge(ui: &mut Ui, p: &Palette, name: &str, share: (Option<u32>, Tone), of: &str) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 14.0;
-        ring(ui, p, percent);
+        ring(ui, p, share);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.label(
@@ -163,7 +163,7 @@ fn gauge(ui: &mut Ui, p: &Palette, name: &str, percent: Option<u32>, of: &str) {
 /// The ring (`.ring`): a track, an arc for the share, and the percent in the middle. No share (the
 /// total is 0) draws the track only, with a dash instead of a number.
 #[expect(clippy::float_arithmetic, reason = "geometry in points (rule A8)")]
-fn ring(ui: &mut Ui, p: &Palette, percent: Option<u32>) {
+fn ring(ui: &mut Ui, p: &Palette, (percent, tone): (Option<u32>, Tone)) {
     let (rect, response) = ui.allocate_exact_size(vec2(RING, RING), Sense::hover());
     let label = percent.map_or_else(|| "n/a".to_owned(), |n| format!("{n}%"));
     response.widget_info(|| {
@@ -187,8 +187,10 @@ fn ring(ui: &mut Ui, p: &Palette, percent: Option<u32>) {
                 )
             })
             .collect();
-        ui.painter()
-            .add(Shape::line(points, Stroke::new(THICKNESS, p.info)));
+        ui.painter().add(Shape::line(
+            points,
+            Stroke::new(THICKNESS, arc_color(p, tone)),
+        ));
     }
     ui.painter().text(
         centre,
@@ -197,6 +199,16 @@ fn ring(ui: &mut Ui, p: &Palette, percent: Option<u32>) {
         theme::semibold_font(17.0),
         p.ink,
     );
+}
+
+/// The arc's colour: the mock's info blue while use is healthy (`.ring{--c:var(--info)}`), amber
+/// and red from the engine's 80% and 90% thresholds. The engine's tone, not compared here.
+fn arc_color(p: &Palette, tone: Tone) -> egui::Color32 {
+    match tone {
+        Tone::Ok | Tone::Idle => p.info,
+        Tone::Warn => p.warn,
+        Tone::Bad => p.bad,
+    }
 }
 
 /// The empty state inside the panel (`.empty` with 18 px padding): an icon box, a title and why.

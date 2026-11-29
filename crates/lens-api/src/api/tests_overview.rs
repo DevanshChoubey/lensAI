@@ -491,3 +491,186 @@ fn the_overview_version_and_capacity_follow_the_answers_it_is_given() {
         Some(QueryResult::Unsupported { .. })
     ));
 }
+
+#[test]
+fn capacity_carries_the_percent_rounded_half_up_and_a_tone() {
+    // provenance: the mock's capacity panel: `Math.round(6780 / 12000 * 100)` is 57 (56.5 rounds
+    // half up) and `Math.round(28.9 / 48 * 100)` is 60 (60.2). Memory here is 31031139328 B of
+    // 3 x 16 GiB (51539607552 B): 60.208 percent, so 60. Both are under 80 percent, so `Ok`.
+    let mut nodes = staging_nodes();
+    for node in &mut nodes {
+        if node.name == NOT_READY_NODE {
+            node.ready = NodeReady::NotReady;
+        }
+    }
+    let usage = usage_at(&[
+        ("ip-10-4-1-21.example.internal", 2650, 11_744_051 * 1024),
+        ("ip-10-4-2-57.example.internal", 3720, 15_309_210 * 1024),
+        ("ip-10-4-3-08.example.internal", 410, 3_250_586 * 1024),
+    ]);
+    let nodes = node_snapshot(nodes);
+    let metrics = QueryResult::Value(usage);
+    let Some(QueryResult::Value(result)) = capacity(&Input::Result(&nodes), Some(&metrics)) else {
+        panic!("expected a capacity value");
+    };
+    let c = result.value;
+    assert_eq!((c.cpu_percent, c.memory_percent), (Some(57), Some(60)));
+    assert_eq!((c.cpu_tone, c.memory_tone), (Tone::Ok, Tone::Ok));
+}
+
+/// Capacity over the one ready node `ip-10-4-1-21` (4000 m, 16 GiB allocatable) with `cpu` m and
+/// `memory` bytes in use.
+fn one_node_capacity(cpu: u64, memory: u64) -> Capacity {
+    let nodes = node_snapshot(staging_nodes());
+    let metrics = QueryResult::Value(usage_at(&[("ip-10-4-1-21.example.internal", cpu, memory)]));
+    let Some(QueryResult::Value(result)) = capacity(&Input::Result(&nodes), Some(&metrics)) else {
+        panic!("expected a capacity value");
+    };
+    result.value
+}
+
+#[test]
+fn capacity_rounds_half_up_and_picks_its_tone_from_the_exact_ratio() {
+    // provenance: derived by hand over 4000 m allocatable. 500 m is 12.5 percent, which rounds
+    // half up to 13. The tone thresholds are the node cells' (warn from 80 percent, bad from 90),
+    // compared exactly: 3200 m is exactly 80 percent (Warn) and 3199 m is 79.975 percent, which
+    // rounds to 80 for the ring's label but is still under the threshold (Ok); likewise 3600 m is
+    // exactly 90 percent (Bad) and 3599 m is 89.975 percent (Warn).
+    let gib = 1 << 30;
+    let at = |cpu| one_node_capacity(cpu, 8 * gib);
+    assert_eq!(at(500).cpu_percent, Some(13));
+    assert_eq!(at(3199).cpu_percent, Some(80));
+    for (cpu, percent, tone) in [
+        (3199, 80, Tone::Ok),
+        (3200, 80, Tone::Warn),
+        (3599, 90, Tone::Warn),
+        (3600, 90, Tone::Bad),
+        (4400, 110, Tone::Bad),
+    ] {
+        let c = at(cpu);
+        assert_eq!(
+            (c.cpu_percent, c.cpu_tone),
+            (Some(percent), tone),
+            "{cpu} m"
+        );
+    }
+    // 8 GiB of 16 GiB is 50 percent.
+    let c = at(0);
+    assert_eq!((c.cpu_percent, c.cpu_tone), (Some(0), Tone::Ok));
+    assert_eq!((c.memory_percent, c.memory_tone), (Some(50), Tone::Ok));
+}
+
+#[test]
+fn capacity_with_no_allocatable_has_no_percent_and_an_idle_tone() {
+    // provenance: derived from rule A1: a share of 0 allocatable is not a number (no division by
+    // zero, no 0 percent), so there is no percent and no verdict.
+    let mut nodes = staging_nodes();
+    for node in &mut nodes {
+        if node.name == "ip-10-4-1-21.example.internal" {
+            node.allocatable_cpu_millis = Some(0);
+            node.allocatable_memory_bytes = Some(0);
+        }
+    }
+    let nodes = node_snapshot(nodes);
+    let metrics = QueryResult::Value(usage_at(&[("ip-10-4-1-21.example.internal", 5, 5)]));
+    let Some(QueryResult::Value(result)) = capacity(&Input::Result(&nodes), Some(&metrics)) else {
+        panic!("expected a capacity value");
+    };
+    let c = result.value;
+    assert_eq!((c.cpu_percent, c.memory_percent), (None, None));
+    assert_eq!((c.cpu_tone, c.memory_tone), (Tone::Idle, Tone::Idle));
+}
+
+#[test]
+fn the_cards_and_by_kind_rows_carry_the_tones_the_mock_paints() {
+    // provenance: the mock's overview: "Nodes ready 3 / 4" and "Pods running" icons are `sic bad`,
+    // "Deployments available" is `sic warn`; the by-kind table paints a non-zero not-ready
+    // figure `st bad` and a zero or absent one muted (`<span class="muted">0</span>`).
+    let api = demo_api();
+    let open = Open::on(&api, "staging-eu");
+    let metrics = wait_ticket(api.node_metrics(&ctx("staging-eu")));
+    let version = wait_ticket(api.server_version(&ctx("staging-eu")));
+    let overview = open
+        .overview(&api, "staging-eu", Some(&metrics), Some(&version))
+        .value;
+    assert_eq!(overview.nodes_ready.tone, Tone::Bad);
+    assert_eq!(overview.pods_running.tone, Tone::Bad);
+    assert_eq!(overview.deployments_available.tone, Tone::Warn);
+    for count in &overview.by_kind {
+        let want = match count.not_ready {
+            Some(n) if n > 0 => Tone::Bad,
+            Some(_) | None => Tone::Idle,
+        };
+        assert_eq!(count.not_ready_tone, want, "{}", count.kind);
+    }
+    // The fixture has statefulsets (1 not ready) and no kind with 0 not ready and Some: the
+    // zero case is covered below on a count of nothing short.
+    let statefulsets = overview
+        .by_kind
+        .iter()
+        .find(|k| k.kind == ResourceKind::StatefulSet);
+    assert_eq!(statefulsets.map(|k| k.not_ready_tone), Some(Tone::Bad));
+    let configmaps = overview
+        .by_kind
+        .iter()
+        .find(|k| k.kind == ResourceKind::ConfigMap);
+    assert_eq!(configmaps.map(|k| k.not_ready_tone), Some(Tone::Idle));
+}
+
+#[test]
+fn a_count_with_nothing_short_is_ok_and_one_without_a_verdict_is_idle() {
+    // provenance: derived from rule A1 and the card contract: Ok only for a complete count with
+    // nothing unmet; a lower bound, a missing number and a refusal give no verdict (Idle).
+    let api = demo_api();
+    let nodes = api.watch_nodes(&ctx("staging-eu"));
+    wait_until(|| nodes.latest().is_some());
+    let sources = OverviewSources {
+        nodes: Some(&nodes),
+        ..OverviewSources::default()
+    };
+    let Some(QueryResult::Value(snapshot)) = api.overview(&ctx("staging-eu"), &sources) else {
+        panic!("nodes alone should be enough for a first overview");
+    };
+    let overview = snapshot.value;
+    // Not watched yet: no number, no verdict.
+    assert_eq!(overview.pods_running.tone, Tone::Idle);
+    assert_eq!(overview.deployments_available.tone, Tone::Idle);
+    assert!(
+        overview
+            .by_kind
+            .iter()
+            .all(|k| k.not_ready_tone == Tone::Idle)
+    );
+    // A complete list with every node ready is Ok: only the ready nodes of the fixture.
+    let ready_only = super::overview_counts::nodes_ready(&Input::Result(&node_snapshot(
+        staging_nodes()
+            .into_iter()
+            .filter(|n| n.ready == NodeReady::Ready)
+            .collect(),
+    )));
+    assert_eq!((ready_only.unmet.len(), ready_only.tone), (0, Tone::Ok));
+}
+
+#[test]
+fn node_usage_cells_carry_the_percent_they_show_as_the_sort_key() {
+    // provenance: the mock's NODES over 4000 m and 16 GiB allocatable, rounded down as the labels
+    // show them: 2650 m is 66, 3720 m is 93, 410 m is 10 percent; 14.6 GiB is 91 percent. A node
+    // with no sample has no percent.
+    let nodes = staging_nodes();
+    let metrics = QueryResult::Value(usage_at(&[
+        ("ip-10-4-1-21.example.internal", 2650, 11_744_051 * 1024),
+        ("ip-10-4-2-57.example.internal", 3720, 15_309_210 * 1024),
+        ("ip-10-4-3-08.example.internal", 410, 3_250_586 * 1024),
+    ]));
+    let cells = Api::node_usage(&nodes, &metrics);
+    let cpu = |n: &str| cells[n].cpu_percent;
+    assert_eq!(cpu("ip-10-4-1-21.example.internal"), Some(66));
+    assert_eq!(cpu("ip-10-4-2-57.example.internal"), Some(93));
+    assert_eq!(cpu("ip-10-4-3-08.example.internal"), Some(10));
+    assert_eq!(
+        cells["ip-10-4-2-57.example.internal"].memory_percent,
+        Some(91)
+    );
+    assert_eq!(cells[NOT_READY_NODE].cpu_percent, None);
+    assert_eq!(cells[NOT_READY_NODE].memory_percent, None);
+}

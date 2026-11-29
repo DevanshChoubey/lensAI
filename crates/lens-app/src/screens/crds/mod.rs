@@ -13,6 +13,10 @@
 //! - Instances use the columns that travel with the rows ([`lens_core::CustomList`]); cells are
 //!   drawn by variant only and columns sort by `Cell::sort_key` (rule C5). The mock's panel has
 //!   no per-instance detail, so a row can be selected and nothing more.
+//! - Keys: the keymap's `Scope::Kinds`, as on the generic lists. With no panel open, `Rows` moves
+//!   a cursor over the kinds as shown, `Open` opens the cursor's kind and `Filter` focuses the
+//!   kind filter. With a panel open, `Rows` moves the selection over the instances, `Esc` closes
+//!   the panel (one thing per press) and `Open` does nothing, as an instance has no detail.
 //! - Counts per kind are not shown: discovery does not count instances, and a number the engine
 //!   did not return is a number made up (the mock's counts are sample data).
 
@@ -50,6 +54,34 @@ pub(crate) struct State {
     filter: String,
     sort: Sort,
     selected: Option<RowKey>,
+    /// The kind the keys are on, in the groups; highlighted, opened by `Open`.
+    cursor: Option<CrdKind>,
+    /// What the keys asked of the next frame ([`State::key`]).
+    keys: Keys,
+}
+
+/// The keymap's actions, waiting for the frame that knows the rows as shown.
+#[derive(Debug, Clone, Copy, Default)]
+struct Keys {
+    /// Rows to move by: negative is up.
+    step: i32,
+    /// `Open` was pressed.
+    open: bool,
+    /// `Filter` was pressed.
+    focus_filter: bool,
+    /// `Esc` was pressed.
+    close: bool,
+}
+
+/// What the groups do with the keys of one frame.
+#[derive(Debug, Default)]
+pub(super) struct Nav {
+    /// Rows to move the cursor by.
+    pub step: i32,
+    /// Open the cursor's kind.
+    pub open: bool,
+    /// Put the text cursor in the filter.
+    pub focus_filter: bool,
 }
 
 impl Default for State {
@@ -63,11 +95,35 @@ impl Default for State {
                 descending: false,
             },
             selected: None,
+            cursor: None,
+            keys: Keys::default(),
         }
     }
 }
 
 impl State {
+    /// Takes a key of the keymap's `Scope::Kinds`; the next frame applies it to the rows as shown.
+    pub(crate) fn key(&mut self, key: crate::keymap::Action) {
+        use crate::keymap::Action;
+        match key {
+            Action::Up => self.keys.step -= 1,
+            Action::Down => self.keys.step += 1,
+            Action::Open => self.keys.open = true,
+            Action::FocusFilter => self.keys.focus_filter = true,
+            Action::CloseDetail => self.keys.close = true,
+            Action::OpenPalette
+            | Action::OpenKeymap
+            | Action::ToggleTheme
+            | Action::SwitchContext(_)
+            | Action::Go(_)
+            | Action::OpenLogs
+            | Action::ShowYaml
+            | Action::DeleteSelected
+            | Action::Back
+            | Action::Close => {}
+        }
+    }
+
     /// Starts afresh when the open context is not the one this state was made in: an open kind
     /// and a selection belong to one context.
     fn enter(&mut self, current: Option<&ContextId>) {
@@ -81,10 +137,21 @@ impl State {
 
     /// Opens `crd`'s panel, with a fresh sort and no selection.
     fn open(&mut self, crd: CrdKind) {
+        self.cursor = Some(crd.clone());
         self.open = Some(crd);
         self.sort = Self::default().sort;
         self.selected = None;
     }
+}
+
+/// The index `step` rows from `at` in a list of `len`, clamped to its ends; the first row when
+/// nothing is at `at` (the keymap's `Rows`, as on the other lists). `None` for an empty list.
+pub(super) fn step_index(at: Option<usize>, step: i32, len: usize) -> Option<usize> {
+    let last = len.checked_sub(1)?;
+    Some(at.map_or(0, |i| {
+        let moved = i64::try_from(i).unwrap_or(0) + i64::from(step);
+        usize::try_from(moved.max(0)).unwrap_or(0).min(last)
+    }))
 }
 
 /// Draws the screen's body: the groups and, when a kind is open, its panel on the right.
@@ -98,12 +165,39 @@ pub(crate) fn show(
 ) {
     state.enter(ctx.view.current);
     let full = ui.available_rect_before_wrap();
+    let keys = std::mem::take(&mut state.keys);
     let Some(crd) = state.open.clone() else {
-        if let Some(picked) = groups::show(ui, ctx, &mut state.filter, feeds.discovery, None) {
+        let mut nav = Nav {
+            step: keys.step,
+            open: keys.open,
+            focus_filter: keys.focus_filter,
+        };
+        let groups = groups::show(
+            ui,
+            ctx,
+            (&mut state.filter, &mut state.cursor),
+            feeds.discovery,
+            None,
+            &mut nav,
+        );
+        if let Some(picked) = groups {
             open(state, picked, out);
         }
         return;
     };
+    // With a panel open the keys act on its instances; `Esc` closes it.
+    state.keys = Keys {
+        close: false,
+        open: false,
+        ..keys
+    };
+    if keys.close {
+        state.open = None;
+        state.selected = None;
+        state.keys = Keys::default();
+        out.push(Request::WatchCustom(None));
+        return show(ui, ctx, state, feeds, out);
+    }
     // The watch is asked for every frame while the panel is open: a repeat changes nothing.
     // A feed of another kind is the one the app has not replaced yet: connecting, not rows.
     let feed = feeds.custom.as_ref().filter(|(open, _)| **open == crd);
@@ -121,9 +215,19 @@ pub(crate) fn show(
     if width < full.width() {
         let left = Rect::from_min_max(full.min, egui::pos2(area.left() - GUTTER, full.bottom()));
         ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
-            if let Some(picked) =
-                groups::show(ui, ctx, &mut state.filter, feeds.discovery, Some(&crd))
-            {
+            let mut nav = Nav {
+                focus_filter: std::mem::take(&mut state.keys.focus_filter),
+                ..Nav::default()
+            };
+            let picked = groups::show(
+                ui,
+                ctx,
+                (&mut state.filter, &mut state.cursor),
+                feeds.discovery,
+                Some(&crd),
+                &mut nav,
+            );
+            if let Some(picked) = picked {
                 open(state, picked, out);
             }
         });
@@ -140,6 +244,8 @@ pub(crate) fn show(
             out.push(Request::WatchCustom(None));
         }
     });
+    // Rows that were not there to move over are not kept for a later frame.
+    state.keys = Keys::default();
 }
 
 /// Opens the panel of `crd`. A forbidden kind opens no watch, and one that was being watched

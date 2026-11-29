@@ -1,7 +1,7 @@
 //! Rows for `ConfigMaps` and Autoscalers.
 
 use super::common::{Meta, age_cell, name_cell, namespace_cell, non_negative, text, unknown};
-use lens_core::Cell;
+use lens_core::{Cell, Tone};
 use srelens_kube::k8s_openapi::api::autoscaling::v2::{
     HorizontalPodAutoscaler, MetricSpec, MetricStatus,
 };
@@ -38,7 +38,8 @@ fn cpu_status(hpa: &HorizontalPodAutoscaler) -> Option<&MetricStatus> {
         })
 }
 
-/// `CPU now / target` as `41% / 70%`. Absent when the autoscaler has no CPU metric (`None`);
+/// `CPU now / target` as a status, `41% / 70%`: `Ok` at or under the target, `Warn` over it.
+/// Absent when the autoscaler has no CPU metric (`None`);
 /// `Unknown` when it has one but the reading or the percentage is not there.
 pub(super) fn hpa_cpu_cell(hpa: &HorizontalPodAutoscaler) -> Cell {
     let Some(metric) = cpu_spec(hpa) else {
@@ -55,7 +56,11 @@ pub(super) fn hpa_cpu_cell(hpa: &HorizontalPodAutoscaler) -> Cell {
         .and_then(|s| s.resource.as_ref())
         .and_then(|r| r.current.average_utilization);
     match now {
-        Some(now) => text(format!("{now}% / {wanted}%")),
+        // Above the target the autoscaler is adding replicas: worth a look, not a failure.
+        Some(now) => Cell::Status {
+            tone: if now > wanted { Tone::Warn } else { Tone::Ok },
+            label: format!("{now}% / {wanted}%"),
+        },
         None => unknown("no CPU reading yet (is a metrics server running?)"),
     }
 }
