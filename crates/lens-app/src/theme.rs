@@ -14,6 +14,8 @@ use std::collections::BTreeMap;
 
 /// Geist Regular (SIL OFL 1.1, see `assets/fonts/OFL.txt`).
 const GEIST_REGULAR: &[u8] = include_bytes!("../assets/fonts/Geist-Regular.ttf");
+/// Geist Medium (SIL OFL 1.1, weight 500: row names, as the mock's `font-weight:500`).
+const GEIST_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Geist-Medium.ttf");
 /// Geist semi-bold, the mock's 600 weight (headings, names).
 const GEIST_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Geist-SemiBold.ttf");
 /// Geist Mono Regular, for hashes, images and YAML.
@@ -23,6 +25,8 @@ const GEIST_MONO: &[u8] = include_bytes!("../assets/fonts/GeistMono-Regular.ttf"
 const PHOSPHOR_FILL: &str = "phosphor-fill";
 /// Font family name of Geist semi-bold (select with [`semibold_font`]).
 const SEMIBOLD: &str = "geist-semibold";
+/// Font family name of Geist Medium (select with [`medium_font`]).
+const MEDIUM: &str = "geist-medium";
 
 /// Phosphor icon codepoints used by the mock, as `&str` glyphs for labels and buttons.
 ///
@@ -445,6 +449,7 @@ pub fn font_definitions() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     for (name, bytes) in [
         ("geist", GEIST_REGULAR),
+        (MEDIUM, GEIST_MEDIUM),
         (SEMIBOLD, GEIST_SEMIBOLD),
         ("geist-mono", GEIST_MONO),
     ] {
@@ -462,17 +467,19 @@ pub fn font_definitions() -> FontDefinitions {
         .entry(FontFamily::Monospace)
         .or_default()
         .insert(0, "geist-mono".to_owned());
-    let mut semibold = vec![SEMIBOLD.to_owned()];
-    semibold.extend(
+    for weight in [MEDIUM, SEMIBOLD] {
+        let mut family = vec![weight.to_owned()];
+        family.extend(
+            fonts
+                .families
+                .get(&FontFamily::Proportional)
+                .cloned()
+                .unwrap_or_default(),
+        );
         fonts
             .families
-            .get(&FontFamily::Proportional)
-            .cloned()
-            .unwrap_or_default(),
-    );
-    fonts
-        .families
-        .insert(FontFamily::Name(SEMIBOLD.into()), semibold);
+            .insert(FontFamily::Name(weight.into()), family);
+    }
     egui_phosphor::add_to_fonts(&mut fonts, Variant::Regular);
     egui_phosphor::add_font_bytes_as_family(&mut fonts, PHOSPHOR_FILL, Variant::Fill.font_bytes());
     fonts
@@ -481,6 +488,11 @@ pub fn font_definitions() -> FontDefinitions {
 /// A font for Phosphor fill icons at `size` points.
 pub fn fill_font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(PHOSPHOR_FILL.into()))
+}
+
+/// A Geist Medium font at `size` points (the mock's 500 weight: row names, button labels).
+pub fn medium_font(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(MEDIUM.into()))
 }
 
 /// A Geist semi-bold font at `size` points (the mock's 600 weight).
@@ -564,6 +576,22 @@ mod tests {
             fonts
                 .families
                 .contains_key(&FontFamily::Name(PHOSPHOR_FILL.into()))
+        );
+    }
+
+    #[test]
+    fn medium_is_its_own_family_with_the_fallback_behind_it() {
+        // provenance: observed: design/mock/index.html, `.set-row` names and `.btn` are
+        // `font-weight:500`; docs/plans/decisions.md "Geist Medium" row adds the weight.
+        let fonts = font_definitions();
+        let medium = &fonts.families[&FontFamily::Name(MEDIUM.into())];
+        assert_eq!(medium.first().map(String::as_str), Some(MEDIUM));
+        assert!(medium.iter().any(|name| name == "geist"));
+        assert_eq!(medium_font(13.0).family, FontFamily::Name(MEDIUM.into()));
+        assert_ne!(GEIST_MEDIUM, GEIST_REGULAR);
+        assert!(
+            GEIST_MEDIUM.len() > 1000,
+            "the embedded file is a real font"
         );
     }
 }
