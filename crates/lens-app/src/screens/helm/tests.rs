@@ -51,6 +51,21 @@ fn the_list_shows_the_releases_and_when_the_snapshot_was_taken() {
 }
 
 #[test]
+fn only_a_release_with_failing_pods_carries_the_pods_failing_badge() {
+    // provenance: the mock's HELM list puts `bad:true` on payments-gateway alone, and its row
+    // draws a "pods failing" badge after the status. The engine's `pods_failing` is 2 for it
+    // (1 of its 3 pods ready) and 0 for the others, so the screen draws the badge once.
+    let mut r = open(&HelmScenario::mock(), false);
+    r.wait_for("edge-proxy");
+    let badges = r
+        .labels()
+        .iter()
+        .filter(|l| *l == "Label: pods failing")
+        .count();
+    assert_eq!(badges, 1, "labels: {:?}", r.labels());
+}
+
+#[test]
 fn diff_is_the_first_tab_and_shows_the_engines_lines() {
     let mut r = selected(&HelmScenario::mock(), false);
     r.wait_for("Diff 14 to 15 tab");

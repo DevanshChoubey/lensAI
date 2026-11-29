@@ -69,6 +69,9 @@ pub(super) fn row_of(raw: &RawRevision, doc: &Summary) -> Option<ReleaseRow> {
         chart_version: f.chart_version,
         app_version: f.app_version,
         updated: f.updated,
+        // Helm's storage has no pod status: the list fills this in after the read (`pods::fill`),
+        // and a row from any other read stays unknown.
+        pods_failing: None,
     })
 }
 

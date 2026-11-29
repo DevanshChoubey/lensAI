@@ -43,6 +43,11 @@ pub(super) fn capped(ui: &mut Ui, theme: &Theme, cap: &CapNotice, out: &mut Vec<
                 out.push(Request::Open(Target::Screen(NavItem::Problems)));
             }
         }
+        // The mock's banner has the button whether or not not-ready objects were cut.
+        ui.add_space(6.0);
+        if button(ui, theme, "Choose namespaces") {
+            crate::shell::open_picker(ui.ctx());
+        }
     });
 }
 
@@ -105,6 +110,9 @@ pub(super) fn no_workloads(
     );
     ui.add_space(12.0);
     ui.vertical_centered(|ui| {
+        if button(ui, theme, "Choose namespaces") {
+            crate::shell::open_picker(ui.ctx());
+        }
         if button(ui, theme, "Deployments") && NavItem::Deployments.is_built() {
             out.push(Request::Open(Target::Screen(NavItem::Deployments)));
         }

@@ -35,7 +35,7 @@ pub struct StoredRevision {
     pub readable: bool,
     /// Its status.
     pub status: ReleaseStatus,
-    /// The chart label, for example `payments-gateway-7.0.0`.
+    /// The chart name, for example `payments-gateway` (the label adds the version).
     pub chart: String,
     /// The chart version.
     pub chart_version: String,
@@ -66,6 +66,9 @@ pub struct StoredRelease {
     pub kept: Vec<ObjectKey>,
     /// Diffs by `(from, to)`. The reverse pair is derived when it is missing.
     pub diffs: BTreeMap<(i64, i64), Vec<ObjectChange>>,
+    /// Pods of the release's workloads that are not ready now (the list's "pods failing" badge;
+    /// the mock shows it on payments-gateway until a rollback or an upgrade). `None` is unread.
+    pub pods_failing: Option<u32>,
 }
 
 /// Whether `helm` is on PATH.
@@ -532,7 +535,6 @@ impl Wave6 {
                 let mut next = newest.clone();
                 next.revision += 1;
                 next.status = ReleaseStatus::Deployed;
-                next.chart = format!("{}-7.0.1", stored.name);
                 "7.0.1".clone_into(&mut next.chart_version);
                 "7.0.1".clone_into(&mut next.app_version);
                 "Upgrade complete".clone_into(&mut next.description);
@@ -541,6 +543,7 @@ impl Wave6 {
                     first.status = ReleaseStatus::Superseded;
                 }
                 stored.revisions.insert(0, next);
+                stored.pods_failing = Some(0);
             }
         });
     }
@@ -721,6 +724,7 @@ fn roll_back(stored: &mut StoredRelease, to: i64, behavior: &HelmRun) -> Result<
         failure = Some(text.clone());
     } else {
         next.status = ReleaseStatus::Deployed;
+        stored.pods_failing = Some(0);
         if let Some(first) = stored.revisions.first_mut() {
             first.status = ReleaseStatus::Superseded;
         }

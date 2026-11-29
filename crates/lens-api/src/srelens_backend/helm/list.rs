@@ -2,6 +2,7 @@
 //! (rule A1: forbidden, partial, empty and failed are different results).
 
 use super::assemble::Gathered;
+use super::pods::Named;
 use crate::srelens_backend::reads::read_scoped;
 use futures::StreamExt as _;
 use lens_core::{
@@ -33,7 +34,10 @@ fn capped_note(namespace: Option<&str>) -> String {
     }
 }
 
-fn value(gathered: Gathered, missing: Vec<String>) -> QueryResult<ReleaseList> {
+/// An answer, and the workloads of each release (for the "pods failing" join).
+pub(super) type Listed = (QueryResult<ReleaseList>, Named);
+
+fn value(gathered: Gathered, missing: Vec<String>) -> Listed {
     let mut missing = missing;
     missing.sort();
     let scope = if missing.is_empty() {
@@ -41,17 +45,37 @@ fn value(gathered: Gathered, missing: Vec<String>) -> QueryResult<ReleaseList> {
     } else {
         ResultScope::Partial { missing }
     };
-    read_scoped(gathered.into_list(), scope)
+    let (list, named) = gathered.into_list_named();
+    (read_scoped(list, scope), named)
 }
 
 /// Reads `scope`. `list_in(None)` reads the whole cluster, `list_in(Some(ns))` one namespace and
 /// `namespaces()` names every namespace, for the fallback.
+#[cfg(test)]
 pub(super) async fn list_scoped<L, LF, N, NF>(
     context: &ContextId,
     scope: NamespaceScope,
     list_in: L,
     namespaces: N,
 ) -> QueryResult<ReleaseList>
+where
+    L: Fn(Option<String>) -> LF,
+    LF: Future<Output = Read>,
+    N: Fn() -> NF,
+    NF: Future<Output = Result<Vec<String>, QueryError>>,
+{
+    list_scoped_named(context, scope, list_in, namespaces)
+        .await
+        .0
+}
+
+/// [`list_scoped`] with the workloads each release names.
+pub(super) async fn list_scoped_named<L, LF, N, NF>(
+    context: &ContextId,
+    scope: NamespaceScope,
+    list_in: L,
+    namespaces: N,
+) -> Listed
 where
     L: Fn(Option<String>) -> LF,
     LF: Future<Output = Read>,
@@ -74,15 +98,11 @@ where
         Err(error) if one.is_none() && error.kind == QueryErrorKind::Forbidden => {
             fallback(context, &list_in, &namespaces).await
         }
-        Err(error) => QueryResult::Error(error),
+        Err(error) => (QueryResult::Error(error), Named::new()),
     }
 }
 
-async fn fallback<L, LF, N, NF>(
-    context: &ContextId,
-    list_in: &L,
-    namespaces: &N,
-) -> QueryResult<ReleaseList>
+async fn fallback<L, LF, N, NF>(context: &ContextId, list_in: &L, namespaces: &N) -> Listed
 where
     L: Fn(Option<String>) -> LF,
     LF: Future<Output = Read>,
@@ -92,15 +112,18 @@ where
     let names = match namespaces().await {
         Ok(names) => names,
         Err(error) if error.kind == QueryErrorKind::Forbidden => {
-            return QueryResult::Error(QueryError {
-                kind: QueryErrorKind::Forbidden,
-                target: target(context, None),
-                message: "Secrets cannot be listed across the cluster and namespaces cannot be \
-                          listed, so there is no namespace to try. Choose a namespace."
-                    .to_owned(),
-            });
+            return (
+                QueryResult::Error(QueryError {
+                    kind: QueryErrorKind::Forbidden,
+                    target: target(context, None),
+                    message: "Secrets cannot be listed across the cluster and namespaces cannot \
+                              be listed, so there is no namespace to try. Choose a namespace."
+                        .to_owned(),
+                }),
+                Named::new(),
+            );
         }
-        Err(error) => return QueryResult::Error(error),
+        Err(error) => return (QueryResult::Error(error), Named::new()),
     };
     let reads: Vec<(String, Read)> = futures::stream::iter(names)
         .map(|ns| async move {
@@ -115,7 +138,7 @@ where
 
 /// Joins the per-namespace reads. A forbidden namespace is named as it is; one that failed
 /// another way is named with that failure's kind, never as "forbidden".
-fn merge_reads(context: &ContextId, reads: Vec<(String, Read)>) -> QueryResult<ReleaseList> {
+fn merge_reads(context: &ContextId, reads: Vec<(String, Read)>) -> Listed {
     let mut all = Gathered::default();
     let mut missing = Vec::new();
     let mut readable = 0_usize;
@@ -139,11 +162,12 @@ fn merge_reads(context: &ContextId, reads: Vec<(String, Read)>) -> QueryResult<R
         }
     }
     if readable == 0 && !missing.is_empty() {
-        return QueryResult::Error(first_failure.unwrap_or_else(|| QueryError {
+        let error = first_failure.unwrap_or_else(|| QueryError {
             kind: QueryErrorKind::Forbidden,
             target: target(context, None),
             message: "Secrets cannot be listed in any namespace".to_owned(),
-        }));
+        });
+        return (QueryResult::Error(error), Named::new());
     }
     value(all, missing)
 }

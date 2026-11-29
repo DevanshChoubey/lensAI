@@ -6,7 +6,9 @@
 //! replaced by an older readable one (that would show an old revision as current, rule A5).
 
 use super::decode::{Unreadable, parse_secret_name};
+use super::pods::{Named, workloads_of};
 use super::rows::{RawRevision, row_of, summary, unreadable_of};
+use super::values::manifest_of;
 use lens_core::{ReleaseList, UnreadableRelease, zero_in_place};
 use std::collections::BTreeMap;
 
@@ -59,13 +61,29 @@ impl Gathered {
 
     /// Decodes the newest revision of each release. A revision that does not decode is listed
     /// from its Secret name, not dropped.
+    #[cfg(test)]
     pub(super) fn into_list(self) -> ReleaseList {
+        self.into_list_named().0
+    }
+
+    /// [`Self::into_list`], and the workloads each readable release's newest manifest names
+    /// (for the "pods failing" join, which needs the cluster and so happens after this).
+    pub(super) fn into_list_named(self) -> (ReleaseList, Named) {
         let mut rows = Vec::new();
+        let mut named = Named::new();
         let mut unreadable = self.bad_names;
         for raw in self.newest.into_values() {
             match summary(&raw) {
                 Ok(doc) => match row_of(&raw, &doc) {
-                    Some(row) => rows.push(row),
+                    Some(row) => {
+                        named.insert(
+                            (row.namespace.clone(), row.name.clone()),
+                            manifest_of(&raw)
+                                .ok()
+                                .and_then(|text| workloads_of(&text, &row.namespace)),
+                        );
+                        rows.push(row);
+                    }
                     None => unreadable.push(unreadable_of(&raw, Unreadable::NoStatus)),
                 },
                 Err(why) => unreadable.push(unreadable_of(&raw, why)),
@@ -73,7 +91,7 @@ impl Gathered {
             wipe(raw);
         }
         unreadable.sort_by(|a, b| (&a.namespace, &a.name).cmp(&(&b.namespace, &b.name)));
-        ReleaseList { rows, unreadable }
+        (ReleaseList { rows, unreadable }, named)
     }
 }
 
