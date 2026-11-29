@@ -27,6 +27,8 @@ pub(super) enum Event {
     Confirm(Action, ObjectRef),
     /// Edit: open the Edit YAML screen for it.
     Edit(ObjectRef),
+    /// Node shell: ask the app to open a privileged shell on it, after the confirmation.
+    Shell(ObjectRef),
 }
 
 /// Draws the panel for `key`. `row` is that node in the latest list, or `None` when the list no
@@ -146,7 +148,10 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &NodeRow, event: &mut Option<Eve
                     *event = Some(Event::Confirm(Action::DrainNode, target.clone()));
                 }
                 if ui.add(action_button(theme, "Edit", false)).clicked() {
-                    *event = Some(Event::Edit(target));
+                    *event = Some(Event::Edit(target.clone()));
+                }
+                if ui.add(action_button(theme, "Node shell", true)).clicked() {
+                    *event = Some(Event::Shell(target));
                 }
             });
         });
