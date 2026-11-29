@@ -29,7 +29,7 @@ fn find_row<T>(steps: &[Step<T>], pred: impl Fn(&T) -> bool) -> Option<&T> {
 }
 
 /// Whether the scenario has this pod: a scripted detail, or a row in any pods step.
-fn has_pod(scenario: &Scenario, namespace: &str, name: &str) -> bool {
+pub(super) fn has_pod(scenario: &Scenario, namespace: &str, name: &str) -> bool {
     scenario
         .pod_details
         .contains_key(&(namespace.to_owned(), name.to_owned()))
@@ -364,6 +364,18 @@ pub(super) fn get_pod(
 }
 
 pub(super) fn get_yaml(scenario: &Scenario, object: &ObjectRef) -> QueryResult<String> {
+    if object.kind != ResourceKind::Pod {
+        let key = (object.kind, object.namespace.clone(), object.name.clone());
+        return match scenario.objects.get(&key) {
+            Some(yaml) => snapshot(yaml.clone()),
+            None => QueryResult::Unsupported {
+                reason: format!(
+                    "the fixture has no YAML for {} {} on {}",
+                    object.kind, object.name, object.context
+                ),
+            },
+        };
+    }
     let namespace = match pod_namespace(object) {
         Ok(ns) => ns,
         Err(error) => return QueryResult::Error(*error),

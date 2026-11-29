@@ -28,6 +28,9 @@ mod demo_sections;
 mod demo_workloads;
 mod io;
 mod io_wave4;
+mod wave5;
+
+pub use wave5::{ApplyBehavior, ExecScript};
 
 /// One scripted step of a watch. A watch runs its steps in order, then stays connected and silent
 /// (it never ends by itself, so the last state stays as the script left it).
@@ -140,6 +143,20 @@ pub struct Scenario {
     pub metrics: Option<Vec<NodeUsage>>,
     /// The control plane version; `None` is unsupported.
     pub version: Option<String>,
+    /// How an Edit YAML apply ends.
+    pub apply: ApplyBehavior,
+    /// What `get_yaml` returns for objects other than pods, and what `replace_dry_run` reads, by
+    /// `(kind, namespace, name)`. Each has the `metadata.resourceVersion` the editor opens at.
+    pub objects: BTreeMap<(ResourceKind, Option<String>, String), String>,
+    /// The copy of an object the cluster has after it moved (used by the moved
+    /// [`ApplyBehavior`]s); same keys as `objects`.
+    pub objects_now: BTreeMap<(ResourceKind, Option<String>, String), String>,
+    /// Scripted terminals per `(namespace, pod)`. A pod without one fails to open a terminal.
+    pub exec: BTreeMap<(String, String), ExecScript>,
+    /// Node-shell debug pods an earlier session left behind (the leftover offer).
+    pub leftover_node_shell_pods: Vec<lens_core::NodeShellPod>,
+    /// The ready pods behind each service, by `(namespace, service)`. A pod forwards to itself.
+    pub forward_pods: BTreeMap<(String, String), Vec<String>>,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -151,13 +168,17 @@ pub fn fixture_epoch() -> SystemTime {
 #[derive(Debug, Clone)]
 pub struct FixtureBackend {
     contexts: Vec<(ContextInfo, Scenario)>,
+    shells: wave5::SharedShells,
 }
 
 impl FixtureBackend {
     /// A backend serving exactly these contexts, in this order. Any other context fails with
     /// [`QueryErrorKind::BadKubeconfig`].
     pub fn new(contexts: Vec<(ContextInfo, Scenario)>) -> Self {
-        Self { contexts }
+        Self {
+            contexts,
+            shells: wave5::SharedShells::default(),
+        }
     }
 
     /// The four mock contexts: `kind-dev` live, `staging-eu` live with failing pods and then
@@ -457,6 +478,88 @@ impl ClusterBackend for FixtureBackend {
             None => QueryResult::Error(unknown_context_error(target(context, None, "version"))),
         };
         Box::pin(async move { result })
+    }
+
+    fn replace_dry_run(
+        &self,
+        target: &ObjectRef,
+        yaml: &str,
+        resource_version: &str,
+    ) -> BoxFuture<Result<crate::ReplacePreview, QueryError>> {
+        let result = match self.scenario_for(target) {
+            Ok(scenario) => wave5::preview(scenario, target, yaml, resource_version),
+            Err(error) => Err(error),
+        }
+        .map_err(|error| *error);
+        Box::pin(async move { result })
+    }
+
+    fn replace(
+        &self,
+        target: &ObjectRef,
+        _yaml: &str,
+        resource_version: &str,
+    ) -> BoxFuture<crate::ReplaceOutcome> {
+        let outcome = match self.scenario_for(target) {
+            Ok(scenario) => wave5::replace(scenario, target, resource_version),
+            Err(error) => crate::ReplaceOutcome::Failed(*error),
+        };
+        Box::pin(async move { outcome })
+    }
+
+    fn exec(
+        &self,
+        request: crate::ExecRequest,
+        io: crate::TermIo,
+    ) -> BoxFuture<Result<(), QueryError>> {
+        self.exec_script(&request, io)
+    }
+
+    fn create_node_shell_pod(
+        &self,
+        spec: &crate::NodeShellSpec,
+        dry_run: bool,
+    ) -> BoxFuture<Result<DryRun, QueryError>> {
+        let result = self.w5_create_shell(spec, dry_run).map_err(|error| *error);
+        Box::pin(async move { result })
+    }
+
+    fn delete_node_shell_pod(&self, pod: &ObjectRef) -> BoxFuture<Result<(), QueryError>> {
+        let result = self.w5_delete_shell(pod).map_err(|error| *error);
+        Box::pin(async move { result })
+    }
+
+    fn list_node_shell_pods(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<lens_core::NodeShellPod>>> {
+        let result = self.w5_list_shells(context);
+        Box::pin(async move { result })
+    }
+
+    fn forward_pods(&self, target: &ObjectRef) -> BoxFuture<Result<Vec<String>, QueryError>> {
+        let result = self.w5_forward_pods(target).map_err(|error| *error);
+        Box::pin(async move { result })
+    }
+
+    fn port_forward(
+        &self,
+        pod: &ObjectRef,
+        _remote_port: u16,
+        stream: crate::ForwardStream,
+    ) -> BoxFuture<Result<(), QueryError>> {
+        // The fixture carries no traffic: it holds the connection open, as a quiet server would,
+        // until the forward closes it.
+        let alive = self
+            .w5_forward_pods(pod)
+            .map(|_| ())
+            .map_err(|error| *error);
+        Box::pin(async move {
+            let _held = stream;
+            alive?;
+            std::future::pending::<()>().await;
+            Ok(())
+        })
     }
 
     fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture {

@@ -40,10 +40,90 @@ pub(super) struct Spy {
     pub(super) versions: Mutex<Vec<String>>,
     /// Set when a log stream's backend future is dropped.
     pub(super) log_future_dropped: Arc<AtomicBool>,
+    /// Counts of the Wave 5 calls the gate let through.
+    pub(super) wave5: Wave5Calls,
+}
+
+/// How many times each Wave 5 backend call was made.
+#[derive(Default)]
+pub(super) struct Wave5Calls {
+    pub(super) dry_runs: AtomicUsize,
+    pub(super) replaces: AtomicUsize,
+    pub(super) execs: AtomicUsize,
+    /// Real creates only; a dry run of the create is not counted.
+    pub(super) pod_creates: AtomicUsize,
+    pub(super) pod_deletes: AtomicUsize,
+    pub(super) port_forwards: AtomicUsize,
 }
 
 impl ClusterBackend for Spy {
     crate::delegate_wave4_reads!(self, inner);
+
+    fn replace_dry_run(
+        &self,
+        target: &ObjectRef,
+        yaml: &str,
+        resource_version: &str,
+    ) -> BoxFuture<Result<crate::ReplacePreview, QueryError>> {
+        self.wave5.dry_runs.fetch_add(1, Ordering::SeqCst);
+        self.inner.replace_dry_run(target, yaml, resource_version)
+    }
+
+    fn replace(
+        &self,
+        target: &ObjectRef,
+        yaml: &str,
+        resource_version: &str,
+    ) -> BoxFuture<crate::ReplaceOutcome> {
+        self.wave5.replaces.fetch_add(1, Ordering::SeqCst);
+        self.inner.replace(target, yaml, resource_version)
+    }
+
+    fn exec(
+        &self,
+        request: crate::ExecRequest,
+        io: crate::TermIo,
+    ) -> BoxFuture<Result<(), QueryError>> {
+        self.wave5.execs.fetch_add(1, Ordering::SeqCst);
+        self.inner.exec(request, io)
+    }
+
+    fn create_node_shell_pod(
+        &self,
+        spec: &crate::NodeShellSpec,
+        dry_run: bool,
+    ) -> BoxFuture<Result<DryRun, QueryError>> {
+        if !dry_run {
+            self.wave5.pod_creates.fetch_add(1, Ordering::SeqCst);
+        }
+        self.inner.create_node_shell_pod(spec, dry_run)
+    }
+
+    fn delete_node_shell_pod(&self, pod: &ObjectRef) -> BoxFuture<Result<(), QueryError>> {
+        self.wave5.pod_deletes.fetch_add(1, Ordering::SeqCst);
+        self.inner.delete_node_shell_pod(pod)
+    }
+
+    fn list_node_shell_pods(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<lens_core::NodeShellPod>>> {
+        self.inner.list_node_shell_pods(context)
+    }
+
+    fn forward_pods(&self, target: &ObjectRef) -> BoxFuture<Result<Vec<String>, QueryError>> {
+        self.inner.forward_pods(target)
+    }
+
+    fn port_forward(
+        &self,
+        pod: &ObjectRef,
+        remote_port: u16,
+        stream: crate::ForwardStream,
+    ) -> BoxFuture<Result<(), QueryError>> {
+        self.wave5.port_forwards.fetch_add(1, Ordering::SeqCst);
+        self.inner.port_forward(pod, remote_port, stream)
+    }
 
     fn prepare_reveal(
         &self,
@@ -195,6 +275,7 @@ pub(super) fn api_with(behavior: &ActionBehavior, logs: Vec<LogStep>) -> (Api, A
         reveals: AtomicUsize::new(0),
         versions: Mutex::new(Vec::new()),
         log_future_dropped: Arc::new(AtomicBool::new(false)),
+        wave5: Wave5Calls::default(),
     });
     (
         api_over(Arc::clone(&backend) as Arc<dyn ClusterBackend>),
@@ -250,6 +331,7 @@ pub(super) fn api_with_secrets(reveal: &RevealBehavior) -> (Api, Arc<Spy>) {
         reveals: AtomicUsize::new(0),
         versions: Mutex::new(Vec::new()),
         log_future_dropped: Arc::new(AtomicBool::new(false)),
+        wave5: Wave5Calls::default(),
     });
     (
         api_over(Arc::clone(&backend) as Arc<dyn ClusterBackend>),

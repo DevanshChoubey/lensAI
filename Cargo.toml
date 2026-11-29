@@ -23,7 +23,9 @@ futures = "0.3"
 # YAML out of the pod YAML read; already in the tree through srelens-kube (same 0.9 line).
 serde_yaml = "0.9"
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util"] }
+# Line diff for Edit YAML; already in Cargo.lock through srelens.
+similar = "2"
 anyhow = "1"
 # Kubeconfig YAML (lens-api). Already in the tree through srelens/kube; no new parser.
 tracing = "0.1"

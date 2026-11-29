@@ -1,0 +1,237 @@
+//! Terminal sessions' types (rules A1, A2, D3, D5): what a session is for, how big it is and
+//! where it is in its life. The bytes and the session itself are in `lens-api`; the parser that
+//! turns bytes into cells is [`crate::TermGrid`].
+
+use crate::{ContextId, ObjectRef, QueryError, Tone};
+use serde::{Deserialize, Serialize};
+use std::time::SystemTime;
+
+/// What a terminal tab is attached to. Closed (rule A3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TerminalKind {
+    /// The user's own shell on this machine, with `KUBECONFIG` and the current context set so
+    /// `kubectl` targets `context`.
+    Local {
+        /// The context the tab is bound to.
+        context: ContextId,
+    },
+    /// A shell or command in a running pod's container.
+    PodExec {
+        /// The pod.
+        target: ObjectRef,
+        /// The container.
+        container: String,
+        /// The command to run, for example `["sh"]`.
+        command: Vec<String>,
+    },
+    /// A root shell on a node, in a privileged debug pod. Opened only through
+    /// `Api::prepare_node_shell` and `Api::open_node_shell`, which are gated (rule A4).
+    NodeShell {
+        /// The node.
+        node: ObjectRef,
+    },
+}
+
+impl TerminalKind {
+    /// The context the tab is bound to and coloured with.
+    pub fn context(&self) -> &ContextId {
+        match self {
+            Self::Local { context } => context,
+            Self::PodExec { target, .. } => &target.context,
+            Self::NodeShell { node } => &node.context,
+        }
+    }
+
+    /// The tab's title: `kubectl: staging-eu`, `sh: checkout-api-7d9f8c6b5-2xkqp`,
+    /// `node shell: ip-10-4-3-08`.
+    pub fn title(&self) -> String {
+        match self {
+            Self::Local { context } => format!("kubectl: {context}"),
+            Self::PodExec {
+                target, command, ..
+            } => {
+                let program = command
+                    .first()
+                    .and_then(|c| c.rsplit('/').next())
+                    .filter(|c| !c.is_empty())
+                    .unwrap_or("exec");
+                format!("{program}: {}", target.name)
+            }
+            Self::NodeShell { node } => format!("node shell: {}", node.name),
+        }
+    }
+
+    /// The Kind column of the Terminals screen.
+    pub fn description(&self) -> String {
+        match self {
+            Self::Local { .. } => "Local terminal, KUBECONFIG and context set".to_owned(),
+            Self::PodExec { container, .. } => format!("Pod exec, container {container}"),
+            Self::NodeShell { .. } => "Privileged debug pod, deleted on close".to_owned(),
+        }
+    }
+}
+
+/// A node-shell debug pod found in a cluster, for the leftover offer: one that an earlier session
+/// of this app created and did not delete (the app crashed, or the connection died).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeShellPod {
+    /// The context it was found in.
+    pub context: ContextId,
+    /// Its namespace (`kube-system`).
+    pub namespace: String,
+    /// Its name, `lens-node-shell-<node>`.
+    pub name: String,
+    /// The node it is pinned to (from its `lens-oss/node-shell` label).
+    pub node: String,
+    /// When it was created; `None` when the server did not say.
+    pub created: Option<SystemTime>,
+}
+
+impl NodeShellPod {
+    /// The pod as an object, for `Api::prepare(Action::DeletePod, ..)`: deleting a leftover goes
+    /// through the normal gated delete (rule A4).
+    pub fn object(&self) -> ObjectRef {
+        ObjectRef {
+            context: self.context.clone(),
+            namespace: Some(self.namespace.clone()),
+            kind: crate::ResourceKind::Pod,
+            name: self.name.clone(),
+        }
+    }
+}
+
+/// The size of a terminal in character cells. Never zero in either direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TermSize {
+    /// Columns, at least 1.
+    pub cols: u16,
+    /// Rows, at least 1.
+    pub rows: u16,
+}
+
+impl TermSize {
+    /// A size, with zero raised to 1 (a zero-sized pty is refused by the kernel).
+    pub fn new(cols: u16, rows: u16) -> Self {
+        Self {
+            cols: cols.max(1),
+            rows: rows.max(1),
+        }
+    }
+}
+
+impl Default for TermSize {
+    /// 80 by 24, the size every shell assumes.
+    fn default() -> Self {
+        Self { cols: 80, rows: 24 }
+    }
+}
+
+/// Where a terminal session is in its life (rule A2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TermState {
+    /// Asked for; nothing received yet.
+    Connecting,
+    /// Connected; bytes flow both ways.
+    Open,
+    /// It ended, and says when and why. The text received before stays until the tab closes.
+    Ended {
+        /// When, by the injected clock.
+        at: SystemTime,
+        /// Why, concretely: "the pod was deleted", "the shell exited with code 0" or
+        /// "connection lost".
+        reason: String,
+    },
+    /// It could not start or broke; nothing more will arrive.
+    Failed(QueryError),
+}
+
+impl TermState {
+    /// The colour of the tab's state dot (rule C5).
+    pub fn tone(&self) -> Tone {
+        match self {
+            Self::Connecting => Tone::Warn,
+            Self::Open => Tone::Ok,
+            Self::Ended { .. } => Tone::Idle,
+            Self::Failed(_) => Tone::Bad,
+        }
+    }
+
+    /// A word for the state: "Connecting", "Open", "Ended" or "Failed".
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Connecting => "Connecting",
+            Self::Open => "Open",
+            Self::Ended { .. } => "Ended",
+            Self::Failed(_) => "Failed",
+        }
+    }
+
+    /// Whether bytes can still arrive or be sent.
+    pub fn is_live(&self) -> bool {
+        match self {
+            Self::Connecting | Self::Open => true,
+            Self::Ended { .. } | Self::Failed(_) => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pod() -> ObjectRef {
+        ObjectRef {
+            context: ContextId("staging-eu".into()),
+            namespace: Some("checkout".into()),
+            kind: crate::ResourceKind::Pod,
+            name: "checkout-api-7d9f8c6b5-2xkqp".into(),
+        }
+    }
+
+    #[test]
+    fn tab_titles_follow_the_mock() {
+        // provenance: observed in design/mock/index.html SCREENS.terminals: "kubectl:
+        // staging-eu", "sh: checkout-api-7d9f8c6b5-2xkqp", "node shell: ip-10-4-3-08".
+        let local = TerminalKind::Local {
+            context: ContextId("staging-eu".into()),
+        };
+        assert_eq!(local.title(), "kubectl: staging-eu");
+        let exec = TerminalKind::PodExec {
+            target: pod(),
+            container: "api".into(),
+            command: vec!["/bin/sh".into()],
+        };
+        assert_eq!(exec.title(), "sh: checkout-api-7d9f8c6b5-2xkqp");
+        assert_eq!(exec.description(), "Pod exec, container api");
+        let mut node = pod();
+        node.kind = crate::ResourceKind::Node;
+        node.namespace = None;
+        node.name = "ip-10-4-3-08".into();
+        let shell = TerminalKind::NodeShell { node };
+        assert_eq!(shell.title(), "node shell: ip-10-4-3-08");
+        assert_eq!(shell.context(), &ContextId("staging-eu".into()));
+    }
+
+    #[test]
+    fn a_size_is_never_zero() {
+        // provenance: derived: a pty of 0 columns or rows is refused by the kernel (TIOCSWINSZ
+        // accepts it but programs divide by it), so the type raises 0 to 1.
+        assert_eq!(TermSize::new(0, 0), TermSize { cols: 1, rows: 1 });
+        assert_eq!(TermSize::default(), TermSize { cols: 80, rows: 24 });
+    }
+
+    #[test]
+    fn only_connecting_and_open_are_live() {
+        // provenance: derived from rule A2: an ended or failed session never looks live.
+        let at = std::time::UNIX_EPOCH;
+        assert!(TermState::Connecting.is_live());
+        assert!(TermState::Open.is_live());
+        let ended = TermState::Ended {
+            at,
+            reason: "the pod was deleted".into(),
+        };
+        assert!(!ended.is_live());
+        assert_eq!(ended.tone(), Tone::Idle);
+        assert_eq!(ended.label(), "Ended");
+    }
+}
