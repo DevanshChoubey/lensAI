@@ -29,26 +29,65 @@ pub(super) fn partial(ui: &mut Ui, theme: &Theme, missing: &[MissingNode], scope
     });
 }
 
-/// The banner over a capped graph: how many are shown, what was hidden, and what was kept. A
-/// Problems button when not-ready objects were cut too.
+/// The banner over a capped graph, in one line (UXR-P2): "Showing N of M · K hidden", Choose
+/// namespaces, and a Details disclosure with what was hidden and what was kept, and a Problems
+/// button when not-ready objects were cut too.
 pub(super) fn capped(ui: &mut Ui, theme: &Theme, cap: &CapNotice, out: &mut Vec<Request>) {
-    let title = format!("Showing {} of {} objects", cap.shown, cap.total);
-    states::warn_banner(ui, theme, &title, |ui| {
-        for line in words::cap_lines(cap) {
-            para(ui, theme, &line);
-        }
-        if cap.hidden_not_ready > 0 {
-            ui.add_space(6.0);
-            if button(ui, theme, "Problems") && NavItem::Problems.is_built() {
-                out.push(Request::Open(Target::Screen(NavItem::Problems)));
+    let hidden = cap.total.saturating_sub(cap.shown);
+    let title = format!(
+        "Showing {} of {} objects \u{b7} {hidden} hidden",
+        cap.shown, cap.total
+    );
+    let id = ui.id().with("topology-cap-details");
+    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    let p = &theme.palette;
+    egui::Frame::new()
+        .fill(p.warn_soft)
+        .stroke(Stroke::new(1.0, p.warn.gamma_multiply(0.25)))
+        .corner_radius(theme.radii.m)
+        .inner_margin(egui::Margin::symmetric(10, 4))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(theme::icons::WARNING).color(p.warn));
+                ui.label(
+                    RichText::new(&title)
+                        .font(theme::semibold_font(12.5))
+                        .color(p.ink),
+                );
+                if ui.link("Choose namespaces").clicked() {
+                    crate::shell::open_picker(ui.ctx());
+                }
+                let caret = if open {
+                    theme::icons::CARET_DOWN
+                } else {
+                    theme::icons::CARET_RIGHT
+                };
+                let details = ui.add(
+                    egui::Button::new(RichText::new(format!("Details {caret}")).size(12.0))
+                        .frame(false),
+                );
+                details.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::WidgetType::Button, true, open, "Details")
+                });
+                if details.clicked() {
+                    open = !open;
+                }
+            });
+            if open {
+                for line in words::cap_lines(cap) {
+                    para(ui, theme, &line);
+                }
+                if cap.hidden_not_ready > 0 {
+                    ui.add_space(6.0);
+                    if button(ui, theme, "Problems") && NavItem::Problems.is_built() {
+                        out.push(Request::Open(Target::Screen(NavItem::Problems)));
+                    }
+                }
             }
-        }
-        // The mock's banner has the button whether or not not-ready objects were cut.
-        ui.add_space(6.0);
-        if button(ui, theme, "Choose namespaces") {
-            crate::shell::open_picker(ui.ctx());
-        }
-    });
+        });
+    ui.data_mut(|d| d.insert_temp(id, open));
+    ui.add_space(8.0);
 }
 
 /// A plain button in the mock's `.btn` look.

@@ -11,8 +11,11 @@
 //!   workloads (every kind was listed), no access (every workload kind refused, never "no
 //!   workloads"), not supported, a partial graph (dashed boxes where a kind should be, with the
 //!   banner), and a capped one (what was hidden, by kind).
-//! - A node is selected by clicking its card. The selection is a [`NodeId`]; one that is no longer
-//!   in the graph shows the hint, not a stale panel.
+//! - A node is selected by clicking its card. The selection is a [`NodeId`]; the details panel is
+//!   there only while it names a node in the graph, with Close and Esc (UXR-P1). Otherwise the
+//!   canvas takes the pane and a line over it says how to select.
+//! - The canvas pans (drag, wheel) and zooms (Ctrl+wheel, the controls, Ctrl+= Ctrl+- Ctrl+0),
+//!   as a percentage of the scale that fits the pane (UXR-O1).
 //! - "Choose namespaces" (empty state, cap banner) opens the scope chip's list through
 //!   `shell::open_picker`; the screen owns no scope (rule D4).
 //! - Left out, not faked: the mock's "Copy the refusal" button (the refusal carries no server
@@ -30,6 +33,8 @@ mod panel;
 mod perf_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_ux;
 mod words;
 
 use super::states::{self, Body};
@@ -39,11 +44,29 @@ use crate::theme::Theme;
 use egui::{Frame, Margin, RichText, ScrollArea, Stroke, Ui, UiBuilder, pos2};
 use lens_core::{NamespaceScope, NodeId, TopologyOutcome, TopologyView};
 
-/// What the Topology screen remembers between frames: the selected node.
-#[derive(Debug, Clone, Default)]
+/// What the Topology screen remembers between frames: the selected node and the zoom.
+#[derive(Debug, Clone)]
 pub struct State {
     selected: Option<NodeId>,
+    /// The canvas zoom in percent of the scale that fits the pane (100 is Fit, UXR-O1).
+    zoom: u16,
 }
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            selected: None,
+            zoom: FIT,
+        }
+    }
+}
+
+/// The zoom that fits the graph to the pane (the mock's `tzoom` of 100).
+const FIT: u16 = 100;
+/// One zoom step (the mock's `data-k="25"`).
+const ZOOM_STEP: u16 = 25;
+/// The zoom limits.
+const ZOOM_RANGE: (u16, u16) = (25, 400);
 
 impl State {
     /// Selects the node, as a click on its card does.
@@ -54,6 +77,40 @@ impl State {
     /// The selected node, if any.
     pub fn selected(&self) -> Option<&NodeId> {
         self.selected.as_ref()
+    }
+
+    /// The canvas zoom in percent; 100 fits the graph to the pane.
+    pub fn zoom(&self) -> u16 {
+        self.zoom
+    }
+
+    /// Zooms one step in (`true`) or out, within the limits.
+    fn step_zoom(&mut self, zoom_in: bool) {
+        let next = if zoom_in {
+            self.zoom.saturating_add(ZOOM_STEP)
+        } else {
+            self.zoom.saturating_sub(ZOOM_STEP)
+        };
+        self.zoom = next.clamp(ZOOM_RANGE.0, ZOOM_RANGE.1);
+    }
+
+    /// Takes this frame's zoom keys and Esc (which closes the details).
+    fn keys(&mut self, ui: &Ui) {
+        use crate::keymap::{Action, Scope, UxAction};
+        for action in crate::keymap::take(ui.ctx(), &[Scope::Topology]) {
+            match action {
+                Action::Ux(UxAction::ZoomIn) => self.step_zoom(true),
+                Action::Ux(UxAction::ZoomOut) => self.step_zoom(false),
+                Action::Ux(UxAction::ZoomFit) => self.zoom = FIT,
+                _ => {}
+            }
+        }
+        if self.selected.is_some()
+            && !crate::keymap::modal_open(ui.ctx())
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.selected = None;
+        }
     }
 }
 
@@ -181,7 +238,8 @@ pub fn preview(
     draw(ui, &inputs, state, outcome, &mut Vec::new());
 }
 
-/// The graph on the left and the panel on the right, or stacked when the pane is narrow.
+/// The graph, and the details panel on the right (or under it when the pane is narrow) while a
+/// node is selected (UXR-P1). With nothing selected the graph takes the whole pane.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn split(
     ui: &mut Ui,
@@ -190,70 +248,86 @@ fn split(
     view: &TopologyView,
     out: &mut Vec<Request>,
 ) {
+    state.keys(ui);
     let full = ui.available_rect_before_wrap();
     let p = inputs.theme.palette;
-    let (main, side) = if full.width() < NARROWEST_SPLIT {
-        let cut = full.top() + full.height() * 0.6;
-        (
-            egui::Rect::from_min_max(full.min, pos2(full.right(), cut)),
-            egui::Rect::from_min_max(pos2(full.left(), cut), full.max),
-        )
-    } else {
-        let cut = full.right() - PANEL_WIDTH;
-        (
-            egui::Rect::from_min_max(full.min, pos2(cut, full.bottom())),
-            egui::Rect::from_min_max(pos2(cut, full.top()), full.max),
-        )
+    let node = state
+        .selected
+        .as_ref()
+        .and_then(|id| view.graph.nodes.iter().find(|n| &n.id == id));
+    let narrow = full.width() < NARROWEST_SPLIT;
+    let (main, side) = match node {
+        None => (full, None),
+        Some(_) if narrow => {
+            let cut = full.top() + full.height() * 0.6;
+            (
+                egui::Rect::from_min_max(full.min, pos2(full.right(), cut)),
+                Some(egui::Rect::from_min_max(pos2(full.left(), cut), full.max)),
+            )
+        }
+        Some(_) => {
+            let cut = full.right() - PANEL_WIDTH;
+            (
+                egui::Rect::from_min_max(full.min, pos2(cut, full.bottom())),
+                Some(egui::Rect::from_min_max(pos2(cut, full.top()), full.max)),
+            )
+        }
     };
     ui.scope_builder(UiBuilder::new().max_rect(main), |ui| {
-        if let Some(clicked) = graph_pane(ui, inputs, state.selected.as_ref(), view, out) {
+        if let Some(clicked) = graph_pane(ui, inputs, state, node.is_none(), view, out) {
             state.selected = Some(clicked);
         }
     });
-    ui.painter().rect_filled(side, 0.0, p.sheet);
-    if full.width() < NARROWEST_SPLIT {
-        ui.painter()
-            .hline(side.x_range(), side.top(), Stroke::new(1.0, p.line));
-    } else {
-        ui.painter()
-            .vline(side.left(), side.y_range(), Stroke::new(1.0, p.line));
+    if let (Some(side), Some(node)) = (side, node) {
+        ui.painter().rect_filled(side, 0.0, p.sheet);
+        if narrow {
+            ui.painter()
+                .hline(side.x_range(), side.top(), Stroke::new(1.0, p.line));
+        } else {
+            ui.painter()
+                .vline(side.left(), side.y_range(), Stroke::new(1.0, p.line));
+        }
+        let closed = ui
+            .scope_builder(UiBuilder::new().max_rect(side), |ui| {
+                panel::show(ui, inputs.theme, view, node, out)
+            })
+            .inner;
+        if closed {
+            state.selected = None;
+        }
     }
-    ui.scope_builder(UiBuilder::new().max_rect(side), |ui| {
-        let node = state
-            .selected
-            .as_ref()
-            .and_then(|id| view.graph.nodes.iter().find(|n| &n.id == id));
-        panel::show(ui, inputs.theme, view, node, out);
-    });
     ui.advance_cursor_after_rect(full);
 }
 
-/// The banners, the canvas and the legend. Returns the node clicked this frame.
+/// The banners, the canvas with its zoom controls, and the legend. Returns the node clicked this
+/// frame. `hint` puts the "select a node" words over the canvas when no panel is open.
 fn graph_pane(
     ui: &mut Ui,
     inputs: &Inputs<'_>,
-    selected: Option<&NodeId>,
+    state: &mut State,
+    hint: bool,
     view: &TopologyView,
     out: &mut Vec<Request>,
 ) -> Option<NodeId> {
     let theme = inputs.theme;
-    let mut clicked = None;
-    ScrollArea::vertical()
-        .id_salt("topology-canvas")
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            padded(ui, |ui| {
-                notices::partial(ui, theme, &view.graph.missing, inputs.scope);
-                if let Some(cap) = &view.graph.cap {
-                    notices::capped(ui, theme, cap, out);
-                }
-            });
-            let found = canvas_block(ui, theme, view, selected);
-            clicked = found.clicked;
-            padded(ui, |ui| legend(ui, theme, view, found.skipped));
-            ui.add_space(12.0);
-        });
-    clicked
+    padded(ui, |ui| {
+        notices::partial(ui, theme, &view.graph.missing, inputs.scope);
+        if let Some(cap) = &view.graph.cap {
+            notices::capped(ui, theme, cap, out);
+        }
+        if hint {
+            ui.add_space(6.0);
+            ui.label(
+                RichText::new(panel::HINT)
+                    .size(12.0)
+                    .color(theme.palette.ink_3),
+            );
+        }
+    });
+    let legend_room = 64.0;
+    let found = canvas_block(ui, theme, view, state, legend_room);
+    padded(ui, |ui| legend(ui, theme, view, found.skipped));
+    found.clicked
 }
 
 /// The mock's side margin of the banners and the legend (`margin: 12px 16px 0`); the canvas runs
@@ -267,31 +341,112 @@ fn padded(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
         });
 }
 
-/// Allocates the canvas at the scale that fits the pane and paints the view in it.
+/// The canvas: the view at the zoom times the scale that fits the pane, in a scroll area that
+/// pans by dragging and by the wheel (UXR-O1), with the zoom controls at its bottom left.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn canvas_block(
     ui: &mut Ui,
     theme: &Theme,
     view: &TopologyView,
-    selected: Option<&NodeId>,
+    state: &mut State,
+    legend_room: f32,
 ) -> canvas::Outcome {
     let extent = geometry::extent(view.layout.layers, view.layout.rows);
     // The mock's drawing has no margin on the right; leave one so the last card clears the panel.
     let width = ui.available_width() - 16.0;
-    // Narrower than the smallest scale: the canvas scrolls sideways.
-    ScrollArea::horizontal()
-        .id_salt("topology-canvas-x")
+    let height = (ui.available_height() - legend_room).max(160.0);
+    let zoom = f32::from(state.zoom) / f32::from(FIT);
+    let out = ScrollArea::both()
+        .id_salt("topology-canvas")
         .auto_shrink([false, true])
+        .max_height(height)
         .show(ui, |ui| {
-            let scale = geometry::Scale::fit(extent, width, ui.cursor().min);
+            let fit = geometry::Scale::fit(extent, width, ui.cursor().min);
+            let scale = geometry::Scale {
+                k: fit.k * zoom,
+                ..fit
+            };
             let rect = ui.allocate_space(scale.size(extent)).1;
             let scale = geometry::Scale {
                 origin: rect.min,
                 ..scale
             };
-            canvas::paint(ui, theme, view, scale, selected)
-        })
-        .inner
+            canvas::paint(ui, theme, view, scale, state.selected.as_ref())
+        });
+    let shown = out.inner_rect;
+    // Ctrl+wheel (and a pinch) is egui's zoom gesture: one step per frame it moves in.
+    if ui.rect_contains_pointer(shown) {
+        let delta = ui.input(egui::InputState::zoom_delta);
+        if delta > 1.0 {
+            state.step_zoom(true);
+        } else if delta < 1.0 {
+            state.step_zoom(false);
+        }
+    }
+    zoom_controls(ui, theme, state, shown);
+    out.inner
+}
+
+/// Zoom out, the level (click for 100%), zoom in and Fit, at the canvas's bottom left (the mock's
+/// `.topo-zoom`).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn zoom_controls(ui: &mut Ui, theme: &Theme, state: &mut State, canvas: egui::Rect) {
+    let p = &theme.palette;
+    let at = egui::Rect::from_min_size(
+        pos2(canvas.left() + 12.0, canvas.bottom() - 36.0),
+        egui::vec2(260.0, 28.0),
+    );
+    let mut ui = ui.new_child(UiBuilder::new().max_rect(at));
+    Frame::new()
+        .fill(p.sheet)
+        .stroke(Stroke::new(1.0, p.line))
+        .corner_radius(theme.radii.m)
+        .inner_margin(Margin::symmetric(4, 2))
+        .show(&mut ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let button = |ui: &mut Ui, text: &str, name: &str, tip: &str| {
+                    let response = ui
+                        .add(egui::Button::new(RichText::new(text).size(12.0)).frame(false))
+                        .on_hover_text(tip);
+                    let name = name.to_owned();
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name)
+                    });
+                    response.clicked()
+                };
+                if button(
+                    ui,
+                    egui_phosphor::regular::MINUS,
+                    "Zoom out",
+                    "Zoom out (Ctrl+-)",
+                ) {
+                    state.step_zoom(false);
+                }
+                let level = format!("{}%", state.zoom);
+                if button(
+                    ui,
+                    &level,
+                    &format!("Zoom level {level}, reset"),
+                    "Back to 100%",
+                ) {
+                    state.zoom = FIT;
+                }
+                if button(
+                    ui,
+                    egui_phosphor::regular::PLUS,
+                    "Zoom in",
+                    "Zoom in (Ctrl+=)",
+                ) {
+                    state.step_zoom(true);
+                }
+                ui.separator();
+                let fit = format!("{}  Fit", egui_phosphor::regular::CORNERS_OUT);
+                if button(ui, &fit, "Fit", "Fit the graph to the panel (Ctrl+0)") {
+                    state.zoom = FIT;
+                }
+            });
+        });
 }
 
 /// The legend under the canvas, the resource-backend count when there is one, and anything the
