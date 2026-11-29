@@ -21,7 +21,9 @@ fn missing(kinds: &[(&str, QueryErrorKind)]) -> Vec<MissingKind> {
 fn view(outcome: TopologyOutcome) -> TopologyView {
     match outcome {
         TopologyOutcome::View(view) => view,
-        other => panic!("expected a view, got {other:?}"),
+        other @ (TopologyOutcome::NoWorkloads
+        | TopologyOutcome::NoAccess { .. }
+        | TopologyOutcome::Unsupported { .. }) => panic!("expected a view, got {other:?}"),
     }
 }
 
@@ -397,7 +399,7 @@ mod fixtures {
             .iter()
             .map(|e| (key_of(v, &e.from), key_of(v, &e.to), e.why.clone(), e.style))
             .collect();
-        edges.sort_by(|a, b| (&a.2).cmp(&b.2));
+        edges.sort_by(|a, b| a.2.cmp(&b.2));
         edges
     }
 

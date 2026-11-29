@@ -39,19 +39,16 @@ pub(crate) fn host_of_env(var: &str, value: &str) -> Option<EnvHostRef> {
     if value.is_empty() || value.len() > MAX_VALUE_LEN {
         return None;
     }
-    let host_port = match value.split_once("://") {
-        Some((scheme, rest)) => {
-            if !is_scheme(scheme) {
-                return None;
-            }
-            authority_host_port(rest)?
+    let host_port = if let Some((scheme, rest)) = value.split_once("://") {
+        if !is_scheme(scheme) {
+            return None;
         }
-        None => {
-            if !has_bare_suffix(var) || value.contains(['/', '@', '?', '#']) {
-                return None;
-            }
-            value
+        authority_host_port(rest)?
+    } else {
+        if !has_bare_suffix(var) || value.contains(['/', '@', '?', '#']) {
+            return None;
         }
+        value
     };
     let (host, port) = split_port(host_port)?;
     let host = clean_host(host)?;
@@ -137,6 +134,10 @@ mod tests {
         host_of_env(var, value).map(|r| (r.host, r.port))
     }
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "reads as the expected side of the table"
+    )]
     fn some(host: &str, port: Option<u16>) -> Option<(String, Option<u16>)> {
         Some((host.to_owned(), port))
     }

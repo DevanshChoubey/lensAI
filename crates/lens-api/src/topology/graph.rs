@@ -446,11 +446,10 @@ fn classify(host: &str, own_ns: &str) -> HostForm {
 /// The word for a kind's placeholder: the kind in the plural (`Ingresses`). The kind line above
 /// it says "Not drawn".
 fn placeholder_name(kind: &str) -> String {
-    let plural = match kind {
+    match kind {
         "Ingress" => "Ingresses".to_owned(),
         other => format!("{other}s"),
-    };
-    plural
+    }
 }
 
 /// A placeholder node for each missing kind, and the `missing` list naming them. Sorted by kind

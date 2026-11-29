@@ -118,8 +118,8 @@ fn priority(node: &TopologyNode, neighbours: &BTreeSet<&NodeId>) -> Priority {
     }
 }
 
-/// Where a kind comes in the banner's sentence: the mock's "61 Deployments, 4 StatefulSets,
-/// 9 DaemonSets, 134 Services and 54 Ingresses" (workloads first, then what reaches them).
+/// Where a kind comes in the banner's sentence: the mock's "61 Deployments, 4 `StatefulSets`,
+/// 9 `DaemonSets`, 134 Services and 54 Ingresses" (workloads first, then what reaches them).
 fn hidden_order(kind: NodeKind) -> u8 {
     match kind {
         NodeKind::Deployment => 0,

@@ -206,9 +206,9 @@ async fn watch<K, T>(
     run(api, convert, target, sink).await;
 }
 
-fn key(namespace: &Option<String>, name: &Option<String>) -> (Key, String) {
-    let namespace = namespace.clone().unwrap_or_default();
-    let name = name.clone().unwrap_or_default();
+fn key(namespace: Option<&String>, name: Option<&String>) -> (Key, String) {
+    let namespace = namespace.cloned().unwrap_or_default();
+    let name = name.cloned().unwrap_or_default();
     (
         (namespace.clone(), name.clone()),
         format!("{namespace}/{name}"),
@@ -230,14 +230,14 @@ fn port_number(n: i32, what: &str) -> Result<u16, String> {
 fn backend(b: &KubeBackend) -> Result<Option<IngressBackend>, String> {
     if let Some(service) = &b.service {
         let port = match &service.port {
-            None => None,
             Some(ServiceBackendPort {
                 number: Some(n), ..
             }) => Some(PortRef::Number(port_number(*n, "backend port")?)),
             Some(ServiceBackendPort {
                 name: Some(name), ..
             }) => Some(PortRef::Name(name.clone())),
-            Some(_) => None,
+            // No port, or one that names neither a number nor a name.
+            Some(_) | None => None,
         };
         return Ok(Some(IngressBackend::Service {
             name: service.name.clone(),
@@ -250,7 +250,10 @@ fn backend(b: &KubeBackend) -> Result<Option<IngressBackend>, String> {
 /// An Ingress's key and input. A rule path with neither a Service nor a resource backend (not
 /// valid in `networking.k8s.io/v1`) is left out rather than drawn as something it is not.
 pub(super) fn convert_ingress(ingress: &Ingress) -> Converted<IngressInput> {
-    let (k, label) = key(&ingress.metadata.namespace, &ingress.metadata.name);
+    let (k, label) = key(
+        ingress.metadata.namespace.as_ref(),
+        ingress.metadata.name.as_ref(),
+    );
     let input = ingress_input(ingress).map_err(|p| row_error("Ingress", label, p));
     (k, input)
 }
@@ -284,7 +287,10 @@ fn ingress_input(ingress: &Ingress) -> Result<IngressInput, String> {
 
 /// A Service's key and input: its selector and the port numbers it exposes.
 pub(super) fn convert_service(service: &Service) -> Converted<ServiceInput> {
-    let (k, label) = key(&service.metadata.namespace, &service.metadata.name);
+    let (k, label) = key(
+        service.metadata.namespace.as_ref(),
+        service.metadata.name.as_ref(),
+    );
     let input = service_input(service).map_err(|p| row_error("Service", label, p));
     (k, input)
 }
@@ -348,7 +354,7 @@ fn workload(
 
 /// A Deployment's key and input. `spec.replicas` defaults to 1 when absent (the API default).
 pub(super) fn convert_deployment(d: &Deployment) -> Converted<WorkloadInput> {
-    let (k, label) = key(&d.metadata.namespace, &d.metadata.name);
+    let (k, label) = key(d.metadata.namespace.as_ref(), d.metadata.name.as_ref());
     let counts = count(
         d.spec.as_ref().and_then(|s| s.replicas).or(Some(1)),
         "replicas",
@@ -375,7 +381,7 @@ pub(super) fn convert_deployment(d: &Deployment) -> Converted<WorkloadInput> {
 
 /// A `StatefulSet`'s key and input. `spec.replicas` defaults to 1 when absent.
 pub(super) fn convert_stateful_set(s: &StatefulSet) -> Converted<WorkloadInput> {
-    let (k, label) = key(&s.metadata.namespace, &s.metadata.name);
+    let (k, label) = key(s.metadata.namespace.as_ref(), s.metadata.name.as_ref());
     let counts = count(
         s.spec.as_ref().and_then(|x| x.replicas).or(Some(1)),
         "replicas",
@@ -402,7 +408,7 @@ pub(super) fn convert_stateful_set(s: &StatefulSet) -> Converted<WorkloadInput> 
 
 /// A `DaemonSet`'s key and input: desired is the number of nodes it should run on.
 pub(super) fn convert_daemon_set(d: &DaemonSet) -> Converted<WorkloadInput> {
-    let (k, label) = key(&d.metadata.namespace, &d.metadata.name);
+    let (k, label) = key(d.metadata.namespace.as_ref(), d.metadata.name.as_ref());
     let counts = count(
         d.status.as_ref().map(|s| s.desired_number_scheduled),
         "desired number scheduled",
@@ -427,7 +433,10 @@ pub(super) fn convert_daemon_set(d: &DaemonSet) -> Converted<WorkloadInput> {
 /// An `EndpointSlice`'s key and counts. An endpoint whose `ready` condition is absent counts as
 /// ready (the API says a nil value is to be read as true).
 pub(super) fn convert_slice(slice: &EndpointSlice) -> Converted<SliceRow> {
-    let (k, _) = key(&slice.metadata.namespace, &slice.metadata.name);
+    let (k, _) = key(
+        slice.metadata.namespace.as_ref(),
+        slice.metadata.name.as_ref(),
+    );
     let ready = slice
         .endpoints
         .iter()

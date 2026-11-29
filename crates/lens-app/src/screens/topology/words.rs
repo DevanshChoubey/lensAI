@@ -5,10 +5,8 @@
 //! the engine already chose into words.
 
 use lens_core::{
-    CapNotice, MissingKind, MissingNode, NamespaceScope, NodeKind, QueryErrorKind, TopologyNode,
-    TopologyView,
+    CapNotice, MissingKind, MissingNode, NamespaceScope, NodeKind, QueryErrorKind, TopologyView,
 };
-use std::collections::BTreeSet;
 
 /// The plural of a kind's name: `Ingress` to `Ingresses`, `Service` to `Services`.
 pub(super) fn plural(kind: &str) -> String {
