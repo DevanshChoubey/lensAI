@@ -352,6 +352,35 @@ Every UI task renders PNGs of each mock state of its screen and compares them wi
 - **lens-app must** install a rustls crypto provider (ring) at start: reqwest's `rustls-no-provider` panics
   inside `Client::build` without one, so `HttpProvider::new` returns `NoCryptoProvider` instead.
 
+### X1 close-out fixes as built (wave7c/x1-api-fixes)
+
+- **F2, proposal titles:** done. `propose_change` no longer offers or requires `title`; a `title` the model
+  sends anyway is ignored. `tools::title_of` writes it from the closed `ProposalKind` and its target
+  ("Delete pod x", "Scale deployment x to N replicas", "Restart deployment x", "Cordon/Uncordon/Drain node x",
+  "Roll back x to revision N", the mock's wording; control characters in a name are dropped). Test:
+  `tests_titles` (an obeying model that labels a delete "read only" gets "Delete pod ...").
+- **Duplicate "Not established:":** done. `cite::blocks_of` strips the model's own heading (bold, underscored,
+  `-` or `:` forms) so `AnswerBlock::NotEstablished` holds only what follows; the panel draws the heading once.
+  A bare heading with nothing after it makes no block. Two existing assertions that expected the heading in the
+  text were changed to the new contract (cite.rs and `tests_wave7`), not loosened.
+- **F1, attribute escape:** done. `view::render` writes `subject` through `escape_attr` (`&`, `<`, `>`, `"`, `'`
+  as entities, line breaks as spaces). Body lines keep the old escape.
+- **Endpoint credentials:** done. `SettingsStore::update` refuses a changed endpoint with user info or a
+  credential-named query parameter (key, api_key, x-api-key, token, access_token, auth, password, secret, sig ...,
+  percent-decoded) with `SettingsError::EndpointHasCredentials { what }`: a fixed phrase, no part of the address.
+  Nothing is written. An endpoint already in an old file is not rewritten by other updates; `HttpProvider`
+  still refuses user info and any query at build time (B7).
+- **Keychain variant of `AssistantError`:** decided no, for now. A keychain that is missing or locked is shown
+  before a turn by `AssistantStatus::NotConfigured { missing: KeychainUnavailable }`, and save/remove failures
+  are the typed `KeyError`. The one leftover path is a keychain read that fails during a turn, which maps to
+  `ProviderFailed { status: None }` with a fixed sentence and the system's reason. A new closed variant would
+  stop `lens-app`'s exhaustive match in `screens/assistant/words.rs` compiling, and this task may not edit
+  lens-app. Follow-up for the lens-app owner: add `KeychainUnreadable { reason }` with its words and the
+  mock state together.
+- **tests_pins:** done. The four B7 provider files (`mod.rs`, `models.rs`, `status.rs`, `stream.rs`) are in
+  `FILES`; both pins still pass (the provider files name no change call and no `.stream_turn(`/`.list_models(`
+  call site).
+
 ## Tests (E, A6)
 
 - **D7 canary:** run every `ReadTool` and every fixture script; no canary appears in any request the

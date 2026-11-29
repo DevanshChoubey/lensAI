@@ -26,6 +26,8 @@ mod tests_pins;
 #[cfg(test)]
 mod tests_reads;
 #[cfg(test)]
+mod tests_titles;
+#[cfg(test)]
 mod tests_turn_guard;
 
 pub use cite::ReadLog;
