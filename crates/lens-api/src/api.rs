@@ -51,6 +51,10 @@ pub struct Api {
     tw: crate::twin::TwinState,
     /// Replica counts seen while the app was open (Wave 11).
     scaling_history: Arc<Mutex<lens_core::ReplicaRecorder>>,
+    /// The MCP server (P6); off until the user starts it.
+    mcp: crate::mcp::state::McpState,
+    /// The user's AI CLI tools (P7).
+    ai_cli_tools: Mutex<Vec<lens_core::AiCliTool>>,
 }
 
 impl Api {
@@ -85,6 +89,8 @@ impl Api {
             w7: wave7::Wave7::new(),
             tw: crate::twin::TwinState::new(),
             scaling_history: scaling::new_history(),
+            mcp: crate::mcp::state::McpState::default(),
+            ai_cli_tools: Mutex::default(),
         })
     }
 
@@ -279,11 +285,15 @@ impl<T> Drop for Watch<T> {
 }
 
 mod actions;
+mod ai_cli;
 mod apply;
 mod delivery;
 mod delivery_actions;
+pub use ai_cli::{AiCliMcp, AiCliRequest};
 pub use delivery::ATTENTION_AFTER;
 pub use delivery_actions::{DeliveryPlan, DeliveryPrepareError};
+pub use mcp::{McpPlan, McpPlanKind, McpReview};
+pub(crate) use mcp_reads::read_more;
 mod delivery_watch;
 pub use delivery_watch::MappedWatch;
 mod derived;
@@ -299,6 +309,8 @@ mod twin;
 mod wave7;
 pub use wave7::ProposalReview;
 mod kinds;
+mod mcp;
+mod mcp_reads;
 mod merge;
 mod merge_patch;
 mod overview;
@@ -330,6 +342,8 @@ mod tests_forwards;
 mod tests_helm;
 #[cfg(test)]
 mod tests_kinds;
+#[cfg(test)]
+mod tests_mcp;
 #[cfg(test)]
 mod tests_net;
 #[cfg(test)]

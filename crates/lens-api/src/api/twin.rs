@@ -132,7 +132,7 @@ impl Api {
                 incident,
                 bound,
             }),
-            Origin::User | Origin::Assistant { .. } => None,
+            Origin::User | Origin::Assistant { .. } | Origin::Mcp { .. } => None,
         }
     }
 
