@@ -31,6 +31,11 @@ impl ContextView {
 
 /// The longest middle-ellipsis form of `text` (from [`lens_core::middle_ellipsis`]) whose width in
 /// `font` is at most `max_width`. The whole text when it fits; at least the ellipsis alone.
+#[expect(
+    clippy::float_arithmetic,
+    clippy::cast_possible_truncation,
+    reason = "layout in points (rule A8); the guess is floored, finite and at least 1"
+)]
 pub fn mid_fit(painter: &Painter, text: &str, font: &FontId, max_width: f32) -> String {
     let width = |s: &str| {
         painter
@@ -38,21 +43,31 @@ pub fn mid_fit(painter: &Painter, text: &str, font: &FontId, max_width: f32) -> 
             .size()
             .x
     };
-    if width(text) <= max_width {
+    let full = width(text);
+    if full <= max_width {
         return text.to_owned();
     }
     let count = text.chars().count();
-    // The widest cut that fits: widths grow with the kept count, so search it.
-    let (mut lo, mut hi) = (1_usize, count.saturating_sub(1));
-    while lo < hi {
-        let probe = lo + (hi - lo).div_ceil(2);
-        if width(&middle_ellipsis(text, probe)) <= max_width {
-            lo = probe;
-        } else {
-            hi = probe - 1;
-        }
+    // Start from the count the average character width allows, then step to the widest cut that
+    // fits: two or three measurements, where a search would take six or more per name (a large
+    // Topology graph measures hundreds of names a frame).
+    let per_char = full / f32::from(u16::try_from(count).unwrap_or(u16::MAX).max(1));
+    let guess = (max_width / per_char.max(0.1)).floor();
+    let mut kept = if guess.is_finite() && guess >= 1.0 {
+        usize::try_from(guess as i64)
+            .unwrap_or(1)
+            .min(count.saturating_sub(1))
+            .max(1)
+    } else {
+        1
+    };
+    while kept > 1 && width(&middle_ellipsis(text, kept)) > max_width {
+        kept -= 1;
     }
-    middle_ellipsis(text, lo)
+    while kept + 1 < count && width(&middle_ellipsis(text, kept + 1)) <= max_width {
+        kept += 1;
+    }
+    middle_ellipsis(text, kept)
 }
 
 /// Draws `text` as one line no wider than `max_width`, cut in the middle when it does not fit.

@@ -171,6 +171,11 @@ fn card(
     }
     // The card cuts long names; the full words are on hover.
     let response = response.on_hover_text(node_label(node));
+    // Off-screen cards keep their widget (for the accessibility tree) but paint nothing: the
+    // middle-ellipsis fit measures text, which is the cost of a large graph.
+    if !ui.is_rect_visible(rect) {
+        return response.clicked();
+    }
     let radius = CornerRadius::same(6);
     let (color, width) = border(p, node.tone, selected);
     let stroke = Stroke::new(scale.len(width).max(1.0), color);
@@ -240,13 +245,13 @@ fn text_lines(painter: &egui::Painter, p: &Palette, scale: Scale, node: &Topolog
         .map_or_else(String::new, |p| format!(" \u{b7} port {p}"));
     let small = FontId::proportional(scale.len(11.0).max(9.0));
     let bold = theme::semibold_font(scale.len(12.0).max(9.5));
-    let (kind, name, ready) = match &node.lines {
-        Some(lines) => (lines.first.clone(), lines.second.clone(), None),
-        None => {
+    let (kind, name, ready) = node.lines.as_ref().map_or_else(
+        || {
             let (name, ready) = name_and_ready(painter, node, &bold, width);
             (format!("{}{ns}{port}", node.kind.label()), name, ready)
-        }
-    };
+        },
+        |lines| (lines.first.clone(), lines.second.clone(), None),
+    );
     let kind = crate::shell::mid_fit(painter, &kind, &small, width);
     one_line(
         painter,
