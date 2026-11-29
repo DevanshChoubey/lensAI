@@ -5,8 +5,8 @@
 use lens_core::{ForwardState, ForwardSummary, age_since};
 use std::time::SystemTime;
 
-/// The Local address cell: the listening address, or "not listening" while the engine reports
-/// none (starting, reconnecting, failed, stopped). Never built from the port that was asked for:
+/// The Local address cell: the listening address (also while reconnecting, which keeps its
+/// port), or "not listening" while the engine reports none (starting, failed, stopped). Never built from the port that was asked for:
 /// the engine says where it listens (rule A1).
 pub(super) fn local_text(forward: &ForwardSummary) -> String {
     forward

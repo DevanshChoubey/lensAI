@@ -34,6 +34,7 @@ pub(super) fn state_of<'a, T>(
             | QueryErrorKind::BadKubeconfig
             | QueryErrorKind::Conflict
             | QueryErrorKind::Refused
+            | QueryErrorKind::Unsupported
             | QueryErrorKind::Other => (CountState::Failed, None),
         },
     }

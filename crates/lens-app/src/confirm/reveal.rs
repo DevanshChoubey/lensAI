@@ -42,6 +42,7 @@ impl Failure {
             | QueryErrorKind::ConnectionFailed
             | QueryErrorKind::AuthExpired
             | QueryErrorKind::BadKubeconfig
+            | QueryErrorKind::Unsupported
             | QueryErrorKind::Other => Self::Failed(format!("{}: {message}", error.kind)),
         }
     }

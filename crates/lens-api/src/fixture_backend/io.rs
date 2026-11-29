@@ -22,9 +22,12 @@ fn other(target: &ObjectRef, message: String) -> QueryError {
 fn find_row<T>(steps: &[Step<T>], pred: impl Fn(&T) -> bool) -> Option<&T> {
     steps.iter().find_map(|step| match step {
         Step::Rows(rows, _) => rows.iter().find(|row| pred(row)),
-        Step::Dropped | Step::Failed(..) | Step::Unsupported(_) | Step::Wait(_) | Step::Hang => {
-            None
-        }
+        Step::Dropped
+        | Step::Failed(..)
+        | Step::Unsupported(_)
+        | Step::Wait(_)
+        | Step::Until(_)
+        | Step::Hang => None,
     })
 }
 
@@ -170,6 +173,7 @@ fn drain_plan(scenario: &Scenario, node: &str) -> (usize, Vec<String>) {
             | Step::Failed(..)
             | Step::Unsupported(_)
             | Step::Wait(_)
+            | Step::Until(_)
             | Step::Hang => None,
         })
         .and_then(|rows| lens_core::pods_per_node(rows).get(node).copied())
@@ -369,6 +373,15 @@ pub(super) fn get_pod(
 }
 
 pub(super) fn get_yaml(scenario: &Scenario, object: &ObjectRef) -> QueryResult<String> {
+    if object.kind == ResourceKind::Secret {
+        // As the srelens backend: a Secret's YAML holds its values (rule D7), so it is never read.
+        return QueryResult::Error(QueryError {
+            kind: QueryErrorKind::Unsupported,
+            target: target_of(object),
+            message: "a secret's YAML holds its values, so it is never read; use the reveal"
+                .to_owned(),
+        });
+    }
     if object.kind != ResourceKind::Pod {
         let key = (object.kind, object.namespace.clone(), object.name.clone());
         return match scenario.objects.get(&key) {

@@ -45,7 +45,7 @@ pub(crate) fn parse(text: &str) -> Result<Value, ApplyCheck> {
                     .location()
                     .and_then(|at| u32::try_from(at.line()).ok())
             });
-            Err(invalid(line, strip_location(&message)))
+            Err(invalid(line, plain(&message)))
         }
     }
 }
@@ -66,6 +66,31 @@ fn line_after(text: &str, marker: &str) -> Option<u32> {
         .take_while(char::is_ascii_digit)
         .collect();
     digits.parse().ok()
+}
+
+/// libyaml's complaint in plainer words, for the cases people meet most (a `[`, a `{` or a quote
+/// left open); any other message is kept, without its position.
+fn plain(message: &str) -> String {
+    let says =
+        |context: &str, problem: &str| message.contains(context) && message.contains(problem);
+    if says(
+        "while parsing a flow sequence",
+        "did not find expected ',' or ']'",
+    ) {
+        "a list opened with [ is never closed".to_owned()
+    } else if says(
+        "while parsing a flow mapping",
+        "did not find expected ',' or '}'",
+    ) {
+        "a map opened with { is never closed".to_owned()
+    } else if says(
+        "while scanning a quoted scalar",
+        "found unexpected end of stream",
+    ) {
+        "a quoted string is never closed".to_owned()
+    } else {
+        strip_location(message)
+    }
 }
 
 /// The message without the trailing " at line N column M" that `serde_yaml` adds, because the
@@ -226,6 +251,28 @@ mod tests {
         };
         assert_eq!(line, Some(9));
         assert!(!message.contains(" at line "), "{message}");
+        // The mock's own words, not libyaml's "did not find expected ',' or ']'".
+        assert_eq!(message, "a list opened with [ is never closed");
+    }
+
+    #[test]
+    fn an_open_map_or_quote_is_said_plainly_too() {
+        // derived: the same wording as the mock's list case ("a list opened with [ is never
+        // closed"), for the other two constructs a person leaves open; the line is where it opened.
+        let Err(ApplyCheck::Invalid { line, message }) = parse("a: 1\nb: {c: 1\n") else {
+            panic!("an open map must not parse");
+        };
+        assert_eq!(
+            (line, message.as_str()),
+            (Some(2), "a map opened with { is never closed")
+        );
+        let Err(ApplyCheck::Invalid { line, message }) = parse("a: 1\nb: \"text\n") else {
+            panic!("an open quote must not parse");
+        };
+        assert_eq!(
+            (line, message.as_str()),
+            (Some(2), "a quoted string is never closed")
+        );
     }
 
     #[test]

@@ -164,6 +164,7 @@ pub(super) fn fold_preview(answers: Vec<(PodRef, Answer)>) -> Result<Preview, Bo
                     QueryErrorKind::Forbidden | QueryErrorKind::AuthExpired => true,
                     QueryErrorKind::Conflict
                     | QueryErrorKind::Refused
+                    | QueryErrorKind::Unsupported
                     | QueryErrorKind::NotServed
                     | QueryErrorKind::ConnectionFailed
                     | QueryErrorKind::BadKubeconfig

@@ -118,7 +118,10 @@ fn failed(ui: &mut Ui, theme: &Theme, what: &str, context: &str, error: &QueryEr
             format!("The kubeconfig entry for {context} cannot be used"),
             "Fix the entry, then open the context again.".to_owned(),
         ),
-        QueryErrorKind::Conflict | QueryErrorKind::Refused | QueryErrorKind::Other => (
+        QueryErrorKind::Conflict
+        | QueryErrorKind::Refused
+        | QueryErrorKind::Unsupported
+        | QueryErrorKind::Other => (
             Tone::Bad,
             theme::icons::WARNING,
             format!("Could not read {what}"),
