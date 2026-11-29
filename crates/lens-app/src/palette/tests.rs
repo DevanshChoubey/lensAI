@@ -70,7 +70,8 @@ fn type_text(h: &mut AppHarness, text: &str) {
 #[test]
 fn every_new_nav_entry_opens_its_placeholder() {
     // derived: wave-3 plan task O: each entry opens "<Screen> arrives in this wave".
-    for title in ["Deployments", "Nodes", "Events", "Problems"] {
+    // Deployments is a real screen since task L: it must open without the placeholder text.
+    for title in ["Nodes", "Events", "Problems"] {
         let mut h = staging();
         h.get_all_by_label(title)
             .next()
@@ -80,6 +81,15 @@ fn every_new_nav_entry_opens_its_placeholder() {
             has_label(h, &format!("{title} arrives in this wave"))
         });
     }
+    let mut h = staging();
+    h.get_all_by_label("Deployments")
+        .next()
+        .expect("a sidebar entry")
+        .click();
+    wait_until(&mut h, "Deployments", |h| {
+        has_label(h, "Live, watching 6 deployments")
+    });
+    assert!(!has_label(&h, "Deployments arrives in this wave"));
 }
 
 #[test]
