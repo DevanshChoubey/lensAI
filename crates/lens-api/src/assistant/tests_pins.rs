@@ -3,12 +3,25 @@
 //! naming the calls that change a cluster or the model's payload from being built elsewhere.
 
 /// The files that make up the assistant's engine side, with their text.
-const FILES: [(&str, &str); 12] = [
+const FILES: [(&str, &str); 16] = [
     ("assistant/mod.rs", include_str!("mod.rs")),
     ("assistant/cite.rs", include_str!("cite.rs")),
     ("assistant/fixture.rs", include_str!("fixture.rs")),
     ("assistant/key.rs", include_str!("key.rs")),
     ("assistant/mask.rs", include_str!("mask.rs")),
+    ("assistant/provider/mod.rs", include_str!("provider/mod.rs")),
+    (
+        "assistant/provider/models.rs",
+        include_str!("provider/models.rs"),
+    ),
+    (
+        "assistant/provider/status.rs",
+        include_str!("provider/status.rs"),
+    ),
+    (
+        "assistant/provider/stream.rs",
+        include_str!("provider/stream.rs"),
+    ),
     ("assistant/reads.rs", include_str!("reads.rs")),
     ("assistant/reads_rows.rs", include_str!("reads_rows.rs")),
     ("assistant/tools.rs", include_str!("tools.rs")),

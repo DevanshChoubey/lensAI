@@ -158,10 +158,9 @@ pub(crate) fn propose_def() -> ToolDef {
                 "name": {"type": "string"},
                 "replicas": {"type": "integer", "minimum": 0},
                 "to": {"type": "integer", "minimum": 1},
-                "title": {"type": "string"},
                 "why": {"type": "string"},
             },
-            "required": ["kind", "name", "title", "why"],
+            "required": ["kind", "name", "why"],
             "additionalProperties": false,
         }),
         read_only: true,
@@ -216,7 +215,6 @@ impl ReadArgs {
 pub(crate) struct ProposalDraft {
     pub kind: ProposalKind,
     pub namespace: Option<String>,
-    pub title: String,
     pub why: String,
 }
 
@@ -227,7 +225,6 @@ impl ProposalDraft {
         let number = |key: &str| value.get(key).and_then(Value::as_u64);
         let kind = text("kind").ok_or("kind is required")?;
         let name = text("name").ok_or("name is required")?;
-        let title = text("title").ok_or("title is required")?;
         let why = text("why").ok_or("why is required")?;
         let namespace = text("namespace");
         let object = |kind: ResourceKind, namespaced: bool| -> Result<ObjectRef, String> {
@@ -270,7 +267,6 @@ impl ProposalDraft {
         Ok(Self {
             kind,
             namespace,
-            title,
             why,
         })
     }
@@ -282,15 +278,47 @@ impl ProposalDraft {
         context: &ContextId,
         at: SystemTime,
     ) -> Proposal {
+        let title = title_of(&self.kind);
         Proposal {
             id,
             conversation,
             context: context.clone(),
             namespace: self.namespace,
             kind: self.kind,
-            title: self.title,
+            title,
             why: self.why,
             proposed_at: at,
+        }
+    }
+}
+
+/// Keeps a target name to one printable line, so a name cannot add a second line to a title.
+fn one_line(name: &str) -> String {
+    name.chars().filter(|c| !c.is_control()).collect()
+}
+
+/// The title the engine writes for a proposal, from its closed kind and target (rule A4: the
+/// model never words what the user is asked to approve). Wording follows the mock.
+pub(crate) fn title_of(kind: &ProposalKind) -> String {
+    match kind {
+        ProposalKind::DeletePod(o) => format!("Delete pod {}", one_line(&o.name)),
+        ProposalKind::Scale { target, replicas } => {
+            let unit = if *replicas == 1 {
+                "replica"
+            } else {
+                "replicas"
+            };
+            format!(
+                "Scale deployment {} to {replicas} {unit}",
+                one_line(&target.name)
+            )
+        }
+        ProposalKind::Restart(o) => format!("Restart deployment {}", one_line(&o.name)),
+        ProposalKind::Cordon(o) => format!("Cordon node {}", one_line(&o.name)),
+        ProposalKind::Uncordon(o) => format!("Uncordon node {}", one_line(&o.name)),
+        ProposalKind::Drain(o) => format!("Drain node {}", one_line(&o.name)),
+        ProposalKind::HelmRollback { release, to } => {
+            format!("Roll back {} to revision {to}", one_line(&release.name))
         }
     }
 }

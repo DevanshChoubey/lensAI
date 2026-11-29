@@ -67,11 +67,13 @@ fn marker(rest: &str) -> Option<(Vec<SourceId>, usize)> {
     Some((ids, inner_end.saturating_add(2)))
 }
 
+const NOT_ESTABLISHED: &str = "not established";
+
 fn is_not_established(line: &str) -> bool {
     let plain = line.trim_start_matches(['*', '_', ' ']);
     plain
-        .get(..15)
-        .is_some_and(|head| head.eq_ignore_ascii_case("not established"))
+        .get(..NOT_ESTABLISHED.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(NOT_ESTABLISHED))
 }
 
 fn flush(blocks: &mut Vec<AnswerBlock>, log: &ReadLog, text: &mut String, ids: &mut Vec<SourceId>) {
@@ -101,9 +103,18 @@ pub(crate) fn blocks_of(reply: &str, log: &ReadLog) -> Vec<AnswerBlock> {
     let mut blocks = Vec::new();
     for line in reply.lines().map(str::trim).filter(|l| !l.is_empty()) {
         if is_not_established(line) {
-            blocks.push(AnswerBlock::NotEstablished {
-                text: line.trim_start_matches(['*', '_', ' ']).to_owned(),
-            });
+            // The panel draws the "Not established:" heading, so the model's own is dropped.
+            let plain = line.trim_start_matches(['*', '_', ' ']);
+            let body = plain
+                .get(NOT_ESTABLISHED.len()..)
+                .unwrap_or_default()
+                .trim_start_matches([':', '*', '_', '-', ' '])
+                .trim_end();
+            if !body.is_empty() {
+                blocks.push(AnswerBlock::NotEstablished {
+                    text: body.to_owned(),
+                });
+            }
             continue;
         }
         let mut text = String::new();
@@ -220,8 +231,47 @@ mod tests {
             &log,
         );
         assert!(matches!(blocks[0], AnswerBlock::Unsourced { .. }));
-        assert!(matches!(&blocks[1], AnswerBlock::NotEstablished { text }
-            if text.starts_with("Not established")));
+        assert_eq!(
+            blocks[1],
+            AnswerBlock::NotEstablished {
+                text: "why the kubelet stopped.".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn the_models_own_not_established_heading_is_stripped_so_the_panel_draws_it_once() {
+        // provenance: derived from the mock's single "Not established:" lead on the paragraph
+        // (the panel draws the heading; the block holds only what follows it) and rule A1: the
+        // model's own heading, in any of its usual spellings, is not kept in the text.
+        let log = log_of(&[Freshness::Live]);
+        for reply in [
+            "Not established: why it stopped.",
+            "**Not established:** why it stopped.",
+            "**Not established**: why it stopped.",
+            "NOT ESTABLISHED - why it stopped.",
+            "__Not established:__ why it stopped.",
+        ] {
+            assert_eq!(
+                blocks_of(reply, &log),
+                vec![AnswerBlock::NotEstablished {
+                    text: "why it stopped.".to_owned()
+                }],
+                "{reply}"
+            );
+        }
+        // A bare heading says nothing, so it makes no block.
+        assert_eq!(blocks_of("**Not established:**", &log).len(), 0);
+        // A later "not established" inside the text is the model's sentence and stays.
+        assert_eq!(
+            blocks_of(
+                "Not established: that it is not established elsewhere.",
+                &log
+            ),
+            vec![AnswerBlock::NotEstablished {
+                text: "that it is not established elsewhere.".to_owned()
+            }]
+        );
     }
 
     #[test]
