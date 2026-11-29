@@ -290,23 +290,30 @@ fn prompt_for(data: &TwinData, incident: &Incident) -> String {
     out
 }
 
-/// The twin accepts a proposal only for an object a finding names: the object itself, or the
-/// workload that owns a named pod (its name followed by a dash), or a named node or release.
-fn names_target(data: &TwinData, incident: &Incident, kind: &ProposalKind) -> bool {
+/// The twin accepts a proposal only for an object a finding names (rule A10). A pod, a node or a
+/// pod delete must name the object itself. A workload or a Helm release may also name the owner
+/// of a named pod: its name followed by a dash, as pods are named after their workload. A pod
+/// named like the workload is another pod, and a short node name is another node.
+pub(super) fn names_target(data: &TwinData, incident: &Incident, kind: &ProposalKind) -> bool {
     let named: Vec<&ObjectRef> = incident
         .findings
         .iter()
         .filter_map(|k| data.findings.get(k))
         .map(|f| &f.object)
         .collect();
-    let (context, namespace, name) = match kind {
+    // `exact`: the finding must be an object of the proposal's own kind with the same name.
+    let (context, namespace, name, exact) = match kind {
         ProposalKind::DeletePod(o)
-        | ProposalKind::Restart(o)
         | ProposalKind::Cordon(o)
         | ProposalKind::Uncordon(o)
-        | ProposalKind::Drain(o)
-        | ProposalKind::Scale { target: o, .. } => {
-            (&o.context, o.namespace.as_deref(), o.name.as_str())
+        | ProposalKind::Drain(o) => (
+            &o.context,
+            o.namespace.as_deref(),
+            o.name.as_str(),
+            Some(o.kind),
+        ),
+        ProposalKind::Restart(o) | ProposalKind::Scale { target: o, .. } => {
+            (&o.context, o.namespace.as_deref(), o.name.as_str(), None)
         }
         ProposalKind::HelmRollback {
             release:
@@ -316,14 +323,71 @@ fn names_target(data: &TwinData, incident: &Incident, kind: &ProposalKind) -> bo
                     name,
                 },
             ..
-        } => (context, Some(namespace.as_str()), name.as_str()),
+        } => (context, Some(namespace.as_str()), name.as_str(), None),
     };
     let owned_prefix = format!("{name}-");
     named.iter().any(|o| {
         &o.context == context
             && o.namespace.as_deref() == namespace
-            && (o.name == name || o.name.starts_with(&owned_prefix))
+            && match exact {
+                Some(kind) => o.kind == kind && o.name == name,
+                None => o.name == name || o.name.starts_with(&owned_prefix),
+            }
     })
+}
+
+/// Sorts the model's proposals: the first valid one is registered, the rest are dropped.
+/// Returns the accepted proposal and whether any was dropped.
+fn triage(
+    data: &mut TwinData,
+    incident: &Incident,
+    proposals: Vec<(Proposal, Option<i64>)>,
+    epoch: u64,
+    now: SystemTime,
+) -> (Option<Proposal>, bool) {
+    let mut accepted: Option<Proposal> = None;
+    let mut dropped = false;
+    let id = incident.id;
+    for (proposal, seen) in proposals {
+        let suppressed = incident.suppressed_until.is_some_and(|until| now < until)
+            && incident
+                .proposal
+                .as_ref()
+                .is_some_and(|p| p.proposal.kind == proposal.kind);
+        if proposal.context != incident.context || !names_target(data, incident, &proposal.kind) {
+            dropped = true;
+            data.note(
+                now,
+                Subject::Engine,
+                ActivityKind::Skipped,
+                &incident.context,
+                Some(id),
+                "Dropped a proposal for an object no finding of this incident names.",
+            );
+        } else if suppressed {
+            dropped = true;
+            data.note(
+                now,
+                Subject::Engine,
+                ActivityKind::Skipped,
+                &incident.context,
+                Some(id),
+                "Dropped a proposal you declined less than 24 hours ago.",
+            );
+        } else if accepted.is_none() {
+            data.registry.insert(
+                proposal.id,
+                Registered {
+                    proposal: proposal.clone(),
+                    incident: id,
+                    epoch,
+                    seen_revision: seen,
+                },
+            );
+            accepted = Some(proposal);
+        }
+    }
+    (accepted, dropped)
 }
 
 /// Records a finished investigation on the incident. A no-op when it already ended (stopped,
@@ -370,44 +434,7 @@ pub(crate) fn finish_ok(
         );
     }
     let mut updated = incident.clone();
-    let mut accepted: Option<Proposal> = None;
-    for (proposal, seen) in done.proposals {
-        let suppressed = updated.suppressed_until.is_some_and(|until| now < until)
-            && updated
-                .proposal
-                .as_ref()
-                .is_some_and(|p| p.proposal.kind == proposal.kind);
-        if proposal.context != incident.context || !names_target(data, &incident, &proposal.kind) {
-            data.note(
-                now,
-                Subject::Engine,
-                ActivityKind::Skipped,
-                &incident.context,
-                Some(id),
-                "Dropped a proposal for an object no finding of this incident names.",
-            );
-        } else if suppressed {
-            data.note(
-                now,
-                Subject::Engine,
-                ActivityKind::Skipped,
-                &incident.context,
-                Some(id),
-                "Dropped a proposal you declined less than 24 hours ago.",
-            );
-        } else if accepted.is_none() {
-            data.registry.insert(
-                proposal.id,
-                Registered {
-                    proposal: proposal.clone(),
-                    incident: id,
-                    epoch,
-                    seen_revision: seen,
-                },
-            );
-            accepted = Some(proposal);
-        }
-    }
+    let (accepted, dropped) = triage(data, &incident, done.proposals, epoch, now);
     updated.timeline.push(TimelineEntry {
         at: now,
         kind: TimelineKind::Investigated,
@@ -415,14 +442,18 @@ pub(crate) fn finish_ok(
         text: format!("Diagnosis written from {reads} readings, {reads} tool calls, {seconds} s."),
     });
     updated.diagnosis = Some(diagnosis);
-    settle(data, &mut updated, accepted, now);
+    settle(data, &mut updated, accepted, dropped, now);
     data.incidents.insert(id, updated);
 }
 
+/// Where an investigation leaves the incident. `dropped`: the model proposed something the engine
+/// refused to offer (an object no finding names, or a change the user declined). That is not the
+/// investigation saying nothing needs doing, so it is never "no action needed": it asks the user.
 fn settle(
     data: &mut TwinData,
     incident: &mut Incident,
     accepted: Option<Proposal>,
+    dropped: bool,
     now: SystemTime,
 ) {
     let id = incident.id;
@@ -474,6 +505,20 @@ fn settle(
                 .to_owned(),
         });
         incident.state = IncidentState::WaitingOnYou { question };
+    } else if dropped {
+        incident.timeline.push(TimelineEntry {
+            at: now,
+            kind: TimelineKind::Waiting,
+            who: Subject::Engine,
+            text: "The investigation proposed a change that was not offered (see the activity \
+                   log). It did not say that nothing needs doing."
+                .to_owned(),
+        });
+        incident.state = IncidentState::WaitingOnYou {
+            question: "The investigation proposed a change the engine did not offer. Read the \
+                       diagnosis and decide, or press Investigate again."
+                .to_owned(),
+        };
     } else {
         incident.timeline.push(TimelineEntry {
             at: now,

@@ -55,11 +55,12 @@ use crate::node_shell::NodeShellSpec;
 use crate::reveal::{RevealCheck, RevealPermission};
 use crate::terminal::{ExecRequest, TermIo};
 use lens_core::{
-    Action, ActionOutcome, ApiGroupKinds, Clock, ContextId, ContextInfo, CrdKind, CustomList,
-    DeploymentRow, DryRun, EventRow, HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow,
-    NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef, PlanChanges,
-    PodDetail, PodRow, QueryError, QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList,
-    ReleaseRef, ReleaseRow, ResourceKind, SecretRow, SecretValue, SystemClock, TopologyInputs,
+    Action, ActionOutcome, ApiGroupKinds, CertificateStatus, Clock, ContextId, ContextInfo,
+    CrdKind, CustomList, DeploymentRow, DryRun, EventRow, HelmBlock, HelmInfo, HelmOp, KindDetail,
+    KindRow, NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef,
+    PlanChanges, PodController, PodDetail, PodRow, PodUsage, QueryError, QueryResult,
+    ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResourceKind, SecretRow,
+    SecretValue, SystemClock, TopologyInputs, WorkloadConfig,
 };
 use srelens_kube::client_cache::ClientCache;
 use std::path::PathBuf;
@@ -339,6 +340,39 @@ impl ClusterBackend for SrelensBackend {
 
     fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>> {
         cluster_info::server_version(Arc::clone(&self.cache), context)
+    }
+
+    // IR-1 to IR-3 (Wave 8): not wired to srelens yet. Explicit, so a later wiring replaces them.
+    fn workload_config(
+        &self,
+        _context: &ContextId,
+        _scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<Vec<WorkloadConfig>>> {
+        crate::backend::not_wired()
+    }
+
+    fn certificates(
+        &self,
+        _context: &ContextId,
+        _scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<Vec<CertificateStatus>>> {
+        crate::backend::not_wired()
+    }
+
+    fn pod_metrics(
+        &self,
+        _context: &ContextId,
+        _scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<Vec<PodUsage>>> {
+        crate::backend::not_wired()
+    }
+
+    fn pod_controllers(
+        &self,
+        _context: &ContextId,
+        _scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<Vec<PodController>>> {
+        crate::backend::not_wired()
     }
 
     fn replace_dry_run(
