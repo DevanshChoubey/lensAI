@@ -328,6 +328,10 @@ fn cell(list: KindList, column: &str, text: &str, row: &[&str]) -> Cell {
                 tone: if have == want { Tone::Ok } else { Tone::Warn },
             })
         }
+        (KindList::ConfigMaps, "Keys")
+        | (KindList::DaemonSets, "Desired")
+        | (KindList::ServiceAccounts, "Bound roles")
+        | (KindList::Autoscalers, "Replicas") => text.parse().ok().map(Cell::Number),
         (KindList::Jobs, "Duration") => age(text).map(Cell::Duration),
         (_, "Age") => age(text).and_then(|a| fixture_epoch().checked_sub(a).map(Cell::Time)),
         (KindList::Jobs | KindList::VolumeClaims | KindList::Volumes, "Status") => {
