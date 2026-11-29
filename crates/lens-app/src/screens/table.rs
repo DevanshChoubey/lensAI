@@ -10,9 +10,33 @@
 use crate::theme::Theme;
 use egui::{Align, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder, vec2};
 use egui_phosphor::regular::{CARET_DOWN, CARET_UP};
+use lens_core::Density;
 
-/// Height of one body row: 8 px padding twice around a 19 px pill, plus the rule.
-pub(super) const ROW_HEIGHT: f32 = 38.0;
+/// Height of one compact body row: 8 px padding twice around a 19 px pill, plus the rule.
+const COMPACT_ROW_HEIGHT: f32 = 38.0;
+/// Height of one comfortable body row: 12 px padding twice (the mock's
+/// `html[data-density="comfortable"] .t td`), 8 px more than compact.
+const COMFORTABLE_ROW_HEIGHT: f32 = 46.0;
+
+fn density_id() -> egui::Id {
+    egui::Id::new("lens-table-density")
+}
+
+/// Sets the row density every table in this egui context draws with (Settings > Appearance).
+pub(crate) fn set_density(ctx: &egui::Context, density: Density) {
+    ctx.data_mut(|d| d.insert_temp(density_id(), density));
+}
+
+/// Height of one body row at the density in force; compact until [`set_density`] says otherwise.
+pub(crate) fn row_height(ctx: &egui::Context) -> f32 {
+    match ctx
+        .data(|d| d.get_temp::<Density>(density_id()))
+        .unwrap_or(Density::Compact)
+    {
+        Density::Compact => COMPACT_ROW_HEIGHT,
+        Density::Comfortable => COMFORTABLE_ROW_HEIGHT,
+    }
+}
 /// Height of the header row.
 pub(super) const HEADER_HEIGHT: f32 = 32.0;
 /// Cell padding on each side.
@@ -154,6 +178,7 @@ pub(super) fn show_titled(
     cell: &mut dyn FnMut(&mut Ui, usize, usize),
 ) -> TableEvents {
     let total = ui.available_width();
+    let row_height = row_height(ui.ctx());
     let shown = visible_columns(spec.columns, total);
     let widths = widths(spec.columns, &shown, total);
     let mut events = TableEvents {
@@ -164,9 +189,9 @@ pub(super) fn show_titled(
     egui::ScrollArea::vertical()
         .id_salt(spec.id)
         .auto_shrink([false, false])
-        .show_rows(ui, ROW_HEIGHT, spec.row_count, |ui, range| {
+        .show_rows(ui, row_height, spec.row_count, |ui, range| {
             for row in range {
-                let (rect, _) = ui.allocate_exact_size(vec2(total, ROW_HEIGHT), Sense::hover());
+                let (rect, _) = ui.allocate_exact_size(vec2(total, row_height), Sense::hover());
                 let id = ui.id().with(("row", row));
                 let response = ui.interact(rect, id, Sense::click());
                 paint_row(ui, theme, rect, selected(row), response.hovered());
@@ -180,7 +205,7 @@ pub(super) fn show_titled(
                 for (col, width) in shown.iter().zip(&widths) {
                     let cell_rect = Rect::from_min_size(
                         egui::pos2(x, rect.top()),
-                        vec2(*width, ROW_HEIGHT - 1.0),
+                        vec2(*width, row_height - 1.0),
                     );
                     x += width;
                     let right = spec.columns.get(*col).is_some_and(|c| c.right);
