@@ -135,3 +135,50 @@ fn the_topology_screen_draws_the_engines_answer() {
     wait_until(&mut h, "the graph", |h| shown(h, "objects and"));
     assert!(!shown(&h, "the topology engine is not built yet"));
 }
+
+#[test]
+fn a_topology_still_connecting_is_drawn_as_connecting_and_not_as_live_or_empty() {
+    // provenance: mock state "Topology: connecting (Ingresses, EndpointSlices not answered)":
+    // the freshness line says "Connecting for ..." (not Live), the card says "Connecting to
+    // staging-eu" and names what it still waits for, and the screen claims neither "No workloads"
+    // nor a graph. The fixture script reports what the srelens merge reports while two of the six
+    // watches have not answered (`pending`, and a partial scope naming them), then holds.
+    use lens_api::{FixtureBackend, HelmScenario, Step};
+    use lens_core::{ResultScope, TopologyInputs};
+    let mut scenario = HelmScenario::mock();
+    scenario.topology = vec![
+        Step::Rows(
+            vec![TopologyInputs {
+                pending: vec!["Ingress".to_owned(), "EndpointSlice".to_owned()],
+                ..TopologyInputs::default()
+            }],
+            ResultScope::Partial {
+                missing: vec![
+                    "Ingress: still connecting".to_owned(),
+                    "EndpointSlice: still connecting".to_owned(),
+                ],
+            },
+        ),
+        Step::Hang,
+    ];
+    let clock = Arc::new(TestClock::default());
+    let backend = FixtureBackend::demo_with_helm(&scenario);
+    let app = App::new(Arc::new(backend), clock, Arc::new(|| {})).with_zone(ClockZone::Utc);
+    let mut h = harness_over(app, SIZE);
+    wait_until(&mut h, "the context list", |h| {
+        has_label(h, "Pick a context")
+    });
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
+    wait_until(&mut h, "staging live", |h| {
+        has_label(h, "Live, watching 6 namespaces")
+    });
+    h.key_press(egui::Key::T);
+    wait_until(&mut h, "the connecting card", |h| {
+        shown(h, "Still waiting for Ingresses and EndpointSlices.")
+    });
+    assert!(shown(&h, "Connecting to staging-eu"));
+    assert!(shown(&h, "Connecting for"));
+    assert!(!shown(&h, "Live, watching the topology"));
+    assert!(!shown(&h, "No workloads"));
+    assert!(!shown(&h, "objects and"));
+}

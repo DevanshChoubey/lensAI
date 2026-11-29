@@ -59,6 +59,28 @@ fn button(ui: &mut Ui, theme: &Theme, label: &str) -> bool {
     .clicked()
 }
 
+/// Some of the six watches have not answered: nothing is drawn as current, and the card names
+/// the kinds still waited for (the mock's "connecting" state). Not an empty cluster, not a
+/// refusal (rule A1).
+pub(super) fn connecting(ui: &mut Ui, theme: &Theme, context: &str, waiting: &[String]) {
+    let names: Vec<String> = waiting.iter().map(|k| words::plural(k)).collect();
+    let still = if names.is_empty() {
+        String::new()
+    } else {
+        format!(" Still waiting for {}.", words::join_and(&names))
+    };
+    states::card(
+        ui,
+        theme,
+        CardTone::Info,
+        theme::icons::PLUGS_CONNECTED,
+        &format!("Connecting to {context}"),
+        &[format!(
+            "Topology reads Services, Ingresses, Deployments, StatefulSets, DaemonSets and EndpointSlices.{still} Nothing is drawn until all six have answered, because a kind that has not answered would look like a kind with no objects. This is not an empty cluster."
+        )],
+    );
+}
+
 /// The engine found every kind readable and no workload in scope.
 pub(super) fn no_workloads(
     ui: &mut Ui,

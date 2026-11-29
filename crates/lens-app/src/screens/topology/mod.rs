@@ -6,7 +6,8 @@
 //!   tones, the edge styles and sentences, the layer and row of each node, what the cap hid and
 //!   which kinds could not be read. The screen scales integer cells to points and decides nothing
 //!   about the cluster (rule A8).
-//! - Each state is its own: no result yet (connecting), the inputs watch refused or failed, no
+//! - Each state is its own: connecting (no result yet, or kinds not yet answered: the engine names
+//!   them), the inputs watch refused or failed, no
 //!   workloads (every kind was listed), no access (every workload kind refused, never "no
 //!   workloads"), not supported, a partial graph (dashed boxes where a kind should be, with the
 //!   banner), and a capped one (what was hidden, by kind).
@@ -94,11 +95,18 @@ pub(crate) fn show(
         Some(TopologyOutcome::NoWorkloads) => {
             format!("workloads in {}: none found", words::scope_phrase(&scope))
         }
-        Some(TopologyOutcome::NoAccess { .. } | TopologyOutcome::Unsupported { .. }) | None => {
-            "the topology".to_owned()
-        }
+        Some(
+            TopologyOutcome::Connecting { .. }
+            | TopologyOutcome::NoAccess { .. }
+            | TopologyOutcome::Unsupported { .. },
+        )
+        | None => "the topology".to_owned(),
     };
-    ctx.named_list_freshness_line(ui, feed.feed.result, &what, feed.feed.started);
+    // While kinds are still connecting the watch holds a value (the names it waits for), but
+    // nothing is current: the line says "Connecting for ..." as for a watch with no answer.
+    let connecting = matches!(feed.outcome, Some(TopologyOutcome::Connecting { .. }));
+    let result = if connecting { None } else { feed.feed.result };
+    ctx.named_list_freshness_line(ui, result, &what, feed.feed.started);
     ui.add_space(12.0);
     if let Some(outcome) = feed.outcome {
         draw(ui, &inputs, state, outcome, out);
@@ -133,6 +141,9 @@ pub(crate) fn draw(
     out: &mut Vec<Request>,
 ) {
     match outcome {
+        TopologyOutcome::Connecting { waiting } => {
+            notices::connecting(ui, inputs.theme, inputs.context, waiting);
+        }
         TopologyOutcome::View(view) => split(ui, inputs, state, view, out),
         TopologyOutcome::NoWorkloads => notices::no_workloads(ui, inputs.theme, inputs.scope, out),
         TopologyOutcome::NoAccess { kinds } => {
@@ -289,14 +300,14 @@ fn legend(ui: &mut Ui, theme: &Theme, view: &TopologyView, skipped: canvas::Skip
     };
     note("Red: leads to something not fully ready. Amber: partly ready. Dashed: outside the cluster or not readable; reachability is not checked.".to_owned());
     if view.graph.resource_backends > 0 {
+        let (noun, verb) = if view.graph.resource_backends == 1 {
+            ("rule", "sends")
+        } else {
+            ("rules", "send")
+        };
         note(format!(
-            "{} Ingress {} send to a resource backend, which is not drawn.",
-            view.graph.resource_backends,
-            if view.graph.resource_backends == 1 {
-                "rule"
-            } else {
-                "rules"
-            }
+            "{} Ingress {noun} {verb} to a resource backend, which is not drawn.",
+            view.graph.resource_backends
         ));
     }
     if skipped.nodes > 0 || skipped.edges > 0 {

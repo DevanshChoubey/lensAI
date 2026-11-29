@@ -46,11 +46,18 @@ pub(crate) fn sort_key(node: &TopologyNode) -> (u8, &str, &str, Option<u16>, &st
 ///
 /// The states are distinct (rule A1), decided here and never by the screen:
 ///
+/// - a watch that has not answered ([`TopologyInputs::pending`]): [`TopologyOutcome::Connecting`],
+///   before anything else, so a kind not yet listed is never "no workloads" or "no access";
 /// - every workload kind unreadable: [`TopologyOutcome::NoAccess`], never "no workloads";
 /// - no workload in scope and every kind listed: [`TopologyOutcome::NoWorkloads`];
 /// - otherwise a [`TopologyOutcome::View`]. A kind that could not be read has a dashed
 ///   placeholder and is named in `graph.missing`; objects the cap hid are in `graph.cap`.
 pub fn topology_view(inputs: &TopologyInputs, scope: &NamespaceScope) -> TopologyOutcome {
+    if !inputs.pending.is_empty() {
+        return TopologyOutcome::Connecting {
+            waiting: inputs.pending.clone(),
+        };
+    }
     let unreadable = |kind: &str| inputs.missing.iter().any(|m| m.kind == kind);
     if WORKLOAD_KINDS.iter().all(|kind| unreadable(kind)) {
         return TopologyOutcome::NoAccess {

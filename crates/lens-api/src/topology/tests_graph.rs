@@ -144,6 +144,7 @@ pub(super) fn scenario() -> TopologyInputs {
             endpoints("risk", "scorer", 0, 1),
         ],
         missing: vec![],
+        pending: vec![],
     }
 }
 

@@ -371,7 +371,10 @@ pub trait ClusterBackend: Send + Sync + 'static {
     /// Watches the Services, Ingresses, Deployments, `StatefulSets`, `DaemonSets` and `EndpointSlices`
     /// of `scope` and reports them merged as one [`TopologyInputs`] (a one-element list). The
     /// freshness is the least fresh of the six and the scope is `Partial { missing }` naming each
-    /// kind that is forbidden, failing or still connecting. Environment values are reduced to
+    /// kind that is forbidden, failing or still connecting. While any of the six has not
+    /// answered, the value is one `TopologyInputs` holding only `pending` (the kinds not yet
+    /// answered) and the scope names each as still connecting; `topology_view` turns that into
+    /// `TopologyOutcome::Connecting`. Environment values are reduced to
     /// host and port and `valueFrom` is never resolved (rule D7).
     fn watch_topology_inputs(
         &self,
