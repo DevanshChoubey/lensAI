@@ -10,11 +10,16 @@
 //! context and helpers for the two shared header widgets: [`ContentCtx::scope_chips`] and
 //! [`ContentCtx::freshness_line`].
 
+mod empty_tabs;
 mod freshness;
 mod rail;
 mod scope;
 mod sidebar;
 mod status;
+mod tab_fit;
+mod tab_menu;
+mod tab_ops;
+mod tab_set;
 mod tabs;
 mod time;
 
@@ -25,6 +30,7 @@ pub(crate) use scope::open_picker;
 pub use scope::{NamespaceChoices, namespace_choices, scope_label};
 pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, Screen, server_host};
 pub use status::{RailHealth, RailStatus, rail_status};
+pub use tab_ops::TabKey;
 pub use time::{ClockZone, format_hms, format_span};
 
 use crate::theme::{CONTEXT_COLORS, Theme};
@@ -32,7 +38,7 @@ use egui::{Color32, CornerRadius, Frame, Margin, Ui};
 use lens_core::{
     ContextDisplay, ContextId, ContextInfo, NamespaceRow, NamespaceScope, QueryResult,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
 /// What the user did in the shell. The app reacts; the shell has already updated its own tabs.
@@ -160,9 +166,26 @@ pub struct ContentCtx<'a> {
     /// The reduced-motion setting.
     pub reduce_motion: bool,
     events: &'a mut Vec<ShellEvent>,
+    /// What the empty sheet asked for, applied by the shell after the content is drawn.
+    tab_actions: Vec<tabs::TabAction>,
+    /// The closed tabs, for the empty sheet (`None` while a tab is open).
+    closed: Option<Vec<NavItem>>,
 }
 
 impl ContentCtx<'_> {
+    /// Whether a tab is open. With none, the content slot draws [`ContentCtx::empty_sheet`]
+    /// instead of a screen (UXR-T1).
+    pub fn has_tab(&self) -> bool {
+        self.closed.is_none()
+    }
+
+    /// Draws "No open tabs" with the recently closed tabs, Go to and Reopen closed tab.
+    pub fn empty_sheet(&mut self, ui: &mut Ui) {
+        let closed = self.closed.clone().unwrap_or_default();
+        let actions = empty_tabs::show(ui, &self.theme, &closed);
+        self.tab_actions.extend(actions);
+    }
+
     /// The open context's view, if one is open and listed.
     pub fn context(&self) -> Option<&ContextView> {
         let id = self.view.current?;
@@ -255,7 +278,15 @@ impl ContentCtx<'_> {
 /// The shell's own state: open tabs and collapsed groups.
 #[derive(Debug, Clone)]
 pub struct Shell {
-    tabs: Vec<NavItem>,
+    tabs: tab_set::TabSet,
+    /// The tab sets of the other contexts opened this session (UXR-T9).
+    sets: BTreeMap<ContextId, tab_set::TabSet>,
+    /// The context `tabs` belongs to.
+    context: Option<ContextId>,
+    strip: tabs::Strip,
+    /// A short notice under the tab bar and when it was raised (`ui` time, seconds).
+    notice: Option<(&'static str, f64)>,
+    /// The screen on show: the active tab's, else the last one shown.
     current: NavItem,
     collapsed: BTreeSet<&'static str>,
     reduce_motion: bool,
@@ -276,7 +307,11 @@ impl Shell {
     /// A shell with the Namespaces and Pods tabs open, Namespaces selected.
     pub fn new() -> Self {
         Self {
-            tabs: vec![NavItem::Namespaces, NavItem::Pods],
+            tabs: tab_set::TabSet::of(&[NavItem::Namespaces, NavItem::Pods]),
+            sets: BTreeMap::new(),
+            context: None,
+            strip: tabs::Strip::default(),
+            notice: None,
             current: NavItem::Namespaces,
             collapsed: BTreeSet::new(),
             reduce_motion: false,
@@ -289,7 +324,7 @@ impl Shell {
     /// Opens `item` as a tab and selects it, as clicking its sidebar entry does but without the
     /// event (the caller is the one that asked, and already knows).
     pub fn go(&mut self, item: NavItem) {
-        self.open(item);
+        self.navigate(item, false);
     }
 
     /// Sets the number the Problems entry shows: the engine's count of problems, or `None` when
@@ -314,8 +349,21 @@ impl Shell {
     }
 
     /// The open tabs, in order.
-    pub fn tabs(&self) -> &[NavItem] {
-        &self.tabs
+    pub fn tabs(&self) -> Vec<NavItem> {
+        self.tabs.items()
+    }
+
+    /// Whether a tab is open (the last one can be closed, UXR-T1).
+    pub fn has_tab(&self) -> bool {
+        self.tabs.active().is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_tabs(items: &[NavItem]) -> Self {
+        let mut shell = Self::new();
+        shell.tabs = tab_set::TabSet::of(items);
+        shell.current = items[0];
+        shell
     }
 
     /// Stops the freshness line's moving dot (the user's reduced-motion setting).
@@ -337,6 +385,8 @@ impl Shell {
             Theme::light()
         };
         let mut events = context_key_events(ui, view.contexts);
+        self.sync_context(view.current, &mut events);
+        let keep = ui.input(|i| i.modifiers.command);
         let current_view = view
             .current
             .and_then(|id| view.contexts.iter().find(|c| &c.id == id));
@@ -382,7 +432,7 @@ impl Shell {
                     self.problems,
                 );
                 for action in actions {
-                    self.apply_sidebar(action, &mut events);
+                    self.apply_sidebar(action, keep, &mut events);
                 }
             });
 
@@ -421,69 +471,63 @@ impl Shell {
         sheet.show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.spacing_mut().item_spacing.y = 0.0;
-            let actions = tabs::show(
-                ui,
-                theme,
-                &self.tabs,
-                self.current,
-                current_view.map(|c| c.color),
-                self.dock_open,
-                self.assistant_open,
-            );
+            let now = ui.input(|i| i.time);
+            let bar = tabs::Bar {
+                tabs: self.tabs.tabs(),
+                active: self.tabs.active(),
+                mark: current_view.map(|c| c.color),
+                context: current_view.map(|c| c.full.as_str()),
+                can_reopen: !self.tabs.closed().is_empty(),
+                dock_open: self.dock_open,
+                assistant_open: self.assistant_open,
+            };
+            let actions = tabs::show(ui, theme, &bar, &mut self.strip);
+            self.notice = tabs::notice(ui, theme, self.notice, now);
             for action in actions {
-                self.apply_tab(action, events);
+                self.apply_tab(action, events, now);
             }
             ui.spacing_mut().item_spacing.y = theme.spacing.item_y;
+            let slot = ui.available_rect_before_wrap();
             let mut ctx = ContentCtx {
                 theme: *theme,
                 nav: self.current,
                 view: *view,
                 reduce_motion: self.reduce_motion,
                 events,
+                tab_actions: Vec::new(),
+                closed: (!self.has_tab()).then(|| self.tabs.closed()),
             };
             content(ui, &mut ctx);
+            let actions = std::mem::take(&mut ctx.tab_actions);
+            for action in actions {
+                self.apply_tab(action, events, now);
+            }
+            // A preview tab is kept once it is used: a click in its content (UXR-T5).
+            let used = ui.input(|i| {
+                i.pointer.primary_clicked()
+                    && i.pointer.interact_pos().is_some_and(|at| slot.contains(at))
+            });
+            if used && self.active_is_preview() {
+                self.keep_current();
+            }
         });
     }
 
-    fn open(&mut self, item: NavItem) {
-        if !self.tabs.contains(&item) {
-            self.tabs.push(item);
-        }
-        self.current = item;
-    }
-
-    fn apply_sidebar(&mut self, action: sidebar::SidebarAction, events: &mut Vec<ShellEvent>) {
+    fn apply_sidebar(
+        &mut self,
+        action: sidebar::SidebarAction,
+        keep: bool,
+        events: &mut Vec<ShellEvent>,
+    ) {
         match action {
             sidebar::SidebarAction::Open(item) => {
-                self.open(item);
+                self.navigate(item, keep);
                 events.push(ShellEvent::NavSelected(item));
             }
             sidebar::SidebarAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
             sidebar::SidebarAction::ToggleGroup(group) => {
                 if !self.collapsed.remove(group) {
                     self.collapsed.insert(group);
-                }
-            }
-        }
-    }
-
-    fn apply_tab(&mut self, action: tabs::TabAction, events: &mut Vec<ShellEvent>) {
-        match action {
-            tabs::TabAction::Select(item) => {
-                self.current = item;
-                events.push(ShellEvent::NavSelected(item));
-            }
-            tabs::TabAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
-            tabs::TabAction::Dock => events.push(ShellEvent::DockToggled),
-            tabs::TabAction::Assistant => events.push(ShellEvent::AssistantToggled),
-            tabs::TabAction::Close(item) => {
-                self.tabs.retain(|t| *t != item);
-                events.push(ShellEvent::TabClosed(item));
-                if self.current == item
-                    && let Some(first) = self.tabs.first().copied()
-                {
-                    self.current = first;
-                    events.push(ShellEvent::NavSelected(first));
                 }
             }
         }
@@ -507,3 +551,5 @@ fn context_key_events(ui: &Ui, contexts: &[ContextView]) -> Vec<ShellEvent> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_tabs;

@@ -2,7 +2,7 @@
 //! and the bottom hint bar (`.status .keys`). Both read [`super::BINDINGS`]; neither has a key
 //! of its own.
 
-use super::{Group, HintOn, hints, listed};
+use super::{Group, HintOn, SECTIONS, hints, listed};
 use crate::theme::{self, Palette, Theme};
 use egui::{
     Align, Align2, Color32, Context, CornerRadius, FontId, Frame, Id, Layout, Margin, Modal,
@@ -23,6 +23,8 @@ const TOP_FRACTION: f32 = 0.12;
 const KBD_HEIGHT: f32 = 19.0;
 /// The space between a key cap and its words.
 const GAP: f32 = 5.0;
+/// The overlay's columns to a row (`.kgrid{grid-template-columns:repeat(3,1fr)}`).
+const COLUMNS: usize = 3;
 /// The scrim colour: `rgba(10,14,18,.42)`; 0.42 of 255 is 107.
 pub const SCRIM: Color32 = Color32::from_rgba_unmultiplied_const(10, 14, 18, 107);
 
@@ -203,9 +205,19 @@ pub fn overlay(ctx: &Context, theme: &Theme) -> bool {
                 })
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = 20.0;
-                    ui.columns(Group::ALL.len(), |columns| {
+                    // Three columns to a row, as the mock's `.kgrid` wraps them: the table's
+                    // groups, then the tab keys' sections.
+                    ui.columns(COLUMNS, |columns| {
                         for (column, group) in columns.iter_mut().zip(Group::ALL) {
-                            group_column(column, &p, group);
+                            let rows = listed(group).map(|b| (b.display, b.label));
+                            group_column(column, &p, group.title(), rows);
+                        }
+                    });
+                    ui.add_space(14.0);
+                    ui.columns(COLUMNS, |columns| {
+                        for (column, section) in columns.iter_mut().zip(SECTIONS) {
+                            let rows = section.rows.iter().map(|r| (r.display, r.label));
+                            group_column(column, &p, section.title, rows);
                         }
                     });
                 });
@@ -213,22 +225,27 @@ pub fn overlay(ctx: &Context, theme: &Theme) -> bool {
     response.should_close()
 }
 
-/// One column: the group's heading and a row per listed binding.
-fn group_column(ui: &mut Ui, p: &Palette, group: Group) {
+/// One column: a heading and a row per (keys, words).
+fn group_column<'a>(
+    ui: &mut Ui,
+    p: &Palette,
+    title: &str,
+    rows: impl Iterator<Item = (&'a str, &'a str)>,
+) {
     // `.kr{padding:3px 0}`: rows 25 px apart.
     ui.spacing_mut().item_spacing.y = 3.0;
     ui.label(
-        RichText::new(group.title())
+        RichText::new(title)
             .font(theme::semibold_font(13.0))
             .color(p.ink),
     );
     ui.add_space(8.0);
-    for binding in listed(group) {
+    for (display, label) in rows {
         let size = vec2(ui.available_width(), ROW_HEIGHT);
         ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
-            ui.label(RichText::new(binding.label).size(12.0).color(p.ink_2));
+            ui.label(RichText::new(label).size(12.0).color(p.ink_2));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                kbd(ui, p, binding.display);
+                kbd(ui, p, display);
             });
         });
     }
