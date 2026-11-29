@@ -26,8 +26,7 @@ use egui::{RichText, Ui};
 /// What the Problems screen remembers between frames.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct State {
-    /// The object the user clicked, for the app to open (the app does not read it yet; see the
-    /// task N report).
+    /// The object the user clicked, for the app to open ([`super::Request::Open`]).
     pub(super) open: Option<Target>,
 }
 

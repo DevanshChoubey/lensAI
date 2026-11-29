@@ -67,18 +67,30 @@ fn type_text(h: &mut AppHarness, text: &str) {
     h.run_steps(3);
 }
 
+/// Text only the screen `title` shows: its placeholder until its task lands, then a line of the
+/// built screen (task N built Events and Problems).
+fn marker(title: &str) -> String {
+    match title {
+        "Events" => EVENTS.to_owned(),
+        "Problems" => "Everything in this cluster that is failing or stuck".to_owned(),
+        other => format!("{other} arrives in this wave"),
+    }
+}
+
+/// The heading of the Events screen's Reasons panel: shown only on Events.
+const EVENTS: &str = "Reasons";
+
 #[test]
-fn every_new_nav_entry_opens_its_placeholder() {
-    // derived: wave-3 plan task O: each entry opens "<Screen> arrives in this wave".
+fn every_new_nav_entry_opens_its_screen() {
+    // derived: wave-3 plan tasks O and N: each entry opens its screen, or its placeholder
+    // while the screen is not built.
     for title in ["Deployments", "Nodes", "Events", "Problems"] {
         let mut h = staging();
         h.get_all_by_label(title)
             .next()
             .expect("a sidebar entry")
             .click();
-        wait_until(&mut h, title, |h| {
-            has_label(h, &format!("{title} arrives in this wave"))
-        });
+        wait_until(&mut h, title, |h| has_label(h, &marker(title)));
     }
 }
 
@@ -111,9 +123,7 @@ fn enter_on_a_screen_navigates() {
     ctrl_k(&mut h);
     type_text(&mut h, "events");
     h.key_press(Key::Enter);
-    wait_until(&mut h, "events", |h| {
-        has_label(h, "Events arrives in this wave")
-    });
+    wait_until(&mut h, "events", |h| has_label(h, EVENTS));
 }
 
 #[test]
@@ -225,10 +235,10 @@ fn the_hint_bar_changes_with_the_screen() {
     }
 }
 
-/// The overlay, the Events placeholder and the confirmation: what a stray key would open.
+/// The overlay, the Events screen and the confirmation: what a stray key would open.
 fn nothing_opened(h: &AppHarness) -> bool {
     h.query_by_label("Keyboard map").is_none()
-        && !has_label(h, "Events arrives in this wave")
+        && !has_label(h, EVENTS)
         && h.query_by_label("Delete pod?").is_none()
 }
 
@@ -237,9 +247,7 @@ fn a_go_key_navigates_when_nothing_has_the_keyboard() {
     // The positive control for the two tests below: `E` is the Go key for Events.
     let mut h = staging();
     h.key_press(Key::E);
-    wait_until(&mut h, "events", |h| {
-        has_label(h, "Events arrives in this wave")
-    });
+    wait_until(&mut h, "events", |h| has_label(h, EVENTS));
 }
 
 #[test]
@@ -359,4 +367,19 @@ fn the_go_to_row_and_the_search_box_open_the_palette_and_show_the_key() {
         h.run_steps(3);
         h.get_by_label("for commands");
     }
+}
+
+#[test]
+fn a_pod_link_on_events_opens_the_pod_detail() {
+    // derived: wave-3 plan task N: an event's involved pod is a link to that pod's detail. The
+    // demo's staging-eu events name `Pod/fraud-score-1` in payments (lens-api demo fixtures).
+    let mut h = staging();
+    h.key_press(Key::E);
+    wait_until(&mut h, "events", |h| has_label(h, EVENTS));
+    h.get_all_by_label("Pod/fraud-score-1")
+        .next()
+        .expect("the involved pod's link")
+        .click();
+    wait_until(&mut h, "the detail", |h| has_label(h, "Esc: Back"));
+    assert!(has_label(&h, "fraud-score-1"));
 }
