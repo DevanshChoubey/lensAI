@@ -9,8 +9,9 @@ use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
 use crate::fixture_backend::{self, ActionBehavior, FixtureBackend, LogStep, Scenario, Step};
 use crate::logs::{LogRequest, LogSink};
 use lens_core::{
-    Action, ActionOutcome, ContextId, ContextInfo, DryRun, EventRow, NamespaceRow, NamespaceScope,
-    ObjectRef, PodDetail, PodRow, QueryError, QueryResult, ResourceKind, ResultScope,
+    Action, ActionOutcome, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow, NamespaceRow,
+    NamespaceScope, NodeRow, ObjectRef, PodDetail, PodRow, QueryError, QueryResult, ResourceKind,
+    ResultScope,
 };
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -98,6 +99,19 @@ impl ClusterBackend for Spy {
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
         self.inner.watch_events(context, scope, involved, sink)
+    }
+
+    fn watch_deployments(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<DeploymentRow>,
+    ) -> BoxFuture {
+        self.inner.watch_deployments(context, scope, sink)
+    }
+
+    fn watch_nodes(&self, context: ContextId, sink: WatchSink<NodeRow>) -> BoxFuture {
+        self.inner.watch_nodes(context, sink)
     }
 
     fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture {

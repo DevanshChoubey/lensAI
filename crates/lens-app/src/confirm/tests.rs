@@ -23,9 +23,9 @@ use lens_api::{
     FixtureBackend, LogRequest, LogSink, Scenario, Step, WatchSink, fixture_epoch,
 };
 use lens_core::{
-    Action, ActionOutcome, Clock, ContextId, ContextInfo, DryRun, EventRow, NamespacePhase,
-    NamespaceRow, NamespaceScope, ObjectRef, PodDetail, PodPhase, PodRow, QueryError,
-    QueryErrorKind, QueryResult, ReadyCount, ResourceKind, ResultScope,
+    Action, ActionOutcome, Clock, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow,
+    NamespacePhase, NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail, PodPhase, PodRow,
+    QueryError, QueryErrorKind, QueryResult, ReadyCount, ResourceKind, ResultScope,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -132,6 +132,19 @@ impl ClusterBackend for Spy {
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
         self.inner.watch_events(context, scope, involved, sink)
+    }
+
+    fn watch_deployments(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<DeploymentRow>,
+    ) -> BoxFuture {
+        self.inner.watch_deployments(context, scope, sink)
+    }
+
+    fn watch_nodes(&self, context: ContextId, sink: WatchSink<NodeRow>) -> BoxFuture {
+        self.inner.watch_nodes(context, sink)
     }
 
     fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture {

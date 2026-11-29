@@ -5,9 +5,9 @@ use crate::actions::target_of;
 use crate::backend::BoxFuture;
 use crate::logs::{LogRequest, LogSink};
 use lens_core::{
-    Action, ActionOutcome, ContextId, DryRun, EventRow, Freshness, NamespaceScope, ObjectRef,
-    PodDetail, QueryError, QueryErrorKind, QueryResult, ResourceKind, ResultScope, Snapshot,
-    StreamState, Target,
+    Action, ActionOutcome, ContextId, DeploymentRow, DryRun, EventRow, Freshness, NamespaceScope,
+    NodeRow, ObjectRef, PodDetail, QueryError, QueryErrorKind, QueryResult, ResourceKind,
+    ResultScope, Snapshot, StreamState, Target,
 };
 
 fn other(target: &ObjectRef, message: String) -> QueryError {
@@ -18,21 +18,25 @@ fn other(target: &ObjectRef, message: String) -> QueryError {
     }
 }
 
+/// The first row of any step of a script that `pred` accepts.
+fn find_row<T>(steps: &[Step<T>], pred: impl Fn(&T) -> bool) -> Option<&T> {
+    steps.iter().find_map(|step| match step {
+        Step::Rows(rows, _) => rows.iter().find(|row| pred(row)),
+        Step::Dropped | Step::Failed(..) | Step::Unsupported(_) | Step::Wait(_) | Step::Hang => {
+            None
+        }
+    })
+}
+
 /// Whether the scenario has this pod: a scripted detail, or a row in any pods step.
 fn has_pod(scenario: &Scenario, namespace: &str, name: &str) -> bool {
     scenario
         .pod_details
         .contains_key(&(namespace.to_owned(), name.to_owned()))
-        || scenario.pods.iter().any(|step| match step {
-            Step::Rows(rows, _) => rows
-                .iter()
-                .any(|p| p.namespace == namespace && p.name == name),
-            Step::Dropped
-            | Step::Failed(..)
-            | Step::Unsupported(_)
-            | Step::Wait(_)
-            | Step::Hang => false,
+        || find_row(&scenario.pods, |p| {
+            p.namespace == namespace && p.name == name
         })
+        .is_some()
 }
 
 fn pod_namespace(target: &ObjectRef) -> Result<&str, Box<QueryError>> {
@@ -42,34 +46,152 @@ fn pod_namespace(target: &ObjectRef) -> Result<&str, Box<QueryError>> {
             target,
             "a pod needs a namespace".to_owned(),
         ))),
-        (ResourceKind::Namespace | ResourceKind::Event, _) => Err(Box::new(other(
+        (
+            ResourceKind::Namespace
+            | ResourceKind::Event
+            | ResourceKind::Deployment
+            | ResourceKind::Node,
+            _,
+        ) => Err(Box::new(other(
             target,
             format!("the fixture handles pods only, not {}", target.kind),
         ))),
     }
 }
 
-/// Reads the pod and answers the dry run the scenario scripts.
+/// What the fixture knows about the target a prepared action is aimed at.
+enum Found<'a> {
+    Pod,
+    Deployment(&'a DeploymentRow),
+    Node(&'a NodeRow),
+}
+
+fn find<'a>(scenario: &'a Scenario, target: &ObjectRef) -> Result<Found<'a>, Box<QueryError>> {
+    let missing = |what: &str| {
+        Box::new(other(
+            target,
+            format!("no {what}{} in the fixture", target.name),
+        ))
+    };
+    match (target.kind, &target.namespace) {
+        (ResourceKind::Pod, Some(ns)) if has_pod(scenario, ns, &target.name) => Ok(Found::Pod),
+        (ResourceKind::Pod, Some(ns)) => Err(missing(&format!("pod {ns}/"))),
+        (ResourceKind::Deployment, Some(ns)) => find_row(&scenario.deployments, |d| {
+            &d.namespace == ns && d.name == target.name
+        })
+        .map(Found::Deployment)
+        .ok_or_else(|| missing(&format!("deployment {ns}/"))),
+        (ResourceKind::Node, None) => find_row(&scenario.nodes, |n| n.name == target.name)
+            .map(Found::Node)
+            .ok_or_else(|| missing("node ")),
+        (ResourceKind::Pod | ResourceKind::Deployment, None) => Err(Box::new(other(
+            target,
+            format!("a {} needs a namespace", target.kind),
+        ))),
+        (ResourceKind::Node, Some(_)) => Err(Box::new(other(
+            target,
+            "a node has no namespace".to_owned(),
+        ))),
+        (ResourceKind::Namespace | ResourceKind::Event, _) => Err(Box::new(other(
+            target,
+            format!(
+                "the fixture handles pods, deployments and nodes only, not {}",
+                target.kind
+            ),
+        ))),
+    }
+}
+
+/// The pods on `node` that a drain would meet: every non-terminated pod in the scenario's pod
+/// script, and which of them a budget blocks. The fixture has no owner data, so `DaemonSet` pods
+/// are not told apart: it counts every pod on the node.
+fn drain_plan(scenario: &Scenario, node: &str) -> (usize, Vec<String>) {
+    let total = scenario
+        .pods
+        .iter()
+        .find_map(|step| match step {
+            Step::Rows(rows, _) => Some(rows),
+            Step::Dropped
+            | Step::Failed(..)
+            | Step::Unsupported(_)
+            | Step::Wait(_)
+            | Step::Hang => None,
+        })
+        .and_then(|rows| lens_core::pods_per_node(rows).get(node).copied())
+        .map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
+    let mut blocked = scenario
+        .drain_blocked
+        .get(node)
+        .cloned()
+        .unwrap_or_default();
+    blocked.sort();
+    (total, blocked)
+}
+
+fn dry_run_summary(
+    scenario: &Scenario,
+    action: Action,
+    found: &Found<'_>,
+    target: &ObjectRef,
+) -> String {
+    let name = &target.name;
+    match (action, found) {
+        (Action::DeletePod, _) => {
+            format!("dry run: pod {name} would be deleted; nothing was changed")
+        }
+        (Action::ScaleDeployment { replicas }, Found::Deployment(d)) => format!(
+            "dry run: deployment {name} would scale from {} to {replicas} replicas; nothing was \
+             changed",
+            d.desired
+        ),
+        (Action::RestartDeployment, _) => {
+            format!("dry run: deployment {name} would be restarted; nothing was changed")
+        }
+        (Action::CordonNode, Found::Node(n)) if n.unschedulable => {
+            format!("dry run: node {name} is already cordoned; nothing would change")
+        }
+        (Action::CordonNode, _) => {
+            format!("dry run: node {name} would be cordoned; nothing was changed")
+        }
+        (Action::UncordonNode, Found::Node(n)) if !n.unschedulable => {
+            format!("dry run: node {name} is not cordoned; nothing would change")
+        }
+        (Action::UncordonNode, _) => {
+            format!("dry run: node {name} would be uncordoned; nothing was changed")
+        }
+        (Action::DrainNode, _) => {
+            let (total, blocked) = drain_plan(scenario, name);
+            let evict = total.saturating_sub(blocked.len());
+            if blocked.is_empty() {
+                format!(
+                    "dry run: node {name} would be cordoned and {evict} pods evicted; nothing \
+                     was changed"
+                )
+            } else {
+                format!(
+                    "dry run: node {name} would be cordoned and {evict} pods evicted; {} blocked \
+                     by a PodDisruptionBudget: {}; nothing was changed",
+                    blocked.len(),
+                    blocked.join(", ")
+                )
+            }
+        }
+        (Action::ScaleDeployment { .. }, Found::Pod | Found::Node(_)) => {
+            format!("dry run: {name} would be scaled; nothing was changed")
+        }
+    }
+}
+
+/// Reads the target and answers the dry run the scenario scripts.
 pub(super) fn prepare(
     scenario: &Scenario,
     action: Action,
     target: &ObjectRef,
 ) -> Result<(String, DryRun), Box<QueryError>> {
-    let namespace = pod_namespace(target)?;
-    if !has_pod(scenario, namespace, &target.name) {
-        return Err(Box::new(other(
-            target,
-            format!("no pod {namespace}/{} in the fixture", target.name),
-        )));
-    }
+    let found = find(scenario, target)?;
     let dry_run = match &scenario.actions {
         ActionBehavior::Accept | ActionBehavior::Conflict => DryRun::Accepted {
-            summary: match action {
-                Action::DeletePod => format!(
-                    "dry run: pod {} would be deleted; nothing was changed",
-                    target.name
-                ),
-            },
+            summary: dry_run_summary(scenario, action, &found, target),
         },
         ActionBehavior::Reject(kind, message) => DryRun::Rejected(QueryError {
             kind: *kind,
@@ -92,10 +214,21 @@ pub(super) fn execute(
 ) -> ActionOutcome {
     let conflict = || ActionOutcome::Conflict {
         confirmed_version: resource_version.to_owned(),
-        message: format!(
-            "pod {} changed after it was shown; nothing was deleted",
-            target.name
-        ),
+        message: match action {
+            Action::DeletePod => format!(
+                "pod {} changed after it was shown; nothing was deleted",
+                target.name
+            ),
+            Action::ScaleDeployment { .. }
+            | Action::RestartDeployment
+            | Action::CordonNode
+            | Action::UncordonNode
+            | Action::DrainNode => format!(
+                "{} {} changed after it was shown; nothing was changed",
+                target.kind.as_str().to_lowercase(),
+                target.name
+            ),
+        },
     };
     match &scenario.actions {
         ActionBehavior::Reject(kind, message) => ActionOutcome::Failed(QueryError {
@@ -108,13 +241,38 @@ pub(super) fn execute(
             if resource_version != FIXTURE_RESOURCE_VERSION {
                 return conflict();
             }
-            ActionOutcome::Done {
-                summary: match action {
-                    Action::DeletePod => format!("pod {} was deleted", target.name),
-                },
-            }
+            done(scenario, action, target)
         }
     }
+}
+
+fn done(scenario: &Scenario, action: Action, target: &ObjectRef) -> ActionOutcome {
+    let name = &target.name;
+    let summary = match action {
+        Action::DeletePod => format!("pod {name} was deleted"),
+        Action::ScaleDeployment { replicas } => {
+            format!("deployment {name} was scaled to {replicas} replicas")
+        }
+        Action::RestartDeployment => format!("deployment {name} is restarting"),
+        Action::CordonNode => format!("node {name} was cordoned"),
+        Action::UncordonNode => format!("node {name} was uncordoned"),
+        Action::DrainNode => {
+            let (total, blocked) = drain_plan(scenario, name);
+            let evicted = total.saturating_sub(blocked.len());
+            if blocked.is_empty() {
+                format!("node {name} was cordoned and {evicted} pods were evicted")
+            } else {
+                return ActionOutcome::Partial {
+                    done: format!("node {name} was cordoned and {evicted} pods were evicted"),
+                    remaining: blocked
+                        .into_iter()
+                        .map(|pod| format!("{pod}: blocked by a PodDisruptionBudget"))
+                        .collect(),
+                };
+            }
+        }
+    };
+    ActionOutcome::Done { summary }
 }
 
 fn snapshot<T>(value: T) -> QueryResult<T> {
