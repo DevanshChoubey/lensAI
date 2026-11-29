@@ -132,13 +132,13 @@ fn real_helm_refuses_an_upgrade_of_a_pending_release_so_the_block_reason_holds_f
 }
 
 #[test]
-fn pending_block_reason_is_true_of_real_helm_for_rollback_and_uninstall() {
-    // KNOWN DEFECT (reported, not fixed here). derived: HelmBlock::Pending::reason() says "Helm
-    // does not start a new operation on a release in pending-upgrade" and is shown for Upgrade,
-    // Roll back and Uninstall alike. observed: helm v4.3.2 on 2026-11-29 ran a real
-    // `helm rollback reports 1` on this very release and answered "Rollback was a success!"
-    // (revision 3 was created), so for rollback the sentence is false. This test asks real Helm,
-    // with dry runs only, and asserts the sentence's claim; it fails while the claim is false.
+fn pending_block_reason_matches_what_real_helm_does() {
+    // observed: helm v4.3.2 on kindest/node:v1.30.0, 2026-11-29: a real `helm rollback reports 1`
+    // on this pending-upgrade release succeeded ("Rollback was a success!"), and the rollback and
+    // uninstall dry runs below were both accepted. derived: so the reason lens-oss shows for its
+    // pending block must not claim Helm refuses a new operation, and must say Helm itself would
+    // accept a rollback or an uninstall. (Replaces the earlier test that asserted Helm refuses,
+    // which was the false claim itself and could never pass; see the commit message.)
     let h = Harness::connect();
     let rollback = h.helm(&[
         "rollback",
@@ -150,14 +150,23 @@ fn pending_block_reason_is_true_of_real_helm_for_rollback_and_uninstall() {
     ]);
     let uninstall = h.helm(&["uninstall", "reports", "-n", BILLING, "--dry-run"]);
     assert!(
-        !rollback.status.success(),
-        "Helm accepts a rollback of a pending release: {}",
+        rollback.status.success(),
+        "Helm refused a rollback dry run of the pending release: {}",
         text_of(&rollback)
     );
     assert!(
-        !uninstall.status.success(),
-        "Helm accepts an uninstall of a pending release: {}",
+        uninstall.status.success(),
+        "Helm refused an uninstall dry run of the pending release: {}",
         text_of(&uninstall)
+    );
+    let reason = HelmBlock::Pending(ReleaseStatus::PendingUpgrade).reason();
+    assert!(
+        reason.contains("Helm itself would accept a rollback or an uninstall"),
+        "{reason}"
+    );
+    assert!(
+        !reason.contains("does not start a new operation"),
+        "{reason}"
     );
 }
 
