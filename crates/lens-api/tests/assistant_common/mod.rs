@@ -726,6 +726,7 @@ pub(crate) mod canaries {
                 prompt: "/app $ ".to_owned(),
                 replies: vec![("env".to_owned(), format!("TOKEN={TERMINAL_OUTPUT}"))],
                 end_after: None,
+                ..Default::default()
             },
         );
         scenario.objects.insert(
