@@ -9,16 +9,24 @@
 //!
 //! Flow: `Preparing` (ticket from `Api::prepare`) -> `Ready` -> `Confirming` (ticket from
 //! `Api::confirm`) -> an outcome. `Done` closes the dialog and shows a toast; a conflict, a
-//! cancellation or a failure stays on screen until the user closes it. A conflict is never
-//! retried (rule A5).
+//! cancellation, a partial result or a failure stays on screen until the user closes it. A
+//! conflict is never retried (rule A5).
+//!
+//! Scale starts one step earlier, in `Form`: the replicas field (see [`scale`]). Nothing is
+//! prepared until the user presses Next, and any edit of the field afterwards drops the plan and
+//! goes back to `Form`, so a plan is only ever confirmed for the number the field shows.
 //!
 //! [`Confirmations`] is what the app owns: the open dialog, the toast after it, and the colour of
 //! each context's chip.
 
+mod scale;
 mod view;
+use view::Press;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_scale;
 
 use crate::theme::Theme;
 use egui::{Color32, Context};
@@ -58,6 +66,8 @@ pub enum Closed {
 /// drawing while the request runs.
 #[derive(Debug, Clone)]
 struct PlanView {
+    /// The action the plan was prepared for (for scale: with the replicas it was prepared with).
+    action: Action,
     effect: String,
     dry_run: DryRun,
     risk: ActionRisk,
@@ -70,6 +80,7 @@ struct PlanView {
 impl PlanView {
     fn of(plan: &ActionPlan) -> Self {
         Self {
+            action: plan.action(),
             effect: plan.effect().to_owned(),
             dry_run: plan.dry_run().clone(),
             risk: plan.risk(),
@@ -96,6 +107,8 @@ fn dry_run_refusal(action: Action, dry_run: &DryRun) -> Option<String> {
 
 /// Where the dialog is.
 enum Stage {
+    /// Scale only: the replicas field is open and nothing has been asked of the server yet.
+    Form,
     /// Reading the object and asking the server for a dry run.
     Preparing(Ticket<Result<ActionPlan, QueryError>>),
     /// The plan is shown and waits for the user.
@@ -123,25 +136,44 @@ pub struct ConfirmDialog {
     plan: Option<ActionPlan>,
     view: Option<PlanView>,
     typed: String,
+    /// Scale only: the replicas field.
+    scale: Option<scale::ScaleField>,
     /// Whether the field or button that should have focus has been given it yet.
     focused: bool,
 }
 
 impl ConfirmDialog {
     /// Starts preparing `action` on `target`: reads it and asks the server for a dry run. Nothing
-    /// on the cluster changes.
+    /// on the cluster changes. A scale starts at its replicas field instead, holding the
+    /// `replicas` given as the number the deployment has now, and prepares on Next.
     pub fn open(api: &Api, action: Action, target: ObjectRef, chip: ContextChip) -> Self {
-        let ticket = api.prepare(action, target.clone());
+        let (stage, scale) = match action {
+            Action::ScaleDeployment { replicas } => {
+                (Stage::Form, Some(scale::ScaleField::new(replicas)))
+            }
+            Action::DeletePod
+            | Action::RestartDeployment
+            | Action::CordonNode
+            | Action::UncordonNode
+            | Action::DrainNode => (Stage::Preparing(api.prepare(action, target.clone())), None),
+        };
         Self {
             action,
             target,
             chip,
-            stage: Stage::Preparing(ticket),
+            stage,
             plan: None,
             view: None,
             typed: String::new(),
+            scale,
             focused: false,
         }
+    }
+
+    /// What the dialog is about to do or has prepared. For a scale it follows the field only
+    /// once Next was pressed.
+    pub fn action(&self) -> Action {
+        self.action
     }
 
     /// The object the dialog is about.
@@ -166,8 +198,48 @@ impl ConfirmDialog {
             return false;
         };
         matches!(self.stage, Stage::Ready)
+            && view.action == self.action
+            && self.field_agrees()
             && view.refusal.is_none()
             && (!view.needs_typed_name || self.typed.trim() == self.target.name)
+    }
+
+    /// Whether the replicas field still holds the number the action was prepared for. Always true
+    /// for an action without a field. A plan for another number is never confirmed.
+    fn field_agrees(&self) -> bool {
+        match (&self.scale, self.action) {
+            (Some(field), Action::ScaleDeployment { replicas }) => field.parsed() == Some(replicas),
+            (Some(_), _) => false,
+            (None, _) => true,
+        }
+    }
+
+    /// Next, on a scale: asks the server for a dry run of the number in the field.
+    fn next(&mut self, api: &Api) {
+        if !matches!(self.stage, Stage::Form) {
+            return;
+        }
+        let Some(replicas) = self.scale.as_ref().and_then(scale::ScaleField::parsed) else {
+            return;
+        };
+        self.action = Action::ScaleDeployment { replicas };
+        self.stage = Stage::Preparing(api.prepare(self.action, self.target.clone()));
+        self.focused = false;
+    }
+
+    /// The replicas field changed: whatever was prepared is for another number. The plan and the
+    /// typed name are dropped (and a late answer for the old number with them: its ticket goes
+    /// with the stage), and the dialog waits for Next.
+    fn field_edited(&mut self) {
+        if matches!(self.stage, Stage::Confirming(_) | Stage::Finished(_)) {
+            return;
+        }
+        self.plan = None;
+        self.view = None;
+        self.typed.clear();
+        self.stage = Stage::Form;
+        // Keep the cursor in the field.
+        self.focused = true;
     }
 
     /// Polls the tickets and draws one frame. Returns why the dialog closed, once it has.
@@ -180,14 +252,21 @@ impl ConfirmDialog {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
         let reaction = view::draw(self, ctx, theme);
-        if reaction.confirm {
-            self.confirm(api);
-        } else if reaction.cancel && self.can_dismiss() {
-            self.stage = Stage::Finished(Closed::Dismissed);
+        if reaction.edited {
+            self.field_edited();
+        }
+        match reaction.pressed {
+            Some(Press::Next) => self.next(api),
+            Some(Press::Confirm) => self.confirm(api),
+            Some(Press::Cancel) if self.can_dismiss() => {
+                self.stage = Stage::Finished(Closed::Dismissed);
+            }
+            Some(Press::Cancel) | None => {}
         }
         match &self.stage {
             Stage::Finished(closed) => Some(closed.clone()),
-            Stage::Preparing(_)
+            Stage::Form
+            | Stage::Preparing(_)
             | Stage::Ready
             | Stage::Unavailable(_)
             | Stage::Confirming(_)
@@ -222,7 +301,8 @@ impl ConfirmDialog {
                 TicketPoll::Ready(outcome) => Some(Stage::Outcome(outcome)),
                 TicketPoll::Lost => Some(Stage::ResultUnknown),
             },
-            Stage::Ready
+            Stage::Form
+            | Stage::Ready
             | Stage::Unavailable(_)
             | Stage::Outcome(_)
             | Stage::ResultUnknown
@@ -243,6 +323,10 @@ impl ConfirmDialog {
         let Some(plan) = self.plan.take() else {
             return;
         };
+        if plan.action() != self.action {
+            // Not reachable through `can_confirm`; kept so a stale plan is never sent.
+            return;
+        }
         let needs_name = self.view.as_ref().is_some_and(|v| v.needs_typed_name);
         let confirmation = Confirmation {
             typed_name: needs_name.then(|| self.typed.trim().to_owned()),
@@ -293,14 +377,15 @@ impl Confirmations {
         self.toast.as_ref().map(|t| t.text.as_str())
     }
 
-    /// Opens the Delete confirmation for the pod `target`: the Pods screen's Delete key and the
-    /// detail panel's Delete button both come here. Does nothing and returns false while another
-    /// dialog is open.
-    pub fn request_delete(&mut self, api: &Api, target: ObjectRef) -> bool {
-        self.request(api, Action::DeletePod, target)
-    }
-
-    /// Opens the confirmation for `action` on `target`. False while another dialog is open.
+    /// Opens the confirmation for `action` on `target`: the one entry for every action (Delete
+    /// pod, Scale, Restart, and Cordon, Uncordon and Drain on a node). Nothing changes on the
+    /// cluster; the dialog prepares a plan with the server's dry run, shows it, and only the
+    /// user's confirmation reaches the gate (rule A4). Returns false, and does nothing, while
+    /// another dialog is open.
+    ///
+    /// For `ScaleDeployment { replicas }` the `replicas` is not what to scale to but the count
+    /// the deployment has now (the row's `desired`): the dialog opens on a replicas field holding
+    /// it, says "Currently N", and prepares the number the user enters when they press Next.
     pub fn request(&mut self, api: &Api, action: Action, target: ObjectRef) -> bool {
         if self.dialog.is_some() {
             return false;

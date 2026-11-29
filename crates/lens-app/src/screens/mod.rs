@@ -76,8 +76,9 @@ pub(crate) struct Feeds<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Request {
     /// Ask to confirm `action` on `target`: the gate shows the dry run and the typed name where
-    /// they are due (rule A4); nothing has changed yet.
-    #[expect(dead_code, reason = "task L (Deployments) and M (Nodes) send it")]
+    /// they are due (rule A4); nothing has changed yet. For `ScaleDeployment { replicas }` the
+    /// number is the deployment's CURRENT count: it seeds the replicas field, and the user's
+    /// own value is what is prepared and confirmed.
     Confirm {
         /// What to do.
         action: Action,
