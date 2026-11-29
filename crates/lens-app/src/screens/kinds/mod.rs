@@ -286,6 +286,7 @@ fn body(
         match detail::show(ui, ctx, list, &key, row, read) {
             Some(detail::Event::Close) => state.detail = None,
             Some(detail::Event::Open(target)) => out.push(Request::Open(target)),
+            Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
             None => {}
         }
     });

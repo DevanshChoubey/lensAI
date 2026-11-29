@@ -66,11 +66,15 @@ fn closing_the_detail_removes_the_panel_and_keeps_the_list() {
 }
 
 #[test]
-fn a_detail_with_no_actions_says_so_instead_of_offering_dead_buttons() {
-    // derived: no `Action` exists for these kinds yet (`lens_core::Action`), so a button would
-    // promise a change the app cannot make (rule A4).
+fn a_detail_offers_edit_and_says_the_other_actions_are_not_built() {
+    // derived: no `Action` exists for deleting these kinds yet (`lens_core::Action`), so a
+    // Delete button would promise a change the app cannot make (rule A4). Edit is real since the
+    // Edit YAML screen (task V) reads and applies through `Api::prepare_apply`, so the old pin
+    // that the panel had no buttons became "Edit is the one button, and the note still says the
+    // rest is not built yet".
     let mut h = staging();
     open_row(&mut h, "Services", "checkout-api");
     assert!(h.query_by_label("Delete").is_none());
+    h.get_by_label("Edit");
     see(&mut h, "not built yet");
 }

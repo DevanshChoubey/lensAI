@@ -22,10 +22,13 @@
 //! [`Confirmations`] is what the app owns: the open dialog, the toast after it, and the colour of
 //! each context's chip.
 
+mod apply;
+mod apply_view;
 mod reveal;
 mod reveal_view;
 mod scale;
 mod view;
+pub use apply::ApplyEnd;
 pub use reveal::{RevealView, ShownView};
 use view::Press;
 
@@ -36,7 +39,7 @@ mod tests_scale;
 
 use crate::theme::Theme;
 use egui::{Color32, Context};
-use lens_api::{ActionPlan, Api, Confirmation, Ticket, TicketPoll};
+use lens_api::{ActionPlan, Api, ApplyPlan, Confirmation, Ticket, TicketPoll};
 use lens_core::{
     Action, ActionOutcome, ActionRisk, ContextId, DryRun, ObjectRef, QueryError, ResourceKind,
 };
@@ -357,6 +360,10 @@ pub struct Confirmations {
     chips: BTreeMap<ContextId, ContextChip>,
     toast: Option<Toast>,
     reveals: reveal::Reveals,
+    /// The Edit YAML apply confirmation, when one is open.
+    apply: Option<apply::ApplyDialog>,
+    /// How the last apply dialog ended, until the Edit YAML screen takes it.
+    apply_end: Option<ApplyEnd>,
 }
 
 impl Confirmations {
@@ -372,7 +379,7 @@ impl Confirmations {
 
     /// Whether a dialog is open.
     pub fn is_open(&self) -> bool {
-        self.dialog.is_some() || self.reveals.is_open()
+        self.dialog.is_some() || self.reveals.is_open() || self.apply.is_some()
     }
 
     /// The open dialog, if any.
@@ -424,6 +431,30 @@ impl Confirmations {
         self.reveals.request(api, target, key, chip)
     }
 
+    /// Opens the apply confirmation for `plan`, made by `Api::prepare_apply` (rules A4, A5): the
+    /// target, the effect line, the dry run and the typed name where due. Nothing is sent until
+    /// the user confirms. While another dialog is open nothing happens and the plan is given
+    /// back.
+    pub fn request_apply(&mut self, plan: ApplyPlan) -> Option<ApplyPlan> {
+        if self.is_open() {
+            return Some(plan);
+        }
+        let chip = self.chip_of(plan.target());
+        self.apply = Some(apply::ApplyDialog::open(plan, chip));
+        None
+    }
+
+    /// How the apply dialog ended, once: applied, a conflict, or closed (with the plan back when
+    /// it was never confirmed). `None` while it is open or when none ended.
+    pub fn take_apply_end(&mut self) -> Option<ApplyEnd> {
+        self.apply_end.take()
+    }
+
+    /// Whether an apply confirmation is open (the Edit YAML screen waits for it).
+    pub fn apply_open(&self) -> bool {
+        self.apply.is_some()
+    }
+
     /// Hide: drops the revealed value now (it is zeroed as it is dropped).
     pub fn hide_reveal(&mut self) {
         self.reveals.hide();
@@ -462,6 +493,9 @@ impl Confirmations {
         if self.dialog.as_ref().is_some_and(|d| !d.is_in_flight()) {
             self.dialog = None;
         }
+        if self.apply.as_ref().is_some_and(|d| !d.is_in_flight()) {
+            self.apply = None;
+        }
     }
 
     /// Draws the dialog and the toast, and turns a finished action into the toast.
@@ -481,6 +515,7 @@ impl Confirmations {
             }
         }
         self.show_reveal(ctx, theme, api, now);
+        self.show_apply(ctx, theme, api, now);
         if let Some(toast) = &self.toast {
             match toast.until.duration_since(now) {
                 Ok(left) if !left.is_zero() => {
@@ -500,11 +535,45 @@ impl fmt::Debug for Confirmations {
             .field("dialog_open", &self.dialog.is_some())
             .field("toast", &self.toast_text())
             .field("reveals", &self.reveals)
+            .field("apply_open", &self.apply.is_some())
             .finish_non_exhaustive()
     }
 }
 
 impl Confirmations {
+    /// Polls and draws the apply dialog. A conflict, a done and a close end it, and the Edit YAML
+    /// screen takes how it ended.
+    fn show_apply(&mut self, ctx: &Context, theme: &Theme, api: &Api, now: SystemTime) {
+        let Some(mut dialog) = self.apply.take() else {
+            return;
+        };
+        let end = dialog.poll();
+        if end.is_none() {
+            // A ticket may answer at any moment: look again soon.
+            ctx.request_repaint_after(Duration::from_millis(100));
+            let reaction = apply_view::draw(&mut dialog, ctx, theme);
+            match reaction.pressed {
+                Some(Press::Confirm) => dialog.confirm(api),
+                Some(Press::Cancel) if !dialog.is_in_flight() => {
+                    self.apply_end = Some(dialog.into_dismissed());
+                    return;
+                }
+                Some(Press::Cancel | Press::Next) | None => {}
+            }
+        }
+        match end {
+            Some(ApplyEnd::Applied { summary }) => {
+                self.toast = Some(Toast {
+                    text: summary.clone(),
+                    until: now + TOAST_FOR,
+                });
+                self.apply_end = Some(ApplyEnd::Applied { summary });
+            }
+            Some(other) => self.apply_end = Some(other),
+            None => self.apply = Some(dialog),
+        }
+    }
+
     /// Polls and draws the reveal dialog, and wakes the frame when the countdown next changes.
     fn show_reveal(&mut self, ctx: &Context, theme: &Theme, api: &Api, now: SystemTime) {
         self.reveals.poll();
