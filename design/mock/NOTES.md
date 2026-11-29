@@ -34,8 +34,8 @@ and EKS mode (see the twin rows below).
 | Logs | `L`, or Logs tab | Multi-pod stream, level and pod filters, volume histogram, dropped-lines marker |
 | Terminals | Tools > Terminals, `Ctrl+J` | Dock at the bottom: local kubectl, pod exec, node shell, each bound to a context. Mock states: open, session ended (why and when, text kept until the tab closes), leftover node-shell pod found on start (offered for deletion through the confirmation, never deleted silently) |
 | Port forwards | `F` | Active and reconnecting forwards; New forward dialog |
-| Helm releases | `H` | Releases, revision diff, history; install, upgrade (dialogs), rollback, uninstall |
-| Topology | `T` | Ingress, services, deployments and an external host, with the failure path |
+| Helm releases | `H` | Releases read from Helm storage Secrets (a snapshot, re-read every 30 s and with F5), with Values, Diff, History and Notes tabs; rollback and uninstall (destructive, bound to the revision shown; typed name on protected contexts); install and upgrade dialogs (drawn for the end state; Wave 6 builds them disabled, they need chart repositories and the network). Values stay hidden behind a confirmed 60 second reveal; Secret manifests in the diff show key names only. Mock states (Helm selector): ok with values hidden, values revealed, release pending-upgrade (ledger-sync: Upgrade, Roll back and Uninstall disabled with the reason), no helm binary (write buttons disabled with what to install; Toolbox row agrees), a revision that could not be read (History row and a list row marked, never dropped), dry run refused (confirm disabled), revision moved at confirm (nothing run), helm failed (release read again, Helm's message shown once). Also driven by the existing selectors: Secrets forbidden (cannot read releases), Partial (RBAC) (namespaces missing, named), Empty (says other storage drivers are not read) |
+| Topology | `T` | Ingress, Services, workloads and external hosts in layers, with a side panel that says why each edge exists. Red edges lead to something not fully ready; edges to hosts outside the cluster are dotted and "not checked". Mock states (Topology selector): ok, no workloads in scope, every workload kind forbidden (page-level no access panel) (says what to do), partial (Ingresses forbidden: the dashed "not readable" box stands where they would be), capped (150 of 412 objects; hidden counts by kind; every not-ready object is always shown) |
 | Toolbox | Tools > Toolbox | CLI tools on PATH, exec-auth plugins and their state |
 | App log | Tools > App log | The app's own log, with no secrets or object contents |
 | Assistant | `Ctrl+I`, the sparkle icon in the rail or the tab bar | Runs rail, contract, cited answer, proposal that goes through the normal confirmation |
@@ -147,6 +147,9 @@ and EKS mode (see the twin rows below).
 - Counts in the sidebar are fixed numbers; in the app every count comes from `lens-api` (rule C5).
 - Not drawn: the exec-plugin sign-in flow itself, the column picker, and a detail body for
   ServiceAccounts/RoleBindings beyond facts. The keyboard `L S Y Del` shortcuts work on Pods only.
+- The Helm screen's detail pane always shows one of four fixed releases; a rollback or uninstall
+  changes what the list shows for the rest of the page's life, and any Helm selector change
+  resets that. Topology nodes are fixed fictional data; clicking one shows its edges.
 - The Agent access rows were taken from `lens_api::capabilities()` at srelens rev e46211d0 on
   2026-11-29. srelens marks `k8s.helmRollback` as a write (gated by its own consent step), while
   rule A4 calls rollback destructive; the mock's confirmation follows A4.

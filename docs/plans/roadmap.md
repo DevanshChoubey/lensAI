@@ -75,3 +75,12 @@ the user marks as watched.
   srelens cannot get it without reading secret values (D7). Gates green (lens-app 332 tests).
   Wave 4 is complete. Not run against a live cluster. Wave 5 step 0 in progress; Wave 6 mock
   states and plan being drafted.
+- 2026-11-29: Wave 6 plan and mock states committed (Helm: values behind a guarded reveal,
+  pending release, no helm binary, unreadable revisions, RBAC, dry run refused, revision moved,
+  helm failed; Topology: partial, capped, empty, workloads forbidden, namespace scope). Helm
+  reads decode the release Secrets in lens-api with a size bound rather than srelens's
+  unbounded decoder; rollback and uninstall run the user's `helm` 3 or 4 and are bound to the
+  release revision. Owner to decide before Wave 6 code: whether quitting waits for a running
+  Helm rollback or uninstall (the plan defaults to not blocking the quit), and whether release
+  notes go behind the reveal too (shown openly in the plan, never logged or sent to the
+  assistant).

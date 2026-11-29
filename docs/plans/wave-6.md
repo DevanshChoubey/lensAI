@@ -1,0 +1,349 @@
+# Wave 6: Helm releases, topology
+
+Done when:
+
+- **Helm releases:** `H` opens the list read from Helm's storage Secrets (no `helm` binary
+  needed), with a detail pane: Values, Diff (rendered manifests, newest revision against the one
+  before), History, Notes. The list is a snapshot, re-read every 30 s and on F5.
+- **Values** are hidden until a confirmed 60 second reveal, the same flow as Secrets. Secret
+  objects in a diff show key names only.
+- **Rollback and uninstall** are destructive (A4), run the user's `helm`, go through the shared
+  gate with a Helm dry run, and are bound to the revision the release was at when the dialog
+  opened. A moved release is a conflict and nothing runs.
+- **Failure states** are drawn, never guessed: release in a pending status, no `helm` on PATH,
+  a revision Secret that cannot be read, RBAC refusal, partial namespaces, empty list.
+- **Topology:** `T` opens a layered graph of Ingresses, Services, workloads and external hosts,
+  with edges that say why they exist. Empty scope, forbidden kinds and a capped large graph each
+  have their own state.
+
+All in the mock (`design/mock/NOTES.md`: Helm releases, Topology; selectors "Helm: ..." and
+"Topology: ..." in the Mock states bar). **Install and upgrade are not in this wave**: they need
+chart repositories and the network. Their dialogs stay in the mock as the end state; the app
+draws both buttons disabled with the mock's hover text ("It is built in a later wave."; the mock
+leaves Install enabled only so its end-state dialog can be previewed), and no code path calls
+`install_args` or `upgrade_args`.
+
+Dependencies: no new download. In `Cargo.lock` already: `serde_yaml` 0.9 (a `lens-api`
+dependency), `flate2` 1.1.11, `base64` 0.22.1 and 0.23.1 (via srelens), `similar` 2.7.0 (Wave 5
+adds it to `lens-api`; if Wave 6 lands first, task H1 adds it). `lens-api` gains `flate2` and
+`base64` (0.22, the version srelens uses) as direct dependencies so it can decode release Secrets
+with a size bound (below). Not in the lock and not added: `petgraph`; the layout is hand-written.
+
+## What srelens does (rev e46211d0, read 2026-11-29) and where we differ
+
+- Reads: `fetch_helm_releases` and `fetch_helm_release_detail` list every Secret labelled
+  `owner=helm` and decode `release` (`base64(gzip(json))`). Writes: `helm_binary()`,
+  `rollback_args`, `uninstall_args`, `version_args`, `run_helm` (temp 0600 kubeconfig with the
+  context's cluster and user, removed on every exit; 600 s timeout; `kill_on_drop`).
+- **We do not call the read functions.** Reasons, each a rule: undecodable Secrets are skipped
+  silently and missing fields become `""` or revision 0 (A1); `decode_release` gunzips with no
+  size bound, and the Secrets are untrusted input (D5); the detail struct carries values and
+  derives `Debug` and `Serialize` (D7); status is a `String` (A3); errors are `String`, so
+  Forbidden cannot be told from a connection failure (A1). The existing Secrets list returns
+  `SecretRow` (metadata only), so it cannot serve this: `lens-api` builds a
+  `kube::Api<Secret>` (re-exported as `srelens_kube::kube`, as `drain.rs` does) from the
+  context's client and lists with the label selector `owner=helm`, which returns the raw `data`.
+- `rollback_args` is `rollback NAME REV --namespace NS` and `uninstall_args` is `uninstall NAME
+  --namespace NS` (read 2026-11-29): no wait flag, no `--keep-history`. So Helm's defaults apply:
+  rollback returns when objects are submitted (Helm's `--wait` is off by default) and uninstall
+  removes the stored history, which is what the mock copy says. They have no dry-run flag. `lens-api` appends it before
+  `run_helm` (below). The arg builders do not guard against a name starting with `-`; only the
+  capability wrappers do. `lens-api` checks release name and namespace itself (a name must be a
+  DNS-1123 label or subdomain, so never flag-like).
+- The only srelens items used: `helm_binary`, `version_args`, `rollback_args`, `uninstall_args`,
+  `run_helm`, `run_helm_local`.
+
+## Step 0: interfaces (lens-core, lens-api, and the lens-app wiring)
+
+### Types (lens-core, closed enums, A3)
+
+- `ReleaseStatus { Unknown, Deployed, Uninstalled, Superseded, Failed, Uninstalling,
+  PendingInstall, PendingUpgrade, PendingRollback, Other(String) }` (Helm's strings;
+  `Other` keeps a future one visible). `is_pending()` is true for the three `Pending*` and for
+  `Uninstalling`; it is exhaustive.
+- `ReleaseRef { context, namespace, name }`.
+- `ReleaseRow { name, namespace, revision: i64, status, chart, chart_version, app_version,
+  updated: Option<SystemTime> }`. A field Helm did not store is `None`/absent, never `""` or 0.
+- `ReleaseList { rows: Vec<ReleaseRow>, unreadable: Vec<UnreadableRelease { namespace, name,
+  revision: Option<i64>, reason }> }`. A Secret that does not decode is listed from its name
+  (`sh.helm.release.v1.NAME.vN`) and marked, never dropped. Sorted (namespace, name).
+- `ReleaseDetail { row, history: Vec<RevisionEntry>, notes: String }`;
+  `RevisionEntry { revision, status, chart_version, updated, description, readable: bool }`
+  (newest first; an unreadable revision has `readable: false` and no other field).
+  **No values, no manifest** in this type. Its `Debug` prints name, revision and counts only.
+- `ReleaseDiff { from, to, objects: Vec<ObjectChange> }`,
+  `ObjectChange { kind: String, namespace, name, change: Added | Removed | Changed | Unchanged,
+  body: ChangeBody }`, `ChangeBody { Lines(Vec<DiffLine>), SecretKeys { added, removed, changed:
+  Vec<String> }, None }`. `DiffLine { kind: Same | Added | Removed | Redacted, text }`.
+- `HelmBlock { Pending(ReleaseStatus), NoHelm { install_hint }, NoEarlierRevision }`: why write actions are off. The reason string is built in lens-api (A1:
+  `Unsupported { reason }`), so the screen never composes it.
+- `HelmOp { Rollback { to: i64 }, Uninstall }`.
+- `HelmPlan { release: ReleaseRef, op, bound_revision: i64, dry_run: DryRun (reused),
+  changes: PlanChanges, epoch, needs_typed_name }`, `PlanChanges::Rollback { changed:
+  Vec<ObjectKey>, unchanged: u32 }` or `Uninstall { objects: Vec<ObjectKey>, kept: Vec<ObjectKey>
+  }`. Not `Clone`, `Debug` prints release, op and counts.
+- `HelmOutcome { Done { new_revision: Option<i64>, summary },
+  Conflict(HelmConflict { bound, now }), Cancelled { reason }, Failed { error: QueryError,
+  release_now: Option<ReleaseRow> } }`.
+- `ValuesPlan` and `RevealedValues`: the plan holds release, revision, permission line, epoch,
+  `needs_typed_name`. The value is `SecretValue` (no `Debug`/`Clone`/`Serialize`, zeroed on drop),
+  holding the user-supplied values as YAML.
+
+### ClusterBackend and Api
+
+**Step 0 implements every `Api` flow below (gate, lock, re-read, verify, plan building) against
+`FixtureBackend`, plus the `ClusterBackend` signatures.** Task H1 writes only the srelens side
+(`ClusterBackend` impls); H2 and H4 therefore run on step 0's fixtures with real gating.
+
+- `ClusterBackend::list_releases(ctx, scope) -> BoxFuture<QueryResult<ReleaseList>>`: lists
+  Secrets labelled `owner=helm`, keeps those of type `helm.sh/release.v1`, keeps the highest
+  revision per (namespace, name). Scope handling is the Secrets list's: when the cluster-wide list
+  is forbidden, list per namespace and return `Partial { missing }` naming the forbidden ones;
+  nothing readable is `Forbidden`. Freshness is `Snapshot` with its time (no watch).
+- `get_release(&ReleaseRef) -> BoxFuture<QueryResult<ReleaseDetail>>`,
+  `get_release_diff(&ReleaseRef, from: i64, to: i64) -> ... ReleaseDiff`,
+  `read_values(&ReleaseRef, revision) -> BoxFuture<Result<SecretValue, QueryError>>`.
+- `Api::helm_block(ctx, ref: Option<&ReleaseRef>) -> Ticket<Option<HelmBlock>>` is the one call
+  the screen reads on render (and on Check again, which re-runs it) to draw Roll back, Uninstall
+  and Upgrade disabled with a reason before any click. `prepare_helm` repeats the same checks at
+  click time.
+- `helm_info() -> BoxFuture<Result<HelmInfo { path, major: u8, version }, HelmBlock>>`:
+  `helm_binary()`, then `helm version --short`; majors 3 and 4 are supported; any other
+  major is `NoHelm` with the hint "Install Helm 3 or 4" (the mock's text) naming the version found. Looked up on every call (srelens resolves PATH per call), so "Check again"
+  works without a restart.
+- `helm_dry_run(&ReleaseRef, HelmOp) -> BoxFuture<Result<String, QueryError>>` and
+  `helm_run(&ReleaseRef, HelmOp) -> BoxFuture<Result<String, QueryError>>`. The dry-run flag
+  depends on the major version: Helm 3 takes a boolean `--dry-run` (rollback and uninstall);
+  Helm 4's `rollback` takes `--dry-run=none|client|server` (observed from `helm rollback --help`
+  on v4.3.2, 2026-11-29) and `uninstall` a boolean. Rollback uses `--dry-run=server` on Helm 4,
+  bare `--dry-run` on 3; the mode used is written into the `DryRun::Accepted` summary. If the
+  cluster check in task H1 shows `server` is refused for rollback, task H1 switches to `client` and
+  the summary says "client-side". Helm's stderr is mapped to `QueryErrorKind::Other` with the
+  text cut to 2 KiB; it is shown on screen once and never logged or sent on (D7, D8: Helm can
+  quote manifest text).
+- `Api` (own gated flows, like reveal and apply: `Action` is `Copy` and carries no strings):
+  - `Api::releases(ctx, scope)` and `release_detail(ref)`, `release_diff(ref, from, to)`: tickets.
+  - `Api::prepare_helm(ref, op) -> Ticket<Result<HelmPlan, QueryError>>`:
+    1. `helm_info()`; a `HelmBlock` is returned as `QueryError { kind: Unsupported, reason }`
+       (one shape: the `Result`; the screen reads `helm_block` below before any click).
+    2. Reads the history. Status `is_pending()` is `HelmBlock::Pending`: nothing runs, nothing is
+       guessed. For rollback, `to` must be a readable revision other than the current one.
+    3. Runs `helm_dry_run`. Rejected is `DryRun::Rejected` and confirm is refused (A4).
+    4. Builds `changes` from the stored manifests (the Helm dry run only proves Helm would
+       accept it; it prints no diff). Rollback: revision R against `to`, per object. Uninstall:
+       objects of R's manifest, split by the `helm.sh/resource-policy: keep` annotation. CRDs
+       from a chart's `crds/` directory and claims created from StatefulSet volume templates are
+       not in the manifest and are not deleted by Helm; the effect line says what stays.
+    5. Records `bound_revision = R`.
+  - `Api::run_helm_op(plan, Confirmation) -> Ticket<HelmOutcome>`. Order:
+    1. The shared gate function (`gate_refusal`: epoch, accepted dry run in `middle`, typed name
+       on protected contexts). A refusal is `Cancelled { reason }`, with no cluster call.
+    2. Under a per-(context, namespace, release) in-app lock, re-read the current revision.
+       Different from `bound_revision` is `Conflict { bound, now }`: nothing runs, nothing is
+       retried against the newer revision (A5, bound to the revision instead of a
+       resourceVersion because Helm has no precondition flag).
+    3. `helm_run`, on a task that is **not** tied to the ticket: dropping the ticket does not
+       kill the child (below).
+    4. Re-read the release and verify: rollback created revision `R + 1` with description
+       `Rollback to N`; uninstall left no revision Secrets. A mismatch, a failed helm run and the
+       600 s timeout are all `Failed` with `release_now` read again, so the screen shows what the
+       release is now (the mock's "helm failed" state); a mismatch never reports success.
+  - `Api::prepare_reveal_values(ref, revision)` and `Api::reveal_values(plan, Confirmation)`:
+    the permission check (`get secrets` in the namespace), the same gate function, then
+    `read_values`. Risk destructive, as the reveal of a Secret is (A4). Bound to (release,
+    revision); a revision Secret is immutable in content, and a missing or unreadable one is
+    `Conflict`.
+- Risk: rollback and uninstall are `ActionRisk::Destructive`; this is A4 and the mock, not
+  srelens (which marks `k8s.helmRollback` a write). Effect lines are built from the plan, not
+  constants: the mock's `helmConfirm` is the contract ("goes from revision 15 to the content of
+  14, creating revision 16", "runs only if the release is still at revision 15", "Helm returns
+  when the objects are submitted; it does not wait for pods", what uninstall deletes and keeps,
+  "its N stored revisions are removed").
+
+### The race that remains, said plainly
+
+Between the re-read in step 2 and Helm reading its own storage there is a gap of one API round
+trip plus process start (well under a second). Helm cannot be told "only if the release is at
+revision N", so another actor completing a whole upgrade or rollback inside that gap would make
+rollback apply on top of revision N+1: the content is still revision `to`, which the user saw,
+but the effect line ("from 15") would be wrong; an uninstall would remove N+1. We accept it
+because: the window is tiny; the other actor must finish an operation in it; the in-app lock
+removes lens-oss's own overlaps; and step 4 reports a mismatch as `Failed` with the release read
+again, never as success. It cannot be undone after the fact. Whether Helm itself refuses
+concurrent operations on a pending release is not verified and is not relied on (rollback is
+the usual remedy for a stuck release, so it may well allow it). A closing option is an upstream
+Helm flag; not planned.
+
+### Pending releases, no helm, unreadable revisions (A1)
+
+- `pending-install`, `pending-upgrade`, `pending-rollback` and `uninstalling`: Upgrade, Roll back
+  and Uninstall disabled with the reason from `HelmBlock::Pending`; the screen shows the notice
+  from the mock and points at the revision Secret; lens-oss never edits it.
+- No helm on PATH: reads work; Roll back, Uninstall, Upgrade disabled with the install hint and
+  a Check again button (re-runs `helm_info`); Tools > Toolbox shows the same state.
+- An unreadable revision: its History row says so and cannot be a rollback target; an unreadable
+  latest revision lists the release from its Secret name with status "Could not be read".
+
+### Values and Secrets: what never leaves lens-api (D7, D8)
+
+- The default read path never materialises values: release JSON is deserialised into a struct
+  that omits `config` and `chart.values` (serde skips them unread). The decompressed buffer is
+  zeroed after parsing (`zero_in_place`). Values exist only inside `read_values`, which
+  re-decodes one revision, serialises `config` to YAML, and returns a `SecretValue`.
+- Decoding is bounded: base64 input at most 1.5 MiB (the API server caps a Secret at 1 MiB),
+  decompressed output at most 32 MiB via `Read::take`; over the bound is an unreadable revision,
+  never an allocation without limit (D5). Fuzz target for the decoder.
+- `info.notes` is shown in Notes without a reveal (chart authors write it for display; Helm prints
+  it after install). It is never logged or sent to the assistant. If review wants Notes behind the
+  reveal, it is a one-line change in the mock and the screen.
+- Diffs: `ChangeBody::SecretKeys` for kind Secret (key names changed, values compared in memory
+  and never emitted, `data` and `stringData` alike). In other objects, an `env` `value`, or a
+  ConfigMap `data` entry, whose name contains `pass`, `secret`, `token`, `key`, `credential`,
+  `auth`, `cert` or `private` (case-insensitive), or whose value has URL userinfo, becomes a
+  `Redacted` line ("changed, value not shown"). This is a name heuristic and says so on screen;
+  other values appear as rendered and can hold anything the chart's author put there.
+- The `helm` child gets a temp kubeconfig with the context's cluster and user (0600, removed on
+  every exit, stale ones swept at start by srelens). It can hold a static token if the user's
+  kubeconfig does; the Settings > Security page lists this.
+- The assistant and MCP server receive release name, namespace, revision, status, chart version
+  and the diff's object list and counts, never values, notes or redacted lines.
+- Cancellation (D4, a deliberate deviation): a confirmed `helm_run` is not cancelled by closing
+  the tab, switching context or dropping the ticket, because killing Helm mid-operation can leave
+  the release `pending-rollback`. The result is delivered when the user returns. The quit
+  behaviour during a run has no mock state yet; it is a decision for the owner before code
+  (default: quitting is not blocked and the release may be left pending).
+  Srelens' 600 s timeout stays: after it, the outcome is `Failed` with the release read again.
+  The dry run and every read are cancellable.
+
+### Topology (lens-api, pure; the painter draws it)
+
+- `ClusterBackend::watch_topology_inputs(ctx, scope, sink)` merges raw watches of Services,
+  Ingresses, Deployments, StatefulSets, DaemonSets and EndpointSlices exactly as Roles are merged
+  in Wave 4 (`api/merge.rs` pattern): freshness is the least fresh, scope `Partial { missing }`
+  names each kind that is forbidden, failing or still connecting. Deployments share their
+  existing watch.
+- `TopologyInputs` holds only what the graph needs: Service selectors and ports, Ingress rules
+  (host, path, backend Service) and `defaultBackend`, workload pod-template labels, plain
+  `env[].value` strings, replica status, EndpointSlice readiness counts. **`valueFrom` is never
+  resolved** (`secretKeyRef`, `configMapKeyRef`, `fieldRef`); env values are reduced to host and
+  port at parse time and the original string is dropped, because a value can be a URL with
+  credentials.
+- Edges (`EdgeSource { IngressRule { host, path }, ServiceSelector { selector }, EnvHost {
+  var } }`, shown in the side panel as "why this edge exists"):
+  - Ingress to Service from each rule backend. A `resource` backend is not drawn; the count of such rules goes in the footer line (add one sentence to the mock footer before this is built).
+  - Service to workload when the selector matches the pod-template labels in the same namespace.
+  - Workload to Service or external host from an env value that parses as a URL
+    (`scheme://host[:port]...`) or, for a bare `host[:port]`, only when the variable name ends in
+    `HOST`, `URL`, `URI`, `ADDR`, `ADDRESS`, `ENDPOINT` or `SERVER`. A host `NAME`, `NAME.NS`,
+    `NAME.NS.svc` or `NAME.NS.svc.cluster.local` names Service NAME. A dotted host that is not
+    cluster-local is an `ExternalHost` node. A Service in a namespace outside the scope becomes a
+    dashed `OutOfScope` placeholder, never silence. A bare name matching no Service is not an
+    edge. Edges through ConfigMap or Secret values are not drawn; the footer says edges come
+    from plain env values only.
+  - Edges are not traffic.
+- Tones (computed here, C5): Bad when a workload has fewer ready than desired, or a Service has
+  fewer ready endpoints than it has; Warn when partly ready; Ok when all ready; Idle
+  ("Not checked") for external hosts and when EndpointSlices were not readable. The edge is
+  drawn red when its target is Bad, dotted when the target is outside the cluster. A reason
+  ("cannot reach ledger-db") is not claimed: the panel points at Events and Logs.
+- `build_graph(inputs, scope) -> TopologyGraph { nodes, edges, hidden: Vec<(kind, u32)>,
+  missing: Vec<MissingKind { kind, why: QueryErrorKind }> }` and
+  `layout(&TopologyGraph) -> TopologyLayout { layers: u16, rows: u16, placed: Vec<(NodeId,
+  layer: u16, row: u16)>, reversed_edges }`. **Integers only** (A8): the screen multiplies
+  layer and row by node size and gap in `lens-app`, where floats are allowed.
+- Layout, deterministic (A7), no recursion (D5): sort nodes by (kind rank, namespace, name);
+  break cycles with an iterative DFS in that order, reversing back edges (drawn like any edge);
+  layer by longest path (Kahn, queue in sort order); order within a layer by four
+  down-and-up barycenter sweeps, positions compared by cross-multiplication, ties by previous
+  position then sort key. O(4 (V + E)).
+- Cap: 150 nodes (`TOPOLOGY_NODE_CAP`). Kept first: Bad and Warn nodes, then their neighbours,
+  then the rest by (namespace, kind rank, name). Hidden counts by kind go into the notice. When
+  Bad and Warn nodes alone exceed the cap the notice says so and names how many of the hidden
+  are not ready (mock state "capped, many failing"); otherwise it says every not-ready object
+  is shown.
+- Failure states: no workloads in scope is the empty state only when every kind listed
+  successfully; any forbidden kind is `missing`, drawn as a dashed placeholder where the kind
+  would sit with the notice naming it (mock "partial"). If every workload kind is forbidden, the
+  screen must not say "no workloads"; it shows the page-level "no access" panel instead (mock "workloads forbidden").
+
+### lens-app wiring (step 0 does it; the screen tasks only build screens)
+
+- `H` opens Helm releases and `T` Topology (keymap, palette, sidebar entries, enabled in the
+  sidebar; the Wave 4 shell test that lists them as disabled moves them to enabled, reason
+  recorded in the test).
+- Placeholder bodies for both, with `Feeds` handles: `releases`, `topology`. App tests open each.
+- Helm and Topology tabs close on context switch like other list tabs; a pending reveal, plan or
+  confirmation is cancelled on context or namespace switch (A5). Values are dropped on expiry,
+  Hide, release or revision change, leaving the screen, context or namespace switch, and lock.
+
+### Fixtures and stubs
+
+- **FixtureBackend:** every mock state, using the mock's data as provenance:
+  - releases `payments-gateway` (15, with history 15 to 12), `edge-proxy` (31, Secret and
+    sensitive-name diff), `metrics-relay`, `ledger-sync` (`pending-upgrade`);
+  - states: values (fictional); no helm; `legacy-batch` unreadable and payments-gateway revision
+    12 unreadable; Secrets forbidden; partial (ingress, kube-system forbidden); empty;
+  - rollback: dry run passes; dry run refused; revision moved (cluster at 16); helm fails
+    (webhook text, release read again at 16 failed); uninstall ok;
+  - topology inputs reproducing the mock's 8 nodes, plus fixtures for Ingresses forbidden, an
+    empty scope, 412 objects with 150 kept, and a graph with a cycle.
+- **srelens:** every new `SrelensBackend` method returns `Unsupported { reason: "not wired yet" }`
+  until task H1.
+- **Breakage:** step 0 fixes what its additions break (`ClusterBackend` test doubles, exhaustive
+  matches), by delegation, as in Waves 4 and 5.
+
+## Tasks (after step 0)
+
+| Task | Owns | Needs |
+|---|---|---|
+| H1. srelens: list and detail from Secrets (bounded decode, unreadable accounting, per-namespace fallback), diff and redaction, `helm_info`, dry run and run with Helm 3 and 4 flags, outcome verification; first records real `helm rollback --dry-run` and `uninstall --dry-run` output from both majors as fixtures | `lens-api/src/srelens_backend/helm/`, `lens-api/src/api/helm.rs` | step 0 |
+| H2. Helm screen: list, detail tabs, values reveal, rollback and uninstall dialogs, every state in the mock | `lens-app/src/screens/helm/`, the helm view in `confirm/` | step 0 |
+| H3. Topology engine: inputs merge, edge parsing, tones, cap, layout | `lens-api/src/topology/` (pure, tested without a cluster), `srelens_backend/topology.rs` for the watches | step 0 |
+| H4. Topology screen: painter drawing from `TopologyLayout`, selection and side panel, states | `lens-app/src/screens/topology/` | step 0 (fixtures), H3 for real data |
+
+H1, H2 and H3 run in parallel after step 0; H4 runs on fixtures from step 0 and switches to H3's data
+when it lands. Every UI task renders PNGs of each mock state and compares them with the mock
+before merge.
+
+## Tests (E, A6)
+
+- Layout: hand-derived tiny graphs (chain, diamond, two-node cycle, disconnected pair) with the
+  expected layer and row worked out in the test (`derived`); a `proptest` invariant that shuffled
+  input gives identical output, and that layout of a 150-node random graph finishes.
+- Env parsing: a table of values (URL with credentials, `host:port`, bare name, `valueFrom`
+  present) with expected host and port derived from the rules above; a test that no credential
+  appears in any `Debug` of the graph.
+- Diff: Secret keys only; a test that no value from a fixture Secret or redacted env appears in
+  `Debug`, `Display`, the plan, or the assistant payload.
+- Helm gate: conflict when the revision moved; refusal on a switched context; typed name on
+  protected; pending, no helm, unsupported major; every expected string has provenance
+  (`observed` from the task H1 recordings, or `derived` from the Helm docs, URL and date).
+
+## Rules this wave leans on
+
+- **A1:** unreadable revisions and releases are listed and marked; forbidden, partial, no helm and
+  pending are distinct results; the topology never silently omits a forbidden kind.
+- **A2:** Helm storage has no watch, so the list is a snapshot with its time.
+- **A3, A4, A5:** `ReleaseStatus` closed with `Other`; rollback, uninstall and the values reveal
+  are destructive and gated; bound to the revision; the race is stated above.
+- **A8:** integer layout.
+- **C2, C5:** only `lens-api` touches srelens; diffs, tones, caps and layout are computed there.
+- **D4:** a confirmed Helm run is not cancelled; the release is read again after.
+- **D5:** bounded decode, iterative graph code, fuzzed decoder.
+- **D7, D8:** no values in `Debug`, logs, errors or the assistant; Helm's stderr shown once, not logged.
+
+## Not verified in this wave
+
+- `helm rollback` and `helm uninstall`, with their dry runs, on Helm 3 and Helm 4, against a
+  real cluster: built against fixtures and recorded output only. Owner follow-up: run both on a
+  throwaway kind cluster, including a release left in `pending-upgrade`, and a rollback that
+  fails an admission webhook.
+- Whether Helm 4 accepts `--dry-run=server` for `rollback` against a cluster (the flag is in its
+  help text; behaviour is not checked), and what each dry run prints.
+- That Helm refuses a new operation while the latest revision is pending, for rollback and for
+  uninstall.
+- That Helm 4 still stores releases as `sh.helm.release.v1` Secrets with the same encoding, and
+  that releases using the ConfigMap or SQL storage driver are not listed (the empty state says so).
+- The description string `Rollback to N` used by the outcome check.
+- Topology on a real cluster with Services, Ingresses and EndpointSlices of the sizes in the cap
+  fixtures; frame time of the painter with 150 nodes.
