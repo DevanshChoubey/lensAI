@@ -9,21 +9,31 @@ use std::time::SystemTime;
 mod action;
 mod age;
 mod context;
+mod deployments;
 mod events;
 mod logs;
+mod nodes;
 mod object;
 mod pod_detail;
+mod problems;
 mod query;
 mod rows;
 
 pub use action::{Action, ActionOutcome, DryRun};
 pub use age::{age_since, human_age};
 pub use context::{ContextId, ContextInfo, NamespaceScope};
-pub use events::{EventRow, EventType};
+pub use deployments::{DeploymentCondition, DeploymentRow, DeploymentStrategy, RolloutState};
+pub use events::{EventReasonCount, EventRow, EventType, reason_counts};
 pub use logs::{LogLine, StreamState, sanitize_log_text};
+pub use nodes::{
+    NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
+};
 pub use object::{ObjectRef, ResourceKind};
 pub use pod_detail::{
     ConditionStatus, ContainerDetail, ContainerState, OwnerRef, PodCondition, PodDetail,
+};
+pub use problems::{
+    Evidence, PENDING_GRACE, Problem, ProblemInputs, ProblemKind, Severity, find_problems,
 };
 pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, Target};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
@@ -46,6 +56,22 @@ pub enum Freshness {
 }
 
 impl Freshness {
+    /// The less fresh of two values (rule A2), for a result worked out from both: stale beats
+    /// snapshot beats live. Two stale values keep the earlier drop time, two snapshots the
+    /// earlier time, so the answer never looks newer than its oldest input.
+    #[must_use]
+    pub fn least_fresh(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Stale { since: a }, Self::Stale { since: b }) => Self::Stale { since: a.min(b) },
+            (stale @ Self::Stale { .. }, Self::Live | Self::Snapshot { .. })
+            | (Self::Live | Self::Snapshot { .. }, stale @ Self::Stale { .. }) => stale,
+            (Self::Snapshot { at: a }, Self::Snapshot { at: b }) => Self::Snapshot { at: a.min(b) },
+            (snap @ Self::Snapshot { .. }, Self::Live)
+            | (Self::Live, snap @ Self::Snapshot { .. }) => snap,
+            (Self::Live, Self::Live) => Self::Live,
+        }
+    }
+
     /// Whether the state may be shown as current. Only a connected watch qualifies.
     pub fn is_live(self) -> bool {
         match self {
@@ -107,6 +133,31 @@ mod tests {
         assert!(Freshness::Live.is_live());
         assert!(!Freshness::Stale { since: t }.is_live());
         assert!(!Freshness::Snapshot { at: t }.is_live());
+    }
+
+    #[test]
+    fn the_less_fresh_input_wins() {
+        // provenance: derived from rule A2: a result is no fresher than its oldest input.
+        // Ranks: Live < Snapshot < Stale; equal ranks keep the earlier time.
+        let t1 = UNIX_EPOCH + Duration::from_hours(500_000);
+        let t2 = t1 + Duration::from_mins(1);
+        let (live, snap1, snap2) = (
+            Freshness::Live,
+            Freshness::Snapshot { at: t1 },
+            Freshness::Snapshot { at: t2 },
+        );
+        let (stale1, stale2) = (
+            Freshness::Stale { since: t1 },
+            Freshness::Stale { since: t2 },
+        );
+        assert_eq!(live.least_fresh(live), live);
+        assert_eq!(live.least_fresh(snap2), snap2);
+        assert_eq!(snap2.least_fresh(live), snap2);
+        assert_eq!(snap2.least_fresh(snap1), snap1);
+        assert_eq!(snap1.least_fresh(stale2), stale2);
+        assert_eq!(stale2.least_fresh(live), stale2);
+        assert_eq!(stale2.least_fresh(stale1), stale1);
+        assert_eq!(stale1.least_fresh(stale2), stale1);
     }
 
     #[test]

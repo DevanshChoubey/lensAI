@@ -3,7 +3,10 @@
 
 use crate::actions::ContextGate;
 use crate::backend::{BackendError, ClusterBackend, Repaint, Slot, WatchSink};
-use lens_core::{Clock, ContextId, ContextInfo, NamespaceRow, NamespaceScope, PodRow, QueryResult};
+use lens_core::{
+    Clock, ContextId, ContextInfo, DeploymentRow, NamespaceRow, NamespaceScope, NodeRow, PodRow,
+    QueryResult,
+};
 use std::future::Future;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
@@ -91,6 +94,31 @@ impl Api {
         let fut = self
             .backend
             .watch_pods(context.clone(), scope, sink.clone());
+        self.spawn_watch(slot, sink, fut, span)
+    }
+
+    /// Starts watching the deployments of `context` in `scope`. Dropping the [`Watch`] stops it.
+    pub fn watch_deployments(
+        &self,
+        context: &ContextId,
+        scope: NamespaceScope,
+    ) -> Watch<DeploymentRow> {
+        let slot = Slot::new();
+        let sink = self.sink(&slot);
+        let span =
+            tracing::info_span!("watch", kind = "Deployment", context = %context, scope = ?scope);
+        let fut = self
+            .backend
+            .watch_deployments(context.clone(), scope, sink.clone());
+        self.spawn_watch(slot, sink, fut, span)
+    }
+
+    /// Starts watching the nodes of `context`. Dropping the [`Watch`] stops it.
+    pub fn watch_nodes(&self, context: &ContextId) -> Watch<NodeRow> {
+        let slot = Slot::new();
+        let sink = self.sink(&slot);
+        let span = tracing::info_span!("watch", kind = "Node", context = %context);
+        let fut = self.backend.watch_nodes(context.clone(), sink.clone());
         self.spawn_watch(slot, sink, fut, span)
     }
 
@@ -208,6 +236,8 @@ impl<T> Drop for Watch<T> {
 }
 
 mod actions;
+mod derived;
+pub use derived::ProblemSources;
 mod reads;
 #[cfg(test)]
 mod test_support;
@@ -219,3 +249,5 @@ mod tests;
 mod tests_actions;
 #[cfg(test)]
 mod tests_streams;
+#[cfg(test)]
+mod tests_workloads;

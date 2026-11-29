@@ -11,7 +11,8 @@ use lens_core::{
     ResourceKind, ResultScope, Snapshot, Target,
 };
 use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::core::v1::{Event, Namespace, Pod};
+use srelens_kube::k8s_openapi::api::apps::v1::Deployment;
+use srelens_kube::k8s_openapi::api::core::v1::{Event, Namespace, Node, Pod};
 use srelens_kube::kube::core::{ApiResource, DynamicObject};
 use srelens_kube::kube::{Api, Client};
 use srelens_kube::manifest::{get_in_server_order, readable_manifest};
@@ -64,6 +65,8 @@ fn api_resource(kind: ResourceKind) -> ApiResource {
         ResourceKind::Pod => ApiResource::erase::<Pod>(&()),
         ResourceKind::Namespace => ApiResource::erase::<Namespace>(&()),
         ResourceKind::Event => ApiResource::erase::<Event>(&()),
+        ResourceKind::Deployment => ApiResource::erase::<Deployment>(&()),
+        ResourceKind::Node => ApiResource::erase::<Node>(&()),
     }
 }
 
@@ -200,12 +203,15 @@ mod tests {
 
     #[test]
     fn every_known_kind_has_its_api_resource() {
-        // provenance: derived from the Kubernetes API reference: Pod, Namespace and Event are
-        // core/v1 kinds with the plurals pods, namespaces and events.
+        // provenance: derived from the Kubernetes API reference: Pod, Namespace, Event and Node
+        // are core/v1 kinds (plurals pods, namespaces, events, nodes); Deployment is apps/v1
+        // (plural deployments).
         let triples: Vec<(String, String, String)> = [
             ResourceKind::Pod,
             ResourceKind::Namespace,
             ResourceKind::Event,
+            ResourceKind::Deployment,
+            ResourceKind::Node,
         ]
         .into_iter()
         .map(|k| {
@@ -223,6 +229,12 @@ mod tests {
                     "namespaces".to_owned()
                 ),
                 ("v1".to_owned(), "Event".to_owned(), "events".to_owned()),
+                (
+                    "apps/v1".to_owned(),
+                    "Deployment".to_owned(),
+                    "deployments".to_owned()
+                ),
+                ("v1".to_owned(), "Node".to_owned(), "nodes".to_owned()),
             ]
         );
     }
@@ -239,7 +251,7 @@ mod tests {
     #[tokio::test]
     async fn a_namespace_mismatch_is_refused_before_any_request() {
         // provenance: derived from the Kubernetes API reference scopes: Pod and Event are
-        // namespaced, Namespace is cluster-scoped (see `ResourceKind::is_namespaced`).
+        // namespaced, Namespace and Node are cluster-scoped (see `ResourceKind::is_namespaced`).
         let client = srelens_kube::kube::Client::try_from(srelens_kube::kube::Config::new(
             "https://10.0.0.1:6443".parse().expect("uri"),
         ))
@@ -248,12 +260,16 @@ mod tests {
             target(ResourceKind::Pod, None),
             target(ResourceKind::Event, None),
             target(ResourceKind::Namespace, Some("shop")),
+            target(ResourceKind::Deployment, None),
+            target(ResourceKind::Node, Some("shop")),
         ] {
             assert!(dynamic_api(client.clone(), &t).is_err(), "{t:?}");
         }
         for t in [
             target(ResourceKind::Pod, Some("shop")),
             target(ResourceKind::Namespace, None),
+            target(ResourceKind::Deployment, Some("shop")),
+            target(ResourceKind::Node, None),
         ] {
             assert!(dynamic_api(client.clone(), &t).is_ok(), "{t:?}");
         }

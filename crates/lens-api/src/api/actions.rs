@@ -102,6 +102,17 @@ fn check_target(action: Action, target: &ObjectRef) -> Option<QueryError> {
             ),
         ));
     }
+    if let Action::ScaleDeployment { replicas } = action
+        && i32::try_from(replicas).is_err()
+    {
+        return Some(error(
+            target,
+            &format!(
+                "{replicas} replicas is more than the API accepts (at most {})",
+                i32::MAX
+            ),
+        ));
+    }
     if target.kind.is_namespaced() && target.namespace.is_none() {
         return Some(error(
             target,

@@ -118,12 +118,35 @@ fn delete_outcome(
     }
 }
 
+/// The honest answer for an action this build does not send yet. Replaced by the Wave 3
+/// srelens task; until then nothing reaches the cluster.
+fn not_wired(action: Action, target: &ObjectRef) -> QueryError {
+    QueryError {
+        kind: QueryErrorKind::Other,
+        target: target_of(target),
+        message: format!(
+            "{} is not wired in this build yet; nothing was changed",
+            action.verb()
+        ),
+    }
+}
+
 pub(super) fn prepare(
     cache: Arc<ClientCache>,
     action: Action,
     target: &ObjectRef,
 ) -> BoxFuture<Result<(String, DryRun), QueryError>> {
-    let Action::DeletePod = action;
+    match action {
+        Action::DeletePod => {}
+        Action::ScaleDeployment { .. }
+        | Action::RestartDeployment
+        | Action::CordonNode
+        | Action::UncordonNode
+        | Action::DrainNode => {
+            let error = not_wired(action, target);
+            return Box::pin(async move { Err(error) });
+        }
+    }
     let target = target.clone();
     Box::pin(async move {
         let shown = target_of(&target);
@@ -164,7 +187,17 @@ pub(super) fn execute(
     target: &ObjectRef,
     resource_version: &str,
 ) -> BoxFuture<ActionOutcome> {
-    let Action::DeletePod = action;
+    match action {
+        Action::DeletePod => {}
+        Action::ScaleDeployment { .. }
+        | Action::RestartDeployment
+        | Action::CordonNode
+        | Action::UncordonNode
+        | Action::DrainNode => {
+            let error = not_wired(action, target);
+            return Box::pin(async move { ActionOutcome::Failed(error) });
+        }
+    }
     let target = target.clone();
     let resource_version = resource_version.to_owned();
     Box::pin(async move {

@@ -14,6 +14,10 @@ pub enum ResourceKind {
     Namespace,
     /// `v1` `Event`.
     Event,
+    /// `apps/v1` `Deployment`.
+    Deployment,
+    /// `v1` `Node`.
+    Node,
 }
 
 impl ResourceKind {
@@ -23,14 +27,16 @@ impl ResourceKind {
             Self::Pod => "Pod",
             Self::Namespace => "Namespace",
             Self::Event => "Event",
+            Self::Deployment => "Deployment",
+            Self::Node => "Node",
         }
     }
 
     /// Whether objects of this kind live inside a namespace.
     pub fn is_namespaced(self) -> bool {
         match self {
-            Self::Pod | Self::Event => true,
-            Self::Namespace => false,
+            Self::Pod | Self::Event | Self::Deployment => true,
+            Self::Namespace | Self::Node => false,
         }
     }
 }
@@ -65,14 +71,19 @@ mod tests {
         assert_eq!(ResourceKind::Pod.as_str(), "Pod");
         assert_eq!(ResourceKind::Namespace.to_string(), "Namespace");
         assert_eq!(ResourceKind::Event.as_str(), "Event");
+        // apps/v1 Deployment and core/v1 Node, same reference.
+        assert_eq!(ResourceKind::Deployment.as_str(), "Deployment");
+        assert_eq!(ResourceKind::Node.to_string(), "Node");
     }
 
     #[test]
-    fn only_namespaces_are_cluster_scoped() {
-        // provenance: derived from the Kubernetes API reference: Namespace is cluster-scoped;
-        // Pod and Event are namespaced (read 2026-11-29).
+    fn namespaces_and_nodes_are_cluster_scoped() {
+        // provenance: derived from the Kubernetes API reference: Namespace and Node are
+        // cluster-scoped; Pod, Event and Deployment are namespaced (read 2026-11-29).
         assert!(ResourceKind::Pod.is_namespaced());
         assert!(ResourceKind::Event.is_namespaced());
+        assert!(ResourceKind::Deployment.is_namespaced());
         assert!(!ResourceKind::Namespace.is_namespaced());
+        assert!(!ResourceKind::Node.is_namespaced());
     }
 }
