@@ -43,13 +43,28 @@ fn pods() -> Vec<PodRow> {
 }
 
 fn api(behavior: ActionBehavior, blocked: Vec<String>) -> Api {
+    api_slow_deployments_and_nodes(behavior, blocked, Duration::ZERO)
+}
+
+/// Like [`api`], but the deployments and nodes lists arrive `lag` after the pods list, as they
+/// do when the three watches are scheduled apart under load.
+fn api_slow_deployments_and_nodes(
+    behavior: ActionBehavior,
+    blocked: Vec<String>,
+    lag: Duration,
+) -> Api {
     let scenario = Scenario {
         pods: vec![Step::Rows(pods(), ResultScope::Complete), Step::Hang],
         deployments: vec![
+            Step::Wait(lag),
             Step::Rows(demo_deployments(), ResultScope::Complete),
             Step::Hang,
         ],
-        nodes: vec![Step::Rows(demo_nodes(), ResultScope::Complete), Step::Hang],
+        nodes: vec![
+            Step::Wait(lag),
+            Step::Rows(demo_nodes(), ResultScope::Complete),
+            Step::Hang,
+        ],
         drain_blocked: BTreeMap::from([(NODE.to_owned(), blocked)]),
         actions: behavior,
         ..Scenario::default()
@@ -318,7 +333,8 @@ fn a_clean_drain_is_done() {
 fn problems_are_assembled_from_the_watches_and_carry_freshness() {
     // derived: the demo set has stalled deployments and a not-ready node, so there are
     // problems; every input is live, so the result is live (rule A2).
-    let api = api(ActionBehavior::Accept, vec![]);
+    let api =
+        api_slow_deployments_and_nodes(ActionBehavior::Accept, vec![], Duration::from_millis(150));
     let context = ctx("staging-eu");
     let pods = api.watch_pods(&context, NamespaceScope::All);
     let deployments = api.watch_deployments(&context, NamespaceScope::All);
@@ -329,9 +345,19 @@ fn problems_are_assembled_from_the_watches_and_carry_freshness() {
         nodes: Some(&nodes),
         events: None,
     };
-    wait_until(|| api.problems(&context, &sources).is_some());
-    let QueryResult::Value(snapshot) = api.problems(&context, &sources).unwrap() else {
-        panic!("expected problems");
+    // `problems` answers as soon as any one list has arrived and names the rest as missing, so
+    // `is_some` is not "all three arrived". Wait for the one gap this test expects (the events
+    // watch it never opened): that means pods, deployments and nodes are all in.
+    let only_events_missing = ResultScope::Partial {
+        missing: vec!["events (not watched)".to_owned()],
+    };
+    let mut seen = None;
+    wait_until(|| {
+        seen = api.problems(&context, &sources);
+        matches!(&seen, Some(QueryResult::Value(s)) if s.scope == only_events_missing)
+    });
+    let Some(QueryResult::Value(snapshot)) = seen else {
+        panic!("expected problems, saw {seen:?}");
     };
     assert!(snapshot.value.len() > 1, "{:?}", snapshot.value);
     assert_eq!(snapshot.freshness, Freshness::Live);
