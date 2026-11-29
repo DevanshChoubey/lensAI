@@ -53,7 +53,10 @@ impl Leftover {
     }
 
     /// The latest answer, when it is for `current`.
-    pub(super) fn view(&self, current: Option<&ContextId>) -> Option<&QueryResult<Vec<NodeShellPod>>> {
+    pub(super) fn view(
+        &self,
+        current: Option<&ContextId>,
+    ) -> Option<&QueryResult<Vec<NodeShellPod>>> {
         if self.context.as_ref() == current {
             self.result.as_ref()
         } else {
@@ -151,10 +154,10 @@ impl Running {
 
     /// Moves the container chooser along and opens the shell it ended with.
     fn poll_picker(&mut self, now: std::time::SystemTime) {
-        let Some(picker) = self.w5.picker.as_mut() else {
+        let Some(chooser) = self.w5.picker.as_mut() else {
             return;
         };
-        let Some(picked) = picker.poll() else {
+        let Some(picked) = chooser.poll() else {
             return;
         };
         self.w5.picker = None;

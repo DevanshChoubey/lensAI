@@ -67,7 +67,7 @@ pub(super) enum Stage {
     /// The node is being read and the pod dry-run.
     Preparing(Ticket<Result<NodeShellPlan, QueryError>>),
     /// The plan is shown and waits for the user.
-    Ready(NodeShellPlan),
+    Ready(Box<NodeShellPlan>),
     /// The user confirmed; the gate and the cluster are working.
     Opening(Ticket<Result<TerminalSession, QueryError>>),
     /// Nothing was created: the plan could not be made, or the gate or the cluster refused.
@@ -89,10 +89,8 @@ pub(super) struct NodeShellDialog {
 
 impl NodeShellDialog {
     pub(super) fn open(api: &Api, chip: ContextChip, target: ObjectRef, size: TermSize) -> Self {
-        let stage = Stage::Preparing(api.prepare_node_shell(
-            target.context.clone(),
-            target.name.clone(),
-        ));
+        let stage =
+            Stage::Preparing(api.prepare_node_shell(target.context.clone(), target.name.clone()));
         Self {
             target,
             chip,
@@ -126,7 +124,7 @@ impl NodeShellDialog {
                 TicketPoll::Pending => return None,
                 TicketPoll::Ready(Ok(plan)) => {
                     self.facts = Some(Facts::of(&plan));
-                    Stage::Ready(plan)
+                    Stage::Ready(Box::new(plan))
                 }
                 TicketPoll::Ready(Err(error)) => Stage::Stopped(error),
                 TicketPoll::Lost => Stage::Unknown,
@@ -156,8 +154,13 @@ impl NodeShellDialog {
         };
         let stage = std::mem::replace(&mut self.stage, Stage::Unknown);
         self.stage = match stage {
-            Stage::Ready(plan) => Stage::Opening(api.open_node_shell(plan, confirmation, self.size)),
-            other => other,
+            Stage::Ready(plan) => {
+                Stage::Opening(api.open_node_shell(*plan, confirmation, self.size))
+            }
+            other @ (Stage::Preparing(_)
+            | Stage::Opening(_)
+            | Stage::Stopped(_)
+            | Stage::Unknown) => other,
         };
         self.focused = false;
     }

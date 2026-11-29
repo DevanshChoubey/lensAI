@@ -230,7 +230,9 @@ fn body(
             }
             Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
             Some(detail::Event::Shell(target)) => {
-                out.push(Request::Terminal(crate::screens::TerminalRequest::NodeShell(target)));
+                out.push(Request::Terminal(
+                    crate::screens::TerminalRequest::NodeShell(target),
+                ));
             }
             None => {}
         }

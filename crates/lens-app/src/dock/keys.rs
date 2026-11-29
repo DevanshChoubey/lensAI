@@ -56,7 +56,12 @@ const TILDE: &[(Key, u8)] = &[
 ];
 
 /// F1 to F4 send `SS3 P` to `SS3 S`.
-const SS3: &[(Key, u8)] = &[(Key::F1, b'P'), (Key::F2, b'Q'), (Key::F3, b'R'), (Key::F4, b'S')];
+const SS3: &[(Key, u8)] = &[
+    (Key::F1, b'P'),
+    (Key::F2, b'Q'),
+    (Key::F3, b'R'),
+    (Key::F4, b'S'),
+];
 
 /// The control character for Ctrl+`key`: the letters give 1 to 26, and the punctuation that
 /// shells use gives the rest of the C0 range.
@@ -306,10 +311,7 @@ mod tests {
     #[test]
     fn alt_prefixes_escape() {
         // derived: ctlseqs: with "metaSendsEscape", Alt+Backspace is ESC DEL.
-        assert_eq!(
-            key(Key::Backspace, Modifiers::ALT),
-            Some(vec![0x1b, 0x7f])
-        );
+        assert_eq!(key(Key::Backspace, Modifiers::ALT), Some(vec![0x1b, 0x7f]));
     }
 
     #[test]
@@ -346,10 +348,7 @@ mod tests {
             from_event(&Event::Text("é".to_owned()), PLAIN),
             Some(Typed::Bytes("é".as_bytes().to_vec()))
         );
-        assert_eq!(
-            from_event(&Event::Copy, PLAIN),
-            Some(Typed::Bytes(vec![3]))
-        );
+        assert_eq!(from_event(&Event::Copy, PLAIN), Some(Typed::Bytes(vec![3])));
         assert_eq!(from_event(&Event::Cut, PLAIN), Some(Typed::Bytes(vec![24])));
         let release = Event::Key {
             key: Key::Enter,

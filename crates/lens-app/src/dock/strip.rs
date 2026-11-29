@@ -22,6 +22,7 @@ fn shorten(title: &str) -> String {
 }
 
 /// Draws the strip and records what was pressed.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn show(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
     let p = ctx.theme.palette;
     let rect = Frame::new()
@@ -100,9 +101,7 @@ fn tab_button(
     } else {
         FontId::proportional(12.0)
     };
-    let galley = ui
-        .painter()
-        .layout_no_wrap(title.to_owned(), font, ink);
+    let galley = ui.painter().layout_no_wrap(title.to_owned(), font, ink);
     let cross = if selected { 18.0 } else { 0.0 };
     let size = Vec2::new(9.0 + 8.0 + 6.0 + galley.size().x + 9.0 + cross, 24.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -124,7 +123,10 @@ fn tab_button(
     );
     ui.painter().rect_filled(swatch, 2.0, mark);
     ui.painter().galley(
-        Pos2::new(swatch.right() + 6.0, rect.center().y - galley.size().y / 2.0),
+        Pos2::new(
+            swatch.right() + 6.0,
+            rect.center().y - galley.size().y / 2.0,
+        ),
         galley,
         ink,
     );
@@ -136,8 +138,13 @@ fn tab_button(
         );
         let x = ui.interact(at, response.id.with("close"), Sense::click());
         let color = if x.hovered() { p.ink } else { p.ink_3 };
-        ui.painter()
-            .text(at.center(), Align2::CENTER_CENTER, icons::X, FontId::proportional(11.0), color);
+        ui.painter().text(
+            at.center(),
+            Align2::CENTER_CENTER,
+            icons::X,
+            FontId::proportional(11.0),
+            color,
+        );
         x.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Close terminal tab"));
         x
     });
@@ -169,7 +176,10 @@ fn new_terminal(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
             Some(c) => format!("Local terminal in {}", c.name),
             None => "Local terminal".to_owned(),
         };
-        if ui.add_enabled(have_context, egui::Button::new(local)).clicked() {
+        if ui
+            .add_enabled(have_context, egui::Button::new(local))
+            .clicked()
+        {
             events.push(DockEvent::NewLocal);
             ui.close();
         }

@@ -499,9 +499,8 @@ impl PodDetailScreen {
                 self.open_logs(events);
             }
             self.shell_button(ui, &p, events);
-            for (icon, label, key) in [(theme::icons::PLUGS_CONNECTED, "Forward", "F")] {
-                action(ui, &p, icon, label, Some(key), false, false).on_hover_text(NOT_BUILT);
-            }
+            let icon = theme::icons::PLUGS_CONNECTED;
+            action(ui, &p, icon, "Forward", Some("F"), false, false).on_hover_text(NOT_BUILT);
             if action(
                 ui,
                 &p,

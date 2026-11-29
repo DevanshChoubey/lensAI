@@ -37,7 +37,12 @@ pub(crate) struct Tab {
 }
 
 impl Tab {
-    pub(super) fn new(id: TabId, session: TerminalSession, size: TermSize, opened: SystemTime) -> Self {
+    pub(super) fn new(
+        id: TabId,
+        session: TerminalSession,
+        size: TermSize,
+        opened: SystemTime,
+    ) -> Self {
         Self {
             id,
             session,

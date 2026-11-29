@@ -267,18 +267,8 @@ type ProblemsCache = ((u64, u64), Option<QueryResult<Vec<Problem>>>);
 
 impl Running {
     fn show(&mut self, ui: &mut Ui) {
-        self.poll_contexts();
-        self.sync_wave4(ui.ctx());
         let now = self.clock.now();
-        self.observe_reveals(now);
-        self.remember_current_status();
-        self.refresh_problems();
-        self.w5.dock.pump();
-        self.shell.set_dock_open(self.w5.dock.is_open());
-        self.terminal_step();
-        self.keys(ui);
-        let session_rows = self.w5.dock.rows();
-        let terminal_notes = self.w5.dock.notes().to_vec();
+        let (session_rows, terminal_notes) = self.begin_frame(ui, now);
 
         let infos: &[ContextInfo] = match &self.contexts {
             Contexts::Loaded(infos) => infos,
@@ -789,6 +779,8 @@ impl eframe::App for App {
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod tests_terminals;
 #[cfg(test)]
 mod tests_wave5;
 #[cfg(test)]

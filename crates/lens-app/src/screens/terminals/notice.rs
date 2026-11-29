@@ -26,8 +26,10 @@ pub(super) fn leftover(
         }
         Some(QueryResult::Unsupported { reason }) => {
             ui.label(
-                RichText::new(format!("Leftover node-shell pods cannot be listed: {reason}"))
-                    .color(p.ink_3),
+                RichText::new(format!(
+                    "Leftover node-shell pods cannot be listed: {reason}"
+                ))
+                .color(p.ink_3),
             );
             ui.add_space(8.0);
         }
@@ -52,10 +54,9 @@ fn one(ui: &mut Ui, ctx: &ContentCtx<'_>, pod: &NodeShellPod, requests: &mut Vec
         .iter()
         .find(|c| c.id == pod.context)
         .map_or(pod.context.0.as_str(), |c| c.name.as_str());
-    let created = pod
-        .created
-        .map(|at| format!(", created {} ago", age_since(at, ctx.view.now)))
-        .unwrap_or_default();
+    let created = pod.created.map_or_else(String::new, |at| {
+        format!(", created {} ago", age_since(at, ctx.view.now))
+    });
     let words = format!(
         "{} in {} on {context}{created} and still privileged on {}. lens-oss does not delete it \
          without asking.",
