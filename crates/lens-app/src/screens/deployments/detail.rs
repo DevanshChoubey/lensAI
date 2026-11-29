@@ -9,8 +9,7 @@ use crate::screens::pill::pill;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{
-    Align, Align2, Button, CornerRadius, FontId, Frame, Grid, Layout, Margin, RichText, Sense,
-    Stroke, Ui, WidgetInfo, WidgetType, vec2,
+    Align2, Button, CornerRadius, FontId, Frame, Grid, Margin, RichText, Sense, Stroke, Ui, vec2,
 };
 use lens_core::{
     Action, ConditionStatus, DeploymentCondition, DeploymentRow, ObjectRef, RolloutState, age_since,
@@ -105,18 +104,6 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &DeploymentRow, event: &mut Opti
                         )
                         .wrap(),
                     );
-                });
-                ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
-                    let close = ui.add(
-                        Button::new(RichText::new(theme::icons::X).size(15.0).color(p.ink_2))
-                            .frame(false),
-                    );
-                    close.widget_info(|| {
-                        WidgetInfo::labeled(WidgetType::Button, true, "Close deployment")
-                    });
-                    if close.on_hover_text("Close").clicked() {
-                        *event = Some(Event::Close);
-                    }
                 });
             });
             ui.add_space(12.0);

@@ -101,8 +101,12 @@ pub(super) fn show(
     ctx: &ContentCtx<'_>,
     state: &State,
     shown: &[&SecretRow],
+    narrowed: bool,
 ) -> Picked {
-    let columns = columns();
+    let mut columns = columns();
+    if narrowed {
+        table::drop_optional(&mut columns);
+    }
     let spec = TableSpec {
         id: "secrets-table",
         columns: &columns,

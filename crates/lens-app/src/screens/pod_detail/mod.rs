@@ -17,6 +17,7 @@ mod keys;
 mod logs_tab;
 mod notice;
 mod overview;
+mod pane;
 mod yaml;
 
 use super::logs::LogsView;
@@ -24,8 +25,8 @@ use super::pill::{PillTone, pill, pod_tone};
 use crate::shell::{ClockZone, ContextView, format_hms};
 use crate::theme::{self, Theme};
 use egui::{
-    Button, Color32, CornerRadius, FontId, Frame, Label, Margin, Rect, Response, RichText,
-    ScrollArea, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, WidgetType,
+    Button, Color32, CornerRadius, FontId, Frame, Label, Margin, Rect, Response, RichText, Sense,
+    Shape, Stroke, Ui, Vec2, WidgetInfo, WidgetType,
 };
 use lens_api::{Api, Ticket, TicketPoll, Watch};
 use lens_core::{
@@ -33,9 +34,6 @@ use lens_core::{
     ResourceKind, age_since,
 };
 use std::time::SystemTime;
-
-/// The widest the screen draws, as in the mock (`max-width:900px`).
-const MAX_WIDTH: f32 = 900.0;
 
 /// Why a button that is not built yet is dimmed.
 const NOT_BUILT: &str = "Not built yet";
@@ -73,8 +71,11 @@ pub enum PodDetailEvent {
     Shell(ObjectRef),
     /// Ask the assistant why this pod is crashing (the notice's Ask why button).
     AskWhy(ObjectRef),
-    /// Go back to the Pods list (the crumb or Esc).
+    /// Go back one step: the crumb or Esc. An expanded detail goes back beside the list, a
+    /// detail beside the list closes.
     Close,
+    /// The pane's close button: the detail closes whatever its mode.
+    Dismiss,
 }
 
 /// The tabs, in the mock's order.
@@ -162,6 +163,8 @@ pub struct PodDetailScreen {
     logs: Option<LogsView>,
     /// The container the next log stream starts with, when the user asked for one.
     logs_container: Option<String>,
+    /// How the last frame was laid out: a full page or a side pane's content.
+    page: pane::Page,
 }
 
 impl PodDetailScreen {
@@ -194,6 +197,7 @@ impl PodDetailScreen {
             tab: DetailTab::Overview,
             logs: None,
             logs_container: None,
+            page: pane::Page::PAGE,
             target,
         }
     }
@@ -235,62 +239,21 @@ impl PodDetailScreen {
         }
     }
 
-    /// Draws the screen into `ui` and returns what the user asked for.
+    /// Draws the screen into `ui` as a full page and returns what the user asked for.
     pub fn show(&mut self, ui: &mut Ui, view: &DetailView<'_>, api: &Api) -> Vec<PodDetailEvent> {
-        self.poll();
-        let mut events = Vec::new();
-        // The keys (Esc, L, Y) are rows of the keymap table; this screen only says what they do.
-        for action in crate::keymap::take(ui.ctx(), &[crate::keymap::Scope::PodDetail]) {
-            self.key(action, &mut events);
-        }
-        let theme = view.theme;
-        let context = view.context.map_or("this context", |c| c.name.as_str());
-        ui.add_space(18.0);
-        Frame::new()
-            .inner_margin(Margin::symmetric(24, 0))
-            .show(ui, |ui| {
-                ui.set_max_width(ui.available_width().min(MAX_WIDTH));
-                self.title(ui, view, context, &mut events);
-                ui.add_space(8.0);
-                if self.snapshot_line(ui, view) {
-                    self.refresh(api);
-                }
-                ui.add_space(10.0);
-                self.head(ui, view, context, &mut events);
-                self.tab_bar(ui, &theme);
-            });
-        self.drop_logs_unless_shown();
-        match self.tab {
-            // The scroll area spans the content slot, so its bar sits at the slot's right edge
-            // and not in the middle of the page; the content keeps its own maximum width.
-            DetailTab::Overview => {
-                ScrollArea::vertical()
-                    .id_salt("pod-detail-overview")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        body(ui, |ui| {
-                            overview::show(ui, view, context, &self.pod, &mut events);
-                        });
-                    });
-            }
-            DetailTab::Yaml => body(ui, |ui| {
-                if yaml::show(ui, view, context, &self.yaml, &self.yaml_lines) {
-                    events.push(PodDetailEvent::Edit(self.target.clone()));
-                }
-            }),
-            DetailTab::Events => body(ui, |ui| {
-                events::show(
-                    ui,
-                    view,
-                    context,
-                    &self.events,
-                    &self.target,
-                    self.events_since,
-                );
-            }),
-            DetailTab::Logs => self.show_logs(ui, view, context, api),
-        }
-        events
+        self.show_in(ui, view, api, pane::Page::PAGE)
+    }
+
+    /// Draws the screen into `ui` as a side pane's content (the list is beside it): inset 16,
+    /// as wide as the pane, without the page's crumb and title, which the pane's header row and
+    /// the head already say. The freshness line stays (rule A2).
+    pub fn show_pane(
+        &mut self,
+        ui: &mut Ui,
+        view: &DetailView<'_>,
+        api: &Api,
+    ) -> Vec<PodDetailEvent> {
+        self.show_in(ui, view, api, pane::Page::PANE)
     }
 
     /// Asks for the logs: the Logs tab, starting with the first container.
@@ -771,12 +734,12 @@ fn action(
     }
 }
 
-/// A tab's content: inset like the header and no wider than the mock's content column.
-fn body(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
+/// A tab's content: inset like the header and no wider than the page's content column.
+fn body(ui: &mut Ui, page: pane::Page, content: impl FnOnce(&mut Ui)) {
     Frame::new()
-        .inner_margin(Margin::symmetric(24, 0))
+        .inner_margin(Margin::symmetric(page.margin, 0))
         .show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(MAX_WIDTH));
+            ui.set_max_width(ui.available_width().min(page.max_width));
             content(ui);
         });
 }

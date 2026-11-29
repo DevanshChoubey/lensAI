@@ -59,6 +59,13 @@ pub(super) struct Column {
     pub optional: bool,
 }
 
+/// Drops every optional column: the list is beside a side pane (the mock's `.split .t .opt`).
+pub(super) fn drop_optional(columns: &mut [Column]) {
+    for column in columns.iter_mut().filter(|c| c.optional) {
+        column.enabled = false;
+    }
+}
+
 /// What a column sort is set to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Sort {
@@ -377,5 +384,65 @@ mod tests {
                 descending: false
             }
         );
+    }
+
+    // provenance: derived from the owner's feedback ("a right pane should open in single click")
+    // and the mock's rule (design/mock/NOTES.md, Object side pane): a click on a widget inside a
+    // row (the select checkbox) belongs to that widget; only a click elsewhere on the row is a
+    // row click that opens the pane.
+    #[test]
+    fn a_checkbox_inside_a_row_is_not_a_row_click_but_the_rest_of_the_row_is() {
+        use egui_kittest::{Harness, kittest::Queryable};
+        let columns = [
+            Column {
+                title: "",
+                width: Some(200.0),
+                enabled: true,
+                min_width: 200.0,
+                right: false,
+                optional: false,
+            },
+            col(None, false),
+        ];
+        let mut harness = Harness::new_ui_state(
+            |ui, state: &mut (bool, Option<usize>)| {
+                let spec = TableSpec {
+                    id: "t",
+                    columns: &columns,
+                    sort: Sort {
+                        column: 1,
+                        descending: false,
+                    },
+                    row_count: 2,
+                };
+                let events = show(
+                    ui,
+                    &Theme::light(),
+                    &spec,
+                    &|_| false,
+                    &mut |ui, row, col| match (row, col) {
+                        (0, 0) => {
+                            ui.checkbox(&mut state.0, "Select row zero");
+                        }
+                        (_, 1) => {
+                            ui.add(egui::Label::new(format!("row {row}")).selectable(false));
+                        }
+                        _ => {}
+                    },
+                );
+                if events.row_clicked.is_some() {
+                    state.1 = events.row_clicked;
+                }
+            },
+            (false, None),
+        );
+        harness.run();
+        harness.get_by_label("Select row zero").click();
+        harness.run_steps(3);
+        assert!(harness.state().0, "the checkbox took the click");
+        assert_eq!(harness.state().1, None, "and the row did not");
+        harness.get_by_label("row 1").click();
+        harness.run_steps(3);
+        assert_eq!(harness.state().1, Some(1));
     }
 }
