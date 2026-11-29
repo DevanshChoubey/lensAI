@@ -118,8 +118,12 @@ pub(super) fn show(
     ctx: &ContentCtx<'_>,
     state: &State,
     shown: &[&DeploymentRow],
+    narrowed: bool,
 ) -> Picked {
     let mut columns = COLUMNS;
+    if narrowed {
+        table::drop_optional(&mut columns);
+    }
     if let Some(namespace) = columns.get_mut(NAMESPACE) {
         namespace.enabled = matches!(ctx.view.scope, NamespaceScope::All);
     }

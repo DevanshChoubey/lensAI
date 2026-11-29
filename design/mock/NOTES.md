@@ -32,7 +32,7 @@ and EKS mode (see the twin rows below).
 | Custom resources | Custom resources > By API group | Kinds grouped by API group, forbidden kinds marked; a kind opens its definition and instances |
 | Edit YAML | `Y` on a pod, or Edit | Diff view, dry-run result, what changes, schema/version/owner checks. Mock states: dry run passed, not valid YAML (Edit view, the parse error line marked, Dry run and Apply disabled, nothing sent), dry run rejected by the server (admission webhook or a field type error from strict validation, Apply disabled), conflict (both versions side by side, reload keeping edits or discard), a Secret (not supported: nothing read, Dry run and Apply disabled, D7). A forward to a Service port the Service lacks ends as "Not supported" naming its ports, never retried |
 | Logs | `L`, or Logs tab | Multi-pod stream, level and pod filters, volume histogram, dropped-lines marker |
-| Terminals | Tools > Terminals, `Ctrl+J` | Dock at the bottom: local kubectl, pod exec, node shell, each bound to a context. Mock states: open, session ended (why and when, text kept until the tab closes), leftover node-shell pod found on start (offered for deletion through the confirmation, never deleted silently) |
+| Terminals | Tools > Terminals, `Ctrl+J` | Dock at the bottom: local kubectl, pod exec, node shell, each bound to a context. Mock states: open, session ended (why and when, text kept until the tab closes), no shell in container (`#term=noshell`: "This container has no shell", the shells tried in order, the `kubectl debug` command to copy and Open logs; the app never starts a debug container itself, it would change the pod), leftover node-shell pod found on start (offered for deletion through the confirmation, never deleted silently) |
 | Port forwards | `F` | Active and reconnecting forwards; New forward dialog |
 | Helm releases | `H` | Releases read from Helm storage Secrets (a snapshot, re-read every 30 s and with F5), with Values, Diff, History and Notes tabs; rollback and uninstall (destructive, bound to the revision shown; typed name on protected contexts); install and upgrade dialogs (drawn for the end state; Wave 6 builds them disabled, they need chart repositories and the network). Values stay hidden behind a confirmed 60 second reveal; Secret manifests in the diff show key names only. Mock states (Helm selector): ok with values hidden, values revealed, release pending-upgrade (ledger-sync: Upgrade, Roll back and Uninstall disabled with the reason), no helm binary (write buttons disabled with what to install; Toolbox row agrees), a revision that could not be read (History row and a list row marked, never dropped), dry run refused (confirm disabled), revision moved at confirm (nothing run), helm failed (release read again, Helm's message shown once). Also driven by the existing selectors: Secrets forbidden (cannot read releases), Partial (RBAC) (namespaces missing, named), Empty (says other storage drivers are not read) |
 | Topology | `T` | Ingress, Services, workloads and external hosts in layers, with a side panel that says why each edge exists. Red edges lead to something not fully ready; edges to hosts outside the cluster are dotted and "not checked". Mock states (Topology selector): ok, no workloads in scope, every workload kind forbidden (page-level no access panel) (says what to do), partial (Ingresses forbidden: the dashed "not readable" box stands where they would be), capped (150 of 412 objects; hidden counts by kind; every not-ready object is always shown; the dashed "Hidden / + 262 more objects" box sits under the first Ingress), Ingress rules to a resource backend (the footer adds "2 Ingress rules send to a resource backend, which is not drawn."; shown only when the count is above zero), connecting (Ingresses and EndpointSlices have not answered: the card names the kinds still waited for and says nothing is drawn until all six have answered; this is not an empty cluster). A card is amber when at least half of its replicas or endpoints are ready but not all (fraud-score 1 of 2), red when fewer than half are (payments-gateway 1 of 3); an edge is red when its target is red and dotted when its target is outside the cluster or outside the scope |
@@ -70,9 +70,36 @@ and EKS mode (see the twin rows below).
 | `N` | Namespace scope |
 | `O P D E H T F X` | Overview, Pods, Deployments, Events, Helm, Topology, Forwards, Problems |
 | `W` | Twin home (on the Logs screen `W` stays "wrap") |
-| `↑` `↓`, `Enter` | Move through rows, open |
+| `↑` `↓`, `Enter` | Move through rows (the side pane follows), expand the pane to the full page |
 | `L S Y`, `Del` | Logs, shell, YAML, delete (on a selected pod) |
-| `Esc` | Close one thing per press: overlay, then assistant, then detail panel; on an incident, back to Twin |
+| `Esc` | Close one thing per press: overlay, then assistant, then the expanded page back to list and pane, then the pane; on an incident, back to Twin |
+
+## Object side pane (every list that opens a detail)
+
+Owner feedback after using the app on a real cluster: "when we click on a pod a right pane should open in
+single click and double click should expand that pane; currently only double click works; the right pane
+should be expandable." Applies to Pods, Deployments, Nodes, Secrets and the generic kind lists; the egui
+build routes all of them through one container (`screens/side_pane.rs`), not a copy per screen.
+Deep links: `#screen=pods&sel=5` (open), `&pane=expanded`, `&paneW=560`, `#screen=nodes&gsel=nodes:1`, `&mockbar=0`
+hides the state bar for screenshots.
+
+| State | What is drawn |
+| --- | --- |
+| Closed | The list alone. Nothing selected. |
+| Open | List (left, narrowed: `opt` and `narrow-hide` columns hidden, as in `.split`) and the pane (right, 380 px). The header row has the kind, an Expand button and Close. Header, actions and tabs are the detail's own (Pods: Overview, YAML, Events, Logs). |
+| Expanded | The pane alone as the full detail page (Pods: the page double click opens today). The header row has Collapse and Close. |
+| Narrow window (under 1240 px) | The pane takes the whole width and the list is behind it until Close or Esc. Expand and the resize handle are hidden (it is already the full width). |
+
+- **Single click** on a row selects it and opens the pane. Clicking another row moves the pane to that object.
+- **Double click** on a row, **Enter** on the selection, or the **Expand** button expands. **Collapse** returns to list
+  and pane. A second click that lands on the pane (the list narrowed after the first click) within 400 ms and 6 px of the
+  first still counts as the double click.
+- **Esc** steps back one mode: expanded to list and pane, then pane to closed. **Close** (x) closes from either.
+- **Arrows** move the selection and the pane follows, in every list. With nothing selected the first row is chosen.
+- **Checkbox** (Pods): clicking it ticks the row and does not select or open anything.
+- **Resize**: drag the pane's left edge. 320 to 720 px, at most 60% of the list area. Kept for the session across
+  screens (`S.paneW`), not across restarts.
+- Leaving the screen closes the pane (selection and pane are one thing).
 
 ## Design decisions
 

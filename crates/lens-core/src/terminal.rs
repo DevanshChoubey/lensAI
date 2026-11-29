@@ -21,7 +21,8 @@ pub enum TerminalKind {
         target: ObjectRef,
         /// The container.
         container: String,
-        /// The command to run, for example `["sh"]`.
+        /// The command to run, for example `["env"]`. Empty means "a shell": the engine tries a
+        /// closed, ordered list of shells and says which it tried when none exists.
         command: Vec<String>,
     },
     /// A root shell on a node, in a privileged debug pod. Opened only through
@@ -50,11 +51,12 @@ impl TerminalKind {
             Self::PodExec {
                 target, command, ..
             } => {
-                let program = command
-                    .first()
-                    .and_then(|c| c.rsplit('/').next())
-                    .filter(|c| !c.is_empty())
-                    .unwrap_or("exec");
+                let program = command.first().map_or("sh", |c| {
+                    c.rsplit('/')
+                        .next()
+                        .filter(|name| !name.is_empty())
+                        .unwrap_or("exec")
+                });
                 format!("{program}: {}", target.name)
             }
             Self::NodeShell { node } => format!("node shell: {}", node.name),
@@ -143,26 +145,44 @@ pub enum TermState {
     },
     /// It could not start or broke; nothing more will arrive.
     Failed(QueryError),
+    /// The container has none of the shells the engine tries. Nothing was run in it.
+    NoShell(NoShell),
+}
+
+/// A pod exec that found no shell in the container: which container, which shells were tried, in
+/// order, and the command the user can run themselves to get a debug container.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoShell {
+    /// The pod.
+    pub target: ObjectRef,
+    /// The container.
+    pub container: String,
+    /// The shells tried, in the order tried, for example `/bin/sh`.
+    pub tried: Vec<String>,
+    /// A `kubectl debug` command for this pod and container, for the user to copy. Running it
+    /// adds a debug container to the pod, which changes it; the app never runs it (rule A4).
+    pub debug_command: String,
 }
 
 impl TermState {
     /// The colour of the tab's state dot (rule C5).
     pub fn tone(&self) -> Tone {
         match self {
-            Self::Connecting => Tone::Warn,
+            Self::Connecting | Self::NoShell(_) => Tone::Warn,
             Self::Open => Tone::Ok,
             Self::Ended { .. } => Tone::Idle,
             Self::Failed(_) => Tone::Bad,
         }
     }
 
-    /// A word for the state: "Connecting", "Open", "Ended" or "Failed".
+    /// A word for the state: "Connecting", "Open", "Ended", "Failed" or "No shell".
     pub fn label(&self) -> &'static str {
         match self {
             Self::Connecting => "Connecting",
             Self::Open => "Open",
             Self::Ended { .. } => "Ended",
             Self::Failed(_) => "Failed",
+            Self::NoShell(_) => "No shell",
         }
     }
 
@@ -170,7 +190,7 @@ impl TermState {
     pub fn is_live(&self) -> bool {
         match self {
             Self::Connecting | Self::Open => true,
-            Self::Ended { .. } | Self::Failed(_) => false,
+            Self::Ended { .. } | Self::Failed(_) | Self::NoShell(_) => false,
         }
     }
 }
@@ -202,6 +222,13 @@ mod tests {
             command: vec!["/bin/sh".into()],
         };
         assert_eq!(exec.title(), "sh: checkout-api-7d9f8c6b5-2xkqp");
+        // derived: an empty command means "a shell", and the tab says `sh` like the mock.
+        let shell = TerminalKind::PodExec {
+            target: pod(),
+            container: "api".into(),
+            command: vec![],
+        };
+        assert_eq!(shell.title(), "sh: checkout-api-7d9f8c6b5-2xkqp");
         assert_eq!(exec.description(), "Pod exec, container api");
         let mut node = pod();
         node.kind = crate::ResourceKind::Node;
@@ -231,6 +258,19 @@ mod tests {
             reason: "the pod was deleted".into(),
         };
         assert!(!ended.is_live());
+        let none = TermState::NoShell(NoShell {
+            target: ObjectRef {
+                context: ContextId("c".into()),
+                namespace: Some("n".into()),
+                kind: crate::ResourceKind::Pod,
+                name: "p".into(),
+            },
+            container: "app".into(),
+            tried: vec!["/bin/sh".into()],
+            debug_command: String::new(),
+        });
+        assert!(!none.is_live());
+        assert_eq!((none.tone(), none.label()), (Tone::Warn, "No shell"));
         assert_eq!(ended.tone(), Tone::Idle);
         assert_eq!(ended.label(), "Ended");
     }

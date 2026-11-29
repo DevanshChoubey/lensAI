@@ -32,18 +32,13 @@ mod tests_detail;
 #[cfg(test)]
 mod tests_wiring;
 
+use super::side_pane::{self, Pane};
 use super::states::{self, Body};
 use super::table::{self, Sort};
 use super::{Feeds, Request, context_name, scope_words, search_box};
 use crate::shell::ContentCtx;
-use egui::{Id, Rect, Stroke, Ui, UiBuilder};
+use egui::{Id, Ui};
 use lens_core::{ContextId, KindDetail, KindList, KindRow, ObjectRef, QueryResult, ResourceKind};
-
-/// Width of the detail panel (`.split{grid-template-columns:minmax(0,1fr) 380px}`).
-const DETAIL_WIDTH: f32 = 380.0;
-/// Below this width the panel would leave the table too little room: it takes the whole width
-/// instead, and the table is behind it until the panel is closed.
-const NARROWEST_SPLIT: f32 = 760.0;
 
 /// An object of a list, named by where it lives. The context is part of it: a name in another
 /// context is another object.
@@ -99,8 +94,8 @@ pub(crate) struct State {
     sort: Sort,
     filter: String,
     selected: Option<RowKey>,
-    /// The object whose detail panel is open.
-    detail: Option<RowKey>,
+    /// The object whose side pane is open, and whether it is expanded.
+    pane: Pane<RowKey>,
     /// The `/` key was pressed: put the cursor in the filter box.
     focus_filter: bool,
     /// Net Up and Down presses since the list was last drawn.
@@ -121,6 +116,10 @@ impl State {
     /// rows as shown are known.
     pub(crate) fn key(&mut self, key: crate::keymap::Action) {
         use crate::keymap::Action;
+        // The list is not drawn behind an expanded pane, so only Esc means anything.
+        if self.pane.is_expanded() && !matches!(key, Action::CloseDetail) {
+            return;
+        }
         match key {
             Action::Up => self.step -= 1,
             Action::Down => self.step += 1,
@@ -165,9 +164,7 @@ impl State {
         if stale(&self.selected) {
             self.selected = None;
         }
-        if stale(&self.detail) {
-            self.detail = None;
-        }
+        self.pane.close_if(|key| Some(&key.context) != current);
     }
 }
 
@@ -181,7 +178,7 @@ impl Default for State {
             },
             filter: String::new(),
             selected: None,
-            detail: None,
+            pane: Pane::default(),
             focus_filter: false,
             step: 0,
             open: false,
@@ -244,8 +241,7 @@ pub(crate) fn show(
     }
 }
 
-/// The filter and table on the left and, when a detail is open, the panel on the right.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+/// The filter and table on the left and, when a row is open, the side pane on the right.
 fn body(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -255,48 +251,37 @@ fn body(
     feeds: &Feeds<'_>,
     out: &mut Vec<Request>,
 ) {
-    let full = ui.available_rect_before_wrap();
-    // Esc closes the detail whatever else is on screen, including a list narrowed to nothing.
+    // Esc steps the pane back whatever else is on screen, including a list narrowed to nothing.
     if std::mem::take(&mut state.close_detail) {
-        state.detail = None;
+        state.pane.escape();
     }
-    let Some(key) = state.detail.clone() else {
+    let Some(key) = state.pane.key().cloned() else {
         if feeds.kind_detail.is_some() {
             out.push(Request::DropKindDetail);
         }
-        list_pane(ui, ctx, state, list, rows);
+        list_pane(ui, ctx, state, (list, rows), false);
         return;
     };
     ask_for_detail(&key, feeds, out);
-    let width = if full.width() < NARROWEST_SPLIT {
-        full.width()
-    } else {
-        DETAIL_WIDTH
-    };
-    let panel = Rect::from_min_max(egui::pos2(full.right() - width, full.top()), full.max);
-    if width < full.width() {
-        let left = Rect::from_min_max(full.min, egui::pos2(panel.left(), full.bottom()));
-        ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
-            list_pane(ui, ctx, state, list, rows);
-        });
-    }
-    let p = ctx.theme.palette;
-    ui.painter().rect_filled(panel, 0.0, p.sheet);
-    ui.painter()
-        .vline(panel.left(), panel.y_range(), Stroke::new(1.0, p.line));
-    ui.scope_builder(UiBuilder::new().max_rect(panel), |ui| {
+    let theme = ctx.theme;
+    let split = side_pane::begin(ui, state.pane.mode());
+    split.list_ui(ui, |ui| list_pane(ui, ctx, state, (list, rows), true));
+    let label = words::nouns(list).0;
+    let event = split.pane_ui(ui, &theme, (label, "Close details"), |ui| {
         let row = rows.iter().find(|r| key.is(r));
         let read = feeds
             .kind_detail
             .filter(|read| key.object().as_ref() == Some(&read.target));
         match detail::show(ui, ctx, list, &key, row, read) {
-            Some(detail::Event::Close) => state.detail = None,
             Some(detail::Event::Open(target)) => out.push(Request::Open(target)),
             Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
             Some(detail::Event::Forward(target)) => out.push(Request::Forward(target)),
             None => {}
         }
     });
+    if let Some(event) = event {
+        state.pane.apply(event);
+    }
 }
 
 /// Asks the app to read the open object's detail unless it already is (idempotent: asking again
@@ -314,8 +299,8 @@ fn list_pane(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
     state: &mut State,
-    list: KindList,
-    rows: &[KindRow],
+    (list, rows): (KindList, &[KindRow]),
+    narrowed: bool,
 ) {
     let theme = ctx.theme;
     let filter = search_box(ui, &theme, &mut state.filter, "Filter by name");
@@ -332,16 +317,22 @@ fn list_pane(
         return;
     }
     keys(ui, state, &shown, ctx);
-    let columns = list::columns(list);
+    let mut columns = list::columns(list);
+    if narrowed {
+        table::drop_optional(&mut columns);
+    }
     let picked = list::show(ui, ctx, state, &columns, &shown);
     if let Some(column) = picked.sort {
         state.sort = state.sort.clicked(column);
     }
     if let Some(key) = picked.clicked {
-        state.selected = Some(key);
+        // A single click selects the row and opens its pane.
+        state.selected = Some(key.clone());
+        state.pane.select(key);
+        side_pane::picked(ui.ctx());
     }
     if let Some(key) = picked.opened {
-        state.detail = Some(key);
+        state.pane.expand(key);
     }
 }
 
@@ -370,10 +361,14 @@ fn keys(ui: &mut Ui, state: &mut State, shown: &[&KindRow], ctx: &ContentCtx<'_>
             .min(last),
         };
         state.selected = shown.get(target).map(|r| RowKey::of(current, r));
+        // The pane follows the selection.
+        if let Some(key) = state.selected.clone() {
+            state.pane.select(key);
+        }
         scroll_to(ui, target);
     }
     if enter && let Some(selected) = state.selected.clone() {
-        state.detail = Some(selected);
+        state.pane.expand(selected);
     }
 }
 

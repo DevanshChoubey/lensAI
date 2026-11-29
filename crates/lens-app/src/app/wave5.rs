@@ -158,7 +158,9 @@ impl Running {
             return false;
         }
         match self.shell.current().screen() {
-            Screen::Pods => self.detail.is_none(),
+            // Beside the list the pane leaves Y to the list (it edits the open pod); an expanded
+            // detail is a page, where Y shows the YAML tab.
+            Screen::Pods => self.detail.is_none() || !self.screens.pods_expanded(),
             Screen::Deployments | Screen::Nodes | Screen::Kind(_) => true,
             Screen::Namespaces
             | Screen::Events

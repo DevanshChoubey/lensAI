@@ -275,7 +275,13 @@ fn enter_opens_the_detail_with_conditions_taints_and_the_three_actions() {
     // The fixture's own taint for a cordoned node, as kubectl writes it.
     h.get_by_label("node.kubernetes.io/unschedulable:NoSchedule");
     h.get_by_label("Uncordon");
+    // provenance: derived from the owner's feedback ("a right pane should open in single click and
+    // double click should expand that pane") and the mock's Esc rule (design/mock/NOTES.md, Object
+    // side pane): Esc steps back one mode, expanded to pane to closed, so closing takes two presses.
     h.get_by_label("Drain");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    h.get_by_label("Close node");
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
     assert!(h.query_by_label("Close node").is_none());
@@ -349,7 +355,11 @@ fn a_detail_whose_node_left_the_list_says_so_instead_of_showing_old_facts() {
     wait_until(&mut h, "the node to leave", |h| {
         has_label(h, "web-1 is no longer listed")
     });
-    assert!(h.query_by_label("Close node").is_none());
+    // derived: the pane's own header (with its close button) stays to say so; what must go is the
+    // old facts and the actions on them.
+    h.get_by_label("Close node");
+    assert!(h.query_by_label("Drain").is_none());
+    assert!(h.query_by_label("Conditions").is_none());
 }
 
 #[test]
@@ -361,6 +371,9 @@ fn the_keymap_drives_the_list_without_a_click_and_stays_quiet_in_the_filter() {
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
     h.get_by_label("Close node");
+    // derived: the mock's Esc rule: expanded to pane to closed (see the Enter test above).
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
     assert!(h.query_by_label("Close node").is_none());

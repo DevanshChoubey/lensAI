@@ -121,7 +121,15 @@ fn the_list_screens_hint_bars_end_with_search_and_offer_close() {
     for on in [HintOn::Deployments, HintOn::Nodes, HintOn::Kinds] {
         let words: Vec<_> = hints(on).map(|b| b.short).collect();
         assert_eq!(words.last(), Some(&"Search"), "{on:?}");
-        for want in ["Rows", "Open", "Close"] {
+        // Custom resources, which share the Kinds bar, keep their own split and say "Open".
+        let enter = if on == HintOn::Kinds {
+            "Open"
+        } else {
+            "Expand"
+        };
+        // derived: the mock's key hints for a list with a side pane: Enter is "Expand" (the pane
+        // is already open by the click), Esc is "Close" (design/mock/NOTES.md, Object side pane).
+        for want in ["Rows", enter, "Close"] {
             assert!(words.contains(&want), "{on:?} lacks {want}");
         }
         assert_ne!(

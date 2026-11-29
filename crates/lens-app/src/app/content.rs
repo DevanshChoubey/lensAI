@@ -2,6 +2,7 @@
 //! itself, or the open pod's detail in its place.
 
 use super::Contexts;
+use crate::screens::side_pane::{self, Mode};
 use crate::screens::yaml::Editor;
 use crate::screens::{DetailView, Feeds, PodDetailEvent, PodDetailScreen, Screens};
 use crate::shell::{ContentCtx, NAV_GROUPS, NavItem, Screen};
@@ -73,18 +74,22 @@ pub(super) fn screen(
             .show(ui, |ui| crate::screens::yaml::show(ui, ctx, edit, open.api));
         return;
     }
-    if matches!(ctx.nav.screen(), Screen::Pods)
-        && let Some(detail) = open.detail
-    {
-        let view = DetailView {
-            theme: ctx.theme,
-            now: ctx.view.now,
-            zone: ctx.view.zone,
-            reduce_motion: ctx.reduce_motion,
-            context: ctx.context(),
-        };
-        open.events.extend(detail.show(ui, &view, open.api));
-        return;
+    // The open pod's detail: beside the Pods list, or (expanded) in its place.
+    let detail = if matches!(ctx.nav.screen(), Screen::Pods) {
+        open.detail
+    } else {
+        None
+    };
+    if detail.is_none() {
+        screens.pods_pane_closed();
+    }
+    let mut beside = None;
+    if let Some(detail) = detail {
+        if screens.pods_expanded() {
+            expanded_pod(ui, ctx, screens, detail, (open.api, open.events));
+            return;
+        }
+        beside = Some(detail);
     }
     let p = ctx.theme.palette;
     ui.add_space(18.0);
@@ -113,7 +118,13 @@ pub(super) fn screen(
                 Screen::Namespaces => {
                     screens.show_namespaces(ui, ctx, results.namespaces, started.namespaces);
                 }
-                Screen::Pods => screens.show_pods(ui, ctx, results.pods, started.pods),
+                Screen::Pods => match beside {
+                    Some(detail) => {
+                        let pods = (results.pods, started.pods);
+                        pods_beside_pane(ui, ctx, screens, pods, (detail, open.api, open.events));
+                    }
+                    None => screens.show_pods(ui, ctx, results.pods, started.pods),
+                },
                 Screen::Deployments => screens.show_deployments(ui, ctx, results.feeds),
                 Screen::Nodes => screens.show_nodes(ui, ctx, results.feeds),
                 Screen::Events => screens.show_events(ui, ctx, results.feeds),
@@ -135,6 +146,65 @@ pub(super) fn screen(
                 }
             }
         });
+}
+
+/// The pod's detail as the whole page (the pane expanded).
+fn expanded_pod(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    screens: &mut Screens,
+    detail: &mut PodDetailScreen,
+    (api, events): (&Api, &mut Vec<PodDetailEvent>),
+) {
+    let view = detail_view(ctx);
+    let split = side_pane::begin(ui, Mode::Expanded);
+    let event = split.pane_ui(ui, &ctx.theme, ("Pod", "Close pod"), |ui| {
+        events.extend(detail.show(ui, &view, api));
+    });
+    if let Some(event) = event {
+        pane_event(event, screens, events);
+    }
+}
+
+/// The Pods list narrowed, with the open pod's pane on its right.
+fn pods_beside_pane(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    screens: &mut Screens,
+    (rows, since): (Option<&QueryResult<Vec<PodRow>>>, Option<SystemTime>),
+    (detail, api, events): (&mut PodDetailScreen, &Api, &mut Vec<PodDetailEvent>),
+) {
+    let split = side_pane::begin(ui, Mode::Open);
+    split.list_ui(ui, |ui| {
+        screens.show_pods_beside_pane(ui, ctx, rows, since);
+    });
+    let view = detail_view(ctx);
+    let event = split.pane_ui(ui, &view.theme, ("Pod", "Close pod"), |ui| {
+        events.extend(detail.show_pane(ui, &view, api));
+    });
+    if let Some(event) = event {
+        pane_event(event, screens, events);
+    }
+}
+
+/// What the pod detail draws with.
+fn detail_view<'a>(ctx: &'a ContentCtx<'_>) -> DetailView<'a> {
+    DetailView {
+        theme: ctx.theme,
+        now: ctx.view.now,
+        zone: ctx.view.zone,
+        reduce_motion: ctx.reduce_motion,
+        context: ctx.context(),
+    }
+}
+
+/// What the user did to the pod pane's header: expand and collapse change the mode, close asks the
+/// app to drop the detail.
+fn pane_event(event: side_pane::Event, screens: &mut Screens, events: &mut Vec<PodDetailEvent>) {
+    match event {
+        side_pane::Event::Close => events.push(PodDetailEvent::Dismiss),
+        side_pane::Event::Expand | side_pane::Event::Collapse => screens.pods_pane_event(event),
+    }
 }
 
 /// The sidebar group an entry sits in, for the breadcrumb above its title (`.crumbs` in the mock).
