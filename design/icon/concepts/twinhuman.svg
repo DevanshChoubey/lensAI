@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Twin, with a person: the outlined tile is the digital twin; the solid tile in front holds the human who confirms. -->
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="496"><stop offset="0" stop-color="#C42C7B"/><stop offset="1" stop-color="#9C1D5F"/></linearGradient></defs>
+  <defs><clipPath id="f"><rect x="224" y="224" width="176" height="176" rx="40"/></clipPath></defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#g)"/>
+  <rect x="22" y="22" width="468" height="468" rx="106" fill="none" stroke="#E0569C" stroke-width="12"/>
+  <rect x="136" y="136" width="168" height="168" rx="36" fill="none" stroke="#FFFFFF" stroke-width="48"/>
+  <rect x="192" y="192" width="240" height="240" rx="64" fill="url(#g)"/>
+  <rect x="224" y="224" width="176" height="176" rx="40" fill="#151A21"/>
+  <g fill="#FFFFFF" clip-path="url(#f)"><circle cx="312" cy="276" r="30"/><path d="M260 404 V366 A52 42 0 0 1 364 366 V404 Z"/></g>
+</svg>

@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
 """Render every concept SVG at each app-icon size with headless Chrome, then build the contact sheet.
 
-Usage: python3 -I design/icon/tools/render.py   (from anywhere; paths are resolved from this file)
+Usage: python3 -I design/icon/tools/render.py [abstract|twin ...]   (default: both sets)
+Paths are resolved from this file, so it runs from anywhere.
 Needs: google-chrome and Pillow. Installs nothing, fetches nothing.
 """
-import pathlib, re, subprocess, tempfile
+import pathlib, re, subprocess, sys, tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CON, OUT = ROOT / "concepts", ROOT / "renders"
 SIZES = [512, 128, 48, 32, 24, 16]
-ORDER = ["twin", "confirm", "bridge", "bars", "prompt", "tab"]
-NAMES = {"confirm": "Confirm", "twin": "Twin", "rows": "Live rows", "pods": "Accounted for",
-         "prompt": "Prompt", "tab": "Context tab", "bars": "Honest bars", "bridge": "Bridge",
-         "switch": "Off by default"}
+NAMES = {"confirm": "Confirm", "twin": "Twin", "prompt": "Prompt", "tab": "Context tab",
+         "bars": "Honest bars", "bridge": "Bridge",
+         "mirror": "Mirror", "pixel": "Pixel twin", "split": "Split", "headset": "On call",
+         "twinhuman": "Twin + person", "reflection": "Reflection"}
+# set name -> (concept order, contact sheet file)
+SETS = {"abstract": (["twin", "confirm", "bridge", "bars", "prompt", "tab"], "contact-sheet.png"),
+        "twin": (["mirror", "pixel", "headset", "twinhuman", "split", "reflection"], "contact-sheet-twin.png")}
 LIGHT, DARK = (242, 243, 245), (24, 26, 30)
 
 
@@ -60,10 +64,12 @@ def render_concept(s: str) -> None:
 
 
 def main() -> None:
-    slugs = [s for s in ORDER if (CON / f"{s}.svg").exists()]
-    for s in slugs:
-        render_concept(s)
-    sheet(slugs)
+    for name in sys.argv[1:] or list(SETS):
+        order, out = SETS[name]
+        slugs = [s for s in order if (CON / f"{s}.svg").exists()]
+        for s in slugs:
+            render_concept(s)
+        sheet(slugs, out)
 
 
 SHOW512 = 256  # the 512 render is shown at half size on the sheet; full renders are in renders/
@@ -103,13 +109,13 @@ def strip(slugs, bg, fg, mono_variant, title):
     return im
 
 
-def sheet(slugs) -> None:
+def sheet(slugs, out: str) -> None:
     a = strip(slugs, LIGHT, (15, 20, 25), "mono", "Light desktop: colour icon at every size, then the one-colour version")
     b = strip(slugs, DARK, (232, 235, 239), "mono-white", "Dark desktop: same renders; one-colour version in white")
     im = Image.new("RGB", (a.width + b.width, max(a.height, b.height)), LIGHT)
     im.paste(a, (0, 0))
     im.paste(b, (a.width, 0))
-    im.save(ROOT / "contact-sheet.png")
+    im.save(ROOT / out)
 
 
 if __name__ == "__main__":
