@@ -2,6 +2,7 @@
 //! itself, or the open pod's detail in its place.
 
 use super::Contexts;
+use crate::screens::yaml::Editor;
 use crate::screens::{DetailView, Feeds, PodDetailEvent, PodDetailScreen, Screens};
 use crate::shell::{ContentCtx, NAV_GROUPS, NavItem, Screen};
 use crate::theme;
@@ -49,6 +50,8 @@ pub(super) struct Open<'a> {
     pub(super) detail: Option<&'a mut PodDetailScreen>,
     pub(super) api: &'a Api,
     pub(super) events: &'a mut Vec<PodDetailEvent>,
+    /// The Edit YAML screen, when it is open: it takes the whole slot.
+    pub(super) edit: Option<&'a mut Editor>,
 }
 
 /// The content slot: the header (title, scope chips) and the selected list screen, or the open
@@ -62,6 +65,14 @@ pub(super) fn screen(
     screens: &mut Screens,
     open: Open<'_>,
 ) {
+    if let Some(edit) = open.edit {
+        // The Edit YAML screen takes the whole slot, as the pod detail does, and is drawn first:
+        // a pod detail may still be open behind it.
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(24, 0))
+            .show(ui, |ui| crate::screens::yaml::show(ui, ctx, edit, open.api));
+        return;
+    }
     if matches!(ctx.nav.screen(), Screen::Pods)
         && let Some(detail) = open.detail
     {
@@ -73,13 +84,6 @@ pub(super) fn screen(
             context: ctx.context(),
         };
         open.events.extend(detail.show(ui, &view, open.api));
-        return;
-    }
-    if let Some(edit) = results.feeds.edit {
-        // The Edit YAML screen takes the whole slot, as the pod detail does.
-        egui::Frame::new()
-            .inner_margin(egui::Margin::symmetric(24, 0))
-            .show(ui, |ui| crate::screens::yaml::show(ui, ctx, edit));
         return;
     }
     let p = ctx.theme.palette;

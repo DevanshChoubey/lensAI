@@ -106,8 +106,6 @@ pub(crate) struct Feeds<'a> {
     pub forwards: &'a [ForwardSummary],
     /// The terminal sessions the app holds, in the order they were opened (all contexts).
     pub terminals: &'a [TerminalSession],
-    /// The open Edit YAML screen's object, `None` when it is closed.
-    pub edit: Option<&'a yaml::EditTarget>,
 }
 
 /// What a screen asks the app to do. The app is the one that talks to the confirmation gate and
@@ -124,6 +122,9 @@ pub(crate) enum Request {
         /// What to do it to.
         target: ObjectRef,
     },
+    /// Open the Edit YAML screen for this object (the detail panels' Edit button). Nothing is
+    /// sent: the screen reads the object first.
+    Edit(ObjectRef),
     /// Go to an object a row links to: a pod's detail, or the list screen of its kind.
     Open(Target),
     /// Read the detail of a row of a generic list (`Api::get_kind_detail`). The app answers it

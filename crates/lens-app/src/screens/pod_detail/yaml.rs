@@ -3,7 +3,7 @@
 //! A9); colouring only styles what is drawn. Only the visible lines are laid out (rule D10).
 
 use super::notice::value_or_notice;
-use super::{DetailView, NOT_BUILT, Read};
+use super::{DetailView, Read};
 use crate::theme::{Palette, Theme};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
@@ -56,33 +56,35 @@ impl Lines {
     }
 }
 
-/// Draws the tab: the YAML, or the state its read is in.
+/// Draws the tab: the YAML, or the state its read is in. `true` when "Edit in full view" was
+/// pressed.
 pub(super) fn show(
     ui: &mut Ui,
     view: &DetailView<'_>,
     context: &str,
     yaml: &Read<String>,
     lines: &Lines,
-) {
+) -> bool {
     let Some(snapshot) = value_or_notice(ui, &view.theme, yaml, "this pod's YAML", context) else {
-        return;
+        return false;
     };
     let text = snapshot.value.as_str();
-    toolbar(ui, view, text);
+    let edit = toolbar(ui, view, text);
     if lines.is_empty() {
         ui.label(
             RichText::new("The server returned an empty document.").color(view.theme.palette.ink_3),
         );
-        return;
+        return edit;
     }
     code(ui, &view.theme, text, lines);
+    edit
 }
 
-fn toolbar(ui: &mut Ui, view: &DetailView<'_>, text: &str) {
+fn toolbar(ui: &mut Ui, view: &DetailView<'_>, text: &str) -> bool {
+    let mut edit = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        ui.add_enabled(false, Button::new("Edit in full view"))
-            .on_disabled_hover_text(NOT_BUILT);
+        edit = ui.add(Button::new("Edit in full view")).clicked();
         if ui.button("Copy").clicked() {
             ui.ctx().copy_text(text.to_owned());
         }
@@ -92,6 +94,7 @@ fn toolbar(ui: &mut Ui, view: &DetailView<'_>, text: &str) {
         );
     });
     ui.add_space(8.0);
+    edit
 }
 
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]

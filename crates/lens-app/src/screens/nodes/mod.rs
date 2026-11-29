@@ -227,6 +227,7 @@ fn body(
             Some(detail::Event::Confirm(action, target)) => {
                 out.push(Request::Confirm { action, target });
             }
+            Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
             None => {}
         }
     });

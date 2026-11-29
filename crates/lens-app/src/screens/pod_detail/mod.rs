@@ -67,6 +67,8 @@ pub enum PodDetailEvent {
         /// The container's name.
         container: String,
     },
+    /// Open the Edit YAML screen for this pod.
+    Edit(ObjectRef),
     /// Go back to the Pods list (the crumb or Esc).
     Close,
 }
@@ -268,7 +270,9 @@ impl PodDetailScreen {
                     });
             }
             DetailTab::Yaml => body(ui, |ui| {
-                yaml::show(ui, view, context, &self.yaml, &self.yaml_lines);
+                if yaml::show(ui, view, context, &self.yaml, &self.yaml_lines) {
+                    events.push(PodDetailEvent::Edit(self.target.clone()));
+                }
             }),
             DetailTab::Events => body(ui, |ui| {
                 events::show(
@@ -483,7 +487,7 @@ impl PodDetailScreen {
         }
     }
 
-    /// The actions. Logs, Edit (the YAML tab for now) and Delete are real; Shell, Forward and
+    /// The actions. Logs, Edit and Delete are real; Shell, Forward and
     /// Evict are in the mock and not built, so they are dimmed.
     fn actions(&mut self, ui: &mut Ui, view: &DetailView<'_>, events: &mut Vec<PodDetailEvent>) {
         let p = view.theme.palette;
@@ -507,10 +511,10 @@ impl PodDetailScreen {
                 false,
                 true,
             )
-            .on_hover_text("Shows the YAML. Editing arrives later.")
+            .on_hover_text("Edit this pod's YAML")
             .clicked()
             {
-                self.tab = DetailTab::Yaml;
+                events.push(PodDetailEvent::Edit(self.target.clone()));
             }
             // Evict has no `ResourceKind` action yet; Delete is the one destructive action built.
             action(
