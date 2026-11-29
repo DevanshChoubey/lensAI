@@ -167,9 +167,13 @@ fn crumb(ui: &mut Ui, ctx: &ContentCtx<'_>) {
                 .color(p.ink_3),
         );
         if let Some(context) = ctx.context() {
-            let (rect, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
-            ui.painter().rect_filled(rect, 2.0, context.color);
-            ui.label(RichText::new(&context.name).size(12.0).color(p.ink_2));
+            // The swatch and the name stay on one line.
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let (rect, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
+                ui.painter().rect_filled(rect, 2.0, context.color);
+                ui.label(RichText::new(&context.name).size(12.0).color(p.ink_2));
+            });
         }
     });
 }
@@ -272,6 +276,16 @@ fn instances(
             } else if list.rows.is_empty() {
                 states::empty(ui, theme, plural, scope, live);
             } else {
+                if missing.is_none() {
+                    // The mock's `.muted` note (`kindDetail`, `crds`), above the table here: the table fills
+                    // the rest of the panel, so nothing fits under it.
+                    ui.label(
+                        RichText::new("Columns come from the CRD's additionalPrinterColumns.")
+                            .size(12.0)
+                            .color(theme.palette.ink_3),
+                    );
+                    ui.add_space(8.0);
+                }
                 table(ui, ctx, state, list);
             }
         }
