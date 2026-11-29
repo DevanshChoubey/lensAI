@@ -1,0 +1,88 @@
+# Owner decisions
+
+On 2026-11-29 the owner delegated the open decisions ("please take all these decisions"). Each entry below
+is marked **delegated**: Claude decided it on the owner's behalf, and the owner can reverse any of them. Entries
+marked **owner** were decided by the owner directly.
+
+Some limits stay in force after the delegation:
+
+- No rule is loosened. D6 says the model is contacted only on a user action. A10 says autonomy is opt-in. Both
+  stay as written. Earlier the same day the owner said that no one would allow the twin to change a cluster
+  directly.
+- Choosing an option that needs a download is not permission to download. Those entries say **needs a
+  download** and wait for the owner's yes when their wave starts.
+- Nothing is done outside this machine: no pushes, no upstream issues or patches, and no run against a real
+  cluster.
+
+## Checks made before deciding (2026-11-29)
+
+- `keyring` 4.2.0, `srelens-llm` and `srelens-agent` at rev e46211d0 were added in a scratch worktree.
+  `cargo check -p lens-api --offline` builds, and `cargo deny check` passes. All three, and everything they
+  pull in, are already in the local cache, so none is a download.
+- No Helm runner exists yet; task H1 builds it. The quit decision below sets what H1 must do.
+
+## Cross-wave
+
+| Decision | Choice | Who |
+|---|---|---|
+| Twin changes to objects managed from Git | A pull request or a copied patch, never a direct write. Everything else goes through the normal confirmation (`wave-8.md` O14). | owner |
+| D6 and A10 | Unchanged. The twin proposes only, and only on contexts the user marks as watched. Nothing is reworded to allow autonomy. | delegated |
+| Terminal parser (`vte`) | Keep the hand-written parser from Wave 5. It is built and tested and needs no dependency. | delegated |
+| `demo` feature on by default | Keep it on for development, so `cargo run -- --demo` works. Release packaging (Wave 9) builds with `--no-default-features`, and a CI check enforces that. | delegated |
+| Geist Medium (weight 500 for row names) | Add it. The TTF is already on disk in the same OFL package the embedded Geist files came from (Regular is byte-identical, sha256 2c460a7a...), so no download is needed. Row names use it. | delegated |
+| Upstream srelens patches | Kept as local notes in `docs/upstream-patches.md`. Filing them waits for the owner. | delegated |
+| End-to-end test on a kind cluster | Stays the owner's. **Needs a download** (kind and a node image) and a local Docker. | delegated |
+
+## Wave 6
+
+| Decision | Choice |
+|---|---|
+| Quit while a Helm rollback or uninstall runs | Quitting does not wait. Task H1 must start `helm` so that it outlives the app: never `kill_on_drop`, and in its own process group, so the app's exit signal does not reach it. A test must show that dropping the runner leaves the child running. That way Helm finishes and never stays stuck in a pending status because the app quit. On the next open, the release is read again. |
+| Release notes | Shown openly. Never logged and never sent to the assistant. |
+
+## Wave 7 (`wave-7.md`)
+
+| # | Choice |
+|---|---|
+| O1 lock sign-in | (c) The lock ships disabled, with the "no system sign-in" state. |
+| O2 keychain | Add `keyring` 4.2.0 (already cached; checked above). |
+| O3 session-only key | Not offered. That state is removed from the mock. |
+| O4 srelens crates | Add `srelens-llm` and `srelens-agent` at the pinned rev, used from lens-api only (C2). Already cached; checked above. |
+| O5 pod logs to the model | The masked last 200 lines, as in the mock, with a setting to turn it off. Off by default on protected contexts. |
+| O6 conversations | In memory only. |
+| O7 settings | The built and disabled split as in the plan's table. Stored as `settings.toml` through `toml_edit`, which is cached. |
+| O8 proposal kinds | The plan's closed list. No token streaming in this wave. |
+| O9 order | As planned: the Helm rollback review runs on fixtures until Wave 6 is merged. |
+
+## Wave 8 (`wave-8.md`)
+
+| # | Choice |
+|---|---|
+| O1 D6 | The model is contacted only when the user presses a button. |
+| O2 start | Start is pressed once per session. Nothing starts automatically at launch. |
+| O3 A10 | The wording is clarified for the twin's proposals. Autonomy stays off and is not built. |
+| O4 notifications | Not built. |
+| O5 dependencies | `serde_json`, with `tempfile` as a dev dependency. Both are already in the lock. No SQLite. |
+| O6 more proposal kinds | Not in Wave 8. The fix is shown as diagnosis text. |
+| O7 retention | 90 days for incidents, findings and activity. 14 days for baselines. Facts are kept until forgotten. |
+| O8 runbooks | Imported only. The twin never fetches a URL. |
+| O9 interface requests | Build IR-1 to IR-3. IR-4 is declined, and the PVC detector stays `Unsupported`. |
+| O10 thresholds | Accept the plan's values as defaults, editable later. |
+| O11 spend | Counted in tokens only. Dollars are shown only from a price the user types. |
+| O12 provider | The twin uses the assistant's provider, model and key. |
+| O13 order | Wave 7 step 0 merges first. The Helm detector runs on fixtures until Wave 6 is merged. |
+| O14 | See Cross-wave (owner). |
+
+## Wave 9 (`wave-9.md`)
+
+| # | Choice |
+|---|---|
+| O1 server stack | (b) Our own thin `lens-server` on the `axum`, `hyper` and `rustls` crates already in the lock, plus `openidconnect`, which **needs a download**. O1b: OIDC sign-in, then impersonation. |
+| O2 web path | Run the one-week spike first. If any of its gates fails, build the small approvals front end. The wasm32 target, `wasm-bindgen` and `trunk` **need a download**. |
+| O3 four eyes | On. The person who asked cannot approve. On protected contexts, anyone who edited the proposal cannot approve either. It can be turned off by a chart value, documented for single-person teams. |
+| O4 approvals store | One replica, with SQLite on a PVC. The SQLite crate **needs a download**. The audit log is kept 90 days and can be exported. |
+| O5 sessions | 1 hour idle, 8 hours absolute. A host-only, `Secure`, `HttpOnly`, `SameSite=Strict` cookie. |
+| O6 helm and node shell in web | Helm rollback stays `Unsupported` in web mode, so no helm is put in the image. Node shell is off. Pod exec is on and runs as the signed-in user. |
+| O7 model key in a pod | A mounted Secret, never logged and never sent anywhere but the provider. |
+| O8 inbound alert webhooks | Off. |
+| O9 D6 and A10 | Unchanged. The twin proposes only on watched contexts. No autonomy. |
