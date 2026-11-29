@@ -17,8 +17,8 @@ use super::assistant::{NoticeTone, notice};
 use crate::theme::{self, Theme};
 use egui::{Rect, RichText, ScrollArea, Stroke, Ui, pos2, vec2};
 use lens_core::{
-    AppliedSettings, AssistantStatus, KeychainState, LockAfter, LockState, LogsToModel,
-    ProviderKind, Settings, SettingsIssue, Theme as ThemeChoice,
+    AppliedSettings, AssistantStatus, Density, KeychainState, LockAfter, LockState, LogsToModel,
+    ProviderKind, Settings, SettingsIssue, TextSize, Theme as ThemeChoice,
 };
 
 /// The panes, in the mock's order.
@@ -137,6 +137,8 @@ impl KeyText {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Change {
     Theme(ThemeChoice),
+    TextSize(TextSize),
+    Density(Density),
     LockAfter(LockAfter),
     Provider(ProviderKind),
     Logs(LogsToModel),
