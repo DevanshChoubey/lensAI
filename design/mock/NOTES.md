@@ -227,6 +227,40 @@ states are derived in `render()`, so deep links work. Sign in on the page works 
 in after about a second); approve and decline (a reason is required) update the incident and the queue
 together. Not drawn: the identity provider's own page, a session renewing, per-namespace approver rules.
 
+## Delivery (Wave 10)
+
+Sidebar group "Delivery" (neutral name, P12): Delivery home, Argo CD applications, Flux resources, Rollouts. It reads the
+Application, Kustomization, HelmRelease and Rollout kinds the cluster served when the context opened; sync, reconcile
+and promote are the only writes, each through the normal confirmation (server dry run, then the request is written and
+the tool's own controller decides the effect; every dialog says so). Selectors: "Delivery: ..." (`dv=all|notinst|forbid|mixed`:
+all three found, Flux not installed with the CRD that was looked for, Rollouts list forbidden, both at once; Flux and
+Rollouts screens draw the same not-installed or no-access panel, never an empty list) and "Argo sync: ..."
+(`argosync=ok|refused`; refused disables Sync with the server's message). Not drawn: tree view of resources, refresh,
+rollback, suspend and resume, abort, and the rollout list (one fictional rollout).
+
+| State | Deep link |
+| --- | --- |
+| Delivery home, three tools | `#screen=delivery` (`&dv=mixed` for one missing and one forbidden, `&dv=notinst`, `&dv=forbid`) |
+| Argo CD list: every health (Healthy, Progressing, Degraded, Suspended, Missing, Unknown), every sync (Synced, OutOfSync, Unknown), and `Hibernating` shown as "Unsupported: Hibernating" with a notice | `#screen=argo-apps` |
+| Same list with 3 rows ticked (bulk bar) | `#screen=argo-apps&asel=payments-gateway,cart-worker,fraud-score` |
+| Application details, Resources tab (a Deployment opens the Deployments pane) | `#screen=argo-app&app=payments-gateway` |
+| Application details, History tab | `#screen=argo-app&app=payments-gateway&asub=history` |
+| Application details, health and sync Unknown with the condition | `#screen=argo-app&app=edge-proxy` |
+| Sync confirmation (dry run passed, managed-object warning, controller note) | `#confirm=argo-sync&app=payments-gateway` |
+| Sync confirmation, dry run refused | `#confirm=argo-sync&app=payments-gateway&argosync=refused` |
+| Sync confirmation, bulk of 3 (per-application table) | `#confirm=argo-sync-bulk` |
+| Flux list with a failing Kustomization (selected) | `#screen=flux&fsel=payments` |
+| Flux list with a suspended HelmRelease (Reconcile disabled with the reason) | `#screen=flux&fsel=ledger-sync` |
+| Reconcile confirmation | `#confirm=flux-reconcile&fsel=payments` |
+| Flux not installed / Rollouts forbidden (screen level) | `#screen=flux&dv=notinst`, `#screen=rollout&dv=forbid` |
+| Rollout details: paused at step 2 of 5, analysis failing | `#screen=rollout` |
+| Promote confirmation (red: the analysis is failing) | `#confirm=rollout-promote` |
+| "Managed by" chip and notice on Deployment details (Argo CD for payments-gateway and cart-worker, Flux for checkout-api) | `#screen=deployments&gsel=deployments:2` |
+
+Add `&theme=dark` and `&mockmin=1` for screenshots. A health or sync value outside the known set is shown as reported,
+as "Unsupported: <value>", with no colour or meaning (A3); a tool that cannot be listed is never counted as healthy (A1).
+Data is fictional (git.example.com repositories, staging-eu, payments, checkout).
+
 ## Limitations of the mock
 
 - Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"

@@ -622,13 +622,13 @@ const S = {
   tabs:[{id:"overview",label:"Overview"},{id:"pods",label:"Pods"},{id:"logs",label:"Logs: checkout-api"}],
   fresh:"live", yaml:"ok", term:"open", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
   pending:null, gsel:null, run:0,
-  asst:"ok", kc:"ok", lockst:"idle", propGone:false, locked:false, helm:"ok", hsub:"diff", hsel:"payments-gateway", hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, topo:"ok", tsel:"svc-pg",
+  asst:"ok", kc:"ok", lockst:"idle", propGone:false, locked:false, helm:"ok", hsub:"diff", hsel:"payments-gateway", hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, dv:"all", argosync:"ok", app:"payments-gateway", asub:"resources", asel:"", fsel:"payments", topo:"ok", tsel:"svc-pg",
   web:"in", apst:"ok", aprsel:"a1", declWhy:{}, twin:"running", rules:"now", invrun:"0", propst:"ok", gitst:"none", gitOver:false, invd:{}, mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
 };
 const $ = s => document.querySelector(s);
 const ctx = () => CONTEXTS.find(c => c.id === S.ctx);
 const ic = (n, cls="") => `<i class="ph ph-${n} ${cls}" aria-hidden="true"></i>`;
-const ICONS = {home:"house",overview:"squares-four",nodes:"hard-drives",namespaces:"folders",events:"bell",problems:"warning",pods:"cube",deployments:"stack",statefulsets:"stack-simple",daemonsets:"circles-three",jobs:"lightning",cronjobs:"clock-counter-clockwise",services:"share-network",ingresses:"globe",netpol:"shield-check",forwards:"plugs-connected",configmaps:"file-code",secrets:"key",hpa:"gauge",pvc:"cylinder",pv:"hard-drive",sc:"database",sa:"identification-card",roles:"users",helm:"package",crds:"brackets-curly",topology:"graph",terminals:"terminal-window",toolbox:"toolbox",applog:"scroll",logs:"scroll",yaml:"pencil-simple",settings:"gear",welcome:"plugs-connected",detail:"cube",twin:"heartbeat",incident:"heartbeat",findings:"binoculars",memory:"brain",policies:"sliders-horizontal",activity:"scroll"};
+const ICONS = {home:"house",overview:"squares-four",nodes:"hard-drives",namespaces:"folders",events:"bell",problems:"warning",pods:"cube",deployments:"stack",statefulsets:"stack-simple",daemonsets:"circles-three",jobs:"lightning",cronjobs:"clock-counter-clockwise",services:"share-network",ingresses:"globe",netpol:"shield-check",forwards:"plugs-connected",configmaps:"file-code",secrets:"key",hpa:"gauge",pvc:"cylinder",pv:"hard-drive",sc:"database",sa:"identification-card",roles:"users",helm:"package","delivery":"rocket-launch","argo-apps":"git-branch","argo-app":"git-branch",flux:"arrows-clockwise",rollout:"stairs",crds:"brackets-curly",topology:"graph",terminals:"terminal-window",toolbox:"toolbox",applog:"scroll",logs:"scroll",yaml:"pencil-simple",settings:"gear",welcome:"plugs-connected",detail:"cube",twin:"heartbeat",incident:"heartbeat",findings:"binoculars",memory:"brain",policies:"sliders-horizontal",activity:"scroll"};
 let mockMin = false;
 const nodeName = i => i == null ? "" : NODES[i].name.split(".")[0];
 const fmtCpu = m => m == null ? "" : m < 1000 ? `${m}m` : `${(m/1000).toFixed(2)}`;
@@ -645,10 +645,11 @@ const NAV = [
   ["Storage", [["pvc","Volume claims",()=>6],["pv","Volumes",()=>6],["sc","Storage classes",()=>2]]],
   ["Access", [["sa","Service accounts",()=>18],["roles","Roles and bindings",()=>31]]],
   ["Packages", [["helm","Helm releases",()=>S.rbac==="ok"?HELM.length:"no access",()=>S.rbac!=="ok"]]],
+  ["Delivery", [["delivery","Delivery home"],["argo-apps","Argo CD applications",()=>ARGO.length,()=>ARGO.some(a=>a.h==="Degraded")],["flux","Flux resources",()=>toolGate("flux")==="ok"?FLUX.length:"none",()=>toolGate("flux")==="ok"&&FLUX.some(f=>!f.susp&&f.ready==="False")],["rollout","Rollouts",()=>toolGate("rollouts")==="ok"?1:"no access",()=>true]]],
   ["Custom resources", [["crds","By API group",()=>27]]],
   ["Tools", [["topology","Topology"],["terminals","Terminals"],["toolbox","Toolbox"],["applog","App log"]]],
 ];
-const TITLES = {home:"Home",overview:"Overview",nodes:"Nodes",namespaces:"Namespaces",events:"Events",problems:"Problems",pods:"Pods",deployments:"Deployments",statefulsets:"StatefulSets",daemonsets:"DaemonSets",jobs:"Jobs",cronjobs:"CronJobs",services:"Services",ingresses:"Ingresses",netpol:"Network policies",forwards:"Port forwards",configmaps:"ConfigMaps",secrets:"Secrets",hpa:"Autoscalers",pvc:"Volume claims",pv:"Volumes",sc:"Storage classes",sa:"Service accounts",roles:"Roles and bindings",helm:"Helm releases",crds:"Custom resources",topology:"Topology",terminals:"Terminals",toolbox:"Toolbox",applog:"App log",logs:"Logs",yaml:"Edit YAML",settings:"Settings",welcome:"Connections",detail:"Pod",twin:"Twin",approvals:"Twin approvals",incident:"Incident",findings:"Twin findings",memory:"Twin memory",policies:"Twin policies",activity:"Twin activity log"};
+const TITLES = {home:"Home",overview:"Overview",nodes:"Nodes",namespaces:"Namespaces",events:"Events",problems:"Problems",pods:"Pods",deployments:"Deployments",statefulsets:"StatefulSets",daemonsets:"DaemonSets",jobs:"Jobs",cronjobs:"CronJobs",services:"Services",ingresses:"Ingresses",netpol:"Network policies",forwards:"Port forwards",configmaps:"ConfigMaps",secrets:"Secrets",hpa:"Autoscalers",pvc:"Volume claims",pv:"Volumes",sc:"Storage classes",sa:"Service accounts",roles:"Roles and bindings",helm:"Helm releases",delivery:"Delivery","argo-apps":"Argo CD applications","argo-app":"Application",flux:"Flux resources",rollout:"Rollout",crds:"Custom resources",topology:"Topology",terminals:"Terminals",toolbox:"Toolbox",applog:"App log",logs:"Logs",yaml:"Edit YAML",settings:"Settings",welcome:"Connections",detail:"Pod",twin:"Twin",approvals:"Twin approvals",incident:"Incident",findings:"Twin findings",memory:"Twin memory",policies:"Twin policies",activity:"Twin activity log"};
 
 /* =====================================================================
    Shell
@@ -682,7 +683,7 @@ function renderNav(){
     h += `<div class="nav-group">${g}</div>`;
     for (const [id,label,count,bad] of items){
       const n = count ? count() : "";
-      h += `<a data-go="${id}" aria-current="${S.screen===id||(id==="pods"&&S.screen==="detail")?"page":"false"}">${ic(ICONS[id]||"circle")}<span class="lbl">${label}</span><span class="count ${bad&&bad()?"bad":""}">${n}</span></a>`;
+      h += `<a data-go="${id}" aria-current="${S.screen===id||(id==="pods"&&S.screen==="detail")||(id==="argo-apps"&&S.screen==="argo-app")?"page":"false"}">${ic(ICONS[id]||"circle")}<span class="lbl">${label}</span><span class="count ${bad&&bad()?"bad":""}">${n}</span></a>`;
     }
   }
   $("#nav").innerHTML = h;
@@ -1384,9 +1385,14 @@ function kindList(id){
 Object.keys(KINDS).forEach(id=>SCREENS[id]=()=>kindList(id));
 
 /* detail bodies per kind: facts from the row, plus what that kind needs */
+const MANAGED = {
+  "payments-gateway":{tool:"Argo CD", what:"application payments-gateway", obj:"payments-gateway", icon:"git-branch", act:'data-act="argoopen" data-k="payments-gateway"', note:"Its live fields differ from Git in 2 places. A change made here is not written to Git, and Argo CD reports it as drift. This application syncs manually, so nothing puts the Git version back until someone syncs."},
+  "cart-worker":{tool:"Argo CD", what:"application cart-worker", obj:"cart-worker", icon:"git-branch", act:'data-act="argoopen" data-k="cart-worker"', note:"A change made here is not written to Git. This application syncs automatically without self-heal, so the next sync from Git replaces it."},
+  "checkout-api":{tool:"Flux", what:"Kustomization checkout", obj:"checkout", icon:"arrows-clockwise", act:'data-act="fluxopen" data-k="checkout"', note:"A change made here is not written to Git. The Flux controller re-applies the source on its interval and replaces it."},
+};
 function kindDetail(kind, key, mode){
   const c = ctx();
-  let title, kname, ns, facts=[], extra="", acts="";
+  let title, kname, ns, facts=[], extra="", acts="", chip="";
   if (kind==="nodes"){ const n=NODES[key]; title=n.name; kname="Node"; ns="";
     facts=[["Status",`<span class="st ${stClass(n.status)}">${n.status}</span>`],["Zone",n.zone],["Kubelet",n.ver],["Pods",n.pods],["Age",n.age]];
     extra=`<div class="dsec"><h3>Conditions</h3><table class="t"><tbody>
@@ -1395,8 +1401,10 @@ function kindDetail(kind, key, mode){
       <div class="dsec"><h3>Allocated</h3>${S.metrics==="ok"&&n.cpu?`<div class="muted">Requests 3.10 of 4 CPU, 9.5 of 16 GiB. Use is shown in the list.</div>`:'<div class="muted">Requests 3.10 of 4 CPU, 9.5 of 16 GiB. Use unknown.</div>'}</div>`;
     acts=`<button class="btn" data-confirm="${n.status.includes("SchedulingDisabled")?"uncordon":"cordon"}" data-node="${key}">${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}</button><button class="btn danger" data-confirm="drain" data-node="${key}">Drain</button><button class="btn danger" data-confirm="nodeshell" data-node="${key}">Node shell</button><button class="btn">Kubelet log</button>`;
   } else if (kind==="deployments"){ const d=DEPLOYS[key]; title=d.name; kname="Deployment"; ns=d.ns;
+    const mg = MANAGED[d.name]; if (mg) chip = `<div style="margin-top:6px"><a class="badge info" style="cursor:pointer" ${mg.act} title="Open ${mg.tool} ${mg.what}">${ic(mg.icon)}Managed by ${mg.tool}: ${mg.obj}</a></div>`;
     facts=[["Ready",`<span class="st ${d.bad?"bad":"ok"}">${d.ready}</span>`],["Up to date",d.upd],["Strategy","RollingUpdate, 25% surge, 25% unavailable"],["Image",`<span class="mono">${d.img}</span>`],["Age",d.age]];
-    extra=`${d.bad?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">Rollout stuck</div>The new ReplicaSet has ${d.avail===0?"no":"1 of 3"} ready pods. Progress deadline passes in 4 min.</div><div class="act"><button class="btn" data-act="drawer">Ask why</button></div></div></div>`:""}
+    if (mg) facts.splice(1,0,["Managed by",`${mg.tool} ${mg.what}`]);
+    extra=`${mg?`<div class="dsec"><div class="notice" style="margin:0"><div><div class="tt">Managed by ${mg.tool}</div>${mg.note}</div></div></div>`:""}${d.bad?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">Rollout stuck</div>The new ReplicaSet has ${d.avail===0?"no":"1 of 3"} ready pods. Progress deadline passes in 4 min.</div><div class="act"><button class="btn" data-act="drawer">Ask why</button></div></div></div>`:""}
       <div class="dsec"><h3>ReplicaSets</h3><table class="t"><tbody><tr><td class="nm">${d.name}-66b4d7c8f</td><td>revision 15</td><td><span class="st ${d.bad?"bad":"ok"}">${d.bad?"0 of 2 ready":"3 of 3 ready"}</span></td></tr><tr><td class="nm">${d.name}-5f7c9b8d6</td><td>revision 14</td><td><span class="st ok">1 of 1 ready</span></td></tr></tbody></table></div>
       <div class="dsec"><h3>Pods</h3>${PODS.filter(p=>p.owner===d.name).map(p=>`<div style="padding:2px 0"><span class="st ${stClass(p.st)}">${p.st}</span> <a class="cite" data-open="${p.name}">${p.name}</a></div>`).join("")||'<span class="muted">None</span>'}</div>`;
     acts=`<button class="btn" data-form="scale">Scale</button><button class="btn" data-confirm="restart" data-name="${d.name}" data-ns="${d.ns}">Restart</button><button class="btn">Roll back</button><button class="btn" data-go="logs">Logs</button><button class="btn" data-go="yaml">Edit</button><button class="btn danger" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">Delete</button>`;
@@ -1428,7 +1436,7 @@ function kindDetail(kind, key, mode){
       + `<button class="btn" data-go="yaml">Edit</button><button class="btn danger" data-confirm="delete-generic" data-name="${r[0]}" data-ns="${ns||"(cluster-scoped)"}" data-kind="${kname}">Delete</button>`;
   }
   return `${mode?paneBar(mode,kname):""}<div class="dhead"><div class="ttl"><span class="kic">${ic(ICONS[kind]||"cube")}</span><div style="min-width:0;flex:1"><div class="crumbs">${kname}${ns?` in <b>${ns}</b>`:", cluster-scoped"} on <span class="swatch" style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c.color}"></span> <b>${c.name}</b></div>
-      <h2 style="font-size:15px;word-break:break-all">${title}</h2></div></div><div class="acts">${acts}</div></div>
+      <h2 style="font-size:15px;word-break:break-all">${title}</h2>${chip}</div></div><div class="acts">${acts}</div></div>
     <div class="dsec"><dl class="facts">${facts.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></div>${extra}`;
 }
 
@@ -2404,7 +2412,7 @@ function helmConfirm(key, el){
 }
 function openConfirm(key, el){
   if (key==="nodeshell" && S.mode==="eks"){ S.dock=true; S.dockTab=2; render(); toast("Node shell is not available in web mode"); return; }
-  const c = (key==="rollback"||key==="uninstall") ? helmConfirm(key, el) : CONFIRMS[key], cx = el?.dataset.cx ? byCtx(el.dataset.cx) : ctx();
+  const c = DELIV_KEYS.includes(key) ? delivConfirm(key) : (key==="rollback"||key==="uninstall") ? helmConfirm(key, el) : CONFIRMS[key], cx = el?.dataset.cx ? byCtx(el.dataset.cx) : ctx();
   let name = S.sel || "payments-gateway-66b4d7c8f-lm5sd", ns = "payments";
   const pod = PODS.find(x=>x.name===name); if (pod) ns = pod.ns;
   if (el?.dataset.name){ name = el.dataset.name; ns = el.dataset.ns; }
@@ -2424,7 +2432,7 @@ function openConfirm(key, el){
       <dl class="target"><dt>Context</dt><dd class="ctxline"><span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${cx.color}"></span>${cx.name}${cx.protected?' <span class="badge acc">protected</span>':""}</dd>
         <dt>Namespace</dt><dd>${ns}</dd><dt>Kind</dt><dd>${kindLabel}</dd><dt>Name</dt><dd style="word-break:break-all">${name}</dd></dl>
       <p style="margin:8px 0">${key==="reveal"&&el?.dataset.skey?`Key <span class="mono">${el.dataset.skey}</span>. `:""}${c.effect}</p>
-      <div class="notice ${c.block?"bad":""}" style="margin:8px 0"><div>${c.dry}</div></div>${twinNote()}
+      <div class="notice ${c.block?"bad":""}" style="margin:8px 0"><div>${c.dry}</div></div>${c.extra||""}${twinNote()}
       ${typed?`<label style="display:block;margin-top:8px">${cx.name} is protected. Type <b>${name.split(".")[0]}</b> to confirm.<input class="typename" id="cf-name" autocomplete="off" aria-label="Type the name to confirm"></label>`:""}
       <div class="muted" style="font-size:12px;margin-top:8px">Switching context or namespace cancels this confirmation.</div>
     </div>
@@ -2434,10 +2442,177 @@ function openConfirm(key, el){
 }
 
 /* =====================================================================
+   Delivery (Wave 10): Argo CD applications, Flux resources, Rollouts. Reads only; the three writes (sync, reconcile,
+   promote) go through the normal confirmation. lens-oss asks, the tool's own controller decides what happens (A1).
+   Deep links: #screen=delivery&dv=mixed, #screen=argo-apps, #screen=argo-app&app=payments-gateway&asub=history,
+   #screen=flux&fsel=payments, #screen=rollout, #confirm=argo-sync|argo-sync-bulk|flux-reconcile|rollout-promote,
+   #screen=deployments&gsel=deployments:2 (Managed by chip).
+   ===================================================================== */
+const HEALTH = {Healthy:"ok", Progressing:"warn", Degraded:"bad", Suspended:"idle", Missing:"warn", Unknown:"idle"};
+const SYNC = {Synced:"ok", OutOfSync:"warn", Unknown:"idle"};
+const ARGO = [
+  {n:"checkout-api", proj:"checkout", h:"Healthy", s:"Synced", dest:"checkout", git:"main @ 9c41e07", live:"main @ 9c41e07", last:"2h ago", pol:"Automated, self-heal on", drift:[]},
+  {n:"payments-gateway", proj:"payments", h:"Degraded", s:"OutOfSync", dest:"payments", git:"main @ 7f3a0c8", live:"main @ 4be1d92", last:"52m ago", pol:"Manual", drift:["Deployment payments-gateway: image 7.0.0 live, 6.4.2 in Git; replicas 3 live, 2 in Git","ConfigMap payments-gateway-config: key LEDGER_DB_HOST differs"]},
+  {n:"cart-worker", proj:"checkout", h:"Progressing", s:"OutOfSync", dest:"checkout", git:"main @ 7f3a0c8", live:"main @ 2d90a41", last:"9m ago", pol:"Automated, self-heal off", drift:["Deployment cart-worker: image 2.3.1 live, 2.4.0 in Git"]},
+  {n:"fraud-score", proj:"payments", h:"Suspended", s:"Synced", dest:"payments", git:"main @ 5a1c3e9", live:"main @ 5a1c3e9", last:"3d ago", pol:"Manual", drift:[]},
+  {n:"ledger-sync", proj:"ledger", h:"Missing", s:"OutOfSync", dest:"ledger-sync", git:"main @ b02e7d4", live:"none", last:"never", pol:"Manual", drift:["Namespace ledger-sync objects are not in the cluster: 6 resources would be created"]},
+  {n:"edge-proxy", proj:"platform", h:"Unknown", s:"Unknown", dest:"ingress", git:"unknown", live:"main @ e7710c2", last:"21d ago", pol:"Automated, self-heal on", drift:[], cond:"ComparisonError: the repository server did not answer (context deadline exceeded). Git and live were not compared, so neither health nor sync is known."},
+  {n:"metrics-relay", proj:"platform", h:"Healthy", s:"Unknown", dest:"monitoring", git:"unknown", live:"main @ 61fd0aa", last:"55d ago", pol:"Manual", drift:[], cond:"Sync status has not been computed since the application was created."},
+  {n:"legacy-batch", proj:"platform", h:"Hibernating", s:"Synced", dest:"batch", git:"main @ 0c9e1b5", live:"main @ 0c9e1b5", last:"12d ago", pol:"Manual", drift:[]},
+];
+const argoRes = a => a.n==="payments-gateway" ? [
+  ["Deployment","payments-gateway","payments","OutOfSync","Degraded"],["ConfigMap","payments-gateway-config","payments","OutOfSync",""],["Service","payments-gateway","payments","Synced","Healthy"],
+  ["HorizontalPodAutoscaler","payments-gateway","payments","Synced","Healthy"],["ServiceAccount","payments-gateway","payments","Synced",""]
+] : [["Deployment",a.n,a.dest,a.s,a.h],["Service",a.n,a.dest,a.s==="OutOfSync"?"Synced":a.s,a.h==="Missing"?"Missing":a.h==="Hibernating"?"Unknown":a.h],["ConfigMap",a.n+"-config",a.dest,a.s,""]];
+const argoHist = a => a.n==="payments-gateway" ? [[21,"main @ 4be1d92","52m ago","payments/deploy/staging-eu","Priya Nair (manual sync)"],[20,"main @ 8c0a6e3","3d ago","payments/deploy/staging-eu","Argo CD (automated)"],[19,"main @ 8c0a6e3","9d ago","payments/deploy/staging-eu","Priya Nair (manual sync)"],[18,"main @ 1f77d02","22d ago","payments/deploy/staging-eu","Priya Nair (manual sync)"]]
+  : a.live==="none" ? [] : [[7,a.live,a.last,a.proj+"/deploy/staging-eu","Argo CD (automated)"],[6,"main @ 3e55a08","19d ago",a.proj+"/deploy/staging-eu","Argo CD (automated)"]];
+const argoCur = () => ARGO.find(a=>a.n===S.app) || ARGO[1];
+const argoSel = () => S.asel ? S.asel.split(",").filter(n=>ARGO.some(a=>a.n===n)) : [];
+const argoRepo = a => `https://git.example.com/${a.proj}/deploy.git`;
+/* A value the engine does not know is shown as reported and never given a colour or a meaning (rule A3). */
+function healthChip(h){ return HEALTH[h] ? `<span class="st ${HEALTH[h]}">${h}</span>` : `<span class="st idle" title="This health value is not one lens-oss knows. It is shown as the cluster reports it.">Unsupported: ${h}</span>`; }
+function syncChip(s){ return SYNC[s] ? `<span class="st ${SYNC[s]}">${s}</span>` : `<span class="st idle">Unsupported: ${s}</span>`; }
+const FLUX = [
+  {k:"Kustomization", n:"checkout", ns:"flux-system", ready:"True", susp:false, rev:"main@sha1:3f9c2a1", last:"3m ago", src:"GitRepository/platform", path:"./apps/checkout", msg:"Applied revision main@sha1:3f9c2a1"},
+  {k:"Kustomization", n:"payments", ns:"flux-system", ready:"False", susp:false, rev:"main@sha1:8d20be4", last:"1m ago", src:"GitRepository/platform", path:"./apps/payments", reason:"ReconciliationFailed", ok:"main@sha1:3f9c2a1, 41m ago", msg:"Deployment/payments/payments-gateway dry-run failed: admission webhook \"images.policy.example.com\" denied the request: images must come from registry.example.com/approved/"},
+  {k:"Kustomization", n:"ingress", ns:"flux-system", ready:"True", susp:false, rev:"main@sha1:3f9c2a1", last:"3m ago", src:"GitRepository/platform", path:"./infra/ingress", msg:"Applied revision main@sha1:3f9c2a1"},
+  {k:"HelmRelease", n:"metrics-relay", ns:"monitoring", ready:"True", susp:false, rev:"0.8.4", last:"14m ago", src:"HelmChart/metrics-relay", path:"chart metrics-relay", msg:"Helm upgrade succeeded for release monitoring/metrics-relay.v6 with chart metrics-relay@0.8.4"},
+  {k:"HelmRelease", n:"ledger-sync", ns:"ledger-sync", ready:"True", susp:true, rev:"1.8.2", last:"3d ago", src:"HelmChart/ledger-sync", path:"chart ledger-sync", msg:"Helm install succeeded for release ledger-sync/ledger-sync.v1 with chart ledger-sync@1.8.2"},
+];
+const READY = {True:["ok","Ready"], False:["bad","Failing"], Unknown:["warn","Reconciling"]};
+function fluxChip(f){ if(f.susp) return `<span class="st idle">Suspended</span>`; const r=READY[f.ready]; return r?`<span class="st ${r[0]}">${r[1]}</span>`:`<span class="st idle">Unsupported: ${f.ready}</span>`; }
+const fluxCur = () => FLUX.find(f=>f.n===S.fsel) || FLUX[1];
+const ROLL = {n:"checkout-web", ns:"checkout", step:2, steps:[["setWeight: 20","20% of traffic to the new version"],["pause","no duration: waits until promoted"],["setWeight: 50","50% of traffic"],["pause: 5m","waits 5 minutes"],["setWeight: 100","all traffic"]],
+  analysis:[["error-rate","Failing","below 1%","0.8% , 3.1% , 4.7%","2 failed of 3 allowed"],["latency-p95","Successful","below 400 ms","212 ms , 230 ms , 227 ms","0 failed"]]};
+/* Which of the three tools this context has, for the Delivery selector. */
+const toolGate = t => ({all:{}, notinst:{flux:"notinst"}, forbid:{rollouts:"forbid"}, mixed:{flux:"notinst", rollouts:"forbid"}})[S.dv]?.[t] || "ok";
+const DTOOLS = {
+  argo:{name:"Argo CD", icon:"git-branch", crd:"applications.argoproj.io", ver:"v1alpha1", go:"argo-apps", cnt:()=>`${ARGO.length} applications, 3 out of sync, 1 degraded`},
+  flux:{name:"Flux", icon:"arrows-clockwise", crd:"kustomizations.kustomize.toolkit.fluxcd.io", ver:"v1", go:"flux", cnt:()=>`${FLUX.filter(f=>f.k==="Kustomization").length} Kustomizations, ${FLUX.filter(f=>f.k==="HelmRelease").length} HelmReleases, 1 failing, 1 suspended`},
+  rollouts:{name:"Rollouts", icon:"stairs", crd:"rollouts.argoproj.io", ver:"v1alpha1", go:"rollout", cnt:()=>"1 rollout, paused at step 2 of 5"},
+};
+function toolPanel(id){
+  const t = DTOOLS[id], g = id==="argo" ? "ok" : toolGate(id);
+  const chip = {ok:`<span class="st ok">Found</span>`, notinst:`<span class="st idle">Not installed</span>`, forbid:`<span class="st warn">Cannot list</span>`}[g];
+  const body = {
+    ok:`<div class="muted" style="margin:6px 0 10px">${t.cnt()}</div><div class="sub" style="margin-bottom:10px">Found <code>${t.crd}</code>, served as ${t.ver}.</div><button class="btn" data-go="${t.go}">Open ${t.name}</button>`,
+    notinst:`<div style="margin:6px 0 10px">lens-oss looked for the CustomResourceDefinition <code>${t.crd}</code> when this context opened and the cluster does not have it. Nothing is wrong with your access: ${t.name} is not installed here, or it runs under a group lens-oss does not read.</div><button class="btn" data-act="deliveryrecheck">Look again</button>`,
+    forbid:`<div style="margin:6px 0 10px">Found <code>${t.crd}</code>, but your credentials for ${ctx().name} are not allowed to <code>list rollouts</code> in ${S.ns.length?S.ns.join(", "):"any namespace"}. This is an RBAC refusal, not an empty cluster, so no count is shown. Ask a cluster admin for the <code>rollouts: list</code> permission, or switch context.</div><button class="btn" data-act="deliveryrecheck">Copy the refusal</button>`,
+  }[g];
+  return `<div class="panel"><h2>${ic(t.icon)}${t.name}<span class="sp"></span>${chip}</h2>${body}</div>`;
+}
+SCREENS.delivery = () => {
+  const attn = [["bad","Application payments-gateway","Degraded, OutOfSync","argo-app","payments-gateway"], ...(toolGate("flux")==="ok"?[["bad","Kustomization payments","Failing: dry run refused by an admission webhook","flux","payments"]]:[]), ...(toolGate("rollouts")==="ok"?[["warn","Rollout checkout-web","Paused at step 2 of 5, analysis failing","rollout",""]]:[])];
+  return header("Delivery", "", "Argo CD, Flux and Rollouts, found from the CRDs this context served when it opened") + `<div class="vb"><div class="vb-main"><div class="grid g3">${["argo","flux","rollouts"].map(toolPanel).join("")}</div>
+  <div class="panel" style="margin-top:14px"><h2>Needs attention</h2><table class="t"><tbody>${attn.map(([s,o,w,g,k])=>`<tr data-act="deliverygo" data-g="${g}" data-k="${k}"><td><span class="st ${s}">${s==="bad"?"Failing":"Stuck"}</span></td><td class="nm">${o}</td><td style="white-space:normal">${w}</td><td class="muted">${ctx().name}</td></tr>`).join("")}</tbody></table>
+  <div class="muted" style="margin-top:8px">A tool that is not installed or cannot be listed contributes nothing here, and is never counted as healthy.</div></div></div></div>`;
+};
+function toolGateScreen(id, title, crumb){
+  const g = toolGate(id), t = DTOOLS[id];
+  return header(title, crumb, "") + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="${g==="forbid"?"background:var(--warn-soft);color:var(--warn)":""}">${ic(g==="forbid"?"lock-simple":t.icon)}</div>
+    <h2>${g==="forbid"?`You cannot list ${t.name} here`:`${t.name} is not installed in ${ctx().name}`}</h2>${g==="forbid"
+    ?`Your credentials are not allowed to <code>list rollouts</code> in ${S.ns.length?S.ns.join(", "):"any namespace"}. This is an RBAC refusal, not a cluster without rollouts. Ask a cluster admin for the <code>rollouts: list</code> permission, or switch context.`
+    :`lens-oss looked for <code>${t.crd}</code> when this context opened and found no such kind. Install ${t.name} to use this screen, or open <a data-go="crds">Custom resources</a> to see what the cluster serves.`}
+    <div style="margin-top:12px"><button class="btn" data-go="delivery">Delivery home</button></div></div></div></div>`;
+}
+SCREENS["argo-apps"] = () => {
+  const sel = argoSel(), n = ARGO.length;
+  const unk = ARGO.filter(a=>!HEALTH[a.h]||!SYNC[a.s]);
+  const bar = `<div class="toolbar"><span class="muted">${sel.length?`${sel.length} selected`:"Tick applications to sync several at once"}</span>
+    <button class="btn" data-confirm="argo-sync-bulk" data-name="${sel.length} applications" data-ns="argocd" data-kind="Application" ${sel.length?"":"disabled"}>${ic("arrows-clockwise")}Sync ${sel.length||""} ${sel.length===1?"application":"applications"}</button>${sel.length?`<button class="btn ghost" data-act="argoclear">Clear</button>`:""}</div>`;
+  return header("Argo CD applications", `<a data-go="delivery">Delivery</a>`, `${n} applications in argocd`) + wrap(`${bar}
+  ${unk.length?`<div class="notice warn"><div><div class="tt">${unk.length} application reports a value this version does not know</div><span class="mono">${unk[0].n}</span> reports health <code>${unk[0].h}</code>. It is shown as reported and never mapped to a colour or counted as healthy.</div></div>`:""}
+  <table class="t"><thead><tr><th style="width:28px"></th><th>Application</th><th>Health</th><th>Sync</th><th>Destination</th><th>Git revision</th><th class="num">Last sync</th><th></th></tr></thead><tbody>
+  ${ARGO.map(a=>`<tr data-act="argoopen" data-k="${a.n}"><td><input type="checkbox" aria-label="Select ${a.n}" data-act="argotick" data-k="${a.n}" ${sel.includes(a.n)?"checked":""}></td>
+   <td><div class="nm">${a.n}</div><div class="sub">project ${a.proj}</div></td><td>${healthChip(a.h)}</td><td>${syncChip(a.s)}</td><td>${S.ctx}, ${a.dest}</td><td class="mono">${a.git}</td><td class="num muted">${a.last}</td>
+   <td class="num"><span class="rowacts"><button title="Sync" aria-label="Sync ${a.n}" data-confirm="argo-sync" data-name="${a.n}" data-ns="argocd" data-kind="Application">${ic("arrows-clockwise")}</button></span></td></tr>`).join("")}</tbody></table>
+  <div class="muted" style="margin-top:10px">Health and sync come from each Application's status, written by the Argo CD controller. lens-oss shows them as reported.</div>`);
+};
+SCREENS["argo-app"] = () => {
+  const a = argoCur(), tab = S.asub==="history" ? "history" : "resources", res = argoRes(a), hist = argoHist(a);
+  const facts = [["Project",a.proj],["Source",`<span class="mono">${argoRepo(a)}</span>, path <span class="mono">deploy/${S.ctx}</span>`],["Git revision",`<span class="mono">${a.git}</span>`],["Live revision",`<span class="mono">${a.live}</span>`],["Destination",`${S.ctx}, namespace ${a.dest}`],["Sync policy",a.pol],["Last sync",a.last]];
+  const note = a.cond ? `<div class="notice warn"><div><div class="tt">Application condition</div>${a.cond}</div></div>`
+    : a.drift.length ? `<div class="notice"><div><div class="tt">${a.drift.length} ${a.drift.length===1?"difference":"differences"} between Git and the cluster</div>${a.drift.map(d=>`<div>${d}</div>`).join("")}</div></div>` : "";
+  const resTab = `<table class="t"><thead><tr><th>Kind</th><th>Name</th><th>Namespace</th><th>Sync</th><th>Health</th></tr></thead><tbody>${res.map(r=>{ const di=DEPLOYS.findIndex(d=>d.name===r[1]&&r[0]==="Deployment"&&d.ns===r[2]); return `<tr ${di>=0?`data-act="argores" data-k="${di}"`:'style="cursor:default"'}><td>${r[0]}</td><td class="nm">${r[1]}</td><td>${r[2]}</td><td>${syncChip(r[3])}</td><td>${r[4]?healthChip(r[4]):'<span class="muted">none reported</span>'}</td></tr>`; }).join("")}</tbody></table>
+    <div class="muted" style="padding:10px 16px">Resources come from the Application's status. A Deployment opens on the Deployments screen.</div>`;
+  const histTab = hist.length ? `<table class="t"><thead><tr><th class="num">Id</th><th>Revision</th><th>Deployed</th><th>Source path</th><th>Started by</th></tr></thead><tbody>${hist.map(h=>`<tr style="cursor:default"><td class="num">${h[0]}</td><td class="mono">${h[1]}</td><td class="muted">${h[2]}</td><td>${h[3]}</td><td>${h[4]}</td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="padding:10px 16px">Argo CD keeps the last ${hist.length>3?"10":"entries it recorded"} syncs. Older ones are gone.</div>` : `<div class="muted" style="padding:16px">No sync has run yet, so there is no history.</div>`;
+  return header(a.n, `<a data-go="delivery">Delivery</a> / <a data-go="argo-apps">Argo CD applications</a>`, `Application ${a.n} in argocd`, `<button class="btn primary" data-confirm="argo-sync" data-name="${a.n}" data-ns="argocd" data-kind="Application">${ic("arrows-clockwise")}Sync</button>`)
+  + `<div class="vb"><div class="vb-main"><div class="panel" style="padding:0"><div class="dsec" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${healthChip(a.h)}${syncChip(a.s)}<span class="muted">as reported by the Argo CD controller</span></div>
+    <div class="dsec" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px">${[facts.slice(0,4),facts.slice(4)].map(f=>`<dl class="facts">${f.map(([k,v])=>`<dt>${k}</dt><dd style="overflow-wrap:anywhere">${v}</dd>`).join("")}</dl>`).join("")}</div>${note?`<div class="dsec">${note.replace('class="notice','style="margin:0" class="notice')}</div>`:""}
+    <div class="subtabs" role="tablist">${[["resources","Resources"],["history","History"]].map(([id,l])=>`<button role="tab" data-act="argotab" data-k="${id}" aria-selected="${tab===id}">${l}</button>`).join("")}</div>${tab==="history"?histTab:resTab}</div></div></div>`;
+};
+SCREENS.flux = () => {
+  if (toolGate("flux")!=="ok") return toolGateScreen("flux","Flux resources","Delivery");
+  const f = fluxCur(), bad = FLUX.filter(x=>!x.susp&&x.ready==="False").length, sus = FLUX.filter(x=>x.susp).length;
+  const blocked = f.susp;
+  const detail = `<div class="dhead"><div class="ttl"><span class="kic">${ic("arrows-clockwise")}</span><div style="min-width:0;flex:1"><div class="crumbs">${f.k} in <b>${f.ns}</b> on <span class="swatch" style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${ctx().color}"></span> <b>${ctx().name}</b></div><h2 style="font-size:15px;word-break:break-all">${f.n}</h2></div></div>
+    <div class="acts"><button class="btn primary" data-confirm="flux-reconcile" data-name="${f.n}" data-ns="${f.ns}" data-kind="${f.k}" ${blocked?"disabled":""}>${ic("arrows-clockwise")}Reconcile</button></div></div>
+    ${blocked?`<div class="dsec"><div class="notice warn" style="margin:0"><div><div class="tt">Suspended: reconcile is off</div>spec.suspend is true, so the Flux controller ignores a reconcile request until someone resumes it. lens-oss does not resume or suspend anything.</div></div></div>`:""}
+    ${f.ready==="False"?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">${f.reason}</div>${f.msg}<div class="muted" style="margin-top:4px">Last applied: ${f.ok}</div></div></div></div>`:""}
+    <div class="dsec"><dl class="facts"><dt>State</dt><dd>${fluxChip(f)}</dd><dt>${f.k==="HelmRelease"?"Chart version":"Revision"}</dt><dd class="mono">${f.rev}</dd><dt>Source</dt><dd>${f.src}</dd><dt>${f.k==="HelmRelease"?"Chart":"Path"}</dt><dd class="mono">${f.path}</dd><dt>Last reconciled</dt><dd>${f.last}</dd></dl></div>
+    <div class="dsec"><h3>Ready condition</h3><div style="white-space:normal;overflow-wrap:anywhere">${f.msg}</div></div>`;
+  return header("Flux resources", `<a data-go="delivery">Delivery</a>`, `${FLUX.length} resources in all namespaces`) + `<div class="vb"><div class="split helm"><div class="pane"><div class="vb-main">
+    <div class="notice warn"><div><div class="tt">${bad} failing, ${sus} suspended</div>A suspended resource is not counted as failing or as ready. A failing one keeps the last revision it applied.</div></div>
+    <table class="t"><thead><tr><th>Kind</th><th>Name</th><th class="opt">Namespace</th><th>State</th><th>Revision</th><th class="opt">Reconciled</th></tr></thead><tbody>
+    ${FLUX.map(x=>`<tr data-act="fluxsel" data-k="${x.n}" aria-selected="${x.n===f.n}"><td>${x.k}</td><td class="nm">${x.n}</td><td class="opt">${x.ns}</td><td>${fluxChip(x)}</td><td class="mono">${x.rev}</td><td class="muted opt">${x.last}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="pane">${detail}</div></div></div>`;
+};
+SCREENS.rollout = () => {
+  if (toolGate("rollouts")!=="ok") return toolGateScreen("rollouts","Rollouts","Delivery");
+  const r = ROLL;
+  return header(r.n, `<a data-go="delivery">Delivery</a> / Rollouts`, `Rollout ${r.n} in ${r.ns}`, `<button class="btn danger" data-confirm="rollout-promote" data-name="${r.n}" data-ns="${r.ns}" data-kind="Rollout">${ic("skip-forward")}Promote</button>`)
+  + `<div class="vb"><div class="vb-main"><div class="notice bad"><div><div class="tt">Paused at step ${r.step} of ${r.steps.length}, and the analysis is failing</div>The canary has 20% of traffic. The pause has no duration, so the controller waits for a promotion. The error-rate check has failed 2 of the 3 measurements it allows; a third failure may abort the rollout and scale the canary back.</div></div>
+  <div class="grid g2">
+   <div class="panel"><h2>Steps</h2><table class="t"><tbody>${r.steps.map((s,i)=>`<tr style="cursor:default"><td class="num">${i+1}</td><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td>${i+1<r.step?'<span class="st ok">Done</span>':i+1===r.step?'<span class="st warn">Paused here</span>':'<span class="st idle">Waiting</span>'}</td></tr>`).join("")}</tbody></table></div>
+   <div class="panel"><h2>Versions and traffic</h2><table class="t"><thead><tr><th>ReplicaSet</th><th>Role</th><th>Ready</th><th class="num">Traffic</th></tr></thead><tbody>
+    <tr style="cursor:default"><td class="nm">${r.n}-6c8f9d<div class="sub">revision 11, <span class="mono">checkout-web:3.8.0</span></div></td><td>Stable</td><td><span class="st ok">4 of 4</span></td><td class="num">80%</td></tr>
+    <tr style="cursor:default"><td class="nm">${r.n}-7a41b2<div class="sub">revision 12, <span class="mono">checkout-web:3.9.0-rc1</span></div></td><td>Canary</td><td><span class="st ok">1 of 1</span></td><td class="num">20%</td></tr></tbody></table>
+    <div class="muted" style="margin-top:8px">Strategy canary. Traffic split is the weight the controller last set; it is not measured here.</div></div>
+  </div>
+  <div class="panel" style="margin-top:14px"><h2>Analysis<span class="sp"></span><span class="st bad">Failing</span></h2><div class="sub" style="margin-bottom:8px">AnalysisRun <span class="mono">${r.n}-7a41b2-2</span>, started with the canary at 14:01.</div>
+   <table class="t"><thead><tr><th>Metric</th><th>Result</th><th>Passes when</th><th>Last measurements</th><th>Failures</th></tr></thead><tbody>${r.analysis.map(m=>`<tr style="cursor:default"><td class="nm">${m[0]}</td><td><span class="st ${m[1]==="Failing"?"bad":"ok"}">${m[1]}</span></td><td>${m[2]}</td><td class="mono">${m[3]}</td><td>${m[4]}</td></tr>`).join("")}</tbody></table></div></div></div>`;
+};
+/* Confirmations. lens-oss writes the request; the tool's controller decides the effect, and the dialog says so. */
+const DELIV_KEYS = ["argo-sync","argo-sync-bulk","flux-reconcile","rollout-promote"];
+function delivConfirm(key){
+  const ctrl = who => `<div class="notice" style="margin:8px 0"><div><div class="tt">What happens next depends on the ${who} controller</div>lens-oss only writes the request and stops. The controller decides what it applies, when, and whether it refuses. The screen shows the result once the controller reports it, and keeps the old values until then.</div></div>`;
+  if (key==="argo-sync"){ const a = argoCur(), drift = a.drift;
+    return {verb:"Sync application", kind:"Application", write:true, block:S.argosync==="refused",
+      effect:`Asks Argo CD to sync ${a.n} to Git revision ${a.git.replace("main @ ","")}. ${drift.length?`${drift.length} ${drift.length===1?"difference is":"differences are"} known now; the controller may change more.`:"Git and the cluster match now, so this re-applies the same revision."}`,
+      dry: S.argosync==="refused" ? `Server dry run refused: admission webhook "apps.policy.example.com" denied the request: sync operations are not allowed on this project from this client. Nothing was changed, and you cannot confirm until a dry run passes.`
+        : `Server dry run: accepted. A dry-run patch of Application argocd/${a.n} (operation.sync, field manager lens-oss) passed validation and admission. It checks the request, not what the controller will do.`,
+      extra: (drift.length?`<div class="notice warn" style="margin:8px 0"><div><div class="tt">This application owns objects that differ from Git</div>${drift.map(d=>`<div>${d}</div>`).join("")}<div style="margin-top:4px">A sync replaces live values with Git's. Edits made directly in the cluster are lost.</div></div></div>`:"") + ctrl("Argo CD")};
+  }
+  if (key==="argo-sync-bulk"){ const sel = argoSel().map(n=>ARGO.find(a=>a.n===n));
+    return {verb:`Sync ${sel.length} applications`, kind:"Application", write:true, block:false,
+      effect:`Asks Argo CD to sync ${sel.length} applications, each to the Git revision it shows. Each is a separate request: one refusal does not stop the others.`,
+      dry:`Server dry run: accepted for ${sel.length} of ${sel.length}. Dry-run patches of operation.sync (field manager lens-oss) passed validation and admission. They check the requests, not what the controller will do.`,
+      extra:`<table class="t" style="margin:8px 0"><thead><tr><th>Application</th><th>Sync</th><th>Objects that differ</th></tr></thead><tbody>${sel.map(a=>`<tr style="cursor:default"><td class="nm">${a.n}</td><td>${syncChip(a.s)}</td><td style="white-space:normal">${a.drift.length?a.drift.length:"none, re-applies the same revision"}</td></tr>`).join("")}</tbody></table>
+        <div class="notice warn" style="margin:8px 0"><div><div class="tt">Managed objects will be overwritten</div>${sel.reduce((n,a)=>n+a.drift.length,0)} objects owned by these applications differ from Git. A sync replaces live values with Git's, so edits made directly in the cluster are lost.</div></div>${ctrl("Argo CD")}`};
+  }
+  if (key==="flux-reconcile"){ const f = fluxCur();
+    return {verb:"Reconcile", kind:f.k, write:true, block:false,
+      effect:`Sets the reconcile request annotation on ${f.k} ${f.n}, which asks the Flux controller to fetch its source and apply it now instead of waiting for the interval.${f.ready==="False"?` It has been failing with ${f.reason}; the same error is likely unless the cause was fixed.`:""}`,
+      dry:`Server dry run: accepted. A dry-run patch of ${f.k} ${f.ns}/${f.n} (metadata.annotations, field manager lens-oss) passed validation and admission. It checks the request, not what the controller will do.`, extra:ctrl("Flux")};
+  }
+  return {verb:"Promote rollout", kind:"Rollout", write:false, block:false,
+    effect:`Clears the pause at step 2 of 5, so the controller moves on to step 3 (setWeight: 50). It does not skip the remaining steps.`,
+    dry:`Server dry run: accepted. A dry-run patch of Rollout checkout/checkout-web (status.pauseConditions, field manager lens-oss) passed validation and admission. It checks the request, not what the controller will do.`,
+    extra:`<div class="notice bad" style="margin:8px 0"><div><div class="tt">The analysis is failing</div>error-rate has failed 2 of the 3 measurements allowed. Promoting does not stop or fix the analysis run. If it fails again, the controller may abort the rollout and scale the canary back.</div></div>${ctrl("Rollouts")}`};
+}
+function delivEl(key){
+  const m = {"argo-sync":{name:S.app||"payments-gateway",ns:"argocd",kind:"Application"}, "argo-sync-bulk":{name:`${argoSel().length} applications`,ns:"argocd",kind:"Application"},
+    "flux-reconcile":{name:fluxCur().n,ns:fluxCur().ns,kind:fluxCur().k}, "rollout-promote":{name:ROLL.n,ns:ROLL.ns,kind:"Rollout"}}[key];
+  return {dataset:m};
+}
+const DELIV_NOTE = {"argo-sync":"Sync requested. Argo CD decides what it applies; the list reads the result when the controller reports it","argo-sync-bulk":"Sync requested for each application. The controller decides what it applies; each row updates when it reports","flux-reconcile":"Reconcile requested. Flux decides what it applies; the row updates when the controller reports","rollout-promote":"Promotion requested. The Rollouts controller decides whether to continue; the page updates when it reports"};
+
+/* =====================================================================
    Palette, keymap, namespace picker
    ===================================================================== */
 const PAL_ITEMS = [
-  ...Object.entries(TITLES).filter(([k])=>!["detail","logs","yaml","incident"].includes(k)).map(([k,v])=>({l:v,kind:"Screen",go:k})),
+  ...Object.entries(TITLES).filter(([k])=>!["detail","logs","yaml","incident","argo-app"].includes(k)).map(([k,v])=>({l:v,kind:"Screen",go:k})),
   ...PODS.map(p=>({l:p.name,kind:`Pod in ${p.ns}`,open:p.name})),
   ...DEPLOYS.map(d=>({l:d.name,kind:`Deployment in ${d.ns}`,go:"deployments"})),
   ...TW_INC.map(i=>({l:`${i.code} ${i.title}`,kind:`Incident in ${i.ctx}`,inc:i.id})),
@@ -2575,6 +2750,15 @@ function act(a, el){
     case "twnsw": S.nsw[el.dataset.k]=el.checked; render(); break;
     case "twalone": { const k=el.dataset.k; if(S.alone[k]){ delete S.alone[k]; render(); toast("Turned off: the twin proposes this again"); } else { const [cid]=k.split("|"); render(); openConfirm("act-alone",{dataset:{cx:cid,ns:"all watched namespaces",name:el.dataset.label,kind:"Policy",alone:k}}); } break; }
     case "twcite": { const d=el.dataset; if(S.ctx!==d.cx){ S.ctx=d.cx; S.ns=[]; } const m={Pod:()=>PODS.some(p=>p.name===d.cname)?openPod(d.cname):go("pods"),Deployment:()=>go("deployments"),Node:()=>go("nodes"),HelmRelease:()=>go("helm"),NetworkPolicy:()=>go("netpol"),Event:()=>go("events"),Secret:()=>go("secrets"),Certificate:()=>go("crds"),ClusterIssuer:()=>go("crds"),Runbook:()=>go("memory"),Baseline:()=>go("memory")}; (m[d.kind]||(()=>go("overview")))(); break; }
+    case "argoopen": S.app=el.dataset.k; S.asub="resources"; go("argo-app"); break;
+    case "argotab": S.asub=el.dataset.k; render(); break;
+    case "argotick": { const l=argoSel(), k=el.dataset.k; S.asel=(l.includes(k)?l.filter(x=>x!==k):[...l,k]).join(","); render(); break; }
+    case "argoclear": S.asel=""; render(); break;
+    case "argores": go("deployments"); S.gsel={kind:"deployments",key:el.dataset.k}; render(); break;
+    case "fluxsel": S.fsel=el.dataset.k; render(); break;
+    case "fluxopen": S.fsel=el.dataset.k; go("flux"); break;
+    case "deliverygo": { const d=el.dataset; if(d.g==="argo-app") S.app=d.k; if(d.g==="flux") S.fsel=d.k; go(d.g); break; }
+    case "deliveryrecheck": toast("Checked again: the cluster still gives the same answer"); break;
     case "helmtab": S.hsub=el.dataset.k; render(); break;
     case "helmsel": S.hsel=el.dataset.k; if(S.helm==="pending") S.helm="ok"; S.hv=null; S.hGone=false; render(); break;
     case "helmhide": S.hv=null; S.hGone=true; if(S.helm==="revealed") S.helm="ok"; render(); break;
@@ -2592,7 +2776,7 @@ function act(a, el){
       if(p?.key==="rollback"||p?.key==="uninstall"){ closeOverlay(); helmRun(p); break; }
       if(p?.key==="reveal"){ closeOverlay(); S.revealed={name:p.name, ns:p.ns, key:p.skey, until:Date.now()+60000}; S.revealGone=null; tickReveal(); render(); break; }
       if(p?.key==="act-alone"){ closeOverlay(); S.alone[p.alone]=true; render(); toast("Opt-in saved. The twin may now act alone on this, in this context"); break; }
-      const k=S.pending?.key; const verb=CONFIRMS[k]?.verb||"Done"; closeOverlay(); toast(`${verb.replace(/^(\w+)/,m=>({Delete:"Deleted",Evict:"Evicted",Drain:"Draining",Open:"Opened",Roll:"Rolled",Renew:"Renewed",Uninstall:"Uninstalled",Apply:"Applied",Reveal:"Revealed"})[m]||m)}: result reported by the backend`); break; }
+      const k=S.pending?.key; if(DELIV_KEYS.includes(k)){ closeOverlay(); toast(DELIV_NOTE[k]); break; } const verb=CONFIRMS[k]?.verb||"Done"; closeOverlay(); toast(`${verb.replace(/^(\w+)/,m=>({Delete:"Deleted",Evict:"Evicted",Drain:"Draining",Open:"Opened",Roll:"Rolled",Renew:"Renewed",Uninstall:"Uninstalled",Apply:"Applied",Reveal:"Revealed"})[m]||m)}: result reported by the backend`); break; }
   }
 }
 document.addEventListener("click", e=>{
@@ -2650,14 +2834,16 @@ function renderMockbar(){
   $("#mockbar").innerHTML = `<button class="mb-t" data-act="mockmin" title="${mockMin?"Show":"Hide"} mock states">${ic("sliders-horizontal")}Mock states${ic(mockMin?"caret-up":"caret-down")}</button>${sel("fresh",[["live","Live"],["stale","Stale"],["snapshot","Snapshot"],["down","Disconnected"]])}
     ${sel("data",[["full","Full list"],["partial","Partial (RBAC)"],["empty","Empty"]])}${sel("metrics",[["ok","Metrics"],["none","No metrics server"]])}${sel("rbac",[["ok","Secrets allowed"],["forbidden","Secrets forbidden"]])}
     ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"],["off","Twin: not started"],["nomodel","Twin: no model set up"]])}${sel("rules",[["now","Rules: today (D6, A10)"],["later","Rules: after the owner's decision"]])}${sel("invrun",[["0","Uninvestigated incident: waiting"],["1","Uninvestigated incident: Investigate pressed"]])}${sel("propst",[["ok","Proposal: current"],["moved","Proposal: out of date"]])}${sel("gitst",[["none","Git: not managed (normal confirmation)"],["managed","Git: proposal on a managed object"],["opened","Git: pull request opened"],["refused","Git: pull request refused"],["unresolved","Git: source not resolved"],["override","Git: apply directly dialog"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: web, in-cluster"]])}${sel("web",[["in","Web: signed in"],["page","Web: sign-in page"],["busy","Web: signing in"],["failed","Web: sign-in failed"],["expired","Web: session expired"],["denied","Web: not authorised"]])}${sel("apst",[["ok","Approvals: queue"],["self","Approvals: your own request"],["taken","Approvals: approved by someone else"],["expired","Approvals: expired, object moved"],["declined","Approvals: declined with a reason"],["norole","Approvals: your role cannot approve"],["nohelm","Approvals: server has no helm"],["empty","Approvals: nothing waiting"]])}
-    ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"],["secret","YAML: a Secret (not supported)"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"],["resource","Topology: Ingress rules to a resource backend"],["connecting","Topology: connecting (Ingresses, EndpointSlices not answered)"]])}${sel("asst",[["ok","Assistant: answer and proposal"],["empty","Assistant: nothing asked yet"],["wrongctx","Assistant: conversation on another context"],["working","Assistant: reading"],["stopped","Assistant: stopped"],["cutoff","Assistant: reply cut off"],["stale","Assistant: stale data cited"],["secret","Assistant: asked for a secret"],["nokey","Assistant: no model set up"],["keybad","Assistant: key rejected"],["unreachable","Assistant: provider unreachable"],["ratelimit","Assistant: rate limited"],["failed","Assistant: provider failed (500)"],["rounds","Assistant: needed too many rounds"],["unsourced","Assistant: a claim with no source"],["moved","Assistant: proposal, release moved"]])}${sel("kc",[["ok","Keychain: available"],["missing","Keychain: not available"]])}${sel("lockst",[["idle","Lock: after idle"],["manual","Lock: Ctrl+L"],["cancelled","Lock: sign-in cancelled"],["failed","Lock: sign-in failed"],["unavail","Lock: no system sign-in"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["noshell","Terminal: no shell in container"],["leftover","Terminal: leftover node-shell pod"]])}`;
+    ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"],["secret","YAML: a Secret (not supported)"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("dv",[["all","Delivery: all three tools"],["notinst","Delivery: Flux not installed"],["forbid","Delivery: Rollouts list forbidden"],["mixed","Delivery: one missing, one forbidden"]])}${sel("argosync",[["ok","Argo sync: dry run passed"],["refused","Argo sync: dry run refused"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"],["resource","Topology: Ingress rules to a resource backend"],["connecting","Topology: connecting (Ingresses, EndpointSlices not answered)"]])}${sel("asst",[["ok","Assistant: answer and proposal"],["empty","Assistant: nothing asked yet"],["wrongctx","Assistant: conversation on another context"],["working","Assistant: reading"],["stopped","Assistant: stopped"],["cutoff","Assistant: reply cut off"],["stale","Assistant: stale data cited"],["secret","Assistant: asked for a secret"],["nokey","Assistant: no model set up"],["keybad","Assistant: key rejected"],["unreachable","Assistant: provider unreachable"],["ratelimit","Assistant: rate limited"],["failed","Assistant: provider failed (500)"],["rounds","Assistant: needed too many rounds"],["unsourced","Assistant: a claim with no source"],["moved","Assistant: proposal, release moved"]])}${sel("kc",[["ok","Keychain: available"],["missing","Keychain: not available"]])}${sel("lockst",[["idle","Lock: after idle"],["manual","Lock: Ctrl+L"],["cancelled","Lock: sign-in cancelled"],["failed","Lock: sign-in failed"],["unavail","Lock: no system sign-in"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["noshell","Terminal: no shell in container"],["leftover","Terminal: leftover node-shell pod"]])}`;
 }
-document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="web"){ S.mode="eks"; } if(k==="gitst"){ S.gitOver=false; delete S.appr.i1; delete S.decl.i1; S.propst="ok"; S.mode="desktop"; S.inc="i1"; S.screen="incident"; S.twin="running"; if(S.gitst==="override"){ render(); openGitOverride(); return; } } if(k==="propst"&&S.propst==="moved"){ S.mode="desktop"; S.inc="i1"; S.screen="incident"; } if(k==="invrun"&&S.invrun==="1"){ S.mode="desktop"; S.inc="i2"; S.screen="incident"; S.twin="running"; } if(k==="apst"){ S.mode="eks"; S.screen="approvals"; S.aprsel = S.apst==="self"?"a3":"a1"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
+document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="web"){ S.mode="eks"; } if(k==="gitst"){ S.gitOver=false; delete S.appr.i1; delete S.decl.i1; S.propst="ok"; S.mode="desktop"; S.inc="i1"; S.screen="incident"; S.twin="running"; if(S.gitst==="override"){ render(); openGitOverride(); return; } } if(k==="propst"&&S.propst==="moved"){ S.mode="desktop"; S.inc="i1"; S.screen="incident"; } if(k==="invrun"&&S.invrun==="1"){ S.mode="desktop"; S.inc="i2"; S.screen="incident"; S.twin="running"; } if(k==="apst"){ S.mode="eks"; S.screen="approvals"; S.aprsel = S.apst==="self"?"a3":"a1"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="dv"){ S.screen="delivery"; } if(k==="argosync"){ S.screen="argo-app"; render(); openConfirm("argo-sync",delivEl("argo-sync")); return; } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
 
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
 /* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */
 try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k==="mockmin") mockMin=(v==="1"); else if(k==="mockbar") mockMin=v==="0"; else if(k==="sel") S.sel=PODS[+v]?PODS[+v].name:v; else if(k==="gsel"){ const [a,b]=v.split(":"); S.gsel={kind:a,key:b}; } else if(k in S && typeof S[k]==="string") S[k]=v; } if(S.term==="noshell"){ S.dockTab=1; S.dock=true; } }catch(e){}
+try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(cf){ if(!new URLSearchParams(location.hash.slice(1)).get("screen")) S.screen={"argo-sync":"argo-app","argo-sync-bulk":"argo-apps","flux-reconcile":"flux","rollout-promote":"rollout"}[cf]||S.screen; if(cf==="argo-sync-bulk"&&!S.asel) S.asel="payments-gateway,cart-worker,fraud-score"; } }catch(e){}
 render();
+try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(DELIV_KEYS.includes(cf)) openConfirm(cf, delivEl(cf)); }catch(e){}
 try{ if(new URLSearchParams(location.hash.slice(1)).get("lock")) openLock(); }catch(e){}
 if(S.gitst==="override" && S.screen==="incident") openGitOverride();
 </script>
