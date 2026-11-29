@@ -320,6 +320,8 @@ pub(super) enum SidebarAction {
     Open(NavItem),
     /// A group header was clicked.
     ToggleGroup(&'static str),
+    /// The "Go to" row was clicked.
+    OpenPalette,
 }
 
 /// Draws the sidebar into `ui` (already inside its 232 px panel).
@@ -335,7 +337,9 @@ pub(super) fn show(
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing.y = 2.0;
     context_card(ui, theme, context);
-    go_to_button(ui, palette);
+    if go_to_button(ui, palette) {
+        actions.push(SidebarAction::OpenPalette);
+    }
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -408,18 +412,18 @@ fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) {
     ui.add_space(6.0);
 }
 
-fn go_to_button(ui: &mut Ui, p: &Palette) {
-    let response = ui
-        .add_enabled(
-            false,
-            egui::Button::new(
-                RichText::new(format!("{}  Go to", icons::MAGNIFYING_GLASS)).color(p.ink_3),
-            )
-            .frame(false)
-            .min_size(Vec2::new(ui.available_width(), 28.0)),
+/// The "Go to" row with its `Ctrl K` key cap. True when clicked.
+fn go_to_button(ui: &mut Ui, p: &Palette) -> bool {
+    let response = ui.add(
+        egui::Button::new(
+            RichText::new(format!("{}  Go to", icons::MAGNIFYING_GLASS)).color(p.ink_3),
         )
-        .on_disabled_hover_text(NOT_BUILT);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, false, "Go to"));
+        .frame(false)
+        .min_size(Vec2::new(ui.available_width(), 28.0)),
+    );
+    crate::keymap::view::paint_kbd_trailing(ui, p, response.rect, "Ctrl K");
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Go to"));
+    response.clicked()
 }
 
 fn group_header(ui: &mut Ui, p: &Palette, name: &str, closed: bool) -> bool {

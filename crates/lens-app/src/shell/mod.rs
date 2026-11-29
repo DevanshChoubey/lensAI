@@ -46,6 +46,8 @@ pub enum ShellEvent {
     TabClosed(NavItem),
     /// The Theme item was clicked.
     ThemeToggled,
+    /// The "Go to" row or the search box was clicked: the app opens the palette.
+    PaletteRequested,
 }
 
 /// One context as the rail, sidebar and chips draw it. The app builds these from
@@ -408,6 +410,7 @@ impl Shell {
                 self.open(item);
                 events.push(ShellEvent::NavSelected(item));
             }
+            sidebar::SidebarAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
             sidebar::SidebarAction::ToggleGroup(group) => {
                 if !self.collapsed.remove(group) {
                     self.collapsed.insert(group);
@@ -422,6 +425,7 @@ impl Shell {
                 self.current = item;
                 events.push(ShellEvent::NavSelected(item));
             }
+            tabs::TabAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
             tabs::TabAction::Close(item) => {
                 self.tabs.retain(|t| *t != item);
                 events.push(ShellEvent::TabClosed(item));

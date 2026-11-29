@@ -296,13 +296,21 @@ fn parse(query: &str) -> (bool, &str) {
 
 /// Indices of the entries that match `query`, best first: score, then kind, then name, then the
 /// grey words (rule A7).
+/// An entry's score: a match in its own name outranks one only in its path. The namespace is a
+/// fallback at a quarter of the weight, so `pay` lists `payments-gateway` before `fraud-score-1`
+/// (which matches only through the namespace `payments`).
+fn rank_score(query: &str, entry: &Entry) -> Option<u32> {
+    matcher::score(query, &entry.label)
+        .or_else(|| matcher::score(query, &entry.text).map(|s| s / 4))
+}
+
 fn search(entries: &[Entry], query: &str) -> Vec<usize> {
     let (commands, text) = parse(query);
     let mut scored: Vec<(u32, usize)> = entries
         .iter()
         .enumerate()
         .filter(|(_, e)| (e.rank == Rank::Command) == commands)
-        .filter_map(|(i, e)| matcher::score(text, &e.text).map(|s| (s, i)))
+        .filter_map(|(i, e)| rank_score(text, e).map(|s| (s, i)))
         .collect();
     scored.sort_by(|(sa, a), (sb, b)| {
         let (Some(a), Some(b)) = (entries.get(*a), entries.get(*b)) else {
