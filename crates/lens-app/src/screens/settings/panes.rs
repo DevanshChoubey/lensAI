@@ -7,14 +7,15 @@ use crate::screens::assistant::{NoticeTone, notice};
 use crate::screens::pill::{PillTone, pill};
 use crate::theme::Theme;
 use egui::{Color32, RichText, Ui};
-use lens_core::{ActionRisk, Density, LockState, TextSize, Theme as ThemeChoice, WatchReconnect};
+use lens_core::{
+    ActionRisk, Density, LockState, TextSize, Theme as ThemeChoice, WatchReconnect,
+    WatchReconnectEffect,
+};
 
 /// Why text size cannot be chosen: the app saves it and applies nothing from it.
 const TEXT_SIZE_OFF: &str = "Not available yet. The app does not resize text from this setting.";
 /// Why row density cannot be chosen.
 const DENSITY_OFF: &str = "Not available yet. Tables do not change row height from this setting.";
-/// Why the watch reconnect delay cannot be chosen.
-const RECONNECT_OFF: &str = "Not available yet. The backend does not use this setting, so a dropped watch is not timed by it.";
 
 fn swatch_for(choice: ThemeChoice) -> Swatch {
     let white = Color32::from_rgb(0xFF, 0xFF, 0xFF);
@@ -98,19 +99,22 @@ pub(super) fn clusters(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<A
         theme,
         "Watch reconnect",
         "After this long a dropped watch turns the view stale.",
-        |ui| {
-            let _ = widgets::seg::<WatchReconnect>(
-                ui,
-                theme,
-                Some(s.watch_reconnect),
-                &[],
-                Some(RECONNECT_OFF),
-            );
-            muted(
-                ui,
-                theme,
-                "Not applied yet. The backend does not read this setting.",
-            );
+        |ui| match &view.applied.watch_reconnect {
+            WatchReconnectEffect::Unsupported { reason } => {
+                let why = format!("Not available. {}", capitalised(reason));
+                let _ = widgets::seg::<WatchReconnect>(
+                    ui,
+                    theme,
+                    Some(s.watch_reconnect),
+                    &[],
+                    Some(why.as_str()),
+                );
+                muted(ui, theme, &why);
+            }
+            WatchReconnectEffect::Applied(applied) => {
+                let off = "The engine applies a delay but this build cannot change it yet.";
+                let _ = widgets::seg::<WatchReconnect>(ui, theme, Some(*applied), &[], Some(off));
+            }
         },
     );
 }
@@ -251,4 +255,13 @@ pub(super) fn updates(ui: &mut Ui, view: &SettingsView<'_>) {
             let _ = widgets::seg_items(ui, theme, &items, None);
         },
     );
+}
+
+/// The engine's reason with a capital, so it reads as a sentence. Only the first letter changes.
+fn capitalised(reason: &str) -> String {
+    let mut chars = reason.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect::<String>() + ".",
+        None => String::new(),
+    }
 }

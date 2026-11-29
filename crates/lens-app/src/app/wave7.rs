@@ -404,6 +404,7 @@ impl Running {
             status: self.api.assistant_status(),
             keychain: self.api.keychain_state(),
             lock: self.w7.lock.0,
+            applied: self.api.applied_settings(),
             contexts,
             note: self.w7.note.clone(),
         })

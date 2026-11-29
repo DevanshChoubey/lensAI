@@ -27,6 +27,7 @@ fn data() -> SettingsData {
         },
         keychain: KeychainState::NoKey,
         lock: LockState::Unlocked,
+        applied: Settings::default().applied(),
         contexts: vec!["staging-eu".to_owned(), "prod-payments".to_owned()],
         note: None,
     }
@@ -321,4 +322,20 @@ fn the_lock_phrases_follow_the_mock() {
         "Locked with Ctrl+L."
     );
     let _ = SignInAttempt::None;
+}
+
+#[test]
+fn watch_reconnect_shows_the_engines_reason_and_is_disabled() {
+    // provenance: observed: coordinator note for C7 (2026-11-29): the engine marks watch
+    // reconnect Unsupported with a reason; the pane shows that reason and draws the buttons off.
+    let d = data();
+    let reason = match &d.applied.watch_reconnect {
+        lens_core::WatchReconnectEffect::Unsupported { reason } => reason.clone(),
+        lens_core::WatchReconnectEffect::Applied(_) => panic!("expected Unsupported"),
+    };
+    let h = open(Pane::Clusters, d);
+    for label in ["5 s", "15 s", "60 s"] {
+        assert!(disabled(&h, label), "{label}");
+    }
+    assert!(shown(&h, &reason[..20]));
 }
