@@ -5,13 +5,16 @@
 //! value with the injected clock, so live, stale and snapshot are worked out in one place
 //! (rule A2).
 
+use crate::apply::{ReplaceOutcome, ReplacePreview};
 use crate::logs::{LogRequest, LogSink};
+use crate::node_shell::NodeShellSpec;
 use crate::reveal::RevealCheck;
+use crate::terminal::{ExecRequest, TermIo};
 use lens_core::{
     Action, ActionOutcome, ApiGroupKinds, Clock, ContextId, ContextInfo, CrdKind, CustomList,
     DeploymentRow, DryRun, EventRow, Freshness, KindDetail, KindRow, NamespaceRow, NamespaceScope,
-    NodeRow, NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryResult, ResourceKind,
-    ResultScope, SecretRow, SecretValue, Snapshot,
+    NodeRow, NodeShellPod, NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryResult,
+    ResourceKind, ResultScope, SecretRow, SecretValue, Snapshot,
 };
 use std::future::Future;
 use std::path::PathBuf;
@@ -216,6 +219,65 @@ pub trait ClusterBackend: Send + Sync + 'static {
 
     /// Reads the API server's version, for example `v1.34.2`.
     fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>>;
+
+    /// Reads `target` and asks the server for a strict dry run of replacing it with `yaml`, sent
+    /// with `resource_version` as the precondition (the version the editor opened). Changes
+    /// nothing. A server that refuses the dry run, including with a conflict, is `Ok` with
+    /// [`DryRun::Rejected`] in the preview; a failure to read or reach the server is the `Err`.
+    fn replace_dry_run(
+        &self,
+        target: &ObjectRef,
+        yaml: &str,
+        resource_version: &str,
+    ) -> BoxFuture<Result<ReplacePreview, QueryError>>;
+
+    /// Replaces `target` with `yaml`, as field manager `lens-oss`, with `resource_version` as the
+    /// precondition. An object that moved is [`ReplaceOutcome::Conflict`] carrying the newer
+    /// copy, never a retry (rule A5). `Api::apply` is the only caller, after its gate passed.
+    /// The text never appears in an error or a tracing field (rule D7).
+    fn replace(
+        &self,
+        target: &ObjectRef,
+        yaml: &str,
+        resource_version: &str,
+    ) -> BoxFuture<ReplaceOutcome>;
+
+    /// Runs a command in a container with a terminal until it ends or the future is dropped.
+    /// Dropping must close the server connection (rule D4). Output and state go to `io.output`;
+    /// input comes from `io.input`. An `Err` before any byte is a failure to start.
+    fn exec(&self, request: ExecRequest, io: TermIo) -> BoxFuture<Result<(), QueryError>>;
+
+    /// Creates the node-shell debug pod, or with `dry_run` only asks the server whether it would
+    /// accept it. `Api::open_node_shell` is the only caller of the real create, after its gate
+    /// passed.
+    fn create_node_shell_pod(
+        &self,
+        spec: &NodeShellSpec,
+        dry_run: bool,
+    ) -> BoxFuture<Result<DryRun, QueryError>>;
+
+    /// Deletes a node-shell debug pod.
+    fn delete_node_shell_pod(&self, pod: &ObjectRef) -> BoxFuture<Result<(), QueryError>>;
+
+    /// Lists the node-shell debug pods in `context` that this app created (by label).
+    fn list_node_shell_pods(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<NodeShellPod>>>;
+
+    /// Names the ready pods behind a pod or a service, so a forward can pick one and move to
+    /// another when it goes away. A pod is itself (when it is ready); a service is its ready
+    /// endpoints' pods.
+    fn forward_pods(&self, target: &ObjectRef) -> BoxFuture<Result<Vec<String>, QueryError>>;
+
+    /// Carries one local connection to `remote_port` of the pod `pod` until either side closes
+    /// or the future is dropped.
+    fn port_forward(
+        &self,
+        pod: &ObjectRef,
+        remote_port: u16,
+        stream: tokio::net::TcpStream,
+    ) -> BoxFuture<Result<(), QueryError>>;
 }
 
 /// The latest result of one watch, shared between the backend task and the screen.

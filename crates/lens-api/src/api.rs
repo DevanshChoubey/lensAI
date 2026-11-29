@@ -8,7 +8,9 @@ use lens_core::{
     QueryResult,
 };
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::runtime::Runtime;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -30,6 +32,14 @@ pub struct Api {
     repaint: Repaint,
     /// Per-context epochs and protected flags: the confirmation gate's state (rules A4, A5).
     gate: Arc<ContextGate>,
+    /// Debug pods owned by live node-shell sessions, so the leftover list leaves them out.
+    owned_shells: Arc<Mutex<Vec<lens_core::ObjectRef>>>,
+    /// The image node shells run; empty means the default.
+    node_shell_image: Mutex<String>,
+    /// Port forwards, oldest first, and the next id.
+    forward_list: Mutex<Vec<crate::Forward>>,
+    next_forward: AtomicU64,
+    forward_recheck: Duration,
 }
 
 impl Api {
@@ -54,6 +64,11 @@ impl Api {
             clock,
             repaint,
             gate: Arc::default(),
+            owned_shells: Arc::default(),
+            node_shell_image: Mutex::default(),
+            forward_list: Mutex::default(),
+            next_forward: AtomicU64::new(1),
+            forward_recheck: crate::forward::DEFAULT_FORWARD_RECHECK,
         })
     }
 
@@ -184,6 +199,7 @@ impl Api {
 
 impl Drop for Api {
     fn drop(&mut self) {
+        self.stop_all_forwards();
         if let Some(runtime) = self.runtime.take() {
             // Never wait on the UI thread for background tasks to finish (rule D1).
             runtime.shutdown_background();
@@ -247,7 +263,10 @@ impl<T> Drop for Watch<T> {
 }
 
 mod actions;
+mod apply;
 mod derived;
+mod forwards;
+mod terminals;
 pub use derived::ProblemSources;
 mod kinds;
 mod merge;
@@ -266,6 +285,10 @@ mod tests;
 #[cfg(test)]
 mod tests_actions;
 #[cfg(test)]
+mod tests_apply;
+#[cfg(test)]
+mod tests_forwards;
+#[cfg(test)]
 mod tests_kinds;
 #[cfg(test)]
 mod tests_overview;
@@ -273,5 +296,7 @@ mod tests_overview;
 mod tests_reveal;
 #[cfg(test)]
 mod tests_streams;
+#[cfg(test)]
+mod tests_terminals;
 #[cfg(test)]
 mod tests_workloads;

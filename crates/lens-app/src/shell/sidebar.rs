@@ -179,18 +179,16 @@ impl NavItem {
             Self::RolesAndBindings => Screen::Kind(KindList::Roles),
             Self::Secrets => Screen::Secrets,
             Self::CustomResources => Screen::CustomResources,
-            Self::PortForwards
-            | Self::HelmReleases
-            | Self::Topology
-            | Self::Terminals
-            | Self::Toolbox
-            | Self::AppLog => Screen::NotBuilt,
+            Self::PortForwards => Screen::PortForwards,
+            Self::Terminals => Screen::Terminals,
+            Self::HelmReleases | Self::Topology | Self::Toolbox | Self::AppLog => Screen::NotBuilt,
         }
     }
 
     /// Whether a screen exists for it in this build: Namespaces and Pods (Wave 1), Deployments,
     /// Nodes, Events and Problems (Wave 3), and from Wave 4 Overview, the fourteen generic lists,
-    /// Secrets and Custom resources (the last three are placeholders until their tasks land).
+    /// Secrets and Custom resources (the last three are placeholders until their tasks land), and
+    /// from Wave 5 Port forwards and Terminals (placeholders until their tasks land).
     pub fn is_built(self) -> bool {
         !matches!(self.screen(), Screen::NotBuilt)
     }
@@ -219,6 +217,10 @@ pub enum Screen {
     Secrets,
     /// Custom resources by API group (a placeholder until its task lands).
     CustomResources,
+    /// The open context's port forwards (a placeholder until its task lands).
+    PortForwards,
+    /// The terminal sessions (a placeholder until its task lands).
+    Terminals,
     /// Drawn in the sidebar, no screen yet.
     NotBuilt,
 }
@@ -542,8 +544,13 @@ mod tests {
     // Wave 4 task Q (docs/plans/wave-4.md) registers Overview, the fourteen generic lists, Secrets
     // and Custom resources. The expected list grew by exactly those and in the mock's NAV order;
     // Port forwards, Helm releases and the Tools group stay unbuilt.
+    //
+    // Wave 5 step 0 (docs/plans/wave-5.md, "lens-app wiring") makes Tools > Terminals and
+    // Network > Port forwards built entries (placeholder bodies). The expected list grew by
+    // exactly those two, at the mock's NAV positions (Port forwards ends Network; Terminals is
+    // the only built Tools entry); Helm releases, Topology, Toolbox and App log stay unbuilt.
     #[test]
-    fn the_built_entries_are_the_wave_1_3_and_4_screens_in_the_mocks_order() {
+    fn the_built_entries_are_the_wave_1_3_4_and_5_screens_in_the_mocks_order() {
         let built: Vec<NavItem> = NAV_GROUPS
             .iter()
             .flat_map(|(_, items)| items.iter().copied())
@@ -566,6 +573,7 @@ mod tests {
                 NavItem::Services,
                 NavItem::Ingresses,
                 NavItem::NetworkPolicies,
+                NavItem::PortForwards,
                 NavItem::ConfigMaps,
                 NavItem::Secrets,
                 NavItem::Autoscalers,
@@ -575,6 +583,7 @@ mod tests {
                 NavItem::ServiceAccounts,
                 NavItem::RolesAndBindings,
                 NavItem::CustomResources,
+                NavItem::Terminals,
             ]
         );
         let total: usize = NAV_GROUPS.iter().map(|(_, items)| items.len()).sum();

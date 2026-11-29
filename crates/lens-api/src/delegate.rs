@@ -225,3 +225,159 @@ macro_rules! unscripted_wave4 {
         }
     };
 }
+
+/// Forwards the Wave 5 methods (apply, terminals, node shell, forwards) to `$field`.
+#[macro_export]
+macro_rules! delegate_wave5 {
+    ($s:ident, $field:ident) => {
+        fn replace_dry_run(
+            &$s,
+            target: &::lens_core::ObjectRef,
+            yaml: &str,
+            resource_version: &str,
+        ) -> $crate::BoxFuture<Result<$crate::ReplacePreview, ::lens_core::QueryError>> {
+            $s.$field.replace_dry_run(target, yaml, resource_version)
+        }
+
+        fn replace(
+            &$s,
+            target: &::lens_core::ObjectRef,
+            yaml: &str,
+            resource_version: &str,
+        ) -> $crate::BoxFuture<$crate::ReplaceOutcome> {
+            $s.$field.replace(target, yaml, resource_version)
+        }
+
+        fn exec(
+            &$s,
+            request: $crate::ExecRequest,
+            io: $crate::TermIo,
+        ) -> $crate::BoxFuture<Result<(), ::lens_core::QueryError>> {
+            $s.$field.exec(request, io)
+        }
+
+        fn create_node_shell_pod(
+            &$s,
+            spec: &$crate::NodeShellSpec,
+            dry_run: bool,
+        ) -> $crate::BoxFuture<Result<::lens_core::DryRun, ::lens_core::QueryError>> {
+            $s.$field.create_node_shell_pod(spec, dry_run)
+        }
+
+        fn delete_node_shell_pod(
+            &$s,
+            pod: &::lens_core::ObjectRef,
+        ) -> $crate::BoxFuture<Result<(), ::lens_core::QueryError>> {
+            $s.$field.delete_node_shell_pod(pod)
+        }
+
+        fn list_node_shell_pods(
+            &$s,
+            context: &::lens_core::ContextId,
+        ) -> $crate::BoxFuture<::lens_core::QueryResult<Vec<::lens_core::NodeShellPod>>> {
+            $s.$field.list_node_shell_pods(context)
+        }
+
+        fn forward_pods(
+            &$s,
+            target: &::lens_core::ObjectRef,
+        ) -> $crate::BoxFuture<Result<Vec<String>, ::lens_core::QueryError>> {
+            $s.$field.forward_pods(target)
+        }
+
+        fn port_forward(
+            &$s,
+            pod: &::lens_core::ObjectRef,
+            remote_port: u16,
+            stream: $crate::ForwardStream,
+        ) -> $crate::BoxFuture<Result<(), ::lens_core::QueryError>> {
+            $s.$field.port_forward(pod, remote_port, stream)
+        }
+    };
+}
+
+/// Stubs for the Wave 5 methods for a backend that serves none of them: every request answers
+/// `Unsupported` or an error carrying `$msg` (default "not scripted"), and nothing is created or
+/// deleted.
+#[macro_export]
+macro_rules! unscripted_wave5 {
+    () => {
+        $crate::unscripted_wave5!("not scripted");
+    };
+    ($msg:expr) => {
+        fn replace_dry_run(
+            &self,
+            target: &::lens_core::ObjectRef,
+            _: &str,
+            _: &str,
+        ) -> $crate::BoxFuture<Result<$crate::ReplacePreview, ::lens_core::QueryError>> {
+            let error = $crate::unscripted_error(target, $msg);
+            Box::pin(async move { Err(error) })
+        }
+
+        fn replace(
+            &self,
+            target: &::lens_core::ObjectRef,
+            _: &str,
+            _: &str,
+        ) -> $crate::BoxFuture<$crate::ReplaceOutcome> {
+            let error = $crate::unscripted_error(target, $msg);
+            Box::pin(async move { $crate::ReplaceOutcome::Failed(error) })
+        }
+
+        fn exec(
+            &self,
+            request: $crate::ExecRequest,
+            _: $crate::TermIo,
+        ) -> $crate::BoxFuture<Result<(), ::lens_core::QueryError>> {
+            let error = $crate::unscripted_error(&request.target, $msg);
+            Box::pin(async move { Err(error) })
+        }
+
+        fn create_node_shell_pod(
+            &self,
+            spec: &$crate::NodeShellSpec,
+            _: bool,
+        ) -> $crate::BoxFuture<Result<::lens_core::DryRun, ::lens_core::QueryError>> {
+            let error = $crate::unscripted_error(&spec.pod(), $msg);
+            Box::pin(async move { Err(error) })
+        }
+
+        fn delete_node_shell_pod(
+            &self,
+            pod: &::lens_core::ObjectRef,
+        ) -> $crate::BoxFuture<Result<(), ::lens_core::QueryError>> {
+            let error = $crate::unscripted_error(pod, $msg);
+            Box::pin(async move { Err(error) })
+        }
+
+        fn list_node_shell_pods(
+            &self,
+            _: &::lens_core::ContextId,
+        ) -> $crate::BoxFuture<::lens_core::QueryResult<Vec<::lens_core::NodeShellPod>>> {
+            Box::pin(async {
+                ::lens_core::QueryResult::Unsupported {
+                    reason: ($msg).to_owned(),
+                }
+            })
+        }
+
+        fn forward_pods(
+            &self,
+            target: &::lens_core::ObjectRef,
+        ) -> $crate::BoxFuture<Result<Vec<String>, ::lens_core::QueryError>> {
+            let error = $crate::unscripted_error(target, $msg);
+            Box::pin(async move { Err(error) })
+        }
+
+        fn port_forward(
+            &self,
+            pod: &::lens_core::ObjectRef,
+            _: u16,
+            _: $crate::ForwardStream,
+        ) -> $crate::BoxFuture<Result<(), ::lens_core::QueryError>> {
+            let error = $crate::unscripted_error(pod, $msg);
+            Box::pin(async move { Err(error) })
+        }
+    };
+}

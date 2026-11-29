@@ -34,6 +34,9 @@ pub struct Source<'a> {
     /// The pod the commands "open logs" and "delete" act on: the selected one, or the one whose
     /// detail is open, as (namespace, name).
     pub subject: Option<(&'a str, &'a str)>,
+    /// Whether the command "Edit YAML" has an object to act on: the selected row of the list on
+    /// show, or the open pod.
+    pub can_edit: bool,
     /// Goes up whenever `pods` or `deployments` changed, so the palette knows to search again
     /// while it is open (`Watch::generation` summed).
     pub stamp: u64,
@@ -77,6 +80,10 @@ pub enum Command {
     OpenLogs,
     /// Ask to delete the pod the commands act on. The confirmation opens; nothing is deleted.
     DeletePod,
+    /// Open Edit YAML for the selected object. Nothing is read or sent until the screen asks.
+    EditYaml,
+    /// Show or hide the terminal dock.
+    ToggleDock,
 }
 
 /// What kind of thing an entry is. The order is the order of equal scores (rule A7).
@@ -210,6 +217,9 @@ impl Palette {
                 | Action::FocusFilter
                 | Action::OpenLogs
                 | Action::ShowYaml
+                | Action::EditYaml
+                | Action::ToggleDock
+                | Action::CloseEditor
                 | Action::DeleteSelected
                 | Action::Back
                 | Action::CloseDetail => {}
@@ -419,6 +429,12 @@ fn commands(source: &Source<'_>) -> Vec<Entry> {
             no_pod,
         ),
         command(Command::DeletePod, "Delete selected pod".to_owned(), no_pod),
+        command(
+            Command::EditYaml,
+            "Edit YAML of selected object".to_owned(),
+            (!source.can_edit).then_some("Select a row first"),
+        ),
+        command(Command::ToggleDock, "Toggle terminal dock".to_owned(), None),
     ];
     for (index, context) in source.contexts.iter().enumerate() {
         let open = source.current == Some(&context.id);

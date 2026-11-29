@@ -34,15 +34,20 @@ pub(crate) fn harness_sized(
 ) -> (Harness<'static, App>, Arc<TestClock>) {
     let clock = Arc::new(TestClock(AtomicU64::new(0)));
     let app = App::new(Arc::new(backend), clock.clone(), Arc::new(|| {})).with_zone(ClockZone::Utc);
-    let harness = Harness::builder().with_size(size).build_ui_state(
+    (harness_over(app, size), clock)
+}
+
+/// A harness over an `app` the test made (to add what `App::new` does not, such as the demo's
+/// port forwards).
+pub(crate) fn harness_over(app: App, size: egui::Vec2) -> Harness<'static, App> {
+    Harness::builder().with_size(size).build_ui_state(
         |ui, app: &mut App| {
             if crate::test_support::ready(ui.ctx()) {
                 app.show(ui);
             }
         },
         app,
-    );
-    (harness, clock)
+    )
 }
 
 /// Steps the harness until `ready` holds. Backends run on their own threads, so this waits in real

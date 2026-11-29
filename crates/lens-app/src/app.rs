@@ -4,9 +4,7 @@
 use crate::confirm::Confirmations;
 use crate::keymap::{self, Action as Key, HintOn, Scope};
 use crate::palette::Palette;
-use crate::screens::{
-    DetailTab, Feed, Feeds, PodDetailEvent, PodDetailScreen, Request, Screens, Target,
-};
+use crate::screens::{Feed, Feeds, PodDetailEvent, PodDetailScreen, Request, Screens, Target};
 use crate::shell::{
     ClockZone, ContextView, NavItem, RailStatus, Screen, Shell, ShellEvent, ShellView, rail_status,
     scope_label,
@@ -19,8 +17,7 @@ use lens_api::{
 };
 use lens_core::{
     Action as CoreAction, Clock, ContextId, ContextInfo, DeploymentRow, EventRow, Freshness,
-    NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodRow, Problem, QueryResult, ResourceKind,
-    ResultScope,
+    NamespaceRow, NamespaceScope, NodeRow, PodRow, Problem, QueryResult, ResultScope,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -28,7 +25,9 @@ use std::time::SystemTime;
 
 mod content;
 mod overlays;
+mod subject;
 mod wave4;
+mod wave5;
 
 use overlays::toggle_theme;
 
@@ -104,6 +103,8 @@ struct Running {
     protected: BTreeSet<ContextId>,
     /// The Wave 4 screens' watches, reads and polls (see [`wave4`]).
     w4: wave4::Wave4,
+    /// The Wave 5 screens' handles: Edit YAML, the dock and the terminals (see [`wave5`]).
+    w5: wave5::Wave5,
 }
 
 impl App {
@@ -146,6 +147,7 @@ impl App {
                         confirm: Confirmations::new(),
                         protected: BTreeSet::new(),
                         w4: wave4::Wave4::default(),
+                        w5: wave5::Wave5::default(),
                     })),
                 }
             }
@@ -289,6 +291,7 @@ impl Running {
         let screen_now = self.shell.current().screen();
         let latest4 = self.w4.latest(screen_now);
         let w4 = self.w4.feeds(screen_now, &latest4);
+        let forwards = self.api.forwards();
         let hint = self.hint_context();
         let right = self.hint_right(&views);
         let screens = &mut self.screens;
@@ -323,8 +326,12 @@ impl Running {
             discovery: w4.discovery,
             metrics: w4.metrics,
             overview: w4.overview,
+            forwards: &forwards,
+            terminals: &self.w5.terminals,
+            edit: self.w5.edit.as_ref(),
         };
         keymap::view::hint_bar(ui, &current_theme(ui), hint, &right);
+        self.w5.show_dock(ui);
         let events = self.shell.show(ui, &view, |ui, ctx| {
             let results = Results {
                 namespaces: namespaces.as_deref(),
@@ -383,6 +390,8 @@ impl Running {
                 | Screen::Events
                 | Screen::Problems
                 | Screen::Overview
+                | Screen::PortForwards
+                | Screen::Terminals
                 | Screen::NotBuilt,
                 _,
             ) => HintOn::Home,
@@ -455,19 +464,16 @@ impl Running {
             self.palette.is_open() || self.keymap_open || confirm_open,
         );
         let mut scopes = vec![Scope::Anywhere, Scope::Go];
-        match self.shell.current().screen() {
-            Screen::Pods if self.detail.is_none() => scopes.push(Scope::Pods),
-            Screen::Deployments => scopes.push(Scope::Deployments),
-            Screen::Nodes => scopes.push(Scope::Nodes),
-            Screen::Kind(_) | Screen::Secrets | Screen::CustomResources => {
-                scopes.push(Scope::Kinds);
-            }
-            Screen::Pods
-            | Screen::Namespaces
-            | Screen::Events
-            | Screen::Problems
-            | Screen::Overview
-            | Screen::NotBuilt => {}
+        let editing = self.w5.edit.is_some();
+        if self.editable_list_shown() {
+            scopes.push(Scope::EditYaml);
+        }
+        if editing && !self.palette.is_open() && !self.keymap_open && !confirm_open {
+            scopes.push(Scope::Editor);
+        }
+        // The lists behind the Edit YAML screen wait for it.
+        if !editing {
+            scopes.extend(self.list_scope());
         }
         if self.palette.is_open() {
             scopes.push(Scope::Palette);
@@ -495,6 +501,9 @@ impl Running {
                 }
                 Key::OpenLogs => self.open_logs_of_subject(),
                 Key::DeleteSelected => self.delete_subject(),
+                Key::EditYaml => self.edit_selected(),
+                Key::ToggleDock => self.toggle_dock(),
+                Key::CloseEditor => self.w5.edit = None,
                 Key::Close if self.palette.is_open() => palette_keys.push(action),
                 Key::Close => self.keymap_open = false,
                 // The pod detail takes these for itself (`Scope::PodDetail`); Alt+1 to Alt+9 are
@@ -509,57 +518,28 @@ impl Running {
         self.palette_keys = palette_keys;
     }
 
+    /// The keymap scope of the screen on show, when it has keys of its own.
+    fn list_scope(&self) -> Option<Scope> {
+        match self.shell.current().screen() {
+            Screen::Pods if self.detail.is_none() => Some(Scope::Pods),
+            Screen::Deployments => Some(Scope::Deployments),
+            Screen::Nodes => Some(Scope::Nodes),
+            Screen::Kind(_) | Screen::Secrets | Screen::CustomResources => Some(Scope::Kinds),
+            Screen::Pods
+            | Screen::Namespaces
+            | Screen::Events
+            | Screen::Problems
+            | Screen::Overview
+            | Screen::PortForwards
+            | Screen::Terminals
+            | Screen::NotBuilt => None,
+        }
+    }
+
     /// Opens a screen from a key or the palette: selects its tab and drops an open pod detail.
     fn go(&mut self, item: NavItem) {
-        self.shell.go(item);
+        self.leave_editor_for(item);
         self.detail = None;
-    }
-
-    /// The pod the "logs" and "delete" commands act on: the open detail's, else the selected
-    /// row's, as (namespace, name).
-    fn subject(&self) -> Option<(String, String)> {
-        let from_detail = self.detail.as_ref().and_then(|detail| {
-            let target = detail.target();
-            Some((target.namespace.clone()?, target.name.clone()))
-        });
-        from_detail.or_else(|| {
-            self.screens
-                .selected_pod()
-                .map(|(ns, name)| (ns.to_owned(), name.to_owned()))
-        })
-    }
-
-    /// Shows the logs of the subject pod: its detail on the Logs tab.
-    fn open_logs_of_subject(&mut self) {
-        let Some((namespace, name)) = self.subject() else {
-            return;
-        };
-        self.shell.go(NavItem::Pods);
-        let showing = self.detail.as_ref().is_some_and(|detail| {
-            let target = detail.target();
-            target.namespace.as_deref() == Some(namespace.as_str()) && target.name == name
-        });
-        if !showing {
-            self.open_pod(&namespace, &name);
-        }
-        if let Some(detail) = &mut self.detail {
-            detail.select_tab(DetailTab::Logs);
-        }
-    }
-
-    /// Asks to delete the subject pod. The confirmation names context, namespace, kind, name and
-    /// effect (rule A4); nothing is deleted here.
-    fn delete_subject(&mut self) {
-        if let (Some(context), Some((namespace, name))) = (&self.current, self.subject()) {
-            let target = ObjectRef {
-                context: context.clone(),
-                namespace: Some(namespace),
-                kind: ResourceKind::Pod,
-                name,
-            };
-            self.confirm
-                .request(&self.api, CoreAction::DeletePod, target);
-        }
     }
 
     /// Carries out a screen's request. `true` when it changed something that needs another frame:
@@ -685,7 +665,10 @@ impl Running {
                 self.start_events();
             }
             // Leaving the Pods screen drops the detail and its events watch (rule D4).
-            ShellEvent::NavSelected(_) | ShellEvent::TabClosed(_) => self.detail = None,
+            ShellEvent::NavSelected(_) | ShellEvent::TabClosed(_) => {
+                self.detail = None;
+                self.w5.edit = None;
+            }
             ShellEvent::ThemeToggled => toggle_theme(ui),
             ShellEvent::PaletteRequested if !self.confirm.is_open() => {
                 self.keymap_open = false;
@@ -720,6 +703,7 @@ impl Running {
         self.events = None;
         self.problems = None;
         self.detail = None;
+        self.w5.context_changed();
         // Everything the Wave 4 screens had open was the old context's; discovery is asked again.
         self.w4 = wave4::Wave4::opened(&self.api, &id);
         // The palette's lists and the keys' targets were the old context's.
@@ -797,3 +781,5 @@ impl eframe::App for App {
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod tests_wave5;

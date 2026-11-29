@@ -234,4 +234,8 @@ impl ClusterBackend for SrelensBackend {
     fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>> {
         cluster_info::server_version(Arc::clone(&self.cache), context)
     }
+
+    // Apply, terminals, node shells and forwards are not wired to srelens yet (Wave 5 step 0).
+    // Every request says so, and nothing is created, replaced or deleted.
+    crate::unscripted_wave5!("not wired yet");
 }

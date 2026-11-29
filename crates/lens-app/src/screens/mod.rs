@@ -11,6 +11,7 @@
 mod crds;
 mod deployments;
 mod events;
+mod forwards;
 pub(crate) use events::Target;
 mod kinds;
 pub(crate) use kinds::DetailRead;
@@ -25,7 +26,10 @@ mod problems;
 mod secrets;
 mod states;
 mod table;
+mod terminals;
+pub(crate) mod yaml;
 
+pub(crate) use pill::pill;
 pub use pill::{PillTone, namespace_label, namespace_tone, pod_tone};
 pub use pod_detail::{DetailTab, DetailView, PodDetailEvent, PodDetailScreen};
 
@@ -34,11 +38,11 @@ use crate::keymap::Action as Key;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{Frame, Label, Margin, Response, RichText, Sense, Stroke, TextEdit, Ui};
-use lens_api::{Api, Watch};
+use lens_api::{Api, TerminalSession, Watch};
 use lens_core::{
-    Action, ApiGroupKinds, CrdKind, CustomList, DeploymentRow, EventRow, KindList, KindRow,
-    NamespaceRow, NamespaceScope, NodeRow, NodeUsage, ObjectRef, Overview, PodRow, Problem,
-    QueryResult, SecretRow,
+    Action, ApiGroupKinds, ContextId, CrdKind, CustomList, DeploymentRow, EventRow, ForwardSummary,
+    KindList, KindRow, NamespaceRow, NamespaceScope, NodeRow, NodeUsage, ObjectRef, Overview,
+    PodRow, Problem, QueryResult, ResourceKind, SecretRow,
 };
 use std::time::SystemTime;
 
@@ -98,6 +102,12 @@ pub(crate) struct Feeds<'a> {
     /// What `Api::overview` made of the watches, `None` until something has answered and when
     /// Overview is not shown.
     pub overview: Option<&'a QueryResult<Overview>>,
+    /// The port forwards the engine holds, in the order they were started (all contexts).
+    pub forwards: &'a [ForwardSummary],
+    /// The terminal sessions the app holds, in the order they were opened (all contexts).
+    pub terminals: &'a [TerminalSession],
+    /// The open Edit YAML screen's object, `None` when it is closed.
+    pub edit: Option<&'a yaml::EditTarget>,
 }
 
 /// What a screen asks the app to do. The app is the one that talks to the confirmation gate and
@@ -178,6 +188,41 @@ impl Screens {
         self.pods.selected = Some((namespace.to_owned(), name.to_owned()));
     }
 
+    /// The object `Y` edits: the selected row of the list on `screen`, in `context`. `None` when
+    /// the screen has no editable rows (Secrets are never edited as YAML, rule D7) or nothing is
+    /// selected.
+    pub fn selected_object(
+        &self,
+        screen: crate::shell::Screen,
+        context: &ContextId,
+    ) -> Option<ObjectRef> {
+        use crate::shell::Screen;
+        match screen {
+            Screen::Pods => self
+                .pods
+                .selected
+                .as_ref()
+                .map(|(namespace, name)| ObjectRef {
+                    context: context.clone(),
+                    namespace: Some(namespace.clone()),
+                    kind: ResourceKind::Pod,
+                    name: name.clone(),
+                }),
+            Screen::Deployments => self.deployments.selected_object(),
+            Screen::Nodes => self.nodes.selected_object(),
+            Screen::Kind(_) => self.kinds.selected_object(),
+            Screen::Namespaces
+            | Screen::Events
+            | Screen::Problems
+            | Screen::Overview
+            | Screen::Secrets
+            | Screen::CustomResources
+            | Screen::PortForwards
+            | Screen::Terminals
+            | Screen::NotBuilt => None,
+        }
+    }
+
     /// Passes a key of a list scope ([`crate::keymap::Scope::Pods`], `Deployments` or `Nodes`)
     /// to the list of `screen`. Moving and filtering happen when the list is drawn, where the
     /// rows as shown are known; opening needs only the selection.
@@ -193,6 +238,8 @@ impl Screens {
             | crate::shell::Screen::Events
             | crate::shell::Screen::Problems
             | crate::shell::Screen::Overview
+            | crate::shell::Screen::PortForwards
+            | crate::shell::Screen::Terminals
             | crate::shell::Screen::NotBuilt => {}
         }
     }
@@ -211,6 +258,9 @@ impl Screens {
             | Key::OpenLogs
             | Key::ShowYaml
             | Key::DeleteSelected
+            | Key::EditYaml
+            | Key::ToggleDock
+            | Key::CloseEditor
             | Key::Back
             | Key::CloseDetail
             | Key::Close => {}
@@ -328,6 +378,16 @@ impl Screens {
         feeds: &Feeds<'_>,
     ) {
         problems::show(ui, ctx, &mut self.problems, feeds, &mut self.requests);
+    }
+
+    /// Draws the Port forwards screen's body (a placeholder until its task lands).
+    pub(crate) fn show_forwards(ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        forwards::show(ui, ctx, feeds);
+    }
+
+    /// Draws the Terminals screen's body (a placeholder until its task lands).
+    pub(crate) fn show_terminals(ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        terminals::show(ui, ctx, feeds);
     }
 
     /// Draws the Namespaces screen's body: freshness line, then the table or the state.

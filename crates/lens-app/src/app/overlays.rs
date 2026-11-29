@@ -29,6 +29,7 @@ impl Running {
             subject: subject
                 .as_ref()
                 .map(|(namespace, name)| (namespace.as_str(), name.as_str())),
+            can_edit: self.edit_subject().is_some(),
             stamp: [
                 self.pods.as_ref().map(Watch::generation),
                 self.deployments.as_ref().map(Watch::generation),
@@ -62,6 +63,8 @@ impl Running {
                 Command::SwitchContext(id) => self.open_context(id),
                 Command::OpenLogs => self.open_logs_of_subject(),
                 Command::DeletePod => self.delete_subject(),
+                Command::EditYaml => self.edit_selected(),
+                Command::ToggleDock => self.toggle_dock(),
             },
         }
     }

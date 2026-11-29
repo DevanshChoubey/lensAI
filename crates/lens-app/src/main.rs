@@ -74,7 +74,11 @@ fn demo_backend() -> anyhow::Result<Arc<dyn ClusterBackend>> {
 /// destructive actions there ask for the typed name. Demo only: there is no settings source for
 /// protected contexts yet, and a real run marks none.
 fn demo_protected(app: App) -> App {
-    app.with_protected([lens_core::ContextId("prod-payments".to_owned())])
+    let app = app.with_protected([lens_core::ContextId("prod-payments".to_owned())]);
+    // The mock's three port forwards, as the fixture would report them (demo only).
+    #[cfg(feature = "demo")]
+    let app = app.with_demo_forwards();
+    app
 }
 
 /// The kubeconfig files to read: `KUBECONFIG` split by the OS path separator, else

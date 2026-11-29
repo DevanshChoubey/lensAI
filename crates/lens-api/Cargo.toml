@@ -21,6 +21,7 @@ srelens-kube.workspace = true
 jiff.workspace = true
 futures.workspace = true
 serde_yaml.workspace = true
+similar.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
