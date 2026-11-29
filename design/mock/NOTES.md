@@ -159,6 +159,24 @@ and EKS mode (see the twin rows below).
   sources state days actually read; INC-0411's evidence cites the changed object list and the live Deployment, not a
   Helm values change (D7); INC-0412's timeline says it was compared with Memory, no model; the memory fact "told by
   you in the assistant" is now typed in Memory; the activity log says Secret values, not Secrets, are never read.
+  **O14, how an approved change lands (Git).** Selector "Git: ..." (deep link `gitst=`), drawn on INC-0411
+  (desktop mode, any twin state) in the proposal pane; "Git: not managed (normal confirmation)" is the default and
+  leaves the old Approve flow. An object managed from Git (here Argo CD Application `payments-gateway-staging-eu`)
+  is never written directly by a twin proposal. **Proposal on a managed object**: the source it resolved
+  (`git.example.com/platform/payments-gateway-deploy`, `envs/staging-eu/values.yaml`), the patch as a diff, a
+  "Pull request check passed" note, **Open pull request** (says what is sent, to which host, with whose token, once) and
+  **Copy patch** (no credentials); no Approve button. **Pull request opened**: link, branch, what happens next (merge,
+  Argo CD sync, the twin re-checks and closes the incident; closed without merging keeps it open); incident status
+  becomes "Waiting for merge" and the timeline says nothing was written to the cluster. **Pull request refused**: the
+  host's reason as a typed kind (`PermissionDenied`, 403), "nothing created, not retried", what the user can do
+  (fix the token, Open pull request again by hand, Copy patch), other kinds listed in the footnote. **Source not
+  resolved**: `Unsupported` with the reason (the Application has 2 sources), Copy patch only, the patch is against the
+  rendered object and says its paths are not a repository file. **Apply directly dialog** (selector "Git: apply
+  directly dialog", or the small "Apply directly instead, without Git..." link in the other three states): names the
+  manager, the Helm dry run, the drift consequence (Argo CD reports out of sync and reverts at the next sync with
+  self-heal on), and always asks for the typed name (Destructive, even where the context is not protected). Confirming
+  applies as the normal flow does, then the approved pane and timeline repeat the drift warning. Changing the selector
+  resets INC-0411 to unapproved.
 
 ## egui notes
 
