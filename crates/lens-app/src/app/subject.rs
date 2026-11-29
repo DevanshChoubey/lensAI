@@ -1,11 +1,43 @@
 //! The pod the "logs" and "delete" keys and palette commands act on.
 
 use super::Running;
-use crate::screens::DetailTab;
+use crate::screens::{DetailTab, PodDetailScreen, side_pane};
 use crate::shell::NavItem;
 use lens_core::{Action as CoreAction, ObjectRef, ResourceKind};
 
 impl Running {
+    /// Opens the detail of a pod of the open context: reads it and watches its events. A detail
+    /// that was open is replaced, which drops its watch.
+    pub(super) fn open_pod(&mut self, namespace: &str, name: &str) {
+        // The second click of a double click, and every repeat of an arrow key, ask for the pod
+        // that is already shown: that keeps its reads and its tab.
+        let shown = self.detail.as_ref().is_some_and(|d| {
+            let target = d.target();
+            Some(&target.context) == self.current.as_ref()
+                && target.namespace.as_deref() == Some(namespace)
+                && target.name == name
+        });
+        if shown {
+            return;
+        }
+        if let Some(context) = &self.current {
+            self.detail = Some(PodDetailScreen::open(
+                &self.api,
+                context,
+                namespace,
+                name,
+                self.clock.now(),
+            ));
+        }
+    }
+
+    /// Opens a pod's detail as the full page: a link, the palette or a log source named the pod,
+    /// so there is no list row beside which a pane would sit.
+    pub(super) fn open_pod_page(&mut self, namespace: &str, name: &str) {
+        self.open_pod(namespace, name);
+        self.screens.pods_pane_event(side_pane::Event::Expand);
+    }
+
     /// The pod the "logs" and "delete" commands act on: the open detail's, else the selected
     /// row's, as (namespace, name).
     pub(super) fn subject(&self) -> Option<(String, String)> {
@@ -31,7 +63,7 @@ impl Running {
             target.namespace.as_deref() == Some(namespace.as_str()) && target.name == name
         });
         if !showing {
-            self.open_pod(&namespace, &name);
+            self.open_pod_page(&namespace, &name);
         }
         if let Some(detail) = &mut self.detail {
             detail.select_tab(DetailTab::Logs);

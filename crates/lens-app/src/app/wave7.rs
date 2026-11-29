@@ -420,7 +420,7 @@ impl Running {
         {
             self.shell.go(NavItem::Pods);
             self.screens.select_pod(namespace, &o.name);
-            self.open_pod(namespace, &o.name);
+            self.open_pod_page(namespace, &o.name);
             return;
         }
         self.go(nav_of(kind));

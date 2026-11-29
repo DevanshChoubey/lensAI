@@ -164,12 +164,16 @@ pub(super) fn show(
     ctx: &ContentCtx<'_>,
     state: &State,
     shown: &[&NodeRow],
-    counts: &PodCounts,
-    usage: &Usage,
+    (counts, usage): (&PodCounts, &Usage),
+    narrowed: bool,
 ) -> Picked {
+    let mut columns = COLUMNS;
+    if narrowed {
+        table::drop_optional(&mut columns);
+    }
     let spec = TableSpec {
         id: "nodes-table",
-        columns: &COLUMNS,
+        columns: &columns,
         sort: state.sort,
         row_count: shown.len(),
     };

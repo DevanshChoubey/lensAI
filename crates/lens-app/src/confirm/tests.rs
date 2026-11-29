@@ -391,7 +391,9 @@ fn an_accepted_delete_closes_the_dialog_and_toasts_the_backends_words_without_re
     assert_eq!(spy.executes(), 1);
     assert_eq!(spy.versions(), vec![FIXTURE_RESOURCE_VERSION.to_owned()]);
     // The list changes only when the watch says so (rule C5): the pod is still there.
-    h.get_by_label("api-1");
+    // derived: a row click opens its pane (owner's feedback), so the pod is named twice: its row
+    // and the pane's header.
+    assert_eq!(h.get_all_by_label("api-1").count(), 2);
     h.get_by_label("Live, watching 1 pod");
 }
 
