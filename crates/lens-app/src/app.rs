@@ -19,8 +19,7 @@ use lens_core::{
     NamespaceScope, NodeRow, PodRow, Problem, QueryResult, ResultScope,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
-use std::time::SystemTime;
+use std::{sync::Arc, time::SystemTime};
 
 mod content;
 mod demo_open;
@@ -302,8 +301,7 @@ impl Running {
         let w4 = self.w4.feeds(screen_now, &latest4);
         let w6 = self.w6.feeds(screen_now, now, &latest6);
         let forwards = self.api.forwards();
-        let hint = self.hint_context();
-        let right = self.hint_right(&views);
+        let (hint, right) = (self.hint_context(), self.hint_right(&views));
         let screens = &mut self.screens;
         let api = &self.api;
         let detail = self.detail.as_mut();
@@ -344,6 +342,7 @@ impl Running {
             releases: w6.releases,
             topology: w6.topology,
             helm_values: w6.helm_values,
+            helm_detail: w6.helm_detail,
         };
         keymap::view::hint_bar(ui, &current_theme(ui), hint, &right);
         let edit = self.w5.edit.as_mut();
@@ -586,6 +585,7 @@ impl Running {
             }
             Request::Forward(target) => self.open_forward(&target),
             Request::Terminal(request) => self.terminal_request(request),
+            Request::Helm(request) => self.helm_request(request),
         }
     }
 

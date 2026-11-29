@@ -13,16 +13,6 @@
 //! - the open context or the namespace scope is not the one it was revealed in;
 //! - the app locks ([`HelmValues::wipe`]; there is no lock in the app yet).
 
-// `hold` and `gone` and the view's `release`, `revision` and `value` are the Helm releases screen's
-// (task H2, `docs/plans/wave-6.md`); until it lands only the tests reach them.
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "used by the Helm releases screen task (H2); tests reach them now"
-    )
-)]
-
 use lens_api::RevealedValues;
 use lens_core::{ContextId, NamespaceScope, ReleaseRef, SecretValue};
 use std::fmt;

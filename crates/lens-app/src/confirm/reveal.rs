@@ -32,7 +32,7 @@ pub(super) enum Failure {
 }
 
 impl Failure {
-    fn of(error: &QueryError) -> Self {
+    pub(super) fn of(error: &QueryError) -> Self {
         let message = error.message.clone();
         match error.kind {
             QueryErrorKind::Conflict => Self::Conflict(message),

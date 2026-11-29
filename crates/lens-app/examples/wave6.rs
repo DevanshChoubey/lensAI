@@ -105,12 +105,10 @@ fn main() -> Result<()> {
     let mut h = harness(FixtureBackend::demo_dropping_after(long), false);
     open(&mut h, egui::Key::Num2, "Pods")?;
     h.key_press(egui::Key::H);
-    wait_for(&mut h, "the Helm placeholder", |h| {
-        has(h, "The Helm releases screen is built in a later task")
+    wait_for(&mut h, "the Helm releases screen", |h| {
+        has(h, "Helm storage has no watch")
     })?;
-    wait_for(&mut h, "the release read", |h| {
-        has(h, "Helm storage was read.")
-    })?;
+    wait_for(&mut h, "the release read", |h| has(h, "Snapshot taken"))?;
     save(&mut h, "wave6-helm")?;
     h.key_press(egui::Key::T);
     wait_for(&mut h, "the Topology placeholder", |h| {

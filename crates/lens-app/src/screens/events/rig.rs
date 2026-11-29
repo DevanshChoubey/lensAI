@@ -131,6 +131,7 @@ impl Rig {
             releases: None,
             topology: None,
             helm_values: None,
+            helm_detail: None,
         };
         let scope = NamespaceScope::All;
         let view = ShellView {
