@@ -64,7 +64,10 @@ pub(super) fn draw(
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             input_row(ui, theme, state);
             state.refresh(source);
+            // `.palette ul{padding:6px}`.
+            ui.add_space(6.0);
             picked = list(ui, theme, state, max_list);
+            ui.add_space(6.0);
             footer(ui, theme);
         });
     Outcome {
@@ -77,7 +80,7 @@ pub(super) fn draw(
 fn input_row(ui: &mut Ui, theme: &Theme, state: &mut OpenState) {
     let p = theme.palette;
     let rect = Frame::new()
-        .inner_margin(Margin::symmetric(16, 0))
+        .inner_margin(Margin::symmetric(16, 12))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
@@ -92,7 +95,7 @@ fn input_row(ui: &mut Ui, theme: &Theme, state: &mut OpenState) {
                         .hint_text(PLACEHOLDER)
                         .font(FontId::proportional(15.0))
                         .frame(Frame::NONE)
-                        .margin(Margin::symmetric(0, 16))
+                        .margin(Margin::ZERO)
                         .desired_width(f32::INFINITY),
                 );
                 // Typing is what the palette is for: the input keeps the keyboard.
