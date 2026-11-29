@@ -332,7 +332,7 @@ fn facts(ui: &mut Ui, ctx: &ContentCtx<'_>, detail: &KindDetail) {
             .show(ui, |ui| {
                 for (label, value) in &detail.facts {
                     ui.label(RichText::new(label).color(p.ink_3));
-                    cell::draw(ui, &p, ctx.view.now, value);
+                    cell::draw_full(ui, &p, ctx.view.now, value);
                     ui.end_row();
                 }
             });
@@ -381,7 +381,7 @@ fn rows_table(ui: &mut Ui, ctx: &ContentCtx<'_>, id: &str, columns: &[String], r
             ui.end_row();
             for row in rows {
                 for value in row {
-                    cell::draw(ui, &p, ctx.view.now, value);
+                    cell::draw_full(ui, &p, ctx.view.now, value);
                 }
                 ui.end_row();
             }

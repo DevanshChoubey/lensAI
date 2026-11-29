@@ -13,6 +13,23 @@ use std::time::SystemTime;
 /// What `Unknown` shows when its reason is empty: never a blank cell (rule A1).
 const NO_REASON: &str = "unknown";
 
+/// Draws one cell where there is no column to clip it to (the detail panel's facts and tables):
+/// text is shown in full instead of cut with an ellipsis. Everything else is [`draw`].
+pub(super) fn draw_full(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
+    match cell {
+        Cell::Text(text) => {
+            ui.add(egui::Label::new(RichText::new(text).color(p.ink)).extend());
+        }
+        Cell::Count { .. }
+        | Cell::Status { .. }
+        | Cell::Number(_)
+        | Cell::Time(_)
+        | Cell::Duration(_)
+        | Cell::None
+        | Cell::Unknown { .. } => draw(ui, p, now, cell),
+    }
+}
+
 /// Draws one cell.
 pub(super) fn draw(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
     match cell {
