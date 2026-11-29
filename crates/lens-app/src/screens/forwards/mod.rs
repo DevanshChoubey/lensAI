@@ -42,6 +42,17 @@ pub(crate) struct State {
 }
 
 impl State {
+    /// Opens the New forward dialog filled in for `target`: the Forward buttons of the pod and
+    /// Service details. Nothing is started; the user still types the ports and presses Start.
+    /// `false` when `target` is a kind that cannot be forwarded to.
+    pub(crate) fn open_for(&mut self, target: &lens_core::ObjectRef) -> bool {
+        let Some(form) = Form::for_target(target) else {
+            return false;
+        };
+        self.dialog = Some(form);
+        true
+    }
+
     /// Whether the dialog is open: the screens' keys wait for it.
     pub(crate) fn modal_open(&self) -> bool {
         self.dialog.is_some()

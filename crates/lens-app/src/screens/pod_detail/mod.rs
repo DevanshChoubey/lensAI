@@ -69,6 +69,8 @@ pub enum PodDetailEvent {
     },
     /// Open the Edit YAML screen for this pod.
     Edit(ObjectRef),
+    /// Open the New forward dialog for this pod (the Forward button).
+    Forward(ObjectRef),
     /// Go back to the Pods list (the crumb or Esc).
     Close,
 }
@@ -487,7 +489,7 @@ impl PodDetailScreen {
         }
     }
 
-    /// The actions. Logs, Edit and Delete are real; Shell, Forward and
+    /// The actions. Logs, Forward, Edit and Delete are real; Shell and
     /// Evict are in the mock and not built, so they are dimmed.
     fn actions(&mut self, ui: &mut Ui, view: &DetailView<'_>, events: &mut Vec<PodDetailEvent>) {
         let p = view.theme.palette;
@@ -496,11 +498,14 @@ impl PodDetailScreen {
             if action(ui, &p, theme::icons::SCROLL, "Logs", Some("L"), false, true).clicked() {
                 self.open_logs(events);
             }
-            for (icon, label, key) in [
-                (theme::icons::TERMINAL_WINDOW, "Shell", "S"),
-                (theme::icons::PLUGS_CONNECTED, "Forward", "F"),
-            ] {
-                action(ui, &p, icon, label, Some(key), false, false).on_hover_text(NOT_BUILT);
+            let shell = (theme::icons::TERMINAL_WINDOW, "Shell", Some("S"));
+            action(ui, &p, shell.0, shell.1, shell.2, false, false).on_hover_text(NOT_BUILT);
+            let (icon, label) = (theme::icons::PLUGS_CONNECTED, "Forward");
+            if action(ui, &p, icon, label, Some("F"), false, true)
+                .on_hover_text("Forward a local port to this pod")
+                .clicked()
+            {
+                events.push(PodDetailEvent::Forward(self.target.clone()));
             }
             if action(
                 ui,

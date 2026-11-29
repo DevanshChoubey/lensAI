@@ -3,8 +3,8 @@
 //! links, pills and notes. Everything shown is in the [`KindDetail`] `lens-api` read (rule C5);
 //! the panel maps cells to widgets and links to clicks.
 //!
-//! Edit opens the Edit YAML screen. Left out, not faked: the mock's Delete, Forward, Run now and
-//! Suspend buttons. None of them is in the action set yet, and a button that does nothing is
+//! Edit opens the Edit YAML screen, and a Service's Forward opens the New forward dialog for it.
+//! Left out, not faked: the mock's Delete, Run now and Suspend buttons. None of them is in the action set yet, and a button that does nothing is
 //! worse than none (rule A4).
 
 use super::cell;
@@ -22,8 +22,11 @@ use egui::{
 };
 use lens_core::{
     Cell, DetailSection, KindDetail, KindList, KindRow, ObjectLink, ObjectRef, QueryError,
-    QueryErrorKind, QueryResult, ResultScope, SectionBody, Tone,
+    QueryErrorKind, QueryResult, ResourceKind, ResultScope, SectionBody, Tone,
 };
+
+/// The hover text of a Service's Forward button.
+const FORWARD_HINT: &str = "Forward a local port to this service";
 
 /// What the user did in the panel.
 #[derive(Debug)]
@@ -34,6 +37,8 @@ pub(super) enum Event {
     Open(Target),
     /// Edit: open the Edit YAML screen for the object.
     Edit(ObjectRef),
+    /// Forward: open the New forward dialog for the Service.
+    Forward(ObjectRef),
 }
 
 /// Draws the panel for `key`. `row` is that object in the latest list, or `None` when the list
@@ -146,14 +151,27 @@ fn head(
             });
             if let Some(target) = key.object() {
                 ui.add_space(12.0);
-                let edit = Button::new(RichText::new("Edit").color(p.ink))
-                    .fill(p.sheet)
-                    .stroke(Stroke::new(1.0, p.line_2))
-                    .corner_radius(egui::CornerRadius::same(theme.radii.m))
-                    .min_size(vec2(0.0, theme.spacing.control_height));
-                if ui.add(edit).clicked() {
-                    *event = Some(Event::Edit(target));
-                }
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let button = |label: &str| {
+                        Button::new(RichText::new(label).color(p.ink))
+                            .fill(p.sheet)
+                            .stroke(Stroke::new(1.0, p.line_2))
+                            .corner_radius(egui::CornerRadius::same(theme.radii.m))
+                            .min_size(vec2(0.0, theme.spacing.control_height))
+                    };
+                    if ui.add(button("Edit")).clicked() {
+                        *event = Some(Event::Edit(target.clone()));
+                    }
+                    if target.kind == ResourceKind::Service
+                        && ui
+                            .add(button("Forward"))
+                            .on_hover_text(FORWARD_HINT)
+                            .clicked()
+                    {
+                        *event = Some(Event::Forward(target));
+                    }
+                });
             }
         });
 }
@@ -275,7 +293,10 @@ fn failed(ui: &mut Ui, theme: &Theme, context: &str, error: &QueryError) {
             format!("The kubeconfig entry for {context} cannot be used"),
             "Fix the entry, then open the context again.".to_owned(),
         ),
-        QueryErrorKind::Conflict | QueryErrorKind::Refused | QueryErrorKind::Other => (
+        QueryErrorKind::Conflict
+        | QueryErrorKind::Refused
+        | QueryErrorKind::Unsupported
+        | QueryErrorKind::Other => (
             CardTone::Bad,
             "Could not read this object".to_owned(),
             "Nothing is shown, because none of it would be current.".to_owned(),

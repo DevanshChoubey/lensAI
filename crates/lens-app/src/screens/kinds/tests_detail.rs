@@ -7,6 +7,7 @@
 
 use super::rig::{self, H, see, shown};
 use crate::app::tests::wait_until;
+use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use lens_api::FixtureBackend;
 
@@ -72,9 +73,57 @@ fn a_detail_offers_edit_and_says_the_other_actions_are_not_built() {
     // Edit YAML screen (task V) reads and applies through `Api::prepare_apply`, so the old pin
     // that the panel had no buttons became "Edit is the one button, and the note still says the
     // rest is not built yet".
+    // Changed in the Wave 5 close-out (docs/interface-requests.md, "Forward hook"): a Service
+    // also has Forward now, which opens the existing New forward dialog. Observed in
+    // design/mock/index.html `kindDetail`: a service's actions are Edit, Forward and Delete.
     let mut h = staging();
     open_row(&mut h, "Services", "checkout-api");
     assert!(h.query_by_label("Delete").is_none());
     h.get_by_label("Edit");
+    h.get_by_label("Forward");
     see(&mut h, "not built yet");
+}
+
+#[test]
+fn a_services_forward_opens_the_new_forward_dialog_filled_in_for_it() {
+    // derived: the dialog's own fields (`FORMS.forward` in the mock) are service name and
+    // namespace; Forward only fills them, the user types the ports (nothing is started).
+    let mut h = staging();
+    open_row(&mut h, "Services", "checkout-api");
+    h.get_by_label("Forward").click();
+    see(&mut h, "New port forward");
+    see(&mut h, "Start forward");
+    assert_eq!(
+        h.get_by_role_and_label(Role::TextInput, "Service name")
+            .value()
+            .as_deref(),
+        Some("checkout-api")
+    );
+    assert_eq!(
+        h.get_by_role_and_label(Role::TextInput, "Namespace")
+            .value()
+            .as_deref(),
+        Some("checkout")
+    );
+}
+
+#[test]
+fn a_pods_forward_opens_the_dialog_for_that_pod() {
+    // derived: as above, for a pod: the toggle is on Pod and the name is the pod's.
+    let mut h = staging();
+    open_row(&mut h, "Services", "checkout-api");
+    see(&mut h, "checkout-api-7d9f8c6b5-2xkqp");
+    h.get_by_label("checkout-api-7d9f8c6b5-2xkqp").click();
+    wait_until(&mut h, "the pod's detail", |h| {
+        h.state().open_detail() == Some(("checkout", "checkout-api-7d9f8c6b5-2xkqp"))
+    });
+    see(&mut h, "Containers");
+    h.get_by_label("Forward").click();
+    see(&mut h, "New port forward");
+    assert_eq!(
+        h.get_by_role_and_label(Role::TextInput, "Pod name")
+            .value()
+            .as_deref(),
+        Some("checkout-api-7d9f8c6b5-2xkqp")
+    );
 }
