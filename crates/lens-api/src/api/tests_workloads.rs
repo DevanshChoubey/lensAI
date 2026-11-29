@@ -391,6 +391,16 @@ fn demo_api() -> Api {
     )))
 }
 
+trait Fresh {
+    fn freshness(&self) -> Option<Freshness>;
+}
+
+impl<T> Fresh for super::Watch<T> {
+    fn freshness(&self) -> Option<Freshness> {
+        freshness_of(self)
+    }
+}
+
 fn freshness_of<T>(watch: &super::Watch<T>) -> Option<Freshness> {
     match watch.latest()?.as_ref() {
         QueryResult::Value(snapshot) => Some(snapshot.freshness),
@@ -426,15 +436,18 @@ fn problems_from_dropped_watches_are_stale() {
         nodes: Some(&nodes),
         events: None,
     };
+    // The three watches drop on their own timers. The problem list is `Stale` as soon as ONE of
+    // them is, while the problems found from the others are still live, so the wait is for every
+    // source to be stale, not for the list's freshness (which only means "at least one").
     wait_until(|| {
-        matches!(
-            api.problems(&context, &sources),
-            Some(QueryResult::Value(ref s)) if matches!(s.freshness, Freshness::Stale { .. })
-        )
+        [&pods as &dyn Fresh, &deployments, &nodes]
+            .iter()
+            .all(|w| matches!(w.freshness(), Some(Freshness::Stale { .. })))
     });
     let Some(QueryResult::Value(snapshot)) = api.problems(&context, &sources) else {
         panic!("expected problems");
     };
+    assert!(matches!(snapshot.freshness, Freshness::Stale { .. }));
     assert!(snapshot.value.len() > 1, "{:?}", snapshot.value);
     assert!(
         snapshot

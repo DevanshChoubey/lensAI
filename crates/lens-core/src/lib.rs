@@ -63,7 +63,7 @@ pub use helm_history::UnreadableRevisions;
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
 pub use kinds::KindList;
 pub use lock::{LockState, LockWhy, SignInAttempt};
-pub use logs::{LogLine, StreamState, sanitize_log_text};
+pub use logs::{LogLine, LogNotice, StreamState, is_kubelet_restart_line, sanitize_log_text};
 pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
 };

@@ -10,7 +10,9 @@
 use super::wave7::{bind_revision, refused};
 use super::{Api, ProposalReview, Ticket};
 use crate::assistant::{TurnShared, drive};
-use crate::twin::{Checked, Engine, InvestigationTicket, TwinSeed, TwinStore, TwinTick, locked};
+#[cfg(any(test, feature = "fixtures"))]
+use crate::twin::TwinSeed;
+use crate::twin::{Checked, Engine, InvestigationTicket, TwinStore, TwinTick, locked};
 use lens_core::{
     ActivityEntry, ActivityFilter, ApprovalRecord, AssistantError, BoundTo, ContextId,
     ConversationId, Coverage, Fact, FindingFilter, GapWhy, Incident, IncidentId,
@@ -173,6 +175,7 @@ impl Api {
 
     fn unless_not_built(&self) -> Result<(), TwinError> {
         match self.tw.engine {
+            #[cfg(any(test, feature = "fixtures"))]
             Engine::Fixture => Ok(()),
             Engine::NotBuilt => Err(TwinError::not_built()),
         }

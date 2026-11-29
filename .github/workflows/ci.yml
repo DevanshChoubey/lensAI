@@ -94,9 +94,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # lens-api's non-test build has a dead-code warning (SignInProof::new, used by tests only);
-      # the lint job covers warnings with --all-features, so this job does not deny them.
-      RUSTFLAGS: ""
       E2E_KUBECONFIG: ${{ github.workspace }}/e2e/.kube/config
       # The runner is online: no --offline here (run.sh defaults to it for local runs).
       E2E_CARGO_FLAGS: --locked

@@ -28,7 +28,9 @@ mod store;
 mod tick;
 mod view;
 
-pub(crate) use data::{Registered, TwinData, locked};
+#[cfg(any(test, feature = "fixtures"))]
+pub(crate) use data::Registered;
+pub(crate) use data::{TwinData, locked};
 pub use investigate::{InvestigationPoll, InvestigationTicket};
 pub(crate) use investigate::{abort, finish_ok, preflight};
 pub(crate) use landing::landing_refusal;
@@ -56,6 +58,7 @@ pub(crate) enum Engine {
     /// Detectors and the runner are not built: every flow that needs them is `Unsupported`.
     NotBuilt,
     /// The fixture seed stands in for the detectors.
+    #[cfg(any(test, feature = "fixtures"))]
     Fixture,
 }
 
