@@ -57,7 +57,7 @@ kind load docker-image "$IMAGE" --name "$NAME"
 k wait --for=condition=Ready node --all --timeout=120s
 
 echo "e2e: resetting the scenario namespaces"
-k delete namespace payments billing net-e2e delivery-e2e --ignore-not-found --wait=true --timeout=180s
+k delete namespace payments billing net-e2e delivery-e2e scale-e2e --ignore-not-found --wait=true --timeout=180s
 # Wave 13 (13a): cluster-scoped net objects are not removed with their namespace. Delete them by
 # explicit name (a file-based delete fails with "no matches for kind" when the CRDs are absent).
 k delete validatingadmissionpolicybinding lens-e2e-net-binding --ignore-not-found --wait=true --timeout=60s
@@ -72,6 +72,17 @@ k wait --for=condition=Established --timeout=60s \
   crd/gateways.gateway.networking.k8s.io \
   crd/httproutes.gateway.networking.k8s.io
 k apply -f "$SCENARIO/21-net.yaml"
+# Wave 11 (scaling): hand-written VPA, KEDA and Karpenter CRDs, then the scenario that uses them.
+k delete crd verticalpodautoscalers.autoscaling.k8s.io scaledobjects.keda.sh triggerauthentications.keda.sh clustertriggerauthentications.keda.sh nodepools.karpenter.sh nodeclaims.karpenter.sh --ignore-not-found --wait=true --timeout=120s
+k apply -f "$SCENARIO/30-scaling-crds.yaml"
+k wait --for=condition=Established --timeout=60s \
+  crd/verticalpodautoscalers.autoscaling.k8s.io \
+  crd/scaledobjects.keda.sh \
+  crd/triggerauthentications.keda.sh \
+  crd/clustertriggerauthentications.keda.sh \
+  crd/nodepools.karpenter.sh \
+  crd/nodeclaims.karpenter.sh
+k apply -f "$SCENARIO/31-scaling.yaml"
 # Wave 10: the hand-written delivery CRDs are cluster-scoped, so they go by explicit name.
 k delete crd applications.argoproj.io rollouts.argoproj.io analysisruns.argoproj.io kustomizations.kustomize.toolkit.fluxcd.io --ignore-not-found --wait=true --timeout=120s
 k apply -f "$SCENARIO/30-delivery-crds.yaml"

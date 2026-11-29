@@ -99,6 +99,11 @@ impl DeliveryState {
                 }
             }
         }
+        for (info, scenario) in contexts {
+            for (group, plural, ns, name, rv) in super::scaling::versions(&scenario.scaling) {
+                versions.insert((info.id.0.clone(), group, plural, ns, name), rv);
+            }
+        }
         Self {
             versions: Arc::new(Mutex::new(versions)),
             applied: Arc::default(),
@@ -354,13 +359,16 @@ pub fn crd_kind(family: OperatorFamily) -> CrdKind {
         OperatorFamily::ArgoCd => ("v1alpha1", "Application"),
         OperatorFamily::Flux => ("v1", "Kustomization"),
         OperatorFamily::ArgoRollouts => ("v1alpha1", "Rollout"),
+        OperatorFamily::Keda => ("v1alpha1", "ScaledObject"),
+        OperatorFamily::Karpenter => ("v1", "NodePool"),
+        OperatorFamily::Vpa => ("v1", "VerticalPodAutoscaler"),
     };
     CrdKind {
         group: family.group().to_owned(),
         version: version.to_owned(),
         kind: kind.to_owned(),
         plural: family.plural().to_owned(),
-        namespaced: true,
+        namespaced: family != OperatorFamily::Karpenter,
         access: Access::Listable,
     }
 }

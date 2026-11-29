@@ -13,11 +13,20 @@ pub enum OperatorFamily {
     Flux,
     /// Argo Rollouts (`argoproj.io` `Rollout`).
     ArgoRollouts,
+    /// KEDA (`keda.sh` `ScaledObject`), Wave 11.
+    Keda,
+    /// Karpenter (`karpenter.sh` `NodePool`), Wave 11.
+    Karpenter,
+    /// Vertical Pod Autoscaler (`autoscaling.k8s.io` `VerticalPodAutoscaler`), Wave 11.
+    Vpa,
 }
 
 impl OperatorFamily {
-    /// Every family, in the order screens show them.
+    /// The delivery families (Wave 10), in the order screens show them.
     pub const ALL: [Self; 3] = [Self::ArgoCd, Self::Flux, Self::ArgoRollouts];
+
+    /// The scaling families (Wave 11), in the order the scaling home shows them.
+    pub const SCALING: [Self; 3] = [Self::Keda, Self::Vpa, Self::Karpenter];
 
     /// The name shown to the user: the upstream project's own name.
     pub fn label(self) -> &'static str {
@@ -25,6 +34,9 @@ impl OperatorFamily {
             Self::ArgoCd => "Argo CD",
             Self::Flux => "Flux",
             Self::ArgoRollouts => "Argo Rollouts",
+            Self::Keda => "KEDA",
+            Self::Karpenter => "Karpenter",
+            Self::Vpa => "Vertical Pod Autoscaler",
         }
     }
 
@@ -35,6 +47,9 @@ impl OperatorFamily {
             Self::ArgoCd => "applications.argoproj.io",
             Self::Flux => "kustomizations.kustomize.toolkit.fluxcd.io",
             Self::ArgoRollouts => "rollouts.argoproj.io",
+            Self::Keda => "scaledobjects.keda.sh",
+            Self::Karpenter => "nodepools.karpenter.sh",
+            Self::Vpa => "verticalpodautoscalers.autoscaling.k8s.io",
         }
     }
 
@@ -43,6 +58,9 @@ impl OperatorFamily {
         match self {
             Self::ArgoCd | Self::ArgoRollouts => "argoproj.io",
             Self::Flux => "kustomize.toolkit.fluxcd.io",
+            Self::Keda => "keda.sh",
+            Self::Karpenter => "karpenter.sh",
+            Self::Vpa => "autoscaling.k8s.io",
         }
     }
 
@@ -52,14 +70,17 @@ impl OperatorFamily {
             Self::ArgoCd => "applications",
             Self::Flux => "kustomizations",
             Self::ArgoRollouts => "rollouts",
+            Self::Keda => "scaledobjects",
+            Self::Karpenter => "nodepools",
+            Self::Vpa => "verticalpodautoscalers",
         }
     }
 
     /// The API versions of the probed kind this app parses.
     pub fn known_versions(self) -> &'static [&'static str] {
         match self {
-            Self::ArgoCd | Self::ArgoRollouts => &["v1alpha1"],
-            Self::Flux => &["v1"],
+            Self::ArgoCd | Self::ArgoRollouts | Self::Keda => &["v1alpha1"],
+            Self::Flux | Self::Karpenter | Self::Vpa => &["v1"],
         }
     }
 }

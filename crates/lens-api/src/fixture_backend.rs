@@ -42,6 +42,8 @@ mod test_hooks;
 pub(crate) use test_hooks::payments_gateway_yaml_for_tests;
 #[macro_use]
 mod net;
+#[macro_use]
+mod scaling;
 mod helpers;
 mod net_data;
 mod row_helpers;
@@ -55,6 +57,7 @@ pub(crate) use helpers::context_info;
 use helpers::{no_script, run, target, unknown_context, unknown_context_error};
 pub use net::NetScenario;
 pub(crate) use row_helpers::{namespace, pod};
+pub use scaling::{ScalingScenario, mock_inputs as mock_scaling_inputs};
 pub use wave5::{ApplyBehavior, ExecScript};
 pub use wave6::{HelmAvailability, HelmRun, HelmScenario, StoredRelease, StoredRevision};
 pub use wave6_data::{MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON};
@@ -204,6 +207,8 @@ pub struct Scenario {
     pub net: NetScenario,
     /// Operator presence and custom objects of the delivery tools (Wave 10).
     pub delivery: DeliveryScenario,
+    /// What the scaling tools show (Wave 11).
+    pub scaling: ScalingScenario,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -603,6 +608,7 @@ impl ClusterBackend for FixtureBackend {
     }
 
     net_backend_methods!();
+    scaling_fixture_methods!();
     fixture_delivery_methods!();
     fn operator_presence(
         &self,
