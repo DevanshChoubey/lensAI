@@ -69,6 +69,8 @@ pub enum PodDetailEvent {
     },
     /// Open the Edit YAML screen for this pod.
     Edit(ObjectRef),
+    /// Open a shell in this pod (pod exec); the app asks which container when there are several.
+    Shell(ObjectRef),
     /// Go back to the Pods list (the crumb or Esc).
     Close,
 }
@@ -487,7 +489,7 @@ impl PodDetailScreen {
         }
     }
 
-    /// The actions. Logs, Edit and Delete are real; Shell, Forward and
+    /// The actions. Logs, Shell, Edit and Delete are real; Forward and
     /// Evict are in the mock and not built, so they are dimmed.
     fn actions(&mut self, ui: &mut Ui, view: &DetailView<'_>, events: &mut Vec<PodDetailEvent>) {
         let p = view.theme.palette;
@@ -496,10 +498,8 @@ impl PodDetailScreen {
             if action(ui, &p, theme::icons::SCROLL, "Logs", Some("L"), false, true).clicked() {
                 self.open_logs(events);
             }
-            for (icon, label, key) in [
-                (theme::icons::TERMINAL_WINDOW, "Shell", "S"),
-                (theme::icons::PLUGS_CONNECTED, "Forward", "F"),
-            ] {
+            self.shell_button(ui, &p, events);
+            for (icon, label, key) in [(theme::icons::PLUGS_CONNECTED, "Forward", "F")] {
                 action(ui, &p, icon, label, Some(key), false, false).on_hover_text(NOT_BUILT);
             }
             if action(

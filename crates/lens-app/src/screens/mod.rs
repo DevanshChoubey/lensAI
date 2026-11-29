@@ -27,9 +27,9 @@ mod secrets;
 mod states;
 mod table;
 mod terminals;
+pub(crate) use terminals::TerminalRequest;
 pub(crate) mod yaml;
 
-pub(crate) use pill::pill;
 pub use pill::{PillTone, namespace_label, namespace_tone, pod_tone};
 pub use pod_detail::{DetailTab, DetailView, PodDetailEvent, PodDetailScreen};
 
@@ -38,7 +38,7 @@ use crate::keymap::Action as Key;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{Frame, Label, Margin, Response, RichText, Sense, Stroke, TextEdit, Ui};
-use lens_api::{Api, TerminalSession, Watch};
+use lens_api::{Api, Watch};
 use lens_core::{
     Action, ApiGroupKinds, ContextId, CrdKind, CustomList, DeploymentRow, EventRow, ForwardSummary,
     KindList, KindRow, NamespaceRow, NamespaceScope, NodeRow, NodeUsage, ObjectRef, Overview,
@@ -105,7 +105,13 @@ pub(crate) struct Feeds<'a> {
     /// The port forwards the engine holds, in the order they were started (all contexts).
     pub forwards: &'a [ForwardSummary],
     /// The terminal sessions the app holds, in the order they were opened (all contexts).
-    pub terminals: &'a [TerminalSession],
+    pub terminals: &'a [crate::dock::SessionRow],
+    /// The node-shell pods an earlier session left in the open context; `None` until read.
+    pub leftover: Option<&'a QueryResult<Vec<lens_core::NodeShellPod>>>,
+    /// What became of the debug pods of node shells closed here.
+    pub terminal_notes: &'a [crate::dock::CleanupNote],
+    /// Whether a closed node shell's pod is still being deleted.
+    pub terminal_closing: bool,
 }
 
 /// What a screen asks the app to do. The app is the one that talks to the confirmation gate and
@@ -147,6 +153,8 @@ pub(crate) enum Request {
     /// with `None`. The app opens the watch in the current scope and drops it when the screen is
     /// left.
     WatchCustom(Option<CrdKind>),
+    /// A terminal asked for from the Terminals screen, a pod's or a node's detail.
+    Terminal(terminals::TerminalRequest),
 }
 
 /// What the list screens remember between frames: sort order, filter text and the selected row.
@@ -263,6 +271,7 @@ impl Screens {
             | Key::EditYaml
             | Key::ToggleDock
             | Key::CloseEditor
+            | Key::OpenShell
             | Key::Back
             | Key::CloseDetail
             | Key::Close => {}
@@ -397,9 +406,14 @@ impl Screens {
         matches!(screen, crate::shell::Screen::PortForwards) && self.forwards.modal_open()
     }
 
-    /// Draws the Terminals screen's body (a placeholder until its task lands).
-    pub(crate) fn show_terminals(ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
-        terminals::show(ui, ctx, feeds);
+    /// Draws the Terminals screen's body.
+    pub(crate) fn show_terminals(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        terminals::show(ui, ctx, feeds, &mut self.requests);
     }
 
     /// Draws the Namespaces screen's body: freshness line, then the table or the state.

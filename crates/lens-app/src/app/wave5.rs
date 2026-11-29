@@ -12,46 +12,39 @@
 use super::Running;
 use crate::screens::yaml::Editor;
 use crate::shell::{NavItem, Screen};
-use lens_api::{Api, TerminalSession};
-use lens_core::{ObjectRef, TermSize, TerminalKind};
+use super::terminals::Leftover;
+use crate::dock::{Dock, Picker};
+use lens_api::Api;
+use lens_core::{ObjectRef, TerminalKind};
+use std::time::SystemTime;
 
 /// Everything the Wave 5 screens read, and the handles behind it.
 #[derive(Default)]
 pub(super) struct Wave5 {
     /// The open Edit YAML screen, with the text being edited; `None` when it is closed.
     pub(super) edit: Option<Editor>,
-    /// Whether the terminal dock is shown.
-    pub(super) dock_open: bool,
-    /// The open terminal sessions, in the order they were opened.
-    pub(super) terminals: Vec<TerminalSession>,
+    /// The terminal dock and its sessions.
+    pub(super) dock: Dock,
+    /// The container chooser of a shell being opened in a pod, when it is open.
+    pub(super) picker: Option<Picker>,
+    /// The node-shell pods an earlier session left in the open context.
+    pub(super) leftover: Leftover,
 }
 
 impl Wave5 {
-    /// Draws the dock above the hint bar when it is shown.
-    pub(super) fn show_dock(&self, ui: &mut egui::Ui) {
-        if self.dock_open {
-            let theme = super::current_theme(ui);
-            crate::dock::show(ui, &theme, &self.terminals);
-        }
-    }
-
-    /// Opens a terminal session for `kind` and keeps it. The session is `Connecting` until the
-    /// first byte (rule D1); nothing waits for it.
-    #[cfg_attr(
-        not(test),
-        allow(
-            dead_code,
-            reason = "task W opens sessions from the Shell key and the new-terminal menu"
-        )
-    )]
-    pub(super) fn open_terminal(&mut self, api: &Api, kind: &TerminalKind, size: TermSize) {
-        self.terminals.push(api.open_terminal(kind, size));
+    /// Opens a terminal session for `kind` and keeps it as a dock tab. The session is
+    /// `Connecting` until the first byte (rule D1); nothing waits for it.
+    pub(super) fn open_terminal(&mut self, api: &Api, kind: &TerminalKind, now: SystemTime) {
+        let session = api.open_terminal(kind, self.dock.size());
+        self.dock.add(session, now);
     }
 
     /// The context changed: an edit of the old context's object is closed. Sessions and forwards
     /// stay: they belong to the context they were opened for.
     pub(super) fn context_changed(&mut self) {
         self.edit = None;
+        self.picker = None;
+        self.leftover.forget();
     }
 }
 
@@ -119,7 +112,7 @@ impl Running {
 
     /// `Ctrl+J`: shows or hides the terminal dock.
     pub(super) fn toggle_dock(&mut self) {
-        self.w5.dock_open = !self.w5.dock_open;
+        self.w5.dock.toggle();
     }
 
     /// Whether a list whose rows `Y` edits is on show, and nothing else owns the keys.

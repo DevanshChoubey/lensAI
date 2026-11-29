@@ -94,6 +94,7 @@ impl State {
             | Action::EditYaml
             | Action::ToggleDock
             | Action::CloseEditor
+            | Action::OpenShell
             | Action::DeleteSelected
             | Action::Back
             | Action::Close => {}
@@ -228,6 +229,9 @@ fn body(
                 out.push(Request::Confirm { action, target });
             }
             Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
+            Some(detail::Event::Shell(target)) => {
+                out.push(Request::Terminal(crate::screens::TerminalRequest::NodeShell(target)));
+            }
             None => {}
         }
     });
