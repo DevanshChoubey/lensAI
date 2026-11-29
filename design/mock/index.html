@@ -1092,7 +1092,7 @@ function kindDetail(kind, key){
     acts=`<button class="btn" data-form="scale">Scale</button><button class="btn" data-confirm="restart" data-name="${d.name}" data-ns="${d.ns}">Restart</button><button class="btn">Roll back</button><button class="btn" data-go="logs">Logs</button><button class="btn" data-go="yaml">Edit</button><button class="btn danger" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">Delete</button>`;
   } else if (kind==="secrets"){ const s=SECRETS[key]; title=s[0]; kname="Secret"; ns=s[1];
     facts=[["Type",s[2]],["Keys",s[3]],["Age",s[4]],["Used by",s[0]==="registry-pull"?"3 pods (image pull)":"Deployment "+s[0].replace(/-db|-tls/,"")]];
-    extra=`<div class="dsec"><h3>Data</h3><table class="t"><tbody>${(s[2].includes("tls")?["tls.crt","tls.key"]:s[2].includes("docker")?[".dockerconfigjson"]:["host","user","password"]).map(k=>`<tr><td class="mono">${k}</td><td class="mono muted">hidden, ${k.length*9} bytes</td><td class="num"><button class="btn" data-confirm="reveal" data-name="${s[0]}" data-ns="${s[1]}">Reveal</button></td></tr>`).join("")}</tbody></table>
+    extra=`<div class="dsec"><h3>Data</h3><table class="t"><tbody>${(s[2].includes("tls")?["tls.crt","tls.key"]:s[2].includes("docker")?[".dockerconfigjson"]:["host","user","password"]).map(k=>`<tr><td class="mono">${k}</td><td class="mono muted">${S.revealed&&S.revealed.name===s[0]&&S.revealed.key===k?"":"hidden, "}${k.length*9} bytes</td><td class="num">${revealCell(s[0],s[1],k)}</td></tr>`).join("")}</tbody></table>
       <div class="muted" style="margin-top:6px">Sizes come from the API. Values never reach logs or the assistant.</div></div>`;
     acts=`<button class="btn" data-go="yaml">Edit</button><button class="btn danger" data-confirm="delete" >Delete</button>`;
   } else if (kind==="crds"){ title=key; kname="CustomResourceDefinition"; ns="";
@@ -1700,7 +1700,7 @@ const CONFIRMS = {
   restart:{verb:"Restart deployment", kind:"Deployment", write:true, effect:"The deployment rolls its pods one by one, as its strategy allows (maxUnavailable 0). Nothing else changes.", dry:"Dry run: allowed. The pod template gets a restartedAt annotation; 3 pods roll."},
   cordon:{verb:"Cordon node", kind:"Node", write:true, effect:"New pods are no longer scheduled on the node. Pods already on it keep running.", dry:"Dry run: allowed. spec.unschedulable becomes true."},
   uncordon:{verb:"Uncordon node", kind:"Node", write:true, effect:"The node accepts new pods again.", dry:"Dry run: allowed. spec.unschedulable becomes false."},
-  reveal:{verb:"Reveal secret values", kind:"Secret", effect:"The values are shown on screen for 60 seconds. They are not logged or sent to the assistant.", dry:"Permission check: get secrets allowed."},
+  reveal:{verb:"Reveal secret value", kind:"Secret", effect:"The value of one key is shown on screen for 60 seconds, then hidden again. It is not logged or sent to the assistant.", dry:"Permission check: get secrets allowed."},
 };
 function openConfirm(key, el){
   const c = CONFIRMS[key], cx = el?.dataset.cx ? byCtx(el.dataset.cx) : ctx();
@@ -1713,14 +1713,14 @@ function openConfirm(key, el){
   if (key==="apply") name = "payments-gateway";
   if (key==="bulk-delete") name = "3 selected pods";
   const kindLabel = el?.dataset.kind || c.kind;
-  S.pending = {key, ctx:cx.id, inc:el?.dataset.inc, alone:el?.dataset.alone};
-  const typed = cx.protected && key!=="reveal";
+  S.pending = {key, ctx:cx.id, inc:el?.dataset.inc, alone:el?.dataset.alone, skey:el?.dataset.skey, name, ns};
+  const typed = cx.protected;
   $("#scrim").innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="cf-t">
     <div class="dialog-h"><span class="dic"${c.write?' style="background:var(--info-soft);color:var(--info)"':""}>${ic(c.write?"info":"warning")}</span><div><h2 id="cf-t" style="font-size:16px">${c.verb}${key==="delete-generic"?" "+kindLabel.toLowerCase():""}?</h2><div class="muted" style="font-size:12px">Check the target before you confirm.</div></div></div>
     <div class="dialog-b">
       <dl class="target"><dt>Context</dt><dd class="ctxline"><span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${cx.color}"></span>${cx.name}${cx.protected?' <span class="badge acc">protected</span>':""}</dd>
         <dt>Namespace</dt><dd>${ns}</dd><dt>Kind</dt><dd>${kindLabel}</dd><dt>Name</dt><dd style="word-break:break-all">${name}</dd></dl>
-      <p style="margin:8px 0">${c.effect}</p>
+      <p style="margin:8px 0">${key==="reveal"&&el?.dataset.skey?`Key <span class="mono">${el.dataset.skey}</span>. `:""}${c.effect}</p>
       <div class="notice" style="margin:8px 0"><div>${c.dry}</div></div>${twinNote()}
       ${typed?`<label style="display:block;margin-top:8px">${cx.name} is protected. Type <b>${name.split(".")[0]}</b> to confirm.<input class="typename" id="cf-name" autocomplete="off" aria-label="Type the name to confirm"></label>`:""}
       <div class="muted" style="font-size:12px;margin-top:8px">Switching context or namespace cancels this confirmation.</div>
@@ -1783,7 +1783,17 @@ function render(){
 }
 function go(id){ if(id==="detail"&&!S.sel) S.sel=PODS[5].name; if(id!==S.screen) S.gsel=null; S.screen=id; if(id!=="pods"&&id!=="detail") S.detailTab="overview"; render(); }
 function openPod(name){ S.sel=name; S.gsel=null; S.screen="pods"; render(); }
-function switchCtx(id){ if(S.pending){ toast("Context switched: the pending confirmation was cancelled."); closeOverlay(); } S.ctx=id; S.ns=[]; render(); toast(`Switched to ${ctx().name}`); }
+function switchCtx(id){ S.revealed=null; S.revealGone=null; if(S.pending){ toast("Context switched: the pending confirmation was cancelled."); closeOverlay(); } S.ctx=id; S.ns=[]; render(); toast(`Switched to ${ctx().name}`); }
+/* Revealed secret value: one key, 60 seconds, then hidden again (D7). Values are fictional. */
+const FAKE_VALUES = {host:"db.payments.svc.cluster.local", user:"gateway", password:"fictional-pw-not-real-7Qx", "tls.crt":"-----BEGIN CERTIFICATE----- (fictional)", "tls.key":"-----BEGIN PRIVATE KEY----- (fictional)", ".dockerconfigjson":'{"auths":{"registry.example.com":{"auth":"(fictional)"}}}'};
+function revealCell(name, ns, k){
+  const r=S.revealed, gone=S.revealGone;
+  if(r && r.name===name && r.ns===ns && r.key===k){ const left=Math.max(0,Math.ceil((r.until-Date.now())/1000));
+    return `<span class="mono" style="user-select:text">${FAKE_VALUES[k]||"(fictional)"}</span> <span class="muted">hidden in ${left} s</span> <button class="btn" data-act="hidereveal">Hide</button>`; }
+  const again = gone && gone.name===name && gone.ns===ns && gone.key===k ? `<span class="muted">Hidden again. </span>` : "";
+  return `${again}<button class="btn" data-confirm="reveal" data-name="${name}" data-ns="${ns}" data-skey="${k}">Reveal</button>`;
+}
+function tickReveal(){ clearInterval(S._rt); S._rt=setInterval(()=>{ if(!S.revealed){ clearInterval(S._rt); return; } if(Date.now()>=S.revealed.until){ S.revealGone=S.revealed; S.revealed=null; } render(); },1000); }
 function toast(m){ const t=$("#toast"); t.textContent=m; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2400); }
 function setTheme(t){ if(t) document.documentElement.dataset.theme=t; else { const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme==="dark" : matchMedia("(prefers-color-scheme:dark)").matches; document.documentElement.dataset.theme = dark?"light":"dark"; } try{localStorage.setItem("lens-mock-theme",document.documentElement.dataset.theme)}catch(e){} }
 function act(a, el){
@@ -1820,7 +1830,9 @@ function act(a, el){
     case "twnsw": S.nsw[el.dataset.k]=el.checked; render(); break;
     case "twalone": { const k=el.dataset.k; if(S.alone[k]){ delete S.alone[k]; render(); toast("Turned off: the twin proposes this again"); } else { const [cid]=k.split("|"); render(); openConfirm("act-alone",{dataset:{cx:cid,ns:"all watched namespaces",name:el.dataset.label,kind:"Policy",alone:k}}); } break; }
     case "twcite": { const d=el.dataset; if(S.ctx!==d.cx){ S.ctx=d.cx; S.ns=[]; } const m={Pod:()=>PODS.some(p=>p.name===d.cname)?openPod(d.cname):go("pods"),Deployment:()=>go("deployments"),Node:()=>go("nodes"),HelmRelease:()=>go("helm"),NetworkPolicy:()=>go("netpol"),Event:()=>go("events"),Secret:()=>go("secrets"),Certificate:()=>go("crds"),ClusterIssuer:()=>go("crds"),Runbook:()=>go("memory"),Baseline:()=>go("memory")}; (m[d.kind]||(()=>go("overview")))(); break; }
+    case "hidereveal": S.revealGone=S.revealed; S.revealed=null; render(); break;
     case "confirmgo": { const p=S.pending; if(p?.inc){ closeOverlay(); S.appr[p.inc]=person("Priya Nair"); render(); toast(`Approved: ${CONFIRMS[p.key].verb.toLowerCase()} on ${byCtx(p.ctx).name}, result reported by the backend`); break; }
+      if(p?.key==="reveal"){ closeOverlay(); S.revealed={name:p.name, ns:p.ns, key:p.skey, until:Date.now()+60000}; S.revealGone=null; tickReveal(); render(); break; }
       if(p?.key==="act-alone"){ closeOverlay(); S.alone[p.alone]=true; render(); toast("Opt-in saved. The twin may now act alone on this, in this context"); break; }
       const k=S.pending?.key; const verb=CONFIRMS[k]?.verb||"Done"; closeOverlay(); toast(`${verb.replace(/^(\w+)/,m=>({Delete:"Deleted",Evict:"Evicted",Drain:"Draining",Open:"Opened",Roll:"Rolled",Renew:"Renewed",Uninstall:"Uninstalled",Apply:"Applied",Reveal:"Revealed"})[m]||m)}: result reported by the backend`); break; }
   }
