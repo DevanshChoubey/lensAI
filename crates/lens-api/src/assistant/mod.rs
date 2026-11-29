@@ -10,23 +10,29 @@ mod cite;
 #[cfg(any(test, feature = "fixtures"))]
 mod fixture;
 mod key;
+mod mask;
+mod reads;
+mod reads_rows;
 mod tools;
 mod turn;
 mod vault;
 mod view;
 
 #[cfg(test)]
+mod tests_mask;
+#[cfg(test)]
 mod tests_pins;
+#[cfg(test)]
+mod tests_reads;
 
 pub use cite::ReadLog;
 #[cfg(feature = "fixtures")]
 pub use fixture::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use key::ApiKey;
+pub(crate) use reads::ReadDeps;
 pub use tools::{PROPOSE_TOOL, ReadArgs, ReadTool};
 pub use turn::{AssistantInput, TurnPoll, TurnTicket};
-pub(crate) use turn::{
-    ErrorSlot, ReadSource, TurnInput, TurnShared, UnwiredReads, drive, provider_error,
-};
+pub(crate) use turn::{ErrorSlot, ReadSource, TurnInput, TurnShared, drive, provider_error};
 pub use vault::{KeyError, KeyVault};
 pub use view::{KeyNames, LogView, ReadResult, render};
 
@@ -47,7 +53,7 @@ impl Default for AssistantParts {
         Self {
             provider: None,
             errors: ErrorSlot::default(),
-            reads: Arc::new(UnwiredReads),
+            reads: Arc::new(reads::LiveReads::default()),
             host: None,
         }
     }
