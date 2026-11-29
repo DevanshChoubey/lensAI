@@ -1,20 +1,21 @@
 //! The Nodes table (`SCREENS.nodes` in `design/mock/index.html`): name, status, roles, zone,
-//! version, pods, age and a Cordon or Uncordon button per row. Every figure and word is the
-//! row's or the engine's (rule C5); the screen sorts and filters for display only. The mock's CPU
-//! and memory columns need metrics, which this wave does not read, so they are left out rather
-//! than shown as zeros.
+//! version, CPU, memory, pods, age and a Cordon or Uncordon button per row. Every figure and word
+//! is the row's or the engine's (rule C5); the screen sorts and filters for display only. The CPU
+//! and Memory cells are `Api::node_usage`'s: a node with no figure says "unknown" and why, never
+//! a zero (rule A1).
 
 use super::words::{
-    PodCounts, pods_text, roles_text, status_detail, status_label, status_tone, version_text,
+    PodCounts, Usage, pods_text, roles_text, status_detail, status_label, status_tone, usage_text,
+    version_text,
 };
 use super::{RowKey, State};
 use crate::screens::pill::pill;
 use crate::screens::table::{self, Column, Sort, TableSpec};
 use crate::screens::{text_cell, text_cell_response};
 use crate::shell::ContentCtx;
-use crate::theme::Theme;
+use crate::theme::{Palette, Theme};
 use egui::{Button, RichText, Ui, WidgetInfo, WidgetType, vec2};
-use lens_core::{Action, NodeRow, ObjectRef, ResourceKind, age_since};
+use lens_core::{Action, Cell, NodeRow, ObjectRef, ResourceKind, age_since};
 use std::cmp::{Ordering, Reverse};
 
 pub(super) const NAME: usize = 0;
@@ -22,29 +23,35 @@ const STATUS: usize = 1;
 const ROLES: usize = 2;
 const ZONE: usize = 3;
 const VERSION: usize = 4;
-const PODS: usize = 5;
-const AGE: usize = 6;
-const ACTIONS: usize = 7;
+const CPU: usize = 5;
+const MEMORY: usize = 6;
+const PODS: usize = 7;
+const AGE: usize = 8;
+const ACTIONS: usize = 9;
 
 const fn column(title: &'static str, width: Option<f32>, right: bool, optional: bool) -> Column {
     Column {
         title,
         width,
-        min_width: 180.0,
+        min_width: 160.0,
         right,
         enabled: true,
         optional,
     }
 }
 
-const COLUMNS: [Column; 8] = [
+/// The mock's order, with Roles after Status: CPU is always shown, Memory and Pods go first when
+/// the window is narrow (`narrow-hide`). Widths leave room for `3720m (93%)` and `14.6 GiB (91%)`.
+const COLUMNS: [Column; 10] = [
     column("Name", None, false, false),
-    column("Status", Some(230.0), false, false),
-    column("Roles", Some(90.0), false, true),
-    column("Zone", Some(80.0), false, true),
-    column("Version", Some(100.0), false, false),
-    column("Pods", Some(130.0), true, true),
-    column("Age", Some(60.0), true, false),
+    column("Status", Some(170.0), false, false),
+    column("Roles", Some(80.0), false, true),
+    column("Zone", Some(70.0), false, true),
+    column("Version", Some(90.0), false, false),
+    column("CPU", Some(110.0), true, false),
+    column("Memory", Some(124.0), true, true),
+    column("Pods", Some(100.0), true, true),
+    column("Age", Some(52.0), true, false),
     column("", Some(48.0), true, false),
 ];
 
@@ -55,6 +62,13 @@ pub(super) struct Picked {
     pub(super) clicked: Option<RowKey>,
     pub(super) opened: Option<RowKey>,
     pub(super) action: Option<(Action, ObjectRef)>,
+}
+
+/// Whether a click on the header of `column` sorts by it. CPU and Memory do not: the engine's
+/// cell carries a label (`2650m (66%)`), whose text order is not the order of the figures, and the
+/// screen must not parse it (rule C5). They stay in the order of the other columns.
+pub(super) fn sortable(column: usize) -> bool {
+    column != CPU && column != MEMORY
 }
 
 /// Orders by the sorted column, then by name (rule A7: a stable tie-break, the same whichever way
@@ -127,6 +141,7 @@ pub(super) fn show(
     state: &State,
     shown: &[&NodeRow],
     counts: &PodCounts,
+    usage: &Usage,
 ) -> Picked {
     let spec = TableSpec {
         id: "nodes-table",
@@ -153,7 +168,7 @@ pub(super) fn show(
         },
         &mut |ui, row, col| {
             if let Some(node) = shown.get(row) {
-                cell(ui, ctx, node, counts, col, &mut picked);
+                cell(ui, ctx, node, (counts, usage), col, &mut picked);
             }
         },
     );
@@ -174,7 +189,7 @@ fn cell(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     row: &NodeRow,
-    counts: &PodCounts,
+    (counts, usage): (&PodCounts, &Usage),
     col: usize,
     picked: &mut Picked,
 ) {
@@ -193,6 +208,8 @@ fn cell(
             RichText::new(row.zone.as_deref().unwrap_or("not set")).color(p.ink_3),
         ),
         VERSION => text_cell(ui, RichText::new(version_text(row)).color(p.ink)),
+        CPU => usage_cell(ui, &p, usage.cpu(&row.name), usage),
+        MEMORY => usage_cell(ui, &p, usage.memory(&row.name), usage),
         PODS => {
             let (text, why) = pods_text(counts, row);
             let color = if why.is_some() { p.ink_3 } else { p.ink };
@@ -211,6 +228,16 @@ fn cell(
         ),
         ACTIONS => actions_cell(ui, ctx, row, picked),
         _ => {}
+    }
+}
+
+/// A CPU or Memory cell: the engine's label in the colour of its tone, or "unknown" with the
+/// reason on hover. Before the first metrics answer the cell says so.
+fn usage_cell(ui: &mut Ui, p: &Palette, cell: Option<&Cell>, usage: &Usage) {
+    let (text, color, why) = usage_text(p, cell, usage);
+    let response = text_cell_response(ui, RichText::new(text).color(color));
+    if let Some(why) = why {
+        response.on_hover_text(why);
     }
 }
 

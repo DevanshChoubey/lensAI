@@ -39,14 +39,14 @@ const COLUMNS: [Column; 6] = [
 ];
 
 /// The word on a severity pill: exhaustive over [`Severity`] (rule A3).
-pub(super) fn severity_word(severity: Severity) -> &'static str {
+pub(in crate::screens) fn severity_word(severity: Severity) -> &'static str {
     match severity {
         Severity::Failing => "Failing",
         Severity::Stuck => "Stuck",
     }
 }
 
-fn severity_tone(severity: Severity) -> PillTone {
+pub(in crate::screens) fn severity_tone(severity: Severity) -> PillTone {
     match severity {
         Severity::Failing => PillTone::Bad,
         Severity::Stuck => PillTone::Warn,
@@ -55,7 +55,7 @@ fn severity_tone(severity: Severity) -> PillTone {
 
 /// What kind of problem it is, in words. Exhaustive over [`ProblemKind`] (rule A3). A reason the
 /// cluster gave is made safe to draw (rule D5).
-pub(super) fn kind_label(kind: &ProblemKind) -> String {
+pub(in crate::screens) fn kind_label(kind: &ProblemKind) -> String {
     match kind {
         ProblemKind::CrashLoop => "Crash loop".to_owned(),
         ProblemKind::ImagePull => "Image pull failing".to_owned(),
