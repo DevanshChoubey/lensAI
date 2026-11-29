@@ -581,7 +581,7 @@ const S = {
   fresh:"live", yaml:"ok", term:"open", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
   pending:null, gsel:null, run:0,
   asst:"ok", kc:"ok", lockst:"idle", propGone:false, locked:false, helm:"ok", hsub:"diff", hsel:"payments-gateway", hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, topo:"ok", tsel:"svc-pg",
-  web:"in", apst:"ok", aprsel:"a1", declWhy:{}, twin:"running", rules:"now", invrun:"0", propst:"ok", invd:{}, mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
+  web:"in", apst:"ok", aprsel:"a1", declWhy:{}, twin:"running", rules:"now", invrun:"0", propst:"ok", gitst:"none", gitOver:false, invd:{}, mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
 };
 const $ = s => document.querySelector(s);
 const ctx = () => CONTEXTS.find(c => c.id === S.ctx);
@@ -1756,6 +1756,7 @@ const lastRunTxt = () => S.twin==="off" ? "14:06:12" : "13:40:02";
 const started = i => !!S.invd[i.id] || S.invrun==="1";
 function incView(i){
   { const r = S.mode==="eks" && reqFor(i.id); if (r){ const q = reqStatus(r); if (q.st==="approved") return ["idle","Monitoring fix"]; if (q.st==="declined") return ["idle","Declined, watching"]; if (q.st==="expired") return ["warn","Approval expired"]; } }
+  if (gitOn(i) && S.gitst==="opened") return ["info","Waiting for merge"];
   if (S.appr[i.id]) return ["idle","Monitoring fix"];
   if (S.decl[i.id]) return ["idle","Declined, watching"];
   if (i.state==="investigating" && nowRules()){
@@ -1918,6 +1919,58 @@ function investPane(i){
     ${why?`<div class="notice warn" style="margin:10px 0 0"><div>${why}</div></div>`:""}
     <div class="muted" style="font-size:12px;margin-top:10px">Pressing Investigate sends readings about this incident to ${AI_HOST}: object names, statuses and conditions, events and masked log lines. Never Secret values, Helm values or terminal text. Limits: 20 tool calls and 6 minutes, then it stops. The twin proposes at most; you confirm any change.</div></div>`;
 }
+
+/* ---------- Wave 8 O14: how an approved change lands. An object managed from Git gets a pull request
+   (or a copied patch), never a direct write. Only the incident INC-0411 shows these states. ---------- */
+const GIT = {repo:"git.example.com/platform/payments-gateway-deploy", path:"envs/staging-eu/values.yaml", app:"payments-gateway-staging-eu", branch:"lens/inc-0411-revert-ledger-db-host", pr:"git.example.com/platform/payments-gateway-deploy/pulls/482",
+  patch:[["--- a/envs/staging-eu/values.yaml","c"],["+++ b/envs/staging-eu/values.yaml","c"],["@@ -12,7 +12,7 @@ env:","c"],["   LEDGER_DB_USER: gateway",""],["-  LEDGER_DB_HOST: ledger-db.example.com","del"],["+  LEDGER_DB_HOST: ledger-db.payments.svc","add"],["   LEDGER_DB_PORT: \"5432\"",""]]};
+const gitOn = i => i.id==="i1" && S.gitst!=="none" && S.mode!=="eks" && !S.decl[i.id] && (!S.appr[i.id] || S.gitOver);
+function gitPane(i){
+  const st = S.gitst, un = st==="unresolved";
+  const mgr = `<dl class="target" style="margin-top:10px;overflow-wrap:anywhere"><dt>Managed by</dt><dd>Argo CD, Application <code>${GIT.app}</code> <span class="muted">(tracking label on the object)</span></dd>${un?`<dt>Source</dt><dd><span class="st warn">Not resolved</span></dd>`:`<dt>Repository</dt><dd><code>${GIT.repo}</code></dd><dt>File</dt><dd><code>${GIT.path}</code>, branch <code>main</code></dd>`}<dt>Object</dt><dd>Deployment ${i.prop.ns}/${i.prop.name}, ${byCtx(i.ctx).name}</dd></dl>`;
+  const patch = `<div class="muted" style="margin:8px 0 4px">${un?"Patch against the rendered object. The paths in it are not a repository file; do not apply it to a repository without checking where the value lives.":"Patch against the repository. It reverts the one value the diagnosis points at; the twin did not write it."}</div><pre class="code" style="border:1px solid var(--line);border-radius:var(--r-l);overflow:auto">${(un?[["--- rendered Deployment payments/payments-gateway","c"],["+++ rendered Deployment payments/payments-gateway","c"],["-  LEDGER_DB_HOST: ledger-db.example.com","del"],["+  LEDGER_DB_HOST: ledger-db.payments.svc","add"]]:GIT.patch).map(([t,c])=>`<span class="l ${c}">${t.replace(/</g,"&lt;")}</span>`).join("")}</pre>`;
+  const over = `<button class="btn ghost" data-act="gitover" style="padding-left:0">Apply directly instead, without Git...</button>`;
+  const copy = `<button class="btn" data-act="gitcopy">${ic("copy")}Copy patch</button>`;
+  const dec = `<button class="btn ghost" data-act="twdecline" data-id="${i.id}">${ic("x")}Decline</button>`;
+  const foot = t => `<div class="muted" style="font-size:12px;margin-top:10px">${t}</div>`;
+  const head = (b,t) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="badge ${b[0]}">${b[1]}</span><b>${t}</b></div>`;
+  if (st==="opened") return `<div class="proposal" style="margin-top:0">${head(["ok","pull request opened"],"Revert LEDGER_DB_HOST in "+GIT.path)}
+    <dl class="target" style="margin-top:10px"><dt>Pull request</dt><dd><a class="cite" data-act="gitopenpr">${ic("git-pull-request")}#482 on git.example.com</a> <span class="muted">opened 14:09:12 by you</span></dd><dt>Branch</dt><dd><code>${GIT.branch}</code> into <code>main</code></dd><dt>Repository</dt><dd><code>${GIT.repo}</code></dd></dl>
+    <div class="notice" style="margin:10px 0 0"><div><div class="tt">What happens next</div>Nothing was written to the cluster. Someone with review rights on that repository merges the pull request, and Argo CD applies it at its next sync. The twin re-checks the Deployment every 5 minutes and closes this incident when the crash loop clears after the merge. If the pull request is closed without merging, the incident stays open and says so.</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" data-act="gitopenpr">${ic("arrow-square-out")}View pull request</button>${copy}</div>
+    ${foot("The pull request was opened once, from your click, with the git host token in your keychain. It is not retried or changed by the twin.")}</div>`;
+  if (st==="refused") return `<div class="proposal" style="margin-top:0;border-color:var(--bad)">${head(["bad","pull request refused"],"Revert LEDGER_DB_HOST in "+GIT.path)}
+    <div class="notice bad" style="margin:10px 0 0"><div><div class="tt">git.example.com refused it: <code>PermissionDenied</code></div>HTTP 403: the token for git.example.com cannot create pull requests in <code>platform/payments-gateway-deploy</code> (it lacks the pull_requests:write permission). Nothing was created and nothing was written to the cluster. It was not retried.</div></div>
+    ${mgr}
+    <div class="muted" style="margin:8px 0 0">What you can do: give that token write access to pull requests, or replace it in Settings, Git hosts, then press Open pull request again. Or copy the patch and open the pull request yourself in the repository.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" data-act="gitpr">${ic("git-pull-request")}Open pull request again</button>${copy}<button class="btn" data-act="twmsg" data-msg="Settings, Git hosts: this is where the token for git.example.com is replaced">${ic("gear")}Git host settings</button>${dec}</div>
+    <div style="margin-top:6px">${over}</div>${foot("Other refusals the host can give are shown the same way with their own reason: branch protection, repository not found, host unreachable, rate limited.")}</div>`;
+  if (un) return `<div class="proposal" style="margin-top:0;border-color:var(--warn)">${head(["warn","source not resolved"],"Revert LEDGER_DB_HOST")}
+    <div class="notice warn" style="margin:10px 0 0"><div><div class="tt">Could not tell which repository or file manages this object</div>Unsupported: the Argo CD Application <code>${GIT.app}</code> has 2 sources, and lens-oss cannot tell which one holds <code>LEDGER_DB_HOST</code>. It will not guess, so there is no pull request. It also did not write to the cluster.</div></div>
+    ${mgr}${patch}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${copy}${dec}</div>
+    <div style="margin-top:6px">${over}</div>${foot("Copy patch is the only way forward from here. You can make the change in the right repository yourself, or ask the owner of the Application (label <code>team=payments-core</code>).")}</div>`;
+  return `<div class="proposal" style="margin-top:0"><div style="display:flex;align-items:center;gap:8px"><span class="badge acc">proposal</span><b>Revert LEDGER_DB_HOST in ${GIT.path}</b></div>
+    <div class="muted" style="margin:6px 0 0">This object is managed from Git, so the change is a pull request. The twin does not write to the cluster.</div>${mgr}${patch}
+    <div class="notice" style="margin:10px 0 0;background:var(--ok-soft)"><div><div class="tt">Pull request check passed</div>The patch applies cleanly to <code>main</code> at 3f9a1c2 (read 13:17:52). Merging it moves the Deployment back to the previous value at Argo CD's next sync.</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" data-act="gitpr">${ic("git-pull-request")}Open pull request</button>${copy}${dec}<button class="btn ghost" data-act="askwhy">Ask the assistant</button></div>
+    <div style="margin-top:6px">${over}</div>${foot("Open pull request sends this patch and the title to git.example.com with the token in your keychain, once, from your click. Copy patch sends nothing and needs no credentials.")}</div>`;
+}
+function openGitOverride(){
+  const i = TW_INC[0], cx = byCtx(i.ctx), name = "payments-gateway";
+  S.pending = {key:"rollback", ctx:cx.id, inc:i.id, git:1, name, ns:"payments"};
+  $("#scrim").innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="go-t">
+    <div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="go-t" style="font-size:16px">Apply directly, without Git?</h2><div class="muted" style="font-size:12px">This object is managed from Git. Check the target before you confirm.</div></div></div>
+    <div class="dialog-b">
+      <dl class="target"><dt>Context</dt><dd class="ctxline">${swatch(cx.id)}${cx.name}${cx.protected?' <span class="badge acc">protected</span>':""}</dd><dt>Namespace</dt><dd>payments</dd><dt>Kind</dt><dd>HelmRelease</dd><dt>Name</dt><dd>${name}</dd><dt>Managed by</dt><dd>Argo CD, Application <code>${GIT.app}</code></dd></dl>
+      <p style="margin:8px 0">${CONFIRMS.rollback.effect}</p>
+      <div class="notice bad" style="margin:8px 0"><div><div class="tt">Git will disagree with the cluster</div>The change is not in <code>${GIT.repo}</code>. Argo CD will report payments-gateway as out of sync, and it reverts the change at its next sync if automated sync with self-heal is on (it is on for this Application). The crash loop can come back without anyone changing anything. Merging the same change in Git is what makes it stay.</div></div>
+      <div class="notice" style="margin:8px 0"><div>${CONFIRMS.rollback.dry}</div></div>
+      <label style="display:block;margin-top:8px">This overrides Git management and is destructive. Type <b>${name}</b> to confirm.<input class="typename" id="cf-name" autocomplete="off" aria-label="Type the name to confirm"></label>
+      <div class="muted" style="font-size:12px;margin-top:8px">Switching context or namespace cancels this confirmation. Nothing is written until you confirm here.</div></div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn danger solid" id="cf-go" data-act="confirmgo" data-expect="${name}" data-block="0" disabled>Apply directly</button></div></div>`;
+  $("#scrim").classList.add("open"); setTimeout(()=>$("#cf-name")?.focus(),0);
+}
 function proposalPane(i){
   const c = byCtx(i.ctx), eks = S.mode==="eks";
   const me = eks ? "Priya Nair" : "you";
@@ -1930,10 +1983,11 @@ function proposalPane(i){
   if (rq && qs.st==="declined" && qs.other) return `<div class="proposal" style="margin-top:0"><span class="badge">declined</span> <b>${i.prop.title}</b>
     <div class="muted" style="margin:6px 0">Declined by ${qs.by} at ${qs.at}. Reason: ${qs.why}</div><div class="muted">The twin will not propose the same change again for 24 hours and keeps watching. <a class="cite" data-go="approvals">${rq.code}</a></div></div>`;
   if (S.appr[i.id]) return `<div class="proposal" style="margin-top:0"><span class="badge ok">approved</span> <b>${i.prop.title}</b>
-    <div class="muted" style="margin:6px 0">Approved by ${S.appr[i.id]} at 14:07:20. The dry run ran again first and still passed (rule A5). Applied; the result was reported by the backend.</div>
+    <div class="muted" style="margin:6px 0">Approved by ${S.appr[i.id]} at 14:07:20. The dry run ran again first and still passed (rule A5). Applied; the result was reported by the backend.${S.gitOver?" Applied directly, not through Git: Argo CD will report drift on payments-gateway and may revert it at the next sync until the same change is merged.":""}</div>
     <div class="notice" style="margin:8px 0 0"><div>Verifying: the twin re-checks at 14:12 and closes the incident when the signal clears. It reopens it if the signal comes back.</div></div></div>`;
   if (S.decl[i.id]) return `<div class="proposal" style="margin-top:0"><span class="badge">declined</span> <b>${i.prop.title}</b>
     <div class="muted" style="margin:6px 0 0">Declined by ${S.decl[i.id]} at 14:07:20. The twin will not propose the same change again for 24 hours and keeps watching.</div></div>`;
+  if (gitOn(i) && !S.appr[i.id] && !S.decl[i.id]) return gitPane(i);
   if (!eks && S.propst==="moved" && i.id==="i1" && !S.appr[i.id] && !S.decl[i.id]) return `<div class="proposal" style="margin-top:0;border-color:var(--warn)"><span class="badge warn">out of date</span> <b>${i.prop.title}</b>
     <div class="muted" style="margin:6px 0">payments-gateway moved from revision 15 to 16 at 14:05:10 (an upgrade to chart 7.0.1), so the revision this was bound to is no longer current and its dry run no longer applies. Nothing ran. Approve is off until there is a new proposal.</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-act="twinvest" data-id="${i.id}">${ic("magnifying-glass")}Investigate again</button><button class="btn" data-act="twdecline" data-id="${i.id}">${ic("x")}Dismiss</button></div>
@@ -1964,6 +2018,10 @@ SCREENS.incident = () => {
   if (nowRules() && i.state==="investigating" && S.twin==="model") tl = tl.slice(0,1).concat([["14:04:51","waiting","You pressed Investigate. The model did not answer (timed out). Not retried."]]);
   const evs = pending ? i.ev.slice(0,1) : i.ev;
   if (S.appr[i.id]) tl.push(["14:07:20","approved",`Approved by ${S.appr[i.id]}. Dry run ran again first and passed.`],["14:07:24","applied","Applied. Result reported by the backend."],["14:07:30","waiting","Verifying: re-check at 14:12."]);
+  if (gitOn(i) && S.gitst==="unresolved") tl.push(["13:17:53","waiting",`Could not tell which repository manages payments-gateway (Argo CD Application payments-gateway-staging-eu has 2 sources). No pull request can be made. Patch copy only.`]);
+  if (gitOn(i) && S.gitst==="opened") tl.push(["14:09:12","waiting",`Pull request #482 opened on git.example.com by you. Nothing was written to the cluster. Waiting for merge.`]);
+  if (gitOn(i) && S.gitst==="refused") tl.push(["14:09:12","waiting",`Pull request refused by git.example.com: permission denied. Nothing was changed.`]);
+  if (S.appr[i.id] && S.gitOver) tl.push(["14:07:31","waiting",`Argo CD will report payments-gateway as out of sync with Git until the same change is merged.`]);
   if (S.decl[i.id]) tl.push(["14:07:20","declined",`Declined by ${S.decl[i.id]}${S.declWhy[i.id]?`. Reason: ${S.declWhy[i.id]}`:""}. Not proposed again for 24 hours.`]);
   { const r = S.mode==="eks" && reqFor(i.id), q = r && reqStatus(r);
     if (q && !S.appr[i.id] && !S.decl[i.id]){
@@ -2440,9 +2498,14 @@ function act(a, el){
     case "helmhide": S.hv=null; S.hGone=true; if(S.helm==="revealed") S.helm="ok"; render(); break;
     case "helmclear": S.hres=""; render(); break;
     case "helmcheck": toast("Still not found: helm is not on PATH"); break;
+    case "gitpr": S.gitst="opened"; render(); toast("Pull request #482 opened on git.example.com. Nothing was written to the cluster"); break;
+    case "gitcopy": toast("Patch copied: "+(S.gitst==="unresolved"?4:7)+" lines, no credentials in it. Nothing was sent anywhere"); break;
+    case "gitopenpr": toast("Opens "+GIT.pr+" in your browser"); break;
+    case "gitover": openGitOverride(); break;
     case "toposel": S.tsel=el.dataset.k; render(); break;
     case "hidereveal": S.revealGone=S.revealed; S.revealed=null; render(); break;
-    case "confirmgo": { const p=S.pending; if(p?.inc){ closeOverlay(); S.appr[p.inc]=person("Priya Nair"); render(); toast(`Approved: ${CONFIRMS[p.key].verb.toLowerCase()} on ${byCtx(p.ctx).name}, result reported by the backend`); break; }
+    case "confirmgo": { const p=S.pending; if(p?.git){ closeOverlay(); S.appr[p.inc]=person("Priya Nair"); S.gitOver=true; render(); toast("Applied directly, not through Git. Argo CD will report drift on payments-gateway"); break; }
+      if(p?.inc){ closeOverlay(); S.appr[p.inc]=person("Priya Nair"); render(); toast(`Approved: ${CONFIRMS[p.key].verb.toLowerCase()} on ${byCtx(p.ctx).name}, result reported by the backend`); break; }
       if(p?.key==="reveal-values"){ closeOverlay(); S.hv={rel:p.name, until:Date.now()+60000}; S.hGone=false; S.hsub="values"; tickHv(); render(); break; }
       if(p?.key==="rollback"||p?.key==="uninstall"){ closeOverlay(); helmRun(p); break; }
       if(p?.key==="reveal"){ closeOverlay(); S.revealed={name:p.name, ns:p.ns, key:p.skey, until:Date.now()+60000}; S.revealGone=null; tickReveal(); render(); break; }
@@ -2501,16 +2564,17 @@ function renderMockbar(){
   $("#mockbar").classList.toggle("min", mockMin);
   $("#mockbar").innerHTML = `<button class="mb-t" data-act="mockmin" title="${mockMin?"Show":"Hide"} mock states">${ic("sliders-horizontal")}Mock states${ic(mockMin?"caret-up":"caret-down")}</button>${sel("fresh",[["live","Live"],["stale","Stale"],["snapshot","Snapshot"],["down","Disconnected"]])}
     ${sel("data",[["full","Full list"],["partial","Partial (RBAC)"],["empty","Empty"]])}${sel("metrics",[["ok","Metrics"],["none","No metrics server"]])}${sel("rbac",[["ok","Secrets allowed"],["forbidden","Secrets forbidden"]])}
-    ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"],["off","Twin: not started"],["nomodel","Twin: no model set up"]])}${sel("rules",[["now","Rules: today (D6, A10)"],["later","Rules: after the owner's decision"]])}${sel("invrun",[["0","Uninvestigated incident: waiting"],["1","Uninvestigated incident: Investigate pressed"]])}${sel("propst",[["ok","Proposal: current"],["moved","Proposal: out of date"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: web, in-cluster"]])}${sel("web",[["in","Web: signed in"],["page","Web: sign-in page"],["busy","Web: signing in"],["failed","Web: sign-in failed"],["expired","Web: session expired"],["denied","Web: not authorised"]])}${sel("apst",[["ok","Approvals: queue"],["self","Approvals: your own request"],["taken","Approvals: approved by someone else"],["expired","Approvals: expired, object moved"],["declined","Approvals: declined with a reason"],["norole","Approvals: your role cannot approve"],["nohelm","Approvals: server has no helm"],["empty","Approvals: nothing waiting"]])}
+    ${sel("twin",[["running","Twin: running"],["paused","Twin: paused"],["budget","Twin: budget used up"],["model","Twin: model unreachable"],["stale","Twin: context stale"],["off","Twin: not started"],["nomodel","Twin: no model set up"]])}${sel("rules",[["now","Rules: today (D6, A10)"],["later","Rules: after the owner's decision"]])}${sel("invrun",[["0","Uninvestigated incident: waiting"],["1","Uninvestigated incident: Investigate pressed"]])}${sel("propst",[["ok","Proposal: current"],["moved","Proposal: out of date"]])}${sel("gitst",[["none","Git: not managed (normal confirmation)"],["managed","Git: proposal on a managed object"],["opened","Git: pull request opened"],["refused","Git: pull request refused"],["unresolved","Git: source not resolved"],["override","Git: apply directly dialog"]])}${sel("mode",[["desktop","Mode: desktop"],["eks","Mode: web, in-cluster"]])}${sel("web",[["in","Web: signed in"],["page","Web: sign-in page"],["busy","Web: signing in"],["failed","Web: sign-in failed"],["expired","Web: session expired"],["denied","Web: not authorised"]])}${sel("apst",[["ok","Approvals: queue"],["self","Approvals: your own request"],["taken","Approvals: approved by someone else"],["expired","Approvals: expired, object moved"],["declined","Approvals: declined with a reason"],["norole","Approvals: your role cannot approve"],["nohelm","Approvals: server has no helm"],["empty","Approvals: nothing waiting"]])}
     ${sel("yaml",[["ok","YAML: dry run passed"],["invalid","YAML: not valid"],["rejected","YAML: dry run rejected"],["conflict","YAML: conflict"],["secret","YAML: a Secret (not supported)"]])}${sel("helm",[["ok","Helm: ok, values hidden"],["revealed","Helm: values revealed"],["pending","Helm: release pending-upgrade"],["nohelm","Helm: no helm binary"],["unreadable","Helm: revision unreadable"],["dryfail","Helm: dry run refused"],["moved","Helm: revision moved at confirm"],["failed","Helm: helm failed"]])}${sel("topo",[["ok","Topology: ok"],["empty","Topology: no workloads"],["noaccess","Topology: workloads forbidden"],["partial","Topology: partial (RBAC)"],["capped","Topology: capped"],["capped2","Topology: capped, many failing"],["resource","Topology: Ingress rules to a resource backend"],["connecting","Topology: connecting (Ingresses, EndpointSlices not answered)"]])}${sel("asst",[["ok","Assistant: answer and proposal"],["empty","Assistant: nothing asked yet"],["wrongctx","Assistant: conversation on another context"],["working","Assistant: reading"],["stopped","Assistant: stopped"],["cutoff","Assistant: reply cut off"],["stale","Assistant: stale data cited"],["secret","Assistant: asked for a secret"],["nokey","Assistant: no model set up"],["keybad","Assistant: key rejected"],["unreachable","Assistant: provider unreachable"],["ratelimit","Assistant: rate limited"],["failed","Assistant: provider failed (500)"],["rounds","Assistant: needed too many rounds"],["unsourced","Assistant: a claim with no source"],["moved","Assistant: proposal, release moved"]])}${sel("kc",[["ok","Keychain: available"],["missing","Keychain: not available"]])}${sel("lockst",[["idle","Lock: after idle"],["manual","Lock: Ctrl+L"],["cancelled","Lock: sign-in cancelled"],["failed","Lock: sign-in failed"],["unavail","Lock: no system sign-in"]])}${sel("term",[["open","Terminal: open"],["ended","Terminal: session ended"],["leftover","Terminal: leftover node-shell pod"]])}`;
 }
-document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="web"){ S.mode="eks"; } if(k==="propst"&&S.propst==="moved"){ S.mode="desktop"; S.inc="i1"; S.screen="incident"; } if(k==="invrun"&&S.invrun==="1"){ S.mode="desktop"; S.inc="i2"; S.screen="incident"; S.twin="running"; } if(k==="apst"){ S.mode="eks"; S.screen="approvals"; S.aprsel = S.apst==="self"?"a3":"a1"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
+document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ S[k]=e.target.value; if(k==="asst"){ S.drawer=true; S.run=0; S.propGone=false; } if(k==="kc"){ S.setPane="assistant"; S.screen="settings"; } if(k==="web"){ S.mode="eks"; } if(k==="gitst"){ S.gitOver=false; delete S.appr.i1; delete S.decl.i1; S.propst="ok"; S.mode="desktop"; S.inc="i1"; S.screen="incident"; S.twin="running"; if(S.gitst==="override"){ render(); openGitOverride(); return; } } if(k==="propst"&&S.propst==="moved"){ S.mode="desktop"; S.inc="i1"; S.screen="incident"; } if(k==="invrun"&&S.invrun==="1"){ S.mode="desktop"; S.inc="i2"; S.screen="incident"; S.twin="running"; } if(k==="apst"){ S.mode="eks"; S.screen="approvals"; S.aprsel = S.apst==="self"?"a3":"a1"; } if(k==="lockst"){ if(S.locked) unlockMock(); if(S.lockst==="unavail"){ S.setPane="security"; S.screen="settings"; } else { render(); openLock(); return; } } if(k==="helm"){ S.hv=null; S.hGone=false; S.hres=""; S.hdone={}; S.hinfo=null; S.hsub=S.helm==="revealed"?"values":"diff"; if(S.helm!=="pending") S.hsel=S.hsel||"payments-gateway"; } render(); } });
 
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
 /* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */
 try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k in S && typeof S[k]==="string") S[k]=v; } }catch(e){}
 render();
 try{ if(new URLSearchParams(location.hash.slice(1)).get("lock")) openLock(); }catch(e){}
+if(S.gitst==="override" && S.screen==="incident") openGitOverride();
 </script>
 </body>
 </html>
