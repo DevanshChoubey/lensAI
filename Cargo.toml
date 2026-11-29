@@ -23,7 +23,7 @@ futures = "0.3"
 # YAML out of the pod YAML read; already in the tree through srelens-kube (same 0.9 line).
 serde_yaml = "0.9"
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util", "process"] }
 # Pseudo-terminal for the local terminal tab (lens-api). Already in Cargo.lock through srelens.
 portable-pty = "0.9"
 # Line diff for Edit YAML; already in Cargo.lock through srelens.
@@ -34,6 +34,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Log line filter (/regex/). Linear-time matching; already in the tree through tracing-subscriber.
 regex = "1"
+# Helm release Secrets are base64, then gzip, then JSON (lens-api). Both are already in Cargo.lock
+# through srelens (base64 0.22 is the version srelens uses).
+flate2 = "1"
+base64 = "0.22"
 # Tests
 # UI (lens-app only, rule C1)
 # Held at 0.36: srelens pins kube 4.0.0 -> serde-saphyr 0.0.27 -> smallvec <1.16, and egui 0.37

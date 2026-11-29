@@ -27,6 +27,7 @@ mod drain;
 mod drain_plan;
 mod events;
 mod forwards;
+mod helm;
 mod kinds;
 mod kube_error;
 mod logs;
@@ -50,13 +51,14 @@ use crate::apply::{ReplaceOutcome, ReplacePreview};
 use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
 use crate::logs::{LogRequest, LogSink};
 use crate::node_shell::NodeShellSpec;
-use crate::reveal::RevealCheck;
+use crate::reveal::{RevealCheck, RevealPermission};
 use crate::terminal::{ExecRequest, TermIo};
 use lens_core::{
     Action, ActionOutcome, ApiGroupKinds, Clock, ContextId, ContextInfo, CrdKind, CustomList,
-    DeploymentRow, DryRun, EventRow, KindDetail, KindRow, NamespaceRow, NamespaceScope, NodeRow,
-    NodeShellPod, NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryResult, ResourceKind,
-    SecretRow, SecretValue, SystemClock,
+    DeploymentRow, DryRun, EventRow, HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow,
+    NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef, PlanChanges,
+    PodDetail, PodRow, QueryError, QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList,
+    ReleaseRef, ReleaseRow, ResourceKind, SecretRow, SecretValue, SystemClock, TopologyInputs,
 };
 use srelens_kube::client_cache::ClientCache;
 use std::path::PathBuf;
@@ -84,6 +86,7 @@ impl SrelensBackend {
     /// contacts no cluster (rule D6).
     pub fn new_with_clock(paths: Vec<PathBuf>, clock: Arc<dyn Clock>) -> Self {
         let cache = ClientCache::new_many(paths.clone());
+        helm::sweep_once();
         Self {
             paths,
             cache,
@@ -94,7 +97,83 @@ impl SrelensBackend {
 }
 
 impl ClusterBackend for SrelensBackend {
-    crate::unscripted_wave6!("not wired yet");
+    // Wave 6 task H1: the Helm methods. `watch_topology_inputs` stays what `unscripted_wave6!`
+    // answered, for task H3 to replace.
+    fn list_releases(
+        &self,
+        context: &ContextId,
+        scope: NamespaceScope,
+    ) -> BoxFuture<QueryResult<ReleaseList>> {
+        helm::list_releases(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn get_release(&self, release: &ReleaseRef) -> BoxFuture<QueryResult<ReleaseDetail>> {
+        helm::get_release(Arc::clone(&self.cache), release)
+    }
+
+    fn get_release_diff(
+        &self,
+        release: &ReleaseRef,
+        from: i64,
+        to: i64,
+    ) -> BoxFuture<QueryResult<ReleaseDiff>> {
+        helm::get_release_diff(Arc::clone(&self.cache), release, from, to)
+    }
+
+    fn release_now(
+        &self,
+        release: &ReleaseRef,
+    ) -> BoxFuture<Result<Option<ReleaseRow>, QueryError>> {
+        helm::release_now(Arc::clone(&self.cache), release)
+    }
+
+    fn release_plan_changes(
+        &self,
+        release: &ReleaseRef,
+        op: HelmOp,
+    ) -> BoxFuture<Result<PlanChanges, QueryError>> {
+        helm::release_plan_changes(Arc::clone(&self.cache), release, op)
+    }
+
+    fn values_permission(
+        &self,
+        release: &ReleaseRef,
+    ) -> BoxFuture<Result<RevealPermission, QueryError>> {
+        helm::values_permission(Arc::clone(&self.cache), release)
+    }
+
+    fn read_values(
+        &self,
+        release: &ReleaseRef,
+        revision: i64,
+    ) -> BoxFuture<Result<SecretValue, QueryError>> {
+        helm::read_values(Arc::clone(&self.cache), release, revision)
+    }
+
+    fn helm_info(&self) -> BoxFuture<Result<HelmInfo, HelmBlock>> {
+        helm::helm_info()
+    }
+
+    fn helm_dry_run(
+        &self,
+        release: &ReleaseRef,
+        op: HelmOp,
+    ) -> BoxFuture<Result<String, QueryError>> {
+        helm::helm_dry_run(Arc::clone(&self.cache), release, op)
+    }
+
+    fn helm_run(&self, release: &ReleaseRef, op: HelmOp) -> BoxFuture<Result<String, QueryError>> {
+        helm::helm_run(Arc::clone(&self.cache), release, op)
+    }
+
+    fn watch_topology_inputs(
+        &self,
+        _: ContextId,
+        _: NamespaceScope,
+        sink: WatchSink<TopologyInputs>,
+    ) -> BoxFuture {
+        Box::pin(async move { sink.unsupported("not wired yet") })
+    }
 
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {
         contexts::list_contexts(&self.paths)
