@@ -119,6 +119,69 @@ revealed-value states are added to the mock before task R starts.
   (`screens/events/link.rs::for_object`, and any other), and every `ClusterBackend` test double
   (`examples/logs.rs`, `screens/logs/tests.rs`, others found by the compiler), by delegation.
 
+### Step 0 as built
+
+Decisions where the text above left a choice or contradicted itself. Each deviation has a row in
+`docs/interface-requests.md`.
+
+- **Kinds.** `ResourceKind` gained the 16 variants (`StatefulSet` to `ClusterRoleBinding`).
+  `ClusterBackend::watch_kind` takes a `ResourceKind`, not a `KindList`: Roles is two backend
+  watches (`RoleBinding`, `ClusterRoleBinding`) and `Api::watch_kind(list)` merges them, so the
+  backend never sees a list that is two kinds. `KindList::{kinds, columns, of_kind, title,
+  readiness_column}` hold the mock's columns; a test pins each column count.
+- **Rows.** `KindRow.kind` is `Option<ResourceKind>` (`None` for a custom resource, whose kind is
+  not in the closed enum). `Cell::sort_key` returns a `CellKey` whose derived order puts `None`
+  then `Unknown` after every value of any variant; sorts are stable.
+- **Roles merge** (`api/merge.rs`, pure): rows sorted by (namespace, name, kind), a missing
+  namespace first; freshness is the least fresh half; scope is `Partial` naming each half that is
+  forbidden, failing, unsupported or still connecting (`ClusterRoleBinding: forbidden`); with
+  nothing readable it waits while any half connects, else it is the first half's typed error with
+  both halves named.
+- **Reveal.** `prepare_reveal` returns `RevealCheck { resource_version, bytes, permission }` and
+  `Api::prepare_reveal` makes the `RevealPlan` (bound to the context epoch, and to the resource
+  version). `reveal_secret_key` returns a `SecretValue` (no `Debug`, `Clone`, `Display` or
+  `Serialize`; zeroed by hand on drop), not `Vec<u8>`. `Api::reveal` and `Api::confirm` share one
+  private function, `actions::gate_refusal` (epoch, then the middle check, then the typed name on
+  a protected context); the middle check is the dry run for an action and the permission check
+  for a reveal. Existing confirm messages are unchanged and their tests pass untouched. A gate
+  refusal is `QueryErrorKind::Refused`; a moved resource version is `QueryErrorKind::Conflict`
+  (never retried, never the newer value). `Revealed::expires_at` is the `Api` clock plus
+  `REVEAL_LIFETIME` (60 s); `Api` takes the time, the backend does not.
+- **New error kinds.** `QueryErrorKind::{Conflict, Refused}` were added because the spec's
+  Conflict and refusal had no home. The exhaustive matches in `lens-app` and `lens-api` list them
+  (no `_ =>`); the screens treat both like `Other` until a task gives them wording.
+- **Overview.** `Api::overview(context, &OverviewSources)` is `None` until something has
+  answered. `Count { have, of, state, unmet }` with `CountState::{Counted, Partial, Loading,
+  Forbidden, Failed}`: a watch not opened or still connecting is `Loading` with no number, never
+  0; a single-namespace scope makes a count `Partial`. `KindCount.kind` is a `ResourceKind`
+  (the table has pods, deployments and secrets rows, which are not `KindList`s). `Overview.capacity`
+  is `Option<QueryResult<Capacity>>`: `None` until metrics answer, `Unsupported` ("no metrics
+  server") when there are none.
+- **Capacity.** Only `Ready` nodes count; every other node is in `Capacity.excluded` with its
+  real state (the fixture's `ip-10-4-1-90` models a silent kubelet, so it is `Unknown`, which
+  also excludes). A ready node with no sample, or no reported allocatable, makes the result
+  `Partial` naming the node. `NodeRow` gained `allocatable_cpu_millis` and
+  `allocatable_memory_bytes` (`Option<u64>`), since the text above never said where allocatable
+  comes from. `Api::node_usage(&[NodeRow], &QueryResult<Vec<NodeUsage>>)` is an associated
+  function (no `self`); tones warn from 80% and bad from 90%, percent rounded down.
+- **Quantities.** `parse_cpu_millis` and `parse_bytes` are exact `u128` arithmetic, rounding up
+  as Kubernetes does (`MilliValue`, `Value`), errors `Invalid`, `Negative`, `Overflow`; no floats.
+- **Fixtures.** `staging-eu` has every list, secrets, discovery (the mock's six groups, with
+  `Constraint` forbidden), a `Certificate` custom list, metrics (the mock's CPU and memory
+  figures, memory rounded to a whole KiB) and version `v1.34.2`. `prod-payments` has Services
+  forbidden, Network policies `Partial` (without `ledger-sync`), Roles without the cluster-wide
+  half, no metrics server, version `v1.33.7`. A kind with no script is `Unsupported`, never an
+  empty list. Secret values are fictional strings and only a reveal returns them.
+- **srelens.** Every new method answers `Unsupported { reason: "not wired yet" }` (reveal steps
+  fail with `Other` and read nothing). `api_resource` returns `None` for the 16 new kinds, so
+  `get_yaml` on one says it is not wired yet.
+- **Test doubles.** `lens_api::delegate_wave4_reads!(self, field)`, `delegate_reveal!(self, field)`
+  and `unscripted_wave4!()` (doc-hidden macros) forward or stub the ten new methods, so a future
+  backend method breaks one place, not five doubles. `self` is passed in because macro hygiene
+  hides the caller's `self`.
+- **Watch lifecycle.** `Watch` now owns a list of tasks, so the merged Roles watch cancels both
+  halves on drop.
+
 ## Tasks (after step 0)
 
 | Task | Owns | Needs |
