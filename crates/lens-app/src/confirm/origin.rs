@@ -16,12 +16,24 @@ pub(super) const ASSISTANT_LINE: &str = "Proposed by the assistant, not yet appl
      not taken from the assistant. Your confirmation is the approval; the change runs as you. \
      The assistant cannot confirm and cannot type the name.";
 
+/// The words under the dry-run result of a dialog opened from a twin proposal (rule A10).
+pub(super) const TWIN_LINE: &str = "Proposed by the twin, not yet applied. The dry run above was run for this review, not taken \
+     from the twin. Your confirmation is the approval; the change runs as you. The twin cannot \
+     confirm and cannot type the name.";
+
 /// Draws the origin line when the plan came from the assistant; a user's own click has none.
 pub(super) fn line(ui: &mut Ui, theme: &Theme, origin: Origin) {
     match origin {
         Origin::Assistant { .. } => {
             ui.label(
                 RichText::new(ASSISTANT_LINE)
+                    .size(12.0)
+                    .color(theme.palette.ink_3),
+            );
+        }
+        Origin::Twin { .. } => {
+            ui.label(
+                RichText::new(TWIN_LINE)
                     .size(12.0)
                     .color(theme.palette.ink_3),
             );

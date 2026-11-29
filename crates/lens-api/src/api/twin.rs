@@ -10,14 +10,12 @@
 use super::wave7::{bind_revision, refused};
 use super::{Api, ProposalReview, Ticket};
 use crate::assistant::{TurnShared, drive};
-use crate::twin::{
-    Checked, Engine, InvestigationTicket, TwinSeed, TwinStore, TwinTick, locked,
-};
+use crate::twin::{Checked, Engine, InvestigationTicket, TwinSeed, TwinStore, TwinTick, locked};
 use lens_core::{
-    ActivityEntry, ActivityFilter, ApprovalRecord, AssistantError, BoundTo, ContextId, Coverage,
-    Fact, FindingFilter, GapWhy, Incident, IncidentId, InvestigationError, Landing,
-    LandingOutcome, MemoryKey, MemorySnapshot, NamespaceResult, Origin, PolicyChange,
-    ProposedAction, Runbook, ConversationId, Subject, TwinError, TwinFindings, TwinPolicy,
+    ActivityEntry, ActivityFilter, ApprovalRecord, AssistantError, BoundTo, ContextId,
+    ConversationId, Coverage, Fact, FindingFilter, GapWhy, Incident, IncidentId,
+    InvestigationError, Landing, LandingOutcome, MemoryKey, MemorySnapshot, NamespaceResult,
+    Origin, PolicyChange, ProposedAction, Runbook, Subject, TwinError, TwinFindings, TwinPolicy,
     TwinRun, TwinView, WatchGap,
 };
 use std::path::Path;
@@ -104,7 +102,11 @@ impl Api {
                 data.incidents = loaded.incidents.into_iter().map(|i| (i.id, i)).collect();
             }
             if !loaded.findings.is_empty() {
-                data.findings = loaded.findings.into_iter().map(|f| (f.key.clone(), f)).collect();
+                data.findings = loaded
+                    .findings
+                    .into_iter()
+                    .map(|f| (f.key.clone(), f))
+                    .collect();
             }
             if loaded.memory != MemorySnapshot::default() {
                 data.memory = loaded.memory;
@@ -194,7 +196,14 @@ impl Api {
                     data.run = TwinRun::Running;
                     data.last_ran = Some(now);
                     let c = first_context(&data);
-                    data.note(now, Subject::Local, lens_core::ActivityKind::Did, &c, None, "You started the twin. Every detector ran once.");
+                    data.note(
+                        now,
+                        Subject::Local,
+                        lens_core::ActivityKind::Did,
+                        &c,
+                        None,
+                        "You started the twin. Every detector ran once.",
+                    );
                 }
             }
         }
@@ -220,13 +229,27 @@ impl Api {
                         reason: "the twin has not been started".to_owned(),
                     });
                 }
-                TwinRun::Paused => return Ok(crate::twin::build_view(&data, self.assistant_status(), self.model_ready(), now)),
+                TwinRun::Paused => {
+                    return Ok(crate::twin::build_view(
+                        &data,
+                        self.assistant_status(),
+                        self.model_ready(),
+                        now,
+                    ));
+                }
                 TwinRun::Running => {}
             }
             data.run = TwinRun::Paused;
             data.paused_at = Some(now);
             let c = first_context(&data);
-            data.note(now, Subject::Local, lens_core::ActivityKind::Did, &c, None, "You paused the twin.");
+            data.note(
+                now,
+                Subject::Local,
+                lens_core::ActivityKind::Did,
+                &c,
+                None,
+                "You paused the twin.",
+            );
         }
         self.twin_abort_all(&AssistantError::Cancelled);
         self.tw.persist();
@@ -371,7 +394,13 @@ impl Api {
                 let result = match run {
                     Err(_elapsed) => {
                         timed_out.store(true, std::sync::atomic::Ordering::SeqCst);
-                        crate::twin::abort(&mut locked(&data), id, now, &AssistantError::Cancelled, &host);
+                        crate::twin::abort(
+                            &mut locked(&data),
+                            id,
+                            now,
+                            &AssistantError::Cancelled,
+                            &host,
+                        );
                         Err(AssistantError::Cancelled)
                     }
                     Ok(Err(why)) => {
@@ -380,7 +409,15 @@ impl Api {
                     }
                     Ok(Ok(done)) => {
                         let answer = done.answer.clone();
-                        crate::twin::finish_ok(&mut locked(&data), id, now, done, epoch, started, &host);
+                        crate::twin::finish_ok(
+                            &mut locked(&data),
+                            id,
+                            now,
+                            done,
+                            epoch,
+                            started,
+                            &host,
+                        );
                         Ok((answer, Vec::new()))
                     }
                 };
@@ -411,7 +448,8 @@ impl Api {
         if self.gate.is_locked() {
             return early(refused("the app is locked"));
         }
-        let checked = crate::twin::check_review(&locked(&self.tw.data), id, current, |c| self.gate.epoch(c));
+        let checked =
+            crate::twin::check_review(&locked(&self.tw.data), id, current, |c| self.gate.epoch(c));
         let entry = match checked {
             Checked::Ready(entry) => *entry,
             Checked::WrongContext(proposal_context) => {
@@ -584,7 +622,9 @@ impl Api {
         source_label: &str,
         text: &str,
     ) -> Result<Runbook, TwinError> {
-        self.memory_op(|d, now| crate::twin::import_runbook(d, now, context, title, source_label, text))
+        self.memory_op(|d, now| {
+            crate::twin::import_runbook(d, now, context, title, source_label, text)
+        })
     }
 
     /// "Remember outcome": keeps the incident's outcome as a fact, because the user pressed it.
@@ -610,7 +650,12 @@ impl Api {
     /// # Errors
     ///
     /// `Refused` for a bad range or an unknown baseline.
-    pub fn twin_edit_baseline(&self, key: &MemoryKey, low: i64, high: i64) -> Result<(), TwinError> {
+    pub fn twin_edit_baseline(
+        &self,
+        key: &MemoryKey,
+        low: i64,
+        high: i64,
+    ) -> Result<(), TwinError> {
         self.memory_op(|d, now| crate::twin::edit_baseline(d, now, key, low, high))
     }
 
@@ -658,19 +703,44 @@ fn close_gap(data: &mut crate::twin::TwinData, now: SystemTime) {
 }
 
 /// A press that was refused is logged as skipped, so the log shows what the user tried.
-fn note_refusal(data: &mut crate::twin::TwinData, id: IncidentId, now: SystemTime, why: &InvestigationError) {
+fn note_refusal(
+    data: &mut crate::twin::TwinData,
+    id: IncidentId,
+    now: SystemTime,
+    why: &InvestigationError,
+) {
     let Some(context) = data.incidents.get(&id).map(|i| i.context.clone()) else {
         return;
     };
     let text = match why {
-        InvestigationError::NotStarted => "Investigate refused: the twin has not been started. Nothing was queued.".to_owned(),
-        InvestigationError::Paused => "Investigate refused: the twin is paused. Nothing was queued.".to_owned(),
-        InvestigationError::Stale { .. } => "Investigate refused: this context's data is stale. Nothing was queued.".to_owned(),
-        InvestigationError::NoModel => "Investigate refused: no model is set up. Nothing was queued.".to_owned(),
-        InvestigationError::BudgetUsed { which } => format!("Investigate refused: the budget for {} is used up. Nothing was queued.", which.label()),
-        InvestigationError::UnknownIncident | InvestigationError::Locked | InvestigationError::Assistant(_) => return,
+        InvestigationError::NotStarted => {
+            "Investigate refused: the twin has not been started. Nothing was queued.".to_owned()
+        }
+        InvestigationError::Paused => {
+            "Investigate refused: the twin is paused. Nothing was queued.".to_owned()
+        }
+        InvestigationError::Stale { .. } => {
+            "Investigate refused: this context's data is stale. Nothing was queued.".to_owned()
+        }
+        InvestigationError::NoModel => {
+            "Investigate refused: no model is set up. Nothing was queued.".to_owned()
+        }
+        InvestigationError::BudgetUsed { which } => format!(
+            "Investigate refused: the budget for {} is used up. Nothing was queued.",
+            which.label()
+        ),
+        InvestigationError::UnknownIncident
+        | InvestigationError::Locked
+        | InvestigationError::Assistant(_) => return,
     };
-    data.note(now, Subject::Twin, lens_core::ActivityKind::Skipped, &context, Some(id), text);
+    data.note(
+        now,
+        Subject::Twin,
+        lens_core::ActivityKind::Skipped,
+        &context,
+        Some(id),
+        text,
+    );
 }
 
 #[cfg(test)]

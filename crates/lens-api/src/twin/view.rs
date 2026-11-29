@@ -3,8 +3,8 @@
 
 use super::data::TwinData;
 use lens_core::{
-    AssistantStatus, BudgetScope, Decision, Finding, FindingFilter, Freshness,
-    Incident, IncidentState, NotCheckedReason, OpenCount, ShiftSummary, TwinBadge, TwinCondition,
+    AssistantStatus, BudgetScope, Decision, Finding, FindingFilter, Freshness, Incident,
+    IncidentState, NotCheckedReason, OpenCount, ShiftSummary, TwinBadge, TwinCondition,
     TwinFindings, TwinRun, TwinSeverity, TwinView, WatchRow, WatchState,
 };
 use std::time::SystemTime;
@@ -26,10 +26,11 @@ pub(crate) fn open_count(data: &TwinData) -> OpenCount {
     let open: Vec<&Incident> = data.incidents.values().filter(|i| is_open(i)).collect();
     OpenCount {
         total: count(open.len()),
-        high: count(open
-            .iter()
-            .filter(|i| i.severity == TwinSeverity::High)
-            .count()),
+        high: count(
+            open.iter()
+                .filter(|i| i.severity == TwinSeverity::High)
+                .count(),
+        ),
     }
 }
 
@@ -94,12 +95,13 @@ fn shift(data: &TwinData) -> ShiftSummary {
     let since = data.session_start;
     let after = |at: SystemTime| since.is_none_or(|s| at >= s);
     let opened = count(data.incidents.values().filter(|i| after(i.opened)).count());
-    let closed_no_action = count(data
-        .incidents
-        .values()
-        .filter(|i| after(i.opened))
-        .filter(|i| matches!(i.state, IncidentState::NoActionNeeded { .. }))
-        .count());
+    let closed_no_action = count(
+        data.incidents
+            .values()
+            .filter(|i| after(i.opened))
+            .filter(|i| matches!(i.state, IncidentState::NoActionNeeded { .. }))
+            .count(),
+    );
     let approved = data
         .approvals
         .iter()

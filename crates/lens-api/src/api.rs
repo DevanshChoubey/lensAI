@@ -283,8 +283,8 @@ mod helm;
 mod terminals;
 pub use derived::ProblemSources;
 pub(crate) use derived::{ProblemResults, problems_of};
-mod wave7;
 mod twin;
+mod wave7;
 pub use wave7::ProposalReview;
 mod kinds;
 mod merge;
@@ -318,6 +318,8 @@ mod tests_reveal;
 mod tests_streams;
 #[cfg(test)]
 mod tests_terminals;
+#[cfg(test)]
+mod tests_twin;
 #[cfg(test)]
 mod tests_wave7;
 #[cfg(test)]

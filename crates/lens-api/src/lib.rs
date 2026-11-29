@@ -71,11 +71,11 @@ pub use terminal::{
 /// The connection a backend carries to a pod for a port forward.
 pub use tokio::net::TcpStream as ForwardStream;
 pub use topology::{build_graph, layout, topology_view};
+#[cfg(feature = "fixtures")]
+pub use twin::TwinSeed;
 pub use twin::{
     InvestigationPoll, InvestigationTicket, Loaded, SCHEMA_VERSION, TwinStore, TwinTick,
 };
-#[cfg(feature = "fixtures")]
-pub use twin::TwinSeed;
 
 /// One backend capability, as the app may list it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

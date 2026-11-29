@@ -4,8 +4,8 @@
 
 use lens_core::{
     ActivityEntry, ActivityKind, ApprovalRecord, Budget, BudgetUse, BudgetWhich, ContextId,
-    Coverage, Finding, FindingKey, Incident, IncidentId, IncidentState, Meter, MemorySnapshot, Proposal,
-    ProposalId, RoutineCheck, Subject, TwinIssue, TwinPolicy, TwinRun, WatchGap,
+    Coverage, Finding, FindingKey, Incident, IncidentId, IncidentState, MemorySnapshot, Meter,
+    Proposal, ProposalId, RoutineCheck, Subject, TwinIssue, TwinPolicy, TwinRun, WatchGap,
 };
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};

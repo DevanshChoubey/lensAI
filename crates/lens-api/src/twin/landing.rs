@@ -81,7 +81,10 @@ pub(crate) fn landing_of(marks: &GitMarks, kind: &ProposalKind) -> Landing {
 pub(crate) fn landing_refusal(landing: &Landing) -> Option<String> {
     match landing {
         Landing::Confirm => None,
-        Landing::PullRequest { manager, repository } => Some(format!(
+        Landing::PullRequest {
+            manager,
+            repository,
+        } => Some(format!(
             "this object is managed by {} from {repository}: the change lands as a pull request or a copied patch, never a direct write",
             manager.label()
         )),

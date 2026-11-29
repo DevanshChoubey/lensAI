@@ -130,7 +130,9 @@ pub(crate) fn decline(
         incident.namespace.clone(),
     );
     incident.suppressed_until = Some(now + SUPPRESS);
-    incident.state = IncidentState::Monitoring { until: now + SUPPRESS };
+    incident.state = IncidentState::Monitoring {
+        until: now + SUPPRESS,
+    };
     incident.timeline.push(TimelineEntry {
         at: now,
         kind: TimelineKind::Declined,
@@ -156,7 +158,14 @@ pub(crate) fn decline(
     };
     data.next_approval += 1;
     data.approvals.push(record);
-    data.note(now, Subject::Local, ActivityKind::Did, &context, Some(id), format!("Declined the proposal for {id}."));
+    data.note(
+        now,
+        Subject::Local,
+        ActivityKind::Did,
+        &context,
+        Some(id),
+        format!("Declined the proposal for {id}."),
+    );
     Ok(())
 }
 
@@ -179,9 +188,9 @@ impl From<&ActionOutcome> for Ended {
         match outcome {
             ActionOutcome::Done { summary } => Self::Done(summary.clone()),
             ActionOutcome::Partial { done, .. } => Self::Partial(done.clone()),
-            ActionOutcome::Conflict { .. } => {
-                Self::Conflict("the object changed after it was shown; nothing was applied".to_owned())
-            }
+            ActionOutcome::Conflict { .. } => Self::Conflict(
+                "the object changed after it was shown; nothing was applied".to_owned(),
+            ),
             ActionOutcome::Cancelled { .. } => Self::Cancelled,
             ActionOutcome::Failed(_) => Self::Failed,
         }
@@ -264,5 +273,12 @@ pub(crate) fn record_outcome(
     } else {
         format!("Approved change for {id} was not applied: {result}.")
     };
-    data.note(now, Subject::Local, ActivityKind::Did, &context, Some(id), text);
+    data.note(
+        now,
+        Subject::Local,
+        ActivityKind::Did,
+        &context,
+        Some(id),
+        text,
+    );
 }

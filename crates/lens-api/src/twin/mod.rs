@@ -28,20 +28,21 @@ mod store;
 mod tick;
 mod view;
 
-#[cfg(test)]
-mod tests_d6;
-
 pub(crate) use data::{Registered, TwinData, locked};
+pub use investigate::{InvestigationPoll, InvestigationTicket};
 pub(crate) use investigate::{abort, finish_ok, preflight};
 pub(crate) use landing::landing_refusal;
-pub(crate) use memory::{add_fact, edit_baseline, forget, import_runbook, remember_outcome, reset_baseline};
-pub(crate) use policy::apply as apply_policy;
-pub(crate) use review::{Checked, Ended, check as check_review, decline, out_of_date as mark_out_of_date, record_outcome};
-pub(crate) use view::{build as build_view, findings as list_findings, idle_reason};
-pub use investigate::{InvestigationPoll, InvestigationTicket};
 pub(crate) use landing::{GitMarks, landing_of};
+pub(crate) use memory::{
+    add_fact, edit_baseline, forget, import_runbook, remember_outcome, reset_baseline,
+};
+pub(crate) use policy::apply as apply_policy;
+pub(crate) use review::{
+    Checked, Ended, check as check_review, decline, out_of_date as mark_out_of_date, record_outcome,
+};
 pub use store::{Loaded, SCHEMA_VERSION, TwinStore};
 pub use tick::TwinTick;
+pub(crate) use view::{build as build_view, findings as list_findings, idle_reason};
 
 #[cfg(any(test, feature = "fixtures"))]
 pub use seed::TwinSeed;
@@ -108,7 +109,8 @@ impl TwinState {
             ("memory.json", store.save_memory(&data.memory)),
             ("activity.jsonl", store.save_activity(&activity)),
         ];
-        data.issues.retain(|i| !results.iter().any(|(f, _)| *f == i.file));
+        data.issues
+            .retain(|i| !results.iter().any(|(f, _)| *f == i.file));
         for (file, result) in results {
             if let Err(e) = result {
                 data.issues.push(lens_core::TwinIssue {

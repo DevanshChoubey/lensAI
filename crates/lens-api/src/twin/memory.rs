@@ -67,7 +67,14 @@ pub(crate) fn add_fact(
         added: now,
     };
     data.memory.facts.push(fact.clone());
-    data.note(now, Subject::Local, ActivityKind::Noted, context, None, "Added a fact to Memory.");
+    data.note(
+        now,
+        Subject::Local,
+        ActivityKind::Noted,
+        context,
+        None,
+        "Added a fact to Memory.",
+    );
     Ok(fact)
 }
 
@@ -105,7 +112,14 @@ pub(crate) fn import_runbook(
         used_by: Vec::new(),
     };
     data.memory.runbooks.push(runbook.clone());
-    data.note(now, Subject::Local, ActivityKind::Noted, context, None, "Imported a runbook into Memory.");
+    data.note(
+        now,
+        Subject::Local,
+        ActivityKind::Noted,
+        context,
+        None,
+        "Imported a runbook into Memory.",
+    );
     Ok(runbook)
 }
 
@@ -138,7 +152,14 @@ pub(crate) fn remember_outcome(
         added: now,
     };
     data.memory.facts.push(fact.clone());
-    data.note(now, Subject::Local, ActivityKind::Noted, &context, Some(incident), "Remembered the outcome.");
+    data.note(
+        now,
+        Subject::Local,
+        ActivityKind::Noted,
+        &context,
+        Some(incident),
+        "Remembered the outcome.",
+    );
     Ok(fact)
 }
 
@@ -151,7 +172,11 @@ fn key_text(key: &MemoryKey) -> String {
 }
 
 /// Forget: removes the item and leaves a tombstone with the key only, never the text.
-pub(crate) fn forget(data: &mut TwinData, now: SystemTime, key: &MemoryKey) -> Result<(), TwinError> {
+pub(crate) fn forget(
+    data: &mut TwinData,
+    now: SystemTime,
+    key: &MemoryKey,
+) -> Result<(), TwinError> {
     let context = match key {
         MemoryKey::Baseline(text) => {
             let at = data
@@ -185,7 +210,14 @@ pub(crate) fn forget(data: &mut TwinData, now: SystemTime, key: &MemoryKey) -> R
         key: key_text(key),
         at: now,
     });
-    data.note(now, Subject::Local, ActivityKind::Noted, &context, None, "Forgot an item from Memory.");
+    data.note(
+        now,
+        Subject::Local,
+        ActivityKind::Noted,
+        &context,
+        None,
+        "Forgot an item from Memory.",
+    );
     Ok(())
 }
 
@@ -209,7 +241,9 @@ pub(crate) fn edit_baseline(
     high: i64,
 ) -> Result<(), TwinError> {
     if low < 0 || high < low {
-        return Err(refused("a baseline is a range of counts, low at most high, not below 0"));
+        return Err(refused(
+            "a baseline is a range of counts, low at most high, not below 0",
+        ));
     }
     let baseline = baseline_mut(data, key)?;
     baseline.low = low;
@@ -217,7 +251,14 @@ pub(crate) fn edit_baseline(
     baseline.edited_by_you = true;
     baseline.updated = now;
     let context = baseline.context.clone();
-    data.note(now, Subject::Local, ActivityKind::Noted, &context, None, "Edited a baseline.");
+    data.note(
+        now,
+        Subject::Local,
+        ActivityKind::Noted,
+        &context,
+        None,
+        "Edited a baseline.",
+    );
     Ok(())
 }
 
@@ -230,7 +271,14 @@ pub(crate) fn reset_baseline(
     let baseline = baseline_mut(data, key)?;
     baseline.edited_by_you = false;
     let context = baseline.context.clone();
-    data.note(now, Subject::Local, ActivityKind::Noted, &context, None, "Reset a baseline to engine updates.");
+    data.note(
+        now,
+        Subject::Local,
+        ActivityKind::Noted,
+        &context,
+        None,
+        "Reset a baseline to engine updates.",
+    );
     Ok(())
 }
 
