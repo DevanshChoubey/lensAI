@@ -23,9 +23,10 @@ use lens_api::{
     FixtureBackend, LogRequest, LogSink, Scenario, Step, WatchSink, fixture_epoch,
 };
 use lens_core::{
-    Action, ActionOutcome, Clock, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow,
-    NamespacePhase, NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail, PodPhase, PodRow,
-    QueryError, QueryErrorKind, QueryResult, ReadyCount, ResourceKind, ResultScope,
+    Action, ActionOutcome, Clock, ContextId, ContextInfo, DeploymentRow, DeploymentStrategy,
+    DryRun, EventRow, NamespacePhase, NamespaceRow, NamespaceScope, NodeReady, NodeRow, ObjectRef,
+    PodDetail, PodPhase, PodRow, QueryError, QueryErrorKind, QueryResult, ReadyCount, ResourceKind,
+    ResultScope, RolloutState,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -41,14 +42,18 @@ impl Clock for FixedClock {
 
 /// A backend that counts the real calls and remembers the versions they carried, over
 /// `FixtureBackend` (the one in lens-api's tests is private to that crate).
-struct Spy {
+pub(super) struct Spy {
     inner: FixtureBackend,
     executes: AtomicUsize,
     versions: Mutex<Vec<String>>,
+    /// Every action `prepare` was asked about, in order.
+    prepared: Mutex<Vec<Action>>,
+    /// Every action `execute` was asked to run, in order.
+    executed: Mutex<Vec<Action>>,
 }
 
 impl Spy {
-    fn new(actions: &ActionBehavior) -> Arc<Self> {
+    pub(super) fn new(actions: &ActionBehavior) -> Arc<Self> {
         Arc::new(Self {
             inner: FixtureBackend::new(vec![
                 (info("lab"), scenario(actions)),
@@ -56,14 +61,30 @@ impl Spy {
             ]),
             executes: AtomicUsize::new(0),
             versions: Mutex::new(Vec::new()),
+            prepared: Mutex::new(Vec::new()),
+            executed: Mutex::new(Vec::new()),
         })
     }
 
-    fn executes(&self) -> usize {
+    pub(super) fn prepared(&self) -> Vec<Action> {
+        self.prepared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn executed(&self) -> Vec<Action> {
+        self.executed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn executes(&self) -> usize {
         self.executes.load(Ordering::SeqCst)
     }
 
-    fn versions(&self) -> Vec<String> {
+    pub(super) fn versions(&self) -> Vec<String> {
         self.versions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -94,6 +115,10 @@ impl ClusterBackend for Spy {
         action: &Action,
         target: &ObjectRef,
     ) -> BoxFuture<Result<(String, DryRun), QueryError>> {
+        self.prepared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(*action);
         self.inner.prepare(action, target)
     }
 
@@ -104,6 +129,10 @@ impl ClusterBackend for Spy {
         resource_version: &str,
     ) -> BoxFuture<ActionOutcome> {
         self.executes.fetch_add(1, Ordering::SeqCst);
+        self.executed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(*action);
         self.versions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -152,7 +181,7 @@ impl ClusterBackend for Spy {
     }
 }
 
-fn info(name: &str) -> ContextInfo {
+pub(super) fn info(name: &str) -> ContextInfo {
     ContextInfo {
         id: ContextId(name.to_owned()),
         cluster: name.to_owned(),
@@ -187,13 +216,59 @@ fn scenario(actions: &ActionBehavior) -> Scenario {
             Step::Hang,
         ],
         pods: vec![Step::Rows(vec![pod], ResultScope::Complete), Step::Hang],
+        deployments: vec![Step::Rows(vec![deployment()], ResultScope::Complete)],
+        nodes: vec![Step::Rows(vec![node()], ResultScope::Complete)],
+        // A budget keeps `api-1` on `node-a`, so draining it ends as `Partial`.
+        drain_blocked: std::collections::BTreeMap::from([(
+            "node-a.example.com".to_owned(),
+            vec!["web/api-1".to_owned()],
+        )]),
         actions: actions.clone(),
         ..Scenario::default()
     }
 }
 
+/// `web/api`: three of three replicas, rolled out.
+fn deployment() -> DeploymentRow {
+    DeploymentRow {
+        namespace: "web".to_owned(),
+        name: "api".to_owned(),
+        desired: 3,
+        ready: 3,
+        updated: 3,
+        available: 3,
+        rollout: RolloutState::Complete,
+        paused: false,
+        strategy: DeploymentStrategy::Recreate,
+        images: vec!["registry.example.com/api:1.0".to_owned()],
+        conditions: Vec::new(),
+        created: fixture_epoch().checked_sub(Duration::from_hours(48)),
+    }
+}
+
+fn node() -> NodeRow {
+    NodeRow {
+        name: "node-a.example.com".to_owned(),
+        ready: NodeReady::Ready,
+        roles: Vec::new(),
+        unschedulable: false,
+        kubelet_version: "v1.34.2".to_owned(),
+        internal_ip: None,
+        zone: None,
+        allocatable_pods: 110,
+        taints: Vec::new(),
+        pressures: Vec::new(),
+        conditions: Vec::new(),
+        created: fixture_epoch().checked_sub(Duration::from_hours(48)),
+    }
+}
+
 /// Steps until `ready` holds, in real time but only up to a bound; it never decides the outcome.
-fn wait<S>(h: &mut Harness<'static, S>, what: &str, ready: impl Fn(&Harness<'static, S>) -> bool) {
+pub(super) fn wait<S>(
+    h: &mut Harness<'static, S>,
+    what: &str,
+    ready: impl Fn(&Harness<'static, S>) -> bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         h.step();
@@ -205,7 +280,7 @@ fn wait<S>(h: &mut Harness<'static, S>, what: &str, ready: impl Fn(&Harness<'sta
     }
 }
 
-fn has<S>(h: &Harness<'static, S>, text: &str) -> bool {
+pub(super) fn has<S>(h: &Harness<'static, S>, text: &str) -> bool {
     h.query_by_label_contains(text).is_some()
 }
 
@@ -415,12 +490,12 @@ fn delete_without_a_selected_pod_opens_nothing() {
 }
 
 /// A dialog and an `Api` over `spy`, without the app around them.
-struct Host {
-    api: Api,
-    confirm: Confirmations,
+pub(super) struct Host {
+    pub(super) api: Api,
+    pub(super) confirm: Confirmations,
 }
 
-fn host(spy: &Arc<Spy>) -> Harness<'static, Host> {
+pub(super) fn host(spy: &Arc<Spy>) -> Harness<'static, Host> {
     let backend: Arc<dyn ClusterBackend> = Arc::clone(spy) as Arc<dyn ClusterBackend>;
     let api = Api::new(backend, Arc::new(FixedClock), Arc::new(|| {})).expect("a runtime");
     let host = Host {
@@ -456,7 +531,7 @@ fn a_dialog_left_open_after_the_context_was_cancelled_is_refused_by_the_gate() {
     h.step();
     let target = pod_ref("lab", "api-1");
     let Host { api, confirm } = h.state_mut();
-    assert!(confirm.request_delete(api, target));
+    assert!(confirm.request(api, Action::DeletePod, target));
     wait(&mut h, "the plan", |h| has(h, "Dry run: allowed."));
     // The switch happened behind the dialog's back: only the gate knows.
     let lab = ContextId("lab".to_owned());
@@ -475,7 +550,7 @@ fn a_pod_the_backend_cannot_prepare_shows_why_and_cannot_be_confirmed() {
     h.step();
     let target = pod_ref("lab", "no-such-pod");
     let Host { api, confirm } = h.state_mut();
-    assert!(confirm.request_delete(api, target));
+    assert!(confirm.request(api, Action::DeletePod, target));
     wait(&mut h, "the failure", |h| has(h, "cannot be confirmed:"));
     h.get_by_label_contains("no pod web/no-such-pod");
     h.get_by_label_contains("Nothing was changed.");

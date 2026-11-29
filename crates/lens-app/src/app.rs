@@ -17,8 +17,9 @@ use lens_api::{
     Api, BackendError, ClusterBackend, ProblemSources, Repaint, Ticket, TicketPoll, Watch,
 };
 use lens_core::{
-    Clock, ContextId, ContextInfo, DeploymentRow, EventRow, Freshness, NamespaceRow,
-    NamespaceScope, NodeRow, ObjectRef, PodRow, Problem, QueryResult, ResourceKind, ResultScope,
+    Action as CoreAction, Clock, ContextId, ContextInfo, DeploymentRow, EventRow, Freshness,
+    NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodRow, Problem, QueryResult, ResourceKind,
+    ResultScope,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -506,7 +507,8 @@ impl Running {
                 kind: ResourceKind::Pod,
                 name,
             };
-            self.confirm.request_delete(&self.api, target);
+            self.confirm
+                .request(&self.api, CoreAction::DeletePod, target);
         }
     }
 
@@ -591,7 +593,8 @@ impl Running {
             PodDetailEvent::Close => self.detail = None,
             // The confirmation names context, namespace, kind, name and effect (rule A4).
             PodDetailEvent::Delete(target) => {
-                self.confirm.request_delete(&self.api, target.clone());
+                self.confirm
+                    .request(&self.api, CoreAction::DeletePod, target.clone());
             }
             // wired after Task J merges: open the logs view for the container.
             PodDetailEvent::OpenLogs { .. } => {}

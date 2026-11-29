@@ -1,7 +1,7 @@
 //! Drawing the confirmation dialog and the toast: layout and colours from `.dialog`, `.target`,
 //! `.notice`, `.typename` and `.toast` in `design/mock/index.html`.
 
-use super::{ConfirmDialog, PlanView, Stage, kind_word};
+use super::{ConfirmDialog, PlanView, Stage, kind_word, scale};
 use crate::theme::{self, Palette, Theme, icons};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
@@ -17,16 +17,37 @@ const GUTTER: f32 = 32.0;
 /// How far from the top the dialog sits (`padding-top:12vh`), as a fraction of the window.
 const TOP_FRACTION: f32 = 0.12;
 
+/// The tallest a notice grows before its lines scroll.
+const NOTICE_MAX_HEIGHT: f32 = 220.0;
+
 /// The height of one row of the target box: the line height of 13-point text.
 const ROW_HEIGHT: f32 = 18.0;
+
+/// A button pressed this frame. When several are, the later variant wins: Next over Confirm over
+/// Cancel, so a Cancel from the backdrop never hides the press that came with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Press {
+    Cancel,
+    Confirm,
+    Next,
+}
 
 /// What the user did this frame.
 #[derive(Debug, Default)]
 pub(super) struct Reaction {
-    pub(super) confirm: bool,
-    pub(super) cancel: bool,
-    /// The danger button was given focus this frame.
+    /// The strongest button pressed this frame (see [`Press`]).
+    pub(super) pressed: Option<Press>,
+    /// The danger button, or the replicas field, was given focus this frame.
     pub(super) focused: bool,
+    /// Scale: the replicas field was edited.
+    pub(super) edited: bool,
+}
+
+impl Reaction {
+    /// Records `press` unless a stronger one is already recorded.
+    pub(super) fn press(&mut self, press: Press) {
+        self.pressed = self.pressed.max(Some(press));
+    }
 }
 
 /// How an icon, notice or button is coloured.
@@ -42,8 +63,8 @@ impl Tone {
     fn of(risk: ActionRisk) -> Self {
         match risk {
             ActionRisk::Destructive => Self::Bad,
-            ActionRisk::Write => Self::Warn,
-            ActionRisk::Read => Self::Info,
+            // The mock's write confirmations (`write:true`) get the info icon and the primary button.
+            ActionRisk::Write | ActionRisk::Read => Self::Info,
         }
     }
 
@@ -81,10 +102,13 @@ fn past(action: Action) -> &'static str {
 fn words(d: &ConfirmDialog) -> Words {
     let kind = kind_word(d.target.kind);
     let verb = d.action.verb();
-    let tone = d
-        .view
-        .as_ref()
-        .map_or_else(|| Tone::of(d.action.risk()), |v| Tone::of(v.risk));
+    let tone = if matches!(d.stage, Stage::Form) {
+        Tone::Info
+    } else {
+        d.view
+            .as_ref()
+            .map_or_else(|| Tone::of(d.action.risk()), |v| Tone::of(v.risk))
+    };
     let plain = |subtitle: &str| Words {
         title: format!("{verb} {kind}?"),
         subtitle: subtitle.to_owned(),
@@ -92,6 +116,11 @@ fn words(d: &ConfirmDialog) -> Words {
         banner: None,
     };
     match &d.stage {
+        Stage::Form => Words {
+            title: verb.to_owned() + " " + &kind,
+            subtitle: "Choose how many replicas it should have.".to_owned(),
+            ..plain("")
+        },
         Stage::Preparing(_) => plain("Reading the object and asking the server for a dry run."),
         Stage::Ready | Stage::Finished(_) => plain("Check the target before you confirm."),
         Stage::Confirming(_) => plain("Sent. Waiting for the server to answer."),
@@ -167,6 +196,7 @@ fn outcome_words(d: &ConfirmDialog, outcome: &ActionOutcome, kind: &str) -> Word
             Tone::Warn,
             std::iter::once(format!("Done: {done}"))
                 .chain(remaining.iter().map(|r| format!("Not done: {r}")))
+                .chain(std::iter::once(partial_state(d.action, kind)))
                 .collect(),
         ),
         ActionOutcome::Done { summary } => (
@@ -181,6 +211,27 @@ fn outcome_words(d: &ConfirmDialog, outcome: &ActionOutcome, kind: &str) -> Word
         subtitle,
         tone,
         banner: Some((tone, banner)),
+    }
+}
+
+/// What is true of the object after a partly done action, so the user is not left guessing. Only
+/// a drain has a known in-between state (it cordons first and leaves the node cordoned, see
+/// `docs/plans/wave-3.md`); for any other action the words say the state is not known.
+fn partial_state(action: Action, kind: &str) -> String {
+    match action {
+        Action::DrainNode => {
+            "The node stays cordoned: no new pods are scheduled on it. Pods listed \
+             as not done are still running on it. Uncordon it when you want it to take pods again."
+                .to_owned()
+        }
+        Action::DeletePod
+        | Action::ScaleDeployment { .. }
+        | Action::RestartDeployment
+        | Action::CordonNode
+        | Action::UncordonNode => format!(
+            "The {kind} may be in between its old and new state. Look at the list before you try \
+             again."
+        ),
     }
 }
 
@@ -221,7 +272,7 @@ pub(super) fn draw(d: &mut ConfirmDialog, ctx: &Context, theme: &Theme) -> React
     let mut reaction = response.inner;
     d.focused |= reaction.focused;
     if close {
-        reaction.cancel = true;
+        reaction.press(Press::Cancel);
     }
     reaction
 }
@@ -242,10 +293,14 @@ fn header(ui: &mut Ui, theme: &Theme, words: &Words) {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 let (rect, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
                 ui.painter().circle_filled(rect.center(), 18.0, soft);
+                let icon = match words.tone {
+                    Tone::Bad | Tone::Warn => icons::WARNING,
+                    Tone::Info => egui_phosphor::regular::INFO,
+                };
                 ui.painter().text(
                     rect.center(),
                     Align2::CENTER_CENTER,
-                    icons::WARNING,
+                    icon,
                     FontId::proportional(18.0),
                     ink,
                 );
@@ -274,7 +329,16 @@ fn body(ui: &mut Ui, d: &mut ConfirmDialog, theme: &Theme, words: &Words) -> Rea
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 8.0);
             target_grid(ui, d, theme);
-            if let Some((tone, lines)) = &words.banner {
+            let before_plan = matches!(
+                d.stage,
+                Stage::Form | Stage::Preparing(_) | Stage::Ready | Stage::Unavailable(_)
+            );
+            if d.scale.is_some() && before_plan {
+                scale::field(ui, d, theme, &mut reaction);
+            }
+            if matches!(d.stage, Stage::Form) {
+                // Nothing to show under the field until Next.
+            } else if let Some((tone, lines)) = &words.banner {
                 notice(ui, theme, *tone, lines);
             } else if let Some(view) = d.view.clone() {
                 ready_body(ui, d, theme, &view, &mut reaction);
@@ -411,11 +475,25 @@ fn notice(ui: &mut Ui, theme: &Theme, tone: Tone, lines: &[String]) {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 ui.label(RichText::new(icon).size(18.0).color(ink));
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    for line in lines {
-                        ui.add(egui::Label::new(RichText::new(line).color(p.ink)).wrap());
-                    }
+                // A long list (a drain with many pods left) scrolls, so Close stays on screen.
+                // The row is left to right; the lines stack top down in what is left of it.
+                let column = egui::Rect::from_min_size(
+                    ui.cursor().min,
+                    vec2(ui.available_width(), NOTICE_MAX_HEIGHT),
+                );
+                let builder = egui::UiBuilder::new()
+                    .max_rect(column)
+                    .layout(Layout::top_down(Align::Min));
+                ui.scope_builder(builder, |ui| {
+                    egui::ScrollArea::vertical()
+                        .max_height(NOTICE_MAX_HEIGHT)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 4.0;
+                            for line in lines {
+                                ui.add(egui::Label::new(RichText::new(line).color(p.ink)).wrap());
+                            }
+                        });
                 });
             });
         });
@@ -462,7 +540,7 @@ fn typed_name(ui: &mut Ui, d: &mut ConfirmDialog, theme: &Theme, reaction: &mut 
     }
     let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
     if field.lost_focus() && enter && d.can_confirm() {
-        reaction.confirm = true;
+        reaction.press(Press::Confirm);
     }
 }
 
@@ -515,7 +593,7 @@ fn cancel_button(ui: &mut Ui, d: &ConfirmDialog, theme: &Theme, reaction: &mut R
         .corner_radius(CornerRadius::same(theme.radii.m))
         .min_size(vec2(0.0, theme.spacing.control_height));
     if ui.add_enabled(d.can_dismiss(), button).clicked() {
-        reaction.cancel = true;
+        reaction.press(Press::Cancel);
     }
 }
 
@@ -526,22 +604,37 @@ fn go_button(ui: &mut Ui, d: &ConfirmDialog, theme: &Theme, reaction: &mut React
         return;
     }
     let p = theme.palette;
-    let tone = d
-        .view
-        .as_ref()
-        .map_or_else(|| Tone::of(d.action.risk()), |v| Tone::of(v.risk));
+    let tone = if matches!(d.stage, Stage::Form) {
+        Tone::Info
+    } else {
+        d.view
+            .as_ref()
+            .map_or_else(|| Tone::of(d.action.risk()), |v| Tone::of(v.risk))
+    };
     let (fill, ink) = match tone {
         Tone::Bad => (p.bad, p.on_bad),
         Tone::Warn => (p.warn, p.on_bad),
         Tone::Info => (p.accent, p.accent_ink),
     };
-    let text = format!("{} {}", d.action.verb(), kind_word(d.target.kind));
+    let in_form = matches!(d.stage, Stage::Form);
+    let text = if in_form {
+        "Next".to_owned()
+    } else {
+        format!("{} {}", d.action.verb(), kind_word(d.target.kind))
+    };
+    let enabled = if in_form {
+        d.scale
+            .as_ref()
+            .is_some_and(scale::ScaleField::next_enabled)
+    } else {
+        d.can_confirm()
+    };
     let button = Button::new(RichText::new(text).color(ink))
         .fill(fill)
         .stroke(Stroke::new(1.0, fill))
         .corner_radius(CornerRadius::same(theme.radii.m))
         .min_size(vec2(0.0, theme.spacing.control_height));
-    let response = ui.add_enabled(d.can_confirm(), button);
+    let response = ui.add_enabled(enabled, button);
     // The mock focuses the danger button when there is no name to type.
     let no_name = d.view.as_ref().is_some_and(|v| !v.needs_typed_name);
     if no_name && !d.focused && d.can_confirm() {
@@ -549,7 +642,11 @@ fn go_button(ui: &mut Ui, d: &ConfirmDialog, theme: &Theme, reaction: &mut React
         reaction.focused = true;
     }
     if response.clicked() {
-        reaction.confirm = true;
+        if in_form {
+            reaction.press(Press::Next);
+        } else {
+            reaction.press(Press::Confirm);
+        }
     }
 }
 
