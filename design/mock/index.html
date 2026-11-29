@@ -675,6 +675,16 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .set-body .subtabs{padding:0;margin-bottom:4px;position:static}
 .tok{font-family:var(--mono);font-size:12px;background:var(--sheet-3);padding:2px 6px;border-radius:4px;word-break:break-all;user-select:all}
 .mcp-tbl td{white-space:normal;vertical-align:top}
+.lk-tbl{width:100%}
+.lk-tbl td{padding:6px 8px;white-space:normal;vertical-align:top;overflow-wrap:anywhere}
+.lk-tbl th,.lk-tbl td{padding:6px 6px}
+.lk-tbl .ell{display:block;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lk-tbl td.nw{white-space:nowrap}
+.lk-tbl td.num{width:1%}
+.lk-tbl tbody tr:hover td{background:none}
+.practs{display:flex;gap:6px;flex-wrap:wrap}
+.prf{flex-wrap:wrap;justify-content:space-between;gap:8px}
+.prf-end{display:flex;gap:8px;margin-left:auto}
 .tokrow{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .tokrow:first-child{padding-top:0}
 .tokrow .acts{display:flex;gap:6px}
@@ -4350,9 +4360,9 @@ const prodLines = (file, cls) => [["--- a/"+file.path,"c"],["+++ b/"+file.path,"
 const prodDiff = file => `<pre class="code prdiff" style="border:1px solid var(--line);border-radius:var(--r-l);overflow:auto">${prodLines(file)}</pre>`;
 function prodPicker(job, picked){
   return `<div class="notice warn" style="margin:10px 0 0"><div><div class="tt">Several files match</div>Two files in cluster-config match kind and name for payments-gateway. lens-oss will not choose one: pick the file this change belongs in.</div></div>
-    <div class="prpick" role="radiogroup" aria-label="Matching file">${job.cands.map((c,i)=>`<label class="pk"><input type="radio" name="prpick" ${picked===i?"checked":""} data-act="prodpick" data-k="${i}"><span><span class="mono">${c.path}</span><span class="sub">${c.why}</span></span></label>`).join("")}</div></div>`;
+    <div class="prpick" role="radiogroup" aria-label="Matching file">${job.cands.map((c,i)=>`<label class="pk"><input type="radio" name="prpick" ${picked===i?"checked":""} data-act="prodpick" data-k="${i}"><span><span class="mono">${c.path}</span><span class="sub">${c.why}</span></span></label>`).join("")}</div>`;
 }
-function prodBody(job, src, picked){
+function prodBody(job, src, picked, split){
   if (src==="none") return `<div class="notice bad" style="margin:10px 0 0"><div><div class="tt">No Git source</div>No Git source owns this object, so lens-oss cannot open a pull request. Production changes are PR-only.</div></div>
     <div class="muted" style="margin-top:8px">Checked in order: the Argo CD Applications and Flux Kustomizations that track Deployment payments-gateway (none), then the linked repositories for prod-payments (none linked). Nothing was applied. There is no apply fallback.</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" disabled title="No Git source owns this object, so lens-oss cannot open a pull request. Production changes are PR-only.">${ic("git-pull-request")}Open pull request</button><button class="btn" data-act="prodlink">${ic("link")}Link a repository</button></div>`;
@@ -4371,21 +4381,23 @@ function prodBody(job, src, picked){
   let row = `<button class="btn" data-act="prodcopy" ${off?"disabled":""}>${ic("copy")}Copy patch</button>`;
   if (local) row += `<button class="btn" data-act="prodcommit" ${off?"disabled":""}>${ic("git-branch")}Create branch and commit</button>`;
   row += `<button class="btn primary" disabled title="Connect a Git host in Settings to open pull requests">${ic("git-pull-request")}${local?"Push and open pull request":"Open pull request"}</button>`;
-  h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${row}</div>`;
-  h += `<div class="ho-h">${off?"Choose the file first: lens-oss does not pick one. ":""}Connect a Git host in Settings to open pull requests. <a class="cite" data-act="prodgithosts">Git hosts</a></div>`;
-  h += `<div class="muted" style="font-size:12px;margin-top:6px">Copy patch sends nothing and needs no credentials.</div>`;
-  return h;
+  const acts = `<div class="practs">${row}</div>`;
+  const hints = `<div class="ho-h">${off?"Choose the file first: lens-oss does not pick one. ":""}Connect a Git host in Settings to open pull requests. <a class="cite" data-act="prodgithosts">Git hosts</a></div>`
+    + `<div class="muted" style="font-size:12px;margin-top:6px">Copy patch sends nothing and needs no credentials.</div>`;
+  return split ? {body: h + hints, acts} : h + acts + hints;
 }
 const prodHumanSrc = () => S.prodpr==="scale-linked" ? "linked" : S.prodpr==="scale-pick" ? "pick" : S.prodpr==="nosource" ? "none" : "argo";
 function openProdPr(src, mcp){
   const cx = byCtx("prod-payments"), job = mcp ? PR_JOB.mcp : PR_JOB.scale;
   const picked = src==="pick" && S.prodpick!=="" ? +S.prodpick : null;
+  const pbRaw = prodBody(job, src, picked, true);
+  const pb = typeof pbRaw === "string" ? {body: pbRaw, acts: ""} : pbRaw;
   S.pending = {key:"scale", ctx:cx.id, name:"payments-gateway", ns:"payments", mcp: mcp ? MCP_CLIENT : undefined};
   const origin = mcp ? `<div class="mcp-origin" role="note">${ic("plugs-connected")}<div><b>Proposed by ${MCP_CLIENT} through MCP</b> at 14:12:41. The file and the diff below were found by lens-oss, not by the client. ${MCP_CLIENT} is told what you decide.</div></div>` : "";
   const target = `<dl class="target"><dt>Context</dt><dd class="ctxline">${swatch(cx.id)}${cx.name} <span class="badge acc">${ic("lock-simple")}protected, production</span></dd><dt>Object</dt><dd>Deployment payments/payments-gateway</dd><dt>Change</dt><dd>Replicas 3 to 5</dd></dl>`;
   $("#scrim").innerHTML = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="pr-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("git-pull-request")}</span><div><h2 id="pr-t" style="font-size:16px">Production changes go through a pull request</h2><div class="muted" style="font-size:12px">${cx.name} is protected. lens-oss does not apply this change; it prepares it for Git.</div></div></div>
-    <div class="dialog-b">${origin}${target}${prodBody(job, src, picked)}</div>
-    <div class="dialog-f"><button class="btn" data-act="cancel">${mcp?`Later <kbd>Esc</kbd>`:`Cancel <kbd>Esc</kbd>`}</button>${mcp?`<button class="btn ghost" data-act="mcpdecline">${ic("x")}Decline</button>`:""}</div></div>`;
+    <div class="dialog-b">${origin}${target}${pb.body}</div>
+    <div class="dialog-f prf">${pb.acts}<div class="prf-end"><button class="btn" data-act="cancel">${mcp?`Later <kbd>Esc</kbd>`:`Cancel <kbd>Esc</kbd>`}</button>${mcp?`<button class="btn ghost" data-act="mcpdecline">${ic("x")}Decline</button>`:""}</div></div></div>`;
   $("#scrim").classList.add("open");
 }
 function prodTwinPanel(){
@@ -4418,9 +4430,9 @@ function linkForm(){
     <div style="display:flex;gap:6px;margin-top:10px"><button class="btn primary" data-act="linksave">Link and scan</button><button class="btn" data-act="linkcancel">Cancel</button></div></div>`;
 }
 function linkedRepoSec(){
-  const rows = LINKS.map(l=>`<tr><td class="num">${l.ord}</td><td class="nw">${swatch(l.ctx==="prod-payments"?"prod-payments":"staging-eu")}${l.ctx}</td><td class="nw"><b>${l.repo}</b><div class="sub mono">${l.url}, ${l.branch}</div></td><td class="mono">${l.rules}</td><td>${l.clone}</td><td><span class="st ok">Linked</span><div class="sub">scanned ${l.scanned}, ${l.n} manifests indexed</div></td></tr>`).join("");
-  return `<div class="set-row"><div>Linked repositories<div class="hint">Searched in order, after Argo CD and Flux, to find the file behind an object they do not own. One repository can serve several contexts.</div></div><div>
-    <table class="t mcp-tbl"><thead><tr><th>Order</th><th>Context</th><th>Repository</th><th>Path rules</th><th>Local clone</th><th>State</th></tr></thead><tbody>${rows}</tbody></table>
+  const rows = LINKS.map(l=>`<tr><td class="num">${l.ord}</td><td class="nw">${swatch(l.ctx==="prod-payments"?"prod-payments":"staging-eu")}${l.ctx}</td><td><b>${l.repo}</b><div class="sub mono ell" title="${l.url}, ${l.branch}">${l.url}, ${l.branch}</div><div class="sub mono ell" title="${l.clone}">clone ${l.clone}</div></td><td class="mono" title="${l.rules}"><span class="ell">${l.rules}</span></td><td><span class="st ok">Linked</span><div class="sub">${l.n} manifests</div></td></tr>`).join("");
+  return `<div class="set-row"><div>Linked repositories<div class="hint">Searched in order, after Argo CD and Flux, to find the file behind an object they do not own. One repository can serve several contexts.</div></div><div style="min-width:0">
+    <table class="t lk-tbl"><thead><tr><th>Order</th><th>Context</th><th>Repository</th><th>Path rules</th><th>State</th></tr></thead><tbody>${rows}</tbody></table>
     <div style="margin-top:8px"><button class="btn" data-act="linkadd">${ic("plus")}Link a repository</button></div>
     ${S.prodpr==="linked"?linkForm():""}</div></div>`;
 }
