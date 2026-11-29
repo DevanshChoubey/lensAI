@@ -101,7 +101,8 @@ fn problems_keep_the_engines_order_failing_before_stuck() {
     // The namespace sits under each namespaced object: the pod and the deployment.
     assert_eq!(h.get_all_by_label("payments").count(), 2);
     h.get_by_label("Ready is False: kubelet stopped posting status");
-    // No "Ask why": there is no assistant to answer it in this wave.
+    // No "Ask why" on a row: Wave 7 step 0 wired only the pod crash notice's button (task E7 may
+    // add this one). The pin stays, with this reason in place of "there is no assistant".
     assert!(h.query_by_label("Ask why").is_none());
     // provenance: derived from `design/mock/index.html` `#screen=problems`: the freshness line
     // is `header("Problems", "Cluster", "pods, nodes and releases")`, "Live, watching <sources>"

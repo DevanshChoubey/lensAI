@@ -22,6 +22,7 @@ demo = ["lens-api/fixtures"]
 lens-api.workspace = true
 lens-core.workspace = true
 # Local-time display; chrono is flagged unmaintained by cargo-deny (RUSTSEC-2026-0543).
+dirs.workspace = true
 jiff = { workspace = true, features = ["tz-system"] }
 egui.workspace = true
 eframe.workspace = true

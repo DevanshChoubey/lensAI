@@ -133,6 +133,7 @@ impl Running {
         ui: &Ui,
         now: SystemTime,
     ) -> (Vec<SessionRow>, Vec<CleanupNote>) {
+        self.w7_step(ui, now);
         self.poll_contexts();
         self.sync_wave4(ui.ctx());
         self.sync_wave6(ui.ctx());

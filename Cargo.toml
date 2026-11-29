@@ -14,6 +14,21 @@ lens-api = { path = "crates/lens-api" }
 # Kubernetes backend: srelens (MIT), pinned to one commit (rule G1). Used from lens-api only (C2).
 srelens-registry = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
 srelens-kube = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
+# LLM transport pieces (request builders, SSE parsers, agent loop) and the agent event types.
+# Same pinned rev as the rest of srelens; lens-api only (C2). Wave 7 step 0 declares them; tasks A7
+# and B7 wire them.
+srelens-llm = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
+srelens-agent = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
+# OS keychain for the assistant's API key (rule D7, Wave 7 O2). lens-api only.
+keyring = "4.2.0"
+# The per-user config directory for settings.toml (lens-app asks, lens-api reads; C6). Already in
+# Cargo.lock at 6.0.0.
+dirs = "6"
+# settings.toml read and written with comments and unknown keys kept (Wave 7 O7). lens-api only.
+toml_edit = "0.25"
+# The `Provider` trait of srelens-llm is an async trait; the fixture provider implements it.
+async-trait = "0.1"
+serde_json = "1"
 # Time: already in the tree through k8s-openapi (srelens), so no new crate is built.
 jiff = { version = "0.2", default-features = false, features = ["std"] }
 # Plumbing

@@ -43,6 +43,7 @@ impl Running {
             .into_iter()
             .flatten()
             .fold(u64::try_from(views.len()).unwrap_or(0), u64::saturating_add),
+            lock_blocked: self.lock_blocked(),
         };
         let keys = std::mem::take(&mut self.palette_keys);
         if let Some(choice) = self.palette.show(ui.ctx(), &theme, &source, &keys) {
@@ -71,6 +72,8 @@ impl Running {
                 Command::DeletePod => self.delete_subject(),
                 Command::EditYaml => self.edit_selected(),
                 Command::ToggleDock => self.toggle_dock(),
+                Command::AskAssistant => self.open_assistant(),
+                Command::Lock => self.lock_now(),
             },
         }
     }

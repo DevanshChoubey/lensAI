@@ -19,6 +19,7 @@ mod types;
 pub mod view;
 mod wave5;
 mod wave6;
+mod wave7;
 
 pub use types::{Group, HintOn};
 
@@ -125,6 +126,12 @@ pub enum Action {
     DryRun,
     /// Ask to apply the Edit YAML screen's checked text (the confirmation follows).
     ApplyEdit,
+    /// Show or hide the assistant panel (`Ctrl+I`). Nothing is sent to a model by opening it.
+    ToggleAssistant,
+    /// Lock the window (`Ctrl+L`).
+    Lock,
+    /// Open Settings (`Ctrl+,`).
+    OpenSettings,
 }
 
 /// One row of the table.
@@ -677,6 +684,7 @@ pub fn all() -> impl Iterator<Item = &'static Binding> {
         .iter()
         .chain(wave5::BINDINGS)
         .chain(wave6::BINDINGS)
+        .chain(wave7::BINDINGS)
 }
 
 /// Whether `event` is a press of `binding`'s key with exactly its modifiers.

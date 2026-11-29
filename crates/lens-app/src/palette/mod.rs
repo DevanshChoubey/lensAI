@@ -40,6 +40,8 @@ pub struct Source<'a> {
     /// Goes up whenever `pods` or `deployments` changed, so the palette knows to search again
     /// while it is open (`Watch::generation` summed).
     pub stamp: u64,
+    /// Why Lock cannot run now (the system offers no sign-in), or `None` when it can.
+    pub lock_blocked: Option<&'static str>,
 }
 
 /// What the user picked.
@@ -84,6 +86,10 @@ pub enum Command {
     EditYaml,
     /// Show or hide the terminal dock.
     ToggleDock,
+    /// Show the assistant panel. Nothing is sent to a model by opening it (rule D6).
+    AskAssistant,
+    /// Lock the window until system sign-in.
+    Lock,
 }
 
 /// What kind of thing an entry is. The order is the order of equal scores (rule A7).
@@ -223,6 +229,9 @@ impl Palette {
                 | Action::OpenShell
                 | Action::DryRun
                 | Action::ApplyEdit
+                | Action::ToggleAssistant
+                | Action::Lock
+                | Action::OpenSettings
                 | Action::DeleteSelected
                 | Action::Back
                 | Action::CloseDetail => {}
@@ -438,6 +447,8 @@ fn commands(source: &Source<'_>) -> Vec<Entry> {
             (!source.can_edit).then_some("Select a row first"),
         ),
         command(Command::ToggleDock, "Toggle terminal dock".to_owned(), None),
+        command(Command::AskAssistant, "Ask the assistant".to_owned(), None),
+        command(Command::Lock, "Lock".to_owned(), source.lock_blocked),
     ];
     for (index, context) in source.contexts.iter().enumerate() {
         let open = source.current == Some(&context.id);
