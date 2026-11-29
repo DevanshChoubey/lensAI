@@ -130,7 +130,9 @@ fn select_and_open(h: &mut H, name: &str) {
 fn the_list_shows_the_fixtures_nodes_in_name_order_with_the_mocks_columns() {
     let h = demo_staging();
     // "Pods" is also a sidebar entry, so it is only required to be there.
-    for header in ["Name", "Status", "Zone", "Version", "Pods", "Age"] {
+    for header in [
+        "Name", "Status", "Zone", "Version", "CPU", "Memory", "Pods", "Age",
+    ] {
         assert!(h.get_all_by_label(header).count() >= 1, "a {header} header");
     }
     let ys: Vec<f32> = ORDER.iter().map(|name| y_of(&h, name)).collect();
@@ -366,4 +368,34 @@ fn the_keymap_drives_the_list_without_a_click_and_stays_quiet_in_the_filter() {
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
     assert!(h.query_by_label("Close node").is_none());
+}
+
+#[test]
+fn the_cpu_and_memory_columns_show_the_engines_figures_with_their_percent() {
+    // derived: the fixture gives each node 4000 m and 16 GiB allocatable; the metrics are 2650 m
+    // on one node, 2650 * 100 / 4000 = 66.25, rounded down to 66%; and 14.6 GiB of 16 GiB is
+    // 91.25%, rounded down to 91% (the engine's rule: percent rounded down).
+    let mut h = demo_staging();
+    wait_until(&mut h, "a CPU figure", |h| has_label(h, "2650m (66%)"));
+    wait_until(&mut h, "a memory figure", |h| {
+        has_label(h, "14.6 GiB (91%)")
+    });
+}
+
+#[test]
+fn without_a_metrics_server_the_cpu_and_memory_cells_say_unknown_never_zero() {
+    let mut h = open_nodes(
+        lab(vec![Step::Rows(
+            vec![bare_node("solo")],
+            ResultScope::Complete,
+        )]),
+        egui::Key::Num1,
+    );
+    wait_until(&mut h, "live nodes", |h| {
+        has_label(h, "Live, watching 1 node")
+    });
+    wait_until(&mut h, "unknown usage", |h| {
+        h.get_all_by_label("unknown").count() >= 2
+    });
+    assert!(h.query_all_by_label_contains("(0%)").next().is_none());
 }

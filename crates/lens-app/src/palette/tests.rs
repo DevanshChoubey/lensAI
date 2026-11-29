@@ -76,6 +76,9 @@ fn marker(title: &str) -> String {
         "Nodes" => "Live, watching 4 nodes".to_owned(),
         "Events" => EVENTS.to_owned(),
         "Problems" => "Everything in this cluster that is failing or stuck".to_owned(),
+        // Wave 4 task T: the Overview is built; "Needs attention" is its panel, shown nowhere else
+        // (the placeholder said "arrives in this wave").
+        "Overview" => "Needs attention".to_owned(),
         // Wave 4 task Q: the row counts are the mock's `KINDS` (`design/mock/index.html`), which
         // the fixture's staging-eu repeats.
         "StatefulSets" => "Live, watching 2 statefulsets".to_owned(),

@@ -107,7 +107,7 @@ pub(super) fn screen(
                 Screen::Events => screens.show_events(ui, ctx, results.feeds),
                 Screen::Problems => screens.show_problems(ui, ctx, results.feeds),
                 Screen::Kind(list) => screens.show_kind(ui, ctx, list, results.feeds),
-                Screen::Overview => Screens::show_overview(ui, ctx),
+                Screen::Overview => screens.show_overview(ui, ctx, results.feeds),
                 Screen::Secrets => Screens::show_secrets(ui, ctx),
                 Screen::CustomResources => Screens::show_custom(ui, ctx),
                 Screen::NotBuilt => {
