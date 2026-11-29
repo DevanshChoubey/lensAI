@@ -214,6 +214,12 @@ fn main() -> Result<()> {
     let mut h = live(true)?;
     save(&mut h, "deployments-list-dark")?;
 
+    // The keyboard map with the list scopes (the hint bar sits behind the scrim).
+    let mut h = live(false)?;
+    h.key_press(egui::Key::Questionmark);
+    h.run_steps(4);
+    save(&mut h, "deployments-keymap")?;
+
     let mut h = live(false)?;
     h.get_by_label("ledger-sync-api").click();
     h.run_steps(2);

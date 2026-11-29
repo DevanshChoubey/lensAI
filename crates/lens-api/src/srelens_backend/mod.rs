@@ -55,26 +55,24 @@ pub struct SrelensBackend {
 }
 
 impl SrelensBackend {
-    /// Creates a backend over the kubeconfig files `paths`. Reads nothing and contacts no cluster
-    /// (rule D6).
+    /// Creates a backend over the kubeconfig files `paths`, reading the system clock. Reads
+    /// nothing and contacts no cluster (rule D6). The app uses [`Self::new_with_clock`] so that
+    /// the backend and the UI share one clock; this is [`Self::new_with_clock`] with
+    /// [`SystemClock`], kept for callers with no clock of their own.
     pub fn new(paths: Vec<PathBuf>) -> Self {
+        Self::new_with_clock(paths, Arc::new(SystemClock))
+    }
+
+    /// Creates a backend over the kubeconfig files `paths` that reads `clock` wherever it needs
+    /// the time (today: the stamp a deployment restart writes, rule A7). Reads nothing and
+    /// contacts no cluster (rule D6).
+    pub fn new_with_clock(paths: Vec<PathBuf>, clock: Arc<dyn Clock>) -> Self {
         let cache = ClientCache::new_many(paths.clone());
         Self {
             paths,
             cache,
-            clock: Arc::new(SystemClock),
+            clock,
         }
-    }
-
-    /// Replaces the clock the backend reads (the restart stamp). Tests use it; the app
-    /// passes its own clock once `lens-app` is changed to (see `docs/interface-requests.md`).
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by tests until lens-app passes its clock")
-    )]
-    pub(crate) fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
-        self.clock = clock;
-        self
     }
 }
 

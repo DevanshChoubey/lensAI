@@ -102,14 +102,16 @@ pub struct NodeRow {
     pub roles: Vec<String>,
     /// `spec.unschedulable`: the node is cordoned (kubectl prints `SchedulingDisabled`).
     pub unschedulable: bool,
-    /// `status.nodeInfo.kubeletVersion`, as written (for example `v1.34.2`).
-    pub kubelet_version: String,
+    /// `status.nodeInfo.kubeletVersion`, as written (for example `v1.34.2`). `None` until the
+    /// kubelet has reported `status.nodeInfo`.
+    pub kubelet_version: Option<String>,
     /// The `InternalIP` address, when the node has one.
     pub internal_ip: Option<String>,
     /// `topology.kubernetes.io/zone` label, when set.
     pub zone: Option<String>,
-    /// `status.allocatable.pods`: how many pods the kubelet will run.
-    pub allocatable_pods: u32,
+    /// `status.allocatable.pods`: how many pods the kubelet will run. `None` until the kubelet
+    /// has reported allocatable.
+    pub allocatable_pods: Option<u32>,
     /// Every entry of `spec.taints`, in server order, including the one Kubernetes adds when a
     /// node is cordoned.
     pub taints: Vec<NodeTaint>,

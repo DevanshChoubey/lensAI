@@ -95,10 +95,10 @@ fn node(
         ready,
         roles: vec![],
         unschedulable: false,
-        kubelet_version: "v1.34.2".to_owned(),
+        kubelet_version: Some("v1.34.2".to_owned()),
         internal_ip: Some("10.4.1.90".to_owned()),
         zone: None,
-        allocatable_pods: 58,
+        allocatable_pods: Some(58),
         taints: vec![NodeTaint {
             key: "k".to_owned(),
             value: String::new(),

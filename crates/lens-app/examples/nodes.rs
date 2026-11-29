@@ -129,6 +129,12 @@ fn main() -> Result<()> {
     let mut h = live(true)?;
     save(&mut h, "nodes-list-dark")?;
 
+    // The keyboard map with the list scopes (the hint bar sits behind the scrim).
+    let mut h = live(false)?;
+    h.key_press(egui::Key::Questionmark);
+    h.run_steps(4);
+    save(&mut h, "nodes-keymap")?;
+
     let mut h = live(false)?;
     open_detail(&mut h, "ip-10-4-3-08.example.internal");
     save(&mut h, "node-detail")?;

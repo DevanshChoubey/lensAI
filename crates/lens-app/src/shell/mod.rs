@@ -204,10 +204,23 @@ impl ContentCtx<'_> {
                 plural.to_owned()
             }
         };
+        self.named_list_freshness_line(ui, result, &what, connecting_since);
+    }
+
+    /// The freshness line of a list screen whose list is derived from several watches
+    /// (Problems): `what` names the sources, as "pods, deployments, nodes and events", instead
+    /// of counting rows. The partial note is left to the screen's banner.
+    pub fn named_list_freshness_line<T>(
+        &self,
+        ui: &mut Ui,
+        result: Option<&QueryResult<Vec<T>>>,
+        what: &str,
+        connecting_since: Option<SystemTime>,
+    ) {
         let opts = FreshnessOpts {
             now: self.view.now,
             zone: self.view.zone,
-            what: &what,
+            what,
             connecting_since,
             reduce_motion: self.reduce_motion,
             partial_note: false,

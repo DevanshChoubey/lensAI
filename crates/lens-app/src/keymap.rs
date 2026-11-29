@@ -33,6 +33,10 @@ pub enum Scope {
     Go,
     /// The Pods list is showing (the app).
     Pods,
+    /// The Deployments list is showing (the app).
+    Deployments,
+    /// The Nodes list is showing (the app).
+    Nodes,
     /// A pod's detail is showing (the detail screen).
     PodDetail,
     /// The command palette is open (the app, for the palette).
@@ -48,7 +52,7 @@ impl Scope {
     const fn works_under_modal(self) -> bool {
         match self {
             Self::Anywhere | Self::Contexts | Self::Palette | Self::Overlay => true,
-            Self::Go | Self::Pods | Self::PodDetail => false,
+            Self::Go | Self::Pods | Self::Deployments | Self::Nodes | Self::PodDetail => false,
         }
     }
 }
@@ -82,6 +86,8 @@ pub enum Action {
     DeleteSelected,
     /// Go back from a detail to its list.
     Back,
+    /// Close the detail panel beside the Deployments or Nodes list.
+    CloseDetail,
     /// Close the palette or the keyboard map.
     Close,
 }
@@ -118,6 +124,10 @@ pub enum HintOn {
     Home,
     /// The Pods list.
     Pods,
+    /// The Deployments list.
+    Deployments,
+    /// The Nodes list.
+    Nodes,
     /// A pod's detail.
     Detail,
     /// The palette's own footer.
@@ -233,6 +243,8 @@ const CTRL_SHIFT: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);
 
 const HOME: &[HintOn] = &[HintOn::Home];
 const POD_LIST: &[HintOn] = &[HintOn::Pods];
+const DEPLOYMENT_LIST: &[HintOn] = &[HintOn::Deployments];
+const NODE_LIST: &[HintOn] = &[HintOn::Nodes];
 const DETAIL: &[HintOn] = &[HintOn::Detail];
 const PALETTE: &[HintOn] = &[HintOn::Palette];
 
@@ -414,6 +426,124 @@ pub const BINDINGS: &[Binding] = &[
         "Delete (confirms)",
     )
     .hint(POD_LIST, "Delete"),
+    // The keys of a list with a side panel. They share the Pods rows' words, which stand for all
+    // three lists on the overlay, so these are `merged` (a test holds the words equal).
+    Binding::new(
+        Scope::Deployments,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::ArrowUp,
+        Action::Up,
+        "↑ ↓",
+        "Rows",
+    )
+    .hint(DEPLOYMENT_LIST, "Rows")
+    .merged()
+    .repeats(),
+    Binding::new(
+        Scope::Deployments,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::ArrowDown,
+        Action::Down,
+        "↑ ↓",
+        "Rows",
+    )
+    .merged()
+    .repeats(),
+    Binding::new(
+        Scope::Deployments,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::Enter,
+        Action::Open,
+        "Enter",
+        "Open",
+    )
+    .hint(DEPLOYMENT_LIST, "Open")
+    .merged(),
+    Binding::new(
+        Scope::Deployments,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::Slash,
+        Action::FocusFilter,
+        "/",
+        "Filter",
+    )
+    .hint(DEPLOYMENT_LIST, "Search")
+    .merged()
+    .bar_last(),
+    Binding::new(
+        Scope::Deployments,
+        Group::Anywhere,
+        Modifiers::NONE,
+        Key::Escape,
+        Action::CloseDetail,
+        "Esc",
+        "Close, one thing per press",
+    )
+    .hint(DEPLOYMENT_LIST, "Close")
+    .merged(),
+    // The keys of a list with a side panel. They share the Pods rows' words, which stand for all
+    // three lists on the overlay, so these are `merged` (a test holds the words equal).
+    Binding::new(
+        Scope::Nodes,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::ArrowUp,
+        Action::Up,
+        "↑ ↓",
+        "Rows",
+    )
+    .hint(NODE_LIST, "Rows")
+    .merged()
+    .repeats(),
+    Binding::new(
+        Scope::Nodes,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::ArrowDown,
+        Action::Down,
+        "↑ ↓",
+        "Rows",
+    )
+    .merged()
+    .repeats(),
+    Binding::new(
+        Scope::Nodes,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::Enter,
+        Action::Open,
+        "Enter",
+        "Open",
+    )
+    .hint(NODE_LIST, "Open")
+    .merged(),
+    Binding::new(
+        Scope::Nodes,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::Slash,
+        Action::FocusFilter,
+        "/",
+        "Filter",
+    )
+    .hint(NODE_LIST, "Search")
+    .merged()
+    .bar_last(),
+    Binding::new(
+        Scope::Nodes,
+        Group::Anywhere,
+        Modifiers::NONE,
+        Key::Escape,
+        Action::CloseDetail,
+        "Esc",
+        "Close, one thing per press",
+    )
+    .hint(NODE_LIST, "Close")
+    .merged(),
     // The palette, while it is open.
     Binding::new(
         Scope::Palette,

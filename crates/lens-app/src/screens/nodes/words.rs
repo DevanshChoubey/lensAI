@@ -51,19 +51,18 @@ impl PodCounts {
     }
 }
 
-/// The pods cell: "38 / 58". `allocatable_pods == 0` means the kubelet has not reported it (the
-/// row cannot say so itself, `docs/interface-requests.md`), so it reads "not reported". Returns
-/// the text and, when a figure is missing, why.
+/// The pods cell: "38 / 58". `allocatable_pods == None` means the kubelet has not reported it, so
+/// it reads "not reported". Returns the text and, when a figure is missing, why.
 pub(super) fn pods_text(counts: &PodCounts, row: &NodeRow) -> (String, Option<String>) {
-    let allocatable = if row.allocatable_pods == 0 {
-        "not reported".to_owned()
-    } else {
-        row.allocatable_pods.to_string()
-    };
+    let allocatable = row
+        .allocatable_pods
+        .map_or_else(|| "not reported".to_owned(), |n| n.to_string());
     match counts {
         PodCounts::Counted(_) => {
             let count = counts.of(&row.name).unwrap_or(0);
-            let hover = (row.allocatable_pods == 0)
+            let hover = row
+                .allocatable_pods
+                .is_none()
                 .then(|| "The kubelet has not reported how many pods the node can run.".to_owned());
             (format!("{count} / {allocatable}"), hover)
         }
@@ -73,11 +72,9 @@ pub(super) fn pods_text(counts: &PodCounts, row: &NodeRow) -> (String, Option<St
 
 /// The kubelet version, or "not reported" when the row has none.
 pub(super) fn version_text(row: &NodeRow) -> String {
-    if row.kubelet_version.is_empty() {
-        "not reported".to_owned()
-    } else {
-        row.kubelet_version.clone()
-    }
+    row.kubelet_version
+        .clone()
+        .unwrap_or_else(|| "not reported".to_owned())
 }
 
 /// The roles, comma separated; kubectl prints `<none>` for no role.

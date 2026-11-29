@@ -59,3 +59,66 @@ fn the_bar_ends_with_search() {
     let words: Vec<_> = hints(HintOn::Pods).map(|b| b.short).collect();
     assert_eq!(words.last(), Some(&"Search"));
 }
+
+use super::{Action, Scope};
+
+#[test]
+fn deployments_and_nodes_have_the_list_keys_and_no_more() {
+    // derived: wave-3 close-out item 3 (Up, Down, Open, FocusFilter, CloseDetail per screen).
+    for scope in [Scope::Deployments, Scope::Nodes] {
+        let mut actions: Vec<_> = BINDINGS
+            .iter()
+            .filter(|b| b.scope == scope)
+            .map(|b| b.action)
+            .collect();
+        actions.sort_by_key(|a| format!("{a:?}"));
+        let mut want = vec![
+            Action::Up,
+            Action::Down,
+            Action::Open,
+            Action::FocusFilter,
+            Action::CloseDetail,
+        ];
+        want.sort_by_key(|a| format!("{a:?}"));
+        assert_eq!(actions, want, "{scope:?}");
+        assert!(
+            BINDINGS
+                .iter()
+                .filter(|b| b.scope == scope)
+                .all(|b| !b.in_text),
+            "{scope:?} keys must wait for a text field"
+        );
+    }
+}
+
+#[test]
+fn every_list_binding_is_shown_on_the_overlay_by_a_row_with_the_same_words() {
+    // The overlay lists a shared row once (`merged` hides the twins), so each hidden binding of
+    // Deployments and Nodes must have a listed one with the same key cap and label.
+    for binding in BINDINGS
+        .iter()
+        .filter(|b| matches!(b.scope, Scope::Deployments | Scope::Nodes))
+    {
+        assert!(
+            listed_all().any(|l| l.display == binding.display && l.label == binding.label),
+            "{} / {} has no listed row",
+            binding.display,
+            binding.label
+        );
+    }
+}
+
+#[test]
+fn the_list_screens_hint_bars_end_with_search_and_offer_close() {
+    for on in [HintOn::Deployments, HintOn::Nodes] {
+        let words: Vec<_> = hints(on).map(|b| b.short).collect();
+        assert_eq!(words.last(), Some(&"Search"), "{on:?}");
+        for want in ["Rows", "Open", "Close"] {
+            assert!(words.contains(&want), "{on:?} lacks {want}");
+        }
+        assert_ne!(
+            words,
+            hints(HintOn::Home).map(|b| b.short).collect::<Vec<_>>()
+        );
+    }
+}

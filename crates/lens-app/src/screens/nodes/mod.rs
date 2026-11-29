@@ -13,9 +13,9 @@
 //!   when another context is open, and the panel looks its row up in the live list every frame,
 //!   so a deleted node is said to be gone instead of drawn from memory (rule A1).
 //! - Keys: Up and Down move the selection, Enter opens the detail, Esc closes it and `/` goes to
-//!   the filter. They work while the list has the keyboard focus (a click on a row gives it), so
-//!   they stay quiet under a dialog, the palette or the filter box. The keymap has no Nodes
-//!   scope yet (`docs/interface-requests.md`).
+//!   the filter. They are the keymap's `Scope::Nodes` ([`crate::keymap`]): the app takes them
+//!   and hands them to [`State::key`], and the list applies them when it is drawn. They stay
+//!   quiet under a dialog, the palette or while the filter box has the keyboard.
 
 mod detail;
 mod list;
@@ -27,7 +27,7 @@ use super::states::{self, Body};
 use super::table::{self, Sort};
 use super::{Feeds, Request, context_name, search_box};
 use crate::shell::ContentCtx;
-use egui::{EventFilter, Id, Key, Modifiers, Rect, Sense, Stroke, Ui, UiBuilder};
+use egui::{Id, Rect, Stroke, Ui, UiBuilder};
 use lens_core::{ContextId, NodeRow};
 use words::PodCounts;
 
@@ -55,6 +55,37 @@ pub(crate) struct State {
     detail: Option<RowKey>,
     /// The `/` key was pressed: put the cursor in the filter box.
     focus_filter: bool,
+    /// Net Up and Down presses since the list was last drawn.
+    step: i32,
+    /// Enter was pressed: open the selected row's detail.
+    open: bool,
+    /// Esc was pressed: close the detail.
+    close_detail: bool,
+}
+
+impl State {
+    /// Takes a key of this list's keymap scope. The list applies it when it is drawn, where the
+    /// rows as shown are known.
+    pub(crate) fn key(&mut self, key: crate::keymap::Action) {
+        use crate::keymap::Action;
+        match key {
+            Action::Up => self.step -= 1,
+            Action::Down => self.step += 1,
+            Action::Open => self.open = true,
+            Action::FocusFilter => self.focus_filter = true,
+            Action::CloseDetail => self.close_detail = true,
+            Action::OpenPalette
+            | Action::OpenKeymap
+            | Action::ToggleTheme
+            | Action::SwitchContext(_)
+            | Action::Go(_)
+            | Action::OpenLogs
+            | Action::ShowYaml
+            | Action::DeleteSelected
+            | Action::Back
+            | Action::Close => {}
+        }
+    }
 }
 
 impl Default for State {
@@ -68,6 +99,9 @@ impl Default for State {
             selected: None,
             detail: None,
             focus_filter: false,
+            step: 0,
+            open: false,
+            close_detail: false,
         }
     }
 }
@@ -147,6 +181,10 @@ fn body(
     out: &mut Vec<Request>,
 ) {
     let full = ui.available_rect_before_wrap();
+    // Esc closes the detail whatever else is on screen, including a list narrowed to nothing.
+    if std::mem::take(&mut state.close_detail) {
+        state.detail = None;
+    }
     let Some(key) = state.detail.clone() else {
         list_pane(ui, ctx, state, rows, counts, out);
         return;
@@ -195,32 +233,19 @@ fn list_pane(
     ui.add_space(12.0);
     let shown = list::visible(rows, &state.filter, state.sort, counts);
     if shown.is_empty() {
+        // Nothing to move over or open: the keys do not wait for rows that may come later.
+        state.step = 0;
+        state.open = false;
         states::no_match(ui, &theme, "nodes", state.filter.trim());
         return;
     }
-    let list_id = Id::new("nodes-list");
-    let region = ui.available_rect_before_wrap();
-    ui.interact(region, list_id, Sense::focusable_noninteractive());
-    ui.memory_mut(|m| {
-        m.set_focus_lock_filter(
-            list_id,
-            EventFilter {
-                vertical_arrows: true,
-                escape: true,
-                ..EventFilter::default()
-            },
-        );
-    });
-    if ui.memory(|m| m.has_focus(list_id)) {
-        keys(ui, state, &shown, ctx);
-    }
+    keys(ui, state, &shown, ctx);
     let picked = list::show(ui, ctx, state, &shown, counts);
     if let Some(column) = picked.sort {
         state.sort = state.sort.clicked(column);
     }
     if let Some(key) = picked.clicked {
         state.selected = Some(key);
-        ui.memory_mut(|m| m.request_focus(list_id));
     }
     if let Some(key) = picked.opened {
         state.detail = Some(key);
@@ -230,13 +255,10 @@ fn list_pane(
     }
 }
 
-/// Up, Down, Enter, Esc and `/` while the list has the focus.
+/// Applies the keys the keymap handed over ([`State::key`]) to the list as shown.
 fn keys(ui: &mut Ui, state: &mut State, shown: &[&NodeRow], ctx: &ContentCtx<'_>) {
-    let pressed = |key: Key| ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
-    let step = i64::from(pressed(Key::ArrowDown)) - i64::from(pressed(Key::ArrowUp));
-    let enter = pressed(Key::Enter);
-    let escape = pressed(Key::Escape);
-    let slash = pressed(Key::Slash);
+    let step = i64::from(std::mem::take(&mut state.step));
+    let enter = std::mem::take(&mut state.open);
     let Some(current) = ctx.view.current else {
         return;
     };
@@ -268,12 +290,6 @@ fn keys(ui: &mut Ui, state: &mut State, shown: &[&NodeRow], ctx: &ContentCtx<'_>
     }
     if enter && let Some(selected) = state.selected.clone() {
         state.detail = Some(selected);
-    }
-    if escape {
-        state.detail = None;
-    }
-    if slash {
-        state.focus_filter = true;
     }
 }
 
