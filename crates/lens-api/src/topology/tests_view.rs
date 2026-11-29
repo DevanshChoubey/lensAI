@@ -4,8 +4,8 @@
 use super::tests_graph::{env, scenario, service, workload};
 use super::{host_of_env, topology_view};
 use lens_core::{
-    IngressInput, MissingKind, NamespaceScope, NodeKind, QueryErrorKind, TOPOLOGY_NODE_CAP,
-    TopologyInputs, TopologyOutcome, TopologyView, WorkloadKind,
+    CardLines, IngressInput, MissingKind, NamespaceScope, NodeKind, QueryErrorKind,
+    TOPOLOGY_NODE_CAP, TopologyInputs, TopologyOutcome, TopologyView, WorkloadKind,
 };
 
 fn missing(kinds: &[(&str, QueryErrorKind)]) -> Vec<MissingKind> {
@@ -21,7 +21,8 @@ fn missing(kinds: &[(&str, QueryErrorKind)]) -> Vec<MissingKind> {
 fn view(outcome: TopologyOutcome) -> TopologyView {
     match outcome {
         TopologyOutcome::View(view) => view,
-        other @ (TopologyOutcome::NoWorkloads
+        other @ (TopologyOutcome::Connecting { .. }
+        | TopologyOutcome::NoWorkloads
         | TopologyOutcome::NoAccess { .. }
         | TopologyOutcome::Unsupported { .. }) => panic!("expected a view, got {other:?}"),
     }
@@ -196,9 +197,10 @@ fn stand_in_boxes_are_not_objects() {
 }
 
 #[test]
-fn the_more_box_has_a_cell_below_the_rest_of_layer_zero_and_the_banner_order_is_the_mocks() {
-    // derived from the mock's capped state: "+ 262 more objects" sits in layer 0 below the other
-    // nodes of that layer, and the banner says Deployments, StatefulSets, DaemonSets, Services,
+fn the_more_box_has_a_cell_under_the_first_node_of_layer_zero_and_the_banner_order_is_the_mocks() {
+    // derived from the mock's capped state: "+ 262 more objects" sits in layer 0 right under the
+    // layer's first node (the mock's one Ingress, `translate(TOPO_L, 24+2*TOPO_ROW)` against the
+    // Ingress at `r:1`), and the banner says Deployments, StatefulSets, DaemonSets, Services,
     // Ingresses. Here: 3 Ingresses (each to a Service) kept first because every Service is
     // 0 of 1 ready (Bad), plus filler Services and Deployments to pass 150. The hidden counts
     // are worked out below from the numbers.
@@ -238,10 +240,20 @@ fn the_more_box_has_a_cell_below_the_rest_of_layer_zero_and_the_banner_order_is_
         .find(|n| n.kind == NodeKind::Placeholder)
         .expect("the more box");
     assert_eq!(more.name, "+ 13 more objects");
+    // The mock's box: "Hidden" over "+ 262 more objects" (here 13).
+    assert_eq!(
+        more.lines,
+        Some(CardLines {
+            first: "Hidden".to_owned(),
+            second: "+ 13 more objects".to_owned()
+        })
+    );
     let cell = v.placed(&more.id).expect("a cell");
     // No Service selects a Deployment and no workload names a host, so none of the 150 kept
-    // nodes has a link and all sit in layer 0 at rows 0 to 149. The box goes below them: row 150.
-    assert_eq!((cell.layer, cell.row), (0, 150));
+    // nodes has a link and all sit in layer 0, so the layer is 151 long. Changed from "row 150,
+    // below them all" (Wave 6 close-out): at the foot of a long first column the box was off
+    // screen, and the mock puts it directly under the layer's first node, so it is row 1.
+    assert_eq!((cell.layer, cell.row), (0, 1));
     assert_eq!(v.graph.summary.objects, 150);
 }
 
@@ -407,13 +419,16 @@ mod fixtures {
     fn the_ok_view_matches_the_hand_built_one_except_where_documented() {
         // derived: the hand-built `view_ok` comes from the mock's TOPO text. The engine builds
         // the same 8 nodes and 7 edges with the same words and the same layers. It differs in
-        // exactly two documented ways, both asserted below:
+        // exactly one documented way, asserted below:
         //  1. Rows: the mock puts single-node layers on row 1 (hand placement); the engine
         //     numbers rows from 0 in each layer, so those nodes are row 0. Layers with two
         //     nodes (3 and 4) have the same rows as the mock.
-        //  2. Tones: the mock paints 1 of 3 Bad and 1 of 2 Warn; the documented rule (Bad only
-        //     when none are ready) gives Warn for both, so payments-gateway (Service and
-        //     Deployment) are Warn and the two edges that lead to them are plain, not red.
+        // (Wave 6 close-out: the tones used to be a second difference, because the rule was
+        // "Bad only when none are ready" and gave Warn for the mock's 1 of 3. The rule is now Bad
+        // under half ready, Warn from half to all, which gives the mock's red payments-gateway
+        // (1 of 3) and amber fraud-score (1 of 2), and the edges to a Bad node are red, as the
+        // mock's `topoSvg` colours an edge by its target's `c==="bad"`. So tones and edge styles
+        // now equal the hand-built view's.)
         let engine = view(topology_view(&fx::inputs_ok(), &NamespaceScope::All));
         let hand = fx::view_ok();
         let (e, h) = (by_key(&engine), by_key(&hand));
@@ -429,26 +444,107 @@ mod fixtures {
             } else {
                 assert_eq!(row, hr, "row of {key:?}");
             }
-            let payments_gateway = key.2 == "payments-gateway" && key.1.is_some();
-            if payments_gateway {
-                assert_eq!((*tone, *ht), (Tone::Warn, Tone::Bad), "tone of {key:?}");
-            } else {
-                assert_eq!(tone, ht, "tone of {key:?}");
-            }
+            assert_eq!(tone, ht, "tone of {key:?}");
         }
         let (ee, he) = (edges_by_key(&engine), edges_by_key(&hand));
         assert_eq!(ee.len(), 7);
         for ((ef, et, ew, es), (hf, ht, hw, hs)) in ee.iter().zip(&he) {
             assert_eq!((ef, et, ew), (hf, ht, hw));
-            if *hs == EdgeStyle::Bad {
-                assert_eq!(*es, EdgeStyle::Plain, "{ew}");
-            } else {
-                assert_eq!(es, hs, "{ew}");
-            }
+            assert_eq!(es, hs, "{ew}");
         }
         assert_eq!(
             (engine.layout.layers, engine.layout.rows),
             (hand.layout.layers, hand.layout.rows)
+        );
+    }
+
+    #[test]
+    fn the_engine_caps_the_412_object_fixture_and_puts_the_box_on_the_first_screen() {
+        // derived: `inputs_capped` is the mock's 8 objects plus 60 Ingresses, 130 Services, 214
+        // workloads (200 + 10 + 4) = 412 objects, so the cap shows 150 and hides 262, as the
+        // mock's capped banner says. The not-ready objects (checkout-api's callees: 4 of them)
+        // are kept first. Layer 0 holds every source (the Ingresses and the Services nothing
+        // selects), well over a screen's rows, so the box must not be at its foot: it takes row 1.
+        let v = view(topology_view(&fx::inputs_capped(), &NamespaceScope::All));
+        let cap = v.graph.cap.as_ref().expect("capped");
+        assert_eq!((cap.total, cap.shown, cap.hidden_not_ready), (412, 150, 0));
+        let more = v
+            .graph
+            .nodes
+            .iter()
+            .find(|n| n.kind == NodeKind::Placeholder)
+            .expect("the more box");
+        assert_eq!(more.name, "+ 262 more objects");
+        let cell = v.placed(&more.id).expect("a cell");
+        assert_eq!((cell.layer, cell.row), (0, 1));
+        let layer_zero = v.layout.placed.iter().filter(|p| p.layer == 0).count();
+        assert!(
+            layer_zero > 20,
+            "layer 0 has {layer_zero} nodes: a long first column"
+        );
+    }
+
+    #[test]
+    fn a_watch_still_connecting_is_never_no_workloads_or_no_access() {
+        // derived from rule A1 and the mock's connecting state: with Ingresses and EndpointSlices
+        // not yet answered, nothing is drawn as current. Even inputs that otherwise read as "no
+        // workloads" (nothing listed) or "no access" (every workload kind missing) answer
+        // `Connecting`, naming the kinds, so neither a refusal nor an empty cluster is claimed.
+        let waiting = vec!["Ingress".to_owned(), "EndpointSlice".to_owned()];
+        let empty = TopologyInputs {
+            pending: waiting.clone(),
+            ..TopologyInputs::default()
+        };
+        let all_missing = TopologyInputs {
+            pending: waiting.clone(),
+            missing: missing(&[
+                ("Deployment", QueryErrorKind::Forbidden),
+                ("StatefulSet", QueryErrorKind::Forbidden),
+                ("DaemonSet", QueryErrorKind::Forbidden),
+            ]),
+            ..TopologyInputs::default()
+        };
+        for inputs in [&empty, &all_missing] {
+            assert_eq!(
+                topology_view(inputs, &NamespaceScope::All),
+                TopologyOutcome::Connecting {
+                    waiting: waiting.clone()
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn the_unreadable_ingresses_box_says_ingresses_over_not_readable() {
+        // derived from the mock's partial state: the dashed box's two lines are `k:"Ingresses"`
+        // and `n:"not readable"` (`nodes.map(... k:"Ingresses", ns:"", n:"not readable" ...)`).
+        let engine = view(topology_view(
+            &fx::inputs_ingresses_forbidden(),
+            &NamespaceScope::All,
+        ));
+        let boxes: Vec<_> = engine
+            .graph
+            .nodes
+            .iter()
+            .filter(|n| n.kind == NodeKind::Placeholder)
+            .map(|n| n.lines.clone())
+            .collect();
+        assert_eq!(
+            boxes,
+            [Some(CardLines {
+                first: "Ingresses".to_owned(),
+                second: "not readable".to_owned()
+            })]
+        );
+        // The hand-built view the example draws says the same words.
+        let hand = fx::view_partial();
+        assert!(
+            hand.graph
+                .nodes
+                .iter()
+                .any(|n| n.kind == NodeKind::Placeholder
+                    && n.lines.as_ref().map(|l| (&l.first[..], &l.second[..]))
+                        == Some(("Ingresses", "not readable")))
         );
     }
 

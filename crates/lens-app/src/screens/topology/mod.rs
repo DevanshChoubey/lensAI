@@ -6,18 +6,21 @@
 //!   tones, the edge styles and sentences, the layer and row of each node, what the cap hid and
 //!   which kinds could not be read. The screen scales integer cells to points and decides nothing
 //!   about the cluster (rule A8).
-//! - Each state is its own: no result yet (connecting), the inputs watch refused or failed, no
+//! - Each state is its own: connecting (no result yet, or kinds not yet answered: the engine names
+//!   them), the inputs watch refused or failed, no
 //!   workloads (every kind was listed), no access (every workload kind refused, never "no
 //!   workloads"), not supported, a partial graph (dashed boxes where a kind should be, with the
 //!   banner), and a capped one (what was hidden, by kind).
 //! - A node is selected by clicking its card. The selection is a [`NodeId`]; one that is no longer
 //!   in the graph shows the hint, not a stale panel.
-//! - Left out, not faked: the mock's "Choose namespaces" and "Copy the refusal" buttons (nothing
-//!   in the app opens the scope picker from a screen, and the refusal carries no server text),
-//!   and a link to Logs (Logs opens from a pod, not from a screen). The words point at the scope
-//!   chip instead.
-//! - The mock's "+ N more objects" box is a placeholder node the engine places (layer 0, below the
-//!   rest), drawn like any other node; the cap banner carries the per-kind counts.
+//! - "Choose namespaces" (empty state, cap banner) opens the scope chip's list through
+//!   `shell::open_picker`; the screen owns no scope (rule D4).
+//! - Left out, not faked: the mock's "Copy the refusal" button (the refusal carries no server
+//!   text) and a link to Logs (Logs opens from a pod, not from a screen). The words point at the
+//!   scope chip instead.
+//! - The mock's "+ N more objects" box is a placeholder node the engine places (layer 0, under
+//!   the first node, as the mock puts it under the Ingress), drawn like any other node; the cap
+//!   banner carries the per-kind counts.
 
 mod canvas;
 mod geometry;
@@ -94,11 +97,18 @@ pub(crate) fn show(
         Some(TopologyOutcome::NoWorkloads) => {
             format!("workloads in {}: none found", words::scope_phrase(&scope))
         }
-        Some(TopologyOutcome::NoAccess { .. } | TopologyOutcome::Unsupported { .. }) | None => {
-            "the topology".to_owned()
-        }
+        Some(
+            TopologyOutcome::Connecting { .. }
+            | TopologyOutcome::NoAccess { .. }
+            | TopologyOutcome::Unsupported { .. },
+        )
+        | None => "the topology".to_owned(),
     };
-    ctx.named_list_freshness_line(ui, feed.feed.result, &what, feed.feed.started);
+    // While kinds are still connecting the watch holds a value (the names it waits for), but
+    // nothing is current: the line says "Connecting for ..." as for a watch with no answer.
+    let connecting = matches!(feed.outcome, Some(TopologyOutcome::Connecting { .. }));
+    let result = if connecting { None } else { feed.feed.result };
+    ctx.named_list_freshness_line(ui, result, &what, feed.feed.started);
     ui.add_space(12.0);
     if let Some(outcome) = feed.outcome {
         draw(ui, &inputs, state, outcome, out);
@@ -133,6 +143,9 @@ pub(crate) fn draw(
     out: &mut Vec<Request>,
 ) {
     match outcome {
+        TopologyOutcome::Connecting { waiting } => {
+            notices::connecting(ui, inputs.theme, inputs.context, waiting);
+        }
         TopologyOutcome::View(view) => split(ui, inputs, state, view, out),
         TopologyOutcome::NoWorkloads => notices::no_workloads(ui, inputs.theme, inputs.scope, out),
         TopologyOutcome::NoAccess { kinds } => {
@@ -289,14 +302,14 @@ fn legend(ui: &mut Ui, theme: &Theme, view: &TopologyView, skipped: canvas::Skip
     };
     note("Red: leads to something not fully ready. Amber: partly ready. Dashed: outside the cluster or not readable; reachability is not checked.".to_owned());
     if view.graph.resource_backends > 0 {
+        let (noun, verb) = if view.graph.resource_backends == 1 {
+            ("rule", "sends")
+        } else {
+            ("rules", "send")
+        };
         note(format!(
-            "{} Ingress {} send to a resource backend, which is not drawn.",
-            view.graph.resource_backends,
-            if view.graph.resource_backends == 1 {
-                "rule"
-            } else {
-                "rules"
-            }
+            "{} Ingress {noun} {verb} to a resource backend, which is not drawn.",
+            view.graph.resource_backends
         ));
     }
     if skipped.nodes > 0 || skipped.edges > 0 {

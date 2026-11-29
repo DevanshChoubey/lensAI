@@ -3,7 +3,8 @@
 
 use super::tone::is_not_ready;
 use lens_core::{
-    CapNotice, HiddenCount, NodeId, NodeKind, TOPOLOGY_NODE_CAP, Tone, TopologyEdge, TopologyNode,
+    CapNotice, CardLines, HiddenCount, NodeId, NodeKind, TOPOLOGY_NODE_CAP, Tone, TopologyEdge,
+    TopologyNode,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -89,6 +90,7 @@ fn more_node(hidden: u32) -> TopologyNode {
         port: None,
         readiness: lens_core::Readiness::NotChecked,
         tone: Tone::Idle,
+        lines: Some(CardLines::hidden(hidden)),
     }
 }
 

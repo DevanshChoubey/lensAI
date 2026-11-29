@@ -122,5 +122,23 @@ fn main() -> Result<()> {
         false,
     )?;
     render("topology-cycle", view(fixtures::view_cycle()), false)?;
+    // The capped state as the engine makes it from 412 objects (not the hand-built view above).
+    render(
+        "topology-capped-engine",
+        lens_api::topology_view(&fixtures::inputs_capped(), &NamespaceScope::All),
+        false,
+    )?;
+    render(
+        "topology-resource",
+        view(fixtures::view_resource_backends()),
+        false,
+    )?;
+    render(
+        "topology-connecting",
+        TopologyOutcome::Connecting {
+            waiting: vec!["Ingress".to_owned(), "EndpointSlice".to_owned()],
+        },
+        false,
+    )?;
     Ok(())
 }

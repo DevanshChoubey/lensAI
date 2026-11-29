@@ -21,6 +21,7 @@ mod time;
 pub use freshness::{
     FreshnessOpts, FreshnessText, LineKind, SLOW_CONNECT, freshness_line, freshness_text,
 };
+pub(crate) use scope::open_picker;
 pub use scope::{NamespaceChoices, namespace_choices, scope_label};
 pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, Screen, server_host};
 pub use status::{RailHealth, RailStatus, rail_status};

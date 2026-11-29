@@ -39,9 +39,14 @@ pub(crate) struct Parts {
 /// What the merge decided.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Merged {
-    /// A watch has not answered yet. Nothing is reported: a kind still connecting would read as
-    /// "no workloads" or as a missing kind, and it is neither (rule A1).
-    Pending,
+    /// A watch has not answered yet. No graph is made: a kind still connecting would read as
+    /// "no workloads" or as a missing kind, and it is neither (rule A1). `waiting` names the
+    /// kinds that have not answered, in watch order.
+    Pending {
+        /// `Ingress`, `Service`, `Deployment`, `StatefulSet`, `DaemonSet` and `EndpointSlice`,
+        /// whichever have not answered.
+        waiting: Vec<&'static str>,
+    },
     /// The merged inputs, with `missing` worded for the result's `Partial` scope, and whether
     /// any readable watch is stale (rule A2).
     Inputs {
@@ -66,7 +71,7 @@ struct Reading<'a> {
     notes: Vec<String>,
     stale: bool,
     readable: usize,
-    connecting: bool,
+    waiting: Vec<&'static str>,
 }
 
 impl<'a> Reading<'a> {
@@ -77,7 +82,7 @@ impl<'a> Reading<'a> {
         held: Option<&'a Arc<QueryResult<Vec<T>>>>,
     ) -> Vec<T> {
         let Some(result) = held else {
-            self.connecting = true;
+            self.waiting.push(kind);
             return Vec::new();
         };
         match result.as_ref() {
@@ -114,7 +119,7 @@ impl<'a> Reading<'a> {
 
 /// Merges the six watches.
 ///
-/// - Any watch that has not answered: [`Merged::Pending`].
+/// - Any watch that has not answered: [`Merged::Pending`], naming each.
 /// - Rows of every readable watch; each unreadable kind is in `missing` with why, sorted by kind.
 /// - Endpoint slices are summed per Service.
 /// - Nothing readable and some refusal that is not RBAC (the cluster is unreachable, say):
@@ -128,8 +133,10 @@ pub(crate) fn merge_parts(parts: &Parts) -> Merged {
     workloads.extend(reading.take("StatefulSet", parts.stateful_sets.as_ref()));
     workloads.extend(reading.take("DaemonSet", parts.daemon_sets.as_ref()));
     let slices = reading.take("EndpointSlice", parts.slices.as_ref());
-    if reading.connecting {
-        return Merged::Pending;
+    if !reading.waiting.is_empty() {
+        return Merged::Pending {
+            waiting: reading.waiting,
+        };
     }
     let not_rbac = reading
         .failures
@@ -154,6 +161,7 @@ pub(crate) fn merge_parts(parts: &Parts) -> Merged {
             workloads,
             endpoints: endpoint_counts(&slices),
             missing,
+            pending: Vec::new(),
         }),
         missing: words,
         stale: reading.stale,
@@ -269,12 +277,28 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_reported_until_every_watch_has_answered() {
+    fn no_graph_is_made_until_every_watch_has_answered_and_the_waiting_kinds_are_named() {
         // provenance: derived from rule A1: a kind still connecting has no `QueryErrorKind`, so
-        // a merged value would show it as missing or as an empty list, both untrue.
+        // a merged value would show it as missing or as an empty list, both untrue. The pin
+        // changed from a bare `Pending` (Wave 6 close-out) so the screen can name what it waits
+        // for: the mock's connecting state waits for Ingresses and EndpointSlices.
         let mut parts = all_live();
         parts.daemon_sets = None;
-        assert_eq!(merge_parts(&parts), Merged::Pending);
+        assert_eq!(
+            merge_parts(&parts),
+            Merged::Pending {
+                waiting: vec!["DaemonSet"]
+            }
+        );
+        let mut parts = all_live();
+        parts.slices = None;
+        parts.ingresses = None;
+        assert_eq!(
+            merge_parts(&parts),
+            Merged::Pending {
+                waiting: vec!["Ingress", "EndpointSlice"]
+            }
+        );
     }
 
     #[test]
