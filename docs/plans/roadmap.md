@@ -14,7 +14,7 @@ Nothing is pushed or filed upstream without the owner.
 | 6 | Helm releases (history, diff, rollback, uninstall), topology | in mock |
 | 7 | Assistant panel (reads, cites, proposes through the gate), settings, lock | in mock |
 | 8 | SRE twin, desktop: detectors, findings, incidents, investigations, memory, policies (`docs/plans/sre-agent.md`) | being mocked |
-| 9 | Web / in-cluster mode and Helm chart; twin in-cluster | to mock (sign-in, approvals) |
+| 9 | Web / in-cluster mode and Helm chart; twin in-cluster | in mock |
 
 Rule changes the owner must agree before waves 8 and 9 ship: D6 (model contacted without a user
 action) and A10 (opt-in autonomy). Until then the twin is propose-only and only runs on contexts
@@ -93,3 +93,11 @@ the user marks as watched.
   not the lock), whether a session-only key is offered without a keychain (default no; D7),
   adding `srelens-llm` and `srelens-agent` at the pinned rev, pod logs to the model (masked last
   200 lines or off), conversations in memory only, settings scope and format, proposal kinds.
+- 2026-11-29: Wave 9 plan and mock states committed: web sign-in (OIDC at the server, then
+  impersonation; signing in, failed, session expired, not authorised), in-cluster approvals
+  (queue, four eyes, approved by someone else while you look, expired because the object moved,
+  declined with a reason, role cannot approve), and what web mode cannot do shown disabled with
+  the reason. Biggest risk: `lens-app` links `lens-api` in-process, which cannot build for wasm;
+  the plan starts with a one-week spike (A9) and falls back to a small approvals front end.
+  Owner decisions O1..O9 in `docs/plans/wave-9.md`, including D6 and A10 wording before the twin
+  runs unattended and the impersonation RBAC limits.

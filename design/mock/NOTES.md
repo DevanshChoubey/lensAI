@@ -44,6 +44,9 @@ and EKS mode (see the twin rows below).
 | Twin findings | Twin sidebar, or a context row on Twin home | What each context's detectors checked; every detector output with first and last seen, freshness and linked incident. Forbidden namespaces and the signed-out context show "could not check", never healthy |
 | Twin memory | Twin sidebar | Baselines per workload, learned facts, runbooks; each with a source, Edit and Forget |
 | Twin policies | Twin sidebar, or the button on Twin home | Per context and namespace: watched on or off, budgets, "may act alone" (all off; each switch asks for confirmation; never on protected contexts), Slack and ticket targets |
+| Twin approvals | Twin sidebar (web mode: count of waiting requests) | Web mode: queue of waiting and settled requests, detail with who proposed and who asked, the dry run as proposed, what it is bound to, who can approve and the audit log of every attempt. Mock states (Approvals selector): queue, your own request (four eyes: Approve off with the reason), approved by someone else while you look (refreshed, nothing runs twice), expired because the object moved (re-prepare), declined with a reason, your role cannot approve, the server has no helm (a Helm rollback cannot run; Unsupported, nothing ran), nothing waiting. Desktop mode shows an empty state: you approve on the incident |
+| Web sign-in | Mode: web, in-cluster, then the Web selector | Full-window gate like the lock: sign-in page (identity provider, who requests run as), signing in, sign-in failed, session expired (cancelled confirmations and stopped streams named). Not authorised is a page-level panel in the no-access style. Rail item "Priya" opens who you are and which identity requests run as |
+| Web mode limits | Connections, Terminals dock, Port forwards, Services detail | Local terminal, port forwards, local kubeconfig contexts and node shell shown disabled with the reason, never hidden; pod exec stays available |
 | Twin activity log | Twin sidebar | Everything the twin read, proposed and did, with times and who; no secret values |
 | Settings | `Ctrl+,` | Appearance, clusters, assistant (provider, endpoint, key in the system keychain, model, pod logs, what it can read; Keychain selector: available, not available), MCP server and clients, agent access (real capability ids), workspaces, collections, audit, backup, security (lock; Lock selector: no system sign-in disables it with the reason), updates |
 | Lock gate | `Ctrl+L`, idle timeout, or Settings > Security | Opaque, not dismissable (Esc and clicks do nothing); says why it locked, what keeps running (watches, forwards, terminals with their text hidden) and what it did (cancelled waiting confirmations, hid revealed values, stopped a running assistant question). Unlock with system sign-in. Mock states (Lock selector): after idle, Ctrl+L, sign-in cancelled, sign-in failed, no system sign-in (Settings > Security only). The lock hides the window; it is not a security boundary against someone with your account |
@@ -115,6 +118,11 @@ and EKS mode (see the twin rows below).
   no automatic retry after an error, and the provider's host is on screen. Secret values, Helm
   values, terminal contents and Secret YAML are never sent; the panel says so, and an answer that
   read a Secret adds "Secret values were not sent".
+- **Web mode signs in through the cluster's identity provider and runs requests as you.** The server
+  impersonates the signed-in user's name and groups; it holds no admin rights of its own. Approving is
+  the normal confirmation (dry run, bound version, typed name on protected contexts) and one approval
+  runs one change. The person who asked for a change cannot approve it (four eyes, owner decision
+  with default on, `docs/plans/wave-9.md`). An approval whose object moved expires instead of running.
 - **Lock hides, it does not guard.** It never claims to protect kubeconfig files or stop streams,
   and the typed-name rule on protected contexts is unchanged after unlocking.
 
@@ -144,6 +152,16 @@ and EKS mode (see the twin rows below).
   plus a grid widget), the topology graph (a layered layout computed in `lens-api`, drawn with the
   painter), and the 10,000-row virtualised table (`egui_extras::TableBuilder` with row
   virtualisation, rule D10).
+
+## Web mode (Wave 9)
+
+Selectors "Mode: web, in-cluster" (`mode=eks`), "Web: ..." (`web=in|page|busy|failed|expired|denied`)
+and "Approvals: ..." (`apst=ok|self|taken|expired|declined|norole|nohelm|empty`; `self` also selects request
+`a3`, `aprsel=a3`). Deep links, for example `#mode=eks&web=expired`, `#mode=eks&screen=approvals&apst=taken`,
+`#mode=eks&screen=forwards`. Choosing a Web or Approvals state switches to web mode. The sign-in
+states are derived in `render()`, so deep links work. Sign in on the page works (signing in, then signed
+in after about a second); approve and decline (a reason is required) update the incident and the queue
+together. Not drawn: the identity provider's own page, a session renewing, per-namespace approver rules.
 
 ## Limitations of the mock
 
