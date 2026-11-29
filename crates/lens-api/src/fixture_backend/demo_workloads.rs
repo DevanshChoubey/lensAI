@@ -248,6 +248,10 @@ pub(crate) fn node(
         internal_ip: Some(ip.to_owned()),
         zone: Some(zone.to_owned()),
         allocatable_pods: Some(58),
+        // 4 CPUs and 16 GiB per node: the mock's capacity panel says 12 cores and 48 GiB over
+        // three ready nodes.
+        allocatable_cpu_millis: Some(4_000),
+        allocatable_memory_bytes: Some(16 * 1024 * 1024 * 1024),
         taints,
         pressures: NodePressure::active(&conditions),
         conditions,

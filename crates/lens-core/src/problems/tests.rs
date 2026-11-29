@@ -99,6 +99,8 @@ fn node(
         internal_ip: Some("10.4.1.90".to_owned()),
         zone: None,
         allocatable_pods: Some(58),
+        allocatable_cpu_millis: None,
+        allocatable_memory_bytes: None,
         taints: vec![NodeTaint {
             key: "k".to_owned(),
             value: String::new(),

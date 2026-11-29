@@ -110,6 +110,8 @@ fn bare_node(name: &str) -> NodeRow {
         internal_ip: None,
         zone: None,
         allocatable_pods: None,
+        allocatable_cpu_millis: None,
+        allocatable_memory_bytes: None,
         taints: Vec::new(),
         pressures: Vec::new(),
         conditions: Vec::new(),

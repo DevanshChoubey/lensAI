@@ -112,6 +112,12 @@ pub struct NodeRow {
     /// `status.allocatable.pods`: how many pods the kubelet will run. `None` until the kubelet
     /// has reported allocatable.
     pub allocatable_pods: Option<u32>,
+    /// `status.allocatable.cpu` in millicores, rounded up. `None` until the kubelet has reported
+    /// allocatable.
+    pub allocatable_cpu_millis: Option<u64>,
+    /// `status.allocatable.memory` in bytes, rounded up. `None` until the kubelet has reported
+    /// allocatable.
+    pub allocatable_memory_bytes: Option<u64>,
     /// Every entry of `spec.taints`, in server order, including the one Kubernetes adds when a
     /// node is cordoned.
     pub taints: Vec<NodeTaint>,

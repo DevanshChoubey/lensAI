@@ -108,6 +108,26 @@ fn allocatable_pods(node: &Node) -> Result<Option<u32>, String> {
     }
 }
 
+/// `status.allocatable.<resource>` as an exact integer through `parse`, rounded up (rule A8).
+/// Absent is `None`; a quantity that is not exact is refused rather than guessed.
+fn allocatable_quantity(
+    node: &Node,
+    resource: &str,
+    parse: fn(&str) -> Result<u64, lens_core::QuantityError>,
+) -> Result<Option<u64>, String> {
+    let quantity = node
+        .status
+        .as_ref()
+        .and_then(|s| s.allocatable.as_ref())
+        .and_then(|a| a.get(resource));
+    match quantity {
+        None => Ok(None),
+        Some(q) => parse(&q.0)
+            .map(Some)
+            .map_err(|e| format!("allocatable {resource} {:?}: {e}", q.0)),
+    }
+}
+
 /// The row for one node. The error is the problem, without the node's name (the caller adds
 /// it).
 pub(super) fn node_row(node: &Node) -> Result<NodeRow, String> {
@@ -152,6 +172,8 @@ pub(super) fn node_row(node: &Node) -> Result<NodeRow, String> {
             .map(|a| a.address.clone()),
         zone: labels.and_then(|l| l.get(ZONE_LABEL)).cloned(),
         allocatable_pods: allocatable_pods(node)?,
+        allocatable_cpu_millis: allocatable_quantity(node, "cpu", lens_core::parse_cpu_millis)?,
+        allocatable_memory_bytes: allocatable_quantity(node, "memory", lens_core::parse_bytes)?,
         taints,
         pressures: NodePressure::active(&conditions),
         conditions,
@@ -231,6 +253,10 @@ mod tests {
         assert_eq!(r.internal_ip.as_deref(), Some("10.0.0.7"));
         assert_eq!(r.zone.as_deref(), Some("zone-1"));
         assert_eq!(r.allocatable_pods, Some(110));
+        // provenance: the fixture above sets allocatable cpu "4" (cores): 4 * 1000 = 4000 millicores;
+        // it sets no memory.
+        assert_eq!(r.allocatable_cpu_millis, Some(4000));
+        assert_eq!(r.allocatable_memory_bytes, None);
         assert_eq!(
             r.created,
             Some(UNIX_EPOCH + Duration::from_secs(1_767_323_045))
