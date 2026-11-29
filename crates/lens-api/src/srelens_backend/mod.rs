@@ -26,29 +26,37 @@ mod deployments;
 mod drain;
 mod drain_plan;
 mod events;
+mod forwards;
 mod kinds;
 mod kube_error;
 mod logs;
+mod node_shell;
 mod nodes;
 mod patch_actions;
 mod pod_detail;
 mod raw_watch;
 mod reads;
+mod replace;
 mod secrets;
+mod terminal_exec;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
 mod tests_offline;
 mod watches;
+mod write_error;
 
+use crate::apply::{ReplaceOutcome, ReplacePreview};
 use crate::backend::{BackendError, BoxFuture, ClusterBackend, WatchSink};
 use crate::logs::{LogRequest, LogSink};
+use crate::node_shell::NodeShellSpec;
 use crate::reveal::RevealCheck;
+use crate::terminal::{ExecRequest, TermIo};
 use lens_core::{
     Action, ActionOutcome, ApiGroupKinds, Clock, ContextId, ContextInfo, CrdKind, CustomList,
     DeploymentRow, DryRun, EventRow, KindDetail, KindRow, NamespaceRow, NamespaceScope, NodeRow,
-    NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryResult, ResourceKind, SecretRow,
-    SecretValue, SystemClock,
+    NodeShellPod, NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryResult, ResourceKind,
+    SecretRow, SecretValue, SystemClock,
 };
 use srelens_kube::client_cache::ClientCache;
 use std::path::PathBuf;
@@ -59,6 +67,7 @@ pub struct SrelensBackend {
     paths: Vec<PathBuf>,
     cache: Arc<ClientCache>,
     clock: Arc<dyn Clock>,
+    created_shells: node_shell::CreatedPods,
 }
 
 impl SrelensBackend {
@@ -79,6 +88,7 @@ impl SrelensBackend {
             paths,
             cache,
             clock,
+            created_shells: node_shell::CreatedPods::default(),
         }
     }
 }
@@ -235,7 +245,62 @@ impl ClusterBackend for SrelensBackend {
         cluster_info::server_version(Arc::clone(&self.cache), context)
     }
 
-    // Apply, terminals, node shells and forwards are not wired to srelens yet (Wave 5 step 0).
-    // Every request says so, and nothing is created, replaced or deleted.
-    crate::unscripted_wave5!("not wired yet");
+    fn replace_dry_run(
+        &self,
+        target: &ObjectRef,
+        yaml: &str,
+        resource_version: &str,
+    ) -> BoxFuture<Result<ReplacePreview, QueryError>> {
+        replace::replace_dry_run(Arc::clone(&self.cache), target, yaml, resource_version)
+    }
+
+    fn replace(
+        &self,
+        target: &ObjectRef,
+        yaml: &str,
+        resource_version: &str,
+    ) -> BoxFuture<ReplaceOutcome> {
+        replace::replace(Arc::clone(&self.cache), target, yaml, resource_version)
+    }
+
+    fn exec(&self, request: ExecRequest, io: TermIo) -> BoxFuture<Result<(), QueryError>> {
+        terminal_exec::exec(Arc::clone(&self.cache), request, io)
+    }
+
+    fn create_node_shell_pod(
+        &self,
+        spec: &NodeShellSpec,
+        dry_run: bool,
+    ) -> BoxFuture<Result<DryRun, QueryError>> {
+        node_shell::create_node_shell_pod(
+            Arc::clone(&self.cache),
+            &self.created_shells,
+            spec,
+            dry_run,
+        )
+    }
+
+    fn delete_node_shell_pod(&self, pod: &ObjectRef) -> BoxFuture<Result<(), QueryError>> {
+        node_shell::delete_node_shell_pod(Arc::clone(&self.cache), &self.created_shells, pod)
+    }
+
+    fn list_node_shell_pods(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<NodeShellPod>>> {
+        node_shell::list_node_shell_pods(Arc::clone(&self.cache), context)
+    }
+
+    fn forward_pods(&self, target: &ObjectRef) -> BoxFuture<Result<Vec<String>, QueryError>> {
+        forwards::forward_pods(Arc::clone(&self.cache), target)
+    }
+
+    fn port_forward(
+        &self,
+        pod: &ObjectRef,
+        remote_port: u16,
+        stream: crate::ForwardStream,
+    ) -> BoxFuture<Result<(), QueryError>> {
+        forwards::port_forward(Arc::clone(&self.cache), pod, remote_port, stream)
+    }
 }
