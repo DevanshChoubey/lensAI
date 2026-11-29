@@ -4,7 +4,7 @@
 //! slot. `--demo` runs it on fictional clusters; otherwise it reads the user's kubeconfig.
 
 use lens_api::{ClusterBackend, SrelensBackend};
-use lens_core::SystemClock;
+use lens_core::{Clock, SystemClock};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -24,9 +24,11 @@ fn main() -> anyhow::Result<()> {
             theme::install(&cc.egui_ctx);
             let repaint_ctx = cc.egui_ctx.clone();
             let repaint: lens_api::Repaint = Arc::new(move || repaint_ctx.request_repaint());
-            let app = match make_backend(demo) {
+            // One clock for the app and its backend, so the restart stamp and the UI agree.
+            let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+            let app = match make_backend(demo, &clock) {
                 Ok(backend) => {
-                    let app = App::new(backend, Arc::new(SystemClock), repaint);
+                    let app = App::new(backend, clock, repaint);
                     if demo { demo_protected(app) } else { app }
                 }
                 Err(error) => App::unavailable(format!("{error:#}")),
@@ -40,7 +42,7 @@ fn main() -> anyhow::Result<()> {
 /// The one place the app picks its backend. `--demo` serves fictional clusters (when built with
 /// the `demo` feature); otherwise the srelens backend reads the user's kubeconfig files and
 /// contacts no cluster until a context is opened (rule D6).
-fn make_backend(demo: bool) -> anyhow::Result<Arc<dyn ClusterBackend>> {
+fn make_backend(demo: bool, clock: &Arc<dyn Clock>) -> anyhow::Result<Arc<dyn ClusterBackend>> {
     if demo {
         return demo_backend();
     }
@@ -48,7 +50,10 @@ fn make_backend(demo: bool) -> anyhow::Result<Arc<dyn ClusterBackend>> {
         std::env::var_os("KUBECONFIG"),
         std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")),
     )?;
-    Ok(Arc::new(SrelensBackend::new(paths)))
+    Ok(Arc::new(SrelensBackend::new_with_clock(
+        paths,
+        Arc::clone(clock),
+    )))
 }
 
 #[cfg(feature = "demo")]

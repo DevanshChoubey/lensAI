@@ -103,7 +103,13 @@ fn problems_keep_the_engines_order_failing_before_stuck() {
     h.get_by_label("Ready is False: kubelet stopped posting status");
     // No "Ask why": there is no assistant to answer it in this wave.
     assert!(h.query_by_label("Ask why").is_none());
-    h.get_by_label_contains("Live, watching 3 problems");
+    // provenance: derived from `design/mock/index.html` `#screen=problems`: the freshness line
+    // is `header("Problems", "Cluster", "pods, nodes and releases")`, "Live, watching <sources>"
+    // with the sources named, never a row count. The app's sources are the four watches
+    // `ProblemSources` takes (pods, deployments, nodes, events); the mock's "releases" is not
+    // built yet, and "deployments" and "events" are inputs the mock's line leaves out.
+    h.get_by_label_contains("Live, watching pods, deployments, nodes and events");
+    assert!(h.query_by_label_contains("3 problems").is_none());
 }
 
 #[test]

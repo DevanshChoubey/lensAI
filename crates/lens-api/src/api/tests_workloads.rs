@@ -271,6 +271,36 @@ fn a_drain_with_a_blocked_pod_is_partial_and_names_what_is_left() {
 }
 
 #[test]
+fn a_drain_summary_agrees_in_number_with_the_pods_it_counts() {
+    // derived: plain English plural agreement (close-out item 5). The node has three pods;
+    // blocking two leaves one evicted ("1 pod ... was"), blocking all three leaves none
+    // ("0 pods ... were"); blocking one leaves two ("2 pods ... were", pinned above).
+    let blocked = |n: usize| {
+        ["pod-a", "pod-b", BLOCKED_POD]
+            .into_iter()
+            .take(n)
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    for (count, plan_words, done_words) in [
+        (2, "1 pod evicted", "1 pod was evicted"),
+        (3, "0 pods evicted", "0 pods were evicted"),
+    ] {
+        let api = api(ActionBehavior::Accept, blocked(count));
+        let plan = wait_ticket(api.prepare(Action::DrainNode, node_ref(NODE))).unwrap();
+        let DryRun::Accepted { summary } = plan.dry_run() else {
+            panic!("expected an accepted dry run");
+        };
+        assert!(summary.contains(plan_words), "{summary}");
+        let outcome = wait_ticket(api.confirm(plan, Confirmation::default()));
+        let ActionOutcome::Partial { done, .. } = outcome else {
+            panic!("expected Partial, got {outcome:?}");
+        };
+        assert!(done.contains(done_words), "{done}");
+    }
+}
+
+#[test]
 fn a_clean_drain_is_done() {
     // derived: three pods, none blocked: all three evicted.
     let api = api(ActionBehavior::Accept, vec![]);

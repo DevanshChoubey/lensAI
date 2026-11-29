@@ -106,10 +106,10 @@ fn bare_node(name: &str) -> NodeRow {
         ready: NodeReady::Ready,
         roles: Vec::new(),
         unschedulable: false,
-        kubelet_version: String::new(),
+        kubelet_version: None,
         internal_ip: None,
         zone: None,
-        allocatable_pods: 0,
+        allocatable_pods: None,
         taints: Vec::new(),
         pressures: Vec::new(),
         conditions: Vec::new(),
@@ -185,8 +185,8 @@ fn under_a_one_namespace_scope_the_pods_column_says_n_a_and_never_a_number() {
 
 #[test]
 fn a_node_with_nothing_reported_says_so_instead_of_showing_zero_or_blank() {
-    // derived: `allocatable_pods == 0` and an empty kubelet version are how the srelens backend
-    // spells "not reported" (docs/interface-requests.md); the screen must not print 0 or "".
+    // derived: `allocatable_pods` and `kubelet_version` are `None` until the kubelet has reported
+    // them (NodeRow docs); the screen must not print 0 or "".
     let h = open_nodes(
         lab(vec![Step::Rows(
             vec![bare_node("bare-1")],
@@ -341,5 +341,27 @@ fn a_detail_whose_node_left_the_list_says_so_instead_of_showing_old_facts() {
     wait_until(&mut h, "the node to leave", |h| {
         has_label(h, "web-1 is no longer listed")
     });
+    assert!(h.query_by_label("Close node").is_none());
+}
+
+#[test]
+fn the_keymap_drives_the_list_without_a_click_and_stays_quiet_in_the_filter() {
+    // derived: wave-3 close-out item 3: Nodes keys come from the keymap scope, not from egui
+    // focus, so no row needs a click first; and a focused text field keeps Down and Enter.
+    let mut h = demo_staging();
+    h.key_press(egui::Key::ArrowDown);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    h.get_by_label("Close node");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(h.query_by_label("Close node").is_none());
+    h.key_press(egui::Key::Slash);
+    h.run_steps(3);
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text("i");
+    h.key_press(egui::Key::ArrowDown);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
     assert!(h.query_by_label("Close node").is_none());
 }

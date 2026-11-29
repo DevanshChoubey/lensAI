@@ -338,3 +338,24 @@ fn a_detail_whose_deployment_left_the_list_says_so_instead_of_showing_old_facts(
     });
     assert!(h.query_by_label("Close deployment").is_none());
 }
+
+#[test]
+fn the_keymap_drives_the_list_without_a_click_and_stays_quiet_in_the_filter() {
+    // derived: wave-3 close-out item 3: Deployments keys come from the keymap scope, not from
+    // egui focus, so no row needs a click first; and a focused text field keeps Down and Enter.
+    let mut h = demo_staging();
+    h.key_press(egui::Key::ArrowDown);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    h.get_by_label("Close deployment");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(h.query_by_label("Close deployment").is_none());
+    h.key_press(egui::Key::Slash);
+    h.run_steps(3);
+    h.get_by_role(Role::TextInput).type_text("e");
+    h.key_press(egui::Key::ArrowDown);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert!(h.query_by_label("Close deployment").is_none());
+}

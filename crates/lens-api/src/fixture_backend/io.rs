@@ -105,6 +105,20 @@ fn find<'a>(scenario: &'a Scenario, target: &ObjectRef) -> Result<Found<'a>, Box
 /// The pods on `node` that a drain would meet: every non-terminated pod in the scenario's pod
 /// script, and which of them a budget blocks. The fixture has no owner data, so `DaemonSet` pods
 /// are not told apart: it counts every pod on the node.
+/// "1 pod", "2 pods", "0 pods": the count with its noun in agreement.
+fn pods(count: usize) -> String {
+    if count == 1 {
+        "1 pod".to_owned()
+    } else {
+        format!("{count} pods")
+    }
+}
+
+/// The verb that agrees with `count` pods: "was" for one, "were" otherwise.
+fn were(count: usize) -> &'static str {
+    if count == 1 { "was" } else { "were" }
+}
+
 fn drain_plan(scenario: &Scenario, node: &str) -> (usize, Vec<String>) {
     let total = scenario
         .pods
@@ -164,13 +178,15 @@ fn dry_run_summary(
             let evict = total.saturating_sub(blocked.len());
             if blocked.is_empty() {
                 format!(
-                    "dry run: node {name} would be cordoned and {evict} pods evicted; nothing \
-                     was changed"
+                    "dry run: node {name} would be cordoned and {} evicted; nothing \
+                     was changed",
+                    pods(evict)
                 )
             } else {
                 format!(
-                    "dry run: node {name} would be cordoned and {evict} pods evicted; {} blocked \
+                    "dry run: node {name} would be cordoned and {} evicted; {} blocked \
                      by a PodDisruptionBudget: {}; nothing was changed",
+                    pods(evict),
                     blocked.len(),
                     blocked.join(", ")
                 )
@@ -260,10 +276,18 @@ fn done(scenario: &Scenario, action: Action, target: &ObjectRef) -> ActionOutcom
             let (total, blocked) = drain_plan(scenario, name);
             let evicted = total.saturating_sub(blocked.len());
             if blocked.is_empty() {
-                format!("node {name} was cordoned and {evicted} pods were evicted")
+                format!(
+                    "node {name} was cordoned and {} {} evicted",
+                    pods(evicted),
+                    were(evicted)
+                )
             } else {
                 return ActionOutcome::Partial {
-                    done: format!("node {name} was cordoned and {evicted} pods were evicted"),
+                    done: format!(
+                        "node {name} was cordoned and {} {} evicted",
+                        pods(evicted),
+                        were(evicted)
+                    ),
                     remaining: blocked
                         .into_iter()
                         .map(|pod| format!("{pod}: blocked by a PodDisruptionBudget"))
