@@ -114,3 +114,11 @@ the user marks as watched.
   (lens-api 348, lens-app 347, lens-core 89 tests). In progress: U (srelens), V (Edit YAML
   screen), X (VT model written by hand, since `vte` is not yet confirmed; local PTY), Y (Port
   forwards screen), and a fix for two tests that fail occasionally under load. W follows X.
+- 2026-11-29: Wave 5 U (srelens replace, exec, node-shell pods, port-forward with Service ports
+  resolved to pod ports), V (Edit YAML screen), X (hand-written VT model, local PTY with a
+  generated KUBECONFIG; no `vte`) and Y (Port forwards screen) merged, plus fixes for two tests
+  that raced under load. V and Y after a screenshot review. Gates green (lens-api 405, lens-app
+  387, lens-core 148 tests). Not run against a live cluster. In progress: W (dock, Terminals).
+  Close-out list: a permanent "unsupported" error kind (Secrets in Edit YAML, a Service port that
+  does not exist), the forward's local address while reconnecting, Forward buttons on pod and
+  Service details, fixture dry-run wording, two more lens-app tests that race under load.
