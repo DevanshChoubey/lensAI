@@ -1,0 +1,49 @@
+# Wave 10 scenario: one object of each delivery kind in the delivery-e2e namespace. The expected
+# values in e2e/tests/live/delivery.rs are derived from this file and from the status the test
+# writes through the status subresource (standing in for a controller).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: delivery-e2e
+  labels:
+    lens-e2e: "true"
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: delivery-e2e
+spec:
+  project: default
+  source: {repoURL: "https://git.example.com/shop/deploy.git", path: apps/shop, targetRevision: main}
+  destination: {server: "https://kubernetes.default.svc", namespace: delivery-e2e}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: apps
+  namespace: delivery-e2e
+spec:
+  interval: 10m
+  path: ./apps
+  sourceRef: {kind: GitRepository, name: fleet}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: web
+  namespace: delivery-e2e
+spec:
+  replicas: 3
+  strategy:
+    canary:
+      steps: [{setWeight: 20}, {pause: {}}, {setWeight: 60}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: managed-config
+  namespace: delivery-e2e
+  annotations:
+    argocd.argoproj.io/tracking-id: "shop:/ConfigMap:delivery-e2e/managed-config"
+data: {k: v}

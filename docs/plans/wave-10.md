@@ -122,3 +122,54 @@ below follow the "Mock first (M10)" list in words, not a drawn screen).
 - `pending` (needs a cluster, 10e on kind): that a real API server answers 409 for a stale version in a merge
   patch and honours `dryRun` on custom resources, and that a CRD watch delivers status set through the status
   subresource. No controller runs in tests (decision P3).
+
+## As built: 10a, 10b, 10c, 10e (engine half, 2026-11-30)
+
+Engine only, no lens-app change. Branch `wave10/w10-delivery`.
+
+**lens-core `delivery`** (pure; every unknown status string stays `Unsupported`, no wildcard arms)
+- 10a Argo CD: `ArgoAppRow` (health, sync, source, destination, revisions, operation phase, auto-sync policy,
+  attention), `ArgoAppDetail` (conditions, resources, history newest first, operation, `SyncSummary`: what is
+  out of sync and what would be pruned; the field-level diff is `Unsupported` with a reason, never guessed),
+  ApplicationSet and AppProject rows, repositories and clusters from labelled Secrets
+  (`RawArgoSecret::project` keeps only `name`, `url`, `type`, `server`, drops a URL carrying credentials; no
+  secret value exists in any type, D7). Actions: `refresh_patch` (annotation), `sync_patch`
+  (`operation.sync`, refused while an operation is pending or running), `sync_effect`, `sync_warnings`.
+- 10b Flux: 13 kinds (`FluxResourceKind`), `FluxRow`/`FluxDetail`, `reconcile_patch`
+  (`reconcile.fluxcd.io/requestedAt`), `suspend_patch`, `resume_patch`; kinds that take no reconcile or no
+  suspend are refused with the reason.
+- 10c Rollouts: `RolloutRow`/`RolloutDetail` (strategy, steps with Done / Paused here / Waiting, canary weight,
+  replicas, images), `AnalysisRunRow` with metric results, matched to the Rollout by exact name in its
+  namespace. `RolloutAction` (pause, resume, promote, promote fully, abort, retry): one patch each, to the
+  subresource it needs, with a red warning when the analysis is failing.
+- 10e support: `ManagedByReading` (who, which mark, what could not be checked: an Argo CD instance label whose
+  tracking method is unknown is "unchecked", never "not managed"), `KindProbe`/`KindPresence` per kind.
+
+**lens-api**
+- `backend_delivery.rs` (one macro line in `backend.rs`): seven new default-unsupported backend methods. srelens
+  implementations in `srelens_backend/{delivery,status_patch}.rs`; fixture in
+  `fixture_backend/{delivery_reads,delivery_data}.rs`. `Api` surface listed in `docs/interface-requests.md`.
+- Watches return `MappedWatch` (parsed rows over the one raw watch, re-parsed only when the list changes, or
+  when the attention rule turns over: `next_change_in`). Every `prepare_*` reads the object fresh, builds the
+  patch from what it shows (or refuses), dry-runs it bound to that resource version, and returns a
+  `DeliveryPlan { plan, warnings }`; `confirm_delivery` runs the shared gate. The controller's effect is never
+  claimed (`CONTROLLER_NOTE`).
+- `argo_tracking` is `Unknown` with a reason when `argocd-cm` is not found, not unique, not readable, or does not
+  set `application.resourceTrackingMethod`.
+
+**Tests and provenance**: lens-core `delivery::*` and lens-api `api::tests_delivery_engine`, `srelens_backend::
+delivery`. Expected values are derived from the mock and from the Kubernetes CRD docs (status subresource,
+resourceVersion precondition); the shapes recalled from the Argo CD, Flux and Argo Rollouts references are marked
+`pending` (no network this session). `e2e/tests/live/delivery.rs` with hand-written CRDs
+(`e2e/scenario/30-delivery-crds.yaml`, `31-delivery.yaml`) compiles with `cargo build --tests --offline --features
+lens-api/fixtures`; **not run** (owner decides on live runs).
+
+**Not done / pending**
+- Flux events per object (`watch_flux_events`): no event read was added; the Events list already exists and
+  needs an `involvedObject` filter in 10d.
+- `labels`/`annotations` on `DeploymentRow` and `KindDetail` (see interface-requests).
+- Real-controller behaviour (that Argo CD acts on `operation.sync`, that Flux acts on the annotation, that the
+  Rollouts controller acts on a status patch): `pending` until a run with the operators on kind.
+- Dedicated unit tests for some `ArgoAppRow` fields (multi-source, auto-sync policy) are covered only through the
+  action and attention tests.
+

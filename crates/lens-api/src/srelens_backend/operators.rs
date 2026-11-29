@@ -80,7 +80,7 @@ async fn probe(
 
 /// A 403 on the CRD lookup means presence cannot be told (`NotReadable`); any other failure is
 /// an error.
-fn unreadable_or_error(
+pub(super) fn unreadable_or_error(
     error: &CallError,
     shown: &Target,
 ) -> Result<OperatorPresence, lens_core::QueryError> {

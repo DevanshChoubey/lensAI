@@ -27,7 +27,7 @@ use std::sync::Arc;
 const DROPPED: [&str; 3] = ["data", "stringData", "binaryData"];
 
 /// A converted object, or why it has no exact form.
-pub(super) fn convert(object: &DynamicObject) -> Converted<CustomObject> {
+pub(in crate::srelens_backend) fn convert(object: &DynamicObject) -> Converted<CustomObject> {
     let meta = &object.metadata;
     let namespace = meta.namespace.clone().filter(|n| !n.is_empty());
     let name = meta.name.clone().unwrap_or_default();

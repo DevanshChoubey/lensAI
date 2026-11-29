@@ -10,6 +10,8 @@ mod actions;
 mod api;
 mod apply;
 mod assistant;
+#[macro_use]
+mod backend_delivery;
 mod backend;
 #[doc(hidden)]
 mod delegate;
@@ -31,8 +33,8 @@ mod twin;
 
 pub use actions::{ActionPlan, Confirmation};
 pub use api::{
-    Api, ApiError, KindSource, OverviewSources, ProblemSources, ProposalReview, Ticket, TicketPoll,
-    Watch,
+    ATTENTION_AFTER, Api, ApiError, DeliveryPlan, DeliveryPrepareError, KindSource, MappedWatch,
+    OverviewSources, ProblemSources, ProposalReview, Ticket, TicketPoll, Watch,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use assistant::{
