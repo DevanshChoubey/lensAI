@@ -20,7 +20,10 @@ fn main() -> anyhow::Result<()> {
         .init();
     lens_app::tls::install_crypto_provider();
     let demo = std::env::args().any(|arg| arg == "--demo");
-    let options = eframe::NativeOptions::default();
+    let options = eframe::NativeOptions {
+        wgpu_options: wgpu_options(),
+        ..eframe::NativeOptions::default()
+    };
     eframe::run_native(
         "lens-oss",
         options,
@@ -42,6 +45,21 @@ fn main() -> anyhow::Result<()> {
         }),
     )
     .map_err(|e| anyhow::anyhow!("could not open the window: {e}"))
+}
+
+/// The wgpu surface configuration. Presenting does not wait on the compositor (`AutoNoVsync`,
+/// which picks Mailbox or Immediate): the default FIFO mode can block in the driver's image
+/// acquire when GNOME withholds frame callbacks, and the window then stops painting until the
+/// process is killed (egui/winit on Wayland with NVIDIA; see `docs/plans/ux-recheck-freeze.md`).
+/// The app repaints only on input or data, so this costs no idle CPU.
+fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
+    eframe::egui_wgpu::WgpuConfiguration {
+        surface: eframe::egui_wgpu::SurfaceConfig {
+            present_mode: eframe::egui_wgpu::wgpu::PresentMode::AutoNoVsync,
+            desired_maximum_frame_latency: Some(2),
+        },
+        ..eframe::egui_wgpu::WgpuConfiguration::default()
+    }
 }
 
 /// The one place the app picks its backend. `--demo` serves fictional clusters (when built with
@@ -163,6 +181,18 @@ fn kubeconfig_paths(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // provenance: derived from the field reports in docs/plans/ux-recheck-freeze.md (FIFO present
+    // blocks on Wayland when frame callbacks stop): the surface must not use a vsync-waiting mode.
+    #[test]
+    fn the_surface_does_not_wait_on_the_compositor() {
+        use eframe::egui_wgpu::wgpu::PresentMode;
+        let mode = wgpu_options().surface.present_mode;
+        assert!(!matches!(
+            mode,
+            PresentMode::AutoVsync | PresentMode::Fifo | PresentMode::FifoRelaxed
+        ));
+    }
 
     // provenance: derived from the kubectl documentation on KUBECONFIG ("a list of paths"
     // separated by the OS path-list separator) and the default ~/.kube/config.

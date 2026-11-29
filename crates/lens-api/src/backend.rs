@@ -13,12 +13,12 @@ use crate::terminal::{ExecRequest, TermIo};
 use lens_core::{
     Action, ActionOutcome, AdmissionDetail, AdmissionKind, AdmissionKindState, AdmissionRow,
     ApiGroupKinds, CertificateStatus, Clock, ContextId, ContextInfo, CrdKind, CustomList,
-    DeploymentRow, DryRun, EventRow, Freshness, GatewayDetail, GatewayKind, GatewayKindState,
-    GatewayRow, HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow, LogLine, NamespaceRow,
-    NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef, PlanChanges, PodController,
-    PodDetail, PodRow, PodUsage, QueryError, QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList,
-    ReleaseRef, ReleaseRow, ResourceKind, ResultScope, SecretRow, SecretValue, ServiceRoute,
-    Snapshot, TopologyInputs, WorkloadConfig,
+    CustomObject, DeploymentRow, DryRun, EventRow, Freshness, GatedPatchTarget, GatewayDetail,
+    GatewayKind, GatewayKindState, GatewayRow, HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow,
+    LogLine, NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef,
+    OperatorStatus, PlanChanges, PodController, PodDetail, PodRow, PodUsage, QueryError,
+    QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResourceKind,
+    ResultScope, SecretRow, SecretValue, ServiceRoute, Snapshot, TopologyInputs, WorkloadConfig,
 };
 use std::future::Future;
 use std::path::PathBuf;
@@ -286,6 +286,64 @@ pub trait ClusterBackend: Send + Sync + 'static {
         _scope: NamespaceScope,
     ) -> BoxFuture<QueryResult<Vec<PodController>>> {
         not_wired()
+    }
+
+    /// Wave 10: whether each operator family (Argo CD, Flux, Argo Rollouts) is installed and
+    /// readable, one entry per [`lens_core::OperatorFamily`], in `OperatorFamily::ALL` order.
+    /// Default: `Unsupported` (rule A1).
+    fn operator_presence(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<OperatorStatus>>> {
+        not_wired()
+    }
+
+    /// Wave 10: watches the instances of one custom kind as raw objects (metadata, spec,
+    /// status), through one generic watch. Each report is the full list. Default: the sink is
+    /// told `Unsupported { "not wired yet" }`.
+    fn watch_objects(
+        &self,
+        _context: ContextId,
+        _crd: CrdKind,
+        _scope: NamespaceScope,
+        sink: WatchSink<CustomObject>,
+    ) -> BoxFuture {
+        Box::pin(async move { sink.unsupported("not wired yet") })
+    }
+
+    /// Wave 10: asks the server for a dry run (`dryRun=All`) of the JSON merge `patch` on
+    /// `target`, with `resource_version` as the precondition (the version the user was shown).
+    /// A server that refuses it, a stale version included, is `Ok` with [`DryRun::Rejected`];
+    /// failing to reach the server is the `Err`. Changes nothing. Default: `NotOffered`, so the
+    /// gate refuses.
+    fn prepare_merge_patch(
+        &self,
+        _target: &GatedPatchTarget,
+        _resource_version: &str,
+        _patch: &serde_json::Value,
+    ) -> BoxFuture<Result<DryRun, QueryError>> {
+        Box::pin(async {
+            Ok(DryRun::NotOffered {
+                reason: "not wired yet".to_owned(),
+            })
+        })
+    }
+
+    /// Wave 10: sends the JSON merge `patch` on `target` for real, bound to `resource_version`
+    /// (written into `metadata.resourceVersion` of the patch), as field manager `lens-oss`. A
+    /// moved object is [`ActionOutcome::Conflict`], never retried (rule A5). `Api` calls it
+    /// only after the gate passed. Default: `Cancelled`, nothing sent.
+    fn gated_merge_patch(
+        &self,
+        _target: &GatedPatchTarget,
+        _resource_version: &str,
+        _patch: &serde_json::Value,
+    ) -> BoxFuture<ActionOutcome> {
+        Box::pin(async {
+            ActionOutcome::Cancelled {
+                reason: "not wired yet".to_owned(),
+            }
+        })
     }
 
     /// Reads `target` and asks the server for a strict dry run of replacing it with `yaml`, sent

@@ -97,8 +97,15 @@ impl Wave7 {
         if self.assistant_open {
             let theme = frame.theme;
             let state = &mut self.assistant;
-            egui::Panel::right("assistant-panel")
-                .exact_size(crate::screens::assistant::WIDTH)
+            let room = ui.available_width();
+            let width = crate::screens::panel_size::width(
+                ui.ctx(),
+                assistant::PANEL_KEY,
+                assistant::WIDTH,
+                room,
+            );
+            let shown = egui::Panel::right("assistant-panel")
+                .exact_size(width)
                 .resizable(false)
                 .show_separator_line(true)
                 .frame(assistant::panel_frame(&theme))
@@ -115,6 +122,13 @@ impl Wave7 {
                     out.panel = assistant::show(ui, state, &view);
                     assistant::apply_local(state, &mut out.panel);
                 });
+            crate::screens::panel_size::handle(
+                ui,
+                &theme,
+                assistant::PANEL_KEY,
+                shown.response.rect,
+                room,
+            );
         }
         if let (Some(settings), Some(data)) = (self.settings.as_mut(), frame.settings.as_ref()) {
             out.settings = settings.show(ui, &data.view(&frame.theme));
@@ -210,6 +224,11 @@ impl Running {
         self.w5.edit = None;
         self.w6.values = super::helm_values::HelmValues::default();
         self.confirm.observe_reveals(None, false, now);
+        // An open confirmation is cancelled, never confirmed; one already on its way stays so its
+        // outcome is reported.
+        if let Some(current) = self.current.clone() {
+            self.confirm.switched_from(&self.api, &current);
+        }
         self.keymap_open = false;
     }
 

@@ -17,7 +17,7 @@ const HOUR: Duration = Duration::from_hours(1);
 const DAY: Duration = Duration::from_hours(24);
 
 pub(super) fn contexts(drop_after: Duration) -> Vec<(ContextInfo, Scenario)> {
-    vec![
+    let mut all = vec![
         (
             context_info("kind-dev", "~/.kube/config", false),
             kind_dev(),
@@ -34,7 +34,11 @@ pub(super) fn contexts(drop_after: Duration) -> Vec<(ContextInfo, Scenario)> {
             context_info("edge-lab", "~/.kube/edge.yaml", false),
             edge_lab(),
         ),
-    ]
+    ];
+    for (info, scenario) in &mut all {
+        scenario.delivery = super::delivery::demo_for(&info.id.0);
+    }
+    all
 }
 
 fn live<T>(rows: Vec<T>) -> Step<T> {

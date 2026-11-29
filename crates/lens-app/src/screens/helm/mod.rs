@@ -26,10 +26,11 @@ mod rig;
 #[cfg(test)]
 mod tests;
 
+use super::side_pane::{self, Pane};
 use super::states::{self, Tone};
 use super::{Feeds, Request, context_name};
 use crate::shell::{ContentCtx, FreshnessOpts, freshness_line};
-use egui::{Button, CornerRadius, Rect, RichText, Stroke, Ui, UiBuilder, vec2};
+use egui::{Button, RichText, Ui};
 use lens_core::{
     ContextId, HelmBlock, QueryError, QueryErrorKind, QueryResult, ReleaseDetail, ReleaseDiff,
     ReleaseList, ReleaseRef, ReleaseRow, ResultScope, Snapshot,
@@ -47,11 +48,6 @@ pub(crate) const INSTALL_HOVER: &str =
 /// The mock's hover text on Upgrade.
 pub(crate) const UPGRADE_HOVER: &str =
     "Upgrade needs chart repositories and the network. It is built in a later wave.";
-
-/// Width of the detail panel (`.split.helm{grid-template-columns:minmax(0,1fr) 480px}`).
-const DETAIL_WIDTH: f32 = 480.0;
-/// Below this width the panel takes the whole window (the mock stacks the panes).
-const NARROWEST_SPLIT: f32 = 760.0;
 
 /// What the app read for the selected release, for the frame. Each part is `None` until it
 /// answers, and belongs to `release` only: the screen checks that before drawing any of it.
@@ -109,20 +105,34 @@ pub(super) enum Tab {
     Notes,
 }
 
+/// A release, named by where it lives: (namespace, name).
+type RowKey = (String, String);
+
+/// What the keymap asked of the next frame, which knows the rows as shown.
+#[derive(Debug, Clone, Copy, Default)]
+struct Keys {
+    /// Rows to move by: negative is up.
+    step: i32,
+    /// Enter: expand the open release.
+    open: bool,
+    /// Esc: step the pane back.
+    close: bool,
+}
+
 /// What the screen remembers between frames. No value, no ticket (rule D7).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct State {
-    /// The row the user picked, as (namespace, name). Without one the first row is shown.
-    selected: Option<(String, String)>,
+    /// The release whose side pane is open, and whether it is expanded ([`side_pane`]). Nothing
+    /// is open until a row is picked (the mock's closed list).
+    pane: Pane<RowKey>,
     /// The release and revision drawn last frame: what a revealed value must match.
     shown: Option<(ReleaseRef, i64)>,
     tab: Tab,
     /// What the last run left, until dismissed.
     banner: Option<Banner>,
-    /// Narrow window: the panel is open over the list.
-    panel_open: bool,
     /// The context the selection was made in.
     context: Option<ContextId>,
+    keys: Keys,
 }
 
 impl State {
@@ -139,6 +149,37 @@ impl State {
     /// Shows what a run left.
     pub(crate) fn set_banner(&mut self, banner: Option<Banner>) {
         self.banner = banner;
+    }
+
+    /// Takes a key of the keymap's `Scope::Kinds`; the next frame applies it to the rows as shown.
+    pub(crate) fn key(&mut self, key: crate::keymap::Action) {
+        use crate::keymap::Action;
+        match key {
+            Action::Up => self.keys.step -= 1,
+            Action::Down => self.keys.step += 1,
+            Action::Open => self.keys.open = true,
+            Action::CloseDetail => self.keys.close = true,
+            Action::FocusFilter
+            | Action::OpenPalette
+            | Action::OpenKeymap
+            | Action::ToggleTheme
+            | Action::SwitchContext(_)
+            | Action::Go(_)
+            | Action::OpenLogs
+            | Action::ShowYaml
+            | Action::EditYaml
+            | Action::ToggleDock
+            | Action::ToggleAssistant
+            | Action::Lock
+            | Action::OpenSettings
+            | Action::CloseEditor
+            | Action::OpenShell
+            | Action::DryRun
+            | Action::ApplyEdit
+            | Action::DeleteSelected
+            | Action::Back
+            | Action::Close => {}
+        }
     }
 
     fn enter(&mut self, current: Option<&ContextId>) {
@@ -292,8 +333,7 @@ fn value(
     split(ui, ctx, state, (list, missing), feeds, out);
 }
 
-/// The list pane on the left and the panel on the right.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+/// The list alone, or the list with the release's side pane beside it, or the pane alone.
 fn split(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -302,66 +342,80 @@ fn split(
     feeds: &Feeds<'_>,
     out: &mut Vec<Request>,
 ) {
-    let full = ui.available_rect_before_wrap();
+    apply_keys(state, &list.rows);
+    // A release that is gone (uninstalled, or the list read again without it) closes its pane.
+    state.pane.close_if(|(ns, name)| {
+        !list
+            .rows
+            .iter()
+            .any(|r| &r.namespace == ns && &r.name == name)
+    });
     let current = current_row(state, &list.rows);
     state.shown = current.and_then(|row| {
         let context = ctx.view.current?;
         Some((release_ref(context, row), row.revision))
     });
-    let narrow = full.width() < NARROWEST_SPLIT;
-    let panel_only = narrow && state.panel_open && current.is_some();
-    let width = if narrow { full.width() } else { DETAIL_WIDTH };
-    if !panel_only {
-        let right = if narrow {
-            full.right()
-        } else {
-            full.right() - width
-        };
-        let left = Rect::from_min_max(full.min, egui::pos2(right, full.bottom()));
-        ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
-            list_pane(ui, ctx, state, (list, missing), current);
-        });
-    }
-    let (Some(row), true) = (current, !narrow || panel_only) else {
+    let (Some(row), Some(context)) = (current, ctx.view.current) else {
+        list_pane(ui, ctx, state, (list, missing), (None, false));
         return;
     };
-    let Some(context) = ctx.view.current else {
-        return;
-    };
-    let panel = Rect::from_min_size(
-        egui::pos2(full.right() - width, full.top()),
-        vec2(width, full.height()),
-    );
-    let p = ctx.theme.palette;
-    ui.painter().rect_filled(panel, CornerRadius::ZERO, p.sheet);
-    ui.painter()
-        .vline(panel.left(), panel.y_range(), Stroke::new(1.0, p.line));
+    let theme = ctx.theme;
     let release = release_ref(context, row);
+    let split = side_pane::begin(ui, state.pane.mode());
+    split.list_ui(ui, |ui| {
+        list_pane(ui, ctx, state, (list, missing), (Some(row), true));
+    });
     let feed = feeds.helm_detail.as_ref().filter(|f| *f.release == release);
     let values = feeds
         .helm_values
         .filter(|v| *v.release == release && v.revision == row.revision);
-    ui.scope_builder(UiBuilder::new().max_rect(panel), |ui| {
+    let event = split.pane_ui(ui, &theme, ("Release", "Close details"), |ui| {
         let inputs = detail::Inputs {
             row,
             release: &release,
             feed,
             values,
-            narrow,
         };
-        if detail::show(ui, ctx, &inputs, &mut state.tab, out) == detail::Event::Close {
-            state.panel_open = false;
-        }
+        detail::show(ui, ctx, &inputs, &mut state.tab, out);
     });
+    if let Some(event) = event {
+        state.pane.apply(event);
+    }
 }
 
-/// The row to show: the one picked, or the first (the mock's `cur = ... || rows[0]`).
+/// Applies the keys the keymap handed over to the rows as shown: Esc steps the pane back, Up
+/// and Down move the open release (the pane follows), Enter expands it.
+fn apply_keys(state: &mut State, rows: &[ReleaseRow]) {
+    let keys = std::mem::take(&mut state.keys);
+    if keys.close {
+        state.pane.escape();
+    }
+    if state.pane.is_expanded() {
+        return;
+    }
+    if keys.step != 0 {
+        let at = state.pane.key().and_then(|(ns, name)| {
+            rows.iter()
+                .position(|r| &r.namespace == ns && &r.name == name)
+        });
+        let target = list::step_index(at, keys.step, rows.len()).and_then(|i| rows.get(i));
+        if let Some(row) = target {
+            state.pane.select((row.namespace.clone(), row.name.clone()));
+        }
+    }
+    if keys.open
+        && let Some(key) = state.pane.key().cloned()
+    {
+        state.pane.expand(key);
+    }
+}
+
+/// The row whose pane is open.
 fn current_row<'a>(state: &State, rows: &'a [ReleaseRow]) -> Option<&'a ReleaseRow> {
     state
-        .selected
-        .as_ref()
+        .pane
+        .key()
         .and_then(|(ns, name)| rows.iter().find(|r| &r.namespace == ns && &r.name == name))
-        .or_else(|| rows.first())
 }
 
 fn release_ref(context: &ContextId, row: &ReleaseRow) -> ReleaseRef {
@@ -372,13 +426,14 @@ fn release_ref(context: &ContextId, row: &ReleaseRow) -> ReleaseRef {
     }
 }
 
-/// The banner and notices above the table, then the table.
+/// The banner and notices above the table, then the table. `beside` is the open row and whether
+/// the list is narrowed by a pane.
 fn list_pane(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     state: &mut State,
     (list, missing): (&ReleaseList, Option<&[String]>),
-    current: Option<&ReleaseRow>,
+    (current, narrowed): (Option<&ReleaseRow>, bool),
 ) {
     let theme = ctx.theme;
     if let Some(banner) = &state.banner
@@ -390,9 +445,14 @@ fn list_pane(
         states::partial_notice(ui, &theme, "release Secrets", missing);
     }
     notices::unreadable(ui, &theme, &list.unreadable);
-    let picked = list::show(ui, ctx, list, current);
-    if let Some(row) = picked.and_then(|index| list.rows.get(index)) {
-        state.selected = Some((row.namespace.clone(), row.name.clone()));
-        state.panel_open = true;
+    let picked = list::show(ui, ctx, list, current, narrowed);
+    if let Some(row) = picked.clicked.and_then(|index| list.rows.get(index)) {
+        // A single click opens the row's pane (`picked` records it for a double click whose
+        // second click lands on the pane).
+        state.pane.select((row.namespace.clone(), row.name.clone()));
+        side_pane::picked(ui.ctx());
+    }
+    if let Some(row) = picked.opened.and_then(|index| list.rows.get(index)) {
+        state.pane.expand((row.namespace.clone(), row.name.clone()));
     }
 }

@@ -423,16 +423,35 @@ leaves a release pending.
 
 ## Not verified in this wave
 
-- `helm rollback` and `helm uninstall`, with their dry runs, on Helm 3 and Helm 4, against a
-  real cluster: built against fixtures and recorded output only. Owner follow-up: run both on a
-  throwaway kind cluster, including a release left in `pending-upgrade`, and a rollback that
-  fails an admission webhook.
-- Whether Helm 4 accepts `--dry-run=server` for `rollback` against a cluster (the flag is in its
-  help text; behaviour is not checked), and what each dry run prints.
-- That Helm refuses a new operation while the latest revision is pending, for rollback and for
-  uninstall.
-- That Helm 4 still stores releases as `sh.helm.release.v1` Secrets with the same encoding, and
-  that releases using the ConfigMap or SQL storage driver are not listed (the empty state says so).
-- The description string `Rollback to N` used by the outcome check.
+**Verified on a live kind cluster with Helm v4.3.2 on 2026-11-29** (`e2e/run.sh`,
+`e2e/tests/live/helm.rs`; chart `e2e/scenario/charts/ledger-svc`, releases `ledger`, `settle`,
+`reports` in namespace `billing`):
+
+- `helm rollback` and `helm uninstall` dry runs and real runs on Helm 4: the rollback of a broken
+  revision (rev 2, deployed, crash-looping pods) created revision 3 and the pod recovered; a plan
+  bound to a revision that moved is `Conflict { bound: 2, now: 3 }` and runs nothing; a real
+  uninstall of a `failed` release removed it and its objects. A release left in `pending-upgrade`
+  (helm killed with SIGKILL during `--wait`) is read as `PendingUpgrade` and `helm_block` and
+  `prepare_helm` refuse it.
+- Helm 4 accepts `--dry-run=server` for `rollback` (prints "Rollback was a success!" and changes
+  nothing); `uninstall --dry-run` prints `release "<name>" uninstalled`.
+- Helm 4.3.2 still stores releases as `sh.helm.release.v1` Secrets, decoded by lens-api; the diff
+  screens Secret values (key names only, no canary).
+- The description `Rollback to N` is what Helm 4.3.2 writes for the rollback revision.
+
+**The assumption "Helm refuses a new operation while the latest revision is pending" is wrong
+for rollback and uninstall on Helm 4.3.2.** Observed: `helm rollback reports 1` on a
+`pending-upgrade` release succeeded (revision 3), and the dry runs of rollback and uninstall are
+accepted. Only `helm upgrade` refuses ("another operation (install/upgrade/rollback) is in
+progress"). lens-oss still blocks all three, which is the safe choice, but the sentence in
+`HelmBlock::Pending::reason()` ("Helm does not start a new operation on a release in ...") is
+false for two of the three buttons. The failing test
+`helm::pending_block_reason_is_true_of_real_helm_for_rollback_and_uninstall` records it; fix the
+wording (or lift the block for rollback), then the test passes.
+
+Still not verified:
+
+- Helm 3 (only Helm 4.3.2 was available), a rollback that fails an admission webhook, and the
+  ConfigMap and SQL storage drivers.
 - Topology on a real cluster with Services, Ingresses and EndpointSlices of the sizes in the cap
   fixtures; frame time of the painter with 150 nodes.

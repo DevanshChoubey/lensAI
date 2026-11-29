@@ -1720,6 +1720,7 @@ name = "lens-core"
 version = "0.0.0"
 dependencies = [
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

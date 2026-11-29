@@ -396,8 +396,8 @@ async fn run_locked(backend: &dyn ClusterBackend, plan: &HelmPlan) -> HelmOutcom
         Ok(Some(row)) if row.status.is_pending() => {
             return HelmOutcome::Cancelled {
                 reason: format!(
-                    "the release is now {}, so nothing ran: Helm does not start a new operation \
-                     on it",
+                    "the release is now {}, so nothing ran: lens-oss waits while a release is \
+                     pending; check that no operation is still running",
                     row.status.label()
                 ),
             };

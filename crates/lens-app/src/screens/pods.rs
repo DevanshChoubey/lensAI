@@ -14,13 +14,22 @@ use lens_core::{NamespaceScope, PodRow, QueryResult, age_since};
 use std::cmp::{Ordering, Reverse};
 use std::time::SystemTime;
 
-const NAME: usize = 0;
-const NAMESPACE: usize = 1;
-const STATUS: usize = 2;
-const READY: usize = 3;
-const RESTARTS: usize = 4;
-const NODE: usize = 5;
-const AGE: usize = 6;
+mod bulk;
+
+const CHECK: usize = 0;
+const NAME: usize = 1;
+const NAMESPACE: usize = 2;
+const STATUS: usize = 3;
+const READY: usize = 4;
+const RESTARTS: usize = 5;
+const NODE: usize = 6;
+const AGE: usize = 7;
+
+/// The room the filter and both buttons need on one row.
+const TOOLBAR_ROOM: f32 = 640.0;
+
+/// The checkbox column's width: the box and the cell padding either side.
+const CHECK_WIDTH: f32 = 38.0;
 
 /// More restarts than this are drawn in the failing colour (the mock's `p.rs>5`).
 const MANY_RESTARTS: u32 = 5;
@@ -36,7 +45,8 @@ const fn column(title: &'static str, width: Option<f32>, right: bool, optional: 
     }
 }
 
-const COLUMNS: [Column; 7] = [
+const COLUMNS: [Column; 8] = [
+    column("", Some(CHECK_WIDTH), false, false),
     column("Name", None, false, false),
     column("Namespace", Some(150.0), false, false),
     column("Status", Some(170.0), false, false),
@@ -63,6 +73,8 @@ pub(super) struct PodsState {
     pub(super) step: i32,
     /// The `/` key was pressed: put the cursor in the filter box.
     pub(super) focus_filter: bool,
+    /// The checkbox column, the Columns popover and the Delete selected queue.
+    pub(super) bulk: bulk::Bulk,
 }
 
 impl Default for PodsState {
@@ -78,6 +90,7 @@ impl Default for PodsState {
             mode: Mode::Open,
             step: 0,
             focus_filter: false,
+            bulk: bulk::Bulk::default(),
         }
     }
 }
@@ -153,9 +166,23 @@ pub(super) fn show(
             missing,
         } => {
             if !rows.is_empty() {
-                let filter = search_box(ui, theme, &mut state.filter, "Filter by name");
-                if std::mem::take(&mut state.focus_filter) {
-                    filter.request_focus();
+                // Beside an open pane the list is narrow: the buttons go under the filter.
+                let wide = ui.available_width() > TOOLBAR_ROOM;
+                let mut filter_box = |ui: &mut Ui| {
+                    let filter = search_box(ui, theme, &mut state.filter, "Filter by name");
+                    if std::mem::take(&mut state.focus_filter) {
+                        filter.request_focus();
+                    }
+                };
+                if wide {
+                    ui.horizontal(|ui| {
+                        filter_box(ui);
+                        bulk::toolbar(ui, theme, &mut state.bulk, true);
+                    });
+                } else {
+                    filter_box(ui);
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| bulk::toolbar(ui, theme, &mut state.bulk, false));
                 }
                 ui.add_space(12.0);
             }
@@ -191,9 +218,29 @@ fn list(
     if let Some(namespace) = columns.get_mut(NAMESPACE) {
         namespace.enabled = matches!(ctx.view.scope, NamespaceScope::All);
     }
+    for index in &state.bulk.hidden {
+        if let Some(column) = columns.get_mut(*index) {
+            column.enabled = false;
+        }
+    }
     if narrowed {
         table::drop_optional(&mut columns);
     }
+    state.bulk.retain_existing(
+        rows.iter()
+            .map(|r| (r.namespace.clone(), r.name.clone()))
+            .collect::<Vec<_>>()
+            .iter(),
+    );
+    let keys: Vec<bulk::PodKey> = shown
+        .iter()
+        .map(|r| (r.namespace.clone(), r.name.clone()))
+        .collect();
+    // The select-all box sits in the header's first cell, drawn over it after the table.
+    let header_cell = egui::Rect::from_min_size(
+        ui.cursor().min,
+        egui::vec2(CHECK_WIDTH, table::HEADER_HEIGHT),
+    );
     if state.step != 0 {
         step_selection(ui, state, &shown);
     }
@@ -218,21 +265,35 @@ fn list(
         },
         &mut |ui, row, col| {
             if let Some(pod) = shown.get(row) {
-                cell(ui, ctx, pod, col, &mut scope_pick);
+                if col == CHECK {
+                    check_cell(ui, &mut state.bulk, pod);
+                } else {
+                    cell(ui, ctx, pod, col, &mut scope_pick);
+                }
             }
         },
     );
+    select_all(ui, header_cell, &mut state.bulk, &keys);
     if let Some(namespace) = scope_pick {
         ctx.set_scope(NamespaceScope::One(namespace));
     }
     if let Some(column) = events.header_clicked {
         state.sort = state.sort.clicked(column);
     }
+    apply_row_events(ui, state, &shown, &events);
+}
+
+/// A click on a row selects the pod and opens its pane; a double click expands it.
+fn apply_row_events(
+    ui: &Ui,
+    state: &mut PodsState,
+    shown: &[&PodRow],
+    events: &table::TableEvents,
+) {
     if let Some(row) = events.row_clicked
         && let Some(pod) = shown.get(row)
     {
-        // A single click selects the pod and opens its pane (`picked` records the click for a
-        // double click whose second click lands on the pane).
+        // `picked` records the click for a double click whose second click lands on the pane.
         state.selected = Some((pod.namespace.clone(), pod.name.clone()));
         state.open.clone_from(&state.selected);
         side_pane::picked(ui.ctx());
@@ -281,6 +342,40 @@ fn step_selection(ui: &Ui, state: &mut PodsState, shown: &[&PodRow]) {
         scroll.offset.y = top + table::row_height(ui.ctx()) - view;
     }
     scroll.store(ui.ctx(), id);
+}
+
+/// The tick box of one row. A click on it is the box's, never a row click.
+fn check_cell(ui: &mut Ui, bulk: &mut bulk::Bulk, pod: &PodRow) {
+    let key = (pod.namespace.clone(), pod.name.clone());
+    let mut on = bulk.ticked.contains(&key);
+    let response = ui.add(egui::Checkbox::without_text(&mut on));
+    let label = format!("Select {}", pod.name);
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, &label));
+    if response.changed() {
+        if on {
+            bulk.ticked.insert(key);
+        } else {
+            bulk.ticked.remove(&key);
+        }
+    }
+}
+
+/// The header's select-all box: ticks every pod as shown, or clears them when all are ticked.
+fn select_all(ui: &mut Ui, rect: egui::Rect, bulk: &mut bulk::Bulk, shown: &[bulk::PodKey]) {
+    let mut all = !shown.is_empty() && shown.iter().all(|k| bulk.ticked.contains(k));
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink2(egui::vec2(10.0, 0.0)))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let response = child.add(egui::Checkbox::without_text(&mut all));
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, all, "Select all")
+    });
+    if response.changed() {
+        bulk.toggle_all(shown);
+    }
 }
 
 /// One cell of a visible row.
