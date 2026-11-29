@@ -550,6 +550,8 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    esync_trait_methods!();
+
     /// Wave 13 (13a): which admission kinds (`admissionregistration.k8s.io`) the cluster serves,
     /// including whether `MutatingAdmissionPolicy` is. Default: `Unsupported`.
     fn admission_kinds(

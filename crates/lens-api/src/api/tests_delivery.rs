@@ -57,6 +57,10 @@ fn presence_states_for_every_mock_state() {
                 OperatorFamily::ArgoRollouts,
                 ok(OperatorFamily::ArgoRollouts)
             ),
+            (
+                OperatorFamily::ExternalSecrets,
+                ok(OperatorFamily::ExternalSecrets)
+            ),
         ]
     );
     let kind_dev = presence_of(&api, "kind-dev");

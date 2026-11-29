@@ -6,6 +6,8 @@
 
 use lens_core::ActionRisk;
 
+#[macro_use]
+mod esync;
 mod actions;
 mod api;
 mod apply;
@@ -43,13 +45,14 @@ pub use assistant::{
 #[cfg(feature = "fixtures")]
 pub use assistant::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, WatchSink};
+pub use esync::EsyncCreatePlan;
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{
-    ActionBehavior, AppliedPatch, ApplyBehavior, DeliveryScenario, ExecScript,
-    FIXTURE_RESOURCE_VERSION, FixtureBackend, Gate, HelmAvailability, HelmRun, HelmScenario,
-    LogStep, MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, NetScenario, RevealBehavior,
-    Scenario, Step, StoredRelease, StoredRevision, crd_kind, fixture_epoch,
-    topology_fixtures_pub as topology_fixtures,
+    ActionBehavior, AppliedPatch, ApplyBehavior, CreatedExternalSecret, CreatedLog,
+    DeliveryScenario, EsyncScenario, ExecScript, FIXTURE_RESOURCE_VERSION, FixtureBackend, Gate,
+    HelmAvailability, HelmRun, HelmScenario, LogStep, MOCK_HELM_WEBHOOK_ERROR,
+    MOCK_UNREADABLE_REASON, NetScenario, RevealBehavior, Scenario, Step, StoredRelease,
+    StoredRevision, crd_kind, fixture_epoch, topology_fixtures_pub as topology_fixtures,
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
 pub use helm::{HelmPlan, RevealedValues, ValuesPlan};

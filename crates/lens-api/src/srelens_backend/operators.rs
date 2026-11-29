@@ -43,7 +43,7 @@ fn target_for(context: &ContextId, family: OperatorFamily) -> Target {
 
 /// One family's presence. `Err` is a failure that is not an answer about presence (the server
 /// could not be reached, an access check failed): it is reported as an error, never as a state.
-async fn probe(
+pub(super) async fn probe(
     client: Client,
     context: &ContextId,
     family: OperatorFamily,

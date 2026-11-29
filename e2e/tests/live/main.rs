@@ -6,6 +6,7 @@
 mod actions;
 mod apply;
 mod contexts;
+mod esync;
 mod forward;
 mod helm;
 mod net;

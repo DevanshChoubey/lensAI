@@ -278,6 +278,7 @@ impl<T> Drop for Watch<T> {
 mod actions;
 mod apply;
 mod derived;
+mod esync;
 mod forwards;
 mod helm;
 mod net;
@@ -308,6 +309,8 @@ mod tests_actions;
 mod tests_apply;
 #[cfg(test)]
 mod tests_delivery;
+#[cfg(test)]
+mod tests_esync;
 #[cfg(test)]
 mod tests_forwards;
 #[cfg(test)]

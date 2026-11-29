@@ -26,6 +26,7 @@ mod custom;
 mod deployments;
 mod drain;
 mod drain_plan;
+mod esync;
 mod events;
 mod forwards;
 mod gateway;
@@ -384,6 +385,8 @@ impl ClusterBackend for SrelensBackend {
     fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>> {
         cluster_info::server_version(Arc::clone(&self.cache), context)
     }
+
+    esync_srelens_methods!();
 
     // Wave 13 (13a): Gateway API and admission reads.
     fn gateway_kinds(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<GatewayKindState>>> {
