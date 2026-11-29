@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app: {{ .Release.Name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}
+    spec:
+      containers:
+        - name: app
+          image: {{ .Values.image }}
+          imagePullPolicy: IfNotPresent
+          {{- if .Values.crash }}
+          command: ["sh", "-c", "echo '{{ .Release.Name }}: fatal: bad config in this revision'; exit 1"]
+          {{- else }}
+          command: ["sh", "-c", "echo '{{ .Release.Name }}: ready'; sleep 3600"]
+          {{- end }}
+          readinessProbe:
+            exec: {command: ["true"]}
+            periodSeconds: 5
