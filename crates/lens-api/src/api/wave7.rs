@@ -417,6 +417,12 @@ impl Api {
         ProposalId(self.w7.proposal_ids.fetch_add(1, Ordering::SeqCst))
     }
 
+    /// The proposal id counter the assistant uses, shared with the MCP server so ids are unique
+    /// in the app run.
+    pub(super) fn proposal_counter(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.w7.proposal_ids)
+    }
+
     /// The history of conversation `id` on `context`, or an empty one for a new conversation
     /// (`given` is `None`); `None` when it does not exist or is on another context.
     fn history_for(

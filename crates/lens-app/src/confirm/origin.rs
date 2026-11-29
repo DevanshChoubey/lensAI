@@ -38,7 +38,9 @@ pub(super) fn line(ui: &mut Ui, theme: &Theme, origin: Origin) {
                     .color(theme.palette.ink_3),
             );
         }
-        Origin::User => {}
+        // No MCP-origin plan reaches this dialog yet: only `Api::review_mcp_proposal` makes
+        // one, and lens-app does not call it until the MCP screens are in the mock (P6).
+        Origin::User | Origin::Mcp { .. } => {}
     }
 }
 
