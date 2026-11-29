@@ -86,14 +86,7 @@ pub(super) fn screen(
     let mut beside = None;
     if let Some(detail) = detail {
         if screens.pods_expanded() {
-            let view = detail_view(ctx);
-            let split = side_pane::begin(ui, Mode::Expanded);
-            let event = split.pane_ui(ui, &ctx.theme, ("Pod", "Close pod"), |ui| {
-                open.events.extend(detail.show(ui, &view, open.api));
-            });
-            if let Some(event) = event {
-                pane_event(event, screens, open.events);
-            }
+            expanded_pod(ui, ctx, screens, detail, (open.api, open.events));
             return;
         }
         beside = Some(detail);
@@ -126,17 +119,8 @@ pub(super) fn screen(
                 }
                 Screen::Pods => match beside {
                     Some(detail) => {
-                        let split = side_pane::begin(ui, Mode::Open);
-                        split.list_ui(ui, |ui| {
-                            screens.show_pods_beside_pane(ui, ctx, results.pods, started.pods);
-                        });
-                        let view = detail_view(ctx);
-                        let event = split.pane_ui(ui, &view.theme, ("Pod", "Close pod"), |ui| {
-                            open.events.extend(detail.show_pane(ui, &view, open.api));
-                        });
-                        if let Some(event) = event {
-                            pane_event(event, screens, open.events);
-                        }
+                        let pods = (results.pods, started.pods);
+                        pods_beside_pane(ui, ctx, screens, pods, (detail, open.api, open.events));
                     }
                     None => screens.show_pods(ui, ctx, results.pods, started.pods),
                 },
@@ -161,6 +145,45 @@ pub(super) fn screen(
                 }
             }
         });
+}
+
+/// The pod's detail as the whole page (the pane expanded).
+fn expanded_pod(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    screens: &mut Screens,
+    detail: &mut PodDetailScreen,
+    (api, events): (&Api, &mut Vec<PodDetailEvent>),
+) {
+    let view = detail_view(ctx);
+    let split = side_pane::begin(ui, Mode::Expanded);
+    let event = split.pane_ui(ui, &ctx.theme, ("Pod", "Close pod"), |ui| {
+        events.extend(detail.show(ui, &view, api));
+    });
+    if let Some(event) = event {
+        pane_event(event, screens, events);
+    }
+}
+
+/// The Pods list narrowed, with the open pod's pane on its right.
+fn pods_beside_pane(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    screens: &mut Screens,
+    (rows, since): (Option<&QueryResult<Vec<PodRow>>>, Option<SystemTime>),
+    (detail, api, events): (&mut PodDetailScreen, &Api, &mut Vec<PodDetailEvent>),
+) {
+    let split = side_pane::begin(ui, Mode::Open);
+    split.list_ui(ui, |ui| {
+        screens.show_pods_beside_pane(ui, ctx, rows, since);
+    });
+    let view = detail_view(ctx);
+    let event = split.pane_ui(ui, &view.theme, ("Pod", "Close pod"), |ui| {
+        events.extend(detail.show_pane(ui, &view, api));
+    });
+    if let Some(event) = event {
+        pane_event(event, screens, events);
+    }
 }
 
 /// What the pod detail draws with.

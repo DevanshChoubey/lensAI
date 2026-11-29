@@ -218,6 +218,7 @@ pub(crate) struct Split {
 }
 
 /// Lays out the space left in `ui`: `mode` is the open pane's mode.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(crate) fn begin(ui: &Ui, mode: Mode) -> Split {
     let full = ui.available_rect_before_wrap();
     let narrow = full.width() < NARROWEST_SPLIT;
@@ -332,6 +333,7 @@ impl Split {
     }
 
     /// The handle over the pane's left edge. Drawn after the content so it wins the hit test.
+    #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
     fn handle(&self, ui: &mut Ui, theme: &Theme) {
         if self.list.is_none() || self.mode == Mode::Expanded {
             return;

@@ -316,8 +316,8 @@ impl Screens {
                 self.pods.open.clone_from(&self.pods.selected);
                 self.pods.mode = side_pane::Mode::Expanded;
             }
-            Key::Open => {}
-            Key::OpenPalette
+            Key::Open
+            | Key::OpenPalette
             | Key::OpenKeymap
             | Key::ToggleTheme
             | Key::SwitchContext(_)
