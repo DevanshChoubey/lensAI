@@ -16,9 +16,9 @@ use crate::helm::HelmPlan;
 use crate::lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticator};
 use crate::settings::SettingsStore;
 use lens_core::{
-    AssistantError, AssistantSettings, AssistantStatus, ContextId, ConversationId, KeyState,
-    KeychainState, LockState, LockWhy, LogsToModel, ModelEntry, Origin, Proposal, ProposalId,
-    ProposedAction, ProviderKind, ProviderLabel, Settings, SetupStep, SignInAttempt,
+    AppliedSettings, AssistantError, AssistantSettings, AssistantStatus, ContextId, ConversationId,
+    KeyState, KeychainState, LockState, LockWhy, LogsToModel, ModelEntry, Origin, Proposal,
+    ProposalId, ProposedAction, ProviderKind, ProviderLabel, Settings, SetupStep, SignInAttempt,
 };
 use srelens_llm::Turn;
 use std::collections::BTreeMap;
@@ -161,6 +161,7 @@ impl Api {
     /// log policy. Without this the defaults, held in memory, apply.
     #[must_use]
     pub fn with_settings(mut self, settings: Arc<SettingsStore>) -> Self {
+        self.gate.use_settings(Arc::clone(&settings));
         self.w7.settings = settings;
         self
     }
@@ -190,6 +191,13 @@ impl Api {
     pub fn with_key_vault(mut self, vault: KeyVault) -> Self {
         self.w7.vault = Arc::new(vault);
         self
+    }
+
+    /// The display and watch settings as the engine applies them (rule C5): the screens read
+    /// text size and density from here, and the Clusters pane disables the watch reconnect
+    /// buttons when this says `Unsupported`.
+    pub fn applied_settings(&self) -> AppliedSettings {
+        self.w7.settings.settings().applied()
     }
 
     /// The settings document.
