@@ -1,0 +1,555 @@
+//! The keyboard map: one table of bindings (`design/mock/NOTES.md`, "Keyboard map").
+//!
+//! The same table is read three ways, so no key is handled in one place and described in another:
+//!
+//! - [`take`] consumes the keys of some [`Scope`]s from this frame's input and returns the
+//!   [`Action`]s they stand for. Whoever owns a scope calls it: the app for the global ones, the
+//!   shell for Alt+1 to Alt+9, the pod detail screen for its own keys.
+//! - [`view::overlay`] draws the `?` overlay from the rows marked `listed`.
+//! - [`view::hint_bar`] draws the bottom bar from the rows with a hint for the screen.
+//!
+//! Keys with no modifier other than Shift never fire while a text field has the keyboard (the
+//! filter, the palette's input, a typed name), so typing `p` does not leave the screen. Chords
+//! (Ctrl, Alt) and Esc do, as in the mock.
+//!
+//! Matching is exact: Alt+1 is not "1", and `L` is not Alt+L or Ctrl+L. (egui's own
+//! `consume_key` ignores extra Shift and Alt, which would make them the same.)
+
+pub mod view;
+
+use crate::shell::NavItem;
+use egui::{Context, Event, Key, Modifiers};
+
+/// Who is listening for a binding. A scope is only asked for when it applies, so the same key
+/// can mean different things in different places (`L` opens the logs from the list and from the
+/// detail).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// Everywhere (the app).
+    Anywhere,
+    /// Alt+1 to Alt+9 (the shell).
+    Contexts,
+    /// "Go" keys, outside text fields (the app).
+    Go,
+    /// The Pods list is showing (the app).
+    Pods,
+    /// A pod's detail is showing (the detail screen).
+    PodDetail,
+    /// The command palette is open (the app, for the palette).
+    Palette,
+    /// The keyboard map is open (the app).
+    Overlay,
+}
+
+impl Scope {
+    /// Whether the scope's keys still work while a modal (the palette, the keyboard map, a
+    /// confirmation) is open. The screens' own keys wait: `L` in the palette's input is a
+    /// letter, and `Del` behind a confirmation must not ask twice.
+    const fn works_under_modal(self) -> bool {
+        match self {
+            Self::Anywhere | Self::Contexts | Self::Palette | Self::Overlay => true,
+            Self::Go | Self::Pods | Self::PodDetail => false,
+        }
+    }
+}
+
+/// What a key asks for. The owner of the scope decides how; the table only names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// Open the command palette.
+    OpenPalette,
+    /// Open the keyboard map.
+    OpenKeymap,
+    /// Switch between the light and the dark theme.
+    ToggleTheme,
+    /// Open the context at this position of the rail (0 is the first).
+    SwitchContext(u8),
+    /// Go to a screen.
+    Go(NavItem),
+    /// Move up one row.
+    Up,
+    /// Move down one row.
+    Down,
+    /// Open the selected row, or the palette's chosen entry.
+    Open,
+    /// Put the cursor in the screen's filter box.
+    FocusFilter,
+    /// Show the selected pod's logs.
+    OpenLogs,
+    /// Show the pod's YAML.
+    ShowYaml,
+    /// Ask to delete the selected pod (the confirmation follows; nothing is deleted).
+    DeleteSelected,
+    /// Go back from a detail to its list.
+    Back,
+    /// Close the palette or the keyboard map.
+    Close,
+}
+
+/// The column a binding is listed in on the `?` overlay (the mock's three groups).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    /// "Anywhere".
+    Anywhere,
+    /// "Go (outside text fields)".
+    Go,
+    /// "Lists and detail".
+    Lists,
+}
+
+impl Group {
+    /// Every group, in column order.
+    pub const ALL: [Self; 3] = [Self::Anywhere, Self::Go, Self::Lists];
+
+    /// The column heading.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Anywhere => "Anywhere",
+            Self::Go => "Go (outside text fields)",
+            Self::Lists => "Lists and detail",
+        }
+    }
+}
+
+/// Where the bottom bar shows a binding (`KEYS` in the mock, one entry per screen).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HintOn {
+    /// A screen with no keys of its own (the mock's overview).
+    Home,
+    /// The Pods list.
+    Pods,
+    /// A pod's detail.
+    Detail,
+    /// The palette's own footer.
+    Palette,
+}
+
+/// One row of the table.
+#[derive(Debug, Clone, Copy)]
+pub struct Binding {
+    /// Who listens for it.
+    pub scope: Scope,
+    /// The overlay column.
+    pub group: Group,
+    /// The modifiers that must be down, and no others (Shift is ignored for `?`).
+    pub modifiers: Modifiers,
+    /// The key.
+    pub key: Key,
+    /// What it asks for.
+    pub action: Action,
+    /// How the keys are written ("Ctrl+K", "Alt+1…9").
+    pub display: &'static str,
+    /// What it does, for the overlay.
+    pub label: &'static str,
+    /// What it does, in two words, for the bottom bar.
+    pub short: &'static str,
+    /// Where the bottom bar shows it.
+    pub hints: &'static [HintOn],
+    /// Whether the overlay lists it. A key that shares a row with another (Down with Up, Alt+2
+    /// with Alt+1) is not listed twice.
+    pub listed: bool,
+    /// Whether it fires while a text field has the keyboard.
+    pub in_text: bool,
+    /// Whether holding the key repeats it.
+    pub repeats: bool,
+}
+
+impl Binding {
+    const fn new(
+        scope: Scope,
+        group: Group,
+        modifiers: Modifiers,
+        key: Key,
+        action: Action,
+        display: &'static str,
+        label: &'static str,
+    ) -> Self {
+        Self {
+            scope,
+            group,
+            modifiers,
+            key,
+            action,
+            display,
+            label,
+            short: label,
+            hints: &[],
+            listed: true,
+            in_text: false,
+            repeats: false,
+        }
+    }
+
+    /// Shown in the bottom bar on `on`, as `short`.
+    const fn hint(mut self, on: &'static [HintOn], short: &'static str) -> Self {
+        self.hints = on;
+        self.short = short;
+        self
+    }
+
+    /// Not a row of its own on the overlay.
+    const fn merged(mut self) -> Self {
+        self.listed = false;
+        self
+    }
+
+    /// Fires while a text field has the keyboard.
+    const fn in_text(mut self) -> Self {
+        self.in_text = true;
+        self
+    }
+
+    /// Fires again while the key is held.
+    const fn repeats(mut self) -> Self {
+        self.repeats = true;
+        self
+    }
+
+    /// Alt plus a digit: the context at `index`.
+    const fn context(key: Key, index: u8, listed: bool) -> Self {
+        let binding = Self::new(
+            Scope::Contexts,
+            Group::Anywhere,
+            Modifiers::ALT,
+            key,
+            Action::SwitchContext(index),
+            "Alt+1…9",
+            "Switch context",
+        )
+        .in_text();
+        if listed { binding } else { binding.merged() }
+    }
+}
+
+const CTRL_SHIFT: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);
+
+const HOME: &[HintOn] = &[HintOn::Home];
+const POD_LIST: &[HintOn] = &[HintOn::Pods];
+const DETAIL: &[HintOn] = &[HintOn::Detail];
+const PALETTE: &[HintOn] = &[HintOn::Palette];
+
+/// Every binding. The order is the order of the overlay's rows and of the bottom bar's chips.
+pub const BINDINGS: &[Binding] = &[
+    // Anywhere.
+    Binding::new(
+        Scope::Anywhere,
+        Group::Anywhere,
+        Modifiers::COMMAND,
+        Key::K,
+        Action::OpenPalette,
+        "Ctrl+K",
+        "Go to",
+    )
+    .hint(HOME, "Go to")
+    .in_text(),
+    Binding::new(
+        Scope::Anywhere,
+        Group::Anywhere,
+        Modifiers::NONE,
+        Key::Questionmark,
+        Action::OpenKeymap,
+        "?",
+        "This list",
+    )
+    .hint(HOME, "Keys"),
+    Binding::new(
+        Scope::Anywhere,
+        Group::Anywhere,
+        CTRL_SHIFT,
+        Key::L,
+        Action::ToggleTheme,
+        "Ctrl+Shift+L",
+        "Theme",
+    )
+    .in_text(),
+    Binding::context(Key::Num1, 0, true),
+    Binding::context(Key::Num2, 1, false),
+    Binding::context(Key::Num3, 2, false),
+    Binding::context(Key::Num4, 3, false),
+    Binding::context(Key::Num5, 4, false),
+    Binding::context(Key::Num6, 5, false),
+    Binding::context(Key::Num7, 6, false),
+    Binding::context(Key::Num8, 7, false),
+    Binding::context(Key::Num9, 8, false),
+    Binding::new(
+        Scope::PodDetail,
+        Group::Anywhere,
+        Modifiers::NONE,
+        Key::Escape,
+        Action::Back,
+        "Esc",
+        "Close, one thing per press",
+    )
+    .hint(DETAIL, "Back")
+    .in_text(),
+    // Go, outside text fields.
+    Binding::new(
+        Scope::Go,
+        Group::Go,
+        Modifiers::NONE,
+        Key::P,
+        Action::Go(NavItem::Pods),
+        "P",
+        "Pods",
+    )
+    .hint(HOME, "Pods"),
+    Binding::new(
+        Scope::Go,
+        Group::Go,
+        Modifiers::NONE,
+        Key::D,
+        Action::Go(NavItem::Deployments),
+        "D",
+        "Deployments",
+    ),
+    Binding::new(
+        Scope::Go,
+        Group::Go,
+        Modifiers::NONE,
+        Key::E,
+        Action::Go(NavItem::Events),
+        "E",
+        "Events",
+    )
+    .hint(HOME, "Events"),
+    Binding::new(
+        Scope::Go,
+        Group::Go,
+        Modifiers::NONE,
+        Key::X,
+        Action::Go(NavItem::Problems),
+        "X",
+        "Problems",
+    ),
+    // Lists and detail.
+    Binding::new(
+        Scope::Pods,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::ArrowUp,
+        Action::Up,
+        "↑ ↓",
+        "Rows",
+    )
+    .hint(POD_LIST, "Rows")
+    .repeats(),
+    Binding::new(
+        Scope::Pods,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::ArrowDown,
+        Action::Down,
+        "↑ ↓",
+        "Rows",
+    )
+    .merged()
+    .repeats(),
+    Binding::new(
+        Scope::Pods,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::Enter,
+        Action::Open,
+        "Enter",
+        "Open",
+    )
+    .hint(POD_LIST, "Open"),
+    Binding::new(
+        Scope::Pods,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::L,
+        Action::OpenLogs,
+        "L",
+        "Logs",
+    )
+    .hint(POD_LIST, "Logs"),
+    Binding::new(
+        Scope::PodDetail,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::L,
+        Action::OpenLogs,
+        "L",
+        "Logs",
+    )
+    .hint(DETAIL, "Logs")
+    .merged(),
+    Binding::new(
+        Scope::PodDetail,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::Y,
+        Action::ShowYaml,
+        "Y",
+        "YAML",
+    )
+    .hint(DETAIL, "YAML"),
+    Binding::new(
+        Scope::Pods,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::Delete,
+        Action::DeleteSelected,
+        "Del",
+        "Delete (confirms)",
+    )
+    .hint(POD_LIST, "Delete"),
+    Binding::new(
+        Scope::Pods,
+        Group::Lists,
+        Modifiers::NONE,
+        Key::Slash,
+        Action::FocusFilter,
+        "/",
+        "Filter",
+    )
+    .hint(POD_LIST, "Search"),
+    // The palette, while it is open.
+    Binding::new(
+        Scope::Palette,
+        Group::Anywhere,
+        Modifiers::NONE,
+        Key::ArrowUp,
+        Action::Up,
+        "↑↓",
+        "Move",
+    )
+    .hint(PALETTE, "move")
+    .merged()
+    .in_text()
+    .repeats(),
+    Binding::new(
+        Scope::Palette,
+        Group::Anywhere,
+        Modifiers::NONE,
+        Key::ArrowDown,
+        Action::Down,
+        "↑↓",
+        "Move",
+    )
+    .merged()
+    .in_text()
+    .repeats(),
+    Binding::new(
+        Scope::Palette,
+        Group::Anywhere,
+        Modifiers::NONE,
+        Key::Enter,
+        Action::Open,
+        "Enter",
+        "Open",
+    )
+    .hint(PALETTE, "open")
+    .merged()
+    .in_text(),
+    Binding::new(
+        Scope::Palette,
+        Group::Anywhere,
+        Modifiers::NONE,
+        Key::Escape,
+        Action::Close,
+        "Esc",
+        "Close",
+    )
+    .hint(PALETTE, "close")
+    .merged()
+    .in_text(),
+    // The keyboard map, while it is open.
+    Binding::new(
+        Scope::Overlay,
+        Group::Anywhere,
+        Modifiers::NONE,
+        Key::Escape,
+        Action::Close,
+        "Esc",
+        "Close",
+    )
+    .merged()
+    .in_text(),
+    Binding::new(
+        Scope::Overlay,
+        Group::Anywhere,
+        Modifiers::NONE,
+        Key::Questionmark,
+        Action::Close,
+        "?",
+        "Close",
+    )
+    .merged(),
+];
+
+/// Whether `event` is a press of `binding`'s key with exactly its modifiers.
+fn matches(event: &Event, binding: &Binding) -> bool {
+    let Event::Key {
+        key,
+        pressed: true,
+        repeat,
+        modifiers,
+        ..
+    } = event
+    else {
+        return false;
+    };
+    if *key != binding.key || (*repeat && !binding.repeats) {
+        return false;
+    }
+    // `?` is Shift+/ on most layouts: the key already says it.
+    let mut pressed = *modifiers;
+    if binding.key == Key::Questionmark {
+        pressed.shift = false;
+    }
+    pressed.matches_exact(binding.modifiers)
+}
+
+/// Where [`set_modal`] keeps its flag.
+const MODAL: &str = "keymap-modal";
+
+/// Tells the keymap whether a modal is open, from now until the next call. The app sets it at
+/// the start of every frame.
+pub fn set_modal(ctx: &Context, open: bool) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(MODAL), open));
+}
+
+/// Consumes this frame's presses of the bindings in `scopes` and returns their actions, in the
+/// table's order, one per press. Bindings that do not fire while typing are skipped when a text
+/// field has the keyboard (and then their keys are left for the field).
+pub fn take(ctx: &Context, scopes: &[Scope]) -> Vec<Action> {
+    let typing = ctx.text_edit_focused();
+    let modal = ctx
+        .data(|data| data.get_temp::<bool>(egui::Id::new(MODAL)))
+        .unwrap_or(false);
+    ctx.input_mut(|input| {
+        let mut actions = Vec::new();
+        for binding in BINDINGS {
+            let blocked =
+                (typing && !binding.in_text) || (modal && !binding.scope.works_under_modal());
+            if !scopes.contains(&binding.scope) || blocked {
+                continue;
+            }
+            input.events.retain(|event| {
+                let hit = matches(event, binding);
+                if hit {
+                    actions.push(binding.action);
+                }
+                !hit
+            });
+        }
+        actions
+    })
+}
+
+/// The bindings the overlay lists, in the given group, in table order.
+pub fn listed(group: Group) -> impl Iterator<Item = &'static Binding> {
+    BINDINGS
+        .iter()
+        .filter(move |b| b.listed && b.group == group)
+}
+
+/// The bindings the bottom bar shows on `on`, in table order.
+pub fn hints(on: HintOn) -> impl Iterator<Item = &'static Binding> {
+    BINDINGS.iter().filter(move |b| b.hints.contains(&on))
+}
+
+#[cfg(test)]
+mod tests;

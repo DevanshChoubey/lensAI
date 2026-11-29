@@ -2,17 +2,23 @@
 //! the watches that depend on them (rules D1, D4). The shell draws and reports; this reacts.
 
 use crate::confirm::{Confirmations, ContextChip};
-use crate::screens::{DetailView, PodDetailEvent, PodDetailScreen, Screens};
+use crate::keymap::{self, Action as Key, HintOn, Scope};
+use crate::palette::{Choice, Command, Palette, Source};
+use crate::screens::{
+    DetailTab, DetailView, Feed, Feeds, PodDetailEvent, PodDetailScreen, Request, Screens,
+};
 use crate::shell::{
     ClockZone, ContentCtx, ContextView, NAV_GROUPS, NavItem, RailStatus, Screen, Shell, ShellEvent,
-    ShellView, rail_status,
+    ShellView, rail_status, scope_label,
 };
 use crate::theme;
 use egui::{RichText, Ui};
-use lens_api::{Api, BackendError, ClusterBackend, Repaint, Ticket, TicketPoll, Watch};
+use lens_api::{
+    Api, BackendError, ClusterBackend, ProblemSources, Repaint, Ticket, TicketPoll, Watch,
+};
 use lens_core::{
-    Clock, ContextId, ContextInfo, NamespaceRow, NamespaceScope, ObjectRef, PodRow, QueryResult,
-    ResourceKind,
+    Clock, ContextId, ContextInfo, DeploymentRow, EventRow, Freshness, NamespaceRow,
+    NamespaceScope, NodeRow, ObjectRef, PodRow, Problem, QueryResult, ResourceKind, ResultScope,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -54,6 +60,25 @@ struct Running {
     pods: Option<Watch<PodRow>>,
     /// When the pods watch was started, for "Connecting for 42s".
     pods_started: Option<SystemTime>,
+    /// The deployments of the open context in the current scope; restarted with the scope.
+    deployments: Option<Watch<DeploymentRow>>,
+    deployments_started: Option<SystemTime>,
+    /// The nodes of the open context. Cluster-scoped: the namespace scope does not restart it.
+    nodes: Option<Watch<NodeRow>>,
+    nodes_started: Option<SystemTime>,
+    /// The events of the open context in the current scope; restarted with the scope.
+    events: Option<Watch<EventRow>>,
+    events_started: Option<SystemTime>,
+    /// What `Api::problems` made of the watches above, with the inputs it was worked out from
+    /// (the watches' generations and the time in 5 s steps). Worked out again only when they
+    /// change: a pod becomes a problem by waiting, not only by a new watch event.
+    problems: Option<ProblemsCache>,
+    /// The command palette (`Ctrl+K`).
+    palette: Palette,
+    /// Whether the keyboard map (`?`) is open.
+    keymap_open: bool,
+    /// The palette's keys (arrows, Enter, Esc) taken this frame, for it to act on when drawn.
+    palette_keys: Vec<Key>,
     /// Sort, filter and selection of the list screens.
     screens: Screens,
     /// The open pod detail, shown in the Pods slot. Dropping it drops its reads and its events
@@ -92,6 +117,16 @@ impl App {
                         namespaces_started: None,
                         pods: None,
                         pods_started: None,
+                        deployments: None,
+                        deployments_started: None,
+                        nodes: None,
+                        nodes_started: None,
+                        events: None,
+                        events_started: None,
+                        problems: None,
+                        palette: Palette::new(),
+                        keymap_open: false,
+                        palette_keys: Vec::new(),
                         screens: Screens::new(),
                         detail: None,
                         last_seen: BTreeMap::new(),
@@ -191,11 +226,16 @@ fn current_theme(ui: &Ui) -> theme::Theme {
     }
 }
 
+/// The problems and what they were worked out from.
+type ProblemsCache = ((u64, u64), Option<QueryResult<Vec<Problem>>>);
+
 impl Running {
     fn show(&mut self, ui: &mut Ui) {
         self.poll_contexts();
         let now = self.clock.now();
         self.remember_current_status();
+        self.refresh_problems();
+        self.keys(ui);
 
         let infos: &[ContextInfo] = match &self.contexts {
             Contexts::Loaded(infos) => infos,
@@ -204,10 +244,15 @@ impl Running {
         let views = self.context_views(infos);
         let namespaces = self.namespaces.as_ref().and_then(Watch::latest);
         let pods = self.pods.as_ref().and_then(Watch::latest);
+        let deployments = self.deployments.as_ref().and_then(Watch::latest);
+        let nodes = self.nodes.as_ref().and_then(Watch::latest);
+        let events = self.events.as_ref().and_then(Watch::latest);
         let started = Started {
             namespaces: self.namespaces_started,
             pods: self.pods_started,
         };
+        let hint = self.hint_context();
+        let right = self.hint_right(&views);
         let screens = &mut self.screens;
         let api = &self.api;
         let detail = self.detail.as_mut();
@@ -221,10 +266,36 @@ impl Running {
             now,
             zone: self.zone,
         };
+        let feeds = Feeds {
+            api,
+            pods: Feed {
+                watch: self.pods.as_ref(),
+                result: pods.as_deref(),
+                started: self.pods_started,
+            },
+            deployments: Feed {
+                watch: self.deployments.as_ref(),
+                result: deployments.as_deref(),
+                started: self.deployments_started,
+            },
+            nodes: Feed {
+                watch: self.nodes.as_ref(),
+                result: nodes.as_deref(),
+                started: self.nodes_started,
+            },
+            events: Feed {
+                watch: self.events.as_ref(),
+                result: events.as_deref(),
+                started: self.events_started,
+            },
+            problems: self.problems.as_ref().and_then(|(_, p)| p.as_ref()),
+        };
+        keymap::view::hint_bar(ui, &current_theme(ui), hint, &right);
         let events = self.shell.show(ui, &view, |ui, ctx| {
             let results = Results {
                 namespaces: namespaces.as_deref(),
                 pods: pods.as_deref(),
+                feeds: &feeds,
             };
             let open = Open {
                 detail,
@@ -233,6 +304,17 @@ impl Running {
             };
             screen(ui, ctx, &load_state, &results, started, screens, open);
         });
+        self.settle(ui, events, detail_events, &views);
+    }
+
+    /// Applies what the screens asked for this frame, then draws the dialogs and overlays.
+    fn settle(
+        &mut self,
+        ui: &mut Ui,
+        events: Vec<ShellEvent>,
+        detail_events: Vec<PodDetailEvent>,
+        views: &[ContextView],
+    ) {
         if !events.is_empty() {
             ui.ctx().request_repaint();
         }
@@ -245,7 +327,247 @@ impl Running {
         if let Some((namespace, name)) = self.screens.take_open_request() {
             self.open_pod(&namespace, &name);
         }
-        self.confirmations(ui, &views);
+        for request in self.screens.take_requests() {
+            self.apply_request(request);
+        }
+        self.confirmations(ui, views);
+        self.overlays(ui, views);
+    }
+
+    /// What the bottom bar lists keys for: the pod detail, the Pods list, or any other screen.
+    fn hint_context(&self) -> HintOn {
+        match (self.shell.current().screen(), self.detail.is_some()) {
+            (Screen::Pods, true) => HintOn::Detail,
+            (Screen::Pods, false) => HintOn::Pods,
+            (
+                Screen::Namespaces
+                | Screen::Deployments
+                | Screen::Nodes
+                | Screen::Events
+                | Screen::Problems
+                | Screen::NotBuilt,
+                _,
+            ) => HintOn::Home,
+        }
+    }
+
+    /// The bottom bar's right side: the namespace scope and the open context's name, as the mock.
+    fn hint_right(&self, views: &[ContextView]) -> Vec<String> {
+        let Some(context) = self
+            .current
+            .as_ref()
+            .and_then(|id| views.iter().find(|view| &view.id == id))
+        else {
+            return Vec::new();
+        };
+        vec![scope_label(&self.scope).to_owned(), context.name.clone()]
+    }
+
+    /// Works out the problems again when a watch changed or time moved on, and gives the
+    /// sidebar its badge: the engine's count when it has a complete, live answer, nothing
+    /// otherwise (rules A1, A2, C5).
+    fn refresh_problems(&mut self) {
+        let Some(context) = self.current.clone() else {
+            self.problems = None;
+            self.shell.set_problem_count(None);
+            return;
+        };
+        let sources = ProblemSources {
+            pods: self.pods.as_ref().map(|w| (w, &self.scope)),
+            deployments: self.deployments.as_ref().map(|w| (w, &self.scope)),
+            nodes: self.nodes.as_ref(),
+            events: self.events.as_ref(),
+        };
+        let seconds = self
+            .clock
+            .now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs() / 5);
+        let key = (sources.generation(), seconds);
+        if self.problems.as_ref().map(|(k, _)| *k) != Some(key) {
+            let result = self.api.problems(&context, &sources);
+            self.problems = Some((key, result));
+        }
+        let count = self
+            .problems
+            .as_ref()
+            .and_then(|(_, result)| result.as_ref())
+            .and_then(|result| match result {
+                QueryResult::Value(snapshot)
+                    if snapshot.scope == ResultScope::Complete
+                        && snapshot.freshness == Freshness::Live =>
+                {
+                    Some(snapshot.value.len())
+                }
+                QueryResult::Value(_) | QueryResult::Unsupported { .. } | QueryResult::Error(_) => {
+                    None
+                }
+            });
+        self.shell.set_problem_count(count);
+    }
+
+    /// Takes this frame's global keys and carries them out. The keys are in [`crate::keymap`];
+    /// this only says what each action does. A modal (the palette, the keyboard map, the
+    /// confirmation) makes the keys of the screens behind it wait.
+    fn keys(&mut self, ui: &Ui) {
+        let ctx = ui.ctx();
+        let confirm_open = self.confirm.is_open();
+        keymap::set_modal(
+            ctx,
+            self.palette.is_open() || self.keymap_open || confirm_open,
+        );
+        let mut scopes = vec![Scope::Anywhere, Scope::Go];
+        if self.shell.current().screen() == Screen::Pods && self.detail.is_none() {
+            scopes.push(Scope::Pods);
+        }
+        if self.palette.is_open() {
+            scopes.push(Scope::Palette);
+        }
+        if self.keymap_open {
+            scopes.push(Scope::Overlay);
+        }
+        let mut palette_keys = Vec::new();
+        for action in keymap::take(ctx, &scopes) {
+            match action {
+                Key::OpenPalette if !confirm_open => {
+                    self.keymap_open = false;
+                    self.palette.open();
+                }
+                Key::OpenKeymap if !confirm_open && !self.palette.is_open() => {
+                    self.keymap_open = true;
+                }
+                Key::ToggleTheme => toggle_theme(ui),
+                Key::Go(item) => self.go(item),
+                Key::Up | Key::Down | Key::Open if self.palette.is_open() => {
+                    palette_keys.push(action);
+                }
+                Key::Up | Key::Down | Key::Open | Key::FocusFilter => self.screens.pods_key(action),
+                Key::OpenLogs => self.open_logs_of_subject(),
+                Key::DeleteSelected => self.delete_subject(),
+                Key::Close if self.palette.is_open() => palette_keys.push(action),
+                Key::Close => self.keymap_open = false,
+                // The pod detail takes these for itself (`Scope::PodDetail`); Alt+1 to Alt+9 are
+                // the shell's (`Scope::Contexts`).
+                Key::OpenPalette
+                | Key::OpenKeymap
+                | Key::SwitchContext(_)
+                | Key::ShowYaml
+                | Key::Back => {}
+            }
+        }
+        self.palette_keys = palette_keys;
+    }
+
+    /// Opens a screen from a key or the palette: selects its tab and drops an open pod detail.
+    fn go(&mut self, item: NavItem) {
+        self.shell.go(item);
+        self.detail = None;
+    }
+
+    /// The pod the "logs" and "delete" commands act on: the open detail's, else the selected
+    /// row's, as (namespace, name).
+    fn subject(&self) -> Option<(String, String)> {
+        let from_detail = self.detail.as_ref().and_then(|detail| {
+            let target = detail.target();
+            Some((target.namespace.clone()?, target.name.clone()))
+        });
+        from_detail.or_else(|| {
+            self.screens
+                .selected_pod()
+                .map(|(ns, name)| (ns.to_owned(), name.to_owned()))
+        })
+    }
+
+    /// Shows the logs of the subject pod: its detail on the Logs tab.
+    fn open_logs_of_subject(&mut self) {
+        let Some((namespace, name)) = self.subject() else {
+            return;
+        };
+        self.shell.go(NavItem::Pods);
+        let showing = self.detail.as_ref().is_some_and(|detail| {
+            let target = detail.target();
+            target.namespace.as_deref() == Some(namespace.as_str()) && target.name == name
+        });
+        if !showing {
+            self.open_pod(&namespace, &name);
+        }
+        if let Some(detail) = &mut self.detail {
+            detail.select_tab(DetailTab::Logs);
+        }
+    }
+
+    /// Asks to delete the subject pod. The confirmation names context, namespace, kind, name and
+    /// effect (rule A4); nothing is deleted here.
+    fn delete_subject(&mut self) {
+        if let (Some(context), Some((namespace, name))) = (&self.current, self.subject()) {
+            let target = ObjectRef {
+                context: context.clone(),
+                namespace: Some(namespace),
+                kind: ResourceKind::Pod,
+                name,
+            };
+            self.confirm.request_delete(&self.api, target);
+        }
+    }
+
+    fn apply_request(&mut self, request: Request) {
+        match request {
+            Request::Confirm { action, target } => {
+                self.confirm.request(&self.api, action, target);
+            }
+        }
+    }
+
+    /// The palette and the keyboard map, drawn over everything else.
+    fn overlays(&mut self, ui: &Ui, views: &[ContextView]) {
+        let theme = current_theme(ui);
+        if self.keymap_open && keymap::view::overlay(ui.ctx(), &theme) {
+            self.keymap_open = false;
+        }
+        let pods = self.pods.as_ref().and_then(Watch::latest);
+        let deployments = self.deployments.as_ref().and_then(Watch::latest);
+        let subject = self.subject();
+        let source = Source {
+            contexts: views,
+            current: self.current.as_ref(),
+            pods: rows(pods.as_deref()),
+            deployments: rows(deployments.as_deref()),
+            subject: subject
+                .as_ref()
+                .map(|(namespace, name)| (namespace.as_str(), name.as_str())),
+            stamp: [
+                self.pods.as_ref().map(Watch::generation),
+                self.deployments.as_ref().map(Watch::generation),
+            ]
+            .into_iter()
+            .flatten()
+            .fold(u64::try_from(views.len()).unwrap_or(0), u64::saturating_add),
+        };
+        let keys = std::mem::take(&mut self.palette_keys);
+        if let Some(choice) = self.palette.show(ui.ctx(), &theme, &source, &keys) {
+            self.run(ui, choice);
+        }
+    }
+
+    /// Carries out what the palette picked.
+    fn run(&mut self, ui: &Ui, choice: Choice) {
+        match choice {
+            Choice::Screen(item) => self.go(item),
+            Choice::Pod { namespace, name } => {
+                self.shell.go(NavItem::Pods);
+                self.screens.select_pod(&namespace, &name);
+                self.open_pod(&namespace, &name);
+            }
+            Choice::Deployment { .. } => self.go(NavItem::Deployments),
+            Choice::Context(id) => self.open_context(id),
+            Choice::Command(command) => match command {
+                Command::ToggleTheme => toggle_theme(ui),
+                Command::ShowKeymap => self.keymap_open = true,
+                Command::SwitchContext(id) => self.open_context(id),
+                Command::OpenLogs => self.open_logs_of_subject(),
+                Command::DeletePod => self.delete_subject(),
+            },
+        }
     }
 
     /// Opens the detail of a pod of the open context: reads it and watches its events. A detail
@@ -274,7 +596,7 @@ impl Running {
         }
     }
 
-    /// The confirmation dialog: opens it on the Delete key, draws it and its toast.
+    /// The confirmation dialog and its toast. The Delete key that opens it is in the keymap.
     fn confirmations(&mut self, ui: &Ui, views: &[ContextView]) {
         self.confirm.set_contexts(views.iter().map(|view| {
             let chip = ContextChip {
@@ -283,34 +605,9 @@ impl Running {
             };
             (view.id.clone(), chip)
         }));
-        self.delete_key(ui);
         let theme = current_theme(ui);
         self.confirm
             .show(ui.ctx(), &theme, &self.api, self.clock.now());
-    }
-
-    /// Delete on the Pods screen asks to delete the selected pod (the mock's `Del`). Ignored
-    /// while a field has the keyboard (the filter, the typed name) or a dialog is open.
-    fn delete_key(&mut self, ui: &Ui) {
-        let on_pods = self.shell.current().screen() == Screen::Pods;
-        if !on_pods
-            || self.confirm.is_open()
-            || ui.ctx().egui_wants_keyboard_input()
-            || !ui.input(|i| i.key_pressed(egui::Key::Delete))
-        {
-            return;
-        }
-        if let (Some(context), Some((namespace, name))) =
-            (&self.current, self.screens.selected_pod())
-        {
-            let target = ObjectRef {
-                context: context.clone(),
-                namespace: Some(namespace.to_owned()),
-                kind: ResourceKind::Pod,
-                name: name.to_owned(),
-            };
-            self.confirm.request_delete(&self.api, target);
-        }
     }
 
     fn poll_contexts(&mut self) {
@@ -375,17 +672,12 @@ impl Running {
                 }
                 self.scope = scope;
                 self.start_pods();
+                self.start_deployments();
+                self.start_events();
             }
             // Leaving the Pods screen drops the detail and its events watch (rule D4).
             ShellEvent::NavSelected(_) | ShellEvent::TabClosed(_) => self.detail = None,
-            ShellEvent::ThemeToggled => {
-                let next = if ui.visuals().dark_mode {
-                    egui::Theme::Light
-                } else {
-                    egui::Theme::Dark
-                };
-                ui.ctx().set_theme(next);
-            }
+            ShellEvent::ThemeToggled => toggle_theme(ui),
         }
     }
 
@@ -409,13 +701,23 @@ impl Running {
         }
         self.namespaces = None;
         self.pods = None;
+        self.deployments = None;
+        self.nodes = None;
+        self.events = None;
+        self.problems = None;
         self.detail = None;
+        // The palette's lists and the keys' targets were the old context's.
+        self.palette.close();
+        self.keymap_open = false;
         self.screens.clear_selection();
         self.scope = NamespaceScope::All;
         self.namespaces = Some(self.api.watch_namespaces(&id));
         self.namespaces_started = Some(self.clock.now());
         self.current = Some(id);
         self.start_pods();
+        self.start_deployments();
+        self.start_nodes();
+        self.start_events();
     }
 
     /// (Re)starts the pods watch for the open context and the current scope. Replacing the old
@@ -427,6 +729,53 @@ impl Running {
         self.pods = Some(self.api.watch_pods(id, self.scope.clone()));
         self.pods_started = Some(self.clock.now());
     }
+
+    /// (Re)starts the deployments watch for the open context and the current scope.
+    fn start_deployments(&mut self) {
+        let Some(id) = &self.current else {
+            return;
+        };
+        self.deployments = Some(self.api.watch_deployments(id, self.scope.clone()));
+        self.deployments_started = Some(self.clock.now());
+    }
+
+    /// Starts the nodes watch for the open context. Nodes belong to no namespace, so a scope
+    /// change leaves it running.
+    fn start_nodes(&mut self) {
+        let Some(id) = &self.current else {
+            return;
+        };
+        self.nodes = Some(self.api.watch_nodes(id));
+        self.nodes_started = Some(self.clock.now());
+    }
+
+    /// (Re)starts the events watch for the open context and the current scope: every event, not
+    /// only those about one object.
+    fn start_events(&mut self) {
+        let Some(id) = &self.current else {
+            return;
+        };
+        self.events = Some(self.api.watch_events(id, self.scope.clone(), None));
+        self.events_started = Some(self.clock.now());
+    }
+}
+
+/// The rows of a list result, or none while it has no value (nothing to search or show).
+fn rows<T>(result: Option<&QueryResult<Vec<T>>>) -> &[T] {
+    match result {
+        Some(QueryResult::Value(snapshot)) => &snapshot.value,
+        Some(QueryResult::Unsupported { .. } | QueryResult::Error(_)) | None => &[],
+    }
+}
+
+/// Switches between the light and the dark theme.
+fn toggle_theme(ui: &Ui) {
+    let next = if ui.visuals().dark_mode {
+        egui::Theme::Light
+    } else {
+        egui::Theme::Dark
+    };
+    ui.ctx().set_theme(next);
 }
 
 /// What the listing of contexts is doing, as the content slot needs it.
@@ -452,6 +801,8 @@ impl LoadState {
 struct Results<'a> {
     namespaces: Option<&'a QueryResult<Vec<NamespaceRow>>>,
     pods: Option<&'a QueryResult<Vec<PodRow>>>,
+    /// Everything the Wave 3 screens read.
+    feeds: &'a Feeds<'a>,
 }
 
 /// When each watch was started, for "Connecting for 42s".
@@ -519,6 +870,10 @@ fn screen(
                     screens.show_namespaces(ui, ctx, results.namespaces, started.namespaces);
                 }
                 Screen::Pods => screens.show_pods(ui, ctx, results.pods, started.pods),
+                Screen::Deployments => screens.show_deployments(ui, ctx, results.feeds),
+                Screen::Nodes => screens.show_nodes(ui, ctx, results.feeds),
+                Screen::Events => screens.show_events(ui, ctx, results.feeds),
+                Screen::Problems => screens.show_problems(ui, ctx, results.feeds),
                 Screen::NotBuilt => {
                     // Only built entries can be opened, so this is unreachable from the sidebar.
                     ui.label(

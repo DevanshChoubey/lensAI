@@ -54,6 +54,10 @@ pub(super) struct PodsState {
     pub(super) selected: Option<(String, String)>,
     /// A pod the user asked to open this frame (Enter or double-click); the app takes it.
     pub(super) open: Option<(String, String)>,
+    /// Rows to move the selection by, from the arrow keys since the list was last drawn.
+    pub(super) step: i32,
+    /// The `/` key was pressed: put the cursor in the filter box.
+    pub(super) focus_filter: bool,
 }
 
 impl Default for PodsState {
@@ -66,6 +70,8 @@ impl Default for PodsState {
             filter: String::new(),
             selected: None,
             open: None,
+            step: 0,
+            focus_filter: false,
         }
     }
 }
@@ -140,7 +146,10 @@ pub(super) fn show(
             missing,
         } => {
             if !rows.is_empty() {
-                search_box(ui, theme, &mut state.filter, "Filter by name");
+                let filter = search_box(ui, theme, &mut state.filter, "Filter by name");
+                if std::mem::take(&mut state.focus_filter) {
+                    filter.request_focus();
+                }
                 ui.add_space(12.0);
             }
             if let Some(missing) = missing {
@@ -168,6 +177,9 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[Po
     let mut columns = COLUMNS;
     if let Some(namespace) = columns.get_mut(NAMESPACE) {
         namespace.enabled = matches!(ctx.view.scope, NamespaceScope::All);
+    }
+    if state.step != 0 {
+        step_selection(ui, state, &shown);
     }
     let spec = TableSpec {
         id: "pods-table",
@@ -208,10 +220,44 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[Po
     if events.row_double_clicked.is_some() {
         state.open.clone_from(&state.selected);
     }
-    // Enter opens the selected pod, unless a text field (the filter) has the keyboard.
-    if !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-        state.open.clone_from(&state.selected);
+}
+
+/// Moves the selection by the arrow keys' net steps over the rows as shown, stopping at the first
+/// and the last (the mock's `ArrowUp` and `ArrowDown`). With nothing selected the first row is
+/// chosen. Scrolls the table so the row is in view.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn step_selection(ui: &Ui, state: &mut PodsState, shown: &[&PodRow]) {
+    let step = std::mem::take(&mut state.step);
+    let current = state.selected.as_ref().and_then(|(ns, name)| {
+        shown
+            .iter()
+            .position(|r| r.namespace == *ns && r.name == *name)
+    });
+    let last = shown.len().saturating_sub(1);
+    let target = match current {
+        None => 0,
+        Some(index) => {
+            let moved = i64::try_from(index)
+                .unwrap_or(i64::MAX)
+                .saturating_add(i64::from(step));
+            usize::try_from(moved.max(0)).unwrap_or(0).min(last)
+        }
+    };
+    let Some(pod) = shown.get(target) else {
+        return;
+    };
+    state.selected = Some((pod.namespace.clone(), pod.name.clone()));
+    // The table's scroll area is keyed by its id under this ui; keep the row inside it.
+    let id = ui.make_persistent_id(egui::Id::new("pods-table"));
+    let mut scroll = egui::scroll_area::State::load(ui.ctx(), id).unwrap_or_default();
+    let top = table::ROW_HEIGHT * f32::from(u16::try_from(target).unwrap_or(u16::MAX));
+    let view = (ui.available_height() - table::HEADER_HEIGHT).max(table::ROW_HEIGHT);
+    if top < scroll.offset.y {
+        scroll.offset.y = top;
+    } else if top + table::ROW_HEIGHT > scroll.offset.y + view {
+        scroll.offset.y = top + table::ROW_HEIGHT - view;
     }
+    scroll.store(ui.ctx(), id);
 }
 
 /// One cell of a visible row.
