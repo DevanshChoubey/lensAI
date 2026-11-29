@@ -144,6 +144,7 @@ impl Running {
         self.w5.dock.pump();
         self.shell.set_dock_open(self.w5.dock.is_open());
         self.terminal_step();
+        self.bulk_delete_step();
         self.keys(ui);
         (self.w5.dock.rows(), self.w5.dock.notes().to_vec())
     }

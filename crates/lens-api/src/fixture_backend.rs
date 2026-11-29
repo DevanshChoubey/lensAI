@@ -22,6 +22,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub use gate::Gate;
 
+mod delivery;
 mod demo;
 mod demo_detail;
 mod demo_kinds;
@@ -38,6 +39,7 @@ mod test_hooks;
 pub(crate) use test_hooks::payments_gateway_yaml_for_tests;
 #[macro_use]
 mod net;
+mod helpers;
 mod net_data;
 mod row_helpers;
 mod topology_fixtures;
@@ -45,6 +47,9 @@ mod wave5;
 mod wave6;
 mod wave6_data;
 
+pub use delivery::{AppliedPatch, DeliveryScenario, crd_kind};
+pub(crate) use helpers::context_info;
+use helpers::{no_script, run, target, unknown_context, unknown_context_error};
 pub use net::NetScenario;
 pub(crate) use row_helpers::{namespace, pod};
 pub use wave5::{ApplyBehavior, ExecScript};
@@ -194,6 +199,8 @@ pub struct Scenario {
     pub helm: HelmScenario,
     /// Gateway API and admission data (Wave 13, 13a).
     pub net: NetScenario,
+    /// Operator presence and custom objects of the delivery tools (Wave 10).
+    pub delivery: DeliveryScenario,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -207,6 +214,7 @@ pub struct FixtureBackend {
     contexts: Vec<(ContextInfo, Scenario)>,
     shells: wave5::SharedShells,
     w6: wave6::Wave6,
+    delivery: delivery::DeliveryState,
 }
 
 impl FixtureBackend {
@@ -219,10 +227,12 @@ impl FixtureBackend {
                 .map(|(info, scenario)| (info.id.clone(), scenario.helm.clone()))
                 .collect(),
         );
+        let delivery = delivery::DeliveryState::seed(&contexts);
         Self {
             contexts,
             shells: wave5::SharedShells::default(),
             w6,
+            delivery,
         }
     }
 
@@ -262,6 +272,17 @@ impl FixtureBackend {
             }
         }
         Self::new(contexts)
+    }
+
+    /// The patches this backend accepted through `gated_merge_patch`, in order.
+    pub fn applied_patches(&self) -> Vec<AppliedPatch> {
+        self.delivery.applied()
+    }
+
+    /// Simulates another writer: the object behind `target` moves to `version`, so a patch bound
+    /// to an older version is stale.
+    pub fn move_object(&self, target: &lens_core::GatedPatchTarget, version: &str) {
+        self.delivery.move_object(target, version);
     }
 
     /// Makes `helm` found or missing for the whole backend, as the mock's "Check again" does.
@@ -574,6 +595,53 @@ impl ClusterBackend for FixtureBackend {
     }
 
     net_backend_methods!();
+    fn operator_presence(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<lens_core::OperatorStatus>>> {
+        let result = match self.scenario(context) {
+            Some(scenario) => delivery::presence(scenario),
+            None => QueryResult::Error(unknown_context_error(target(
+                context,
+                None,
+                "CustomResourceDefinition",
+            ))),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn watch_objects(
+        &self,
+        context: ContextId,
+        crd: CrdKind,
+        scope: NamespaceScope,
+        sink: WatchSink<lens_core::CustomObject>,
+    ) -> BoxFuture {
+        let scenario = self.scenario(&context);
+        delivery::watch(scenario, &context, &crd, &scope, sink)
+    }
+
+    fn prepare_merge_patch(
+        &self,
+        target: &lens_core::GatedPatchTarget,
+        resource_version: &str,
+        _patch: &serde_json::Value,
+    ) -> BoxFuture<Result<DryRun, QueryError>> {
+        let known = self.scenario(&target.context).is_some();
+        let result = delivery::prepare(&self.delivery, known, target, resource_version);
+        Box::pin(async move { result })
+    }
+
+    fn gated_merge_patch(
+        &self,
+        target: &lens_core::GatedPatchTarget,
+        resource_version: &str,
+        patch: &serde_json::Value,
+    ) -> BoxFuture<ActionOutcome> {
+        let known = self.scenario(&target.context).is_some();
+        let outcome = delivery::execute(&self.delivery, known, target, resource_version, patch);
+        Box::pin(async move { outcome })
+    }
 
     fn node_metrics(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>> {
         let result = match self.scenario(context) {
@@ -701,84 +769,6 @@ impl ClusterBackend for FixtureBackend {
         lines: u32,
     ) -> BoxFuture<QueryResult<Vec<LogLine>>> {
         io::log_tail(self.scenario(&pod.context), pod, lines)
-    }
-}
-
-fn target(context: &ContextId, namespace: Option<String>, kind: &str) -> Target {
-    Target {
-        context: context.clone(),
-        namespace,
-        kind: kind.to_owned(),
-        name: None,
-    }
-}
-
-fn unknown_context_error(target: Target) -> QueryError {
-    QueryError {
-        kind: QueryErrorKind::BadKubeconfig,
-        message: format!(
-            "no context named {} in the fixture scenarios",
-            target.context
-        ),
-        target,
-    }
-}
-
-/// A watch the scenario has no script for: unsupported, and silent after that.
-fn no_script<T: Send + Sync + 'static>(what: &str, sink: WatchSink<T>) -> BoxFuture {
-    let reason = format!("the fixture has no script for {what}");
-    Box::pin(async move {
-        sink.unsupported(reason);
-        std::future::pending::<()>().await;
-    })
-}
-
-fn unknown_context<T: Send + Sync + 'static>(target: Target, sink: WatchSink<T>) -> BoxFuture {
-    Box::pin(async move {
-        sink.failed(unknown_context_error(target));
-        std::future::pending::<()>().await;
-    })
-}
-
-/// Replays `steps` into `sink`, passing delivered rows through `select`, then stays silent.
-fn run<T: Clone + Send + Sync + 'static>(
-    steps: Vec<Step<T>>,
-    target: Target,
-    sink: WatchSink<T>,
-    select: impl Fn(Vec<T>) -> Vec<T> + Send + 'static,
-) -> BoxFuture {
-    Box::pin(async move {
-        for step in steps {
-            match step {
-                Step::Rows(rows, scope) => sink.rows(select(rows), scope),
-                Step::Dropped => sink.dropped(),
-                Step::Failed(kind, message) => sink.failed(QueryError {
-                    kind,
-                    target: target.clone(),
-                    message,
-                }),
-                Step::Unsupported(reason) => sink.unsupported(reason),
-                Step::Wait(pause) => tokio::time::sleep(pause).await,
-                Step::Until(gate) => gate.opened().await,
-                Step::Hang => break,
-            }
-        }
-        // Ending the future would make the Api mark the value stale; a script only drops when
-        // it says `Dropped`.
-        std::future::pending::<()>().await;
-    })
-}
-
-/// A fictional kubeconfig context for a scenario.
-pub(crate) fn context_info(name: &str, source: &str, is_current: bool) -> ContextInfo {
-    ContextInfo {
-        id: ContextId(name.to_owned()),
-        cluster: name.to_owned(),
-        server: format!("https://{name}.example.com:6443"),
-        user: format!("{name}-user"),
-        namespace: None,
-        source: PathBuf::from(source),
-        is_current,
     }
 }
 

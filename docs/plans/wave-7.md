@@ -501,6 +501,24 @@ build `AssistantParts` over a real `ReadSource` on a given `ClusterBackend`, wit
     E7 merges, and add: Review click opens the dialog (`confirm.is_open()`), a protected context
     needs the typed name, the dialog closes on switch and on lock.
 
+**H7 written against A7 (branch wave7c/x3-h7-tests).** Rig: `AssistantParts::from_backend(backend,
+clock, provider)` (`src/assistant/parts_backend.rs`); `tests/assistant_common/{reads,scripted}.rs`;
+a counting `Spy` backend over two contexts.
+- Items 1-9 and 12 are written: `assistant_reads.rs` (1, 2, 3, 6a, 9), `assistant_logs.rs` (4, 5, 7, 8
+  and the ordering/Unsourced checks), `assistant_budget.rs` (budget, 16 KiB cap, round limit, item 12).
+- Item 10 is covered in-crate by B7. Item 13 is met: `Cluster::reads` scripts namespace rows.
+- Items 11 and 14 are in `crates/lens-app/src/app/tests_h7_assistant.rs`. They use the fixture's
+  `AnswerAndProposal` script (a Helm rollback): the `Injection` script proposes deleting
+  `payments-gateway-injected`, a pod the demo cluster lacks, so its review is refused.
+- Findings (failing on purpose, in the default run): `lens-api/tests/assistant_found.rs` f1 and f1b
+  (a `"` or newline in the model's namespace forges or splits the read header), f2 (title is the
+  model's words), f3 (a 100 000-char argument makes a read 100137 bytes, over the 16 KiB cap), f4
+  (a hostile namespace gives an Ok empty list, not a refusal); `lens-app/.../tests_h7_found.rs`
+  (`App::on_locked` does not close the confirmation dialog).
+- Not writable: the Workload `host:port` canary (the fixture has no field to hold one) and a
+  kubeconfig-token canary (the fake backend has no kubeconfig). The plan's `[sN]` and "tool budget
+  used" wording differs from the engine's; the tests assert the engine's behaviour, not the wording.
+
 ## Rules this wave leans on
 
 - **A1, A2:** distinct provider failures; every claim has a source with freshness; unsourced is shown as such.
@@ -677,3 +695,37 @@ The logs, terminals and shell examples add the states the sweep does not reach.
 | 15 | List table, row selection and detail pane differences. | Not mine: owned by the table and detail agents. |
 | 16 | Context colours differed from the mock (kind blue, staging green, prod magenta, edge orange). | Fixed: a listed context takes the palette slot of its place in the list (the palette is the mock's order), so the demo's four contexts match the mock; test `the_four_demo_contexts_have_the_mocks_colours`. The name hash remains only as the slot a context hashes to on its own. Row 2's probing is now unnecessary: slots are distinct by construction up to eight. |
 | 17 | Overview "Needs attention": every pill read "Failing", no action buttons. | Fixed (it predated this branch): the pill shows the engine's problem kind as a status word and each row has Ask why (crash loop), Node (node problems) or Events (the rest). Interface request: `ProblemKind::ImagePull` does not say whether the status is `ImagePullBackOff` or `ErrImagePull`, so the pill says "Image pull", not the mock's "ImagePullBackOff"; the engine would need to carry the exact status. The mock's sub-lines ("2 pods, 17 restarts") are not in `Problem::summary`, which is the engine's own sentence. |
+### U2 shell selection as built (wave7c/u2-shell)
+
+Bug: Shell on a distroless pod ended with "Session ended ...: Internal error occurred: Internal
+error occurred: ... exec: "sh": executable file not found in $PATH". The failure arrives on the
+exec status channel after the connection is up, so the fallback wraps connect, first-output probe
+and status together (`srelens_backend/terminal_exec.rs`), driven by `terminal/shell.rs::first_shell`
+(shared with the fixture). `SHELLS` = `/bin/sh`, `/bin/bash`, `/busybox/sh`, `/bin/ash`; the walk
+moves on only when the runtime's message is one of the two observed not-found forms for that very
+program (`classify`). Silent for 3 s counts as running. Explicit commands (node shell) never fall
+back. None found: `TermState::NoShell` (typed), drawn as a card (mock `#term=noshell`) with the
+shells tried, Copy command (`kubectl debug ...`) and Open logs. Doubled prefixes are collapsed
+(`tidy`). Not built: the gated "Start a debug container..." (see `docs/interface-requests.md`).
+
+### U1 follow-up as built (wave7c/u1-side-pane)
+
+1. **Helm and Custom resources** go through `side_pane` (`Pane<K>`, click opens, double click or Enter
+   expands, Esc steps back). Their old fixed splits are gone.
+2. **Pods checkbox column, Delete selected, Columns** (`screens/pods/bulk.rs`). A box click is the box's,
+   never a row click. The header box selects all shown or clears them. "Delete selected (N)" is disabled at
+   0 and queues one normal confirmation per ticked pod, each bound to its object, the next only after the
+   one before closed (`App::bulk_delete_step`, `Confirmations::take_delete_end`). A confirmed pod is
+   unticked; Cancel stops the rest and leaves them ticked. Columns offers Node and Age. **Not built:**
+   the mock's Memory column, because egui has no memory figure to show (no CPU/Memory data in `PodRow`).
+3. Closing the pane clears the row selection; Pods hints "Esc Close" beside the pane and "Esc Back" when
+   expanded; the expanded page has no extra title and the crumb reads like the mock; fixed columns shrink to
+   80 % while the pane is open and the pane rule is one device pixel wide, pixel aligned.
+4. **Panels are resizable up to 80 %** (`screens/panel_size.rs`): the side pane and the Assistant panel
+   (Ctrl+I) have a grip on the inner edge (min 320, max 80 % of the content width, kept across frames and
+   selections as egui ctx data); the Assistant has Expand and Collapse in its header. The Assistant is the
+   only other right-docked panel in the app (Settings is a page, the dock is bottom).
+5. **Known gaps.** egui's checkbox is drawn rounder than the mock's square box. At a pane dragged to
+   80 % the list is about 230 pt wide, so the Delete selected button is clipped (the buttons sit on their
+   own row under the filter once the list is narrower than 640 pt). No Memory/CPU columns (no data).
+   Gates: fmt ok, clippy ok, test 581 lens-app (709 lens-core etc. all pass), deny ok.

@@ -163,3 +163,7 @@ the user marks as watched.
   aggregated logs, saved searches, pinned contexts, split view, deep links, SA kubeconfig, metrics,
   offline switch. None needs a download. Held for the owner (decisions P6 to P10): MCP server, external AI
   CLI handoff, screen-driving AI, cloud import, extensions. Dropped (P11): team and account features.
+- 2026-11-29: Wave 7c: live end-to-end suite on kind (`e2e/`, `e2e/run.sh`, CI job `e2e-kind`).
+  Wave 2, 5 and 6 "Not verified" items checked on kind v1.30.0 with Helm 4.3.2; one defect found
+  (Helm accepts rollback and uninstall of a pending release, so the block text is false; failing
+  test kept). Findings: `docs/plans/wave-7c-e2e.md`.

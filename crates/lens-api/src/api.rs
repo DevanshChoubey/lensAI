@@ -289,6 +289,7 @@ mod wave7;
 pub use wave7::ProposalReview;
 mod kinds;
 mod merge;
+mod merge_patch;
 mod overview;
 mod overview_capacity;
 mod overview_counts;
@@ -305,6 +306,8 @@ mod tests;
 mod tests_actions;
 #[cfg(test)]
 mod tests_apply;
+#[cfg(test)]
+mod tests_delivery;
 #[cfg(test)]
 mod tests_forwards;
 #[cfg(test)]

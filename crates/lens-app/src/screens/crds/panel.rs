@@ -11,20 +11,10 @@ use crate::screens::states::{self, Body, Tone};
 use crate::screens::table::{self, Column, TableSpec};
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
-use egui::{
-    Align, Button, Frame, Grid, Layout, Margin, RichText, Sense, Stroke, Ui, WidgetInfo,
-    WidgetType, vec2,
-};
+use egui::{Frame, Grid, Margin, RichText, Sense, Stroke, Ui, vec2};
 use lens_core::{Access, Cell, CrdKind, CustomList, KindRow, QueryResult};
 
 use crate::screens::Feed;
-
-/// What the user did in the panel.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum Event {
-    /// The close button: back to the kinds.
-    Close,
-}
 
 /// The width of a column after the first, by heading. Layout only.
 fn width_of(title: &str) -> f32 {
@@ -61,8 +51,8 @@ pub(super) fn show(
     state: &mut State,
     crd: &CrdKind,
     feed: Option<&Feed<'_, CustomList>>,
-) -> Option<Event> {
-    let event = head(ui, ctx, crd);
+) {
+    head(ui, ctx, crd);
     facts(ui, ctx, crd);
     let theme = &ctx.theme;
     section(ui, theme, |ui| {
@@ -79,7 +69,6 @@ pub(super) fn show(
             Access::Forbidden => forbidden(ui, ctx, crd),
             Access::Listable => instances(ui, ctx, state, crd, feed),
         });
-    event
 }
 
 /// `.dsec`: a section of the panel.
@@ -100,10 +89,8 @@ fn section(ui: &mut Ui, theme: &Theme, add: impl FnOnce(&mut Ui)) {
 
 /// `.dhead`: the icon box, "`CustomResourceDefinition`, cluster-scoped on <swatch> context", the
 /// kind's name and the close button.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, crd: &CrdKind) -> Option<Event> {
+fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, crd: &CrdKind) {
     let p = ctx.theme.palette;
-    let mut event = None;
     Frame::new()
         .inner_margin(Margin {
             left: 16,
@@ -126,8 +113,6 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, crd: &CrdKind) -> Option<Event> {
                     p.accent,
                 );
                 ui.vertical(|ui| {
-                    // Room for the close button on the right.
-                    ui.set_max_width((ui.available_width() - 36.0).max(0.0));
                     ui.spacing_mut().item_spacing.y = 2.0;
                     crumb(ui, ctx);
                     ui.add(
@@ -139,21 +124,8 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, crd: &CrdKind) -> Option<Event> {
                         .wrap(),
                     );
                 });
-                ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
-                    let close = ui.add(
-                        Button::new(RichText::new(theme::icons::X).size(15.0).color(p.ink_2))
-                            .frame(false),
-                    );
-                    close.widget_info(|| {
-                        WidgetInfo::labeled(WidgetType::Button, true, "Close details")
-                    });
-                    if close.on_hover_text("Back to the kinds").clicked() {
-                        event = Some(Event::Close);
-                    }
-                });
             });
         });
-    event
 }
 
 /// `.crumbs`: a definition is cluster-scoped, whatever its instances are.

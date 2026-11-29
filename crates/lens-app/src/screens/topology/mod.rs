@@ -27,6 +27,8 @@ mod geometry;
 mod notices;
 mod panel;
 #[cfg(test)]
+mod perf_tests;
+#[cfg(test)]
 mod tests;
 mod words;
 

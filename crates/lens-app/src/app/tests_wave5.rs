@@ -306,3 +306,47 @@ fn a_context_switch_closes_edit_yaml_but_keeps_the_forwards() {
     h.run_steps(3);
     assert!(shown(&h, "svc/metrics-relay"));
 }
+
+#[test]
+fn closing_the_side_pane_deselects_the_row_so_y_has_nothing_to_edit() {
+    // derived: the mock's `closePane` empties the screen's selection (design/mock/index.html,
+    // `S.sel`, `S.gsel`), so with the pane closed no row is selected and Y opens nothing.
+    for (screen, wait, row) in [
+        ("Pods", "Live, watching", "checkout-api-7d9f8c6b5-2xkqp"),
+        (
+            "Deployments",
+            "Live, watching 6 deployments",
+            "payments-gateway",
+        ),
+        ("Nodes", "Live, watching", "ip-10-4-2-57.example.internal"),
+        ("Services", "Live, watching", "checkout-api"),
+    ] {
+        let mut h = staging();
+        go(&mut h, screen);
+        wait_until(&mut h, "the live list", |h| shown(h, wait));
+        h.get_by_label(row).click();
+        h.run_steps(3);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        h.key_press(egui::Key::Y);
+        h.run_steps(3);
+        assert!(
+            !editor_open(&h),
+            "{screen}: Y edited a row after the pane closed"
+        );
+    }
+}
+
+#[test]
+fn closing_the_pods_pane_clears_the_selected_pod() {
+    // derived: as above, read straight from the list's state.
+    let mut h = staging();
+    go(&mut h, "Pods");
+    wait_until(&mut h, "live pods", |h| shown(h, "Live, watching"));
+    h.get_by_label("checkout-api-7d9f8c6b5-2xkqp").click();
+    h.run_steps(3);
+    assert!(h.state().selected_pod().is_some());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert_eq!(h.state().selected_pod(), None);
+}

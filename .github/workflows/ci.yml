@@ -86,6 +86,36 @@ jobs:
             echo "only lens-api may import srelens crates"; exit 1
           fi
 
+  e2e-kind:
+    # Rules E1, E4: the one job allowed a live cluster. A local kind cluster (ubuntu-latest ships
+    # kind, kubectl, helm and Docker; no third-party action is used, so no SHA to verify), the
+    # fictional scenario in e2e/scenario, and lens-api's real Api driven through e2e/run.sh.
+    # e2e/ is its own cargo workspace, so the jobs above never build or run it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      E2E_KUBECONFIG: ${{ github.workspace }}/e2e/.kube/config
+      # The runner is online: no --offline here (run.sh defaults to it for local runs).
+      E2E_CARGO_FLAGS: --locked
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: e2e
+      - name: Pull the one image the scenario uses
+        run: docker pull alpine:3.22
+      - name: Build the scenario on kind and run the suite
+        run: e2e/run.sh
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl --kubeconfig "$E2E_KUBECONFIG" --context kind-lens-e2e get pods,events -A || true
+          helm --kubeconfig "$E2E_KUBECONFIG" --kube-context kind-lens-e2e list -A || true
+      - name: Delete the cluster
+        if: always()
+        run: kind delete cluster --name lens-e2e --kubeconfig "$E2E_KUBECONFIG" || true
+
   dco:
     # Developer Certificate of Origin: every commit in a pull request must carry a
     # "Signed-off-by: Name <email>" line (git commit -s). See CONTRIBUTING.md.

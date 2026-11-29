@@ -33,10 +33,12 @@ mod helm;
 mod kinds;
 mod kube_error;
 mod logs;
+mod merge_patch;
 mod net_json;
 mod net_read;
 mod node_shell;
 mod nodes;
+mod operators;
 mod patch_actions;
 mod pod_detail;
 mod raw_watch;
@@ -338,6 +340,41 @@ impl ClusterBackend for SrelensBackend {
         sink: WatchSink<CustomList>,
     ) -> BoxFuture {
         custom::watch_custom(Arc::clone(&self.cache), context, crd, scope, sink)
+    }
+
+    fn operator_presence(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<lens_core::OperatorStatus>>> {
+        operators::operator_presence(Arc::clone(&self.cache), context)
+    }
+
+    fn watch_objects(
+        &self,
+        context: ContextId,
+        crd: CrdKind,
+        scope: NamespaceScope,
+        sink: WatchSink<lens_core::CustomObject>,
+    ) -> BoxFuture {
+        custom::watch_objects(Arc::clone(&self.cache), context, crd, scope, sink)
+    }
+
+    fn prepare_merge_patch(
+        &self,
+        target: &lens_core::GatedPatchTarget,
+        resource_version: &str,
+        patch: &serde_json::Value,
+    ) -> BoxFuture<Result<DryRun, QueryError>> {
+        merge_patch::prepare_merge_patch(Arc::clone(&self.cache), target, resource_version, patch)
+    }
+
+    fn gated_merge_patch(
+        &self,
+        target: &lens_core::GatedPatchTarget,
+        resource_version: &str,
+        patch: &serde_json::Value,
+    ) -> BoxFuture<ActionOutcome> {
+        merge_patch::gated_merge_patch(Arc::clone(&self.cache), target, resource_version, patch)
     }
 
     fn node_metrics(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>> {
