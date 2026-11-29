@@ -46,15 +46,28 @@ fn columns() -> Vec<Column> {
     ]
 }
 
-/// Draws the table; returns the index of the row clicked, if any. The unreadable rows come
-/// after `list.rows` and cannot be selected: there is nothing to read of them.
+/// What the user did to the table in one frame: rows are indexes into `list.rows`.
+#[derive(Debug, Default, Clone, Copy)]
+pub(super) struct Picked {
+    /// A row was clicked once: its pane opens beside the list.
+    pub(super) clicked: Option<usize>,
+    /// A row was double clicked: its pane expands.
+    pub(super) opened: Option<usize>,
+}
+
+/// Draws the table. The unreadable rows come after `list.rows` and cannot be selected: there is
+/// nothing to read of them. `narrowed` is a list beside a side pane (the mock's `.split .t .opt`).
 pub(super) fn show(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     list: &ReleaseList,
     current: Option<&ReleaseRow>,
-) -> Option<usize> {
-    let columns = columns();
+    narrowed: bool,
+) -> Picked {
+    let mut columns = columns();
+    if narrowed {
+        table::drop_optional(&mut columns);
+    }
     let spec = TableSpec {
         id: "helm-table",
         columns: &columns,
@@ -108,7 +121,17 @@ pub(super) fn show(
             }
         },
     );
-    events.row_clicked.filter(|row| *row < list.rows.len())
+    let readable = |row: &usize| *row < list.rows.len();
+    Picked {
+        clicked: events.row_clicked.filter(readable),
+        opened: events.row_double_clicked.filter(readable),
+    }
+}
+
+/// The index of the row `step` rows from `at` (the first when nothing is at `at`), kept inside
+/// the readable rows; `None` when there are none.
+pub(super) fn step_index(at: Option<usize>, step: i32, len: usize) -> Option<usize> {
+    crate::screens::crds::step_index(at, step, len)
 }
 
 /// One cell of a readable row. A field Helm did not store is "unknown", never blank (rule A1).
