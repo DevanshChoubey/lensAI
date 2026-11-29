@@ -53,3 +53,10 @@ the user marks as watched.
   node fields shown as "not reported", Deployments and Nodes in the keyboard map, Problems line
   names its sources, drain plurals. Gates green (lens-app 262 tests). Wave 4 plan and mock reveal
   states committed (2b3e03c). Wave 4 step 0 in progress.
+- 2026-11-29: Wave 4 step 0 (a32483b), P (srelens kinds, secrets and reveal, custom resources
+  over the server Table view, metrics) and Q (generic list and detail for the fourteen lists, all
+  Wave 4 wiring) merged after a screenshot review (89e7de4). Review changes: Ready counts red on
+  any shortfall in the converter and fixture, failed job counts red, fixture endpoints agree with
+  the detail, a full stop in the freshness line. Gates green (lens-app 283, lens-api 297 tests).
+  Not run against a live cluster. In progress: R (Secrets and reveal), S (custom resources),
+  T (Overview, Nodes CPU and Memory).
