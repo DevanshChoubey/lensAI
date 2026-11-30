@@ -160,8 +160,8 @@ pub(super) fn cut(text: &str, max: usize) -> String {
 }
 
 impl Running {
-    /// The child's process id, while it has one.
-    #[cfg(test)]
+    /// The child's process id, while it has one. Only the Unix tests ask.
+    #[cfg(all(test, unix))]
     pub(super) fn pid(&self) -> Option<u32> {
         self.child.id()
     }
