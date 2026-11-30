@@ -1,6 +1,8 @@
 //! Exact conversion of lensai summaries into `lensai-core` rows (rules A1, A7, A8).
 
-use jiff::Timestamp;
+// Kubernetes times arrive as k8s-openapi's own jiff `Timestamp`, which may be another jiff
+// version than the one the rest of lensai uses.
+use lensai_kube::k8s_openapi::jiff::Timestamp;
 use lensai_core::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 use lensai_kube::watch::NamespaceSummary;
 use lensai_kube::workloads::PodSummary;

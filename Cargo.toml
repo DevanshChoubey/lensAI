@@ -37,8 +37,8 @@ toml_edit = "0.25"
 # The `Provider` trait of lensai-llm is an async trait; the fixture provider implements it.
 async-trait = "0.1"
 serde_json = "1"
-# Time: already in the tree through k8s-openapi (lensai-kube), so no new crate is built.
-jiff = { version = "0.2", default-features = false, features = ["std"] }
+# Time: jiff 1 (k8s-openapi 0.28 still pulls jiff 0.2 for its own types, so both are built).
+jiff = { version = "1", default-features = false, features = ["std"] }
 # Plumbing
 thiserror = "2"
 # AsyncBufRead for the log reader; already in the tree through lensai-kube.
