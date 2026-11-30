@@ -279,11 +279,11 @@ pub fn default_settings_path() -> Option<PathBuf> {
     )
 }
 
-/// The settings file before the rename from srelens: `<config>/app.srelens.desktop/settings.json`.
+/// The settings file before the rename from lensai: `<config>/app.lensai.desktop/settings.json`.
 pub fn legacy_settings_path() -> Option<PathBuf> {
     Some(
         dirs::config_dir()?
-            .join("app.srelens.desktop")
+            .join("app.lensai.desktop")
             .join("settings.json"),
     )
 }
@@ -595,7 +595,7 @@ mod legacy_migration_tests {
     #[test]
     fn the_old_settings_file_is_copied_once_when_the_new_one_is_missing() {
         let dir = tempfile::tempdir().unwrap();
-        let legacy = dir.path().join("app.srelens.desktop").join("settings.json");
+        let legacy = dir.path().join("app.lensai.desktop").join("settings.json");
         fs::create_dir_all(legacy.parent().unwrap()).unwrap();
         fs::write(&legacy, r#"{"protectedClusters":["prod"]}"#).unwrap();
         let path = dir.path().join("app.lensai.desktop").join("settings.json");
@@ -616,7 +616,7 @@ mod legacy_migration_tests {
     #[test]
     fn nothing_is_copied_when_there_is_no_old_file() {
         let dir = tempfile::tempdir().unwrap();
-        let legacy = dir.path().join("app.srelens.desktop").join("settings.json");
+        let legacy = dir.path().join("app.lensai.desktop").join("settings.json");
         let path = dir.path().join("app.lensai.desktop").join("settings.json");
         assert!(!migrate_legacy_settings(&path, &legacy).unwrap());
         assert!(!path.exists());

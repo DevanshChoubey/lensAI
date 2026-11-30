@@ -574,7 +574,7 @@ pub fn invalidate_argo_applications_cache() {
 
 pub fn argo_disk_cache_path(context: &str) -> Option<std::path::PathBuf> {
     let custom_dir =
-        lensai_capability::legacy_env::env_with_legacy("LENSAI_CACHE_DIR", "SRELENS_CACHE_DIR");
+        lensai_capability::legacy_env::env_with_legacy("LENSAI_CACHE_DIR", "LENSAI_CACHE_DIR");
     let base = if let Some(custom) = custom_dir.map(|dir| dir.to_string_lossy().into_owned()) {
         if custom.trim().is_empty() {
             dirs::cache_dir()

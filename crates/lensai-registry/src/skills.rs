@@ -103,7 +103,7 @@ pub fn candidate_skills_dirs(explicit: Option<&Path>) -> Vec<PathBuf> {
     }
     let mut dirs = Vec::new();
     let env_dir =
-        lensai_capability::legacy_env::env_with_legacy("LENSAI_SKILLS_DIR", "SRELENS_SKILLS_DIR");
+        lensai_capability::legacy_env::env_with_legacy("LENSAI_SKILLS_DIR", "LENSAI_SKILLS_DIR");
     if let Some(env_dir) = env_dir.map(|dir| dir.to_string_lossy().into_owned()) {
         let trimmed = env_dir.trim();
         if !trimmed.is_empty() {

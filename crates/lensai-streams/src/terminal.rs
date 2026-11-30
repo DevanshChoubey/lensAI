@@ -354,6 +354,11 @@ contexts:
         path
     }
 
+    /// Unix-only: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with
+    /// POSIX wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files), and no
+    /// Windows shell is wired up yet. The refusal of commands on other platforms is in
+    /// [`TerminalManager::start`].
+    #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread")]
     async fn pty_round_trips_output_through_sink() {
         let dir = tempfile::tempdir().unwrap();
@@ -402,6 +407,8 @@ contexts:
     }
 
     /// Everything the terminal on `channel` has printed so far.
+    /// Only the Unix-only shell tests read the output back this way, so it is too.
+    #[cfg(unix)]
     fn output_on(sink: &TestSink, channel: &str) -> String {
         sink.payloads_for(&format!("term:out:{channel}"))
             .iter()
@@ -409,6 +416,8 @@ contexts:
             .collect()
     }
 
+    /// Only the Unix-only shell tests read the output back this way, so it is too.
+    #[cfg(unix)]
     async fn wait_for_output(sink: &TestSink, channel: &str, needle: &str) -> bool {
         for _ in 0..100 {
             if output_on(sink, channel).contains(needle) {
@@ -419,6 +428,11 @@ contexts:
         false
     }
 
+    /// Unix-only: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with
+    /// POSIX wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files), and no
+    /// Windows shell is wired up yet. The refusal of commands on other platforms is in
+    /// [`TerminalManager::start`].
+    #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_command_runs_first_without_being_typed_and_the_shell_follows_it() {
         let dir = tempfile::tempdir().unwrap();
@@ -452,6 +466,11 @@ contexts:
         assert!(followed, "the user's shell took over after the command");
     }
 
+    /// Unix-only: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with
+    /// POSIX wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files), and no
+    /// Windows shell is wired up yet. The refusal of commands on other platforms is in
+    /// [`TerminalManager::start`].
+    #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_failing_command_still_leaves_the_shell() {
         let dir = tempfile::tempdir().unwrap();
@@ -507,6 +526,11 @@ contexts:
         );
     }
 
+    /// Unix-only: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with
+    /// POSIX wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files), and no
+    /// Windows shell is wired up yet. The refusal of commands on other platforms is in
+    /// [`TerminalManager::start`].
+    #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_terminal_says_what_it_is_bound_to_before_anything_else() {
         let dir = tempfile::tempdir().unwrap();
@@ -642,6 +666,11 @@ contexts:
         assert!(manager.sessions.lock().unwrap().is_empty());
     }
 
+    /// Unix-only: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with
+    /// POSIX wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files), and no
+    /// Windows shell is wired up yet. The refusal of commands on other platforms is in
+    /// [`TerminalManager::start`].
+    #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread")]
     async fn shutdown_all_kills_children_and_removes_overlay() {
         let dir = tempfile::tempdir().unwrap();
