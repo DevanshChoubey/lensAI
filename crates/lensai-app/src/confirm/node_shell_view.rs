@@ -3,6 +3,7 @@
 //! effect and dry run, and the node's name to type on a protected context. Every word about the
 //! pod is the plan's (rule C5).
 
+use super::fit::Fit;
 use super::node_shell::{NodeShellDialog, Stage};
 use super::view::{Press, Reaction, Tone, Words, header, notice, placement, target_grid};
 use crate::theme::{self, Theme};
@@ -59,7 +60,8 @@ fn words(d: &NodeShellDialog) -> Words {
 pub(super) fn draw(d: &mut NodeShellDialog, ctx: &Context, theme: &Theme) -> Reaction {
     let id = Id::new("node-shell-dialog");
     let p = theme.palette;
-    let (width, top) = placement(ctx.content_rect());
+    let screen = ctx.content_rect();
+    let (width, top) = placement(screen);
     let area = Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, top));
     let frame = Frame::new()
         .fill(p.sheet)
@@ -74,9 +76,10 @@ pub(super) fn draw(d: &mut NodeShellDialog, ctx: &Context, theme: &Theme) -> Rea
         .show(ctx, |ui| {
             ui.set_width(width);
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            let fit = Fit::begin(ui, id, screen.height(), top);
             header(ui, theme, &words);
-            let mut reaction = body(ui, d, theme, &words);
-            footer(ui, d, theme, &mut reaction);
+            let mut reaction = fit.body(ui, |ui| body(ui, d, theme, &words));
+            fit.footer(ui, |ui| footer(ui, d, theme, &mut reaction));
             reaction
         });
     let close = response.should_close();

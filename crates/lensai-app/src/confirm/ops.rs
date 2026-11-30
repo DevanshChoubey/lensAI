@@ -75,7 +75,7 @@ pub enum OpsEnd {
 }
 
 /// The slot the PR draft panel plugs into (rule A11: a production context refuses a direct write
-/// and offers a pull request instead). The panel is not drawn yet: [`super::ops_view`] calls
+/// and offers a pull request instead). The panel is not drawn yet: `ops_view` calls
 /// `pr_draft_slot` with this wherever a refusal is shown, and the panel's task fills it in.
 #[derive(Debug, Clone)]
 pub struct PrDraftHook<'a> {

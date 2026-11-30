@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::Notify;
 
-/// A latch a test opens to let a scripted watch go on ([`Step::Until`]). Clones share one latch;
+/// A latch a test opens to let a scripted watch go on (`Step::Until`). Clones share one latch;
 /// two gates are equal when they are the same latch.
 #[derive(Debug, Clone, Default)]
 pub struct Gate(Arc<GateState>);

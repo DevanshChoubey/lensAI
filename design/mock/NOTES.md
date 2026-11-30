@@ -22,9 +22,9 @@ and EKS mode (see the twin rows below).
 | Overview | `O`, or Cluster > Overview | Ready counts, needs attention, capacity, objects by kind, recent warnings |
 | Nodes | Cluster > Nodes | Status, zone, version skew, CPU/memory, cordon, drain, node shell; row opens conditions, taints, allocation |
 | Namespaces | Cluster > Namespaces | Pods and failing pods per namespace; a row click scopes to it |
-| Events | `E` | Reason rail with counts, warnings filter, full messages |
+| Events | `E` | Reason rail with counts (built from the listed events), All/Warnings switch (All by default), full messages |
 | Problems | `X` | Everything failing or stuck, worst first, with the backend's reason |
-| Pods | `P` | List with filter, status segments, columns, bulk delete; row opens the detail panel |
+| Pods | `P` | List with filter, status segments, columns, bulk delete (Pods only; drawn off with the reason on a protected context); row opens the detail panel |
 | Pod detail | Click a pod, or `↑`/`↓` on Pods | Overview, YAML, Events, Logs tabs; actions with keys; crash notice |
 | Deployments | `D` | Ready, up to date, image; row opens rollout state, ReplicaSets, pods, scale dialog |
 | Other kinds | Sidebar (StatefulSets ... Roles) | Real lists with fictional rows; each row opens a detail panel (Service endpoints, Ingress rules and TLS, Job pods, CronJob runs, and so on) |
@@ -395,6 +395,20 @@ Notes:
 - The side-pane grip and the 80% panel width are drawn on another branch; this section does not touch them.
 - Sorting is stable (rule A7): equal keys keep the list order.
 
+## UX review, Wave 12 (2026-11-30)
+
+Full list with states, reasons and app status: `docs/plans/ux-review-w12.md`. What changed in the mock:
+
+- Dialogs never run past the window: header and footer stay, the body scrolls (`#confirm=argo-sync-bulk` at 1024x700).
+- Pods on a protected context: "Delete selected" disabled with the A11 reason; hint bar without `Del` and `S`
+  (`#screen=pods&ctx=prod-payments&chk=1,3`). Other lists have no "Delete selected" (no checkbox column).
+- Events: All by default; the Reasons panel is built from the listed events (`#screen=events`).
+- INC-0408 on prod-payments is always the PR draft (`#screen=incident&inc=i4`).
+- Helm pane header names the context; Helm and PR draft diffs wrap (`#screen=helm&hsel=payments-gateway`).
+- Under 1240 px: more `narrow-hide` columns (Nodes, Forwards), usage bars hidden with figures kept,
+  Settings rows stacked, freshness label wraps. Beside the side pane the CPU bar is hidden too.
+- Detail fact values wrap instead of being cut; Twin sidebar incidents have a title; Git hosts nav icon.
+
 ## AI tools (Wave 10)
 
 Two features under Settings > AI tools. Rules: A4, A10 (the MCP server only reads and proposes; a
@@ -487,6 +501,7 @@ What changes on a protected context:
 
 - **Scale** opens the PR draft dialog, not the direct confirmation. Restart, roll back, delete, cordon,
   uncordon, drain, evict, pod and node shell, the AI CLI handoff and "Apply directly" are not offered.
+  On Pods, "Delete selected" is drawn disabled with the reason, and the hint bar drops `Del` and `S`.
   Each disabled control gives its reason in place (for example "Not offered on production: restart,
   evict, delete and shell"). Delete and the other blocked writes show a toast if reached from the palette.
 - **Source lookup**, in order: the Argo CD Application or Flux Kustomization that tracks the object (the
@@ -501,7 +516,8 @@ What changes on a protected context:
 - **MCP proposals** go through the same dialog with the line "Proposed by editor through MCP"; Later
   keeps it waiting, Decline tells the client.
 - **Twin proposal** on a protected context is a simple pull request draft (Renew certificate, a
-  `renewBefore` change in `envs/prod-payments/checkout/certificate.yaml`). The twin never writes to
+  `renewBefore` change in `envs/prod-payments/checkout/certificate.yaml`), with or without the
+  `prodpr=twin` selector; there is no Approve on production. The twin never writes to
   the cluster. No working-folder or trace work is drawn; that is deferred to an owner discussion.
 - **Turn off production** (Settings > Clusters, the protected checkbox): the name is typed, the change
   is recorded in Audit, and the dialog says that turning it off removes the pull request requirement;

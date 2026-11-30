@@ -69,13 +69,14 @@ fn io(e: &std::io::Error) -> AiCliError {
     AiCliError::Io(e.kind().to_string())
 }
 
-/// Finds `program` on `path` (the `PATH` value). A program with a `/` is checked as it is. Only
-/// an executable regular file counts. Nothing is downloaded or run.
+/// Finds `program` on `path` (the `PATH` value). A program with a path separator (`/`, or the
+/// platform's own, `\` on Windows) is checked as it is. Only an executable regular file counts.
+/// Nothing is downloaded or run.
 pub fn find_on_path(program: &str, path: Option<&OsStr>) -> Option<PathBuf> {
     if program.is_empty() {
         return None;
     }
-    if program.contains('/') {
+    if program.contains('/') || program.contains(std::path::MAIN_SEPARATOR) {
         let candidate = PathBuf::from(program);
         return is_executable(&candidate).then_some(candidate);
     }

@@ -9,9 +9,13 @@ use super::wave7::{ProposalReview, bind_revision};
 use super::{Api, Ticket};
 use crate::actions::{ActionPlan, Confirmation};
 use crate::apply::ApplyPlan;
-use crate::assistant::{LiveReads, ReadDeps, ReadSource, failure};
+use crate::assistant::failure;
+#[cfg(any(unix, test))]
+use crate::assistant::{LiveReads, ReadDeps, ReadSource};
 use crate::helm::HelmPlan;
-use crate::mcp::state::{Core, Deps, locked};
+#[cfg(any(unix, test))]
+use crate::mcp::state::Deps;
+use crate::mcp::state::{Core, locked};
 use crate::mcp::{McpError, McpToken, server};
 use lensai_core::{
     ActionOutcome, ApplyOutcome, ContextId, HelmOutcome, McpActivity, McpChange, McpClientId,
@@ -202,6 +206,8 @@ impl Api {
         Ok(socket.to_path_buf())
     }
 
+    /// No Unix sockets here: the server does not start, and says why (rule A1). It is never
+    /// offered over TCP instead (rule D6).
     #[cfg(not(unix))]
     fn mcp_listen(&self, _socket: &Path) -> Result<PathBuf, McpError> {
         Err(McpError::Unsupported)
@@ -269,6 +275,8 @@ impl Api {
         in_review && registry.set_state(proposal, McpProposalState::Pending)
     }
 
+    /// What a session reads through. Sessions run only over the Unix socket (and in tests).
+    #[cfg(any(unix, test))]
     pub(super) fn mcp_deps(&self) -> Deps {
         let reads = Arc::new(LiveReads::default());
         reads.bind(ReadDeps {
