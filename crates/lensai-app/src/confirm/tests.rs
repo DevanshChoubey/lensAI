@@ -463,6 +463,24 @@ fn a_protected_context_needs_the_exact_name_typed() {
     assert_eq!(spy.executes(), 0);
 }
 
+// derived: rule A11 (delete is not offered on production) and the mock's UXW12-2
+// (`docs/plans/ux-review-w12.md`): on a protected context the Pods list's "Delete selected" is
+// drawn off with the gate's reason, however many pods are ticked, and asks nothing.
+#[test]
+fn delete_selected_is_not_offered_on_a_protected_context() {
+    let spy = Spy::new(&ActionBehavior::Accept);
+    let mut h = open_pods(&spy, egui::Key::Num2);
+    h.get_by_label("Select api-1").click();
+    h.run_steps(4);
+    let button = h.get_by_label("Delete selected");
+    assert!(button.accesskit_node().is_disabled(), "off on vault");
+    h.get_by_label_contains("a pod delete is not offered there");
+    button.click();
+    h.run_steps(6);
+    assert!(!has(&h, "Delete pod?"), "no confirmation was opened");
+    assert!(spy.prepared().is_empty());
+}
+
 #[test]
 fn switching_context_while_the_dialog_is_open_closes_it_and_sends_nothing() {
     let spy = Spy::new(&ActionBehavior::Accept);
