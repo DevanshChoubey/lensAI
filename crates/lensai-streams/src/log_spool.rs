@@ -863,7 +863,7 @@ mod tests {
             ],
         );
         let since: std::time::SystemTime =
-            "2026-10-13T10:05:00Z".parse::<Timestamp>().unwrap().into();
+            "2026-10-13T10:05:00Z".parse::<Timestamp>().unwrap().try_into().unwrap();
         let mut out = Vec::new();
         spool
             .snapshot()
@@ -978,7 +978,7 @@ mod tests {
         let since: std::time::SystemTime = format!("2026-10-13T10:00:{cut:02}Z")
             .parse::<Timestamp>()
             .unwrap()
-            .into();
+            .try_into().unwrap();
         fs::remove_file(&snapshot.segments[1].path).unwrap();
         let mut out = Vec::new();
         let err = snapshot
