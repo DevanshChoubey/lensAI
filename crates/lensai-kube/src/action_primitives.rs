@@ -23,7 +23,7 @@ use crate::{
     connect::request_timeout,
     gitops::{pin_to_reviewed, ResourceIn},
 };
-use chrono::{SecondsFormat, Utc};
+use jiff::Timestamp;
 use kube::{
     api::{Patch, PatchParams},
     Client,
@@ -325,7 +325,9 @@ fn check_annotation_key(key: &str) -> Result<(), String> {
 /// would be the host quietly doing something else.
 fn resolve_value(value: &str) -> Result<String, String> {
     match value {
-        NOW => Ok(Utc::now().to_rfc3339_opts(SecondsFormat::Nanos, true)),
+        NOW => Ok(Timestamp::now()
+            .strftime("%Y-%m-%dT%H:%M:%S.%9fZ")
+            .to_string()),
         UUID => Ok(uuid::Uuid::new_v4().to_string()),
         literal if literal.starts_with('$') => Err(format!(
             "`{literal}` is not a value this host substitutes; bind `{NOW}`, `{UUID}` or a literal"
@@ -545,7 +547,7 @@ fn condition_patch(current: &Value, input: &SetStatusConditionIn) -> Value {
     let at = conditions
         .iter()
         .position(|c| c["type"] == input.condition_type.as_str());
-    let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+    let now = Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
     // A condition transitions when its status changes, and only then.
     let transitioned = at
         .and_then(|at| {
@@ -1058,7 +1060,7 @@ pub fn capabilities(cache: Arc<ClientCache>) -> Vec<Capability> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{DateTime, Utc};
+    use jiff::Timestamp;
     use kube::Client;
     use serde_json::{json, Value};
     use std::sync::{Arc, Mutex};
@@ -1412,17 +1414,15 @@ mod tests {
             .as_str()
             .unwrap_or_default()
             .to_owned();
-        let parsed = DateTime::parse_from_rfc3339(&written)
+        let parsed = written
+            .parse::<Timestamp>()
             .unwrap_or_else(|e| panic!("`{written}` is not RFC 3339: {e}"));
         assert!(
             written.contains('.') && written.ends_with('Z'),
             "$now is RFC 3339 nanoseconds in UTC, got `{written}`"
         );
         assert!(
-            (Utc::now() - parsed.with_timezone(&Utc))
-                .num_seconds()
-                .abs()
-                < 60,
+            (Timestamp::now().as_second() - parsed.as_second()).abs() < 60,
             "`{written}` is not now"
         );
     }
@@ -1725,7 +1725,8 @@ mod tests {
         let transitioned = conditions[1]["lastTransitionTime"]
             .as_str()
             .unwrap_or_default();
-        DateTime::parse_from_rfc3339(transitioned)
+        transitioned
+            .parse::<Timestamp>()
             .unwrap_or_else(|e| panic!("`{transitioned}` is not RFC 3339: {e}"));
     }
 
