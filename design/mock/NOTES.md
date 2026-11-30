@@ -1,6 +1,6 @@
 # Mock notes
 
-`index.html` is the design contract for `lens-app` (rule F5). It is one self-contained file: open it
+`index.html` is the design contract for `lensai-app` (rule F5). It is one self-contained file: open it
 from disk in any browser. All data is fictional (`example.com`, `10.x` addresses, made-up names).
 The only network requests are the Google Fonts stylesheet (Geist, Geist Mono) and the Phosphor
 icon stylesheet from unpkg; without them the page falls back to system fonts and loses its icons.
@@ -238,13 +238,13 @@ hides the state bar for screenshots.
 
 ## egui notes
 
-- Tokens at the top of the `<style>` block map one to one onto `lens-app`'s theme module.
+- Tokens at the top of the `<style>` block map one to one onto `lensai-app`'s theme module.
 - Nothing needs blur or translucency. Shadows are one or two soft layers (egui `Shadow`); the
   protected strip's fade is a two-stop gradient mesh or a flat tint; ring gauges are painter arcs;
   the freshness line's dot is one animated circle (respect reduced motion).
 - Hard widgets, each worth its own task: the YAML editor with diff and parse errors
   (`egui_code_editor` or a custom `TextEdit` layouter), the terminal (a VT parser such as `vte`
-  plus a grid widget), the topology graph (a layered layout computed in `lens-api`, drawn with the
+  plus a grid widget), the topology graph (a layered layout computed in `lensai-api`, drawn with the
   painter), and the 10,000-row virtualised table (`egui_extras::TableBuilder` with row
   virtualisation, rule D10).
 
@@ -301,7 +301,7 @@ Data is fictional (git.example.com repositories, staging-eu, payments, checkout)
 Sidebar group "Scaling" (neutral name, P12): Scaling home, KEDA scalers, Vertical recommendations, Karpenter. "Secret sync"
 sits under Config next to Secrets. Reads HPA v2, KEDA, VPA, Karpenter and External Secrets kinds found when the context
 opened. Writes (pin replicas, pause and resume, protect from disruption, force refresh, create from template) go through the
-normal confirmation: server dry run, then lens-oss writes the request and the controller decides the effect; every dialog
+normal confirmation: server dry run, then lensAI writes the request and the controller decides the effect; every dialog
 says so. Every chain link names the field it came from; a link that cannot be established is drawn as "Not established"
 with the reason, never matched by name. Selectors: "Scaling: ..." (`scl=all|nokeda|nokarp|novpa|forbid`), "Scaling chain:
 ..." (`chain=ok|broken`), "KEDA: ..." (`kedast=active|paused`), "Secret sync: ..." (`eso=ok|v1beta1|notinst`); the existing
@@ -408,8 +408,8 @@ then masked; the activity log holds no tokens or values). All names are fictiona
   dialog with the line "Proposed by editor through MCP"; Esc or Later keeps it waiting (badge),
   Decline tells the client. Stopping the server cancels a waiting proposal.
 - **CLI handoff** ("Ask in your AI CLI") from the pod, deployment, Problems and incident panes and
-  the palette. The CLI runs with the user's own Kubernetes rights, outside lens-oss's confirmation;
-  the dialog says so, and a protected context needs the typed name. lens-oss writes a kubeconfig
+  the palette. The CLI runs with the user's own Kubernetes rights, outside lensAI's confirmation;
+  the dialog says so, and a protected context needs the typed name. lensAI writes a kubeconfig
   scoped to one context (mode 0600, deleted when the tab closes), never downloads a tool, and only
   checks PATH in "Detect installed".
 
@@ -423,7 +423,7 @@ selection; web mode uses the existing mode selector).
 | mcp-01-off | Settings > AI tools > MCP server, off by default: Start button, nothing listening, no contexts exposed | `#screen=settings&setPane=mcp` |
 | mcp-02-contexts-none | Exposed contexts while off: every context opt-in, none ticked, production (protected) marked | `#screen=settings&setPane=mcp&mcptab=contexts` |
 | mcp-03-started-token-once | Just started: local address 127.0.0.1:47615, new client token shown once with Copy, client config JSON | `#screen=settings&setPane=mcp&mcp=new` |
-| mcp-04-socket | Same, Unix socket transport (`/run/user/1000/lens-oss/mcp.sock`) | `#screen=settings&setPane=mcp&mcp=new&mcptr=sock` |
+| mcp-04-socket | Same, Unix socket transport (`/run/user/1000/lensai/mcp.sock`) | `#screen=settings&setPane=mcp&mcp=new&mcptr=sock` |
 | mcp-05-connected-server | Running with client "editor" connected; token masked (Copy disabled, Rotate offered) | `#screen=settings&setPane=mcp&mcp=running` |
 | mcp-06-contexts | Exposed contexts: kind-dev and staging-eu ticked, prod-payments marked protected and not exposed | `#screen=settings&setPane=mcp&mcp=running&mcptab=contexts` |
 | mcp-07-tools-read | Tool list, read tools, with the backend capability each uses | `#screen=settings&setPane=mcp&mcp=running&mcptab=tools` |
@@ -451,7 +451,7 @@ selection; web mode uses the existing mode selector).
 | cli-08-entry-problems | Entry point: AI CLI button on each Problems row | `#screen=problems` |
 | cli-09-entry-incident | Entry point: incident right pane | `#screen=incident&inc=i1` |
 | cli-10-handoff-pod | Handoff dialog: tool, context, scoped kubeconfig (0600 temp file, deleted when the tab closes), starter prompt, MCP option (server off), own-rights warning | `#screen=pods&sel=5&handoff=pod` |
-| cli-11-handoff-pod-mcp | Same with the MCP server running and "Also connect the lens-oss MCP server" ticked | `#screen=pods&sel=5&handoff=pod&mcp=running&hmcp=1` |
+| cli-11-handoff-pod-mcp | Same with the MCP server running and "Also connect the lensAI MCP server" ticked | `#screen=pods&sel=5&handoff=pod&mcp=running&hmcp=1` |
 | cli-12-handoff-workload | Handoff from a deployment | `#screen=deployments&gsel=deployments:2&handoff=workload&hsrc=payments-gateway` |
 | cli-13-handoff-problem | Handoff from a Problems row | `#screen=problems&handoff=problem&hsrc=Deployment/ledger-sync-api` |
 | cli-14-handoff-incident-prod | Handoff from an incident on a protected (production) context: "Ask in AI CLI" disabled with the reason (A11; the AI CLI runs with the user's own rights) | `#screen=incident&inc=i4&handoff=incident&hsrc=i4` |
@@ -467,18 +467,18 @@ Open questions for the owner:
 
 - Copy is disabled once a token is masked (only a hash is kept); is Rotate the only recovery?
 - Esc/Later on an MCP proposal keeps it waiting rather than declining it.
-- "Also connect the lens-oss MCP server" never starts the server; it is disabled while the server is off.
+- "Also connect the lensAI MCP server" never starts the server; it is disabled while the server is off.
 - Pod shell, node shell, port forward and Secret/Helm value reveals are not offered over MCP.
 - MCP clients while the app is locked are not drawn.
 - "Production" is the existing protected flag.
 - The CLI handoff sits outside A10 (it is the user's own tool, like the local terminal); the CLI may
-  reach its own cloud service (D6 covers lens-oss itself).
+  reach its own cloud service (D6 covers lensAI itself).
 - The scoped kubeconfig carries a token if the user's kubeconfig stores one.
 
 ## Production is PR-only (A11)
 
 Owner decision, 2026-11-30 (rule A11 in `docs/engineering-rules.md`). A protected context (`protected:
-true`, the existing production flag) gets no direct write from lens-oss. Every write to it (scale, a
+true`, the existing production flag) gets no direct write from lensAI. Every write to it (scale, a
 proposal from the MCP client, a twin proposal) becomes a pull request draft against the Git source that
 owns the object. Rules: A4 (a write is confirmed), A10 (the MCP server only proposes), A11. Fictional
 names only: `git.example.com`, `platform/cluster-config`, `platform/payments-deploy`, `payments-gateway-prod`.
@@ -496,7 +496,7 @@ What changes on a protected context:
   against a local clone; Open pull request stays disabled until a Git host is connected (Settings >
   Git hosts, a placeholder pane: nothing is sent to any host).
 - **Multiple matches** (a linked repository has a Deployment in `clusters/` and a Kustomize patch in
-  `overlays/`): lens-oss does not choose. The dialog lists both files and the change applies to the one
+  `overlays/`): lensAI does not choose. The dialog lists both files and the change applies to the one
   picked. Found-by lines show the repository, the local clone path and the clean commit it was read at.
 - **MCP proposals** go through the same dialog with the line "Proposed by editor through MCP"; Later
   keeps it waiting, Decline tells the client.
@@ -505,7 +505,7 @@ What changes on a protected context:
   the cluster. No working-folder or trace work is drawn; that is deferred to an owner discussion.
 - **Turn off production** (Settings > Clusters, the protected checkbox): the name is typed, the change
   is recorded in Audit, and the dialog says that turning it off removes the pull request requirement;
-  "That is the owner's call; lens-oss does not make it for you." The mock does not change the protected
+  "That is the owner's call; lensAI does not make it for you." The mock does not change the protected
   flag in other states.
 
 Deep links (add `&theme=dark&mockmin=1` for screenshots). Also in the "Mock states" panel as
@@ -533,10 +533,10 @@ The `prodpr` values are `scale`, `scale-linked`, `scale-pick`, `nosource`, `mcp`
 Open questions for the owner:
 
 - Helm values files and Kustomize patches when the field is not literally in a manifest (for example a
-  value set through a chart default or a generator): does lens-oss refuse, or show the value's source?
+  value set through a chart default or a generator): does lensAI refuse, or show the value's source?
 - Should non-production contexts also default to a pull request? The mock keeps them direct (A11 is
   about protected contexts only).
-- Verification: may lens-oss render with the user's own `helm` and `kustomize` binaries before it
+- Verification: may lensAI render with the user's own `helm` and `kustomize` binaries before it
   drafts a PR? Those binaries run code from the user's chart or patch, so the draft would need a
   confirmation first.
 - Delete on prod is blocked with a toast in the palette, not turned into a PR. Should a delete ever be a
@@ -560,7 +560,7 @@ Open questions for the owner:
   Send test are disabled). The mock opens a screen from the URL hash for review,
   for example `#screen=incident&inc=i4&twin=paused&mode=eks&theme=dark`, `#screen=incident&inc=i2&twin=nomodel`,
   `#screen=incident&inc=i2&invrun=1`, `#screen=incident&inc=i1&propst=moved`, `#screen=twin&twin=off`, `&rules=later`.
-- Counts in the sidebar are fixed numbers; in the app every count comes from `lens-api` (rule C5).
+- Counts in the sidebar are fixed numbers; in the app every count comes from `lensai-api` (rule C5).
 - Not drawn: the exec-plugin sign-in flow itself, the column picker, and a detail body for
   ServiceAccounts/RoleBindings beyond facts. The keyboard `L S Y Del` shortcuts work on Pods only.
 - The Helm screen's detail pane always shows one of four fixed releases; a rollback or uninstall
@@ -576,6 +576,6 @@ Open questions for the owner:
 - Not drawn: a passphrase lock (the mock assumes the system sign-in; if the owner picks a passphrase,
   its set-up and wrong-passphrase states are drawn first), a saved conversation history, the
   Settings > Assistant "Load models" result list, and MCP clients waiting while locked.
-- The Agent access rows were taken from `lens_api::capabilities()` at srelens rev e46211d0 on
+- The Agent access rows were taken from `lensai_api::capabilities()` at srelens rev e46211d0 on
   2026-11-29. srelens marks `k8s.helmRollback` as a write (gated by its own consent step), while
   rule A4 calls rollback destructive; the mock's confirmation follows A4.

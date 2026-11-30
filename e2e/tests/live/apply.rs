@@ -1,7 +1,7 @@
-use lens_api::Confirmation;
-use lens_core::{ApplyOutcome, ObjectRef, QueryResult, ResourceKind};
-use lens_e2e::scenario::PAYMENTS;
-use lens_e2e::{Harness, await_ticket, text_of};
+use lensai_api::Confirmation;
+use lensai_core::{ApplyOutcome, ObjectRef, QueryResult, ResourceKind};
+use lensai_e2e::scenario::PAYMENTS;
+use lensai_e2e::{Harness, await_ticket, text_of};
 
 fn config_map(h: &Harness, name: &str) -> ObjectRef {
     ObjectRef {

@@ -6,7 +6,7 @@ kind: Namespace
 metadata:
   name: delivery-e2e
   labels:
-    lens-e2e: "true"
+    lensai-e2e: "true"
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application

@@ -1,6 +1,6 @@
-# lens-oss (working name)
+# lensAI
 
-[![ci](https://github.com/DevanshChoubey/lens-oss/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DevanshChoubey/lens-oss/actions/workflows/ci.yml)
+[![ci](https://github.com/DevanshChoubey/lensAI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DevanshChoubey/lensAI/actions/workflows/ci.yml)
 [![licence: AGPL-3.0-or-later](https://img.shields.io/badge/licence-AGPL--3.0--or--later-blue.svg)](LICENSING.md)
 [![rust 1.100](https://img.shields.io/badge/rust-1.100-orange.svg)](rust-toolchain.toml)
 
@@ -18,7 +18,7 @@ The name is a working name and may change (see [NOTICE](NOTICE)).
 
 **Pre-alpha. Not ready for everyday use, and there are no releases yet.**
 
-"Checked on kind" means the `lens-api` calls behind a screen were run against a throwaway local
+"Checked on kind" means the `lensai-api` calls behind a screen were run against a throwaway local
 kind cluster (Kubernetes 1.30) by the suite in `e2e/`. Nothing has been verified on a managed
 cluster (EKS, GKE, AKS) yet.
 
@@ -73,11 +73,11 @@ Requires Rust 1.100 (pinned in `rust-toolchain.toml`; `rustup` installs it on th
 Linux the window needs the usual X11 or Wayland development libraries.
 
 ```bash
-git clone https://github.com/DevanshChoubey/lens-oss
-cd lens-oss
+git clone https://github.com/DevanshChoubey/lensAI
+cd lensAI
 cargo build --workspace
-cargo run -p lens-app -- --demo      # fictional clusters, no kubeconfig needed
-cargo run -p lens-app                # your kubeconfig (KUBECONFIG, else ~/.kube/config)
+cargo run -p lensai-app -- --demo      # fictional clusters, no kubeconfig needed
+cargo run -p lensai-app                # your kubeconfig (KUBECONFIG, else ~/.kube/config)
 cargo test --workspace               # or: cargo nextest run --workspace
 ```
 
@@ -88,13 +88,13 @@ cargo test --workspace               # or: cargo nextest run --workspace
 
 | Crate | Role |
 | :--- | :--- |
-| `lens-core` | Shared domain types: freshness, action risk, the clock |
-| `lens-api` | The command, query and stream facade over srelens that the app and MCP use. Also holds the fixture backend and the `lens-mcp-bridge` binary |
-| `lens-app` | The desktop app (egui) |
-| `e2e` (`lens-e2e`) | The live-cluster suite against a throwaway kind cluster. Its own workspace, not part of the gates |
+| `lensai-core` | Shared domain types: freshness, action risk, the clock |
+| `lensai-api` | The command, query and stream facade over srelens that the app and MCP use. Also holds the fixture backend and the `lensai-mcp-bridge` binary |
+| `lensai-app` | The desktop app (egui) |
+| `e2e` (`lensai-e2e`) | The live-cluster suite against a throwaway kind cluster. Its own workspace, not part of the gates |
 
-The app imports only `lens-api` and `lens-core`, and only `lens-api` imports srelens. The app does
-not derive cluster state itself; `lens-api` returns every status and count. Most tests run on
+The app imports only `lensai-api` and `lensai-core`, and only `lensai-api` imports srelens. The app does
+not derive cluster state itself; `lensai-api` returns every status and count. Most tests run on
 fixtures, so they need no cluster.
 
 ## Contributing
@@ -107,13 +107,13 @@ To report a security problem, see [SECURITY.md](SECURITY.md). Do not open a publ
 
 ## Licence
 
-`lens-app`, `lens-api` and the e2e suite are AGPL-3.0-or-later. `lens-core` is MIT OR Apache-2.0,
+`lensai-app`, `lensai-api` and the e2e suite are AGPL-3.0-or-later. `lensai-core` is MIT OR Apache-2.0,
 so other projects can reuse the shared types. See [LICENSING.md](LICENSING.md) and
 [NOTICE](NOTICE).
 
 ## Clean room
 
-lens-oss is independent. It is not affiliated with, endorsed by or supported by Mirantis (Lens),
+lensAI is independent. It is not affiliated with, endorsed by or supported by Mirantis (Lens),
 the Freelens project or the srelens project. "Lens" is a trademark of its owner.
 
 The project's rule (F5 in [docs/engineering-rules.md](docs/engineering-rules.md)) is a clean room

@@ -4,10 +4,10 @@
 //! Status is written by the test through the status subresource, standing in for a controller
 //! (controller effects stay `pending`, decision P3).
 
-use lens_core::esync::{EsoVersion, EsyncState, EsyncView, KeyNames, Link, Ownership, SyncedBy};
-use lens_core::{QueryResult, esync::Listed};
-use lens_e2e::scenario::{ESYNC, ESYNC_CANARY};
-use lens_e2e::{Harness, await_ticket, text_of};
+use lensai_core::esync::{EsoVersion, EsyncState, EsyncView, KeyNames, Link, Ownership, SyncedBy};
+use lensai_core::{QueryResult, esync::Listed};
+use lensai_e2e::scenario::{ESYNC, ESYNC_CANARY};
+use lensai_e2e::{Harness, await_ticket, text_of};
 
 fn view(h: &Harness) -> EsyncView {
     match await_ticket(h.api.esync(&h.context, Harness::ns(ESYNC))) {
@@ -109,14 +109,14 @@ fn force_sync_writes_only_the_annotation_and_a_stale_version_is_refused() {
         "label",
         "externalsecret",
         "all-keys",
-        "lens-e2e-moved=1",
+        "lensai-e2e-moved=1",
         "--overwrite",
     ]);
     assert!(out.status.success(), "{}", text_of(&out));
     let plan =
         await_ticket(h.api.prepare_force_sync(&h.context, &force)).expect("dry run answered");
     assert!(
-        matches!(plan.dry_run(), lens_core::DryRun::Rejected(_)),
+        matches!(plan.dry_run(), lensai_core::DryRun::Rejected(_)),
         "{:?}",
         plan.dry_run()
     );

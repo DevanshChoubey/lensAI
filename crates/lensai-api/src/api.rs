@@ -1,0 +1,376 @@
+//! The handle the app holds: requests return a [`Ticket`], watches return a [`Watch`], and both
+//! are polled each frame. Nothing here blocks the caller (rule D1).
+
+use crate::actions::ContextGate;
+use crate::backend::{BackendError, ClusterBackend, Repaint, Slot, WatchSink};
+use lensai_core::{
+    Clock, ContextId, ContextInfo, DeploymentRow, NamespaceRow, NamespaceScope, NodeRow, PodRow,
+    QueryResult,
+};
+use std::future::Future;
+use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::runtime::Runtime;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+
+/// Why the API could not start.
+#[derive(Debug, thiserror::Error)]
+pub enum ApiError {
+    /// The background runtime could not be created.
+    #[error("could not start the background runtime: {0}")]
+    Runtime(#[from] std::io::Error),
+}
+
+/// The app's one way to reach clusters (rules C2, C5). Owns the async runtime on background
+/// threads (rule D1).
+pub struct Api {
+    runtime: Option<Runtime>,
+    backend: Arc<dyn ClusterBackend>,
+    clock: Arc<dyn Clock>,
+    repaint: Repaint,
+    /// Per-context epochs and protected flags: the confirmation gate's state (rules A4, A5).
+    gate: Arc<ContextGate>,
+    /// Debug pods owned by live node-shell sessions, so the leftover list leaves them out.
+    owned_shells: Arc<Mutex<Vec<lensai_core::ObjectRef>>>,
+    /// The image node shells run; empty means the default.
+    node_shell_image: Mutex<String>,
+    /// Where and how local terminal tabs run.
+    local_terminal: Mutex<crate::LocalTerminalConfig>,
+    /// Port forwards, oldest first, and the next id.
+    forward_list: Mutex<Vec<crate::Forward>>,
+    next_forward: AtomicU64,
+    forward_recheck: Duration,
+    /// One lock per Helm release, so two runs on a release never overlap inside this app.
+    helm_locks:
+        Mutex<std::collections::BTreeMap<lensai_core::ReleaseRef, Arc<tokio::sync::Mutex<()>>>>,
+    /// The assistant, settings and lock (Wave 7).
+    w7: wave7::Wave7,
+    /// The SRE twin (Wave 8).
+    tw: crate::twin::TwinState,
+    /// Replica counts seen while the app was open (Wave 11).
+    scaling_history: Arc<Mutex<lensai_core::ReplicaRecorder>>,
+    /// The MCP server (P6); off until the user starts it.
+    mcp: crate::mcp::state::McpState,
+    /// The user's AI CLI tools (P7).
+    ai_cli_tools: Mutex<Vec<lensai_core::AiCliTool>>,
+    /// Repositories linked to contexts for production pull requests (A11).
+    production_repos: crate::production::LinkedRepos,
+}
+
+impl Api {
+    /// Starts the background runtime. Contacts no cluster (rule D6).
+    ///
+    /// # Errors
+    ///
+    /// [`ApiError::Runtime`] when the runtime's threads cannot be created.
+    pub fn new(
+        backend: Arc<dyn ClusterBackend>,
+        clock: Arc<dyn Clock>,
+        repaint: Repaint,
+    ) -> Result<Self, ApiError> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("lensai-api")
+            .enable_all()
+            .build()?;
+        Ok(Self {
+            runtime: Some(runtime),
+            backend,
+            clock,
+            repaint,
+            gate: Arc::default(),
+            owned_shells: Arc::default(),
+            node_shell_image: Mutex::default(),
+            local_terminal: Mutex::default(),
+            forward_list: Mutex::default(),
+            next_forward: AtomicU64::new(1),
+            forward_recheck: crate::forward::DEFAULT_FORWARD_RECHECK,
+            helm_locks: Mutex::default(),
+            w7: wave7::Wave7::new(),
+            tw: crate::twin::TwinState::new(),
+            scaling_history: scaling::new_history(),
+            mcp: crate::mcp::state::McpState::default(),
+            ai_cli_tools: Mutex::default(),
+            production_repos: crate::production::LinkedRepos::default(),
+        })
+    }
+
+    fn handle(&self) -> Option<&tokio::runtime::Handle> {
+        self.runtime.as_ref().map(Runtime::handle)
+    }
+
+    /// Lists kubeconfig contexts on a background thread.
+    pub fn list_contexts(&self) -> Ticket<Result<Vec<ContextInfo>, BackendError>> {
+        let (tx, rx) = oneshot::channel();
+        if let Some(handle) = self.handle() {
+            let backend = Arc::clone(&self.backend);
+            let repaint = Arc::clone(&self.repaint);
+            let _detached = handle.spawn_blocking(move || {
+                let _span = tracing::info_span!("list_contexts").entered();
+                // A send fails only when the ticket was dropped, and then nobody is waiting.
+                let _ignored = tx.send(backend.list_contexts());
+                repaint();
+            });
+        }
+        Ticket { rx }
+    }
+
+    /// Starts watching the namespaces of `context`. Dropping the [`Watch`] stops it.
+    pub fn watch_namespaces(&self, context: &ContextId) -> Watch<NamespaceRow> {
+        let slot = Slot::new();
+        let sink = self.sink(&slot);
+        let fut = self.backend.watch_namespaces(context.clone(), sink.clone());
+        let span = tracing::info_span!("watch", kind = "Namespace", context = %context);
+        self.spawn_watch(slot, sink, fut, span)
+    }
+
+    /// Starts watching the pods of `context` in `scope`. Dropping the [`Watch`] stops it.
+    pub fn watch_pods(&self, context: &ContextId, scope: NamespaceScope) -> Watch<PodRow> {
+        let slot = Slot::new();
+        let sink = self.sink(&slot);
+        let span = tracing::info_span!("watch", kind = "Pod", context = %context, scope = ?scope);
+        let fut = self
+            .backend
+            .watch_pods(context.clone(), scope, sink.clone());
+        self.spawn_watch(slot, sink, fut, span)
+    }
+
+    /// Starts watching the deployments of `context` in `scope`. Dropping the [`Watch`] stops it.
+    pub fn watch_deployments(
+        &self,
+        context: &ContextId,
+        scope: NamespaceScope,
+    ) -> Watch<DeploymentRow> {
+        let slot = Slot::new();
+        let sink = self.sink(&slot);
+        let span =
+            tracing::info_span!("watch", kind = "Deployment", context = %context, scope = ?scope);
+        let fut = self
+            .backend
+            .watch_deployments(context.clone(), scope, sink.clone());
+        self.spawn_watch(slot, sink, fut, span)
+    }
+
+    /// Starts watching the nodes of `context`. Dropping the [`Watch`] stops it.
+    pub fn watch_nodes(&self, context: &ContextId) -> Watch<NodeRow> {
+        let slot = Slot::new();
+        let sink = self.sink(&slot);
+        let span = tracing::info_span!("watch", kind = "Node", context = %context);
+        let fut = self.backend.watch_nodes(context.clone(), sink.clone());
+        self.spawn_watch(slot, sink, fut, span)
+    }
+
+    /// Runs `fut` on the runtime and returns a ticket for its answer; wakes the UI when done.
+    fn spawn_ticket<T: Send + 'static>(
+        &self,
+        span: tracing::Span,
+        fut: impl Future<Output = T> + Send + 'static,
+    ) -> Ticket<T> {
+        let (tx, rx) = oneshot::channel();
+        if let Some(handle) = self.handle() {
+            let repaint = Arc::clone(&self.repaint);
+            let _detached = handle.spawn(tracing::Instrument::instrument(
+                async move {
+                    // A send fails only when the ticket was dropped, and then nobody is waiting.
+                    let _ignored = tx.send(fut.await);
+                    repaint();
+                },
+                span,
+            ));
+        }
+        Ticket { rx }
+    }
+
+    fn sink<T>(&self, slot: &Arc<Slot<T>>) -> WatchSink<T> {
+        WatchSink::new(
+            Arc::clone(slot),
+            Arc::clone(&self.clock),
+            Arc::clone(&self.repaint),
+        )
+    }
+
+    fn spawn_watch<T: Clone + Send + Sync + 'static>(
+        &self,
+        slot: Arc<Slot<T>>,
+        sink: WatchSink<T>,
+        fut: crate::backend::BoxFuture,
+        span: tracing::Span,
+    ) -> Watch<T> {
+        let tasks = self.spawn_watch_task(sink, fut, span).into_iter().collect();
+        Watch { slot, tasks }
+    }
+
+    /// Runs one backend watch on the runtime. When it ends, whatever it last showed is no
+    /// longer live.
+    fn spawn_watch_task<T: Clone + Send + Sync + 'static>(
+        &self,
+        sink: WatchSink<T>,
+        fut: crate::backend::BoxFuture,
+        span: tracing::Span,
+    ) -> Option<JoinHandle<()>> {
+        self.handle().map(|handle| {
+            handle.spawn(tracing::Instrument::instrument(
+                async move {
+                    fut.await;
+                    sink.dropped();
+                },
+                span,
+            ))
+        })
+    }
+}
+
+impl Drop for Api {
+    fn drop(&mut self) {
+        self.stop_all_forwards();
+        if let Some(runtime) = self.runtime.take() {
+            // Never wait on the UI thread for background tasks to finish (rule D1).
+            runtime.shutdown_background();
+        }
+    }
+}
+
+/// What polling a [`Ticket`] found.
+#[derive(Debug, PartialEq, Eq)]
+pub enum TicketPoll<T> {
+    /// Not finished yet.
+    Pending,
+    /// Finished. Returned once; later polls return [`TicketPoll::Lost`].
+    Ready(T),
+    /// The request will never answer: it was already taken, or the runtime shut down.
+    Lost,
+}
+
+/// A pending answer to one request, polled each frame (rule D1).
+#[derive(Debug)]
+pub struct Ticket<T> {
+    rx: oneshot::Receiver<T>,
+}
+
+impl<T> Ticket<T> {
+    /// Checks for the answer without waiting.
+    pub fn poll(&mut self) -> TicketPoll<T> {
+        match self.rx.try_recv() {
+            Ok(value) => TicketPoll::Ready(value),
+            Err(oneshot::error::TryRecvError::Empty) => TicketPoll::Pending,
+            Err(oneshot::error::TryRecvError::Closed) => TicketPoll::Lost,
+        }
+    }
+}
+
+/// A running watch. Dropping it cancels the watch (rule D4).
+pub struct Watch<T> {
+    slot: Arc<Slot<T>>,
+    /// One task per backend watch; a merged list (Roles) has two.
+    tasks: Vec<JoinHandle<()>>,
+}
+
+impl<T> Watch<T> {
+    /// The latest result, or `None` while the first one has not arrived (connecting).
+    pub fn latest(&self) -> Option<Arc<QueryResult<Vec<T>>>> {
+        self.slot.latest()
+    }
+
+    /// Goes up by one each time the result changes, so a screen can skip unchanged frames.
+    pub fn generation(&self) -> u64 {
+        self.slot.generation()
+    }
+}
+
+impl<T> Drop for Watch<T> {
+    fn drop(&mut self) {
+        for task in self.tasks.drain(..) {
+            task.abort();
+        }
+    }
+}
+
+mod actions;
+mod ai_cli;
+mod apply;
+mod delivery;
+mod delivery_actions;
+pub use ai_cli::{AiCliMcp, AiCliRequest};
+pub use delivery::ATTENTION_AFTER;
+pub use delivery_actions::{DeliveryPlan, DeliveryPrepareError};
+pub use mcp::{McpPlan, McpPlanKind, McpReview};
+pub(crate) use mcp_reads::read_more;
+mod delivery_watch;
+pub use delivery_watch::MappedWatch;
+mod derived;
+mod esync;
+mod forwards;
+mod helm;
+mod net;
+mod production;
+mod scaling;
+mod terminals;
+pub use derived::ProblemSources;
+pub(crate) use derived::{ProblemResults, problems_of};
+mod twin;
+mod wave7;
+pub use wave7::ProposalReview;
+mod kinds;
+mod mcp;
+mod mcp_reads;
+mod merge;
+mod merge_patch;
+mod overview;
+mod overview_capacity;
+mod overview_counts;
+pub use overview::{KindSource, OverviewSources};
+mod reads;
+mod reveal;
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+mod test_support_free;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_actions;
+#[cfg(test)]
+mod tests_apply;
+#[cfg(test)]
+mod tests_delivery;
+#[cfg(feature = "fixtures")]
+#[cfg(test)]
+mod tests_delivery_engine;
+#[cfg(test)]
+mod tests_esync;
+#[cfg(test)]
+mod tests_forwards;
+#[cfg(test)]
+mod tests_helm;
+#[cfg(test)]
+mod tests_kinds;
+#[cfg(test)]
+mod tests_mcp;
+#[cfg(test)]
+mod tests_net;
+#[cfg(test)]
+mod tests_overview;
+#[cfg(test)]
+mod tests_production;
+#[cfg(test)]
+mod tests_reveal;
+#[cfg(test)]
+mod tests_scaling;
+#[cfg(test)]
+mod tests_streams;
+#[cfg(test)]
+mod tests_terminals;
+#[cfg(test)]
+mod tests_twin;
+#[cfg(test)]
+mod tests_twin_engine;
+#[cfg(test)]
+mod tests_twin_store;
+#[cfg(test)]
+mod tests_wave7;
+#[cfg(test)]
+mod tests_wave7_cd;
+#[cfg(test)]
+mod tests_workloads;

@@ -1,5 +1,7 @@
 # Wave 3: deployments, nodes, events, problems, command palette
 
+lensAI (formerly lens-oss). Names below are the current ones.
+
 Done when: the Deployments, Nodes, Events and Problems screens of the mock show live data from
 the fixture backend and, once the srelens task lands, from a real cluster; Scale and Restart a
 deployment, Cordon, Uncordon and Drain a node run through the Wave 2 confirmation gate (typed name
@@ -8,9 +10,9 @@ every screen and every action the gate offers; and the keyboard map in the mock 
 screen cannot source (see "What the mock shows that Wave 3 cannot source") is shown as
 unsupported or left out, never filled in.
 
-## Step 0: interfaces (lens-core, lens-api)
+## Step 0: interfaces (lensai-core, lensai-api)
 
-`lens-core`:
+`lensai-core`:
 
 - `ResourceKind` gains `Deployment` (namespaced) and `Node` (cluster-scoped); every match over it
   is exhaustive, no `_ =>`.
@@ -39,7 +41,7 @@ unsupported or left out, never filled in.
 - `ActionOutcome` gains `Partial { done, remaining: Vec<String> }` for a drain that cordoned and
   evicted some pods but left others.
 
-`lens-api`:
+`lensai-api`:
 
 - `ClusterBackend` gains `watch_deployments(ctx, scope, sink)` and `watch_nodes(ctx, sink)`.
   `watch_events` is reused with `involved: None` for the Events screen. `prepare` and `execute`
@@ -114,11 +116,11 @@ field is a 32-bit integer; A8).
 
 | Task | Owns | Needs |
 |---|---|---|
-| K. srelens deployments, nodes and actions | `crates/lens-api/src/srelens_backend/` (replaces `stubs.rs`, `tests_stubs.rs`; extends `reads.rs`, `actions.rs`) | step 0 |
-| L. Deployments screen, and the generalised confirmation request | `lens-app/src/screens/deployments/`, `lens-app/src/confirm/` (replaces `request_delete` with a request for any `Action`, scale's replicas input, the partial-outcome view) | step 0, Wave 1 F, Wave 2 H |
-| M. Nodes screen | `lens-app/src/screens/nodes/` | step 0, Wave 1 F, L's confirm change |
-| N. Events and Problems screens | `lens-app/src/screens/events/`, `lens-app/src/screens/problems/` | step 0, Wave 1 F |
-| O. Screen registration, command palette and keyboard map | `lens-app/src/palette/`, `lens-app/src/keymap.rs`, `lens-app/src/screens/mod.rs`, `lens-app/src/shell/` (registration only), `lens-app/src/app.rs` (registration only) | step 0, Wave 1 F |
+| K. srelens deployments, nodes and actions | `crates/lensai-api/src/srelens_backend/` (replaces `stubs.rs`, `tests_stubs.rs`; extends `reads.rs`, `actions.rs`) | step 0 |
+| L. Deployments screen, and the generalised confirmation request | `lensai-app/src/screens/deployments/`, `lensai-app/src/confirm/` (replaces `request_delete` with a request for any `Action`, scale's replicas input, the partial-outcome view) | step 0, Wave 1 F, Wave 2 H |
+| M. Nodes screen | `lensai-app/src/screens/nodes/` | step 0, Wave 1 F, L's confirm change |
+| N. Events and Problems screens | `lensai-app/src/screens/events/`, `lensai-app/src/screens/problems/` | step 0, Wave 1 F |
+| O. Screen registration, command palette and keyboard map | `lensai-app/src/palette/`, `lensai-app/src/keymap.rs`, `lensai-app/src/screens/mod.rs`, `lensai-app/src/shell/` (registration only), `lensai-app/src/app.rs` (registration only) | step 0, Wave 1 F |
 
 Task K detail: its own kube calls with `dryRun` and a `resourceVersion` precondition (as Wave 2
 G); watches over the raw objects so conditions, images, strategy and zone are available (the
@@ -127,9 +129,9 @@ rev, an upstream patch is the alternative and is filed in `docs/interface-reques
 `Clock`-injected restart stamp; the drain composite dry run, failing closed with `NotOffered`;
 eviction through the Eviction subresource only.
 
-Only L edits `lens-app/src/confirm/`. The shared screen registration (`Screens` in
-`lens-app/src/screens/mod.rs`, the `Screen` enum and nav groups in `lens-app/src/shell/`, and the
-wiring in `lens-app/src/app.rs`) is owned by task O, which lands first as a one-line-per-screen
+Only L edits `lensai-app/src/confirm/`. The shared screen registration (`Screens` in
+`lensai-app/src/screens/mod.rs`, the `Screen` enum and nav groups in `lensai-app/src/shell/`, and the
+wiring in `lensai-app/src/app.rs`) is owned by task O, which lands first as a one-line-per-screen
 registration; L, M and N then fill their directories. Any other shared type is filed in
 `docs/interface-requests.md`.
 
@@ -175,7 +177,7 @@ action beyond the five above.
 
 ## Task K as built (srelens deployments, nodes and actions)
 
-Files: `crates/lens-api/src/srelens_backend/` gains `raw_watch.rs` (the watch loop and its pure
+Files: `crates/lensai-api/src/srelens_backend/` gains `raw_watch.rs` (the watch loop and its pure
 reducer), `deployments.rs`, `nodes.rs` (watch plus exact converters), `patch_actions.rs` (scale,
 restart, cordon, uncordon), `drain.rs` (calls) and `drain_plan.rs` (pod selection, eviction
 answers, summaries). `stubs.rs` and `tests_stubs.rs` are deleted: they pinned the "not wired"
@@ -194,11 +196,11 @@ answers this task replaces on purpose.
   version, because `NodeRow` cannot say "unreported" (filed in `docs/interface-requests.md`).
   Taints are listed as the API reports them, including the automatic `unschedulable` taint.
 - **Patches** are JSON merge patches on the object itself (not the scale subresource), carrying
-  `metadata.resourceVersion`, sent with `dryRun=All` and then for real, field manager `lens-oss`.
+  `metadata.resourceVersion`, sent with `dryRun=All` and then for real, field manager `lensai`.
   The dry run `Accepted` summary is built from the object the server returns and is `NotOffered`
   if that object does not show the change.
 - **Restart stamp**: the backend now holds an `Arc<dyn Clock>` (default `SystemClock`; a
-  crate-private `with_clock` for tests). Until `lens-app` passes its own clock the production stamp
+  crate-private `with_clock` for tests). Until `lensai-app` passes its own clock the production stamp
   is the system clock, read inside the backend; filed. The dry run and the real call each stamp
   their own time. Format: RFC 3339 UTC, whole seconds.
 - **Drain**: cordon dry run, then one list of the pods with `spec.nodeName`, then one eviction
@@ -238,7 +240,7 @@ Pending chips on Deployments; no node shell or kubelet log (Wave 5); "Ask why" o
 
 Close-out task (before Wave 4 step 0):
 
-- [x] `lens-app` passes its clock to `SrelensBackend` (accepted request).
+- [x] `lensai-app` passes its clock to `SrelensBackend` (accepted request).
 - [x] `NodeRow.allocatable_pods` and `kubelet_version` become `Option` (accepted request); K's
   converter and M's `pods_text`/`version_text` follow.
 - [x] Deployments and Nodes keymap scopes (Up, Down, Open, FocusFilter, CloseDetail) in the one

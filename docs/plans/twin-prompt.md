@@ -71,7 +71,7 @@ before the investigation is built for real clusters. This file holds the current
    finding to settle before investigating? Re-investigate on worsening only?
 11. **Folder reads with automatic runs.** May an automatic investigation read the working folder, or only
     button runs? Does non-production also default to a PR when a folder is linked?
-12. **Rendering.** May lens-oss run the user's own helm or kustomize to verify a diff against the target?
+12. **Rendering.** May lensAI run the user's own helm or kustomize to verify a diff against the target?
 10. **Privacy view.** Should every investigation show "what was sent to the model" as a viewable record
     (the exact rendered text), stored with the incident?
 

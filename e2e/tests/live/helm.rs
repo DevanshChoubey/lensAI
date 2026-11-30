@@ -1,10 +1,10 @@
-use lens_api::Confirmation;
-use lens_core::{
+use lensai_api::Confirmation;
+use lensai_core::{
     ChangeBody, ChangeKind, DryRun, HelmBlock, HelmOp, HelmOutcome, PlanChanges, QueryErrorKind,
     QueryResult, ReleaseRef, ReleaseStatus,
 };
-use lens_e2e::scenario::BILLING;
-use lens_e2e::{Harness, WAIT, await_ticket, eventually, text_of, watch_rows};
+use lensai_e2e::scenario::BILLING;
+use lensai_e2e::{Harness, WAIT, await_ticket, eventually, text_of, watch_rows};
 
 fn release(h: &Harness, name: &str) -> ReleaseRef {
     ReleaseRef {
@@ -14,7 +14,7 @@ fn release(h: &Harness, name: &str) -> ReleaseRef {
     }
 }
 
-fn detail(h: &Harness, name: &str) -> lens_core::ReleaseDetail {
+fn detail(h: &Harness, name: &str) -> lensai_core::ReleaseDetail {
     match await_ticket(h.api.release_detail(&release(h, name))) {
         QueryResult::Value(snapshot) => snapshot.value,
         other => panic!("release detail {name}: {other:?}"),
@@ -135,7 +135,7 @@ fn real_helm_refuses_an_upgrade_of_a_pending_release_so_the_block_reason_holds_f
 fn pending_block_reason_matches_what_real_helm_does() {
     // observed: helm v4.3.2 on kindest/node:v1.30.0, 2026-11-29: a real `helm rollback reports 1`
     // on this pending-upgrade release succeeded ("Rollback was a success!"), and the rollback and
-    // uninstall dry runs below were both accepted. derived: so the reason lens-oss shows for its
+    // uninstall dry runs below were both accepted. derived: so the reason lensAI shows for its
     // pending block must not claim Helm refuses a new operation, and must say Helm itself would
     // accept a rollback or an uninstall. (Replaces the earlier test that asserted Helm refuses,
     // which was the false claim itself and could never pass; see the commit message.)

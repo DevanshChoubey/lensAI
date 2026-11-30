@@ -1,0 +1,260 @@
+//! lensAI desktop app entry point. The only crate that depends on UI crates (rule C1).
+//!
+//! The window is the shell from `design/mock/index.html`: rail, sidebar, tab bar and a content
+//! slot. `--demo` runs it on fictional clusters; otherwise it reads the user's kubeconfig.
+
+use lensai_api::{ClusterBackend, SrelensBackend};
+use lensai_core::{Clock, SystemClock};
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use lensai_app::{
+    app::{App, Services},
+    theme,
+};
+
+fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .init();
+    lensai_app::tls::install_crypto_provider();
+    let demo = std::env::args().any(|arg| arg == "--demo");
+    let options = eframe::NativeOptions {
+        viewport: viewport(),
+        wgpu_options: wgpu_options(),
+        ..eframe::NativeOptions::default()
+    };
+    eframe::run_native(
+        "lensai",
+        options,
+        Box::new(move |cc| {
+            theme::install(&cc.egui_ctx);
+            let repaint_ctx = cc.egui_ctx.clone();
+            let repaint: lensai_api::Repaint = Arc::new(move || repaint_ctx.request_repaint());
+            // One clock for the app and its backend, so the restart stamp and the UI agree.
+            let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+            let app = match make_backend(demo, &clock) {
+                Ok(backend) => {
+                    let services = services(demo);
+                    let app = App::with_services(backend, clock, repaint, services);
+                    if demo { demo_forwards(app) } else { app }
+                }
+                Err(error) => App::unavailable(format!("{error:#}")),
+            };
+            Ok(Box::new(app))
+        }),
+    )
+    .map_err(|e| anyhow::anyhow!("could not open the window: {e}"))
+}
+
+/// The window icon: the 256 px render of `design/icon/final/lensai.svg`, decoded by eframe's
+/// own PNG loader. The PNG is built into the binary, so a failure to decode it is a build defect;
+/// the window then opens with the platform's default icon and the failure is logged.
+const WINDOW_ICON_PNG: &[u8] = include_bytes!("../assets/icon/lensai-256.png");
+
+/// The main window's viewport: default size and decorations, plus the app icon and the app id the
+/// desktop entry (`lensai.desktop`) is matched by.
+fn viewport() -> egui::ViewportBuilder {
+    let viewport = egui::ViewportBuilder::default().with_app_id("lensai");
+    match eframe::icon_data::from_png_bytes(WINDOW_ICON_PNG) {
+        Ok(icon) => viewport.with_icon(icon),
+        Err(error) => {
+            tracing::warn!(%error, "the built-in window icon did not decode; using the default");
+            viewport
+        }
+    }
+}
+
+/// The wgpu surface configuration. Presenting does not wait on the compositor (`AutoNoVsync`,
+/// which picks Mailbox or Immediate): the default FIFO mode can block in the driver's image
+/// acquire when GNOME withholds frame callbacks, and the window then stops painting until the
+/// process is killed (egui/winit on Wayland with NVIDIA; see `docs/plans/ux-recheck-freeze.md`).
+/// The app repaints only on input or data, so this costs no idle CPU.
+fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
+    eframe::egui_wgpu::WgpuConfiguration {
+        surface: eframe::egui_wgpu::SurfaceConfig {
+            present_mode: eframe::egui_wgpu::wgpu::PresentMode::AutoNoVsync,
+            desired_maximum_frame_latency: Some(2),
+        },
+        ..eframe::egui_wgpu::WgpuConfiguration::default()
+    }
+}
+
+/// The one place the app picks its backend. `--demo` serves fictional clusters (when built with
+/// the `demo` feature); otherwise the srelens backend reads the user's kubeconfig files and
+/// contacts no cluster until a context is opened (rule D6).
+fn make_backend(demo: bool, clock: &Arc<dyn Clock>) -> anyhow::Result<Arc<dyn ClusterBackend>> {
+    if demo {
+        return demo_backend();
+    }
+    let paths = kubeconfig_paths(
+        std::env::var_os("KUBECONFIG"),
+        std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")),
+    )?;
+    Ok(Arc::new(SrelensBackend::new_with_clock(
+        paths,
+        Arc::clone(clock),
+    )))
+}
+
+#[cfg(feature = "demo")]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "same signature as the build without the demo feature"
+)]
+fn demo_backend() -> anyhow::Result<Arc<dyn ClusterBackend>> {
+    Ok(Arc::new(lensai_api::FixtureBackend::demo()))
+}
+
+#[cfg(not(feature = "demo"))]
+fn demo_backend() -> anyhow::Result<Arc<dyn ClusterBackend>> {
+    anyhow::bail!("this build has no demo mode (built without the `demo` feature)")
+}
+
+/// The Wave 7 services. A real run reads and writes `settings.toml` in the user's config
+/// directory, has no system sign-in (the lock ships disabled, decision O1(c)) and no provider
+/// until one is set up in Settings. `--demo` keeps its settings in memory, with the mock's
+/// protected context, a scripted sign-in and a scripted model, so the panel and the lock can be
+/// seen without an account.
+fn services(demo: bool) -> Services {
+    if demo {
+        return demo_services();
+    }
+    let settings = dirs::config_dir().map(|dir| {
+        // `settings_path` copies the file from the pre-rename `lens-oss/` directory once, so the
+        // protected (production) flags it holds are kept (rule A11).
+        Arc::new(lensai_api::SettingsStore::open(&lensai_api::settings_path(
+            &dir,
+        )))
+    });
+    Services {
+        settings,
+        ..Services::default()
+    }
+    .with_system_keychain()
+}
+
+#[cfg(feature = "demo")]
+fn demo_services() -> Services {
+    use lensai_api::{
+        AssistantParts, FixtureAuthenticator, FixtureHandle, FixtureScript, FixtureSignIn,
+        KeyVault, SettingsStore,
+    };
+    let mut settings = lensai_core::Settings::default();
+    // The mock's demo data marks `prod-payments` protected, so destructive actions there ask for
+    // the typed name. A model on this machine needs no key.
+    settings.protected.insert("prod-payments".to_owned());
+    settings.assistant.provider = Some(lensai_core::ProviderKind::Compatible);
+    settings.assistant.endpoint = Some("http://127.0.0.1:11434/v1".to_owned());
+    settings.assistant.model = Some("example-large".to_owned());
+    let handle = FixtureHandle::new(FixtureScript::AnswerAndProposal);
+    Services {
+        settings: Some(Arc::new(SettingsStore::in_memory(settings))),
+        authenticator: Some(Arc::new(FixtureAuthenticator::new([
+            FixtureSignIn::Cancel,
+            FixtureSignIn::Accept,
+        ]))),
+        assistant: Some(AssistantParts::from_fixture(&handle)),
+        vault: Some(KeyVault::memory()),
+    }
+}
+
+#[cfg(not(feature = "demo"))]
+fn demo_services() -> Services {
+    Services::default()
+}
+
+/// The mock's three port forwards, as the fixture would report them (demo only).
+#[cfg_attr(
+    not(feature = "demo"),
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "empty without the demo feature"
+    )
+)]
+fn demo_forwards(app: App) -> App {
+    #[cfg(feature = "demo")]
+    let app = app.with_demo_forwards();
+    app
+}
+
+/// The kubeconfig files to read: `KUBECONFIG` split by the OS path separator, else
+/// `<home>/.kube/config`. Reads no file.
+fn kubeconfig_paths(
+    kubeconfig: Option<OsString>,
+    home: Option<OsString>,
+) -> anyhow::Result<Vec<PathBuf>> {
+    if let Some(value) = kubeconfig.filter(|v| !v.is_empty()) {
+        let paths: Vec<PathBuf> = std::env::split_paths(&value)
+            .filter(|p| !p.as_os_str().is_empty())
+            .collect();
+        if !paths.is_empty() {
+            return Ok(paths);
+        }
+    }
+    match home.filter(|h| !h.is_empty()) {
+        Some(home) => Ok(vec![PathBuf::from(home).join(".kube").join("config")]),
+        None => anyhow::bail!("no kubeconfig location: set KUBECONFIG, or HOME for ~/.kube/config"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // provenance: derived from design/icon/final/README.md: the window icon is the 256 px render,
+    // square RGBA. Checks the bundled bytes decode with eframe's loader and land on the viewport.
+    #[test]
+    fn the_window_icon_is_the_256_px_render() {
+        let icon = eframe::icon_data::from_png_bytes(WINDOW_ICON_PNG).expect("icon decodes");
+        assert_eq!((icon.width, icon.height), (256, 256));
+        assert_eq!(icon.rgba.len(), 256 * 256 * 4);
+        assert!(viewport().icon.is_some());
+    }
+
+    // provenance: derived from the desktop entry installed as `lensai.desktop`
+    // (design/icon/final/README.md): GNOME matches a Wayland window to its entry by app id, so the
+    // id must equal the entry's basename for the dock to show the app icon.
+    #[test]
+    fn the_window_app_id_matches_the_desktop_entry() {
+        assert_eq!(viewport().app_id.as_deref(), Some("lensai"));
+    }
+
+    // provenance: derived from the field reports in docs/plans/ux-recheck-freeze.md (FIFO present
+    // blocks on Wayland when frame callbacks stop): the surface must not use a vsync-waiting mode.
+    #[test]
+    fn the_surface_does_not_wait_on_the_compositor() {
+        use eframe::egui_wgpu::wgpu::PresentMode;
+        let mode = wgpu_options().surface.present_mode;
+        assert!(!matches!(
+            mode,
+            PresentMode::AutoVsync | PresentMode::Fifo | PresentMode::FifoRelaxed
+        ));
+    }
+
+    // provenance: derived from the kubectl documentation on KUBECONFIG ("a list of paths"
+    // separated by the OS path-list separator) and the default ~/.kube/config.
+    #[test]
+    fn kubeconfig_env_splits_by_the_os_separator() {
+        let joined = std::env::join_paths(["/tmp/a.yaml", "/tmp/b.yaml"]).expect("joinable");
+        let paths = kubeconfig_paths(Some(joined), Some("/home/u".into())).expect("paths");
+        assert_eq!(
+            paths,
+            vec![PathBuf::from("/tmp/a.yaml"), PathBuf::from("/tmp/b.yaml")]
+        );
+    }
+
+    #[test]
+    fn falls_back_to_home_kube_config() {
+        let paths = kubeconfig_paths(None, Some("/home/u".into())).expect("paths");
+        assert_eq!(paths, vec![PathBuf::from("/home/u/.kube/config")]);
+        let empty = kubeconfig_paths(Some(OsString::new()), Some("/home/u".into())).expect("paths");
+        assert_eq!(empty, paths);
+    }
+
+    #[test]
+    fn no_kubeconfig_and_no_home_is_an_error() {
+        assert!(kubeconfig_paths(None, None).is_err());
+    }
+}

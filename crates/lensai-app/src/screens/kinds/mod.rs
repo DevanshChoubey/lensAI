@@ -1,0 +1,391 @@
+//! The generic list and detail for the fourteen "other kinds" (`KINDS` and `kindDetail` in
+//! `design/mock/index.html`): `StatefulSets` to Roles and bindings. One screen draws them all;
+//! the columns are `KindList::columns()` and the rows are `KindRow`s from `lensai-api`.
+//!
+//! - Cells map to widgets by variant only ([`cell`]). The screen never compares a number or works
+//!   out a state (rule C5): tones are the converter's, a column sorts by `Cell::sort_key` and the
+//!   name filter is the one thing it decides.
+//! - It says what the result is in words, never an empty table pretending zero (rule A1):
+//!   connecting, forbidden, partial (naming what is missing), unsupported, failed, empty.
+//! - The list is virtualised (rule D10) by the shared table.
+//! - The detail panel shows the facts and sections of `Api::get_kind_detail`. That read is a
+//!   ticket the app owns (a screen's state is `Clone`, a ticket is not): the screen asks for it
+//!   with [`Request::ReadKindDetail`] and finds the answer in `Feeds::kind_detail`. A link opens
+//!   its target through [`Request::Open`] when it has one.
+//! - Keys: the keymap's `Scope::Kinds` (`Rows`, `Open`, `Filter`, `Esc`), applied when the list is
+//!   drawn, as on Deployments and Nodes.
+//! - A selection and an open detail belong to the context and list they were made in; they are
+//!   dropped when either changes.
+
+pub(in crate::screens) mod cell;
+mod detail;
+pub(in crate::screens) mod list;
+mod words;
+pub(in crate::screens) use words::nav_item;
+
+#[cfg(test)]
+pub(in crate::screens) mod rig;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_detail;
+#[cfg(test)]
+mod tests_wiring;
+
+use super::side_pane::{self, Pane};
+use super::states::{self, Body};
+use super::table::{self, Sort};
+use super::{Feeds, Request, context_name, scope_words, search_box};
+use crate::shell::ContentCtx;
+use egui::{Id, Ui};
+use lensai_core::{ContextId, KindDetail, KindList, KindRow, ObjectRef, QueryResult, ResourceKind};
+
+/// An object of a list, named by where it lives. The context is part of it: a name in another
+/// context is another object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct RowKey {
+    pub(super) context: ContextId,
+    pub(super) kind: Option<ResourceKind>,
+    pub(super) namespace: Option<String>,
+    pub(super) name: String,
+}
+
+impl RowKey {
+    fn of(context: &ContextId, row: &KindRow) -> Self {
+        Self {
+            context: context.clone(),
+            kind: row.kind,
+            namespace: row.namespace.clone(),
+            name: row.name.clone(),
+        }
+    }
+
+    /// The object this key names, for the detail read. `None` for a row with no kind.
+    fn object(&self) -> Option<ObjectRef> {
+        Some(ObjectRef {
+            context: self.context.clone(),
+            namespace: self.namespace.clone(),
+            kind: self.kind?,
+            name: self.name.clone(),
+        })
+    }
+
+    fn is(&self, row: &KindRow) -> bool {
+        self.kind == row.kind && self.namespace == row.namespace && self.name == row.name
+    }
+}
+
+/// The one-shot read of an object's detail, as the app holds it for the screen.
+#[derive(Debug)]
+pub(crate) struct DetailRead {
+    /// What was asked for.
+    pub target: ObjectRef,
+    /// The answer, `None` while it is pending.
+    pub result: Option<QueryResult<KindDetail>>,
+    /// The ticket was lost: the runtime stopped before it answered.
+    pub lost: bool,
+}
+
+/// What the screen remembers between frames.
+#[derive(Debug, Clone)]
+pub(crate) struct State {
+    /// The list the rest was made for; a different list starts afresh.
+    list: Option<KindList>,
+    sort: Sort,
+    filter: String,
+    selected: Option<RowKey>,
+    /// The object whose side pane is open, and whether it is expanded.
+    pane: Pane<RowKey>,
+    /// The `/` key was pressed: put the cursor in the filter box.
+    focus_filter: bool,
+    /// Net Up and Down presses since the list was last drawn.
+    step: i32,
+    /// Enter was pressed: open the selected row's detail.
+    open: bool,
+    /// Esc was pressed: close the detail.
+    close_detail: bool,
+}
+
+impl State {
+    /// The selected row as an object, for Edit YAML. `None` for a row with no kind.
+    pub(crate) fn selected_object(&self) -> Option<ObjectRef> {
+        self.selected.as_ref().and_then(RowKey::object)
+    }
+
+    /// Takes a key of this list's keymap scope. The list applies it when it is drawn, where the
+    /// rows as shown are known.
+    pub(crate) fn key(&mut self, key: crate::keymap::Action) {
+        use crate::keymap::Action;
+        // The list is not drawn behind an expanded pane, so only Esc means anything.
+        if self.pane.is_expanded() && !matches!(key, Action::CloseDetail) {
+            return;
+        }
+        match key {
+            Action::Up => self.step -= 1,
+            Action::Down => self.step += 1,
+            Action::Open => self.open = true,
+            Action::FocusFilter => self.focus_filter = true,
+            Action::CloseDetail => self.close_detail = true,
+            Action::OpenPalette
+            | Action::OpenKeymap
+            | Action::ToggleTheme
+            | Action::SwitchContext(_)
+            | Action::Go(_)
+            | Action::OpenLogs
+            | Action::ShowYaml
+            | Action::EditYaml
+            | Action::ToggleDock
+            | Action::ToggleAssistant
+            | Action::Lock
+            | Action::OpenSettings
+            | Action::Ux(_)
+            | Action::CloseEditor
+            | Action::OpenShell
+            | Action::DryRun
+            | Action::ApplyEdit
+            | Action::DeleteSelected
+            | Action::Back
+            | Action::Close => {}
+        }
+    }
+
+    /// Starts afresh when this is another list than the one the state was made for, and drops
+    /// a selection or detail made in another context.
+    fn enter(&mut self, list: KindList, current: Option<&ContextId>) {
+        if self.list != Some(list) {
+            *self = Self {
+                list: Some(list),
+                ..Self::default()
+            };
+        }
+        let stale = |key: &Option<RowKey>| {
+            key.as_ref()
+                .is_some_and(|key| Some(&key.context) != current)
+        };
+        if stale(&self.selected) {
+            self.selected = None;
+        }
+        self.pane.close_if(|key| Some(&key.context) != current);
+    }
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            list: None,
+            sort: Sort {
+                column: list::NAME,
+                descending: false,
+            },
+            filter: String::new(),
+            selected: None,
+            pane: Pane::default(),
+            focus_filter: false,
+            step: 0,
+            open: false,
+            close_detail: false,
+        }
+    }
+}
+
+/// Draws the screen's body for `list`: the freshness line, then the table or the state it is in.
+pub(crate) fn show(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    state: &mut State,
+    list: KindList,
+    feeds: &Feeds<'_>,
+    out: &mut Vec<Request>,
+) {
+    state.enter(list, ctx.view.current);
+    // A feed of another list is the one the app has not replaced yet: connecting, not rows.
+    let feed = feeds.kind.as_ref().filter(|(of, _)| *of == list);
+    let result = feed.and_then(|(_, feed)| feed.result);
+    let (singular, plural) = words::nouns(list);
+    ctx.list_freshness_line(
+        ui,
+        result,
+        (singular, plural),
+        feed.and_then(|(_, feed)| feed.started),
+    );
+    ui.add_space(12.0);
+    let theme = ctx.theme;
+    let theme = &theme;
+    let name = context_name(ctx).to_owned();
+    let scope = if words::cluster_scoped(list) {
+        "this cluster".to_owned()
+    } else {
+        scope_words(ctx.view.scope).to_owned()
+    };
+    let (name, scope) = (name.as_str(), scope.as_str());
+    match states::classify(result) {
+        Body::Connecting => states::connecting(ui, theme, plural, name),
+        Body::Forbidden(error) => states::forbidden(ui, theme, plural, name, scope, error),
+        Body::Failed(error) => states::failed(ui, theme, plural, name, error),
+        Body::Unsupported(reason) => states::unsupported(ui, theme, plural, reason),
+        Body::Rows {
+            rows,
+            live,
+            missing,
+        } => {
+            if let Some(missing) = missing {
+                states::partial_notice(ui, theme, plural, missing);
+            }
+            if !rows.is_empty() {
+                body(ui, ctx, state, list, rows, feeds, out);
+            } else if missing.is_some() {
+                states::empty_but_partial(ui, theme, plural);
+            } else {
+                states::empty(ui, theme, plural, scope, live);
+            }
+        }
+    }
+}
+
+/// The filter and table on the left and, when a row is open, the side pane on the right.
+fn body(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    state: &mut State,
+    list: KindList,
+    rows: &[KindRow],
+    feeds: &Feeds<'_>,
+    out: &mut Vec<Request>,
+) {
+    // Esc steps the pane back whatever else is on screen, including a list narrowed to nothing.
+    if std::mem::take(&mut state.close_detail) {
+        state.pane.escape();
+    }
+    let Some(key) = state.pane.key().cloned() else {
+        // The mock clears the selection with the pane (design/mock/NOTES.md, Object side pane).
+        state.selected = None;
+        if feeds.kind_detail.is_some() {
+            out.push(Request::DropKindDetail);
+        }
+        list_pane(ui, ctx, state, (list, rows), false);
+        return;
+    };
+    ask_for_detail(&key, feeds, out);
+    let theme = ctx.theme;
+    let split = side_pane::begin(ui, state.pane.mode());
+    split.list_ui(ui, |ui| list_pane(ui, ctx, state, (list, rows), true));
+    let label = words::nouns(list).0;
+    let event = split.pane_ui(ui, &theme, (label, "Close details"), |ui| {
+        let row = rows.iter().find(|r| key.is(r));
+        let read = feeds
+            .kind_detail
+            .filter(|read| key.object().as_ref() == Some(&read.target));
+        match detail::show(ui, ctx, list, &key, row, read) {
+            Some(detail::Event::Open(target)) => out.push(Request::Open(target)),
+            Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
+            Some(detail::Event::Forward(target)) => out.push(Request::Forward(target)),
+            None => {}
+        }
+    });
+    if let Some(event) = event {
+        state.pane.apply(event);
+    }
+}
+
+/// Asks the app to read the open object's detail unless it already is (idempotent: asking again
+/// before the app has acted is harmless).
+fn ask_for_detail(key: &RowKey, feeds: &Feeds<'_>, out: &mut Vec<Request>) {
+    let Some(object) = key.object() else {
+        return;
+    };
+    if feeds.kind_detail.map(|read| &read.target) != Some(&object) {
+        out.push(Request::ReadKindDetail(object));
+    }
+}
+
+fn list_pane(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    state: &mut State,
+    (list, rows): (KindList, &[KindRow]),
+    narrowed: bool,
+) {
+    let theme = ctx.theme;
+    let filter = search_box(ui, &theme, &mut state.filter, "Filter by name");
+    if std::mem::take(&mut state.focus_filter) {
+        filter.request_focus();
+    }
+    ui.add_space(12.0);
+    let shown = list::visible(rows, &state.filter, state.sort);
+    if shown.is_empty() {
+        // Nothing to move over or open: the keys do not wait for rows that may come later.
+        state.step = 0;
+        state.open = false;
+        states::no_match(ui, &theme, words::nouns(list).1, state.filter.trim());
+        return;
+    }
+    keys(ui, state, &shown, ctx);
+    let mut columns = list::columns(list);
+    if narrowed {
+        table::drop_optional(&mut columns);
+    }
+    let picked = list::show(ui, ctx, state, &columns, &shown);
+    if let Some(column) = picked.sort {
+        state.sort = state.sort.clicked(column);
+    }
+    if let Some(key) = picked.clicked {
+        // A single click selects the row and opens its pane.
+        state.selected = Some(key.clone());
+        state.pane.select(key);
+        side_pane::picked(ui.ctx());
+    }
+    if let Some(key) = picked.opened {
+        state.pane.expand(key);
+    }
+}
+
+/// Applies the keys the keymap handed over ([`State::key`]) to the list as shown.
+fn keys(ui: &mut Ui, state: &mut State, shown: &[&KindRow], ctx: &ContentCtx<'_>) {
+    let step = i64::from(std::mem::take(&mut state.step));
+    let enter = std::mem::take(&mut state.open);
+    let Some(current) = ctx.view.current else {
+        return;
+    };
+    if step != 0 {
+        let position = state
+            .selected
+            .as_ref()
+            .and_then(|s| shown.iter().position(|r| s.is(r)));
+        let last = shown.len().saturating_sub(1);
+        let target = match position {
+            None => 0,
+            Some(index) => usize::try_from(
+                i64::try_from(index)
+                    .unwrap_or(i64::MAX)
+                    .saturating_add(step)
+                    .max(0),
+            )
+            .unwrap_or(0)
+            .min(last),
+        };
+        state.selected = shown.get(target).map(|r| RowKey::of(current, r));
+        // The pane follows the selection.
+        if let Some(key) = state.selected.clone() {
+            state.pane.select(key);
+        }
+        scroll_to(ui, target);
+    }
+    if enter && let Some(selected) = state.selected.clone() {
+        state.pane.expand(selected);
+    }
+}
+
+/// Scrolls the table so row `index` is in view.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn scroll_to(ui: &Ui, index: usize) {
+    let id = ui.make_persistent_id(Id::new("kinds-table"));
+    let mut scroll = egui::scroll_area::State::load(ui.ctx(), id).unwrap_or_default();
+    let top = table::row_height(ui.ctx()) * f32::from(u16::try_from(index).unwrap_or(u16::MAX));
+    let view = (ui.available_height() - table::HEADER_HEIGHT).max(table::row_height(ui.ctx()));
+    if top < scroll.offset.y {
+        scroll.offset.y = top;
+    } else if top + table::row_height(ui.ctx()) > scroll.offset.y + view {
+        scroll.offset.y = top + table::row_height(ui.ctx()) - view;
+    }
+    scroll.store(ui.ctx(), id);
+}

@@ -1,10 +1,10 @@
 use crate::pod_with_prefix;
-use lens_api::{Confirmation, NodeShellCleanup, TerminalSession};
-use lens_core::{
+use lensai_api::{Confirmation, NodeShellCleanup, TerminalSession};
+use lensai_core::{
     ObjectRef, QueryErrorKind, QueryResult, ResourceKind, TermSize, TermState, TerminalKind,
 };
-use lens_e2e::scenario::{LEDGER, NODE, PAYMENTS};
-use lens_e2e::{Harness, WAIT, await_ticket, eventually, watch_rows};
+use lensai_e2e::scenario::{LEDGER, NODE, PAYMENTS};
+use lensai_e2e::{Harness, WAIT, await_ticket, eventually, watch_rows};
 
 fn ledger_pod(h: &Harness) -> ObjectRef {
     let watch = h.api.watch_pods(&h.context, Harness::ns(PAYMENTS));
@@ -117,7 +117,7 @@ fn the_node_shell_is_gated_lands_on_the_node_and_cleans_up_its_pod() {
         await_ticket(h.api.prepare_node_shell(h.context.clone(), NODE.to_owned())).expect("plan");
     assert_eq!(plan.image(), "alpine:3.22");
     assert!(
-        matches!(plan.dry_run(), lens_core::DryRun::Accepted { .. }),
+        matches!(plan.dry_run(), lensai_core::DryRun::Accepted { .. }),
         "{:?}",
         plan.dry_run()
     );
@@ -128,7 +128,7 @@ fn the_node_shell_is_gated_lands_on_the_node_and_cleans_up_its_pod() {
             "get",
             "pods",
             "-l",
-            "app.kubernetes.io/managed-by=lens-oss",
+            "app.kubernetes.io/managed-by=lensai",
             "-o",
             "name",
         ])
