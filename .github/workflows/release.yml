@@ -1,8 +1,11 @@
 name: release
 # Builds lensai and lensai-mcp-bridge for five targets and publishes them to a GitHub Release.
 # Pushing a v* tag runs it. Run it by hand (Actions tab, or `gh workflow run release.yml -f tag=vX.Y.Z`)
-# to release an existing tag without moving it. `dry_run` builds and packages but publishes nothing.
-# The binaries are not code-signed or notarized; no signing secrets are used.
+# to release an existing tag without moving it. `dry_run` builds and packages the branch it is run on
+# (`--ref <branch>`), names the files after `tag`, and publishes nothing.
+# Each target also gets an installer: a .deb on Linux, a .dmg on macOS, an Inno Setup .exe on
+# Windows (packaging/). Nothing is code-signed with a certificate or notarized; no signing secrets
+# are used. The macOS app is signed ad hoc.
 on:
   push:
     tags: ['v*']
@@ -13,7 +16,7 @@ on:
         required: true
         type: string
       dry_run:
-        description: Build and package only; do not create or change the release
+        description: Build and package the chosen branch only; do not create or change the release
         required: false
         default: false
         type: boolean
@@ -48,8 +51,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The tag's own commit, so a release is built from exactly what the tag names.
-          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          # The tag's own commit, so a release is built from exactly what the tag names. A dry run
+          # builds the branch it was started on instead, with the tag used only for file names, so
+          # a workflow change can be tried before it is merged.
+          ref: ${{ github.event_name == 'workflow_dispatch' && (inputs.dry_run && github.sha || format('refs/tags/{0}', inputs.tag)) || github.ref }}
       - name: Check the tag name
         shell: bash
         run: |
@@ -87,12 +92,22 @@ jobs:
           cp "target/$TARGET/release/lensai" "target/$TARGET/release/lensai-mcp-bridge" "$stage/"
           cp LICENSE-AGPL LICENSE-MIT LICENSE-APACHE NOTICE LICENSING.md README.md "$stage/"
           if [ "$RUNNER_OS" = "Linux" ]; then
-            # The repo has the app icon but no .desktop entry, so only the icon ships.
             mkdir -p "$stage/icons"
             cp -r design/icon/final/hicolor "$stage/icons/"
+            cp packaging/linux/lensai.desktop "$stage/"
           fi
           tar -C "$RUNNER_TEMP" -czf "dist/$name.tar.gz" "$name"
           ls -l "dist/$name.tar.gz"
+
+      - name: Package the .deb (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash packaging/linux/package.sh "$TAG" "$TARGET" "target/$TARGET/release" dist
+
+      - name: Package the .dmg (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash packaging/macos/package.sh "$TAG" "$TARGET" "target/$TARGET/release" dist
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -106,6 +121,17 @@ jobs:
           cp LICENSE-AGPL LICENSE-MIT LICENSE-APACHE NOTICE LICENSING.md README.md "$stage/"
           (cd "$RUNNER_TEMP" && 7z a -tzip "$GITHUB_WORKSPACE/dist/$name.zip" "$name" >/dev/null)
           ls -l "dist/$name.zip"
+
+      - name: Install Inno Setup (Windows)
+        if: runner.os == 'Windows'
+        run: choco install innosetup --no-progress -y
+
+      - name: Package the installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = "$(Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6');$env:PATH"
+          ./packaging/windows/package.ps1 -Tag $env:TAG -ReleaseDir "target\$env:TARGET\release" -OutDir dist
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -138,7 +164,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          (cd dist && sha256sum lensai-* > SHA256SUMS && cat SHA256SUMS)
+          (cd dist && sha256sum lensai* > SHA256SUMS && cat SHA256SUMS)
           notes="$RUNNER_TEMP/notes.md"
           version="${TAG#v}"
           : > "$notes"
@@ -158,11 +184,17 @@ jobs:
             echo ""
             echo "---"
             echo ""
+            echo "### Installers"
+            echo ""
+            echo '- **Windows:** `*-setup.exe` installs for the current user (no admin rights needed); the `.zip` holds the same programs.'
+            echo '- **macOS:** open the `.dmg` and drag lensAI to Applications. `aarch64` is Apple silicon, `x86_64` is Intel.'
+            echo '- **Debian and Ubuntu:** `sudo apt install ./lensai_<version>_<arch>.deb`. Other Linux: the `.tar.gz`.'
+            echo ""
             echo "### Unsigned binaries"
             echo ""
             echo "These binaries are not code-signed or notarized."
             echo ""
-            echo '- **macOS:** Gatekeeper blocks the first launch. Right-click the app and choose Open, or clear the quarantine flag with `xattr -d com.apple.quarantine <file>`.'
+            echo '- **macOS:** the app is signed ad hoc only, so Gatekeeper blocks the first launch. Choose Open Anyway in System Settings > Privacy & Security, or clear the quarantine flag with `xattr -d com.apple.quarantine /Applications/lensAI.app`.'
             echo '- **Windows:** SmartScreen warns on the first run. Choose "More info", then "Run anyway".'
             echo ""
             echo 'Check downloads against `SHA256SUMS`.'
