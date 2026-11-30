@@ -28,13 +28,13 @@ and EKS mode (see the twin rows below).
 | Pod detail | Click a pod, or `↑`/`↓` on Pods | Overview, YAML, Events, Logs tabs; actions with keys; crash notice |
 | Deployments | `D` | Ready, up to date, image; row opens rollout state, ReplicaSets, pods, scale dialog |
 | Other kinds | Sidebar (StatefulSets ... Roles) | Real lists with fictional rows; each row opens a detail panel (Service endpoints, Ingress rules and TLS, Job pods, CronJob runs, and so on) |
-| Secrets | Config > Secrets | Row opens keys with sizes, values hidden; Reveal shows one key for 60 seconds after a confirmation (destructive style, rule A4; typed name on protected contexts), with a countdown, Hide, and "Hidden again" after it expires or on a context switch; forbidden state |
+| Secrets | Config > Secrets | 14 secrets with a filter on name, type and namespace (never key names or values). Row opens keys with sizes, values hidden; Reveal shows one key for 60 seconds after a confirmation (destructive style, rule A4; typed name on protected contexts), with a countdown, Hide, and "Hidden again" after it expires or on a context switch; forbidden state |
 | Custom resources | Custom resources > By API group | Kinds grouped by API group, forbidden kinds marked; a kind opens its definition and instances |
 | Edit YAML | `Y` on a pod, or Edit | Diff view, dry-run result, what changes, schema/version/owner checks. Mock states: dry run passed, not valid YAML (Edit view, the parse error line marked, Dry run and Apply disabled, nothing sent), dry run rejected by the server (admission webhook or a field type error from strict validation, Apply disabled), conflict (both versions side by side, reload keeping edits or discard), a Secret (not supported: nothing read, Dry run and Apply disabled, D7). A forward to a Service port the Service lacks ends as "Not supported" naming its ports, never retried |
 | Logs | `L`, or Logs tab | Multi-pod stream, level and pod filters, volume histogram, dropped-lines marker |
 | Terminals | Tools > Terminals, `Ctrl+J` | Dock at the bottom: local kubectl, pod exec, node shell, each bound to a context. Mock states: open, session ended (why and when, text kept until the tab closes), no shell in container (`#term=noshell`: "This container has no shell", the shells tried in order, the `kubectl debug` command to copy and Open logs; the app never starts a debug container itself, it would change the pod), leftover node-shell pod found on start (offered for deletion through the confirmation, never deleted silently) |
 | Port forwards | `F` | Active and reconnecting forwards; New forward dialog |
-| Helm releases | `H` | Releases read from Helm storage Secrets (a snapshot, re-read every 30 s and with F5), with Values, Diff, History and Notes tabs; rollback and uninstall (destructive, bound to the revision shown; typed name on protected contexts); install and upgrade dialogs (drawn for the end state; Wave 6 builds them disabled, they need chart repositories and the network). Values stay hidden behind a confirmed 60 second reveal; Secret manifests in the diff show key names only. Mock states (Helm selector): ok with values hidden, values revealed, release pending-upgrade (ledger-sync: Upgrade, Roll back and Uninstall disabled with the reason), no helm binary (write buttons disabled with what to install; Toolbox row agrees), a revision that could not be read (History row and a list row marked, never dropped), dry run refused (confirm disabled), revision moved at confirm (nothing run), helm failed (release read again, Helm's message shown once). Also driven by the existing selectors: Secrets forbidden (cannot read releases), Partial (RBAC) (namespaces missing, named), Empty (says other storage drivers are not read) |
+| Helm releases | `H` | Filter on release, chart and namespace. Releases read from Helm storage Secrets (a snapshot, re-read every 30 s and with F5), with Values, Diff, History and Notes tabs; rollback and uninstall (destructive, bound to the revision shown; typed name on protected contexts); install and upgrade dialogs (drawn for the end state; Wave 6 builds them disabled, they need chart repositories and the network). Values stay hidden behind a confirmed 60 second reveal; Secret manifests in the diff show key names only. Mock states (Helm selector): ok with values hidden, values revealed, release pending-upgrade (ledger-sync: Upgrade, Roll back and Uninstall disabled with the reason), no helm binary (write buttons disabled with what to install; Toolbox row agrees), a revision that could not be read (History row and a list row marked, never dropped), dry run refused (confirm disabled), revision moved at confirm (nothing run), helm failed (release read again, Helm's message shown once). Also driven by the existing selectors: Secrets forbidden (cannot read releases), Partial (RBAC) (namespaces missing, named), Empty (says other storage drivers are not read) |
 | Topology | `T` | Ingress, Services, workloads and external hosts in layers, with a side panel that says why each edge exists. Red edges lead to something not fully ready; edges to hosts outside the cluster are dotted and "not checked". Mock states (Topology selector): ok, no workloads in scope, every workload kind forbidden (page-level no access panel) (says what to do), partial (Ingresses forbidden: the dashed "not readable" box stands where they would be), capped (150 of 412 objects; hidden counts by kind; every not-ready object is always shown; the dashed "Hidden / + 262 more objects" box sits under the first Ingress), Ingress rules to a resource backend (the footer adds "2 Ingress rules send to a resource backend, which is not drawn."; shown only when the count is above zero), connecting (Ingresses and EndpointSlices have not answered: the card names the kinds still waited for and says nothing is drawn until all six have answered; this is not an empty cluster). A card is amber when at least half of its replicas or endpoints are ready but not all (fraud-score 1 of 2), red when fewer than half are (payments-gateway 1 of 3); an edge is red when its target is red and dotted when its target is outside the cluster or outside the scope |
 | Toolbox | Tools > Toolbox | CLI tools on PATH, exec-auth plugins and their state |
 | App log | Tools > App log | The app's own log, with no secrets or object contents |
@@ -438,9 +438,45 @@ to the table header on Pods, 130 px on Rollouts. After: one header row; the tabl
   (name or namespace), `#screen=pods&fresh=stale`, `&fresh=down`, `#screen=nodes&fresh=snapshot`.
 - For the egui build: the title row lives in the app's content slot while the screens start at the freshness line,
   so this design moves the freshness state and the filter into the content slot's row (one shared header, not a
-  per-screen copy). Not drawn: the Argo CD, Flux, Secrets and Helm lists have the compact header in the mock but no
-  filter field yet; the app gives them the field through the shared header. Topology's "Connecting" line and the
+  per-screen copy). The Argo CD, Flux, Secrets and Helm lists got the filter field in Wave 15 (next section). Topology's "Connecting" line and the
   Twin header keep the old full-width line.
+
+## List filter on Argo CD, Flux, Secrets and Helm (Wave 15, 2026-12-01)
+
+The four lists that had the compact header but no filter field get the same field (`#lf`), the same "N of M" and
+clear button, the same keys (`/`, `Esc` twice, `↓`/`Enter`), the same per context and screen memory, and the same
+"No <kind> match" state. In the mock these four lists are not narrowed by the namespace scope, so the field matches
+the namespace column always, and "No ... match" never says "in <namespace>" (`noMatch(noun, total, false)`). Argo CD
+and Flux list every namespace by design. For Helm and Secrets this is a mock limitation (their empty and forbidden
+states already speak of the chosen namespaces): in the app they follow the namespace scope, and there the Wave 14 rule
+holds, the namespace is matched only while the list spans more than one namespace. The placeholder
+names what is matched. Case is ignored; display only (rule C5): the count in the state stays the full count.
+
+| Screen | Filter matches | Placeholder | Decisions |
+| --- | --- | --- | --- |
+| Argo CD applications | name, project, destination namespace | Filter by name, project or namespace | Every Application lives in `argocd`, so its own namespace would match all rows; the destination namespace is what people search for. Ticks on rows the filter hides stay ticked (as in the namespace picker) and the toolbar says so: "2 selected, 1 hidden by the filter"; "Sync 2 applications" still means both, and the confirmation lists each name. The unknown-value notice stays above the list whatever the filter hides. |
+| Flux resources | name, kind, namespace | Filter by name, kind or namespace | Kind is matched so "helmrelease" or "kustomization" narrows by kind. The "1 failing, 1 suspended" notice keeps counting the whole list. Not installed and forbidden (`toolGateScreen`) have no field. |
+| Secrets | name, type, namespace | Filter by name, type or namespace | Never key names, never values: only what the row shows is matched ("password" matches nothing, as the shot shows); a line under the list says so. Type lets "service-account" or "basic-auth" find Secrets by type when the name does not say it. The forbidden state has no field. The mock list grows from 3 to 14 fictional rows so it agrees with the "14" in the sidebar and the header (the header now reads the row count); each added row's pane lists key names that agree with its Keys count (`SECRET_META`). Rows keep their index key, so a filtered row opens its own Secret. Helm storage Secrets (`helm.sh/release.v1`) are left out of the mock list: whether they get a Reveal is a separate question. |
+| Helm releases | release name, chart, namespace | Filter by release, chart or namespace | Field only on the list: the forbidden and empty states have none. The unreadable release (`helm=unreadable`) matches on its name and namespace only (its chart is unknown) and counts in "N of M"; its notice stays above the list. As on Pods, an open release stays open in the pane when the filter hides its row. |
+
+Deep links (add `&theme=dark&mockmin=1`): `#screen=argo-apps&q=pay&asel=payments-gateway,cart-worker`,
+`#screen=argo-apps&q=zz-nothing`, `#screen=flux&q=helmrelease`, `#screen=flux&q=zz-nothing`, `#screen=secrets&q=tls&gsel=secrets:3`,
+`#screen=secrets&q=service-account`, `#screen=secrets&q=password`, `#screen=helm&q=pay`, `#screen=helm&q=zz-nothing`,
+`#screen=helm&helm=unreadable&q=batch`.
+
+Shots in `design/mock-shots-w15/`, 1440x900, dark, taken with headless Chrome from `file://` (the app's built-in
+browser pane refused `file://` paths):
+
+- Before: `before-argo-apps.png`, `before-flux.png`, `before-secrets.png`, `before-helm.png`.
+- After, no text: `after-argo-apps.png`, `after-flux.png`, `after-secrets.png`, `after-helm.png`.
+- After, filtered: `after-argo-apps-filter.png` (with a ticked row hidden), `after-flux-filter.png`,
+  `after-secrets-filter.png` (a filtered row open in the pane), `after-secrets-type.png`, `after-helm-filter.png`, `after-helm-unreadable-filter.png`.
+- After, no rows match: `after-argo-apps-nomatch.png`, `after-flux-nomatch.png`, `after-secrets-nomatch.png` (a key
+  name, which is never matched), `after-helm-nomatch.png`.
+
+For the egui build: the field comes through the shared header, as in Wave 14; each of these screens supplies its
+own match fields. Not drawn: a filter on Secret sync and the other
+Wave 11 screens (Scaling, KEDA, Karpenter).
 
 ## UX review, Wave 12 (2026-11-30)
 

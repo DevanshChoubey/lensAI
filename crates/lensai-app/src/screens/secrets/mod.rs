@@ -8,10 +8,12 @@
 //!   no ticket and nothing that prints one (rule D7); it is `Clone` and `Debug` like the others.
 //! - It says what the result is in words, never an empty table pretending zero (rule A1):
 //!   connecting, forbidden, partial (naming what is missing), unsupported, failed, empty.
-//! - Rows come from `lensai-api` as given. The screen sorts them by `CellKey` and filters by name;
-//!   it works nothing else out (rule C5). The mock's "Used by" fact and its "14 secrets" count are
+//! - Rows come from `lensai-api` as given. The screen sorts them by `CellKey` and the header's
+//!   list filter matches name, type and namespace, never key names or values (Wave 15); it works
+//!   nothing else out (rule C5). The mock's "Used by" fact and its "14 secrets" count are
 //!   left out: no engine source for the first, and the freshness line already counts the rows.
-//! - Keys: the keymap's `Scope::Kinds` (rows, open, filter, Esc), as on the generic lists.
+//! - Keys: the keymap's `Scope::Kinds` (rows, open, filter, Esc), as on the generic lists. `↓`
+//!   or `Enter` in the filter moves to the rows.
 //! - A selection, an open panel and a value belong to the context they were made in.
 
 mod detail;
@@ -22,16 +24,18 @@ mod rig;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_filter;
+#[cfg(test)]
 mod tests_leaks;
 
 use super::side_pane::{self, Pane};
 use super::states::{self, Body};
 use super::table::{self, Sort};
-use super::{Feeds, Request, context_name, scope_words, search_box};
+use super::{Feeds, Request, context_name, scope_words};
 use crate::confirm::RevealView;
-use crate::shell::ContentCtx;
+use crate::shell::{ContentCtx, FilterSpec};
 use egui::{Id, Ui, vec2};
-use lensai_core::{ContextId, ObjectRef, ResourceKind, SecretRow};
+use lensai_core::{ContextId, NamespaceScope, ObjectRef, ResourceKind, SecretRow};
 
 /// A secret, named by where it lives. The context is part of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,11 +73,9 @@ impl Key {
 #[derive(Debug, Clone)]
 pub(crate) struct State {
     sort: Sort,
-    filter: String,
     selected: Option<Key>,
     /// The secret whose side pane is open, and whether it is expanded.
     pane: Pane<Key>,
-    focus_filter: bool,
     /// Net Up and Down presses since the list was last drawn.
     step: i32,
     open: bool,
@@ -87,10 +89,8 @@ impl Default for State {
                 column: list::NAME,
                 descending: false,
             },
-            filter: String::new(),
             selected: None,
             pane: Pane::default(),
-            focus_filter: false,
             step: 0,
             open: false,
             close_detail: false,
@@ -110,9 +110,10 @@ impl State {
             Action::Up => self.step -= 1,
             Action::Down => self.step += 1,
             Action::Open => self.open = true,
-            Action::FocusFilter => self.focus_filter = true,
             Action::CloseDetail => self.close_detail = true,
-            Action::OpenPalette
+            // The header's list filter takes `/` (`crate::shell::request_filter_focus`).
+            Action::FocusFilter
+            | Action::OpenPalette
             | Action::OpenKeymap
             | Action::ToggleTheme
             | Action::SwitchContext(_)
@@ -181,6 +182,9 @@ pub(crate) fn show(
             live,
             missing,
         } => {
+            if !rows.is_empty() {
+                filter_field(ui, ctx, state, rows);
+            }
             if let Some(missing) = missing {
                 states::partial_notice(ui, theme, "secrets", missing);
             }
@@ -195,7 +199,37 @@ pub(crate) fn show(
     }
 }
 
-/// The filter and table on the left and, when a row is open, the side pane on the right.
+/// Whether the list spans namespaces, so the filter matches the namespace too (the Wave 14 rule).
+fn by_namespace(ctx: &ContentCtx<'_>) -> bool {
+    matches!(ctx.view.scope, NamespaceScope::All)
+}
+
+/// The list filter in the header, over a list with rows (the forbidden and empty states have
+/// none). `↓` or `Enter` in it moves to the first row shown.
+fn filter_field(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut State, rows: &[SecretRow]) {
+    let by_namespace = by_namespace(ctx);
+    let shown = rows
+        .iter()
+        .filter(|r| list::matches(r, ctx.filter(), by_namespace))
+        .count();
+    let spec = FilterSpec {
+        noun: "secrets",
+        shown,
+        total: rows.len(),
+        by_namespace,
+        hint: Some(if by_namespace {
+            "Filter by name, type or namespace"
+        } else {
+            "Filter by name or type"
+        }),
+        to_rows: true,
+    };
+    if ctx.filter_field(ui, &spec) {
+        state.step += 1;
+    }
+}
+
+/// The table on the left and, when a row is open, the side pane on the right.
 fn body(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -241,8 +275,8 @@ fn body(
     }
 }
 
-/// The room the note under the list takes: its gap and one line.
-const NOTE_HEIGHT: f32 = 34.0;
+/// The room the note under the list takes: its gap and two lines (it wraps beside a pane).
+const NOTE_HEIGHT: f32 = 52.0;
 
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn list_pane(
@@ -252,17 +286,21 @@ fn list_pane(
     rows: &[SecretRow],
     narrowed: bool,
 ) {
-    let theme = ctx.theme;
-    let filter = search_box(ui, &theme, &mut state.filter, "Filter by name");
-    if std::mem::take(&mut state.focus_filter) {
-        filter.request_focus();
-    }
-    ui.add_space(12.0);
-    let shown = list::visible(rows, &state.filter, state.sort);
+    let shown = list::visible(rows, (ctx.filter(), by_namespace(ctx)), state.sort);
     if shown.is_empty() {
         state.step = 0;
         state.open = false;
-        states::no_match(ui, &theme, "secrets", state.filter.trim());
+        let filter = ctx.filter().trim().to_owned();
+        let miss = states::Miss {
+            nouns: ("secret", "secrets"),
+            filter: &filter,
+            total: rows.len(),
+            scope: Some(ctx.view.scope),
+        };
+        if states::list_no_match(ui, &ctx.theme, &miss) {
+            ctx.clear_filter();
+        }
+        note(ui, ctx);
         return;
     }
     keys(ui, state, &shown, ctx);
@@ -285,12 +323,23 @@ fn list_pane(
     if let Some(key) = picked.opened {
         state.pane.expand(key);
     }
+    note(ui, ctx);
+}
+
+/// The line under the list (the mock's `.muted` under the Secrets table): values stay hidden,
+/// and the filter never matches key names or values.
+fn note(ui: &mut Ui, ctx: &ContentCtx<'_>) {
     ui.add_space(10.0);
-    ui.label(
-        egui::RichText::new(
-            "Values stay hidden until you reveal them, and they never go to logs or the assistant.",
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(
+                "Values stay hidden until you reveal them, and they never go to logs or the \
+                 assistant. The filter matches name, type and namespace only, never key names or \
+                 values.",
+            )
+            .color(ctx.theme.palette.ink_3),
         )
-        .color(ctx.theme.palette.ink_3),
+        .wrap(),
     );
 }
 
