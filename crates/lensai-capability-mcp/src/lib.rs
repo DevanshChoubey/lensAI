@@ -1,5 +1,5 @@
 // Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
+// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
 //! Bridges the capability registry to the Model Context Protocol.
 
 mod agent_text;
@@ -527,7 +527,7 @@ mod tests {
         assert_eq!(out, json!({ "echo": "hi" }));
     }
 
-    /// An app's logs and runtime metrics are for srelens's own UI (#575): an
+    /// An app's logs and runtime metrics are for lensai's own UI (#575): an
     /// agent's context goes to its LLM provider, and a sidecar's stderr is text
     /// a third party wrote. So a UI-only capability is neither a tool nor
     /// callable as one, on any path the server has.
@@ -541,7 +541,7 @@ mod tests {
         ));
         reg.register(
             Capability::read_only("app.logs", "an app's log", |_| async {
-                Ok(json!({"lines": ["srelens: the extension is running"]}))
+                Ok(json!({"lines": ["lensai: the extension is running"]}))
             })
             .only_in_the_ui(),
         );

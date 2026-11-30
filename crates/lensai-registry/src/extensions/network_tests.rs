@@ -532,7 +532,7 @@ async fn the_loopback_switch_belongs_to_an_app_that_requests_network_http_and_su
         refused.contains("does not request network.http"),
         "{refused}"
     );
-    // `@srelens/core` sends the camelCase name; the Rust spelling is refused, so a
+    // `@lensai/core` sends the camelCase name; the Rust spelling is refused, so a
     // wrapper that drifted to it would fail here instead of saving nothing.
     let snake = configure(
         json!({"action":"loopbackHttp","id":"org.example.argocd","allow_loopback_http":false}),

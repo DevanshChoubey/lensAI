@@ -310,7 +310,7 @@ pub fn query_pod_endpoint_capability(cache: Arc<ClientCache>) -> Capability {
 
                     // Format HTTP/1.1 request
                     let req = format!(
-                        "GET {} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nUser-Agent: srelens\r\nAccept: */*\r\nConnection: close\r\n\r\n",
+                        "GET {} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nUser-Agent: lensai\r\nAccept: */*\r\nConnection: close\r\n\r\n",
                         clean_path, port
                     );
 

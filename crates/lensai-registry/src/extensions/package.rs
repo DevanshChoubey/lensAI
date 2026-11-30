@@ -1,10 +1,10 @@
-//! The `.srelens-extension` package (#562): an app's manifest and its files in one archive,
+//! The `.lensai-extension` package (#562): an app's manifest and its files in one archive,
 //! with one digest list naming every file and one publisher signature over that list.
 //!
 //! A package is a gzip-compressed POSIX tar laid out as:
 //!
 //! ```text
-//! example.srelens-extension
+//! example.lensai-extension
 //! ├── extension.json      the manifest, exactly as a single-file release carries it
 //! ├── README.md
 //! ├── LICENSE
@@ -50,7 +50,7 @@ pub(super) const DIGESTS: &str = "digests.json";
 pub(super) const SIGNATURE: &str = "digests.json.sig";
 /// What a digest list says it is, so neither a manifest nor anything else signed with the
 /// same key can pass for one.
-const FORMAT: &str = "srelens-extension-package";
+const FORMAT: &str = "lensai-extension-package";
 const FORMAT_VERSION: u32 = 1;
 /// The platforms `bin/` may hold binaries for: the ones an executable app's sidecar may
 /// ship for (#574).
@@ -622,7 +622,7 @@ pub(super) fn binary_problems(
         problems.push(
             Code::InvalidKind,
             "kind",
-            "An executable app is installed from a package (.srelens-extension) that carries its binaries under bin/",
+            "An executable app is installed from a package (.lensai-extension) that carries its binaries under bin/",
         );
         return;
     };

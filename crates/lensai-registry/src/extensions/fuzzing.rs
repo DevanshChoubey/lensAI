@@ -38,7 +38,7 @@ fn test_root() -> &'static TrustRoot {
     ROOT.get_or_init(testing::root)
 }
 
-/// The test root's shipped srelens and test publisher delegations, and Example Labs as a
+/// The test root's shipped lensai and test publisher delegations, and Example Labs as a
 /// catalog delegates it.
 fn delegations() -> &'static Delegations {
     static DELEGATIONS: OnceLock<Delegations> = OnceLock::new();

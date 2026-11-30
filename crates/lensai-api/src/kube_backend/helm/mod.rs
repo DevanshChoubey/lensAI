@@ -1,7 +1,7 @@
 //! Helm releases over the API server and the user's `helm` (Wave 6 task H1).
 //!
 //! Reads come from the `sh.helm.release.v1` Secrets, not from `helm`, so they need no binary
-//! (rules A1, D5, D7; why srelens' own read functions are not used is in
+//! (rules A1, D5, D7; why lensai' own read functions are not used is in
 //! `docs/plans/wave-6.md`). Writes run `helm` through [`runner`], so a confirmed run can outlive
 //! the app. `Api` owns the gate, the per-release lock and the check after a run; this module
 //! answers the `ClusterBackend` questions only.
@@ -58,7 +58,7 @@ use std::sync::{Arc, Once};
 use store::ReadFail;
 
 /// Removes scoped kubeconfigs an earlier run left behind (an app that quit while `helm` ran).
-/// Done once per process; srelens only removes files older than an hour.
+/// Done once per process; lensai only removes files older than an hour.
 pub(super) fn sweep_once() {
     static ONCE: Once = Once::new();
     ONCE.call_once(lensai_kube::helm_cli::sweep_stale_temp_files);

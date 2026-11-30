@@ -11,7 +11,7 @@ use std::future::Future;
 pub(super) enum CallError {
     /// The client or the server answered with an error.
     Kube(kube::Error),
-    /// No answer arrived within srelens's request budget. The server may still have acted.
+    /// No answer arrived within lensai's request budget. The server may still have acted.
     TimedOut,
 }
 
@@ -70,7 +70,7 @@ fn status_message(message: &str, reason: &str, code: u16) -> String {
     }
 }
 
-/// Runs a one-shot kube-rs call within srelens's request timeout.
+/// Runs a one-shot kube-rs call within lensai's request timeout.
 pub(super) async fn call<T>(
     request: impl Future<Output = Result<T, kube::Error>>,
 ) -> Result<T, CallError> {

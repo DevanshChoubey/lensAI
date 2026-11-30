@@ -274,9 +274,31 @@ fn write_document(path: &Path, document: &SettingsDocument) -> Result<(), String
 pub fn default_settings_path() -> Option<PathBuf> {
     Some(
         dirs::config_dir()?
+            .join("app.lensai.desktop")
+            .join("settings.json"),
+    )
+}
+
+/// The settings file before the rename from srelens: `<config>/app.srelens.desktop/settings.json`.
+pub fn legacy_settings_path() -> Option<PathBuf> {
+    Some(
+        dirs::config_dir()?
             .join("app.srelens.desktop")
             .join("settings.json"),
     )
+}
+
+/// Copies the pre-rename settings file at `legacy` to `path` when `path` does not exist yet and
+/// `legacy` does. Returns whether it copied. The old file is left where it is.
+pub fn migrate_legacy_settings(path: &Path, legacy: &Path) -> std::io::Result<bool> {
+    if path.exists() || !legacy.is_file() {
+        return Ok(false);
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::copy(legacy, path)?;
+    Ok(true)
 }
 
 /// Register `settings.get` and `settings.set` backed by `path`.
@@ -497,7 +519,7 @@ mod tests {
         // Some() on any machine with a resolvable config dir; the None arm is
         // the unresolvable-config-dir case, which must not panic the GUI.
         let path = default_settings_path().expect("config dir resolvable in the test environment");
-        assert!(path.ends_with(Path::new("app.srelens.desktop").join("settings.json")));
+        assert!(path.ends_with(Path::new("app.lensai.desktop").join("settings.json")));
     }
 
     #[test]
@@ -563,5 +585,40 @@ mod tests {
             "the lock was never released to the waiter"
         );
         handle.join().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod legacy_migration_tests {
+    use super::*;
+
+    #[test]
+    fn the_old_settings_file_is_copied_once_when_the_new_one_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let legacy = dir.path().join("app.srelens.desktop").join("settings.json");
+        fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        fs::write(&legacy, r#"{"protectedClusters":["prod"]}"#).unwrap();
+        let path = dir.path().join("app.lensai.desktop").join("settings.json");
+
+        assert!(migrate_legacy_settings(&path, &legacy).unwrap());
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            r#"{"protectedClusters":["prod"]}"#
+        );
+        assert!(legacy.is_file(), "the old file is kept");
+
+        // Once the new file exists it is never overwritten from the old one.
+        fs::write(&path, "{}").unwrap();
+        assert!(!migrate_legacy_settings(&path, &legacy).unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{}");
+    }
+
+    #[test]
+    fn nothing_is_copied_when_there_is_no_old_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let legacy = dir.path().join("app.srelens.desktop").join("settings.json");
+        let path = dir.path().join("app.lensai.desktop").join("settings.json");
+        assert!(!migrate_legacy_settings(&path, &legacy).unwrap());
+        assert!(!path.exists());
     }
 }

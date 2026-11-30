@@ -1211,7 +1211,7 @@ pub async fn apply_documents(
             r.namespace.as_deref(),
             fallback_namespace,
         );
-        let mut params = PatchParams::apply("srelens");
+        let mut params = PatchParams::apply("lensai");
         if force {
             params = params.force();
         }
@@ -1239,7 +1239,7 @@ pub async fn apply_documents(
 }
 
 /// `k8s.applyManifest` — server-side apply one or more YAML documents with field
-/// manager `srelens`. Non-forcing by default: field conflicts come back as
+/// manager `lensai`. Non-forcing by default: field conflicts come back as
 /// structured `Conflict` data (per document) rather than a raw 409.
 pub fn apply_manifest_capability(cache: Arc<ClientCache>) -> Capability {
     Capability::typed::<ApplyIn, ApplyOut, _, _>(
@@ -1336,7 +1336,7 @@ async fn validate_document(
         fallback_namespace,
     );
     let params = PatchParams {
-        field_manager: Some("srelens".into()),
+        field_manager: Some("lensai".into()),
         dry_run: true,
         force: true,
         field_validation: Some(ValidationDirective::Strict),
@@ -1521,7 +1521,7 @@ fn canonicalize_diff_strings(value: &mut serde_json::Value) {
 /// values. `current_json` is `json!({})` when the resource does not exist.
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported from lensai as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 fn diff_document(
     kind: String,
@@ -1614,7 +1614,7 @@ async fn diff_documents(
 
         // Proposed = server dry-run apply (force to compute merged end-state).
         let params = PatchParams {
-            field_manager: Some("srelens".into()),
+            field_manager: Some("lensai".into()),
             dry_run: true,
             force: true,
             field_validation: None,
@@ -2637,7 +2637,7 @@ metadata:
         let value = serde_json::json!({
             "apiVersion": "v1", "kind": "ConfigMap", "metadata": { "name": "cfg" }
         });
-        api.patch("cfg", &PatchParams::apply("srelens"), &Patch::Apply(&value))
+        api.patch("cfg", &PatchParams::apply("lensai"), &Patch::Apply(&value))
             .await
             .unwrap();
 

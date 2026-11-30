@@ -1,7 +1,7 @@
 //! The params and result of every method. Wire names are the protocol's
-//! camelCase. What srelens sends a sidecar is read past fields a later
-//! srelens adds; what a sidecar sends srelens (`context` and the `host/*`
-//! calls) takes no field it does not name, as srelens refuses one.
+//! camelCase. What lensai sends a sidecar is read past fields a later
+//! lensai adds; what a sidecar sends lensai (`context` and the `host/*`
+//! calls) takes no field it does not name, as lensai refuses one.
 
 #[cfg(feature = "schema")]
 use schemars::{gen::SchemaGenerator, schema::Schema, JsonSchema};
@@ -18,7 +18,7 @@ use crate::bounds::{
     MAX_CALL_FIELD_BYTES, MAX_IDENTIFIER_LEN, MAX_NAMESPACE_LEN, MAX_OBJECT_NAME_LEN, MAX_TOKEN_LEN,
 };
 
-/// A request's id. srelens numbers its own from 1; a sidecar may use any
+/// A request's id. lensai numbers its own from 1; a sidecar may use any
 /// number or string for its calls. `1` and `"1"` are different ids.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -42,7 +42,7 @@ impl JsonSchema for RequestId {
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         schema(json!({
             "description": format!(
-                "A request's id: a number, or a string of at most {MAX_CALL_FIELD_BYTES} bytes as UTF-8. srelens numbers its own requests from 1; `1` and `\"1\"` are different ids."
+                "A request's id: a number, or a string of at most {MAX_CALL_FIELD_BYTES} bytes as UTF-8. lensai numbers its own requests from 1; `1` and `\"1\"` are different ids."
             ),
             "anyOf": [
                 {"type": "number"},
@@ -52,7 +52,7 @@ impl JsonSchema for RequestId {
     }
 }
 
-/// One end of the conversation: srelens, or the sidecar.
+/// One end of the conversation: lensai, or the sidecar.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 pub struct Peer {
@@ -65,9 +65,9 @@ pub struct Peer {
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct InitializeLimits {
-    /// How long srelens waits for the answer to one request, in milliseconds.
+    /// How long lensai waits for the answer to one request, in milliseconds.
     pub request_timeout_ms: u64,
-    /// Requests srelens has in flight at once; the next is refused, not queued.
+    /// Requests lensai has in flight at once; the next is refused, not queued.
     pub max_concurrent_requests: u64,
     /// Streams open at once.
     pub max_streams: u64,
@@ -81,13 +81,13 @@ pub struct InitializeLimits {
     pub data_entries: u64,
 }
 
-/// `initialize`'s params: every sidecar API version srelens speaks, the
+/// `initialize`'s params: every sidecar API version lensai speaks, the
 /// limits in force, and the one directory the sidecar may write.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct InitializeParams {
-    /// Every sidecar API version srelens speaks, oldest first.
+    /// Every sidecar API version lensai speaks, oldest first.
     pub api_versions: Vec<String>,
     pub host: Peer,
     pub limits: InitializeLimits,
@@ -133,7 +133,7 @@ pub struct CancelParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 pub struct StreamOpenParams {
-    /// The id srelens chose; every frame of the stream carries it.
+    /// The id lensai chose; every frame of the stream carries it.
     pub stream: u64,
     pub method: String,
     pub params: Value,
@@ -170,13 +170,13 @@ pub struct StreamCancelParams {
 }
 
 /// The cluster and namespace one call names. Every call from a sidecar
-/// carries one: srelens has no current cluster to assume.
+/// carries one: lensai has no current cluster to assume.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields, remote = "Self")]
 #[cfg_attr(feature = "schema", schemars(rename = "CallContext"))]
 pub struct CallContext {
-    /// A cluster as srelens names it: the `context` of the request the
+    /// A cluster as lensai names it: the `context` of the request the
     /// sidecar is serving, a kubeconfig context's stable ID, pinned ID or
     /// name. At most 4096 bytes as UTF-8, and not blank.
     #[cfg_attr(feature = "schema", schemars(schema_with = "cluster_id"))]
@@ -539,7 +539,7 @@ impl std::fmt::Display for ContextError {
 impl std::error::Error for ContextError {}
 
 impl CallContext {
-    /// The cluster and namespace a call names, held to the shapes srelens
+    /// The cluster and namespace a call names, held to the shapes lensai
     /// checks: a cluster that is not blank and at most 4096 bytes, and a
     /// Kubernetes namespace name or none.
     pub fn new(
@@ -572,7 +572,7 @@ impl CallContext {
 }
 
 /// serde's derive also reads a struct from a JSON array (`["prod", "team"]`),
-/// which the protocol never allows and srelens refuses. These types derive
+/// which the protocol never allows and lensai refuses. These types derive
 /// with `#[serde(remote = "Self")]`, which makes the derived code inherent
 /// functions, and implement the traits here: writing is unchanged, and
 /// reading takes an object only, then runs the derived reader on it.
@@ -627,7 +627,7 @@ fn schema(value: Value) -> Schema {
     serde_json::from_value(value).expect("a JSON Schema")
 }
 
-// The shapes srelens holds a call's fields to (`crates/plugin-host/src/sidecar/broker.rs`,
+// The shapes lensai holds a call's fields to (`crates/plugin-host/src/sidecar/broker.rs`,
 // whose conformance test holds these to it). Every pattern is RE2-compatible:
 // no lookaround, so `.` and `..` are refused with `not` rather than a lookahead.
 
@@ -683,7 +683,7 @@ fn cluster_id(_: &mut SchemaGenerator) -> Schema {
     schema(json!({
         "type": "string",
         "minLength": 1,
-        // Characters, where srelens counts bytes: an SDK checks the bytes itself.
+        // Characters, where lensai counts bytes: an SDK checks the bytes itself.
         "maxLength": MAX_CLUSTER_ID_BYTES,
         // Not blank: at least one character that is not white space, as a
         // class every engine reads the same way (see WHITE_SPACE).
@@ -712,7 +712,7 @@ mod tests {
         InitializeParams {
             api_versions: vec!["0.1.0".into()],
             host: Peer {
-                name: "srelens".into(),
+                name: "lensai".into(),
                 version: "0.15.0".into(),
             },
             limits: limits(),
@@ -726,7 +726,7 @@ mod tests {
             serde_json::to_value(initialize()).unwrap(),
             json!({
                 "apiVersions": ["0.1.0"],
-                "host": {"name": "srelens", "version": "0.15.0"},
+                "host": {"name": "lensai", "version": "0.15.0"},
                 "limits": {
                     "requestTimeoutMs": 30000,
                     "maxConcurrentRequests": 8,
@@ -917,7 +917,7 @@ mod tests {
     }
 
     #[test]
-    fn a_context_built_in_a_sidecar_is_held_to_the_shapes_srelens_checks() {
+    fn a_context_built_in_a_sidecar_is_held_to_the_shapes_lensai_checks() {
         let ok = CallContext::new("kind-dev", Some("team")).unwrap();
         assert_eq!(ok.cluster_id, "kind-dev");
         assert_eq!(ok.namespace.as_deref(), Some("team"));

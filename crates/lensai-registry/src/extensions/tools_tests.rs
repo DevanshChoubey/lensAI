@@ -332,7 +332,7 @@ async fn a_declared_action_is_a_gated_tool_that_runs_through_the_host_action_pat
     .await
     .unwrap();
     assert_eq!(
-        refused["result"]["_meta"]["srelens/denied"], true,
+        refused["result"]["_meta"]["lensai/denied"], true,
         "{refused}"
     );
     // Asked through the one host policy, in the primitive's own words and level.

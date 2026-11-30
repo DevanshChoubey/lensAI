@@ -393,7 +393,7 @@ pub(super) fn sidecar_problems(manifest: &Manifest, problems: &mut ValidationErr
                 Code::InvalidValue,
                 format!("{at}.name"),
                 format!(
-                    "\"{}\" is one of srelens's own sidecar methods",
+                    "\"{}\" is one of lensai's own sidecar methods",
                     operation.name
                 ),
             );

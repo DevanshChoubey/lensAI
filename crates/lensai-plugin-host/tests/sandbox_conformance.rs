@@ -6,9 +6,9 @@
 //! link inside it reaches nothing outside, and that its size limit holds.
 //!
 //! Every test is `#[ignore]`: each needs an OS sandbox, network access for
-//! its positive controls, and on Linux a delegated cgroup: the scope srelens
+//! its positive controls, and on Linux a delegated cgroup: the scope lensai
 //! asks the systemd user manager for, as the desktop does, or, where there is
-//! no user session, the directory `SRELENS_SANDBOX_CGROUP_ROOT` names. The
+//! no user session, the directory `LENSAI_SANDBOX_CGROUP_ROOT` names. The
 //! `sandbox-conformance` CI job runs them on Linux and Windows:
 //!
 //! ```text
@@ -43,8 +43,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-const PROBE: &str = env!("CARGO_BIN_EXE_srelens-sidecar-probe");
-const LAUNCHER: &str = env!("CARGO_BIN_EXE_srelens-sandbox-launch");
+const PROBE: &str = env!("CARGO_BIN_EXE_lensai-sidecar-probe");
+const LAUNCHER: &str = env!("CARGO_BIN_EXE_lensai-sandbox-launch");
 const APP_ID: &str = "org.srelens.sandbox-conformance";
 
 /// The spike's limits.
@@ -109,7 +109,7 @@ impl Fixture {
 fn sandbox() -> OsSandbox {
     OsSandbox::new(SandboxConfig {
         launcher: Some(LAUNCHER.into()),
-        cgroup: std::env::var_os("SRELENS_SANDBOX_CGROUP_ROOT")
+        cgroup: std::env::var_os("LENSAI_SANDBOX_CGROUP_ROOT")
             .map_or(CgroupRoot::SystemdScope, |root| {
                 CgroupRoot::Delegated(root.into())
             }),
@@ -692,7 +692,7 @@ async fn the_data_directory_is_the_only_path_the_sidecar_may_write() {
         if what == "its own temporary directory" {
             eprintln!("{what}: {}", acl(&dir));
         }
-        let name = format!("srelens-conformance-{}-{n}", std::process::id());
+        let name = format!("lensai-conformance-{}-{n}", std::process::id());
         let control = host_writes(&dir.join(format!("{name}-control")));
         let planted = dir.join(&name);
         let params = json!({"path": planted, "text": "planted"});
@@ -776,7 +776,7 @@ async fn a_link_in_the_data_directory_reaches_nothing_outside_it() {
 
 /// Nor may it change what it cannot write: the mode of a file outside the data
 /// directory, which would let it make a kubeconfig readable to every user on
-/// the machine, or unreadable to srelens. Landlock has no right for this, so
+/// the machine, or unreadable to lensai. Landlock has no right for this, so
 /// on Linux the seccomp filter refuses changing a mode, owner or extended
 /// attribute by path, everywhere, and a sidecar sets one on a file it has
 /// open instead.

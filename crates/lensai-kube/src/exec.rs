@@ -25,7 +25,7 @@ pub fn terminal_size(cols: u16, rows: u16) -> TerminalSize {
 use crate::client_cache::ClientCache;
 
 /// The shell to exec: the one asked for, else `interactive_shell` for the OS
-/// srelens runs on.
+/// lensai runs on.
 pub fn shell_command(requested: Option<&str>) -> Vec<String> {
     match requested {
         Some(s) if !s.is_empty() => vec![s.to_string()],
@@ -40,7 +40,7 @@ pub fn shell_command(requested: Option<&str>) -> Vec<String> {
 /// line (#1040). zsh is macOS's login shell. Busybox images have neither.
 ///
 /// The desktop and web pages send the same script from `interactiveShell` in
-/// `@srelens/core`, by the reader's own OS.
+/// `@lensai/core`, by the reader's own OS.
 fn interactive_shell(macos: bool) -> Vec<String> {
     let shells = if macos { "zsh bash" } else { "bash" };
     let script = format!(

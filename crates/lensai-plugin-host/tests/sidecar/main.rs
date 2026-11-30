@@ -153,7 +153,7 @@ async fn a_running_sidecar_answers_requests() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_version_srelens_did_not_offer_is_refused_and_never_retried() {
+async fn a_version_lensai_did_not_offer_is_refused_and_never_retried() {
     let launcher = FakeLauncher::new(|call| {
         (call.method == "initialize").then(|| Reply::Result(json!({"apiVersion": "9.0.0"})))
     });
@@ -700,7 +700,7 @@ async fn a_sidecar_that_fills_its_data_directory_past_the_limit_is_stopped_and_n
         reason.contains("holds 3 MiB, over its 2 MiB limit"),
         "{reason}"
     );
-    assert!(reason.contains("so srelens stopped it"), "{reason}");
+    assert!(reason.contains("so lensai stopped it"), "{reason}");
     assert!(
         started.elapsed() <= Policy::default().data_check_interval,
         "measured only after {:?}",

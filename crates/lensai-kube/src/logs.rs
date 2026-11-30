@@ -222,7 +222,7 @@ pub fn build_log_params(
 /// streaming logic stays reusable.
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported from lensai as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub async fn stream_pod_logs<F, G>(
     cache: Arc<ClientCache>,
@@ -349,7 +349,7 @@ async fn read_log_pod(
 /// "completed"; other transitions emit "reconnecting"/"live".
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported from lensai as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub async fn stream_pod_logs_resilient<F, G>(
     cache: Arc<ClientCache>,
@@ -481,7 +481,7 @@ pub struct PodLogsIn {
     #[serde(default)]
     pub context_lines: Option<u32>,
     /// Page mode: the most bytes of `logs` one page holds, 1,000–40,000
-    /// (default 12,000). Every page-mode answer fits srelens' 50,000-byte cap.
+    /// (default 12,000). Every page-mode answer fits lensai' 50,000-byte cap.
     #[serde(default)]
     pub max_bytes: Option<u32>,
     /// Page mode: once the end of the log is reached and the page has room,

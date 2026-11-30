@@ -28,7 +28,7 @@
 //! right tool for [`crate::pod_count`], which only counts; it is not one here.
 //!
 //! **The unhealthy list still needs bodies**, and the interesting part is how
-//! few. `podStatus` in `@srelens/core` flags a pod when its phase is not
+//! few. `podStatus` in `@lensai/core` flags a pod when its phase is not
 //! `Running`/`Succeeded`, OR when a container is waiting with a reason — and
 //! that second half is the one that matters most, because a `CrashLoopBackOff`
 //! pod's phase is `Running`. No field selector can express it: pods support

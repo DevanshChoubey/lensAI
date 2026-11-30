@@ -466,12 +466,12 @@ pub fn fixed_resources() -> Vec<serde_json::Value> {
         json!({
             "uri": "k8s://contexts",
             "name": "Kube contexts",
-            "description": "Contexts srelens can connect to, and which is current.",
+            "description": "Contexts lensai can connect to, and which is current.",
             "mimeType": "application/json"
         }),
         json!({
             "uri": "k8s://catalog",
-            "name": "srelens catalog",
+            "name": "lensai catalog",
             "description": "Every tool, prompt and resource template this server exposes.",
             "mimeType": "application/json"
         }),

@@ -1,5 +1,5 @@
 //! The two async boundaries the agentic loop is written against: a `Provider`
-//! (one LLM backend) and a `ToolInvoker` (the srelens MCP tool surface). Keeping
+//! (one LLM backend) and a `ToolInvoker` (the lensai MCP tool surface). Keeping
 //! the loop generic over these traits is what lets it be driven by stubs in
 //! tests, and by real network clients in the desktop, with the same code.
 
@@ -24,7 +24,7 @@ pub trait Provider: Send + Sync {
     async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError>;
 }
 
-/// The srelens MCP tool surface, as the loop sees it. Real implementations call
+/// The lensai MCP tool surface, as the loop sees it. Real implementations call
 /// the local MCP server over loopback with the session bearer token, so consent
 /// gating and audit are identical to the CLI agents.
 #[async_trait]

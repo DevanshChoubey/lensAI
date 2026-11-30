@@ -1,6 +1,6 @@
 # stdout is protocol only
 {"level":"info","msg":"starting"}
-# An answer to srelens carries srelens's own numeric id
+# An answer to lensai carries lensai's own numeric id
 {"jsonrpc":"2.0","id":"1","result":{}}
 # A call names its cluster, and its namespace even when there is none
 {"jsonrpc":"2.0","id":"c-1","method":"host/read","params":{"capability":"applications"}}
@@ -20,11 +20,11 @@
 {"jsonrpc":"2.0","method":"stream/error","params":{"stream":1}}
 # A request id is a string or a number
 {"jsonrpc":"2.0","id":null,"method":"host/read","params":{"context":{"clusterId":"kind-dev","namespace":null},"capability":"applications"}}
-# A sidecar calls srelens only through host/*
+# A sidecar calls lensai only through host/*
 {"jsonrpc":"2.0","id":"c-9","method":"k8s.getSecret","params":{}}
 # A known method is never a notification from a newer SDK: a host/action without an id would never run
 {"jsonrpc":"2.0","method":"host/action","params":{"context":{"clusterId":"kind-dev","namespace":null},"capability":"applications","name":"web","action":"sync","uid":"u-1","resourceVersion":"1"}}
-# nor is a method srelens sends
+# nor is a method lensai sends
 {"jsonrpc":"2.0","method":"initialize","params":{}}
 # The caller cannot impersonate the supervisor's installed app.
 {"jsonrpc":"2.0","id":"availability-2","method":"host/bindingAvailability","params":{"id":"org.other.app","context":{"clusterId":"kind-dev","namespace":null},"bindings":["reports"]}}

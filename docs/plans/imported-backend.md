@@ -127,29 +127,43 @@ These were left out, and should come back when what they need exists here:
 
 ### Names still saying srelens
 
-Only crate names and Rust paths were renamed at import. About 1,458 mentions of "srelens" remain in
-the imported crates, and some are behaviour, so each needs a decision (and a migration where data
-already exists on disk):
+Renamed (wave 12, PR for `wave12/srelens-rename`): crate, binary and Rust identifiers; the
+`application/vnd.lensai.{root,catalog,publisher}+json` DSSE payload types, with the pinned root
+re-signed by root keys 1 and 2 and the test-root envelopes re-signed with the test seeds; the
+`LENSAI_*` environment variables, each still reading its `SRELENS_*` name as a fallback
+(`lensai_capability::legacy_env`); the `x-lensai-*` schema keys; the `lensai-extension-package`
+format string; the sidecar host name and the MCP server name (`lensai`). Migrations, each with a
+test: `settings.json` is copied from `app.srelens.desktop` to `app.lensai.desktop` once
+(`settings::migrate_legacy_settings`); skills are still read from `~/.config/srelens/assistant/skills`
+(`candidate_skills_dirs`); tools installed to `~/.srelens/bin` still count as managed
+(`managed_dirs`). The argo cache dir and the sandbox and kubeconfig variables are read under both
+names. Tools in `~/.srelens/bin` are not copied; they are found where they are.
 
-- On-disk locations and file names: `~/.srelens` and other `.srelens` paths (168 mentions), the
-  `.srelens-extension` package format (31), the default kubeconfig context name `srelens-context`
-  in tests, and temporary name prefixes (`srelens-logs-`, `srelens-helm-`, `srelens-run-`, ...).
-- Environment variables: `SRELENS_CACHE_DIR`, `SRELENS_KUBECONFIG_DIR`, `SRELENS_MANAGED_OIDC`,
-  `SRELENS_MCP_TOKEN`, `SRELENS_SANDBOX_CGROUP_ROOT`, `SRELENS_SANDBOX_LAUNCHER`,
-  `SRELENS_SKILLS_DIR`, `SRELENS_TIMEOUT_SECS`, `SRELENS_USER_ZDOTDIR`, and test-only ones
-  (`SRELENS_LIVE_CONTEXT`, `SRELENS_PERF_REPORT_DIR`, `SRELENS_TEST_*`).
-- The two `lensai-plugin-host` binaries `srelens-sandbox-launch` and `srelens-sidecar-probe`
-  (looked up by name at run time and by `CARGO_BIN_EXE_*` in tests).
-- **Extension trust root: replaced 2026-11-30** (owner: "just replace the trust key"). The pinned
-  root (`lensai-registry/src/extensions/trust/root.json`) is lensAI's own: three root keys
-  (threshold 2) and one catalog key, ed25519, signed by root keys 1 and 2. `publishers.json` is
-  empty, so no publisher, srelens included, is trusted until we delegate one. The private seeds
-  are kept outside the repository by the owner. Test
-  `the_pinned_root_is_lensais_and_trusts_no_srelens_key` keeps srelens's keys out. Still to do:
-  the DSSE payload types keep the `application/vnd.srelens.*` names (changing them means
-  regenerating the signed test fixtures with `generate.sh`, not editing them), and the test
-  fixtures (`tests/fixtures/trust/`, including `srelens.json`) still name srelens.
-- User-facing messages and comments.
+Kept on purpose, and why:
+
+- Credit and history: LICENSE-MIT files, the "Started from srelens (MIT) at rev e46211d" headers,
+  `NOTICE`, `LICENSING.md`, `README.md`, `deny.toml`, `docs/`.
+- Extension IDs and namespace `org.srelens` (and `org.srelensx` in the refusal test), the publisher
+  id and name `srelens`, `srelens-apps.pub`, `srelens-publisher.pub`, `srelens.json`, and the
+  release manifests and `.sig` files signed by srelens's own release key (`argocd-*`, `flux-*`,
+  `example-release.json.sig`, `trust/srelens-*`). Those signatures cover the bytes, so they cannot be
+  re-signed here. Renaming them needs a new signed release from the owner's key.
+- `srelensApiVersion`, the manifest field the same signed manifests carry. Renaming it changes the
+  bytes those signatures cover, for the same reason.
+- Real srelens URLs: `github.com/srelens/...`, `raw.githubusercontent.com/srelens/srelens/...`
+  (schema `$id`s), `api.github.com/repos/srelens/srelens/releases/latest`, the catalog repositories.
+  They point at srelens-owned resources; the owner decides whether they move.
+- `testdata/backend/` (upstream copies of srelens's schemas and examples), except the generated
+  `sidecar-protocol.*.json` schemas, which follow our types.
+- The test names `the_pinned_root_is_lensais_and_trusts_no_srelens_key` and
+  `the_pinned_root_verifies_and_trusts_no_srelens_release_key`, and the test that asserts srelens
+  keys are absent.
+- `tests/fixtures/trust/generate.sh` names srelens's seeds and calls `scripts/extensions/trust.mjs`,
+  which is not in this repository, so it cannot regenerate the fixtures. The fixtures were re-signed
+  with a one-off script that reproduced the existing signatures first.
+
+Other user-facing wording and comments still to clean up are listed by
+`grep -ri srelens --exclude-dir=docs --exclude-dir=testdata`.
 
 ## Inherited issues
 

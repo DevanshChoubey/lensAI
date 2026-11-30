@@ -58,7 +58,7 @@ macro_rules! esync_trait_methods {
     };
 }
 
-/// The srelens implementation, expanded inside `impl ClusterBackend for KubeBackend`.
+/// The lensai implementation, expanded inside `impl ClusterBackend for KubeBackend`.
 macro_rules! esync_kube_methods {
     () => {
         fn esync_read(

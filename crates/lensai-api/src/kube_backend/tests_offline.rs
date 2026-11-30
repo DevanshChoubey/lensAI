@@ -1,4 +1,4 @@
-//! Every wired method, run against a context the kubeconfig does not have. srelens answers with
+//! Every wired method, run against a context the kubeconfig does not have. lensai answers with
 //! text before any connection is made, so each method must turn it into its own typed failure
 //! (rules A1, E4). Hermetic: a scratch kubeconfig, no network, no cluster.
 
@@ -36,7 +36,7 @@ fn pod() -> ObjectRef {
     }
 }
 
-/// provenance: derived from srelens `connect.rs` and kube-client 4.2.1 `config/mod.rs`: an unknown
+/// provenance: derived from lensai `connect.rs` and kube-client 4.2.1 `config/mod.rs`: an unknown
 /// context name is reported as text ("failed to load current context" / "not found in
 /// kubeconfig") before any connection; both read as an unusable kubeconfig entry.
 fn assert_bad_kubeconfig(error: &QueryError, kind: &str) {

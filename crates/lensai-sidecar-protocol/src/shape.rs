@@ -1,4 +1,4 @@
-//! The shapes srelens holds a sidecar's call fields to
+//! The shapes lensai holds a sidecar's call fields to
 //! (`crates/plugin-host/src/sidecar/broker.rs`), shared so an SDK checks a
 //! call before sending it. The committed schema states the same shapes, and
 //! the broker's conformance test holds the two to each other.

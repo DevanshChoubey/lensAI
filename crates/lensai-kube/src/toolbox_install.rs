@@ -1,7 +1,7 @@
 //! Toolbox install core (#55, spec §5–6).
 //!
 //! Downloads a managed tool from its official source, verifies it against the
-//! vendor's published SHA-256, and places it in `~/.srelens/bin` — writing to a
+//! vendor's published SHA-256, and places it in `~/.lensai/bin` — writing to a
 //! unique temp sibling and renaming only after verification, so a partial or
 //! tampered download never lands as the real binary. This slice covers kubectl
 //! (a single binary from dl.k8s.io); krew and helm (tarballs) reuse these
@@ -59,7 +59,7 @@ impl Platform {
         Ok(Platform { os, arch })
     }
 
-    /// The platform srelens is running on.
+    /// The platform lensai is running on.
     pub fn current() -> Result<Platform, InstallError> {
         Platform::resolve(std::env::consts::OS, std::env::consts::ARCH)
     }
@@ -378,7 +378,7 @@ mod tests {
                 os: "linux",
                 arch: "amd64",
             },
-            Path::new("/home/u/.srelens/bin"),
+            Path::new("/home/u/.lensai/bin"),
         );
         assert_eq!(
             p.binary_url,
@@ -388,7 +388,7 @@ mod tests {
             p.sha256_url,
             "https://dl.k8s.io/release/v1.30.2/bin/linux/amd64/kubectl.sha256"
         );
-        assert_eq!(p.target, Path::new("/home/u/.srelens/bin/kubectl"));
+        assert_eq!(p.target, Path::new("/home/u/.lensai/bin/kubectl"));
     }
 
     #[test]
@@ -562,7 +562,7 @@ mod tests {
                 os: "darwin",
                 arch: "arm64",
             },
-            Path::new("/home/u/.srelens/bin"),
+            Path::new("/home/u/.lensai/bin"),
         );
         assert_eq!(
             p.archive_url,
@@ -573,7 +573,7 @@ mod tests {
             "https://get.helm.sh/helm-v3.16.2-darwin-arm64.tar.gz.sha256sum"
         );
         assert_eq!(p.member, "darwin-arm64/helm");
-        assert_eq!(p.target, Path::new("/home/u/.srelens/bin/helm"));
+        assert_eq!(p.target, Path::new("/home/u/.lensai/bin/helm"));
     }
 
     /// Build a real gzip-compressed tar with the given (path, bytes) members.

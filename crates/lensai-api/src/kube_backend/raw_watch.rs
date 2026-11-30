@@ -1,5 +1,5 @@
-//! A watch over raw objects, for the kinds whose srelens summary lacks what the screen needs
-//! (conditions, images, strategy, taints, zone). srelens's own loop is private, so this one
+//! A watch over raw objects, for the kinds whose lensai summary lacks what the screen needs
+//! (conditions, images, strategy, taints, zone). lensai's own loop is private, so this one
 //! follows its reporting rules (rules A1, A2, D4):
 //!
 //! - Every list is complete: rows are replaced only when a list finishes (`InitDone`) or an
@@ -9,7 +9,7 @@
 //! - An error before any list was delivered is reported as a failure (an unreachable cluster is
 //!   not an empty list) and is replaced by rows when the watcher recovers.
 //! - A 403 from the server never heals by itself: it is reported and the watch ends. Other
-//!   errors, including 401, are retried with the watcher's backoff, as srelens does.
+//!   errors, including 401, are retried with the watcher's backoff, as lensai does.
 //! - An object that cannot be converted exactly fails the whole update, naming the object.
 
 use super::convert::RowError;
@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn only_a_403_ends_the_watch() {
-        // provenance: derived from srelens `watch.rs` `is_permanent_watch_error` (only an RBAC
+        // provenance: derived from lensai `watch.rs` `is_permanent_watch_error` (only an RBAC
         // denial is stable; 401 refreshes credentials) and the Kubernetes API conventions
         // (403 Forbidden is RBAC).
         let (call, permanent) = watch_error(watcher::Error::InitialListFailed(api_error(403)));

@@ -13,7 +13,7 @@ publish = false
 # and `schema_file()`. Off by default, so a sidecar does not build schemars and
 # the three crates it brings (dyn-clone, schemars_derive, serde_derive_internals)
 # for a schema it never generates. The tests that hold the committed schema
-# (this crate's, srelens-sidecar's and lensai-plugin-host's) turn it on, as
+# (this crate's, lensai-sidecar's and lensai-plugin-host's) turn it on, as
 # dev-dependencies.
 schema = ["dep:schemars"]
 

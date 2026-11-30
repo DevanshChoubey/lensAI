@@ -1,9 +1,9 @@
 // Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
-//! srelens native LLM agent.
+// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
+//! lensai native LLM agent.
 //!
 //! Talks directly to provider APIs (Anthropic, OpenAI, Gemini, and any
-//! OpenAI-compatible endpoint) with the user's own key, and drives srelens's
+//! OpenAI-compatible endpoint) with the user's own key, and drives lensai's
 //! MCP tools through the same loopback-HTTP + bearer-token boundary the CLI
 //! agents use — so the sandbox, the destructive-tool confirm dialog, and the
 //! audit log are all identical.

@@ -591,20 +591,20 @@ mod tests {
     #[test]
     fn deserializes_caller_payload_and_denies_unknown_fields() {
         let valid = serde_json::json!({
-            "context": "kind-srelens",
+            "context": "kind-lensai",
             "namespace": "default",
             "pod": "pending-worker-0"
         });
         let parsed: Result<WhyPendingIn, _> = serde_json::from_value(valid);
         assert!(parsed.is_ok());
         let input = parsed.unwrap();
-        assert_eq!(input.context, "kind-srelens");
+        assert_eq!(input.context, "kind-lensai");
         assert_eq!(input.namespace, "default");
         assert_eq!(input.pod, "pending-worker-0");
 
         // Unknown field rejected
         let invalid = serde_json::json!({
-            "context": "kind-srelens",
+            "context": "kind-lensai",
             "namespace": "default",
             "pod": "pending-worker-0",
             "extra": true

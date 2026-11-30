@@ -22,7 +22,7 @@
 //! view loaded, labels included), and nothing here reads the cluster.
 //!
 //! The collections themselves are kept by the frontend in its settings
-//! document (`srelens.collections`, `{ version: 1, collections: [...] }`);
+//! document (`lensai.collections`, `{ version: 1, collections: [...] }`);
 //! they arrive here as input. That keeps one store per host — the desktop
 //! settings file, a web user's settings rows — rather than a second one this
 //! module would have to keep in step with it.

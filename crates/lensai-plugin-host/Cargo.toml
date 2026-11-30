@@ -42,7 +42,7 @@ base64 = "0.22"
 libc = "0.2"
 
 # The Linux sandbox layers the #571 spike chose, applied by the trusted launcher
-# (`src/bin/srelens-sandbox-launch.rs`): Landlock for the filesystem and TCP,
+# (`src/bin/lensai-sandbox-launch.rs`): Landlock for the filesystem and TCP,
 # a seccomp filter for sockets, io_uring and new processes. The cgroup is plain
 # files and needs no crate.
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -78,7 +78,7 @@ fn exec_plugins_start_without_a_console_window() {
     // An apostrophe, as in `C:\Users\O'Brien`, would end a single-quoted
     // PowerShell string in the probe if it were not escaped.
     let dir = tempfile::Builder::new()
-        .prefix("srelens-o'775-")
+        .prefix("lensai-o'775-")
         .tempdir()
         .unwrap();
     let cache = ClientCache::new(probe_kubeconfig(dir.path()));

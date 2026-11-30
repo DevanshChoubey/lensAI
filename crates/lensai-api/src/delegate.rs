@@ -588,7 +588,7 @@ macro_rules! unscripted_wave6 {
 
 /// The stub for `watch_topology_inputs` for a backend that does not serve it: the watch reports
 /// `Unsupported` with `$msg` (default "not scripted"). Split from `unscripted_wave6!` so the
-/// srelens backend can implement the topology watch (task H3) while its Helm methods are still
+/// lensai backend can implement the topology watch (task H3) while its Helm methods are still
 /// stubbed. A backend that serves neither uses both.
 #[macro_export]
 macro_rules! unscripted_topology {

@@ -80,7 +80,7 @@ pub(super) fn watch_pods(
     })
 }
 
-/// Maps srelens's connection state to the sink (rule A2). `Live` is not reported: the next
+/// Maps lensai's connection state to the sink (rule A2). `Live` is not reported: the next
 /// update marks the result live.
 pub(super) fn report_status<T: Clone>(status: WatchStatus, sink: &WatchSink<T>) {
     match status {
@@ -132,7 +132,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_unknown_context_reports_a_typed_failure_without_network() {
-        // provenance: derived from srelens connect.rs: an unknown context yields the string
+        // provenance: derived from lensai connect.rs: an unknown context yields the string
         // "context '<name>' not found in kubeconfig" before any connection is attempted.
         let dir = scratch("watch");
         let path = write_kubeconfig(&dir, "config", KUBECONFIG);

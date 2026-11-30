@@ -45,7 +45,7 @@
 //! 3. **Telemetry** — what actually HAPPENED: Istio's `istio_requests_total`,
 //!    Linkerd's `response_total`, Cilium Hubble's flows, or any Prometheus
 //!    scraping them. [`Provenance::Observed`] is declared for it; nothing
-//!    produces it yet, because it needs a metrics source srelens does not have.
+//!    produces it yet, because it needs a metrics source lensai does not have.
 //!
 //! **Every edge says which of those it came from.** That is the whole point of
 //! [`Provenance`]: a diagram that draws a measured call and a string found in
@@ -56,7 +56,7 @@
 //!
 //! What is still missing is the RATE — the design's `41.2k rpm` and
 //! `12.4% 5xx`. Those need source 3; `k8s.podMetrics` is CPU millicores and
-//! memory MiB, and there is no time series anywhere in srelens.
+//! memory MiB, and there is no time series anywhere in lensai.
 //!
 //! ## The joins
 //!
@@ -1042,7 +1042,7 @@ fn daemonset_workload(d: &DaemonSet) -> Workload {
 /// are not.
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported from lensai as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub fn build_graph(
     ingresses: Vec<Ingress>,

@@ -1,4 +1,4 @@
-//! The delivery reads of the srelens backend (Wave 10): one custom object fresh, Argo CD's
+//! The delivery reads of the lensai backend (Wave 10): one custom object fresh, Argo CD's
 //! tracking method (`argocd-cm`), the Argo CD Secrets reduced to metadata (rule D7), the labels
 //! and annotations of one object, and per-kind presence.
 

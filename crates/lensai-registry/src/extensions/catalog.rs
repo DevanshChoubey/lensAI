@@ -19,7 +19,7 @@ use std::{
 /// The signed catalog. `catalog.json` beside it is the unsigned catalog that hosts released
 /// before #559 read, which cannot read this one.
 const CATALOG_URL: &str =
-    "https://raw.githubusercontent.com/srelens/extensions/main/catalog.signed.json";
+    "https://raw.githubusercontent.com/lensai/extensions/main/catalog.signed.json";
 /// The largest catalog document, as its signed bytes decode.
 pub(super) const MAX_CATALOG: usize = 1024 * 1024;
 /// The largest signed catalog file: that document in base64, its signatures, and room to
@@ -71,7 +71,7 @@ struct Release {
     #[serde(rename = "srelensApiVersion")]
     srelens_api_version: String,
     prerelease: bool,
-    /// The same release as a `.srelens-extension` package (#562), which carries the app's
+    /// The same release as a `.lensai-extension` package (#562), which carries the app's
     /// logo and files as well. A host that predates packages ignores it and installs
     /// `manifestUrl`, which a release with a package goes on publishing; so does a host
     /// that keeps no app files (the web host).
@@ -80,7 +80,7 @@ struct Release {
 }
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 struct ReleasePackage {
-    /// A GitHub release asset whose name ends `.srelens-extension`.
+    /// A GitHub release asset whose name ends `.lensai-extension`.
     url: String,
     /// SHA-256 of the package file, lowercase hex.
     sha256: String,
@@ -324,10 +324,10 @@ pub(super) fn parse_catalog(raw: &[u8]) -> Result<Catalog, String> {
             let url = https_url(&release.url)?;
             if url.host_str() != Some("github.com")
                 || !allowed_download(&url)
-                || !url.path().ends_with(".srelens-extension")
+                || !url.path().ends_with(".lensai-extension")
             {
                 return Err(
-                    "Catalog packages must be GitHub release assets named *.srelens-extension"
+                    "Catalog packages must be GitHub release assets named *.lensai-extension"
                         .into(),
                 );
             }
@@ -414,7 +414,7 @@ fn download(url: &str, limit: usize) -> Result<Vec<u8>, String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(http_policy::TIMEOUT)
         .connect_timeout(http_policy::CONNECT_TIMEOUT)
-        .user_agent("srelens-extension-catalog")
+        .user_agent("lensai-extension-catalog")
         .redirect(http_policy::redirects(|url| {
             allowed_download(url)
                 .then_some(())
@@ -898,7 +898,7 @@ fn check_package_url(
         .map(|(directory, _)| format!("{directory}/"))
         .unwrap_or_default();
     let name = release.url.strip_prefix(&directory).unwrap_or_default();
-    if name.is_empty() || name.contains('/') || !name.ends_with(".srelens-extension") {
+    if name.is_empty() || name.contains('/') || !name.ends_with(".lensai-extension") {
         return Err(
             "A signed app's package must be published beside its manifest, in the same release"
                 .into(),
@@ -1007,7 +1007,7 @@ mod tests {
         testing::root()
     }
     /// The signed fixture: the unsigned fixture's two entries, as version 1, expiring in
-    /// 2100, delegating srelens and Example Labs (`tests/fixtures/trust/generate.sh`).
+    /// 2100, delegating lensai and Example Labs (`tests/fixtures/trust/generate.sh`).
     fn fixture() -> Vec<u8> {
         include_bytes!("../../tests/fixtures/extension-catalog.signed.json").to_vec()
     }
@@ -1232,12 +1232,12 @@ mod tests {
         let review = verify_release(&entry, raw, Some(keyed.clone()), &delegations).unwrap();
         assert_eq!(review.signed_by.unwrap().name, "Example Labs");
         assert_eq!(review.key_id, keyed.key_id);
-        // The srelens key cannot stand in for it, and neither can a missing signature.
-        let srelens_sig = ReleaseSignature {
+        // The lensai key cannot stand in for it, and neither can a missing signature.
+        let lensai_sig = ReleaseSignature {
             key_id: Some("ab".repeat(32)),
             bytes: keyed.bytes.clone(),
         };
-        assert!(verify_release(&entry, raw, Some(srelens_sig), &delegations)
+        assert!(verify_release(&entry, raw, Some(lensai_sig), &delegations)
             .unwrap_err()
             .contains("signed only by Example Labs"));
         assert!(verify_release(&entry, raw, None, &delegations)
@@ -1463,7 +1463,7 @@ mod tests {
         ));
         entry["release"]["sha256"] = json!(package::sha256_hex(&manifest));
         entry["release"]["package"] = json!({
-            "url": format!("{repository}/releases/download/v1.0.0/packaged.srelens-extension"),
+            "url": format!("{repository}/releases/download/v1.0.0/packaged.lensai-extension"),
             "sha256": package::sha256_hex(archive),
         });
         parse_catalog(&serde_json::to_vec(&value).unwrap())
@@ -1498,12 +1498,12 @@ mod tests {
             .contains("checksum"));
         // A signed app's package is published beside its manifest, nowhere else.
         let mut other = entry.clone();
-        other.release.package.as_mut().unwrap().url = "https://github.com/srelens-test-publisher/extension-packaged/releases/download/v0.9.0/packaged.srelens-extension".into();
+        other.release.package.as_mut().unwrap().url = "https://github.com/srelens-test-publisher/extension-packaged/releases/download/v0.9.0/packaged.lensai-extension".into();
         assert!(verify_package(&other, &archive, &delegations())
             .unwrap_err()
             .contains("beside its manifest"));
         let mut other = entry.clone();
-        other.release.package.as_mut().unwrap().url = "https://github.com/attacker/extension-packaged/releases/download/v1.0.0/packaged.srelens-extension".into();
+        other.release.package.as_mut().unwrap().url = "https://github.com/attacker/extension-packaged/releases/download/v1.0.0/packaged.lensai-extension".into();
         assert!(verify_package(&other, &archive, &delegations())
             .unwrap_err()
             .contains("beside its manifest"));
@@ -1551,7 +1551,7 @@ mod tests {
             json!("https://github.com/example/packaged/releases/download/v1.0.0/manifest.json");
         third["release"]["sha256"] = json!(package::sha256_hex(&manifest));
         third["release"]["package"] = json!({
-            "url": "https://github.com/example/packaged/releases/download/v1.0.0/app.srelens-extension",
+            "url": "https://github.com/example/packaged/releases/download/v1.0.0/app.lensai-extension",
             "sha256": package::sha256_hex(&example),
         });
         let third = parse_catalog(&serde_json::to_vec(&value).unwrap())
@@ -1568,7 +1568,7 @@ mod tests {
         let base: Value = serde_json::from_slice(&payload()).unwrap();
         for (package, why) in [
             (
-                json!({"url": "https://example.com/app.srelens-extension", "sha256": "0".repeat(64)}),
+                json!({"url": "https://example.com/app.lensai-extension", "sha256": "0".repeat(64)}),
                 "GitHub release assets",
             ),
             (
@@ -1576,15 +1576,15 @@ mod tests {
                 "GitHub release assets",
             ),
             (
-                json!({"url": "http://github.com/a/b/releases/download/v1/app.srelens-extension", "sha256": "0".repeat(64)}),
+                json!({"url": "http://github.com/a/b/releases/download/v1/app.lensai-extension", "sha256": "0".repeat(64)}),
                 "HTTPS",
             ),
             (
-                json!({"url": "https://github.com/a/b/releases/download/v1/app.srelens-extension", "sha256": "abc"}),
+                json!({"url": "https://github.com/a/b/releases/download/v1/app.lensai-extension", "sha256": "abc"}),
                 "package checksum",
             ),
             (
-                json!({"url": "https://github.com/a/b/releases/download/v1/app.srelens-extension"}),
+                json!({"url": "https://github.com/a/b/releases/download/v1/app.lensai-extension"}),
                 "Invalid extension catalog",
             ),
         ] {
@@ -1598,7 +1598,7 @@ mod tests {
         }
         let mut value = base;
         value["extensions"][0]["release"]["package"] = json!({
-            "url": "https://github.com/a/b/releases/download/v1/app.srelens-extension",
+            "url": "https://github.com/a/b/releases/download/v1/app.lensai-extension",
             "sha256": "0".repeat(64),
         });
         let catalog = parse_catalog(&serde_json::to_vec(&value).unwrap()).unwrap();
@@ -2030,7 +2030,7 @@ mod tests {
     /// moves on; these stay, because installed copies of them go on reverifying.
     #[expect(
         clippy::type_complexity,
-        reason = "imported from srelens as is; a named type is planned in docs/plans/imported-backend.md"
+        reason = "imported from lensai as is; a named type is planned in docs/plans/imported-backend.md"
     )]
     fn published_0_3_line() -> (Catalog, [(&'static str, &'static [u8], &'static [u8]); 2]) {
         let catalog = parse_catalog(
@@ -2057,8 +2057,8 @@ mod tests {
         (catalog, releases)
     }
     /// Migration (#559): the Flux and Argo CD releases published before it carry a bare
-    /// signature that names no key. They verify under the srelens delegation, install as
-    /// signed by srelens, and go on verifying on every load.
+    /// signature that names no key. They verify under the lensai delegation, install as
+    /// signed by lensai, and go on verifying on every load.
     #[test]
     fn the_published_0_3_line_releases_still_verify_install_and_reverify() {
         let (catalog, releases) = published_0_3_line();

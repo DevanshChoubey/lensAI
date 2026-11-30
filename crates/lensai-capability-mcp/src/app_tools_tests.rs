@@ -244,10 +244,7 @@ async fn a_gated_app_tool_is_denied_where_nobody_can_be_asked() {
     )
     .await
     .unwrap();
-    assert_eq!(
-        called["result"]["_meta"]["srelens/denied"], true,
-        "{called}"
-    );
+    assert_eq!(called["result"]["_meta"]["lensai/denied"], true, "{called}");
 }
 
 /// The serve loop over a real pipe, and the lines it writes.

@@ -60,7 +60,7 @@ pub fn assert_every_app_operation_has_a_tool(
 /// requires `type: "object"` at the root, every `properties` entry to be an
 /// object (not the `true` that schemars writes for a `serde_json::Value`), and
 /// `required` to be strings. Cursor applies it to the whole list, so one bad
-/// schema hides every srelens tool (#920).
+/// schema hides every lensai tool (#920).
 pub fn assert_every_input_schema_is_an_object(
     tools: &[serde_json::Value],
 ) -> Result<(), Vec<String>> {

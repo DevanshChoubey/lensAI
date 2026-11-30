@@ -483,7 +483,7 @@ pub enum HelmOp {
 
 impl HelmOp {
     /// Both are destructive (rule A4): a rollback replaces live objects and an uninstall deletes
-    /// them and the stored revisions. This is A4 and the mock, not srelens's own mark.
+    /// them and the stored revisions. This is A4 and the mock, not lensai's own mark.
     pub fn risk(self) -> ActionRisk {
         match self {
             Self::Rollback { .. } | Self::Uninstall => ActionRisk::Destructive,

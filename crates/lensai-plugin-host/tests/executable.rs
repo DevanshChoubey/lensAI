@@ -195,7 +195,7 @@ fn operations_share_one_name_space_with_bindings_and_skip_the_hosts_own_methods(
         value["sidecar"]["operations"][0]["name"] = json!(reserved);
         let (code, message) = refused_at(&value, "sidecar.operations[0].name");
         assert_eq!(code, ValidationCode::InvalidValue, "{reserved}");
-        assert!(message.contains("srelens's own"), "{message}");
+        assert!(message.contains("lensai's own"), "{message}");
     }
     let mut none = manifest();
     none["sidecar"]["operations"] = json!([]);

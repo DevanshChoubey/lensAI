@@ -1,7 +1,7 @@
 //! Where the kubeconfig files are (rule D6: finding them contacts no cluster).
 //!
-//! Contexts themselves are read by [`crate::KubeBackend::list_contexts`], through srelens, so
-//! a context's id is exactly the name srelens's client cache connects with. One reader, one
+//! Contexts themselves are read by [`crate::KubeBackend::list_contexts`], through lensai, so
+//! a context's id is exactly the name lensai's client cache connects with. One reader, one
 //! set of names.
 
 use std::ffi::OsStr;

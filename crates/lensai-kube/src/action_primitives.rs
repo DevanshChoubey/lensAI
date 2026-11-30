@@ -1683,7 +1683,7 @@ mod tests {
             "conditionType": "Issuing",
             "conditionStatus": "True",
             "reason": "ManuallyTriggered",
-            "message": "Renewal triggered from srelens"
+            "message": "Renewal triggered from lensai"
         })
     }
 
@@ -1721,7 +1721,7 @@ mod tests {
         assert_eq!(conditions[1]["type"], "Issuing");
         assert_eq!(conditions[1]["status"], "True");
         assert_eq!(conditions[1]["reason"], "ManuallyTriggered");
-        assert_eq!(conditions[1]["message"], "Renewal triggered from srelens");
+        assert_eq!(conditions[1]["message"], "Renewal triggered from lensai");
         let transitioned = conditions[1]["lastTransitionTime"]
             .as_str()
             .unwrap_or_default();
@@ -1792,7 +1792,7 @@ mod tests {
     /// Argo CD's Sync: the operation field, with pruning off.
     fn sync() -> Value {
         json!({"patch": {"operation": {
-            "initiatedBy": {"username": "srelens"},
+            "initiatedBy": {"username": "lensai"},
             "sync": {"prune": false, "syncStrategy": {"hook": {}}}
         }}})
     }
@@ -1816,7 +1816,7 @@ mod tests {
             json!({
                 "metadata": {"uid": "u", "resourceVersion": "2"},
                 "operation": {
-                    "initiatedBy": {"username": "srelens"},
+                    "initiatedBy": {"username": "lensai"},
                     "sync": {"prune": false, "syncStrategy": {"hook": {}}}
                 }
             })

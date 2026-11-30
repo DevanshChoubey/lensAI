@@ -1347,7 +1347,7 @@ mod tests {
         (dir, reg, revision)
     }
 
-    /// The payload `@srelens/core`'s `resolveExtensionLinks` sends.
+    /// The payload `@lensai/core`'s `resolveExtensionLinks` sends.
     fn payload(revision: u64, annotations: Value) -> Value {
         json!({"id":"org.example.argocd","revision":revision,"context":"cluster/a",
             "namespace":"team","kind":"apps/Deployment",

@@ -9,9 +9,9 @@ A local-first Kubernetes desktop app, written in Rust with
 servers: no account, no cloud service, no telemetry.
 
 lensAI's Kubernetes backend crates (`lensai-kube`, `lensai-registry` and the crates they use)
-started from the MIT-licensed code of [srelens](https://github.com/srelens/srelens) at rev
+started from the MIT-licensed code of [lensai](https://github.com/srelens/srelens) at rev
 `e46211d`, imported on 2026-11-30, and are developed here since. They are no longer a dependency
-on srelens. This repo also holds the desktop app, the facade between app and backend, and the
+on lensai. This repo also holds the desktop app, the facade between app and backend, and the
 shared types.
 
 The name is a working name and may change (see [NOTICE](NOTICE)).
@@ -41,7 +41,7 @@ cluster (EKS, GKE, AKS) yet.
 | Windows, macOS, aarch64 Linux | In the CI test matrix, but never built or run yet. The MCP socket is Unix-only |
 
 Where the app cannot know something it says so instead of guessing. Some things that are
-`Unsupported` today: TLS certificate expiry on real clusters (srelens cannot read it without
+`Unsupported` today: TLS certificate expiry on real clusters (lensai cannot read it without
 reading secret values), editing a `Secret` in Edit YAML, and forwarding a Service port that does
 not exist.
 
@@ -99,7 +99,7 @@ cargo test --workspace               # or: cargo nextest run --workspace
 | `lensai-app` | The desktop app (egui) |
 | `e2e` (`lensai-e2e`) | The live-cluster suite against a throwaway kind cluster. Its own workspace, not part of the gates |
 
-The backend crates were imported from srelens (see above); their plan to meet this repo's rules is
+The backend crates were imported from lensai (see above); their plan to meet this repo's rules is
 [docs/plans/imported-backend.md](docs/plans/imported-backend.md). The app imports only `lensai-api` and
 `lensai-core`, and only `lensai-api` imports the backend crates. The app does
 not derive cluster state itself; `lensai-api` returns every status and count. Most tests run on
@@ -116,14 +116,14 @@ To report a security problem, see [SECURITY.md](SECURITY.md). Do not open a publ
 ## Licence
 
 `lensai-app`, `lensai-api` and the e2e suite are AGPL-3.0-or-later. `lensai-core` is MIT OR Apache-2.0,
-so other projects can reuse the shared types. The nine backend crates imported from srelens stay MIT,
-with srelens's notice in each crate's `LICENSE-MIT`. See [LICENSING.md](LICENSING.md) and
+so other projects can reuse the shared types. The nine backend crates imported from lensai stay MIT,
+with lensai's notice in each crate's `LICENSE-MIT`. See [LICENSING.md](LICENSING.md) and
 [NOTICE](NOTICE).
 
 ## Clean room
 
 lensAI is independent. It is not affiliated with, endorsed by or supported by Mirantis (Lens),
-the Freelens project or the srelens project. "Lens" is a trademark of its owner.
+the Freelens project or the lensai project. "Lens" is a trademark of its owner.
 
 The project's rule (F5 in [docs/engineering-rules.md](docs/engineering-rules.md)) is a clean room
 for design: no code, artwork, icons or screenshots from Lens, Freelens or other Kubernetes desktop

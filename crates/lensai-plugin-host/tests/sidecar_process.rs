@@ -1,5 +1,5 @@
 //! The supervisor (#572) against a real sidecar process: the probe binary
-//! (`src/bin/srelens-sidecar-probe.rs`) over real pipes. Crash isolation is
+//! (`src/bin/lensai-sidecar-probe.rs`) over real pipes. Crash isolation is
 //! the point here: a sidecar that aborts, exits or hangs is a real process
 //! doing so, and the test process, which is the host, carries on.
 //!
@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-const PROBE: &str = env!("CARGO_BIN_EXE_srelens-sidecar-probe");
+const PROBE: &str = env!("CARGO_BIN_EXE_lensai-sidecar-probe");
 
 /// Variables a process's own runtime sets in its environment as it starts,
 /// which no host passed it. LLVM's coverage runtime sets this one in every
@@ -298,7 +298,7 @@ async fn dropping_the_supervisor_kills_a_real_sidecar() {
 async fn the_os_sandbox_refuses_to_run_sidecars_here_and_says_why() {
     use lensai_plugin_host::sidecar::{OsSandbox, SandboxConfig};
     let sandbox = OsSandbox::new(SandboxConfig {
-        launcher: Some(env!("CARGO_BIN_EXE_srelens-sandbox-launch").into()),
+        launcher: Some(env!("CARGO_BIN_EXE_lensai-sandbox-launch").into()),
         cgroup: lensai_plugin_host::sidecar::CgroupRoot::Missing,
     });
     let supervisor = Supervisor::start(config(&[]), Arc::new(sandbox), Arc::new(NoBroker));
@@ -320,7 +320,7 @@ async fn the_os_sandbox_refuses_to_run_sidecars_here_and_says_why() {
 async fn without_a_delegated_cgroup_linux_refuses_to_run_sidecars() {
     use lensai_plugin_host::sidecar::{OsSandbox, SandboxConfig};
     let sandbox = OsSandbox::new(SandboxConfig {
-        launcher: Some(env!("CARGO_BIN_EXE_srelens-sandbox-launch").into()),
+        launcher: Some(env!("CARGO_BIN_EXE_lensai-sandbox-launch").into()),
         cgroup: lensai_plugin_host::sidecar::CgroupRoot::Missing,
     });
     let supervisor = Supervisor::start(config(&[]), Arc::new(sandbox), Arc::new(NoBroker));

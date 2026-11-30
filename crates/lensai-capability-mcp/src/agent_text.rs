@@ -8,7 +8,7 @@ use serde_json::Value;
 /// Follows Claude Code's file threshold
 /// (<https://code.claude.com/docs/en/mcp.md>, "MCP output limits and
 /// warnings", as read on 2026-10-08): a text result over 50,000 characters is
-/// saved to a file and the model is handed the path instead. srelens' agent
+/// saved to a file and the model is handed the path instead. lensai' agent
 /// runs with `Read` disallowed, so such an answer is lost to it; better it
 /// learns that and asks for less. Bytes, not characters, so a non-ASCII
 /// answer is refused a little early rather than lost.
@@ -50,7 +50,7 @@ fn trim_within(v: &mut Value, inside: bool) {
                     .and_then(|a| a.get_mut(LAST_APPLIED))
                 {
                     *applied = format!(
-                        "<omitted by srelens: {}-byte copy of the manifest as last applied with kubectl>",
+                        "<omitted by lensai: {}-byte copy of the manifest as last applied with kubectl>",
                         applied.len()
                     );
                 }
@@ -63,7 +63,7 @@ fn trim_within(v: &mut Value, inside: bool) {
                 if let Some(images) = map.get_mut("status").and_then(|s| s.get_mut("images")) {
                     if let Some(n) = images.as_array().map(Vec::len) {
                         *images = Value::String(format!(
-                            "<omitted by srelens: {n} cached container images; k8s.getManifest returns them>"
+                            "<omitted by lensai: {n} cached container images; k8s.getManifest returns them>"
                         ));
                     }
                 }
@@ -84,7 +84,7 @@ pub(crate) fn render(mut v: Value, read_only: bool) -> Result<String, String> {
     let text = v.to_string();
     if read_only && text.len() > MAX_RESULT_BYTES {
         return Err(format!(
-            "The answer was {} bytes, over srelens' {MAX_RESULT_BYTES}-byte limit for one tool result, \
+            "The answer was {} bytes, over lensai' {MAX_RESULT_BYTES}-byte limit for one tool result, \
              so it was not sent. The call itself succeeded; this says nothing about the cluster. \
              To narrow it, ask for less — a namespace, a label or field selector, fewer fields or \
              lines where the tool takes them — and call again.",
@@ -180,7 +180,7 @@ mod tests {
         let marker = annotations[LAST_APPLIED]
             .as_str()
             .expect("the key stays, as a string");
-        assert!(marker.starts_with("<omitted by srelens: "), "{marker}");
+        assert!(marker.starts_with("<omitted by lensai: "), "{marker}");
         assert!(
             marker.contains(&format!("{}-byte", applied.len())),
             "{marker}"
