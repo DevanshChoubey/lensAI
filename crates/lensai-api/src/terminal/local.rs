@@ -1053,7 +1053,9 @@ contexts:
             )
         }
 
-        /// Writes `text` to `name` in the bench's home directory, as an rc file.
+        /// Writes `text` to `name` in the bench's home directory, as an rc file. Only the
+        /// Unix typed tests use rc files.
+        #[cfg(unix)]
         pub(crate) fn home_file(&self, name: &str, text: &str) {
             std::fs::write(self.home.join(name), text).unwrap();
         }
