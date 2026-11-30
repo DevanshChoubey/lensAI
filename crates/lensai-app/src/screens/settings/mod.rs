@@ -14,6 +14,8 @@ pub(crate) mod widgets;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_context;
 
 use super::assistant::{NoticeTone, notice};
 use crate::shell::ClockZone;
