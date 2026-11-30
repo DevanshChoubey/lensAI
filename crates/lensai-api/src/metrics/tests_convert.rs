@@ -240,6 +240,7 @@ fn proxy_failures_map_to_their_own_states() {
             ProxyFailure::ControlPlaneCannotReach { detail: "d".into() },
             FailureVerdict::Source(MetricsSourceStatus::ControlPlaneCannotReach {
                 detail: "d".into(),
+                port_forward: pf,
             }),
         ),
         (
@@ -322,4 +323,18 @@ async fn the_fixture_backend_answers_unsupported_until_wired() {
         matches!(probe, QueryResult::Unsupported { .. }),
         "{probe:?}"
     );
+}
+
+#[test]
+fn control_plane_cannot_reach_offers_port_forward_only_when_the_review_allowed_it() {
+    let failure = ProxyFailure::ControlPlaneCannotReach {
+        detail: "dial tcp: i/o timeout".into(),
+    };
+    let offered = |access| match classify_failure(&failure, access) {
+        FailureVerdict::Source(status) => status.offers_port_forward(),
+        FailureVerdict::ContextAuthExpired { .. } => false,
+    };
+    assert!(offered(PortForwardAccess::Allowed));
+    assert!(!offered(PortForwardAccess::Denied));
+    assert!(!offered(PortForwardAccess::NotChecked));
 }

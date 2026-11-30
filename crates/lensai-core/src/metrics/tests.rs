@@ -117,9 +117,9 @@ fn units_scopes_and_exporters_follow_the_design() {
 
 #[test]
 fn port_forward_is_offered_only_where_the_owner_decided() {
-    // Owner decisions 2026-12-01: one click after the API server could not reach the pod, and after
-    // a forbidden proxy when a SelfSubjectAccessReview allowed `pods/portforward`; never on a
-    // review that was denied or not made.
+    // Owner decisions 2026-12-01: one click after the API server could not reach the pod or after
+    // a forbidden proxy, in both cases only when a SelfSubjectAccessReview allowed
+    // `pods/portforward`; never on a review that was denied or not made.
     let endpoint = PrometheusEndpoint {
         namespace: "monitoring".into(),
         service: "prometheus-k8s".into(),
@@ -151,7 +151,18 @@ fn port_forward_is_offered_only_where_the_owner_decided() {
             port_forward: PortForwardAccess::NotChecked,
         },
         MetricsSourceStatus::BackendAuthRefused { status: 403 },
-        MetricsSourceStatus::ControlPlaneCannotReach { detail: "x".into() },
+        MetricsSourceStatus::ControlPlaneCannotReach {
+            detail: "x".into(),
+            port_forward: PortForwardAccess::Allowed,
+        },
+        MetricsSourceStatus::ControlPlaneCannotReach {
+            detail: "x".into(),
+            port_forward: PortForwardAccess::Denied,
+        },
+        MetricsSourceStatus::ControlPlaneCannotReach {
+            detail: "x".into(),
+            port_forward: PortForwardAccess::NotChecked,
+        },
         MetricsSourceStatus::Unreachable { detail: "x".into() },
         MetricsSourceStatus::ExportersMissing { which: vec![] },
         MetricsSourceStatus::Off,
@@ -163,7 +174,8 @@ fn port_forward_is_offered_only_where_the_owner_decided() {
     assert_eq!(
         offering,
         vec![
-            false, false, false, false, false, true, false, false, false, true, false, false, false
+            false, false, false, false, false, true, false, false, false, true, false, false,
+            false, false, false
         ]
     );
 }

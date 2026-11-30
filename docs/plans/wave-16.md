@@ -53,10 +53,11 @@ Done when:
 
 Decided with the phase 1 mock (owner, 2026-12-01):
 
-12. **Port-forward after a forbidden proxy:** when the proxy answers 403 (`ProxyForbidden`) and a
-    `SelfSubjectAccessReview` says the account may use `pods/portforward` in that namespace, the
-    same one-click "Use port-forward instead" is offered. A review that was denied, failed or not
-    made never offers it (`PortForwardAccess::{Allowed, Denied, NotChecked}`).
+12. **Port-forward needs the review, after a forbidden proxy and after `ControlPlaneCannotReach`:**
+    the one-click "Use port-forward instead" is offered only when a `SelfSubjectAccessReview` says
+    the account may use `pods/portforward` in that namespace. A review that was denied, failed or
+    not made never offers it (`PortForwardAccess::{Allowed, Denied, NotChecked}`, carried by both
+    `ProxyForbidden` and `ControlPlaneCannotReach`).
 13. **A port-forwarded pod that restarts or moves** is reconnected to a new ready pod behind the
     same Service on its own, and the status says so. Phase 1 wiring.
 14. **More than 8 series:** the 8 with the highest peak in the range are drawn, and the hidden
@@ -65,9 +66,9 @@ Decided with the phase 1 mock (owner, 2026-12-01):
     1 m, 90 s, 2 m, 5 m, 6 m, 10 m, 15 m, 30 m, 40 m, 1 h, so a range never has more than 250
     points. 15 m and 1 h give 15 s, 6 h gives 90 s, 24 h gives 6 m. **7 d gives 1 h, not 40 m:**
     604800 / 2400 = 252 steps (253 points), over the limit, so the rule as stated rounds 2420 s up
-    to 3600 s (169 points). The owner's note said "7 d -> 40 m"; that example and the 250-point
-    limit cannot both hold. lensAI keeps the limit (the providers and `RangeRequest` refuse more
-    than 250 points). To be confirmed by the owner (open item 7).
+    to 3600 s (169 points). **Decided (2026-12-01): 7 d -> 1 h.** The "never more than 250 points"
+    rule wins; the 40 m in the note was an arithmetic slip. The mock's 40 m text is fixed in
+    phase 1.
 16. **"Now" stays on the Metrics tab** with the history (UI only).
 17. **`MetricsSourceStatus::NoneFound`:** detection ran and found no candidates. An empty
     `Detected` is never used for that.
@@ -86,7 +87,7 @@ anything else came from whatever sits behind the proxy.
 | What happened | What lensAI sees | Status | What the user can do |
 |---|---|---|---|
 | The user may not use `services/proxy` | 403 with a `Status` object, reason `Forbidden` | `ProxyForbidden { detail, port_forward }` | Ask for `get` on `services/proxy` in that namespace. If a `SelfSubjectAccessReview` allows `pods/portforward`, one click: "Use port-forward instead" (decision 12). |
-| The API server cannot reach the pod: CNI overlay not routable from the control plane (Calico or a custom CNI on EKS), private GKE without the firewall rule from the control plane to the node port, a security group or NetworkPolicy blocking control plane to node:9090 | 503 (or 500) `Status` whose message reads "error trying to reach service: dial tcp ...: i/o timeout / connection refused / no route to host" | `ControlPlaneCannotReach { detail }` | One click: "Use a port-forward instead" (API server to kubelet to pod, which does not need the control plane on the pod network). Stored per context. |
+| The API server cannot reach the pod: CNI overlay not routable from the control plane (Calico or a custom CNI on EKS), private GKE without the firewall rule from the control plane to the node port, a security group or NetworkPolicy blocking control plane to node:9090 | 503 (or 500) `Status` whose message reads "error trying to reach service: dial tcp ...: i/o timeout / connection refused / no route to host" | `ControlPlaneCannotReach { detail, port_forward }` | If the `pods/portforward` review allows it, one click: "Use a port-forward instead" (API server to kubelet to pod, which does not need the control plane on the pod network). Stored per context. |
 | No ready pod behind the Service | 503 `Status`, "no endpoints available for service" | `Unreachable { detail }` | Check the Prometheus pods. |
 | An auth proxy in front of Prometheus (kube-rbac-proxy, oauth2-proxy) refuses the caller | 401 or 403 whose body is not a `Status` object | `BackendAuthRefused` | Grant the user the proxy's permission, or point lensAI at the unprotected port. |
 | The API server itself refuses the credentials | 401 `Status` | not a metrics state: the context's normal `AuthExpired` | Sign in again. |
@@ -121,7 +122,7 @@ expected values are `pending` until observed on a real cluster (open item 4).
 - `MetricsSourceStatus`: `NotChecked`, `NoneFound`, `Detected { candidates }` (never empty),
   `Configured(PrometheusEndpoint)`, `Reachable { flavour, version }`,
   `ProxyForbidden { detail, port_forward: PortForwardAccess }`, `BackendAuthRefused { status }`,
-  `ControlPlaneCannotReach { detail }`, `Unreachable { detail }`, `ExportersMissing { which }`,
+  `ControlPlaneCannotReach { detail, port_forward }`, `Unreachable { detail }`, `ExportersMissing { which }`,
   `Off`.
 - `MetricsSource` (per-context setting): `Auto`, `InCluster { namespace, service, port, transport }`,
   `Off`. `External { ... }` is phase 4.
@@ -226,16 +227,17 @@ kube-state-metrics missing, several candidates, both sources present and disagre
    plane cannot reach the pod network.
 5. **Exporter metric names** in the query table are `pending` (see Tests).
 6. The kind e2e needs a pinned Prometheus image download: owner's yes first.
-7. **7 d step:** decision 15's example says 40 m; the ladder rule with the 250-point limit gives
-   1 h (worked above). Built as 1 h; the owner confirms or changes the ladder or the limit.
-8. **`FilteredToolInvoker::call_tool`** still passes any tool name through to the inner invoker;
-   the fence is in what the model is offered (`NEVER_MODEL_FACING` is skipped when building the
-   allowlist), not in dispatch. A dispatch-time refusal is open.
-9. **`k8s.prometheusQuery` is still registered** in `lensai-registry` (`src/lib.rs`, the
-   capability list) for non-model callers. `lensai-capability-mcp` could expose the whole registry;
-   whether it is removed from the registry or fenced there is open.
-10. **`ControlPlaneCannotReach` offers port-forward without a `pods/portforward` review.** Decision
-    2 does not ask for one; phase 1 could run the same review before showing the button.
+7. ~~7 d step~~: decided, 7 d -> 1 h (decision 15).
+8. ~~`FilteredToolInvoker::call_tool` passthrough~~: done. A name off the allowlist (and every
+   `NEVER_MODEL_FACING` name) is refused before dispatch with `LlmError::ToolNotAllowed { name }`,
+   which the agent loop feeds back to the model as a failed result.
+9. ~~`k8s.prometheusQuery` registered~~: done. The capability is deleted from lensai-kube and no
+   longer registered, so neither lensai-capability-mcp nor the palette can expose it; a registry
+   test pins that no capability's id, summary or input schema takes PromQL. `topology.rs` keeps
+   its fixed instant queries as an internal Rust call (`prometheus::instant_query`). App metric
+   providers (`extensions.queryProvider`) are not free PromQL: the template is the installed
+   app's manifest, the caller only names a resource, and variables are escaped.
+10. ~~`ControlPlaneCannotReach` without a review~~: done (decision 12).
 
 ## Phase 0 as built
 
@@ -251,6 +253,9 @@ kube-state-metrics missing, several candidates, both sources present and disagre
   `required_series`, `probe_promql`, `probe_verdict` / `ProbeVerdict`, `convert_range` /
   `MetricAnswer` (highest-peak cut, gaps, `scope()`), `present_names`, `classify_failure` /
   `FailureVerdict` (an API-server 401 is `ContextAuthExpired`, not a source state).
+- **Fences:** `FilteredToolInvoker` refuses unlisted names at dispatch; `k8s.prometheusQuery` is
+  gone from lensai-kube and the registry (catalog snapshot regenerated); tests pin both, and the
+  assistant and MCP tool lists.
   `ClusterBackend::{prometheus_query_range, prometheus_probe}` default to `not wired yet`; the
   fixture inherits that.
 - **Deviations from the design:**
