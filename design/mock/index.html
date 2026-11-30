@@ -1997,7 +1997,10 @@ const W16_SKIPPED = [["monitoring/kube-prom-alertmanager","Alertmanager"],["moni
 const W16_TIMEOUT = "error trying to reach service: dial tcp 10.42.3.17:9090: i/o timeout";
 const W16_PF_WHY = "the control plane can't reach the pod network";
 const w16Svc = () => `<span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port ${W16_SVC.port}`;
-const w16Via = () => S.promvia==="pf" ? `via port-forward (${W16_PF_WHY})` : "via the API server proxy";
+const W16_POD2 = "prometheus-kube-prom-prometheus-1";
+const W16_MOVED = `reconnected on its own at 14:05:10: <span class="mono">${W16_SVC.pod}</span> restarted, so lensAI moved to <span class="mono">${W16_POD2}</span>, a ready pod behind the same Service`;
+const w16Via = () => S.promvia==="pfre" ? `via port-forward to <span class="mono">${W16_POD2}</span> (${W16_MOVED})` : S.promvia==="pf" ? `via port-forward (${W16_PF_WHY})` : "via the API server proxy";
+const w16Pf = () => S.promvia==="pf" || S.promvia==="pfre";
 
 /* ----- Settings > Context ----- */
 function w16SourceCard(){
@@ -2021,10 +2024,11 @@ function w16SourceCard(){
        ${facts([["Not offered", W16_SKIPPED.map(([n,w])=>`<span class="mono">${n}</span> <span class="muted">(${w})</span>`).join(", ")]])}${checked}`,
       `<button class="btn primary" data-act="promuse" ${S.prompick===""?"disabled title=\"Pick a source first\"":""}>Use selected</button>`);
     case "reachable": return card(`<span class="st ok">Reachable</span>`, `Prometheus 2.53.1`,
-      `${facts([["Service", w16Svc()], ["Transport", S.promvia==="pf" ? `<b>via port-forward</b> (${W16_PF_WHY})` : `<b>via the API server proxy</b>`],
-        ...(S.promvia==="pf" ? [["Why port-forward", `You chose it at 14:03 after the API server proxy timed out (<span class="mono">${W16_TIMEOUT}</span>). ${c} remembers the choice. The forward goes to pod <span class="mono">${W16_SVC.pod}</span>, runs only while a metrics screen is open, and shows in Port forwards.`]] : []),
+      `${facts([["Service", w16Svc()], ["Transport", w16Pf() ? `<b>via port-forward</b> (${W16_PF_WHY})` : `<b>via the API server proxy</b>`],
+        ...(w16Pf() ? [["Why port-forward", `You chose it at 14:03 after the API server proxy timed out (<span class="mono">${W16_TIMEOUT}</span>). ${c} remembers the choice. The forward goes to pod <span class="mono">${S.promvia==="pfre"?W16_POD2:W16_SVC.pod}</span>, runs only while a metrics screen is open, and shows in Port forwards.`]] : []),
+        ...(S.promvia==="pfre" ? [["Forwarded pod", `<span class="st info">Reconnected</span> ${W16_MOVED}. The transport did not change.`]] : []),
         ["Flavour", "Prometheus (from <span class=\"mono\">/api/v1/status/buildinfo</span>)"], ...expRows()])}${checked}`,
-      S.promvia==="pf" ? `<button class="btn" data-act="promproxy">Try the API server proxy again</button><button class="btn" data-act="promcheck">Check again</button>` : `<button class="btn" data-act="promcheck">Check again</button><button class="btn" data-act="promother">Change</button>`);
+      w16Pf() ? `<button class="btn" data-act="promproxy">Try the API server proxy again</button><button class="btn" data-act="promcheck">Check again</button>` : `<button class="btn" data-act="promcheck">Check again</button><button class="btn" data-act="promother">Change</button>`);
     case "netunreach": return card(`<span class="st bad">Can't reach the pod</span>`, `The API server can't reach Prometheus through the service proxy`,
       `The cluster's control plane can't reach the Prometheus pod's network. This is common with Calico or custom networking on EKS, or a security group that blocks port 9090. Your permissions are fine and Prometheus may be running; the connection from the control plane to the pod is what fails.
        ${facts([["Service", w16Svc()],["Reported", `<span class="mono">${W16_TIMEOUT}</span>`],["Port-forward", `Connects through the node's kubelet instead, so it works here. Needs <span class="mono">pods/portforward</span> in ${W16_SVC.ns}: you have it (checked 14:03:52).`]])}${checked}`,
@@ -2035,6 +2039,15 @@ function w16SourceCard(){
   resources: ["services/proxy"]
   verbs: ["get"]</pre>${checked}`,
       `<button class="btn" data-act="promcopy">Copy the rule</button><button class="btn" data-act="promcheck">Check again</button>`);
+    case "forbiddenpf": return card(`<span class="st bad">No permission</span>`, `Your account may not use the service proxy in ${W16_SVC.ns}`,
+      `This is a permission, not a network problem. The API server answered 403 for <span class="mono">get services/proxy</span> on ${w16Svc()}. A cluster admin can grant it with a Role in ${W16_SVC.ns}:
+       <pre class="msnip">- apiGroups: [""]
+  resources: ["services/proxy"]
+  verbs: ["get"]</pre>${facts([["Port-forward", `Does not use the service proxy. Needs <span class="mono">pods/portforward</span> in ${W16_SVC.ns}: you have it (SelfSubjectAccessReview, checked 14:03:52).`]])}${checked}`,
+      `<button class="btn primary" data-act="prompf">Use port-forward instead</button><button class="btn" data-act="promcopy">Copy the rule</button><button class="btn" data-act="promcheck">Check again</button>`);
+    case "configured": return card(`<span class="st idle">Not checked yet</span>`, `Set by you, not checked yet`,
+      `${c} uses ${w16Svc()}, ${w16Via()}, because you chose it. lensAI has not asked it anything since: it checks the first time a metrics screen is opened on this context, or when you check now.${facts([["Service", w16Svc()],["Transport", `<b>${w16Via()}</b>`],["Set", "by you at 14:02"]])}`,
+      `<button class="btn" data-act="promcheck">Check now</button><button class="btn" data-act="promother">Change</button>`);
     case "authrefused": return card(`<span class="st bad">Refused by an auth proxy</span>`, `Prometheus is behind an auth proxy that refused the request`,
       `The request got through the API server to <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port 9091 (https), but the proxy in front of Prometheus (kube-rbac-proxy) answered <span class="mono">401 Unauthorized</span>. The API server proxy does not pass your credentials on, so it sees an anonymous request. If the Service has a plain port (often 9090, web), pick that one. A URL with a token is a later step.${checked}`,
       `<button class="btn" data-act="promother">Pick another port</button><button class="btn" data-act="promcheck">Check again</button>`);
@@ -2070,8 +2083,10 @@ function w16ContextPane(){
 /* ----- pod Metrics tab ----- */
 const W16_END = new Date(2026,11,1,14,4,0);
 const W16_RANGES = {"15m":[900,"15 m"],"1h":[3600,"1 h"],"6h":[21600,"6 h"],"24h":[86400,"24 h"],"7d":[604800,"7 d"]};
-const w16Step = r => Math.max(15, Math.ceil(W16_RANGES[r][0]/250));
-const w16StepTxt = r => { const s = w16Step(r); return s < 120 ? `${s} s` : `${Math.floor(s/60)} m${s%60?` ${s%60} s`:""}`; };
+/* step = max(15 s, ceil(range/250)) rounded up to the ladder (owner decision 15): 15 m and 1 h 15 s, 6 h 90 s, 24 h 6 m, 7 d 1 h */
+const W16_LADDER = [15,30,60,90,120,300,360,600,900,1800,2400,3600];
+const w16Step = r => { const raw = Math.max(15, Math.ceil(W16_RANGES[r][0]/250)); return W16_LADDER.find(s => s >= raw) ?? raw; };
+const w16StepTxt = r => { const s = w16Step(r); return s < 120 ? `${s} s` : s >= 3600 ? `${s/3600} h` : `${Math.floor(s/60)} m${s%60?` ${s%60} s`:""}`; };
 const w16Pts = r => Math.min(250, Math.ceil(W16_RANGES[r][0]/w16Step(r)));
 const w16Hm = d => `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
 const w16Day = d => `${d.getDate()} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]}`;
@@ -2180,6 +2195,7 @@ function w16PodMetrics(p){
     case "nosource": return empty("magnifying-glass","No Prometheus found in "+c,`No Service matched (label <span class="mono">app.kubernetes.io/name=prometheus</span> or <span class="mono">vmsingle</span>, or a name such as <span class="mono">prometheus-operated</span>) in the namespaces you can list. Checked 14:03:52.`, link("nonefound","Set a source in settings"));
     case "off": return empty("prohibit","Metrics source is off for "+c,`No Prometheus is queried on this context. The "now" figures above come from metrics-server and are not affected.`, link("off"));
     case "forbidden": return why("Can't read history: no permission", `Your account may not use <span class="mono">services/proxy</span> in ${W16_SVC.ns} (the API server answered 403). A cluster admin can grant it.`, link("forbidden","See the rule in settings"));
+    case "forbiddenpf": return why("Can't read history: no permission", `Your account may not use <span class="mono">services/proxy</span> in ${W16_SVC.ns} (the API server answered 403). You may use <span class="mono">pods/portforward</span> there, which does not need the proxy.`, `<button class="btn primary" data-act="prompf">Use port-forward instead</button>${link("forbiddenpf","See the rule in settings")}`);
     case "netunreach": return why("Can't read history: the control plane can't reach Prometheus", `The API server proxy timed out reaching the Prometheus pod (<span class="mono">dial tcp ${W16_SVC.ip}:9090: i/o timeout</span>). Common with Calico or custom networking on EKS. Port-forward goes through the node instead.`, `<button class="btn primary" data-act="prompf">Use port-forward instead</button>${link("netunreach","Details in settings")}`);
     case "authrefused": return why("Can't read history: refused by an auth proxy", `An auth proxy in front of Prometheus answered 401. The API server proxy does not pass your credentials on.`, link("authrefused","Pick another port in settings"));
     case "wrongport": return why("Can't read history: that port is not Prometheus", `<span class="mono">${W16_SVC.n}</span> port 8080 answered 404 with an HTML page.`, link("wrongport","Change Service or port"));
@@ -2190,12 +2206,16 @@ function w16PodMetrics(p){
   const src = loading ? `asking Prometheus · step ${w16StepTxt(r)}` : `from Prometheus, sampled 14:04 · step ${w16StepTxt(r)}, ${d.n} points`;
   const fi = d.cpu[0].v.findIndex(v=>v!=null);
   const part = fi>0 && !loading ? `<div class="mpart">Partial: no data before ${r==="7d"||r==="24h"?w16Day(w16T(r,fi,d.n))+" ":""}${w16Hm(w16T(r,fi,d.n))} ${st==="partial"?"(the source has nothing older)":"(the pod started then)"}.</div>` : "";
-  const capped = st==="capped" ? `<div class="mpart">Partial: 8 of 10 series drawn (at most 8). Not drawn: <span class="mono">debug-w6jy2</span>, <span class="mono">debug-q3xs8</span>.</div>` : "";
-  const sc = s => st==="capped" ? s.slice(0,8) : s;
+  /* more than 8 series: the 8 with the highest peak in the range are drawn, the rest named (owner decision 14) */
+  const peak = x => Math.max(...x.v.filter(v=>v!=null), -Infinity);
+  /* each chart cuts its own series: the hidden names can differ between CPU, memory and restarts (ties go by name) */
+  const keepT = s => new Set([...s].sort((a,b)=>peak(b)-peak(a) || (a.n<b.n?-1:1)).slice(0,8).map(x=>x.n));
+  const capped = s => st==="capped" ? `<div class="mpart">Partial: 8 of 10 series drawn (at most 8, the highest peaks). Not drawn: ${s.filter(x=>!keepT(s).has(x.n)).map(x=>`<span class="mono">${x.n}</span>`).join(", ")}.</div>` : "";
+  const sc = s => st==="capped" ? s.filter(x => keepT(s).has(x.n)) : s;
   const charts = [
-    {key:"cpu", title:"CPU", unitNote:"millicores", fmt:v=>`${Math.ceil(v)}m`, series:sc(d.cpu), sum:true, capped: st==="capped" ? d.cpu.length-8 : 0, hov: st==="values" ? Math.round(d.n*.62) : null, notice: part+capped},
-    {key:"mem", title:"Memory", unitNote:"MiB, working set", fmt:v=>`${Math.ceil(v)} MiB`, series:sc(d.mem), sum:true, capped: st==="capped" ? d.mem.length-8 : 0, notice: part+capped},
-    {key:"rs", title:"Restarts", unitNote:"count", fmt:v=>`${Math.ceil(v)}`, series:sc(d.rs), int:true, step:true, sum:true, capped: st==="capped" ? d.rs.length-8 : 0, notice: part+capped}];
+    {key:"cpu", title:"CPU", unitNote:"millicores", fmt:v=>`${Math.ceil(v)}m`, series:sc(d.cpu), sum:true, capped: st==="capped" ? d.cpu.length-8 : 0, hov: st==="values" ? Math.round(d.n*.62) : null, notice: part+capped(d.cpu)},
+    {key:"mem", title:"Memory", unitNote:"MiB, working set", fmt:v=>`${Math.ceil(v)} MiB`, series:sc(d.mem), sum:true, capped: st==="capped" ? d.mem.length-8 : 0, notice: part+capped(d.mem)},
+    {key:"rs", title:"Restarts", unitNote:"count", fmt:v=>`${Math.ceil(v)}`, series:sc(d.rs), int:true, step:true, sum:true, capped: st==="capped" ? d.rs.length-8 : 0, notice: part+capped(d.rs)}];
   const html = `${loading?`<div class="muted" style="margin:0 0 10px">Nothing is drawn until Prometheus answers. An empty chart here is not zero.</div>`:""}${st==="gaps"?`<div class="notice warn" style="margin:0 0 10px"><div><div class="tt">Gaps in the data</div>Prometheus has no samples for this pod from 13:21 to 13:27 and from 13:48 to 13:50. They are drawn as breaks: not zero, not joined, not filled in.</div></div>`:""}
     <div class="mgrid">${charts.map(o => { o.range = r; o.loading = loading; o.src = src;
       if (st==="unsupported" && o.key==="rs") return `<div class="mchart"><div class="mch"><b>Restarts</b><span class="muted">${o.unitNote}</span><span class="st warn" style="margin-left:auto">Unsupported</span></div><div class="msrcl" style="margin:0 0 4px">from Prometheus, probed 14:03:52</div><div class="munsup">kube-state-metrics not scraped: <span class="mono">kube_pod_container_status_restarts_total</span> has no series.<div class="muted" style="margin-top:6px">This is not zero restarts. The pod's status says ${p.rs} ${p.rs===1?"restart":"restarts"} now. ${link("exporters","What the source has")}</div></div></div>`;
@@ -2219,9 +2239,9 @@ act = function(a, el){ const h = W16_ACTS[a]; if (h) return h(el); return _actW1
 const _mockbarW16 = renderMockbar;
 renderMockbar = function(){ _mockbarW16();
   const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
-  $("#mockbar").insertAdjacentHTML("beforeend", sel("promsrc",[["notchecked","Metrics source: not checked"],["detected","Metrics source: one found, confirm"],["several","Metrics source: several, pick one"],["reachable","Metrics source: reachable"],["netunreach","Metrics source: control plane can't reach pod"],["forbidden","Metrics source: services/proxy forbidden"],["authrefused","Metrics source: auth proxy refused"],["wrongport","Metrics source: wrong Service or port"],["unreachable","Metrics source: no endpoints"],["exporters","Metrics source: exporters missing"],["nonefound","Metrics source: looked, none found"],["off","Metrics source: off"]])
-    + sel("promvia",[["proxy","Transport: API server proxy"],["pf","Transport: port-forward (chosen)"]])
-    + sel("podmet",[["values","Pod metrics: values"],["loading","Pod metrics: loading"],["detecting","Pod metrics: first detection"],["confirm","Pod metrics: confirm source"],["pick","Pod metrics: pick a source"],["gaps","Pod metrics: gaps"],["partial","Pod metrics: partial, no data before T"],["capped","Pod metrics: partial, series capped"],["unsupported","Pod metrics: restarts Unsupported"],["msonly","Pod metrics: metrics-server only"],["nosource","Pod metrics: no source found"],["off","Pod metrics: source off"],["forbidden","Pod metrics: proxy forbidden"],["netunreach","Pod metrics: control plane can't reach pod"],["authrefused","Pod metrics: auth proxy refused"],["wrongport","Pod metrics: wrong port"],["unreachable","Pod metrics: no endpoints"]])
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("promsrc",[["notchecked","Metrics source: not checked"],["detected","Metrics source: one found, confirm"],["several","Metrics source: several, pick one"],["reachable","Metrics source: reachable"],["netunreach","Metrics source: control plane can't reach pod"],["forbidden","Metrics source: services/proxy forbidden"],["forbiddenpf","Metrics source: forbidden, port-forward allowed"],["configured","Metrics source: set by you, not checked"],["authrefused","Metrics source: auth proxy refused"],["wrongport","Metrics source: wrong Service or port"],["unreachable","Metrics source: no endpoints"],["exporters","Metrics source: exporters missing"],["nonefound","Metrics source: looked, none found"],["off","Metrics source: off"]])
+    + sel("promvia",[["proxy","Transport: API server proxy"],["pf","Transport: port-forward (chosen)"],["pfre","Transport: port-forward, pod replaced"]])
+    + sel("podmet",[["values","Pod metrics: values"],["loading","Pod metrics: loading"],["detecting","Pod metrics: first detection"],["confirm","Pod metrics: confirm source"],["pick","Pod metrics: pick a source"],["gaps","Pod metrics: gaps"],["partial","Pod metrics: partial, no data before T"],["capped","Pod metrics: partial, series capped"],["unsupported","Pod metrics: restarts Unsupported"],["msonly","Pod metrics: metrics-server only"],["nosource","Pod metrics: no source found"],["off","Pod metrics: source off"],["forbidden","Pod metrics: proxy forbidden"],["forbiddenpf","Pod metrics: forbidden, port-forward allowed"],["netunreach","Pod metrics: control plane can't reach pod"],["authrefused","Pod metrics: auth proxy refused"],["wrongport","Pod metrics: wrong port"],["unreachable","Pod metrics: no endpoints"]])
     + sel("metrange",Object.entries(W16_RANGES).map(([k,[,l]])=>[k,"Range: "+l])));
 };
 document.addEventListener("change", e => { const k = e.target.dataset?.mock;

@@ -686,8 +686,9 @@ metrics: ..." (`podmet`) and "Range: ..." (`metrange=15m|1h|6h|24h|7d`) in the M
 | ExportersMissing | Reachable, but kube-state-metrics and node-exporter are not scraped, each with the metric that has no series, and what that disables (pod restarts now; node charts later) | `…&promsrc=exporters` | `s11-source-exporters-missing.png` |
 | Off | No Prometheus is looked for or queried on this context; metrics-server figures are not affected | `…&promsrc=off` | `s12-source-off.png` |
 | Looked, none found | Detection ran and no Service matched (what it looked for, that unlisted namespaces were not seen); Check again / Choose a Service. The pod tab's "metrics-server only" and "no source" states link here | `…&promsrc=nonefound` | `s13-source-none-found.png` |
-
-`Configured` (a source set by the user but not yet checked) has no card of its own; see the open questions.
+| Configured (phase 1) | "Set by you, not checked yet": the Service and transport the user chose, when; checked the first time a metrics screen opens, or now. Check now / Change | `…&promsrc=configured` | `s14-source-configured.png` |
+| ProxyForbidden, port-forward allowed (phase 1) | As ProxyForbidden, plus "Port-forward: does not use the service proxy; you have `pods/portforward` (SelfSubjectAccessReview)" and **Use port-forward instead** (owner answer 1) | `…&promsrc=forbiddenpf` | `s15-source-forbidden-portforward-allowed.png` |
+| Reachable, port-forward, pod replaced (phase 1) | The forwarded pod restarted; lensAI reconnected on its own to a ready pod behind the same Service and says so ("Reconnected ... The transport did not change"; owner answer 2) | `…&promsrc=reachable&promvia=pfre` | `s16-source-portforward-reconnected.png` |
 
 ### Pod detail > Metrics
 
@@ -703,7 +704,7 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 | Pick a source | Several found; lensAI does not choose; link to settings | `…&podmet=pick` | `p05-pod-pick-source.png` |
 | Gaps | Two missing runs (13:21 to 13:27, 13:48 to 13:50) drawn as hatched breaks tagged "gap", a notice naming them; never joined or filled. Hover over a gap says "no sample" | `…&podmet=gaps` | `p06-pod-gaps.png` |
 | Partial, no data before T | Pod `payments-gateway-5f7c9b8d6-q8r1t` at 7 d: "Partial: no data before 26 Nov 14:24 (the source has nothing older)", the left part hatched | `#screen=pods&sel=7&pane=expanded&detailTab=metrics&podmet=partial&metrange=7d` | `p07-pod-partial-no-data-before.png` |
-| Partial, series capped | Ten containers (two plus eight ephemeral debug containers): 8 drawn, the two dropped named; the header shows "no pod total: 2 series not drawn" instead of a sum of what is drawn | `…&podmet=capped` | `p08-pod-partial-series-capped.png` |
+| Partial, series capped | Ten containers (two plus eight ephemeral debug containers): the 8 with the highest peak in the range drawn, the other two named (each chart cuts its own series, ties by name; owner answer 3); the header shows "no pod total: 2 series not drawn" instead of a sum of what is drawn | `…&podmet=capped` | `p08-pod-partial-series-capped.png` |
 | Unsupported | Restarts panel: "kube-state-metrics not scraped: `kube_pod_container_status_restarts_total` has no series", "This is not zero restarts", the pod status's own count labelled as such; CPU and memory still drawn | `…&podmet=unsupported` | `p09-pod-restarts-unsupported.png` |
 | metrics-server only | Now figures; "No history for this pod": metrics-server keeps the latest sample only; link to the setting | `…&podmet=msonly` | `p10-pod-metrics-server-only.png` |
 | No source found, no metrics server | Now unknown (no metrics server) and no Prometheus found: what detection looked for and when; link to the setting | `…&podmet=nosource&metrics=none` | `p11-pod-no-source-no-metrics-server.png` |
@@ -712,9 +713,11 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 | Control plane can't reach the pod | Short reason with the reported timeout, **Use port-forward instead**, and "Details in settings" | `…&podmet=netunreach` | `p14-pod-control-plane-cant-reach-pod.png` |
 | Values via port-forward | After the click: the same charts, source line "via port-forward (the control plane can't reach the pod network)" | `…&podmet=values&promvia=pf` | `p15-pod-values-via-portforward.png` |
 | Auth proxy refused / wrong port / no endpoints | Each with its own short reason and a link to the setting | `…&podmet=authrefused`, `wrongport`, `unreachable` | `p16-…`, `p17-…`, `p18-…` |
-| Range 6 h on a 3 h old pod | "Partial: no data before 10:54 (the pod started then)", step 87 s, 249 points | `…&podmet=values&metrange=6h` | `p19-pod-range-6h-pod-started.png` |
+| Range 6 h on a 3 h old pod | "Partial: no data before 10:54 (the pod started then)", step 90 s, 240 points (the step ladder, owner answer 4) | `…&podmet=values&metrange=6h` | `p19-pod-range-6h-pod-started.png` |
 | No metrics server | Now: unknown (`metrics.k8s.io` is not served); history still from Prometheus and not used as a "now" figure | `…&podmet=values&metrics=none` | `p20-pod-no-metrics-server-now.png` |
 | Side pane (not expanded) | The same tab in the 380 px pane: charts stack in one column | `#screen=pods&sel=2&detailTab=metrics&podmet=values` | `p21-pod-side-pane-open.png` |
+| Proxy forbidden, port-forward allowed (phase 1) | Short reason, "you may use `pods/portforward`", **Use port-forward instead**, link to the rule | `…&podmet=forbiddenpf` | `p22-pod-forbidden-portforward-allowed.png` |
+| Values via port-forward, pod replaced (phase 1) | Source line "via port-forward to `prometheus-kube-prom-prometheus-1` (reconnected on its own at 14:05:10 ...)" | `…&podmet=values&promvia=pfre` | `p23-pod-values-portforward-reconnected.png` |
 
 ### Decisions
 
@@ -736,7 +739,9 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 - Charts: one line per container; the header total is the sum of the drawn series' latest samples, and is not
   shown when series were dropped (a partial sum would be a wrong number). Values are integers (millicores,
   MiB, counts), rounded up. Restarts are drawn as steps. The range picker is live in the mock; phase 1 may ship
-  1 h only. Step is `max(15 s, range/250)` rounded up to whole seconds (6 h: 87 s; 24 h: 5 m 46 s; 7 d: 40 m 20 s).
+  1 h only. Step is `max(15 s, ceil(range/250))` rounded up to the ladder 15 s, 30 s, 1 m, 90 s, 2 m, 5 m, 6 m, 10 m,
+  15 m, 30 m, 40 m, 1 h (owner decision 15): 15 m and 1 h 15 s, 6 h 90 s, 24 h 6 m, 7 d 1 h (an earlier note said 40 m
+  for 7 d; that was an arithmetic slip: 40 m gives 253 points, over the 250 limit).
 - A missing run before the first sample is hatched and labelled "no data before T" (with why: pod start or the
   source has nothing older); a missing run inside is hatched and tagged "gap". Neither is joined or filled.
 - Hover: a dashed cursor line, a dot per series and a box with the sample time and each container's value. The
@@ -744,20 +749,17 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 - With no metrics-server, the pod tab says "now" is unknown. Showing a Prometheus value as "now" (allowed by the
   design, labelled "from Prometheus, sampled T") is left for phase 2.
 
-### Open questions for the owner
+### Owner answers (2026-12-01), folded into the mock for phase 1
 
-- On `ProxyForbidden`, should "Use port-forward instead" also be offered when the account has
-  `pods/portforward`? The mock does not offer it there: it shows the missing rule.
-- Port-forward targets one pod behind the Service. When that pod restarts or moves, should lensAI re-pick a ready
-  endpoint by itself, or ask again?
-- Series cap: which 8 are drawn when there are more? The mock drops the last ones by name; by latest value or by
-  peak are alternatives.
-- Step rounding for 6 h, 24 h and 7 d (whole seconds, as above), or rounded to friendlier steps (90 s, 6 m, 40 m)?
-- Should the "Now" block move to Overview's Status facts, leaving the Metrics tab to history only?
-- `MetricsSourceStatus` has no variant for "looked, none found" (the mock draws it as `nonefound`). Is that
-  `Detected { candidates: [] }`, or a variant of its own? A distinct variant reads more plainly.
-- `Configured` has no card: should it get one ("set by you, not checked yet"), or is it always followed at once by
-  a check that lands in one of the drawn states?
+1. On `ProxyForbidden`, "Use port-forward instead" is also offered when a SelfSubjectAccessReview allows
+   `pods/portforward` (`forbiddenpf`, s15 and p22). Without that, only the rule is shown (s07, p13).
+2. When the port-forwarded pod restarts or moves, lensAI reconnects to a new ready pod behind the same Service on its
+   own and says so in the status line (s16, p23). The transport itself never switches without a click.
+3. More than 8 series: the 8 with the highest peak are drawn and the hidden ones named (p08).
+4. Steps follow the ladder: 6 h 90 s, 24 h 6 m, 7 d 1 h (the 40 m in the earlier note was wrong).
+5. "Now" stays on the Metrics tab, next to the history.
+6. "Looked, none found" is its own status, `NoneFound` (s13).
+7. `Configured` gets a card, "set by you, not checked yet" (s14).
 
 ## Limitations of the mock
 
