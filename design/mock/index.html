@@ -527,6 +527,33 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .set-body{overflow:auto;padding:22px 28px;max-width:820px}
 .set-row{display:grid;grid-template-columns:220px 1fr;gap:16px;padding:14px 0;border-bottom:1px solid var(--line);align-items:start}
 .set-row .hint{color:var(--ink-3);font-size:12px}
+/* Wave 16: metrics source card (Settings > Context) and pod Metrics tab charts */
+.msrc{border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);margin-top:12px}
+.msrc-h{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.msrc-b{padding:10px 14px;color:var(--ink-2)}
+.msrc-b .facts dd{color:var(--ink)}
+.msrc-a{display:flex;gap:6px;padding:0 14px 12px}
+.mcands{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.mcand{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--r-m);padding:8px 10px;cursor:pointer}
+.mcand:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.msnip{font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;background:var(--sheet-2);border:1px solid var(--line);border-radius:var(--r-m);padding:8px 10px;margin:8px 0 0;white-space:pre;color:var(--ink)}
+.mnow{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.mnow > div{display:flex;flex-direction:column;gap:2px}
+.mnow b{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.mhist-h{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.mchart{border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);padding:10px 12px 8px;min-width:0}
+.mch{display:flex;gap:8px;align-items:baseline;margin-bottom:4px;white-space:nowrap}
+.mch b{font-variant-numeric:tabular-nums}
+.mc{width:100%;height:auto;display:block}
+.mc .mt{font-size:10.5px;fill:var(--ink-3);font-family:"Geist Mono",ui-monospace,monospace}
+.mc .mth{fill:var(--ink);font-weight:600}
+.mc .gapt{fill:var(--ink-2)}
+.mleg{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--ink-2);margin-top:2px}
+.mleg i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.msrcl{font-size:11.5px;color:var(--ink-3);margin-top:4px}
+.mpart{font-size:12px;color:var(--warn);margin-bottom:4px}
+.munsup{border:1px dashed var(--line-2);border-radius:var(--r-m);padding:18px 14px;color:var(--ink-2);margin:6px 0}
 .swatches{display:flex;gap:8px;flex-wrap:wrap}
 .swatches button{border:1px solid var(--line-2);border-radius:var(--r-m);padding:6px 10px;display:flex;align-items:center;gap:6px;background:var(--sheet)}
 .swatches button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
@@ -1233,7 +1260,7 @@ function colToggle(k){ S.hideCols[k]=!S.hideCols[k]; render(); }
 function detailPane(mode){
   const p = PODS.find(x=>x.name===S.sel) || PODS[5];
   const t = S.detailTab;
-  const tabs = ["overview","yaml","events","logs"].map(x=>`<button aria-selected="${t===x}" data-dtab="${x}">${{overview:"Overview",yaml:"YAML",events:"Events",logs:"Logs"}[x]}</button>`).join("");
+  const tabs = ["overview","metrics","yaml","events","logs"].map(x=>`<button aria-selected="${t===x}" data-dtab="${x}">${{overview:"Overview",metrics:"Metrics",yaml:"YAML",events:"Events",logs:"Logs"}[x]}</button>`).join("");
   let body = "";
   if (t==="overview") body = `
     ${p.bad?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">Container gateway keeps crashing</div>
@@ -1253,6 +1280,7 @@ function detailPane(mode){
       ${p.owner==="checkout-api"?`<div class="ctr"><div class="row"><span class="st ok">Running</span><b>mesh-proxy</b><span class="muted mono">registry.example.com/mesh-proxy:1.21</span></div></div>`:""}
     </div>
     <div class="dsec"><h3>Labels</h3>${["app="+p.owner,"tier=backend","team=payments-core"].map(l=>`<span class="badge" style="margin:0 4px 4px 0">${l}</span>`).join("")}</div>`;
+  if (t==="metrics") body = w16PodMetrics(p);
   if (t==="yaml") body = `<div class="dsec" style="display:flex;gap:6px"><button class="btn" data-go="yaml">Edit in full view</button><button class="btn">Copy</button><span class="muted" style="margin-left:auto;align-self:center">resourceVersion 884213</span></div>${yamlCode(false)}`;
   if (t==="events") body = `<div class="dsec"><table class="t"><tbody>${EVENTS.filter(e=>e.obj.includes(p.name)||e.obj.includes(p.owner)).map(e=>`<tr><td class="muted">${e.t}</td><td><span class="st ${e.type==="Warning"?"bad":"ok"}">${e.reason}</span><div class="sub" style="white-space:normal">${e.msg}</div></td><td class="num muted">×${e.n}</td></tr>`).join("")||'<tr><td class="muted">No events in the last hour.</td></tr>'}</tbody></table></div>`;
   if (t==="logs") body = `<div class="logs" style="padding-top:8px">${logLines().slice(-12).join("")}</div>`;
@@ -1898,6 +1926,7 @@ const SET_PANES = {
     <div class="set-row"><div>Protected contexts<div class="hint">Production changes there go through a pull request (A11). Turning the flag off needs the name typed and is recorded in Audit.</div></div><div>${CONTEXTS.map(c=>`<label style="display:flex;gap:8px;padding:2px 0"><input type="checkbox" ${c.protected?"checked":""} ${c.protected?`data-act="protoff" data-k="${c.id}"`:""}> ${c.name}</label>`).join("")}</div></div>
     ${linkedRepoSec()}
     <div class="set-row"><div>Watch reconnect<div class="hint">After this long a dropped watch turns the view stale.</div></div><div><div class="seg"><button aria-pressed="false" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">5 s</button><button aria-pressed="true" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">15 s</button><button aria-pressed="false" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">60 s</button></div><div class="muted" style="margin-top:8px">Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.</div></div></div>`],
+  context:["Context", () => w16ContextPane()],
   githosts:["Git hosts", () => githostsPane()],
   assistant:["Assistant", () => {
     const none = S.asst==="nokey", bad = S.asst==="keybad", nokc = S.kc==="missing";
@@ -1951,8 +1980,254 @@ const SET_PANES = {
   updates:["Updates", `<div class="set-row"><div>Check for updates<div class="hint">Only when you turn this on. Nothing else leaves your machine.</div></div><div class="seg"><button aria-pressed="true">Off</button><button aria-pressed="false" disabled title="Nothing is checked over the network by default.">Weekly</button></div></div>`],
 };
 SCREENS.settings = () => `<div class="vh"><div class="vh-top"><h1>Settings</h1></div></div><div class="vb"><div class="set-wrap">
-  <div class="set-nav">${Object.entries(SET_PANES).map(([k,[l]])=>`${k==="mcp"?'<div class="set-grp">AI tools</div>':k==="workspaces"?'<div class="set-grp">App</div>':""}<a data-pane="${k}" aria-current="${S.setPane===k?"page":"false"}">${ic({appearance:"circle-half",clusters:"hard-drives",githosts:"git-pull-request",assistant:"chat-circle-text",mcp:"plugs-connected",cli:"terminal",agent:"sparkle",workspaces:"briefcase",collections:"folders",audit:"list-bullets",backup:"download-simple",security:"shield-check",updates:"arrows-clockwise"}[k])}${l}</a>`).join("")}</div>
+  <div class="set-nav">${Object.entries(SET_PANES).map(([k,[l]])=>`${k==="mcp"?'<div class="set-grp">AI tools</div>':k==="workspaces"?'<div class="set-grp">App</div>':""}<a data-pane="${k}" aria-current="${S.setPane===k?"page":"false"}">${ic({appearance:"circle-half",clusters:"hard-drives",context:"gauge",githosts:"git-pull-request",assistant:"chat-circle-text",mcp:"plugs-connected",cli:"terminal",agent:"sparkle",workspaces:"briefcase",collections:"folders",audit:"list-bullets",backup:"download-simple",security:"shield-check",updates:"arrows-clockwise"}[k])}${l}</a>`).join("")}</div>
   <div class="set-body"><h2 style="margin-bottom:4px">${SET_PANES[S.setPane][0]}</h2>${typeof SET_PANES[S.setPane][1]==="function"?SET_PANES[S.setPane][1]():SET_PANES[S.setPane][1]}</div></div></div>`;
+
+/* ---------- Wave 16: Prometheus phase 1. Settings > Context > Metrics source, and the pod Metrics tab.
+   Mock-only states: promsrc (the source status, one per MetricsSourceStatus), promvia (proxy|pf, the transport
+   the context remembers), podmet (what the pod's Metrics tab draws), metrange (the range picker).
+   Sources are never mixed: "now" figures come from metrics-server, history from Prometheus, each labelled. ---------- */
+Object.assign(S, {promsrc:"reachable", promvia:"proxy", podmet:"values", metrange:"1h", prompick:""});
+const W16_SVC = {ns:"monitoring", n:"kube-prom-prometheus", port:"9090 (web)", pod:"prometheus-kube-prom-prometheus-0", ip:"10.42.3.17"};
+const W16_CANDS = [
+  ["monitoring","kube-prom-prometheus","9090 (web)","label app.kubernetes.io/name=prometheus"],
+  ["monitoring","prometheus-operated","9090 (web)","name prometheus-operated"],
+  ["observability","vmsingle-metrics","8429 (http)","label app.kubernetes.io/name=vmsingle (VictoriaMetrics)"]];
+const W16_SKIPPED = [["monitoring/kube-prom-alertmanager","Alertmanager"],["monitoring/kube-prom-operator","the operator"],["monitoring/kube-state-metrics","an exporter"],["monitoring/node-exporter","an exporter"]];
+const W16_TIMEOUT = "error trying to reach service: dial tcp 10.42.3.17:9090: i/o timeout";
+const W16_PF_WHY = "the control plane can't reach the pod network";
+const w16Svc = () => `<span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port ${W16_SVC.port}`;
+const w16Via = () => S.promvia==="pf" ? `via port-forward (${W16_PF_WHY})` : "via the API server proxy";
+
+/* ----- Settings > Context ----- */
+function w16SourceCard(){
+  const c = ctx().name, s = S.promsrc;
+  const card = (chip, title, body, acts="") => `<div class="msrc"><div class="msrc-h">${chip}<b>${title}</b></div><div class="msrc-b">${body}</div>${acts?`<div class="msrc-a">${acts}</div>`:""}</div>`;
+  const checked = `<div class="muted" style="margin-top:8px">Checked 14:03:52.</div>`;
+  const facts = rows => `<dl class="facts" style="margin-top:8px">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  const expRows = (ksm=true, nx=true) => [["cAdvisor (kubelet)",`<span class="st ok">Scraped</span> <span class="muted mono">container_cpu_usage_seconds_total</span>`],
+    ["kube-state-metrics", ksm?`<span class="st ok">Scraped</span> <span class="muted mono">kube_pod_container_status_restarts_total</span>`:`<span class="st bad">Not scraped</span> <span class="muted"><span class="mono">kube_pod_container_status_restarts_total</span> has no series</span>`],
+    ["node-exporter", nx?`<span class="st ok">Scraped</span> <span class="muted mono">node_memory_MemAvailable_bytes</span>`:`<span class="st bad">Not scraped</span> <span class="muted"><span class="mono">node_memory_MemAvailable_bytes</span> has no series</span>`]];
+  switch(s){
+    case "notchecked": return card(`<span class="st idle">Not checked</span>`, `lensAI has not looked for Prometheus in ${c} yet`,
+      `It looks the first time you open a metrics screen on this context (a pod's Metrics tab). Opening the context does not check. Looking lists Services in the namespaces you can read; nothing is sent outside the cluster.`,
+      `<button class="btn" data-act="promcheck">Check now</button>`);
+    case "detected": return card(`<span class="st info">Found one</span>`, `One possible source found. Use it?`,
+      `${w16Svc()}, matched by ${W16_CANDS[0][3]}. lensAI reads history only from a source you confirm.${facts([["Not offered", W16_SKIPPED.map(([n,w])=>`<span class="mono">${n}</span> <span class="muted">(${w})</span>`).join(", ")]])}${checked}`,
+      `<button class="btn primary" data-act="promuse">Use this source</button><button class="btn" data-act="promother">Choose another Service</button>`);
+    case "several": return card(`<span class="st warn">Pick one</span>`, `${W16_CANDS.length} possible sources found. lensAI does not choose between them`,
+      `They may be the same Prometheus under two Services, or different ones. Pick the one that scrapes ${c}.
+       <div class="mcands" role="radiogroup" aria-label="Prometheus candidates">${W16_CANDS.map(([ns,n,port,why],i)=>`<label class="mcand"><input type="radio" name="w16cand" data-act="prompick" data-k="${i}" ${S.prompick===String(i)?"checked":""}><span><span class="mono">${ns}/${n}</span> port ${port}<div class="muted">Matched by ${why}</div></span></label>`).join("")}</div>
+       ${facts([["Not offered", W16_SKIPPED.map(([n,w])=>`<span class="mono">${n}</span> <span class="muted">(${w})</span>`).join(", ")]])}${checked}`,
+      `<button class="btn primary" data-act="promuse" ${S.prompick===""?"disabled title=\"Pick a source first\"":""}>Use selected</button>`);
+    case "reachable": return card(`<span class="st ok">Reachable</span>`, `Prometheus 2.53.1`,
+      `${facts([["Service", w16Svc()], ["Transport", S.promvia==="pf" ? `<b>via port-forward</b> (${W16_PF_WHY})` : `<b>via the API server proxy</b>`],
+        ...(S.promvia==="pf" ? [["Why port-forward", `You chose it at 14:03 after the API server proxy timed out (<span class="mono">${W16_TIMEOUT}</span>). ${c} remembers the choice. The forward goes to pod <span class="mono">${W16_SVC.pod}</span>, runs only while a metrics screen is open, and shows in Port forwards.`]] : []),
+        ["Flavour", "Prometheus (from <span class=\"mono\">/api/v1/status/buildinfo</span>)"], ...expRows()])}${checked}`,
+      S.promvia==="pf" ? `<button class="btn" data-act="promproxy">Try the API server proxy again</button><button class="btn" data-act="promcheck">Check again</button>` : `<button class="btn" data-act="promcheck">Check again</button><button class="btn" data-act="promother">Change</button>`);
+    case "netunreach": return card(`<span class="st bad">Can't reach the pod</span>`, `The API server can't reach Prometheus through the service proxy`,
+      `The cluster's control plane can't reach the Prometheus pod's network. This is common with Calico or custom networking on EKS, or a security group that blocks port 9090. Your permissions are fine and Prometheus may be running; the connection from the control plane to the pod is what fails.
+       ${facts([["Service", w16Svc()],["Reported", `<span class="mono">${W16_TIMEOUT}</span>`],["Port-forward", `Connects through the node's kubelet instead, so it works here. Needs <span class="mono">pods/portforward</span> in ${W16_SVC.ns}: you have it (checked 14:03:52).`]])}${checked}`,
+      `<button class="btn primary" data-act="prompf">Use port-forward instead</button><button class="btn" data-act="promcheck">Check again</button>`);
+    case "forbidden": return card(`<span class="st bad">No permission</span>`, `Your account may not use the service proxy in ${W16_SVC.ns}`,
+      `This is a permission, not a network problem. The API server answered 403 for <span class="mono">get services/proxy</span> on ${w16Svc()}, and a SelfSubjectAccessReview agrees. A cluster admin can grant it with a Role in ${W16_SVC.ns}:
+       <pre class="msnip">- apiGroups: [""]
+  resources: ["services/proxy"]
+  verbs: ["get"]</pre>${checked}`,
+      `<button class="btn" data-act="promcopy">Copy the rule</button><button class="btn" data-act="promcheck">Check again</button>`);
+    case "authrefused": return card(`<span class="st bad">Refused by an auth proxy</span>`, `Prometheus is behind an auth proxy that refused the request`,
+      `The request got through the API server to <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port 9091 (https), but the proxy in front of Prometheus (kube-rbac-proxy) answered <span class="mono">401 Unauthorized</span>. The API server proxy does not pass your credentials on, so it sees an anonymous request. If the Service has a plain port (often 9090, web), pick that one. A URL with a token is a later step.${checked}`,
+      `<button class="btn" data-act="promother">Pick another port</button><button class="btn" data-act="promcheck">Check again</button>`);
+    case "wrongport": return card(`<span class="st bad">Not Prometheus</span>`, `Something answered, but it is not Prometheus`,
+      `<span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port 8080 (http) answered <span class="mono">GET /api/v1/status/buildinfo</span> with <span class="mono">404</span> and an HTML page. The Service or the port is wrong. lensAI tries the port named web or http-web first; this Service has none, so it took the first port.${checked}`,
+      `<button class="btn" data-act="promother">Change Service or port</button><button class="btn" data-act="promcheck">Check again</button>`);
+    case "unreachable": return card(`<span class="st bad">Not running</span>`, `Prometheus is not running behind the Service`,
+      `The API server answered <span class="mono">503: no endpoints available for service "${W16_SVC.n}"</span>. 0 of 1 pods are ready: <span class="mono">${W16_SVC.pod}</span> is Pending. This is not a network or permission problem; history comes back when the pod is ready.${checked}`,
+      `<button class="btn" data-act="promcheck">Check again</button>`);
+    case "exporters": return card(`<span class="st warn">Some data missing</span>`, `Prometheus 2.53.1 is reachable, but not everything is scraped`,
+      `${facts([["Service", w16Svc()],["Transport", `<b>${w16Via()}</b>`], ...expRows(false,false)])}
+       <div style="margin-top:8px">Pod restarts are drawn as Unsupported (they come from kube-state-metrics). Node charts, a later step, need node-exporter. CPU and memory history still work.</div>${checked}`,
+      `<button class="btn" data-act="promcheck">Check again</button>`);
+    case "nonefound": return card(`<span class="st warn">None found</span>`, `lensAI looked and found no Prometheus in ${c}`,
+      `No Service matched (label <span class="mono">app.kubernetes.io/name=prometheus</span> or <span class="mono">vmsingle</span>, or a name such as <span class="mono">prometheus-operated</span>) in the namespaces you can list. Services in namespaces you cannot list were not seen. Charts stay empty and say so; metrics-server figures are not affected.${checked}`,
+      `<button class="btn" data-act="promcheck">Check again</button><button class="btn" data-act="promother">Choose a Service</button>`);
+    case "off": return card(`<span class="st idle">Off</span>`, `Metrics source is off for ${c}`,
+      `No Prometheus is looked for or queried on this context. Pod charts say so and link here. Figures from metrics-server ("now" CPU and memory) are not affected.`);
+  }
+  return "";
+}
+function w16ContextPane(){
+  const c = ctx(), off = S.promsrc==="off", auto = ["notchecked","detected","several","nonefound"].includes(S.promsrc);
+  const segBtn = (k,l,on,extra="") => `<button aria-pressed="${on}" ${extra}>${l}</button>`;
+  return `
+    <div class="set-row"><div>Context<div class="hint">These settings belong to one context.</div></div><div><select class="typename" style="margin-top:0;max-width:260px" aria-label="Context">${CONTEXTS.map(x=>`<option ${x.id===c.id?"selected":""}>${x.name}</option>`).join("")}</select></div></div>
+    <div class="set-row"><div>Metrics source<div class="hint">Where history charts come from. "Now" CPU and memory stay on metrics-server; the two are never mixed in one figure.</div></div>
+      <div><div class="seg" role="group" aria-label="Metrics source">${segBtn("auto","Auto",auto)}${segBtn("svc","In-cluster Service",!off&&!auto)}${segBtn("ext","External URL",false,'disabled title="A later step: a URL you type for this context (Thanos, Mimir, a hosted Prometheus). The Offline switch will block it."')}${segBtn("off","Off",off)}</div>
+      <div class="hint" style="margin-top:6px">Auto finds a Service and asks you to confirm it. External URL is a later step.</div>
+      ${w16SourceCard()}</div></div>`;
+}
+
+/* ----- pod Metrics tab ----- */
+const W16_END = new Date(2026,11,1,14,4,0);
+const W16_RANGES = {"15m":[900,"15 m"],"1h":[3600,"1 h"],"6h":[21600,"6 h"],"24h":[86400,"24 h"],"7d":[604800,"7 d"]};
+const w16Step = r => Math.max(15, Math.ceil(W16_RANGES[r][0]/250));
+const w16StepTxt = r => { const s = w16Step(r); return s < 120 ? `${s} s` : `${Math.floor(s/60)} m${s%60?` ${s%60} s`:""}`; };
+const w16Pts = r => Math.min(250, Math.ceil(W16_RANGES[r][0]/w16Step(r)));
+const w16Hm = d => `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+const w16Day = d => `${d.getDate()} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]}`;
+const w16T = (r,i,n) => new Date(W16_END - (n-1-i)*w16Step(r)*1000);
+const w16Lbl = (r,d) => W16_RANGES[r][0] > 86400 ? w16Day(d) : W16_RANGES[r][0] >= 86400 ? `${w16Day(d)} ${w16Hm(d)}` : w16Hm(d);
+const w16Age = a => { let s=0; a.replace(/(\d+)([dhm])/g,(_,n,u)=>{ s += +n*{d:86400,h:3600,m:60}[u]; }); return s; };
+function w16Rand(seed){ let x = seed>>>0 || 1; return () => (x = (x*1664525 + 1013904223)>>>0) / 4294967296; }
+function w16Ctrs(p){
+  const base = p.owner==="checkout-api" ? [["api",Math.round(p.cpu*.88),p.mem-42],["mesh-proxy",Math.round(p.cpu*.12),42]] : [[p.owner==="payments-gateway"?"gateway":"worker",p.cpu,p.mem]];
+  if (S.podmet!=="capped") return base;
+  return base.concat(["debug-4kq2x","debug-7mtw9","debug-b2rz6","debug-c8hn1","debug-f5vd3","debug-k9pl7","debug-q3xs8","debug-w6jy2"].map((n,i)=>[n,3+i,9+i]));
+}
+/* One series per container. Values are integers (millicores, MiB, counts); a gap or a time before the data starts is null. */
+function w16Data(p, r){
+  const n = w16Pts(r), st = w16Step(r), rnd = w16Rand(p.name.length*977 + n), ctrs = w16Ctrs(p);
+  const ageS = w16Age(p.age), since = S.podmet==="partial" ? new Date(2026,10,26,14,10) : new Date(W16_END - ageS*1000);
+  const gaps = S.podmet==="gaps" ? [[new Date(2026,11,1,13,21),new Date(2026,11,1,13,27)],[new Date(2026,11,1,13,48),new Date(2026,11,1,13,50)]] : [];
+  const span = Math.min(ageS, 3600), restarts = [];
+  for (let k=0;k<p.rs;k++) restarts.push(new Date(W16_END - span*1000*(1-(k+.55)/Math.max(p.rs,1))));
+  const out = {cpu:[], mem:[], rs:[], n, since, gaps, restarts};
+  ctrs.forEach(([cn,cpu,mem],ci) => {
+    const C=[], M=[], R=[]; let m = mem*.86, cnt = 0;
+    for (let i=0;i<n;i++){
+      const t = w16T(r,i,n);
+      if (t < since || gaps.some(([a,b])=>t>=a&&t<b)){ C.push(null); M.push(null); R.push(null); continue; }
+      const hit = ci===0 && restarts.filter(x=>x<=t).length;
+      if (hit > cnt){ cnt = hit; m = mem*.66; }
+      m = Math.min(mem*1.02, m + mem*.0016 + (rnd()-.5)*mem*.01);
+      C.push(Math.max(1, Math.ceil(cpu*(.86 + rnd()*.26 + .12*Math.sin(i/9)))));
+      M.push(Math.max(1, Math.ceil(i===n-1 ? mem : m)));
+      R.push(ci===0 ? cnt : 0);
+    }
+    out.cpu.push({n:cn, v:C}); out.mem.push({n:cn, v:M}); out.rs.push({n:cn, v:R});
+  });
+  return out;
+}
+const W16_COL = ["var(--info)","var(--accent)","#3BA58A","#C58A1C","#8B6FD6","#D0604F","#5E8FB8","#9AA35A"];
+function w16Nice(x){ if (x<=1) return 1; const e = Math.pow(10, Math.floor(Math.log10(x))); for (const f of [1,2,2.5,5,10]) if (f*e >= x*1.08) return f*e; return 10*e; }
+let w16Uid = 0;
+const W16_W = 460, W16_H = 210, W16_L = 50, W16_R = 10, W16_T = 12, W16_B = 26;
+function w16Chart(o){
+  const W=W16_W, H=W16_H, L=W16_L, Rp=W16_R, T=W16_T, B=W16_B, pw=W-L-Rp, ph=H-T-B, n=o.series[0].v.length, id="h"+(++w16Uid);
+  const all = o.series.flatMap(s=>s.v).filter(v=>v!=null), yMax = o.int ? Math.max(1, Math.ceil(w16Nice(Math.max(1,...all)))) : w16Nice(Math.max(1,...all));
+  const X = i => L + pw*i/(n-1), Y = v => T + ph*(1 - v/yMax);
+  let g = `<defs><pattern id="${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--line-2)" stroke-width="2"/></pattern></defs>`;
+  const ticks = o.int && yMax<=2 ? [0,yMax] : [0,yMax/2,yMax];
+  ticks.forEach(v => { g += `<line x1="${L}" x2="${W-Rp}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)" ${v?'stroke-dasharray="2 3"':""}/>${o.loading?"":`<text x="${L-6}" y="${Y(v)+4}" text-anchor="end" class="mt">${o.fmt(v)}</text>`}`; });
+  const tix = o.range==="7d" ? [7,5,3,1,0].map(d => Math.max(0, n-1-Math.round(d*86400/w16Step(o.range)))) : [0,1,2,3,4].map(k => Math.round(k*(n-1)/4)), nt = tix.length;
+  for (let k=0;k<nt;k++){ const i = tix[k]; g += `<line x1="${X(i)}" x2="${X(i)}" y1="${T+ph}" y2="${T+ph+4}" style="stroke:var(--line-2)"/><text x="${X(i)}" y="${H-6}" text-anchor="${k===0?"start":k===nt-1?"end":"middle"}" class="mt">${w16Lbl(o.range, w16T(o.range,i,n))}</text>`; }
+  g += `<line x1="${L}" x2="${L}" y1="${T}" y2="${T+ph}" style="stroke:var(--line-2)"/><line x1="${L}" x2="${W-Rp}" y1="${T+ph}" y2="${T+ph}" style="stroke:var(--line-2)"/>`;
+  if (!o.loading){
+    /* missing runs: before the data starts, or a gap inside it. Drawn hatched and named; never joined or filled. */
+    let i=0;
+    while (i<n){ if (o.series[0].v[i]!=null){ i++; continue; } let j=i; while (j+1<n && o.series[0].v[j+1]==null) j++;
+      const x0 = i===0 ? L : (X(i-1)+X(i))/2, x1 = j===n-1 ? W-Rp : (X(j)+X(j+1))/2, lead = i===0;
+      const lbl = lead ? `no data before ${w16Lbl(o.range, w16T(o.range,j+1,n))}` : `no samples ${w16Hm(w16T(o.range,i,n))}–${w16Hm(w16T(o.range,j,n))}`;
+      g += `<rect x="${x0}" y="${T}" width="${Math.max(2,x1-x0)}" height="${ph}" fill="url(#${id})" opacity=".8"/>`;
+      if (x1-x0 > 50) g += `<text x="${(x0+x1)/2}" y="${T+14}" text-anchor="middle" class="mt gapt">${lbl}</text>`;
+      else g += `<text x="${(x0+x1)/2}" y="${T+14}" text-anchor="middle" class="mt gapt">gap</text>`;
+      i = j+1; }
+    o.series.forEach((s,si) => { let d="", up=true;
+      s.v.forEach((v,i)=>{ if (v==null){ up=true; return; } if (up){ d += `M${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; up=false; } else if (o.step){ d += `H${X(i).toFixed(1)}V${Y(v).toFixed(1)}`; } else d += `L${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; });
+      g += `<path d="${d}" fill="none" style="stroke:${W16_COL[si%8]}" stroke-width="${o.series.length>2?1.2:1.6}" stroke-linejoin="round"/>`; });
+    const h = o.hov;
+    g += `<g class="hv" ${h==null?'visibility="hidden"':""}>${w16Hover(o, h??0, X, Y, W, T, ph)}</g>`;
+  } else g += `<text x="${L+pw/2}" y="${T+ph/2+4}" text-anchor="middle" class="mt">Reading from Prometheus…</text>`;
+  const legend = o.series.length>1 ? `<div class="mleg">${o.series.map((s,si)=>`<span><i style="background:${W16_COL[si%8]}"></i>${s.n}</span>`).join("")}</div>` : "";
+  const last = o.series.map(s=>[...s.v].reverse().find(v=>v!=null)).filter(v=>v!=null);
+  const head = o.loading ? `<span class="muted">reading</span>` : o.capped ? `<span class="muted">no pod total: ${o.capped} series not drawn</span>` : last.length ? `<span class="muted">${o.series.length>1?"pod, latest":"latest"}</span> <b>${o.fmt(o.sum? last.reduce((a,b)=>a+b,0) : Math.max(...last))}</b>` : `<span class="muted">no samples</span>`;
+  return `<div class="mchart"><div class="mch"><b>${o.title}</b><span class="muted">${o.unitNote}</span><span style="margin-left:auto">${head}</span></div><div class="msrcl" style="margin:0 0 4px">${o.src}</div>${o.notice||""}
+    <svg class="mc" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title}, ${W16_RANGES[o.range][1]}" data-k="${o.key}">${g}</svg>${legend}</div>`;
+}
+function w16Hover(o, i, X, Y, W, T, ph){
+  const t = w16T(o.range,i,o.series[0].v.length), rows = o.series.map((s,si)=>[s.n, s.v[i], W16_COL[si%8]]).slice(0,4);
+  const lines = [`${o.range==="7d"||o.range==="24h"?w16Day(t)+" ":""}${w16Hm(t)}:${String(t.getSeconds()).padStart(2,"0")}`, ...rows.map(([n,v])=>`${n} ${v==null?"no sample":o.fmt(v)}`)];
+  const bw = Math.max(...lines.map(l=>l.length))*6.4+16, bh = lines.length*14+8, x = X(i), bx = x+8+bw > W ? x-8-bw : x+8;
+  return `<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ph}" style="stroke:var(--ink-3)" stroke-dasharray="3 2"/>${rows.map(([,v,c])=>v==null?"":`<circle cx="${x}" cy="${Y(v)}" r="3" style="fill:${c};stroke:var(--sheet)" stroke-width="1.5"/>`).join("")}
+    <rect x="${bx}" y="${T+4}" width="${bw}" height="${bh}" rx="5" style="fill:var(--sheet);stroke:var(--line-2)"/>${lines.map((l,k)=>`<text x="${bx+8}" y="${T+18+k*14}" class="mt ${k?"":"mth"}">${l}</text>`).join("")}`;
+}
+/* live hover: the mock keeps the last drawn chart options per key */
+const W16_LIVE = {};
+document.addEventListener("mousemove", e => {
+  const svg = e.target.closest && e.target.closest("svg.mc"); if (!svg) return; const o = W16_LIVE[svg.dataset.k]; if (!o) return;
+  const r = svg.getBoundingClientRect(), W=W16_W, L=W16_L, Rp=W16_R, T=W16_T, ph=W16_H-W16_T-W16_B, n=o.series[0].v.length;
+  const vx = (e.clientX - r.left) * W / r.width, i = Math.max(0, Math.min(n-1, Math.round((vx-L)/(W-L-Rp)*(n-1))));
+  const all = o.series.flatMap(s=>s.v).filter(v=>v!=null), yMax = o.int ? Math.max(1, Math.ceil(w16Nice(Math.max(1,...all)))) : w16Nice(Math.max(1,...all));
+  const g = svg.querySelector(".hv"); if (!g) return;
+  g.innerHTML = w16Hover(o, i, k=>L+(W-L-Rp)*k/(n-1), v=>T+ph*(1-v/yMax), W, T, ph); g.setAttribute("visibility","visible");
+});
+document.addEventListener("mouseout", e => { const svg = e.target.closest && e.target.closest("svg.mc"); if (svg && !svg.contains(e.relatedTarget)) svg.querySelector(".hv")?.setAttribute("visibility","hidden"); });
+
+function w16PodMetrics(p){
+  const c = ctx().name, st = S.podmet, r = S.metrange, link = (k,l="Metrics source settings") => `<a class="cite" data-act="promset" data-k="${k}">${ic("gear")}${l}</a>`;
+  const now = S.metrics==="ok"
+    ? `<div class="mnow"><div><span class="muted">CPU now</span><b>${p.cpu}m</b></div><div><span class="muted">Memory now</span><b>${p.mem} MiB</b></div><div class="msrcl" style="align-self:end">from metrics-server, sampled 14:06:30</div></div>`
+    : `<div class="mnow"><p class="muted" style="white-space:normal;margin:0">CPU and memory now: unknown. This cluster has no metrics server (<code>metrics.k8s.io</code> is not served). History, when drawn, comes from Prometheus and is never used as a "now" figure.</p></div>`;
+  const ranges = `<div class="seg" role="group" aria-label="Range">${Object.entries(W16_RANGES).map(([k,[,l]])=>`<button aria-pressed="${r===k}" data-act="mrange" data-k="${k}">${l}</button>`).join("")}</div>`;
+  const hist = body => `<div class="dsec"><h3>Now</h3>${now}</div><div class="dsec"><div class="mhist-h"><h3 style="margin:0">History</h3>${body.picker?`<span class="muted" style="font-size:12px;flex:1">Source: Prometheus <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span>, ${w16Via()}</span>${ranges}`:""}</div>${body.html}</div>`;
+  const why = (tt, text, acts) => hist({html:`<div class="notice bad" style="margin:0"><div><div class="tt">${tt}</div>${text}<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${acts}</div></div></div>`});
+  const empty = (icn, tt, text, acts) => hist({html:`<div class="empty" style="padding:24px"><div class="eic">${ic(icn)}</div><h2>${tt}</h2>${text}<div style="margin-top:12px">${acts}</div></div>`});
+  switch(st){
+    case "detecting": return hist({html:`<div class="notice" style="margin:0"><div><div class="tt">Looking for Prometheus in ${c}</div>This is the first metrics screen opened on this context, so lensAI is listing Services to find one. Nothing is drawn until it answers.</div></div>`});
+    case "confirm": return hist({html:`<div class="notice" style="margin:0"><div><div class="tt">Found one Prometheus. Use it for ${c}?</div>${w16Svc()}, matched by ${W16_CANDS[0][3]}. lensAI draws history only from a source you confirm.<div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="btn primary" data-act="promuse">Use it</button>${link("detected","Open in settings")}</div></div></div>`});
+    case "pick": return hist({html:`<div class="notice warn" style="margin:0"><div><div class="tt">${W16_CANDS.length} possible Prometheus sources in ${c}</div>lensAI does not choose between them. Pick one in settings; charts are drawn after that.<div style="margin-top:8px">${link("several","Choose a source")}</div></div></div>`});
+    case "msonly": return empty("chart-line","No history for this pod",`${c} has metrics-server only. It keeps the latest sample, not a history, so the figures above are all there is. Charts need a Prometheus source for this context; none was found (checked 14:03:52).`, link("nonefound"));
+    case "nosource": return empty("magnifying-glass","No Prometheus found in "+c,`No Service matched (label <span class="mono">app.kubernetes.io/name=prometheus</span> or <span class="mono">vmsingle</span>, or a name such as <span class="mono">prometheus-operated</span>) in the namespaces you can list. Checked 14:03:52.`, link("nonefound","Set a source in settings"));
+    case "off": return empty("prohibit","Metrics source is off for "+c,`No Prometheus is queried on this context. The "now" figures above come from metrics-server and are not affected.`, link("off"));
+    case "forbidden": return why("Can't read history: no permission", `Your account may not use <span class="mono">services/proxy</span> in ${W16_SVC.ns} (the API server answered 403). A cluster admin can grant it.`, link("forbidden","See the rule in settings"));
+    case "netunreach": return why("Can't read history: the control plane can't reach Prometheus", `The API server proxy timed out reaching the Prometheus pod (<span class="mono">dial tcp ${W16_SVC.ip}:9090: i/o timeout</span>). Common with Calico or custom networking on EKS. Port-forward goes through the node instead.`, `<button class="btn primary" data-act="prompf">Use port-forward instead</button>${link("netunreach","Details in settings")}`);
+    case "authrefused": return why("Can't read history: refused by an auth proxy", `An auth proxy in front of Prometheus answered 401. The API server proxy does not pass your credentials on.`, link("authrefused","Pick another port in settings"));
+    case "wrongport": return why("Can't read history: that port is not Prometheus", `<span class="mono">${W16_SVC.n}</span> port 8080 answered 404 with an HTML page.`, link("wrongport","Change Service or port"));
+    case "unreachable": return why("Can't read history: Prometheus is not running", `The Service has no ready endpoints (503). <span class="mono">${W16_SVC.pod}</span> is Pending.`, link("unreachable"));
+  }
+  /* chart states: loading, values, gaps, partial, capped, unsupported */
+  const d = w16Data(p, r), loading = st==="loading";
+  const src = loading ? `asking Prometheus · step ${w16StepTxt(r)}` : `from Prometheus, sampled 14:04 · step ${w16StepTxt(r)}, ${d.n} points`;
+  const fi = d.cpu[0].v.findIndex(v=>v!=null);
+  const part = fi>0 && !loading ? `<div class="mpart">Partial: no data before ${r==="7d"||r==="24h"?w16Day(w16T(r,fi,d.n))+" ":""}${w16Hm(w16T(r,fi,d.n))} ${st==="partial"?"(the source has nothing older)":"(the pod started then)"}.</div>` : "";
+  const capped = st==="capped" ? `<div class="mpart">Partial: 8 of 10 series drawn (at most 8). Not drawn: <span class="mono">debug-w6jy2</span>, <span class="mono">debug-q3xs8</span>.</div>` : "";
+  const sc = s => st==="capped" ? s.slice(0,8) : s;
+  const charts = [
+    {key:"cpu", title:"CPU", unitNote:"millicores", fmt:v=>`${Math.ceil(v)}m`, series:sc(d.cpu), sum:true, capped: st==="capped" ? d.cpu.length-8 : 0, hov: st==="values" ? Math.round(d.n*.62) : null, notice: part+capped},
+    {key:"mem", title:"Memory", unitNote:"MiB, working set", fmt:v=>`${Math.ceil(v)} MiB`, series:sc(d.mem), sum:true, capped: st==="capped" ? d.mem.length-8 : 0, notice: part+capped},
+    {key:"rs", title:"Restarts", unitNote:"count", fmt:v=>`${Math.ceil(v)}`, series:sc(d.rs), int:true, step:true, sum:true, capped: st==="capped" ? d.rs.length-8 : 0, notice: part+capped}];
+  const html = `${loading?`<div class="muted" style="margin:0 0 10px">Nothing is drawn until Prometheus answers. An empty chart here is not zero.</div>`:""}${st==="gaps"?`<div class="notice warn" style="margin:0 0 10px"><div><div class="tt">Gaps in the data</div>Prometheus has no samples for this pod from 13:21 to 13:27 and from 13:48 to 13:50. They are drawn as breaks: not zero, not joined, not filled in.</div></div>`:""}
+    <div class="mgrid">${charts.map(o => { o.range = r; o.loading = loading; o.src = src;
+      if (st==="unsupported" && o.key==="rs") return `<div class="mchart"><div class="mch"><b>Restarts</b><span class="muted">${o.unitNote}</span><span class="st warn" style="margin-left:auto">Unsupported</span></div><div class="msrcl" style="margin:0 0 4px">from Prometheus, probed 14:03:52</div><div class="munsup">kube-state-metrics not scraped: <span class="mono">kube_pod_container_status_restarts_total</span> has no series.<div class="muted" style="margin-top:6px">This is not zero restarts. The pod's status says ${p.rs} ${p.rs===1?"restart":"restarts"} now. ${link("exporters","What the source has")}</div></div></div>`;
+      W16_LIVE[o.key] = o; return w16Chart(o); }).join("")}</div>`;
+  return hist({picker:true, html});
+}
+
+const W16_ACTS = {
+  promcheck: () => toast("Checked again at 14:04: the result is the same (mock)"),
+  promcopy: () => toast("Rule copied. Nothing was sent anywhere"),
+  promother: () => { S.promsrc = "several"; S.prompick = ""; render(); },
+  prompick: el => { S.prompick = el.dataset.k; render(); },
+  promuse: () => { S.promsrc = "reachable"; S.promvia = "proxy"; if (S.screen!=="settings") S.podmet = "values"; render(); },
+  prompf: () => { S.promsrc = "reachable"; S.promvia = "pf"; if (S.screen!=="settings") S.podmet = "values"; toast(`Port-forward to ${W16_SVC.pod} started. ${ctx().name} remembers this choice`); render(); },
+  promproxy: () => { S.promsrc = "netunreach"; S.promvia = "proxy"; render(); },
+  promset: el => { S.promsrc = el.dataset.k; S.setPane = "context"; go("settings"); },
+  mrange: el => { S.metrange = el.dataset.k; render(); },
+};
+const _actW16 = act;
+act = function(a, el){ const h = W16_ACTS[a]; if (h) return h(el); return _actW16(a, el); };
+const _mockbarW16 = renderMockbar;
+renderMockbar = function(){ _mockbarW16();
+  const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("promsrc",[["notchecked","Metrics source: not checked"],["detected","Metrics source: one found, confirm"],["several","Metrics source: several, pick one"],["reachable","Metrics source: reachable"],["netunreach","Metrics source: control plane can't reach pod"],["forbidden","Metrics source: services/proxy forbidden"],["authrefused","Metrics source: auth proxy refused"],["wrongport","Metrics source: wrong Service or port"],["unreachable","Metrics source: no endpoints"],["exporters","Metrics source: exporters missing"],["nonefound","Metrics source: looked, none found"],["off","Metrics source: off"]])
+    + sel("promvia",[["proxy","Transport: API server proxy"],["pf","Transport: port-forward (chosen)"]])
+    + sel("podmet",[["values","Pod metrics: values"],["loading","Pod metrics: loading"],["detecting","Pod metrics: first detection"],["confirm","Pod metrics: confirm source"],["pick","Pod metrics: pick a source"],["gaps","Pod metrics: gaps"],["partial","Pod metrics: partial, no data before T"],["capped","Pod metrics: partial, series capped"],["unsupported","Pod metrics: restarts Unsupported"],["msonly","Pod metrics: metrics-server only"],["nosource","Pod metrics: no source found"],["off","Pod metrics: source off"],["forbidden","Pod metrics: proxy forbidden"],["netunreach","Pod metrics: control plane can't reach pod"],["authrefused","Pod metrics: auth proxy refused"],["wrongport","Pod metrics: wrong port"],["unreachable","Pod metrics: no endpoints"]])
+    + sel("metrange",Object.entries(W16_RANGES).map(([k,[,l]])=>[k,"Range: "+l])));
+};
+document.addEventListener("change", e => { const k = e.target.dataset?.mock;
+  if (k==="promsrc"||k==="promvia"){ S.screen = "settings"; S.setPane = "context"; }
+  if (k==="podmet"||k==="metrange"){ S.screen = "pods"; S.pane = "expanded"; S.detailTab = "metrics"; S.sel = S.sel || PODS[2].name; if (e.target.value==="partial") { S.sel = PODS[7].name; S.metrange = "7d"; } }
+}, true);
 
 /* ---------- assistant drawer (Wave 7). The model is contacted only on Send or Ask why (D6). ---------- */
 const AI_HOST = "api.example.com", AI_CTX = "staging-eu";
