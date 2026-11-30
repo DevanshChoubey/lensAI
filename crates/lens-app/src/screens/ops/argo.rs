@@ -65,7 +65,7 @@ pub(super) fn show(
         columns: vec![
             common::column("Application", None, false),
             common::column("Health", Some(150.0), false),
-            common::column("Sync", Some(110.0), false),
+            common::column("Sync", Some(120.0), false),
             common::column("Destination", Some(170.0), true),
             common::column("Git revision", Some(120.0), true),
             common::column("Last sync", Some(90.0), false),
@@ -124,7 +124,11 @@ fn row(ctx: &ContentCtx<'_>, a: &ArgoAppRow) -> Row {
             Cell::Pill(ht, hl),
             Cell::Pill(st, sl),
             Cell::Text(destination(a)),
-            Cell::Text(a.git_revision.clone().unwrap_or_else(|| "not set".to_owned())),
+            Cell::Text(
+                a.git_revision
+                    .clone()
+                    .unwrap_or_else(|| "not set".to_owned()),
+            ),
             Cell::Muted(common::ago(a.last_sync, ctx.view.now, "never")),
         ],
     }
@@ -223,17 +227,25 @@ fn pane(
         }
         Some(QueryResult::Unsupported { reason }) => {
             common::section(ui, &theme, |ui| {
-                common::notice(ui, &theme, Tone::Warn, "Details are not supported here", &[
-                    reason.clone(),
-                ]);
+                common::notice(
+                    ui,
+                    &theme,
+                    Tone::Warn,
+                    "Details are not supported here",
+                    &[reason.clone()],
+                );
             });
             return;
         }
         Some(QueryResult::Error(error)) => {
             common::section(ui, &theme, |ui| {
-                common::notice(ui, &theme, Tone::Bad, "The details could not be read", &[
-                    error.message.clone(),
-                ]);
+                common::notice(
+                    ui,
+                    &theme,
+                    Tone::Bad,
+                    "The details could not be read",
+                    &[error.message.clone()],
+                );
             });
             return;
         }
@@ -268,8 +280,14 @@ fn facts(ctx: &ContentCtx<'_>, a: &ArgoAppRow) -> Vec<(&'static str, String)> {
     vec![
         ("Project", a.project.clone().unwrap_or_else(not_set)),
         ("Source", source),
-        ("Git revision", a.git_revision.clone().unwrap_or_else(not_set)),
-        ("Live revision", a.live_revision.clone().unwrap_or_else(not_set)),
+        (
+            "Git revision",
+            a.git_revision.clone().unwrap_or_else(not_set),
+        ),
+        (
+            "Live revision",
+            a.live_revision.clone().unwrap_or_else(not_set),
+        ),
         ("Destination", destination(a)),
         ("Sync policy", policy),
         ("Last sync", common::ago(a.last_sync, ctx.view.now, "never")),
@@ -344,9 +362,13 @@ fn resources(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, wide: bool) {
         common::column("Sync", Some(100.0), false),
         common::column("Health", Some(110.0), false),
     ];
-    common::table(ui, ctx, ("argo-resources", &columns), &rows, None);
+    common::table_fit(ui, ctx, ("argo-resources", &columns), &rows, None);
     common::section(ui, &ctx.theme, |ui| {
-        common::muted(ui, &ctx.theme, "Resources come from the Application's status.");
+        common::muted(
+            ui,
+            &ctx.theme,
+            "Resources come from the Application's status.",
+        );
     });
 }
 
@@ -365,7 +387,11 @@ fn history(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, wide: bool) {
             key: h.id.to_string(),
             cells: vec![
                 Cell::Text(h.id.to_string()),
-                Cell::Text(h.revision.clone().unwrap_or_else(|| "not recorded".to_owned())),
+                Cell::Text(
+                    h.revision
+                        .clone()
+                        .unwrap_or_else(|| "not recorded".to_owned()),
+                ),
                 Cell::Muted(common::ago(h.deployed_at, ctx.view.now, "not recorded")),
                 Cell::Text(h.source_path.clone().unwrap_or_default()),
                 Cell::Text(match &h.initiator {
@@ -386,8 +412,12 @@ fn history(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, wide: bool) {
         },
         common::column("Started by", Some(130.0), false),
     ];
-    common::table(ui, ctx, ("argo-history", &columns), &rows, None);
+    common::table_fit(ui, ctx, ("argo-history", &columns), &rows, None);
     common::section(ui, &theme, |ui| {
-        common::muted(ui, &theme, "Argo CD keeps a limited number of syncs. Older ones are gone.");
+        common::muted(
+            ui,
+            &theme,
+            "Argo CD keeps a limited number of syncs. Older ones are gone.",
+        );
     });
 }

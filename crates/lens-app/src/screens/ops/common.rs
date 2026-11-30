@@ -41,7 +41,8 @@ pub(super) fn column(title: &'static str, width: Option<f32>, optional: bool) ->
     Column {
         title,
         width,
-        min_width: if width.is_none() { 160.0 } else { 60.0 },
+        // A fixed column keeps its width so its pills are never cut.
+        min_width: width.unwrap_or(160.0),
         right: false,
         enabled: true,
         optional,
@@ -71,11 +72,7 @@ pub(super) fn table(
         ui,
         &ctx.theme,
         &spec,
-        &|row| {
-            rows.get(row)
-                .zip(current)
-                .is_some_and(|(r, c)| r.key == c)
-        },
+        &|row| rows.get(row).zip(current).is_some_and(|(r, c)| r.key == c),
         &mut |ui, row, col| {
             let Some(cell) = rows.get(row).and_then(|r| r.cells.get(col)) else {
                 return;
@@ -109,6 +106,27 @@ pub(super) fn table(
         },
     );
     (events.row_clicked, events.row_double_clicked)
+}
+
+/// [`table`] sized to its rows, for a table inside a panel or a pane section (the list tables
+/// fill the space left).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn table_fit(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    spec: (&'static str, &[Column]),
+    rows: &[Row],
+    current: Option<&str>,
+) -> (Option<usize>, Option<usize>) {
+    let rows_height =
+        table::row_height(ui.ctx()) * f32::from(u16::try_from(rows.len()).unwrap_or(u16::MAX));
+    let height = table::HEADER_HEIGHT + rows_height + 2.0;
+    let width = ui.available_width();
+    ui.allocate_ui(vec2(width, height), |ui| {
+        ui.set_height(height);
+        table(ui, ctx, spec, rows, current)
+    })
+    .inner
 }
 
 /// The list and, when a row is open, its side pane beside it (or the pane alone, expanded).
@@ -291,7 +309,12 @@ pub(super) fn head(
 }
 
 /// `.btn` (or `.btn.primary`) with an icon. True when clicked.
-pub(super) fn button(ui: &mut Ui, theme: &Theme, (icon, label): (&str, &str), primary: bool) -> bool {
+pub(super) fn button(
+    ui: &mut Ui,
+    theme: &Theme,
+    (icon, label): (&str, &str),
+    primary: bool,
+) -> bool {
     let p = theme.palette;
     let (fill, ink, line) = if primary {
         (p.accent, p.accent_ink, p.accent)
@@ -303,14 +326,18 @@ pub(super) fn button(ui: &mut Ui, theme: &Theme, (icon, label): (&str, &str), pr
     } else {
         format!("{icon} {label}")
     };
-    ui.add(
-        Button::new(RichText::new(text).color(ink))
-            .fill(fill)
-            .stroke(Stroke::new(1.0, line))
-            .corner_radius(CornerRadius::same(theme.radii.m))
-            .min_size(vec2(0.0, theme.spacing.control_height)),
-    )
-    .clicked()
+    // Its own row, so a justified column (the tool panels) does not stretch it.
+    ui.horizontal(|ui| {
+        ui.add(
+            Button::new(RichText::new(text).color(ink))
+                .fill(fill)
+                .stroke(Stroke::new(1.0, line))
+                .corner_radius(CornerRadius::same(theme.radii.m))
+                .min_size(vec2(0.0, theme.spacing.control_height)),
+        )
+        .clicked()
+    })
+    .inner
 }
 
 /// `dl.facts`: label and value pairs, in one column (`id` keeps grids apart).
@@ -429,7 +456,11 @@ pub(super) fn line(ui: &mut Ui, theme: &Theme, text: &str) {
 }
 
 /// A [`Reported`] value in words: the value, "Unsupported: <reason>", or `absent`.
-pub(super) fn reported<T>(value: &Reported<T>, show: impl Fn(&T) -> String, absent: &str) -> String {
+pub(super) fn reported<T>(
+    value: &Reported<T>,
+    show: impl Fn(&T) -> String,
+    absent: &str,
+) -> String {
     match value {
         Reported::Value(v) => show(v),
         Reported::Unsupported { reason } => format!("Unsupported: {reason}"),
@@ -437,28 +468,16 @@ pub(super) fn reported<T>(value: &Reported<T>, show: impl Fn(&T) -> String, abse
     }
 }
 
-/// The F5 hint and Refresh button of a snapshot screen. Pushes a refresh when pressed.
-pub(super) fn snapshot_bar(ui: &mut Ui, theme: &Theme, what: &str, out: &mut Vec<Out>) {
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(format!(
-                "{what} is a snapshot: read again every {} seconds and with F5.",
-                super::SNAPSHOT_EVERY.as_secs()
-            ))
-            .size(12.0)
-            .color(theme.palette.ink_3),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if button(
-                ui,
-                theme,
-                (theme::icons::ARROW_CLOCKWISE, "Refresh"),
-                false,
-            ) {
-                out.push(Out::Ops(super::OpsRequest::Refresh));
-            }
-        });
-    });
+/// The snapshot note of a snapshot screen (the freshness line above has the Refresh button).
+pub(super) fn snapshot_bar(ui: &mut Ui, theme: &Theme, what: &str) {
+    muted(
+        ui,
+        theme,
+        &format!(
+            "{what} is a snapshot: read again every {} seconds and with F5.",
+            super::SNAPSHOT_EVERY.as_secs()
+        ),
+    );
     ui.add_space(10.0);
 }
 
@@ -504,7 +523,11 @@ pub(super) fn tabs(ui: &mut Ui, theme: &Theme, labels: &[&str], tab: &mut usize)
 }
 
 /// "4m ago", or `none` when there is no time.
-pub(super) fn ago(at: Option<std::time::SystemTime>, now: std::time::SystemTime, none: &str) -> String {
+pub(super) fn ago(
+    at: Option<std::time::SystemTime>,
+    now: std::time::SystemTime,
+    none: &str,
+) -> String {
     at.map_or_else(
         || none.to_owned(),
         |at| format!("{} ago", lens_core::age_since(at, now)),
@@ -573,4 +596,92 @@ pub(super) fn gate(
         },
     );
     true
+}
+
+/// The value of a scaling tool's read, or that tool's state drawn as itself (not installed, not
+/// readable, unsupported version) and `None`.
+pub(super) fn tool_read<'a, T>(
+    ui: &mut Ui,
+    theme: &Theme,
+    read: &'a lens_core::ToolRead<T>,
+    name: &str,
+    out: &mut Vec<Out>,
+) -> Option<&'a T> {
+    use crate::screens::states::{self, Tone as Card};
+    use lens_core::ToolRead;
+    let (tone, title, line) = match read {
+        ToolRead::Read(value) => return Some(value),
+        ToolRead::NotInstalled { crd } => (
+            Card::Info,
+            format!("{name} is not installed on this cluster"),
+            format!(
+                "lens-oss looked for the CustomResourceDefinition {crd} and the cluster does not \
+                 serve it. Nothing is wrong with your access."
+            ),
+        ),
+        ToolRead::NotReadable { reason } => (
+            Card::Warn,
+            format!("{name} cannot be listed"),
+            format!("{reason}. This is a refusal, not an empty cluster, so nothing is shown."),
+        ),
+        ToolRead::UnsupportedVersion { served, known } => (
+            Card::Warn,
+            format!("{name} is served at a version lens-oss does not read"),
+            format!(
+                "Served as {}; lens-oss reads {}. Nothing is read rather than guessed.",
+                served.join(", "),
+                known.join(", ")
+            ),
+        ),
+    };
+    states::card_with(
+        ui,
+        theme,
+        tone,
+        egui_phosphor::regular::INFO,
+        &title,
+        &[line],
+        |ui| {
+            if button(ui, theme, ("", "Look again"), false) {
+                out.push(Out::Ops(super::OpsRequest::Refresh));
+            }
+        },
+    );
+    None
+}
+
+/// The scaling snapshot's value, or its state drawn (connecting, failed, unsupported) and `None`.
+pub(super) fn scaling_inputs<'a>(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    feed: &super::OpsFeed<'a>,
+    what: &str,
+) -> Option<&'a lens_core::ScalingInputs> {
+    use crate::screens::states;
+    use lens_core::QueryResult;
+    let snap = feed.scaling.as_ref();
+    let result = snap.and_then(|s| s.result);
+    ctx.freshness_line(ui, result, what, snap.and_then(|s| s.started));
+    ui.add_space(6.0);
+    snapshot_bar(ui, &ctx.theme, "Scaling");
+    let theme = ctx.theme;
+    let name = ctx
+        .context()
+        .map_or("this context", |c| c.name.as_str())
+        .to_owned();
+    match result {
+        None => {
+            states::connecting(ui, &theme, what, &name);
+            None
+        }
+        Some(QueryResult::Unsupported { reason }) => {
+            states::unsupported(ui, &theme, what, reason);
+            None
+        }
+        Some(QueryResult::Error(error)) => {
+            states::failed(ui, &theme, what, &name, error);
+            None
+        }
+        Some(QueryResult::Value(snapshot)) => Some(&snapshot.value),
+    }
 }

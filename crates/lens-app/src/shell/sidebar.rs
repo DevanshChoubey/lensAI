@@ -8,8 +8,8 @@
 //! is whatever `Api::problems` returned; the sidebar never counts anything itself (rule C5).
 
 use super::ContextView;
-pub use super::ops_nav::OpsScreen;
 use super::fit::mid_label;
+pub use super::ops_nav::OpsScreen;
 use crate::theme::{self, Palette, Theme, icons};
 use egui::{
     Align, FontId, Layout, Margin, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2,

@@ -17,7 +17,7 @@ use super::Running;
 use super::wave4::{Opened, Read};
 use crate::confirm::{OpsEnd, OpsOpen, OpsPrep, OpsStart};
 use crate::screens::ops::{
-    DetailKey, Detail, FLUX_KINDS, Listing, OpsAsk, OpsFeed, OpsRequest, SNAPSHOT_EVERY, Snap,
+    Detail, DetailKey, FLUX_KINDS, Listing, OpsAsk, OpsFeed, OpsRequest, SNAPSHOT_EVERY, Snap,
 };
 use crate::shell::{OpsScreen, Screen};
 use egui::Context;
@@ -52,7 +52,12 @@ impl<T> Default for Snapshot<T> {
 
 impl<T> Snapshot<T> {
     /// Polls; asks again with `ask` when due. True when a new answer arrived.
-    fn step(&mut self, egui: &Context, now: SystemTime, ask: impl FnOnce() -> lens_api::Ticket<QueryResult<T>>) -> bool {
+    fn step(
+        &mut self,
+        egui: &Context,
+        now: SystemTime,
+        ask: impl FnOnce() -> lens_api::Ticket<QueryResult<T>>,
+    ) -> bool {
         let reading = self.read.ticket.is_some();
         self.read.poll();
         let answered = reading && self.read.ticket.is_none();
@@ -98,7 +103,11 @@ pub(super) struct Wave11 {
 #[derive(Default)]
 pub(super) struct Latest11 {
     argo: Option<Arc<QueryResult<Vec<ArgoAppRow>>>>,
-    flux: Vec<(FluxResourceKind, Option<Arc<QueryResult<Vec<FluxRow>>>>, SystemTime)>,
+    flux: Vec<(
+        FluxResourceKind,
+        Option<Arc<QueryResult<Vec<FluxRow>>>>,
+        SystemTime,
+    )>,
     rollouts: Option<Arc<QueryResult<Vec<RolloutRow>>>>,
 }
 
@@ -130,6 +139,9 @@ fn detail<'a, T>(slot: Option<&'a (DetailKey, Read<QueryResult<T>>)>) -> Option<
 impl Wave11 {
     /// Makes the snapshots due now and asks the presence again (F5, Refresh, Look again).
     pub(super) fn refresh(&mut self) {
+        self.argo = None;
+        self.flux.clear();
+        self.rollouts = None;
         self.scaling.next = None;
         self.esync.next = None;
         self.presence_asked = false;
@@ -182,12 +194,16 @@ impl Wave11 {
             scaling: matches!(
                 screen,
                 Screen::Ops(
-                    OpsScreen::ScalingHome | OpsScreen::Keda | OpsScreen::Vpa | OpsScreen::Karpenter
+                    OpsScreen::ScalingHome
+                        | OpsScreen::Keda
+                        | OpsScreen::Vpa
+                        | OpsScreen::Karpenter
                 )
             )
             .then(|| self.scaling.feed()),
             scaling_home: self.home.as_ref(),
             esync: matches!(screen, Screen::Ops(OpsScreen::SecretSync)).then(|| self.esync.feed()),
+            history: None,
         })
     }
 
@@ -199,7 +215,13 @@ impl Wave11 {
             } => {
                 if self.argo_detail.as_ref().is_none_or(|(k, _)| *k != key) {
                     let ticket = api.get_argo_app(context, namespace, name);
-                    self.argo_detail = Some((key, Read { ticket: Some(ticket), result: None }));
+                    self.argo_detail = Some((
+                        key,
+                        Read {
+                            ticket: Some(ticket),
+                            result: None,
+                        },
+                    ));
                 }
             }
             DetailKey::Flux {
@@ -210,7 +232,13 @@ impl Wave11 {
             } => {
                 if self.flux_detail.as_ref().is_none_or(|(k, _)| *k != key) {
                     let ticket = api.get_flux(context, *kind, namespace, name);
-                    self.flux_detail = Some((key, Read { ticket: Some(ticket), result: None }));
+                    self.flux_detail = Some((
+                        key,
+                        Read {
+                            ticket: Some(ticket),
+                            result: None,
+                        },
+                    ));
                 }
             }
             DetailKey::Rollout {
@@ -218,13 +246,25 @@ impl Wave11 {
             } => {
                 if self.rollout_detail.as_ref().is_none_or(|(k, _)| *k != key) {
                     let ticket = api.get_rollout(context, namespace, name);
-                    self.rollout_detail = Some((key, Read { ticket: Some(ticket), result: None }));
+                    self.rollout_detail = Some((
+                        key,
+                        Read {
+                            ticket: Some(ticket),
+                            result: None,
+                        },
+                    ));
                 }
             }
         }
     }
 
-    fn sync(&mut self, api: &Api, egui: &Context, context: &ContextId, run: (Screen, &NamespaceScope, SystemTime)) {
+    fn sync(
+        &mut self,
+        api: &Api,
+        egui: &Context,
+        context: &ContextId,
+        run: (Screen, &NamespaceScope, SystemTime),
+    ) {
         let (screen, scope, now) = run;
         let (argo, flux, rollouts) = wants(screen);
         let on_ops = matches!(screen, Screen::Ops(_));
@@ -273,7 +313,9 @@ impl Wave11 {
         }
         let waits = [
             self.argo.as_ref().and_then(|o| o.watch.next_change_in()),
-            self.rollouts.as_ref().and_then(|o| o.watch.next_change_in()),
+            self.rollouts
+                .as_ref()
+                .and_then(|o| o.watch.next_change_in()),
         ];
         for wait in waits.into_iter().flatten() {
             egui.request_repaint_after(wait);
@@ -298,12 +340,16 @@ impl Wave11 {
         }
         let scaling = matches!(
             screen,
-            Screen::Ops(OpsScreen::ScalingHome | OpsScreen::Keda | OpsScreen::Vpa | OpsScreen::Karpenter)
+            Screen::Ops(
+                OpsScreen::ScalingHome | OpsScreen::Keda | OpsScreen::Vpa | OpsScreen::Karpenter
+            )
         );
         if scaling {
             if self.scaling.step(egui, now, || api.scaling_inputs(context)) {
                 self.home = match &self.scaling.read.result {
-                    Some(QueryResult::Value(snapshot)) => Some(lens_core::scaling_home(&snapshot.value)),
+                    Some(QueryResult::Value(snapshot)) => {
+                        Some(lens_core::scaling_home(&snapshot.value))
+                    }
                     Some(QueryResult::Unsupported { .. } | QueryResult::Error(_)) | None => None,
                 };
             }
@@ -317,7 +363,8 @@ impl Wave11 {
             self.esync_scope = esync.then(|| scope.clone());
         }
         if esync {
-            self.esync.step(egui, now, || api.esync(context, scope.clone()));
+            self.esync
+                .step(egui, now, || api.esync(context, scope.clone()));
         }
     }
 
@@ -344,7 +391,8 @@ impl Wave11 {
 }
 
 /// What the dialog opens on when the screen's snapshot is gone.
-const NOT_SHOWN: &str = "The snapshot this was asked from is no longer on screen. Read it again with F5.";
+const NOT_SHOWN: &str =
+    "The snapshot this was asked from is no longer on screen. Read it again with F5.";
 
 impl Running {
     /// Opens and drops the operator watches and reads to match the shown screen, the scope and
@@ -355,22 +403,13 @@ impl Running {
         };
         let screen = self.shell.current().screen();
         let now = self.clock.now();
-        self.w11.sync(&self.api, egui, &context, (screen, &self.scope, now));
+        self.w11
+            .sync(&self.api, egui, &context, (screen, &self.scope, now));
     }
 
-    /// How the operator dialog ended, and F5 on an operator screen.
-    pub(super) fn ops_step(&mut self, ui: &egui::Ui) {
+    /// How the operator dialog ended: a write that went through reads the snapshots again.
+    pub(super) fn ops_step(&mut self) {
         if let Some(OpsEnd::Done) = self.confirm.take_ops_end() {
-            self.w11.refresh();
-        }
-        let on_ops = matches!(self.shell.current().screen(), Screen::Ops(_));
-        let elsewhere = self.confirm.is_open() || self.palette.is_open() || self.keymap_open;
-        if on_ops
-            && !elsewhere
-            && ui
-                .ctx()
-                .input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F5))
-        {
             self.w11.refresh();
         }
     }
@@ -412,16 +451,34 @@ impl Running {
         let mut warnings = Vec::new();
         let ((verb, namespace, kind, name), start) = match ask {
             OpsAsk::ArgoSync { namespace, name } => {
-                let t = api.prepare_argo_sync(&context, &namespace, &name, SyncOptions { prune: false });
-                (at("Sync", Some(namespace), "Application", name), OpsStart::Prepared(OpsPrep::Delivery(t)))
+                let t = api.prepare_argo_sync(
+                    &context,
+                    &namespace,
+                    &name,
+                    SyncOptions { prune: false },
+                );
+                (
+                    at("Sync application", Some(namespace), "Application", name),
+                    OpsStart::Prepared(OpsPrep::Delivery(t)),
+                )
             }
-            OpsAsk::FluxReconcile { kind, namespace, name } => {
+            OpsAsk::FluxReconcile {
+                kind,
+                namespace,
+                name,
+            } => {
                 let t = api.prepare_flux_reconcile(&context, kind, &namespace, &name);
-                (at("Reconcile now", Some(namespace), kind.kind_name(), name), OpsStart::Prepared(OpsPrep::Delivery(t)))
+                (
+                    at("Reconcile", Some(namespace), kind.kind_name(), name),
+                    OpsStart::Prepared(OpsPrep::Delivery(t)),
+                )
             }
             OpsAsk::RolloutPromote { namespace, name } => {
                 let t = api.prepare_rollout(&context, &namespace, &name, RolloutAction::Promote);
-                (at("Promote", Some(namespace), "Rollout", name), OpsStart::Prepared(OpsPrep::Delivery(t)))
+                (
+                    at("Promote rollout", Some(namespace), "Rollout", name),
+                    OpsStart::Prepared(OpsPrep::Delivery(t)),
+                )
             }
             OpsAsk::PinReplicas { workload, current } => {
                 let target = at(
@@ -440,13 +497,30 @@ impl Running {
                 );
                 (target, start)
             }
-            OpsAsk::KedaPause { namespace, name, pause } => {
-                let verb = if pause { "Pause scaling" } else { "Resume scaling" };
-                let start = patch(&|s| api.prepare_pause_scaled_object(&context, s, &namespace, &name, pause));
-                (at(verb, Some(namespace.clone()), "ScaledObject", name), start)
+            OpsAsk::KedaPause {
+                namespace,
+                name,
+                pause,
+            } => {
+                let verb = if pause {
+                    "Pause ScaledObject"
+                } else {
+                    "Resume ScaledObject"
+                };
+                let start = patch(&|s| {
+                    api.prepare_pause_scaled_object(&context, s, &namespace, &name, pause)
+                });
+                (
+                    at(verb, Some(namespace.clone()), "ScaledObject", name),
+                    start,
+                )
             }
             OpsAsk::Protect { what, name, on } => {
-                let verb = if on { "Protect from disruption" } else { "Allow disruption" };
+                let verb = if on {
+                    "Protect from disruption"
+                } else {
+                    "Allow disruption"
+                };
                 let kind = match what {
                     ProtectKind::Node => "Node",
                     ProtectKind::Pod => "Pod",
@@ -456,17 +530,26 @@ impl Running {
                 (at(verb, None, kind, name), start)
             }
             OpsAsk::ForceRefresh { namespace, name } => {
-                let start = match self.w11.shown_esync().map(|v| api.force_sync_of(v, &namespace, &name)) {
+                let start = match self
+                    .w11
+                    .shown_esync()
+                    .map(|v| api.force_sync_of(v, &namespace, &name))
+                {
                     None => OpsStart::Refused(NOT_SHOWN.to_owned()),
-                    Some(Err(lens_core::esync::ForceSyncRefused::NotFound)) => OpsStart::Refused(format!(
-                        "{namespace}/{name} is not in the External Secrets snapshot on screen."
-                    )),
+                    Some(Err(lens_core::esync::ForceSyncRefused::NotFound)) => {
+                        OpsStart::Refused(format!(
+                            "{namespace}/{name} is not in the External Secrets snapshot on screen."
+                        ))
+                    }
                     Some(Ok(force)) => {
                         warnings.clone_from(&force.warnings);
                         OpsStart::Prepared(OpsPrep::Patch(api.prepare_force_sync(&context, &force)))
                     }
                 };
-                (at("Force refresh", Some(namespace), "ExternalSecret", name), start)
+                (
+                    at("Force refresh", Some(namespace), "ExternalSecret", name),
+                    start,
+                )
             }
         };
         OpsOpen {

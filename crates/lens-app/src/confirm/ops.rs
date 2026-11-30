@@ -15,8 +15,8 @@
 
 use super::ContextChip;
 use super::reveal::Failure;
-use lens_api::{Api, Confirmation, DeliveryPlan, DeliveryPrepareError, MergePatchPlan, Ticket};
 use lens_api::TicketPoll;
+use lens_api::{Api, Confirmation, DeliveryPlan, DeliveryPrepareError, MergePatchPlan, Ticket};
 use lens_core::{
     ActionOutcome, ActionRisk, ContextId, DryRun, QueryError, ScalingInputs, WorkloadRef,
 };

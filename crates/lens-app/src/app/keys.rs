@@ -111,9 +111,7 @@ impl Running {
             | Screen::Secrets
             | Screen::CustomResources
             | Screen::Helm
-            | Screen::Ops(_) => {
-                Some(Scope::Kinds)
-            }
+            | Screen::Ops(_) => Some(Scope::Kinds),
             Screen::Pods
             | Screen::Namespaces
             | Screen::Events

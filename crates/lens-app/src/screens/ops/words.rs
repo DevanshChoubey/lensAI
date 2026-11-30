@@ -191,3 +191,22 @@ pub(super) fn strategy(value: &Reported<lens_core::RolloutStrategy>) -> String {
         Reported::Absent => "Not reported".to_owned(),
     }
 }
+
+/// A scaling tool's name, as the mock's panels title it.
+pub(super) fn tool(tool: lens_core::ScalingTool) -> &'static str {
+    use lens_core::ScalingTool;
+    match tool {
+        ScalingTool::Hpa => "HPA",
+        ScalingTool::Keda => "KEDA",
+        ScalingTool::Vpa => "VPA",
+        ScalingTool::Karpenter => "Karpenter",
+    }
+}
+
+/// A closed value or "Unsupported: <reason>".
+pub(super) fn known<T>(value: &lens_core::Known<T>, wire: impl Fn(&T) -> &'static str) -> String {
+    match value {
+        lens_core::Known::Value(v) => wire(v).to_owned(),
+        lens_core::Known::Unsupported { reason } => unsupported(reason),
+    }
+}
