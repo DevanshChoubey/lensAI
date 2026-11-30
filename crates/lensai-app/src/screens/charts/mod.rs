@@ -1,0 +1,439 @@
+//! History charts drawn by us in egui (Wave 16 phase 1; no plotting crate). A chart is one
+//! [`ChartModel`] from `lensai-api`: integer values in their unit, runs that are never joined,
+//! missing runs hatched and tagged, never filled. The painter strokes what [`geometry`] lays out
+//! and chooses colours and words only (rule C5).
+
+pub(crate) mod geometry;
+
+#[cfg(test)]
+mod tests;
+
+use crate::shell::{ClockZone, format_day, format_hm, format_hms};
+use crate::theme::{self, Theme};
+use egui::{
+    Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Ui,
+    Vec2, WidgetInfo, WidgetType, pos2, vec2,
+};
+use geometry::{Plot, layout};
+use lensai_api::{ChartHeader, ChartModel, Hover};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// The chart's height in points (the mock's `W16_H`).
+const HEIGHT: f32 = 210.0;
+/// Insets of the plot inside the chart: left (value labels), right, top, bottom (time labels).
+const INSET: (f32, f32, f32, f32) = (50.0, 10.0, 12.0, 26.0);
+
+/// How the time axis is labelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TickStyle {
+    /// `13:04` (ranges under a day).
+    Clock,
+    /// `30 Nov 08:00` (one day).
+    DayClock,
+    /// `26 Nov` (longer).
+    Day,
+}
+
+/// The words around one chart.
+pub(crate) struct ChartSpec<'a> {
+    /// "CPU".
+    pub title: &'a str,
+    /// "millicores".
+    pub unit_note: &'a str,
+    /// "from Prometheus, sampled 14:04 · step 15 s, 241 points".
+    pub source: String,
+    /// Partial-answer lines shown above the plot.
+    pub notes: Vec<String>,
+    /// "1 h", for the chart's accessible name.
+    pub range_label: &'a str,
+    /// How the time axis is labelled.
+    pub ticks: TickStyle,
+    /// The zone times are shown in.
+    pub zone: ClockZone,
+}
+
+/// What the chart draws.
+pub(crate) enum ChartBody<'a> {
+    /// Asked, not answered: axes and times, no values and no value labels.
+    Loading {
+        /// The window's start, Unix milliseconds.
+        start_millis: i64,
+        /// The window's end, Unix milliseconds.
+        end_millis: i64,
+    },
+    /// The answer.
+    Model(&'a ChartModel),
+}
+
+/// A time in Unix milliseconds as a `SystemTime` (before the epoch shows as the epoch).
+pub(crate) fn time_of(millis: i64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_millis(u64::try_from(millis).unwrap_or(0))
+}
+
+/// A time-axis label.
+pub(crate) fn tick_label(millis: i64, style: TickStyle, zone: ClockZone) -> String {
+    let t = time_of(millis);
+    match style {
+        TickStyle::Clock => format_hm(t, zone),
+        TickStyle::DayClock => format!("{} {}", format_day(t, zone), format_hm(t, zone)),
+        TickStyle::Day => format_day(t, zone),
+    }
+}
+
+/// The header figure's words: "pod, latest 205m", "no pod total: 2 series not drawn", or "no
+/// samples".
+pub(crate) fn header_text(model: &ChartModel) -> String {
+    match model.header {
+        ChartHeader::PodTotal { value, .. } => {
+            let lead = if model.lines.len() > 1 {
+                "pod, latest"
+            } else {
+                "latest"
+            };
+            format!("{lead} {}", model.unit.format(value))
+        }
+        ChartHeader::NoPodTotal { hidden } => {
+            format!("no pod total: {hidden} series not drawn")
+        }
+        ChartHeader::NoSamples => "no samples".to_owned(),
+    }
+}
+
+/// The hover read-out: the sample time, then each drawn series' value or "no sample".
+pub(crate) fn readout(
+    model: &ChartModel,
+    hover: &Hover,
+    style: TickStyle,
+    zone: ClockZone,
+) -> Vec<String> {
+    let t = time_of(hover.at_millis);
+    let time = match style {
+        TickStyle::Clock => format_hms(t, zone),
+        TickStyle::DayClock | TickStyle::Day => {
+            format!("{} {}", format_day(t, zone), format_hms(t, zone))
+        }
+    };
+    std::iter::once(time)
+        .chain(hover.rows.iter().map(|row| match row.value {
+            Some(v) => format!("{} {}", row.name, model.unit.format(v)),
+            None => format!("{} no sample", row.name),
+        }))
+        .collect()
+}
+
+/// The line colours, in line order (eight at most are drawn).
+fn colours(theme: &Theme) -> [Color32; 8] {
+    let p = &theme.palette;
+    [
+        p.info,
+        p.accent,
+        Color32::from_rgb(0x3B, 0xA5, 0x8A),
+        Color32::from_rgb(0xC5, 0x8A, 0x1C),
+        Color32::from_rgb(0x8B, 0x6F, 0xD6),
+        Color32::from_rgb(0xD0, 0x60, 0x4F),
+        Color32::from_rgb(0x5E, 0x8F, 0xB8),
+        Color32::from_rgb(0x9A, 0xA3, 0x5A),
+    ]
+}
+
+fn colour(theme: &Theme, index: usize) -> Color32 {
+    let all = colours(theme);
+    all.get(index % all.len())
+        .copied()
+        .unwrap_or(theme.palette.info)
+}
+
+/// Draws one chart card into `ui`, as wide as `ui` allows.
+pub(crate) fn chart(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &ChartBody<'_>) {
+    let p = &theme.palette;
+    card(theme).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.label(
+                RichText::new(spec.title)
+                    .font(theme::semibold_font(13.0))
+                    .color(p.ink),
+            );
+            ui.label(RichText::new(spec.unit_note).size(12.0).color(p.ink_3));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let words = match body {
+                    ChartBody::Loading { .. } => "reading".to_owned(),
+                    ChartBody::Model(model) => header_text(model),
+                };
+                ui.label(RichText::new(words).size(12.0).color(p.ink_2));
+            });
+        });
+        ui.label(RichText::new(&spec.source).size(11.5).color(p.ink_3));
+        for note in &spec.notes {
+            ui.label(RichText::new(note).size(12.0).color(p.warn));
+        }
+        plot(ui, theme, spec, body);
+        if let ChartBody::Model(model) = body
+            && model.lines.len() > 1
+        {
+            legend(ui, theme, model);
+        }
+    });
+}
+
+/// The chart's card (`.mchart`).
+fn card(theme: &Theme) -> egui::Frame {
+    egui::Frame::new()
+        .fill(theme.palette.sheet)
+        .stroke(Stroke::new(1.0, theme.palette.line))
+        .corner_radius(CornerRadius::same(theme.radii.l))
+        .inner_margin(egui::Margin::symmetric(12, 10))
+}
+
+/// The legend: a swatch and the name of each drawn line.
+fn legend(ui: &mut Ui, theme: &Theme, model: &ChartModel) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        for (index, line) in model.lines.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+                ui.painter().rect_filled(dot, 2, colour(theme, index));
+                ui.label(
+                    RichText::new(&line.name)
+                        .size(11.5)
+                        .color(theme.palette.ink_2),
+                );
+            });
+        }
+    });
+}
+
+/// The plot: axes, ticks, hatched gaps, the lines and the hover read-out.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one painter pass: ticks, gaps, lines, then the hover box, in drawing order"
+)]
+fn plot(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &ChartBody<'_>) {
+    let p = &theme.palette;
+    let width = ui.available_width().max(160.0);
+    let (outer, response) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::hover());
+    let (inset_left, inset_right, inset_top, inset_bottom) = INSET;
+    let area = Rect::from_min_max(
+        pos2(outer.left() + inset_left, outer.top() + inset_top),
+        pos2(outer.right() - inset_right, outer.bottom() - inset_bottom),
+    );
+    let painter = ui.painter_at(outer);
+    let small = FontId::proportional(10.5);
+    let hm = |m: i64| format_hm(time_of(m), spec.zone);
+    let mut name = format!("{}, {}", spec.title, spec.range_label);
+    match body {
+        ChartBody::Loading {
+            start_millis,
+            end_millis,
+        } => {
+            let plot = Plot {
+                rect: area,
+                start_millis: *start_millis,
+                end_millis: *end_millis,
+                y_max: 1,
+            };
+            for y in [area.top(), area.center().y] {
+                dashed(&painter, area.left(), area.right(), y, p.line);
+            }
+            let span = end_millis.saturating_sub(*start_millis);
+            let ticks: Vec<i64> = (0..5_i64)
+                .map(|k| start_millis.saturating_add(span.saturating_mul(k) / 4))
+                .collect();
+            time_ticks(&painter, theme, spec, &plot, &ticks, outer, &small);
+            painter.text(
+                area.center(),
+                egui::Align2::CENTER_CENTER,
+                "Reading from Prometheus…",
+                small.clone(),
+                p.ink_3,
+            );
+            name.push_str(", reading");
+        }
+        ChartBody::Model(model) => {
+            let plot = Plot::of(model, area);
+            let geo = layout(model, area, &hm);
+            for (y, value) in &geo.y_ticks {
+                if *value != 0 {
+                    dashed(&painter, area.left(), area.right(), *y, p.line);
+                }
+                painter.text(
+                    pos2(area.left() - 6.0, *y),
+                    egui::Align2::RIGHT_CENTER,
+                    model.unit.format(*value),
+                    small.clone(),
+                    p.ink_3,
+                );
+            }
+            let ticks: Vec<i64> = geo.x_ticks.iter().map(|(_, t)| *t).collect();
+            time_ticks(&painter, theme, spec, &plot, &ticks, outer, &small);
+            for gap in &geo.gaps {
+                hatch(&painter, gap.rect, p.line_2);
+                painter.text(
+                    pos2(gap.rect.center().x, area.top() + 10.0),
+                    egui::Align2::CENTER_CENTER,
+                    &gap.label,
+                    small.clone(),
+                    p.ink_2,
+                );
+            }
+            let thin = if model.lines.len() > 2 { 1.2 } else { 1.6 };
+            for (index, runs) in geo.lines.iter().enumerate() {
+                let stroke = Stroke::new(thin, colour(theme, index));
+                for run in runs {
+                    match run.as_slice() {
+                        [] => {}
+                        [only] => {
+                            painter.circle_filled(*only, 1.8, stroke.color);
+                        }
+                        _ => {
+                            painter.add(Shape::line(run.clone(), stroke));
+                        }
+                    }
+                }
+            }
+            if let Some(pointer) = response.hover_pos()
+                && area.contains(pointer)
+            {
+                let hover = model.hover(plot.time_at(pointer.x));
+                let lines = readout(model, &hover, spec.ticks, spec.zone);
+                hover_box(&painter, theme, &plot, &hover, &lines);
+                name.push_str(". ");
+                name.push_str(&lines.join(", "));
+            }
+        }
+    }
+    painter.line_segment(
+        [area.left_top(), area.left_bottom()],
+        Stroke::new(1.0, p.line_2),
+    );
+    painter.line_segment(
+        [area.left_bottom(), area.right_bottom()],
+        Stroke::new(1.0, p.line_2),
+    );
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, &name));
+}
+
+/// The time ticks and their labels (first left-aligned, last right-aligned).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn time_ticks(
+    painter: &egui::Painter,
+    theme: &Theme,
+    spec: &ChartSpec<'_>,
+    plot: &Plot,
+    ticks: &[i64],
+    outer: Rect,
+    font: &FontId,
+) {
+    let last = ticks.len().saturating_sub(1);
+    for (k, at) in ticks.iter().enumerate() {
+        let x = plot.x(*at);
+        painter.line_segment(
+            [
+                pos2(x, plot.rect.bottom()),
+                pos2(x, plot.rect.bottom() + 4.0),
+            ],
+            Stroke::new(1.0, theme.palette.line_2),
+        );
+        let align = if k == 0 {
+            egui::Align2::LEFT_BOTTOM
+        } else if k == last {
+            egui::Align2::RIGHT_BOTTOM
+        } else {
+            egui::Align2::CENTER_BOTTOM
+        };
+        painter.text(
+            pos2(x, outer.bottom() - 4.0),
+            align,
+            tick_label(*at, spec.ticks, spec.zone),
+            font.clone(),
+            theme.palette.ink_3,
+        );
+    }
+}
+
+fn dashed(painter: &egui::Painter, left: f32, right: f32, y: f32, colour: Color32) {
+    painter.add(Shape::dashed_line(
+        &[pos2(left, y), pos2(right, y)],
+        Stroke::new(1.0, colour),
+        2.0,
+        3.0,
+    ));
+}
+
+/// Diagonal hatching over `rect` (a missing run: not zero, not filled).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn hatch(painter: &egui::Painter, rect: Rect, colour: Color32) {
+    let clip = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
+    let stroke = Stroke::new(1.5, colour);
+    let mut x = rect.left() - rect.height();
+    while x < rect.right() {
+        clip.line_segment(
+            [pos2(x, rect.bottom()), pos2(x + rect.height(), rect.top())],
+            stroke,
+        );
+        x += 6.0;
+    }
+}
+
+/// The dashed cursor line, a dot per sample and the read-out box.
+#[expect(
+    clippy::float_arithmetic,
+    clippy::cast_precision_loss,
+    reason = "layout in points (rule A8)"
+)]
+fn hover_box(painter: &egui::Painter, theme: &Theme, plot: &Plot, hover: &Hover, lines: &[String]) {
+    let p = &theme.palette;
+    let x = plot.x(hover.at_millis);
+    painter.add(Shape::dashed_line(
+        &[pos2(x, plot.rect.top()), pos2(x, plot.rect.bottom())],
+        Stroke::new(1.0, p.ink_3),
+        3.0,
+        2.0,
+    ));
+    for (index, row) in hover.rows.iter().enumerate() {
+        if let Some(v) = row.value {
+            painter.circle(
+                pos2(x, plot.y(v)),
+                3.0,
+                colour(theme, index),
+                Stroke::new(1.5, p.sheet),
+            );
+        }
+    }
+    let font = FontId::proportional(11.0);
+    let galleys: Vec<_> = lines
+        .iter()
+        .enumerate()
+        .map(|(k, line)| {
+            let f = if k == 0 {
+                theme::semibold_font(11.0)
+            } else {
+                font.clone()
+            };
+            painter.layout_no_wrap(line.clone(), f, p.ink)
+        })
+        .collect();
+    let widest = galleys.iter().map(|g| g.size().x).fold(0.0_f32, f32::max);
+    let size = vec2(widest + 16.0, 14.0 * galleys.len() as f32 + 8.0);
+    let left = if x + 8.0 + size.x > plot.rect.right() {
+        x - 8.0 - size.x
+    } else {
+        x + 8.0
+    };
+    let at = Rect::from_min_size(pos2(left, plot.rect.top() + 4.0), size);
+    painter.rect(
+        at,
+        CornerRadius::same(5),
+        p.sheet,
+        Stroke::new(1.0, p.line_2),
+        StrokeKind::Inside,
+    );
+    let mut y = at.top() + 4.0;
+    for galley in galleys {
+        painter.galley(Pos2::new(at.left() + 8.0, y), galley, p.ink);
+        y += 14.0;
+    }
+}

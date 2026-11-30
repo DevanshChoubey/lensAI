@@ -30,6 +30,8 @@ fn data() -> SettingsData {
         applied: Settings::default().applied(),
         contexts: vec!["staging-eu".to_owned(), "prod-payments".to_owned()],
         note: None,
+        metrics: Vec::new(),
+        zone: crate::shell::ClockZone::Utc,
     }
 }
 

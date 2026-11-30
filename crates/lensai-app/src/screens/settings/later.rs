@@ -32,6 +32,7 @@ pub(super) fn show(pane: Pane, ui: &mut Ui, theme: &Theme) {
         Pane::Backup => backup(ui, theme),
         Pane::Appearance
         | Pane::Clusters
+        | Pane::Context
         | Pane::Assistant
         | Pane::Agent
         | Pane::Security

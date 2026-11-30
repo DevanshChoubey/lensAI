@@ -71,6 +71,12 @@ impl Running {
             PodDetailEvent::AskWhy(target) => self.ask_why(target.clone()),
             // wired after Task J merges: open the logs view for the container.
             PodDetailEvent::OpenLogs { .. } => {}
+            PodDetailEvent::MetricsSettings(context) => self.open_metrics_settings(context),
+            PodDetailEvent::MetricsUseCandidate { context, candidate } => {
+                let saved = self.api.metrics_use_candidate(context, candidate);
+                self.metrics_saved(saved);
+            }
+            PodDetailEvent::MetricsUsePortForward(context) => self.metrics_port_forward(context),
         }
     }
 }

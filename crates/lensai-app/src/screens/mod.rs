@@ -10,6 +10,7 @@
 
 pub(crate) mod assistant;
 pub use assistant::{PreviewState as AssistantPreviewState, preview as preview_assistant};
+mod charts;
 mod crds;
 mod deployments;
 mod events;
