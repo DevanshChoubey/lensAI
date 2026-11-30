@@ -643,20 +643,20 @@ metrics: ..." (`podmet`) and "Range: ..." (`metrange=15m|1h|6h|24h|7d`) in the M
 | Reachable, API server proxy | Flavour and version (from `/api/v1/status/buildinfo`), Service, transport "via the API server proxy", which exporters are scraped (the metric probed for each) | `…&promsrc=reachable` | `s04-source-reachable-proxy.png` |
 | Reachable, port-forward | Transport "via port-forward (the control plane can't reach the pod network)", when and why it was chosen, the timeout that caused it, the pod forwarded to; "Try the API server proxy again" | `…&promsrc=reachable&promvia=pf` | `s05-source-reachable-portforward.png` |
 | Control plane can't reach the pod (new) | The proxy error as reported (`error trying to reach service: dial tcp 10.42.3.17:9090: i/o timeout`), the plain explanation (Calico or custom networking on EKS, a security group blocking 9090), that `pods/portforward` is allowed; **Use port-forward instead** | `…&promsrc=netunreach` | `s06-source-control-plane-cant-reach-pod.png` |
-| ProxyForbidden | "a permission, not a network problem": 403 on `get services/proxy`, confirmed by SelfSubjectAccessReview, and the Role rule an admin can add (Copy the rule) | `…&promsrc=forbidden` | `s07-source-proxy-forbidden.png` |
+| ProxyForbidden | "a permission, not a network problem": 403 on `get services/proxy`, confirmed by SelfSubjectAccessReview, and the Role rule an admin can add (Copy the rule; no `resourceNames`, because the proxy's resource name carries the port and is easy to get wrong) | `…&promsrc=forbidden` | `s07-source-proxy-forbidden.png` |
 | BackendAuthRefused | The request reached the Service, but kube-rbac-proxy in front of Prometheus answered 401: the API server proxy does not pass your credentials on. Pick the plain port | `…&promsrc=authrefused` | `s08-source-auth-proxy-refused.png` |
 | Wrong Service or port | Something answered `buildinfo` with 404 and an HTML page: not Prometheus. Change Service or port | `…&promsrc=wrongport` | `s09-source-wrong-service-or-port.png` |
 | Unreachable (no endpoints) | 503 "no endpoints available", the Prometheus pod is Pending; not a network or permission problem | `…&promsrc=unreachable` | `s10-source-no-endpoints.png` |
 | ExportersMissing | Reachable, but kube-state-metrics and node-exporter are not scraped, each with the metric that has no series, and what that disables (pod restarts now; node charts later) | `…&promsrc=exporters` | `s11-source-exporters-missing.png` |
 | Off | No Prometheus is looked for or queried on this context; metrics-server figures are not affected | `…&promsrc=off` | `s12-source-off.png` |
+| Looked, none found | Detection ran and no Service matched (what it looked for, that unlisted namespaces were not seen); Check again / Choose a Service. The pod tab's "metrics-server only" and "no source" states link here | `…&promsrc=nonefound` | `s13-source-none-found.png` |
 
-`Configured` (a source set by the user but not yet checked) is drawn as the Reachable card's "Check again" path;
-it has no card of its own in the mock.
+`Configured` (a source set by the user but not yet checked) has no card of its own; see the open questions.
 
 ### Pod detail > Metrics
 
 Deep link base: `#screen=pods&sel=2&pane=expanded&detailTab=metrics` (pod `checkout-api-7d9f8c6b5-k7c2n`, two
-containers, one restart at 13:41). Window 13:04 to 14:04, Prometheus sampled 14:04; metrics-server sampled 14:06:30.
+containers, one restart at 13:37; the restart is placed at the same clock time in every range). Window 13:04 to 14:04, Prometheus sampled 14:04; metrics-server sampled 14:06:30.
 
 | State | What it shows | Deep link | Shot |
 | --- | --- | --- | --- |
@@ -670,7 +670,7 @@ containers, one restart at 13:41). Window 13:04 to 14:04, Prometheus sampled 14:
 | Partial, series capped | Ten containers (two plus eight ephemeral debug containers): 8 drawn, the two dropped named; the header shows "no pod total: 2 series not drawn" instead of a sum of what is drawn | `…&podmet=capped` | `p08-pod-partial-series-capped.png` |
 | Unsupported | Restarts panel: "kube-state-metrics not scraped: `kube_pod_container_status_restarts_total` has no series", "This is not zero restarts", the pod status's own count labelled as such; CPU and memory still drawn | `…&podmet=unsupported` | `p09-pod-restarts-unsupported.png` |
 | metrics-server only | Now figures; "No history for this pod": metrics-server keeps the latest sample only; link to the setting | `…&podmet=msonly` | `p10-pod-metrics-server-only.png` |
-| No source found | What detection looked for and when; link to the setting | `…&podmet=nosource` | `p11-pod-no-source-found.png` |
+| No source found, no metrics server | Now unknown (no metrics server) and no Prometheus found: what detection looked for and when; link to the setting | `…&podmet=nosource&metrics=none` | `p11-pod-no-source-no-metrics-server.png` |
 | Off | "Metrics source is off for staging-eu"; link to the setting | `…&podmet=off` | `p12-pod-source-off.png` |
 | Proxy forbidden | Short reason (403 on `services/proxy`) and a link to the rule in settings | `…&podmet=forbidden` | `p13-pod-proxy-forbidden.png` |
 | Control plane can't reach the pod | Short reason with the reported timeout, **Use port-forward instead**, and "Details in settings" | `…&podmet=netunreach` | `p14-pod-control-plane-cant-reach-pod.png` |
@@ -718,6 +718,10 @@ containers, one restart at 13:41). Window 13:04 to 14:04, Prometheus sampled 14:
   peak are alternatives.
 - Step rounding for 6 h, 24 h and 7 d (whole seconds, as above), or rounded to friendlier steps (90 s, 6 m, 40 m)?
 - Should the "Now" block move to Overview's Status facts, leaving the Metrics tab to history only?
+- `MetricsSourceStatus` has no variant for "looked, none found" (the mock draws it as `nonefound`). Is that
+  `Detected { candidates: [] }`, or a variant of its own? A distinct variant reads more plainly.
+- `Configured` has no card: should it get one ("set by you, not checked yet"), or is it always followed at once by
+  a check that lands in one of the drawn states?
 
 ## Limitations of the mock
 
