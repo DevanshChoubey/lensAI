@@ -28,6 +28,9 @@ mod helm;
 mod helm_view;
 mod node_shell;
 mod node_shell_view;
+mod ops;
+mod ops_show;
+mod ops_view;
 mod origin;
 mod reveal;
 mod reveal_view;
@@ -36,6 +39,8 @@ mod view;
 pub use apply::ApplyEnd;
 pub use helm::{HelmEnd, HelmKind, HelmRan};
 pub use node_shell::NodeShellEnd;
+pub use ops::{OpsEnd, OpsOpen, OpsPrep, OpsStart, PrDraftHook};
+pub(crate) use ops_view::pr_draft_slot;
 pub use origin::NotOpened;
 pub use reveal::{RevealView, ShownView};
 use view::Press;
@@ -404,6 +409,10 @@ pub struct Confirmations {
     /// The pod whose Delete confirmation closed last, and whether it went through, until the app
     /// takes it (the Pods list's Delete selected asks for the next pod then).
     delete_end: Option<(ObjectRef, bool)>,
+    /// The operator confirmation (Waves 10 and 11), when one is open.
+    ops: Option<ops::OpsDialog>,
+    /// How the last operator dialog ended, until the app takes it.
+    ops_end: Option<OpsEnd>,
 }
 
 impl Confirmations {
@@ -424,6 +433,7 @@ impl Confirmations {
             || self.apply.is_some()
             || self.node_shell.is_some()
             || self.helm.is_some()
+            || self.ops.is_some()
     }
 
     /// The open dialog, if any.
@@ -599,6 +609,9 @@ impl Confirmations {
         if self.helm.as_ref().is_some_and(|d| !d.is_in_flight()) {
             self.helm = None;
         }
+        if self.ops.as_ref().is_some_and(|d| !d.is_in_flight()) {
+            self.ops = None;
+        }
     }
 
     /// Draws the dialog and the toast, and turns a finished action into the toast.
@@ -627,6 +640,7 @@ impl Confirmations {
         self.show_apply(ctx, theme, api, now);
         self.show_node_shell(ctx, theme, api);
         self.show_helm(ctx, theme, api);
+        self.show_ops(ctx, theme, api, now);
         if let Some(toast) = &self.toast {
             match toast.until.duration_since(now) {
                 Ok(left) if !left.is_zero() => {
@@ -648,6 +662,7 @@ impl fmt::Debug for Confirmations {
             .field("reveals", &self.reveals)
             .field("apply_open", &self.apply.is_some())
             .field("helm_open", &self.helm.is_some())
+            .field("ops_open", &self.ops.is_some())
             .finish_non_exhaustive()
     }
 }

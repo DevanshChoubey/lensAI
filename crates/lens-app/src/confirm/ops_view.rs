@@ -1,0 +1,350 @@
+//! Drawing the operator dialog (`CONFIRMS.sync`, `reconcile`, `promote`, `pin`, `kedaPause`,
+//! `protect` and `forceSync` in `design/mock/index.html`): the target, the engine's effect line
+//! (with the controller note), the dry run, the `resourceVersion` the write is bound to, the
+//! warnings, and the typed name on a protected context. A write gets the info icon and the
+//! primary button; a destructive one the red ones (the plan's risk decides).
+
+use super::ops::{OpsDialog, PrDraftHook, Stage, Stopped};
+use super::reveal::Failure;
+use super::view::{
+    Press, Reaction, Target, Tone, Words, header, notice, placement, target_grid_of,
+};
+use crate::theme::{self, Theme};
+use egui::text::{LayoutJob, TextFormat};
+use egui::{
+    Align, Align2, Button, Color32, Context, CornerRadius, FontId, Frame, Id, Layout, Margin,
+    Modal, RichText, Stroke, TextEdit, Ui, vec2,
+};
+
+/// The typed-name field's id (tests find it by this).
+pub(crate) const TYPED_ID: &str = "ops-dialog-typed";
+/// The replicas field's id.
+pub(crate) const PIN_ID: &str = "ops-dialog-pin";
+
+/// The PR draft panel's slot (rule A11). Called wherever the dialog shows a refusal; it draws
+/// nothing until the PR draft panel's task plugs in here.
+pub(crate) fn pr_draft_slot(_ui: &mut Ui, _theme: &Theme, _hook: &PrDraftHook<'_>) {}
+
+fn tone(d: &OpsDialog) -> Tone {
+    d.facts.as_ref().map_or(Tone::Info, |f| Tone::of(f.risk))
+}
+
+fn words(d: &OpsDialog) -> Words {
+    let plain = |subtitle: &str| Words {
+        title: format!("{}?", d.verb),
+        subtitle: subtitle.to_owned(),
+        tone: tone(d),
+        banner: None,
+    };
+    let stopped = |lines: Vec<String>| Words {
+        banner: Some((Tone::Bad, lines)),
+        ..plain("This was not done.")
+    };
+    match &d.stage {
+        Stage::Pin { .. } => plain("Choose the number of replicas, then check the dry run."),
+        Stage::Preparing(_) => plain("Reading the object and asking the server for a dry run."),
+        Stage::Ready => plain("Check the target before you confirm."),
+        Stage::Confirming(_) => plain("Sent. Waiting for the answer."),
+        Stage::Unavailable(lines) => {
+            let mut lines = lines.clone();
+            lead(&mut lines, "Cannot be confirmed");
+            stopped(lines)
+        }
+        Stage::Stopped(Stopped::Refused(reason)) => stopped(vec![
+            format!("Not confirmed: {reason}"),
+            "Nothing was sent.".to_owned(),
+        ]),
+        Stage::Stopped(Stopped::Conflict(message)) => stopped(vec![
+            format!("Not applied: the object changed since it was shown. {message}"),
+            "Read it again with F5 and look before trying again.".to_owned(),
+        ]),
+        Stage::Stopped(Stopped::Partial(done, remaining)) => {
+            let mut lines = vec![format!("Partly done: {done}")];
+            lines.extend(remaining.iter().map(|r| format!("Not done: {r}")));
+            stopped(lines)
+        }
+        Stage::Stopped(Stopped::Failed(failure)) => stopped(vec![format!(
+            "Failed: {}",
+            match failure {
+                Failure::Conflict(m) | Failure::Refused(m) | Failure::Failed(m) => m.clone(),
+                Failure::Lost => "the request stopped before it answered.".to_owned(),
+            }
+        )]),
+        Stage::Unknown => stopped(vec![
+            "No answer: the request stopped before it answered, so it is not known whether the \
+             write went through."
+                .to_owned(),
+            "Read the object again with F5 before trying again.".to_owned(),
+        ]),
+    }
+}
+
+fn lead(lines: &mut [String], lead: &str) {
+    if let Some(first) = lines.first_mut() {
+        *first = format!("{lead}: {first}");
+    }
+}
+
+/// Draws the modal and says what the user did.
+pub(super) fn draw(d: &mut OpsDialog, ctx: &Context, theme: &Theme) -> Reaction {
+    let id = Id::new("ops-dialog");
+    let p = theme.palette;
+    let (width, top) = placement(ctx.content_rect());
+    let area = Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, top));
+    let frame = Frame::new()
+        .fill(p.sheet)
+        .stroke(Stroke::new(1.0, p.line))
+        .corner_radius(CornerRadius::same(theme.radii.xl))
+        .shadow(theme.shadows.modal);
+    let words = words(d);
+    let response = Modal::new(id)
+        .area(area)
+        .frame(frame)
+        .backdrop_color(Color32::from_rgba_unmultiplied(10, 14, 18, 107))
+        .show(ctx, |ui| {
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            header(ui, theme, &words);
+            let mut reaction = body(ui, d, theme, &words);
+            footer(ui, d, theme, &mut reaction);
+            reaction
+        });
+    let close = response.should_close();
+    let mut reaction = response.inner;
+    d.focused |= reaction.focused;
+    if close {
+        reaction.press(Press::Cancel);
+    }
+    reaction
+}
+
+fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reaction {
+    let mut reaction = Reaction::default();
+    let p = theme.palette;
+    Frame::new()
+        .inner_margin(Margin {
+            left: 20,
+            right: 20,
+            top: 0,
+            bottom: 14,
+        })
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 8.0);
+            let protected = d.facts.as_ref().is_some_and(|f| f.needs_typed_name);
+            let kind = d
+                .facts
+                .as_ref()
+                .map_or(d.kind.as_str(), |f| f.kind.as_str());
+            target_grid_of(
+                ui,
+                theme,
+                &d.chip,
+                &Target {
+                    namespace: d.namespace.as_deref(),
+                    kind,
+                    name: &d.name,
+                },
+                protected,
+            );
+            if let Some((tone, lines)) = &words.banner {
+                notice(ui, theme, *tone, lines);
+                if let Some(hook) = d.pr_hook() {
+                    pr_draft_slot(ui, theme, &hook);
+                }
+            } else if matches!(d.stage, Stage::Pin { .. }) {
+                pin_field(ui, d, theme, &mut reaction);
+            } else if let Some(facts) = d.facts.clone() {
+                ui.label(RichText::new(&facts.effect).color(p.ink));
+                let tone = if facts.dry_run.0 {
+                    Tone::Info
+                } else {
+                    Tone::Bad
+                };
+                let mut lines = facts.dry_run.1.clone();
+                lines.push(format!(
+                    "Bound to resourceVersion {}: if the object changes first, nothing is applied.",
+                    facts.version
+                ));
+                notice(ui, theme, tone, &lines);
+                for line in &d.early {
+                    notice(ui, theme, Tone::Warn, std::slice::from_ref(line));
+                }
+                for (title, more) in &facts.warnings {
+                    let mut lines = vec![title.clone()];
+                    lines.extend(more.iter().cloned());
+                    notice(ui, theme, Tone::Warn, &lines);
+                }
+                if facts.needs_typed_name {
+                    typed_name(ui, d, theme, &mut reaction);
+                }
+            } else {
+                ui.label(RichText::new("Preparing...").color(p.ink_3));
+            }
+            if matches!(
+                d.stage,
+                Stage::Ready | Stage::Preparing(_) | Stage::Pin { .. }
+            ) {
+                ui.label(
+                    RichText::new("Switching context or namespace cancels this confirmation.")
+                        .size(12.0)
+                        .color(p.ink_3),
+                );
+            }
+        });
+    reaction
+}
+
+fn field(ui: &mut Ui, theme: &Theme, id: Id, text: &mut String) -> egui::Response {
+    let p = theme.palette;
+    let border = if ui.memory(|m| m.has_focus(id)) {
+        p.accent
+    } else {
+        p.line_2
+    };
+    Frame::new()
+        .fill(p.sheet)
+        .stroke(Stroke::new(1.0, border))
+        .corner_radius(CornerRadius::same(theme.radii.m))
+        .inner_margin(Margin::symmetric(10, 7))
+        .show(ui, |ui| {
+            ui.add(
+                TextEdit::singleline(text)
+                    .id(id)
+                    .font(FontId::monospace(12.0))
+                    .frame(Frame::NONE)
+                    .desired_width(f32::INFINITY),
+            )
+        })
+        .inner
+}
+
+fn pin_field(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, reaction: &mut Reaction) {
+    ui.label(
+        RichText::new(
+            "Pinning sets min and max to one number, so the autoscaler keeps the workload there.",
+        )
+        .color(theme.palette.ink),
+    );
+    ui.label(RichText::new("Replicas").color(theme.palette.ink_2));
+    let Stage::Pin { field: text, .. } = &mut d.stage else {
+        return;
+    };
+    let response = field(ui, theme, Id::new(PIN_ID), text);
+    if !d.focused {
+        response.request_focus();
+        d.focused = true;
+    }
+    if d.pin_number().is_none() {
+        notice(ui, theme, Tone::Bad, &["Type a whole number.".to_owned()]);
+    }
+    let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+    if response.lost_focus() && enter && d.pin_number().is_some() {
+        reaction.press(Press::Next);
+    }
+}
+
+fn typed_name(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, reaction: &mut Reaction) {
+    let p = theme.palette;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.label(RichText::new(format!("{} is protected. Type ", d.chip.name)).color(p.ink));
+        ui.label(
+            RichText::new(&d.name)
+                .font(theme::semibold_font(13.0))
+                .color(p.ink),
+        );
+        ui.label(RichText::new(" to confirm.").color(p.ink));
+    });
+    let response = field(ui, theme, Id::new(TYPED_ID), &mut d.typed);
+    if !d.focused {
+        response.request_focus();
+        d.focused = true;
+    }
+    let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+    if response.lost_focus() && enter && d.can_confirm() {
+        reaction.press(Press::Confirm);
+    }
+}
+
+fn footer(ui: &mut Ui, d: &OpsDialog, theme: &Theme, reaction: &mut Reaction) {
+    let p = theme.palette;
+    let radius = theme.radii.xl;
+    let rect = Frame::new()
+        .fill(p.sheet_2)
+        .corner_radius(CornerRadius {
+            nw: 0,
+            ne: 0,
+            sw: radius,
+            se: radius,
+        })
+        .inner_margin(Margin::symmetric(20, 12))
+        .show(ui, |ui| {
+            let size = vec2(ui.available_width(), theme.spacing.control_height);
+            ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                go_button(ui, d, theme, reaction);
+                cancel_button(ui, d, theme, reaction);
+            });
+        })
+        .response
+        .rect;
+    ui.painter()
+        .hline(rect.x_range(), rect.top(), Stroke::new(1.0, p.line));
+}
+
+fn cancel_button(ui: &mut Ui, d: &OpsDialog, theme: &Theme, reaction: &mut Reaction) {
+    let p = theme.palette;
+    let label = if d.is_report() { "Close" } else { "Cancel" };
+    let mut job = LayoutJob::default();
+    job.append(
+        label,
+        0.0,
+        TextFormat::simple(FontId::proportional(13.0), p.ink),
+    );
+    job.append(
+        " Esc",
+        4.0,
+        TextFormat::simple(FontId::proportional(11.0), p.ink_3),
+    );
+    let button = Button::new(job)
+        .fill(p.sheet)
+        .stroke(Stroke::new(1.0, p.line_2))
+        .corner_radius(CornerRadius::same(theme.radii.m))
+        .min_size(vec2(0.0, theme.spacing.control_height));
+    if ui.add_enabled(!d.is_in_flight(), button).clicked() {
+        reaction.press(Press::Cancel);
+    }
+}
+
+/// The verb's button: primary for a write, red for a destructive one, Next on the Pin stage.
+fn go_button(ui: &mut Ui, d: &OpsDialog, theme: &Theme, reaction: &mut Reaction) {
+    if d.is_report() {
+        return;
+    }
+    let p = theme.palette;
+    let pin = matches!(d.stage, Stage::Pin { .. });
+    let (fill, ink) = match tone(d) {
+        Tone::Bad => (p.bad, p.on_bad),
+        Tone::Warn | Tone::Info => (p.accent, p.accent_ink),
+    };
+    let label = if pin { "Next" } else { d.verb.as_str() };
+    let button = Button::new(RichText::new(label).color(ink))
+        .fill(fill)
+        .stroke(Stroke::new(1.0, fill))
+        .corner_radius(CornerRadius::same(theme.radii.m))
+        .min_size(vec2(0.0, theme.spacing.control_height));
+    let enabled = if pin {
+        d.pin_number().is_some()
+    } else {
+        d.can_confirm()
+    };
+    let response = ui.add_enabled(enabled, button);
+    let no_name = d.facts.as_ref().is_some_and(|f| !f.needs_typed_name);
+    if !pin && no_name && !d.focused && d.can_confirm() {
+        response.request_focus();
+        reaction.focused = true;
+    }
+    if response.clicked() {
+        reaction.press(if pin { Press::Next } else { Press::Confirm });
+    }
+}

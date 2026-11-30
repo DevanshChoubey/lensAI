@@ -32,6 +32,7 @@ mod terminals;
 mod title;
 mod unavailable;
 mod ux;
+mod wave11;
 mod wave4;
 mod wave5;
 mod wave6;
@@ -121,6 +122,8 @@ struct Running {
     w6: wave6::Wave6,
     /// The assistant panel, Settings and the lock (see [`wave7`]).
     w7: wave7::Wave7,
+    /// The operator screens' watches, reads and snapshots (see [`wave11`]).
+    w11: wave11::Wave11,
 }
 
 impl App {
@@ -178,6 +181,7 @@ impl App {
                     w5: wave5::Wave5::default(),
                     w6: wave6::Wave6::default(),
                     w7: wave7::Wave7::default(),
+                    w11: wave11::Wave11::default(),
                 });
                 running.protect_from_settings();
                 Self {
@@ -256,6 +260,15 @@ impl App {
         }
     }
 
+    /// The open operator confirmation's verb (tests only).
+    #[cfg(test)]
+    pub(crate) fn ops_dialog(&self) -> Option<String> {
+        match &self.mode {
+            Mode::Unavailable(_) => None,
+            Mode::Running(r) => r.confirm.ops_open().map(str::to_owned),
+        }
+    }
+
     /// What the screens and the confirmations remember, as `Debug` prints it (tests only: it
     /// must never hold a secret value, rule D7).
     #[cfg(test)]
@@ -325,7 +338,6 @@ impl Running {
         let (latest4, latest6) = (self.w4.latest(screen_now), self.w6.latest());
         let w4 = self.w4.feeds(screen_now, &latest4);
         let w6 = self.w6.feeds(screen_now, now, &latest6);
-        let forwards = self.api.forwards();
         let w7_frame = self.w7_frame(ui, &views);
         let mut w7_out = wave7::Out::default();
         let bar = self.hint_bar(ui, &views);
@@ -361,7 +373,7 @@ impl Running {
             discovery: w4.discovery,
             metrics: w4.metrics,
             overview: w4.overview,
-            forwards: &forwards,
+            forwards: &self.api.forwards(),
             terminals: &session_rows,
             leftover: self.w5.leftover.view(self.current.as_ref()),
             terminal_notes: &terminal_notes,
@@ -370,6 +382,7 @@ impl Running {
             topology: w6.topology,
             helm_values: w6.helm_values,
             helm_detail: w6.helm_detail,
+            ops: self.w11.feeds(screen_now, api, self.current.as_ref()),
         };
         let edit = self.w5.edit.as_mut();
         let dock = &mut self.w5.dock;
@@ -476,6 +489,7 @@ impl Running {
             }
             Request::Terminal(request) => self.terminal_request(request),
             Request::Helm(request) => self.helm_request(request),
+            Request::Ops(request) => self.ops_request(request),
         }
     }
 
@@ -593,6 +607,8 @@ impl Running {
         self.w4 = wave4::Wave4::opened(&self.api, &id);
         // Helm releases, the topology and any revealed values were the old context's.
         self.w6 = wave6::Wave6::default();
+        // The operator screens' watches, reads and snapshots were the old context's.
+        self.w11 = wave11::Wave11::default();
         // The palette's lists and the keys' targets were the old context's.
         self.palette.close();
         self.keymap_open = false;
@@ -680,6 +696,8 @@ mod tests_terminals;
 mod tests_ux;
 #[cfg(test)]
 mod tests_ux_tabs;
+#[cfg(test)]
+mod tests_wave11;
 #[cfg(test)]
 mod tests_wave5;
 #[cfg(test)]

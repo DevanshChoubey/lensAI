@@ -13,6 +13,7 @@
 mod empty_tabs;
 mod fit;
 mod freshness;
+mod ops_nav;
 mod rail;
 mod scope;
 mod sidebar;
@@ -33,7 +34,7 @@ pub use freshness::{
 };
 pub(crate) use scope::open_picker;
 pub use scope::{NamespaceChoices, namespace_choices, scope_label};
-pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, Screen, server_host};
+pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, OpsScreen, Screen, server_host};
 pub use status::{
     RailHealth, RailStatus, StatusAction, StatusWord, rail_status, status_right, status_word,
 };
