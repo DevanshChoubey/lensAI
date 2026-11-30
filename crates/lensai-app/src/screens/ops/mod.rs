@@ -35,7 +35,7 @@ use lensai_core::{
     ArgoAppDetail, ArgoAppRow, ContextId, FluxDetail, FluxResourceKind, FluxRow, OperatorStatus,
     ProtectKind, QueryResult, RolloutDetail, RolloutRow, ScalingHome, ScalingInputs, WorkloadRef,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, SystemTime};
 
 /// How often the scaling and External Secrets snapshots are read again while their screens are
@@ -208,6 +208,9 @@ pub(crate) enum OpsRequest {
     Read(DetailKey),
     /// Confirm a write.
     Confirm(OpsAsk),
+    /// Sync several Argo CD applications, each `(namespace, name)` prepared and confirmed on its
+    /// own (`Api::prepare_argo_sync_many`); the confirmation lists each one.
+    SyncMany(Vec<(String, String)>),
 }
 
 /// What the keymap asked of the next frame, which knows the rows as shown.
@@ -224,6 +227,8 @@ struct Sub {
     pane: Pane<String>,
     keys: Keys,
     tab: usize,
+    /// The ticked rows' keys (Argo CD applications), kept while the filter hides them.
+    ticks: BTreeSet<String>,
 }
 
 /// What the operator screens remember between frames. No value and no ticket.

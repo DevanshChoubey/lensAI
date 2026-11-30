@@ -15,7 +15,7 @@
 
 use super::Running;
 use super::wave4::{Opened, Read};
-use crate::confirm::{OpsEnd, OpsOpen, OpsPrep, OpsStart};
+use crate::confirm::{BulkItem, BulkOpen, OpsEnd, OpsOpen, OpsPrep, OpsStart};
 use crate::screens::ops::{
     Detail, DetailKey, FLUX_KINDS, Listing, OpsAsk, OpsFeed, OpsRequest, SNAPSHOT_EVERY, Snap,
 };
@@ -464,6 +464,23 @@ impl Running {
             OpsRequest::Confirm(ask) => {
                 let open = self.ops_open(context, ask);
                 self.confirm.request_ops(open);
+                true
+            }
+            OpsRequest::SyncMany(apps) => {
+                let tickets =
+                    self.api
+                        .prepare_argo_sync_many(&context, &apps, SyncOptions { prune: false });
+                // The Api answers in the order asked; each ticket keeps its own namespace.
+                let items = apps
+                    .into_iter()
+                    .zip(tickets)
+                    .map(|((namespace, name), (_, prep))| BulkItem {
+                        namespace,
+                        name,
+                        prep,
+                    })
+                    .collect();
+                self.confirm.request_bulk(BulkOpen { context, items });
                 true
             }
         }

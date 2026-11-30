@@ -27,6 +27,9 @@ pub(super) enum Cell {
     Pill(PillTone, String),
     /// Several small pills in a row (scaler badges).
     Pills(Vec<(PillTone, String)>),
+    /// The row's tick box, ticked or not, named for screen readers ("Select catalog"). A click
+    /// on it toggles the row's key in [`Sub`]'s ticks, never opens the row.
+    Tick(bool, String),
 }
 
 /// One list row: the key its pane opens with, and its cells by column.
@@ -54,10 +57,23 @@ pub(super) fn column(title: &'static str, width: Option<f32>, optional: bool) ->
 pub(super) fn table(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
-    (id, columns): (&'static str, &[Column]),
+    spec: (&'static str, &[Column]),
     rows: &[Row],
     current: Option<&str>,
 ) -> (Option<usize>, Option<usize>) {
+    let (clicked, opened, _) = table_ticks(ui, ctx, spec, rows, current);
+    (clicked, opened)
+}
+
+/// [`table`], also returning the row whose tick box was clicked.
+fn table_ticks(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    (id, columns): (&'static str, &[Column]),
+    rows: &[Row],
+    current: Option<&str>,
+) -> (Option<usize>, Option<usize>, Option<usize>) {
+    let mut toggled = None;
     let spec = TableSpec {
         id,
         columns,
@@ -102,10 +118,25 @@ pub(super) fn table(
                         }
                     });
                 }
+                Cell::Tick(on, label) => {
+                    if tick_box(ui, *on, label) {
+                        toggled = Some(row);
+                    }
+                }
             }
         },
     );
-    (events.row_clicked, events.row_double_clicked)
+    (events.row_clicked, events.row_double_clicked, toggled)
+}
+
+/// A tick box named `label`. True when it was clicked. A click on it is the box's, never a row
+/// click (`table::show`).
+fn tick_box(ui: &mut Ui, on: bool, label: &str) -> bool {
+    let mut on = on;
+    let response = ui.add(egui::Checkbox::without_text(&mut on));
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, label));
+    response.changed()
 }
 
 /// [`table`] sized to its rows, for a table inside a panel or a pane section (the list tables
@@ -176,13 +207,15 @@ pub(super) fn filtered_list_with_pane(
         if hidden_all {
             return;
         }
-        let (clicked, opened) = table(ui, ctx, (list.id, &list.columns), list.rows, None);
+        let (clicked, opened, toggled) =
+            table_ticks(ui, ctx, (list.id, &list.columns), list.rows, None);
         pick(ui, sub, list.rows, clicked, opened);
+        toggle(sub, list.rows, toggled);
         return;
     };
     let expanded = sub.pane.is_expanded();
     let split = side_pane::begin(ui, sub.pane.mode());
-    let mut picked = (None, None);
+    let mut picked = (None, None, None);
     split.list_ui(ui, |ui| {
         above(ui, ctx);
         if hidden_all {
@@ -190,9 +223,10 @@ pub(super) fn filtered_list_with_pane(
         }
         let mut columns = list.columns.clone();
         table::drop_optional(&mut columns);
-        picked = table(ui, ctx, (list.id, &columns), list.rows, Some(&key));
+        picked = table_ticks(ui, ctx, (list.id, &columns), list.rows, Some(&key));
     });
     pick(ui, sub, list.rows, picked.0, picked.1);
+    toggle(sub, list.rows, picked.2);
     let theme = ctx.theme;
     let tab = &mut sub.tab;
     let event = split.pane_ui(ui, &theme, list.labels, |ui| {
@@ -213,6 +247,15 @@ fn pick(ui: &Ui, sub: &mut Sub, rows: &[Row], clicked: Option<usize>, opened: Op
     }
     if let Some(row) = opened.and_then(|i| rows.get(i)) {
         sub.pane.expand(row.key.clone());
+    }
+}
+
+/// Ticks or unticks the row whose box was clicked.
+fn toggle(sub: &mut Sub, rows: &[Row], toggled: Option<usize>) {
+    if let Some(row) = toggled.and_then(|i| rows.get(i))
+        && !sub.ticks.remove(&row.key)
+    {
+        sub.ticks.insert(row.key.clone());
     }
 }
 

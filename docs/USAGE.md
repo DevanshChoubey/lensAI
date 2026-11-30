@@ -75,6 +75,12 @@ matched only when the list spans namespaces. An open side pane stays open when t
 row. In the field, **↓** or **Enter** moves to the rows shown and opens the first. A screen that
 cannot list (forbidden, not installed, or empty) has no filter.
 
+On Argo CD applications, tick rows to sync several at once. A ticked row the filter hides stays
+ticked, and the toolbar counts it ("3 selected, 1 hidden by the filter"). **Sync N applications**
+covers every ticked application, shown or hidden. Its confirmation lists each one with its own dry
+run, and each sync is a separate request, so one refusal does not stop the others. **Clear** drops
+the ticks.
+
 The side pane shows the selected object. A single click on a row opens it in the pane. A double
 click, or **Enter**, expands it to the full page. **Esc** closes one thing at a time: first an
 overlay, then the expanded page, then the pane.
