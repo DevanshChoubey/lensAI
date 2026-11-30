@@ -25,7 +25,7 @@ use tokio::task::{AbortHandle, JoinSet};
 use tracing::Instrument;
 
 /// The protocol versions this server speaks, newest last. pending: recalled from the MCP
-/// specification (2024-11-05 and 2025-03-26 revisions) and cross-checked against srelens-mcp's
+/// specification (2024-11-05 and 2025-03-26 revisions) and cross-checked against lensai-capability-mcp's
 /// stdio server; not re-read online (no network in this wave).
 pub(crate) const PROTOCOL_VERSIONS: [&str; 2] = ["2024-11-05", "2025-03-26"];
 /// The version offered when the client asks for one this server does not speak (MCP

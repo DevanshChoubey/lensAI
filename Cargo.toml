@@ -13,16 +13,15 @@ repository = "https://github.com/DevanshChoubey/lensAI"
 # Internal crates
 lensai-core = { path = "crates/lensai-core" }
 lensai-api = { path = "crates/lensai-api" }
-# Kubernetes backend: srelens (MIT), pinned to one commit (rule G1). Used from lensai-api only (C2).
-srelens-registry = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
-srelens-kube = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
+# Kubernetes backend crates. Started from srelens (MIT) at rev e46211d and developed here since
+# 2026-11-30 (docs/engineering-rules.md section G). Used from lensai-api only (C2).
+lensai-registry = { path = "crates/lensai-registry" }
+lensai-kube = { path = "crates/lensai-kube" }
 # LLM transport pieces (request builders, SSE parsers, agent loop) and the agent event types.
-# Same pinned rev as the rest of srelens; lensai-api only (C2). Wave 7 step 0 declares them; tasks A7
-# and B7 wire them.
-srelens-llm = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
-srelens-agent = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
+lensai-llm = { path = "crates/lensai-llm" }
+lensai-agent-cli = { path = "crates/lensai-agent-cli" }
 # HTTP client for the assistant's provider transport (Wave 7 B7). Already in Cargo.lock through
-# srelens; same features as srelens-llm, so nothing new is built. lensai-api only (C3). The crypto
+# lensai-llm; same features as lensai-llm, so nothing new is built. lensai-api only (C3). The crypto
 # provider for https is installed by the binary, never by a library.
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider"] }
 # Only to ask whether a process-wide crypto provider is installed, so a missing one is a typed
@@ -35,37 +34,37 @@ keyring = "4.2.0"
 dirs = "6"
 # settings.toml read and written with comments and unknown keys kept (Wave 7 O7). lensai-api only.
 toml_edit = "0.25"
-# The `Provider` trait of srelens-llm is an async trait; the fixture provider implements it.
+# The `Provider` trait of lensai-llm is an async trait; the fixture provider implements it.
 async-trait = "0.1"
 serde_json = "1"
-# Time: already in the tree through k8s-openapi (srelens), so no new crate is built.
+# Time: already in the tree through k8s-openapi (lensai-kube), so no new crate is built.
 jiff = { version = "0.2", default-features = false, features = ["std"] }
 # Plumbing
 thiserror = "2"
-# AsyncBufRead for the log reader; already in the tree through srelens-kube.
+# AsyncBufRead for the log reader; already in the tree through lensai-kube.
 futures = "0.3"
-# YAML out of the pod YAML read; already in the tree through srelens-kube (same 0.9 line).
+# YAML out of the pod YAML read; already in the tree through lensai-kube (same 0.9 line).
 serde_yaml = "0.9"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util", "process"] }
-# Pseudo-terminal for the local terminal tab (lensai-api). Already in Cargo.lock through srelens.
+# Pseudo-terminal for the local terminal tab (lensai-api). Already in Cargo.lock through lensai-streams.
 portable-pty = "0.9"
-# Line diff for Edit YAML; already in Cargo.lock through srelens.
+# Line diff for Edit YAML; already in Cargo.lock through lensai-kube.
 similar = "2"
 anyhow = "1"
-# Kubeconfig YAML (lensai-api). Already in the tree through srelens/kube; no new parser.
+# Kubeconfig YAML (lensai-api). Already in the tree through lensai-kube/kube; no new parser.
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Log line filter (/regex/). Linear-time matching; already in the tree through tracing-subscriber.
 regex = "1"
 # Helm release Secrets are base64, then gzip, then JSON (lensai-api). Both are already in Cargo.lock
-# through srelens (base64 0.22 is the version srelens uses).
+# through lensai-kube (base64 0.22 is the version it uses).
 flate2 = "1"
 base64 = "0.23"
 # Tests
 # UI (lensai-app only, rule C1)
-# Held at 0.36: srelens pins kube 4.0.0 -> serde-saphyr 0.0.27 -> smallvec <1.16, and egui 0.37
-# needs smallvec 1.16. Lift when srelens moves to kube 5 (docs/upstream-patches.md).
+# Held at 0.36: lensai-kube pins kube 4.0.0 -> serde-saphyr 0.0.27 -> smallvec <1.16, and egui 0.37
+# needs smallvec 1.16. Lift when lensai-kube moves to kube 5 (docs/plans/imported-backend.md).
 egui = "0.36"
 eframe = { version = "0.36", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11", "accesskit"] }
 egui_kittest = "0.36"

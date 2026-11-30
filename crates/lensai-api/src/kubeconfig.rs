@@ -1,6 +1,6 @@
 //! Where the kubeconfig files are (rule D6: finding them contacts no cluster).
 //!
-//! Contexts themselves are read by [`crate::SrelensBackend::list_contexts`], through srelens, so
+//! Contexts themselves are read by [`crate::KubeBackend::list_contexts`], through srelens, so
 //! a context's id is exactly the name srelens's client cache connects with. One reader, one
 //! set of names.
 
