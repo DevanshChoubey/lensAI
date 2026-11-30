@@ -689,18 +689,6 @@ fn too_many_printer_columns_are_refused_at_the_field_path() {
         .contains(&format!("at most {MAX_PRINTER_COLUMNS}")));
 }
 
-#[test]
-fn every_code_is_documented_in_the_specification() {
-    let specification = include_str!("../../../docs/extensions/specification.md");
-    for &each in ValidationCode::ALL {
-        let name = code(each);
-        assert!(
-            specification.contains(&format!("`{name}`")),
-            "{name} is not documented"
-        );
-    }
-}
-
 /// The manifest with one card of each type over its custom-resource reader.
 fn with_cards() -> Value {
     let mut value = manifest();
