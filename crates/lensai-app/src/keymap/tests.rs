@@ -63,9 +63,11 @@ fn the_lists_column_follows_the_mocks_order() {
 }
 
 #[test]
-fn the_bar_ends_with_search() {
+fn the_bar_ends_with_filter() {
+    // derived: the approved W14 mock's `KEYS.pods` ends with ["/","Filter"]: the key now goes to
+    // the list filter in the header. This test asserted "Search" before that change.
     let words: Vec<_> = hints(HintOn::Pods).map(|b| b.word(HintOn::Pods)).collect();
-    assert_eq!(words.last(), Some(&"Search"));
+    assert_eq!(words.last(), Some(&"Filter"));
 }
 
 use super::{Action, Scope};

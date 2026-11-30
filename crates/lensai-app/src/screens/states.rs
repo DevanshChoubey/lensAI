@@ -275,6 +275,56 @@ pub(super) fn no_match(ui: &mut Ui, theme: &Theme, kind: &str, filter: &str) {
     );
 }
 
+/// What a list filter hid, for [`list_no_match`].
+pub(super) struct Miss<'a> {
+    /// The rows, singular and plural: ("pod", "pods").
+    pub(super) nouns: (&'a str, &'a str),
+    /// The filter's text.
+    pub(super) filter: &'a str,
+    /// The rows in the list, all hidden.
+    pub(super) total: usize,
+    /// The namespace scope of a namespaced list, for "not an empty namespace" or "cluster";
+    /// `None` for a cluster-scoped list (Nodes, Namespaces).
+    pub(super) scope: Option<&'a lensai_core::NamespaceScope>,
+}
+
+/// The header filter hides every row (the mock's `noMatch`): only drawn when the list has rows,
+/// so it never stands in for the empty, forbidden or partial states. Returns whether its Clear
+/// filter button was pressed.
+pub(super) fn list_no_match(ui: &mut Ui, theme: &Theme, miss: &Miss<'_>) -> bool {
+    let (singular, plural) = miss.nouns;
+    let noun = if miss.total == 1 { singular } else { plural };
+    let place = match miss.scope {
+        Some(lensai_core::NamespaceScope::One(_)) => "namespace",
+        Some(lensai_core::NamespaceScope::All) | None => "cluster",
+    };
+    let mut clear = false;
+    card_with(
+        ui,
+        theme,
+        Tone::Quiet,
+        egui_phosphor::regular::FUNNEL_SIMPLE,
+        &format!("No {plural} match \u{201c}{}\u{201d}", miss.filter),
+        &[format!(
+            "The list has {} {noun}; the filter hides all of them. This is the filter, not an \
+             empty {place}.",
+            miss.total
+        )],
+        |ui| {
+            ui.add_space(12.0);
+            let button = egui::Button::new(format!("{}  Clear filter", egui_phosphor::regular::X));
+            let response = ui
+                .add(button)
+                .on_hover_text("Clear filter (Esc in the field)");
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Clear filter")
+            });
+            clear = response.clicked();
+        },
+    );
+    clear
+}
+
 /// Waiting for the first answer.
 pub(super) fn connecting(ui: &mut Ui, theme: &Theme, kind: &str, context: &str) {
     card(

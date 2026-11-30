@@ -66,10 +66,8 @@ impl Running {
                 Key::Up | Key::Down | Key::Open | Key::Close if self.palette.is_open() => {
                     palette_keys.push(action);
                 }
-                Key::Up | Key::Down | Key::Open | Key::FocusFilter | Key::CloseDetail => {
-                    // Using a preview tab's list keeps the tab (UXR-T5).
-                    self.shell.keep_current();
-                    self.screens.list_key(self.shell.current().screen(), action);
+                Key::FocusFilter | Key::Up | Key::Down | Key::Open | Key::CloseDetail => {
+                    self.list_action(ctx, action);
                 }
                 Key::OpenLogs => self.open_logs_of_subject(),
                 Key::DeleteSelected => self.delete_subject(),
@@ -98,6 +96,17 @@ impl Running {
         self.palette_keys = palette_keys;
     }
 
+    /// A list key for the screen on show. Using a preview tab's list keeps the tab (UXR-T5). `/`
+    /// goes to the list filter in the header, on the screens that have one; the screens with a
+    /// search box of their own (Events, Secrets, ...) get it too.
+    fn list_action(&mut self, ctx: &egui::Context, action: Key) {
+        if matches!(action, Key::FocusFilter) {
+            crate::shell::request_filter_focus(ctx);
+        }
+        self.shell.keep_current();
+        self.screens.list_key(self.shell.current().screen(), action);
+    }
+
     /// The keymap scope of the screen on show, when it has keys of its own.
     pub(super) fn list_scope(&self) -> Option<Scope> {
         match self.shell.current().screen() {
@@ -107,13 +116,14 @@ impl Running {
             }
             Screen::Deployments => Some(Scope::Deployments),
             Screen::Nodes => Some(Scope::Nodes),
+            // Namespaces has no row keys yet; it takes the generic lists' scope for `/`.
             Screen::Kind(_)
+            | Screen::Namespaces
             | Screen::Secrets
             | Screen::CustomResources
             | Screen::Helm
             | Screen::Ops(_) => Some(Scope::Kinds),
             Screen::Pods
-            | Screen::Namespaces
             | Screen::Events
             | Screen::Problems
             | Screen::Overview
