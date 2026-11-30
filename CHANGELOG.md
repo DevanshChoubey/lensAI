@@ -6,6 +6,10 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+- **Installers.** Releases also carry a Windows setup `.exe` (Inno Setup, per-user), a `.dmg` with
+  an ad hoc signed `lensAI.app` for Intel and Apple silicon, and a `.deb` for amd64 and arm64 with a
+  desktop entry and icons. A release dry run now builds the branch it is started on.
+
 ## 0.1.1 — 2026-11-30
 
 The first release with binaries built from this code for Windows, macOS (Intel and Apple Silicon) and
