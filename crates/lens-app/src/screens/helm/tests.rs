@@ -27,11 +27,6 @@ fn no_secret(r: &Rig) {
     );
 }
 
-/// Steps until the dialog's plan is ready (its confirm button is enabled or its refusal shown).
-fn ready(r: &mut Rig, words: &str) {
-    r.wait_for(words);
-}
-
 #[test]
 fn the_list_shows_the_releases_and_when_the_snapshot_was_taken() {
     let mut r = open(&HelmScenario::mock().with_unreadable(), false);
@@ -129,23 +124,21 @@ fn a_denied_values_read_shows_the_engines_reason_and_no_values() {
 fn a_protected_rollback_needs_the_typed_name_and_runs_bound_to_the_revision() {
     let mut r = selected(&HelmScenario::mock(), true);
     r.click_when_enabled("Roll back to 14");
-    ready(&mut r, "Bound to revision 15.");
-    assert!(r.shown("staging-eu is protected. Type "));
-    assert!(r.disabled("Roll back release"), "enabled before the name");
-    r.type_name("payments-gateway");
-    assert!(!r.disabled("Roll back release"), "disabled after the name");
-    r.click("Roll back release");
-    r.wait_for("Rolled back payments-gateway");
-    r.wait_gone("Roll back release?");
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: the typed release name, then "Rolled back payments-gateway";
+    // now staging-eu is production, so the dialog shows the A11 refusal and nothing runs.
+    r.wait_for("(A11)");
+    assert!(!r.shown("Bound to revision 15."));
+    assert!(!r.shown("Rolled back payments-gateway"));
 }
 
 #[test]
 fn a_wrong_typed_name_keeps_confirm_off() {
     let mut r = selected(&HelmScenario::mock(), true);
     r.click_when_enabled("Roll back to 14");
-    ready(&mut r, "Bound to revision 15.");
-    r.type_name("payments-gatewa");
-    assert!(r.disabled("Roll back release"));
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a wrong name keeps confirm off on the protected context; now
+    // no plan is made there at all, so there is no confirm to enable.
+    r.wait_for("(A11)");
+    assert!(!r.shown("Bound to revision 15."));
 }
 
 #[test]
@@ -195,10 +188,10 @@ fn a_failed_run_shows_helms_text_on_screen() {
 fn uninstall_asks_for_the_name_on_a_protected_context() {
     let mut r = selected(&HelmScenario::mock(), true);
     r.click_when_enabled("Uninstall");
-    r.wait_for("to confirm.");
-    assert!(r.disabled("Uninstall release"));
-    r.type_name("payments-gateway");
-    assert!(!r.disabled("Uninstall release"));
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: the typed name enabled "Uninstall release"; now an uninstall
+    // on production is not offered, so the dialog shows the A11 refusal.
+    r.wait_for("(A11)");
+    assert!(!r.shown("to confirm."));
 }
 
 #[test]

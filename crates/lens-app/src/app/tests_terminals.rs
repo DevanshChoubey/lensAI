@@ -7,10 +7,7 @@
 
 use super::tests::{TestClock, harness_over, has_label, wait_until};
 use super::*;
-use egui_kittest::{
-    Harness,
-    kittest::{NodeT, Queryable},
-};
+use egui_kittest::{Harness, kittest::Queryable};
 use lens_api::FixtureBackend;
 
 type H = Harness<'static, App>;
@@ -173,29 +170,21 @@ fn a_node_shell_shows_its_dry_run_and_cancel_opens_nothing() {
 fn a_protected_context_needs_the_nodes_name_before_a_node_shell_opens() {
     // derived: the confirm dialog's rule (spec: protected contexts need the exact name typed).
     let mut h = staging(true);
-    open_node_shell_dialog(&mut h);
-    wait_until(&mut h, "the dry run", |h| shown(h, "Dry run: allowed"));
-    assert!(shown(&h, "staging-eu is protected. Type "));
-    assert!(
-        h.get_by_label("Open node shell")
-            .accesskit_node()
-            .is_disabled(),
-        "nothing typed yet"
-    );
-    h.get_all_by_role(egui::accesskit::Role::TextInput)
-        .last()
-        .expect("the typed-name field")
-        .type_text(NODE);
-    h.run_steps(5);
-    assert!(
-        !h.get_by_label("Open node shell")
-            .accesskit_node()
-            .is_disabled(),
-        "the exact name enables the button"
-    );
-    h.get_by_label("Open node shell").click();
-    wait_until(&mut h, "the tab", |h| shown(h, "node shell: "));
-    assert!(!shown(&h, "Open node shell?"), "the dialog closed");
+    // The refusal is immediate, so the dialog never shows "Open node shell?": the steps of
+    // `open_node_shell_dialog` without its wait.
+    go(&mut h, "Nodes");
+    wait_until(&mut h, "the nodes", |h| shown(h, NODE));
+    h.get_by_label(NODE).click();
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    h.get_by_label("Node shell").click();
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a dry run, the typed node name, then the shell tab; now
+    // staging-eu is production, so the dialog shows the A11 refusal and no shell opens.
+    wait_until(&mut h, "the A11 refusal", |h| shown(h, "(A11)"));
+    assert!(shown(&h, "No node shell was opened"));
+    assert!(!shown(&h, "Dry run: allowed"));
+    assert!(!shown(&h, "node shell: "), "no shell tab");
 }
 
 #[test]

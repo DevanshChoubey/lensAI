@@ -244,22 +244,13 @@ fn the_gate_refuses_after_cancel_pending_and_on_a_protected_context_without_the_
     );
 
     api.set_protected(&gateway_ref().context, true);
-    let plan = wait_ticket(api.prepare_apply(gateway_ref(), edited())).unwrap();
-    assert!(plan.needs_typed_name());
-    let outcome = wait_ticket(api.apply(plan, Confirmation::default()));
-    assert!(
-        matches!(outcome, ApplyOutcome::Cancelled { .. }),
-        "{outcome:?}"
-    );
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a plan needing the typed name, then the replace with
+    // "payments-gateway"; now an edited YAML on production is a pull request draft, so
+    // prepare refuses before the dry run and nothing is replaced, whatever name is typed.
+    let error = wait_ticket(api.prepare_apply(gateway_ref(), edited())).unwrap_err();
+    assert_eq!(error.kind, QueryErrorKind::Unsupported, "{error:?}");
+    assert!(error.message.contains("A11"), "{}", error.message);
     assert_eq!(spy.wave5.replaces.load(Ordering::SeqCst), 0);
-
-    let plan = wait_ticket(api.prepare_apply(gateway_ref(), edited())).unwrap();
-    let typed = Confirmation {
-        typed_name: Some("payments-gateway".to_owned()),
-    };
-    let outcome = wait_ticket(api.apply(plan, typed));
-    assert!(matches!(outcome, ApplyOutcome::Done { .. }), "{outcome:?}");
-    assert_eq!(spy.wave5.replaces.load(Ordering::SeqCst), 1);
 }
 
 #[test]

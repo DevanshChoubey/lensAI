@@ -94,12 +94,6 @@ fn node_ref(name: &str) -> ObjectRef {
     }
 }
 
-fn typed(name: &str) -> Confirmation {
-    Confirmation {
-        typed_name: Some(name.to_owned()),
-    }
-}
-
 #[test]
 fn the_deployment_and_node_watches_deliver_the_demo_rows_live() {
     // derived: the demo set has 6 deployments and 4 nodes (docs/plans/wave-3.md, fixtures).
@@ -185,23 +179,20 @@ fn every_new_action_on_a_protected_context_needs_the_target_name() {
         ),
         (Action::DrainNode, node_ref(NODE)),
     ];
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: each plan needed the target's name, then Done or Partial;
+    // now each is refused at prepare on production (scale as a pull request draft, the
+    // others as not offered), before the dry run.
     for (action, target) in cases {
-        let name = target.name.clone();
-        let plan = wait_ticket(api.prepare(action, target.clone())).unwrap();
-        assert!(plan.needs_typed_name(), "{action:?}");
-        let outcome = wait_ticket(api.confirm(plan, Confirmation::default()));
-        assert!(
-            matches!(outcome, ActionOutcome::Cancelled { .. }),
-            "{outcome:?}"
+        let error = wait_ticket(api.prepare(action, target)).unwrap_err();
+        assert_eq!(
+            error.kind,
+            lens_core::QueryErrorKind::Unsupported,
+            "{action:?}"
         );
-        let plan = wait_ticket(api.prepare(action, target)).unwrap();
-        let outcome = wait_ticket(api.confirm(plan, typed(&name)));
         assert!(
-            matches!(
-                outcome,
-                ActionOutcome::Done { .. } | ActionOutcome::Partial { .. }
-            ),
-            "{action:?}: {outcome:?}"
+            error.message.contains("A11"),
+            "{action:?}: {}",
+            error.message
         );
     }
 }
