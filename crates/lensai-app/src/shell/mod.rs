@@ -45,7 +45,7 @@ pub use status::{
 };
 pub(crate) use switcher::open_switcher;
 pub use tab_ops::TabKey;
-pub use time::{ClockZone, format_hms, format_span};
+pub use time::{ClockZone, format_day, format_hm, format_hms, format_span};
 pub use views::context_views_of;
 
 use crate::theme::{CONTEXT_COLORS, Theme};
