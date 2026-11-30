@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 /// The published URL a manifest written for `version`'s line names in `$schema`.
 fn schema_url_for(version: &semver::Version) -> String {
     format!(
-        "https://raw.githubusercontent.com/srelens/srelens/main/schemas/extension-manifest.v{}.{}.json",
+        "https://raw.githubusercontent.com/DevanshChoubey/lensAI/main/testdata/backend/schemas/extension-manifest.v{}.{}.json",
         version.major, version.minor
     )
 }
@@ -101,8 +101,7 @@ fn manifests_may_name_their_schema_for_editors() {
         let value: Value = serde_json::from_str(&source).unwrap();
         // The schema of the line the example is written for: an example that needs
         // nothing newer stays on its line (#728 left Argo CD on 0.4).
-        let range =
-            semver::VersionReq::parse(value["srelensApiVersion"].as_str().unwrap()).unwrap();
+        let range = semver::VersionReq::parse(value["lensaiApiVersion"].as_str().unwrap()).unwrap();
         let line = negotiate_api_version(&range).unwrap_or_else(|| panic!("{path}"));
         assert_eq!(value["$schema"], json!(schema_url_for(&line)), "{path}");
         Manifest::parse(&source).unwrap_or_else(|error| panic!("{path}: {error}"));

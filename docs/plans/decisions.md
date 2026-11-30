@@ -16,7 +16,7 @@ Some limits stay in force after the delegation:
 
 ## Checks made before deciding (2026-11-29)
 
-- `keyring` 4.2.0, `srelens-llm` and `srelens-agent` at rev e46211d0 were added in a scratch worktree.
+- `keyring` 4.2.0, `lensai-llm` and `lensai-agent` at rev e46211d0 were added in a scratch worktree.
   `cargo check -p lensai-api --offline` builds, and `cargo deny check` passes. All three, and everything they
   pull in, are already in the local cache, so none is a download.
 - No Helm runner exists yet; task H1 builds it. The quit decision below sets what H1 must do.
@@ -28,7 +28,7 @@ Some limits stay in force after the delegation:
 | Twin changes to objects managed from Git | A pull request or a copied patch, never a direct write. Everything else goes through the normal confirmation (`wave-8.md` O14). | owner |
 | D6 | Owner decision 2026-11-30: the user chooses how the twin is triggered. A Settings toggle "Investigate automatically on watched contexts" (off by default); off means investigations start only from a button. D6 reworded to count that toggle as an explicit user action. The investigation prompt and what the twin reads are open for a larger discussion (`docs/plans/twin-prompt.md`). | owner |
 | A10 | Owner decision 2026-11-30: unchanged. The twin, the assistant and the MCP server only read and propose; every change goes through the same confirmation as a human's. No autonomy. | owner |
-| Backend: separate from srelens | Owner decision 2026-11-30: "just copy code as starters rest we will build". The nine srelens crates lensai-api used (rev `e46211d0`) were copied once into `crates/` as `lensai-agent-cli`, `-capability`, `-capability-mcp`, `-kube`, `-llm`, `-plugin-host`, `-registry`, `-sidecar-protocol` and `-streams` (MIT kept, notice in each `LICENSE-MIT` and `NOTICE`). The git dependency is gone; nothing is fetched from srelens again. Rule section G rewritten; plan to bring the crates up to our rules: `docs/plans/imported-backend.md`. | owner |
+| Backend: separate from upstream | Owner decision 2026-11-30: "just copy code as starters rest we will build". The nine upstream crates lensai-api used (rev `e46211d0`) were copied once into `crates/` as `lensai-agent-cli`, `-capability`, `-capability-mcp`, `-kube`, `-llm`, `-plugin-host`, `-registry`, `-sidecar-protocol` and `-streams` (MIT kept, notice in each `LICENSE-MIT` and `NOTICE`). The git dependency is gone; nothing is fetched from upstream again. Rule section G rewritten; plan to bring the crates up to our rules: `docs/plans/imported-backend.md`. | owner |
 | A11 | Owner decision 2026-11-30: production contexts are PR-only, hard. Owner's words: "I Don't think we will ever have any prod env being touched without PR so let's only do PR hard only". Every change on a production context ends in a pull request draft or Unsupported; no direct apply, no in-app override. MCP and twin proposals on production become PR drafts. Defaults chosen (owner may change): Argo CD sync, Flux reconcile, Rollout promote/abort allowed; restart, cordon, drain, evict, shells and AI CLI handoff not offered on production; turning the flag off needs a typed name and is audited. Owner addition same day: a context can be linked to the team's own infrastructure repo (a local clone and/or remote), used when no Argo CD or Flux source owns the object. With a local clone, branch and commit work through the user's own git; push and PR need the Git host. Creating the PR needs a Git host client: host choice and download approval pending. | owner |
 | MCP/AI CLI mock | Owner decision 2026-11-30: "approved as drawn". Pod and node shell, port forward, Secret and Helm value reveals stay off MCP; Esc keeps a proposal waiting; tokens shown once, Rotate is the recovery; "Also connect the MCP server" never starts it. | owner |
 | Git host | Owner decision 2026-11-30: "use github for now". PRs go to GitHub through its REST API with a token the user enters (stored in the OS keychain, never logged); push uses the user's own git. Other hosts later. reqwest and keyring are already in Cargo.lock, so no download. D6 updated. | owner |
@@ -36,7 +36,7 @@ Some limits stay in force after the delegation:
 | Terminal parser (`vte`) | Keep the hand-written parser from Wave 5. It is built and tested and needs no dependency. | delegated |
 | `demo` feature on by default | Keep it on for development, so `cargo run -- --demo` works. Release packaging (Wave 9) builds with `--no-default-features`, and a CI check enforces that. | delegated |
 | Geist Medium (weight 500 for row names) | Add it. The TTF is already on disk in the same OFL package the embedded Geist files came from (Regular is byte-identical, sha256 2c460a7a...), so no download is needed. Row names use it. | delegated |
-| Upstream srelens patches | Kept as local notes in `docs/upstream-patches.md`. Filing them waits for the owner. Superseded 2026-11-30: the backend is ours (row "Backend: separate from srelens"); the open notes moved to `docs/plans/imported-backend.md`. | delegated |
+| Upstream upstream patches | Kept as local notes in `docs/upstream-patches.md`. Filing them waits for the owner. Superseded 2026-11-30: the backend is ours (row "Backend: separate from upstream"); the open notes moved to `docs/plans/imported-backend.md`. | delegated |
 | End-to-end test on a kind cluster | Stays the owner's. **Needs a download** (kind and a node image) and a local Docker. | delegated |
 
 ## Wave 6
@@ -54,7 +54,7 @@ Some limits stay in force after the delegation:
 | O1 lock sign-in | (c) The lock ships disabled, with the "no system sign-in" state. |
 | O2 keychain | Add `keyring` 4.2.0 (already cached; checked above). |
 | O3 session-only key | Not offered. That state is removed from the mock. |
-| O4 srelens crates | Add `srelens-llm` and `srelens-agent` at the pinned rev, used from lensai-api only (C2). Already cached; checked above. |
+| O4 upstream crates | Add `lensai-llm` and `lensai-agent` at the pinned rev, used from lensai-api only (C2). Already cached; checked above. |
 | O5 pod logs to the model | The masked last 200 lines, as in the mock, with a setting to turn it off. Off by default on protected contexts. |
 | O6 conversations | In memory only. |
 | O7 settings | The built and disabled split as in the plan's table. Stored as `settings.toml` through `toml_edit`, which is cached. |
@@ -103,7 +103,7 @@ build, and the mock decides how it looks.
 | # | Choice |
 |---|---|
 | P1 order | **delegated.** Wave 10 is custom resources and delivery: Argo CD, Flux and Rollouts. Wave 11 is scaling and External Secrets. Wave 12 is security, access review and spend. Wave 13 is built-in kinds and workspace. Wave 13 runs alongside 10 to 12. 11 and 12 start after Wave 10 step 0. |
-| P2 CRD access | **delegated.** Use kube 4.2.1 through `srelens_kube::kube`. That is no new dependency, and `derive` is not used. There is one generic watcher and one gated merge patch. |
+| P2 CRD access | **delegated.** Use kube 4.2.1 through `lensai_kube::kube`. That is no new dependency, and `derive` is not used. There is one generic watcher and one gated merge patch. |
 | P3 operators in tests | **delegated.** Tests use hand-written minimal CRDs, so no operator images or charts are downloaded. Controller effects stay `pending`. |
 | P4 scanning | **delegated.** The app reads Trivy Operator reports and runs its own PSS checks. It does not scan images itself, because that needs a vulnerability database download. |
 | P5 spend | **delegated.** Spend comes from OpenCost or prices the user types, otherwise `Unsupported`. There is no built-in price table. |

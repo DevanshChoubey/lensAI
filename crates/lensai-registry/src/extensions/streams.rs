@@ -1155,7 +1155,7 @@ mod tests {
         let (path, _, streams) = setup(dir.path());
         install_scanner(&path);
         let mut source = scanner_manifest();
-        source["srelensApiVersion"] = json!("^0.8");
+        source["lensaiApiVersion"] = json!("^0.8");
         source["sidecar"]["operations"][0]["view"] = json!({"stream":true});
         let installed = install_package(&path, &package_with_binaries(&source)).unwrap();
         let revision = installed
@@ -1263,10 +1263,10 @@ mod tests {
         let (path, _reg, streams) = setup(dir.path());
         let releases = json!({
             "id": "org.example.releases", "name": "Releases", "version": "0.1.0",
-            "srelensApiVersion": "^0.4", "kind": "declarative",
+            "lensaiApiVersion": "^0.4", "kind": "declarative",
             "permissions": [{"capability": "network.http", "hosts": ["api.github.com"]}],
             "capabilities": [{"name": "latest", "title": "Latest release", "target": "network.http",
-                "arguments": {"url": "https://api.github.com", "path": "/repos/srelens/srelens/releases/latest"},
+                "arguments": {"url": "https://api.github.com", "path": "/repos/DevanshChoubey/lensAI/releases/latest"},
                 "inputs": []}],
             "contributions": {"pages": [], "detailTabs": [], "detailLinks": []}
         });
@@ -2470,7 +2470,7 @@ mod tests {
         let streams = super::super::register(&mut reg, path.clone(), core.clone(), cache.clone());
         let manifest = json!({
             "id": "org.example.deployments", "name": "Deployments", "version": "1.0.0",
-            "srelensApiVersion": "^0.3", "kind": "declarative",
+            "lensaiApiVersion": "^0.3", "kind": "declarative",
             "permissions": ["k8s.listDeployments"],
             "capabilities": [{"name": "deployments", "title": "Deployments",
                 "target": "k8s.listDeployments", "arguments": {}, "inputs": ["context", "namespace"]}],

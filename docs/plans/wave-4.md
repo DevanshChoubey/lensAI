@@ -114,7 +114,7 @@ revealed-value states are added to the mock before task R starts.
   `design/mock/index.html` `KINDS`, `SECRETS`, `CRD_GROUPS`, with the mock as provenance), plus:
   one forbidden list, one Partial list, Roles with ClusterRoleBinding forbidden, secret keys with
   sizes and fictional values, a cluster with metrics and one without.
-- srelens: every new method returns `Unsupported { reason: "not wired yet" }` until task P.
+- upstream: every new method returns `Unsupported { reason: "not wired yet" }` until task P.
 - Step 0 also fixes what its additions break: exhaustive matches over `ResourceKind` in lensai-app
   (`screens/events/link.rs::for_object`, and any other), and every `ClusterBackend` test double
   (`examples/logs.rs`, `screens/logs/tests.rs`, others found by the compiler), by delegation.
@@ -174,7 +174,7 @@ Decisions where the text above left a choice or contradicted itself. Each deviat
   forbidden, Network policies `Partial` (without `ledger-sync`), Roles without the cluster-wide
   half, no metrics server, version `v1.33.7`. A kind with no script is `Unsupported`, never an
   empty list. Secret values are fictional strings and only a reveal returns them.
-- **srelens.** Every new method answers `Unsupported { reason: "not wired yet" }` (reveal steps
+- **upstream.** Every new method answers `Unsupported { reason: "not wired yet" }` (reveal steps
   fail with `Other` and read nothing). `api_resource` returns `None` for the 16 new kinds, so
   `get_yaml` on one says it is not wired yet.
 - **Test doubles.** `lensai_api::delegate_wave4_reads!(self, field)`, `delegate_reveal!(self, field)`
@@ -195,7 +195,7 @@ Decisions where the text above left a choice or contradicted itself. Each deviat
 
 ### Task P as built
 
-`crates/lensai-api/src/srelens_backend/` now answers every Wave 4 method; `wave4.rs` and its two
+`crates/lensai-api/src/lensai_backend/` now answers every Wave 4 method; `wave4.rs` and its two
 stub tests are deleted.
 
 - **Lists (`kinds/`).** `watch_kind` for the 15 generic kinds, cells in `KindList::columns()`
@@ -239,7 +239,7 @@ stub tests are deleted.
 
 | Task | Owns | Needs |
 |---|---|---|
-| P. srelens: kinds, details, secrets and reveal, discovery and Table lists, metrics, version | `lensai-api/src/srelens_backend/` | step 0 |
+| P. upstream: kinds, details, secrets and reveal, discovery and Table lists, metrics, version | `lensai-api/src/lensai_backend/` | step 0 |
 | Q. Other-kinds screen (one generic list and detail for the fourteen lists), all Wave 4 registration and feed wiring | `lensai-app/src/screens/kinds/`, `screens/mod.rs`, `app.rs`, `shell/` (registration), palette entries | step 0 |
 | R. Secrets screen with the confirmed reveal (value, countdown, Hide, expired) | `lensai-app/src/screens/secrets/`, the reveal view in `confirm/` | step 0, Q, mock states |
 | S. Custom resources screen | `lensai-app/src/screens/crds/` | step 0, Q |

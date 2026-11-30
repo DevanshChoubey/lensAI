@@ -442,7 +442,7 @@ async fn streaming_operations_are_native_streams_not_broken_request_tools() {
     let setup = setup(fake_core());
     install_scanner(&setup.path);
     let mut manifest = super::executable_tests::scanner_manifest();
-    manifest["srelensApiVersion"] = json!("^0.8");
+    manifest["lensaiApiVersion"] = json!("^0.8");
     manifest["sidecar"]["operations"][0]["view"] = json!({"stream":true});
     install_package(&setup.path, &package_with_binaries(&manifest)).unwrap();
     let tools = setup.tools.tools().await;
@@ -494,7 +494,7 @@ async fn binding_availability_distinguishes_absence_from_failed_discovery() {
 fn workload_image_bindings_fix_kind_and_expose_only_cluster_and_namespace() {
     let core = fake_core();
     let mut value: Value = serde_json::from_str(&manifest()).unwrap();
-    value["srelensApiVersion"] = json!("^0.8");
+    value["lensaiApiVersion"] = json!("^0.8");
     value["permissions"] = json!(["k8s.listWorkloadImages"]);
     value["kind"] = json!("executable");
     value["sidecar"] = super::executable_tests::scanner_manifest()["sidecar"].clone();
@@ -522,7 +522,7 @@ fn workload_image_bindings_fix_kind_and_expose_only_cluster_and_namespace() {
 async fn image_cursor_errors_distinguish_binding_support_from_invalid_values() {
     let setup = setup(fake_core());
     let mut source: Value = serde_json::from_str(&manifest()).unwrap();
-    source["srelensApiVersion"] = json!("^0.8");
+    source["lensaiApiVersion"] = json!("^0.8");
     source["permissions"] = json!(["k8s.listWorkloadImages"]);
     source["contributions"] = json!({"pages":[],"detailTabs":[],"detailLinks":[]});
     source["capabilities"] = json!([{"name":"applications","title":"Images","target":"k8s.listWorkloadImages","inputs":["context","namespace","cursor"],"arguments":{"kind":"Deployment"}}]);
@@ -676,7 +676,7 @@ impl lensai_plugin_host::sidecar::Consent for Asked {
 /// `relay` operation makes one call back into the host.
 fn relaying_app() -> Value {
     let mut app: Value = serde_json::from_str(&manifest()).unwrap();
-    app["srelensApiVersion"] = json!("^0.6");
+    app["lensaiApiVersion"] = json!("^0.6");
     app["kind"] = json!("executable");
     app["permissions"] = json!(["k8s.listCustomResource", "k8s.annotate"]);
     app["actions"] = json!([{"name":"refresh","title":"Refresh","target":"k8s.annotate",

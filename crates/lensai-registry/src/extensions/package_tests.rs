@@ -464,7 +464,7 @@ async fn a_package_refused_for_want_of_a_root_or_a_current_catalog_says_why() {
     files.insert(package::DIGESTS.into(), digests);
     let archive = Raw::new().files(&files).gz();
     let delegating = [
-        trust::testing::srelens_publisher(),
+        trust::testing::lensai_publisher(),
         trust::testing::example_publisher(),
     ];
 
@@ -689,7 +689,7 @@ fn a_package_the_cached_catalog_lists_is_recorded_as_from_the_catalog() {
     entry["id"] = json!("org.example.packaged");
     entry["repository"] = json!("https://github.com/example/packaged");
     entry["release"]["version"] = json!("1.0.0");
-    entry["release"]["srelensApiVersion"] = json!("^0.4");
+    entry["release"]["lensaiApiVersion"] = json!("^0.4");
     entry["release"]["manifestUrl"] =
         json!("https://github.com/example/packaged/releases/download/v1.0.0/manifest.json");
     entry["release"]["sha256"] = json!(package::sha256_hex(&manifest));
@@ -701,7 +701,7 @@ fn a_package_the_cached_catalog_lists_is_recorded_as_from_the_catalog() {
     fs::write(
         path.with_extension("catalog.json"),
         catalog::test_cache(
-            &[trust::testing::srelens_publisher()],
+            &[trust::testing::lensai_publisher()],
             catalog["extensions"].clone(),
             0,
         ),

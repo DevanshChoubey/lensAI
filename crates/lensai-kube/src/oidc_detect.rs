@@ -85,9 +85,6 @@ fn exec_flag(args: &[String], flag: &str) -> Option<String> {
 /// kubeconfig field, but never use it to make an authorization decision.
 pub const LENSAI_MANAGED_OIDC_ENV: &str = "LENSAI_MANAGED_OIDC";
 
-/// The marker before the rename from srelens: a kubeconfig written by the old app still counts.
-pub const LEGACY_MANAGED_OIDC_ENV: &str = "SRELENS_MANAGED_OIDC";
-
 /// True when a kubeconfig user's `exec` block carries lensai's managed-OIDC
 /// marker (see [`LENSAI_MANAGED_OIDC_ENV`]) — i.e. lensai synthesized it from
 /// the Add-cluster form. Only such contexts should be routed to the managed
@@ -100,7 +97,7 @@ pub fn is_lensai_managed_oidc(auth: &kube::config::AuthInfo) -> bool {
         env.iter().any(|e| {
             matches!(
                 e.get("name").map(String::as_str),
-                Some(LENSAI_MANAGED_OIDC_ENV | LEGACY_MANAGED_OIDC_ENV)
+                Some(LENSAI_MANAGED_OIDC_ENV)
             )
         })
     })

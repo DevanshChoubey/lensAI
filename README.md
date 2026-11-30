@@ -216,16 +216,16 @@ Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 `lensai-app`, `lensai-api` and the e2e suite are AGPL-3.0-or-later. `lensai-core` is MIT OR
 Apache-2.0, so other projects can reuse the shared types. The nine backend crates listed in
-[LICENSING.md](LICENSING.md) are MIT, with srelens's notice in each crate's `LICENSE-MIT`. See
-[LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
+[LICENSING.md](LICENSING.md) are MIT, and each crate's `LICENSE-MIT` carries its copyright notice.
+See [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
 
 ## Acknowledgements
 
-The backend crates started from the MIT-licensed Rust crates of
-[srelens](https://github.com/srelens/srelens). They were copied once, at rev `e46211d`, on
-2026-11-30, and have been developed in this repository since. srelens's copyright notice is kept in
-each of those crates' `LICENSE-MIT` and in [NOTICE](NOTICE). lensAI is independent of srelens: it
-does not depend on srelens at run time, and srelens does not review or maintain this project.
+The backend crates started from MIT-licensed Rust code. It was copied once, at rev `e46211d`, on
+2026-11-30, and has been developed in this repository since. Each of those crates' `LICENSE-MIT`
+keeps the copyright notice, as the MIT License requires, and [NOTICE](NOTICE) points to them.
+lensAI does not depend on that code's project at run time, and that project does not review or
+maintain this one.
 
 Fonts and icons are credited in [NOTICE](NOTICE): Geist and Geist Mono (SIL Open Font License 1.1),
 and Phosphor icons through `egui-phosphor` (MIT).
@@ -233,7 +233,7 @@ and Phosphor icons through `egui-phosphor` (MIT).
 ## Clean room
 
 lensAI is independent. It is not affiliated with, endorsed by or supported by Mirantis (Lens), the
-Freelens project or the srelens project. "Lens" is a trademark of its owner.
+Freelens project. "Lens" is a trademark of its owner.
 
 The project's rule (F5 in [docs/engineering-rules.md](docs/engineering-rules.md)) is a clean room
 for design: no code, artwork, icons or screenshots from Lens, Freelens or other Kubernetes desktop

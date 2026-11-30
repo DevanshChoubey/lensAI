@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn ready_text_parses_both_numbers() {
-        // provenance: derived from srelens summarise_pod (workloads.rs, rev e46211d0), which
+        // provenance: derived from upstream summarise_pod (workloads.rs, rev e46211d0), which
         // writes `format!("{ready_count}/{total}")` with ready <= total.
         assert_eq!(parse_ready("1/2"), Some(ReadyCount { ready: 1, total: 2 }));
         assert_eq!(parse_ready("0/0"), Some(ReadyCount { ready: 0, total: 0 }));
@@ -320,7 +320,7 @@ mod tests {
 
     #[test]
     fn namespaces_convert_and_sort() {
-        // provenance: derived from srelens summarise_namespace (watch.rs): status defaults to
+        // provenance: derived from upstream summarise_namespace (watch.rs): status defaults to
         // "Active"; created_at is "" without a timestamp.
         let ns = |name: &str, status: &str, at: &str| NamespaceSummary {
             name: name.to_owned(),

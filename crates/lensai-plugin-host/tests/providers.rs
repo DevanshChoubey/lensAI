@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 fn manifest() -> Value {
     json!({
         "id":"org.example.observability", "name":"Observability", "version":"0.1.0",
-        "srelensApiVersion":"^0.7", "kind":"declarative",
+        "lensaiApiVersion":"^0.7", "kind":"declarative",
         "permissions":[{"capability":"network.http","hosts":["prometheus.example.com","loki.example.com","tempo.example.com"]}],
         "capabilities":[
             {"name":"prom","title":"Prometheus range query","target":"network.http","inputs":[],

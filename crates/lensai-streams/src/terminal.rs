@@ -43,7 +43,7 @@ impl Default for TerminalManager {
 
 /// The script that runs `command` and then becomes the user's own shell, for a
 /// terminal opened to run one thing the reader has just confirmed — a
-/// `kubectl drain` they want to watch (srelens/srelens#820).
+/// `kubectl drain` they want to watch.
 ///
 /// The command is the PTY's first process rather than keystrokes sent to an
 /// interactive shell, because nothing outside a shell can tell when it has

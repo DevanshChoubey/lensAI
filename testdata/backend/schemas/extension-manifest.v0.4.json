@@ -1414,7 +1414,7 @@
       },
       "type": "array"
     },
-    "srelensApiVersion": {
+    "lensaiApiVersion": {
       "type": "string"
     },
     "version": {
@@ -1428,7 +1428,7 @@
     "kind",
     "name",
     "permissions",
-    "srelensApiVersion",
+    "lensaiApiVersion",
     "version"
   ],
   "title": "Manifest",

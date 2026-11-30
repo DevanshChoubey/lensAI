@@ -195,7 +195,7 @@ async fn facade_rechecks_enabled_revision_scope_grants_and_binding_before_any_cl
     app["enabled"] = json!(true);
     app["package"] = json!("a".repeat(64));
     app["grants"] = json!(["k8s.runJob"]);
-    app["manifest"]["srelensApiVersion"] = json!("^0.8");
+    app["manifest"]["lensaiApiVersion"] = json!("^0.8");
     app["manifest"]["kind"] = json!("executable");
     app["manifest"]["permissions"] = json!(["k8s.runJob"]);
     app["manifest"]["sidecar"] = json!({"binaries":{"darwin-arm64":"bin/darwin-arm64/controller"},"operations":[{"name":"scan","title":"Scan","inputs":[]}]});

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 fn manifest() -> Value {
     json!({
-        "id":"org.example.gitops", "name":"GitOps", "version":"0.1.0", "srelensApiVersion":"^0.3",
+        "id":"org.example.gitops", "name":"GitOps", "version":"0.1.0", "lensaiApiVersion":"^0.3",
         "kind":"declarative", "permissions":["k8s.listCustomResource"],
         "capabilities":[{"name":"applications","title":"List applications", "target":"k8s.listCustomResource",
             "arguments":{"group":"argoproj.io"},"inputs":["context","namespace"]}],
@@ -57,7 +57,7 @@ fn validation_rejects_unsupported_code_and_ambiguous_contributions() {
     for change in [
         json!({"backend":{"entry":"evil.js"}}),
         json!({"kind":"lens-compat"}),
-        json!({"srelensApiVersion":"^99"}),
+        json!({"lensaiApiVersion":"^99"}),
         json!({"id":"../escape"}),
     ] {
         let mut value = manifest();
@@ -513,7 +513,7 @@ fn manifest_wire_contract_and_contribution_identity_are_strict() {
         ("name", json!("")),
         ("permissions", json!([])),
         ("capabilities", json!([])),
-        ("srelensApiVersion", json!("???")),
+        ("lensaiApiVersion", json!("???")),
     ] {
         let mut invalid = manifest();
         invalid[field] = value;
@@ -532,12 +532,12 @@ fn manifest_wire_contract_and_contribution_identity_are_strict() {
     let version = value
         .as_object_mut()
         .unwrap()
-        .remove("srelensApiVersion")
+        .remove("lensaiApiVersion")
         .unwrap();
     value["api_version"] = version;
     assert!(Manifest::parse(&value.to_string()).is_err());
     assert!(Manifest::schema()["properties"]
-        .get("srelensApiVersion")
+        .get("lensaiApiVersion")
         .is_some());
     assert!(Manifest::parse(&" ".repeat(256 * 1024 + 1)).is_err());
 }
@@ -545,10 +545,10 @@ fn manifest_wire_contract_and_contribution_identity_are_strict() {
 #[test]
 fn host_accepts_api_03_and_rejects_retired_api_lines() {
     let mut value = manifest();
-    value["srelensApiVersion"] = json!("^0.3");
+    value["lensaiApiVersion"] = json!("^0.3");
     Manifest::parse(&value.to_string()).unwrap();
     for retired in ["^0.1", "^0.2"] {
-        value["srelensApiVersion"] = json!(retired);
+        value["lensaiApiVersion"] = json!(retired);
         let error = Manifest::parse(&value.to_string()).unwrap_err().to_string();
         assert!(
             error.contains(&format!("requires API {retired}")),
@@ -585,7 +585,7 @@ fn api_ranges_negotiate_against_every_supported_version() {
 #[test]
 fn a_manifest_for_a_newer_api_is_told_the_version_it_needs_not_an_unknown_field() {
     let mut newer = manifest();
-    newer["srelensApiVersion"] = json!("^0.9");
+    newer["lensaiApiVersion"] = json!("^0.9");
     newer["contributions"]["notYetAContribution"] = json!([]);
     let error = Manifest::parse(&newer.to_string()).unwrap_err().to_string();
     assert!(error.contains("requires API ^0.9"), "{error}");
@@ -594,7 +594,7 @@ fn a_manifest_for_a_newer_api_is_told_the_version_it_needs_not_an_unknown_field(
         "{error}"
     );
     // A supported range still gets the strict schema.
-    newer["srelensApiVersion"] = json!("^0.3");
+    newer["lensaiApiVersion"] = json!("^0.3");
     assert!(Manifest::parse(&newer.to_string())
         .unwrap_err()
         .to_string()
@@ -699,7 +699,7 @@ fn stored_manifests_are_rechecked_against_the_hosts_api_fields() {
     // An app installed while 0.2 was newest, with a range that also admits 0.3, which
     // later removes a field the app uses.
     let mut value = manifest();
-    value["srelensApiVersion"] = json!(">=0.2, <0.4");
+    value["lensaiApiVersion"] = json!(">=0.2, <0.4");
     value["contributions"]["detailLinks"] = json!([{"id":"inspect","title":"Inspect","capability":"applications","forKinds":["argoproj.io/Application"]}]);
     // The inventory deserializes stored manifests directly rather than through parse.
     let stored: Manifest = serde_json::from_value(value).unwrap();
@@ -719,7 +719,7 @@ fn stored_manifests_are_rechecked_against_the_hosts_api_fields() {
     assert!(error.contains("admits API 0.3.0"), "{error}");
     // Unused collection fields serialize as empty and do not count as using a field.
     let mut unused = manifest();
-    unused["srelensApiVersion"] = json!(">=0.2, <0.4");
+    unused["lensaiApiVersion"] = json!(">=0.2, <0.4");
     let unused: Manifest = serde_json::from_value(unused).unwrap();
     assert!(unused
         .check_api_fields(&["0.1.0", "0.2.0", "0.3.0"], &fields)

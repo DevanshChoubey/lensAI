@@ -1708,6 +1708,9 @@
     "kind": {
       "$ref": "#/definitions/ManifestKind"
     },
+    "lensaiApiVersion": {
+      "type": "string"
+    },
     "name": {
       "type": "string"
     },
@@ -1736,9 +1739,6 @@
       ],
       "description": "The sidecar an app of kind `executable` runs, and the operations it answers (#574). Absent from a declarative manifest."
     },
-    "srelensApiVersion": {
-      "type": "string"
-    },
     "version": {
       "type": "string"
     }
@@ -1748,9 +1748,9 @@
     "contributions",
     "id",
     "kind",
+    "lensaiApiVersion",
     "name",
     "permissions",
-    "srelensApiVersion",
     "version"
   ],
   "title": "Manifest",

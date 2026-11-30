@@ -664,7 +664,7 @@ mod tests {
     /// sidecar, and most apps never do (#573).
     #[test]
     fn deleting_a_profile_that_was_never_made_is_nothing_to_do() {
-        delete_profile("org.srelens.never-installed-573").expect("nothing to delete");
+        delete_profile("org.lensai.never-installed-573").expect("nothing to delete");
     }
 
     #[test]

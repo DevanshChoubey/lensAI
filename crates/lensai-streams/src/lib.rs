@@ -1,5 +1,4 @@
-// Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
+// MIT licensed: see LICENSE-MIT in this crate (keep it).
 //! Host-agnostic streaming cores shared by the Tauri desktop app and the web
 //! server: each manager drives lensai-kube streams and emits events into an
 //! [`EventSink`] implemented by the host (Tauri events, WebSocket frames).

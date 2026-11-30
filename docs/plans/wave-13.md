@@ -86,10 +86,10 @@ later. Branch `wave10/w13-net-admission`.
 `list_gateway`, `get_gateway`, `service_routes`, `admission_kinds`, `list_admission`, `get_admission`),
 so the wrapper test doubles need no change. `Api` tickets in `api/net.rs` (`gateway_kinds`,
 `gateway_list`, `gateway_detail`, `service_routes`, `admission_kinds`, `admission_list`,
-`admission_detail`). `SrelensBackend` reads in `srelens_backend/gateway/` and `admission/` (parse is pure
+`admission_detail`). `UpstreamBackend` reads in `lensai_backend/gateway/` and `admission/` (parse is pure
 over JSON), with shared `net_read.rs` (discovery through `Client::list_api_groups` and
 `list_api_group_resources`, dynamic reads) and `net_json.rs`. kube is reached only through
-`srelens_kube::kube` (C2). Presence comes from discovery, not from CRDs, so a user who may not list CRDs
+`lensai_kube::kube` (C2). Presence comes from discovery, not from CRDs, so a user who may not list CRDs
 still gets an answer. `FixtureBackend`: `Scenario.net` (`NetScenario`); `staging-eu` has Gateway API (no
 `TLSRoute` or `TCPRoute`), webhooks, a policy and a binding, and no `MutatingAdmissionPolicy`;
 `kind-dev` has none of the Gateway API kinds.

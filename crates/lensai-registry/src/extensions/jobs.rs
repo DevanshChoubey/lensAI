@@ -839,7 +839,7 @@ mod tests {
     #[test]
     fn worker_is_scoped_bounded_and_waits_for_reader_access() {
         let job = build_job(
-            "org.srelens.trivy",
+            "org.lensai.trivy",
             "team",
             "run-1",
             &template(),
@@ -895,7 +895,7 @@ mod tests {
         let mut spec = template();
         spec.read_rules.clear();
         let job = build_job(
-            "org.srelens.trivy",
+            "org.lensai.trivy",
             "team",
             "run-1",
             &spec,
@@ -911,7 +911,7 @@ mod tests {
     fn namespace_arguments_cannot_redirect_a_scoped_job() {
         for namespace in ["", "other", "../team", "team\nother"] {
             assert!(build_job(
-                "org.srelens.trivy",
+                "org.lensai.trivy",
                 "team",
                 "run-1",
                 &template(),
@@ -920,7 +920,7 @@ mod tests {
             .is_err());
         }
         assert!(build_job(
-            "org.srelens.trivy",
+            "org.lensai.trivy",
             "",
             "run-1",
             &template(),
@@ -966,14 +966,14 @@ mod tests {
             ("namespace".into(), "team".into()),
             ("extra".into(), "value".into()),
         ]);
-        assert!(build_job("org.srelens.trivy", "team", "run-1", &template(), &input).is_err());
+        assert!(build_job("org.lensai.trivy", "team", "run-1", &template(), &input).is_err());
     }
 
     #[test]
     fn job_binding_requires_an_executable_app_a_grant_and_fixed_arguments() {
         let mut value: serde_json::Value =
             serde_json::from_str(&super::super::tests::manifest()).unwrap();
-        value["srelensApiVersion"] = json!("^0.8");
+        value["lensaiApiVersion"] = json!("^0.8");
         value["kind"] = json!("executable");
         value["sidecar"] = json!({"binaries":{"darwin-arm64":"bin/darwin-arm64/controller"},"operations":[{"name":"scan","title":"Scan","inputs":[]}]});
         value["permissions"] = json!(["k8s.runJob"]);

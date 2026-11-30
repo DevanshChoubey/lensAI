@@ -15,8 +15,8 @@ Done when:
   (CRD present, list forbidden) or `UnsupportedVersion { served, known }` (CRD present, no version this app
   parses). A screen for an absent operator says so with the CRD it looked for, never an empty list (A1).
 - **Custom kinds are watched, not polled**, for the kinds this wave registers: one generic
-  `Api<DynamicObject>` watcher in `srelens_backend`, reached through `srelens_kube::kube` (no new
-  dependency; checked 2026-11-30: kube 4.2.1 with `runtime` is in the lock through srelens-kube 0.18.0).
+  `Api<DynamicObject>` watcher in `lensai_backend`, reached through `lensai_kube::kube` (no new
+  dependency; checked 2026-11-30: kube 4.2.1 with `runtime` is in the lock through lensai-kube 0.18.0).
 - **Status fields are closed enums.** Argo CD health (`Healthy`, `Progressing`, `Degraded`, `Suspended`,
   `Missing`, `Unknown`), Argo CD sync (`Synced`, `OutOfSync`, `Unknown`), Flux `Ready` condition
   (True / False with reason / Unknown / absent), Rollout phase (`Healthy`, `Progressing`, `Paused`,
@@ -38,7 +38,7 @@ Done when:
 ## Step 0 (serial, before fan-out)
 
 Engine, no UI: `lensai_core::operators` (presence, closed status enums, `ManagedBy`), the generic watcher,
-`gated_merge_patch`, fixture backend states for every mock state, `SrelensBackend` stubs answering
+`gated_merge_patch`, fixture backend states for every mock state, `UpstreamBackend` stubs answering
 `Unsupported { "not wired yet" }`. lensai-app: a "Delivery" sidebar group and empty screens with the
 not-installed state only, so the task agents do not all edit the nav file.
 
@@ -90,9 +90,9 @@ below follow the "Mock first (M10)" list in words, not a drawn screen).
 **lensai-api**
 - `ClusterBackend::operator_presence`, `watch_objects`, `prepare_merge_patch`, `gated_merge_patch`, each with
   a default answering "not wired yet" (so no other test double changed).
-- `SrelensBackend`: presence from `get_opt` on each probe CRD plus a `list` access review (403 on the CRD is
+- `UpstreamBackend`: presence from `get_opt` on each probe CRD plus a `list` access review (403 on the CRD is
   `NotReadable`; any other failure is an error, not a state); `watch_objects` is one generic
-  `Api<DynamicObject>` + kube-runtime `watcher` through `srelens_kube::kube`, sharing the reducer and the
+  `Api<DynamicObject>` + kube-runtime `watcher` through `lensai_kube::kube`, sharing the reducer and the
   event loop (`raw_watch::pump`, extracted from `run`) with the typed watches; the merge patch is
   `Patch::Merge` with `metadata.resourceVersion` set, `fieldManager=lensai`, `dryRun=All` first, a 409 as
   `ActionOutcome::Conflict` (the existing `patch_outcome`). So the "not wired yet" stubs of the brief were not
@@ -119,7 +119,7 @@ below follow the "Mock first (M10)" list in words, not a drawn screen).
 - lensai-api `api::tests_delivery`: presence states, watch delivery, status parsing on delivered objects, the
   gated patch (accepted, stale at confirm = conflict, stale at prepare = rejected dry run, second use of an old
   version, protected context, epoch cancel, empty version), all derived from "Done when" and rules A4/A5.
-  `srelens_backend::merge_patch`, `operators`, `custom::objects`: body binding, CRD served versions, 403 vs
+  `lensai_backend::merge_patch`, `operators`, `custom::objects`: body binding, CRD served versions, 403 vs
   other failures, `DynamicObject` conversion and the event loop on a fed stream.
 - `pending` (needs a cluster, 10e on kind): that a real API server answers 409 for a stale version in a merge
   patch and honours `dryRun` on custom resources, and that a CRD watch delivers status set through the status
@@ -148,8 +148,8 @@ Engine only, no lensai-app change. Branch `wave10/w10-delivery`.
   tracking method is unknown is "unchecked", never "not managed"), `KindProbe`/`KindPresence` per kind.
 
 **lensai-api**
-- `backend_delivery.rs` (one macro line in `backend.rs`): seven new default-unsupported backend methods. srelens
-  implementations in `srelens_backend/{delivery,status_patch}.rs`; fixture in
+- `backend_delivery.rs` (one macro line in `backend.rs`): seven new default-unsupported backend methods. upstream
+  implementations in `lensai_backend/{delivery,status_patch}.rs`; fixture in
   `fixture_backend/{delivery_reads,delivery_data}.rs`. `Api` surface listed in `docs/interface-requests.md`.
 - Watches return `MappedWatch` (parsed rows over the one raw watch, re-parsed only when the list changes, or
   when the attention rule turns over: `next_change_in`). Every `prepare_*` reads the object fresh, builds the
@@ -159,7 +159,7 @@ Engine only, no lensai-app change. Branch `wave10/w10-delivery`.
 - `argo_tracking` is `Unknown` with a reason when `argocd-cm` is not found, not unique, not readable, or does not
   set `application.resourceTrackingMethod`.
 
-**Tests and provenance**: lensai-core `delivery::*` and lensai-api `api::tests_delivery_engine`, `srelens_backend::
+**Tests and provenance**: lensai-core `delivery::*` and lensai-api `api::tests_delivery_engine`, `lensai_backend::
 delivery`. Expected values are derived from the mock and from the Kubernetes CRD docs (status subresource,
 resourceVersion precondition); the shapes recalled from the Argo CD, Flux and Argo Rollouts references are marked
 `pending` (no network this session). `e2e/tests/live/delivery.rs` with hand-written CRDs
