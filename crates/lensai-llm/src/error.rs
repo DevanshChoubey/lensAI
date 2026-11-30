@@ -19,4 +19,11 @@ pub enum LlmError {
     /// No API key configured for the selected provider.
     #[error("no API key configured for this provider")]
     MissingKey,
+    /// The model called a tool it was not offered (not on the invoker's allowlist, or never
+    /// model-facing). Refused before dispatch; the loop feeds it back as a failed result.
+    #[error("tool `{name}` is not available to the assistant")]
+    ToolNotAllowed {
+        /// The name the model called.
+        name: String,
+    },
 }

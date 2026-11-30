@@ -14,5 +14,10 @@ serde.workspace = true
 thiserror.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+# Already in the lockfile through lensai-registry's and lensai-plugin-host's tests (same
+# features); no new crate is built.
+proptest = { version = "1", default-features = false, features = ["std"] }
+
 [lints]
 workspace = true

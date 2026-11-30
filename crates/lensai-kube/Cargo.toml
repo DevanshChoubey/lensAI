@@ -45,6 +45,9 @@ similar = "3"
 sha2 = "0.10"
 hex = "0.4"
 tar = "0.4"
+# The Prometheus client caps a response body at 4 MiB while reading it (`Limited`). Already in
+# the lockfile through kube; it was a dev-dependency here. No new crate is built.
+http-body-util = "0.1"
 # `test-support`: the fake API server other crates' tests drive a capability against.
 tower = { version = "0.5", features = ["util"], optional = true }
 

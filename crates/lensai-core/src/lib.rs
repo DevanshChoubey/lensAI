@@ -30,6 +30,7 @@ mod known;
 mod lock;
 mod logs;
 mod mcp;
+mod metrics;
 mod nodes;
 mod object;
 mod operators;
@@ -97,6 +98,12 @@ pub use mcp::{
     McpIndicator, McpOutcome, McpProposal, McpProposalState, PRODUCTION_IS_PR_ONLY,
     PullRequestDraft,
 };
+pub use metrics::{
+    Exporter, MAX_POINTS, MAX_SERIES, MIN_STEP_SECONDS, MetricGap, MetricPoint, MetricQuery,
+    MetricRange, MetricScope, MetricSeries, MetricSource, MetricTarget, MetricUnit, MetricsSource,
+    MetricsSourceStatus, MetricsTransport, PortForwardAccess, PrometheusCandidate,
+    PrometheusEndpoint, PrometheusFlavour, STEP_LADDER,
+};
 pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
 };
@@ -115,7 +122,10 @@ pub use pod_detail::{
 pub use problems::{
     Evidence, PENDING_GRACE, Problem, ProblemInputs, ProblemKind, Severity, find_problems,
 };
-pub use quantity::{InvalidQuantity, QuantityError, parse_bytes, parse_cpu_millis};
+pub use quantity::{
+    InvalidQuantity, NonFinite, QuantityError, SampleError, SampleValue, parse_bytes,
+    parse_cpu_millis, parse_sample_scaled,
+};
 pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, Target};
 pub use rail_labels::{RailLabel, assign_rail_labels};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
