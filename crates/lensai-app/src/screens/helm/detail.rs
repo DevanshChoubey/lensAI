@@ -110,6 +110,18 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, inputs: &Inputs<'_>, out: &mut Vec<Re
                                 .font(theme::semibold_font(12.0))
                                 .color(p.ink_2),
                         );
+                        // UXW12-11: the context Roll back and Uninstall act on (rule A4).
+                        if let Some(c) = ctx.context() {
+                            ui.label(RichText::new("on").size(12.0).color(p.ink_3));
+                            let (sw, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
+                            ui.painter().rect_filled(sw, 2, c.color);
+                            ui.label(
+                                RichText::new(&c.name)
+                                    .font(theme::semibold_font(12.0))
+                                    .color(p.ink_2),
+                            )
+                            .on_hover_text(&c.full);
+                        }
                     });
                     ui.add(
                         egui::Label::new(

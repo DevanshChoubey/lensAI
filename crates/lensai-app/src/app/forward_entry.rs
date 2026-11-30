@@ -7,6 +7,7 @@
 use super::Running;
 use crate::screens::PodDetailEvent;
 use crate::shell::NavItem;
+use lensai_api::{ChangeKind, ProductionVerdict};
 use lensai_core::{Action as CoreAction, ObjectRef};
 
 impl Running {
@@ -23,6 +24,17 @@ impl Running {
     /// Once a frame: the Pods list's Delete selected asks for one confirmation per ticked pod,
     /// the next only after the one before closed. A cancel stops the rest.
     pub(super) fn bulk_delete_step(&mut self) {
+        // Rule A11: the gate decides whether a pod delete is offered here; the list only shows it.
+        let refusal = self.current.as_ref().and_then(|context| {
+            match self.api.production_gate(context, ChangeKind::DeletePod) {
+                ProductionVerdict::Allowed => None,
+                ProductionVerdict::PullRequest => Some(format!(
+                    "{context} is production: a pod delete goes through a pull request (A11)."
+                )),
+                ProductionVerdict::Unsupported { reason } => Some(reason),
+            }
+        });
+        self.screens.set_pods_bulk_refusal(refusal);
         if let Some((pod, done)) = self.confirm.take_delete_end() {
             self.screens.pods_bulk_ended(&pod, done);
         }

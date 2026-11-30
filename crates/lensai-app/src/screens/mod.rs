@@ -1,7 +1,7 @@
 //! The list screens: Namespaces, Pods and, from Wave 3, Deployments, Nodes, Events and Problems.
 //! Each draws the freshness line, a filter where the mock
 //! has one, and then exactly one of: the table, or the state the result is in (forbidden,
-//! partial, empty, connecting, unsupported, failed; see [`states`]). Rows come from `lensai-api`
+//! partial, empty, connecting, unsupported, failed; see `states`). Rows come from `lensai-api`
 //! as given; the screens sort and filter them for display but never count, classify or compute
 //! cluster state (rule C5).
 //!
@@ -389,6 +389,12 @@ impl Screens {
             kind: ResourceKind::Pod,
             name,
         })
+    }
+
+    /// Why the open context does not offer a pod delete (the production gate's words, rule A11),
+    /// or `None` when it does: "Delete selected" is drawn off with it and asks nothing.
+    pub fn set_pods_bulk_refusal(&mut self, reason: Option<String>) {
+        self.pods.bulk.set_refused(reason);
     }
 
     /// A pod's delete confirmation closed: a confirmed one is unticked, a cancel stops the rest.
