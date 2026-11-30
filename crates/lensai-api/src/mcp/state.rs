@@ -2,14 +2,22 @@
 //! activity log, the proposal registry and the open connections. `Api` owns one [`McpState`];
 //! a running server shares it with its tasks through [`Deps`].
 
-use super::limits::{ActivityLog, RateLimiter};
+use super::limits::ActivityLog;
+#[cfg(any(unix, test))]
+use super::limits::RateLimiter;
 use super::registry::Registry;
 use super::token::McpToken;
+#[cfg(any(unix, test))]
 use crate::actions::ContextGate;
+#[cfg(any(unix, test))]
 use crate::assistant::LiveReads;
+#[cfg(any(unix, test))]
 use crate::backend::{ClusterBackend, Repaint};
+#[cfg(any(unix, test))]
 use crate::settings::SettingsStore;
-use lensai_core::{Clock, ContextId, McpActivity, McpCallResult, McpClientId, McpClientRow};
+#[cfg(any(unix, test))]
+use lensai_core::{Clock, McpActivity, McpCallResult};
+use lensai_core::{ContextId, McpClientId, McpClientRow};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::PathBuf;
@@ -27,6 +35,7 @@ pub(crate) fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(crate) struct Client {
     pub(crate) name: String,
     pub(crate) token: McpToken,
+    #[cfg(any(unix, test))]
     pub(crate) limiter: RateLimiter,
     pub(crate) calls: u64,
     pub(crate) last_call: Option<SystemTime>,
@@ -68,6 +77,7 @@ pub(crate) struct Core {
     pub(crate) activity: Mutex<ActivityLog>,
     pub(crate) registry: Mutex<Registry>,
     pub(crate) connections: Mutex<BTreeMap<u64, Connection>>,
+    #[cfg(any(unix, test))]
     next_connection: AtomicU64,
     pub(crate) listening: Mutex<Listening>,
 }
@@ -84,6 +94,7 @@ impl Core {
             Client {
                 name,
                 token,
+                #[cfg(any(unix, test))]
                 limiter: RateLimiter::default(),
                 calls: 0,
                 last_call: None,
@@ -94,6 +105,7 @@ impl Core {
 
     /// The client whose token is `presented`. Every client's token is compared, whatever
     /// matched first, so the time taken does not say which one matched.
+    #[cfg(any(unix, test))]
     pub(crate) fn authenticate(&self, presented: &[u8]) -> Option<McpClientId> {
         let clients = locked(&self.clients);
         let mut found = None;
@@ -105,10 +117,12 @@ impl Core {
         found
     }
 
+    #[cfg(any(unix, test))]
     pub(crate) fn client_name(&self, id: McpClientId) -> Option<String> {
         locked(&self.clients).get(&id).map(|c| c.name.clone())
     }
 
+    #[cfg(any(unix, test))]
     pub(crate) fn next_connection(&self) -> u64 {
         self.next_connection.fetch_add(1, Ordering::SeqCst)
     }
@@ -132,15 +146,18 @@ impl Core {
         }
     }
 
+    #[cfg(any(unix, test))]
     pub(crate) fn is_exposed(&self, context: &ContextId) -> bool {
         locked(&self.exposed).contains(context)
     }
 
+    #[cfg(any(unix, test))]
     pub(crate) fn record(&self, line: McpActivity) {
         locked(&self.activity).push(line);
     }
 
     /// Records a call for the activity log, with the client's name as it is now.
+    #[cfg(any(unix, test))]
     pub(crate) fn note(
         &self,
         at: SystemTime,
@@ -175,6 +192,7 @@ impl Core {
     }
 
     /// Counts a call against `client`'s budget; `false` when it is over.
+    #[cfg(any(unix, test))]
     pub(crate) fn admit(&self, client: McpClientId, now: SystemTime) -> bool {
         let mut clients = locked(&self.clients);
         let Some(entry) = clients.get_mut(&client) else {
@@ -217,6 +235,7 @@ impl Drop for McpState {
 
 /// What a running server's tasks read through: the same backend, clock, gate and proposal ids
 /// the app uses, bound when the user starts the server.
+#[cfg(any(unix, test))]
 pub(crate) struct Deps {
     pub(crate) core: Arc<Core>,
     pub(crate) backend: Arc<dyn ClusterBackend>,
