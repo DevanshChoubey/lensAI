@@ -1,0 +1,212 @@
+//! What the shell does with its tabs (UXR-T1 to T9): the tab bar's actions, the tab keys, the
+//! sidebar's navigation, and one tab set per context (T9). The rules are [`TabSet`]'s; this turns
+//! what changed into [`ShellEvent`]s for the app.
+
+use super::sidebar::NavItem;
+use super::tab_set::{Closing, TabSet};
+use super::tabs::TabAction;
+use super::{Shell, ShellEvent};
+use lensai_core::ContextId;
+
+/// A tab key (`Ctrl+W` and the rest, in [`crate::keymap`]), as the shell applies it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabKey {
+    /// `Ctrl+W`, `Ctrl+F4`: close the active tab.
+    Close,
+    /// `Ctrl+Shift+T`: reopen the last closed tab.
+    Reopen,
+    /// `Ctrl+Tab`, `Ctrl+PgDn`.
+    Next,
+    /// `Ctrl+Shift+Tab`, `Ctrl+PgUp`.
+    Previous,
+    /// `Ctrl+1` to `Ctrl+8`: the tab at this place (0 is the first).
+    Pick(u8),
+    /// `Ctrl+9`: the last tab.
+    Last,
+    /// `Ctrl+Shift+PgUp`: move the active tab left.
+    MoveLeft,
+    /// `Ctrl+Shift+PgDn`: move the active tab right.
+    MoveRight,
+}
+
+/// How long a tab-bar notice ("Pinned: unpin to close") stays, in seconds.
+pub(super) const NOTICE_SECONDS: f64 = 3.0;
+
+impl Shell {
+    /// Opens `item` from navigation: an open tab is selected; otherwise it replaces the preview
+    /// tab or is added (T5). `keep` is Ctrl+click: a kept tab.
+    pub(super) fn navigate(&mut self, item: NavItem, keep: bool) {
+        self.tabs.navigate(item, keep);
+        self.current = item;
+    }
+
+    /// Keeps the active tab if it is a preview tab: it was used (a filter, a sort, a row).
+    pub fn keep_current(&mut self) {
+        if let Some(item) = self.tabs.active() {
+            self.tabs.keep(item);
+        }
+    }
+
+    /// Whether the active tab is a preview tab.
+    pub(super) fn active_is_preview(&self) -> bool {
+        self.tabs
+            .active()
+            .and_then(|item| self.tabs.get(item))
+            .is_some_and(|t| t.preview)
+    }
+
+    /// Applies a tab key and returns what the app must know.
+    pub fn tab_key(&mut self, key: TabKey, now: f64) -> Vec<ShellEvent> {
+        let mut events = Vec::new();
+        match key {
+            TabKey::Close => {
+                if let Some(item) = self.tabs.active() {
+                    let closing = self.tabs.close(item);
+                    self.closed(closing, &mut events, now);
+                }
+            }
+            TabKey::Reopen => self.reopen(None, &mut events),
+            TabKey::Next => self.selected(|t| t.cycle(true), &mut events),
+            TabKey::Previous => self.selected(|t| t.cycle(false), &mut events),
+            TabKey::Pick(index) => {
+                self.selected(|t| t.select_index(usize::from(index)), &mut events);
+            }
+            TabKey::Last => self.selected(TabSet::select_last, &mut events),
+            TabKey::MoveLeft => {
+                self.tabs.move_active(false);
+            }
+            TabKey::MoveRight => {
+                self.tabs.move_active(true);
+            }
+        }
+        events
+    }
+
+    /// Applies an action of the tab bar, its menus or the empty sheet.
+    pub(super) fn apply_tab(&mut self, action: TabAction, events: &mut Vec<ShellEvent>, now: f64) {
+        match action {
+            TabAction::Select(item) => {
+                if self.tabs.select(item) {
+                    self.current = item;
+                    events.push(ShellEvent::NavSelected(item));
+                }
+            }
+            TabAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
+            TabAction::Dock => events.push(ShellEvent::DockToggled),
+            TabAction::Assistant => events.push(ShellEvent::AssistantToggled),
+            TabAction::Close(item) => {
+                let closing = self.tabs.close(item);
+                self.closed(closing, events, now);
+            }
+            TabAction::CloseOthers(item) => {
+                let was = self.tabs.active();
+                let closing = self.tabs.close_others(item);
+                self.after_bulk(was, closing, events, now);
+            }
+            TabAction::CloseRight(item) => {
+                let was = self.tabs.active();
+                let closing = self.tabs.close_right(item);
+                self.after_bulk(was, closing, events, now);
+            }
+            TabAction::CloseAll => {
+                let closing = self.tabs.close_all();
+                self.closed(closing, events, now);
+            }
+            TabAction::TogglePin(item) => {
+                self.tabs.toggle_pin(item);
+            }
+            TabAction::Keep(item) => {
+                self.tabs.keep(item);
+            }
+            TabAction::Reopen(item) => self.reopen(item, events),
+            TabAction::Move { from, to } => {
+                self.tabs.move_to(from, to);
+            }
+        }
+    }
+
+    /// A bulk close that may have selected another tab before closing (Close others selects the
+    /// tab it was opened on).
+    fn after_bulk(
+        &mut self,
+        was: Option<NavItem>,
+        closing: Closing,
+        events: &mut Vec<ShellEvent>,
+        now: f64,
+    ) {
+        let active = self.tabs.active();
+        self.closed(closing, events, now);
+        if active != was
+            && let Some(item) = active
+            && self.tabs.active() == Some(item)
+        {
+            self.current = item;
+            events.push(ShellEvent::NavSelected(item));
+        }
+    }
+
+    /// Reports what a close did: the closed tabs, then the tab that took the active one's place.
+    fn closed(&mut self, closing: Closing, events: &mut Vec<ShellEvent>, now: f64) {
+        match closing {
+            Closing::Nothing => {}
+            Closing::Pinned => self.notice = Some(("Pinned: unpin to close", now)),
+            Closing::Closed { closed, selected } => {
+                events.extend(closed.into_iter().map(ShellEvent::TabClosed));
+                if let Some(item) = selected {
+                    self.current = item;
+                    events.push(ShellEvent::NavSelected(item));
+                }
+            }
+        }
+    }
+
+    fn reopen(&mut self, item: Option<NavItem>, events: &mut Vec<ShellEvent>) {
+        if let Some(item) = self.tabs.reopen(item) {
+            self.current = item;
+            events.push(ShellEvent::NavSelected(item));
+        }
+    }
+
+    /// Runs a selection change and reports the newly active tab.
+    fn selected(
+        &mut self,
+        change: impl FnOnce(&mut TabSet) -> Option<NavItem>,
+        events: &mut Vec<ShellEvent>,
+    ) {
+        let was = self.tabs.active();
+        if let Some(item) = change(&mut self.tabs)
+            && Some(item) != was
+        {
+            self.current = item;
+            events.push(ShellEvent::NavSelected(item));
+        }
+    }
+
+    /// Swaps in the tab set of the context the app now shows (T9). A context opened for the first
+    /// time this session starts with the tabs on show, so the screen does not jump.
+    pub(super) fn sync_context(
+        &mut self,
+        current: Option<&ContextId>,
+        events: &mut Vec<ShellEvent>,
+    ) {
+        if self.context.as_ref() == current {
+            return;
+        }
+        let old = std::mem::replace(&mut self.tabs, TabSet::of(&[]));
+        let next = current
+            .and_then(|id| self.sets.remove(id))
+            .unwrap_or_else(|| old.fresh_copy());
+        if let Some(id) = self.context.take() {
+            self.sets.insert(id, old);
+        }
+        self.tabs = next;
+        self.context = current.cloned();
+        self.strip.filter.clear();
+        if let Some(item) = self.tabs.active()
+            && item != self.current
+        {
+            self.current = item;
+            events.push(ShellEvent::NavSelected(item));
+        }
+    }
+}

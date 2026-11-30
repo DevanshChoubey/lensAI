@@ -44,14 +44,14 @@ Done when:
 
 | Task | Crate | What |
 |---|---|---|
-| 13a network and admission kinds | lens-api, lens-core | Gateway API, admission. |
-| 13b DRA and applications | lens-api, lens-core | DRA kinds, app grouping. |
-| 13c aggregated logs | lens-api | Merge, labels, cap. |
-| 13d workspace | lens-app, lens-api | Saved searches, columns, pinned contexts, split view, deep links. |
-| 13e access and editor | lens-api | SA kubeconfig, API version switch. |
-| 13f metrics | lens-api | Prometheus discovery, fixed queries, charts' data. |
-| 13g offline switch | lens-api, lens-app | The setting and its states. |
-| 13h screens | lens-app | All of the above after M13. |
+| 13a network and admission kinds | lensai-api, lensai-core | Gateway API, admission. |
+| 13b DRA and applications | lensai-api, lensai-core | DRA kinds, app grouping. |
+| 13c aggregated logs | lensai-api | Merge, labels, cap. |
+| 13d workspace | lensai-app, lensai-api | Saved searches, columns, pinned contexts, split view, deep links. |
+| 13e access and editor | lensai-api | SA kubeconfig, API version switch. |
+| 13f metrics | lensai-api | Prometheus discovery, fixed queries, charts' data. |
+| 13g offline switch | lensai-api, lensai-app | The setting and its states. |
+| 13h screens | lensai-app | All of the above after M13. |
 | 13i live tests | e2e | Gateway API CRDs hand-written; webhooks and VAP real on kind 1.30; DRA absent state; aggregated logs from a 3-replica Deployment; SA kubeconfig used to list pods. |
 
 ## Mock first (M13)
@@ -64,10 +64,10 @@ None. A kind node image at 1.34 (to test DRA present) would be a download and wa
 
 ## As built: 13a (engine)
 
-Engine only (lens-core, lens-api, e2e). No lens-app and no mock changes; the Wave 13 mock pass comes
+Engine only (lensai-core, lensai-api, e2e). No lensai-app and no mock changes; the Wave 13 mock pass comes
 later. Branch `wave10/w13-net-admission`.
 
-**lens-core** (new modules, shared files touched only for `mod` and `pub use` lines in `lib.rs`):
+**lensai-core** (new modules, shared files touched only for `mod` and `pub use` lines in `lib.rs`):
 - `known.rs`: `Known<T>` (`Value` or `Unsupported { reason }`), the `closed_enum!` macro (`wire`, and
   `parse(field, value)` that never maps an unknown string to the nearest value, A3), `KindServed`
   (`Served { version }`, `NotInstalled { group, kind }`, `UnsupportedVersion { served, known }`),
@@ -82,7 +82,7 @@ later. Branch `wave10/w13-net-admission`.
   `ValidationAction`, `ParamNotFound`, `PatchType`), `WebhookView`, `ClientTarget` (service or URL),
   policy, binding and mutation views. CEL is text only.
 
-**lens-api**: seven new `ClusterBackend` methods with `Unsupported` defaults (`gateway_kinds`,
+**lensai-api**: seven new `ClusterBackend` methods with `Unsupported` defaults (`gateway_kinds`,
 `list_gateway`, `get_gateway`, `service_routes`, `admission_kinds`, `list_admission`, `get_admission`),
 so the wrapper test doubles need no change. `Api` tickets in `api/net.rs` (`gateway_kinds`,
 `gateway_list`, `gateway_detail`, `service_routes`, `admission_kinds`, `admission_list`,
@@ -130,9 +130,9 @@ minimal Gateway API CRDs (GatewayClass, Gateway, HTTPRoute at v1, with the `unap
 annotation that `*.k8s.io` CRDs need), a Gateway whose status the test writes through the status
 subresource, a ValidatingWebhookConfiguration (failurePolicy Ignore, a Service that does not exist,
 selectors that match no scenario object), a ValidatingAdmissionPolicy and an Audit-only binding. They
-compile with `cd e2e && cargo build --tests --offline --features lens-api/fixtures` and are **unrun**: the
+compile with `cd e2e && cargo build --tests --offline --features lensai-api/fixtures` and are **unrun**: the
 kind cluster is shared and the owner runs the suite. Without that feature the e2e crate does not build:
-`lens-api` uses `TwinSeed`, which is gated on `fixtures`, and `e2e/Cargo.toml` (as on main) does not enable
+`lensai-api` uses `TwinSeed`, which is gated on `fixtures`, and `e2e/Cargo.toml` (as on main) does not enable
 it. That is not caused by this task and is left as is. The `e2e/` directory is main's (it was not on this
 branch's base), unchanged except for this task's additions: the root `Cargo.toml` gets `exclude = ["e2e"]`,
 and `e2e/run.sh`, `e2e/src/scenario.rs` and `e2e/tests/live/main.rs` get a few lines.

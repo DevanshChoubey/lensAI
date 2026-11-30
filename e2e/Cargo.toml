@@ -1,6 +1,6 @@
 [package]
-name = "lens-e2e"
-description = "Live-cluster end-to-end suite for lens-api, run only by e2e/run.sh against a local kind cluster."
+name = "lensai-e2e"
+description = "Live-cluster end-to-end suite for lensai-api, run only by e2e/run.sh against a local kind cluster."
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.100"
@@ -11,8 +11,8 @@ publish = false
 [workspace]
 
 [dependencies]
-lens-api = { path = "../crates/lens-api" }
-lens-core = { path = "../crates/lens-core" }
+lensai-api = { path = "../crates/lensai-api" }
+lensai-core = { path = "../crates/lensai-core" }
 
 [lints.rust]
 unsafe_code = "forbid"

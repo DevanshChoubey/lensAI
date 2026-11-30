@@ -30,7 +30,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: lens-oss version or commit
+      label: lensAI version or commit
     validations:
       required: true
   - type: input

@@ -2,7 +2,7 @@
 # downloaded; the CRDs accept any fields, so the objects below follow the Gateway API reference
 # read 2026-11-30), plus real admission objects that block nothing:
 #  - the webhook has failurePolicy Ignore, calls a Service that does not exist, and selects only
-#    objects labelled lens-e2e-never=true in namespaces labelled lens-e2e-net=true, which no
+#    objects labelled lensai-e2e-never=true in namespaces labelled lensai-e2e-net=true, which no
 #    scenario object is;
 #  - the policy binding only audits, in the same namespace.
 # Every expected value in e2e/tests/live/net.rs is derived from this file.
@@ -13,8 +13,8 @@ kind: Namespace
 metadata:
   name: net-e2e
   labels:
-    lens-e2e: "true"
-    lens-e2e-net: "true"
+    lensai-e2e: "true"
+    lensai-e2e-net: "true"
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass
@@ -64,9 +64,9 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingWebhookConfiguration
 metadata:
-  name: lens-e2e-net-hook
+  name: lensai-e2e-net-hook
 webhooks:
-  - name: check.lens-e2e.example.com
+  - name: check.lensai-e2e.example.com
     clientConfig:
       service: {namespace: net-e2e, name: absent-hook, path: /validate, port: 8443}
     rules:
@@ -81,14 +81,14 @@ webhooks:
     timeoutSeconds: 3
     admissionReviewVersions: ["v1"]
     namespaceSelector:
-      matchLabels: {lens-e2e-net: "true"}
+      matchLabels: {lensai-e2e-net: "true"}
     objectSelector:
-      matchLabels: {lens-e2e-never: "true"}
+      matchLabels: {lensai-e2e-never: "true"}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
-  name: lens-e2e-net-policy
+  name: lensai-e2e-net-policy
 spec:
   failurePolicy: Fail
   matchConstraints:
@@ -105,10 +105,10 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
-  name: lens-e2e-net-binding
+  name: lensai-e2e-net-binding
 spec:
-  policyName: lens-e2e-net-policy
+  policyName: lensai-e2e-net-policy
   validationActions: ["Audit"]
   matchResources:
     namespaceSelector:
-      matchLabels: {lens-e2e-net: "true"}
+      matchLabels: {lensai-e2e-net: "true"}

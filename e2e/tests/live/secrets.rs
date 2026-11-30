@@ -1,7 +1,7 @@
-use lens_api::Confirmation;
-use lens_core::{KindList, ObjectRef, QueryErrorKind, QueryResult, ResourceKind};
-use lens_e2e::scenario::{CANARIES, CONFIG_MAP, PAYMENTS, SECRET};
-use lens_e2e::{Harness, await_ticket, text_of, watch_rows};
+use lensai_api::Confirmation;
+use lensai_core::{KindList, ObjectRef, QueryErrorKind, QueryResult, ResourceKind};
+use lensai_e2e::scenario::{CANARIES, CONFIG_MAP, PAYMENTS, SECRET};
+use lensai_e2e::{Harness, await_ticket, text_of, watch_rows};
 
 fn secret_ref(h: &Harness, name: &str) -> ObjectRef {
     ObjectRef {
@@ -131,7 +131,11 @@ fn a_reveal_prepared_before_the_secret_changed_is_a_conflict_not_the_newer_value
         "e2e/touched=yes",
         "--overwrite",
     ]);
-    assert!(touched.status.success(), "{}", lens_e2e::text_of(&touched));
+    assert!(
+        touched.status.success(),
+        "{}",
+        lensai_e2e::text_of(&touched)
+    );
     match await_ticket(h.api.reveal(plan, Confirmation::default())) {
         Err(error) => assert_eq!(error.kind, QueryErrorKind::Conflict, "{error:?}"),
         Ok(revealed) => panic!("a stale reveal returned a value for key {}", revealed.key()),
@@ -142,7 +146,9 @@ fn a_reveal_prepared_before_the_secret_changed_is_a_conflict_not_the_newer_value
 fn a_protected_context_needs_the_typed_secret_name_to_reveal() {
     // derived: rule A4/A5: on a protected context the confirmation must carry the exact name.
     let h = Harness::connect();
-    h.api.set_protected(&h.context, true);
+    h.api
+        .set_protected(&h.context, true)
+        .expect("marking production");
     let target = secret_ref(&h, SECRET);
     let plan =
         await_ticket(h.api.prepare_reveal(target.clone(), "username".to_owned())).expect("plan");

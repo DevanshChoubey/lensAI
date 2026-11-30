@@ -1,5 +1,5 @@
 //! What `e2e/scenario/*.yaml` and the chart declare, written down once. Every expected value in
-//! the suite is derived from these manifests, never from what lens-api printed.
+//! the suite is derived from these manifests, never from what lensai-api printed.
 
 /// Namespace of the plain manifests (`10-payments.yaml`).
 pub const PAYMENTS: &str = "payments";
@@ -16,7 +16,7 @@ pub const LEDGER: &str = "payments-ledger";
 pub const SERVICE: &str = "payments-api";
 /// The Secret and its two keys.
 pub const SECRET: &str = "payments-db-credentials";
-/// Secret values that must never appear anywhere lens-api shows.
+/// Secret values that must never appear anywhere lensai-api shows.
 pub const CANARIES: [&str; 3] = ["CANARY-secret-7f3a91e2", "svc_payments", "CANARY-helm-rev-"];
 /// The ConfigMap.
 pub const CONFIG_MAP: &str = "payments-config";
@@ -28,11 +28,11 @@ pub const PENDING_BIG: &str = "pending-big";
 pub const NET: &str = "net-e2e";
 /// Namespace of the Wave 11 Secret sync scenario (`23-esync.yaml`).
 pub const ESYNC: &str = "esync-e2e";
-/// Its canary: a Secret value that must never appear anywhere lens-api shows.
+/// Its canary: a Secret value that must never appear anywhere lensai-api shows.
 pub const ESYNC_CANARY: &str = "CANARY-esync-9c41d7aa";
 /// Namespace of the Wave 10 delivery scenario (`31-delivery.yaml`).
 pub const DELIVERY: &str = "delivery-e2e";
-/// The kind node (one node: `kind create cluster --name lens-e2e`).
-pub const NODE: &str = "lens-e2e-control-plane";
+/// The kind node (one node: `kind create cluster --name lensai-e2e`).
+pub const NODE: &str = "lensai-e2e-control-plane";
 /// Namespace of the Wave 11 scaling scenario (`31-scaling.yaml`).
 pub const SCALE: &str = "scale-e2e";

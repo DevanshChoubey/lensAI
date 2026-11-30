@@ -4,16 +4,16 @@
 //! patch carrying `metadata.resourceVersion` is conditional; `status` is written through the
 //! status subresource). The test writes status where a controller would; what a real controller
 //! then does is `pending` (decision P3) and is never asserted. Where the cluster contradicts
-//! what lens-api assumes, the test states the derived expectation and fails.
+//! what lensai-api assumes, the test states the derived expectation and fails.
 
-use lens_api::{DeliveryPrepareError, MappedWatch};
-use lens_core::{
+use lensai_api::{DeliveryPrepareError, MappedWatch};
+use lensai_core::{
     ActionOutcome, ArgoAppRow, ArgoHealth, ArgoSync, FluxResourceKind, ManagedBy, ObjectRef,
     OperatorFamily, OperatorPresence, QueryResult, RECONCILE_ANNOTATION, RefreshKind, Reported,
     ResourceKind, RolloutAction, RolloutPhase, StepState, SyncOptions,
 };
-use lens_e2e::scenario::DELIVERY;
-use lens_e2e::{Harness, await_ticket, eventually, text_of};
+use lensai_e2e::scenario::DELIVERY;
+use lensai_e2e::{Harness, await_ticket, eventually, text_of};
 use std::time::Duration;
 
 fn value<T: std::fmt::Debug>(r: QueryResult<T>) -> T {
@@ -49,7 +49,7 @@ fn status_patch(h: &Harness, kind: &str, name: &str, body: &str) {
 }
 
 fn app_rows(
-    watch: &MappedWatch<lens_core::CustomObject, ArgoAppRow>,
+    watch: &MappedWatch<lensai_core::CustomObject, ArgoAppRow>,
     ok: impl Fn(&[ArgoAppRow]) -> bool,
 ) -> Vec<ArgoAppRow> {
     eventually(
@@ -76,6 +76,11 @@ fn the_hand_written_crds_are_installed_and_a_missing_kind_is_not_installed() {
                     // 22-esync-crds.yaml serves v1 only.
                     OperatorFamily::Flux | OperatorFamily::ExternalSecrets => "v1",
                     OperatorFamily::ArgoCd | OperatorFamily::ArgoRollouts => "v1alpha1",
+                    // operator_presence reports OperatorFamily::ALL only; the scaling
+                    // families come from scaling presence, so seeing one here is a bug.
+                    OperatorFamily::Keda | OperatorFamily::Karpenter | OperatorFamily::Vpa => {
+                        panic!("{:?} is not a delivery family", status.family)
+                    }
                 };
                 assert_eq!(
                     served_versions,
@@ -148,7 +153,7 @@ fn a_sync_lands_bound_to_the_shown_version_and_a_moved_object_is_a_conflict() {
         )
         .expect("prepared");
     assert!(
-        matches!(plan.plan.dry_run(), lens_core::DryRun::Accepted { .. }),
+        matches!(plan.plan.dry_run(), lensai_core::DryRun::Accepted { .. }),
         "{:?}",
         plan.plan.dry_run()
     );
@@ -302,7 +307,7 @@ fn a_rollout_promote_clears_the_pause_through_the_status_subresource_only() {
         )
         .expect("prepared");
     assert!(
-        matches!(plan.plan.dry_run(), lens_core::DryRun::Accepted { .. }),
+        matches!(plan.plan.dry_run(), lensai_core::DryRun::Accepted { .. }),
         "{:?}",
         plan.plan.dry_run()
     );
@@ -356,7 +361,7 @@ fn managed_by_reads_the_tracking_annotation_and_says_the_tracking_method_is_unkn
     );
     let tracking = value(await_ticket(h.api.argo_tracking(&h.context)));
     assert!(
-        matches!(tracking, lens_core::TrackingKnowledge::Unknown { .. }),
+        matches!(tracking, lensai_core::TrackingKnowledge::Unknown { .. }),
         "{tracking:?}"
     );
 }

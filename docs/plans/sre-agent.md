@@ -36,7 +36,7 @@ proposed and did).
 
 Inside, it works in three layers, so it is cheap, truthful and always on:
 
-1. **Detect (always on, no model).** Deterministic detectors in `lens-api` run over the same
+1. **Detect (always on, no model).** Deterministic detectors in `lensai-api` run over the same
    watches the UI uses: crash loops, OOM kills, pending pods with the scheduler's reason,
    failed or stuck rollouts, node pressure and NotReady, failing probes, certificate expiry,
    PVCs near full, warning-event spikes, Helm releases in a failed state, alerts arriving by
@@ -59,21 +59,21 @@ findings and incidents in the web UI and in Slack or tickets, and a person appro
 
 ## Shape
 
-One agent core, two hosts. The agent reaches clusters only through `lens-api`, like the UI.
+One agent core, two hosts. The agent reaches clusters only through `lensai-api`, like the UI.
 Reads run freely. A change is a proposal that goes through the same confirmation as a human
 click (rules A4, A10).
 
 - The loop is `srelens-llm`'s `agent_loop::run`, which takes a `Provider` and a `ToolInvoker`
   (both traits, srelens rev e46211d0, `crates/llm/src/provider.rs`).
-- `lens-api` implements `ToolInvoker` over its own capabilities, applying
+- `lensai-api` implements `ToolInvoker` over its own capabilities, applying
   `CapabilityInfo::needs_confirmation()` (so `helmRollback` is destructive here, as A4 says,
   even though srelens marks it a write).
-- Rule C2: `srelens-llm` is imported by `lens-api` only. The agent lives in `lens-api`
-  (`lens_api::agent`), or C2 is changed with the owner's agreement.
+- Rule C2: `srelens-llm` is imported by `lensai-api` only. The agent lives in `lensai-api`
+  (`lensai_api::agent`), or C2 is changed with the owner's agreement.
 
 | | Desktop | EKS |
 |---|---|---|
-| Runs | In the app, on `lens-api`'s runtime, while it is open | A pod beside the lens server (same Helm chart) |
+| Runs | In the app, on `lensai-api`'s runtime, while it is open | A pod beside the lens server (same Helm chart) |
 | Starts from | The user asking, or "Investigate" on a problem | Alert webhooks (Alertmanager, PagerDuty, CloudWatch), watches, schedules |
 | Reads as | The user's kubeconfig identity | Its own ServiceAccount: read-only, no Secrets (D7) |
 | Changes as | The user, after confirming | The approving person, through impersonation |

@@ -7,12 +7,12 @@ go to the latest release.
 
 ## What counts as a security issue
 
-lens-oss uses your kubeconfig credentials to act on your clusters, and it reads data that others
+lensAI uses your kubeconfig credentials to act on your clusters, and it reads data that others
 control: kubeconfig files, YAML, Helm charts, API responses, logs and terminal output. We treat
 these as security issues:
 
 - Input (a kubeconfig, manifest, chart, API response, log line or terminal escape sequence) that
-  makes lens-oss run code, write files outside what the user chose, hang, or use unbounded memory.
+  makes lensAI run code, write files outside what the user chose, hang, or use unbounded memory.
 - A cluster change made without the confirmation the rules require, or a confirmation applied to a
   different context, namespace or object than the one shown.
 - Tokens, client keys, exec-credential output, `Secret` data, assistant API keys or Git host

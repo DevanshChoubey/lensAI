@@ -1,6 +1,6 @@
 name: e2e
 # Manual only (Actions tab, "Run workflow"). It builds a throwaway kind cluster on the runner and
-# drives lens-api's real Api against it (rules E1, E4). The ci workflow never builds or runs e2e/.
+# drives lensai-api's real Api against it (rules E1, E4). The ci workflow never builds or runs e2e/.
 on:
   workflow_dispatch:
 
@@ -18,7 +18,7 @@ jobs:
   e2e-kind:
     # Rules E1, E4: the one job allowed a live cluster. A local kind cluster (ubuntu-latest ships
     # kind, kubectl, helm and Docker; no third-party action is used, so no SHA to verify), the
-    # fictional scenario in e2e/scenario, and lens-api's real Api driven through e2e/run.sh.
+    # fictional scenario in e2e/scenario, and lensai-api's real Api driven through e2e/run.sh.
     # e2e/ is its own cargo workspace, so the ci workflow never builds or runs it.
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -39,8 +39,8 @@ jobs:
       - name: Cluster state on failure
         if: failure()
         run: |
-          kubectl --kubeconfig "$E2E_KUBECONFIG" --context kind-lens-e2e get pods,events -A || true
-          helm --kubeconfig "$E2E_KUBECONFIG" --kube-context kind-lens-e2e list -A || true
+          kubectl --kubeconfig "$E2E_KUBECONFIG" --context kind-lensai-e2e get pods,events -A || true
+          helm --kubeconfig "$E2E_KUBECONFIG" --kube-context kind-lensai-e2e list -A || true
       - name: Delete the cluster
         if: always()
-        run: kind delete cluster --name lens-e2e --kubeconfig "$E2E_KUBECONFIG" || true
+        run: kind delete cluster --name lensai-e2e --kubeconfig "$E2E_KUBECONFIG" || true

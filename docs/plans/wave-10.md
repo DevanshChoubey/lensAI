@@ -1,5 +1,7 @@
 # Wave 10: custom resources foundation and delivery (Argo CD, Flux, Argo Rollouts)
 
+lensAI (formerly lens-oss). Names below are the current ones.
+
 Source of the capability list: a private research catalogue of public release notes (kept outside the repo) (public release
 notes of a commercial desktop Kubernetes app, read 2026-11-30). It informs **what** to build. Nothing in it
 (names, layout, wording, screenshots) is design input. The mock is the contract (F5), and every screen
@@ -8,7 +10,7 @@ below is drawn there first. Product names in this plan are the upstream open-sou
 
 Done when:
 
-- **Operator presence is honest.** For every operator family the app knows, lens-api answers one closed
+- **Operator presence is honest.** For every operator family the app knows, lensai-api answers one closed
   `OperatorPresence`: `Installed { served_versions }`, `NotInstalled` (no CRD), `NotReadable { reason }`
   (CRD present, list forbidden) or `UnsupportedVersion { served, known }` (CRD present, no version this app
   parses). A screen for an absent operator says so with the CRD it looked for, never an empty list (A1).
@@ -21,7 +23,7 @@ Done when:
   `Degraded`). A string the app does not know is `Unsupported { reason: "unknown <field> '<value>'" }`,
   never mapped to the nearest value (A3).
 - **Every action is a gated patch bound to resourceVersion** (A4/A5), with a dry run (`dryRun=All`) shown
-  in the confirmation, through one new generic `gated_merge_patch(gvk, ns, name, rv, patch)` in lens-api.
+  in the confirmation, through one new generic `gated_merge_patch(gvk, ns, name, rv, patch)` in lensai-api.
   Actions that only request work from a controller (refresh, reconcile) say in the confirmation that the
   effect depends on the controller and is not verified by the app.
 - **"Managed by" is shown everywhere a workload is shown**: Argo CD tracking
@@ -35,19 +37,19 @@ Done when:
 
 ## Step 0 (serial, before fan-out)
 
-Engine, no UI: `lens_core::operators` (presence, closed status enums, `ManagedBy`), the generic watcher,
+Engine, no UI: `lensai_core::operators` (presence, closed status enums, `ManagedBy`), the generic watcher,
 `gated_merge_patch`, fixture backend states for every mock state, `SrelensBackend` stubs answering
-`Unsupported { "not wired yet" }`. lens-app: a "Delivery" sidebar group and empty screens with the
+`Unsupported { "not wired yet" }`. lensai-app: a "Delivery" sidebar group and empty screens with the
 not-installed state only, so the task agents do not all edit the nav file.
 
 ## Tasks (after step 0; disjoint modules)
 
 | Task | Owner crate | What |
 |---|---|---|
-| 10a Argo CD engine | lens-api | Applications, ApplicationSets, AppProjects (`argoproj.io/v1alpha1`); repositories and clusters from labelled Secrets (metadata only); attention list (engine rule: not Healthy or not Synced for more than one watch interval); resources of an Application from `status.resources`; Refresh (annotation `argocd.argoproj.io/refresh: normal`) and Sync (patch `operation.sync`), single and bulk, each gated; "open web UI" only from a URL the user typed in Settings. |
-| 10b Flux engine | lens-api | Sources (GitRepository, OCIRepository, HelmRepository, HelmChart, Bucket), Kustomization, HelmRelease, image automation, notification Alert/Provider/Receiver; Ready condition and last applied revision; live feed from Events of `involvedObject.apiVersion` in `*.toolkit.fluxcd.io`; reconcile (annotation `reconcile.fluxcd.io/requestedAt`), suspend and resume (`spec.suspend`), each gated. |
-| 10c Rollouts engine | lens-api | Rollout and AnalysisRun (`argoproj.io/v1alpha1`); step progress from `status.currentStepIndex` against `spec.strategy.*.steps`; pause (`spec.paused`), promote and retry/abort through the status subresource fields the upstream CLI patches (exact fields derived from the upstream docs with read date in the test), each gated. |
-| 10d screens | lens-app | Delivery home (per tool: counts by health, attention list), lists and details for every kind above, the action confirmations, Managed-by chip on workload details. Only after M10 is in the mock. |
+| 10a Argo CD engine | lensai-api | Applications, ApplicationSets, AppProjects (`argoproj.io/v1alpha1`); repositories and clusters from labelled Secrets (metadata only); attention list (engine rule: not Healthy or not Synced for more than one watch interval); resources of an Application from `status.resources`; Refresh (annotation `argocd.argoproj.io/refresh: normal`) and Sync (patch `operation.sync`), single and bulk, each gated; "open web UI" only from a URL the user typed in Settings. |
+| 10b Flux engine | lensai-api | Sources (GitRepository, OCIRepository, HelmRepository, HelmChart, Bucket), Kustomization, HelmRelease, image automation, notification Alert/Provider/Receiver; Ready condition and last applied revision; live feed from Events of `involvedObject.apiVersion` in `*.toolkit.fluxcd.io`; reconcile (annotation `reconcile.fluxcd.io/requestedAt`), suspend and resume (`spec.suspend`), each gated. |
+| 10c Rollouts engine | lensai-api | Rollout and AnalysisRun (`argoproj.io/v1alpha1`); step progress from `status.currentStepIndex` against `spec.strategy.*.steps`; pause (`spec.paused`), promote and retry/abort through the status subresource fields the upstream CLI patches (exact fields derived from the upstream docs with read date in the test), each gated. |
+| 10d screens | lensai-app | Delivery home (per tool: counts by health, attention list), lists and details for every kind above, the action confirmations, Managed-by chip on workload details. Only after M10 is in the mock. |
 | 10e live tests | e2e | Hand-written minimal CRDs (no operator image download): presence states, watch delivers a status set through the status subresource, each action's patch lands (annotation or field present, resourceVersion bound, 409 on a stale one). The controller's effect is `pending` (no controller runs). |
 
 ## Mock first (M10)
@@ -65,11 +67,11 @@ is derived from the upstream API reference (read date in the test).
 
 ## As built: step 0 (engine half, 2026-11-30)
 
-Engine only. No lens-app change: the "Delivery" sidebar group and its not-installed screens are a
+Engine only. No lensai-app change: the "Delivery" sidebar group and its not-installed screens are a
 separate task after the mock lands (M10 is not in `design/mock/index.html` yet, so the fixture states
 below follow the "Mock first (M10)" list in words, not a drawn screen).
 
-**lens-core `operators`** (pure, no cluster call)
+**lensai-core `operators`** (pure, no cluster call)
 - `OperatorFamily` (closed: `ArgoCd`, `Flux`, `ArgoRollouts`; later waves add a variant) with the probe CRD
   name, group, plural and the versions the app parses (Argo CD and Rollouts `v1alpha1`, Flux `v1`).
 - `OperatorPresence` (`Installed { served_versions }`, `NotInstalled { crd }`, `NotReadable { reason }`,
@@ -83,16 +85,16 @@ below follow the "Mock first (M10)" list in words, not a drawn screen).
   method is unknown; precedence Argo CD, then Flux, then Helm; Helm means the `meta.helm.sh/release-name`
   annotation; a tracking-id that is not `app:group/Kind:ns/name` claims nothing.
 - `CustomObject` (metadata, `resource_version`, labels, annotations, other top-level fields as JSON; `data`,
-  `stringData`, `binaryData` are dropped, D7) and `GatedPatchTarget`. `serde_json` joined `lens-core`.
+  `stringData`, `binaryData` are dropped, D7) and `GatedPatchTarget`. `serde_json` joined `lensai-core`.
 
-**lens-api**
+**lensai-api**
 - `ClusterBackend::operator_presence`, `watch_objects`, `prepare_merge_patch`, `gated_merge_patch`, each with
   a default answering "not wired yet" (so no other test double changed).
 - `SrelensBackend`: presence from `get_opt` on each probe CRD plus a `list` access review (403 on the CRD is
   `NotReadable`; any other failure is an error, not a state); `watch_objects` is one generic
   `Api<DynamicObject>` + kube-runtime `watcher` through `srelens_kube::kube`, sharing the reducer and the
   event loop (`raw_watch::pump`, extracted from `run`) with the typed watches; the merge patch is
-  `Patch::Merge` with `metadata.resourceVersion` set, `fieldManager=lens-oss`, `dryRun=All` first, a 409 as
+  `Patch::Merge` with `metadata.resourceVersion` set, `fieldManager=lensai`, `dryRun=All` first, a 409 as
   `ActionOutcome::Conflict` (the existing `patch_outcome`). So the "not wired yet" stubs of the brief were not
   needed here: all four generic pieces are real. Not built: Argo CD, Flux and Rollouts specific reads and
   actions (10a to 10c), and the Deployment "managed by" input (interface request).
@@ -109,12 +111,12 @@ below follow the "Mock first (M10)" list in words, not a drawn screen).
   versions (a good patch moves it) and records accepted patches (`applied_patches`).
 
 **Tests and provenance**
-- lens-core `operators::status`: parse tables from gitops-engine `pkg/health/health.go`, argo-cd
+- lensai-core `operators::status`: parse tables from gitops-engine `pkg/health/health.go`, argo-cd
   `types.go` `SyncStatusCode`, argo-rollouts `types.go` `RolloutPhase`, the Flux Kustomization docs `Ready`
   condition, argo-cd operator-manual health docs (all read 2026-11-30). `operators::presence`: derived from
   "Done when". `operators::managed`: derived from "Done when" and the Argo CD resource-tracking docs (read
   2026-11-30).
-- lens-api `api::tests_delivery`: presence states, watch delivery, status parsing on delivered objects, the
+- lensai-api `api::tests_delivery`: presence states, watch delivery, status parsing on delivered objects, the
   gated patch (accepted, stale at confirm = conflict, stale at prepare = rejected dry run, second use of an old
   version, protected context, epoch cancel, empty version), all derived from "Done when" and rules A4/A5.
   `srelens_backend::merge_patch`, `operators`, `custom::objects`: body binding, CRD served versions, 403 vs
@@ -125,9 +127,9 @@ below follow the "Mock first (M10)" list in words, not a drawn screen).
 
 ## As built: 10a, 10b, 10c, 10e (engine half, 2026-11-30)
 
-Engine only, no lens-app change. Branch `wave10/w10-delivery`.
+Engine only, no lensai-app change. Branch `wave10/w10-delivery`.
 
-**lens-core `delivery`** (pure; every unknown status string stays `Unsupported`, no wildcard arms)
+**lensai-core `delivery`** (pure; every unknown status string stays `Unsupported`, no wildcard arms)
 - 10a Argo CD: `ArgoAppRow` (health, sync, source, destination, revisions, operation phase, auto-sync policy,
   attention), `ArgoAppDetail` (conditions, resources, history newest first, operation, `SyncSummary`: what is
   out of sync and what would be pruned; the field-level diff is `Unsupported` with a reason, never guessed),
@@ -145,7 +147,7 @@ Engine only, no lens-app change. Branch `wave10/w10-delivery`.
 - 10e support: `ManagedByReading` (who, which mark, what could not be checked: an Argo CD instance label whose
   tracking method is unknown is "unchecked", never "not managed"), `KindProbe`/`KindPresence` per kind.
 
-**lens-api**
+**lensai-api**
 - `backend_delivery.rs` (one macro line in `backend.rs`): seven new default-unsupported backend methods. srelens
   implementations in `srelens_backend/{delivery,status_patch}.rs`; fixture in
   `fixture_backend/{delivery_reads,delivery_data}.rs`. `Api` surface listed in `docs/interface-requests.md`.
@@ -157,12 +159,12 @@ Engine only, no lens-app change. Branch `wave10/w10-delivery`.
 - `argo_tracking` is `Unknown` with a reason when `argocd-cm` is not found, not unique, not readable, or does not
   set `application.resourceTrackingMethod`.
 
-**Tests and provenance**: lens-core `delivery::*` and lens-api `api::tests_delivery_engine`, `srelens_backend::
+**Tests and provenance**: lensai-core `delivery::*` and lensai-api `api::tests_delivery_engine`, `srelens_backend::
 delivery`. Expected values are derived from the mock and from the Kubernetes CRD docs (status subresource,
 resourceVersion precondition); the shapes recalled from the Argo CD, Flux and Argo Rollouts references are marked
 `pending` (no network this session). `e2e/tests/live/delivery.rs` with hand-written CRDs
 (`e2e/scenario/30-delivery-crds.yaml`, `31-delivery.yaml`) compiles with `cargo build --tests --offline --features
-lens-api/fixtures`; **not run** (owner decides on live runs).
+lensai-api/fixtures`; **not run** (owner decides on live runs).
 
 **Not done / pending**
 - Flux events per object (`watch_flux_events`): no event read was added; the Events list already exists and

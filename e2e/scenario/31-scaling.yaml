@@ -7,7 +7,7 @@ kind: Namespace
 metadata:
   name: scale-e2e
   labels:
-    lens-e2e: "true"
+    lensai-e2e: "true"
 ---
 apiVersion: apps/v1
 kind: Deployment

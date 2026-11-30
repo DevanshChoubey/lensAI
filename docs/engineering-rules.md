@@ -8,7 +8,7 @@ message and the owner's agreement.
 The product's one promise: **never show stale, partial or guessed cluster state as current, and
 never change a cluster without the user's confirmation.** Section A exists to keep it.
 
-The rules adapt Ledgerly's (`DevanshChoubey/tally-oss`, `docs/engineering-rules.md`). The
+The rules adapt the engineering rules of the author's earlier project. The
 Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dependency (section G).
 
 ## A. Correctness: truthful cluster state, confirmed changes
@@ -18,11 +18,11 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
    server missing" and "connection failed" are distinct results, never an empty list. A result
    that covers only part of what was asked (some namespaces forbidden, a page limit hit) says it
    is partial and what is missing.
-2. Freshness is part of the value (`lens_core::Freshness`): live (watch connected), stale (watch
+2. Freshness is part of the value (`lensai_core::Freshness`): live (watch connected), stale (watch
    dropped, with the time it dropped), or snapshot (one list, with the time it was taken). A view
    whose watch has dropped never keeps showing as live. The active context and namespace are
    always visible.
-3. No wildcard (`_ =>`) match arms over the closed domain enums in `lens-core` and `lens-api`
+3. No wildcard (`_ =>`) match arms over the closed domain enums in `lensai-core` and `lensai-api`
    (`Freshness`, `ActionRisk`, `StreamState`, `ResultScope` and any later ones). A new variant must
    fail to compile until every match handles it. Enums mirroring open Kubernetes strings (pod
    phase, condition reason) keep an explicit `Other(String)` variant instead of a wildcard.
@@ -46,7 +46,7 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
    `Vec`), never `HashMap` iteration order. Table sorts are stable.
 8. Resource quantities (CPU, memory, storage) are parsed exactly: CPU as integer millicores,
    bytes as integers. `f32` and `f64` are banned in headless crates (clippy `float_arithmetic`
-   denied); `lens-app` may use them for layout and for display-only ratios, with a reason.
+   denied); `lensai-app` may use them for layout and for display-only ratios, with a reason.
 9. YAML and JSON from the cluster keep unknown fields. Editing writes with server-side apply and a
    named field manager; a field is never dropped silently, and a lost field is a reported warning.
 10. The assistant and the MCP server only read and propose. A proposed change goes through the
@@ -55,7 +55,7 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
     confirmation that applies it.
 11. A context flagged production is changed only through a pull request (owner decision
     2026-11-30: "we will ever have any prod env being touched without PR so let's only do PR hard
-    only"). lens-oss never applies a change there, from the UI, the assistant, the twin or MCP:
+    only"). lensAI never applies a change there, from the UI, the assistant, the twin or MCP:
     every write or destructive action ends in a pull request draft against the object's Git source
     (the Argo CD or Flux source that owns it, else a repository the user linked to the context, matched
     by kind, namespace and name; several matches mean the user picks, never a guess), or `Unsupported { reason }` when no source is known.
@@ -63,7 +63,7 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
     reads (logs, port forward, Secret reveal) and actions that only apply what Git already holds or
     step a release Git defines (Argo CD sync, Flux reconcile, Rollout promote and abort). Not
     offered: restart, cordon, drain, evict, pod and node shell, and the AI CLI handoff (it runs with
-    the user's own rights, so lens-oss cannot hold it to this rule). Turning the production flag off
+    the user's own rights, so lensAI cannot hold it to this rule). Turning the production flag off
     needs the context name typed and is recorded in Audit.
 
 ## B. Code quality
@@ -89,16 +89,16 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
 
 ## C. Complexity and structure
 
-1. Headless crates (everything except `lens-app`) never depend on egui/eframe/wgpu/winit or any UI
+1. Headless crates (everything except `lensai-app`) never depend on egui/eframe/wgpu/winit or any UI
    crate. CI checks this with `cargo tree`.
-2. srelens crates are used from `lens-api` only. `lens-app` never imports `srelens_*`; it talks to
-   `lens-api` and the types in `lens-core`.
-3. One trait per seam: `ClusterBackend` (`lens-api` ↔ srelens), so tests run against recorded
+2. srelens crates are used from `lensai-api` only. `lensai-app` never imports `srelens_*`; it talks to
+   `lensai-api` and the types in `lensai-core`.
+3. One trait per seam: `ClusterBackend` (`lensai-api` ↔ srelens), so tests run against recorded
    fixtures. No other traits or generics until a second implementation exists.
 4. Limits: cognitive complexity 25, function length 80 lines, 7 arguments, type complexity 250.
    Exceeding one needs an `#[expect]` with a reason.
 5. One query path for cluster state: every status, count, readiness figure and age on screen comes
-   from `lens-api`. The UI never derives cluster state (no counting pods, no computing readiness).
+   from `lensai-api`. The UI never derives cluster state (no counting pods, no computing readiness).
 6. No global mutable state. Configuration and the clock (`Clock` value) are passed in.
 7. Modules over 800 lines get split, unless generated or one coherent table of cases.
 8. Crate boundaries are frozen per wave: a task may not change another crate's public interface;
@@ -107,10 +107,10 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
 ## D. Production grade
 
 1. The UI thread never blocks or awaits: no I/O, cluster call, exec, port forward, Helm render or
-   AI call on it. `lens-api` owns one async runtime on background threads. A request returns a
+   AI call on it. `lensai-api` owns one async runtime on background threads. A request returns a
    ticket the screen polls each frame.
 2. Streams (watches, logs, exec, port forwards, events) deliver through bounded channels and wake
-   the UI through a repaint callback (`Fn() + Send + Sync`), so `lens-api` never depends on
+   the UI through a repaint callback (`Fn() + Send + Sync`), so `lensai-api` never depends on
    egui. Many streams run at once; none blocks another.
 3. Backpressure is visible. When a log or event stream outruns the UI, the oldest lines are
    dropped and a "N lines dropped" marker is shown. Nothing is lost silently.
@@ -145,7 +145,7 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
    expected value is wrong, fix it with new provenance (A6) in a separate, explained change.
 4. Tests are hermetic: no network, no live cluster (except the `kind` job), no wall clock (inject
    `Clock`), no machine-specific paths.
-5. Coverage floor: 85% line coverage on `lens-core` and `lens-api` (checked with
+5. Coverage floor: 85% line coverage on `lensai-core` and `lensai-api` (checked with
    `cargo-llvm-cov`), once implemented.
 6. Snapshot changes need a reason in the commit.
 7. Test data is fictional: no real cluster names, hostnames, ARNs, account IDs, IPs, tokens or
