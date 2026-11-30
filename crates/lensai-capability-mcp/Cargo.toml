@@ -37,3 +37,7 @@ tower = { version = "0.5", features = ["util"] }
 # `every_argument_key_in_a_builtin_body_is_a_real_capability_input_field` in
 # `src/prompts.rs`.
 lensai-registry = { path = "../lensai-registry" }
+
+# Not on [workspace.lints] yet: the imported code has gaps against our rules, listed with the
+# plan to close them in docs/plans/imported-backend.md. An empty table says so on purpose.
+[lints]

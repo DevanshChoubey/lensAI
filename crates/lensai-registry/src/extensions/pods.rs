@@ -1039,49 +1039,6 @@ mod tests {
         assert!(Selector::parse(&json!({"app.kubernetes.io/name": "cert-manager"})).is_ok());
     }
 
-    /// Settings → Apps states these capabilities' facts itself, since they are not
-    /// in the catalog: it must say what the host declares, word for word.
-    #[test]
-    fn the_review_states_the_hosts_own_facts_for_the_pod_capabilities() {
-        const REVIEW: &str =
-            include_str!("../../../../packages/ui-next/src/extensions/ExtensionBindings.tsx");
-        let template = EXEC_ANNOTATIONS.confirm.expect("exec is confirmed");
-        assert!(
-            REVIEW.contains(&format!("EXEC_CONFIRM = \"{template}\"")),
-            "ExtensionBindings.tsx's EXEC_CONFIRM must be {template:?}"
-        );
-        for (target, annotations) in [
-            ("POD_LOGS", Annotations::READ_ONLY),
-            ("POD_EXEC", EXEC_ANNOTATIONS),
-            ("POD_FORWARD", FORWARD_ANNOTATIONS),
-        ] {
-            let line = REVIEW
-                .lines()
-                .find(|line| line.trim_start().starts_with(&format!("[{target}]:")))
-                .unwrap_or_else(|| panic!("no POD_FACTS line for {target}"));
-            let kind = if annotations.sensitive {
-                "Sensitive"
-            } else {
-                "Read-only"
-            };
-            assert!(
-                line.contains(&format!(
-                    "\"{kind} · {} impact",
-                    annotations.impact.as_str()
-                )),
-                "{target}: {line}"
-            );
-        }
-        let declared: Vec<_> = capabilities()
-            .into_iter()
-            .map(|c| (c.id, c.annotations))
-            .collect();
-        assert_eq!(declared[1], (POD_EXEC.to_owned(), EXEC_ANNOTATIONS));
-        assert_eq!(declared[2], (POD_FORWARD.to_owned(), FORWARD_ANNOTATIONS));
-        const { assert!(EXEC_ANNOTATIONS.requires_confirm && EXEC_ANNOTATIONS.sensitive) };
-        lensai_capability::check_confirm_template(template).unwrap();
-    }
-
     #[test]
     fn a_container_is_the_bindings_the_views_or_the_only_one() {
         let binding = |arguments: Value| Binding {

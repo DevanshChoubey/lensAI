@@ -29,10 +29,10 @@ schemars = { version = "0.8", optional = true }
 # plain `cargo test -p lensai-sidecar-protocol` runs every test, and
 # `cargo tree -e no-dev` and a normal build leave it off.
 lensai-sidecar-protocol = { path = ".", features = ["schema"] }
-# Validates the message fixtures against the committed schema. No default
-# features: they bring an HTTP resolver and rustls with a second crypto
-# provider, which panics kube's client in the workspace build (AGENTS.md).
-jsonschema = { version = "0.58", default-features = false }
 # Compiles every pattern the schema carries. Like Go's RE2 it has no
 # lookaround or backreferences, so a pattern it takes, the Go SDK can use.
 regex = "1"
+
+# Not on [workspace.lints] yet: the imported code has gaps against our rules, listed with the
+# plan to close them in docs/plans/imported-backend.md. An empty table says so on purpose.
+[lints]

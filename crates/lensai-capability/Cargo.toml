@@ -28,3 +28,7 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
 serde = { version = "1", features = ["derive"] }
+
+# Not on [workspace.lints] yet: the imported code has gaps against our rules, listed with the
+# plan to close them in docs/plans/imported-backend.md. An empty table says so on purpose.
+[lints]

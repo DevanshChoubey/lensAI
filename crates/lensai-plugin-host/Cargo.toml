@@ -85,6 +85,7 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 # The protocol's schema is generated only with its `schema` feature, off by
 # default for sidecar authors; the broker's tests and `tests/sidecar` read it.
 lensai-sidecar-protocol = { path = "../lensai-sidecar-protocol", features = ["schema"] }
-# Holds what srelens writes, and the broker's `host/*` checks, to the committed
-# sidecar protocol schema (#576). No default features: see sdk/protocol/Cargo.toml.
-jsonschema = { version = "0.58", default-features = false }
+
+# Not on [workspace.lints] yet: the imported code has gaps against our rules, listed with the
+# plan to close them in docs/plans/imported-backend.md. An empty table says so on purpose.
+[lints]

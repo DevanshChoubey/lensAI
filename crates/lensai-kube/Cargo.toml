@@ -69,3 +69,7 @@ bytes = "1"
 form_urlencoded = "1"
 http-body = "1"
 http-body-util = "0.1"
+
+# Not on [workspace.lints] yet: the imported code has gaps against our rules, listed with the
+# plan to close them in docs/plans/imported-backend.md. An empty table says so on purpose.
+[lints]

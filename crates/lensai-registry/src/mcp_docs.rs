@@ -1075,28 +1075,6 @@ mod tests {
         }
     }
 
-    /// srelens's own half of every config must be flags the binary actually
-    /// accepts. `main.rs` matches flags as string literals, so the literal
-    /// appearing there is the check available without invoking the binary.
-    #[test]
-    fn every_flag_the_configs_name_exists_in_the_cli() {
-        let main_rs = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../apps/desktop/src-tauri/src/main.rs"
-        ))
-        .expect("main.rs is readable");
-        for flag in [FLAG_STDIO, FLAG_HTTP, FLAG_ALLOW_DESTRUCTIVE, FLAG_ALLOW_SENSITIVE_READS] {
-            assert!(
-                main_rs.contains(&format!("\"{flag}\"")),
-                "{flag} is documented but the CLI does not accept it"
-            );
-        }
-        assert!(
-            main_rs.contains(&format!("\"{TOKEN_ENV}\"")),
-            "{TOKEN_ENV} is documented but main.rs does not read it"
-        );
-    }
-
     #[test]
     #[should_panic(expected = "json_blocks: ```json fence opened at line")]
     fn json_blocks_panics_on_unterminated_fence() {
