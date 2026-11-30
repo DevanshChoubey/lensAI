@@ -3,20 +3,25 @@
 //! details (two fact columns, Resources and History) when it is expanded. Sync is an
 //! [`OpsAsk::ArgoSync`]; the dialog shows the engine's dry run and warnings.
 //!
-//! Left out (listed in the report): the bulk tick column and "Sync N applications", Refresh and
-//! Hard refresh (the mock draws none of them on this screen's rows).
+//! The tick column and the toolbar's "Sync N applications" (Wave 15): ticks are kept while the
+//! filter hides their rows and counted ("N selected, M hidden by the filter"), and the sync
+//! covers every ticked application ([`OpsRequest::SyncMany`]).
+//!
+//! Left out (listed in the report): Refresh and Hard refresh (the mock draws none of them on this
+//! screen's rows).
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
 use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
-use crate::shell::ContentCtx;
-use egui::Ui;
+use crate::shell::{ContentCtx, FilterSpec, matches_any};
+use egui::{RichText, Ui};
 use lensai_api::ChangeKind;
 use lensai_core::{
     ArgoAppDetail, ArgoAppRow, AutoSync, Initiator, OperatorFamily, QueryResult, Reported,
 };
+use std::collections::BTreeSet;
 
 const ICON: &str = egui_phosphor::regular::GIT_BRANCH;
 
@@ -61,26 +66,30 @@ pub(super) fn show(
         states::empty(ui, &theme, "Argo CD applications", "this scope", true);
         return;
     }
-    let rows: Vec<Row> = apps.iter().map(|a| row(ctx, a)).collect();
+    let shown = filter_field(ui, ctx, sub, apps);
+    let ticks = Ticks::of(&mut sub.ticks, apps, &shown);
+    let all: Vec<Row> = apps.iter().map(|a| row(ctx, a, &sub.ticks)).collect();
+    let rows: Vec<Row> = shown.iter().map(|a| row(ctx, a, &sub.ticks)).collect();
+    let mut bar = None;
     let list = ListPane {
         id: "argo-apps",
-        columns: vec![
-            common::column("Application", None, false),
-            common::column("Health", Some(150.0), false),
-            common::column("Sync", Some(120.0), false),
-            common::column("Destination", Some(170.0), true),
-            common::column("Git revision", Some(120.0), true),
-            common::column("Last sync", Some(90.0), false),
-        ],
+        columns: columns(),
         rows: &rows,
         labels: ("Application", "Close details"),
     };
-    common::list_with_pane(
+    common::filtered_list_with_pane(
         ui,
         ctx,
         sub,
-        &list,
-        |ui, ctx| unknown_banner(ui, ctx, apps),
+        (&list, &all),
+        |ui, ctx| {
+            bar = toolbar(ui, ctx, feed, &ticks);
+            // The notice names every application it is about, shown or hidden by the filter.
+            unknown_banner(ui, ctx, apps);
+            if shown.is_empty() {
+                common::no_match(ui, ctx, ("application", "applications"), apps.len());
+            }
+        },
         |ui, ctx, key, expanded, tab| {
             let Some(app) = apps.iter().find(|a| key_of(a) == key) else {
                 return;
@@ -94,6 +103,7 @@ pub(super) fn show(
             pane(ui, ctx, (app, detail), (expanded, tab), feed, out);
         },
     );
+    apply(bar, sub, ticks, out);
     common::muted(
         ui,
         &theme,
@@ -101,6 +111,150 @@ pub(super) fn show(
          controller. lensAI shows them as reported. Click a row for its details; double click \
          for the full page.",
     );
+}
+
+/// The ticked applications, in the list's order, and how many of them the filter hides.
+struct Ticks {
+    /// `(namespace, name)` of each ticked application.
+    apps: Vec<(String, String)>,
+    hidden: usize,
+}
+
+impl Ticks {
+    /// Reads the ticks against the list. A tick whose application left the list is dropped: it
+    /// can no longer be synced.
+    fn of(ticks: &mut BTreeSet<String>, apps: &[ArgoAppRow], shown: &[&ArgoAppRow]) -> Self {
+        ticks.retain(|k| apps.iter().any(|a| key_of(a) == *k));
+        let ticked: Vec<&ArgoAppRow> = apps.iter().filter(|a| ticks.contains(&key_of(a))).collect();
+        let hidden = ticked
+            .iter()
+            .filter(|a| !shown.iter().any(|s| key_of(s) == key_of(a)))
+            .count();
+        Self {
+            apps: ticked
+                .iter()
+                .map(|a| (a.namespace.clone().unwrap_or_default(), a.name.clone()))
+                .collect(),
+            hidden,
+        }
+    }
+}
+
+/// What the toolbar asked for.
+#[derive(Clone, Copy)]
+enum Bar {
+    Sync,
+    Clear,
+}
+
+/// The bulk toolbar (the mock's `bar`): how many are ticked and how many of those the filter
+/// hides, "Sync N applications" (gated like Sync, rule A11) and Clear.
+fn toolbar(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>, ticks: &Ticks) -> Option<Bar> {
+    let theme = ctx.theme;
+    let n = ticks.apps.len();
+    let said = match (n, ticks.hidden) {
+        (0, _) => "Tick applications to sync several at once".to_owned(),
+        (n, 0) => format!("{n} selected"),
+        (n, hidden) => format!("{n} selected, {hidden} hidden by the filter"),
+    };
+    let label = match n {
+        0 => "Sync applications".to_owned(),
+        1 => "Sync 1 application".to_owned(),
+        n => format!("Sync {n} applications"),
+    };
+    let name = format!("{n} applications");
+    let namespace = common_namespace(&ticks.apps);
+    let mut asked = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.label(RichText::new(said).color(theme.palette.ink_3));
+        let sync = a11::Action {
+            kind: ChangeKind::ArgoSync,
+            target: (namespace, "Application", &name),
+            button: (egui_phosphor::regular::ARROWS_CLOCKWISE, &label),
+            primary: false,
+        };
+        if ui
+            .add_enabled_ui(n > 0, |ui| a11::action(ui, ctx, feed, &sync))
+            .inner
+        {
+            asked = Some(Bar::Sync);
+        }
+        if n > 0 && common::button(ui, &theme, ("", "Clear"), false) {
+            asked = Some(Bar::Clear);
+        }
+    });
+    ui.add_space(8.0);
+    asked
+}
+
+/// Does what the toolbar asked: the bulk sync goes to the app; Clear drops every tick.
+fn apply(bar: Option<Bar>, sub: &mut Sub, ticks: Ticks, out: &mut Vec<Out>) {
+    match bar {
+        Some(Bar::Sync) => out.push(Out::Ops(OpsRequest::SyncMany(ticks.apps))),
+        Some(Bar::Clear) => sub.ticks.clear(),
+        None => {}
+    }
+}
+
+/// The namespace every ticked application shares, or words that say they differ (never `None`,
+/// which would read as cluster-scoped).
+fn common_namespace(apps: &[(String, String)]) -> Option<&str> {
+    let first = apps.first().map(|(ns, _)| ns.as_str())?;
+    Some(if apps.iter().all(|(ns, _)| ns == first) {
+        first
+    } else {
+        "several"
+    })
+}
+
+/// Draws the header filter and returns the applications it lets through. ↓ or Enter in the
+/// field moves to the first of them.
+fn filter_field<'a>(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    sub: &mut Sub,
+    apps: &'a [ArgoAppRow],
+) -> Vec<&'a ArgoAppRow> {
+    let filter = ctx.filter().to_owned();
+    let shown: Vec<&ArgoAppRow> = apps.iter().filter(|a| matches(a, &filter)).collect();
+    let spec = FilterSpec {
+        noun: "applications",
+        shown: shown.len(),
+        total: apps.len(),
+        by_namespace: true,
+        hint: Some("Filter by name, project or namespace"),
+        to_rows: true,
+    };
+    if ctx.filter_field(ui, &spec) {
+        sub.keys.step += 1;
+    }
+    shown
+}
+
+/// The list's columns, in the mock's order.
+fn columns() -> Vec<crate::screens::table::Column> {
+    vec![
+        common::column("", Some(28.0), false),
+        common::column("Application", None, false),
+        common::column("Health", Some(150.0), false),
+        common::column("Sync", Some(120.0), false),
+        common::column("Destination", Some(170.0), true),
+        common::column("Git revision", Some(120.0), true),
+        common::column("Last sync", Some(90.0), false),
+    ]
+}
+
+/// Whether the header filter lets `app` through: its name, its project or the namespace it
+/// deploys to (the mock's `lfAny(a.n, a.proj, a.dest)`). Its own namespace is not matched: every
+/// Application lives in Argo CD's namespace, so it would match every row.
+pub(super) fn matches(app: &ArgoAppRow, filter: &str) -> bool {
+    let fields = [
+        Some(app.name.as_str()),
+        app.project.as_deref(),
+        app.destination.namespace.as_deref(),
+    ];
+    matches_any(filter, fields.into_iter().flatten())
 }
 
 /// The list key of an application.
@@ -116,12 +270,13 @@ fn detail_key(app: &ArgoAppRow) -> DetailKey {
     }
 }
 
-fn row(ctx: &ContentCtx<'_>, a: &ArgoAppRow) -> Row {
+fn row(ctx: &ContentCtx<'_>, a: &ArgoAppRow, ticks: &BTreeSet<String>) -> Row {
     let (ht, hl) = words::health(&a.health);
     let (st, sl) = words::sync(&a.sync);
+    let key = key_of(a);
     Row {
-        key: key_of(a),
         cells: vec![
+            Cell::Tick(ticks.contains(&key), format!("Select {}", a.name)),
             Cell::Name(a.name.clone()),
             Cell::Pill(ht, hl),
             Cell::Pill(st, sl),
@@ -133,6 +288,7 @@ fn row(ctx: &ContentCtx<'_>, a: &ArgoAppRow) -> Row {
             ),
             Cell::Muted(common::ago(a.last_sync, ctx.view.now, "never")),
         ],
+        key,
     }
 }
 

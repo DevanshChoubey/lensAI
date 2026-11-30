@@ -30,6 +30,8 @@ mod helm_view;
 mod node_shell;
 mod node_shell_view;
 mod ops;
+mod ops_bulk;
+mod ops_bulk_view;
 mod ops_show;
 mod ops_view;
 mod origin;
@@ -41,6 +43,7 @@ pub use apply::ApplyEnd;
 pub use helm::{HelmEnd, HelmKind, HelmRan};
 pub use node_shell::NodeShellEnd;
 pub use ops::{OpsEnd, OpsOpen, OpsPrep, OpsStart, PrDraftHook};
+pub use ops_bulk::{BulkItem, BulkOpen};
 pub(crate) use ops_view::pr_draft_slot;
 pub use origin::NotOpened;
 pub use reveal::{RevealView, ShownView};
@@ -416,6 +419,8 @@ pub struct Confirmations {
     ops: Option<ops::OpsDialog>,
     /// How the last operator dialog ended, until the app takes it.
     ops_end: Option<OpsEnd>,
+    /// The bulk Argo CD sync confirmation (Wave 15), when one is open. It ends in `ops_end`.
+    bulk: Option<ops_bulk::BulkDialog>,
 }
 
 impl Confirmations {
@@ -437,6 +442,7 @@ impl Confirmations {
             || self.node_shell.is_some()
             || self.helm.is_some()
             || self.ops.is_some()
+            || self.bulk.is_some()
     }
 
     /// The open dialog, if any.
@@ -615,6 +621,9 @@ impl Confirmations {
         if self.ops.as_ref().is_some_and(|d| !d.is_in_flight()) {
             self.ops = None;
         }
+        if self.bulk.as_ref().is_some_and(|d| !d.is_in_flight()) {
+            self.bulk = None;
+        }
     }
 
     /// Draws the dialog and the toast, and turns a finished action into the toast.
@@ -644,6 +653,7 @@ impl Confirmations {
         self.show_node_shell(ctx, theme, api);
         self.show_helm(ctx, theme, api);
         self.show_ops(ctx, theme, api, now);
+        self.show_bulk(ctx, theme, api, now);
         if let Some(toast) = &self.toast {
             match toast.until.duration_since(now) {
                 Ok(left) if !left.is_zero() => {
@@ -666,6 +676,7 @@ impl fmt::Debug for Confirmations {
             .field("apply_open", &self.apply.is_some())
             .field("helm_open", &self.helm.is_some())
             .field("ops_open", &self.ops.is_some())
+            .field("bulk", &self.bulk)
             .finish_non_exhaustive()
     }
 }

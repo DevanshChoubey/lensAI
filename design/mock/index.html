@@ -991,15 +991,20 @@ const escH = s => String(s).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"
 const lfSpans = () => S.ns.length!==1;
 function lfMatch(name, ns){ const q=lfText().trim().toLowerCase(); if(!q) return true;
   return String(name).toLowerCase().includes(q) || (!!ns && lfSpans() && String(ns).toLowerCase().includes(q)); }
+/* W15: lists whose rows carry more than a name and a namespace (Argo CD, Flux, Secrets, Helm) match a fixed set of
+   shown fields, listed in the placeholder. Never a value the row does not show (a Secret's keys or values). */
+function lfAny(...fields){ const q=lfText().trim().toLowerCase(); if(!q) return true;
+  return fields.some(v=>v!=null && String(v).toLowerCase().includes(q)); }
 function lfField(f){
   const q = lfText(), on = q.trim()!=="";
-  const ph = f.ns && lfSpans() ? "Filter by name or namespace" : "Filter by name";
+  const ph = f.ph || (f.ns && lfSpans() ? "Filter by name or namespace" : "Filter by name");
   return `<label class="search lf ${on?"on":""}" title="Filter this list (/). Esc clears, then leaves the field.">${ic("funnel-simple")}<input id="lf" aria-label="Filter ${f.noun}" placeholder="${ph}" value="${escH(q)}" autocomplete="off" spellcheck="false">${on?`<span class="lf-n" aria-live="polite">${f.shown} of ${f.total}</span><button class="lf-x" data-act="lfclear" aria-label="Clear filter" title="Clear filter (Esc)">${ic("x")}</button>`:`<kbd>/</kbd>`}</label>`;
 }
 /* "No rows match": only when the list has rows and the filter hides all of them. Never stands in for the empty,
    forbidden, partial or not-installed states, which keep their own wording. */
-function noMatch(noun, total){
-  return `<div class="empty" role="status"><div class="eic">${ic("funnel-simple")}</div><h2>No ${noun} match “${escH(lfText().trim())}”</h2>The list has ${total} ${noun}${S.ns.length?` in ${S.ns.join(", ")}`:""}; the filter hides all of them. This is the filter, not an empty ${S.ns.length?"namespace":"cluster"}.<div style="margin-top:12px"><button class="btn" data-act="lfclear">${ic("x")}Clear filter <kbd>Esc</kbd></button></div></div>`;
+function noMatch(noun, total, scoped=true){   /* scoped=false: a list the namespace scope does not narrow (Argo CD, Flux, Secrets, Helm) */
+  const ns = scoped && S.ns.length;
+  return `<div class="empty" role="status"><div class="eic">${ic("funnel-simple")}</div><h2>No ${noun} match “${escH(lfText().trim())}”</h2>The list has ${total} ${noun}${ns?` in ${S.ns.join(", ")}`:""}; the filter hides all of them. This is the filter, not an empty ${ns?"namespace":"cluster"}.<div style="margin-top:12px"><button class="btn" data-act="lfclear">${ic("x")}Clear filter <kbd>Esc</kbd></button></div></div>`;
 }
 const NAV_GROUPS = new Set(NAV.map(g=>g[0]));
 /* W14: one header row. A plain group label ("Workloads") is dropped, since the sidebar and the tab already say it;
@@ -1526,11 +1531,15 @@ SCREENS.helm = () => {
   const cur = rows.find(r=>r.name===helmCur()) || null;   /* no row is open until one is picked (object side pane) */
   const partial = S.data==="partial" ? `<div class="notice warn"><div><div class="tt">Partial list: 2 namespaces are not readable</div>Releases in 3 of 5 namespaces are shown. Your credentials are not allowed to list secrets in <code>ingress</code> and <code>kube-system</code>, so releases there (edge-proxy among them) are missing, not absent.</div></div>` : "";
   const unread = S.helm==="unreadable" ? `<div class="notice warn"><div><div class="tt">1 release could not be read</div>The Secret <code>sh.helm.release.v1.legacy-batch.v2</code> in batch did not decode. It is listed from its name only. Its chart, status and values are unknown.</div></div>` : "";
-  const extraRow = S.helm==="unreadable" ? `<tr style="cursor:default"><td class="nm">legacy-batch</td><td class="opt">batch</td><td><span class="muted">unknown</span></td><td class="opt"><span class="muted">unknown</span></td><td class="num">2</td><td><span class="st warn">Could not be read</span></td><td class="muted opt">unknown</td></tr>` : "";
-  const listPane = `<div class="vb-main">${helmBanner()}${partial}${unread}<table class="t"><thead><tr><th>Release</th><th class="opt">Namespace</th><th>Chart</th><th class="opt">App version</th><th class="num">Revision</th><th>Status</th><th class="opt">Updated</th></tr></thead><tbody>
-  ${rows.map(r=>`<tr data-act="helmsel" data-k="${r.name}" aria-selected="${!!cur&&r.name===cur.name}"><td class="nm">${r.name}</td><td class="opt">${r.ns}</td><td>${r.chart}</td><td class="opt">${r.app}</td><td class="num">${r.rev}</td><td><span class="st ${stClass(r.st)}">${r.st}</span>${r.bad?' <span class="badge bad">pods failing</span>':""}</td><td class="muted opt">${r.upd}</td></tr>`).join("")}${extraRow}
-  </tbody></table></div>`;
-  const head = hd(snapNote, `<button class="btn primary" data-form="install" title="Install needs chart repositories and the network. It is built in a later wave.">Install chart</button>`);
+  /* W15 filter: release name, chart and namespace. The unreadable release has only its name and namespace, so the
+     filter matches those; its notice above stays whatever the filter hides. */
+  const shown = rows.filter(r=>lfAny(r.name, r.chart, r.ns)), extraShown = S.helm==="unreadable" && lfAny("legacy-batch", "batch");
+  const total = rows.length + (S.helm==="unreadable"?1:0), nShown = shown.length + (extraShown?1:0);
+  const extraRow = extraShown ? `<tr style="cursor:default"><td class="nm">legacy-batch</td><td class="opt">batch</td><td><span class="muted">unknown</span></td><td class="opt"><span class="muted">unknown</span></td><td class="num">2</td><td><span class="st warn">Could not be read</span></td><td class="muted opt">unknown</td></tr>` : "";
+  const listPane = `<div class="vb-main">${helmBanner()}${partial}${unread}${!nShown ? noMatch("releases", total, false) : `<table class="t"><thead><tr><th>Release</th><th class="opt">Namespace</th><th>Chart</th><th class="opt">App version</th><th class="num">Revision</th><th>Status</th><th class="opt">Updated</th></tr></thead><tbody>
+  ${shown.map(r=>`<tr data-act="helmsel" data-k="${r.name}" aria-selected="${!!cur&&r.name===cur.name}"><td class="nm">${r.name}</td><td class="opt">${r.ns}</td><td>${r.chart}</td><td class="opt">${r.app}</td><td class="num">${r.rev}</td><td><span class="st ${stClass(r.st)}">${r.st}</span>${r.bad?' <span class="badge bad">pods failing</span>':""}</td><td class="muted opt">${r.upd}</td></tr>`).join("")}${extraRow}
+  </tbody></table>`}</div>`;
+  const head = header("Helm releases", "Packages", snapNote, `<button class="btn primary" data-form="install" title="Install needs chart repositories and the network. It is built in a later wave.">Install chart</button>`, {noun:"releases", total, shown:nShown, ph:"Filter by release, chart or namespace"});
   if (cur && S.pane==="expanded") return head + `<div class="vb"><div class="expanded-page"><div class="in">${paneBar("expanded","Release")}${helmDetail(cur)}</div></div></div>`;
   return head + `<div class="vb">${cur?splitHtml(listPane, paneBar("open","Release")+helmDetail(cur)):listPane}</div>`;
 };
@@ -1620,12 +1629,31 @@ SCREENS.crds = () => header("Custom resources", "Discovered when the context ope
       ? `<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${n}</span><span class="badge warn">forbidden</span></div>`
       : `<a data-gsel="crds:${n}" style="display:flex;justify-content:space-between;padding:3px 0;cursor:pointer;${isSel("crds",n)?"color:var(--accent);font-weight:600":""}"><span>${n}</span><span class="muted">${c}</span></a>`; }).join("")}</div>`).join("")}</div>`);
 
-const SECRETS = [["payments-gateway-db","payments","Opaque",3,"240d"],["checkout-api-tls","checkout","kubernetes.io/tls",2,"60d"],["registry-pull","checkout","kubernetes.io/dockerconfigjson",1,"300d"]];
-SCREENS.secrets = () => header("Secrets", "Config", S.rbac==="ok"?"14 secrets":"") + (S.rbac!=="ok"
+/* W15: 14 rows, so the list agrees with the "14" in the sidebar and the header (it had 3). Fictional names. SECRET_META
+   gives the added rows key names that agree with their Keys count, and what uses them; the first three keep their
+   Wave 1 details. */
+const SECRETS = [["payments-gateway-db","payments","Opaque",3,"240d"],["checkout-api-tls","checkout","kubernetes.io/tls",2,"60d"],["registry-pull","checkout","kubernetes.io/dockerconfigjson",1,"300d"],
+  ["payments-gateway-tls","payments","kubernetes.io/tls",2,"31d"],["fraud-score-model-key","payments","Opaque",1,"90d"],["payments-webhook-signing","payments","Opaque",1,"52d"],
+  ["orders-queue","checkout","Opaque",3,"120d"],["cart-worker-env","checkout","Opaque",4,"120d"],["ledger-sync-db","ledger-sync","Opaque",3,"14d"],
+  ["checkout-api-oauth","checkout","Opaque",2,"75d"],["edge-proxy-tls","ingress","kubernetes.io/tls",2,"60d"],["metrics-relay-token","monitoring","kubernetes.io/service-account-token",3,"55d"],
+  ["metrics-relay-basic-auth","monitoring","kubernetes.io/basic-auth",2,"55d"],["legacy-batch-env","batch","Opaque",4,"400d"]];
+const SECRET_META = {
+  "payments-gateway-tls":{used:"Ingress payments"}, "edge-proxy-tls":{used:"Ingress shop"},
+  "fraud-score-model-key":{keys:["model-key"], used:"StatefulSet fraud-score"}, "payments-webhook-signing":{keys:["signing-key"], used:"Deployment payments-gateway"},
+  "orders-queue":{keys:["host","user","password"], used:"TriggerAuthentication orders-queue-auth"}, "cart-worker-env":{keys:["QUEUE_URL","QUEUE_USER","QUEUE_PASSWORD","LOG_LEVEL"], used:"Deployment cart-worker"},
+  "ledger-sync-db":{used:"Deployment ledger-sync-api"}, "checkout-api-oauth":{keys:["client-id","client-secret"], used:"Deployment checkout-api"},
+  "metrics-relay-token":{used:"ServiceAccount metrics-relay"}, "metrics-relay-basic-auth":{used:"Deployment metrics-relay"},
+  "legacy-batch-env":{keys:["DB_HOST","DB_USER","DB_PASSWORD","REPORT_BUCKET"], used:"CronJob legacy-batch"},
+};
+const secretKeys = s => SECRET_META[s[0]]?.keys || (s[2].includes("tls")?["tls.crt","tls.key"]:s[2].includes("docker")?[".dockerconfigjson"]:s[2].includes("service-account")?["ca.crt","namespace","token"]:s[2].includes("basic-auth")?["username","password"]:["host","user","password"]);
+/* Secrets filter: name, type and namespace (the list always spans namespaces). Never key names, never values: only
+   what the row shows is matched, and the field's text is not sent anywhere (rule C5, display only). */
+SCREENS.secrets = () => { const rows = SECRETS.map((s,i)=>[s,i]), shown = rows.filter(([s])=>lfAny(s[0], s[2], s[1]));
+  return header("Secrets", "Config", S.rbac==="ok"?`${SECRETS.length} secrets`:"", "", S.rbac==="ok"?{noun:"secrets", total:SECRETS.length, shown:shown.length, ph:"Filter by name, type or namespace"}:null) + (S.rbac!=="ok"
   ? `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("lock-simple")}</div><h2>You cannot list secrets here</h2>Your credentials for ${ctx().name} are not allowed to <code>list secrets</code> in ${S.ns.length?S.ns.join(", "):"any namespace"}. This is an RBAC refusal, not an empty list. Ask a cluster admin for the <code>secrets: list</code> permission, or switch context.<div style="margin-top:12px"><button class="btn">Copy the refusal</button></div></div></div></div>`
-  : wrap(`<table class="t"><thead><tr><th>Name</th><th>Namespace</th><th>Type</th><th class="num">Keys</th><th class="num">Age</th></tr></thead><tbody>
-  ${SECRETS.map(([n,ns,t,k,a],i)=>`<tr data-gsel="secrets:${i}" aria-selected="${isSel("secrets",i)}"><td class="nm">${n}</td><td>${ns}</td><td>${t}</td><td class="num">${k}</td><td class="num muted">${a}</td></tr>`).join("")}
-  </tbody></table><div class="muted" style="margin-top:10px">Values stay hidden until you reveal them, and they never go to logs or the assistant.</div>`));
+  : wrap(`${!shown.length ? noMatch("secrets", SECRETS.length, false) : `<table class="t"><thead><tr><th>Name</th><th>Namespace</th><th>Type</th><th class="num">Keys</th><th class="num">Age</th></tr></thead><tbody>
+  ${shown.map(([[n,ns,t,k,a],i])=>`<tr data-gsel="secrets:${i}" aria-selected="${isSel("secrets",i)}"><td class="nm">${n}</td><td>${ns}</td><td>${t}</td><td class="num">${k}</td><td class="num muted">${a}</td></tr>`).join("")}
+  </tbody></table>`}<div class="muted" style="margin-top:10px">Values stay hidden until you reveal them, and they never go to logs or the assistant. The filter matches name, type and namespace only, never key names or values.</div>`)); };
 
 SCREENS.toolbox = () => header("Toolbox", "Tools", "") + `<div class="vb"><div class="vb-main"><div class="grid g2">
   <div class="panel"><h2>Command-line tools</h2><table class="t"><tbody>
@@ -1740,8 +1768,8 @@ function kindDetail(kind, key, mode){
     acts=`<button class="btn" data-form="scale">Scale</button>${P(`<button class="btn" data-confirm="restart" data-name="${d.name}" data-ns="${d.ns}">Restart</button>`,"Restart","arrow-clockwise")}${P(`<button class="btn">Roll back</button>`,"Roll back","arrow-u-up-left")}<button class="btn" data-go="logs">Logs</button><button class="btn" data-go="yaml">Edit</button>${handoffBtn("workload", d.name)}${P(`<button class="btn danger" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">Delete</button>`,"Delete","trash")}`;
     if (isProd(ctx())) extra += prodNote("restart, roll back and delete");
   } else if (kind==="secrets"){ const s=SECRETS[key]; title=s[0]; kname="Secret"; ns=s[1];
-    facts=[["Type",s[2]],["Keys",s[3]],["Age",s[4]],["Used by",s[0]==="registry-pull"?"3 pods (image pull)":"Deployment "+s[0].replace(/-db|-tls/,"")]];
-    extra=`<div class="dsec"><h3>Data</h3><table class="t"><tbody>${(s[2].includes("tls")?["tls.crt","tls.key"]:s[2].includes("docker")?[".dockerconfigjson"]:["host","user","password"]).map(k=>`<tr><td class="mono">${k}</td><td class="mono muted">${S.revealed&&S.revealed.name===s[0]&&S.revealed.key===k?"":"hidden, "}${k.length*9} bytes</td><td class="num">${revealCell(s[0],s[1],k)}</td></tr>`).join("")}</tbody></table>
+    facts=[["Type",s[2]],["Keys",s[3]],["Age",s[4]],["Used by",SECRET_META[s[0]]?.used||(s[0]==="registry-pull"?"3 pods (image pull)":"Deployment "+s[0].replace(/-db|-tls/,""))]];
+    extra=`<div class="dsec"><h3>Data</h3><table class="t"><tbody>${secretKeys(s).map(k=>`<tr><td class="mono">${k}</td><td class="mono muted">${S.revealed&&S.revealed.name===s[0]&&S.revealed.key===k?"":"hidden, "}${k.length*9} bytes</td><td class="num">${revealCell(s[0],s[1],k)}</td></tr>`).join("")}</tbody></table>
       <div class="muted" style="margin-top:6px">Sizes come from the API. Values never reach logs or the assistant.</div></div>`;
     acts=`<button class="btn" data-go="yaml">Edit</button><button class="btn danger" data-confirm="delete" >Delete</button>`;
     ({chip, facts, extra} = Object.assign({chip, facts, extra}, esoSecretMark(title, {chip, facts, extra})));
@@ -2860,15 +2888,16 @@ function paneHead(icon, kname, ns, title, chips, acts){
 }
 SCREENS["argo-apps"] = () => {
   const sel = argoSel(), n = ARGO.length;
+  const shown = ARGO.filter(a=>lfAny(a.n, a.proj, a.dest)), hiddenSel = sel.filter(k=>!shown.some(a=>a.n===k)).length;
   const unk = ARGO.filter(a=>!HEALTH[a.h]||!SYNC[a.s]);
-  const bar = `<div class="toolbar"><span class="muted">${sel.length?`${sel.length} selected`:"Tick applications to sync several at once"}</span>
+  const bar = `<div class="toolbar"><span class="muted">${sel.length?`${sel.length} selected${hiddenSel?`, ${hiddenSel} hidden by the filter`:""}`:"Tick applications to sync several at once"}</span>
     <button class="btn" data-confirm="argo-sync-bulk" data-name="${sel.length} applications" data-ns="argocd" data-kind="Application" ${sel.length?"":"disabled"}>${ic("arrows-clockwise")}Sync ${sel.length||""} ${sel.length===1?"application":"applications"}</button>${sel.length?`<button class="btn ghost" data-act="argoclear">Clear</button>`:""}</div>`;
-  return header("Argo CD applications", `<a data-go="delivery">Delivery</a>`, `${n} applications in argocd`) + wrap(`${bar}
+  return header("Argo CD applications", `<a data-go="delivery">Delivery</a>`, `${n} applications in argocd`, "", {noun:"applications", total:n, shown:shown.length, ph:"Filter by name, project or namespace"}) + wrap(`${bar}
   ${unk.length?`<div class="notice warn"><div><div class="tt">${unk.length} application reports a value this version does not know</div><span class="mono">${unk[0].n}</span> reports health <code>${unk[0].h}</code>. It is shown as reported and never mapped to a colour or counted as healthy.</div></div>`:""}
-  <table class="t"><thead><tr><th style="width:28px"></th><th>Application</th><th>Health</th><th>Sync</th><th class="opt">Destination</th><th class="opt">Git revision</th><th class="num">Last sync</th><th></th></tr></thead><tbody>
-  ${ARGO.map(a=>`<tr data-gsel="argo-apps:${a.n}" aria-selected="${isSel("argo-apps",a.n)}"><td><input type="checkbox" aria-label="Select ${a.n}" data-act="argotick" data-k="${a.n}" ${sel.includes(a.n)?"checked":""}></td>
+  ${!shown.length ? noMatch("applications", n, false) : `<table class="t"><thead><tr><th style="width:28px"></th><th>Application</th><th>Health</th><th>Sync</th><th class="opt">Destination</th><th class="opt">Git revision</th><th class="num">Last sync</th><th></th></tr></thead><tbody>
+  ${shown.map(a=>`<tr data-gsel="argo-apps:${a.n}" aria-selected="${isSel("argo-apps",a.n)}"><td><input type="checkbox" aria-label="Select ${a.n}" data-act="argotick" data-k="${a.n}" ${sel.includes(a.n)?"checked":""}></td>
    <td><div class="nm">${a.n}</div><div class="sub">project ${a.proj}</div></td><td>${healthChip(a.h)}</td><td>${syncChip(a.s)}</td><td class="opt">${S.ctx}, ${a.dest}</td><td class="mono opt">${a.git}</td><td class="num muted">${a.last}</td>
-   <td class="num"><span class="rowacts"><button title="Sync" aria-label="Sync ${a.n}" data-confirm="argo-sync" data-name="${a.n}" data-ns="argocd" data-kind="Application">${ic("arrows-clockwise")}</button></span></td></tr>`).join("")}</tbody></table>
+   <td class="num"><span class="rowacts"><button title="Sync" aria-label="Sync ${a.n}" data-confirm="argo-sync" data-name="${a.n}" data-ns="argocd" data-kind="Application">${ic("arrows-clockwise")}</button></span></td></tr>`).join("")}</tbody></table>`}
   <div class="muted" style="margin-top:10px">Health and sync come from each Application's status, written by the Argo CD controller. lensAI shows them as reported. Click a row for its details; double click for the full page.</div>`);
 };
 /* The application's details. wide: the full page (two fact columns); otherwise the side pane (one column). */
@@ -2900,10 +2929,11 @@ SCREENS["argo-app"] = () => {
 SCREENS.flux = () => {
   if (toolGate("flux")!=="ok") return toolGateScreen("flux","Flux resources","Delivery");
   const bad = FLUX.filter(x=>!x.susp&&x.ready==="False").length, sus = FLUX.filter(x=>x.susp).length;
-  return header("Flux resources", `<a data-go="delivery">Delivery</a>`, `${FLUX.length} resources in all namespaces`) + wrap(`
+  const shown = FLUX.filter(x=>lfAny(x.n, x.k, x.ns));
+  return header("Flux resources", `<a data-go="delivery">Delivery</a>`, `${FLUX.length} resources in all namespaces`, "", {noun:"Flux resources", total:FLUX.length, shown:shown.length, ph:"Filter by name, kind or namespace"}) + wrap(`
     <div class="notice warn"><div><div class="tt">${bad} failing, ${sus} suspended</div>A suspended resource is not counted as failing or as ready. A failing one keeps the last revision it applied.</div></div>
-    <table class="t"><thead><tr><th>Kind</th><th>Name</th><th class="opt">Namespace</th><th>State</th><th>Revision</th><th class="opt">Reconciled</th></tr></thead><tbody>
-    ${FLUX.map(x=>`<tr data-gsel="flux:${x.n}" aria-selected="${isSel("flux",x.n)}"><td>${x.k}</td><td class="nm">${x.n}</td><td class="opt">${x.ns}</td><td>${fluxChip(x)}</td><td class="mono">${x.rev}</td><td class="muted opt">${x.last}</td></tr>`).join("")}</tbody></table>`);
+    ${!shown.length ? noMatch("Flux resources", FLUX.length, false) : `<table class="t"><thead><tr><th>Kind</th><th>Name</th><th class="opt">Namespace</th><th>State</th><th>Revision</th><th class="opt">Reconciled</th></tr></thead><tbody>
+    ${shown.map(x=>`<tr data-gsel="flux:${x.n}" aria-selected="${isSel("flux",x.n)}"><td>${x.k}</td><td class="nm">${x.n}</td><td class="opt">${x.ns}</td><td>${fluxChip(x)}</td><td class="mono">${x.rev}</td><td class="muted opt">${x.last}</td></tr>`).join("")}</tbody></table>`}`);
 };
 PANE_DETAIL.flux = (key, mode) => {
   const f = FLUX.find(x=>x.n===key) || FLUX[1], blocked = f.susp;

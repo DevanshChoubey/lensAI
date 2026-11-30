@@ -11,10 +11,12 @@ use super::common::{self, Cell, ListPane, Row, Tone};
 use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
-use crate::shell::ContentCtx;
+use crate::shell::{ContentCtx, FilterSpec, matches_any};
 use egui::Ui;
 use lensai_api::ChangeKind;
-use lensai_core::{FluxDetail, FluxReady, FluxRow, OperatorFamily, QueryResult, Reported};
+use lensai_core::{
+    FluxDetail, FluxReady, FluxRow, NamespaceScope, OperatorFamily, QueryResult, Reported,
+};
 
 const ICON: &str = egui_phosphor::regular::ARROWS_CLOCKWISE;
 
@@ -56,25 +58,20 @@ pub(super) fn show(
         states::empty(ui, &theme, "Flux resources", "this scope", true);
         return;
     }
-    let rows: Vec<Row> = items.iter().map(|r| row(r)).collect();
+    let shown = filter_field(ui, ctx, sub, &items);
+    let all: Vec<Row> = items.iter().map(|r| row(r)).collect();
+    let rows: Vec<Row> = shown.iter().map(|r| row(r)).collect();
     let list = ListPane {
         id: "flux",
-        columns: vec![
-            common::column("Name", None, false),
-            common::column("Kind", Some(120.0), false),
-            common::column("State", Some(120.0), false),
-            common::column("Revision", Some(150.0), true),
-            common::column("Source", Some(170.0), true),
-            common::column("Interval", Some(80.0), false),
-        ],
+        columns: columns(),
         rows: &rows,
         labels: ("Flux resource", "Close details"),
     };
-    common::list_with_pane(
+    common::filtered_list_with_pane(
         ui,
         ctx,
         sub,
-        &list,
+        (&list, &all),
         |ui, ctx| {
             if !refusals.is_empty() {
                 common::notice(
@@ -84,6 +81,9 @@ pub(super) fn show(
                     "Some Flux kinds could not be listed",
                     &refusals,
                 );
+            }
+            if shown.is_empty() {
+                common::no_match(ui, ctx, ("Flux resource", "Flux resources"), items.len());
             }
         },
         |ui, ctx, key, expanded, _tab| {
@@ -105,6 +105,64 @@ pub(super) fn show(
         "Ready comes from each resource's Ready condition, written by the Flux controllers. \
          lensAI shows it as reported.",
     );
+}
+
+/// The list's columns: the mock's, with Namespace after Kind (hidden first when narrow).
+fn columns() -> Vec<crate::screens::table::Column> {
+    vec![
+        common::column("Name", None, false),
+        common::column("Kind", Some(120.0), false),
+        common::column("Namespace", Some(120.0), true),
+        common::column("State", Some(120.0), false),
+        common::column("Revision", Some(150.0), true),
+        common::column("Source", Some(170.0), true),
+        common::column("Interval", Some(80.0), false),
+    ]
+}
+
+/// Draws the header filter and returns the rows it lets through. ↓ or Enter in the field moves
+/// to the first of them.
+fn filter_field<'a>(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    sub: &mut Sub,
+    items: &[&'a FluxRow],
+) -> Vec<&'a FluxRow> {
+    let filter = ctx.filter().to_owned();
+    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let shown: Vec<&FluxRow> = items
+        .iter()
+        .copied()
+        .filter(|r| matches(r, &filter, by_namespace))
+        .collect();
+    let spec = FilterSpec {
+        noun: "Flux resources",
+        shown: shown.len(),
+        total: items.len(),
+        by_namespace,
+        hint: Some(if by_namespace {
+            "Filter by name, kind or namespace"
+        } else {
+            "Filter by name or kind"
+        }),
+        to_rows: true,
+    };
+    if ctx.filter_field(ui, &spec) {
+        sub.keys.step += 1;
+    }
+    shown
+}
+
+/// Whether the header filter lets `row` through: its name, its kind, and its namespace while the
+/// list spans namespaces (the mock's `lfAny(x.n, x.k, x.ns)`, with the Wave 14 namespace rule).
+pub(super) fn matches(row: &FluxRow, filter: &str, by_namespace: bool) -> bool {
+    let namespace = row.namespace.as_deref().filter(|_| by_namespace);
+    let fields = [
+        Some(row.name.as_str()),
+        Some(row.kind.kind_name()),
+        namespace,
+    ];
+    matches_any(filter, fields.into_iter().flatten())
 }
 
 /// The list key of a Flux resource: kind, namespace and name.
@@ -144,6 +202,7 @@ fn row(r: &FluxRow) -> Row {
         cells: vec![
             Cell::Name(r.name.clone()),
             Cell::Text(r.kind.kind_name().to_owned()),
+            Cell::Text(r.namespace.clone().unwrap_or_default()),
             Cell::Pill(tone, label),
             Cell::Text(revision(r)),
             Cell::Text(source(r)),
@@ -288,4 +347,50 @@ fn merged<'a>(feed: &OpsFeed<'a>) -> (Vec<&'a FluxRow>, Vec<String>, bool) {
         }
     }
     (items, refusals, waiting)
+}
+
+#[cfg(test)]
+mod tests {
+    //! provenance: derived from `design/mock/NOTES.md` at 15fb0ad, "List filter on Argo CD, Flux,
+    //! Secrets and Helm (Wave 15)": Flux matches name, kind and namespace; in the app the list
+    //! follows the namespace scope, and the Wave 14 rule holds (the namespace is matched only while
+    //! the list spans more than one namespace). The row is fictional.
+    use super::matches;
+    use lensai_core::{FluxResourceKind, FluxRow, Reported};
+
+    fn row() -> FluxRow {
+        FluxRow {
+            kind: FluxResourceKind::HelmRelease,
+            namespace: Some("platform".to_owned()),
+            name: "ingress".to_owned(),
+            resource_version: "1".to_owned(),
+            ready: Reported::Absent,
+            message: Some("install retries exhausted".to_owned()),
+            suspended: false,
+            revision: Reported::Absent,
+            source_ref: None,
+            target: None,
+            interval: None,
+            created: None,
+        }
+    }
+
+    #[test]
+    fn name_and_kind_match_in_any_scope() {
+        for by_namespace in [true, false] {
+            assert!(matches(&row(), "INGR", by_namespace));
+            assert!(matches(&row(), "helmrelease", by_namespace));
+        }
+    }
+
+    #[test]
+    fn the_namespace_matches_only_while_the_list_spans_namespaces() {
+        assert!(matches(&row(), "platform", true));
+        assert!(!matches(&row(), "platform", false));
+    }
+
+    #[test]
+    fn what_the_row_does_not_show_never_matches() {
+        assert!(!matches(&row(), "retries", true));
+    }
 }
