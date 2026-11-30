@@ -32,7 +32,7 @@ and a header line in each manifest and `lib.rs`. That notice is required by the 
 ## Where they stand against our rules
 
 They pass `cargo fmt`, `cargo clippy --all-targets --all-features -- -D warnings` (plain clippy plus
-our `clippy.toml`), their own tests and `cargo deny`. They are **not** on `[workspace.lints]`: each
+our `clippy.toml`), their own tests and `cargo deny` (with one advisory ignored, below). They are **not** on `[workspace.lints]`: each
 manifest has an empty `[lints]` table on purpose. Counts below were taken on 2026-11-30 with a
 script (text search, so approximate). "lib" is code outside `tests/`, `*tests.rs` files and
 `#[cfg(test)]` items at column 0; "test" is the rest. Rule B2 allows unwraps in tests.
@@ -66,6 +66,15 @@ Notes on the counts:
   `lensai-registry` has `extensions.rs` (5,487) and 26 more; `lensai-capability-mcp` has
   `stdio.rs` (4,323) and `http.rs` (2,928). Many of these hold large inline test modules.
 - Public items are not all documented (`missing_docs` is off for them).
+
+### chrono (RUSTSEC-2026-0543)
+
+`lensai-capability`, `lensai-kube`, `lensai-registry` and `lensai-streams` use `chrono` directly,
+and it is flagged unmaintained. Under srelens it was only a transitive dependency, which
+cargo-deny's default scope does not report; as workspace members they are reported. `deny.toml`
+ignores the advisory, with a reason, until they move to `jiff` as `lensai-app` already has.
+`k8s-openapi` 0.28 still depends on chrono, so it stays in the graph either way. This ignore is
+an owner decision to confirm.
 
 ### Lint exceptions added at import
 
@@ -169,4 +178,6 @@ One crate at a time, smallest first, each its own change with its tests green:
 4. Rename the remaining srelens names above, with a migration for anything already on disk.
 5. Bring back the left-out tests once `jsonschema` is available and the docs they check exist here
    in our own words.
-6. Edition 2024 for each crate once it is on our lints.
+6. Move the four crates' `chrono` uses (about 30 sites: RFC 3339 timestamps, audit times, log
+   spool times) to `jiff`, then drop the `RUSTSEC-2026-0543` ignore from `deny.toml`.
+7. Edition 2024 for each crate once it is on our lints.

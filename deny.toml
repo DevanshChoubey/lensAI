@@ -5,6 +5,12 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+ignore = [
+  # chrono is unmaintained. The imported backend crates lensai-capability, -kube, -registry and
+  # -streams use it directly, and k8s-openapi depends on it regardless.
+  # Moving them to jiff, as lensai-app already is, is planned in docs/plans/imported-backend.md.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained, not a vulnerability; moving to jiff is planned" },
+]
 
 [licenses]
 version = 2
