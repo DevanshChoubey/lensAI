@@ -358,9 +358,14 @@ fn evaluate_at(operator: Operator<'_>, path: &[Segment], object: &Value, now: i6
 /// Kubernetes writes every `metav1.Time` in. Anything else is no instant, and
 /// a date operator over it does not hold.
 fn timestamp(value: Option<&Value>) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(value?.as_str()?)
-        .ok()
-        .map(|at| at.timestamp())
+    let at = value?.as_str()?.parse::<jiff::Timestamp>().ok()?;
+    // Whole seconds, floored: a time before 1970 keeps the second it falls in.
+    let whole = at.as_second();
+    Some(if at.subsec_nanosecond() < 0 {
+        whole - 1
+    } else {
+        whole
+    })
 }
 
 /// The longest duration a card predicate may name: ten years, either way.

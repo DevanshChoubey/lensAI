@@ -1009,9 +1009,10 @@ mod tests {
         .map(|(namespace, name, days)| {
             let mut object = application(namespace, name, "Healthy");
             object["status"]["notAfter"] =
-                json!(chrono::DateTime::from_timestamp(now() + days * 86400, 0)
+                json!(jiff::Timestamp::from_second(now() + days * 86400)
                     .unwrap()
-                    .to_rfc3339());
+                    .strftime("%Y-%m-%dT%H:%M:%S%:z")
+                    .to_string());
             object
         })
         .collect();
