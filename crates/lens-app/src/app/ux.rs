@@ -49,6 +49,9 @@ impl Running {
     fn refresh(&mut self) {
         if self.shell.current().screen() == crate::shell::Screen::Helm {
             self.reread_helm();
+        } else if let crate::shell::Screen::Ops(_) = self.shell.current().screen() {
+            // The operator screens' watches and snapshots are opened again by `sync_wave11`.
+            self.w11.refresh();
         } else {
             self.reconnect();
         }

@@ -34,7 +34,9 @@ impl Running {
             (Screen::Pods, _) => HintOn::Pods,
             (Screen::Deployments, _) => HintOn::Deployments,
             (Screen::Nodes, _) => HintOn::Nodes,
-            (Screen::Kind(_) | Screen::Secrets | Screen::CustomResources, _) => HintOn::Kinds,
+            (Screen::Kind(_) | Screen::Secrets | Screen::CustomResources | Screen::Ops(_), _) => {
+                HintOn::Kinds
+            }
             (
                 Screen::Namespaces
                 | Screen::Events
