@@ -239,6 +239,8 @@ fn list_pane(
             shown: shown.len(),
             total: rows.len(),
             by_namespace,
+            hint: None,
+            to_rows: false,
         },
     );
     if shown.is_empty() {

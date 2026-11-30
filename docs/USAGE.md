@@ -65,6 +65,16 @@ Each context and screen keeps its own filter. When a filter hides every row, the
 offers **Clear filter**; an empty list keeps its own message. On Pods, **Select all** ticks only the
 rows the filter shows. The namespace picker has its own filter field.
 
+Argo CD applications, Flux resources, Secrets and Helm releases have the same filter, and its
+placeholder names what it matches. Argo CD matches the name, the project and the destination
+namespace. Flux matches the name, the kind and the namespace. Secrets match the name, the type and
+the namespace, and never key names or values; the line under the list says so. Helm matches the
+release name, the chart and the namespace; a release whose chart could not be read matches on its
+name and namespace only, and still counts in "N of M". On these four screens the namespace is
+matched only when the list spans namespaces. An open side pane stays open when the filter hides its
+row. In the field, **↓** or **Enter** moves to the rows shown and opens the first. A screen that
+cannot list (forbidden, not installed, or empty) has no filter.
+
 The side pane shows the selected object. A single click on a row opens it in the pane. A double
 click, or **Enter**, expands it to the full page. **Esc** closes one thing at a time: first an
 overlay, then the expanded page, then the pane.
@@ -91,7 +101,7 @@ Press **?** in the app to see the full list for your build. The main keys are:
 | **H**, **T**, **F** | Helm, Topology, Port forwards |
 | **F5** | Refresh a snapshot, or reconnect now |
 | **↑** **↓**, **Enter** | Move through rows; open or expand |
-| **/** | Filter the list. In the filter, **Esc** clears it, and a second **Esc** leaves it |
+| **/** | Filter the list. In the filter, **Esc** clears it, and a second **Esc** leaves it. On Argo CD, Flux, Secrets and Helm, **↓** or **Enter** moves to the rows |
 | **L**, **S**, **Y**, **Del** | On a selected pod: logs, shell, YAML, delete |
 | **Esc** | Close one thing per press |
 | **Ctrl+=**, **Ctrl+-**, **Ctrl+0** | Topology: zoom in, zoom out, fit (drag the background to pan) |
