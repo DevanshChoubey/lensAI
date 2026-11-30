@@ -16,7 +16,7 @@ use crate::error::LlmError;
 use crate::provider::{ToolCallResult, ToolInvoker};
 use crate::types::ToolDef;
 
-/// Core 43 Kubernetes SRE tools essential for workload diagnosis, manifest inspection,
+/// Core 42 Kubernetes SRE tools essential for workload diagnosis, manifest inspection,
 /// event timeline triage, node health, networking, safe remediation, and dynamic playbook retrieval.
 pub const CORE_SRE_TOOLS: &[&str] = &[
     // Workloads & Pods
@@ -65,12 +65,17 @@ pub const CORE_SRE_TOOLS: &[&str] = &[
     "k8s.scale",
     "k8s.deletePod",
     "k8s.cordonNode",
-    // Monitoring & Connectivity
-    "k8s.prometheusQuery",
+    // Monitoring & Connectivity. No free PromQL here: see `NEVER_MODEL_FACING`.
     "ping",
     // Playbooks & Diagnostic Skills
     "skills.get",
 ];
+
+/// Tools a model is never offered, whatever allowlist a caller passes (owner decision
+/// 2026-12-01, `docs/plans/wave-16.md`): metrics are asked for by a named query from a closed
+/// enum, never by PromQL a model wrote. `k8s.prometheusQuery` takes free PromQL, so
+/// [`FilteredToolInvoker::new`] drops it (and its underscore alias) even when it is asked to allow it.
+pub const NEVER_MODEL_FACING: &[&str] = &["k8s.prometheusQuery"];
 
 /// A decorator that restricts `list_tools` to a permitted subset of tool names,
 /// while delegating `call_tool` transparently to the inner invoker.
@@ -83,6 +88,9 @@ impl<T> FilteredToolInvoker<T> {
     pub fn new(inner: T, allowed_names: &[&str]) -> Self {
         let mut allowed = HashSet::with_capacity(allowed_names.len() * 2);
         for &name in allowed_names {
+            if NEVER_MODEL_FACING.contains(&name) {
+                continue;
+            }
             allowed.insert(name.to_string());
             // Support provider-safe underscore aliases (e.g. k8s_listPods)
             allowed.insert(name.replace('.', "_"));
@@ -200,7 +208,9 @@ mod tests {
 
     #[test]
     fn test_core_sre_tools_count_and_inclusions() {
-        assert_eq!(CORE_SRE_TOOLS.len(), 43);
+        // 42, was 43: `k8s.prometheusQuery` (free PromQL) was removed by the owner decision of
+        // 2026-12-01 (`docs/plans/wave-16.md`); no other entry changed.
+        assert_eq!(CORE_SRE_TOOLS.len(), 42);
         assert!(CORE_SRE_TOOLS.contains(&"k8s.listResource"));
         assert!(CORE_SRE_TOOLS.contains(&"k8s.listCustomResource"));
         assert!(CORE_SRE_TOOLS.contains(&"k8s.listEndpoints"));
@@ -209,5 +219,45 @@ mod tests {
         assert!(CORE_SRE_TOOLS.contains(&"k8s.nodeCapacityOverview"));
         assert!(CORE_SRE_TOOLS.contains(&"skills.get"));
         assert!(!CORE_SRE_TOOLS.contains(&"skills.list"));
+    }
+
+    /// Wave 16: no model-facing allowlist carries free PromQL, by its dotted name or the
+    /// provider-safe underscore alias.
+    #[test]
+    fn no_model_facing_allowlist_carries_free_promql() {
+        for &forbidden in NEVER_MODEL_FACING {
+            let alias = forbidden.replace('.', "_");
+            assert!(!CORE_SRE_TOOLS.contains(&forbidden), "{forbidden}");
+            assert!(!CORE_SRE_TOOLS.contains(&alias.as_str()), "{alias}");
+        }
+        // Nothing on the list is a PromQL tool under another name either.
+        for name in CORE_SRE_TOOLS {
+            let lower = name.to_ascii_lowercase();
+            assert!(
+                !lower.contains("prometheus") && !lower.contains("promql"),
+                "{name}"
+            );
+        }
+    }
+
+    /// Asking a filter to allow free PromQL does not allow it: the tool is never listed.
+    #[tokio::test]
+    async fn free_promql_cannot_be_allowed() {
+        let stub = StubInvoker {
+            tools: vec![
+                stub_tool("k8s.prometheusQuery"),
+                stub_tool("k8s_prometheusQuery"),
+                stub_tool("k8s.listPods"),
+            ],
+        };
+        let filtered = FilteredToolInvoker::new(stub, &["k8s.prometheusQuery", "k8s.listPods"]);
+        let names: Vec<String> = filtered
+            .list_tools()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert_eq!(names, vec!["k8s.listPods"]);
     }
 }
