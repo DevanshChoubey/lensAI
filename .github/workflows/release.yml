@@ -1,0 +1,178 @@
+name: release
+# Builds lensai and lensai-mcp-bridge for five targets and publishes them to a GitHub Release.
+# Pushing a v* tag runs it. Run it by hand (Actions tab, or `gh workflow run release.yml -f tag=vX.Y.Z`)
+# to release an existing tag without moving it. `dry_run` builds and packages but publishes nothing.
+# The binaries are not code-signed or notarized; no signing secrets are used.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and release, for example v0.1.0
+        required: true
+        type: string
+      dry_run:
+        description: Build and package only; do not create or change the release
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    name: build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Native runners where they exist. The x86_64 macOS binary is cross-compiled on the
+          # Apple silicon runner.
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - { target: x86_64-apple-darwin, os: macos-latest }
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The tag's own commit, so a release is built from exactly what the tag names.
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+      - name: Check the tag name
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$TAG" in
+            v[0-9]*) ;;
+            *) echo "::error::the tag must look like vX.Y.Z, got '$TAG'"; exit 1 ;;
+          esac
+          echo "Building $TAG at $(git rev-parse --short HEAD) for $TARGET"
+      - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100
+        with:
+          targets: ${{ matrix.target }}
+      # Release builds never save a cache, so no tag run can evict main's cache.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+          save-if: false
+      - name: Build release binaries
+        shell: bash
+        run: cargo build --release --locked --target "$TARGET" -p lensai-app -p lensai-api --bin lensai --bin lensai-mcp-bridge
+
+      - name: Package (Linux, macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="lensai-${TAG}-${TARGET}"
+          stage="$RUNNER_TEMP/$name"
+          mkdir -p "$stage" dist
+          cp "target/$TARGET/release/lensai" "target/$TARGET/release/lensai-mcp-bridge" "$stage/"
+          cp LICENSE-AGPL LICENSE-MIT LICENSE-APACHE NOTICE LICENSING.md README.md "$stage/"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            # The repo has the app icon but no .desktop entry, so only the icon ships.
+            mkdir -p "$stage/icons"
+            cp -r design/icon/final/hicolor "$stage/icons/"
+          fi
+          tar -C "$RUNNER_TEMP" -czf "dist/$name.tar.gz" "$name"
+          ls -l "dist/$name.tar.gz"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="lensai-${TAG}-${TARGET}"
+          stage="$RUNNER_TEMP/$name"
+          mkdir -p "$stage" dist
+          cp "target/$TARGET/release/lensai.exe" "target/$TARGET/release/lensai-mcp-bridge.exe" "$stage/"
+          cp LICENSE-AGPL LICENSE-MIT LICENSE-APACHE NOTICE LICENSING.md README.md "$stage/"
+          (cd "$RUNNER_TEMP" && 7z a -tzip "$GITHUB_WORKSPACE/dist/$name.zip" "$name" >/dev/null)
+          ls -l "dist/$name.zip"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    # A dry run sets dry_run to true and skips this job. A tag push has no dry_run input, so it publishes.
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums and release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum lensai-* > SHA256SUMS && cat SHA256SUMS)
+          notes="$RUNNER_TEMP/notes.md"
+          version="${TAG#v}"
+          : > "$notes"
+          if [ -f CHANGELOG.md ]; then
+            awk -v ver="$version" '
+              BEGIN { re = "^## \\[?" ver "\\]?([ \t]|$)" }
+              $0 ~ re { on = 1; next }
+              on && /^## / { exit }
+              on { print }
+            ' CHANGELOG.md > "$notes"
+          fi
+          if [ ! -s "$notes" ]; then
+            # No changelog section for this version: GitHub's generated notes instead.
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" --jq .body > "$notes"
+          fi
+          {
+            echo ""
+            echo "---"
+            echo ""
+            echo "### Unsigned binaries"
+            echo ""
+            echo "These binaries are not code-signed or notarized."
+            echo ""
+            echo '- **macOS:** Gatekeeper blocks the first launch. Right-click the app and choose Open, or clear the quarantine flag with `xattr -d com.apple.quarantine <file>`.'
+            echo '- **Windows:** SmartScreen warns on the first run. Choose "More info", then "Run anyway".'
+            echo ""
+            echo 'Check downloads against `SHA256SUMS`.'
+          } >> "$notes"
+          echo "NOTES_FILE=$notes" >> "$GITHUB_ENV"
+      - name: Create the release, or upload to the existing one
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          prerelease=()
+          case "$version" in 0.*) prerelease=(--prerelease) ;; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --verify-tag --title "lensAI $TAG" \
+              --notes-file "$NOTES_FILE" "${prerelease[@]}"
+          fi
