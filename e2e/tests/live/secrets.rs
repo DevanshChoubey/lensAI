@@ -142,7 +142,7 @@ fn a_reveal_prepared_before_the_secret_changed_is_a_conflict_not_the_newer_value
 fn a_protected_context_needs_the_typed_secret_name_to_reveal() {
     // derived: rule A4/A5: on a protected context the confirmation must carry the exact name.
     let h = Harness::connect();
-    h.api.set_protected(&h.context, true);
+    h.api.set_protected(&h.context, true).expect("marking production");
     let target = secret_ref(&h, SECRET);
     let plan =
         await_ticket(h.api.prepare_reveal(target.clone(), "username".to_owned())).expect("plan");

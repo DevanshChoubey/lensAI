@@ -358,3 +358,35 @@ fn an_endpoint_without_credentials_is_stored() {
         );
     }
 }
+
+#[test]
+fn an_update_that_drops_a_production_context_writes_nothing() {
+    // provenance: derived from rule A11 ("Turning the production flag off needs the context name
+    // typed"): `update` is not that path, so the file keeps the name; only the crate's
+    // typed-name path (`clear_protected`) removes it.
+    let path = scratch("a11");
+    std::fs::write(
+        &path,
+        "[clusters]\nprotected = [\"prod-payments\", \"prod-ledger\"]\n",
+    )
+    .unwrap();
+    let store = SettingsStore::open(&path);
+    let before = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        store.update(|s| {
+            s.protected.remove("prod-ledger");
+        }),
+        Err(SettingsError::ProductionNeedsTypedName {
+            context: "prod-ledger".to_owned()
+        })
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+    assert!(SettingsStore::open(&path).is_protected("prod-ledger"));
+    store.clear_protected("prod-ledger").unwrap();
+    let again = SettingsStore::open(&path);
+    assert!(!again.is_protected("prod-ledger"));
+    assert!(
+        again.is_protected("prod-payments"),
+        "only the named one is cleared"
+    );
+}

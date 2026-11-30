@@ -82,7 +82,7 @@ fn a_protected_context_needs_the_exact_typed_name() {
     // provenance: derived from rule A4: protected contexts need the target's name typed
     // exactly, case included, as for Api::confirm.
     let (api, spy) = api_with_secrets(&RevealBehavior::Allow);
-    api.set_protected(&ctx("prod-payments"), true);
+    api.set_protected(&ctx("prod-payments"), true).unwrap();
     let plan = plan_for(&api, "prod-payments");
     assert!(plan.needs_typed_name());
     let error = refusal(wait_ticket(api.reveal(plan, Confirmation::default())));
@@ -109,7 +109,7 @@ fn protecting_a_context_after_prepare_still_needs_the_name() {
     let (api, spy) = api_with_secrets(&RevealBehavior::Allow);
     let plan = plan_for(&api, "staging-eu");
     assert!(!plan.needs_typed_name());
-    api.set_protected(&ctx("staging-eu"), true);
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
     refusal(wait_ticket(api.reveal(plan, Confirmation::default())));
     assert_eq!(spy.reveals.load(Ordering::SeqCst), 0);
 }
@@ -194,7 +194,7 @@ fn no_value_appears_in_a_plan_a_revealed_or_an_error() {
     assert!(text.contains("<hidden>"));
 
     // Every failure path, with the value scripted: none may echo it.
-    api.set_protected(&ctx("staging-eu"), true);
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
     let plan = plan_for(&api, "staging-eu");
     let refused = refusal(wait_ticket(api.reveal(plan, typed("x"))));
     let (api, _spy) = api_with_secrets(&RevealBehavior::Changed);

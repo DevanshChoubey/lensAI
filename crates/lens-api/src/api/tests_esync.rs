@@ -296,7 +296,7 @@ fn an_incomplete_form_never_reaches_the_backend() {
 fn a_protected_context_needs_the_typed_name_and_cancels_without_it() {
     // derived: rules A4/A5 for protected contexts; the same gate as every action.
     let (api, backend) = setup();
-    api.set_protected(&ctx("staging-eu"), true);
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
     // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a plan, cancelled at confirm without the typed name; now a
     // create on production is refused at prepare, before the dry run.
     let error =

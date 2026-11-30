@@ -8,6 +8,7 @@
 mod assistant_pane;
 mod later;
 mod panes;
+mod production;
 pub(crate) mod widgets;
 
 #[cfg(test)]
@@ -143,7 +144,9 @@ pub(crate) enum Change {
     Provider(ProviderKind),
     Logs(LogsToModel),
     LogsOnProtected(bool),
-    Protected(String, bool),
+    /// Mark a context protected (production). There is no change that clears it: that is
+    /// [`Action::TurnOffProduction`], with the name typed (rule A11).
+    Protect(String),
 }
 
 /// Something the user asked of the API from Settings. Each is a user action (rule D6).
@@ -167,6 +170,14 @@ pub(crate) enum Action {
     TestConnection,
     /// Lock now.
     Lock,
+    /// Turn production off for `context`, with the text the user typed as its name (rule A11).
+    /// The API compares it with the name and records the change.
+    TurnOffProduction {
+        /// The context.
+        context: String,
+        /// What the user typed.
+        typed: String,
+    },
 }
 
 /// What the screen shows this frame, all from `lens-api`, owned so the app can build it before
@@ -237,6 +248,7 @@ pub(crate) struct SettingsScreen {
     key: KeyText,
     replacing: bool,
     model: Option<String>,
+    turning_off: Option<production::TurnOff>,
 }
 
 impl SettingsScreen {
@@ -248,6 +260,7 @@ impl SettingsScreen {
             key: KeyText::empty(),
             replacing: false,
             model: None,
+            turning_off: None,
         }
     }
 
@@ -335,7 +348,10 @@ impl SettingsScreen {
         }
         match self.pane {
             Pane::Appearance => panes::appearance(ui, view, actions),
-            Pane::Clusters => panes::clusters(ui, view, actions),
+            Pane::Clusters => {
+                production::show(self, ui, view, actions);
+                panes::clusters(ui, view);
+            }
             Pane::Assistant => assistant_pane::show(self, ui, view, actions),
             Pane::Agent => panes::agent(ui, view),
             Pane::Security => panes::security(ui, view, actions),

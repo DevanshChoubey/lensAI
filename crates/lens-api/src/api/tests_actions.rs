@@ -86,7 +86,7 @@ fn a_plan_prepared_after_cancel_pending_is_valid() {
 #[test]
 fn protected_context_needs_the_exact_typed_name() {
     let (api, spy) = api_with(&ActionBehavior::Accept, vec![]);
-    api.set_protected(&ctx("prod-payments"), true);
+    api.set_protected(&ctx("prod-payments"), true).unwrap();
     let target = pod_ref("prod-payments");
 
     // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md): a protected context is production, where a pod delete is not
@@ -107,7 +107,7 @@ fn protecting_a_context_after_prepare_still_requires_the_name() {
     let (api, spy) = api_with(&ActionBehavior::Accept, vec![]);
     let plan = wait_ticket(api.prepare(Action::DeletePod, pod_ref("staging-eu"))).unwrap();
     assert!(!plan.needs_typed_name());
-    api.set_protected(&ctx("staging-eu"), true);
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
     cancelled_reason(wait_ticket(api.confirm(plan, Confirmation::default())));
     assert_eq!(spy.executes.load(Ordering::SeqCst), 0);
 }
@@ -115,8 +115,13 @@ fn protecting_a_context_after_prepare_still_requires_the_name() {
 #[test]
 fn an_unprotected_context_needs_no_typed_name() {
     let (api, _spy) = api_with(&ActionBehavior::Accept, vec![]);
-    api.set_protected(&ctx("staging-eu"), true);
-    api.set_protected(&ctx("staging-eu"), false);
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
+    // provenance: A11 (rule A11 in docs/engineering-rules.md: turning production off needs the
+    // context name typed). Was: `set_protected(.., false)` cleared the flag; now that is refused,
+    // so the flag is cleared through `turn_off_production` with the name typed.
+    assert!(api.set_protected(&ctx("staging-eu"), false).is_err());
+    api.turn_off_production(&ctx("staging-eu"), "staging-eu")
+        .unwrap();
     let plan = wait_ticket(api.prepare(Action::DeletePod, pod_ref("staging-eu"))).unwrap();
     assert!(!plan.needs_typed_name());
     let outcome = wait_ticket(api.confirm(plan, Confirmation::default()));

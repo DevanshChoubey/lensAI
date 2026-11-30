@@ -464,3 +464,42 @@ fn ask_why_with_no_model_opens_the_setup_notice_and_sends_nothing() {
     h.run_steps(4);
     assert!(shown(&h, "No model is set up"));
 }
+
+#[test]
+fn settings_turns_production_off_only_through_the_typed_name_path() {
+    // provenance: derived from rule A11 ("Turning the production flag off needs the context name
+    // typed and is recorded in Audit"): the Settings action carries the typed text to
+    // `Api::turn_off_production`; a wrong name leaves the store, the gate and the rail lock on,
+    // the exact name clears all three and adds one activity entry.
+    use crate::screens::settings::Action as SettingsAction;
+    use lens_core::{ActivityFilter, ActivityKind};
+    let mut settings = Settings::default();
+    settings.protected.insert("prod-payments".to_owned());
+    let (mut h, _clock) = build(Services {
+        settings: Some(Arc::new(SettingsStore::in_memory(settings))),
+        ..Services::default()
+    });
+    let prod = ContextId("prod-payments".to_owned());
+    let did = ActivityFilter {
+        kind: Some(ActivityKind::Did),
+        incident: None,
+    };
+    let before = running(&mut h).api.twin_activity(&did).len();
+    running(&mut h).apply_settings(vec![SettingsAction::TurnOffProduction {
+        context: "prod-payments".to_owned(),
+        typed: "prod-payment".to_owned(),
+    }]);
+    let r = running(&mut h);
+    assert!(r.api.settings_store().is_protected("prod-payments"));
+    assert!(r.api.is_production(&prod));
+    assert!(r.protected.contains(&prod));
+    assert_eq!(r.api.twin_activity(&did).len(), before);
+    r.apply_settings(vec![SettingsAction::TurnOffProduction {
+        context: "prod-payments".to_owned(),
+        typed: "prod-payments".to_owned(),
+    }]);
+    assert!(!r.api.settings_store().is_protected("prod-payments"));
+    assert!(!r.api.is_production(&prod));
+    assert!(!r.protected.contains(&prod));
+    assert_eq!(r.api.twin_activity(&did).len(), before + 1);
+}

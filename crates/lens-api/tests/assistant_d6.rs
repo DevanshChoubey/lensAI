@@ -64,8 +64,12 @@ fn watches_context_switches_settings_keychain_actions_and_the_lock_make_no_call_
     ));
     assert!(plan.is_ok());
     api.cancel_pending(&staging());
-    api.set_protected(&staging(), true);
-    api.set_protected(&staging(), false);
+    api.set_protected(&staging(), true).unwrap();
+    // provenance: A11 (rule A11 in docs/engineering-rules.md: turning production off needs the
+    // context name typed). Was: `set_protected(.., false)` cleared the flag; now that is refused,
+    // so the flag is cleared through `turn_off_production` with the name typed.
+    api.turn_off_production(&staging(), staging().as_str())
+        .unwrap();
     // A review of a proposal this session never made.
     let forged = Proposal {
         id: ProposalId(77),

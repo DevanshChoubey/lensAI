@@ -126,10 +126,31 @@ impl Api {
         })
     }
 
-    /// Marks `context` protected: every confirmation on it then needs the typed target name.
-    /// Applies to plans prepared before the call too.
-    pub fn set_protected(&self, context: &ContextId, protected: bool) {
-        self.gate.set_protected(context, protected);
+    /// Marks `context` protected (production, rule A11): every change there is then gated, and
+    /// plans prepared before the call are refused too. Marking is free; clearing is not: `false`
+    /// on a context that is production (marked here or listed in Settings) is refused, because
+    /// turning production off needs the name typed ([`Api::turn_off_production`]). `false` on a
+    /// context that is not production changes nothing and is `Ok`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ProductionFlagError::NeedsTypedName`] when `protected` is false and `context` is
+    /// production; the flag stays on.
+    pub fn set_protected(
+        &self,
+        context: &ContextId,
+        protected: bool,
+    ) -> Result<(), crate::ProductionFlagError> {
+        if protected {
+            self.gate.set_protected(context, true);
+            return Ok(());
+        }
+        if self.gate.is_protected(context) {
+            return Err(crate::ProductionFlagError::NeedsTypedName {
+                context: context.clone(),
+            });
+        }
+        Ok(())
     }
 
     /// Cancels every pending confirmation for `context`: plans prepared before this call are

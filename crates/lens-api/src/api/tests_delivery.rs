@@ -333,7 +333,7 @@ fn a_protected_context_needs_the_typed_name_and_a_switch_cancels_the_plan() {
     // derived: rules A4 (typed name on protected contexts) and A5 (switching cancels pending
     // confirmations), as for every other action.
     let (api, backend) = setup();
-    api.set_protected(&ctx("staging-eu"), true);
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
     let t = target("staging-eu", "checkout");
     // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: on the protected context a plan needing the typed name, then
     // a switch cancelling it and a typed confirm patching; now a generic merge patch on
@@ -342,7 +342,11 @@ fn a_protected_context_needs_the_typed_name_and_a_switch_cancels_the_plan() {
     assert_eq!(error.kind, QueryErrorKind::Unsupported, "{error:?}");
     assert!(error.message.contains("A11"), "{}", error.message);
     assert_eq!(backend.applied_patches().len(), 0);
-    api.set_protected(&ctx("staging-eu"), false);
+    // provenance: A11 (rule A11 in docs/engineering-rules.md: turning production off needs the
+    // context name typed). Was: `set_protected(.., false)` cleared the flag; now that is refused,
+    // so the flag is cleared through `turn_off_production` with the name typed.
+    api.turn_off_production(&ctx("staging-eu"), "staging-eu")
+        .unwrap();
     let plan = wait_ticket(api.prepare_merge_patch(request(t.clone(), "7002"))).unwrap();
     api.cancel_pending(&ctx("staging-eu"));
     let outcome = wait_ticket(api.confirm_merge_patch(plan, Confirmation::default()));

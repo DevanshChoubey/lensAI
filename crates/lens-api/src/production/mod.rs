@@ -362,6 +362,13 @@ pub enum ProductionFlagError {
         /// The context whose name must be typed.
         context: ContextId,
     },
+    /// Clearing the flag was asked for without the typed name (rule A11); the flag stays on.
+    /// `Api::turn_off_production` is the only way to turn it off.
+    #[error("{context} is production: type its name to turn production off; nothing changed")]
+    NeedsTypedName {
+        /// The context that stays production.
+        context: ContextId,
+    },
     /// The context is not marked production.
     #[error("{context} is not marked production; nothing changed")]
     NotProduction {

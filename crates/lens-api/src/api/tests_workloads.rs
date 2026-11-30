@@ -162,7 +162,7 @@ fn a_node_action_on_a_pod_target_or_a_deployment_on_a_node_is_refused() {
 fn every_new_action_on_a_protected_context_needs_the_target_name() {
     // derived: rule A4: protected contexts need the typed name; the name is the target's.
     let api = api(ActionBehavior::Accept, vec![]);
-    api.set_protected(&ctx("staging-eu"), true);
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
     let cases = [
         (
             Action::ScaleDeployment { replicas: 1 },

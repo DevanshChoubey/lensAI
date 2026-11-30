@@ -346,3 +346,68 @@ fn watch_reconnect_shows_the_engines_reason_and_is_disabled() {
     }
     assert!(shown(&h, &reason[..20]));
 }
+
+#[test]
+fn unticking_a_protected_context_asks_for_its_name_and_never_sends_an_off_change() {
+    // provenance: derived from rule A11 ("Turning the production flag off needs the context name
+    // typed and is recorded in Audit") and observed: design/mock/index.html `openProtOff`, read
+    // 2026-11-30: "Turn off production for prod-payments?", "Type prod-payments to turn it off.",
+    // a "Turn off production" button disabled until the name matches, and Cancel.
+    let unticked = |typed: &str| {
+        let mut d = data();
+        d.settings.protected.insert("prod-payments".to_owned());
+        let mut h = open(Pane::Clusters, d);
+        assert!(!shown(&h, "Turn off production for"));
+        h.get_by_label("prod-payments").click();
+        h.run_steps(3);
+        assert!(h.state().actions.is_empty(), "{:?}", h.state().actions);
+        assert!(shown(&h, "Turn off production for prod-payments?"));
+        assert!(shown(&h, "Type prod-payments to turn it off."));
+        assert!(disabled(&h, "Turn off production"));
+        h.get_by_role(egui::accesskit::Role::TextInput).focus();
+        h.run_steps(2);
+        h.get_by_role(egui::accesskit::Role::TextInput)
+            .type_text(typed);
+        h.run_steps(3);
+        h
+    };
+    for near_miss in ["prod-payment", "Prod-Payments", "prod-payments "] {
+        let h = unticked(near_miss);
+        assert!(disabled(&h, "Turn off production"), "{near_miss:?}");
+    }
+    let mut h = unticked("prod-payments");
+    assert!(!disabled(&h, "Turn off production"));
+    h.get_by_label("Turn off production").click();
+    h.run_steps(3);
+    assert_eq!(
+        h.state().actions,
+        vec![Action::TurnOffProduction {
+            context: "prod-payments".to_owned(),
+            typed: "prod-payments".to_owned(),
+        }]
+    );
+    assert!(
+        !shown(&h, "Turn off production for"),
+        "the confirmation closes"
+    );
+}
+
+#[test]
+fn cancelling_the_turn_off_sends_nothing_and_ticking_on_is_free() {
+    // provenance: derived from rule A11: turning production on needs no name; Cancel changes
+    // nothing (design/mock/index.html `openProtOff`, Cancel).
+    let mut d = data();
+    d.settings.protected.insert("prod-payments".to_owned());
+    let mut h = open(Pane::Clusters, d);
+    h.get_by_label("prod-payments").click();
+    h.run_steps(3);
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+    assert!(!shown(&h, "Turn off production for"));
+    h.get_by_label("staging-eu").click();
+    h.run_steps(3);
+    assert_eq!(
+        h.state().actions,
+        vec![Action::Set(Change::Protect("staging-eu".to_owned()))]
+    );
+}

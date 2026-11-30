@@ -191,7 +191,7 @@ fn the_gate_stops_a_node_shell_before_any_pod_is_created() {
             .unwrap();
     assert_eq!(error.kind, QueryErrorKind::Refused);
     // A protected context needs the node's name typed.
-    api.set_protected(&ctx("staging-eu"), true);
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
     // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a plan needing the node's name, refused at open without it;
     // now a node shell on production is refused at prepare.
     let error = wait_ticket(api.prepare_node_shell(ctx("staging-eu"), NODE.to_owned()))

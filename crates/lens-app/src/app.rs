@@ -217,8 +217,9 @@ impl App {
     pub fn with_protected(mut self, contexts: impl IntoIterator<Item = ContextId>) -> Self {
         if let Mode::Running(running) = &mut self.mode {
             for id in contexts {
-                running.api.set_protected(&id, true);
-                running.protected.insert(id);
+                if running.api.set_protected(&id, true).is_ok() {
+                    running.protected.insert(id);
+                }
             }
         }
         self
