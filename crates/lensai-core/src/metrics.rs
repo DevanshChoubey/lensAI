@@ -1,0 +1,546 @@
+//! Metrics history from a Prometheus the cluster already runs (Wave 16, `docs/plans/wave-16.md`).
+//!
+//! The model never writes `PromQL`: everything that asks for a metric names a [`MetricQuery`], a
+//! closed enum, and `lensai-api` holds the one table that turns it into a query. Values are integers
+//! in a [`MetricUnit`] (rule A8), read exactly from Prometheus's decimal strings by
+//! [`crate::parse_sample_scaled`] and rounded up. Every way a source can fail is its own
+//! [`MetricsSourceStatus`] (rule A1).
+
+use crate::ObjectRef;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// The unit a metric's integers are in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum MetricUnit {
+    /// Thousandths of a CPU core. Prometheus reports cores, so values are scaled by 1000.
+    Millicores,
+    /// Bytes.
+    Bytes,
+    /// Bytes per second.
+    BytesPerSecond,
+    /// A count (restarts, OOM kills, pods), or a 0/1 gauge whose labels carry the meaning.
+    Count,
+}
+
+impl MetricUnit {
+    /// The power of ten a Prometheus value is multiplied by to reach this unit.
+    #[must_use]
+    pub fn scale(self) -> u32 {
+        match self {
+            Self::Millicores => 3,
+            Self::Bytes | Self::BytesPerSecond | Self::Count => 0,
+        }
+    }
+}
+
+/// What kind of object a query is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum MetricScope {
+    /// A pod (or a workload, as the sum over its pods).
+    Pod,
+    /// A node.
+    Node,
+    /// A `PersistentVolumeClaim`.
+    Pvc,
+}
+
+/// Who exports the series a query reads. A missing exporter is named to the user
+/// ([`MetricsSourceStatus::ExportersMissing`]), never shown as zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Exporter {
+    /// The kubelet's cAdvisor endpoint (container CPU, memory, network, disk).
+    Cadvisor,
+    /// kube-state-metrics (restarts, termination reasons, pods per node).
+    KubeStateMetrics,
+    /// node-exporter (node CPU, memory and file systems).
+    NodeExporter,
+    /// The kubelet's own metrics (volume stats).
+    Kubelet,
+}
+
+impl Exporter {
+    /// The name a user knows it by.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Cadvisor => "cAdvisor",
+            Self::KubeStateMetrics => "kube-state-metrics",
+            Self::NodeExporter => "node-exporter",
+            Self::Kubelet => "kubelet",
+        }
+    }
+}
+
+/// A named metric query (closed, rule A3). The `PromQL` for each lives in `lensai-api`'s
+/// `metrics::queries`; nothing else turns a request into `PromQL`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum MetricQuery {
+    /// Container CPU usage (cAdvisor), millicores.
+    CpuUsage,
+    /// Container memory working set (cAdvisor), bytes.
+    MemoryWorkingSet,
+    /// Container restarts (kube-state-metrics), count.
+    Restarts,
+    /// Containers last terminated as `OOMKilled` (kube-state-metrics), count.
+    OomKills,
+    /// Last termination reason per container (kube-state-metrics); a 0/1 gauge, the reason in
+    /// its labels.
+    LastTerminatedReason,
+    /// Pod network received (cAdvisor), bytes per second.
+    NetRx,
+    /// Pod network sent (cAdvisor), bytes per second.
+    NetTx,
+    /// Container file system reads (cAdvisor), bytes per second.
+    FsRead,
+    /// Container file system writes (cAdvisor), bytes per second.
+    FsWrite,
+    /// Node CPU in use (node-exporter), millicores.
+    CpuUsed,
+    /// Node memory available (node-exporter), bytes.
+    MemAvailable,
+    /// Node file system free (node-exporter), bytes.
+    FsFree,
+    /// Pods on a node (kube-state-metrics), count.
+    PodCount,
+    /// Volume bytes used (kubelet volume stats), bytes.
+    VolumeUsedBytes,
+    /// Volume capacity (kubelet volume stats), bytes.
+    VolumeCapacityBytes,
+}
+
+impl MetricQuery {
+    /// Every query, in declaration order.
+    pub const ALL: [Self; 15] = [
+        Self::CpuUsage,
+        Self::MemoryWorkingSet,
+        Self::Restarts,
+        Self::OomKills,
+        Self::LastTerminatedReason,
+        Self::NetRx,
+        Self::NetTx,
+        Self::FsRead,
+        Self::FsWrite,
+        Self::CpuUsed,
+        Self::MemAvailable,
+        Self::FsFree,
+        Self::PodCount,
+        Self::VolumeUsedBytes,
+        Self::VolumeCapacityBytes,
+    ];
+
+    /// The stable name used by tools and settings.
+    #[must_use]
+    pub fn wire(self) -> &'static str {
+        match self {
+            Self::CpuUsage => "cpu_usage",
+            Self::MemoryWorkingSet => "memory_working_set",
+            Self::Restarts => "restarts",
+            Self::OomKills => "oom_kills",
+            Self::LastTerminatedReason => "last_terminated_reason",
+            Self::NetRx => "net_rx",
+            Self::NetTx => "net_tx",
+            Self::FsRead => "fs_read",
+            Self::FsWrite => "fs_write",
+            Self::CpuUsed => "node_cpu_used",
+            Self::MemAvailable => "node_mem_available",
+            Self::FsFree => "node_fs_free",
+            Self::PodCount => "node_pod_count",
+            Self::VolumeUsedBytes => "volume_used_bytes",
+            Self::VolumeCapacityBytes => "volume_capacity_bytes",
+        }
+    }
+
+    /// The query named `wire`, if there is one. Unknown names are `None`, never the nearest match.
+    #[must_use]
+    pub fn from_wire(wire: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|q| q.wire() == wire)
+    }
+
+    /// The unit of its values.
+    #[must_use]
+    pub fn unit(self) -> MetricUnit {
+        match self {
+            Self::CpuUsage | Self::CpuUsed => MetricUnit::Millicores,
+            Self::MemoryWorkingSet
+            | Self::MemAvailable
+            | Self::FsFree
+            | Self::VolumeUsedBytes
+            | Self::VolumeCapacityBytes => MetricUnit::Bytes,
+            Self::NetRx | Self::NetTx | Self::FsRead | Self::FsWrite => MetricUnit::BytesPerSecond,
+            Self::Restarts | Self::OomKills | Self::LastTerminatedReason | Self::PodCount => {
+                MetricUnit::Count
+            }
+        }
+    }
+
+    /// The kind of object it is about.
+    #[must_use]
+    pub fn scope(self) -> MetricScope {
+        match self {
+            Self::CpuUsage
+            | Self::MemoryWorkingSet
+            | Self::Restarts
+            | Self::OomKills
+            | Self::LastTerminatedReason
+            | Self::NetRx
+            | Self::NetTx
+            | Self::FsRead
+            | Self::FsWrite => MetricScope::Pod,
+            Self::CpuUsed | Self::MemAvailable | Self::FsFree | Self::PodCount => MetricScope::Node,
+            Self::VolumeUsedBytes | Self::VolumeCapacityBytes => MetricScope::Pvc,
+        }
+    }
+
+    /// Who exports the series it reads.
+    #[must_use]
+    pub fn exporter(self) -> Exporter {
+        match self {
+            Self::CpuUsage
+            | Self::MemoryWorkingSet
+            | Self::NetRx
+            | Self::NetTx
+            | Self::FsRead
+            | Self::FsWrite => Exporter::Cadvisor,
+            Self::Restarts | Self::OomKills | Self::LastTerminatedReason | Self::PodCount => {
+                Exporter::KubeStateMetrics
+            }
+            Self::CpuUsed | Self::MemAvailable | Self::FsFree => Exporter::NodeExporter,
+            Self::VolumeUsedBytes | Self::VolumeCapacityBytes => Exporter::Kubelet,
+        }
+    }
+}
+
+/// What a metric is asked about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MetricTarget {
+    /// One pod.
+    Pod(ObjectRef),
+    /// A workload: the pod query summed over the pods the engine resolves through owners (IR-3),
+    /// never by name match.
+    Workload(ObjectRef),
+    /// One node, by name.
+    Node(String),
+    /// One `PersistentVolumeClaim`.
+    Pvc(ObjectRef),
+}
+
+impl MetricTarget {
+    /// The scope a query must have to be asked about this target.
+    #[must_use]
+    pub fn scope(&self) -> MetricScope {
+        match self {
+            Self::Pod(_) | Self::Workload(_) => MetricScope::Pod,
+            Self::Node(_) => MetricScope::Node,
+            Self::Pvc(_) => MetricScope::Pvc,
+        }
+    }
+}
+
+/// The time ranges a chart offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum MetricRange {
+    /// 15 minutes.
+    Minutes15,
+    /// 1 hour.
+    Hour1,
+    /// 6 hours.
+    Hours6,
+    /// 24 hours.
+    Day1,
+    /// 7 days.
+    Days7,
+}
+
+/// The finest step a range query asks for, in seconds.
+pub const MIN_STEP_SECONDS: u64 = 15;
+/// The most points one series of a range query has.
+pub const MAX_POINTS: u64 = 250;
+/// The most series one chart draws; more is a partial answer naming the dropped ones.
+pub const MAX_SERIES: usize = 8;
+
+impl MetricRange {
+    /// Every range, shortest first.
+    pub const ALL: [Self; 5] = [
+        Self::Minutes15,
+        Self::Hour1,
+        Self::Hours6,
+        Self::Day1,
+        Self::Days7,
+    ];
+
+    /// Its length in seconds.
+    #[must_use]
+    pub fn seconds(self) -> u64 {
+        match self {
+            Self::Minutes15 => 15 * 60,
+            Self::Hour1 => 3600,
+            Self::Hours6 => 6 * 3600,
+            Self::Day1 => 24 * 3600,
+            Self::Days7 => 7 * 24 * 3600,
+        }
+    }
+
+    /// `max(15 s, ceil(range / 250))`: rounded up, so a range never has more than 250 steps.
+    #[must_use]
+    pub fn step_seconds(self) -> u64 {
+        MIN_STEP_SECONDS.max(self.seconds().div_ceil(MAX_POINTS))
+    }
+
+    /// `now` rounded down to a whole step, so the same range asked twice within a step is the
+    /// same query.
+    #[must_use]
+    pub fn aligned_end(self, now_unix_seconds: u64) -> u64 {
+        let step = self.step_seconds();
+        now_unix_seconds - now_unix_seconds % step
+    }
+}
+
+/// One point of a series. Gaps are left out, never filled in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct MetricPoint {
+    /// When, in Unix milliseconds (Prometheus timestamps carry up to three decimals).
+    pub at_millis: i64,
+    /// The value in the series' unit, rounded up.
+    pub value: i64,
+}
+
+/// One series of a metric answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MetricSeries {
+    /// The labels that identify it, sorted.
+    pub labels: BTreeMap<String, String>,
+    /// The unit of `points`.
+    pub unit: MetricUnit,
+    /// Points, oldest first.
+    pub points: Vec<MetricPoint>,
+}
+
+/// What a partial metric answer is missing (rule A1). Each turns into one `missing` line of
+/// `ResultScope::Partial`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum MetricGap {
+    /// Samples that were `NaN` or infinite, left out of the series.
+    NonFiniteSamples {
+        /// The series, as `{label="value",...}`.
+        series: String,
+        /// How many.
+        count: u32,
+    },
+    /// Samples whose value or time could not be read, left out.
+    UnreadableSamples {
+        /// The series, as `{label="value",...}`.
+        series: String,
+        /// How many.
+        count: u32,
+    },
+    /// Series beyond [`MAX_SERIES`], not returned.
+    SeriesDropped {
+        /// The dropped series, sorted.
+        series: Vec<String>,
+    },
+    /// The source has no data before this time (retention).
+    NoDataBefore {
+        /// Unix milliseconds.
+        at_millis: i64,
+    },
+    /// A warning Prometheus returned with its answer ("errors that do not inhibit the request").
+    Warning(String),
+}
+
+impl MetricGap {
+    /// The line shown for it.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        match self {
+            Self::NonFiniteSamples { series, count } => {
+                format!("{count} samples of {series} were not finite (NaN or infinite)")
+            }
+            Self::UnreadableSamples { series, count } => {
+                format!("{count} samples of {series} could not be read")
+            }
+            Self::SeriesDropped { series } => format!(
+                "{} series beyond {MAX_SERIES} not shown: {}",
+                series.len(),
+                series.join(", ")
+            ),
+            Self::NoDataBefore { at_millis } => {
+                format!("no data before {at_millis} ms (Unix time)")
+            }
+            Self::Warning(text) => format!("Prometheus warned: {text}"),
+        }
+    }
+}
+
+/// Which Prometheus-compatible server answers. A hint only: all serve the same query API.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum PrometheusFlavour {
+    /// Prometheus itself.
+    Prometheus,
+    /// The Thanos query layer.
+    Thanos,
+    /// The Mimir query frontend.
+    Mimir,
+    /// `VictoriaMetrics` (single or `vmselect`).
+    VictoriaMetrics,
+}
+
+/// How lensAI reaches an in-cluster Prometheus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+pub enum MetricsTransport {
+    /// The API server's service proxy (`/api/v1/namespaces/<ns>/services/<svc>:<port>/proxy/`).
+    /// Needs the control plane to reach the pod network.
+    #[default]
+    ServiceProxy,
+    /// A port-forward (API server to kubelet to pod), which works where the control plane cannot
+    /// reach the pod network. Only used after the user chose it (owner decision 2026-12-01).
+    PortForward,
+}
+
+/// A Service that looks like it serves the Prometheus query API.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct PrometheusCandidate {
+    /// Its namespace.
+    pub namespace: String,
+    /// The Service's name.
+    pub service: String,
+    /// The Service port asked on.
+    pub port: u16,
+    /// What it looks like.
+    pub flavour: PrometheusFlavour,
+}
+
+/// An in-cluster Prometheus and how it is reached.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrometheusEndpoint {
+    /// Its namespace.
+    pub namespace: String,
+    /// The Service's name.
+    pub service: String,
+    /// The Service port.
+    pub port: u16,
+    /// What it looks like.
+    pub flavour: PrometheusFlavour,
+    /// How it is reached.
+    pub transport: MetricsTransport,
+}
+
+/// Where a figure came from. Every figure on screen is labelled with it; sources are never merged
+/// or averaged (owner decision 2026-12-01).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MetricSource {
+    /// `metrics.k8s.io` (metrics-server): "now" figures only.
+    MetricsServer,
+    /// An in-cluster Prometheus.
+    Prometheus(PrometheusEndpoint),
+}
+
+/// The state of a context's metrics source (rule A1: each failure is its own state).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MetricsSourceStatus {
+    /// Not looked for yet (detection runs when a metrics screen first opens).
+    NotChecked,
+    /// Services that look like a query API were found; the user picks or confirms one.
+    Detected {
+        /// The candidates, sorted.
+        candidates: Vec<PrometheusCandidate>,
+    },
+    /// The user configured one; not asked yet.
+    Configured(PrometheusEndpoint),
+    /// It answers queries.
+    Reachable {
+        /// What answered.
+        flavour: PrometheusFlavour,
+        /// Its version, when it says.
+        version: Option<String>,
+    },
+    /// RBAC: the user may not use `services/proxy` there.
+    ProxyForbidden {
+        /// The API server's message.
+        detail: String,
+    },
+    /// An auth proxy in front of Prometheus (kube-rbac-proxy, oauth2-proxy) refused the caller:
+    /// a 401 or 403 that did not come from the API server.
+    BackendAuthRefused {
+        /// The HTTP status (401 or 403).
+        status: u16,
+    },
+    /// The API server answered but could not reach the Prometheus pod (control plane not on the
+    /// pod network, a firewall or security group). A port-forward can work here.
+    ControlPlaneCannotReach {
+        /// The API server's message.
+        detail: String,
+    },
+    /// Not reachable for another reason (no ready endpoints, connection to the API server failed).
+    Unreachable {
+        /// What failed.
+        detail: String,
+    },
+    /// It answers, but series the queries need are absent.
+    ExportersMissing {
+        /// The exporters whose series are missing, sorted.
+        which: Vec<Exporter>,
+    },
+    /// Turned off for this context.
+    Off,
+}
+
+impl MetricsSourceStatus {
+    /// Whether the one-click "Use a port-forward instead" is offered. Only when the control plane
+    /// cannot reach the pod (owner decision 2026-12-01: asked, never automatic). After
+    /// `ProxyForbidden` it is not offered (open item 1 in `wave-16.md`).
+    #[must_use]
+    pub fn offers_port_forward(&self) -> bool {
+        match self {
+            Self::ControlPlaneCannotReach { .. } => true,
+            Self::NotChecked
+            | Self::Detected { .. }
+            | Self::Configured(_)
+            | Self::Reachable { .. }
+            | Self::ProxyForbidden { .. }
+            | Self::BackendAuthRefused { .. }
+            | Self::Unreachable { .. }
+            | Self::ExportersMissing { .. }
+            | Self::Off => false,
+        }
+    }
+}
+
+/// The per-context metrics source setting.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MetricsSource {
+    /// Look for an in-cluster Prometheus when a metrics screen first opens.
+    #[default]
+    Auto,
+    /// This Service, reached this way. The user's one-click port-forward choice is stored here
+    /// (`transport: PortForward`) and kept for the context.
+    InCluster {
+        /// Its namespace.
+        namespace: String,
+        /// The Service's name.
+        service: String,
+        /// The Service port.
+        port: u16,
+        /// How it is reached.
+        transport: MetricsTransport,
+    },
+    /// No Prometheus for this context: metrics-server figures only.
+    Off,
+}
+
+impl MetricsSource {
+    /// The setting after the user clicked "Use a port-forward instead" for `endpoint`: the same
+    /// Service, reached by port-forward from now on.
+    #[must_use]
+    pub fn choose_port_forward(endpoint: &PrometheusEndpoint) -> Self {
+        Self::InCluster {
+            namespace: endpoint.namespace.clone(),
+            service: endpoint.service.clone(),
+            port: endpoint.port,
+            transport: MetricsTransport::PortForward,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
