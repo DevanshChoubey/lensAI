@@ -1,0 +1,38 @@
+name: Feature request
+description: A change of behaviour, a new view or a new cluster capability you would like lensAI to have.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe what you need and why. Keep examples to fictional names (`example.com`, `10.0.0.0/8`); never paste a kubeconfig, token or real cluster data.
+        lensAI's rules come first: a status is shown as current only when it is current, and nothing changes on a cluster without confirmation. Read [docs/engineering-rules.md](../../docs/engineering-rules.md) if your request touches either.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: The task you are trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like lensAI to do?
+      description: The screen, command or behaviour you have in mind. A sketch is enough.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Does it change anything on a cluster?
+      description: If yes, say what changes, which confirmation should guard it, and whether it applies to production contexts (rule A11, changes only through a pull request).
+  - type: textarea
+    id: design
+    attributes:
+      label: Design
+      description: Is there a screen in design/mock/index.html that already shows this? If not, say whether you expect a new mock state.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

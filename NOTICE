@@ -5,6 +5,9 @@ This project is independent. It is not affiliated with, endorsed by, or supporte
 (Lens), the Freelens project, or the srelens project. "Lens" is a trademark of its owner; the
 repository name is a working name and may change.
 
+Copyright (c) 2026 Devansh Choubey. lensAI, its crates (except the imported backend crates
+described below), its design files and its documentation are original work of the project's author.
+
 -------------------------------------------------------------------------------
 Licences
 -------------------------------------------------------------------------------
@@ -13,11 +16,16 @@ See LICENSING.md. In short: the app and most crates are AGPL-3.0-or-later (LICEN
 lensai-core is MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE).
 
 -------------------------------------------------------------------------------
-Third-party: srelens
+Code imported from srelens
 -------------------------------------------------------------------------------
 
-The Kubernetes backend crates (srelens-registry and the crates it depends on) come from
-https://github.com/srelens/srelens under the MIT License:
+The Kubernetes backend crates lensai-agent-cli, lensai-capability, lensai-capability-mcp,
+lensai-kube, lensai-llm, lensai-plugin-host, lensai-registry, lensai-sidecar-protocol and
+lensai-streams contain code imported from https://github.com/srelens/srelens at rev
+e46211d0010d5c68557e085e29fed3709ecf42f6 on 2026-11-30, and the data files under
+testdata/backend/ come from the same rev. They have been developed in this repository since.
+That code is used under the MIT License, whose notice must be kept (a copy is in each of
+those crates as LICENSE-MIT):
 
 MIT License
 
@@ -56,3 +64,14 @@ Third-party: Phosphor icons
 
 The icon font comes through the egui-phosphor crate (MIT OR Apache-2.0), which embeds Phosphor
 Icons (MIT, Copyright (c) 2020 Phosphor Icons, https://phosphoricons.com).
+
+-------------------------------------------------------------------------------
+Design: the lensAI app icon
+-------------------------------------------------------------------------------
+
+The lensAI icon and its design files (design/icon/, the PNGs in design/icon/final, and the copies
+in crates/lensai-app/assets/icon/ and the Linux desktop entry) are original work by Devansh
+Choubey, Copyright (c) 2026. They are licensed under AGPL-3.0-or-later, the licence of lensai-app,
+which embeds them. They were made under the project's clean-room rule (F5 in
+docs/engineering-rules.md). No trademark search has been done, and the icon is not cleared for use
+beyond this project; it will change with the working name.

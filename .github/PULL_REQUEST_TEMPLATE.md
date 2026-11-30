@@ -31,11 +31,16 @@
 
 <!-- Paste the summary lines. -->
 
-- [ ] `cargo fmt --check`
-- [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings`
-- [ ] `cargo nextest run --workspace`
-- [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`
+- [ ] `cargo fmt --all --check`
+- [ ] `cargo clippy --all-targets --all-features -- -D warnings`
+- [ ] `cargo nextest run --workspace --all-features`
 - [ ] `cargo deny check`
+- [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`
+- [ ] CI is green on all four platforms (the required checks in CONTRIBUTING.md)
+
+## Changelog
+
+- [ ] `CHANGELOG.md` has an entry under Unreleased, or this change is not visible to users.
 
 ## Licensing
 
