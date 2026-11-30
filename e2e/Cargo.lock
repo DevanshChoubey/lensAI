@@ -1688,6 +1688,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
+name = "lensai-agent-cli"
+version = "0.0.0"
+dependencies = [
+ "log",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "lensai-api"
 version = "0.0.0"
 dependencies = [
@@ -1697,7 +1708,11 @@ dependencies = [
  "futures",
  "jiff",
  "keyring",
+ "lensai-agent-cli",
  "lensai-core",
+ "lensai-kube",
+ "lensai-llm",
+ "lensai-registry",
  "portable-pty",
  "reqwest",
  "rustls",
@@ -1705,14 +1720,40 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "similar",
- "srelens-agent",
- "srelens-kube",
- "srelens-llm",
- "srelens-registry",
  "thiserror 2.0.21",
  "tokio",
  "toml_edit",
  "tracing",
+]
+
+[[package]]
+name = "lensai-capability"
+version = "0.0.0"
+dependencies = [
+ "aho-corasick",
+ "chrono",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "url",
+]
+
+[[package]]
+name = "lensai-capability-mcp"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "futures-core",
+ "getrandom 0.2.17",
+ "lensai-capability",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "subtle",
+ "tokio",
 ]
 
 [[package]]
@@ -1731,6 +1772,127 @@ version = "0.0.0"
 dependencies = [
  "lensai-api",
  "lensai-core",
+]
+
+[[package]]
+name = "lensai-kube"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "dirs",
+ "flate2",
+ "futures",
+ "hex",
+ "http",
+ "k8s-openapi",
+ "kube",
+ "lensai-capability",
+ "libc",
+ "regex",
+ "schemars",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2 0.10.9",
+ "similar",
+ "tar",
+ "thiserror 1.0.69",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "lensai-llm"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "lensai-agent-cli",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tokio",
+]
+
+[[package]]
+name = "lensai-plugin-host"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "landlock",
+ "lensai-capability",
+ "lensai-sidecar-protocol",
+ "libc",
+ "regex",
+ "schemars",
+ "seccompiler",
+ "semver",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "sha2 0.10.9",
+ "tokio",
+ "url",
+ "windows-sys 0.59.0",
+ "zbus",
+]
+
+[[package]]
+name = "lensai-registry"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "dirs",
+ "flate2",
+ "futures",
+ "lensai-capability",
+ "lensai-capability-mcp",
+ "lensai-kube",
+ "lensai-plugin-host",
+ "lensai-sidecar-protocol",
+ "lensai-streams",
+ "libc",
+ "log",
+ "percent-encoding",
+ "reqwest",
+ "ring",
+ "rustls",
+ "schemars",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "tokio",
+ "url",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lensai-sidecar-protocol"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lensai-streams"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "lensai-kube",
+ "portable-pty",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -2824,177 +2986,6 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "srelens-agent"
-version = "0.18.0"
-source = "git+https://github.com/srelens/srelens?rev=e46211d0010d5c68557e085e29fed3709ecf42f6#e46211d0010d5c68557e085e29fed3709ecf42f6"
-dependencies = [
- "log",
- "serde",
- "serde_json",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "srelens-capability"
-version = "0.18.0"
-source = "git+https://github.com/srelens/srelens?rev=e46211d0010d5c68557e085e29fed3709ecf42f6#e46211d0010d5c68557e085e29fed3709ecf42f6"
-dependencies = [
- "aho-corasick",
- "chrono",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "url",
-]
-
-[[package]]
-name = "srelens-kube"
-version = "0.18.0"
-source = "git+https://github.com/srelens/srelens?rev=e46211d0010d5c68557e085e29fed3709ecf42f6#e46211d0010d5c68557e085e29fed3709ecf42f6"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "chrono",
- "dirs",
- "flate2",
- "futures",
- "hex",
- "http",
- "k8s-openapi",
- "kube",
- "libc",
- "regex",
- "schemars",
- "serde",
- "serde_json",
- "serde_yaml",
- "sha2 0.10.9",
- "similar",
- "srelens-capability",
- "tar",
- "thiserror 1.0.69",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "srelens-llm"
-version = "0.18.0"
-source = "git+https://github.com/srelens/srelens?rev=e46211d0010d5c68557e085e29fed3709ecf42f6#e46211d0010d5c68557e085e29fed3709ecf42f6"
-dependencies = [
- "async-trait",
- "futures",
- "reqwest",
- "serde",
- "serde_json",
- "srelens-agent",
- "thiserror 1.0.69",
- "tokio",
-]
-
-[[package]]
-name = "srelens-mcp"
-version = "0.18.0"
-source = "git+https://github.com/srelens/srelens?rev=e46211d0010d5c68557e085e29fed3709ecf42f6#e46211d0010d5c68557e085e29fed3709ecf42f6"
-dependencies = [
- "async-trait",
- "axum",
- "futures-core",
- "getrandom 0.2.17",
- "percent-encoding",
- "serde",
- "serde_json",
- "serde_yaml",
- "srelens-capability",
- "subtle",
- "tokio",
-]
-
-[[package]]
-name = "srelens-plugin-host"
-version = "0.18.0"
-source = "git+https://github.com/srelens/srelens?rev=e46211d0010d5c68557e085e29fed3709ecf42f6#e46211d0010d5c68557e085e29fed3709ecf42f6"
-dependencies = [
- "base64 0.22.1",
- "landlock",
- "libc",
- "regex",
- "schemars",
- "seccompiler",
- "semver",
- "serde",
- "serde_json",
- "serde_path_to_error",
- "sha2 0.10.9",
- "srelens-capability",
- "srelens-sidecar-protocol",
- "tokio",
- "url",
- "windows-sys 0.59.0",
- "zbus",
-]
-
-[[package]]
-name = "srelens-registry"
-version = "0.18.0"
-source = "git+https://github.com/srelens/srelens?rev=e46211d0010d5c68557e085e29fed3709ecf42f6#e46211d0010d5c68557e085e29fed3709ecf42f6"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "chrono",
- "dirs",
- "flate2",
- "futures",
- "libc",
- "log",
- "percent-encoding",
- "reqwest",
- "ring",
- "rustls",
- "schemars",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "srelens-capability",
- "srelens-kube",
- "srelens-mcp",
- "srelens-plugin-host",
- "srelens-sidecar-protocol",
- "srelens-streams",
- "tar",
- "tempfile",
- "tokio",
- "url",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "srelens-sidecar-protocol"
-version = "0.18.0"
-source = "git+https://github.com/srelens/srelens?rev=e46211d0010d5c68557e085e29fed3709ecf42f6#e46211d0010d5c68557e085e29fed3709ecf42f6"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "srelens-streams"
-version = "0.18.0"
-source = "git+https://github.com/srelens/srelens?rev=e46211d0010d5c68557e085e29fed3709ecf42f6#e46211d0010d5c68557e085e29fed3709ecf42f6"
-dependencies = [
- "chrono",
- "portable-pty",
- "schemars",
- "serde",
- "serde_json",
- "srelens-kube",
- "tokio",
 ]
 
 [[package]]

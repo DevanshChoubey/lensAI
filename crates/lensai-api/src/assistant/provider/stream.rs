@@ -4,8 +4,8 @@
 use super::HttpProvider;
 use futures::StreamExt;
 use lensai_core::AssistantError;
-use srelens_llm::client::SseDecoder;
-use srelens_llm::{ProviderKind, StreamItem, ToolDef, Turn, anthropic, gemini, openai};
+use lensai_llm::client::SseDecoder;
+use lensai_llm::{ProviderKind, StreamItem, ToolDef, Turn, anthropic, gemini, openai};
 use std::sync::atomic::Ordering;
 
 /// The pure parser for the provider's stream format.

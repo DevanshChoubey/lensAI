@@ -1,0 +1,38 @@
+[package]
+name = "lensai-sidecar-protocol"
+description = "The JSON-RPC protocol between the host and an executable extension's sidecar."
+# Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30 (LICENSE-MIT).
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[features]
+# The protocol's JSON Schema: the `JsonSchema` derives on its types, `schema()`
+# and `schema_file()`. Off by default, so a sidecar does not build schemars and
+# the three crates it brings (dyn-clone, schemars_derive, serde_derive_internals)
+# for a schema it never generates. The tests that hold the committed schema
+# (this crate's, srelens-sidecar's and lensai-plugin-host's) turn it on, as
+# dev-dependencies.
+schema = ["dep:schemars"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip, as lensai-plugin-host has it: `cpus` reads back exactly.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+schemars = { version = "0.8", optional = true }
+
+[dev-dependencies]
+# This crate's tests check the committed schema, so they need the `schema`
+# feature. Naming the crate here turns it on for them, and only for them: a
+# plain `cargo test -p lensai-sidecar-protocol` runs every test, and
+# `cargo tree -e no-dev` and a normal build leave it off.
+lensai-sidecar-protocol = { path = ".", features = ["schema"] }
+# Compiles every pattern the schema carries. Like Go's RE2 it has no
+# lookaround or backreferences, so a pattern it takes, the Go SDK can use.
+regex = "1"
+
+# Not on [workspace.lints] yet: the imported code has gaps against our rules, listed with the
+# plan to close them in docs/plans/imported-backend.md. An empty table says so on purpose.
+[lints]

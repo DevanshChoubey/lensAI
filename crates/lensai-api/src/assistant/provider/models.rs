@@ -2,8 +2,8 @@
 //! own reader returns an empty list for a body of the wrong shape, which would show as "this
 //! provider offers no models" (rule A1), so this one says the shape was wrong.
 
+use lensai_llm::{ModelInfo, ProviderKind};
 use serde_json::Value;
-use srelens_llm::{ModelInfo, ProviderKind};
 
 /// The models-list address under `base` (no trailing slash). Anthropic and Gemini page their
 /// lists, so one full page is asked for; the other lists are not paged. Provenance: `pending`

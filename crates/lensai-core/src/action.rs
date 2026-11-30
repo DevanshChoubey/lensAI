@@ -258,7 +258,7 @@ mod tests {
         // provenance: derived from rule A4 (docs/engineering-rules.md): drain and scale to zero
         // are listed as destructive; delete is destructive. Scale to another count, restart and
         // cordon change the cluster and can be undone by another write, and srelens marks them
-        // MUTATING, not DESTRUCTIVE (srelens-kube actions.rs at e46211d0).
+        // MUTATING, not DESTRUCTIVE (lensai-kube actions.rs at e46211d0).
         assert_eq!(Action::DrainNode.risk(), ActionRisk::Destructive);
         assert_eq!(
             Action::ScaleDeployment { replicas: 0 }.risk(),
