@@ -38,20 +38,41 @@
 //! leaves `bin` first on `PATH`; and a reader who removes the guards from
 //! `PATH` on purpose, or runs the real tool by its full path. `docs/USAGE.md`
 //! says the same to the reader.
+//!
+//! On Windows the shell is PowerShell (`pwsh.exe` when it is on `PATH`, else
+//! `powershell.exe`), and there are no `bin` guards. Instead the start script
+//! ([`Scope::powershell_start`]) defines `kubectl` and `helm` as PowerShell
+//! functions, which PowerShell finds before an external program of the same
+//! name. They make the same checks as the POSIX guards, over the same lists,
+//! and pin `KUBECONFIG` on every call. A read-only terminal is refused there:
+//! the subcommand check that makes it safe is POSIX shell text, and no PowerShell
+//! version of it is claimed. Besides the limits above, on Windows a `kubectl.exe`
+//! or `helm.exe` typed in full goes past the functions, and an alias or function
+//! the reader defines at the prompt, after the start script, replaces them.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+/// Whether this platform can refuse a write in a read-only terminal. The POSIX
+/// guards can, by the parser in [`Tool::read_only_check`]. The PowerShell
+/// guards on Windows cannot be made to read a subcommand the way cobra does,
+/// and no check of theirs is claimed to, so a read-only terminal is refused
+/// there (see [`crate::terminal::TerminalManager::start`]).
+pub(crate) const READ_ONLY_CAPABLE: bool = cfg!(unix);
 
 /// A session's private directory and what the shell needs to be started in it.
 pub(crate) struct Scope {
     /// Removed, with everything in it, when the session ends.
     pub dir: PathBuf,
     pub kubeconfig: PathBuf,
-    /// The guards' directory, to go first on `PATH`. `None` where there are no
-    /// guards (a platform without `/bin/sh`).
+    /// The context the session is bound to, as the reader named it.
+    pub context: String,
+    /// The POSIX guards' directory, to go first on `PATH`. `None` on Windows,
+    /// where the guards are PowerShell functions in the start script instead
+    /// (see [`Scope::powershell_start`]).
     pub bin: Option<PathBuf>,
-    /// The guards refuse every subcommand that is not a read (#101). Never
-    /// where there are no guards: nothing would refuse anything there.
+    /// The guards refuse every subcommand that is not a read (#101). Only ever
+    /// true where [`READ_ONLY_CAPABLE`] is.
     pub read_only: bool,
 }
 
@@ -89,7 +110,8 @@ impl Scope {
         let bin = cfg!(unix).then(|| dir.join("bin"));
         let scope = Scope {
             kubeconfig: dir.join("kubeconfig"),
-            read_only: read_only && bin.is_some(),
+            read_only: read_only && READ_ONLY_CAPABLE,
+            context: context.to_owned(),
             bin,
             dir,
         };
@@ -118,6 +140,17 @@ impl Scope {
         make_private_dir(&zsh).map_err(|e| e.to_string())?;
         write_private(&zsh.join(".zshenv"), &zshenv(&zsh), false)?;
         write_private(&zsh.join(".zshrc"), &zshrc(&self.dir), false)
+    }
+
+    /// Write the start script for a PowerShell terminal on Windows and return
+    /// its path. It holds the cluster guards ([`powershell_script`]) and, when
+    /// given, the command to run first. Written beside the kubeconfig, owner-only
+    /// and removed with the session.
+    pub(crate) fn powershell_start(&self, command: Option<&str>) -> Result<PathBuf, String> {
+        let path = self.dir.join("start.ps1");
+        let script = powershell_script(&self.context, &self.kubeconfig, command);
+        write_private(&path, &script, false)?;
+        Ok(path)
     }
 
     /// The arguments and environment that make `shell` read our init file after
@@ -271,6 +304,15 @@ impl Tool {
         match self {
             Tool::Kubectl => "",
             Tool::Helm => "unset HELM_KUBECONTEXT HELM_KUBEAPISERVER\n",
+        }
+    }
+
+    /// The variables the PowerShell guard clears for one call: the ones that
+    /// aim helm at a cluster without a flag (see [`Tool::cleared_env`]).
+    fn cleared_variables(self) -> &'static [&'static str] {
+        match self {
+            Tool::Kubectl => &[],
+            Tool::Helm => &["HELM_KUBECONTEXT", "HELM_KUBEAPISERVER"],
         }
     }
 
@@ -606,6 +648,179 @@ unset LENSAI_USER_ZDOTDIR
         sh_path(&dir.join("init.sh"))
     )
 }
+
+/// `text` as one single-quoted PowerShell word. PowerShell reads the
+/// typographic single quotes as quotes too, so each of them is doubled as well.
+fn ps_quote(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('\'');
+    for c in text.chars() {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
+}
+
+/// A list of PowerShell words, for `@(...)`.
+fn ps_list<'a>(words: impl IntoIterator<Item = &'a str>) -> String {
+    words
+        .into_iter()
+        .map(ps_quote)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// The arguments that start `powershell_program` on `start`, the script
+/// [`Scope::powershell_start`] wrote. It is read with `Invoke-Expression`, not
+/// dot-sourced, because the execution policy governs script files and would
+/// block a profile-less start on a machine that sets it to `Restricted`.
+pub(crate) fn powershell_args(start: &Path) -> Vec<String> {
+    vec![
+        "-NoLogo".into(),
+        "-NoExit".into(),
+        "-Command".into(),
+        format!(
+            "Invoke-Expression ([System.IO.File]::ReadAllText({}))",
+            ps_quote(&start.to_string_lossy())
+        ),
+    ]
+}
+
+/// The PowerShell start script for a session on Windows: the session's
+/// `KUBECONFIG`, the `kubectl` and `helm` guards, the prompt tag, and then
+/// `command`, when given, as the first thing run (the shell follows it, as
+/// `run_then_shell` does on Unix). `command` is PowerShell syntax here.
+///
+/// The guards are functions, which PowerShell finds before an external
+/// program of the same name. `kubectl.exe` typed in full, or a path to it,
+/// is not a function and goes past them: the same limit the POSIX guards have
+/// for a full path.
+pub(crate) fn powershell_script(context: &str, kubeconfig: &Path, command: Option<&str>) -> String {
+    let kubeconfig = ps_quote(&kubeconfig.to_string_lossy());
+    let mut script = format!(
+        "# Written by lensai for one terminal session. Keeps kubectl and helm in this\n\
+         # terminal on the cluster it was opened for.\n\
+         $env:KUBECONFIG = {kubeconfig}\n\
+         Remove-Item -Path Alias:kubectl, Alias:helm -Force -ErrorAction SilentlyContinue\n"
+    );
+    script.push_str(&ps_guard(Tool::Kubectl, &printable(context), &kubeconfig));
+    script.push_str(&ps_guard(Tool::Helm, &printable(context), &kubeconfig));
+    script.push_str(&format!(
+        "$global:__lensai_prompt = if (Test-Path Function:prompt) {{ $function:prompt }} else {{ $null }}\n\
+         $global:__lensai_context = {}\n\
+         function global:prompt {{\n\
+         \x20   $ns = ''\n\
+         \x20   $found = Select-String -LiteralPath $env:KUBECONFIG -Pattern '^\\s*namespace:\\s*(\\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1\n\
+         \x20   if ($found) {{ $ns = '/' + ($found.Matches[0].Groups[1].Value -replace '[^A-Za-z0-9._-]', '_') }}\n\
+         \x20   $rest = if ($global:__lensai_prompt) {{ & $global:__lensai_prompt }} else {{ 'PS ' + (Get-Location).Path + '> ' }}\n\
+         \x20   '[' + $global:__lensai_context + $ns + '] ' + $rest\n\
+         }}\n",
+        ps_quote(&prompt_safe(context))
+    ));
+    if let Some(command) = command {
+        script.push_str(command);
+        script.push('\n');
+    }
+    script
+}
+
+/// One PowerShell guard function for `tool`: the same checks the POSIX guard
+/// makes, over the same lists, then the real program with the session's
+/// `KUBECONFIG`. Arguments after `--` are not read, as in the POSIX guard.
+///
+/// Where a word contains whitespace or a double quote, the refused flags are
+/// looked for anywhere in it: Windows PowerShell 5.1 hands a native command an
+/// argument with an embedded quote split at that quote, so `a" --context=x`
+/// would reach kubectl as the flag while the whole word looked harmless.
+fn ps_guard(tool: Tool, context: &str, kubeconfig: &str) -> String {
+    let mut names: Vec<&str> = Vec::new();
+    for token in tool.refused_flags().split('|') {
+        let name = token.trim_end_matches('*').trim_end_matches('=');
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let config = match tool.refused_config_verbs() {
+        Some(refused) => PS_KUBECTL_CONFIG
+            .replace("__REFUSED_VERBS__", &ps_list(refused.split('|')))
+            .replace(
+                "__ALLOWED_VERBS__",
+                &ps_list(Tool::ALLOWED_CONFIG_VERBS.split('|')),
+            )
+            .replace("__VALUE_FLAGS__", &ps_list(Tool::VALUE_FLAGS.split('|'))),
+        None => String::new(),
+    };
+    let cleared = tool.cleared_variables();
+    let run = if cleared.is_empty() {
+        "& $real.Source @args".to_owned()
+    } else {
+        PS_CLEAR_ENV_RUN.replace("__CLEARED__", &ps_list(cleared.iter().copied()))
+    };
+    // The context and the path go in last, so no placeholder inside them is
+    // then filled in.
+    PS_GUARD
+        .replace("__TOOL__", tool.name())
+        .replace("__NAMES__", &names.join("|"))
+        .replace("__PATTERNS__", &ps_list(tool.refused_flags().split('|')))
+        .replace("__CONFIG__", &config)
+        .replace("__RUN__", &run)
+        .replace("__BOUND__", &ps_quote(context))
+        .replace("__KUBECONFIG__", kubeconfig)
+}
+
+/// The guard function. Placeholders are filled by [`ps_guard`].
+const PS_GUARD: &str = r#"function global:__TOOL__ {
+    $bound = __BOUND__
+    $env:KUBECONFIG = __KUBECONFIG__
+    function Refuse-Lensai([string]$shown) {
+        [Console]::Error.WriteLine('lensai: "' + $shown + '" is not available here. This terminal is bound to ' + $bound + '; open a terminal from the other cluster to work there.')
+        $global:LASTEXITCODE = 64
+    }
+    $config = ''
+    $value = ''
+    foreach ($arg in $args) {
+        $word = [string]$arg
+        if ($word -eq '--') { break }
+        if ($word -match '[\s"]' -and $word -match '(^|[\s"])(__NAMES__)') { Refuse-Lensai $word; return }
+        foreach ($pattern in @(__PATTERNS__)) {
+            if ($word -like $pattern) { Refuse-Lensai $word; return }
+        }
+__CONFIG__    }
+    $real = Get-Command -Name '__TOOL__' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $real) {
+        [Console]::Error.WriteLine('lensai: __TOOL__ was not found on PATH')
+        $global:LASTEXITCODE = 127
+        return
+    }
+    __RUN__
+}
+"#;
+
+/// The kubectl part of the guard: a flag's value is not read as the next word,
+/// and a refused `config` verb is refused (the POSIX guard's `value_skip` and
+/// `config_check`, in the same order).
+const PS_KUBECTL_CONFIG: &str = r#"        if ($value -ne '') { $value = ''; continue }
+        if (@(__VALUE_FLAGS__) -contains $word) { $value = 'next'; continue }
+        if ($config -eq 'verb') {
+            if (@(__REFUSED_VERBS__) -contains $word) { Refuse-Lensai ('config ' + $word); return }
+            if (@(__ALLOWED_VERBS__) -contains $word) { $config = 'done' }
+        }
+        if ($word -eq 'config' -and $config -eq '') { $config = 'verb' }
+"#;
+
+/// helm's run: the environment that would aim it at another cluster is cleared
+/// for the one call and put back after it.
+const PS_CLEAR_ENV_RUN: &str = r#"$saved = @{}
+    foreach ($name in @(__CLEARED__)) {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+        [Environment]::SetEnvironmentVariable($name, $null)
+    }
+    try { & $real.Source @args } finally {
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    }"#;
 
 pub(crate) fn make_private_dir(path: &Path) -> std::io::Result<()> {
     let builder = std::fs::DirBuilder::new();
@@ -1704,5 +1919,338 @@ mod tests {
         let scope = Scope::create(u64::MAX, "ctx", None, &[config], true).unwrap();
         scope.remove();
         assert!(!scope.read_only);
+    }
+}
+
+#[cfg(test)]
+mod powershell_text_tests {
+    use super::*;
+
+    fn kubeconfig() -> PathBuf {
+        PathBuf::from(r"C:\Users\it's me\AppData\Local\Temp\lensai-term-1-2\kubeconfig")
+    }
+
+    #[test]
+    fn a_powershell_word_is_single_quoted_and_every_quote_is_doubled() {
+        assert_eq!(ps_quote("plain"), "'plain'");
+        assert_eq!(ps_quote("it's"), "'it''s'");
+        // PowerShell also reads the typographic single quotes as quotes.
+        assert_eq!(ps_quote("a\u{2019}b"), "'a\u{2019}\u{2019}b'");
+    }
+
+    #[test]
+    fn the_start_script_pins_the_kubeconfig_and_defines_both_guards() {
+        let script = powershell_script("dev-cluster", &kubeconfig(), None);
+        let pinned = format!(
+            "$env:KUBECONFIG = {}",
+            ps_quote(&kubeconfig().to_string_lossy())
+        );
+        assert!(script.contains(&pinned), "{script}");
+        assert!(script.contains("function global:kubectl {"));
+        assert!(script.contains("function global:helm {"));
+        assert!(script.contains("Remove-Item -Path Alias:kubectl, Alias:helm"));
+        assert!(script.contains("This terminal is bound to "));
+    }
+
+    #[test]
+    fn the_guards_take_their_lists_from_the_same_constants_as_the_posix_guards() {
+        let script = powershell_script("dev-cluster", &kubeconfig(), None);
+        for tool in [Tool::Kubectl, Tool::Helm] {
+            let patterns = ps_list(tool.refused_flags().split('|'));
+            assert!(
+                script.contains(&format!("@({patterns})")),
+                "{}",
+                tool.name()
+            );
+        }
+        let refused = ps_list(Tool::Kubectl.refused_config_verbs().unwrap().split('|'));
+        assert!(script.contains(&format!("@({refused}) -contains $word")));
+        let value_flags = ps_list(Tool::VALUE_FLAGS.split('|'));
+        assert!(script.contains(&format!("@({value_flags}) -contains $word")));
+    }
+
+    #[test]
+    fn helm_clears_the_variables_that_aim_it_at_a_cluster_for_one_call() {
+        let script = powershell_script("dev-cluster", &kubeconfig(), None);
+        assert!(script.contains("'HELM_KUBECONTEXT','HELM_KUBEAPISERVER'"));
+        assert!(script.contains("finally {"));
+    }
+
+    #[test]
+    fn a_command_is_the_last_thing_the_script_runs() {
+        let script = powershell_script("dev-cluster", &kubeconfig(), Some("kubectl drain node-1"));
+        assert_eq!(script.lines().last(), Some("kubectl drain node-1"));
+    }
+
+    #[test]
+    fn a_context_name_with_powershell_syntax_in_it_stays_inside_its_quotes() {
+        let name = "it's $(Remove-Item C:\\x) `n";
+        let script = powershell_script(name, &kubeconfig(), None);
+        assert!(script.contains(&format!("$bound = {}", ps_quote(name))));
+        // The prompt tag is `prompt_safe`d, so none of the syntax survives into it.
+        let tag = format!(
+            "$global:__lensai_context = {}",
+            ps_quote(&prompt_safe(name))
+        );
+        assert!(script.contains(&tag), "{script}");
+        assert!(!script.contains("Remove-Item C"), "{script}");
+    }
+
+    #[test]
+    fn the_arguments_read_the_start_script_with_invoke_expression() {
+        let args = powershell_args(Path::new(r"C:\Temp\it's\start.ps1"));
+        assert_eq!(&args[..3], ["-NoLogo", "-NoExit", "-Command"]);
+        assert_eq!(
+            args[3],
+            r"Invoke-Expression ([System.IO.File]::ReadAllText('C:\Temp\it''s\start.ps1'))"
+        );
+    }
+
+    #[test]
+    fn a_read_only_terminal_is_offered_only_where_a_guard_can_refuse_a_write() {
+        assert_eq!(READ_ONLY_CAPABLE, cfg!(unix));
+    }
+}
+
+/// The PowerShell guards run for real: a stand-in `kubectl` and `helm` (batch files that print
+/// what they were run with) stand where the real tools would, so a test sees a refusal or a
+/// hand-over.
+#[cfg(all(test, windows))]
+mod powershell_run_tests {
+    use super::*;
+    use std::process::{Command, Output};
+
+    const KUBECONFIG: &str = r#"apiVersion: v1
+kind: Config
+current-context: dev-cluster
+clusters:
+- name: dev
+  cluster:
+    server: https://127.0.0.1:1
+- name: other
+  cluster:
+    server: https://127.0.0.1:2
+users:
+- name: dev-user
+  user: {}
+contexts:
+- name: dev-cluster
+  context:
+    cluster: dev
+    user: dev-user
+- name: other-cluster
+  context:
+    cluster: other
+    user: dev-user
+"#;
+
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(3_000_000);
+
+    struct Fixture {
+        _dir: tempfile::TempDir,
+        real: PathBuf,
+        scope: Scope,
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            self.scope.remove();
+        }
+    }
+
+    fn fixture(context: &str, namespace: Option<&str>) -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config");
+        std::fs::write(&config, KUBECONFIG.replace("dev-cluster", context)).unwrap();
+        let real = dir.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        std::fs::write(
+            real.join("kubectl.cmd"),
+            "@echo off\r\necho real-kubectl KUBECONFIG=%KUBECONFIG% args=%*\r\n",
+        )
+        .unwrap();
+        std::fs::write(
+            real.join("helm.cmd"),
+            "@echo off\r\necho real-helm ctx=[%HELM_KUBECONTEXT%] args=%*\r\n",
+        )
+        .unwrap();
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let scope = Scope::create(id, context, namespace, &[config], false).unwrap();
+        Fixture {
+            _dir: dir,
+            real,
+            scope,
+        }
+    }
+
+    /// Runs `before`, then the start script, then `body`, in a non-interactive PowerShell that
+    /// does not load the reader's profile. `before` runs ahead of the guards, as a profile's
+    /// aliases would.
+    fn run(f: &Fixture, before: &str, body: &str) -> Output {
+        let start = f.scope.powershell_start(None).unwrap();
+        let system = std::env::var_os("PATH").unwrap_or_default();
+        let mut entries = vec![f.real.clone()];
+        entries.extend(std::env::split_paths(&system));
+        let script = format!(
+            "{before}Invoke-Expression ([System.IO.File]::ReadAllText({})); {body}",
+            ps_quote(&start.to_string_lossy())
+        );
+        Command::new(crate::terminal::powershell_program(None))
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                &script,
+            ])
+            .env("PATH", std::env::join_paths(entries).unwrap())
+            .env("KUBECONFIG", "/somewhere/else")
+            .output()
+            .unwrap()
+    }
+
+    fn stdout(out: &Output) -> String {
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    fn stderr(out: &Output) -> String {
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    }
+
+    #[test]
+    fn kubectl_refuses_each_way_of_naming_another_cluster() {
+        let f = fixture("dev-cluster", None);
+        let out = run(
+            &f,
+            "",
+            "kubectl --context other get pods; 'rc=' + $LASTEXITCODE; \
+             kubectl get pods --server=https://elsewhere:6443; 'rc=' + $LASTEXITCODE; \
+             kubectl config use-context other-cluster; 'rc=' + $LASTEXITCODE",
+        );
+        assert_eq!(stdout(&out).matches("rc=64").count(), 3, "{}", stderr(&out));
+        assert!(!stdout(&out).contains("real-kubectl"), "{}", stdout(&out));
+        assert!(
+            stderr(&out).contains("bound to dev-cluster"),
+            "{}",
+            stderr(&out)
+        );
+    }
+
+    #[test]
+    fn an_ordinary_command_reaches_the_real_tool_with_the_session_kubeconfig() {
+        let f = fixture("dev-cluster", None);
+        let out = run(&f, "", "kubectl get pods -n kube-system");
+        assert!(
+            stdout(&out).contains(&format!(
+                "real-kubectl KUBECONFIG={} args=get pods -n kube-system",
+                f.scope.kubeconfig.display()
+            )),
+            "{}\n{}",
+            stdout(&out),
+            stderr(&out)
+        );
+    }
+
+    #[test]
+    fn what_follows_a_double_dash_is_not_read_and_reaches_the_tool() {
+        let f = fixture("dev-cluster", None);
+        let out = run(&f, "", "kubectl exec web-0 -- curl --server x");
+        assert!(
+            stdout(&out).contains("args=exec web-0 -- curl --server x"),
+            "{}\n{}",
+            stdout(&out),
+            stderr(&out)
+        );
+    }
+
+    #[test]
+    fn a_quoted_word_that_hides_a_flag_in_it_is_refused() {
+        let f = fixture("dev-cluster", None);
+        let out = run(
+            &f,
+            "",
+            "kubectl get pods 'a\" --context=other'; 'rc=' + $LASTEXITCODE",
+        );
+        assert!(
+            stdout(&out).contains("rc=64"),
+            "{}\n{}",
+            stdout(&out),
+            stderr(&out)
+        );
+        assert!(!stdout(&out).contains("real-kubectl"), "{}", stdout(&out));
+    }
+
+    #[test]
+    fn helm_refuses_its_cluster_flags_and_is_not_aimed_by_its_environment() {
+        let f = fixture("dev-cluster", None);
+        let out = run(
+            &f,
+            "",
+            "helm list --kube-context other; 'rc=' + $LASTEXITCODE; \
+             $env:HELM_KUBECONTEXT = 'other'; helm list; $env:HELM_KUBECONTEXT",
+        );
+        assert!(
+            stdout(&out).contains("rc=64"),
+            "{}\n{}",
+            stdout(&out),
+            stderr(&out)
+        );
+        // Cleared for the one call, and put back after it.
+        assert!(
+            stdout(&out).contains("real-helm ctx=[] args=list"),
+            "{}",
+            stdout(&out)
+        );
+        assert!(
+            stdout(&out).trim_end().ends_with("other"),
+            "{}",
+            stdout(&out)
+        );
+    }
+
+    #[test]
+    fn an_alias_defined_before_the_guards_cannot_step_round_them() {
+        let f = fixture("dev-cluster", None);
+        let out = run(
+            &f,
+            "Set-Alias -Name kubectl -Value Write-Output -Scope Global; ",
+            "kubectl --context other get pods; 'rc=' + $LASTEXITCODE",
+        );
+        assert!(
+            stdout(&out).contains("rc=64"),
+            "{}\n{}",
+            stdout(&out),
+            stderr(&out)
+        );
+    }
+
+    #[test]
+    fn the_prompt_names_the_cluster_and_namespace() {
+        let f = fixture("dev-cluster", Some("payments"));
+        let out = run(&f, "", "prompt");
+        assert!(
+            stdout(&out).contains("[dev-cluster/payments] "),
+            "{}",
+            stdout(&out)
+        );
+    }
+
+    #[test]
+    fn a_context_name_with_shell_syntax_in_it_is_only_ever_text() {
+        let name = "it's $(Write-Output hacked)";
+        let f = fixture(name, None);
+        let out = run(
+            &f,
+            "",
+            "kubectl --context x get pods; 'rc=' + $LASTEXITCODE",
+        );
+        assert!(
+            stdout(&out).contains("rc=64"),
+            "{}\n{}",
+            stdout(&out),
+            stderr(&out)
+        );
+        assert!(stderr(&out).contains(name), "{}", stderr(&out));
+        assert!(!stdout(&out).contains("hacked"), "{}", stdout(&out));
     }
 }
