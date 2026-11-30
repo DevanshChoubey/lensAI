@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-There are no releases yet. Security fixes go to the `main` branch; once releases start, they also
-go to the latest release.
+Security fixes go to the `main` branch and to the latest release. Older releases are not patched;
+update to the latest one. How releases are built and signed is in [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## What counts as a security issue
 
