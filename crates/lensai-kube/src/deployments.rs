@@ -562,7 +562,6 @@ mod tests {
                 ready_replicas: Some(1),
                 ..Default::default()
             }),
-            ..Default::default()
         }
     }
 

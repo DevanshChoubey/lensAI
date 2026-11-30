@@ -21,6 +21,7 @@ use crate::connect::request_timeout;
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(default)]
+#[derive(Default)]
 pub struct AccessCheck {
     pub verb: String,
     pub group: String,
@@ -28,19 +29,6 @@ pub struct AccessCheck {
     pub subresource: String,
     pub namespace: String,
     pub name: String,
-}
-
-impl Default for AccessCheck {
-    fn default() -> Self {
-        Self {
-            verb: String::new(),
-            group: String::new(),
-            resource: String::new(),
-            subresource: String::new(),
-            namespace: String::new(),
-            name: String::new(),
-        }
-    }
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

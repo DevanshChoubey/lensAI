@@ -257,7 +257,7 @@ fn test_established_peers_calculation_only_counts_established() {
         ..n_established.clone()
     };
 
-    let neighbors = vec![n_established, n_configured, n_idle];
+    let neighbors = [n_established, n_configured, n_idle];
     let established_count = neighbors
         .iter()
         .filter(|n| n.session_state == BgpSessionState::Established)

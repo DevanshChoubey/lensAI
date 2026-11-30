@@ -1,5 +1,9 @@
 //! Manifest problems are reported together, each with a stable code and the JSON path
 //! of the value at fault, so an author can fix several in one pass.
+#![allow(
+    clippy::type_complexity,
+    reason = "case tables of fn pointers and strings, imported from srelens as is"
+)]
 use lensai_plugin_host::{Manifest, ValidationCode, ValidationError};
 use serde_json::{json, Value};
 

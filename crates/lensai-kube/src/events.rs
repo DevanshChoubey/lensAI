@@ -380,26 +380,32 @@ mod tests {
         let t4 = Timestamp::from_second(1_700_000_300).unwrap();
 
         // 1. last_timestamp takes precedence
-        let mut ev1 = Event::default();
-        ev1.last_timestamp = Some(Time(t1));
-        ev1.series = Some(k8s_openapi::api::core::v1::EventSeries {
-            last_observed_time: Some(MicroTime(t2)),
+        let ev1 = Event {
+            last_timestamp: Some(Time(t1)),
+            series: Some(k8s_openapi::api::core::v1::EventSeries {
+                last_observed_time: Some(MicroTime(t2)),
+                ..Default::default()
+            }),
             ..Default::default()
-        });
+        };
         assert_eq!(event_last_timestamp(&ev1), Some(t1));
 
         // 2. series.last_observed_time used when last_timestamp is None
-        let mut ev2 = Event::default();
-        ev2.series = Some(k8s_openapi::api::core::v1::EventSeries {
-            last_observed_time: Some(MicroTime(t2)),
+        let ev2 = Event {
+            series: Some(k8s_openapi::api::core::v1::EventSeries {
+                last_observed_time: Some(MicroTime(t2)),
+                ..Default::default()
+            }),
+            event_time: Some(MicroTime(t3)),
             ..Default::default()
-        });
-        ev2.event_time = Some(MicroTime(t3));
+        };
         assert_eq!(event_last_timestamp(&ev2), Some(t2));
 
         // 3. event_time used when series is None
-        let mut ev3 = Event::default();
-        ev3.event_time = Some(MicroTime(t3));
+        let mut ev3 = Event {
+            event_time: Some(MicroTime(t3)),
+            ..Default::default()
+        };
         ev3.metadata.creation_timestamp = Some(Time(t4));
         assert_eq!(event_last_timestamp(&ev3), Some(t3));
 

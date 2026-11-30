@@ -403,7 +403,7 @@ fn joined_object(plural: &str, namespace: &str, index: usize) -> Value {
         _ => json!({
             "apiVersion": "argoproj.io/v1alpha1", "kind": "Application",
             "metadata": {"name": format!("api-{index}"), "namespace": namespace, "resourceVersion": "1"},
-            "status": {"sync": {"status": if index % 3 == 0 { "OutOfSync" } else { "Synced" }}}}),
+            "status": {"sync": {"status": if index.is_multiple_of(3) { "OutOfSync" } else { "Synced" }}}}),
     }
 }
 

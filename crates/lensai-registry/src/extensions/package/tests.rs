@@ -710,7 +710,7 @@ fn unpacking_puts_the_verified_files_in_the_apps_private_directory() {
     let package = read(&archive, &mut Discard, &shipped()).unwrap();
     unpack(root.path(), &archive, &package, &shipped()).unwrap();
     let app = root.path().join("org.example.packaged");
-    assert_eq!(entries(&app), [package.digest.clone()]);
+    assert_eq!(entries(&app), std::slice::from_ref(&package.digest));
     let version = app.join(&package.digest);
     for (path, data) in files_of("example") {
         assert_eq!(fs::read(version.join(&path)).unwrap(), data, "{path}");
@@ -737,7 +737,7 @@ fn unpacking_puts_the_verified_files_in_the_apps_private_directory() {
     // Unpacked again, the copy is replaced and nothing else is left behind.
     fs::write(version.join("README.md"), b"changed on disk").unwrap();
     unpack(root.path(), &archive, &package, &shipped()).unwrap();
-    assert_eq!(entries(&app), [package.digest.clone()]);
+    assert_eq!(entries(&app), std::slice::from_ref(&package.digest));
     assert_eq!(
         fs::read(version.join("README.md")).unwrap(),
         files_of("example")["README.md"]
@@ -782,7 +782,7 @@ fn pruning_keeps_exactly_the_versions_the_inventory_names() {
     )]);
     prune(root.path(), &keep);
     assert_eq!(entries(root.path()), ["org.example.packaged"]);
-    assert_eq!(entries(&app), [example.clone()]);
+    assert_eq!(entries(&app), std::slice::from_ref(&example));
 
     // An app whose ID differs only in case shares the directory, not the versions.
     let keep = BTreeMap::from([
@@ -820,7 +820,7 @@ fn an_interrupted_reinstall_gets_its_replaced_copy_back() {
 
     fs::rename(&version, &aside).unwrap();
     prune(root.path(), &keep);
-    assert_eq!(entries(&app), [package.digest.clone()]);
+    assert_eq!(entries(&app), std::slice::from_ref(&package.digest));
     assert_eq!(
         fs::read(version.join(MANIFEST)).unwrap(),
         files_of("example")[MANIFEST]
@@ -834,7 +834,7 @@ fn an_interrupted_reinstall_gets_its_replaced_copy_back() {
     // With the new copy in place, the one aside is only a leftover.
     fs::create_dir(&aside).unwrap();
     prune(root.path(), &keep);
-    assert_eq!(entries(&app), [package.digest.clone()]);
+    assert_eq!(entries(&app), std::slice::from_ref(&package.digest));
     // So is a copy of a version nothing keeps, or one that is not a directory.
     fs::create_dir(app.join(format!("{REPLACED_PREFIX}{}", "0".repeat(64)))).unwrap();
     fs::rename(&version, &aside).unwrap();

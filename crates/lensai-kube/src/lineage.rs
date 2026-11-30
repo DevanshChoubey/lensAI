@@ -183,8 +183,8 @@ async fn resolve_dynamic_api(
         .resolve_resource(context, kind, group, version, None, namespace.is_some())
         .await?;
 
-    let api = if namespaced && namespace.is_some() {
-        Api::namespaced_with(client.clone(), namespace.unwrap(), &ar)
+    let api = if let (true, Some(namespace)) = (namespaced, namespace) {
+        Api::namespaced_with(client.clone(), namespace, &ar)
     } else {
         Api::all_with(client.clone(), &ar)
     };
@@ -445,7 +445,7 @@ pub fn extract_status_and_details(
                 if let Some(cond) = conditions.iter().find(|c| {
                     c.get("type")
                         .and_then(|v| v.as_str())
-                        .map_or(false, |t| t.eq_ignore_ascii_case(nc))
+                        .is_some_and(|t| t.eq_ignore_ascii_case(nc))
                 }) {
                     let c_status = cond.get("status").and_then(|v| v.as_str()).unwrap_or("");
                     let reason = cond.get("reason").and_then(|v| v.as_str()).unwrap_or("");
@@ -525,6 +525,10 @@ pub fn is_child_of(
 
 /// Recursively resolve owner hierarchy upwards, nesting the child node inside its parent,
 /// and returning the highest ancestor (root) of the hierarchy.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 async fn nest_in_ancestors(
     cache: &ClientCache,
     context: &str,
@@ -993,6 +997,10 @@ enum ScanResult {
 }
 
 /// Recursively expand children from the in-memory owner index.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 fn expand_dependents_from_index(
     parent_uid: &str,
     parent_kind: &str,
@@ -1025,7 +1033,7 @@ fn expand_dependents_from_index(
             .metadata
             .owner_references
             .as_ref()
-            .map_or(false, |owners| {
+            .is_some_and(|owners| {
                 owners.iter().any(|o| {
                     is_child_of(o, parent_uid, parent_kind, parent_api_version, parent_name)
                 })
@@ -1102,6 +1110,10 @@ fn expand_dependents_from_index(
 }
 
 /// Discovers child resources across the namespace/cluster in a single pass using ownerReferences.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 async fn discover_dependents(
     cache: Arc<ClientCache>,
     context: &str,
@@ -1367,6 +1379,10 @@ fn note_unread_children(
 }
 
 /// Resolve the full relationship lineage tree for any Kubernetes resource (built-in or CRD).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 pub async fn resolve_resource_lineage(
     cache: Arc<ClientCache>,
     context: &str,
@@ -1394,8 +1410,8 @@ pub async fn resolve_resource_lineage(
         .await
         .map_err(|e| format!("Could not resolve resource {kind}: {e}"))?;
 
-    let api: Api<DynamicObject> = if namespaced && namespace.is_some() {
-        Api::namespaced_with(client.clone(), namespace.unwrap(), &ar)
+    let api: Api<DynamicObject> = if let (true, Some(namespace)) = (namespaced, namespace) {
+        Api::namespaced_with(client.clone(), namespace, &ar)
     } else {
         Api::all_with(client.clone(), &ar)
     };

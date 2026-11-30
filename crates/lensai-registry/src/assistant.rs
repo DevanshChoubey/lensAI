@@ -278,7 +278,8 @@ mod tests {
     fn the_same_kubeconfig_spelled_another_way_is_still_disabled() {
         let dir = tempfile::tempdir().unwrap();
         let config = kubeconfig(dir.path());
-        let contexts = lensai_kube::context_resolve::resolve_contexts(&[config.clone()]);
+        let contexts =
+            lensai_kube::context_resolve::resolve_contexts(std::slice::from_ref(&config));
         let prod = contexts.iter().find(|c| c.original_name == "prod").unwrap();
         // The same file through `.` and, on Windows, with the other slash.
         let dotted = format!("{}#prod", dir.path().join(".").join("config").display());
@@ -290,7 +291,7 @@ mod tests {
             ));
         }
         for id in spellings {
-            let disabled = disabled_clusters(&[id.clone()], &contexts);
+            let disabled = disabled_clusters(std::slice::from_ref(&id), &contexts);
             assert_eq!(disabled.len(), 1, "{id}");
             assert_eq!(disabled[0].label, prod.display_name);
             assert!(
@@ -335,7 +336,8 @@ mod tests {
         let odd = dir.path().join("team%1");
         std::fs::create_dir(&odd).unwrap();
         let config = kubeconfig(&odd);
-        let contexts = lensai_kube::context_resolve::resolve_contexts(&[config.clone()]);
+        let contexts =
+            lensai_kube::context_resolve::resolve_contexts(std::slice::from_ref(&config));
         let prod = contexts.iter().find(|c| c.original_name == "prod").unwrap();
 
         // The file is gone: nothing is listed any more.

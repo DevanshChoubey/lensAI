@@ -220,6 +220,10 @@ pub fn build_log_params(
 /// arrives, each held to `opts.max_line_bytes` ([`read_lines`]). Runs until
 /// the stream closes (pod exits) or the task is aborted. Tauri-agnostic so the
 /// streaming logic stays reusable.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 pub async fn stream_pod_logs<F, G>(
     cache: Arc<ClientCache>,
     context: String,
@@ -343,6 +347,10 @@ async fn read_log_pod(
 /// history again, which may replay output but cannot discard its final lines
 /// after an early EOF. Matching terminal states around that read emit
 /// "completed"; other transitions emit "reconnecting"/"live".
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 pub async fn stream_pod_logs_resilient<F, G>(
     cache: Arc<ClientCache>,
     context: String,
@@ -384,7 +392,7 @@ pub async fn stream_pod_logs_resilient<F, G>(
             pod.clone(),
             container.clone(),
             connect_opts,
-            |line| on_line(line),
+            &mut on_line,
             || on_status("live"),
         )
         .await;

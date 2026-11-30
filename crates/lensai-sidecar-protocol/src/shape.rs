@@ -58,7 +58,7 @@ pub fn is_cluster_id(value: &str) -> bool {
 /// decoded.
 pub fn is_base64(value: &str) -> bool {
     let body = value.trim_end_matches('=');
-    value.len() % 4 == 0
+    value.len().is_multiple_of(4)
         && value.len() - body.len() <= 2
         && body
             .bytes()

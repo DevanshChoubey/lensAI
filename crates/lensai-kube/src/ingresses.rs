@@ -164,7 +164,6 @@ mod tests {
                         ..Default::default()
                     }]),
                 }),
-                ..Default::default()
             }),
         };
         let s = summarise(ing);

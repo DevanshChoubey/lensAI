@@ -770,7 +770,7 @@ mod tests {
         for input in [json!({ "paths": [] }), json!({})] {
             let out = reg.invoke("k8s.listContexts", input.clone()).await.unwrap();
             assert_eq!(names(&out), ["mine"], "{input}");
-            assert_eq!(cache.paths().await, [mine.clone()], "{input}");
+            assert_eq!(cache.paths().await, std::slice::from_ref(&mine), "{input}");
         }
     }
 

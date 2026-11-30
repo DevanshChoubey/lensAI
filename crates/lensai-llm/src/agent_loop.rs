@@ -1003,7 +1003,7 @@ mod tests {
                 )),
                 _ => None,
             })
-            .last()
+            .next_back()
             .expect("should have emitted usage");
 
         assert_eq!(
