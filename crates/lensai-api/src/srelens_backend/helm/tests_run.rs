@@ -15,15 +15,22 @@
 //! `observed`: none yet. Recorded real helm output is a follow-up for the owner.
 
 use super::args::{Major, build, dry_run_flag, dry_run_summary, validate};
-use super::info::{find, parse_version};
-use super::run::{dry_run, run};
-use super::runner::{Finished, Invocation, SHOWN_BYTES, cut, retargets, start};
-use lensai_core::{ContextId, HelmBlock, HelmOp, ReleaseRef};
-use std::ffi::OsString;
-use std::future::Future;
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::Duration;
+use super::info::parse_version;
+use super::runner::{SHOWN_BYTES, cut, retargets};
+use lensai_core::{ContextId, HelmOp, ReleaseRef};
+// The runner tests below run a shell script as `helm`, so they and what only they use are Unix.
+#[cfg(unix)]
+use {
+    super::info::find,
+    super::run::{dry_run, run},
+    super::runner::{Finished, Invocation, start},
+    lensai_core::HelmBlock,
+    std::ffi::OsString,
+    std::future::Future,
+    std::path::{Path, PathBuf},
+    std::sync::Mutex,
+    std::time::Duration,
+};
 
 fn release(name: &str, namespace: &str) -> ReleaseRef {
     ReleaseRef {
@@ -160,6 +167,7 @@ fn versions_parse_as_helm_prints_them() {
     }
 }
 
+#[cfg(unix)]
 fn block<F: Future>(f: F) -> F::Output {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
