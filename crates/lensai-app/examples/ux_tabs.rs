@@ -54,6 +54,7 @@ fn harness(backend: FixtureBackend) -> Result<H> {
         runtime_dir: Some(dir.clone()),
         user_kubeconfigs: Some(vec![PathBuf::from("/fixture/home/.kube/config")]),
         working_dir: Some(dir),
+        environment: None,
     };
     let app = App::new(Arc::new(backend), Arc::new(Later), Arc::new(|| {}))
         .with_zone(ClockZone::Utc)
