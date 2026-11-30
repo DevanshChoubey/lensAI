@@ -184,6 +184,17 @@ pub(super) fn show(
                     ui.add_space(8.0);
                     ui.horizontal(|ui| bulk::toolbar(ui, theme, &mut state.bulk, false));
                 }
+                if let Some(reason) = state.bulk.refused() {
+                    ui.add_space(6.0);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("Delete selected: {reason}"))
+                                .size(12.0)
+                                .color(theme.palette.ink_3),
+                        )
+                        .wrap(),
+                    );
+                }
                 ui.add_space(12.0);
             }
             if let Some(missing) = missing {

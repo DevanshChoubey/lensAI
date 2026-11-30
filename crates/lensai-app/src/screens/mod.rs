@@ -391,6 +391,12 @@ impl Screens {
         })
     }
 
+    /// Why the open context does not offer a pod delete (the production gate's words, rule A11),
+    /// or `None` when it does: "Delete selected" is drawn off with it and asks nothing.
+    pub fn set_pods_bulk_refusal(&mut self, reason: Option<String>) {
+        self.pods.bulk.set_refused(reason);
+    }
+
     /// A pod's delete confirmation closed: a confirmed one is unticked, a cancel stops the rest.
     pub fn pods_bulk_ended(&mut self, pod: &ObjectRef, done: bool) {
         if let Some(namespace) = &pod.namespace {
