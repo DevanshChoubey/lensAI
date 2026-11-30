@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 
 use crate::sink::EventSink;
-use crate::terminal_scope::{banner, Scope};
+use crate::terminal_scope::{banner, powershell_args, Scope, READ_ONLY_CAPABLE};
 
 /// Global counter for unique session directory names across all
 /// TerminalManager instances in this process. Guarantees no collision even
@@ -27,6 +27,15 @@ struct Session {
     /// The session's private directory — its one-context kubeconfig and the
     /// guards that keep it on that cluster — removed when the session closes.
     scope: Arc<Scope>,
+}
+
+/// The PowerShell a local terminal runs on Windows: `pwsh.exe` when it is on
+/// `PATH` (PowerShell 7), else the `powershell.exe` every Windows install has.
+/// There is no override: `$SHELL` names a POSIX shell on the machines that set
+/// it (Git for Windows, MSYS), and that one would not start the way
+/// `CommandBuilder` starts a program.
+pub(crate) fn powershell_program(pwsh_on_path: Option<PathBuf>) -> PathBuf {
+    pwsh_on_path.unwrap_or_else(|| PathBuf::from("powershell.exe"))
 }
 
 /// Owns running local terminals (keyed by numeric id).
@@ -94,7 +103,11 @@ impl TerminalManager {
     ///
     /// `read_only` makes the guards refuse every `kubectl` and `helm`
     /// subcommand that is not a read: a terminal on a protected cluster
-    /// (#101). Where there are no guards (Windows) it changes nothing.
+    /// (#101). Only the POSIX guards can do that, so on Windows a read-only
+    /// terminal is refused rather than started unguarded.
+    ///
+    /// On Windows the shell is PowerShell and `command`, when given, is
+    /// PowerShell too (see `powershell_program`); on Unix it is POSIX `sh`.
     #[allow(clippy::too_many_arguments)]
     pub async fn start(
         &self,
@@ -108,13 +121,11 @@ impl TerminalManager {
         namespace: Option<String>,
         read_only: bool,
     ) -> Result<u64, String> {
-        // Refused before anything is allocated: `run_then_shell` is a POSIX
-        // script for `/bin/sh`, and a platform without one would fail at the
-        // spawn below with an error about a path the caller never named.
-        #[cfg(not(unix))]
-        if command.is_some() {
+        // Refused before anything is allocated, and before a file is written.
+        if read_only && !READ_ONLY_CAPABLE {
             return Err(
-                "Running a command in a new local terminal is not supported on this platform"
+                "A read-only local terminal is not available on this platform: nothing here \
+                 can refuse a write, so the terminal is not opened"
                     .into(),
             );
         }
@@ -172,19 +183,34 @@ impl TerminalManager {
             })
             .map_err(|e| e.to_string())?;
 
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string());
+        let shell = if cfg!(windows) {
+            powershell_program(lensai_kube::path_lookup::find_on_path("pwsh"))
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string())
+        };
         let shell_start = scope.shell_start(&shell);
-        let mut cmd = match &command {
-            Some(command) => {
-                let mut cmd = CommandBuilder::new("/bin/sh");
-                cmd.arg("-c");
-                cmd.arg(run_then_shell(command, &shell_start.args));
-                cmd
-            }
-            None => {
-                let mut cmd = CommandBuilder::new(&shell);
-                cmd.args(&shell_start.args);
-                cmd
+        let mut cmd = if cfg!(windows) {
+            // The start script holds the guards and the command, if any; the
+            // shell is left running after it.
+            let start = scope.powershell_start(command.as_deref())?;
+            let mut cmd = CommandBuilder::new(&shell);
+            cmd.args(powershell_args(&start));
+            cmd
+        } else {
+            match &command {
+                Some(command) => {
+                    let mut cmd = CommandBuilder::new("/bin/sh");
+                    cmd.arg("-c");
+                    cmd.arg(run_then_shell(command, &shell_start.args));
+                    cmd
+                }
+                None => {
+                    let mut cmd = CommandBuilder::new(&shell);
+                    cmd.args(&shell_start.args);
+                    cmd
+                }
             }
         };
         // Propagate the parent environment (on desktop, PATH is already
@@ -207,7 +233,7 @@ impl TerminalManager {
         }
         cmd.env("TERM", "xterm-256color");
         cmd.env("LENSAI_CONTEXT", &context);
-        if let Ok(home) = std::env::var("HOME") {
+        if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
             cmd.cwd(home);
         }
 
@@ -354,10 +380,9 @@ contexts:
         path
     }
 
-    /// Unix-only: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with
-    /// POSIX wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files), and no
-    /// Windows shell is wired up yet. The refusal of commands on other platforms is in
-    /// [`TerminalManager::start`].
+    /// Unix: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with POSIX
+    /// wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files). Windows: the same
+    /// assertions against PowerShell, which the `windows` twin of the test checks.
     #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread")]
     async fn pty_round_trips_output_through_sink() {
@@ -406,9 +431,181 @@ contexts:
         assert!(seen, "PTY output arrived on the sink");
     }
 
+    /// Windows: the PowerShell terminal runs what is typed at its prompt.
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn windows_pty_round_trips_output_through_sink() {
+        let dir = tempfile::tempdir().unwrap();
+        let kc = fixture_kubeconfig(dir.path());
+        let sink = Arc::new(TestSink::default());
+        let manager = TerminalManager::new();
+        let id = manager
+            .start(
+                sink.clone(),
+                "test".into(),
+                vec![kc],
+                "w1".into(),
+                Some(80),
+                Some(24),
+                None,
+                None,
+                false,
+            )
+            .await
+            .expect("terminal starts");
+
+        // Arithmetic, for the reason given in the Unix test: only execution makes 42.
+        manager.input(id, "Write-Output ('lensai-pty-result:' + (20+22))\r");
+        let seen = wait_for_output(&sink, "w1", "lensai-pty-result:42").await;
+        manager.close(id);
+        assert!(seen, "{}", output_on(&sink, "w1"));
+    }
+
+    /// Windows: a command given to `start` runs first, and the shell follows it.
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn windows_a_command_runs_first_without_being_typed_and_the_shell_follows_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let kc = fixture_kubeconfig(dir.path());
+        let sink = Arc::new(TestSink::default());
+        let manager = TerminalManager::new();
+        let id = manager
+            .start(
+                sink.clone(),
+                "test".into(),
+                vec![kc],
+                "w3".into(),
+                Some(80),
+                Some(24),
+                Some("Write-Output ('lensai-first:' + (20+22))".into()),
+                None,
+                false,
+            )
+            .await
+            .expect("terminal starts");
+
+        let ran = wait_for_output(&sink, "w3", "lensai-first:42").await;
+        manager.input(id, "Write-Output ('lensai-after:' + (1+2))\r");
+        let followed = wait_for_output(&sink, "w3", "lensai-after:3").await;
+        manager.close(id);
+
+        assert!(ran, "{}", output_on(&sink, "w3"));
+        assert!(followed, "the PowerShell took over after the command");
+    }
+
+    /// Windows: a command that fails does not take the PowerShell away.
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn windows_a_failing_command_still_leaves_the_shell() {
+        let dir = tempfile::tempdir().unwrap();
+        let kc = fixture_kubeconfig(dir.path());
+        let sink = Arc::new(TestSink::default());
+        let manager = TerminalManager::new();
+        let id = manager
+            .start(
+                sink.clone(),
+                "test".into(),
+                vec![kc],
+                "w4".into(),
+                Some(80),
+                Some(24),
+                Some("lensai-no-such-command-820".into()),
+                None,
+                false,
+            )
+            .await
+            .expect("terminal starts");
+
+        manager.input(id, "Write-Output ('lensai-after:' + (1+2))\r");
+        let followed = wait_for_output(&sink, "w4", "lensai-after:3").await;
+        manager.close(id);
+        assert!(followed, "{}", output_on(&sink, "w4"));
+    }
+
+    /// Windows: the line the terminal opens with names the cluster, as on Unix.
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn windows_a_terminal_says_what_it_is_bound_to_before_anything_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let kc = fixture_kubeconfig(dir.path());
+        let sink = Arc::new(TestSink::default());
+        let manager = TerminalManager::new();
+        let id = manager
+            .start(
+                sink.clone(),
+                "test".into(),
+                vec![kc],
+                "w5".into(),
+                Some(80),
+                Some(24),
+                None,
+                Some("payments".into()),
+                false,
+            )
+            .await
+            .expect("terminal starts");
+        let banner_seen = wait_for_output(&sink, "w5", "bound to test, namespace payments").await;
+        manager.close(id);
+        assert!(banner_seen, "{}", output_on(&sink, "w5"));
+    }
+
+    /// Windows: `kubectl` typed at the PowerShell prompt is refused by the guard before any
+    /// `kubectl` is looked for, so this holds on a machine that has none installed.
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn windows_kubectl_typed_in_the_terminal_cannot_be_aimed_at_another_cluster() {
+        let dir = tempfile::tempdir().unwrap();
+        let kc = fixture_kubeconfig(dir.path());
+        let sink = Arc::new(TestSink::default());
+        let manager = TerminalManager::new();
+        let id = manager
+            .start(
+                sink.clone(),
+                "test".into(),
+                vec![kc],
+                "w7".into(),
+                Some(200),
+                Some(24),
+                None,
+                None,
+                false,
+            )
+            .await
+            .expect("terminal starts");
+
+        manager.input(id, "kubectl --context elsewhere get pods\r");
+        let refused = wait_for_output(&sink, "w7", "This terminal is bound to test").await;
+        manager.close(id);
+        assert!(refused, "{}", output_on(&sink, "w7"));
+    }
+
+    /// Windows: a read-only terminal is refused, because nothing here can refuse a write. It
+    /// is refused before a directory or a file is made.
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn windows_a_read_only_terminal_is_refused_rather_than_started_unguarded() {
+        let dir = tempfile::tempdir().unwrap();
+        let kc = fixture_kubeconfig(dir.path());
+        let manager = TerminalManager::new();
+        let refused = manager
+            .start(
+                Arc::new(TestSink::default()),
+                "test".into(),
+                vec![kc],
+                "w8".into(),
+                Some(80),
+                Some(24),
+                None,
+                None,
+                true,
+            )
+            .await;
+        assert!(refused.is_err());
+        assert!(manager.sessions.lock().unwrap().is_empty());
+    }
+
     /// Everything the terminal on `channel` has printed so far.
-    /// Only the Unix-only shell tests read the output back this way, so it is too.
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     fn output_on(sink: &TestSink, channel: &str) -> String {
         sink.payloads_for(&format!("term:out:{channel}"))
             .iter()
@@ -416,10 +613,12 @@ contexts:
             .collect()
     }
 
-    /// Only the Unix-only shell tests read the output back this way, so it is too.
-    #[cfg(unix)]
+    /// Whether `needle` shows up on `channel` in time. A PowerShell on a cold Windows runner
+    /// can take far longer to start than a POSIX shell, so it gets a longer wait.
+    #[cfg(any(unix, windows))]
     async fn wait_for_output(sink: &TestSink, channel: &str, needle: &str) -> bool {
-        for _ in 0..100 {
+        let tries = if cfg!(windows) { 600 } else { 100 };
+        for _ in 0..tries {
             if output_on(sink, channel).contains(needle) {
                 return true;
             }
@@ -428,10 +627,9 @@ contexts:
         false
     }
 
-    /// Unix-only: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with
-    /// POSIX wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files), and no
-    /// Windows shell is wired up yet. The refusal of commands on other platforms is in
-    /// [`TerminalManager::start`].
+    /// Unix: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with POSIX
+    /// wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files). Windows: the same
+    /// assertions against PowerShell, which the `windows` twin of the test checks.
     #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_command_runs_first_without_being_typed_and_the_shell_follows_it() {
@@ -466,10 +664,9 @@ contexts:
         assert!(followed, "the user's shell took over after the command");
     }
 
-    /// Unix-only: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with
-    /// POSIX wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files), and no
-    /// Windows shell is wired up yet. The refusal of commands on other platforms is in
-    /// [`TerminalManager::start`].
+    /// Unix: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with POSIX
+    /// wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files). Windows: the same
+    /// assertions against PowerShell, which the `windows` twin of the test checks.
     #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_failing_command_still_leaves_the_shell() {
@@ -526,10 +723,9 @@ contexts:
         );
     }
 
-    /// Unix-only: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with
-    /// POSIX wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files), and no
-    /// Windows shell is wired up yet. The refusal of commands on other platforms is in
-    /// [`TerminalManager::start`].
+    /// Unix: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with POSIX
+    /// wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files). Windows: the same
+    /// assertions against PowerShell, which the `windows` twin of the test checks.
     #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_terminal_says_what_it_is_bound_to_before_anything_else() {
@@ -666,11 +862,8 @@ contexts:
         assert!(manager.sessions.lock().unwrap().is_empty());
     }
 
-    /// Unix-only: the local terminal starts `$SHELL` (or `/bin/bash`) and drives it with
-    /// POSIX wiring (`sh -c` for a command, `exec "$SHELL"` hand-over, rc files), and no
-    /// Windows shell is wired up yet. The refusal of commands on other platforms is in
-    /// [`TerminalManager::start`].
-    #[cfg(unix)]
+    /// Kills every shell and removes every session directory. It does not depend on the
+    /// shell's syntax, so it runs on each platform.
     #[tokio::test(flavor = "multi_thread")]
     async fn shutdown_all_kills_children_and_removes_overlay() {
         let dir = tempfile::tempdir().unwrap();
