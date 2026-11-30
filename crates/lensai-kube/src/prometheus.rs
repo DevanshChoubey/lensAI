@@ -149,7 +149,7 @@ fn query_port(service: &Service) -> Option<i32> {
 ///
 /// Matched on the well-known label first — a chart that sets
 /// `app.kubernetes.io/name` is telling us outright — and on the name only as a
-/// fallback, always minus [`NOT_A_QUERY_API`].
+/// fallback, always minus `NOT_A_QUERY_API`.
 pub fn candidates(services: &[Service]) -> Vec<PrometheusCandidate> {
     let mut out: Vec<PrometheusCandidate> = Vec::new();
     for service in services {

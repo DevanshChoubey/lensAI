@@ -11,7 +11,7 @@
 //! per primitive:
 //!
 //! - a fresh GET, then a PATCH pinned to the reviewed `uid` and
-//!   `resourceVersion` through [`pin_to_reviewed`], so a write cannot land on a
+//!   `resourceVersion` through `pin_to_reviewed`, so a write cannot land on a
 //!   replacement created under the same name nor on a version nobody saw;
 //! - a refusal to write to an object that is being deleted;
 //! - `{"requested": true}` — the API server accepted the request. Whether the

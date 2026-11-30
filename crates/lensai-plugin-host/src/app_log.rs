@@ -9,7 +9,7 @@
 //! them out — and it lives in memory only: nothing writes it to disk, and
 //! nothing sends it anywhere (`docs/extensions/inspector.md`).
 //!
-//! **Every line is redacted on its way in** ([`redact`]): [`AppLog::push`] is
+//! **Every line is redacted on its way in** (`redact`): [`AppLog::push`] is
 //! the only way into the buffer, so no reader can see a line that did not go
 //! through it. A value the host has handed the app is scrubbed exactly; a
 //! token-shaped string is scrubbed by pattern.

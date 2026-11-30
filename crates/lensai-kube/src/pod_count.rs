@@ -32,7 +32,7 @@ pub struct PodCountIn {
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 pub struct PodCountOut {
     pub running: i64,
-    /// Every pod that is still meant to be running — see [`STILL_RUNNING`]:
+    /// Every pod that is still meant to be running — see `STILL_RUNNING`:
     /// `Succeeded` pods are not in it.
     pub total: i64,
 }
@@ -114,7 +114,7 @@ async fn count_pods(client: kube::Client, timeout: Duration) -> Result<PodCountO
 }
 
 /// `k8s.podCount` — running vs total pod counts for one context, for
-/// Fleet's per-cluster row. Counted, never listed: see [`count_pods`].
+/// Fleet's per-cluster row. Counted, never listed: see `count_pods`.
 pub fn pod_count_capability(cache: Arc<ClientCache>) -> Capability {
     Capability::typed::<PodCountIn, PodCountOut, _, _>(
         "k8s.podCount",

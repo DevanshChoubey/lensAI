@@ -404,7 +404,7 @@ pub struct ForwardEntry {
     pub started_at: u64,
     /// Bytes moved since the forward started, read live from its counter.
     pub bytes: u64,
-    /// True once this forward's task has given up — see [`Ended`]. The
+    /// True once this forward's task has given up — see `Ended`. The
     /// manager still holds it, and still reports it, precisely so a client
     /// that was not listening when it died can draw the row that says so.
     pub ended: bool,
@@ -555,7 +555,7 @@ impl ForwardManager {
     /// **Holding, not running.** A forward that gave up is still listed, with
     /// `ended` set and its reason attached, because the reload this exists
     /// for is exactly the case that missed the `forward:closed` event — see
-    /// [`Ended`]. `local_port` and `active_count` answer the other
+    /// `Ended`. `local_port` and `active_count` answer the other
     /// question, "is this tunnel carrying traffic", and both say no.
     pub fn list(&self) -> Vec<ForwardEntry> {
         let mut entries: Vec<ForwardEntry> = self
