@@ -1,10 +1,24 @@
 # Changelog
 
 All notable changes to lensAI are recorded here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). There are no releases yet, so every change
-is under Unreleased. Entries are grouped by area, not by the internal wave plans in `docs/plans/`.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries are grouped by area, not by the internal
+wave plans in `docs/plans/`.
 
 ## [Unreleased]
+
+## 0.1.0 — 2026-11-30
+
+First tagged release (`v0.1.0`). In short:
+
+- The Kubernetes backend crates are in this repository, under MIT, and are developed here from rev `e46211d`.
+- Time handling moved from chrono to jiff.
+- CI runs on Linux (x86_64 and aarch64), Windows and macOS, and CI runs faster.
+- Open source documents: contributing, security, support, governance, licensing and a usage guide.
+- The srelens crate was removed.
+- Production contexts are gated (rule A11), and the terminal guard bypass is fixed.
+- Bumps: dirs 6 to 7 and similar 2 to 3.
+
+The detail for this release follows.
 
 ### Added
 
