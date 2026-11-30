@@ -932,7 +932,7 @@ mod tests {
         let source = dir.path().join("original.yaml");
         let yaml = "apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster: {server: https://original}\ncontexts:\n- name: prod\n  context: {cluster: c, user: u}\nusers:\n- name: u\n  user: {}\n";
         std::fs::write(&source, yaml).unwrap();
-        let pinned = resolve_context(&[source.clone()], "prod")
+        let pinned = resolve_context(std::slice::from_ref(&source), "prod")
             .unwrap()
             .pinned_id()
             .unwrap();
@@ -1197,9 +1197,14 @@ mod tests {
                 .clone()
         };
 
-        let given =
-            single_context_kubeconfig_yaml_in(&[path.clone()], "ctx-a", Some("payments")).unwrap();
-        let kept = single_context_kubeconfig_yaml_in(&[path.clone()], "ctx-a", None).unwrap();
+        let given = single_context_kubeconfig_yaml_in(
+            std::slice::from_ref(&path),
+            "ctx-a",
+            Some("payments"),
+        )
+        .unwrap();
+        let kept =
+            single_context_kubeconfig_yaml_in(std::slice::from_ref(&path), "ctx-a", None).unwrap();
         let _ = std::fs::remove_file(&path);
 
         assert_eq!(namespace_of(&given).as_deref(), Some("payments"));
@@ -1224,7 +1229,7 @@ mod tests {
         )
         .unwrap();
 
-        let yaml = single_context_kubeconfig_yaml(&[path.clone()], "ctx-b").unwrap();
+        let yaml = single_context_kubeconfig_yaml(std::slice::from_ref(&path), "ctx-b").unwrap();
         let locked = Kubeconfig::from_yaml(&yaml).unwrap();
 
         // Only ctx-b (and its cluster/user) survive, and it's the current context.
@@ -1237,7 +1242,7 @@ mod tests {
         assert_eq!(locked.auth_infos[0].name, "user-b");
 
         // A missing context is an error, not a full config.
-        assert!(single_context_kubeconfig_yaml(&[path.clone()], "nope").is_err());
+        assert!(single_context_kubeconfig_yaml(std::slice::from_ref(&path), "nope").is_err());
         let _ = std::fs::remove_file(&path);
     }
 

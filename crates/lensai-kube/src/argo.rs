@@ -648,10 +648,9 @@ pub fn save_argo_apps_disk_cache(context: &str, data: &ArgoApplicationsFetchResu
                 .map(|d| d.as_nanos())
                 .unwrap_or(0);
             let tmp_path = path.with_extension(format!("tmp.{}.{}", std::process::id(), unique_id));
-            if std::fs::write(&tmp_path, json).is_ok() {
-                if std::fs::rename(&tmp_path, path).is_err() {
-                    let _ = std::fs::remove_file(&tmp_path);
-                }
+            if std::fs::write(&tmp_path, json).is_ok() && std::fs::rename(&tmp_path, path).is_err()
+            {
+                let _ = std::fs::remove_file(&tmp_path);
             }
         }
     }
@@ -1114,6 +1113,10 @@ fn store_argo_apps(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 pub async fn fetch_argo_applications_cached(
     cache: &Arc<ClientCache>,
     current_context: &str,
@@ -1241,6 +1244,10 @@ fn resolve_from_hub_cache(
     None
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 pub async fn fetch_argo_applications_cached_stream(
     cache: &Arc<ClientCache>,
     current_context: &str,
@@ -1260,7 +1267,7 @@ pub async fn fetch_argo_applications_cached_stream(
         target_namespace: target_namespace.map(|s| s.to_string()),
     };
 
-    let is_cluster_wide = target_namespace.as_deref().unwrap_or("").is_empty();
+    let is_cluster_wide = target_namespace.unwrap_or("").is_empty();
     let is_known_spoke = if !force_refresh {
         if let Ok(guard) = ARGO_SPOKE_PROBE_CACHE.read() {
             guard
@@ -1752,6 +1759,10 @@ pub async fn trigger_argo_hard_refresh(
 pub(crate) static CACHE_TEST_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
+#[allow(
+    clippy::await_holding_lock,
+    reason = "these tests serialise on a std Mutex across awaits on purpose (single-threaded runtimes); imported from srelens"
+)]
 mod tests {
     use super::CACHE_TEST_MUTEX;
 
@@ -3470,8 +3481,8 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(
-            res.is_remote_hub, false,
+        assert!(
+            !res.is_remote_hub,
             "unprobed cluster with local Argo must not be shadowed by hub cache"
         );
         assert_eq!(res.all_apps.len(), 1);

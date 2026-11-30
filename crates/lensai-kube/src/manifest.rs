@@ -1519,6 +1519,10 @@ fn canonicalize_diff_strings(value: &mut serde_json::Value) {
 /// Build one document's diff from its already-fetched current + proposed JSON.
 /// Pure (no I/O) so it is unit-testable; the capability supplies the fetched
 /// values. `current_json` is `json!({})` when the resource does not exist.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 fn diff_document(
     kind: String,
     name: String,

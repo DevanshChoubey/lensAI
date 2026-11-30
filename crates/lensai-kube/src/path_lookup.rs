@@ -155,7 +155,7 @@ mod tests {
     fn resolves_program_in_second_path_dir() {
         let found = resolve_on_path(
             "helm",
-            &path_var(&["/nope", "/bin"]),
+            path_var(&["/nope", "/bin"]),
             None,
             fs(&[file("/bin", "helm")]),
         );
@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn resolve_returns_none_when_absent() {
         assert_eq!(
-            resolve_on_path("helm", &path_var(&["/a", "/b"]), None, |_| false),
+            resolve_on_path("helm", path_var(&["/a", "/b"]), None, |_| false),
             None
         );
     }
@@ -174,7 +174,7 @@ mod tests {
     fn a_bare_name_resolves_through_pathext_as_windows_runs_it() {
         let found = resolve_on_path(
             "helm",
-            &path_var(&["/bin"]),
+            path_var(&["/bin"]),
             WINDOWS,
             fs(&[file("/bin", "helm.exe")]),
         );
@@ -187,7 +187,7 @@ mod tests {
         // `.cmd` shim. Windows cannot run the script; it runs the shim.
         let found = resolve_on_path(
             "cursor-agent",
-            &path_var(&["/npm"]),
+            path_var(&["/npm"]),
             WINDOWS,
             fs(&[
                 file("/npm", "cursor-agent"),
@@ -201,7 +201,7 @@ mod tests {
     fn pathext_order_decides_between_extensions_in_one_directory() {
         let found = resolve_on_path(
             "helm",
-            &path_var(&["/bin"]),
+            path_var(&["/bin"]),
             WINDOWS,
             fs(&[file("/bin", "helm.cmd"), file("/bin", "helm.exe")]),
         );
@@ -212,7 +212,7 @@ mod tests {
     fn an_earlier_directory_wins_over_a_preferred_extension() {
         let found = resolve_on_path(
             "helm",
-            &path_var(&["/first", "/second"]),
+            path_var(&["/first", "/second"]),
             WINDOWS,
             fs(&[file("/first", "helm.cmd"), file("/second", "helm.exe")]),
         );
@@ -223,7 +223,7 @@ mod tests {
     fn a_name_with_an_extension_is_tried_as_written() {
         let found = resolve_on_path(
             "helm.exe",
-            &path_var(&["/bin"]),
+            path_var(&["/bin"]),
             WINDOWS,
             fs(&[file("/bin", "helm.exe")]),
         );
@@ -234,7 +234,7 @@ mod tests {
     fn a_dot_in_the_name_does_not_stop_pathext_being_appended() {
         let found = resolve_on_path(
             "tool.v2",
-            &path_var(&["/bin"]),
+            path_var(&["/bin"]),
             WINDOWS,
             fs(&[file("/bin", "tool.v2.exe")]),
         );
@@ -250,7 +250,7 @@ mod tests {
     fn a_script_windows_cannot_start_does_not_hide_a_later_program() {
         let found = resolve_on_path(
             "helm",
-            &path_var(&["/first", "/second"]),
+            path_var(&["/first", "/second"]),
             Some(".COM;.EXE;.BAT;.CMD;.VBS;.JS;.PS1"),
             fs(&[
                 file("/first", "helm.js"),
@@ -265,7 +265,7 @@ mod tests {
     fn a_name_written_with_an_extension_windows_cannot_start_is_not_a_program() {
         let found = resolve_on_path(
             "tool.v2",
-            &path_var(&["/bin"]),
+            path_var(&["/bin"]),
             WINDOWS,
             fs(&[file("/bin", "tool.v2")]),
         );
@@ -278,7 +278,7 @@ mod tests {
         // extension it would make the extensionless file a candidate again.
         let found = resolve_on_path(
             "helm",
-            &path_var(&["/bin"]),
+            path_var(&["/bin"]),
             Some(".EXE;"),
             fs(&[file("/bin", "helm")]),
         );

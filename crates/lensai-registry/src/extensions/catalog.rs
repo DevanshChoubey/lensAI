@@ -991,7 +991,7 @@ pub(super) fn register(
                 verify_release(entry, &download(&entry.release.manifest_url, MAX_MANIFEST_BYTES)?, signature, &delegations)?
             };
             let manifest = &review.manifest;
-            let parsed = Manifest::parse(&manifest)?;
+            let parsed = Manifest::parse(manifest)?;
             super::validate_app(&parsed, &parsed.permission_names(), core)?;
             Ok(review)
         }).await.map_err(|e| CapabilityError::Handler(e.to_string()))?.map_err(CapabilityError::Handler) }
@@ -1606,7 +1606,7 @@ mod tests {
         let cached = serde_json::to_value(&catalog).unwrap();
         assert!(cached["extensions"][0]["release"]["package"].is_object());
         assert!(
-            serde_json::to_value(&parse_catalog(&payload()).unwrap()).unwrap()["extensions"][0]
+            serde_json::to_value(parse_catalog(&payload()).unwrap()).unwrap()["extensions"][0]
                 ["release"]
                 .get("package")
                 .is_none()
@@ -2028,6 +2028,10 @@ mod tests {
     /// each release it listed: Argo CD 0.3.0 and Flux 0.4.0, both `^0.3` and using none
     /// of 0.4's fields. `public_catalog_release_smoke` follows the live catalog as it
     /// moves on; these stay, because installed copies of them go on reverifying.
+    #[expect(
+        clippy::type_complexity,
+        reason = "imported from srelens as is; a named type is planned in docs/plans/imported-backend.md"
+    )]
     fn published_0_3_line() -> (Catalog, [(&'static str, &'static [u8], &'static [u8]); 2]) {
         let catalog = parse_catalog(
             &serde_json::to_vec(&document(

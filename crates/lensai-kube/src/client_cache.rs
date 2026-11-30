@@ -415,7 +415,7 @@ impl ClientCache {
         // other is the cluster's to say.
         if plural.is_none() {
             if let Some((gvk, namespaced)) = crate::manifest::gvk_for(kind) {
-                if group.map_or(true, |g| g.is_empty() || g == gvk.group)
+                if group.is_none_or(|g| g.is_empty() || g == gvk.group)
                     && version.is_none_or(|v| v == gvk.version)
                 {
                     return Ok((ApiResource::from_gvk(&gvk), namespaced));
@@ -538,7 +538,7 @@ mod tests {
             "pinned-auth",
             "contexts:\n- name: prod\n  context: {cluster: c, user: u}\n",
         );
-        let pinned = crate::context_resolve::resolve_context(&[path.clone()], "prod")
+        let pinned = crate::context_resolve::resolve_context(std::slice::from_ref(&path), "prod")
             .unwrap()
             .pinned_id()
             .unwrap();

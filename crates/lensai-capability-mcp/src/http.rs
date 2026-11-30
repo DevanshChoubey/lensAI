@@ -1801,7 +1801,7 @@ mod tests {
             .all(|client| !client.name.contains('\u{202e}')));
         assert!(clients
             .iter()
-            .all(|client| client.version.as_ref().map_or(true, |version| {
+            .all(|client| client.version.as_ref().is_none_or(|version| {
                 version.chars().count() <= MAX_CLIENT_VERSION_CHARS
                     && !version.chars().any(char::is_control)
             })));

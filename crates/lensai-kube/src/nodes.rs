@@ -735,7 +735,6 @@ mod tests {
                 }]),
                 ..Default::default()
             }),
-            ..Default::default()
         };
         let s = summarise(node);
         assert_eq!(s.status, "Ready");

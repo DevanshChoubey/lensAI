@@ -796,9 +796,7 @@ pub fn hardware_vram_for_model(model: &str) -> Option<i64> {
         Some(196608) // 192 GiB
     } else if m.contains("l40") {
         Some(49152) // 48 GiB
-    } else if m.contains("l4") {
-        Some(24576) // 24 GiB
-    } else if m.contains("a10") || m.contains("a30") {
+    } else if m.contains("l4") || m.contains("a10") || m.contains("a30") {
         Some(24576) // 24 GiB
     } else if m.contains("v100") {
         if m.contains("32gb") || m.contains("32g") {

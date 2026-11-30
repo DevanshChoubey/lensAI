@@ -1018,7 +1018,7 @@ mod tests {
         // No warning / unhealthy events exist (container is simply starting up)
         let out = analyze_pod_readiness(&pod, &[], None, None);
         assert_eq!(out.app_containers[0].name, "slow-app");
-        assert_eq!(out.app_containers[0].ready, false);
+        assert!(!out.app_containers[0].ready);
         assert_eq!(out.app_containers[0].started, Some(false));
         assert!(
             out.app_containers[0].failing_probes.is_empty(),

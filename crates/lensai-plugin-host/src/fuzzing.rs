@@ -349,7 +349,7 @@ fn tweak(value: &mut Value, choices: &mut Choices) {
         },
         Value::Number(number) => {
             *value = match number.as_i64() {
-                Some(number) if choice % 2 == 0 => Value::from(number.wrapping_add(1)),
+                Some(number) if choice.is_multiple_of(2) => Value::from(number.wrapping_add(1)),
                 Some(number) => Value::from(number.wrapping_neg()),
                 None => Value::from(-number.as_f64().unwrap_or_default()),
             }

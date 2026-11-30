@@ -198,11 +198,12 @@ pub struct ArgoRollout {
 }
 
 /// Why a workload is in the report.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Default)]
 pub enum ChangeKind {
     /// A new rollout (ReplicaSet) or another non-scaling event on the
     /// workload in the window. The default report holds only these.
     #[serde(rename = "rollout")]
+    #[default]
     Rollout,
     /// Only its replica count changed (HPA or `kubectl scale`); reported
     /// when [`TriageOptions::include_scaled`] is set.
@@ -212,12 +213,6 @@ pub enum ChangeKind {
     /// [`TriageOptions::include_failing`] is set.
     #[serde(rename = "failing")]
     FailingOnly,
-}
-
-impl Default for ChangeKind {
-    fn default() -> Self {
-        Self::Rollout
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -549,11 +544,11 @@ pub fn parse_duration(s: &str) -> Result<Duration, String> {
 
 pub fn format_duration_label(d: Duration) -> String {
     let secs = d.as_secs();
-    if secs % 86400 == 0 && secs > 0 {
+    if secs.is_multiple_of(86400) && secs > 0 {
         format!("{}d", secs / 86400)
-    } else if secs % 3600 == 0 && secs > 0 {
+    } else if secs.is_multiple_of(3600) && secs > 0 {
         format!("{}h", secs / 3600)
-    } else if secs % 60 == 0 && secs > 0 {
+    } else if secs.is_multiple_of(60) && secs > 0 {
         format!("{}m", secs / 60)
     } else {
         format!("{secs}s")
@@ -672,15 +667,15 @@ fn format_image_diff(prev: &[String], curr: &[String]) -> String {
 
     if prev == curr {
         let img = curr.first().map(|s| s.as_str()).unwrap_or("");
-        let short = img.split('/').last().unwrap_or(img);
+        let short = img.split('/').next_back().unwrap_or(img);
         return format!("{short} (reconfigured)");
     }
 
     let mut diffs = Vec::new();
     for (i, c) in curr.iter().enumerate() {
-        let c_short = c.split('/').last().unwrap_or(c);
+        let c_short = c.split('/').next_back().unwrap_or(c);
         if let Some(p) = prev.get(i) {
-            let p_short = p.split('/').last().unwrap_or(p);
+            let p_short = p.split('/').next_back().unwrap_or(p);
             if p_short != c_short {
                 diffs.push(format!("{p_short} ➔ {c_short}"));
             } else {
@@ -1034,9 +1029,7 @@ pub fn analyze_pod_failure(pod: &Pod, pod_events: &[&Event]) -> (FailureCategory
         if let Some(ref c_statuses) = st.container_statuses {
             for cs in c_statuses {
                 if !cs.ready {
-                    if let Some(ref term) =
-                        cs.last_state.as_ref().and_then(|s| s.terminated.as_ref())
-                    {
+                    if let Some(term) = cs.last_state.as_ref().and_then(|s| s.terminated.as_ref()) {
                         if term.exit_code == 137 || term.reason.as_deref() == Some("OOMKilled") {
                             return (
                                 FailureCategory::App,
@@ -1054,7 +1047,7 @@ pub fn analyze_pod_failure(pod: &Pod, pod_events: &[&Event]) -> (FailureCategory
                         }
                     }
                 }
-                if let Some(ref term) = cs.state.as_ref().and_then(|s| s.terminated.as_ref()) {
+                if let Some(term) = cs.state.as_ref().and_then(|s| s.terminated.as_ref()) {
                     if term.exit_code == 137 || term.reason.as_deref() == Some("OOMKilled") {
                         return (
                             FailureCategory::App,
@@ -1071,7 +1064,7 @@ pub fn analyze_pod_failure(pod: &Pod, pod_events: &[&Event]) -> (FailureCategory
                         );
                     }
                 }
-                if let Some(ref waiting) = cs.state.as_ref().and_then(|s| s.waiting.as_ref()) {
+                if let Some(waiting) = cs.state.as_ref().and_then(|s| s.waiting.as_ref()) {
                     let reason = waiting.reason.as_deref().unwrap_or("");
                     if reason == "ImagePullBackOff"
                         || reason == "ErrImagePull"
@@ -1755,6 +1748,10 @@ fn gitops_release_for(
     }
 }
 
+#[expect(
+    clippy::type_complexity,
+    reason = "imported from srelens as is; a named type is planned in docs/plans/imported-backend.md"
+)]
 fn evaluate_pod_failures(
     pods: &[&Pod],
     events_by_object: &HashMap<(String, String, String), Vec<&Event>>,
@@ -1799,7 +1796,7 @@ fn evaluate_pod_failures(
             if let Some(ref c_statuses) = st.container_statuses {
                 for cs in c_statuses {
                     restart_count += cs.restart_count;
-                    if let Some(ref waiting) = cs.state.as_ref().and_then(|s| s.waiting.as_ref()) {
+                    if let Some(waiting) = cs.state.as_ref().and_then(|s| s.waiting.as_ref()) {
                         let reason = waiting.reason.as_deref().unwrap_or("");
                         if reason == "CrashLoopBackOff" {
                             is_pod_failing = true;
@@ -1832,7 +1829,7 @@ fn evaluate_pod_failures(
                         }
                     }
                     if !cs.ready {
-                        if let Some(ref term) =
+                        if let Some(term) =
                             cs.last_state.as_ref().and_then(|s| s.terminated.as_ref())
                         {
                             if term.exit_code == 137 || term.reason.as_deref() == Some("OOMKilled")
@@ -1856,7 +1853,7 @@ fn evaluate_pod_failures(
                             }
                         }
                     }
-                    if let Some(ref term) = cs.state.as_ref().and_then(|s| s.terminated.as_ref()) {
+                    if let Some(term) = cs.state.as_ref().and_then(|s| s.terminated.as_ref()) {
                         if term.exit_code == 137 || term.reason.as_deref() == Some("OOMKilled") {
                             is_pod_failing = true;
                             oom_killed_count += 1;
@@ -2011,7 +2008,7 @@ fn evaluate_workload_probes_and_restarts(
                 let msg_lower = msg.to_lowercase();
                 if reason == "Unhealthy" || msg_lower.contains("probe failed") {
                     let ev_ts = event_last_timestamp(ev);
-                    if cutoff_ts.map_or(true, |c| ev_ts.is_some_and(|t| t >= *c)) {
+                    if cutoff_ts.is_none_or(|c| ev_ts.is_some_and(|t| t >= *c)) {
                         // Ignore startup warmup probe failures that occurred before the pod successfully became ready
                         let is_startup_warmup = match (ready_transition_time, ev_ts) {
                             (Some(ready_t), Some(event_t)) => event_t <= ready_t,
@@ -2126,16 +2123,14 @@ fn evaluate_workload_probes_and_restarts(
                         if !cs.ready {
                             return true;
                         }
-                        if let Some(ref running) =
-                            cs.state.as_ref().and_then(|s| s.running.as_ref())
-                        {
+                        if let Some(running) = cs.state.as_ref().and_then(|s| s.running.as_ref()) {
                             if let Some(ref started) = running.started_at {
                                 if started.0 >= active_restart_cutoff {
                                     return true;
                                 }
                             }
                         }
-                        if let Some(ref term) =
+                        if let Some(term) =
                             cs.last_state.as_ref().and_then(|s| s.terminated.as_ref())
                         {
                             if let Some(ref finished) = term.finished_at {
@@ -2180,6 +2175,10 @@ pub struct TriageInputs<'a> {
 }
 
 impl<'a> TriageInputs<'a> {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    )]
     pub fn new(
         deployments: &'a [Deployment],
         statefulsets: &'a [StatefulSet],
@@ -2218,6 +2217,10 @@ impl<'a> TriageInputs<'a> {
 
 /// Evaluates deployments, statefulsets, cronjobs, replicasets, pods, events, and GitOps applications
 /// to produce an SRE post-page incident triage report.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 pub fn evaluate_changed_triage(
     deployments: &[Deployment],
     statefulsets: &[StatefulSet],
@@ -2383,10 +2386,8 @@ pub fn evaluate_changed_triage_inputs(inputs: TriageInputs<'_>) -> ChangedTriage
         }
         let ns = ev.metadata.namespace.clone().unwrap_or_default();
         if let Some(ref target_ns) = namespace {
-            if !target_ns.is_empty() && !ns.is_empty() && &ns != target_ns {
-                if kind != "Node" {
-                    continue;
-                }
+            if !target_ns.is_empty() && !ns.is_empty() && &ns != target_ns && kind != "Node" {
+                continue;
             }
         }
         events_by_object
@@ -3514,7 +3515,7 @@ pub fn evaluate_changed_triage_inputs(inputs: TriageInputs<'_>) -> ChangedTriage
                     .copied()
                     .filter(|p| {
                         if let Some(r_ts) = rollout_start_ts {
-                            p.metadata.creation_timestamp.as_ref().map_or(true, |t| {
+                            p.metadata.creation_timestamp.as_ref().is_none_or(|t| {
                                 t.0 >= r_ts
                                     .checked_sub(std::time::Duration::from_secs(10))
                                     .unwrap_or(r_ts)
@@ -3633,19 +3634,17 @@ pub fn evaluate_changed_triage_inputs(inputs: TriageInputs<'_>) -> ChangedTriage
 
         let rollout_status = if is_stalled {
             RolloutStatus::Stalled
-        } else if is_zero_desired {
-            RolloutStatus::Complete
-        } else if is_on_delete {
-            RolloutStatus::Complete
-        } else if ready_replicas == desired_replicas
-            && updated_replicas == desired_replicas
-            && crash_loop_count == 0
-            && oom_killed_count == 0
-            && config_error_count == 0
-            && image_error_count == 0
-            && pending_pod_count == 0
-            && !probe_eval.is_probe_failure
-            && !probe_eval.has_active_restart_flapping
+        } else if is_zero_desired
+            || is_on_delete
+            || (ready_replicas == desired_replicas
+                && updated_replicas == desired_replicas
+                && crash_loop_count == 0
+                && oom_killed_count == 0
+                && config_error_count == 0
+                && image_error_count == 0
+                && pending_pod_count == 0
+                && !probe_eval.is_probe_failure
+                && !probe_eval.has_active_restart_flapping)
         {
             RolloutStatus::Complete
         } else if !failing_pod_names.is_empty() {
@@ -3814,7 +3813,7 @@ pub fn evaluate_changed_triage_inputs(inputs: TriageInputs<'_>) -> ChangedTriage
                 }
             }
         }
-        correlated_events.sort_by(|a, b| b.count.cmp(&a.count));
+        correlated_events.sort_by_key(|e| std::cmp::Reverse(e.count));
         correlated_events.truncate(5);
 
         let (error_log_pod, error_log_container) = log_target(&pod_symptoms, &current_pods);
@@ -4857,6 +4856,10 @@ pub fn list_changes_capability(cache: Arc<ClientCache>) -> Capability {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::await_holding_lock,
+    reason = "these tests serialise on a std Mutex across awaits on purpose (single-threaded runtimes); imported from srelens"
+)]
 mod tests {
     use super::*;
     use k8s_openapi::api::apps::v1::{
@@ -6976,7 +6979,7 @@ mod tests {
             ..Default::default()
         };
         let mut report = triage(
-            &[dep.clone()],
+            std::slice::from_ref(&dep),
             &[replicaset("api-new", "api", 300)],
             &[],
             &[],

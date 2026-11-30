@@ -44,15 +44,10 @@ impl Default for SettingsDocument {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+#[derive(Default)]
 struct GetSettingsInput {
     /// Return only this key. Omit it to return the complete settings map.
     key: Option<String>,
-}
-
-impl Default for GetSettingsInput {
-    fn default() -> Self {
-        Self { key: None }
-    }
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -65,6 +60,7 @@ struct GetSettingsOutput {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+#[derive(Default)]
 struct SetSettingsInput {
     /// Keys to insert or replace in one atomic write.
     values: BTreeMap<String, Value>,
@@ -72,16 +68,6 @@ struct SetSettingsInput {
     remove: Vec<String>,
     /// Set by the desktop after its one-time localStorage import succeeds.
     local_storage_migrated: Option<bool>,
-}
-
-impl Default for SetSettingsInput {
-    fn default() -> Self {
-        Self {
-            values: BTreeMap::new(),
-            remove: Vec::new(),
-            local_storage_migrated: None,
-        }
-    }
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

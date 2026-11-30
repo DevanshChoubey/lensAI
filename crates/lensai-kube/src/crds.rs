@@ -748,6 +748,10 @@ pub fn list_custom_resource_capability(cache: Arc<ClientCache>) -> Capability {
 
 /// Host-only join read. Raw resources stay in the broker and only resolved scalar cells
 /// leave `extensions.resolveColumns`; an app's reader capability still returns summaries.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 pub async fn list_custom_resource_join_objects(
     cache: &ClientCache,
     context: &str,
@@ -1765,8 +1769,7 @@ mod tests {
             true,
         )
         .await
-        .err()
-        .expect("Forbidden must not become an empty list");
+        .expect_err("Forbidden must not become an empty list");
         assert!(matches!(error, CapabilityError::Handler(_)));
         assert!(error.to_string().contains("Forbidden"), "{error}");
         assert_eq!(

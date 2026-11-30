@@ -823,7 +823,7 @@ mod tests {
         let clashing = resolve_from(&[cfg("/k/prod.yaml", PROD), cfg("/k/stage.yaml", STAGE)]);
         let prod = clashing
             .iter()
-            .find(|c| c.source == PathBuf::from("/k/prod.yaml"))
+            .find(|c| c.source == *"/k/prod.yaml")
             .expect("prod context still resolves");
 
         // The user-facing name changed out from under the user…
@@ -1177,7 +1177,7 @@ mod tests {
         let yaml = "clusters:\n- name: c\n  cluster: { server: https://c }\ncontexts:\n- name: a\n  context: { cluster: c, user: u }\n- name: b\n  context: { cluster: c, user: u }\n- name: c\n  context: { cluster: c, user: u }\nusers:\n- name: u\n  user: { token: t }\n";
 
         let reads = std::cell::Cell::new(0usize);
-        let resolved = resolve_contexts_with(&[path.clone()], |p| {
+        let resolved = resolve_contexts_with(std::slice::from_ref(&path), |p| {
             assert_eq!(p, path.as_path());
             reads.set(reads.get() + 1);
             Kubeconfig::from_yaml(yaml).ok()

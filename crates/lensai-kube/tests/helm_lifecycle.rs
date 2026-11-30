@@ -54,7 +54,7 @@ async fn call(cap: &Capability, input: Value) -> Value {
 
 /// A self-contained chart whose rendered ConfigMap echoes `.Values.message`, so
 /// we can prove the user's values actually reached helm.
-fn write_chart(dir: &PathBuf) {
+fn write_chart(dir: &std::path::Path) {
     std::fs::create_dir_all(dir.join("templates")).unwrap();
     std::fs::write(
         dir.join("Chart.yaml"),

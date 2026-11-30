@@ -1402,7 +1402,7 @@ mod tests {
         let c = with_filter("prod", &["apps/Deployment"], "^payment-");
         assert!(
             !match_names(
-                &[c.clone()],
+                std::slice::from_ref(&c),
                 "Deployment",
                 Some("acme.io"),
                 &strings(&NAMES)

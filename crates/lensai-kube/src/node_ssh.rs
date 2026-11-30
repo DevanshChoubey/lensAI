@@ -295,7 +295,7 @@ pub fn parse_systemctl_status(output: &str, exit_code: i32) -> NodeServiceStatus
         let trimmed = line.trim();
         if trimmed.starts_with("Loaded:") {
             if let Some(rest) = trimmed.strip_prefix("Loaded:") {
-                let parts: Vec<&str> = rest.trim().split_whitespace().collect();
+                let parts: Vec<&str> = rest.split_whitespace().collect();
                 if let Some(first) = parts.first() {
                     load_state = first.trim_matches(|c| c == ';' || c == ',').to_string();
                 }

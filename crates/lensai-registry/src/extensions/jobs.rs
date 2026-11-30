@@ -1000,12 +1000,12 @@ mod tests {
         let job: Job = serde_json::from_value(json!({"metadata":{"name":"scan","uid":"j-1"},"status":{"succeeded":1,"conditions":[{"type":"Complete","status":"True"}]}})).unwrap();
         let pod: lensai_kube::k8s_openapi::api::core::v1::Pod = serde_json::from_value(json!({"metadata":{"name":"worker","uid":"p-1","ownerReferences":[{"apiVersion":"batch/v1","kind":"Job","name":"scan","uid":"j-1","controller":true}]},"spec":{"containers":[{"name":"worker"}]},"status":{"phase":"Succeeded","containerStatuses":[{"name":"worker","image":"trivy","imageID":"sha256:a","ready":false,"restartCount":0,"state":{"terminated":{"exitCode":0,"reason":"Completed"}}}]}})).unwrap();
         assert_eq!(
-            completed_worker(&job, "j-1", &[pod.clone()])
+            completed_worker(&job, "j-1", std::slice::from_ref(&pod))
                 .unwrap()
                 .as_deref(),
             Some("worker")
         );
-        assert!(completed_worker(&job, "replaced", &[pod.clone()]).is_err());
+        assert!(completed_worker(&job, "replaced", std::slice::from_ref(&pod)).is_err());
         let mut failed = pod.clone();
         failed
             .status

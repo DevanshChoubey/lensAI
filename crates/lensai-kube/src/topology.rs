@@ -761,7 +761,7 @@ pub fn references_in(text: &str, services_here: &[String]) -> Vec<Reference> {
         // A bare unqualified word is only a host if the namespace names a
         // Service exactly that. Without this every value in every ConfigMap
         // becomes a candidate.
-        if !qualified && !services_here.iter().any(|s| *s == host) {
+        if !qualified && !services_here.contains(&host) {
             continue;
         }
         let reference = classify(&host, services_here);
@@ -1040,6 +1040,10 @@ fn daemonset_workload(d: &DaemonSet) -> Workload {
 /// Separated from the capability so every join above is testable without a
 /// cluster — the joins are the part that can be wrong, and the six list calls
 /// are not.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+)]
 pub fn build_graph(
     ingresses: Vec<Ingress>,
     services: Vec<Service>,

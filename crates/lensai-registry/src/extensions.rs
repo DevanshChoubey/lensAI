@@ -3401,7 +3401,7 @@ pub(crate) mod tests {
             .as_secs();
         install(&path, fake_core());
         let local = read(&path).unwrap().plugins[0].clone();
-        assert_eq!(serde_json::to_value(&local.source).unwrap(), "local");
+        assert_eq!(serde_json::to_value(local.source).unwrap(), "local");
         assert!(local.installed_at >= started);
         // The exact bytes of a cached catalog release are recorded as from the catalog, even
         // when the cache is stale: the host decides this, not the caller.
@@ -3673,7 +3673,7 @@ pub(crate) mod tests {
         };
         // Alone, the ID reaches its context; with the impostor listed, the string means two
         // things, so it reaches nothing rather than either.
-        assert_eq!(reached(&[first.clone()]), Some(first.clone()));
+        assert_eq!(reached(std::slice::from_ref(&first)), Some(first.clone()));
         assert_eq!(reached(&[impostor.clone(), first]), None);
         assert_eq!(reached(&[impostor]), None);
     }
@@ -3722,7 +3722,10 @@ pub(crate) mod tests {
             lensai_kube::context_resolve::resolve_context(paths, &pinned)
                 .map(|context| context.original_name)
         };
-        assert_eq!(reached(&[relative.clone()]), Some("default".to_owned()));
+        assert_eq!(
+            reached(std::slice::from_ref(&relative)),
+            Some("default".to_owned())
+        );
         assert_eq!(reached(&[impostor.clone(), relative]), None);
         assert_eq!(reached(&[impostor]), None);
     }

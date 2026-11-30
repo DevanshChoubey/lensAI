@@ -433,6 +433,10 @@ impl ForwardManager {
     /// user `stop(id)` aborts the task outright and never reaches that
     /// point). Alongside it, `forward:traffic:<id>` carries the running byte
     /// total once a second whenever it has moved.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    )]
     pub async fn start(
         &self,
         sink: Arc<dyn EventSink>,

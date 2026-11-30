@@ -68,6 +68,10 @@ impl HelmManager {
     /// multi-user web server passes each user's private dir so one user's helm
     /// state can never leak into or be read from another's; desktop passes
     /// `None` and uses helm's default single-user home unchanged.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    )]
     pub async fn start(
         &self,
         sink: Arc<dyn EventSink>,
