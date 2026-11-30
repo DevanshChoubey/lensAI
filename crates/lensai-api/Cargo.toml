@@ -18,6 +18,7 @@ lensai-core.workspace = true
 serde.workspace = true
 lensai-registry.workspace = true
 lensai-kube.workspace = true
+lensai-streams = { path = "../lensai-streams" }
 lensai-llm.workspace = true
 lensai-agent-cli.workspace = true
 keyring.workspace = true

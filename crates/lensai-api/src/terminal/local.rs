@@ -1,21 +1,23 @@
-//! The local terminal: the user's own shell on a pseudo-terminal, with `KUBECONFIG` pointing
-//! `kubectl` at the tab's context (rules A1, A2, D1, D4, D5, D7).
+//! The local terminal: the user's own shell on a pseudo-terminal, confined to the context the tab
+//! was opened for (rules A1, A2, D1, D4, D5, D7).
 //!
-//! `KUBECONFIG` is a generated one-purpose file that sets `current-context`, followed by the
-//! paths of the user's own kubeconfig files. kubectl merges a `KUBECONFIG` list by letting the
-//! first file that sets a value win, so the generated file picks the context and the user's
-//! files supply the clusters and users. The generated file holds no credentials: it names the
-//! context and nothing else. It lives in the app's runtime directory with owner-only
-//! permissions and is removed when the session ends, is closed or is dropped.
+//! The shell runs in a private session directory made by
+//! [`lensai_streams::terminal_scope::Scope`]: a kubeconfig holding only that context with its
+//! cluster and user, and guards for `kubectl` and `helm` placed first on `PATH` that refuse
+//! another cluster. For bash and zsh the directory also holds init that runs after the user's rc
+//! files. On Windows the shell is PowerShell and the guards are functions in its start script.
+//! The directory is owner-only and is removed when the shell has exited, on close or on drop; the
+//! shell is reaped before it goes, so it never sees `KUBECONFIG` point at a missing file.
 
 use super::{TermInput, TermIo};
 use crate::backend::BoxFuture;
 use lensai_core::{ContextId, QueryError, QueryErrorKind, Target, TermSize};
+use lensai_streams::terminal_scope::{Scope, banner, powershell_args};
 use portable_pty::{Child, CommandBuilder, ExitStatus, MasterPty, PtySize, native_pty_system};
-use std::ffi::OsString;
-use std::fmt::Write as _;
+use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc as std_mpsc;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
@@ -54,11 +56,24 @@ pub struct LocalTerminalConfig {
     pub user_kubeconfigs: Option<Vec<PathBuf>>,
     /// The shell's starting directory, instead of the home directory.
     pub working_dir: Option<PathBuf>,
+    /// The environment the terminal is resolved against, instead of the process's. Tests set it
+    /// so the shell's `HOME`, `PATH` and rc files do not depend on the machine (rule E4).
+    pub environment: Option<LocalEnv>,
+}
+
+impl LocalTerminalConfig {
+    /// The environment this configuration resolves against: [`LocalTerminalConfig::environment`]
+    /// when set, else the process's.
+    pub(crate) fn environment_or_process(&self) -> LocalEnv {
+        self.environment
+            .clone()
+            .unwrap_or_else(LocalEnv::from_process)
+    }
 }
 
 /// The parts of the process environment a local terminal reads, passed in so resolving them is
 /// a pure function (rule E4).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LocalEnv {
     /// `$SHELL`.
     pub shell: Option<OsString>,
@@ -70,6 +85,11 @@ pub struct LocalEnv {
     pub xdg_runtime_dir: Option<PathBuf>,
     /// The system temporary directory.
     pub temp_dir: PathBuf,
+    /// `$PATH`. The shell starts with it; left out, the shell keeps the process's.
+    pub path: Option<OsString>,
+    /// `$ZDOTDIR`, where zsh reads its files from. Kept so the terminal's own zsh init can read
+    /// the same files.
+    pub zdotdir: Option<OsString>,
 }
 
 impl LocalEnv {
@@ -83,6 +103,8 @@ impl LocalEnv {
                 .map(PathBuf::from),
             xdg_runtime_dir: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
             temp_dir: std::env::temp_dir(),
+            path: std::env::var_os("PATH"),
+            zdotdir: std::env::var_os("ZDOTDIR"),
         }
     }
 }
@@ -96,6 +118,8 @@ pub(crate) struct LocalPlan {
     pub(crate) cwd: Option<PathBuf>,
     pub(crate) runtime_dir: PathBuf,
     pub(crate) user_kubeconfigs: Vec<PathBuf>,
+    /// The environment the plan was resolved against: `HOME` and `PATH` for the shell.
+    pub(crate) env: LocalEnv,
 }
 
 impl LocalPlan {
@@ -105,18 +129,24 @@ impl LocalPlan {
         env: &LocalEnv,
         context: ContextId,
     ) -> Self {
-        let default_shell = || {
-            if cfg!(windows) {
-                OsString::from("cmd.exe")
-            } else {
-                OsString::from("/bin/sh")
-            }
-        };
+        // On Windows `$SHELL` names a POSIX shell on the machines that set it, so it is not used.
         let program = config
             .shell
             .clone()
-            .or_else(|| env.shell.clone().filter(|s| !s.is_empty()))
-            .unwrap_or_else(default_shell);
+            .or_else(|| {
+                if cfg!(windows) {
+                    None
+                } else {
+                    env.shell.clone().filter(|s| !s.is_empty())
+                }
+            })
+            .unwrap_or_else(|| {
+                if cfg!(windows) {
+                    powershell_program(env.path.as_deref())
+                } else {
+                    OsString::from("/bin/sh")
+                }
+            });
         let user_kubeconfigs = config.user_kubeconfigs.clone().unwrap_or_else(|| {
             crate::kubeconfig_paths(env.kubeconfig.as_deref(), env.home.as_deref())
         });
@@ -136,88 +166,33 @@ impl LocalPlan {
             cwd: config.working_dir.clone().or_else(|| env.home.clone()),
             runtime_dir,
             user_kubeconfigs,
+            env: env.clone(),
         }
     }
 }
 
-/// The text of the generated kubeconfig: the current context and nothing else. The name is
-/// written as a double-quoted YAML scalar with JSON-style escapes, so no context name can
-/// inject another key.
-pub(crate) fn generated_kubeconfig(context: &str) -> String {
-    let mut quoted = String::with_capacity(context.len() + 2);
-    quoted.push('"');
-    for ch in context.chars() {
-        match ch {
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            c if c.is_control() => {
-                // Writing to a String cannot fail.
-                let _infallible = write!(quoted, "\\u{:04x}", u32::from(c));
-            }
-            c => quoted.push(c),
-        }
-    }
-    quoted.push('"');
-    format!("apiVersion: v1\nkind: Config\ncurrent-context: {quoted}\n")
+/// The PowerShell a local terminal runs on Windows: `pwsh.exe` when it is on `PATH` (PowerShell
+/// 7), else the `powershell.exe` every Windows install has.
+fn powershell_program(path: Option<&OsStr>) -> OsString {
+    let on_path =
+        path.is_some_and(|p| std::env::split_paths(p).any(|dir| dir.join("pwsh.exe").is_file()));
+    OsString::from(if on_path {
+        "pwsh.exe"
+    } else {
+        "powershell.exe"
+    })
 }
 
-/// The `KUBECONFIG` value: the generated file first, so its `current-context` wins, then the
-/// user's files in their own order.
-///
-/// # Errors
-///
-/// A path that contains the list separator cannot be put in the list.
-pub(crate) fn kubeconfig_list(
-    generated: &Path,
-    user: &[PathBuf],
-) -> Result<OsString, std::env::JoinPathsError> {
-    std::env::join_paths(std::iter::once(generated).chain(user.iter().map(PathBuf::as_path)))
+/// Whether `program` is PowerShell, by its file name.
+pub(crate) fn is_powershell(program: &OsStr) -> bool {
+    Path::new(program).file_stem().is_some_and(|stem| {
+        let stem = stem.to_string_lossy().to_ascii_lowercase();
+        stem == "pwsh" || stem == "powershell"
+    })
 }
 
-/// A generated kubeconfig file that is removed when this is dropped.
-struct GeneratedKubeconfig {
-    path: PathBuf,
-}
-
-impl GeneratedKubeconfig {
-    fn create(dir: &Path, context: &ContextId) -> std::io::Result<Self> {
-        let pid = std::process::id();
-        for attempt in 0_u32..1000 {
-            let path = dir.join(format!("lensai-kubeconfig-{pid}-{attempt}.yaml"));
-            let mut options = std::fs::OpenOptions::new();
-            options.write(true).create_new(true);
-            #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-            match options.open(&path) {
-                Ok(mut file) => {
-                    // From here the guard owns the file, so a failed write still removes it.
-                    let made = Self { path };
-                    file.write_all(generated_kubeconfig(&context.0).as_bytes())?;
-                    file.flush()?;
-                    return Ok(made);
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(error),
-            }
-        }
-        Err(std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            "every candidate file name is taken",
-        ))
-    }
-}
-
-impl Drop for GeneratedKubeconfig {
-    fn drop(&mut self) {
-        match std::fs::remove_file(&self.path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                tracing::warn!(%error, "the generated kubeconfig of a local terminal was not removed");
-            }
-        }
-    }
-}
+/// Session ids for the directories of local terminals, unique in this process.
+static NEXT_SCOPE: AtomicU64 = AtomicU64::new(1);
 
 /// Dropping this asks the wait thread to end the shell (rule D4): the session's future owns it,
 /// so closing or dropping the session ends the shell.
@@ -234,7 +209,7 @@ struct Running {
     exit: oneshot::Receiver<Result<ExitStatus, String>>,
 }
 
-fn failure(context: &ContextId, message: String) -> QueryError {
+pub(crate) fn failure(context: &ContextId, message: String) -> QueryError {
     QueryError {
         kind: QueryErrorKind::Other,
         target: Target {
@@ -282,30 +257,112 @@ fn read_loop(reader: &mut (dyn Read + Send), out: &mpsc::Sender<Vec<u8>>) {
     }
 }
 
-/// Creates the pseudo-terminal, the generated kubeconfig and the shell, and the threads that
-/// move bytes. Blocks, so it runs on the blocking pool (rule D1).
-fn start(plan: &LocalPlan, size: TermSize) -> Result<Running, String> {
-    let program = plan.program.to_string_lossy().into_owned();
-    let kubeconfig =
-        GeneratedKubeconfig::create(&plan.runtime_dir, &plan.context).map_err(|e| {
-            format!(
-                "could not write the terminal's kubeconfig in {}: {e}. Set XDG_RUNTIME_DIR to a \
-             directory you can write to.",
-                plan.runtime_dir.display()
-            )
-        })?;
-    let list = kubeconfig_list(&kubeconfig.path, &plan.user_kubeconfigs)
-        .map_err(|e| format!("a kubeconfig path cannot be put in KUBECONFIG: {e}"))?;
-    let pair = native_pty_system()
-        .openpty(pty_size(size))
-        .map_err(|e| format!("could not open a pseudo-terminal: {e}"))?;
+/// The kubeconfig files that exist. As kubectl does, a listed kubeconfig that is missing is
+/// skipped rather than failing the terminal.
+fn present(files: &[PathBuf]) -> Vec<PathBuf> {
+    files.iter().filter(|p| p.is_file()).cloned().collect()
+}
+
+/// A shell's arguments and the extra environment its init needs.
+type ShellInit = (Vec<OsString>, Vec<(String, String)>);
+
+/// The arguments and the extra environment that make the plan's shell read the session's init:
+/// PowerShell's start script on Windows, the shell's own init files (bash `--rcfile`, zsh
+/// `ZDOTDIR`) elsewhere. The init arguments come first, so a shell's long options are read
+/// before the plan's own arguments (bash ignores `--rcfile` after a short option such as `-l`).
+fn shell_invocation(plan: &LocalPlan, scope: &Scope) -> Result<ShellInit, String> {
+    if cfg!(windows) {
+        let start = scope
+            .powershell_start(None)
+            .map_err(|e| format!("could not write the terminal's start script: {e}"))?;
+        return Ok((
+            powershell_args(&start)
+                .into_iter()
+                .map(OsString::from)
+                .collect(),
+            Vec::new(),
+        ));
+    }
+    let zdotdir = plan
+        .env
+        .zdotdir
+        .as_ref()
+        .map(|z| z.to_string_lossy().into_owned());
+    let init = scope.shell_start_with(&plan.program.to_string_lossy(), zdotdir.as_deref());
+    let args = init
+        .args
+        .into_iter()
+        .map(OsString::from)
+        .chain(plan.args.iter().cloned())
+        .collect();
+    Ok((args, init.env))
+}
+
+/// The command for the shell: its program and arguments, the working directory, and the
+/// environment. `KUBECONFIG` is the session's one file, `PATH` has the guards first, and the
+/// `LENSAI_CONTEXT` names the tab's context for the prompt.
+fn shell_command(
+    plan: &LocalPlan,
+    scope: &Scope,
+    args: &[OsString],
+    shell_env: &[(String, String)],
+) -> CommandBuilder {
     let mut command = CommandBuilder::new(&plan.program);
-    command.args(&plan.args);
+    command.args(args);
     if let Some(cwd) = &plan.cwd {
         command.cwd(cwd);
     }
-    command.env("KUBECONFIG", list);
+    command.env("KUBECONFIG", &scope.kubeconfig);
+    if let Some(home) = &plan.env.home {
+        command.env("HOME", home);
+    }
+    // The guards go first on PATH. Where there are none (Windows), the PATH is the plan's.
+    let path = plan.env.path.clone().or_else(|| std::env::var_os("PATH"));
+    if let Some(guarded) = scope.path_with_guards(path.clone()).or(path) {
+        command.env("PATH", guarded);
+    }
+    for (key, value) in shell_env {
+        command.env(key, value);
+    }
     command.env("TERM", "xterm-256color");
+    command.env("LENSAI_CONTEXT", &plan.context.0);
+    command
+}
+
+/// Creates the session directory, the pseudo-terminal and the shell, and the threads that move
+/// bytes. Blocks, so it runs on the blocking pool (rule D1). Nothing is left behind on failure:
+/// the directory is removed when the scope is dropped.
+fn start(plan: &LocalPlan, size: TermSize) -> Result<Running, String> {
+    let existing = present(&plan.user_kubeconfigs);
+    // When the runtime directory itself is the problem, the message names it and says how to fix
+    // it; any other failure (a kubeconfig without the context, say) is shown as it came.
+    let directory_missing = !plan.runtime_dir.is_dir();
+    let scope = Scope::create_in(
+        &plan.runtime_dir,
+        NEXT_SCOPE.fetch_add(1, Ordering::SeqCst),
+        &plan.context.0,
+        None,
+        &existing,
+        false,
+    )
+    .map_err(|e| {
+        if directory_missing {
+            format!(
+                "could not set up the terminal for {} in {}: {e}. Set XDG_RUNTIME_DIR to a \
+                 directory you can write to.",
+                plan.context.0,
+                plan.runtime_dir.display()
+            )
+        } else {
+            format!("could not set up the terminal for {}: {e}", plan.context.0)
+        }
+    })?;
+    let (args, shell_env) = shell_invocation(plan, &scope)?;
+    let program = plan.program.to_string_lossy().into_owned();
+    let pair = native_pty_system()
+        .openpty(pty_size(size))
+        .map_err(|e| format!("could not open a pseudo-terminal: {e}"))?;
+    let command = shell_command(plan, &scope, &args, &shell_env);
     let mut child = pair.slave.spawn_command(command).map_err(|e| {
         format!(
             "could not start {program}: {e}. Check that $SHELL points to a program you can run."
@@ -340,14 +397,14 @@ fn start(plan: &LocalPlan, size: TermSize) -> Result<Running, String> {
             }
         }),
     )?;
-    // The wait thread owns the child and the generated file: the file is removed only once the
-    // shell has been reaped, so a surviving shell never finds `KUBECONFIG` pointing at a missing
-    // first file (kubectl would skip it and use the user's own current context).
+    // The wait thread owns the child and the session directory: the directory is removed only
+    // once the shell has been reaped, so a surviving shell never finds `KUBECONFIG` pointing at a
+    // missing file.
     let waiter = spawn_thread(
         "lens-pty-wait",
         Box::new(move || {
             let status = wait_for_exit(child.as_mut(), &close_rx);
-            drop(kubeconfig);
+            drop(scope);
             // The receiver is gone when the session was closed; nobody needs the status then.
             let _unneeded = exit_tx.send(status);
         }),
@@ -410,6 +467,7 @@ pub(crate) fn run_local(
 ) -> BoxFuture<Result<(), QueryError>> {
     Box::pin(async move {
         let context = plan.context.clone();
+        let greeting = banner(&plan.context.0, None, false);
         let started = tokio::task::spawn_blocking(move || start(&plan, size))
             .await
             .map_err(|e| failure(&context, format!("the terminal could not be started: {e}")))?
@@ -426,6 +484,8 @@ pub(crate) fn run_local(
             output: sink,
         } = io;
         sink.opened();
+        // Told once, in words, before anything the shell prints.
+        sink.bytes(greeting.as_bytes());
         let status = loop {
             tokio::select! {
                 chunk = output.recv() => match chunk {
@@ -498,16 +558,22 @@ mod tests {
         ContextId(name.to_owned())
     }
 
-    /// A fresh directory under the system temporary directory, removed on drop.
-    struct TempDir(PathBuf);
+    /// A fresh directory under the system temporary directory, removed on drop. `.0` is the
+    /// runtime directory the terminal writes into; `.1` holds the fixture kubeconfig, so the
+    /// runtime directory lists only what the terminal put there.
+    struct TempDir(PathBuf, PathBuf);
 
     impl TempDir {
         fn new(name: &str) -> Self {
             let dir =
                 std::env::temp_dir().join(format!("lensai-api-{name}-{}", std::process::id()));
+            let aux = std::env::temp_dir()
+                .join(format!("lensai-api-{name}-{}-fixture", std::process::id()));
             let _stale = std::fs::remove_dir_all(&dir);
+            let _stale = std::fs::remove_dir_all(&aux);
             std::fs::create_dir_all(&dir).unwrap();
-            Self(dir)
+            std::fs::create_dir_all(&aux).unwrap();
+            Self(dir, aux)
         }
 
         fn files(&self) -> Vec<String> {
@@ -522,19 +588,21 @@ mod tests {
     impl Drop for TempDir {
         fn drop(&mut self) {
             let _best_effort = std::fs::remove_dir_all(&self.0);
+            let _best_effort = std::fs::remove_dir_all(&self.1);
         }
     }
 
+    /// A plan that runs `script` under `/bin/sh -c`, with the fixture kubeconfig as the user's.
     fn plan(dir: &TempDir, script: &str) -> LocalPlan {
+        let kubeconfig = dir.1.join("kube-config");
+        std::fs::write(&kubeconfig, bench::KUBECONFIG).unwrap();
         let config = LocalTerminalConfig {
             shell: Some("/bin/sh".into()),
             shell_args: vec!["-c".into(), script.into()],
             runtime_dir: Some(dir.0.clone()),
-            user_kubeconfigs: Some(vec![
-                PathBuf::from("/fixture/home/.kube/config"),
-                PathBuf::from("/fixture/extra.yaml"),
-            ]),
+            user_kubeconfigs: Some(vec![kubeconfig]),
             working_dir: Some(dir.0.clone()),
+            environment: None,
         };
         LocalPlan::resolve(&config, &LocalEnv::default(), ctx("staging-eu"))
     }
@@ -589,47 +657,6 @@ mod tests {
     }
 
     #[test]
-    fn the_generated_kubeconfig_names_the_context_and_nothing_else() {
-        // provenance: derived from the kubeconfig format: `current-context` is a top-level
-        // string; a context name with a quote, a backslash or a newline must not inject keys.
-        assert_eq!(
-            generated_kubeconfig("staging-eu"),
-            "apiVersion: v1\nkind: Config\ncurrent-context: \"staging-eu\"\n"
-        );
-        assert_eq!(
-            generated_kubeconfig("a\"b\\c\nusers: x"),
-            "apiVersion: v1\nkind: Config\ncurrent-context: \"a\\\"b\\\\c\\u000ausers: x\"\n"
-        );
-        let doc: serde_yaml::Value =
-            serde_yaml::from_str(&generated_kubeconfig("a\"b\nc")).unwrap();
-        assert_eq!(doc["current-context"], serde_yaml::Value::from("a\"b\nc"));
-        assert_eq!(doc.as_mapping().map(serde_yaml::Mapping::len), Some(3));
-    }
-
-    #[test]
-    fn the_kubeconfig_list_puts_the_generated_file_first() {
-        // provenance: derived from the kubectl docs: KUBECONFIG is a list of files separated by
-        // the OS path separator, and the first file that sets a value wins, so `current-context`
-        // in the generated file beats the user's.
-        let list = kubeconfig_list(
-            Path::new("/run/user/1000/gen.yaml"),
-            &[PathBuf::from("/h/.kube/config"), PathBuf::from("/h/b.yaml")],
-        )
-        .unwrap();
-        let parts: Vec<PathBuf> = std::env::split_paths(&list).collect();
-        assert_eq!(
-            parts,
-            [
-                PathBuf::from("/run/user/1000/gen.yaml"),
-                PathBuf::from("/h/.kube/config"),
-                PathBuf::from("/h/b.yaml")
-            ]
-        );
-        // A path with the separator in it cannot be listed, and says so.
-        assert!(kubeconfig_list(Path::new("/a"), &[PathBuf::from("/b:c")]).is_err());
-    }
-
-    #[test]
     fn the_plan_comes_from_the_environment_unless_configured() {
         // provenance: derived from the documented defaults: $SHELL, else /bin/sh; the user's
         // kubeconfigs from $KUBECONFIG, else ~/.kube/config; the runtime dir from
@@ -640,6 +667,8 @@ mod tests {
             home: Some("/fixture/home".into()),
             xdg_runtime_dir: Some("/run/user/1000".into()),
             temp_dir: "/tmp".into(),
+            path: None,
+            zdotdir: None,
         };
         let plan = LocalPlan::resolve(&LocalTerminalConfig::default(), &env, ctx("c"));
         assert_eq!(plan.program, OsString::from("/usr/bin/zsh"));
@@ -670,14 +699,16 @@ mod tests {
     }
 
     #[test]
-    fn the_shell_gets_the_generated_kubeconfig_then_the_users_and_it_is_removed_after() {
-        // provenance: derived from the plan: the shell's KUBECONFIG is the generated file, then
-        // the user's files in order; the generated file says which context to use, holds no
-        // credentials, has owner-only permissions (0600), and is gone when the shell has exited.
+    fn the_shell_gets_one_session_kubeconfig_holding_its_context_and_it_is_removed_after() {
+        // provenance: derived from the terminal's contract (rule A1: a terminal is bound to the
+        // context it was opened for): KUBECONFIG names one file, the session's own, and nothing
+        // else. That file says which context to use and holds only that context's cluster and
+        // user, with the user's credentials copied in so kubectl can reach it. It has owner-only
+        // permissions (0600), and it is gone once the shell has exited. The other context's
+        // cluster is not in it.
         use std::os::unix::fs::PermissionsExt;
         let dir = TempDir::new("kc-env");
-        let script =
-            r#"echo "KC=$KUBECONFIG"; cat "${KUBECONFIG%%:*}"; echo READY; read x; echo END"#;
+        let script = r#"echo "KC=$KUBECONFIG"; cat "$KUBECONFIG"; echo READY; read x; echo END"#;
         let (_runtime, session) = session(plan(&dir, script), TermSize::default());
         until("READY", || text(&session).contains("READY\r\n"));
         let out = text(&session);
@@ -687,18 +718,14 @@ mod tests {
             .unwrap()
             .trim_end()
             .to_owned();
-        let parts: Vec<&str> = kc.split(':').collect();
-        assert_eq!(parts.len(), 3, "{kc}");
-        assert!(parts[0].starts_with(dir.0.to_str().unwrap()), "{kc}");
-        assert_eq!(parts[1], "/fixture/home/.kube/config");
-        assert_eq!(parts[2], "/fixture/extra.yaml");
-        let mode = std::fs::metadata(parts[0]).unwrap().permissions().mode();
+        assert!(!kc.contains(':'), "one file, not a list: {kc}");
+        assert!(kc.starts_with(dir.0.to_str().unwrap()), "{kc}");
+        let mode = std::fs::metadata(&kc).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
-        assert!(out.contains("current-context: \"staging-eu\"\r\n"), "{out}");
-        assert!(
-            !out.contains("token") && !out.contains("client-key"),
-            "{out}"
-        );
+        assert!(out.contains("current-context: staging-eu\r\n"), "{out}");
+        assert!(out.contains("https://127.0.0.1:1"), "{out}");
+        assert!(!out.contains("https://127.0.0.1:2"), "{out}");
+        assert!(out.contains("fixture-token-not-real"), "{out}");
         assert_eq!(dir.files().len(), 1);
         session.write(b"\r").unwrap();
         until("the shell to be reported as exited", || {
@@ -890,16 +917,519 @@ mod tests {
     }
 
     #[test]
-    fn two_terminals_do_not_share_a_file() {
-        // provenance: derived from the file naming: create_new never reuses a name.
+    fn two_terminals_do_not_share_a_directory() {
+        // provenance: derived from the directory naming: each session's id is its own, and
+        // `create_dir` never reuses a name; a dropped scope takes its directory with it.
         let dir = TempDir::new("two");
-        let a = GeneratedKubeconfig::create(&dir.0, &ctx("a")).unwrap();
-        let b = GeneratedKubeconfig::create(&dir.0, &ctx("b")).unwrap();
-        assert_ne!(a.path, b.path);
+        let kubeconfig = dir.1.join("kube-config");
+        std::fs::write(&kubeconfig, bench::KUBECONFIG).unwrap();
+        let a = Scope::create_in(
+            &dir.0,
+            1,
+            "staging-eu",
+            None,
+            std::slice::from_ref(&kubeconfig),
+            false,
+        )
+        .unwrap();
+        let b = Scope::create_in(&dir.0, 2, "staging-eu", None, &[kubeconfig], false).unwrap();
+        assert_ne!(a.dir, b.dir);
         assert_eq!(dir.files().len(), 2);
         drop(a);
         assert_eq!(dir.files().len(), 1);
         drop(b);
         assert_eq!(dir.files(), Vec::<String>::new());
+    }
+}
+
+/// The fixtures of the local-terminal tests: a kubeconfig with two contexts, stand-in `kubectl`
+/// and `helm` that print what they were run with, and a home directory. A terminal under test
+/// gets its `HOME` and `PATH` from here, never from the machine (rule E4), so no test reads the
+/// owner's rc files or reaches a cluster.
+#[cfg(test)]
+pub(crate) mod bench {
+    use super::{LocalEnv, LocalPlan, LocalTerminalConfig, run_local};
+    use crate::TerminalSession;
+    use crate::terminal::{CleanupCell, DEFAULT_TERMINAL_BUFFER, SessionSetup};
+    use lensai_core::{Clock, ContextId, TermSize, TerminalKind};
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant, SystemTime};
+
+    /// The context the terminal is bound to.
+    pub(crate) const CONTEXT: &str = "staging-eu";
+
+    /// Two contexts, `staging-eu` (the terminal's) and `elsewhere`, each on its own cluster. The
+    /// user's token is a fixture, not a credential.
+    pub(crate) const KUBECONFIG: &str = r"apiVersion: v1
+kind: Config
+current-context: staging-eu
+clusters:
+- name: staging
+  cluster:
+    server: https://127.0.0.1:1
+- name: other
+  cluster:
+    server: https://127.0.0.1:2
+users:
+- name: ops
+  user:
+    token: fixture-token-not-real
+contexts:
+- name: staging-eu
+  context:
+    cluster: staging
+    user: ops
+- name: elsewhere
+  context:
+    cluster: other
+    user: ops
+";
+
+    /// A directory of fixtures, removed on drop.
+    pub(crate) struct Bench {
+        dir: PathBuf,
+        pub(crate) kubeconfig: PathBuf,
+        pub(crate) home: PathBuf,
+        real: PathBuf,
+    }
+
+    impl Bench {
+        /// A fresh bench for the test called `name`.
+        pub(crate) fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir()
+                .join(format!("lensai-api-bench-{name}-{}", std::process::id()));
+            let _stale = std::fs::remove_dir_all(&dir);
+            let kubeconfig = dir.join("kube-config");
+            let home = dir.join("home");
+            let real = dir.join("real");
+            std::fs::create_dir_all(&home).unwrap();
+            std::fs::create_dir_all(&real).unwrap();
+            std::fs::write(&kubeconfig, KUBECONFIG).unwrap();
+            write_stand_in(&real, "kubectl");
+            write_stand_in(&real, "helm");
+            Self {
+                dir,
+                kubeconfig,
+                home,
+                real,
+            }
+        }
+
+        /// The environment a terminal of this bench resolves against: the bench's home, and a
+        /// `PATH` with the stand-in tools first.
+        pub(crate) fn env(&self) -> LocalEnv {
+            let system = std::env::var_os("PATH").unwrap_or_default();
+            let mut entries = vec![self.real.clone()];
+            entries.extend(std::env::split_paths(&system));
+            LocalEnv {
+                home: Some(self.home.clone()),
+                path: std::env::join_paths(entries).ok(),
+                temp_dir: self.dir.clone(),
+                ..LocalEnv::default()
+            }
+        }
+
+        /// A configuration for a terminal of this bench running `shell` (the default shell when
+        /// `None`).
+        pub(crate) fn config(&self, shell: Option<&str>) -> LocalTerminalConfig {
+            LocalTerminalConfig {
+                shell: shell.map(OsString::from),
+                shell_args: Vec::new(),
+                runtime_dir: Some(self.dir.clone()),
+                user_kubeconfigs: Some(vec![self.kubeconfig.clone()]),
+                working_dir: Some(self.home.clone()),
+                environment: Some(self.env()),
+            }
+        }
+
+        /// The plan for a terminal of this bench running `shell`.
+        pub(crate) fn plan(&self, shell: Option<&str>) -> LocalPlan {
+            LocalPlan::resolve(
+                &self.config(shell),
+                &self.env(),
+                ContextId(CONTEXT.to_owned()),
+            )
+        }
+
+        /// Writes `text` to `name` in the bench's home directory, as an rc file. Only the
+        /// Unix typed tests use rc files.
+        #[cfg(unix)]
+        pub(crate) fn home_file(&self, name: &str, text: &str) {
+            std::fs::write(self.home.join(name), text).unwrap();
+        }
+    }
+
+    impl Drop for Bench {
+        fn drop(&mut self) {
+            let _best_effort = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    /// A stand-in tool that prints the name it was run as, its `KUBECONFIG` and its arguments.
+    /// A line that starts `REAL-` means the real tool was reached.
+    fn write_stand_in(real: &Path, tool: &str) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let path = real.join(tool);
+            std::fs::write(
+                &path,
+                format!(
+                    "#!/bin/sh\nprintf 'REAL-{tool} KUBECONFIG=%s args=%s\\n' \"$KUBECONFIG\" \"$*\"\n"
+                ),
+            )
+            .unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        #[cfg(windows)]
+        std::fs::write(
+            real.join(format!("{tool}.cmd")),
+            format!("@echo off\r\necho REAL-{tool} KUBECONFIG=%KUBECONFIG% args=%*\r\n"),
+        )
+        .unwrap();
+    }
+
+    struct Now;
+
+    impl Clock for Now {
+        fn now(&self) -> SystemTime {
+            SystemTime::UNIX_EPOCH
+        }
+    }
+
+    /// A local terminal session for `plan`, on a runtime of its own. Keep both alive while it
+    /// runs.
+    pub(crate) fn start(plan: LocalPlan) -> (tokio::runtime::Runtime, TerminalSession) {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let kind = TerminalKind::Local {
+            context: plan.context.clone(),
+        };
+        let session = TerminalSession::spawn(
+            SessionSetup {
+                handle: Some(runtime.handle()),
+                kind,
+                capacity: DEFAULT_TERMINAL_BUFFER,
+                repaint: Arc::new(|| {}),
+                clock: Arc::new(Now),
+                cleanup: CleanupCell::new(None),
+            },
+            move |io| run_local(plan, TermSize::new(200, 50), io),
+            tracing::Span::none(),
+        );
+        (runtime, session)
+    }
+
+    /// What the terminal has printed so far.
+    pub(crate) fn text(session: &TerminalSession) -> String {
+        String::from_utf8_lossy(&session.read_from(0).bytes).into_owned()
+    }
+
+    /// The cursor-position query (`ESC[6n`) a shell sends and waits on. The app's grid answers it
+    /// (`lensai-core`, `take_replies`); the tests answer it as a terminal does, at 1;1.
+    const CURSOR_QUERY: &str = "\x1b[6n";
+    const CURSOR_REPLY: &[u8] = b"\x1b[1;1R";
+
+    /// Counts the queries the terminal has printed and answers each one once.
+    #[derive(Default)]
+    pub(crate) struct Replies(usize);
+
+    impl Replies {
+        /// Answers every query printed so far that has not been answered.
+        pub(crate) fn answer(&mut self, session: &TerminalSession) {
+            let asked = text(session).matches(CURSOR_QUERY).count();
+            while self.0 < asked {
+                session.write(CURSOR_REPLY).unwrap();
+                self.0 += 1;
+            }
+        }
+    }
+
+    /// Waits until `done` holds, or fails naming `what`. Windows starts PowerShell slowly under
+    /// `ConPTY`, so it has longer.
+    pub(crate) fn until(what: &str, mut done: impl FnMut() -> bool) {
+        let start = Instant::now();
+        let limit = Duration::from_secs(if cfg!(windows) { 60 } else { 20 });
+        while !done() {
+            assert!(start.elapsed() < limit, "timed out: {what}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// The line that makes the shell print `DONE-<n>-4`, and that text.
+    fn sentinel(n: u32) -> (String, String) {
+        let echo = if cfg!(windows) {
+            format!("echo DONE-{n}-$(2+2)")
+        } else {
+            format!("echo DONE-{n}-$((2+2))")
+        };
+        (echo, format!("DONE-{n}-4"))
+    }
+
+    /// Types `line` into the terminal, then a sentinel line, and waits for the sentinel's answer:
+    /// by then the shell has read and run what was typed before it. `n` must differ per call.
+    pub(crate) fn run_typed(session: &TerminalSession, replies: &mut Replies, line: &str, n: u32) {
+        let (echo, answer) = sentinel(n);
+        // Windows: PowerShell asks for the cursor before it reads input. Answer it before anything
+        // is typed; when no query comes, typing goes ahead and the wait below answers it.
+        if cfg!(windows) {
+            let settle = Instant::now();
+            while replies.0 == 0 && settle.elapsed() < Duration::from_secs(5) {
+                replies.answer(session);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        session.write(format!("{line}\r").as_bytes()).unwrap();
+        session.write(format!("{echo}\r").as_bytes()).unwrap();
+        until(&format!("the shell to answer {answer}"), || {
+            replies.answer(session);
+            text(session).contains(answer.as_str())
+        });
+    }
+
+    /// The `KUBECONFIG` a stand-in tool was run with, from the first line the real tool printed.
+    pub(crate) fn kubeconfig_seen_by_real_tool(said: &str) -> Option<String> {
+        let line = said.lines().find(|l| l.contains("REAL-"))?;
+        let after = line.split("KUBECONFIG=").nth(1)?;
+        Some(after.split(" args=").next()?.to_owned())
+    }
+
+    /// The text a refusal says, for a flag or verb the guards refused.
+    pub(crate) fn refusal(said: &str, what: &str) -> bool {
+        said.contains(&format!("\"{what}\" is not available here"))
+    }
+}
+
+#[cfg(all(test, unix))]
+mod typed_tests {
+    //! The local terminal, typed into: what the reader types reaches the shell the terminal runs,
+    //! and a kubectl or helm aimed at another context is refused. Provenance: derived from the
+    //! guards' own rules (`terminal_scope`: a flag or `config` verb naming another cluster is
+    //! refused, and what is left reaches the real tool with the session's kubeconfig) and from
+    //! the shell's lookup order (functions and aliases before `PATH`). The shell is bash, read
+    //! from a temporary `HOME`; the tools are stand-ins.
+    use super::bench::{Bench, CONTEXT, Replies, refusal, run_typed, start, text};
+    use lensai_core::TermState;
+
+    #[test]
+    fn kubectl_and_helm_aimed_at_another_context_are_refused_in_a_local_terminal() {
+        let bench = Bench::new("refused");
+        let (_runtime, session) = start(bench.plan(Some("/bin/bash")));
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "", 0);
+        run_typed(
+            &session,
+            &mut replies,
+            "kubectl --context elsewhere get pods",
+            1,
+        );
+        run_typed(
+            &session,
+            &mut replies,
+            "kubectl config use-context elsewhere",
+            2,
+        );
+        run_typed(
+            &session,
+            &mut replies,
+            "helm --kube-context elsewhere list",
+            3,
+        );
+        let said = text(&session);
+        assert!(refusal(&said, "--context"), "{said}");
+        assert!(refusal(&said, "config use-context"), "{said}");
+        assert!(refusal(&said, "--kube-context"), "{said}");
+        assert!(
+            said.contains(&format!("bound to {CONTEXT}")),
+            "the refusal names the bound context: {said}"
+        );
+        assert!(
+            !said.contains("REAL-"),
+            "a stand-in tool was reached: {said}"
+        );
+        assert!(matches!(session.state(), TermState::Open));
+    }
+
+    #[test]
+    fn a_kubectl_function_in_the_rc_file_does_not_step_round_the_guard() {
+        // The reader's own rc file defines kubectl; the shell looks a function up before PATH.
+        let bench = Bench::new("rc-function");
+        bench.home_file(".bashrc", "kubectl() { echo RC-FUNCTION \"$@\"; }\n");
+        let (_runtime, session) = start(bench.plan(Some("/bin/bash")));
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "", 0);
+        run_typed(
+            &session,
+            &mut replies,
+            "kubectl --context elsewhere get pods",
+            1,
+        );
+        let said = text(&session);
+        assert!(refusal(&said, "--context"), "{said}");
+        assert!(!said.contains("RC-FUNCTION --context"), "{said}");
+        assert!(!said.contains("REAL-"), "{said}");
+    }
+
+    #[test]
+    fn an_ordinary_kubectl_reaches_the_real_tool_with_only_the_session_kubeconfig() {
+        let bench = Bench::new("ordinary");
+        let (_runtime, session) = start(bench.plan(Some("/bin/bash")));
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "", 0);
+        run_typed(&session, &mut replies, "kubectl get pods", 1);
+        let said = text(&session);
+        assert!(said.contains("REAL-kubectl"), "{said}");
+        assert!(said.contains("args=get pods"), "{said}");
+        let kubeconfig = super::bench::kubeconfig_seen_by_real_tool(&said)
+            .unwrap_or_else(|| panic!("no KUBECONFIG seen: {said}"));
+        assert!(
+            !kubeconfig.contains(':'),
+            "the tool sees one file, not the user's list: {kubeconfig}"
+        );
+        assert_ne!(
+            std::path::Path::new(&kubeconfig),
+            bench.kubeconfig.as_path(),
+            "the tool does not see the user's own file"
+        );
+    }
+}
+
+/// The local terminal's own contract, on either OS: the banner is printed, and a context that the
+/// kubeconfig does not hold is refused, not started. Provenance: derived from rules A1 and A2 (a tab
+/// that cannot start is Failed with its reason) and from the banner's wording in `terminal_scope`.
+#[cfg(test)]
+mod session_tests {
+    use super::bench::{Bench, start, text, until};
+    use lensai_core::{ContextId, TermState};
+
+    fn shell() -> Option<&'static str> {
+        if cfg!(windows) {
+            None
+        } else {
+            Some("/bin/bash")
+        }
+    }
+
+    #[test]
+    fn the_banner_names_the_context_before_the_shell_prints_anything_of_its_own() {
+        let bench = Bench::new("banner");
+        let (_runtime, session) = start(bench.plan(shell()));
+        let banner = lensai_streams::terminal_scope::banner(super::bench::CONTEXT, None, false);
+        until("the banner", || text(&session).contains(&banner));
+        let said = text(&session);
+        // The shell's own cursor query, where it asks one, comes after the banner.
+        if let Some(query) = said.find("\x1b[6n") {
+            assert!(said.find(&banner).is_some_and(|at| at < query), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_context_the_kubeconfig_does_not_hold_is_refused_and_not_started() {
+        let bench = Bench::new("absent-context");
+        let mut plan = bench.plan(shell());
+        plan.context = ContextId("not-in-the-kubeconfig".to_owned());
+        let (_runtime, session) = start(plan);
+        until("the refusal", || {
+            matches!(session.state(), TermState::Failed(_))
+        });
+        let TermState::Failed(error) = session.state() else {
+            panic!("expected Failed, got {:?}", session.state());
+        };
+        assert!(
+            error.message.contains("not-in-the-kubeconfig"),
+            "{}",
+            error.message
+        );
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_typed_tests {
+    //! The Windows counterpart of `typed_tests`: the terminal runs PowerShell, which the start
+    //! script gives the same kubectl and helm guards. Provenance: derived from terminal_scope's
+    //! PowerShell guard rules, the same rules as the POSIX guards. Not run on the author's
+    //! machine; the Windows CI job is what runs these.
+    use super::bench::{Bench, Replies, refusal, run_typed, start, text};
+
+    #[test]
+    fn kubectl_and_helm_aimed_at_another_context_are_refused_in_a_powershell_terminal() {
+        let bench = Bench::new("ps-refused");
+        let (_runtime, session) = start(bench.plan(None));
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "", 0);
+        run_typed(
+            &session,
+            &mut replies,
+            "kubectl --context elsewhere get pods",
+            1,
+        );
+        run_typed(
+            &session,
+            &mut replies,
+            "kubectl config use-context elsewhere",
+            2,
+        );
+        run_typed(
+            &session,
+            &mut replies,
+            "helm --kube-context elsewhere list",
+            3,
+        );
+        let said = text(&session);
+        assert!(refusal(&said, "--context"), "{said}");
+        assert!(refusal(&said, "config use-context"), "{said}");
+        assert!(refusal(&said, "--kube-context"), "{said}");
+        assert!(
+            !said.contains("REAL-"),
+            "a stand-in tool was reached: {said}"
+        );
+    }
+
+    /// Ported from terminal::tests (TerminalManager, removed): PowerShell runs what is typed.
+    #[test]
+    fn a_typed_command_runs_in_the_powershell_and_its_output_arrives() {
+        let bench = Bench::new("ps-round-trip");
+        let (_runtime, session) = start(bench.plan(None));
+        let mut replies = Replies::default();
+        run_typed(
+            &session,
+            &mut replies,
+            "Write-Output ('lensai-pty-result:' + (20+22))",
+            0,
+        );
+        let said = text(&session);
+        assert!(said.contains("lensai-pty-result:42"), "{said}");
+    }
+
+    /// Ported from terminal::tests (TerminalManager, removed): a command that fails does not take
+    /// the PowerShell away. `run_typed` checks that the next line is still answered.
+    #[test]
+    fn a_failing_command_still_leaves_the_powershell() {
+        let bench = Bench::new("ps-failing");
+        let (_runtime, session) = start(bench.plan(None));
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "lensai-no-such-command-820", 0);
+    }
+
+    #[test]
+    fn an_ordinary_kubectl_reaches_the_real_tool_with_only_the_session_kubeconfig() {
+        let bench = Bench::new("ps-ordinary");
+        let (_runtime, session) = start(bench.plan(None));
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "", 0);
+        run_typed(&session, &mut replies, "kubectl get pods", 1);
+        let said = text(&session);
+        assert!(said.contains("REAL-kubectl"), "{said}");
+        let kubeconfig = super::bench::kubeconfig_seen_by_real_tool(&said)
+            .unwrap_or_else(|| panic!("no KUBECONFIG seen: {said}"));
+        assert!(
+            !kubeconfig.contains(';'),
+            "the tool sees one file, not the user's list: {kubeconfig}"
+        );
     }
 }

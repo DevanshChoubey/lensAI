@@ -11,8 +11,7 @@ use crate::ai_cli::{
 use crate::assistant::{LiveReads, ReadArgs, ReadDeps, ReadResult, ReadSource, ReadTool};
 use crate::mcp::state::locked;
 use crate::terminal::{
-    CleanupCell, DEFAULT_TERMINAL_BUFFER, LocalEnv, LocalPlan, SessionSetup, TerminalSession,
-    run_local,
+    CleanupCell, DEFAULT_TERMINAL_BUFFER, LocalPlan, SessionSetup, TerminalSession, run_local,
 };
 use lensai_core::{
     AiCliTool, ContextId, McpClientId, ObjectRef, ResourceKind, TermSize, TermState, TerminalKind,
@@ -149,7 +148,7 @@ impl Api {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let base = LocalPlan::resolve(&config, &LocalEnv::from_process(), context.clone());
+        let base = LocalPlan::resolve(&config, &config.environment_or_process(), context.clone());
         let text = scoped_kubeconfig_text(&base.user_kubeconfigs, context.as_str())?;
         let kube = PrivateFile::create(&base.runtime_dir, "kubeconfig", text.as_bytes())?;
         let mcp = match &request.mcp {
@@ -171,6 +170,7 @@ impl Api {
             cwd: base.cwd,
             runtime_dir: base.runtime_dir,
             user_kubeconfigs: vec![launch.kubeconfig],
+            env: base.env,
         };
         let span = tracing::info_span!("ai_cli", context = %context, tool = %request.tool.name);
         Ok(TerminalSession::spawn(

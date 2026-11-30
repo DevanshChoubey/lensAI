@@ -53,7 +53,7 @@ impl ExecManager {
     /// refusal — so a frontend that could only subscribe once it had the id
     /// would lose the only exit event there will ever be, leaving the session's
     /// row attached and a node session's privileged debug pod on the node. Same
-    /// shape as `TerminalManager::start`.
+    /// shape as the local terminal's start.
     pub async fn start(
         &self,
         sink: Arc<dyn EventSink>,
