@@ -2698,6 +2698,7 @@ dependencies = [
  "lensai-kube",
  "lensai-llm",
  "lensai-registry",
+ "lensai-streams",
  "portable-pty",
  "reqwest",
  "rustls",
@@ -2902,7 +2903,6 @@ version = "0.1.0"
 dependencies = [
  "jiff 1.0.3",
  "lensai-kube",
- "portable-pty",
  "schemars",
  "serde",
  "serde_json",

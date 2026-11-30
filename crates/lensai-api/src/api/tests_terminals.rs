@@ -80,21 +80,31 @@ fn a_node_shell_through_open_terminal_is_failed_not_opened() {
     assert_eq!(spy.wave5.execs.load(Ordering::SeqCst), 0);
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 fn local_kind() -> TerminalKind {
     TerminalKind::Local {
         context: ctx("staging-eu"),
     }
 }
 
-#[cfg(unix)]
+/// The fixture kubeconfig of a scripted shell: a sibling file, not inside `dir`, so the runtime
+/// directory holds only what the terminal itself makes. Holds `staging-eu` and a fixture token.
+#[cfg(any(unix, windows))]
+fn fixture_kubeconfig(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.with_extension("kube")
+}
+
+#[cfg(any(unix, windows))]
 fn scripted_shell(dir: &std::path::Path, script: &str) -> crate::LocalTerminalConfig {
+    let kubeconfig = fixture_kubeconfig(dir);
+    std::fs::write(&kubeconfig, crate::terminal::bench::KUBECONFIG).unwrap();
     crate::LocalTerminalConfig {
         shell: Some("/bin/sh".into()),
         shell_args: vec!["-c".into(), script.into()],
         runtime_dir: Some(dir.to_path_buf()),
-        user_kubeconfigs: Some(vec![std::path::PathBuf::from("/fixture/home/.kube/config")]),
+        user_kubeconfigs: Some(vec![kubeconfig]),
         working_dir: Some(dir.to_path_buf()),
+        environment: None,
     }
 }
 
@@ -119,6 +129,7 @@ fn a_local_terminal_opens_runs_the_shell_and_ends_saying_how() {
     assert_eq!(spy.wave5.pod_creates.load(Ordering::SeqCst), 0);
     wait_until(|| std::fs::read_dir(&dir).is_ok_and(|d| d.count() == 0));
     std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_file(fixture_kubeconfig(&dir)).unwrap();
 }
 
 #[cfg(unix)]
@@ -147,6 +158,7 @@ fn a_local_terminal_is_refused_on_a_production_context_and_no_shell_starts() {
     );
     assert!(!marker.exists(), "the shell must not start");
     std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_file(fixture_kubeconfig(&dir)).unwrap();
 }
 
 #[cfg(unix)]
@@ -172,6 +184,7 @@ fn a_local_terminal_whose_shell_cannot_start_is_failed_and_says_why() {
     );
     assert_eq!(session.state().tone(), lensai_core::Tone::Bad);
     std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_file(fixture_kubeconfig(&dir)).unwrap();
 }
 
 fn node_ref() -> ObjectRef {
@@ -481,4 +494,56 @@ fn an_explicit_command_never_falls_back_to_a_shell() {
     wait_for_output(&session, "/app $ ");
     assert_eq!(spy.exec_attempts().len(), 0);
     session.close();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_kubectl_aimed_at_another_context_typed_in_a_local_terminal_is_refused_through_open_terminal() {
+    // provenance: derived from the guards' rules (terminal_scope): a `--context` naming another
+    // cluster is refused with the bound context named. Through `open_terminal`, the path the app
+    // takes; the shell is bash from a temporary HOME and the tools are stand-ins.
+    use crate::terminal::bench::{Bench, Replies, refusal, run_typed, text};
+    let bench = Bench::new("api-refused");
+    let (api, spy) = api_over_fixture(FixtureBackend::demo());
+    api.set_local_terminal(bench.config(Some("/bin/bash")));
+    let mut session = api.open_terminal(&local_kind(), TermSize::default());
+    wait_until(|| matches!(session.state(), TermState::Open));
+    let mut replies = Replies::default();
+    run_typed(&session, &mut replies, "", 0);
+    run_typed(
+        &session,
+        &mut replies,
+        "kubectl --context elsewhere get pods",
+        1,
+    );
+    let said = text(&session);
+    assert!(refusal(&said, "--context"), "{said}");
+    assert!(!said.contains("REAL-"), "{said}");
+    assert_eq!(spy.wave5.execs.load(Ordering::SeqCst), 0);
+    session.close();
+}
+
+#[cfg(windows)]
+#[test]
+fn a_local_terminal_on_windows_refuses_a_shell_other_than_powershell() {
+    // derived: rule A1 and the Windows guard rule: only PowerShell has the cluster guards, so a
+    // configured cmd.exe is refused with its reason and never started.
+    let dir = std::env::temp_dir().join(format!("lensai-api-local-cmd-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut config = scripted_shell(&dir, "exit 0");
+    config.shell = Some("cmd.exe".into());
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo());
+    api.set_local_terminal(config);
+    let session = api.open_terminal(&local_kind(), TermSize::default());
+    wait_until(|| matches!(session.state(), TermState::Failed(_)));
+    let TermState::Failed(error) = session.state() else {
+        panic!("expected Failed, got {:?}", session.state());
+    };
+    assert!(
+        error.message.contains("is not a PowerShell"),
+        "{}",
+        error.message
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_file(fixture_kubeconfig(&dir)).unwrap();
 }

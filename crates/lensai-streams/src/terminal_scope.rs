@@ -54,16 +54,18 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// Whether this platform can refuse a write in a read-only terminal. The POSIX
-/// guards can, by the parser in [`Tool::read_only_check`]. The PowerShell
+/// guards can, by the parser in `Tool::read_only_check`. The PowerShell
 /// guards on Windows cannot be made to read a subcommand the way cobra does,
 /// and no check of theirs is claimed to, so a read-only terminal is refused
-/// there (see [`crate::terminal::TerminalManager::start`]).
-pub(crate) const READ_ONLY_CAPABLE: bool = cfg!(unix);
+/// there (see [`Scope::create`]).
+pub const READ_ONLY_CAPABLE: bool = cfg!(unix);
 
-/// A session's private directory and what the shell needs to be started in it.
-pub(crate) struct Scope {
-    /// Removed, with everything in it, when the session ends.
+/// A session's private directory and what the shell needs to be started in it. Removed, with
+/// everything in it, when dropped.
+pub struct Scope {
+    /// The session's private directory.
     pub dir: PathBuf,
+    /// The one-context kubeconfig, with its cluster and user, that `KUBECONFIG` names.
     pub kubeconfig: PathBuf,
     /// The context the session is bound to, as the reader named it.
     pub context: String,
@@ -78,13 +80,37 @@ pub(crate) struct Scope {
 
 /// How to start `shell` so that it reads its own rc files and then ours.
 #[derive(Debug, Default, PartialEq)]
-pub(crate) struct ShellStart {
+pub struct ShellStart {
+    /// Arguments to pass before the shell's own.
     pub args: Vec<String>,
+    /// Environment variables to set for the shell.
     pub env: Vec<(String, String)>,
 }
 
 impl Scope {
-    /// Create the directory for one session.
+    /// Create the directory for one session in the system's temporary directory.
+    ///
+    /// # Errors
+    ///
+    /// The context is not in `kubeconfig_paths`, or the directory cannot be made.
+    pub fn create(
+        id: u64,
+        context: &str,
+        namespace: Option<&str>,
+        kubeconfig_paths: &[PathBuf],
+        read_only: bool,
+    ) -> Result<Scope, String> {
+        Scope::create_in(
+            &std::env::temp_dir(),
+            id,
+            context,
+            namespace,
+            kubeconfig_paths,
+            read_only,
+        )
+    }
+
+    /// Create the directory for one session inside `parent`, which must exist.
     ///
     /// `create_dir` rather than `create_dir_all`, and mode 0700 at creation: a
     /// path that already exists is refused rather than followed, and there is
@@ -92,8 +118,16 @@ impl Scope {
     ///
     /// `read_only` makes the guards refuse every `kubectl` and `helm`
     /// subcommand that is not a read, and tags the prompt `read-only` (#101).
-    /// Where there are no guards it changes nothing.
-    pub fn create(
+    /// Where there are no guards it changes nothing. A caller that asks for it
+    /// must check [`READ_ONLY_CAPABLE`] first: it is silently off where the
+    /// guards cannot refuse a write.
+    ///
+    /// # Errors
+    ///
+    /// The context is not in `kubeconfig_paths`, or the directory cannot be made.
+    /// On error nothing is left behind.
+    pub fn create_in(
+        parent: &Path,
         id: u64,
         context: &str,
         namespace: Option<&str>,
@@ -105,7 +139,7 @@ impl Scope {
             context,
             namespace,
         )?;
-        let dir = std::env::temp_dir().join(format!("lensai-term-{}-{}", std::process::id(), id));
+        let dir = parent.join(format!("lensai-term-{}-{}", std::process::id(), id));
         make_private_dir(&dir).map_err(|e| e.to_string())?;
         let bin = cfg!(unix).then(|| dir.join("bin"));
         let scope = Scope {
@@ -143,10 +177,10 @@ impl Scope {
     }
 
     /// Write the start script for a PowerShell terminal on Windows and return
-    /// its path. It holds the cluster guards ([`powershell_script`]) and, when
+    /// its path. It holds the cluster guards (`powershell_script`) and, when
     /// given, the command to run first. Written beside the kubeconfig, owner-only
     /// and removed with the session.
-    pub(crate) fn powershell_start(&self, command: Option<&str>) -> Result<PathBuf, String> {
+    pub fn powershell_start(&self, command: Option<&str>) -> Result<PathBuf, String> {
         let path = self.dir.join("start.ps1");
         let script = powershell_script(&self.context, &self.kubeconfig, command);
         write_private(&path, &script, false)?;
@@ -156,6 +190,12 @@ impl Scope {
     /// The arguments and environment that make `shell` read our init file after
     /// its own. Empty for a shell this module has no init for.
     pub fn shell_start(&self, shell: &str) -> ShellStart {
+        self.shell_start_with(shell, std::env::var("ZDOTDIR").ok().as_deref())
+    }
+
+    /// [`Scope::shell_start`], with the reader's own `ZDOTDIR` given rather than
+    /// read from the environment, so the answer is a function of its inputs.
+    pub fn shell_start_with(&self, shell: &str, user_zdotdir: Option<&str>) -> ShellStart {
         let Some(bin) = &self.bin else {
             return ShellStart::default();
         };
@@ -178,8 +218,8 @@ impl Scope {
                 )];
                 // The reader's own, so our `.zshenv` can read their files from
                 // where they keep them.
-                if let Ok(theirs) = std::env::var("ZDOTDIR") {
-                    env.push(("LENSAI_USER_ZDOTDIR".to_string(), theirs));
+                if let Some(theirs) = user_zdotdir {
+                    env.push(("LENSAI_USER_ZDOTDIR".to_string(), theirs.to_string()));
                 }
                 ShellStart {
                     args: Vec::new(),
@@ -211,8 +251,16 @@ impl Scope {
         std::env::join_paths(entries).ok()
     }
 
+    /// Removes the directory and everything in it. Also done when the scope is
+    /// dropped, so a session that ends on any path leaves nothing behind.
     pub fn remove(&self) {
         let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Drop for Scope {
+    fn drop(&mut self) {
+        self.remove();
     }
 }
 
@@ -223,7 +271,7 @@ impl Scope {
 ///
 /// A read-only terminal (#101) says so here as well: only bash and zsh show
 /// it in the prompt tag.
-pub(crate) fn banner(context: &str, namespace: Option<&str>, read_only: bool) -> String {
+pub fn banner(context: &str, namespace: Option<&str>, read_only: bool) -> String {
     let namespace = match namespace {
         Some(ns) if !ns.is_empty() => format!(", namespace {}", printable(ns)),
         _ => String::new(),
@@ -308,7 +356,7 @@ impl Tool {
     }
 
     /// The variables the PowerShell guard clears for one call: the ones that
-    /// aim helm at a cluster without a flag (see [`Tool::cleared_env`]).
+    /// aim helm at a cluster without a flag (see `Tool::cleared_env`).
     fn cleared_variables(self) -> &'static [&'static str] {
         match self {
             Tool::Kubectl => &[],
@@ -403,7 +451,7 @@ fn sh_path(path: &Path) -> String {
 }
 
 /// `text` as one single-quoted fish word. Inside fish's single quotes `\\`
-/// and `\'` are escapes, so [`sh_quote`]'s `'\''` does not carry over.
+/// and `\'` are escapes, so `sh_quote`'s `'\''` does not carry over.
 fn fish_quote(text: &str) -> String {
     format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
 }
@@ -415,8 +463,8 @@ fn fish_quote(text: &str) -> String {
 /// (`kubectl exec pod -- curl --server …`), not to the tool.
 ///
 /// `read_only` adds the read-only terminal's check (#101; see
-/// [`Tool::read_only_check`]), with flags and their values told apart as
-/// [`Tool::bool_flags`] says. Read-only, a `--` that a flag is still waiting
+/// `Tool::read_only_check`), with flags and their values told apart as
+/// `Tool::bool_flags` says. Read-only, a `--` that a flag is still waiting
 /// on is that flag's value, as it is to cobra: `kubectl -n -- delete pods -A`
 /// is a delete.
 fn guard_script(
@@ -677,7 +725,7 @@ fn ps_list<'a>(words: impl IntoIterator<Item = &'a str>) -> String {
 /// [`Scope::powershell_start`] wrote. It is read with `Invoke-Expression`, not
 /// dot-sourced, because the execution policy governs script files and would
 /// block a profile-less start on a machine that sets it to `Restricted`.
-pub(crate) fn powershell_args(start: &Path) -> Vec<String> {
+pub fn powershell_args(start: &Path) -> Vec<String> {
     vec![
         "-NoLogo".into(),
         "-NoExit".into(),
@@ -755,7 +803,7 @@ fn ps_guard(tool: Tool, context: &str, kubeconfig: &str) -> String {
     };
     let cleared = tool.cleared_variables();
     let run = if cleared.is_empty() {
-        "& $real.Source @args".to_owned()
+        "& $real.Source @forward".to_owned()
     } else {
         PS_CLEAR_ENV_RUN.replace("__CLEARED__", &ps_list(cleared.iter().copied()))
     };
@@ -771,7 +819,7 @@ fn ps_guard(tool: Tool, context: &str, kubeconfig: &str) -> String {
         .replace("__KUBECONFIG__", kubeconfig)
 }
 
-/// The guard function. Placeholders are filled by [`ps_guard`].
+/// The guard function. Placeholders are filled by `ps_guard`.
 const PS_GUARD: &str = r#"function global:__TOOL__ {
     $bound = __BOUND__
     $env:KUBECONFIG = __KUBECONFIG__
@@ -781,9 +829,28 @@ const PS_GUARD: &str = r#"function global:__TOOL__ {
     }
     $config = ''
     $value = ''
-    foreach ($arg in $args) {
+    # PowerShell drops a bare `--` before it reaches a function. The parsed call line says where
+    # it was: the words before it are checked, the words after it are the tool's and go on
+    # unchecked. When the line cannot be matched to this call, every word is checked and
+    # forwarded as given.
+    $checked = @($args)
+    $forward = @($args)
+    $call = $null
+    if ($MyInvocation.Line) {
+        $tree = [System.Management.Automation.Language.Parser]::ParseInput([string]$MyInvocation.Line, [ref]$null, [ref]$null)
+        $call = $tree.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.Extent.StartOffset -eq ($MyInvocation.OffsetInLine - 1) }, $true) | Select-Object -First 1
+    }
+    if ($call) {
+        $elements = @($call.CommandElements | Select-Object -Skip 1)
+        $at = -1
+        for ($i = 0; $i -lt $elements.Count; $i++) { if ($elements[$i].Extent.Text -eq '--') { $at = $i; break } }
+        if ($at -ge 0 -and ($elements.Count - 1) -eq $args.Count) {
+            $checked = @($args | Select-Object -First $at)
+            $forward = @(@($args | Select-Object -First $at) + '--' + @($args | Select-Object -Skip $at))
+        }
+    }
+    foreach ($arg in $checked) {
         $word = [string]$arg
-        if ($word -eq '--') { break }
         if ($word -match '[\s"]' -and $word -match '(^|[\s"])(__NAMES__)') { Refuse-Lensai $word; return }
         foreach ($pattern in @(__PATTERNS__)) {
             if ($word -like $pattern) { Refuse-Lensai $word; return }
@@ -818,7 +885,7 @@ const PS_CLEAR_ENV_RUN: &str = r#"$saved = @{}
         $saved[$name] = [Environment]::GetEnvironmentVariable($name)
         [Environment]::SetEnvironmentVariable($name, $null)
     }
-    try { & $real.Source @args } finally {
+    try { & $real.Source @forward } finally {
         foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
     }"#;
 
@@ -902,7 +969,7 @@ contexts:
         fixture_in_mode(context, namespace, false)
     }
 
-    /// [`fixture`], for a terminal opened read-only or not (#101).
+    /// `fixture`, for a terminal opened read-only or not (#101).
     fn fixture_in_mode(context: &str, namespace: Option<&str>, read_only: bool) -> Fixture {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("config");
@@ -2092,7 +2159,12 @@ contexts:
     /// does not load the reader's profile. `before` runs ahead of the guards, as a profile's
     /// aliases would.
     fn run(f: &Fixture, before: &str, body: &str) -> Output {
-        let start = f.scope.powershell_start(None).unwrap();
+        run_from(f, None, before, body)
+    }
+
+    /// [`run`], with `command` given to the start as the first thing it runs.
+    fn run_from(f: &Fixture, command: Option<&str>, before: &str, body: &str) -> Output {
+        let start = f.scope.powershell_start(command).unwrap();
         let system = std::env::var_os("PATH").unwrap_or_default();
         let mut entries = vec![f.real.clone()];
         entries.extend(std::env::split_paths(&system));
@@ -2100,7 +2172,7 @@ contexts:
             "{before}Invoke-Expression ([System.IO.File]::ReadAllText({})); {body}",
             ps_quote(&start.to_string_lossy())
         );
-        Command::new(crate::terminal::powershell_program(None))
+        Command::new("powershell.exe")
             .args([
                 "-NoLogo",
                 "-NoProfile",
@@ -2164,6 +2236,44 @@ contexts:
             stdout(&out).contains("args=exec web-0 -- curl --server x"),
             "{}\n{}",
             stdout(&out),
+            stderr(&out)
+        );
+    }
+
+    #[test]
+    fn a_flag_before_a_double_dash_is_still_refused() {
+        let f = fixture("dev-cluster", None);
+        let out = run(
+            &f,
+            "",
+            "kubectl get pods --server x -- y; 'rc=' + $LASTEXITCODE",
+        );
+        assert!(
+            stdout(&out).contains("rc=64"),
+            "{}\n{}",
+            stdout(&out),
+            stderr(&out)
+        );
+        assert!(!stdout(&out).contains("real-kubectl"), "{}", stdout(&out));
+    }
+
+    #[test]
+    fn a_command_given_to_the_start_runs_first_and_the_shell_follows() {
+        // Ported from terminal::tests (TerminalManager, removed): a local terminal has no first
+        // command, so this is the Scope-level check of the start's command, non-interactive.
+        let f = fixture("dev-cluster", None);
+        let out = run_from(
+            &f,
+            Some("Write-Output 'lensai-first'"),
+            "",
+            "Write-Output 'lensai-after'",
+        );
+        let said = stdout(&out);
+        let first = said.find("lensai-first");
+        let after = said.find("lensai-after");
+        assert!(
+            matches!((first, after), (Some(a), Some(b)) if a < b),
+            "{said}\n{}",
             stderr(&out)
         );
     }

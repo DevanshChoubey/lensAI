@@ -57,7 +57,18 @@ pub(crate) fn wait_until(
     what: &str,
     ready: impl Fn(&Harness<'static, App>) -> bool,
 ) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    wait_until_within(harness, what, Duration::from_secs(10), ready);
+}
+
+/// [`wait_until`] with its own bound, for a backend that is slow to start, such as PowerShell on
+/// Windows.
+pub(crate) fn wait_until_within(
+    harness: &mut Harness<'static, App>,
+    what: &str,
+    bound: Duration,
+    ready: impl Fn(&Harness<'static, App>) -> bool,
+) {
+    let deadline = Instant::now() + bound;
     loop {
         harness.step();
         if ready(harness) {
