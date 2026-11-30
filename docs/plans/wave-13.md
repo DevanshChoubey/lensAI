@@ -1,7 +1,7 @@
 # Wave 13: more built-in kinds and workspace
 
 Disjoint from Waves 10 to 12 (different modules), so it can run alongside them. Capability list from
-`docs/research/desktop-k8s-release-features-2023-2026.md`; design only from the mock.
+a private research catalogue of public release notes (kept outside the repo); design only from the mock.
 
 Done when:
 

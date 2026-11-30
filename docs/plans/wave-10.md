@@ -1,6 +1,6 @@
 # Wave 10: custom resources foundation and delivery (Argo CD, Flux, Argo Rollouts)
 
-Source of the capability list: `docs/research/desktop-k8s-release-features-2023-2026.md` (public release
+Source of the capability list: a private research catalogue of public release notes (kept outside the repo) (public release
 notes of a commercial desktop Kubernetes app, read 2026-11-30). It informs **what** to build. Nothing in it
 (names, layout, wording, screenshots) is design input. The mock is the contract (F5), and every screen
 below is drawn there first. Product names in this plan are the upstream open-source projects' own names
