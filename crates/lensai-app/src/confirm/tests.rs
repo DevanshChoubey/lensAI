@@ -286,8 +286,10 @@ pub(super) fn wait<S>(
     }
 }
 
+/// Any match counts: a production context shows the A11 reason both in the dialog and in the
+/// hint that replaces Delete selected (UXW12-2).
 pub(super) fn has<S>(h: &Harness<'static, S>, text: &str) -> bool {
-    h.query_by_label_contains(text).is_some()
+    h.query_all_by_label_contains(text).next().is_some()
 }
 
 type H = Harness<'static, App>;
