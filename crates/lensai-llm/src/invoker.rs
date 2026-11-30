@@ -77,8 +77,9 @@ pub const CORE_SRE_TOOLS: &[&str] = &[
 /// [`FilteredToolInvoker::new`] drops it (and its underscore alias) even when it is asked to allow it.
 pub const NEVER_MODEL_FACING: &[&str] = &["k8s.prometheusQuery"];
 
-/// A decorator that restricts `list_tools` to a permitted subset of tool names,
-/// while delegating `call_tool` transparently to the inner invoker.
+/// A decorator that restricts `list_tools` to a permitted subset of tool names, and refuses
+/// `call_tool` for any name outside it ([`LlmError::ToolNotAllowed`]) before the inner invoker is
+/// reached.
 pub struct FilteredToolInvoker<T> {
     inner: T,
     allowed: HashSet<String>,
@@ -125,6 +126,11 @@ impl<T: ToolInvoker> ToolInvoker for FilteredToolInvoker<T> {
     }
 
     async fn call_tool(&self, name: &str, args: &Value) -> Result<ToolCallResult, LlmError> {
+        if !self.allowed.contains(name) {
+            return Err(LlmError::ToolNotAllowed {
+                name: name.to_owned(),
+            });
+        }
         self.inner.call_tool(name, args).await
     }
 }
@@ -259,5 +265,43 @@ mod tests {
             .map(|t| t.name)
             .collect();
         assert_eq!(names, vec!["k8s.listPods"]);
+    }
+
+    #[tokio::test]
+    async fn a_call_to_a_tool_off_the_allowlist_is_refused() {
+        // The fence holds at dispatch too: a model that names a tool it was never offered gets a
+        // typed refusal, and the inner invoker is never reached.
+        let stub = StubInvoker { tools: vec![] };
+        let filtered = FilteredToolInvoker::new(stub, CORE_SRE_TOOLS);
+        let refused = filtered
+            .call_tool("unrelated.secretDump", &json!({}))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&refused, LlmError::ToolNotAllowed { name } if name == "unrelated.secretDump"),
+            "{refused:?}"
+        );
+        // The underscore alias of an allowed tool still dispatches.
+        let alias = filtered
+            .call_tool("k8s_listPods", &json!({}))
+            .await
+            .unwrap();
+        assert_eq!(alias.content, "called k8s_listPods with {}");
+    }
+
+    #[tokio::test]
+    async fn free_promql_is_refused_at_dispatch_even_when_asked_for() {
+        let stub = StubInvoker { tools: vec![] };
+        let filtered = FilteredToolInvoker::new(stub, &["k8s.prometheusQuery", "k8s.listPods"]);
+        for name in ["k8s.prometheusQuery", "k8s_prometheusQuery"] {
+            let refused = filtered
+                .call_tool(name, &json!({ "query": "up" }))
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(&refused, LlmError::ToolNotAllowed { name: n } if n == name),
+                "{refused:?}"
+            );
+        }
     }
 }
