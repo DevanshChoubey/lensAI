@@ -37,7 +37,7 @@ cp -r design/icon/final/hicolor ~/.local/share/icons/
 gtk-update-icon-cache ~/.local/share/icons/hicolor 2>/dev/null || true
 ```
 
-The `.desktop` file then references the icon as `Icon=lensAI`.
+The `.desktop` file then references the icon as `Icon=lensai`.
 
 The file name follows the working name. When the project is renamed, rename `lensai.png` and
 `lensai.svg` in this tree and change the `Icon=` line to match.
