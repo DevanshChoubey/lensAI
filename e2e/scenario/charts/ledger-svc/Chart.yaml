@@ -1,6 +1,6 @@
 apiVersion: v2
 name: ledger-svc
-description: Fictional local chart for the lens-oss kind e2e job.
+description: Fictional local chart for the lensAI kind e2e job.
 type: application
 version: 1.0.0
 appVersion: "1.0.0"

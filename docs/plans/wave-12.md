@@ -12,11 +12,11 @@ Done when:
   Severity is a closed enum (`Critical`, `High`, `Medium`, `Low`, `Unknown` as the report states it); a
   value the app does not know is `Unsupported`. Each report shows its own scan time; the app never
   implies a fresh scan.
-- **Built-in checks need no operator.** A closed list in lens-core, each with its source: the Pod Security
+- **Built-in checks need no operator.** A closed list in lensai-core, each with its source: the Pod Security
   Standards Baseline and Restricted controls (privileged, hostPath, host namespaces, capabilities, runAsNonRoot,
   seccomp, allowPrivilegeEscalation), plus no resource limits and an image without a digest or with
   `:latest`. Each finding names the field path it read. Derived tests cite the PSS page and its read date.
-- **Access review is computed in lens-core**, from Roles, ClusterRoles and their bindings: who (user,
+- **Access review is computed in lensai-core**, from Roles, ClusterRoles and their bindings: who (user,
   group, ServiceAccount) can read Secrets, exec into pods, create pods, escalate, bind, impersonate, or
   holds a wildcard; aggregated ClusterRoles resolved from their labels. It is a reading of RBAC objects,
   not an authorisation decision: the screen says so, and offers "Check with the API server" (an existing
@@ -38,11 +38,11 @@ Done when:
 
 | Task | Crate | What |
 |---|---|---|
-| 12a reports | lens-api, lens-core | Trivy Operator kinds, severity enum, per-object join. |
-| 12b checks | lens-core | PSS controls and the extra checks, each with provenance. |
-| 12c access review | lens-core, lens-api | RBAC resolution, the six questions, aggregation. |
-| 12d spend | lens-api, lens-core | OpenCost read, typed prices, idle, the time windows. |
-| 12e screens | lens-app | Security screen, detail sections, access review, spend, CSV. After M12. |
+| 12a reports | lensai-api, lensai-core | Trivy Operator kinds, severity enum, per-object join. |
+| 12b checks | lensai-core | PSS controls and the extra checks, each with provenance. |
+| 12c access review | lensai-core, lensai-api | RBAC resolution, the six questions, aggregation. |
+| 12d spend | lensai-api, lensai-core | OpenCost read, typed prices, idle, the time windows. |
+| 12e screens | lensai-app | Security screen, detail sections, access review, spend, CSV. After M12. |
 | 12f live tests | e2e | PSS checks against real pods on kind (a privileged pod and a restricted one); RBAC review against real Roles; hand-written report CRDs; OpenCost absent state. |
 
 ## Mock first (M12)

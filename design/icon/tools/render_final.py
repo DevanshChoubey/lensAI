@@ -2,7 +2,7 @@
 """Render the chosen icon into design/icon/final/: PNGs per size and a hicolor tree.
 
 Usage: python3 -I design/icon/tools/render_final.py
-Sizes 16 and 24 use lens-oss-small.svg; 32 and up use lens-oss.svg. Needs google-chrome and Pillow.
+Sizes 16 and 24 use lensai-small.svg; 32 and up use lensai.svg. Needs google-chrome and Pillow.
 """
 import pathlib, re, shutil, subprocess, tempfile
 from PIL import Image
@@ -16,7 +16,7 @@ PAD = 24
 def main() -> None:
     parts, jobs, x = [], [], PAD
     for n, z in enumerate(SIZES):
-        src = FINAL / ("lens-oss-small.svg" if z in SMALL else "lens-oss.svg")
+        src = FINAL / ("lensai-small.svg" if z in SMALL else "lensai.svg")
         body = src.read_text()
         body = re.sub(r'id="([\w-]+)"', rf'id="\1-{n}"', body)
         body = re.sub(r'url\(#([\w-]+)\)', rf'url(#\1-{n})', body)
@@ -36,15 +36,15 @@ def main() -> None:
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         big = Image.open(shot).convert("RGBA")
     for z, x0 in jobs:
-        png = FINAL / "png" / f"lens-oss-{z}.png"
+        png = FINAL / "png" / f"lensai-{z}.png"
         png.parent.mkdir(parents=True, exist_ok=True)
         big.crop((x0, PAD, x0 + z, PAD + z)).save(png)
-        dest = FINAL / "hicolor" / f"{z}x{z}" / "apps" / "lens-oss.png"
+        dest = FINAL / "hicolor" / f"{z}x{z}" / "apps" / "lensai.png"
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(png, dest)
-    scal = FINAL / "hicolor" / "scalable" / "apps" / "lens-oss.svg"
+    scal = FINAL / "hicolor" / "scalable" / "apps" / "lensai.svg"
     scal.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(FINAL / "lens-oss.svg", scal)
+    shutil.copyfile(FINAL / "lensai.svg", scal)
 
 
 if __name__ == "__main__":

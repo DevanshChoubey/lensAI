@@ -1,0 +1,43 @@
+[package]
+name = "lensai-api"
+description = "Command, query and stream facade over the srelens backend, used by the app, the CLI and MCP."
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "AGPL-3.0-or-later"
+repository.workspace = true
+publish = false
+
+[features]
+# FixtureBackend: fictional clusters for UI tests and the app's --demo mode. Never on in a release
+# build that talks to real clusters.
+fixtures = []
+
+[dependencies]
+lensai-core.workspace = true
+serde.workspace = true
+srelens-registry.workspace = true
+srelens-kube.workspace = true
+srelens-llm.workspace = true
+srelens-agent.workspace = true
+keyring.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+toml_edit.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+futures.workspace = true
+serde_yaml.workspace = true
+similar.workspace = true
+flate2.workspace = true
+base64.workspace = true
+portable-pty.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+
+[lints]
+workspace = true

@@ -50,7 +50,7 @@ always means the rule, and tasks are called "task A9".
 - **HTTP server stack is in the lock, as transitive crates only:** `axum` 0.7.9 (through `srelens-mcp`),
   `hyper` 1.13.0, `hyper-util` 0.1.21, `tower` 0.5.3, `tower-http` 0.6.11, `tokio-tungstenite` and `tungstenite`
   0.29.0, `rustls` 0.23.46, `ring` 0.17.14, `reqwest` 0.13.5. Which cargo features are enabled on them (axum
-  `ws`, tower-http `fs`, `cors`) is **not verified**: the lock does not record features. `lens-api` names none
+  `ws`, tower-http `fs`, `cors`) is **not verified**: the lock does not record features. `lensai-api` names none
   of them directly today.
 - **Not in the lock:** `openidconnect`, `oauth2`, `jsonwebtoken` (no OIDC or JWT crate), `srelens-server`,
   `sqlx`, `rust-embed`. `srelens-server` at the pinned rev (e46211d) is in the git checkout: it provides OIDC
@@ -72,13 +72,13 @@ What is known (read 2026-11-29):
   `js-sys`) and describes itself as compiling "to web and/or natively". The workspace uses
   `default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11", "accesskit"]`. So eframe
   has a web target. That is a claim from its manifest, **not something built or run here**.
-- `lens-app` depends on `lens-api` **in-process** (`Api` is a concrete struct, `lens-app/Cargo.toml`), and
-  `lens-api` owns a multi-threaded tokio runtime, `kube`, `reqwest` and srelens (D1, C2). That stack does not
+- `lensai-app` depends on `lensai-api` **in-process** (`Api` is a concrete struct, `lensai-app/Cargo.toml`), and
+  `lensai-api` owns a multi-threaded tokio runtime, `kube`, `reqwest` and srelens (D1, C2). That stack does not
   target wasm32 as written. Also `jiff` with `tz-system`, `tracing-subscriber`, `regex` and any `std::thread`,
-  `std::fs` or keychain use in `lens-app` are unchecked for wasm32.
+  `std::fs` or keychain use in `lensai-app` are unchecked for wasm32.
 
-What this means: the question is not "does eframe run in a browser", it is "can `lens-app` be compiled without
-`lens-api`". The web build needs `lens-app` to talk to a remote `Api` over HTTP and websocket from wasm32,
+What this means: the question is not "does eframe run in a browser", it is "can `lensai-app` be compiled without
+`lensai-api`". The web build needs `lensai-app` to talk to a remote `Api` over HTTP and websocket from wasm32,
 while the desktop build keeps the in-process one. That is a new seam (C3 allows one trait per seam; today's
 only one is `ClusterBackend`, below `Api`), it freezes a wire contract for every call and stream, and it needs
 a caller identity on every call (step 0). Unknown: wgpu on the WebGPU and WebGL2 paths for 10,000-row tables
@@ -92,20 +92,20 @@ read-only views only; two UIs, mock still the contract, lowest risk, covers the 
 **Plan default:** run the spike (A9) on (a); if it fails any gate below, ship (b) for this wave and leave the
 rest of the screens to the desktop app. The wave is not scoped further until A9 reports.
 
-Spike gates (A9, one week at most, output: a note, not merged UI): `lens-core` and a `lens-app` shell
+Spike gates (A9, one week at most, output: a note, not merged UI): `lensai-core` and a `lensai-app` shell
 (rail, Pods table with 10,000 fixture rows, one dialog) build for `wasm32-unknown-unknown` with `trunk`; frame
 time under 16 ms on the table in a real browser (D10); typed-name confirmation works with a keyboard and paste;
-the bundle size and first paint are written down; the dependency list of the `lens-app` wasm build excludes
-`lens-api`, tokio and kube. Needs the wasm32 target and `wasm-bindgen` (not installed: a download; O2 covers it).
+the bundle size and first paint are written down; the dependency list of the `lensai-app` wasm build excludes
+`lensai-api`, tokio and kube. Needs the wasm32 target and `wasm-bindgen` (not installed: a download; O2 covers it).
 
-## Step 0: interfaces (lens-core, lens-api, lens-server)
+## Step 0: interfaces (lensai-core, lensai-api, lens-server)
 
 Cannot start until O1 (server stack) and O2 (web path) have answers; A9 runs first. Implements every flow below
 against fixtures (`FixtureBackend`, a `FixtureIdentityProvider`), tasks B9 to G9 fill in the real halves.
 
 ### Caller identity (open problem 8 in `sre-agent.md`)
 
-`Api` and `ClusterBackend` calls carry no caller today. Step 0 adds `lens_core::Caller { subject, name, groups,
+`Api` and `ClusterBackend` calls carry no caller today. Step 0 adds `lensai_core::Caller { subject, name, groups,
 session }` and one entry point, `Api::as_caller(&Caller) -> CallerApi`, whose methods are today's methods.
 Desktop uses `Caller::local()` (the kubeconfig identity); the server builds one per request. No method exists
 that runs a cluster call without a `Caller` (a test enumerates the public surface). `ClusterBackend` gets an
@@ -113,7 +113,7 @@ that runs a cluster call without a `Caller` (a test enumerates the public surfac
 write methods do not accept it). This is an interface change to frozen crates (C8): filed in
 `docs/interface-requests.md` for the wave reviewer.
 
-### Types (lens-core, closed enums, A3)
+### Types (lensai-core, closed enums, A3)
 
 - `SessionState { SignedOut, SigningIn, SignedIn(Caller), Expired { at }, Failed(SignInError), NotAuthorised {
   subject, groups } }`. `SignInError { ProviderRefused { error_code }, LoginTimeout, TokenInvalid, NoGroupClaim,
@@ -226,12 +226,12 @@ token refresh in the proxy, and the server must hold user tokens in memory for w
 
 | Task | Owns | Needs |
 |---|---|---|
-| A9. Web spike: wasm32 build of a `lens-app` shell, table frame time, paste, bundle size; written note | scratch crate or branch, not merged | O2 |
+| A9. Web spike: wasm32 build of a `lensai-app` shell, table frame time, paste, bundle size; written note | scratch crate or branch, not merged | O2 |
 | B9. `lens-server`: routes, session and cookie, OIDC verification and callback, caller identity, expiry handling | `crates/lens-server/src/{auth,session}` | step 0, O1 |
-| C9. Impersonating backend: `Identity` through `ClusterBackend`, per-user watch set and limits, streams over `/ws` | `lens-api` (caller, identity), `lens-server/src/streams` | step 0 |
-| D9. Approvals engine: store with compare-and-set, review as approver, four eyes, expiry on moved object, audit log | `lens-api/src/approvals/`, `lens-server/src/store` | step 0, O3, O4 |
+| C9. Impersonating backend: `Identity` through `ClusterBackend`, per-user watch set and limits, streams over `/ws` | `lensai-api` (caller, identity), `lens-server/src/streams` | step 0 |
+| D9. Approvals engine: store with compare-and-set, review as approver, four eyes, expiry on moved object, audit log | `lensai-api/src/approvals/`, `lens-server/src/store` | step 0, O3, O4 |
 | E9. Twin host: `lens-twin` pod binary, read-only identity, proposals with `Origin::Twin`, SAR filter on findings | `crates/lens-twin` | step 0, Wave 8 |
-| F9. Web front end: per A9's result, (a) `lens-app` wasm build over a `RemoteApi`, or (b) the small approvals front end; sign-in gates, approvals, disabled-with-reason states | `lens-app` or `crates/lens-web` | A9, step 0 |
+| F9. Web front end: per A9's result, (a) `lensai-app` wasm build over a `RemoteApi`, or (b) the small approvals front end; sign-in gates, approvals, disabled-with-reason states | `lensai-app` or `crates/lens-web` | A9, step 0 |
 | G9. Helm chart, values schema, render and RBAC tests, NetworkPolicy, chart README | `deploy/helm/lens-server/` | step 0 |
 | H9. Adversarial suite, by a different agent than B9 and D9: impersonation escape, token and cookie canaries in logs, double approval race, replay after expiry, four-eyes bypass, cross-user finding leak | `crates/lens-server/tests/` | step 0, then B9, D9 |
 
@@ -262,8 +262,8 @@ Every UI task renders each mock state of its screen and compares it with the moc
 
 - **A1, A2:** refusal vs empty, `Unsupported` for helm, expired and stale distinct; freshness on web watches.
 - **A4, A5, A10:** the same gate, bound to context and resource version, propose only; one approval, one run.
-- **C2, C3, C5, C8:** `lens-server` and the web client reach srelens only through `lens-api`; the new `RemoteApi`
-  seam; every status computed in `lens-api`; the `Caller` change goes through `interface-requests.md`.
+- **C2, C3, C5, C8:** `lens-server` and the web client reach srelens only through `lensai-api`; the new `RemoteApi`
+  seam; every status computed in `lensai-api`; the `Caller` change goes through `interface-requests.md`.
 - **D1 to D4:** tickets, bounded and cancellable streams over `/ws`, dropped-lines marker; **D5:** tokens, cookies
   and the web build's input are untrusted and fuzzed where parsed (JWT parsing, cookie, callback query).
 - **D7, D8:** no tokens or object contents in logs; **B1, B2, B3:** no `unsafe`, no panics, typed errors.
@@ -281,13 +281,13 @@ Every UI task renders each mock state of its screen and compares it with the moc
 - **C3** (one trait per seam): web adds the `RemoteApi`/`Api` seam and an identity provider seam; both have two
   implementations from day one (remote and in-process; real and fixture).
 - **C1** ("headless crates never depend on UI crates"): `lens-server` and `lens-twin` are headless; the wasm
-  build of `lens-app` must not pull `lens-api`. A `cargo tree` check is added to CI.
+  build of `lensai-app` must not pull `lensai-api`. A `cargo tree` check is added to CI.
 - **A9** ("YAML and JSON keep unknown fields") holds on the wire: the JSON for `/api` carries raw objects through.
 - **Mock vs plan:** the mock shows a Helm rollback approval in web mode; it works only after O6 (else `Unsupported`).
 
 ## Not verified in this wave
 
-- That `lens-app` or any egui screen compiles and runs acceptably for wasm32 (nothing was built here; target and
+- That `lensai-app` or any egui screen compiles and runs acceptably for wasm32 (nothing was built here; target and
   `wasm-bindgen` are not installed). Frame time, text input, paste, accessibility on web: unknown.
 - Cargo features on the locked axum, hyper and tower-http; `openidconnect` and `srelens-server` build and
   licences (not in the lock); the SQLite or CRD store choice under load.

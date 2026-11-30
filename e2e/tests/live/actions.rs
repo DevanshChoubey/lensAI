@@ -1,7 +1,7 @@
-use lens_api::Confirmation;
-use lens_core::{Action, ActionOutcome, DryRun, ObjectRef, ResourceKind};
-use lens_e2e::scenario::PAYMENTS;
-use lens_e2e::{Harness, WAIT, await_ticket, eventually, text_of};
+use lensai_api::Confirmation;
+use lensai_core::{Action, ActionOutcome, DryRun, ObjectRef, ResourceKind};
+use lensai_e2e::scenario::PAYMENTS;
+use lensai_e2e::{Harness, WAIT, await_ticket, eventually, text_of};
 
 fn pod_ref(h: &Harness, name: &str) -> ObjectRef {
     ObjectRef {
@@ -35,7 +35,7 @@ fn pod_exists(h: &Harness, pod: &str) -> bool {
 #[test]
 fn a_delete_plan_is_bound_to_the_resource_version_the_server_holds_and_says_nothing_recreates_it() {
     // derived: scratch-reader is a bare pod (no ownerReferences), so the effect text for an
-    // unowned pod applies (lens-core Action::effect_with, PodOwner::Unowned). The plan's version
+    // unowned pod applies (lensai-core Action::effect_with, PodOwner::Unowned). The plan's version
     // must equal the metadata.resourceVersion the API server returns (Kubernetes API concepts,
     // "Resource versions"). Preparing deletes nothing.
     let h = Harness::connect();
@@ -100,7 +100,9 @@ fn a_protected_context_refuses_a_wrong_typed_name_then_deletes_with_the_right_on
     // name; a refusal is Cancelled and does not reach the cluster. With the name, the delete runs
     // and (grace period 0 in the manifest) the pod is gone.
     let h = Harness::connect();
-    h.api.set_protected(&h.context, true);
+    h.api
+        .set_protected(&h.context, true)
+        .expect("marking production");
     let plan = await_ticket(
         h.api
             .prepare(Action::DeletePod, pod_ref(&h, "scratch-victim")),

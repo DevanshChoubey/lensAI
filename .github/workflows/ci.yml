@@ -65,7 +65,7 @@ jobs:
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-llvm-cov,cargo-nextest
-      # Rule E5: 85% floor on lens-core and lens-api once implemented.
+      # Rule E5: 85% floor on lensai-core and lensai-api once implemented.
       - run: cargo llvm-cov nextest --workspace --no-tests=pass --summary-only
 
   headless-check:
@@ -75,15 +75,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100
       - run: |
-          for c in $(ls crates | grep -v '^lens-app$'); do
+          for c in $(ls crates | grep -v '^lensai-app$'); do
             if cargo tree -p "$c" -e normal --prefix none | grep -E '^(egui|eframe|wgpu|winit) '; then
               echo "$c depends on a UI crate"; exit 1
             fi
           done
-      # Rule C2: only lens-api imports srelens.
+      # Rule C2: only lensai-api imports srelens.
       - run: |
-          if grep -rn 'srelens_' crates --include='*.rs' | grep -v '^crates/lens-api/'; then
-            echo "only lens-api may import srelens crates"; exit 1
+          if grep -rn 'srelens_' crates --include='*.rs' | grep -v '^crates/lensai-api/'; then
+            echo "only lensai-api may import srelens crates"; exit 1
           fi
 
   dco:

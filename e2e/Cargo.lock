@@ -1688,7 +1688,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
-name = "lens-api"
+name = "lensai-api"
 version = "0.0.0"
 dependencies = [
  "async-trait",
@@ -1697,7 +1697,7 @@ dependencies = [
  "futures",
  "jiff",
  "keyring",
- "lens-core",
+ "lensai-core",
  "portable-pty",
  "reqwest",
  "rustls",
@@ -1716,7 +1716,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lens-core"
+name = "lensai-core"
 version = "0.0.0"
 dependencies = [
  "jiff",
@@ -1726,11 +1726,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "lens-e2e"
+name = "lensai-e2e"
 version = "0.0.0"
 dependencies = [
- "lens-api",
- "lens-core",
+ "lensai-api",
+ "lensai-core",
 ]
 
 [[package]]

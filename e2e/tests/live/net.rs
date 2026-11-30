@@ -4,12 +4,12 @@
 //! read in part on 2026-11-30 (see the pending lines in the parser tests). Status is written by the test through the status subresource, standing in
 //! for a controller (controller effects stay `pending`, decision P3).
 
-use lens_core::{
+use lensai_core::{
     AdmissionBody, AdmissionKind, ClientTarget, CondState, FailurePolicy, GatewayBody, GatewayKind,
     Health, KindServed, Known, QueryResult, ReferenceStatus, ValidationAction,
 };
-use lens_e2e::scenario::NET;
-use lens_e2e::{Harness, await_ticket, text_of};
+use lensai_e2e::scenario::NET;
+use lensai_e2e::{Harness, await_ticket, text_of};
 
 fn value<T: std::fmt::Debug>(r: QueryResult<T>) -> T {
     match r {
@@ -114,11 +114,11 @@ fn a_gateway_shows_listeners_with_attached_counts_from_status() {
     assert_eq!(listeners[1].attached_routes, None);
     assert!(matches!(
         listeners[1].tls_mode,
-        Some(Known::Value(lens_core::TlsMode::Terminate))
+        Some(Known::Value(lensai_core::TlsMode::Terminate))
     ));
     assert!(matches!(
         listeners[1].allowed_from,
-        Known::Value(lens_core::AllowedFrom::Selector)
+        Known::Value(lensai_core::AllowedFrom::Selector)
     ));
     assert_eq!(d.conditions[0].status, Known::Value(CondState::True));
 
@@ -180,17 +180,17 @@ fn the_webhook_configuration_reads_back_with_its_selectors_and_missing_service()
         h.api
             .admission_list(&h.context, AdmissionKind::ValidatingWebhook),
     ));
-    assert!(rows.iter().any(|r| r.name == "lens-e2e-net-hook"));
+    assert!(rows.iter().any(|r| r.name == "lensai-e2e-net-hook"));
     let d = value(await_ticket(h.api.admission_detail(
         &h.context,
         AdmissionKind::ValidatingWebhook,
-        "lens-e2e-net-hook",
+        "lensai-e2e-net-hook",
     )));
     let AdmissionBody::Webhooks(hooks) = d.body else {
         panic!("not webhooks")
     };
     let w = &hooks[0];
-    assert_eq!(w.name, "check.lens-e2e.example.com");
+    assert_eq!(w.name, "check.lensai-e2e.example.com");
     assert_eq!(w.failure_policy, Known::Value(FailurePolicy::Ignore));
     assert_eq!(w.timeout_seconds, 3);
     assert_eq!(
@@ -205,14 +205,14 @@ fn the_webhook_configuration_reads_back_with_its_selectors_and_missing_service()
     assert_eq!(
         w.namespace_selector
             .match_labels
-            .get("lens-e2e-net")
+            .get("lensai-e2e-net")
             .map(String::as_str),
         Some("true")
     );
     assert_eq!(
         w.object_selector
             .match_labels
-            .get("lens-e2e-never")
+            .get("lensai-e2e-never")
             .map(String::as_str),
         Some("true")
     );
@@ -228,7 +228,7 @@ fn the_admission_policy_and_binding_read_back_with_cel_as_text() {
     let d = value(await_ticket(h.api.admission_detail(
         &h.context,
         AdmissionKind::ValidatingPolicy,
-        "lens-e2e-net-policy",
+        "lensai-e2e-net-policy",
     )));
     let AdmissionBody::ValidatingPolicy {
         validations,
@@ -249,7 +249,7 @@ fn the_admission_policy_and_binding_read_back_with_cel_as_text() {
     let b = value(await_ticket(h.api.admission_detail(
         &h.context,
         AdmissionKind::ValidatingPolicyBinding,
-        "lens-e2e-net-binding",
+        "lensai-e2e-net-binding",
     )));
     let AdmissionBody::ValidatingBinding {
         policy, actions, ..
@@ -257,7 +257,7 @@ fn the_admission_policy_and_binding_read_back_with_cel_as_text() {
     else {
         panic!("not a binding")
     };
-    assert_eq!(policy, "lens-e2e-net-policy");
+    assert_eq!(policy, "lensai-e2e-net-policy");
     assert_eq!(actions, vec![Known::Value(ValidationAction::Audit)]);
 }
 

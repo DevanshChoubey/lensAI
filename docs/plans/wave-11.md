@@ -38,10 +38,10 @@ Done when:
 
 | Task | Crate | What |
 |---|---|---|
-| 11a HPA v2 and VPA | lens-api, lens-core | Full HPA fields, VPA kind, chain links HPA -> workload. |
-| 11b KEDA and Karpenter | lens-api | Kinds, pause/resume, do-not-disrupt, pending-pod reasons, chain links. |
-| 11c External Secrets | lens-api | Kinds, trace, refresh, template. |
-| 11d screens | lens-app | Scaling view, chain, Secret-sync section and trace, confirmations. After M11. |
+| 11a HPA v2 and VPA | lensai-api, lensai-core | Full HPA fields, VPA kind, chain links HPA -> workload. |
+| 11b KEDA and Karpenter | lensai-api | Kinds, pause/resume, do-not-disrupt, pending-pod reasons, chain links. |
+| 11c External Secrets | lensai-api | Kinds, trace, refresh, template. |
+| 11d screens | lensai-app | Scaling view, chain, Secret-sync section and trace, confirmations. After M11. |
 | 11e live tests | e2e | HPA v2 against a real HPA on kind (metrics-server absent: the conditions say so, observed); hand-written CRDs for VPA, KEDA, Karpenter, ESO; each patch lands and is bound to resourceVersion. Controller effects `pending`. |
 
 ## Mock first (M11)
@@ -57,7 +57,7 @@ None.
 
 ## Scaling: as built (engine half, branch `wave10/w11-scaling`)
 
-Screens come later; `lens-app` is untouched. Built: `lens-core::scaling` (pure), the real and
+Screens come later; `lensai-app` is untouched. Built: `lensai-core::scaling` (pure), the real and
 fixture backends' one new read `scaling_inputs`, and `Api` methods for the read, the replica
 history and the three confirmed actions.
 
@@ -84,8 +84,8 @@ It is `LinkEvidence::Event` (reason, reporting component, time), expires with th
 hour), is accepted only from component `karpenter` for that pod and only when the named NodeClaim was
 read. Pods the evidence does not reach are listed as `unlinked`.
 
-**Tests and provenance.** `lens-core` scaling: 38 tests, all `derived` (from the Kubernetes HPA, KEDA,
-VPA and Karpenter references, rule text, or the approved mock's states). `lens-api`: HPA conversion
+**Tests and provenance.** `lensai-core` scaling: 38 tests, all `derived` (from the Kubernetes HPA, KEDA,
+VPA and Karpenter references, rule text, or the approved mock's states). `lensai-api`: HPA conversion
 (5 metric types, matching by identity, no metrics server) `derived` from the `autoscaling/v2` reference
 and the HPA task page; owner-chain resolution `derived` from owner-reference semantics; fixture-backed
 `Api` tests (history gaps, pin naming its overriders, stale version conflict, pause/resume/protect).
@@ -110,9 +110,9 @@ and the HPA task page; owner-chain resolution `derived` from owner-reference sem
 - Tests were written together with the code, not strictly red first.
 ## As built: secret sync, 11c engine half (2026-11-30)
 
-Engine only (lens-core, lens-api). No lens-app change; the screens (11d) follow the mock.
+Engine only (lensai-core, lensai-api). No lensai-app change; the screens (11d) follow the mock.
 
-**lens-core `esync`** (pure; backends return raw `EsyncRead`, the engine judges at an instant)
+**lensai-core `esync`** (pure; backends return raw `EsyncRead`, the engine judges at an instant)
 - `OperatorFamily::ExternalSecrets` (probe CRD `externalsecrets.external-secrets.io`, versions `v1`, `v1beta1`).
   `EsoVersion::pick` prefers `v1` and falls back to `v1beta1`; the version served is on the view and used
   for every write.
@@ -130,7 +130,7 @@ Engine only (lens-core, lens-api). No lens-app change; the screens (11d) follow 
 - `EsyncView::force_sync` builds the merge patch `force-sync=<unix seconds>` plus warnings (docs: FAQ).
 - `ExternalSecretForm` (typed) with `problems`, `to_value`, `to_yaml`, `target`.
 
-**lens-api**
+**lensai-api**
 - Backend trait gains `esync_read`, `esync_create_dry_run`, `esync_create`, kept in
   `esync/mod.rs` macros (`esync_trait_methods!`, `esync_srelens_methods!`, `esync_fixture_methods!`) so
   shared files gain one line each. The srelens implementation is in `srelens_backend/esync/` (`Secret`

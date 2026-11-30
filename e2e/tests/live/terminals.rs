@@ -1,10 +1,10 @@
 use crate::pod_with_prefix;
-use lens_api::{Confirmation, NodeShellCleanup, TerminalSession};
-use lens_core::{
+use lensai_api::{Confirmation, NodeShellCleanup, TerminalSession};
+use lensai_core::{
     ObjectRef, QueryErrorKind, QueryResult, ResourceKind, TermSize, TermState, TerminalKind,
 };
-use lens_e2e::scenario::{LEDGER, NODE, PAYMENTS};
-use lens_e2e::{Harness, WAIT, await_ticket, eventually, watch_rows};
+use lensai_e2e::scenario::{LEDGER, NODE, PAYMENTS};
+use lensai_e2e::{Harness, WAIT, await_ticket, eventually, watch_rows};
 
 fn ledger_pod(h: &Harness) -> ObjectRef {
     let watch = h.api.watch_pods(&h.context, Harness::ns(PAYMENTS));
@@ -117,7 +117,7 @@ fn the_node_shell_is_gated_lands_on_the_node_and_cleans_up_its_pod() {
         await_ticket(h.api.prepare_node_shell(h.context.clone(), NODE.to_owned())).expect("plan");
     assert_eq!(plan.image(), "alpine:3.22");
     assert!(
-        matches!(plan.dry_run(), lens_core::DryRun::Accepted { .. }),
+        matches!(plan.dry_run(), lensai_core::DryRun::Accepted { .. }),
         "{:?}",
         plan.dry_run()
     );
@@ -128,7 +128,7 @@ fn the_node_shell_is_gated_lands_on_the_node_and_cleans_up_its_pod() {
             "get",
             "pods",
             "-l",
-            "app.kubernetes.io/managed-by=lens-oss",
+            "app.kubernetes.io/managed-by=lensai",
             "-o",
             "name",
         ])
@@ -139,7 +139,9 @@ fn the_node_shell_is_gated_lands_on_the_node_and_cleans_up_its_pod() {
     );
 
     // Gate: a protected context refuses without the node name.
-    h.api.set_protected(&h.context, true);
+    h.api
+        .set_protected(&h.context, true)
+        .expect("marking production");
     let gated =
         await_ticket(h.api.prepare_node_shell(h.context.clone(), NODE.to_owned())).expect("plan");
     match await_ticket(
@@ -153,7 +155,12 @@ fn the_node_shell_is_gated_lands_on_the_node_and_cleans_up_its_pod() {
         String::from_utf8_lossy(&pods().stdout).trim().is_empty(),
         "a refusal must create no pod"
     );
-    h.api.set_protected(&h.context, false);
+    // provenance: A11 (rule A11 in docs/engineering-rules.md: turning production off needs the
+    // context name typed). Was: `set_protected(.., false)` cleared the flag; now that is refused,
+    // so the flag is cleared through `turn_off_production` with the name typed.
+    h.api
+        .turn_off_production(&h.context, h.context.as_str())
+        .expect("turning production off with the name typed");
 
     let mut session = await_ticket(h.api.open_node_shell(
         plan,
