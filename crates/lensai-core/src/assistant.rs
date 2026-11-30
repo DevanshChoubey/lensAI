@@ -343,7 +343,7 @@ pub enum Origin {
         incident: crate::IncidentId,
     },
     /// A proposal of an MCP client (decision P6). Review still needs the user to confirm
-    /// (rules A4, A10); `Api::mcp_client_name` gives the dialog its "MCP client <name>".
+    /// (rules A4, A10); `Api::mcp_client_name` gives the dialog its "MCP client `<name>`".
     Mcp {
         /// The client.
         client: crate::McpClientId,

@@ -377,7 +377,7 @@ pub struct McpProposal {
     pub id: ProposalId,
     /// The client that made it.
     pub client: McpClientId,
-    /// That client's name, as the user registered it: the dialog's "MCP client <name>".
+    /// That client's name, as the user registered it: the dialog's "MCP client `<name>`".
     pub client_name: String,
     /// What it would do.
     pub change: McpChange,
