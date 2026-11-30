@@ -35,9 +35,15 @@ pub use cite::ReadLog;
 #[cfg(feature = "fixtures")]
 pub use fixture::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use key::ApiKey;
-pub(crate) use mask::{MASK, mask_lines};
+#[cfg(any(unix, test))]
+pub(crate) use mask::MASK;
+pub(crate) use mask::mask_lines;
 pub use provider::{HttpProvider, ProviderBuildError, ProviderConfig};
-pub(crate) use reads::{LiveReads, ReadDeps, UNSUPPORTED, failure, first_result};
+pub(crate) use reads::{LiveReads, ReadDeps, failure};
+// Used only by the MCP session's reads, which run over the Unix socket (and in tests).
+#[cfg(any(unix, test))]
+pub(crate) use reads::{UNSUPPORTED, first_result};
+#[cfg(any(unix, test))]
 pub(crate) use reads_rows::free_text;
 pub use tools::{PROPOSE_TOOL, ReadArgs, ReadTool};
 pub use turn::{AssistantInput, TurnPoll, TurnTicket};
