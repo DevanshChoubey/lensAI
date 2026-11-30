@@ -8,7 +8,7 @@ message and the owner's agreement.
 The product's one promise: **never show stale, partial or guessed cluster state as current, and
 never change a cluster without the user's confirmation.** Section A exists to keep it.
 
-The rules adapt Ledgerly's (`DevanshChoubey/tally-oss`, `docs/engineering-rules.md`). The
+The rules adapt the engineering rules of the author's earlier project. The
 Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dependency (section G).
 
 ## A. Correctness: truthful cluster state, confirmed changes

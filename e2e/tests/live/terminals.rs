@@ -139,7 +139,9 @@ fn the_node_shell_is_gated_lands_on_the_node_and_cleans_up_its_pod() {
     );
 
     // Gate: a protected context refuses without the node name.
-    h.api.set_protected(&h.context, true).expect("marking production");
+    h.api
+        .set_protected(&h.context, true)
+        .expect("marking production");
     let gated =
         await_ticket(h.api.prepare_node_shell(h.context.clone(), NODE.to_owned())).expect("plan");
     match await_ticket(

@@ -4,8 +4,10 @@
 //! values) never can (rule D7).
 
 use crate::actions::{Confirmation, ContextGate, gate_refusal_named};
+use lensai_core::DryRun;
 use lensai_core::esync::{CreateTarget, EsoKind};
-use lensai_core::{DryRun, QueryError, QueryErrorKind, Target};
+#[cfg(feature = "fixtures")]
+use lensai_core::{QueryError, QueryErrorKind, Target};
 use serde_json::Value;
 
 /// A create read, dry-run and ready to confirm. Opaque: only `Api::prepare_esync_create` makes
@@ -59,6 +61,7 @@ pub(crate) fn kind_refusal(target: &CreateTarget, body: &Value) -> Option<String
     })
 }
 
+#[cfg(feature = "fixtures")]
 pub(crate) fn refused_error(target: &CreateTarget, message: String) -> QueryError {
     QueryError {
         kind: QueryErrorKind::Other,

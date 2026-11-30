@@ -6,7 +6,9 @@
 mod create;
 
 pub use create::EsyncCreatePlan;
-pub(crate) use create::{kind_refusal, refused_error};
+pub(crate) use create::kind_refusal;
+#[cfg(feature = "fixtures")]
+pub(crate) use create::refused_error;
 
 /// The trait methods, expanded inside `trait ClusterBackend` (all defaulted: "not wired yet").
 macro_rules! esync_trait_methods {
@@ -86,6 +88,7 @@ macro_rules! esync_srelens_methods {
 }
 
 /// The fixture implementation, expanded inside `impl ClusterBackend for FixtureBackend`.
+#[cfg(feature = "fixtures")]
 macro_rules! esync_fixture_methods {
     () => {
         fn esync_read(

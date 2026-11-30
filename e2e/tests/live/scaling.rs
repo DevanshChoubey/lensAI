@@ -5,9 +5,9 @@
 //! (decision P3): the tests check what the API server holds after each confirmed patch.
 
 use lensai_core::{
-    ActionOutcome, CondState, DryRun, HpaConditionType,
-    HpaMetricKind, Known, LinkState, ProtectKind, QueryErrorKind, QueryResult, ScalableKind,
-    ScalingInputs, ToolRead, WorkloadRef, scaling_chain,
+    ActionOutcome, CondState, DryRun, HpaConditionType, HpaMetricKind, Known, LinkState,
+    ProtectKind, QueryErrorKind, QueryResult, ScalableKind, ScalingInputs, ToolRead, WorkloadRef,
+    scaling_chain,
 };
 use lensai_e2e::scenario::{NODE, SCALE};
 use lensai_e2e::{Harness, WAIT, await_ticket, eventually, text_of};
@@ -21,7 +21,11 @@ fn inputs(h: &Harness) -> ScalingInputs {
 }
 
 fn orders() -> WorkloadRef {
-    WorkloadRef { kind: ScalableKind::Deployment, namespace: SCALE.to_owned(), name: "orders-worker".to_owned() }
+    WorkloadRef {
+        kind: ScalableKind::Deployment,
+        namespace: SCALE.to_owned(),
+        name: "orders-worker".to_owned(),
+    }
 }
 
 fn kubectl_ok(h: &Harness, args: &[&str]) -> String {
@@ -41,8 +45,13 @@ fn the_hpa_is_read_with_both_metric_types_and_no_current_value_without_a_metrics
     let h = Harness::connect();
     let hpa = eventually("the HPA's first evaluation", WAIT, || {
         let i = inputs(&h);
-        let Some(all) = i.hpas.value() else { return Err(format!("{:?}", i.hpas)) };
-        let found = all.iter().find(|x| x.namespace == SCALE && x.name == "orders-worker").cloned();
+        let Some(all) = i.hpas.value() else {
+            return Err(format!("{:?}", i.hpas));
+        };
+        let found = all
+            .iter()
+            .find(|x| x.namespace == SCALE && x.name == "orders-worker")
+            .cloned();
         match found {
             Some(x) if x.condition(HpaConditionType::ScalingActive).is_some() => Ok(x),
             Some(_) => Err("no conditions yet".to_owned()),
@@ -52,15 +61,31 @@ fn the_hpa_is_read_with_both_metric_types_and_no_current_value_without_a_metrics
     assert_eq!((hpa.min_replicas, hpa.max_replicas), (Some(2), 8));
     assert!(hpa.target.points_at(SCALE, &orders()));
     assert_eq!(
-        hpa.metrics.iter().map(|m| m.kind.clone()).collect::<Vec<_>>(),
-        vec![Known::Value(HpaMetricKind::Resource), Known::Value(HpaMetricKind::External)]
+        hpa.metrics
+            .iter()
+            .map(|m| m.kind.clone())
+            .collect::<Vec<_>>(),
+        vec![
+            Known::Value(HpaMetricKind::Resource),
+            Known::Value(HpaMetricKind::External)
+        ]
     );
-    assert_eq!(hpa.metrics[1].identity.selector.as_deref(), Some("queue=orders"));
-    assert!(hpa.metrics.iter().all(|m| matches!(m.current, lensai_core::HpaCurrent::NotReported { .. })));
+    assert_eq!(
+        hpa.metrics[1].identity.selector.as_deref(),
+        Some("queue=orders")
+    );
+    assert!(
+        hpa.metrics
+            .iter()
+            .all(|m| matches!(m.current, lensai_core::HpaCurrent::NotReported { .. }))
+    );
     let active = hpa.condition(HpaConditionType::ScalingActive).unwrap();
     assert_eq!(active.status, Known::Value(CondState::False));
     assert_eq!(
-        hpa.behavior.as_ref().and_then(|b| b.scale_down.as_ref()).and_then(|r| r.stabilization_window_seconds),
+        hpa.behavior
+            .as_ref()
+            .and_then(|b| b.scale_down.as_ref())
+            .and_then(|r| r.stabilization_window_seconds),
         Some(300)
     );
 }
@@ -75,17 +100,38 @@ fn keda_vpa_and_karpenter_objects_are_read_and_no_secret_value_is_carried() {
     let h = Harness::connect();
     let i = inputs(&h);
     let keda = i.keda.value().unwrap_or_else(|| panic!("{:?}", i.keda));
-    let so = keda.scaled_objects.iter().find(|s| s.name == "fraud-score").expect("ScaledObject listed");
+    let so = keda
+        .scaled_objects
+        .iter()
+        .find(|s| s.name == "fraud-score")
+        .expect("ScaledObject listed");
     assert_eq!((so.min_replicas, so.max_replicas), (Some(1), Some(4)));
     assert_eq!(so.triggers.len(), 1);
-    let auth = keda.auths.iter().find(|a| a.name == "queue-auth").expect("TriggerAuthentication listed");
+    let auth = keda
+        .auths
+        .iter()
+        .find(|a| a.name == "queue-auth")
+        .expect("TriggerAuthentication listed");
     assert_eq!(keda.used_by(auth).len(), 1);
     let rendered = format!("{keda:?} {:?}", i.karpenter);
-    assert!(!rendered.contains("CANARY-scale-secret"), "a secret value reached the inputs");
+    assert!(
+        !rendered.contains("CANARY-scale-secret"),
+        "a secret value reached the inputs"
+    );
     let vpas = i.vpas.value().unwrap_or_else(|| panic!("{:?}", i.vpas));
-    assert!(vpas.iter().any(|v| v.name == "orders-worker" && v.target.points_at(SCALE, &orders())));
-    let k = i.karpenter.value().unwrap_or_else(|| panic!("{:?}", i.karpenter));
-    let pool = k.pools.iter().find(|p| p.name == "burst-e2e").expect("NodePool listed");
+    assert!(
+        vpas.iter()
+            .any(|v| v.name == "orders-worker" && v.target.points_at(SCALE, &orders()))
+    );
+    let k = i
+        .karpenter
+        .value()
+        .unwrap_or_else(|| panic!("{:?}", i.karpenter));
+    let pool = k
+        .pools
+        .iter()
+        .find(|p| p.name == "burst-e2e")
+        .expect("NodePool listed");
     assert_eq!(pool.limits.len(), 2);
     // no NodeClaim exists, so none can be linked: the chain says so instead of guessing
     let chain = scaling_chain(&i, &orders());
@@ -106,7 +152,11 @@ fn a_real_unschedulable_pod_is_listed_with_the_schedulers_words_and_no_invented_
             .ok_or_else(|| "not listed yet".to_owned())
     });
     assert_eq!(pod.scheduled_reason, "Unschedulable");
-    assert!(pod.controller.is_none() && pod.controller_path.contains("no controller"), "{}", pod.controller_path);
+    assert!(
+        pod.controller.is_none() && pod.controller_path.contains("no controller"),
+        "{}",
+        pod.controller_path
+    );
 }
 
 #[test]
@@ -118,16 +168,37 @@ fn pin_replicas_is_dry_run_bound_to_the_shown_version_and_names_the_hpa() {
     // overrides a pin in general is the controller's behaviour and stays pending.
     let h = Harness::connect();
     let shown = inputs(&h);
-    let plan = await_ticket(h.api.prepare_pin_replicas(&h.context, &shown, &orders(), 3)).expect("plan");
-    assert!(matches!(plan.dry_run(), DryRun::Accepted { .. }), "{:?}", plan.dry_run());
-    assert!(plan.effect().contains("HPA orders-worker"), "{}", plan.effect());
+    let plan =
+        await_ticket(h.api.prepare_pin_replicas(&h.context, &shown, &orders(), 3)).expect("plan");
+    assert!(
+        matches!(plan.dry_run(), DryRun::Accepted { .. }),
+        "{:?}",
+        plan.dry_run()
+    );
+    assert!(
+        plan.effect().contains("HPA orders-worker"),
+        "{}",
+        plan.effect()
+    );
     let outcome = await_ticket(h.api.confirm_merge_patch(plan, lens_api_confirmation()));
     assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
-    let got = kubectl_ok(&h, &["-n", SCALE, "get", "deployment", "orders-worker", "-o", "jsonpath={.spec.replicas}"]);
+    let got = kubectl_ok(
+        &h,
+        &[
+            "-n",
+            SCALE,
+            "get",
+            "deployment",
+            "orders-worker",
+            "-o",
+            "jsonpath={.spec.replicas}",
+        ],
+    );
     assert_eq!(got, "3");
     // put it back, from a fresh read
     let shown = inputs(&h);
-    let plan = await_ticket(h.api.prepare_pin_replicas(&h.context, &shown, &orders(), 2)).expect("plan");
+    let plan =
+        await_ticket(h.api.prepare_pin_replicas(&h.context, &shown, &orders(), 2)).expect("plan");
     let outcome = await_ticket(h.api.confirm_merge_patch(plan, lens_api_confirmation()));
     assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
 }
@@ -139,16 +210,48 @@ fn a_pin_prepared_at_an_old_version_is_a_conflict_not_a_retry() {
     // moves because the test annotates the Deployment after the read.
     let h = Harness::connect();
     let shown = inputs(&h);
-    kubectl_ok(&h, &["-n", SCALE, "annotate", "deployment", "fraud-score", "lensai-e2e/touched=1", "--overwrite"]);
-    let fraud = WorkloadRef { name: "fraud-score".into(), ..orders() };
-    let plan = await_ticket(h.api.prepare_pin_replicas(&h.context, &shown, &fraud, 2)).expect("plan");
+    kubectl_ok(
+        &h,
+        &[
+            "-n",
+            SCALE,
+            "annotate",
+            "deployment",
+            "fraud-score",
+            "lensai-e2e/touched=1",
+            "--overwrite",
+        ],
+    );
+    let fraud = WorkloadRef {
+        name: "fraud-score".into(),
+        ..orders()
+    };
+    let plan =
+        await_ticket(h.api.prepare_pin_replicas(&h.context, &shown, &fraud, 2)).expect("plan");
     match plan.dry_run() {
         DryRun::Rejected(e) => assert_eq!(e.kind, QueryErrorKind::Conflict),
         other => panic!("expected a rejected dry run: {other:?}"),
     }
     let outcome = await_ticket(h.api.confirm_merge_patch(plan, lens_api_confirmation()));
-    assert!(matches!(outcome, ActionOutcome::Cancelled { .. }), "{outcome:?}");
-    assert_eq!(kubectl_ok(&h, &["-n", SCALE, "get", "deployment", "fraud-score", "-o", "jsonpath={.spec.replicas}"]), "1");
+    assert!(
+        matches!(outcome, ActionOutcome::Cancelled { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        kubectl_ok(
+            &h,
+            &[
+                "-n",
+                SCALE,
+                "get",
+                "deployment",
+                "fraud-score",
+                "-o",
+                "jsonpath={.spec.replicas}"
+            ]
+        ),
+        "1"
+    );
 }
 
 #[test]
@@ -158,18 +261,58 @@ fn keda_pause_and_resume_write_and_remove_the_annotations() {
     // reaction is pending.
     let h = Harness::connect();
     let shown = inputs(&h);
-    let plan = await_ticket(h.api.prepare_pause_scaled_object(&h.context, &shown, SCALE, "fraud-score", true)).expect("plan");
+    let plan = await_ticket(h.api.prepare_pause_scaled_object(
+        &h.context,
+        &shown,
+        SCALE,
+        "fraud-score",
+        true,
+    ))
+    .expect("plan");
     let outcome = await_ticket(h.api.confirm_merge_patch(plan, lens_api_confirmation()));
     assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
-    let paused = kubectl_ok(&h, &["-n", SCALE, "get", "scaledobject", "fraud-score", "-o", r"jsonpath={.metadata.annotations.autoscaling\.keda\.sh/paused}"]);
+    let paused = kubectl_ok(
+        &h,
+        &[
+            "-n",
+            SCALE,
+            "get",
+            "scaledobject",
+            "fraud-score",
+            "-o",
+            r"jsonpath={.metadata.annotations.autoscaling\.keda\.sh/paused}",
+        ],
+    );
     assert_eq!(paused, "true");
     let shown = inputs(&h);
-    let so = shown.keda.value().and_then(|k| k.scaled_objects.iter().find(|s| s.name == "fraud-score")).expect("listed");
+    let so = shown
+        .keda
+        .value()
+        .and_then(|k| k.scaled_objects.iter().find(|s| s.name == "fraud-score"))
+        .expect("listed");
     assert!(so.pause.is_paused());
-    let plan = await_ticket(h.api.prepare_pause_scaled_object(&h.context, &shown, SCALE, "fraud-score", false)).expect("plan");
+    let plan = await_ticket(h.api.prepare_pause_scaled_object(
+        &h.context,
+        &shown,
+        SCALE,
+        "fraud-score",
+        false,
+    ))
+    .expect("plan");
     let outcome = await_ticket(h.api.confirm_merge_patch(plan, lens_api_confirmation()));
     assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
-    let after = kubectl_ok(&h, &["-n", SCALE, "get", "scaledobject", "fraud-score", "-o", r"jsonpath={.metadata.annotations.autoscaling\.keda\.sh/paused}"]);
+    let after = kubectl_ok(
+        &h,
+        &[
+            "-n",
+            SCALE,
+            "get",
+            "scaledobject",
+            "fraud-score",
+            "-o",
+            r"jsonpath={.metadata.annotations.autoscaling\.keda\.sh/paused}",
+        ],
+    );
     assert_eq!(after, "");
 }
 
@@ -178,20 +321,41 @@ fn protect_and_unprotect_a_node_set_and_remove_do_not_disrupt() {
     // derived: Karpenter docs: annotation karpenter.sh/do-not-disrupt: "true" on a node blocks
     // voluntary disruption. kind has no Karpenter, so only the annotation is checked.
     let h = Harness::connect();
-    assert!(matches!(inputs(&h).karpenter, ToolRead::Read(_)), "30-scaling-crds.yaml makes Karpenter readable");
+    assert!(
+        matches!(inputs(&h).karpenter, ToolRead::Read(_)),
+        "30-scaling-crds.yaml makes Karpenter readable"
+    );
     let shown = inputs(&h);
-    let plan = await_ticket(h.api.prepare_protect(&h.context, &shown, ProtectKind::Node, NODE, true)).expect("plan");
+    let plan =
+        await_ticket(
+            h.api
+                .prepare_protect(&h.context, &shown, ProtectKind::Node, NODE, true),
+        )
+        .expect("plan");
     let outcome = await_ticket(h.api.confirm_merge_patch(plan, lens_api_confirmation()));
     assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
     let shown = inputs(&h);
-    let mark = shown.karpenter.value().and_then(|k| k.nodes.iter().find(|n| n.node == NODE)).expect("node listed");
+    let mark = shown
+        .karpenter
+        .value()
+        .and_then(|k| k.nodes.iter().find(|n| n.node == NODE))
+        .expect("node listed");
     assert_eq!(mark.protection, lensai_core::Protection::Protected);
-    let plan = await_ticket(h.api.prepare_protect(&h.context, &shown, ProtectKind::Node, NODE, false)).expect("plan");
+    let plan =
+        await_ticket(
+            h.api
+                .prepare_protect(&h.context, &shown, ProtectKind::Node, NODE, false),
+        )
+        .expect("plan");
     let outcome = await_ticket(h.api.confirm_merge_patch(plan, lens_api_confirmation()));
     assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
     eventually("the annotation to be gone", Duration::from_secs(10), || {
         let now = inputs(&h);
-        match now.karpenter.value().and_then(|k| k.nodes.iter().find(|n| n.node == NODE)) {
+        match now
+            .karpenter
+            .value()
+            .and_then(|k| k.nodes.iter().find(|n| n.node == NODE))
+        {
             Some(n) if n.protection == lensai_core::Protection::NotProtected => Ok(()),
             other => Err(format!("{other:?}")),
         }

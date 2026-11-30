@@ -76,6 +76,11 @@ fn the_hand_written_crds_are_installed_and_a_missing_kind_is_not_installed() {
                     // 22-esync-crds.yaml serves v1 only.
                     OperatorFamily::Flux | OperatorFamily::ExternalSecrets => "v1",
                     OperatorFamily::ArgoCd | OperatorFamily::ArgoRollouts => "v1alpha1",
+                    // operator_presence reports OperatorFamily::ALL only; the scaling
+                    // families come from scaling presence, so seeing one here is a bug.
+                    OperatorFamily::Keda | OperatorFamily::Karpenter | OperatorFamily::Vpa => {
+                        panic!("{:?} is not a delivery family", status.family)
+                    }
                 };
                 assert_eq!(
                     served_versions,
