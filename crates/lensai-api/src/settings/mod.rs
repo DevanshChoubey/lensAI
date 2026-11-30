@@ -6,6 +6,7 @@
 //! value changed, writes atomically (a temp file, then a rename) with mode 0600, and refuses when
 //! the file could not be read, so a broken file is never overwritten.
 
+mod metrics_source;
 mod migrate;
 
 pub use migrate::{CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME, settings_path};
@@ -294,7 +295,13 @@ fn parse(text: &str) -> State {
         Err(e) => return unreadable(&e.to_string()),
     };
     let mut issues = Vec::new();
-    for table in ["appearance", "clusters", "assistant", "security"] {
+    for table in [
+        "appearance",
+        "clusters",
+        "assistant",
+        "security",
+        metrics_source::TABLE,
+    ] {
         if let Some(found) = doc.get(table).filter(|i| i.as_table_like().is_none()) {
             unknown(&mut issues, table, "", found);
         }
@@ -320,6 +327,7 @@ fn parse(text: &str) -> State {
             logs_on_protected: read_bool(&doc, "assistant", "logs_on_protected", &mut issues),
         },
         lock_after: read_enum(&doc, "security", "lock_after", d.lock_after, &mut issues),
+        metrics_sources: metrics_source::read(&doc, &mut issues),
     };
     State {
         settings,
@@ -525,7 +533,8 @@ fn write_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Resul
         ("security", "lock_after"),
         (&old.lock_after, &new.lock_after),
         key_item::<LockAfter>,
-    )
+    )?;
+    metrics_source::write(doc, &old.metrics_sources, &new.metrics_sources)
 }
 
 fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
@@ -562,3 +571,5 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_metrics_source;

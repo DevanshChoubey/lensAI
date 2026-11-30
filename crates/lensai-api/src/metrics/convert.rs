@@ -9,7 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lensai_core::{
     MAX_SERIES, MetricGap, MetricPoint, MetricQuery, MetricSeries, MetricsSourceStatus,
-    PortForwardAccess, ResultScope, SampleError, SampleValue, parse_sample_scaled,
+    PortForwardAccess, ResultScope, SampleError, SampleValue, UnreachableCause,
+    parse_sample_scaled,
 };
 use lensai_kube::prometheus::{InstantAnswer, ProxyFailure, RangeAnswer, SkipReason};
 
@@ -63,6 +64,16 @@ fn integer(text: &str, scale: u32) -> Option<i64> {
 /// Convert a range answer for `query`.
 #[must_use]
 pub fn convert_range(query: MetricQuery, answer: &RangeAnswer) -> MetricAnswer {
+    convert_range_with_dropped(query, answer).0
+}
+
+/// [`convert_range`], and the labels of the series beyond [`MAX_SERIES`] that were not drawn
+/// (sorted), so a chart can name them by container (Wave 16 phase 1).
+#[must_use]
+pub fn convert_range_with_dropped(
+    query: MetricQuery,
+    answer: &RangeAnswer,
+) -> (MetricAnswer, Vec<BTreeMap<String, String>>) {
     let unit = query.unit();
     let mut lost: BTreeMap<String, Lost> = BTreeMap::new();
     for skipped in &answer.skipped {
@@ -116,12 +127,15 @@ pub fn convert_range(query: MetricQuery, answer: &RangeAnswer) -> MetricAnswer {
         let peak = |s: &MetricSeries| s.points.iter().map(|p| p.value).max();
         peak(b).cmp(&peak(a)).then_with(|| a.labels.cmp(&b.labels))
     });
+    let mut dropped_labels: Vec<BTreeMap<String, String>> = Vec::new();
     if converted.len() > MAX_SERIES {
-        let mut dropped: Vec<String> = converted
+        dropped_labels = converted
             .split_off(MAX_SERIES)
-            .iter()
-            .map(|s| series_name(&s.labels))
+            .into_iter()
+            .map(|s| s.labels)
             .collect();
+        dropped_labels.sort();
+        let mut dropped: Vec<String> = dropped_labels.iter().map(series_name).collect();
         dropped.sort();
         gaps.push(MetricGap::SeriesDropped { series: dropped });
     }
@@ -129,10 +143,13 @@ pub fn convert_range(query: MetricQuery, answer: &RangeAnswer) -> MetricAnswer {
 
     gaps.extend(answer.warnings.iter().cloned().map(MetricGap::Warning));
     gaps.sort();
-    MetricAnswer {
-        series: converted,
-        gaps,
-    }
+    (
+        MetricAnswer {
+            series: converted,
+            gaps,
+        },
+        dropped_labels,
+    )
 }
 
 /// The metric names a probe answer counted (its `__name__` labels).
@@ -183,12 +200,21 @@ pub fn classify_failure(failure: &ProxyFailure, port_forward: PortForwardAccess)
             }
         }
         ProxyFailure::NoEndpoints { detail } => MetricsSourceStatus::Unreachable {
+            cause: UnreachableCause::NoEndpoints,
             detail: format!("no ready endpoints: {detail}"),
         },
         ProxyFailure::ServiceNotFound { message } => MetricsSourceStatus::Unreachable {
+            cause: UnreachableCause::ServiceNotFound,
             detail: format!("Service not found: {message}"),
         },
+        // A 404 that is not the API server's `Status` (that one is `ServiceNotFound`) came from
+        // whatever listens on the port: not Prometheus, so the Service or port is wrong.
         ProxyFailure::Unexpected { status, detail } => MetricsSourceStatus::Unreachable {
+            cause: if *status == 404 {
+                UnreachableCause::NotPrometheus
+            } else {
+                UnreachableCause::Other
+            },
             detail: format!("HTTP {status}: {detail}"),
         },
     };

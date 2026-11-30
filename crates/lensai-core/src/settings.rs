@@ -5,8 +5,9 @@
 //! never changes, so an older file keeps its meaning. A value the file holds that this build does
 //! not know is a [`SettingsIssue`], and the default is used (rule A1: never a guess).
 
+use crate::MetricsSource;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A choice with a fixed file spelling.
 pub trait SettingValue: Sized + Copy + 'static {
@@ -202,6 +203,9 @@ pub struct Settings {
     pub assistant: AssistantSettings,
     /// Idle time before the lock.
     pub lock_after: LockAfter,
+    /// The metrics source of each context that is not on Auto (Wave 16 phase 1), next to the
+    /// other per-context setting (`protected`). The user's port-forward choice is kept here.
+    pub metrics_sources: BTreeMap<String, MetricsSource>,
 }
 
 impl Default for Settings {
@@ -214,6 +218,7 @@ impl Default for Settings {
             watch_reconnect: WatchReconnect::Secs15,
             assistant: AssistantSettings::default(),
             lock_after: LockAfter::Min15,
+            metrics_sources: BTreeMap::new(),
         }
     }
 }
@@ -222,6 +227,14 @@ impl Settings {
     /// Whether `context` is protected.
     pub fn is_protected(&self, context: &str) -> bool {
         self.protected.contains(context)
+    }
+
+    /// The metrics source of `context`: Auto unless the user chose otherwise.
+    pub fn metrics_source(&self, context: &str) -> MetricsSource {
+        self.metrics_sources
+            .get(context)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// What the model may be sent of pod logs on `context` (Wave 7 O5, rule C5): a protected
