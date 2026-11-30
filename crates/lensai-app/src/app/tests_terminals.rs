@@ -5,7 +5,7 @@
 //! tabs, `TERMINALS`, `CONFIRMS["delete-shell-pod"]`, the "Session ended" banner); the scripted
 //! pod's replies are the fixture's (`lensai-api` `fixture_exec`), which the mock's exec tab copies.
 
-use super::tests::{TestClock, harness_over, has_label, wait_until};
+use super::tests::{TestClock, harness_over, has_label, wait_until, wait_until_within};
 use super::*;
 use egui_kittest::{Harness, kittest::Queryable};
 use lensai_api::FixtureBackend;
@@ -277,17 +277,34 @@ users:
 #[test]
 fn the_new_terminal_menu_opens_a_scripted_local_terminal_and_the_tab_survives_a_screen_change() {
     // derived: the brief: a local kubectl tab labelled with its context, kept across screens.
-    // The program is a fixed script, never the user's `$SHELL`.
+    // The program is a fixed script, never the user's `$SHELL`. On Windows the terminal is always
+    // PowerShell running the session's start script, so the sign that the shell is up is the
+    // context tag that script puts on the prompt.
     let dir = std::env::temp_dir().join(format!("lens-tests-terminals-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch directory");
     let kubeconfig = dir.join("kube-config");
     std::fs::write(&kubeconfig, FIXTURE_KUBECONFIG).expect("a fixture kubeconfig");
+    let (shell, shell_args, ready, bound) = if cfg!(windows) {
+        (
+            None,
+            Vec::new(),
+            "[staging-eu] PS",
+            std::time::Duration::from_secs(60),
+        )
+    } else {
+        (
+            Some("/bin/sh".into()),
+            vec![
+                "-c".into(),
+                "printf 'scripted-local-ready\\r\\n'; sleep 30".into(),
+            ],
+            "scripted-local-ready",
+            std::time::Duration::from_secs(10),
+        )
+    };
     let config = lensai_api::LocalTerminalConfig {
-        shell: Some("/bin/sh".into()),
-        shell_args: vec![
-            "-c".into(),
-            "printf 'scripted-local-ready\\r\\n'; sleep 30".into(),
-        ],
+        shell,
+        shell_args,
         runtime_dir: Some(dir.clone()),
         user_kubeconfigs: Some(vec![kubeconfig]),
         working_dir: Some(dir),
@@ -307,12 +324,12 @@ fn the_new_terminal_menu_opens_a_scripted_local_terminal_and_the_tab_survives_a_
     h.run_steps(3);
     h.get_by_label_contains("Local terminal in staging-eu")
         .click();
-    wait_until(&mut h, "the output", |h| shown(h, "scripted-local-ready"));
+    wait_until_within(&mut h, "the output", bound, |h| shown(h, ready));
     assert!(shown(&h, "kubectl: staging-eu"));
     go(&mut h, "Nodes");
     assert!(
         shown(&h, "kubectl: staging-eu"),
         "the tab outlives the screen"
     );
-    assert!(shown(&h, "scripted-local-ready"));
+    assert!(shown(&h, ready));
 }
