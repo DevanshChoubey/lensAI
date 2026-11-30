@@ -153,14 +153,16 @@ lensAI helps keep the terminal on its context:
   and `--kube-apiserver`, and `kubectl config use-context`, `use`, `set-cluster`, `set-credentials`
   and `set`. Anything else runs the real tool.
 - On Windows the shell is PowerShell (`pwsh` when it is on `PATH`, otherwise `powershell.exe`), and
-  the same refusals are functions in its start script. `cmd.exe` is not used.
+  the same refusals are functions in its start script. A shell other than PowerShell, such as
+  `cmd.exe`, is refused rather than started without the guards.
 - For bash and zsh, lensAI's startup files run after your own rc files, so the guards stay first on
   `PATH`. They also remove any `kubectl` or `helm` function or alias your rc files defined, since the
   shell finds those before `PATH`.
 - Fish gets the guards on `PATH` at start and nothing else from lensAI. Fish's own config can put
   another directory ahead of the guards, and lensAI does not remove a `kubectl` or `helm` function
   that your fish config defines.
-- The local terminal is refused on a production context (rule A11), and no shell starts.
+- The local terminal is refused on a protected context (a production context, rule A11), and no
+  shell starts.
 - A read-only terminal is not offered in the app.
 
 ### Limits

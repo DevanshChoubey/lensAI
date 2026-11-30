@@ -2148,7 +2148,7 @@ contexts:
             "{before}Invoke-Expression ([System.IO.File]::ReadAllText({})); {body}",
             ps_quote(&start.to_string_lossy())
         );
-        Command::new(crate::terminal::powershell_program(None))
+        Command::new("powershell.exe")
             .args([
                 "-NoLogo",
                 "-NoProfile",

@@ -20,7 +20,6 @@ use lensai_api::{ExecScript, FixtureBackend, LocalTerminalConfig, fixture_epoch}
 use lensai_app::app::App;
 use lensai_app::shell::ClockZone;
 use lensai_core::Clock;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
