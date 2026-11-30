@@ -966,7 +966,8 @@ fn source_state(
     }
 }
 
-/// What detection looks for, as the "none found" states say it (`lensai_kube::prometheus`).
+/// What detection looks for, as the "none found" states say it (the Prometheus discovery in the
+/// kube backend, reached through lensai-api).
 pub(crate) const NONE_MATCHED: &str = "No Service matched (an app.kubernetes.io/name label or a \
      name naming Prometheus, Thanos Query, VictoriaMetrics or Mimir Query) in the namespaces you \
      can list. Services in namespaces you cannot list were not seen.";
