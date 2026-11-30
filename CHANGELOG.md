@@ -6,6 +6,9 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+- **Build attestations.** Each release file gets a GitHub-signed build provenance attestation;
+  `gh attestation verify <file> --repo DevanshChoubey/lensAI` checks one.
+
 ## 0.1.2 — 2026-11-30
 
 - **Installers.** Releases also carry a Windows setup `.exe` (Inno Setup, per-user), a `.dmg` with
