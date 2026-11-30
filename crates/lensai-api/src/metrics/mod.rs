@@ -4,15 +4,25 @@
 //! Nothing here takes a `PromQL` string from a caller: queries are named by
 //! [`lensai_core::MetricQuery`], and no model-facing tool reaches free `PromQL`.
 
+mod chart;
 mod convert;
 mod queries;
 
-pub use convert::{FailureVerdict, MetricAnswer, classify_failure, convert_range, present_names};
+pub use chart::{
+    ChartHeader, ChartLine, ChartModel, GapKind, GapSpan, Hover, HoverRow, RangeReply, StartReason,
+    build_chart,
+};
+pub use convert::{
+    FailureVerdict, MetricAnswer, classify_failure, convert_range, convert_range_with_dropped,
+    present_names,
+};
 pub use queries::{
     ProbeVerdict, QueryRefusal, RequiredSeries, probe_promql, probe_verdict, promql,
     rate_window_seconds, required_series,
 };
 
+#[cfg(test)]
+mod tests_chart;
 #[cfg(test)]
 mod tests_convert;
 #[cfg(test)]

@@ -163,7 +163,10 @@ fn port_forward_is_offered_only_where_the_owner_decided() {
             detail: "x".into(),
             port_forward: PortForwardAccess::NotChecked,
         },
-        MetricsSourceStatus::Unreachable { detail: "x".into() },
+        MetricsSourceStatus::Unreachable {
+            cause: crate::UnreachableCause::NoEndpoints,
+            detail: "x".into(),
+        },
         MetricsSourceStatus::ExportersMissing { which: vec![] },
         MetricsSourceStatus::Off,
     ];
