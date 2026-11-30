@@ -23,7 +23,10 @@ pub fn format_hms(time: SystemTime, zone: ClockZone) -> String {
         ClockZone::Local => TimeZone::system(),
         ClockZone::Utc => TimeZone::UTC,
     };
-    timestamp.to_zoned_datetime(tz).strftime("%H:%M:%S").to_string()
+    timestamp
+        .to_zoned_datetime(tz)
+        .strftime("%H:%M:%S")
+        .to_string()
 }
 
 /// A short span for the line: `42s`, `4 min`, `3 h`, `2 d`. Rounds down; never negative.
