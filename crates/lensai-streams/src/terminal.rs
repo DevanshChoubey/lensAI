@@ -107,7 +107,7 @@ impl TerminalManager {
     /// terminal is refused rather than started unguarded.
     ///
     /// On Windows the shell is PowerShell and `command`, when given, is
-    /// PowerShell too (see [`powershell_program`]); on Unix it is POSIX `sh`.
+    /// PowerShell too (see `powershell_program`); on Unix it is POSIX `sh`.
     #[allow(clippy::too_many_arguments)]
     pub async fn start(
         &self,
