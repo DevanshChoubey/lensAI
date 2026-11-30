@@ -1,0 +1,63 @@
+# Changelog
+
+All notable changes to lensAI are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). There are no releases yet, so every change
+is under Unreleased. Entries are grouped by area, not by the internal wave plans in `docs/plans/`.
+
+## [Unreleased]
+
+### Added
+
+- **Shell and objects.** Kubeconfig contexts opened on demand; Namespaces, Pods (detail, YAML, events,
+  logs), Deployments, Nodes (cordon, drain), Events, Problems, Overview and a command palette. An
+  object side pane opens on a single click and expands on a double click; it resizes up to 80%.
+- **Other kinds.** Other workload and config kinds, custom resources, Secrets with a confirmed,
+  60-second reveal, and Edit YAML that replaces an object bound to the resource version it was read at.
+- **Desktop access.** Pod exec with an ordered list of shells and a typed no-shell state, a node
+  shell, port forwards, a local terminal tab and a pod delete.
+- **Helm.** Release history, diff, rollback and uninstall, read from Helm's storage and bound to the
+  revision shown.
+- **Topology.** A topology view with zoom and pan.
+- **Assistant.** An assistant panel and settings, a provider transport, API keys in the OS keychain,
+  and proposals that go through the same confirmation as a human's. The model is called only on a
+  user action.
+- **MCP and AI CLI handoff.** The MCP server and the AI CLI handoff, as engine code. They read and
+  propose only.
+- **Delivery and scaling engines.** Argo CD, Flux and Argo Rollouts; HPA, VPA, KEDA and Karpenter;
+  External Secrets; Gateway API and admission. Engine only, with no screens yet.
+- **SRE twin engine.** Types, a store and fixtures. There are no detectors for real clusters yet.
+- **Demo mode.** `--demo` runs on fictional clusters, with no kubeconfig needed.
+- **Live-cluster suite.** An end-to-end suite against a throwaway kind cluster (`e2e/`), run by a
+  manual CI workflow.
+- **Application icon.** The final icon, its window icon and its Linux desktop entry.
+- **Community files.** Code of conduct, contributing guide, security policy, issue and pull request
+  templates, and the licence and notice files.
+- **Continuous integration.** The test matrix covers Linux (x86_64 and aarch64), Windows and macOS.
+  The lint, cargo-deny, headless-crate and DCO checks run on every pull request.
+
+### Changed
+
+- Production contexts change only through a pull request (rule A11). A single gate in `lensai-api`
+  covers the UI, the assistant and MCP; a write ends in a pull request draft or `Unsupported`.
+- Turning off the production flag needs the context name typed, and is recorded in the audit log.
+- The project is renamed from lens-oss to lensAI.
+- Context names are shortened with a middle ellipsis, and show their display names in the status bar.
+- Panels are resizable, and the tab bar and tab keys follow the UX recheck.
+- Geist Medium is used for row names.
+
+### Fixed
+
+- Confirmations stay inside the window, and dialogs fit it.
+- "Delete selected" is off on production contexts.
+- The assistant reports a refused read as a partial read, and a stopped turn makes no further model call.
+- Assistant proposal titles are written by the engine, and endpoint credentials are refused.
+- Helm pending state, log restart notices and port-forward stop order are corrected.
+- Tests and the `lensai-api` MCP session build on Windows and macOS.
+
+### Security
+
+- Secret values are hidden until a confirmed reveal, and hidden again after 60 seconds or on a
+  context switch.
+- Destructive actions name the context, namespace, kind, name and effect, and bind to the resource
+  version confirmed.
+- Tokens, keys and `Secret` values are kept out of logs and out of the assistant.

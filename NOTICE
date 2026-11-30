@@ -2,8 +2,11 @@ lensAI
 A local-first Kubernetes desktop app in Rust and egui.
 
 This project is independent. It is not affiliated with, endorsed by, or supported by Mirantis
-(Lens), the Freelens project, or the lensai project. "Lens" is a trademark of its owner; the
+(Lens), the Freelens project, or the srelens project. "Lens" is a trademark of its owner; the
 repository name is a working name and may change.
+
+Copyright (c) 2026 Devansh Choubey. lensAI, its crates (except the imported backend crates
+described below), its design files and its documentation are original work of the project's author.
 
 -------------------------------------------------------------------------------
 Licences
@@ -13,7 +16,7 @@ See LICENSING.md. In short: the app and most crates are AGPL-3.0-or-later (LICEN
 lensai-core is MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE).
 
 -------------------------------------------------------------------------------
-Code imported from lensai
+Code imported from srelens
 -------------------------------------------------------------------------------
 
 The Kubernetes backend crates lensai-agent-cli, lensai-capability, lensai-capability-mcp,
@@ -26,7 +29,7 @@ those crates as LICENSE-MIT):
 
 MIT License
 
-Copyright (c) 2026 lensai contributors
+Copyright (c) 2026 srelens contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -61,3 +64,14 @@ Third-party: Phosphor icons
 
 The icon font comes through the egui-phosphor crate (MIT OR Apache-2.0), which embeds Phosphor
 Icons (MIT, Copyright (c) 2020 Phosphor Icons, https://phosphoricons.com).
+
+-------------------------------------------------------------------------------
+Design: the lensAI app icon
+-------------------------------------------------------------------------------
+
+The lensAI icon and its design files (design/icon/, the PNGs in design/icon/final, and the copies
+in crates/lensai-app/assets/icon/ and the Linux desktop entry) are original work by Devansh
+Choubey, Copyright (c) 2026. They are licensed under AGPL-3.0-or-later, the licence of lensai-app,
+which embeds them. They were made under the project's clean-room rule (F5 in
+docs/engineering-rules.md). No trademark search has been done, and the icon is not cleared for use
+beyond this project; it will change with the working name.
