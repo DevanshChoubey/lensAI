@@ -1001,7 +1001,7 @@ contexts:
             "bash",
             home.path(),
             "PS1='$ '; __lensai_prompt; __lensai_prompt; echo \"a=$PS1\"; \
-             sed -i 's/namespace: payments/namespace: billing/' \"$KUBECONFIG\"; \
+             sed 's/namespace: payments/namespace: billing/' \"$KUBECONFIG\" > \"$KUBECONFIG.new\" && mv \"$KUBECONFIG.new\" \"$KUBECONFIG\"; \
              __lensai_prompt; echo \"b=$PS1\"",
         );
         let said = stdout(&out);

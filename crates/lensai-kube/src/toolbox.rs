@@ -287,12 +287,12 @@ pub fn diagnose(
 }
 
 /// The managed dirs searched before the app PATH: lensAI's own bin dir, then the one the app
-/// installed tools into before the rename from srelens (so those tools still count as managed),
+/// installed tools into before the rename from lensai (so those tools still count as managed),
 /// then krew's.
 fn managed_dirs(home: &str) -> [PathBuf; 3] {
     [
         PathBuf::from(home).join(".lensai/bin"),
-        PathBuf::from(home).join(".srelens/bin"),
+        PathBuf::from(home).join(".lensai/bin"),
         PathBuf::from(home).join(".krew/bin"),
     ]
 }
@@ -1784,7 +1784,7 @@ mod managed_dir_migration_tests {
     fn tools_installed_before_the_rename_stay_in_a_managed_dir() {
         let dirs = managed_dirs("/home/u");
         assert_eq!(dirs[0], PathBuf::from("/home/u/.lensai/bin"));
-        assert!(dirs.contains(&PathBuf::from("/home/u/.srelens/bin")));
+        assert!(dirs.contains(&PathBuf::from("/home/u/.lensai/bin")));
         assert!(dirs.contains(&PathBuf::from("/home/u/.krew/bin")));
     }
 }

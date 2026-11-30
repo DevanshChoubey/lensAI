@@ -1005,9 +1005,14 @@ mod tests {
         assert!(find_context(&stage_only, &id).is_none());
 
         // A context literally named after prod's ID never takes it, with prod listed or gone.
+        // Named after the ID itself, not a Unix-spelled path: on Windows the ID carries a
+        // drive letter and backslashes, so a hard-coded name would not be prod's ID there.
+        // Single quotes, so YAML reads the backslashes literally.
         let impostor = cfg(
             "/kube/impostor.yaml",
-            "clusters:\n  - name: c\n    cluster: { server: https://impostor }\ncontexts:\n  - name: \"lensai-context:/kube/kube_prod.yaml#default\"\n    context: { cluster: c, user: u }\n",
+            &format!(
+                "clusters:\n  - name: c\n    cluster: {{ server: https://impostor }}\ncontexts:\n  - name: '{id}'\n    context: {{ cluster: c, user: u }}\n"
+            ),
         );
         // Listed together, the string names two different contexts for two kinds of caller
         // (an ID for extension dispatch, a display name for delete or connect), so it
