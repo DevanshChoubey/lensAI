@@ -70,6 +70,15 @@ pub(crate) fn time_of(millis: i64) -> SystemTime {
     UNIX_EPOCH + Duration::from_millis(u64::try_from(millis).unwrap_or(0))
 }
 
+/// A time in a note or a gap tag: the clock time, with the day on the 24 h and 7 d ranges (a bare
+/// clock time is ambiguous there).
+pub(crate) fn note_time(millis: i64, style: TickStyle, zone: ClockZone) -> String {
+    match style {
+        TickStyle::Clock => tick_label(millis, TickStyle::Clock, zone),
+        TickStyle::DayClock | TickStyle::Day => tick_label(millis, TickStyle::DayClock, zone),
+    }
+}
+
 /// A time-axis label.
 pub(crate) fn tick_label(millis: i64, style: TickStyle, zone: ClockZone) -> String {
     let t = time_of(millis);
@@ -222,7 +231,7 @@ fn plot(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &ChartBody<'_>) 
     );
     let painter = ui.painter_at(outer);
     let small = FontId::proportional(10.5);
-    let hm = |m: i64| format_hm(time_of(m), spec.zone);
+    let hm = |m: i64| note_time(m, spec.ticks, spec.zone);
     let mut name = format!("{}, {}", spec.title, spec.range_label);
     match body {
         ChartBody::Loading {

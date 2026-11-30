@@ -12,7 +12,7 @@
 )]
 
 use super::geometry::{GapMark, Plot, gap_label, layout};
-use super::{TickStyle, header_text, readout, tick_label};
+use super::{TickStyle, header_text, note_time, readout, tick_label};
 use crate::shell::ClockZone;
 use egui::{Rect, pos2};
 use lensai_api::{ChartHeader, ChartLine, ChartModel, GapKind, GapSpan, Hover, HoverRow};
@@ -233,4 +233,15 @@ fn time_ticks_follow_the_range() {
         "9 Sep 01:46"
     );
     assert_eq!(tick_label(at, TickStyle::Day, ClockZone::Utc), "9 Sep");
+}
+
+#[test]
+fn notes_name_the_day_on_the_long_ranges() {
+    let at = 1_000_000_000_000;
+    assert_eq!(note_time(at, TickStyle::Clock, ClockZone::Utc), "01:46");
+    assert_eq!(
+        note_time(at, TickStyle::DayClock, ClockZone::Utc),
+        "9 Sep 01:46"
+    );
+    assert_eq!(note_time(at, TickStyle::Day, ClockZone::Utc), "9 Sep 01:46");
 }

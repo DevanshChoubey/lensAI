@@ -2083,12 +2083,12 @@ function w16SourceCard(){
   return "";
 }
 function w16ContextPane(){
-  const c = ctx(), off = S.promsrc==="off", auto = ["notchecked","detected","several","nonefound"].includes(S.promsrc);
+  const c = ctx(), off = S.promsrc==="off", auto = ["notchecked","detected","several","nonefound","couldntlook"].includes(S.promsrc);
   const segBtn = (k,l,on,extra="") => `<button aria-pressed="${on}" ${extra}>${l}</button>`;
   return `
     <div class="set-row"><div>Context<div class="hint">These settings belong to one context.</div></div><div><select class="typename" style="margin-top:0;max-width:260px" aria-label="Context">${CONTEXTS.map(x=>`<option ${x.id===c.id?"selected":""}>${x.name}</option>`).join("")}</select></div></div>
     <div class="set-row"><div>Metrics source<div class="hint">Where history charts come from. "Now" CPU and memory stay on metrics-server; the two are never mixed in one figure.</div></div>
-      <div><div class="seg" role="group" aria-label="Metrics source">${segBtn("auto","Auto",auto)}${segBtn("svc","In-cluster Service",!off&&!auto)}${segBtn("ext","External URL",false,'disabled title="A later step: a URL you type for this context (Thanos, Mimir, a hosted Prometheus). The Offline switch will block it."')}${segBtn("off","Off",off)}</div>
+      <div><div class="seg" role="group" aria-label="Metrics source">${segBtn("auto","Auto",auto)}${segBtn("svc","In-cluster Service",!off&&!auto,(off||auto)?'disabled title="Use a Service found by Auto: confirm it in the card below."':"")}${segBtn("ext","External URL",false,'disabled title="A later step: a URL you type for this context (Thanos, Mimir, a hosted Prometheus). The Offline switch will block it."')}${segBtn("off","Off",off)}</div>
       <div class="hint" style="margin-top:6px">Auto finds a Service and asks you to confirm it. External URL is a later step.</div>
       ${w16SourceCard()}</div></div>`;
 }

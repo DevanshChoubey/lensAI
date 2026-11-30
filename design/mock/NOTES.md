@@ -775,6 +775,10 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 - Looked, none found: "Choose a Service" is disabled with the reason "No Service was found to choose from.
   Typing a Service and port is a later step." (there is nothing to pick from, and a typed Service is later).
 - The app draws 241 points for 1 h at 15 s (both ends of the window are sample times); the mock says 240.
+- "In-cluster Service" is disabled unless a Service is already set, with the reason "Use a Service found by
+  Auto: confirm it in the card below." (typing a Service is a later step).
+- In the app, "Change" on a set Service goes back to Auto (lensAI looks again and asks you to confirm); the mock
+  opens the candidate list instead.
 
 ## Limitations of the mock
 

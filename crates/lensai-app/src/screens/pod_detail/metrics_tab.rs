@@ -430,7 +430,7 @@ impl MetricsTab {
         if let Some(words) = models
             .iter()
             .find_map(|(_, m)| m.as_ref().ok())
-            .and_then(|m| gaps_notice(m, input.view.zone))
+            .and_then(|m| gaps_notice(m, ticks_for(self.range), input.view.zone))
         {
             notice(
                 ui,
@@ -454,7 +454,7 @@ impl MetricsTab {
                         title,
                         unit_note,
                         sampled_line(model, input.view.zone),
-                        partial_notes(model, input.view.zone),
+                        partial_notes(model, ticks_for(self.range), input.view.zone),
                     );
                     charts::chart(ui, theme, &spec, &ChartBody::Model(model));
                 }
@@ -489,7 +489,11 @@ pub(crate) fn sampled_line(model: &ChartModel, zone: crate::shell::ClockZone) ->
 }
 
 /// The partial-answer lines of a chart: no data before T, series not drawn, other notes.
-pub(crate) fn partial_notes(model: &ChartModel, zone: crate::shell::ClockZone) -> Vec<String> {
+pub(crate) fn partial_notes(
+    model: &ChartModel,
+    ticks: TickStyle,
+    zone: crate::shell::ClockZone,
+) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(gap) = model.gaps.first()
         && let GapKind::NoDataBefore(reason) = gap.kind
@@ -502,7 +506,7 @@ pub(crate) fn partial_notes(model: &ChartModel, zone: crate::shell::ClockZone) -
         };
         out.push(format!(
             "Partial: no data before {} ({why}).",
-            charts::tick_label(first, TickStyle::Clock, zone)
+            charts::note_time(first, ticks, zone)
         ));
     }
     if !model.hidden.is_empty() {
@@ -518,7 +522,11 @@ pub(crate) fn partial_notes(model: &ChartModel, zone: crate::shell::ClockZone) -
 }
 
 /// "Prometheus has no samples for this pod from 13:21 to 13:27 and from 13:48 to 13:50. ...".
-pub(crate) fn gaps_notice(model: &ChartModel, zone: crate::shell::ClockZone) -> Option<String> {
+pub(crate) fn gaps_notice(
+    model: &ChartModel,
+    ticks: TickStyle,
+    zone: crate::shell::ClockZone,
+) -> Option<String> {
     let runs: Vec<String> = model
         .gaps
         .iter()
@@ -526,8 +534,8 @@ pub(crate) fn gaps_notice(model: &ChartModel, zone: crate::shell::ClockZone) -> 
         .map(|g| {
             format!(
                 "from {} to {}",
-                format_hm(time_of(g.first_missing_millis), zone),
-                format_hm(time_of(g.last_missing_millis), zone)
+                charts::note_time(g.first_missing_millis, ticks, zone),
+                charts::note_time(g.last_missing_millis, ticks, zone)
             )
         })
         .collect();

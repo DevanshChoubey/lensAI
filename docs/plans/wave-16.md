@@ -298,8 +298,11 @@ kube-state-metrics missing, several candidates, both sources present and disagre
     are ready", "a SelfSubjectAccessReview agrees" on the plain 403) were dropped; the cards use
     the API server's message as reported.
   - "Choose a Service" with nothing found is disabled with its reason (a typed Service is later).
-  - A failed Metrics-tab action (saving the source) is written to the Settings note, which shows
-    only in Settings.
+  - "In-cluster Service" is disabled unless a Service is already set; "Change" on a set Service
+    goes back to Auto (the mock opened the candidate list). Both are now in the mock notes.
+  - Notes and gap tags name the day on the 24 h and 7 d ranges ("no data before 12 Jan 08:00").
+  - A failed save of the source is written to the Settings note, shown on the Context pane; when
+    it came from the pod tab, the tab itself shows nothing.
 - **Mock states added while building:** couldn't look, can't reach without port-forward, Service
   not found and other failures (card and pod tab), a lost history request, one chart not read.
 - **Open:** the SelfSubjectAccessReview verb for `pods/portforward` is `pending` until observed;

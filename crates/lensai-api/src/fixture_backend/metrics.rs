@@ -37,6 +37,10 @@ pub enum PromAnswer {
     NotPrometheus(String),
     /// The Service has no ready endpoints; the API server's message.
     NoEndpoints(String),
+    /// The Service does not exist; the API server's message.
+    ServiceNotFound(String),
+    /// Any other failure; the message as reported.
+    Other(String),
 }
 
 /// One container's series in the fixture, worked out per sample time so every range shows the
@@ -188,6 +192,14 @@ fn status_of(
             cause: UnreachableCause::NoEndpoints,
             detail: format!("no ready endpoints: {detail}"),
         },
+        PromAnswer::ServiceNotFound(detail) => MetricsSourceStatus::Unreachable {
+            cause: UnreachableCause::ServiceNotFound,
+            detail: detail.clone(),
+        },
+        PromAnswer::Other(detail) => MetricsSourceStatus::Unreachable {
+            cause: UnreachableCause::Other,
+            detail: detail.clone(),
+        },
     }
 }
 
@@ -238,9 +250,11 @@ fn refused<T>(
             QueryErrorKind::Other,
             format!("the service's auth proxy refused the request (HTTP {s})"),
         ),
-        PromAnswer::CannotReach(m) | PromAnswer::NotPrometheus(m) | PromAnswer::NoEndpoints(m) => {
-            (QueryErrorKind::Other, m.clone())
-        }
+        PromAnswer::CannotReach(m)
+        | PromAnswer::NotPrometheus(m)
+        | PromAnswer::NoEndpoints(m)
+        | PromAnswer::ServiceNotFound(m)
+        | PromAnswer::Other(m) => (QueryErrorKind::Other, m.clone()),
     };
     Some(QueryResult::Error(QueryError {
         kind,
