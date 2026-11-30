@@ -62,6 +62,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100
         with:
           targets: ${{ matrix.target }}
+      # rust-toolchain.toml pins "1.100", a different toolchain name from the "1.100.0" the
+      # action installs, so cargo runs the pinned one: add the target there too. Run in the
+      # checkout, where rustup reads the pin.
+      - name: Add the target to the pinned toolchain
+        run: rustup target add ${{ matrix.target }}
       # Release builds never save a cache, so no tag run can evict main's cache.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
