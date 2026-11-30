@@ -169,7 +169,9 @@ button.chip:hover{border-color:var(--line-2);color:var(--ink)}
 .tide.stale .line{border-top:2px dashed var(--warn)}
 .tide.snapshot .line{border-top:2px dotted var(--ink-3)}
 .tide.down .line{border-top:2px dashed var(--bad)}
-.tide .label{white-space:nowrap;color:var(--ink-3)}
+.tide .label{color:var(--ink-3);min-width:0}
+/* UXW12-5: the label wraps under a narrow width instead of pushing Refresh or Reconnect past the edge; the line keeps 24px */
+.tide .line{min-width:24px}
 .tide.live .label b{color:var(--ok)} .tide.stale .label b{color:var(--warn)} .tide.down .label b{color:var(--bad)}
 .tide .label b{font-weight:600}
 
@@ -194,12 +196,17 @@ button.chip:hover{border-color:var(--line-2);color:var(--ink)}
 .split > .pane + .pane{border-left:1px solid var(--line);background:var(--sheet)}
 .split .t th,.split .t td{padding:7px 8px}
 .split .t .opt{display:none}
+/* UXW12-6: beside the pane the list drops the CPU bar and keeps the figure, so no cell is cut mid-value (it was "182r" at 1440) */
+.split .t .bar{display:none}
 .split > .pane + .pane .t td{white-space:normal;overflow-wrap:anywhere}
 @media (max-width:1240px){
   .split,.split.helm,.split.yaml,.split.topo-split{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,3fr) minmax(0,2fr)}
   .split > .pane + .pane{border-left:0;border-top:1px solid var(--line)}
   .t td,.t th{padding:7px 8px}
   .t .narrow-hide{display:none}
+  .set-body .set-row{grid-template-columns:minmax(0,1fr);gap:8px} /* UXW12-5: Settings rows stack and the linked repositories table fits the width */
+  .lk-tbl{table-layout:fixed} .lk-tbl td.nw{white-space:normal} .lk-tbl .ell{max-width:100%}
+  .t .bar{display:none} /* UXW12-5: under 1240px the usage bar goes and the figure stays, so row actions fit */
   /* Narrow window: the object pane takes the whole width and the list is behind it until Esc or Close. */
   .split.obj{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}
   .split.obj > .pane:first-child,.split.obj .grip,.pane-bar .xbtn{display:none}
@@ -316,7 +323,8 @@ table.t{width:100%;border-collapse:separate;border-spacing:0}
 .gauge{display:flex;gap:14px;align-items:center}
 dl.facts{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;margin:0}
 dl.facts dt{color:var(--ink-3)}
-dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+dl.facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
+/* UXW12-12: a long value (an image reference, a nodeClassRef) wraps instead of being cut with no way to read the rest */
 .subtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);padding:0 16px;position:sticky;top:0;background:var(--sheet);z-index:2}
 .subtabs button{padding:9px 8px;color:var(--ink-3);border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:500}
 .subtabs button:hover{color:var(--ink)}
@@ -335,6 +343,8 @@ dl.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* code surfaces: YAML, logs, terminal */
 .code{font-family:var(--mono);font-size:12px;line-height:1.7;background:var(--sheet);counter-reset:ln;margin:0;padding:8px 0}
 .code .l{display:block;padding:0 14px 0 54px;position:relative;white-space:pre}
+/* UXW12-11: the Helm diff wraps inside the 380px pane, so the changed tag at the end of a long image line is never cut off */
+.code.wrap .l,.code.prdiff .l{white-space:pre-wrap;overflow-wrap:anywhere}
 .code .l::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;width:38px;text-align:right;color:var(--ink-3);opacity:.7}
 .code .l.add{background:var(--ok-soft);box-shadow:inset 2px 0 0 var(--ok)} .code .l.err{background:var(--warn-soft);box-shadow:inset 2px 0 0 var(--warn)} .code .l.del{background:var(--bad-soft);box-shadow:inset 2px 0 0 var(--bad)}
 .code .k{color:var(--info)} .code .s{color:var(--ok)} .code .c{color:var(--ink-3)} .code .n{color:var(--accent)}
@@ -445,7 +455,10 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .scrim.open{display:flex;animation:fade .12s ease-out}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 @keyframes pop{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}}
-.dialog{width:540px;max-width:calc(100vw - 32px);background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow);animation:pop .14s ease-out;overflow:hidden}
+.dialog{width:540px;max-width:calc(100vw - 32px);background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow);animation:pop .14s ease-out;overflow:hidden;display:flex;flex-direction:column;max-height:calc(88vh - 16px)}
+/* UXW12-1: a dialog never runs past the window. The scrim's top padding is 12vh, so the dialog may use 88vh less a 16px margin; the body scrolls and the header and footer (Cancel, confirm) stay in view. */
+.dialog > *{flex:none}
+.dialog > .dialog-b,.dialog.keymap > .cols,.dialog.palette > ul{flex:1 1 auto;min-height:0;overflow:auto}
 .dialog-h{padding:18px 20px 8px;display:flex;gap:12px;align-items:center}
 .dialog-h .dic{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--bad-soft);color:var(--bad);flex:none}
 .dialog-h .dic .ph{font-size:18px}
@@ -698,8 +711,7 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .ho-p{width:100%;font-family:var(--mono);font-size:12px;resize:vertical;line-height:1.5;min-height:74px}
 .ho-h{color:var(--ink-3);font-size:12px;margin-top:4px}
 .dialog.ho{width:600px}
-.dialog.ho{max-height:calc(100vh - 32px);display:flex;flex-direction:column}
-.dialog.ho .dialog-b{max-height:calc(100vh - 210px);overflow:auto;min-height:0;flex:1 1 auto}
+/* .dialog.ho uses the shared .dialog height rule (UXW12-1); its own 100vh - 32px ignored the scrim's 12vh top and ran 23px past a 900px window. */
 .dialog.ho .dialog-f{flex:none}
 .term .aiw{white-space:pre-wrap;word-break:break-word}
 .dock-tabs .dt .ai-mk{display:inline-grid;place-items:center;flex:none;color:var(--accent)}
@@ -906,7 +918,8 @@ const KEYS = {
   findings:[["W","Twin"]],memory:[["W","Twin"]],policies:[["W","Twin"]],activity:[["W","Twin"]],
 };
 function renderStatus(){
-  const k = KEYS[S.screen] || KEYS.overview;
+  /* UXW12-2: on production the hint bar does not offer what A11 does not (shell, delete). */
+  const k = (KEYS[S.screen] || KEYS.overview).filter(([a])=>!(isProd(ctx()) && (a==="Del"||a==="S")));
   const fr = ctx().state==="auth" ? "Signed out" : {live:"Live",stale:"Stale since 14:02:10",snapshot:"Snapshot 14:05:22",down:"Disconnected"}[S.fresh];
   $("#status").innerHTML = `<span class="keys">${k.map(([a,b])=>`<span><kbd>${a}</kbd> ${b}</span>`).join("")}</span>
     <span class="sp"></span>
@@ -1138,12 +1151,13 @@ SCREENS.pods = () => {
   if (S.sel && S.pane==="expanded") return hd + `<div class="vb"><div class="expanded-page"><div class="in">${detailPane("expanded")}</div></div></div>`;
   return hd + `<div class="vb">${S.sel?splitHtml(listPane, detailPane("open")):listPane}</div>`;
 };
+/* UXW12-3: only Pods has a checkbox column, so only Pods offers Delete selected. UXW12-2: on production it is drawn off with the A11 reason (delete is not offered there). */
 function toolbar(kind){
   return `<div class="toolbar"><span class="search">${ic("magnifying-glass")}<input placeholder="Filter by name, label or status" aria-label="Filter"><kbd>/</kbd></span>
     <div class="seg" role="group" aria-label="Status filter"><button aria-pressed="true">All</button><button aria-pressed="false">Failing</button><button aria-pressed="false">Pending</button></div>
     <span style="flex:1"></span>
     ${kind==="pods"?`<span class="cols-wrap"><button class="btn" data-act="colspop" aria-expanded="${S.colsOpen}">${ic("columns")}Columns</button>${S.colsOpen?`<div class="cols-pop" role="group" aria-label="Columns"><h3>Show columns</h3>${[["mem","Memory"],["node","Node"],["age","Age"]].map(([k,l])=>`<label><input type="checkbox" ${S.hideCols[k]?"":"checked"} onclick="colToggle('${k}')"> ${l}</label>`).join("")}</div>`:""}</span>
-    <button class="btn danger" data-confirm="bulk-delete" ${S.chk.length?"":"disabled"} title="${S.chk.length?"Each selected pod asks for its own confirmation":"Tick pods to delete them"}">${ic("trash")}Delete selected${S.chk.length?` (${S.chk.length})`:""}</button>`:`<button class="btn">${ic("columns")}Columns</button><button class="btn danger" data-confirm="bulk-delete">${ic("trash")}Delete selected</button>`}</div>`;
+    ${isProd(ctx())?`<button class="btn danger" disabled title="${PROD_NO}">${ic("trash")}Delete selected</button>`:`<button class="btn danger" data-confirm="bulk-delete" ${S.chk.length?"":"disabled"} title="${S.chk.length?"Each selected pod asks for its own confirmation":"Tick pods to delete them"}">${ic("trash")}Delete selected${S.chk.length?` (${S.chk.length})`:""}</button>`}`:`<button class="btn">${ic("columns")}Columns</button>`}</div>${kind==="pods"&&isProd(ctx())?`<div class="muted prod-bulk" style="margin:-4px 0 10px">Delete selected: not offered on production. Production changes go through a pull request.</div>`:""}`;
 }
 /* Pods checkbox column: ticking never opens the pane; Delete selected asks once per pod, each through the normal confirmation. */
 function podChk(n){ S.chk = S.chk.includes(n)?S.chk.filter(x=>x!==n):[...S.chk,n]; render(); }
@@ -1197,10 +1211,10 @@ SCREENS.detail = () => {
 };
 
 SCREENS.nodes = () => header("Nodes", "Cluster", "4 nodes") + wrap(`${metricsNotice()}
-  <table class="t"><thead><tr><th>Name</th><th>Status</th><th class="opt narrow-hide">Zone</th><th>Version</th><th class="num">CPU</th><th class="num opt narrow-hide">Memory</th><th class="num opt narrow-hide">Pods</th><th class="num opt">Age</th><th class="opt"></th></tr></thead><tbody>
+  <table class="t"><thead><tr><th>Name</th><th>Status</th><th class="opt narrow-hide">Zone</th><th>Version</th><th class="num">CPU</th><th class="num opt narrow-hide">Memory</th><th class="num opt narrow-hide">Pods</th><th class="num opt narrow-hide">Age</th><th class="opt"></th></tr></thead><tbody>
   ${NODES.map((n,i)=>`<tr data-gsel="nodes:${i}" aria-selected="${isSel("nodes",i)}"><td class="nm">${n.name}</td><td><span class="st ${stClass(n.status)}">${n.status.replace(",SchedulingDisabled",", cordoned")}</span></td><td class="opt narrow-hide">${n.zone}</td><td>${n.ver}${n.ver!=="v1.34.2"?' <span class="badge warn">older</span>':""}</td>
     <td class="num">${n.cpu&&S.metrics==="ok"?`<span class="bar"><i class="${n.cpu[0]/n.cpu[1]>.85?"hot":""}" style="width:${n.cpu[0]/n.cpu[1]*100}%"></i></span>${(n.cpu[0]/1000).toFixed(2)} / ${n.cpu[1]/1000}`:'<span class="muted">unknown</span>'}</td>
-    <td class="num opt narrow-hide">${n.mem&&S.metrics==="ok"?`${n.mem[0]} / ${n.mem[1]} GiB`:'<span class="muted">unknown</span>'}</td><td class="num opt narrow-hide">${n.pods}</td><td class="num muted opt">${n.age}</td>
+    <td class="num opt narrow-hide">${n.mem&&S.metrics==="ok"?`${n.mem[0]} / ${n.mem[1]} GiB`:'<span class="muted">unknown</span>'}</td><td class="num opt narrow-hide">${n.pods}</td><td class="num muted opt narrow-hide">${n.age}</td>
     <td class="num opt"><span class="rowacts"><button title="${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}" aria-label="${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"} ${n.name}" data-confirm="${n.status.includes("SchedulingDisabled")?"uncordon":"cordon"}" data-node="${i}">${ic(n.status.includes("SchedulingDisabled")?"play":"pause")}</button><button class="danger" title="Drain" aria-label="Drain ${n.name}" data-confirm="drain" data-node="${i}">${ic("arrow-square-out")}</button><button class="danger" title="Node shell" aria-label="Node shell on ${n.name}" data-confirm="nodeshell" data-node="${i}">${ic("terminal-window")}</button></span></td></tr>`).join("")}
   </tbody></table>`);
 
@@ -1212,9 +1226,9 @@ SCREENS.deployments = () => header("Deployments", "Workloads", `${filtered(DEPLO
 
 SCREENS.events = () => header("Events", "Cluster", "events in all namespaces") + `<div class="vb"><div class="vb-main">
   <div class="toolbar"><span class="search">${ic("magnifying-glass")}<input placeholder="Filter by reason, object or message" aria-label="Filter events"></span>
-    <div class="seg"><button aria-pressed="false">All</button><button aria-pressed="true">Warnings</button></div></div>
+    <div class="seg"><button aria-pressed="true">All</button><button aria-pressed="false">Warnings</button></div></div>
   <div class="grid" style="grid-template-columns:200px minmax(0,1fr)">
-    <div class="panel"><h2>Reasons</h2>${[["BackOff",212],["FailedScheduling",9],["Failed",6],["NodeNotReady",1],["ScalingReplicaSet",1]].map(([r,n])=>`<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${r}</span><span class="muted">${n}</span></div>`).join("")}</div>
+    <div class="panel"><h2>Reasons</h2>${/* UXW12-4: the switch shows All (the table lists Normal events too) and the panel names every reason the table shows */ [...EVENTS].sort((a,b)=>b.n-a.n||a.reason.localeCompare(b.reason)).map(e=>[e.reason,e.n]).map(([r,n])=>`<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${r}</span><span class="muted">${n}</span></div>`).join("")}</div>
     <div style="min-width:0;overflow-x:auto"><table class="t"><thead><tr><th>Last seen</th><th>Type</th><th>Reason</th><th>Object</th><th>Message</th><th class="num">Count</th></tr></thead><tbody>
     ${EVENTS.map(e=>`<tr><td class="muted">${e.t}</td><td><span class="st ${e.type==="Warning"?"bad":"ok"}">${e.type}</span></td><td class="nm">${e.reason}</td><td style="white-space:normal;overflow-wrap:anywhere">${e.obj}<div class="sub">${e.ns}</div></td><td style="white-space:normal;max-width:420px">${e.msg}</td><td class="num">${e.n}</td></tr>`).join("")}
     </tbody></table></div></div></div></div>`;
@@ -1338,9 +1352,9 @@ SCREENS.terminals = () => { S.dock = true; return header("Terminals", "Tools", "
   </tbody></table></div></div>`; };
 
 SCREENS.forwards = () => S.mode==="eks" ? header("Port forwards", "Network", "~Port forwards are not available in web mode. Nothing is forwarded.", `<button class="btn primary" disabled>New forward</button>`) + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("plugs-connected")}</div><h2>Port forwards are not available in web mode</h2>A forward listens on a port on your own computer, and a web page cannot open one. Forwards you started in the desktop app are not shown here. To reach a Service from the browser, ask your administrator to expose it through the Ingress, or use the desktop app.<div style="margin-top:12px"><button class="btn" data-go="welcome">What web mode cannot do</button></div></div></div></div>` : header("Port forwards", "Network", "3 forwards across all clusters", `<button class="btn primary" data-form="forward">New forward</button>`) + `<div class="vb"><div class="vb-main">
-  <table class="t"><thead><tr><th>Target</th><th>Namespace</th><th>Local address</th><th class="num">Remote port</th><th>State</th><th>Open for</th><th></th></tr></thead><tbody>
-  ${FORWARDS.map(f=>`<tr><td class="nm">${f.target}</td><td>${f.ns}</td><td class="mono">${f.local}</td><td class="num">${f.remote}</td><td><span class="st ${stClass(f.st)}">${f.st==="active"?"Active":"Reconnecting, pod restarted"}</span></td><td class="muted">${f.since}</td>
-    <td class="num"><button class="btn">Copy URL</button> <button class="btn">Stop</button></td></tr>`).join("")}
+  <table class="t"><thead><tr><th>Target</th><th class="narrow-hide">Namespace</th><th>Local address</th><th class="num">Remote port</th><th>State</th><th class="narrow-hide">Open for</th><th></th></tr></thead><tbody>
+  ${FORWARDS.map(f=>`<tr><td class="nm" title="${f.target} in ${f.ns}">${f.target}</td><td class="narrow-hide">${f.ns}</td><td class="mono">${f.local}</td><td class="num">${f.remote}</td><td style="white-space:normal"><span class="st ${stClass(f.st)}" style="white-space:normal">${f.st==="active"?"Active":"Reconnecting, pod restarted"}</span></td><td class="muted narrow-hide">${f.since}</td>
+    <td class="num" style="white-space:nowrap"><button class="btn">Copy URL</button> <button class="btn">Stop</button></td></tr>`).join("")}
   </tbody></table>
   <div class="muted" style="margin-top:10px">Forwards listen on 127.0.0.1 only. They stop when the app quits.</div></div></div>`;
 
@@ -1433,10 +1447,10 @@ function helmDetail(v){
         : `<tr style="cursor:default"><td class="num">${h[0]}</td><td>${h[2]}<div class="sub">${h[5]}, ${h[4]}</div></td><td><span class="st ${stClass(h[3])}">${h[3]}</span></td><td class="num"><button class="btn danger" data-confirm="rollback" data-name="${v.name}" data-ns="${v.ns}" data-rev="${h[0]}" ${blocked||h[0]===v.rev||h[3]==="failed"||h[3]==="pending-upgrade"?"disabled":""}>Roll back to ${h[0]}</button></td></tr>`).join("")}</tbody></table>
         <div class="muted" style="font-size:12px;margin-top:8px">Helm keeps 10 revisions by default. Older ones are gone and cannot be rolled back to.</div></div>`
     : tab==="notes" ? `<pre class="code" style="white-space:pre-wrap">${v.d.notes.split("\n").map(l=>`<span class="l">${l}</span>`).join("")}</pre>`
-    : `<pre class="code">${v.d.diff.map(([t,c])=>`<span class="l ${c}">${t}</span>`).join("")}</pre>
+    : `<pre class="code wrap">${v.d.diff.map(([t,c])=>`<span class="l ${c}">${t}</span>`).join("")}</pre>
        <div class="muted" style="font-size:12px;padding:6px 16px 12px">Rendered manifests, newest revision against the one before it. Secret contents and values whose names look sensitive (password, token, key, secret) are never shown; other values appear as rendered and can still hold anything the chart's author put there.</div>`;
   const tabs = [["values","Values"],["diff",`Diff ${v.prev??"-"} to ${v.rev}`],["history","History"],["notes","Notes"]];
-  return `<div class="dhead"><div class="ttl"><span class="kic">${ic("package")}</span><div><div class="crumbs">Release in <b>${v.ns}</b></div><h2>${v.name}</h2></div></div><div class="acts">${acts}</div></div>
+  return `<div class="dhead"><div class="ttl"><span class="kic">${ic("package")}</span><div><div class="crumbs">Release in <b>${v.ns}</b> on <span class="swatch" style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${ctx().color}"></span> <b>${ctx().name}</b></div><h2>${v.name}</h2></div></div><div class="acts">${acts}</div></div>
     ${notice}
     ${unread?`<div class="notice warn" style="margin:12px 16px 0"><div><div class="tt">1 of 4 stored revisions could not be read</div>Revision 12 did not decode, so it is marked in History and cannot be rolled back to. The other revisions are shown as stored.</div></div>`:""}
     <div class="subtabs" role="tablist">${tabs.map(([id,l])=>`<button role="tab" data-act="helmtab" data-k="${id}" aria-selected="${tab===id}">${l}${id==="values"&&!(S.hv&&S.hv.rel===v.name)?` ${ic("lock-simple")}`:""}</button>`).join("")}</div>${body}`;
@@ -1846,7 +1860,7 @@ const SET_PANES = {
   updates:["Updates", `<div class="set-row"><div>Check for updates<div class="hint">Only when you turn this on. Nothing else leaves your machine.</div></div><div class="seg"><button aria-pressed="true">Off</button><button aria-pressed="false" disabled title="Nothing is checked over the network by default.">Weekly</button></div></div>`],
 };
 SCREENS.settings = () => `<div class="vh"><div class="vh-top"><h1>Settings</h1></div></div><div class="vb"><div class="set-wrap">
-  <div class="set-nav">${Object.entries(SET_PANES).map(([k,[l]])=>`${k==="mcp"?'<div class="set-grp">AI tools</div>':k==="workspaces"?'<div class="set-grp">App</div>':""}<a data-pane="${k}" aria-current="${S.setPane===k?"page":"false"}">${ic({appearance:"circle-half",clusters:"hard-drives",assistant:"chat-circle-text",mcp:"plugs-connected",cli:"terminal",agent:"sparkle",workspaces:"briefcase",collections:"folders",audit:"list-bullets",backup:"download-simple",security:"shield-check",updates:"arrows-clockwise"}[k])}${l}</a>`).join("")}</div>
+  <div class="set-nav">${Object.entries(SET_PANES).map(([k,[l]])=>`${k==="mcp"?'<div class="set-grp">AI tools</div>':k==="workspaces"?'<div class="set-grp">App</div>':""}<a data-pane="${k}" aria-current="${S.setPane===k?"page":"false"}">${ic({appearance:"circle-half",clusters:"hard-drives",githosts:"git-pull-request",assistant:"chat-circle-text",mcp:"plugs-connected",cli:"terminal",agent:"sparkle",workspaces:"briefcase",collections:"folders",audit:"list-bullets",backup:"download-simple",security:"shield-check",updates:"arrows-clockwise"}[k])}${l}</a>`).join("")}</div>
   <div class="set-body"><h2 style="margin-bottom:4px">${SET_PANES[S.setPane][0]}</h2>${typeof SET_PANES[S.setPane][1]==="function"?SET_PANES[S.setPane][1]():SET_PANES[S.setPane][1]}</div></div></div>`;
 
 /* ---------- assistant drawer (Wave 7). The model is contacted only on Send or Ask why (D6). ---------- */
@@ -2104,7 +2118,7 @@ function renderTwinNav(){
   const link = (go,label,icon,count,cur) => `<a data-go="${go}" aria-current="${cur?"page":"false"}">${ic(icon)}<span class="lbl">${label}</span><span class="count">${count??""}</span></a>`;
   h += link("twin","Home","heartbeat",twOpen().length,S.screen==="twin")+link("findings","Findings","binoculars",TW_FIND.length,S.screen==="findings")+link("memory","Memory","brain","",S.screen==="memory")+link("policies","Policies","sliders-horizontal","",S.screen==="policies")+link("approvals","Approvals","seal-check",S.mode==="eks"?aprPending():"",S.screen==="approvals")+link("activity","Activity log","scroll","",S.screen==="activity");
   h += `<div class="nav-group">Open incidents</div>`;
-  for (const i of twOpen()) h += `<a data-act="openinc" data-id="${i.id}" aria-current="${S.screen==="incident"&&S.inc===i.id?"page":"false"}">${swatch(i.ctx)}<span class="lbl">${i.title}</span></a>`;
+  for (const i of twOpen()) h += `<a data-act="openinc" data-id="${i.id}" aria-current="${S.screen==="incident"&&S.inc===i.id?"page":"false"}">${swatch(i.ctx)}<span class="lbl" title="${i.code}: ${i.title} (${i.ctx})">${i.title}</span></a>`; /* UXW12-7: the cut title has its full text on hover */
   h += `<div class="nav-group">Back to the cluster</div><a data-go="overview">${ic("squares-four")}<span class="lbl">Overview of ${ctx().name}</span></a>`;
   $("#nav").innerHTML = h;
 }
@@ -2296,7 +2310,8 @@ function openGitOverride(){
 }
 function proposalPane(i){
   const c = byCtx(i.ctx), eks = S.mode==="eks";
-  if (S.prodpr==="twin" && i.id==="i4") return prodTwinPanel();
+  /* UXW12-8: a proposal on a production context is always the pull request draft (A11), not only under the prodpr=twin selector; before, INC-0408 showed Approve, which opened a direct confirmation on prod-payments */
+  if ((S.prodpr==="twin" || isProd(c)) && i.id==="i4") return prodTwinPanel();
   const me = eks ? "Priya Nair" : "you";
   const rq = eks && reqFor(i.id), qs = rq && reqStatus(rq);
   if (rq && qs.st==="approved" && qs.other) return `<div class="proposal" style="margin-top:0"><span class="badge ok">approved</span> <b>${i.prop.title}</b>
@@ -2322,7 +2337,7 @@ function proposalPane(i){
       <div class="notice" style="margin:0 0 10px;background:var(--ok-soft)"><div><div class="tt">Dry run passed</div>${i.prop.dry} ${S.twin==="stale"&&i.ctx==="staging-eu"?"The evidence is stale, so approving runs the dry run again first.":"Approving runs it again first."}</div></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${rq&&aprGate(rq)?`<button class="btn primary" disabled>${ic("check")}Approve</button>`:`<button class="btn primary" data-confirm="${i.prop.key}" data-cx="${i.ctx}" data-ns="${i.prop.ns}" data-name="${i.prop.name}" data-kind="${i.prop.kind}" data-inc="${i.id}">${ic("check")}Approve</button>`}
         <button class="btn" data-act="twdecline" data-id="${i.id}" ${rq&&aprGate(rq)&&aprGate(rq).nodecline?"disabled":""}>${ic("x")}Decline</button><button class="btn ghost" data-act="askwhy">Ask the assistant</button></div>
-      ${rq&&aprGate(rq)?`<div class="notice warn" style="margin:10px 0 0"><div>${aprGate(rq).why}</div></div>`:""}${rq?`<div class="muted" style="font-size:12px;margin-top:8px">Approval request <a class="cite" data-go="approvals">${rq.code}</a>, proposed 13:17:52, waiting.</div>`:""}<div class="muted" style="font-size:12px;margin-top:10px">The twin only proposes. Approve opens the same confirmation as a click you make yourself, with the typed name on protected contexts.${eks?` Approvers: members of group <code>sre-oncall</code> (Priya Nair, Tomas Ruiz). You are signed in as ${me}. The change runs as the approver; the twin's own account cannot write.`:""}</div></div>`;
+      ${rq&&aprGate(rq)?`<div class="notice warn" style="margin:10px 0 0"><div>${aprGate(rq).why}</div></div>`:""}${rq?`<div class="muted" style="font-size:12px;margin-top:8px">Approval request <a class="cite" data-go="approvals">${rq.code}</a>, proposed 13:17:52, waiting.</div>`:""}<div class="muted" style="font-size:12px;margin-top:10px">The twin only proposes. Approve opens the same confirmation as a click you make yourself. On a production context the proposal is a pull request draft instead (A11).${eks?` Approvers: members of group <code>sre-oncall</code> (Priya Nair, Tomas Ruiz). You are signed in as ${me}. The change runs as the approver; the twin's own account cannot write.`:""}</div></div>`;
   if (i.ask) return `<div class="proposal" style="margin-top:0"><span class="badge warn">waiting on you</span> <b>No proposal yet</b>
       <div style="margin:8px 0"><b>Question:</b> ${i.ask.q}</div><div class="muted">Asked of ${i.ask.who}. A rollback would be a proposal like any other, with a dry run; the twin will not make one until someone answers.</div>
       <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn" data-act="twmsg" data-msg="The twin will draft the rollback proposal and dry run for your review">Ask the twin to propose the rollback</button><button class="btn" data-act="twmsg" data-msg="Marked handled: the twin keeps watching and reopens if the signal stays">Mark as handled</button></div></div>`;
