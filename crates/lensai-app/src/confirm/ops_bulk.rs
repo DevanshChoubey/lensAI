@@ -19,6 +19,9 @@ use std::fmt;
 pub(super) const DONE_NOTE: &str = "Sync requested for each application. The controller decides \
                                     what it applies; each row updates when it reports";
 
+/// The target's namespace when the applications are in more than one.
+const SEVERAL: &str = "several, named below";
+
 /// One application to sync: where it is and its prepare, already started.
 pub struct BulkItem {
     /// Its namespace.
@@ -102,13 +105,32 @@ impl BulkDialog {
         }
     }
 
-    /// The namespace every application is in, if they share one.
-    pub(super) fn namespace(&self) -> Option<&str> {
-        let first = self.entries.first()?.dialog.namespace.as_deref()?;
+    /// The target's namespace: the one every application is in, or, when they differ, words
+    /// that say so (each line below names its own). Never "cluster-scoped": Applications are
+    /// namespaced.
+    pub(super) fn namespace(&self) -> &str {
+        let first = self
+            .entries
+            .first()
+            .and_then(|e| e.dialog.namespace.as_deref());
+        match first {
+            Some(ns)
+                if self
+                    .entries
+                    .iter()
+                    .all(|e| e.dialog.namespace.as_deref() == Some(ns)) =>
+            {
+                ns
+            }
+            Some(_) | None => SEVERAL,
+        }
+    }
+
+    /// Whether any application's plan asks for its name typed (a protected context).
+    pub(super) fn protected(&self) -> bool {
         self.entries
             .iter()
-            .all(|e| e.dialog.namespace.as_deref() == Some(first))
-            .then_some(first)
+            .any(|e| e.dialog.facts.as_ref().is_some_and(|f| f.needs_typed_name))
     }
 
     /// True while any dry run is still on its way.

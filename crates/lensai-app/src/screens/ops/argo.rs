@@ -197,10 +197,15 @@ fn apply(bar: Option<Bar>, sub: &mut Sub, ticks: Ticks, out: &mut Vec<Out>) {
     }
 }
 
-/// The namespace every ticked application shares, if they share one.
+/// The namespace every ticked application shares, or words that say they differ (never `None`,
+/// which would read as cluster-scoped).
 fn common_namespace(apps: &[(String, String)]) -> Option<&str> {
     let first = apps.first().map(|(ns, _)| ns.as_str())?;
-    apps.iter().all(|(ns, _)| ns == first).then_some(first)
+    Some(if apps.iter().all(|(ns, _)| ns == first) {
+        first
+    } else {
+        "several"
+    })
 }
 
 /// Draws the header filter and returns the applications it lets through. ↓ or Enter in the
