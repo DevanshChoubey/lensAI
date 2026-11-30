@@ -96,7 +96,7 @@ Some limits stay in force after the delegation:
 ## Waves 10 to 13 (`wave-10.md` to `wave-13.md`), 2026-11-30
 
 Source: the owner asked to turn a commercial desktop app's paid features from 2023 to 2026 into an open
-plan (`docs/research/desktop-k8s-release-features-2023-2026.md`). Clean room: the notes say what to
+plan (a private research catalogue of public release notes (kept outside the repo)). Clean room: the notes say what to
 build, and the mock decides how it looks.
 
 | # | Choice |

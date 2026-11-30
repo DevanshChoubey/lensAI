@@ -1,7 +1,7 @@
 # Wave 11: scaling (HPA v2, VPA, KEDA, Karpenter) and secret sync (External Secrets)
 
 Builds on Wave 10 step 0 (presence, generic watch, gated patch, Managed-by). Capability list from
-`docs/research/desktop-k8s-release-features-2023-2026.md`; design only from the mock.
+a private research catalogue of public release notes (kept outside the repo); design only from the mock.
 
 Done when:
 

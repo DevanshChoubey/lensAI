@@ -1,6 +1,6 @@
 # Wave 12: security findings, access review and spend
 
-Builds on Wave 10 step 0. Capability list from `docs/research/desktop-k8s-release-features-2023-2026.md`;
+Builds on Wave 10 step 0. Capability list from a private research catalogue of public release notes (kept outside the repo);
 design only from the mock.
 
 Done when:
