@@ -5,9 +5,9 @@ use std::sync::Arc;
 use k8s_openapi::api::networking::v1::Ingress;
 use kube::api::ListParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;

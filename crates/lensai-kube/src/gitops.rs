@@ -5,10 +5,10 @@ use kube::{
     core::{ApiResource, GroupVersionKind},
     Api, Client,
 };
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]

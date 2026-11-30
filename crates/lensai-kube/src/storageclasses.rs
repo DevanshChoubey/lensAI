@@ -5,9 +5,9 @@ use std::sync::Arc;
 use k8s_openapi::api::storage::v1::StorageClass;
 use kube::api::ListParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -81,10 +81,13 @@ pub fn list_storageclasses_capability(cache: Arc<ClientCache>) -> Capability {
                     .await
                     .map_err(CapabilityError::Handler)?;
                 let api: Api<StorageClass> = Api::all(client);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list storageclasses timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| {
+                            CapabilityError::Handler("list storageclasses timed out".into())
+                        })?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 Ok(ListStorageClassesOut {
                     storageclasses: list.items.into_iter().map(summarise).collect(),
                 })

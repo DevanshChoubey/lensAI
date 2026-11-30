@@ -31,12 +31,12 @@ use super::signing;
 use super::trust::{Delegations, Signer};
 use crate::durable;
 use base64::Engine as _;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use lensai_plugin_host::{
     is_format_character, Manifest, ValidationCode as Code, ValidationErrors, MAX_MANIFEST_BYTES,
 };
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read};
@@ -682,7 +682,11 @@ impl Sink for Writer<'_> {
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(
             &mut options,
-            if path.starts_with("bin/") { 0o700 } else { 0o600 },
+            if path.starts_with("bin/") {
+                0o700
+            } else {
+                0o600
+            },
         );
         let mut file = options.open(&target)?;
         io::copy(content, &mut file)?;

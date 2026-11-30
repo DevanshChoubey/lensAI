@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use kube::api::{Api, DynamicObject, ListParams, Patch, PatchParams, ValidationDirective};
 use kube::core::{discovery::Scope, ApiResource, GroupVersionKind};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use similar::{ChangeTag, TextDiff};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -221,8 +221,9 @@ pub(crate) fn resolve_kind(
             ("plural", p, NameRule::Label),
         ] {
             if !(what == "group" && value.is_empty()) {
-                check_name(value, rule)
-                    .map_err(|why| CapabilityError::Handler(format!("{what} {value:?} is not valid: {why}")))?;
+                check_name(value, rule).map_err(|why| {
+                    CapabilityError::Handler(format!("{what} {value:?} is not valid: {why}"))
+                })?;
             }
         }
         let namespaced = namespace.is_some_and(|s| !s.is_empty());
@@ -1601,8 +1602,9 @@ async fn diff_documents(
             .and_then(|o| o.metadata.resource_version.clone());
         let exists = current.is_some();
         let current_json = match current {
-            Some(o) => serde_json::to_value(o)
-                .map_err(|e| CapabilityError::Handler(e.to_string()))?,
+            Some(o) => {
+                serde_json::to_value(o).map_err(|e| CapabilityError::Handler(e.to_string()))?
+            }
             None => serde_json::json!({}),
         };
 
@@ -1620,8 +1622,8 @@ async fn diff_documents(
         .await
         .map_err(|_| CapabilityError::Handler("diff dry-run timed out".into()))?
         .map_err(|e| CapabilityError::Handler(clean_kube_error(e)))?;
-        let proposed_json = serde_json::to_value(proposed)
-            .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+        let proposed_json =
+            serde_json::to_value(proposed).map_err(|e| CapabilityError::Handler(e.to_string()))?;
 
         documents.push(diff_document(
             r.kind,
@@ -2254,7 +2256,12 @@ metadata:
                     let mut buf = vec![0u8; 16384];
                     let n = stream.read(&mut buf).await.unwrap_or(0);
                     let req = String::from_utf8_lossy(&buf[..n]).to_string();
-                    let body = if req.starts_with("PATCH") { proposed } else { current }.to_string();
+                    let body = if req.starts_with("PATCH") {
+                        proposed
+                    } else {
+                        current
+                    }
+                    .to_string();
                     let response = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                         body.len(),
@@ -2283,14 +2290,20 @@ metadata:
     const SECRET_DRAFT: &str =
         "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  namespace: team\ndata:\n  token: bmV3LWZpeHR1cmUtdmFsdWU=\n";
 
-    async fn diff_with(capability: Capability, yaml: &str) -> Result<serde_json::Value, CapabilityError> {
+    async fn diff_with(
+        capability: Capability,
+        yaml: &str,
+    ) -> Result<serde_json::Value, CapabilityError> {
         (capability.handler)(serde_json::json!({ "context": "fake", "namespace": "team", "name": "db", "yaml": yaml })).await
     }
 
     async fn cache_for_secret_diff() -> Arc<ClientCache> {
         let cache = ClientCache::new(PathBuf::from("/x"));
         cache
-            .preload("fake", diff_server(secret_with(OLD_TOKEN), secret_with(NEW_TOKEN)).await)
+            .preload(
+                "fake",
+                diff_server(secret_with(OLD_TOKEN), secret_with(NEW_TOKEN)).await,
+            )
             .await;
         cache
     }
@@ -2307,14 +2320,20 @@ metadata:
 
     #[tokio::test(flavor = "multi_thread")]
     async fn the_diff_secret_handler_shows_a_changed_value_on_both_sides() {
-        let out = diff_with(diff_secret_capability(cache_for_secret_diff().await), SECRET_DRAFT)
-            .await
-            .expect("the fake API server answers");
+        let out = diff_with(
+            diff_secret_capability(cache_for_secret_diff().await),
+            SECRET_DRAFT,
+        )
+        .await
+        .expect("the fake API server answers");
         let doc = &out["documents"][0];
         assert_eq!(doc["changed"], true, "a changed value is a change");
         let text = doc["rows"].to_string();
         assert!(text.contains(OLD_TOKEN), "the live value is on the left");
-        assert!(text.contains(NEW_TOKEN), "the draft's value is on the right");
+        assert!(
+            text.contains(NEW_TOKEN),
+            "the draft's value is on the right"
+        );
         assert_eq!(doc["currentResourceVersion"], "7");
     }
 
@@ -2322,12 +2341,21 @@ metadata:
     /// an MCP client can read without the gate is what it was.
     #[tokio::test(flavor = "multi_thread")]
     async fn the_ungated_diff_still_blanks_the_same_secret() {
-        let out = diff_with(diff_manifest_capability(cache_for_secret_diff().await), SECRET_DRAFT)
-            .await
-            .expect("the fake API server answers");
+        let out = diff_with(
+            diff_manifest_capability(cache_for_secret_diff().await),
+            SECRET_DRAFT,
+        )
+        .await
+        .expect("the fake API server answers");
         let text = out.to_string();
-        assert!(!text.contains(OLD_TOKEN), "the live value left the ungated diff");
-        assert!(!text.contains(NEW_TOKEN), "the draft's value left the ungated diff");
+        assert!(
+            !text.contains(OLD_TOKEN),
+            "the live value left the ungated diff"
+        );
+        assert!(
+            !text.contains(NEW_TOKEN),
+            "the draft's value left the ungated diff"
+        );
     }
 
     /// The confirm names one Secret, from the arguments, so the call is held to
@@ -2335,8 +2363,11 @@ metadata:
     /// revealed under a prompt that never named it.
     #[tokio::test(flavor = "multi_thread")]
     async fn diff_secret_refuses_more_than_one_document() {
-        let two = format!("{SECRET_DRAFT}---
-{}", SECRET_DRAFT.replace("name: db", "name: other"));
+        let two = format!(
+            "{SECRET_DRAFT}---
+{}",
+            SECRET_DRAFT.replace("name: db", "name: other")
+        );
         let err = diff_with(diff_secret_capability(cache_for_secret_diff().await), &two)
             .await
             .expect_err("two documents under one confirm");
@@ -2349,10 +2380,16 @@ metadata:
             SECRET_DRAFT.replace("name: db", "name: other"),
             SECRET_DRAFT.replace("namespace: team", "namespace: elsewhere"),
         ] {
-            let err = diff_with(diff_secret_capability(cache_for_secret_diff().await), &draft)
-                .await
-                .expect_err("the document must be the Secret the confirm names");
-            assert!(err.to_string().contains("team/db"), "says which Secret it was asked for: {err}");
+            let err = diff_with(
+                diff_secret_capability(cache_for_secret_diff().await),
+                &draft,
+            )
+            .await
+            .expect_err("the document must be the Secret the confirm names");
+            assert!(
+                err.to_string().contains("team/db"),
+                "says which Secret it was asked for: {err}"
+            );
         }
     }
 
@@ -2362,7 +2399,8 @@ metadata:
         let fields = lensai_capability::confirm_fields(
             &serde_json::json!({ "context": "prod", "namespace": "team", "name": "db", "yaml": SECRET_DRAFT }),
         );
-        let text = lensai_capability::render_confirm(cap.annotations.confirm.unwrap(), &fields).unwrap();
+        let text =
+            lensai_capability::render_confirm(cap.annotations.confirm.unwrap(), &fields).unwrap();
         assert!(text.contains("team/db"), "{text}");
         assert!(text.contains("prod"), "{text}");
     }

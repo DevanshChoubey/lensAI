@@ -49,10 +49,10 @@ use http::Request;
 use k8s_openapi::api::core::v1::Service;
 use kube::api::ListParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -163,8 +163,15 @@ pub fn candidates(services: &[Service]) -> Vec<PrometheusCandidate> {
             .unwrap_or_default();
         // The label names the component; the Service name is the release plus
         // the component, so both are tested against the same exclusions.
-        let subject = if labelled.is_empty() { name.clone() } else { labelled };
-        if NOT_A_QUERY_API.iter().any(|bad| name.contains(bad) || subject.contains(bad)) {
+        let subject = if labelled.is_empty() {
+            name.clone()
+        } else {
+            labelled
+        };
+        if NOT_A_QUERY_API
+            .iter()
+            .any(|bad| name.contains(bad) || subject.contains(bad))
+        {
             continue;
         }
         let Some(flavour) = flavour_of(&subject).or_else(|| flavour_of(&name)) else {
@@ -180,7 +187,11 @@ pub fn candidates(services: &[Service]) -> Vec<PrometheusCandidate> {
             flavour,
         });
     }
-    out.sort_by(|a, b| a.namespace.cmp(&b.namespace).then(a.service.cmp(&b.service)));
+    out.sort_by(|a, b| {
+        a.namespace
+            .cmp(&b.namespace)
+            .then(a.service.cmp(&b.service))
+    });
     out
 }
 
@@ -231,8 +242,14 @@ pub fn parse_instant(body: &Value) -> Result<Vec<Sample>, String> {
     match body.get("status").and_then(Value::as_str) {
         Some("success") => {}
         Some("error") => {
-            let kind = body.get("errorType").and_then(Value::as_str).unwrap_or("error");
-            let detail = body.get("error").and_then(Value::as_str).unwrap_or("no detail");
+            let kind = body
+                .get("errorType")
+                .and_then(Value::as_str)
+                .unwrap_or("error");
+            let detail = body
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("no detail");
             return Err(format!("{kind}: {detail}"));
         }
         _ => return Err("not a Prometheus query response".into()),
@@ -255,11 +272,18 @@ pub fn parse_instant(body: &Value) -> Result<Vec<Sample>, String> {
                 .and_then(|raw| raw.parse::<f64>().ok())
                 .filter(|v| v.is_finite());
             return Ok(value
-                .map(|value| Sample { labels: BTreeMap::new(), value })
+                .map(|value| Sample {
+                    labels: BTreeMap::new(),
+                    value,
+                })
                 .into_iter()
                 .collect());
         }
-        Some(other) => return Err(format!("unsupported result type `{other}` for an instant query")),
+        Some(other) => {
+            return Err(format!(
+                "unsupported result type `{other}` for an instant query"
+            ))
+        }
     }
     let mut out = Vec::with_capacity(result.len());
     for entry in result {
@@ -317,10 +341,11 @@ pub fn prometheus_discover_capability(cache: Arc<ClientCache>) -> Capability {
                 // Every namespace: a monitoring stack is rarely in the one a
                 // reader happens to be looking at.
                 let api: Api<Service> = Api::all(client);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list services timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| CapabilityError::Handler("list services timed out".into()))?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 Ok(DiscoverOut {
                     candidates: candidates(&list.items),
                 })
@@ -407,7 +432,12 @@ mod tests {
     use serde_json::json;
     use std::path::PathBuf;
 
-    fn service(namespace: &str, name: &str, labels: &[(&str, &str)], ports: &[(&str, i32)]) -> Service {
+    fn service(
+        namespace: &str,
+        name: &str,
+        labels: &[(&str, &str)],
+        ports: &[(&str, i32)],
+    ) -> Service {
         Service {
             metadata: ObjectMeta {
                 name: Some(name.into()),
@@ -415,7 +445,12 @@ mod tests {
                 labels: if labels.is_empty() {
                     None
                 } else {
-                    Some(labels.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect())
+                    Some(
+                        labels
+                            .iter()
+                            .map(|(k, v)| (k.to_string(), v.to_string()))
+                            .collect(),
+                    )
                 },
                 ..Default::default()
             },
@@ -492,10 +527,25 @@ mod tests {
         // like the wrong address.
         let found = candidates(&[
             service("monitoring", "prometheus-operator", &[], &[("http", 8080)]),
-            service("monitoring", "prometheus-node-exporter", &[], &[("metrics", 9100)]),
-            service("monitoring", "prometheus-kube-state-metrics", &[], &[("http", 8080)]),
+            service(
+                "monitoring",
+                "prometheus-node-exporter",
+                &[],
+                &[("metrics", 9100)],
+            ),
+            service(
+                "monitoring",
+                "prometheus-kube-state-metrics",
+                &[],
+                &[("http", 8080)],
+            ),
             service("monitoring", "alertmanager-operated", &[], &[("web", 9093)]),
-            service("monitoring", "prometheus-pushgateway", &[], &[("http", 9091)]),
+            service(
+                "monitoring",
+                "prometheus-pushgateway",
+                &[],
+                &[("http", 9091)],
+            ),
             service("monitoring", "prometheus-adapter", &[], &[("https", 443)]),
         ]);
         assert_eq!(found, vec![], "none of these answers PromQL");
@@ -535,7 +585,10 @@ mod tests {
     fn a_prometheus_on_no_recognisable_port_is_not_offered() {
         // Better nothing than a guess: a wrong port fails as a timeout, which
         // is the least legible failure there is.
-        assert_eq!(candidates(&[service("m", "prometheus", &[], &[("", 1234)])]), vec![]);
+        assert_eq!(
+            candidates(&[service("m", "prometheus", &[], &[("", 1234)])]),
+            vec![]
+        );
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! A plain HTTP/1.1 server on loopback, standing in for Prometheus, Loki or
 //! Tempo, and an unlocked vault: what the `network.http` (#568) and provider
 //! (#569) tests drive the broker's real client against.
-use serde_json::Value;
 use lensai_plugin_host::{HostRule, SecretStore, SecretValue};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};

@@ -1,10 +1,6 @@
 //! Constrained, scoped Kubernetes Jobs run for an installed app.
 
 use futures::AsyncReadExt;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::json;
-use sha2::{Digest, Sha256};
 use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
 use lensai_kube::k8s_openapi::api::batch::v1::Job;
 use lensai_kube::k8s_openapi::api::core::v1::{ConfigMap, Pod, ServiceAccount};
@@ -13,6 +9,10 @@ use lensai_kube::kube::api::{
     DeleteParams, ListParams, LogParams, PostParams, Preconditions, PropagationPolicy,
 };
 use lensai_kube::kube::{Api, Client};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -966,8 +966,7 @@ mod tests {
         }}]);
         value["contributions"] = json!({"pages":[],"detailTabs":[],"detailLinks":[]});
         let core = super::super::tests::fake_core();
-        let manifest: lensai_plugin_host::Manifest =
-            serde_json::from_value(value.clone()).unwrap();
+        let manifest: lensai_plugin_host::Manifest = serde_json::from_value(value.clone()).unwrap();
         super::super::validate_app(&manifest, &["k8s.runJob".into()], core.clone()).unwrap();
         assert!(super::super::validate_app(&manifest, &[], core.clone()).is_err());
         for (key, bad) in [

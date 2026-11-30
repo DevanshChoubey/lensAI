@@ -141,9 +141,16 @@ pub(super) fn register(
     ));
     // The generic endpoint carries the highest primitive impact. Per-action
     // wording and impact come exclusively from the host primitive metadata.
-    reg.register(Capability::typed::<Action, Value, _, _>("extensions.action", "Run a declared action on an app resource; requires explicit confirmation", Annotations::MUTATING.with_impact(lensai_capability::Impact::High).with_confirm("Run the declared action[ ({action})][ on {resource}][ in cluster {cluster}]?"), move |input| {
-        run_action(path.clone(), core.clone(), cache.clone(), input)
-    }));
+    reg.register(Capability::typed::<Action, Value, _, _>(
+        "extensions.action",
+        "Run a declared action on an app resource; requires explicit confirmation",
+        Annotations::MUTATING
+            .with_impact(lensai_capability::Impact::High)
+            .with_confirm(
+                "Run the declared action[ ({action})][ on {resource}][ in cluster {cluster}]?",
+            ),
+        move |input| run_action(path.clone(), core.clone(), cache.clone(), input),
+    ));
 }
 /// `extensions.action`: the app, its revision, the cluster and the kind checked again,
 /// then the declared action run through its primitive with the app's settings as saved
@@ -157,13 +164,27 @@ pub(super) async fn run_action(
 ) -> Result<Value, CapabilityError> {
     let binding_name = input.resource.capability.clone();
     let (resource, plugin) = resolve(path, core.clone(), cache, input.resource).await?;
-    if !plugin.manifest.actions.iter().any(|a| a.name == input.action && a.resource == binding_name) {
-        return Err(CapabilityError::InvalidInput("This action is not declared for the selected resource".into()));
+    if !plugin
+        .manifest
+        .actions
+        .iter()
+        .any(|a| a.name == input.action && a.resource == binding_name)
+    {
+        return Err(CapabilityError::InvalidInput(
+            "This action is not declared for the selected resource".into(),
+        ));
     }
     let id = format!("plugin/{}/{}", plugin.manifest.id, input.action);
     let mut registry = Registry::new();
     // The settings as saved now, read with the app above (#542).
-    let _registration = PluginHost::new(core).register_with_settings(&mut registry, plugin.manifest, &plugin.grants, &plugin.settings).map_err(CapabilityError::Handler)?;
+    let _registration = PluginHost::new(core)
+        .register_with_settings(
+            &mut registry,
+            plugin.manifest,
+            &plugin.grants,
+            &plugin.settings,
+        )
+        .map_err(CapabilityError::Handler)?;
     registry.invoke(&id, json!({"context":resource.context,"namespace":resource.namespace,"name":resource.name,"uid":input.uid,"resourceVersion":input.resource_version})).await
 }
 #[cfg(test)]
@@ -377,9 +398,10 @@ mod tests {
         }
         super::super::tests::serve_crds(&mut core, &["applications.argoproj.io/v1alpha1"]);
         let core = Arc::new(core);
-        let mut manifest: Value =
-            serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json"))
-                .unwrap();
+        let mut manifest: Value = serde_json::from_str(include_str!(
+            "../../../../testdata/backend/examples/extensions/argocd.json"
+        ))
+        .unwrap();
         manifest["id"] = json!("org.example.argocd");
         mutate(
             &path,
@@ -444,10 +466,13 @@ mod tests {
         assert_eq!(result["resourceVersion"], "2");
         let mcp = lensai_capability_mcp::McpServer::new(Arc::new(reg));
         let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"extensions.action","arguments":payload}});
-        let response =
-            lensai_capability_mcp::stdio::handle_request(&mcp, &request, lensai_capability_mcp::Transport::Stdio)
-                .await
-                .unwrap();
+        let response = lensai_capability_mcp::stdio::handle_request(
+            &mcp,
+            &request,
+            lensai_capability_mcp::Transport::Stdio,
+        )
+        .await
+        .unwrap();
         assert_eq!(response["result"]["isError"], true);
         mutate(
             &path,
@@ -525,8 +550,10 @@ mod declaration_tests {
     use super::*;
     #[test]
     fn flux_and_argo_actions_preserve_existing_patches_and_preconditions() {
-        let flux =
-            Manifest::parse(include_str!("../../../../testdata/backend/examples/extensions/flux.json")).unwrap();
+        let flux = Manifest::parse(include_str!(
+            "../../../../testdata/backend/examples/extensions/flux.json"
+        ))
+        .unwrap();
         assert_eq!(flux.actions.len(), 29);
         for reader in &flux.capabilities {
             let actions: Vec<_> = flux
@@ -599,8 +626,10 @@ mod declaration_tests {
                 }
             }
         }
-        let argo =
-            Manifest::parse(include_str!("../../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
+        let argo = Manifest::parse(include_str!(
+            "../../../../testdata/backend/examples/extensions/argocd.json"
+        ))
+        .unwrap();
         assert_eq!(argo.actions.len(), 3);
         let sync = argo.actions.iter().find(|a| a.name == "sync").unwrap();
         assert_eq!(

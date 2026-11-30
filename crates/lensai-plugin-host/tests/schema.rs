@@ -1,6 +1,6 @@
 //! The committed manifest JSON Schema is what editors and CI validate manifests against.
-use serde_json::{json, Value};
 use lensai_plugin_host::{negotiate_api_version, Manifest, API_FIELDS, SUPPORTED_API_VERSIONS};
+use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
 /// The published URL a manifest written for `version`'s line names in `$schema`.
@@ -57,7 +57,10 @@ fn committed_manifest_schema_matches_the_contract() {
 
 /// Every example manifest, so a new one cannot skip these checks.
 fn examples() -> Vec<(String, String)> {
-    let dir = format!("{}/../../testdata/backend/examples/extensions", env!("CARGO_MANIFEST_DIR"));
+    let dir = format!(
+        "{}/../../testdata/backend/examples/extensions",
+        env!("CARGO_MANIFEST_DIR")
+    );
     let mut examples: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|entry| entry.unwrap().path())

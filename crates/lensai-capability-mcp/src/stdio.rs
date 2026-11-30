@@ -120,12 +120,20 @@ fn rejected_tool_call(
         app,
         cluster,
         resource,
-        error: Some(crate::audit::redact_call_error(name, &message, args, &redacted_args)),
+        error: Some(crate::audit::redact_call_error(
+            name,
+            &message,
+            args,
+            &redacted_args,
+        )),
         args: redacted_args,
         decision: "auto",
         outcome: crate::audit::OUTCOME_REJECTED,
     });
-    ok(id, json!({"content":[{"type":"text","text":message}],"isError":true}))
+    ok(
+        id,
+        json!({"content":[{"type":"text","text":message}],"isError":true}),
+    )
 }
 
 /// A `notifications/resources/updated` message. Carries only the URI — the
@@ -195,13 +203,23 @@ pub(crate) async fn assistant_refuses_subscription(
         return None;
     }
     let id = req.get("id").cloned()?;
-    let uri = req.pointer("/params/uri").and_then(Value::as_str).unwrap_or("");
-    let Ok(crate::resources::ResourceUri::Object { context, .. }) = crate::resources::ResourceUri::parse(uri) else {
+    let uri = req
+        .pointer("/params/uri")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let Ok(crate::resources::ResourceUri::Object { context, .. }) =
+        crate::resources::ResourceUri::parse(uri)
+    else {
         return None;
     };
-    let refusal = assistant_allows(server, "resources/subscribe", &json!({ "context": context }), true)
-        .await
-        .err()?;
+    let refusal = assistant_allows(
+        server,
+        "resources/subscribe",
+        &json!({ "context": context }),
+        true,
+    )
+    .await
+    .err()?;
     server.audit().record(crate::audit::AuditRecord {
         result_bytes: None,
         source: transport.into(),
@@ -259,24 +277,24 @@ pub async fn handle_request_as(
                 json!({})
             };
             Some(ok(
-            id?,
-            json!({
-                "protocolVersion": version,
-                // Both transports can push now: stdio on its own stdout, HTTP
-                // on the GET /mcp SSE stream (#193) — so `subscribe` is
-                // truthfully true everywhere. `listChanged` is false because
-                // the resource list is two fixed entries plus templates and
-                // never changes at runtime.
-                "capabilities": {
-                    "tools": tools,
-                    "prompts": {},
-                    "resources": {
-                        "subscribe": true,
-                        "listChanged": false
-                    }
-                },
-                "serverInfo": { "name": "srelens", "version": env!("CARGO_PKG_VERSION") }
-            }),
+                id?,
+                json!({
+                    "protocolVersion": version,
+                    // Both transports can push now: stdio on its own stdout, HTTP
+                    // on the GET /mcp SSE stream (#193) — so `subscribe` is
+                    // truthfully true everywhere. `listChanged` is false because
+                    // the resource list is two fixed entries plus templates and
+                    // never changes at runtime.
+                    "capabilities": {
+                        "tools": tools,
+                        "prompts": {},
+                        "resources": {
+                            "subscribe": true,
+                            "listChanged": false
+                        }
+                    },
+                    "serverInfo": { "name": "srelens", "version": env!("CARGO_PKG_VERSION") }
+                }),
             ))
         }
         "ping" => Some(ok(id?, json!({}))),
@@ -341,11 +359,15 @@ pub async fn handle_request_as(
             // raised. The setting guard first — it holds while the assistant
             // is on — then the setting as it is now.
             if let Some(refusal) = crate::assistant::guarded_setting(name, &args) {
-                return Some(rejected_tool_call(server, id?, transport, name, &args, sensitive, refusal));
+                return Some(rejected_tool_call(
+                    server, id?, transport, name, &args, sensitive, refusal,
+                ));
             }
             let schema_has_context = takes_context(&registry, name);
             if let Err(refusal) = assistant_allows(server, name, &args, schema_has_context).await {
-                return Some(rejected_tool_call(server, id?, transport, name, &args, sensitive, refusal));
+                return Some(rejected_tool_call(
+                    server, id?, transport, name, &args, sensitive, refusal,
+                ));
             }
 
             if let Some(mut request) = McpServer::consent_request_in(&registry, name, &raw_args) {
@@ -361,26 +383,80 @@ pub async fn handle_request_as(
                     // Caller-supplied prose or revision is never used for consent.
                     let preview_args = match install_preview(server, &args).await {
                         Ok(preview_args) => preview_args,
-                        Err(error) => return Some(rejected_tool_call(server, id?, transport, name, &args, sensitive, format!("Could not review app access: {error}"))),
+                        Err(error) => {
+                            return Some(rejected_tool_call(
+                                server,
+                                id?,
+                                transport,
+                                name,
+                                &args,
+                                sensitive,
+                                format!("Could not review app access: {error}"),
+                            ))
+                        }
                     };
-                    let preview = match server.call_tool("extensions.validate", preview_args).await {
+                    let preview = match server.call_tool("extensions.validate", preview_args).await
+                    {
                         Ok(value) => value,
-                        Err(error) => return Some(rejected_tool_call(server, id?, transport, name, &args, sensitive, format!("Could not review app access: {error}"))),
+                        Err(error) => {
+                            return Some(rejected_tool_call(
+                                server,
+                                id?,
+                                transport,
+                                name,
+                                &args,
+                                sensitive,
+                                format!("Could not review app access: {error}"),
+                            ))
+                        }
                     };
-                    if preview["errors"].as_array().is_none_or(|errors| !errors.is_empty()) {
-                        return Some(rejected_tool_call(server, id?, transport, name, &args, sensitive, format!("App validation failed: {}", preview["errors"])));
+                    if preview["errors"]
+                        .as_array()
+                        .is_none_or(|errors| !errors.is_empty())
+                    {
+                        return Some(rejected_tool_call(
+                            server,
+                            id?,
+                            transport,
+                            name,
+                            &args,
+                            sensitive,
+                            format!("App validation failed: {}", preview["errors"]),
+                        ));
                     }
                     let Some(diff) = preview.get("permissionDiff") else {
-                        return Some(rejected_tool_call(server, id?, transport, name, &args, sensitive, "Could not review app access: host returned no permission diff".into()));
+                        return Some(rejected_tool_call(
+                            server,
+                            id?,
+                            transport,
+                            name,
+                            &args,
+                            sensitive,
+                            "Could not review app access: host returned no permission diff".into(),
+                        ));
                     };
                     if let Some(revision) = diff["previousRevision"].as_u64() {
                         args["reviewedRevision"] = json!(revision);
                     } else if let Some(object) = args.as_object_mut() {
                         object.remove("reviewedRevision");
                     }
-                    let describe = |field: &str| diff[field].as_array().map(|items| items.iter().filter_map(Value::as_str)
-                        .map(|item| item.chars().flat_map(char::escape_default).collect::<String>())
-                        .collect::<Vec<_>>().join(", ")).unwrap_or_default();
+                    let describe = |field: &str| {
+                        diff[field]
+                            .as_array()
+                            .map(|items| {
+                                items
+                                    .iter()
+                                    .filter_map(Value::as_str)
+                                    .map(|item| {
+                                        item.chars()
+                                            .flat_map(char::escape_default)
+                                            .collect::<String>()
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            })
+                            .unwrap_or_default()
+                    };
                     let unchanged = diff["unchanged"].as_array().map_or(0, Vec::len);
                     request.confirm_text = Some(format!(
                         "Install app with access changes? Added: {}. Removed: {}. {unchanged} unchanged access item{}.",
@@ -392,7 +468,8 @@ pub async fn handle_request_as(
                     server.confirm_policy().confirm(&request).await
                 {
                     let redacted_args = crate::audit::redact(&args, sensitive);
-                    let (app, cluster, resource) = crate::audit::describe_call_target(name, &args, &redacted_args);
+                    let (app, cluster, resource) =
+                        crate::audit::describe_call_target(name, &args, &redacted_args);
                     server.audit().record(crate::audit::AuditRecord {
                         result_bytes: None,
                         source: transport.into(),
@@ -400,7 +477,12 @@ pub async fn handle_request_as(
                         app,
                         cluster,
                         resource,
-                        error: Some(crate::audit::redact_call_error(name, &reason, &args, &redacted_args)),
+                        error: Some(crate::audit::redact_call_error(
+                            name,
+                            &reason,
+                            &args,
+                            &redacted_args,
+                        )),
                         args: redacted_args,
                         decision: "denied",
                         // Nothing ran: the refusal is the whole event.
@@ -424,8 +506,12 @@ pub async fn handle_request_as(
                 }
                 // The prompt can stay open for a while: a switch flipped
                 // meanwhile still wins over the approval.
-                if let Err(refusal) = assistant_allows(server, name, &args, schema_has_context).await {
-                    return Some(rejected_tool_call(server, id?, transport, name, &args, sensitive, refusal));
+                if let Err(refusal) =
+                    assistant_allows(server, name, &args, schema_has_context).await
+                {
+                    return Some(rejected_tool_call(
+                        server, id?, transport, name, &args, sensitive, refusal,
+                    ));
                 }
                 decision = "approved";
             }
@@ -541,9 +627,8 @@ pub async fn handle_request_as(
                 .and_then(Value::as_str)
                 .unwrap_or("");
 
-            let planned = crate::resources::ResourceUri::parse(uri_str).and_then(|uri| {
-                crate::resources::plan_read(&uri, server.kind_resolver().as_ref())
-            });
+            let planned = crate::resources::ResourceUri::parse(uri_str)
+                .and_then(|uri| crate::resources::plan_read(&uri, server.kind_resolver().as_ref()));
 
             let read = match planned {
                 Ok(r) => r,
@@ -562,12 +647,18 @@ pub async fn handle_request_as(
                 })
                 .to_string()
             } else {
-                let capability_id =
-                    read.capability.capability_id().expect("the None arm returned above");
+                let capability_id = read
+                    .capability
+                    .capability_id()
+                    .expect("the None arm returned above");
                 // #968: a resource read reaches a cluster as surely as a tool call.
-                let schema_has_context = takes_context(&*server.resolve(capability_id).await, capability_id);
-                if let Err(refusal) = assistant_allows(server, capability_id, &read.args, schema_has_context).await {
-                    let redacted_args = crate::audit::redact(&read.args, server.is_sensitive(capability_id));
+                let schema_has_context =
+                    takes_context(&*server.resolve(capability_id).await, capability_id);
+                if let Err(refusal) =
+                    assistant_allows(server, capability_id, &read.args, schema_has_context).await
+                {
+                    let redacted_args =
+                        crate::audit::redact(&read.args, server.is_sensitive(capability_id));
                     let (app, cluster, resource) = crate::audit::describe_target(&redacted_args);
                     server.audit().record(crate::audit::AuditRecord {
                         result_bytes: None,
@@ -811,7 +902,10 @@ pub(crate) fn handle_subscription(
             let generation = *my_generation.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(generation) = generation {
                 if subs.remove_if(&dead_uri, generation) {
-                    dead_dirty.lock().unwrap_or_else(|e| e.into_inner()).insert(dead_uri.clone());
+                    dead_dirty
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(dead_uri.clone());
                     let _ = dead_wake.try_send(());
                 }
             }
@@ -946,8 +1040,16 @@ where
         std::sync::Arc::new(std::sync::Mutex::new(std::collections::BTreeSet::new()));
     let (wake_tx, mut wake_rx) = tokio::sync::mpsc::channel::<()>(1);
 
-    let result =
-        serve_loop(&server, &subs, &dirty, &wake_tx, &mut wake_rx, reader, &mut writer).await;
+    let result = serve_loop(
+        &server,
+        &subs,
+        &dirty,
+        &wake_tx,
+        &mut wake_rx,
+        reader,
+        &mut writer,
+    )
+    .await;
     // Release every watch however the loop ended — EOF or a write error. Doing
     // this here rather than inside the loop means the `?` error path cannot skip
     // it.
@@ -1253,9 +1355,11 @@ mod tests {
 
     fn server_with_ping() -> McpServer {
         let mut reg = Registry::new();
-        reg.register(Capability::read_only("ping", "health check", |v| async move {
-            Ok(json!({ "echo": v }))
-        }));
+        reg.register(Capability::read_only(
+            "ping",
+            "health check",
+            |v| async move { Ok(json!({ "echo": v })) },
+        ));
         McpServer::new(Arc::new(reg))
     }
 
@@ -1328,8 +1432,13 @@ mod tests {
                 "status": { "allocatable": { "cpu": "4" }, "images": [{ "names": ["a"] }] }
             }))
         }));
-        reg.register(Capability::read_only("bigRead", "a big read", move |_| async move { Ok(big()) }));
-        let mut write = Capability::read_only("bigWrite", "a big write", move |_| async move { Ok(big()) });
+        reg.register(Capability::read_only(
+            "bigRead",
+            "a big read",
+            move |_| async move { Ok(big()) },
+        ));
+        let mut write =
+            Capability::read_only("bigWrite", "a big write", move |_| async move { Ok(big()) });
         write.annotations = Annotations::MUTATING;
         reg.register(write);
         let server = &McpServer::new(Arc::new(reg)).with_policy(Arc::new(Yes));
@@ -1346,18 +1455,34 @@ mod tests {
 
         let node = call("node").await;
         assert_eq!(node["isError"], false, "{node}");
-        let node: Value = serde_json::from_str(node["content"][0]["text"].as_str().unwrap()).unwrap();
+        let node: Value =
+            serde_json::from_str(node["content"][0]["text"].as_str().unwrap()).unwrap();
         assert!(node["metadata"].get("managedFields").is_none(), "{node}");
-        assert!(node["status"]["images"].as_str().unwrap().contains("k8s.getManifest"));
+        assert!(node["status"]["images"]
+            .as_str()
+            .unwrap()
+            .contains("k8s.getManifest"));
         assert_eq!(node["status"]["allocatable"]["cpu"], "4");
 
         let read = call("bigRead").await;
         assert_eq!(read["isError"], true, "a read over the limit is refused");
-        assert!(read["content"][0]["text"].as_str().unwrap().contains("narrow"), "{read}");
+        assert!(
+            read["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("narrow"),
+            "{read}"
+        );
 
         let write = call("bigWrite").await;
-        assert_eq!(write["isError"], false, "a mutation's answer is sent whatever its size");
-        assert!(write["content"][0]["text"].as_str().unwrap().len() > crate::agent_text::MAX_RESULT_BYTES);
+        assert_eq!(
+            write["isError"], false,
+            "a mutation's answer is sent whatever its size"
+        );
+        assert!(
+            write["content"][0]["text"].as_str().unwrap().len()
+                > crate::agent_text::MAX_RESULT_BYTES
+        );
     }
 
     fn server_with_destructive() -> McpServer {
@@ -1378,9 +1503,8 @@ mod tests {
     fn server_with_readonly() -> McpServer {
         use lensai_capability::{Annotations, Capability};
         let mut reg = Registry::new();
-        let mut cap = Capability::read_only("readit", "reads", |_| async {
-            Ok(json!({ "ok": true }))
-        });
+        let mut cap =
+            Capability::read_only("readit", "reads", |_| async { Ok(json!({ "ok": true })) });
         cap.annotations = Annotations::READ_ONLY;
         reg.register(cap);
         McpServer::new(Arc::new(reg))
@@ -1414,7 +1538,11 @@ mod tests {
         )
         .await
         .expect("response");
-        assert_eq!(resp["result"]["isError"], json!(true), "expected denial, got {resp}");
+        assert_eq!(
+            resp["result"]["isError"],
+            json!(true),
+            "expected denial, got {resp}"
+        );
     }
 
     #[tokio::test]
@@ -1490,8 +1618,7 @@ mod tests {
             .with_impact(lensai_capability::Impact::High)
             .with_confirm("Recycle {resource} in cluster {cluster}?");
         reg.register(cap);
-        let server =
-            McpServer::new(Arc::new(reg)).with_policy(Arc::new(Yes(policy_saw.clone())));
+        let server = McpServer::new(Arc::new(reg)).with_policy(Arc::new(Yes(policy_saw.clone())));
 
         let resp = handle_request(
             &server,
@@ -1517,7 +1644,11 @@ mod tests {
             "tool must not see _confirm, got {seen_by_tool}"
         );
 
-        let seen_by_policy = policy_saw.lock().unwrap().clone().expect("policy consulted");
+        let seen_by_policy = policy_saw
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("policy consulted");
         assert_eq!(
             seen_by_policy.args.get("_confirm"),
             Some(&json!(true)),
@@ -1564,7 +1695,10 @@ mod tests {
         struct Yes(Arc<Mutex<Option<crate::policy::ConsentRequest>>>);
         #[async_trait::async_trait]
         impl crate::policy::ConfirmPolicy for Yes {
-            async fn confirm(&self, request: &crate::policy::ConsentRequest) -> crate::policy::Decision {
+            async fn confirm(
+                &self,
+                request: &crate::policy::ConsentRequest,
+            ) -> crate::policy::Decision {
                 *self.0.lock().unwrap() = Some(request.clone());
                 crate::policy::Decision::Approved
             }
@@ -1576,21 +1710,31 @@ mod tests {
             Ok(json!({"errors":[],"permissionDiff":{"previousRevision":7,"added":["Action k8s.annotate on Deployment"],"removed":["Read k8s.listEvents on Pod"],"unchanged":["Grant k8s.listCustomResource"]}}))
         }));
         let capture = executed.clone();
-        let mut configure = Capability::read_only("extensions.configure", "configure", move |args| {
-            let capture = capture.clone();
-            async move { *capture.lock().unwrap() = Some(args); Ok(json!({"done":true})) }
-        });
+        let mut configure =
+            Capability::read_only("extensions.configure", "configure", move |args| {
+                let capture = capture.clone();
+                async move {
+                    *capture.lock().unwrap() = Some(args);
+                    Ok(json!({"done":true}))
+                }
+            });
         configure.annotations = Annotations::MUTATING;
         reg.register(configure);
         let server = McpServer::new(Arc::new(reg)).with_policy(Arc::new(Yes(seen.clone())));
         let response = handle_request(&server, &json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"extensions.configure","arguments":{"action":"install","manifest":"{}","grants":[],"reviewedRevision":999}}}), Transport::Stdio).await.unwrap();
         assert_eq!(response["result"]["isError"], false);
         let prompt = seen.lock().unwrap().clone().unwrap().prompt();
-        assert!(prompt.contains("Action k8s.annotate on Deployment"), "{prompt}");
+        assert!(
+            prompt.contains("Action k8s.annotate on Deployment"),
+            "{prompt}"
+        );
         assert!(prompt.contains("Read k8s.listEvents on Pod"), "{prompt}");
         assert!(prompt.contains("1 unchanged access item"), "{prompt}");
         assert!(!prompt.contains("Grant k8s.listCustomResource"), "{prompt}");
-        assert_eq!(executed.lock().unwrap().as_ref().unwrap()["reviewedRevision"], 7);
+        assert_eq!(
+            executed.lock().unwrap().as_ref().unwrap()["reviewedRevision"],
+            7
+        );
     }
 
     /// The consent preview validates the signature and the key it names (#559), so it
@@ -1735,7 +1879,10 @@ mod tests {
         }
         impl crate::audit::AuditSink for Spy {
             fn record(&self, record: crate::audit::AuditRecord) {
-                <crate::audit::JsonlAuditLog as crate::audit::AuditSink>::record(&self.log, record.clone());
+                <crate::audit::JsonlAuditLog as crate::audit::AuditSink>::record(
+                    &self.log,
+                    record.clone(),
+                );
                 self.records.lock().unwrap().push(record);
             }
         }
@@ -1765,7 +1912,11 @@ mod tests {
         assert_eq!(records[0].tool, "extensions.configure");
         assert_eq!(records[0].args["manifest"], "<redacted>");
         assert_eq!(records[0].resource.as_deref(), Some("org.example.app"));
-        assert!(!records[0].error.as_deref().unwrap_or("").contains("hunter2"));
+        assert!(!records[0]
+            .error
+            .as_deref()
+            .unwrap_or("")
+            .contains("hunter2"));
         assert!(!std::fs::read_to_string(path).unwrap().contains("hunter2"));
     }
 
@@ -1787,7 +1938,10 @@ mod tests {
         struct Spy(Mutex<Vec<(String, &'static str, &'static str)>>);
         impl crate::audit::AuditSink for Spy {
             fn record(&self, rec: crate::audit::AuditRecord) {
-                self.0.lock().unwrap().push((rec.tool, rec.decision, rec.outcome));
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push((rec.tool, rec.decision, rec.outcome));
             }
         }
         let spy = Arc::new(Spy::default());
@@ -1961,7 +2115,10 @@ mod tests {
         struct Spy(Mutex<Vec<(String, &'static str, &'static str)>>);
         impl crate::audit::AuditSink for Spy {
             fn record(&self, rec: crate::audit::AuditRecord) {
-                self.0.lock().unwrap().push((rec.tool, rec.decision, rec.outcome));
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push((rec.tool, rec.decision, rec.outcome));
             }
         }
         struct AlwaysApprove;
@@ -2005,7 +2162,10 @@ mod tests {
         struct Spy(Mutex<Vec<(String, &'static str, &'static str)>>);
         impl crate::audit::AuditSink for Spy {
             fn record(&self, rec: crate::audit::AuditRecord) {
-                self.0.lock().unwrap().push((rec.tool, rec.decision, rec.outcome));
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push((rec.tool, rec.decision, rec.outcome));
             }
         }
 
@@ -2160,9 +2320,13 @@ mod tests {
             "\n",
         );
         let mut out: Vec<u8> = Vec::new();
-        serve(server_with_ping(), BufReader::new(input.as_bytes()), &mut out)
-            .await
-            .unwrap();
+        serve(
+            server_with_ping(),
+            BufReader::new(input.as_bytes()),
+            &mut out,
+        )
+        .await
+        .unwrap();
         let text = String::from_utf8(out).unwrap();
         // Two responses (initialize + tools/call); the notification yields none.
         let lines: Vec<&str> = text.lines().collect();
@@ -2198,12 +2362,17 @@ mod tests {
         .unwrap();
         let prompts = resp["result"]["prompts"].as_array().unwrap();
         assert_eq!(prompts.len(), 4);
-        let names: Vec<&str> = prompts.iter().map(|p| p["name"].as_str().unwrap()).collect();
+        let names: Vec<&str> = prompts
+            .iter()
+            .map(|p| p["name"].as_str().unwrap())
+            .collect();
         assert!(names.contains(&"pod-crashloop"), "got {names:?}");
         let first = &prompts[0];
         assert!(first["description"].is_string());
         let args = first["arguments"].as_array().unwrap();
-        assert!(args.iter().any(|a| a["name"] == "context" && a["required"] == true));
+        assert!(args
+            .iter()
+            .any(|a| a["name"] == "context" && a["required"] == true));
     }
 
     #[tokio::test]
@@ -2253,7 +2422,10 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(resp["error"]["code"], -32602);
-        assert!(resp["error"]["message"].as_str().unwrap().contains("context"));
+        assert!(resp["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("context"));
     }
 
     /// Prompts touch no cluster, so there is nothing to account for. The reads
@@ -2300,7 +2472,10 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(resp["error"]["code"], -32602, "got {resp}");
-        assert!(resp["error"]["message"].as_str().unwrap().contains("context"));
+        assert!(resp["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("context"));
     }
 
     /// A JSON `null` is the absence of a value, not the string "null". A
@@ -2319,7 +2494,10 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(resp["error"]["code"], -32602, "got {resp}");
-        assert!(resp["error"]["message"].as_str().unwrap().contains("context"));
+        assert!(resp["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("context"));
     }
 
     /// A `null` target argument must not count as "supplied": it must fall
@@ -2427,7 +2605,9 @@ mod tests {
             if let Some(v) = requested {
                 req["params"] = json!({ "protocolVersion": v });
             }
-            let resp = handle_request(&server_with_ping(), &req, Transport::Stdio).await.unwrap();
+            let resp = handle_request(&server_with_ping(), &req, Transport::Stdio)
+                .await
+                .unwrap();
             assert_eq!(
                 resp["result"]["protocolVersion"],
                 json!(expect),
@@ -2447,7 +2627,10 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(resp["result"]["capabilities"]["resources"]["subscribe"], json!(true));
+        assert_eq!(
+            resp["result"]["capabilities"]["resources"]["subscribe"],
+            json!(true)
+        );
     }
 
     #[tokio::test]
@@ -2471,7 +2654,13 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(resp["result"]["resourceTemplates"].as_array().unwrap().len(), 4);
+        assert_eq!(
+            resp["result"]["resourceTemplates"]
+                .as_array()
+                .unwrap()
+                .len(),
+            4
+        );
     }
 
     #[tokio::test]
@@ -2485,7 +2674,10 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(resp["error"]["code"], -32602);
-        assert!(resp["error"]["message"].as_str().unwrap().contains("k8s.getSecret"));
+        assert!(resp["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("k8s.getSecret"));
     }
 
     #[tokio::test]
@@ -2550,10 +2742,14 @@ mod tests {
         }
         let handler = Arc::new(handler);
         let mut reg = Registry::new();
-        reg.register(Capability::read_only("k8s.getManifest", "reads a manifest", move |v| {
-            let handler = handler.clone();
-            async move { handler(v) }
-        }));
+        reg.register(Capability::read_only(
+            "k8s.getManifest",
+            "reads a manifest",
+            move |v| {
+                let handler = handler.clone();
+                async move { handler(v) }
+            },
+        ));
         McpServer::new(Arc::new(reg)).with_kind_resolver(Arc::new(Kinds))
     }
 
@@ -2571,7 +2767,10 @@ mod tests {
         struct Spy(Mutex<Vec<(String, &'static str, &'static str)>>);
         impl crate::audit::AuditSink for Spy {
             fn record(&self, rec: crate::audit::AuditRecord) {
-                self.0.lock().unwrap().push((rec.tool, rec.decision, rec.outcome));
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push((rec.tool, rec.decision, rec.outcome));
             }
         }
 
@@ -2587,11 +2786,21 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(resp["result"]["contents"][0]["text"], "kind: Pod", "got {resp}");
+        assert_eq!(
+            resp["result"]["contents"][0]["text"], "kind: Pod",
+            "got {resp}"
+        );
 
         let seen = spy.0.lock().unwrap().clone();
-        assert_eq!(seen.len(), 1, "expected exactly one audit record, got {seen:?}");
-        assert_eq!(seen[0].0, "k8s.getManifest", "must name the underlying capability");
+        assert_eq!(
+            seen.len(),
+            1,
+            "expected exactly one audit record, got {seen:?}"
+        );
+        assert_eq!(
+            seen[0].0, "k8s.getManifest",
+            "must name the underlying capability"
+        );
         assert_eq!(seen[0].1, "auto");
         assert_eq!(seen[0].2, "ok");
     }
@@ -2602,7 +2811,9 @@ mod tests {
     #[tokio::test]
     async fn resources_read_surfaces_a_capability_failure_as_internal_error() {
         let server = server_with_kinds_and_manifest(|_| {
-            Err(lensai_capability::CapabilityError::Handler("no such pod".to_string()))
+            Err(lensai_capability::CapabilityError::Handler(
+                "no such pod".to_string(),
+            ))
         });
 
         let resp = handle_request(
@@ -2615,7 +2826,10 @@ mod tests {
         .unwrap();
         assert_eq!(resp["error"]["code"], -32603, "got {resp}");
         assert!(
-            resp["error"]["message"].as_str().unwrap().contains("no such pod"),
+            resp["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("no such pod"),
             "got {resp}"
         );
     }
@@ -2661,9 +2875,13 @@ mod tests {
             "\n",
         );
         let mut out: Vec<u8> = Vec::new();
-        serve(server_with_kinds(), BufReader::new(input.as_bytes()), &mut out)
-            .await
-            .unwrap();
+        serve(
+            server_with_kinds(),
+            BufReader::new(input.as_bytes()),
+            &mut out,
+        )
+        .await
+        .unwrap();
         let text = String::from_utf8(out).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 2, "one response each: {text}");
@@ -2684,7 +2902,7 @@ mod tests {
             &self,
             _uri: &crate::resources::ResourceUri,
             mut on_change: Box<dyn FnMut() + Send>,
-                _on_dead: Box<dyn FnOnce(String) + Send>,
+            _on_dead: Box<dyn FnOnce(String) + Send>,
         ) -> Result<tokio::task::AbortHandle, String> {
             let fired = self.0.clone();
             Ok(tokio::spawn(async move {
@@ -2730,9 +2948,8 @@ mod tests {
     ) {
         let (client_in, server_in) = tokio::io::duplex(8192);
         let (server_out, client_out) = tokio::io::duplex(8192);
-        let serve_task = tokio::spawn(async move {
-            serve(server, BufReader::new(server_in), server_out).await
-        });
+        let serve_task =
+            tokio::spawn(async move { serve(server, BufReader::new(server_in), server_out).await });
         (client_in, BufReader::new(client_out).lines(), serve_task)
     }
 
@@ -2780,7 +2997,10 @@ mod tests {
             text.contains("notifications/resources/updated"),
             "a watch event must push a notification: {text}"
         );
-        assert!(text.contains("k8s://c/ns/Pod/web-0"), "the notification must name the URI: {text}");
+        assert!(
+            text.contains("k8s://c/ns/Pod/web-0"),
+            "the notification must name the URI: {text}"
+        );
     }
 
     #[tokio::test]
@@ -2933,7 +3153,9 @@ mod tests {
             input.push('\n');
         }
         let mut out: Vec<u8> = Vec::new();
-        serve(server, BufReader::new(input.as_bytes()), &mut out).await.unwrap();
+        serve(server, BufReader::new(input.as_bytes()), &mut out)
+            .await
+            .unwrap();
 
         let text = String::from_utf8(out).unwrap();
         let lines: Vec<&str> = text.lines().collect();
@@ -2965,7 +3187,7 @@ mod tests {
             &self,
             _uri: &crate::resources::ResourceUri,
             mut on_change: Box<dyn FnMut() + Send>,
-                _on_dead: Box<dyn FnOnce(String) + Send>,
+            _on_dead: Box<dyn FnOnce(String) + Send>,
         ) -> Result<tokio::task::AbortHandle, String> {
             let fired = self.fired.clone();
             let times = self.times;
@@ -3015,12 +3237,22 @@ mod tests {
         let (wake_tx, _wake_rx) = tokio::sync::mpsc::channel(1);
         let req = json!({"jsonrpc":"2.0","id":1,"method":"resources/subscribe",
             "params":{"uri":"k8s://c/ns/Pod/web-0"}});
-        let resp =
-            handle_subscription(&server, &subs, &dirty, &wake_tx, &req, "resources/subscribe", crate::Transport::Stdio)
-                .unwrap();
+        let resp = handle_subscription(
+            &server,
+            &subs,
+            &dirty,
+            &wake_tx,
+            &req,
+            "resources/subscribe",
+            crate::Transport::Stdio,
+        )
+        .unwrap();
         let message = resp["error"]["message"].as_str().unwrap_or_default();
         assert!(message.contains("ended immediately"), "got: {resp}");
-        assert!(message.contains("unreachable"), "the reason must survive: {resp}");
+        assert!(
+            message.contains("unreachable"),
+            "the reason must survive: {resp}"
+        );
         // Nothing left holding a slot: an unsubscribe finds no entry.
         assert!(!subs.remove("k8s://c/ns/Pod/web-0"));
     }
@@ -3062,20 +3294,36 @@ mod tests {
         let (wake_tx, mut wake_rx) = tokio::sync::mpsc::channel(1);
         let req = json!({"jsonrpc":"2.0","id":1,"method":"resources/subscribe",
             "params":{"uri":"k8s://c/ns/Pod/web-0"}});
-        let resp =
-            handle_subscription(&server, &subs, &dirty, &wake_tx, &req, "resources/subscribe", crate::Transport::Stdio)
-                .unwrap();
-        assert!(resp.get("error").is_none(), "the live subscribe succeeds: {resp}");
+        let resp = handle_subscription(
+            &server,
+            &subs,
+            &dirty,
+            &wake_tx,
+            &req,
+            "resources/subscribe",
+            crate::Transport::Stdio,
+        )
+        .unwrap();
+        assert!(
+            resp.get("error").is_none(),
+            "the live subscribe succeeds: {resp}"
+        );
 
         // The watch dies later.
         (watcher.0.lock().unwrap().take().unwrap())("forbidden: cannot watch pods".to_string());
 
-        assert!(!subs.remove("k8s://c/ns/Pod/web-0"), "the dead entry must be evicted");
+        assert!(
+            !subs.remove("k8s://c/ns/Pod/web-0"),
+            "the dead entry must be evicted"
+        );
         assert!(
             dirty.lock().unwrap().contains("k8s://c/ns/Pod/web-0"),
             "the URI goes dirty so the client re-reads and discovers the death"
         );
-        assert!(wake_rx.try_recv().is_ok(), "the serve loop must be woken to drain it");
+        assert!(
+            wake_rx.try_recv().is_ok(),
+            "the serve loop must be woken to drain it"
+        );
     }
 
     /// A stillborn REPLACEMENT must not cost the client the working watch it
@@ -3117,17 +3365,37 @@ mod tests {
         let req = json!({"jsonrpc":"2.0","id":1,"method":"resources/subscribe",
             "params":{"uri":"k8s://c/ns/Pod/web-0"}});
 
-        let first =
-            handle_subscription(&server, &subs, &dirty, &wake_tx, &req, "resources/subscribe", crate::Transport::Stdio)
-                .unwrap();
-        assert!(first.get("error").is_none(), "the first subscribe succeeds: {first}");
+        let first = handle_subscription(
+            &server,
+            &subs,
+            &dirty,
+            &wake_tx,
+            &req,
+            "resources/subscribe",
+            crate::Transport::Stdio,
+        )
+        .unwrap();
+        assert!(
+            first.get("error").is_none(),
+            "the first subscribe succeeds: {first}"
+        );
 
         // The re-subscribe's replacement watch is stillborn.
-        let second =
-            handle_subscription(&server, &subs, &dirty, &wake_tx, &req, "resources/subscribe", crate::Transport::Stdio)
-                .unwrap();
+        let second = handle_subscription(
+            &server,
+            &subs,
+            &dirty,
+            &wake_tx,
+            &req,
+            "resources/subscribe",
+            crate::Transport::Stdio,
+        )
+        .unwrap();
         assert!(
-            second["error"]["message"].as_str().unwrap_or_default().contains("ended immediately"),
+            second["error"]["message"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("ended immediately"),
             "the failed re-subscribe answers an error: {second}"
         );
 
@@ -3176,9 +3444,16 @@ mod tests {
 
         // Subscribe twice: the second replaces the first in the registry.
         for _ in 0..2 {
-            let resp =
-                handle_subscription(&server, &subs, &dirty, &wake_tx, &req, "resources/subscribe", crate::Transport::Stdio)
-                    .unwrap();
+            let resp = handle_subscription(
+                &server,
+                &subs,
+                &dirty,
+                &wake_tx,
+                &req,
+                "resources/subscribe",
+                crate::Transport::Stdio,
+            )
+            .unwrap();
             assert!(resp.get("error").is_none(), "subscribe succeeds: {resp}");
         }
 
@@ -3325,7 +3600,10 @@ mod tests {
             text.push('\n');
         }
         let count = text.matches("notifications/resources/updated").count();
-        assert_eq!(count, 2, "two distinct URIs must not coalesce into one: {text}");
+        assert_eq!(
+            count, 2,
+            "two distinct URIs must not coalesce into one: {text}"
+        );
         assert!(text.contains("web-0"), "got {text}");
         assert!(text.contains("web-1"), "got {text}");
     }
@@ -3347,7 +3625,8 @@ mod tests {
     async fn serve_aborts_every_subscription_when_the_loop_exits() {
         use std::sync::{Arc as StdArc, Mutex};
 
-        type RecordedHandles = StdArc<Mutex<Option<(tokio::task::AbortHandle, tokio::task::JoinHandle<()>)>>>;
+        type RecordedHandles =
+            StdArc<Mutex<Option<(tokio::task::AbortHandle, tokio::task::JoinHandle<()>)>>>;
 
         // Records the handles the watcher handed out, so the test can check
         // the watch was aborted after `serve` returned.
@@ -3375,9 +3654,15 @@ mod tests {
             "\n",
         );
         let mut out: Vec<u8> = Vec::new();
-        serve(server, BufReader::new(input.as_bytes()), &mut out).await.unwrap();
+        serve(server, BufReader::new(input.as_bytes()), &mut out)
+            .await
+            .unwrap();
 
-        let (_, join) = recorded.lock().unwrap().take().expect("a watch was started");
+        let (_, join) = recorded
+            .lock()
+            .unwrap()
+            .take()
+            .expect("a watch was started");
         match tokio::time::timeout(std::time::Duration::from_secs(2), join).await {
             Ok(Ok(())) => panic!("watch task ran to completion instead of being aborted"),
             Ok(Err(join_err)) => assert!(
@@ -3399,9 +3684,13 @@ mod tests {
             "\n",
         );
         let mut out: Vec<u8> = Vec::new();
-        serve(server_with_kinds(), BufReader::new(input.as_bytes()), &mut out)
-            .await
-            .unwrap();
+        serve(
+            server_with_kinds(),
+            BufReader::new(input.as_bytes()),
+            &mut out,
+        )
+        .await
+        .unwrap();
         for line in String::from_utf8(out).unwrap().lines() {
             let v: Value = serde_json::from_str(line).unwrap();
             assert_eq!(v["error"]["code"], -32602, "got {line}");
@@ -3433,13 +3722,18 @@ mod tests {
             "\n",
         );
         let mut out: Vec<u8> = Vec::new();
-        serve(server, BufReader::new(input.as_bytes()), &mut out).await.unwrap();
+        serve(server, BufReader::new(input.as_bytes()), &mut out)
+            .await
+            .unwrap();
 
         let text = String::from_utf8(out).unwrap();
         let v: Value = serde_json::from_str(text.trim()).unwrap();
         assert_eq!(v["error"]["code"], -32602, "got {text}");
         assert!(
-            v["error"]["message"].as_str().unwrap().contains("no cluster watcher"),
+            v["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("no cluster watcher"),
             "the message must explain no watcher is wired, got {text}"
         );
     }
@@ -3483,10 +3777,20 @@ mod tests {
         let req = json!({"jsonrpc":"2.0","id":1,"method":"resources/subscribe",
             "params":{"uri":"k8s://c/ns/Pod/web-0"}});
 
-        let resp =
-            handle_subscription(&server, &subs, &dirty, &wake_tx, &req, "resources/subscribe", crate::Transport::Stdio)
-                .unwrap();
-        assert!(resp.get("error").is_none(), "the subscribe succeeds: {resp}");
+        let resp = handle_subscription(
+            &server,
+            &subs,
+            &dirty,
+            &wake_tx,
+            &req,
+            "resources/subscribe",
+            crate::Transport::Stdio,
+        )
+        .unwrap();
+        assert!(
+            resp.get("error").is_none(),
+            "the subscribe succeeds: {resp}"
+        );
 
         let seen = spy.0.lock().unwrap().clone();
         assert_eq!(seen.len(), 1, "expected one audit record, got {seen:?}");
@@ -3511,9 +3815,16 @@ mod tests {
         let req = json!({"jsonrpc":"2.0","id":1,"method":"resources/subscribe",
             "params":{"uri":"k8s://catalog"}});
 
-        let resp =
-            handle_subscription(&server, &subs, &dirty, &wake_tx, &req, "resources/subscribe", crate::Transport::Stdio)
-                .unwrap();
+        let resp = handle_subscription(
+            &server,
+            &subs,
+            &dirty,
+            &wake_tx,
+            &req,
+            "resources/subscribe",
+            crate::Transport::Stdio,
+        )
+        .unwrap();
         assert_eq!(resp["error"]["code"], -32602, "got {resp}");
 
         let seen = spy.0.lock().unwrap().clone();
@@ -3523,7 +3834,10 @@ mod tests {
         assert_eq!(seen[0].outcome, crate::audit::OUTCOME_REJECTED);
         assert_eq!(seen[0].args, json!({"uri": "k8s://catalog"}));
         let message = seen[0].error.as_deref().unwrap_or_default();
-        assert!(message.contains("static"), "the reason must survive, got: {message}");
+        assert!(
+            message.contains("static"),
+            "the reason must survive, got: {message}"
+        );
     }
 
     /// A second rejection branch: `plan_read` refuses Secrets before any watch
@@ -3538,9 +3852,16 @@ mod tests {
         let req = json!({"jsonrpc":"2.0","id":1,"method":"resources/subscribe",
             "params":{"uri":"k8s://c/ns/Secret/shared"}});
 
-        let resp =
-            handle_subscription(&server, &subs, &dirty, &wake_tx, &req, "resources/subscribe", crate::Transport::Stdio)
-                .unwrap();
+        let resp = handle_subscription(
+            &server,
+            &subs,
+            &dirty,
+            &wake_tx,
+            &req,
+            "resources/subscribe",
+            crate::Transport::Stdio,
+        )
+        .unwrap();
         assert_eq!(resp["error"]["code"], -32602, "got {resp}");
 
         let seen = spy.0.lock().unwrap().clone();
@@ -3587,16 +3908,26 @@ mod tests {
         let req = json!({"jsonrpc":"2.0","id":1,"method":"resources/subscribe",
             "params":{"uri":"k8s://c/ns/Pod/web-0"}});
 
-        let resp =
-            handle_subscription(&server, &subs, &dirty, &wake_tx, &req, "resources/subscribe", crate::Transport::Stdio)
-                .unwrap();
+        let resp = handle_subscription(
+            &server,
+            &subs,
+            &dirty,
+            &wake_tx,
+            &req,
+            "resources/subscribe",
+            crate::Transport::Stdio,
+        )
+        .unwrap();
         assert_eq!(resp["error"]["code"], -32602, "got {resp}");
 
         let seen = spy.0.lock().unwrap().clone();
         assert_eq!(seen.len(), 1, "expected one audit record, got {seen:?}");
         assert_eq!(seen[0].outcome, crate::audit::OUTCOME_REJECTED);
         let message = seen[0].error.as_deref().unwrap_or_default();
-        assert!(message.contains("refused"), "the reason must survive, got: {message}");
+        assert!(
+            message.contains("refused"),
+            "the reason must survive, got: {message}"
+        );
     }
 
     /// The fourth rejection branch the issue names: the 32-watch cap. The
@@ -3615,16 +3946,26 @@ mod tests {
         let req = json!({"jsonrpc":"2.0","id":1,"method":"resources/subscribe",
             "params":{"uri":"k8s://c/ns/Pod/one-too-many"}});
 
-        let resp =
-            handle_subscription(&server, &subs, &dirty, &wake_tx, &req, "resources/subscribe", crate::Transport::Stdio)
-                .unwrap();
+        let resp = handle_subscription(
+            &server,
+            &subs,
+            &dirty,
+            &wake_tx,
+            &req,
+            "resources/subscribe",
+            crate::Transport::Stdio,
+        )
+        .unwrap();
         assert_eq!(resp["error"]["code"], -32602, "got {resp}");
 
         let seen = spy.0.lock().unwrap().clone();
         assert_eq!(seen.len(), 1, "expected one audit record, got {seen:?}");
         assert_eq!(seen[0].outcome, crate::audit::OUTCOME_REJECTED);
         let message = seen[0].error.as_deref().unwrap_or_default();
-        assert!(message.contains("too many"), "the reason must survive, got: {message}");
+        assert!(
+            message.contains("too many"),
+            "the reason must survive, got: {message}"
+        );
     }
 
     #[tokio::test]
@@ -3637,9 +3978,16 @@ mod tests {
         let req = json!({"jsonrpc":"2.0","id":1,"method":"resources/unsubscribe",
             "params":{"uri":"k8s://c/ns/Pod/web-0"}});
 
-        let resp =
-            handle_subscription(&server, &subs, &dirty, &wake_tx, &req, "resources/unsubscribe", crate::Transport::Stdio)
-                .unwrap();
+        let resp = handle_subscription(
+            &server,
+            &subs,
+            &dirty,
+            &wake_tx,
+            &req,
+            "resources/unsubscribe",
+            crate::Transport::Stdio,
+        )
+        .unwrap();
         assert!(resp.get("error").is_none(), "unsubscribe succeeds: {resp}");
 
         let seen = spy.0.lock().unwrap().clone();
@@ -3661,7 +4009,10 @@ mod tests {
         struct Saw(Arc<Mutex<Option<crate::policy::ConsentRequest>>>);
         #[async_trait::async_trait]
         impl crate::policy::ConfirmPolicy for Saw {
-            async fn confirm(&self, request: &crate::policy::ConsentRequest) -> crate::policy::Decision {
+            async fn confirm(
+                &self,
+                request: &crate::policy::ConsentRequest,
+            ) -> crate::policy::Decision {
                 *self.0.lock().unwrap() = Some(request.clone());
                 crate::policy::Decision::Approved
             }
@@ -3675,15 +4026,22 @@ mod tests {
         let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": "danger", "arguments": {"caller": "chat:forged"}}});
 
-        handle_request_as(&server, &call, Transport::Http, Some(crate::policy::Caller::Chat("sess-7".into())))
-            .await
-            .expect("response");
+        handle_request_as(
+            &server,
+            &call,
+            Transport::Http,
+            Some(crate::policy::Caller::Chat("sess-7".into())),
+        )
+        .await
+        .expect("response");
         assert_eq!(
             saw.lock().unwrap().as_ref().expect("policy asked").caller,
             Some(crate::policy::Caller::Chat("sess-7".into()))
         );
 
-        handle_request(&server, &call, Transport::Http).await.expect("response");
+        handle_request(&server, &call, Transport::Http)
+            .await
+            .expect("response");
         assert_eq!(
             saw.lock().unwrap().as_ref().expect("policy asked").caller,
             None,
@@ -3699,7 +4057,12 @@ mod tests {
         use std::sync::Mutex;
 
         const PROD_OFF: &str = "The srelens AI Assistant is turned off for cluster kube_a/prod.";
-        const PROD_NAMES: &[&str] = &["srelens-context:/k/a#prod", "/k/a#prod", "kube_a/prod", "prod"];
+        const PROD_NAMES: &[&str] = &[
+            "srelens-context:/k/a#prod",
+            "/k/a#prod",
+            "kube_a/prod",
+            "prod",
+        ];
 
         #[derive(Default)]
         struct Spy(Mutex<Vec<crate::audit::AuditRecord>>);
@@ -3714,7 +4077,10 @@ mod tests {
         struct Counting(AtomicUsize);
         #[async_trait::async_trait]
         impl crate::policy::ConfirmPolicy for Counting {
-            async fn confirm(&self, _request: &crate::policy::ConsentRequest) -> crate::policy::Decision {
+            async fn confirm(
+                &self,
+                _request: &crate::policy::ConsentRequest,
+            ) -> crate::policy::Decision {
                 self.0.fetch_add(1, Ordering::SeqCst);
                 crate::policy::Decision::Approved
             }
@@ -3733,7 +4099,8 @@ mod tests {
                         Ok(json!({"ok": true}))
                     }
                 });
-                cap.input_schema = json!({"type": "object", "properties": {"context": {"type": "string"}}});
+                cap.input_schema =
+                    json!({"type": "object", "properties": {"context": {"type": "string"}}});
                 if mutating {
                     cap.annotations = lensai_capability::Annotations::MUTATING;
                 }
@@ -3756,15 +4123,26 @@ mod tests {
                 .with_audit(spy.clone())
                 .with_assistant(Scripted::off_for("kube_a/prod", PROD_NAMES));
 
-            let resp = handle_request(&server, &call("k8s.scale", json!({"context": "prod", "replicas": 0})), Transport::Http)
-                .await
-                .unwrap();
+            let resp = handle_request(
+                &server,
+                &call("k8s.scale", json!({"context": "prod", "replicas": 0})),
+                Transport::Http,
+            )
+            .await
+            .unwrap();
 
-            assert!(resp.get("error").is_none(), "a tool result, not an RPC error: {resp}");
+            assert!(
+                resp.get("error").is_none(),
+                "a tool result, not an RPC error: {resp}"
+            );
             assert_eq!(resp["id"], json!(1));
             assert_eq!(resp["result"]["isError"], json!(true));
             assert_eq!(resp["result"]["content"][0]["text"], json!(PROD_OFF));
-            assert_eq!(policy.0.load(Ordering::SeqCst), 0, "no consent prompt for a refused call");
+            assert_eq!(
+                policy.0.load(Ordering::SeqCst),
+                0,
+                "no consent prompt for a refused call"
+            );
             assert_eq!(ran.load(Ordering::SeqCst), 0);
             let seen = spy.0.lock().unwrap();
             assert_eq!(seen.len(), 1, "{seen:?}");
@@ -3774,15 +4152,23 @@ mod tests {
         #[tokio::test]
         async fn an_unreadable_setting_refuses_every_call() {
             let ran = Arc::new(AtomicUsize::new(0));
-            let server = McpServer::new(Arc::new(registry(ran.clone())))
-                .with_assistant(Scripted::new(vec![Err("parse settings.json: expected value".into())]));
+            let server = McpServer::new(Arc::new(registry(ran.clone()))).with_assistant(
+                Scripted::new(vec![Err("parse settings.json: expected value".into())]),
+            );
 
-            let resp = handle_request(&server, &call("k8s.listPods", json!({"context": "dev"})), Transport::Http)
-                .await
-                .unwrap();
+            let resp = handle_request(
+                &server,
+                &call("k8s.listPods", json!({"context": "dev"})),
+                Transport::Http,
+            )
+            .await
+            .unwrap();
 
             assert_eq!(resp["result"]["isError"], json!(true));
-            assert_eq!(resp["result"]["content"][0]["text"], json!("parse settings.json: expected value"));
+            assert_eq!(
+                resp["result"]["content"][0]["text"],
+                json!("parse settings.json: expected value")
+            );
             assert_eq!(ran.load(Ordering::SeqCst), 0);
         }
 
@@ -3790,7 +4176,11 @@ mod tests {
         async fn a_switch_flipped_during_consent_still_refuses() {
             let ran = Arc::new(AtomicUsize::new(0));
             let policy = Arc::new(Counting::default());
-            let on = AssistantSnapshot { enabled: true, disabled: vec![], known: None };
+            let on = AssistantSnapshot {
+                enabled: true,
+                disabled: vec![],
+                known: None,
+            };
             let server = McpServer::new(Arc::new(registry(ran.clone())))
                 .with_policy(policy.clone())
                 .with_assistant(Scripted::new(vec![
@@ -3798,13 +4188,21 @@ mod tests {
                     Ok(crate::assistant::off_for("kube_a/prod", PROD_NAMES)),
                 ]));
 
-            let resp = handle_request(&server, &call("k8s.scale", json!({"context": "prod", "replicas": 0})), Transport::Http)
-                .await
-                .unwrap();
+            let resp = handle_request(
+                &server,
+                &call("k8s.scale", json!({"context": "prod", "replicas": 0})),
+                Transport::Http,
+            )
+            .await
+            .unwrap();
 
             assert_eq!(policy.0.load(Ordering::SeqCst), 1, "asked while it was on");
             assert_eq!(resp["result"]["content"][0]["text"], json!(PROD_OFF));
-            assert_eq!(ran.load(Ordering::SeqCst), 0, "not run once the switch went off");
+            assert_eq!(
+                ran.load(Ordering::SeqCst),
+                0,
+                "not run once the switch went off"
+            );
         }
 
         #[tokio::test]
@@ -3812,9 +4210,13 @@ mod tests {
             let ran = Arc::new(AtomicUsize::new(0));
             let server = McpServer::new(Arc::new(registry(ran.clone())))
                 .with_assistant(Scripted::off_for("kube_a/prod", PROD_NAMES));
-            let resp = handle_request(&server, &call("k8s.listPods", json!({"context": "kube_a/prod"})), Transport::Http)
-                .await
-                .unwrap();
+            let resp = handle_request(
+                &server,
+                &call("k8s.listPods", json!({"context": "kube_a/prod"})),
+                Transport::Http,
+            )
+            .await
+            .unwrap();
             assert_eq!(resp["result"]["content"][0]["text"], json!(PROD_OFF));
             assert_eq!(ran.load(Ordering::SeqCst), 0);
         }
@@ -3824,7 +4226,9 @@ mod tests {
             let ran = Arc::new(AtomicUsize::new(0));
             let server = McpServer::new(Arc::new(registry(ran.clone())))
                 .with_assistant(Scripted::off_for("kube_a/prod", PROD_NAMES));
-            let resp = handle_request(&server, &call("k8s.listPods", json!({})), Transport::Http).await.unwrap();
+            let resp = handle_request(&server, &call("k8s.listPods", json!({})), Transport::Http)
+                .await
+                .unwrap();
             assert_eq!(
                 resp["result"]["content"][0]["text"],
                 json!("Name the cluster: the AI Assistant is turned off for some clusters.")
@@ -3837,18 +4241,25 @@ mod tests {
             let ran = Arc::new(AtomicUsize::new(0));
             let mut reg = registry(ran.clone());
             let counted = ran.clone();
-            reg.register(Capability::read_only("settings.set", "write settings", move |_| {
-                let counted = counted.clone();
-                async move {
-                    counted.fetch_add(1, Ordering::SeqCst);
-                    Ok(json!({"saved": true}))
-                }
-            }));
+            reg.register(Capability::read_only(
+                "settings.set",
+                "write settings",
+                move |_| {
+                    let counted = counted.clone();
+                    async move {
+                        counted.fetch_add(1, Ordering::SeqCst);
+                        Ok(json!({"saved": true}))
+                    }
+                },
+            ));
             // On everywhere, nothing disabled: the guard holds anyway.
             let server = McpServer::new(Arc::new(reg));
             let resp = handle_request(
                 &server,
-                &call("settings.set", json!({"values": {"srelens.assistant": {"enabled": true}}})),
+                &call(
+                    "settings.set",
+                    json!({"values": {"srelens.assistant": {"enabled": true}}}),
+                ),
                 Transport::Http,
             )
             .await
@@ -3864,7 +4275,9 @@ mod tests {
         async fn the_default_source_changes_nothing() {
             let ran = Arc::new(AtomicUsize::new(0));
             let server = McpServer::new(Arc::new(registry(ran.clone())));
-            let resp = handle_request(&server, &call("k8s.listPods", json!({})), Transport::Http).await.unwrap();
+            let resp = handle_request(&server, &call("k8s.listPods", json!({})), Transport::Http)
+                .await
+                .unwrap();
             assert_eq!(resp["result"]["isError"], json!(false), "{resp}");
             assert_eq!(ran.load(Ordering::SeqCst), 1);
         }
@@ -3879,7 +4292,11 @@ mod tests {
             )
             .await
             .unwrap();
-            assert_eq!(resp["error"]["message"], json!("The srelens AI Assistant is turned off for cluster c."), "{resp}");
+            assert_eq!(
+                resp["error"]["message"],
+                json!("The srelens AI Assistant is turned off for cluster c."),
+                "{resp}"
+            );
         }
 
         #[tokio::test]
@@ -3890,9 +4307,17 @@ mod tests {
             );
             let mut out: Vec<u8> = Vec::new();
             let server = server_with_kinds().with_assistant(Scripted::off_for("c", &["c"]));
-            serve(server, BufReader::new(input.as_bytes()), &mut out).await.unwrap();
-            let line: Value = serde_json::from_str(String::from_utf8(out).unwrap().lines().next().unwrap()).unwrap();
-            assert_eq!(line["error"]["message"], json!("The srelens AI Assistant is turned off for cluster c."), "{line}");
+            serve(server, BufReader::new(input.as_bytes()), &mut out)
+                .await
+                .unwrap();
+            let line: Value =
+                serde_json::from_str(String::from_utf8(out).unwrap().lines().next().unwrap())
+                    .unwrap();
+            assert_eq!(
+                line["error"]["message"],
+                json!("The srelens AI Assistant is turned off for cluster c."),
+                "{line}"
+            );
         }
     }
 }

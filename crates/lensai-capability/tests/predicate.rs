@@ -1,11 +1,11 @@
 //! What a declared predicate (#550) means, one operator at a time, and what
 //! the host refuses to accept as one.
 
-use serde_json::{json, Value};
 use lensai_capability::{
     check_path, check_predicates, path_uses_filter, resolve, unmet, Condition, Predicate,
     MAX_PREDICATES,
 };
+use serde_json::{json, Value};
 
 /// A predicate from its JSON, as a manifest writes one.
 fn predicate(value: Value) -> Predicate {

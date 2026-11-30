@@ -2,8 +2,8 @@
 //! the same gate serves a GUI (prompt a human), a headless CLI (explicit
 //! flags), and tests (a stub) without branching inside the request handler.
 
-use serde_json::Value;
 use lensai_capability::Impact;
+use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Decision {
@@ -110,7 +110,10 @@ pub struct FlagGated {
 
 impl FlagGated {
     pub fn new(allow_destructive: bool, allow_sensitive_reads: bool) -> Self {
-        Self { allow_destructive, allow_sensitive_reads }
+        Self {
+            allow_destructive,
+            allow_sensitive_reads,
+        }
     }
 
     fn allows(&self, kind: ConsentKind) -> bool {
@@ -143,7 +146,11 @@ impl ConfirmPolicy for FlagGated {
                 kind.flag()
             ));
         }
-        let confirmed = request.args.get("_confirm").and_then(Value::as_bool).unwrap_or(false);
+        let confirmed = request
+            .args
+            .get("_confirm")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         if !confirmed {
             // The host's own words, where it has them: an agent asked to state
             // intent should be told what it is stating intent about, and the
@@ -194,7 +201,11 @@ mod tests {
     #[tokio::test]
     async fn always_deny_refuses_everything() {
         let d = AlwaysDeny
-            .confirm(&request("k8s_deletePod", json!({}), ConsentKind::Destructive))
+            .confirm(&request(
+                "k8s_deletePod",
+                json!({}),
+                ConsentKind::Destructive,
+            ))
             .await;
         assert!(matches!(d, Decision::Denied(_)));
     }
@@ -202,7 +213,11 @@ mod tests {
     #[tokio::test]
     async fn always_deny_refuses_a_sensitive_read_too() {
         let d = AlwaysDeny
-            .confirm(&request("k8s.getSecret", json!({}), ConsentKind::SensitiveRead))
+            .confirm(&request(
+                "k8s.getSecret",
+                json!({}),
+                ConsentKind::SensitiveRead,
+            ))
             .await;
         assert!(matches!(d, Decision::Denied(_)));
     }
@@ -217,15 +232,28 @@ mod tests {
 
         // The full 2x2. Only flag AND _confirm approves.
         assert_eq!(with_flag.confirm(&confirmed).await, Decision::Approved);
-        assert!(matches!(with_flag.confirm(&bare).await, Decision::Denied(_)));
-        assert!(matches!(without_flag.confirm(&confirmed).await, Decision::Denied(_)));
-        assert!(matches!(without_flag.confirm(&bare).await, Decision::Denied(_)));
+        assert!(matches!(
+            with_flag.confirm(&bare).await,
+            Decision::Denied(_)
+        ));
+        assert!(matches!(
+            without_flag.confirm(&confirmed).await,
+            Decision::Denied(_)
+        ));
+        assert!(matches!(
+            without_flag.confirm(&bare).await,
+            Decision::Denied(_)
+        ));
     }
 
     #[tokio::test]
     async fn flag_gated_denial_explains_which_half_is_missing() {
         let d = FlagGated::new(false, false)
-            .confirm(&request("t", json!({ "_confirm": true }), ConsentKind::Destructive))
+            .confirm(&request(
+                "t",
+                json!({ "_confirm": true }),
+                ConsentKind::Destructive,
+            ))
             .await;
         match d {
             Decision::Denied(r) => assert!(r.contains("--mcp-allow-destructive"), "got: {r}"),
@@ -239,7 +267,11 @@ mod tests {
     #[tokio::test]
     async fn allowing_sensitive_reads_authorizes_a_sensitive_read() {
         let d = FlagGated::new(false, true)
-            .confirm(&request("k8s.getSecret", json!({ "_confirm": true }), ConsentKind::SensitiveRead))
+            .confirm(&request(
+                "k8s.getSecret",
+                json!({ "_confirm": true }),
+                ConsentKind::SensitiveRead,
+            ))
             .await;
         assert_eq!(d, Decision::Approved);
     }
@@ -248,7 +280,11 @@ mod tests {
     #[tokio::test]
     async fn allowing_sensitive_reads_does_not_authorize_a_destructive_tool() {
         let d = FlagGated::new(false, true)
-            .confirm(&request("k8s.deletePod", json!({ "_confirm": true }), ConsentKind::Destructive))
+            .confirm(&request(
+                "k8s.deletePod",
+                json!({ "_confirm": true }),
+                ConsentKind::Destructive,
+            ))
             .await;
         match d {
             Decision::Denied(r) => assert!(r.contains("--mcp-allow-destructive"), "got: {r}"),
@@ -262,7 +298,11 @@ mod tests {
     #[tokio::test]
     async fn allowing_destructive_does_not_authorize_a_sensitive_read() {
         let d = FlagGated::new(true, false)
-            .confirm(&request("k8s.getSecret", json!({ "_confirm": true }), ConsentKind::SensitiveRead))
+            .confirm(&request(
+                "k8s.getSecret",
+                json!({ "_confirm": true }),
+                ConsentKind::SensitiveRead,
+            ))
             .await;
         match d {
             Decision::Denied(r) => {
@@ -277,7 +317,11 @@ mod tests {
     #[tokio::test]
     async fn a_sensitive_read_still_needs_confirm() {
         let d = FlagGated::new(true, true)
-            .confirm(&request("k8s.getSecret", json!({}), ConsentKind::SensitiveRead))
+            .confirm(&request(
+                "k8s.getSecret",
+                json!({}),
+                ConsentKind::SensitiveRead,
+            ))
             .await;
         assert!(matches!(d, Decision::Denied(_)));
     }
@@ -303,7 +347,11 @@ mod tests {
     #[tokio::test]
     async fn a_denial_without_host_words_still_reads() {
         match permissive()
-            .confirm(&request("toolbox.install", json!({}), ConsentKind::Destructive))
+            .confirm(&request(
+                "toolbox.install",
+                json!({}),
+                ConsentKind::Destructive,
+            ))
             .await
         {
             Decision::Denied(r) => {

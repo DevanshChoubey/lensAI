@@ -7,9 +7,9 @@
 //! macOS 27 Mac, release-built (that file's header says how).
 #![cfg(target_os = "macos")]
 
-use serde_json::{json, Value};
 use lensai_plugin_host::sidecar::sandbox::watch;
 use lensai_plugin_host::sidecar::{Exit, Launched, Limits, MemoryProbe, Process};
+use serde_json::{json, Value};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, Lines};

@@ -2,11 +2,11 @@
 //! normalized statuses, a word always, an optional reason read from the object,
 //! and nothing the host would refuse at install treated as a match.
 
-use serde_json::{json, Value};
 use lensai_capability::status::{
     first_match, resolve_status, resolve_statuses, rule_problems, NormalizedStatus, ResolvedStatus,
     StatusRule, MAX_RULES,
 };
+use serde_json::{json, Value};
 
 fn rules(value: Value) -> Vec<StatusRule> {
     serde_json::from_value(value).expect("rules deserialize")

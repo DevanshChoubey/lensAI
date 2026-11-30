@@ -1,10 +1,10 @@
 //! Executable apps (#574): the `executable` kind, the sidecar it declares, and the
 //! host's own checks on every operation call.
-use serde_json::{json, Value};
 use lensai_plugin_host::{
     host_platform, Manifest, ManifestKind, ValidationCode, MAX_OPERATION_CALL_BYTES,
     SIDECAR_OPERATION, SIDECAR_PLATFORMS,
 };
+use serde_json::{json, Value};
 
 /// A scanner that does all its work in its sidecar: no bindings, one operation.
 fn manifest() -> Value {
@@ -29,14 +29,23 @@ fn native_operation_views_require_api_0_8_and_streams_never_auto_run() {
     source["srelensApiVersion"] = json!("^0.8");
     source["sidecar"]["operations"][0]["view"] = json!({"autoRun":true});
     let parsed = Manifest::parse(&source.to_string()).expect("native operation view");
-    assert_eq!(serde_json::to_value(parsed).unwrap()["sidecar"]["operations"][0]["view"]["autoRun"], true);
+    assert_eq!(
+        serde_json::to_value(parsed).unwrap()["sidecar"]["operations"][0]["view"]["autoRun"],
+        true
+    );
     source["srelensApiVersion"] = json!("^0.7");
     assert!(Manifest::parse(&source.to_string()).is_err());
     source["srelensApiVersion"] = json!("^0.8");
     source["sidecar"]["operations"][0]["view"]["stream"] = json!(true);
-    assert!(Manifest::parse(&source.to_string()).is_err(), "stream scans require an explicit Run");
+    assert!(
+        Manifest::parse(&source.to_string()).is_err(),
+        "stream scans require an explicit Run"
+    );
     source["sidecar"]["operations"][0]["view"] = json!({"stream":true});
-    assert!(Manifest::parse(&source.to_string()).is_ok(), "explicit streams are supported");
+    assert!(
+        Manifest::parse(&source.to_string()).is_ok(),
+        "explicit streams are supported"
+    );
 }
 
 fn problems(value: &Value) -> Vec<(ValidationCode, String, String)> {
@@ -301,7 +310,13 @@ fn an_operation_runs_under_the_hosts_row_not_the_apps() {
     // app's own vocabulary, so the audit log redacts them whole.
     let row = SIDECAR_OPERATION;
     assert_eq!(
-        (row.read_only, row.requires_confirm, row.destructive, row.sensitive, row.impact),
+        (
+            row.read_only,
+            row.requires_confirm,
+            row.destructive,
+            row.sensitive,
+            row.impact
+        ),
         (true, false, false, true, lensai_capability::Impact::Low)
     );
 }

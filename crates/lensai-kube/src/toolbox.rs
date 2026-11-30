@@ -11,9 +11,9 @@
 use crate::context_resolve::resolve_context;
 use crate::kubeconfig::KubeError;
 use crate::path_lookup::{platform_pathext, resolve_on_path};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -82,14 +82,22 @@ fn requirements_for_exec(command: &str, args: &[String]) -> Vec<Requirement> {
     // written; kubectl deployments deliberately name it in full.
     if base != "kubectl" {
         return vec![Requirement {
-            binary: if is_path { command.to_string() } else { base.to_string() },
+            binary: if is_path {
+                command.to_string()
+            } else {
+                base.to_string()
+            },
             kind: RequirementKind::External,
         }];
     }
 
     // `kubectl` (or `/path/to/kubectl`) always needs kubectl itself.
     let mut reqs = vec![Requirement {
-        binary: if is_path { command.to_string() } else { "kubectl".to_string() },
+        binary: if is_path {
+            command.to_string()
+        } else {
+            "kubectl".to_string()
+        },
         kind: RequirementKind::Kubectl,
     }];
     // The first non-flag argument is the plugin invocation, e.g. `oidc-login`.
@@ -98,7 +106,9 @@ fn requirements_for_exec(command: &str, args: &[String]) -> Vec<Requirement> {
     if let Some(plugin) = args.iter().find(|a| !a.starts_with('-')) {
         reqs.push(Requirement {
             binary: format!("kubectl-{}", plugin.replace('-', "_")),
-            kind: RequirementKind::KrewPlugin { plugin: plugin.clone() },
+            kind: RequirementKind::KrewPlugin {
+                plugin: plugin.clone(),
+            },
         });
     }
     reqs
@@ -172,7 +182,10 @@ pub struct SearchPaths {
 pub enum Resolution {
     /// On the app's effective PATH (or an absolute exec path that exists) —
     /// usable now. `version` is populated for kubectl.
-    Found { path: String, version: Option<String> },
+    Found {
+        path: String,
+        version: Option<String>,
+    },
     /// Present on the system but off the app's PATH — needs a PATH fix, not an
     /// install.
     NotOnAppPath { path: String },
@@ -209,15 +222,22 @@ pub fn locate(
     // A command written as a path is exec'd directly by client-go; PATH is
     // irrelevant, so it's usable iff the file exists exactly where written.
     if binary.contains('/') {
-        return is_file(Path::new(binary))
-            .then(|| Located { path: binary.to_string(), on_app_path: true });
+        return is_file(Path::new(binary)).then(|| Located {
+            path: binary.to_string(),
+            on_app_path: true,
+        });
     }
     let pathext = platform_pathext();
     if let Some(p) = resolve_on_path(binary, &paths.app_path, pathext.as_deref(), is_file) {
-        return Some(Located { path: p.to_string_lossy().into_owned(), on_app_path: true });
+        return Some(Located {
+            path: p.to_string_lossy().into_owned(),
+            on_app_path: true,
+        });
     }
-    resolve_on_path(binary, &paths.system_path, pathext.as_deref(), is_file)
-        .map(|p| Located { path: p.to_string_lossy().into_owned(), on_app_path: false })
+    resolve_on_path(binary, &paths.system_path, pathext.as_deref(), is_file).map(|p| Located {
+        path: p.to_string_lossy().into_owned(),
+        on_app_path: false,
+    })
 }
 
 /// Where a requirement was found and whether the app can use it as-is.
@@ -248,13 +268,22 @@ pub fn diagnose(
                     let version = matches!(req.kind, RequirementKind::Kubectl)
                         .then(|| kubectl_version(Path::new(&l.path)))
                         .flatten();
-                    Resolution::Found { path: l.path, version }
+                    Resolution::Found {
+                        path: l.path,
+                        version,
+                    }
                 }
             };
-            ResolvedRequirement { requirement: req.clone(), resolution }
+            ResolvedRequirement {
+                requirement: req.clone(),
+                resolution,
+            }
         })
         .collect();
-    DiagnosisReport { context: ctx.context.clone(), items }
+    DiagnosisReport {
+        context: ctx.context.clone(),
+        items,
+    }
 }
 
 impl SearchPaths {
@@ -391,7 +420,10 @@ pub fn diagnose_context_capability(
                         }
                     })
                     .collect();
-                Ok(DiagnoseContextOut { context: report.context, items })
+                Ok(DiagnoseContextOut {
+                    context: report.context,
+                    items,
+                })
             }
         },
     )
@@ -582,7 +614,11 @@ where
         .to_string();
     let plan = kubectl_install(&version, &platform, install_dir);
     let path = install_binary(&plan, fetch)?;
-    Ok(InstallToolOut { tool: "kubectl".to_string(), version, path: path.to_string_lossy().into_owned() })
+    Ok(InstallToolOut {
+        tool: "kubectl".to_string(),
+        version,
+        path: path.to_string_lossy().into_owned(),
+    })
 }
 
 /// Core helm install, shared by the capability and the streaming command.
@@ -595,7 +631,11 @@ where
     let version = parse_github_latest_tag(&body)?;
     let plan = helm_install(&version, &platform, install_dir);
     let path = install_from_targz(&plan, fetch)?;
-    Ok(InstallToolOut { tool: "helm".to_string(), version, path: path.to_string_lossy().into_owned() })
+    Ok(InstallToolOut {
+        tool: "helm".to_string(),
+        version,
+        path: path.to_string_lossy().into_owned(),
+    })
 }
 
 /// Core krew install (download + verify + bootstrap), shared by the capability
@@ -617,7 +657,10 @@ where
     Ok(InstallToolOut {
         tool: "krew".to_string(),
         version,
-        path: krew_bin_dir().join("kubectl-krew").to_string_lossy().into_owned(),
+        path: krew_bin_dir()
+            .join("kubectl-krew")
+            .to_string_lossy()
+            .into_owned(),
     })
 }
 
@@ -762,8 +805,16 @@ fn parse_search_row(line: &str) -> Option<PluginDto> {
     // Description is what's between the name and the trailing INSTALLED column.
     let mid = line.trim();
     let mid = mid.strip_prefix(&name).unwrap_or(mid).trim_start();
-    let description = mid.strip_suffix(installed_token).unwrap_or(mid).trim().to_string();
-    Some(PluginDto { name, description, installed })
+    let description = mid
+        .strip_suffix(installed_token)
+        .unwrap_or(mid)
+        .trim()
+        .to_string();
+    Some(PluginDto {
+        name,
+        description,
+        installed,
+    })
 }
 
 /// Read-only capability: search the krew plugin index. `run` executes
@@ -781,7 +832,9 @@ where
             async move {
                 tokio::task::spawn_blocking(move || {
                     let out = run(&["search", input.query.as_str()]).map_err(to_handler)?;
-                    Ok(SearchPluginsOut { plugins: parse_krew_search(&out) })
+                    Ok(SearchPluginsOut {
+                        plugins: parse_krew_search(&out),
+                    })
                 })
                 .await
                 .map_err(|e| CapabilityError::Handler(e.to_string()))?
@@ -810,7 +863,10 @@ where
             async move {
                 tokio::task::spawn_blocking(move || {
                     let output = run(&[verb, input.plugin.as_str()]).map_err(to_handler)?;
-                    Ok(PluginActionOut { plugin: input.plugin, output })
+                    Ok(PluginActionOut {
+                        plugin: input.plugin,
+                        output,
+                    })
                 })
                 .await
                 .map_err(|e| CapabilityError::Handler(e.to_string()))?
@@ -887,8 +943,8 @@ oidc-login      Log in to the cluster via OIDC           yes
 #[cfg(test)]
 mod capability_tests {
     use super::*;
-    use serde_json::json;
     use lensai_capability::Registry;
+    use serde_json::json;
 
     /// `name` as the platform names an executable: `kubectl.exe` on Windows.
     fn exe(name: &str) -> String {
@@ -936,7 +992,9 @@ users:
         };
 
         let mut reg = Registry::new();
-        reg.register(diagnose_context_capability(vec![kubeconfig], search, |p| p.is_file()));
+        reg.register(diagnose_context_capability(vec![kubeconfig], search, |p| {
+            p.is_file()
+        }));
         let out = reg
             .invoke("toolbox.diagnoseContext", json!({ "context": "dev" }))
             .await
@@ -964,7 +1022,10 @@ users:
         let mut reg = Registry::new();
         reg.register(diagnose_context_capability(
             vec![kubeconfig],
-            SearchPaths { app_path: String::new(), system_path: String::new() },
+            SearchPaths {
+                app_path: String::new(),
+                system_path: String::new(),
+            },
             |p| p.is_file(),
         ));
         let err = reg
@@ -978,10 +1039,14 @@ users:
 
     /// A fake blocking HTTP: URL -> bytes. Clone/Send/Sync so it satisfies the
     /// capability's `fetch` bound.
-    fn net(entries: Vec<(String, Vec<u8>)>) -> impl Fn(&str) -> Result<Vec<u8>, InstallError> + Clone {
+    fn net(
+        entries: Vec<(String, Vec<u8>)>,
+    ) -> impl Fn(&str) -> Result<Vec<u8>, InstallError> + Clone {
         let map: HashMap<String, Vec<u8>> = entries.into_iter().collect();
         move |url: &str| {
-            map.get(url).cloned().ok_or_else(|| InstallError::Download(format!("404 {url}")))
+            map.get(url)
+                .cloned()
+                .ok_or_else(|| InstallError::Download(format!("404 {url}")))
         }
     }
 
@@ -1005,7 +1070,10 @@ users:
 
         let mut reg = Registry::new();
         reg.register(install_kubectl_capability(install_dir, fetch));
-        let out = reg.invoke("toolbox.installKubectl", json!({})).await.unwrap();
+        let out = reg
+            .invoke("toolbox.installKubectl", json!({}))
+            .await
+            .unwrap();
 
         assert_eq!(out["tool"], "kubectl");
         assert_eq!(out["version"], "v9.9.9");
@@ -1016,7 +1084,10 @@ users:
     #[tokio::test]
     async fn install_kubectl_is_confirm_gated() {
         let cap = install_kubectl_capability(PathBuf::from("/tmp/x"), net(vec![]));
-        assert!(cap.annotations.requires_confirm, "installs must require consent");
+        assert!(
+            cap.annotations.requires_confirm,
+            "installs must require consent"
+        );
         assert!(!cap.annotations.read_only);
     }
 
@@ -1042,7 +1113,10 @@ users:
         let payload = b"#!/bin/sh\necho helm\n";
         let archive = make_targz(&[(plan.member.as_str(), payload)]);
         let fetch = net(vec![
-            (HELM_LATEST_RELEASE_URL.to_string(), br#"{"tag_name":"v9.9.9"}"#.to_vec()),
+            (
+                HELM_LATEST_RELEASE_URL.to_string(),
+                br#"{"tag_name":"v9.9.9"}"#.to_vec(),
+            ),
             (plan.sha256_url.clone(), sha256_hex(&archive).into_bytes()),
             (plan.archive_url.clone(), archive),
         ]);
@@ -1053,7 +1127,10 @@ users:
 
         assert_eq!(out["tool"], "helm");
         assert_eq!(out["version"], "v9.9.9");
-        assert_eq!(std::fs::read(out["path"].as_str().unwrap()).unwrap(), payload);
+        assert_eq!(
+            std::fs::read(out["path"].as_str().unwrap()).unwrap(),
+            payload
+        );
     }
 
     #[tokio::test]
@@ -1069,7 +1146,10 @@ users:
         let plan = krew_archive("v9.9.9", &platform, dir.path());
         let archive = make_targz(&[(format!("./{}", plan.member).as_str(), b"#!/bin/sh\n")]);
         let fetch = net(vec![
-            (KREW_LATEST_RELEASE_URL.to_string(), br#"{"tag_name":"v9.9.9"}"#.to_vec()),
+            (
+                KREW_LATEST_RELEASE_URL.to_string(),
+                br#"{"tag_name":"v9.9.9"}"#.to_vec(),
+            ),
             (plan.sha256_url.clone(), sha256_hex(&archive).into_bytes()),
             (plan.archive_url.clone(), archive),
         ]);
@@ -1082,13 +1162,20 @@ users:
         };
 
         let mut reg = Registry::new();
-        reg.register(install_krew_capability(dir.path().to_path_buf(), fetch, run));
+        reg.register(install_krew_capability(
+            dir.path().to_path_buf(),
+            fetch,
+            run,
+        ));
         let out = reg.invoke("toolbox.installKrew", json!({})).await.unwrap();
 
         assert_eq!(out["tool"], "krew");
         assert_eq!(out["version"], "v9.9.9");
         assert!(out["path"].as_str().unwrap().ends_with("kubectl-krew"));
-        assert!(bootstrapped.load(std::sync::atomic::Ordering::SeqCst), "krew bootstrap ran");
+        assert!(
+            bootstrapped.load(std::sync::atomic::Ordering::SeqCst),
+            "krew bootstrap ran"
+        );
     }
 
     #[tokio::test]
@@ -1105,11 +1192,17 @@ users:
     async fn search_plugins_runs_krew_search_and_parses_results() {
         let run = |args: &[&str]| {
             assert_eq!(args, ["search", "oidc"]);
-            Ok("NAME        DESCRIPTION       INSTALLED\noidc-login  OIDC login        yes\n".to_string())
+            Ok(
+                "NAME        DESCRIPTION       INSTALLED\noidc-login  OIDC login        yes\n"
+                    .to_string(),
+            )
         };
         let mut reg = Registry::new();
         reg.register(search_plugins_capability(run));
-        let out = reg.invoke("toolbox.searchPlugins", json!({ "query": "oidc" })).await.unwrap();
+        let out = reg
+            .invoke("toolbox.searchPlugins", json!({ "query": "oidc" }))
+            .await
+            .unwrap();
         let plugins = out["plugins"].as_array().unwrap();
         assert_eq!(plugins.len(), 1);
         assert_eq!(plugins[0]["name"], "oidc-login");
@@ -1122,7 +1215,9 @@ users:
         let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let sink = seen.clone();
         let run = move |args: &[&str]| {
-            sink.lock().unwrap().extend(args.iter().map(|s| s.to_string()));
+            sink.lock()
+                .unwrap()
+                .extend(args.iter().map(|s| s.to_string()));
             Ok("Installed plugin: oidc-login".to_string())
         };
         let cap = install_plugin_capability(run);
@@ -1144,12 +1239,16 @@ users:
         let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let sink = seen.clone();
         let run = move |args: &[&str]| {
-            sink.lock().unwrap().extend(args.iter().map(|s| s.to_string()));
+            sink.lock()
+                .unwrap()
+                .extend(args.iter().map(|s| s.to_string()));
             Ok(String::new())
         };
         let mut reg = Registry::new();
         reg.register(remove_plugin_capability(run));
-        reg.invoke("toolbox.removePlugin", json!({ "plugin": "oidc-login" })).await.unwrap();
+        reg.invoke("toolbox.removePlugin", json!({ "plugin": "oidc-login" }))
+            .await
+            .unwrap();
         assert_eq!(*seen.lock().unwrap(), vec!["uninstall", "oidc-login"]);
     }
 
@@ -1161,7 +1260,10 @@ users:
         std::fs::write(managed.join(exe("kubectl")), b"#!/bin/sh\n").unwrap();
 
         let cap = status_capability(
-            SearchPaths { app_path: managed.to_string_lossy().into_owned(), system_path: String::new() },
+            SearchPaths {
+                app_path: managed.to_string_lossy().into_owned(),
+                system_path: String::new(),
+            },
             vec![managed.clone()],
             |p| p.is_file(),
             |name, _p| (name == "kubectl").then(|| "v1.30.2".to_string()),
@@ -1206,7 +1308,10 @@ users:
         std::os::unix::fs::symlink(&target, managed.join("kubectl")).unwrap();
 
         let cap = status_capability(
-            SearchPaths { app_path: managed.to_string_lossy().into_owned(), system_path: String::new() },
+            SearchPaths {
+                app_path: managed.to_string_lossy().into_owned(),
+                system_path: String::new(),
+            },
             vec![managed.clone()],
             |p| p.is_file(),
             |_name, _p| None,
@@ -1224,7 +1329,10 @@ users:
         // symlink or permission error under a real filesystem) while nothing
         // is actually there for `fs::metadata` to read.
         let cap = status_capability(
-            SearchPaths { app_path: "/does/not/exist".to_string(), system_path: String::new() },
+            SearchPaths {
+                app_path: "/does/not/exist".to_string(),
+                system_path: String::new(),
+            },
             vec![],
             |_p| true,
             |_name, _p| None,
@@ -1246,7 +1354,10 @@ users:
         std::fs::write(sysbin.join(exe("helm")), b"#!/bin/sh\n").unwrap();
 
         let cap = status_capability(
-            SearchPaths { app_path: sysbin.to_string_lossy().into_owned(), system_path: String::new() },
+            SearchPaths {
+                app_path: sysbin.to_string_lossy().into_owned(),
+                system_path: String::new(),
+            },
             vec![dir.path().join(".srelens/bin")], // managed dir, not where helm lives
             |p| p.is_file(),
             |_name, _p| None,
@@ -1268,12 +1379,18 @@ users:
         let plan = kubectl_install("v9.9.9", &platform, &install_dir);
         let fetch = net(vec![
             (KUBECTL_STABLE_URL.to_string(), b"v9.9.9".to_vec()),
-            (plan.sha256_url.clone(), sha256_hex(b"expected").into_bytes()),
+            (
+                plan.sha256_url.clone(),
+                sha256_hex(b"expected").into_bytes(),
+            ),
             (plan.binary_url.clone(), b"tampered".to_vec()),
         ]);
         let mut reg = Registry::new();
         reg.register(install_kubectl_capability(install_dir.clone(), fetch));
-        let err = reg.invoke("toolbox.installKubectl", json!({})).await.unwrap_err();
+        let err = reg
+            .invoke("toolbox.installKubectl", json!({}))
+            .await
+            .unwrap_err();
         assert!(format!("{err:?}").to_lowercase().contains("checksum"));
         assert!(!plan.target.exists());
     }
@@ -1285,13 +1402,19 @@ mod version_tests {
 
     #[test]
     fn extracts_the_first_semver_across_tool_output_shapes() {
-        assert_eq!(first_semver("Client Version: v1.30.2").as_deref(), Some("v1.30.2"));
+        assert_eq!(
+            first_semver("Client Version: v1.30.2").as_deref(),
+            Some("v1.30.2")
+        );
         assert_eq!(first_semver("v3.16.2+g4f50ac1").as_deref(), Some("v3.16.2"));
         assert_eq!(
             first_semver(r#"{"clientVersion":{"gitVersion":"v1.30.2","major":"1"}}"#).as_deref(),
             Some("v1.30.2"),
         );
-        assert_eq!(first_semver("GitTag           v0.4.4").as_deref(), Some("v0.4.4"));
+        assert_eq!(
+            first_semver("GitTag           v0.4.4").as_deref(),
+            Some("v0.4.4")
+        );
     }
 
     #[test]
@@ -1308,7 +1431,8 @@ mod resolution_tests {
 
     /// A fake filesystem: the given paths exist and are executable.
     fn fs(existing: &[&str]) -> impl Fn(&Path) -> bool {
-        let owned: Vec<std::path::PathBuf> = existing.iter().map(std::path::PathBuf::from).collect();
+        let owned: Vec<std::path::PathBuf> =
+            existing.iter().map(std::path::PathBuf::from).collect();
         move |p: &Path| owned.iter().any(|e| e == p)
     }
 
@@ -1323,26 +1447,46 @@ mod resolution_tests {
     }
 
     fn paths() -> SearchPaths {
-        SearchPaths { app_path: "/app/bin".into(), system_path: "/usr/bin".into() }
+        SearchPaths {
+            app_path: "/app/bin".into(),
+            system_path: "/usr/bin".into(),
+        }
     }
 
     fn kubectl_req() -> Requirement {
-        Requirement { binary: "kubectl".into(), kind: RequirementKind::Kubectl }
+        Requirement {
+            binary: "kubectl".into(),
+            kind: RequirementKind::Kubectl,
+        }
     }
 
     #[test]
     fn a_binary_on_the_app_path_is_found() {
         assert_eq!(
-            locate("kubectl", &paths(), &fs(&[&installed("/app/bin", "kubectl")])),
-            Some(Located { path: installed("/app/bin", "kubectl"), on_app_path: true }),
+            locate(
+                "kubectl",
+                &paths(),
+                &fs(&[&installed("/app/bin", "kubectl")])
+            ),
+            Some(Located {
+                path: installed("/app/bin", "kubectl"),
+                on_app_path: true
+            }),
         );
     }
 
     #[test]
     fn a_binary_only_on_the_system_path_is_not_on_app_path() {
         assert_eq!(
-            locate("kubectl", &paths(), &fs(&[&installed("/usr/bin", "kubectl")])),
-            Some(Located { path: installed("/usr/bin", "kubectl"), on_app_path: false }),
+            locate(
+                "kubectl",
+                &paths(),
+                &fs(&[&installed("/usr/bin", "kubectl")])
+            ),
+            Some(Located {
+                path: installed("/usr/bin", "kubectl"),
+                on_app_path: false
+            }),
         );
     }
 
@@ -1356,7 +1500,10 @@ mod resolution_tests {
         let p = "/opt/sdk/gke-gcloud-auth-plugin";
         assert_eq!(
             locate(p, &paths(), &fs(&[p])),
-            Some(Located { path: p.into(), on_app_path: true }),
+            Some(Located {
+                path: p.into(),
+                on_app_path: true
+            }),
         );
         assert_eq!(locate(p, &paths(), &fs(&[])), None);
     }
@@ -1369,7 +1516,9 @@ mod resolution_tests {
                 kubectl_req(),
                 Requirement {
                     binary: "kubectl-oidc_login".into(),
-                    kind: RequirementKind::KrewPlugin { plugin: "oidc-login".into() },
+                    kind: RequirementKind::KrewPlugin {
+                        plugin: "oidc-login".into(),
+                    },
                 },
             ],
         };
@@ -1394,7 +1543,9 @@ mod resolution_tests {
                     ResolvedRequirement {
                         requirement: Requirement {
                             binary: "kubectl-oidc_login".into(),
-                            kind: RequirementKind::KrewPlugin { plugin: "oidc-login".into() },
+                            kind: RequirementKind::KrewPlugin {
+                                plugin: "oidc-login".into()
+                            },
                         },
                         resolution: Resolution::Missing,
                     },
@@ -1413,12 +1564,18 @@ mod resolution_tests {
             }],
         };
         // The version probe would panic if called for a non-kubectl tool.
-        let report = diagnose(&ctx, &paths(), &fs(&[&installed("/app/bin", "aws")]), &|_p| {
-            panic!("kubectl_version must not be called for external tools")
-        });
+        let report = diagnose(
+            &ctx,
+            &paths(),
+            &fs(&[&installed("/app/bin", "aws")]),
+            &|_p| panic!("kubectl_version must not be called for external tools"),
+        );
         assert_eq!(
             report.items[0].resolution,
-            Resolution::Found { path: installed("/app/bin", "aws"), version: None },
+            Resolution::Found {
+                path: installed("/app/bin", "aws"),
+                version: None
+            },
         );
     }
 
@@ -1431,10 +1588,17 @@ mod resolution_tests {
                 kind: RequirementKind::External,
             }],
         };
-        let report = diagnose(&ctx, &paths(), &fs(&[&installed("/usr/bin", "aws")]), &|_p| None);
+        let report = diagnose(
+            &ctx,
+            &paths(),
+            &fs(&[&installed("/usr/bin", "aws")]),
+            &|_p| None,
+        );
         assert_eq!(
             report.items[0].resolution,
-            Resolution::NotOnAppPath { path: installed("/usr/bin", "aws") },
+            Resolution::NotOnAppPath {
+                path: installed("/usr/bin", "aws")
+            },
         );
     }
 }
@@ -1470,10 +1634,15 @@ users:
             vec![ContextRequirements {
                 context: "dev".into(),
                 requirements: vec![
-                    Requirement { binary: "kubectl".into(), kind: RequirementKind::Kubectl },
+                    Requirement {
+                        binary: "kubectl".into(),
+                        kind: RequirementKind::Kubectl
+                    },
                     Requirement {
                         binary: "kubectl-oidc_login".into(),
-                        kind: RequirementKind::KrewPlugin { plugin: "oidc-login".into() },
+                        kind: RequirementKind::KrewPlugin {
+                            plugin: "oidc-login".into()
+                        },
                     },
                 ],
             }],
@@ -1509,7 +1678,10 @@ users:
 "#;
         assert_eq!(
             reqs(yaml)[0].requirements,
-            vec![Requirement { binary: "aws".into(), kind: RequirementKind::External }],
+            vec![Requirement {
+                binary: "aws".into(),
+                kind: RequirementKind::External
+            }],
         );
     }
 
@@ -1528,7 +1700,10 @@ users:
 "#;
         assert_eq!(
             reqs(yaml)[0].requirements,
-            vec![Requirement { binary: "aws".into(), kind: RequirementKind::External }],
+            vec![Requirement {
+                binary: "aws".into(),
+                kind: RequirementKind::External
+            }],
         );
     }
 
@@ -1568,7 +1743,10 @@ users:
 "#;
         assert_eq!(
             reqs(yaml)[0].requirements,
-            vec![Requirement { binary: "kubectl".into(), kind: RequirementKind::Kubectl }],
+            vec![Requirement {
+                binary: "kubectl".into(),
+                kind: RequirementKind::Kubectl
+            }],
         );
     }
 

@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use k8s_openapi::api::batch::v1::{CronJob, Job};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference;
 use kube::api::{ListParams, Patch, PatchParams, PostParams};
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -102,7 +102,9 @@ pub(crate) fn summarise(cj: CronJob) -> CronJobSummary {
         namespace: cj.metadata.namespace.clone().unwrap_or_default(),
         schedule: spec.map(|s| s.schedule.clone()).unwrap_or_default(),
         suspended: spec.and_then(|s| s.suspend).unwrap_or(false),
-        active: status.map(|s| s.active.as_ref().map_or(0, |a| a.len() as i32)).unwrap_or(0),
+        active: status
+            .map(|s| s.active.as_ref().map_or(0, |a| a.len() as i32))
+            .unwrap_or(0),
         last_schedule,
         created: crate::creation_rfc3339(cj.metadata.creation_timestamp.as_ref()),
         age: crate::humanize_age(cj.metadata.creation_timestamp.as_ref()),
@@ -124,10 +126,11 @@ pub fn list_cronjobs_capability(cache: Arc<ClientCache>) -> Capability {
                     .await
                     .map_err(CapabilityError::Handler)?;
                 let api: Api<CronJob> = crate::scoped_api(client, &input.namespace);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list cronjobs timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| CapabilityError::Handler("list cronjobs timed out".into()))?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 Ok(ListCronJobsOut {
                     cronjobs: list.items.into_iter().map(summarise).collect(),
                 })
@@ -162,7 +165,10 @@ pub fn cronjob_set_suspend_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: SetSuspendIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
+                let client = cache
+                    .get(&input.context)
+                    .await
+                    .map_err(CapabilityError::Handler)?;
                 let api: Api<CronJob> = crate::scoped_api(client, &input.namespace);
                 let patch = json!({ "spec": { "suspend": input.suspend } });
                 tokio::time::timeout(
@@ -172,7 +178,10 @@ pub fn cronjob_set_suspend_capability(cache: Arc<ClientCache>) -> Capability {
                 .await
                 .map_err(|_| CapabilityError::Handler("set suspend timed out".into()))?
                 .map_err(|e| CapabilityError::Handler(e.to_string()))?;
-                Ok(CronJobActionOut { name: input.name, ok: true })
+                Ok(CronJobActionOut {
+                    name: input.name,
+                    ok: true,
+                })
             }
         },
     )
@@ -207,7 +216,10 @@ pub fn cronjob_trigger_now_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: TriggerNowIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
+                let client = cache
+                    .get(&input.context)
+                    .await
+                    .map_err(CapabilityError::Handler)?;
                 let api: Api<CronJob> = crate::scoped_api(client.clone(), &input.namespace);
                 let cj = tokio::time::timeout(request_timeout(), api.get(&input.name))
                     .await
@@ -320,7 +332,15 @@ mod tests {
         let job = build_manual_job(&cj, "1700000000").unwrap();
         assert_eq!(job.metadata.name.as_deref(), Some("backup-1700000000"));
         assert_eq!(job.metadata.namespace.as_deref(), Some("ops"));
-        assert_eq!(job.metadata.labels.as_ref().unwrap().get("app").map(String::as_str), Some("backup"));
+        assert_eq!(
+            job.metadata
+                .labels
+                .as_ref()
+                .unwrap()
+                .get("app")
+                .map(String::as_str),
+            Some("backup")
+        );
         let owner = &job.metadata.owner_references.as_ref().unwrap()[0];
         assert_eq!(owner.kind, "CronJob");
         assert_eq!(owner.name, "backup");
@@ -336,7 +356,10 @@ mod tests {
         let job = build_manual_job(&cj, "1700000000").unwrap();
         let name = job.metadata.name.unwrap();
         assert!(name.len() <= 63, "name was {} chars", name.len());
-        assert!(!name.ends_with('-'), "name should not end with a dash: {name}");
+        assert!(
+            !name.ends_with('-'),
+            "name should not end with a dash: {name}"
+        );
     }
 
     #[test]

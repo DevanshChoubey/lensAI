@@ -20,9 +20,9 @@ use k8s_openapi::jiff::{SignedDuration, Timestamp};
 use kube::api::ListParams;
 use kube::core::PartialObjectMeta;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError, ReferenceFormat};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError, ReferenceFormat};
 
 use crate::argo::{ArgoApplication, ArgoSyncHistoryItem};
 use crate::client_cache::ClientCache;

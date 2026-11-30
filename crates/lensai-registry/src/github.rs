@@ -14,10 +14,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 pub const API_BASE: &str = "https://api.github.com";
 

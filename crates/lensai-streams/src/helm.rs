@@ -94,8 +94,8 @@ impl HelmManager {
         // (success, error, or an aborted/cancelled session) — see `close`.
         let kubeconfig = lensai_kube::helm_cli::TempFile(kubeconfig_path);
 
-        let values_file = lensai_kube::helm_cli::write_values_file(&values)?
-            .map(lensai_kube::helm_cli::TempFile);
+        let values_file =
+            lensai_kube::helm_cli::write_values_file(&values)?.map(lensai_kube::helm_cli::TempFile);
         let mut full_args = args;
         if let Some(ref vf) = values_file {
             full_args.push("--values".to_string());

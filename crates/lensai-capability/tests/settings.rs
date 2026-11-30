@@ -2,9 +2,9 @@
 //! that interpolates a setting into a binding argument, and the argument
 //! positions a host capability marks as settable.
 
-use serde_json::{json, Value};
 use lensai_capability::settings::{self, SettingType};
 use lensai_capability::{Annotations, Capability};
+use serde_json::{json, Value};
 
 #[test]
 fn setting_types_use_the_manifest_spelling() {

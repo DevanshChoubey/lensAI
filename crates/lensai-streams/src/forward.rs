@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use serde::Serialize;
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::forward;
+use serde::Serialize;
 use tokio::task::JoinHandle;
 
 use crate::sink::EventSink;

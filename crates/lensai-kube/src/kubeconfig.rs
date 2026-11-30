@@ -126,6 +126,9 @@ contexts:
 
     #[test]
     fn bad_yaml_is_parse_error() {
-        assert!(matches!(list_contexts(": not yaml ::"), Err(KubeError::Parse(_))));
+        assert!(matches!(
+            list_contexts(": not yaml ::"),
+            Err(KubeError::Parse(_))
+        ));
     }
 }

@@ -385,8 +385,8 @@ mod tests {
     use super::super::package::tests::{packed, Raw};
     use super::super::{catalog::parse_catalog, catalog::MAX_CATALOG, Inventory};
     use super::*;
-    use proptest::{collection::vec, prelude::*, sample::Index, test_runner::RngSeed};
     use lensai_plugin_host::fuzzing::mutate;
+    use proptest::{collection::vec, prelude::*, sample::Index, test_runner::RngSeed};
     use std::io::Read as _;
 
     const INVENTORY: &[u8] = include_bytes!("../../tests/fixtures/extension-inventory.json");
@@ -632,20 +632,22 @@ mod tests {
         let state = read_bytes(INVENTORY).unwrap();
         assert_eq!(state.plugins.len(), 2);
         assert!(state.plugins[0].signature_proof.is_some());
-        assert!(state
-            .plugins
-            .iter()
-            .all(|plugin| !plugin.enabled && plugin.quarantined.as_deref().is_some_and(|reason| reason.contains("requires API ^0.1"))));
+        assert!(state.plugins.iter().all(|plugin| !plugin.enabled
+            && plugin
+                .quarantined
+                .as_deref()
+                .is_some_and(|reason| reason.contains("requires API ^0.1"))));
         inventory(INVENTORY);
 
         // Migrated: the retired archive is dropped, and with developer mode off nothing that
         // was enabled stays enabled.
         let legacy = read_bytes(LEGACY_INVENTORY).unwrap();
         assert_eq!(legacy.plugins.len(), 1);
-        assert!(legacy
-            .plugins
-            .iter()
-            .all(|plugin| !plugin.enabled && plugin.quarantined.as_deref().is_some_and(|reason| reason.contains("requires API ^0.1"))));
+        assert!(legacy.plugins.iter().all(|plugin| !plugin.enabled
+            && plugin
+                .quarantined
+                .as_deref()
+                .is_some_and(|reason| reason.contains("requires API ^0.1"))));
         inventory(LEGACY_INVENTORY);
     }
 

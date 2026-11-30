@@ -23,11 +23,11 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1::LabelSelector;
 use k8s_openapi::jiff::{SignedDuration, Timestamp};
 use kube::api::{ListParams, LogParams};
 use kube::{Api, Client};
+use lensai_capability::CapabilityError;
 use regex::{Regex, RegexBuilder};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use lensai_capability::CapabilityError;
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;

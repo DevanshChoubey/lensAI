@@ -814,11 +814,22 @@ fn the_apps_a_change_uninstalled_are_the_ones_no_longer_installed() {
     let path = dir.path().join("settings.extensions.json");
     super::tests::install(&path, fake_core());
     let ids = |state: &Inventory| -> Vec<String> {
-        state.plugins.iter().map(|app| app.manifest.id.clone()).collect()
+        state
+            .plugins
+            .iter()
+            .map(|app| app.manifest.id.clone())
+            .collect()
     };
     let before = ids(&read(&path).unwrap());
-    let disabled = super::tests::configure(&path, json!({"action":"enable","id":WRITER,"enabled":false})).unwrap();
-    assert!(uninstalled(&before, &disabled).is_empty(), "disabling uninstalls nothing");
+    let disabled = super::tests::configure(
+        &path,
+        json!({"action":"enable","id":WRITER,"enabled":false}),
+    )
+    .unwrap();
+    assert!(
+        uninstalled(&before, &disabled).is_empty(),
+        "disabling uninstalls nothing"
+    );
     let removed = super::tests::configure(&path, json!({"action":"remove","id":WRITER})).unwrap();
     assert_eq!(uninstalled(&before, &removed), [WRITER]);
 }

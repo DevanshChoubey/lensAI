@@ -97,7 +97,9 @@ impl SubscriptionRegistry {
         let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
         match live.get(uri) {
             Some(entry) if entry.generation == generation => {
-                let entry = live.remove(uri).expect("checked present under the same lock");
+                let entry = live
+                    .remove(uri)
+                    .expect("checked present under the same lock");
                 entry.handle.abort();
                 true
             }
@@ -170,14 +172,17 @@ mod tests {
                 err.is_cancelled(),
                 "watch task ended for a reason other than cancellation: {err}"
             ),
-            Err(_) => panic!("timed out after 2s waiting for the watch to be aborted — it was never cancelled"),
+            Err(_) => panic!(
+                "timed out after 2s waiting for the watch to be aborted — it was never cancelled"
+            ),
         }
     }
 
     #[tokio::test]
     async fn insert_then_remove_tracks_length() {
         let r = SubscriptionRegistry::new();
-        r.insert("k8s://c/ns/Pod/a".into(), spawn_forever()).unwrap();
+        r.insert("k8s://c/ns/Pod/a".into(), spawn_forever())
+            .unwrap();
         assert_eq!(r.len(), 1);
         assert!(r.remove("k8s://c/ns/Pod/a"));
         assert_eq!(r.len(), 0);
@@ -196,7 +201,8 @@ mod tests {
         let r = SubscriptionRegistry::new();
         let (first, first_join) = spawn_forever_joined();
         r.insert("k8s://c/ns/Pod/a".into(), first).unwrap();
-        r.insert("k8s://c/ns/Pod/a".into(), spawn_forever()).unwrap();
+        r.insert("k8s://c/ns/Pod/a".into(), spawn_forever())
+            .unwrap();
         assert_eq!(r.len(), 1, "one URI, one subscription");
         assert_aborted(first_join).await;
     }
@@ -205,9 +211,12 @@ mod tests {
     async fn the_cap_is_enforced_and_names_itself() {
         let r = SubscriptionRegistry::new();
         for i in 0..MAX_SUBSCRIPTIONS {
-            r.insert(format!("k8s://c/ns/Pod/p{i}"), spawn_forever()).unwrap();
+            r.insert(format!("k8s://c/ns/Pod/p{i}"), spawn_forever())
+                .unwrap();
         }
-        let e = r.insert("k8s://c/ns/Pod/one-too-many".into(), spawn_forever()).unwrap_err();
+        let e = r
+            .insert("k8s://c/ns/Pod/one-too-many".into(), spawn_forever())
+            .unwrap_err();
         assert!(e.contains(&MAX_SUBSCRIPTIONS.to_string()), "got: {e}");
         assert_eq!(r.len(), MAX_SUBSCRIPTIONS);
     }
@@ -218,7 +227,9 @@ mod tests {
     #[tokio::test]
     async fn remove_if_spares_a_replacement_watch() {
         let r = SubscriptionRegistry::new();
-        let stale = r.insert("k8s://c/ns/Pod/a".into(), spawn_forever()).unwrap();
+        let stale = r
+            .insert("k8s://c/ns/Pod/a".into(), spawn_forever())
+            .unwrap();
         let (fresh_handle, fresh_join) = spawn_forever_joined();
         let fresh = r.insert("k8s://c/ns/Pod/a".into(), fresh_handle).unwrap();
 
@@ -269,7 +280,8 @@ mod tests {
     async fn cap_rejection_aborts_the_rejected_watch() {
         let r = SubscriptionRegistry::new();
         for i in 0..MAX_SUBSCRIPTIONS {
-            r.insert(format!("k8s://c/ns/Pod/p{i}"), spawn_forever()).unwrap();
+            r.insert(format!("k8s://c/ns/Pod/p{i}"), spawn_forever())
+                .unwrap();
         }
         let (rejected, rejected_join) = spawn_forever_joined();
         r.insert("k8s://c/ns/Pod/one-too-many".into(), rejected)
@@ -286,13 +298,18 @@ mod tests {
     async fn re_subscribing_at_the_cap_still_succeeds() {
         let r = SubscriptionRegistry::new();
         for i in 0..MAX_SUBSCRIPTIONS {
-            r.insert(format!("k8s://c/ns/Pod/p{i}"), spawn_forever()).unwrap();
+            r.insert(format!("k8s://c/ns/Pod/p{i}"), spawn_forever())
+                .unwrap();
         }
         assert_eq!(r.len(), MAX_SUBSCRIPTIONS);
 
         r.insert("k8s://c/ns/Pod/p0".into(), spawn_forever())
             .expect("re-subscribing to an already-held URI must succeed even at the cap");
-        assert_eq!(r.len(), MAX_SUBSCRIPTIONS, "replacing in place must not change the count");
+        assert_eq!(
+            r.len(),
+            MAX_SUBSCRIPTIONS,
+            "replacing in place must not change the count"
+        );
     }
 
     #[tokio::test]

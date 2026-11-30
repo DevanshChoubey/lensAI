@@ -9,9 +9,9 @@ use std::sync::Arc;
 use k8s_openapi::api::core::v1::{ContainerStatus, Event, Pod};
 use kube::api::{ListParams, LogParams};
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -335,15 +335,20 @@ pub fn analyze_pod_readiness(
 /// `read` is `None` when it timed out. The API answers 400 for a container
 /// with no previous instance, or not started yet: nothing to read, not a
 /// failure.
-fn log_read_failure(container: &str, previous: bool, read: Option<&Result<String, kube::Error>>) -> Option<String> {
+fn log_read_failure(
+    container: &str,
+    previous: bool,
+    read: Option<&Result<String, kube::Error>>,
+) -> Option<String> {
     let which = if previous { "previous" } else { "current" };
     match read {
         None => Some(format!("{container} ({which} logs): timed out")),
         Some(Ok(_)) => None,
         Some(Err(kube::Error::Api(status))) if status.code == 400 => None,
-        Some(Err(kube::Error::Api(status))) => {
-            Some(format!("{container} ({which} logs): {} ({})", status.message, status.code))
-        }
+        Some(Err(kube::Error::Api(status))) => Some(format!(
+            "{container} ({which} logs): {} ({})",
+            status.message, status.code
+        )),
         Some(Err(other)) => Some(format!("{container} ({which} logs): {other}")),
     }
 }
@@ -1037,10 +1042,21 @@ mod tests {
         assert_eq!(log_read_failure("app", true, Some(&read("boom"))), None);
         assert_eq!(log_read_failure("app", false, Some(&read(""))), None);
         assert_eq!(
-            log_read_failure("app", true, Some(&api(400, "previous terminated container \"app\" not found"))),
+            log_read_failure(
+                "app",
+                true,
+                Some(&api(400, "previous terminated container \"app\" not found"))
+            ),
             None
         );
-        assert_eq!(log_read_failure("app", false, Some(&api(400, "container \"app\" is waiting to start"))), None);
+        assert_eq!(
+            log_read_failure(
+                "app",
+                false,
+                Some(&api(400, "container \"app\" is waiting to start"))
+            ),
+            None
+        );
         assert_eq!(
             log_read_failure("app", false, Some(&api(403, "pods \"web-0\" is forbidden: cannot get resource \"pods/log\""))),
             Some("app (current logs): pods \"web-0\" is forbidden: cannot get resource \"pods/log\" (403)".to_string())
@@ -1061,6 +1077,9 @@ mod tests {
         let mut told = quiet;
         told.log_read_errors = vec!["app (current logs): timed out".to_string()];
         let json = serde_json::to_value(&told).unwrap();
-        assert_eq!(json["logReadErrors"], serde_json::json!(["app (current logs): timed out"]));
+        assert_eq!(
+            json["logReadErrors"],
+            serde_json::json!(["app (current logs): timed out"])
+        );
     }
 }

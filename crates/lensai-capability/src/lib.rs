@@ -28,8 +28,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
-pub type Handler =
-    Arc<dyn Fn(Value) -> BoxFuture<Result<Value, CapabilityError>> + Send + Sync>;
+pub type Handler = Arc<dyn Fn(Value) -> BoxFuture<Result<Value, CapabilityError>> + Send + Sync>;
 
 /// A capability's own rules for the arguments a manifest may bind to it, for
 /// the rules an input schema cannot state. Returns why the binding is not one
@@ -101,12 +100,7 @@ impl Capability {
         }
     }
 
-    pub fn typed<I, O, F, Fut>(
-        id: &str,
-        summary: &str,
-        annotations: Annotations,
-        f: F,
-    ) -> Self
+    pub fn typed<I, O, F, Fut>(id: &str, summary: &str, annotations: Annotations, f: F) -> Self
     where
         I: serde::de::DeserializeOwned + schemars::JsonSchema,
         O: serde::Serialize + schemars::JsonSchema,
@@ -313,7 +307,11 @@ impl Registry {
                 .as_ref()
                 .err()
                 .map(|e| audit::redact_call_error(id, &e.to_string(), &input, &redacted)),
-            result_bytes: called.as_ref().ok().filter(|_| !sensitive).map(audit::json_len),
+            result_bytes: called
+                .as_ref()
+                .ok()
+                .filter(|_| !sensitive)
+                .map(audit::json_len),
             args: redacted,
         });
         called
@@ -343,9 +341,11 @@ mod registry_tests {
     #[tokio::test]
     async fn invoke_returns_handler_output() {
         let mut reg = Registry::new();
-        reg.register(Capability::read_only("ping", "health check", |input| async move {
-            Ok(json!({ "echo": input }))
-        }));
+        reg.register(Capability::read_only(
+            "ping",
+            "health check",
+            |input| async move { Ok(json!({ "echo": input })) },
+        ));
 
         let out = reg.invoke("ping", json!("hi")).await.unwrap();
         assert_eq!(out, json!({ "echo": "hi" }));
@@ -362,9 +362,12 @@ mod registry_tests {
     fn a_capability_is_offered_everywhere_unless_marked_ui_only() {
         let offered = Capability::read_only("a", "", |_| async { Ok(json!(null)) });
         assert!(!offered.ui_only);
-        let typed = Capability::typed::<Value, Value, _, _>("b", "", Annotations::READ_ONLY, |v| async move {
-            Ok(v)
-        });
+        let typed = Capability::typed::<Value, Value, _, _>(
+            "b",
+            "",
+            Annotations::READ_ONLY,
+            |v| async move { Ok(v) },
+        );
         assert!(!typed.ui_only);
         assert!(typed.only_in_the_ui().ui_only);
     }
@@ -372,8 +375,12 @@ mod registry_tests {
     #[test]
     fn ids_lists_registered_capabilities() {
         let mut reg = Registry::new();
-        reg.register(Capability::read_only("a", "", |_| async { Ok(json!(null)) }));
-        reg.register(Capability::read_only("b", "", |_| async { Ok(json!(null)) }));
+        reg.register(Capability::read_only("a", "", |_| async {
+            Ok(json!(null))
+        }));
+        reg.register(Capability::read_only("b", "", |_| async {
+            Ok(json!(null))
+        }));
         let mut ids = reg.ids();
         ids.sort();
         assert_eq!(ids, vec!["a", "b"]);
@@ -410,13 +417,16 @@ mod registry_tests {
     #[tokio::test]
     async fn install_audit_keeps_a_checked_app_id_without_manifest_values() {
         let mut reg = Registry::new();
-        let mut install = Capability::read_only("extensions.configure", "install", |args| async move {
-            if args["fail"] == true {
-                Err(CapabilityError::InvalidInput("invalid credential hunter2".into()))
-            } else {
-                Ok(json!({}))
-            }
-        });
+        let mut install =
+            Capability::read_only("extensions.configure", "install", |args| async move {
+                if args["fail"] == true {
+                    Err(CapabilityError::InvalidInput(
+                        "invalid credential hunter2".into(),
+                    ))
+                } else {
+                    Ok(json!({}))
+                }
+            });
         install.annotations = Annotations::MUTATING;
         reg.register(install);
         let spy = Spy::default();
@@ -460,17 +470,28 @@ mod registry_tests {
         let spy = Spy::default();
 
         let answer = reg
-            .invoke_audited("k8s.deletePod", json!({}), &spy, audit::Source::McpStdio, "approved")
+            .invoke_audited(
+                "k8s.deletePod",
+                json!({}),
+                &spy,
+                audit::Source::McpStdio,
+                "approved",
+            )
             .await
             .unwrap();
         for id in ["k8s.fails", "k8s.getSecret"] {
-            let _ = reg.invoke_audited(id, json!({}), &spy, audit::Source::McpStdio, "auto").await;
+            let _ = reg
+                .invoke_audited(id, json!({}), &spy, audit::Source::McpStdio, "auto")
+                .await;
         }
 
         let seen = spy.seen();
         assert_eq!(seen[0].result_bytes, Some(answer.to_string().len() as u64));
         assert_eq!(seen[1].result_bytes, None, "a failed call answered nothing");
-        assert_eq!(seen[2].result_bytes, None, "a sensitive answer's size is not recorded");
+        assert_eq!(
+            seen[2].result_bytes, None,
+            "a sensitive answer's size is not recorded"
+        );
     }
 
     /// The asymmetry #555 settles: MCP is a third party and every call it
@@ -502,12 +523,24 @@ mod registry_tests {
         let spy = Spy::default();
         let args = json!({ "context": "prod", "namespace": "team", "name": "web-0" });
 
-        reg.invoke_audited("k8s.listPods", json!({}), &spy, audit::Source::Sidecar, "auto")
-            .await
-            .unwrap();
-        reg.invoke_audited("k8s.deletePod", args, &spy, audit::Source::Sidecar, "approved")
-            .await
-            .unwrap();
+        reg.invoke_audited(
+            "k8s.listPods",
+            json!({}),
+            &spy,
+            audit::Source::Sidecar,
+            "auto",
+        )
+        .await
+        .unwrap();
+        reg.invoke_audited(
+            "k8s.deletePod",
+            args,
+            &spy,
+            audit::Source::Sidecar,
+            "approved",
+        )
+        .await
+        .unwrap();
 
         let seen = spy.seen();
         assert_eq!(seen.len(), 1, "expected only the write, got {seen:?}");
@@ -525,9 +558,15 @@ mod registry_tests {
         let spy = Spy::default();
         let args = json!({ "context": "prod", "namespace": "team", "name": "web-0" });
 
-        reg.invoke_audited("k8s.deletePod", args.clone(), &spy, audit::Source::Ui, "auto")
-            .await
-            .unwrap();
+        reg.invoke_audited(
+            "k8s.deletePod",
+            args.clone(),
+            &spy,
+            audit::Source::Ui,
+            "auto",
+        )
+        .await
+        .unwrap();
         reg.invoke_audited(
             "k8s.deletePod",
             args,
@@ -621,7 +660,9 @@ mod registry_tests {
     #[test]
     fn get_returns_capability_for_registered_id() {
         let mut reg = Registry::new();
-        reg.register(Capability::read_only("a", "", |_| async { Ok(json!(null)) }));
+        reg.register(Capability::read_only("a", "", |_| async {
+            Ok(json!(null))
+        }));
         assert!(reg.get("a").is_some());
         assert!(reg.get("missing").is_none());
     }
@@ -635,33 +676,52 @@ mod typed_tests {
     use serde_json::json;
 
     #[derive(Deserialize, JsonSchema)]
-    struct AddIn { a: i64, b: i64 }
+    struct AddIn {
+        a: i64,
+        b: i64,
+    }
     #[derive(Serialize, JsonSchema)]
-    struct AddOut { sum: i64 }
+    struct AddOut {
+        sum: i64,
+    }
 
     #[tokio::test]
     async fn typed_capability_roundtrips_and_has_schema() {
         let cap = Capability::typed::<AddIn, AddOut, _, _>(
-            "math.add", "adds two ints", Annotations::READ_ONLY,
-            |input| async move { Ok(AddOut { sum: input.a + input.b }) },
+            "math.add",
+            "adds two ints",
+            Annotations::READ_ONLY,
+            |input| async move {
+                Ok(AddOut {
+                    sum: input.a + input.b,
+                })
+            },
         );
         assert!(cap.input_schema.get("properties").is_some());
 
         let mut reg = Registry::new();
         reg.register(cap);
-        let out = reg.invoke("math.add", json!({ "a": 2, "b": 3 })).await.unwrap();
+        let out = reg
+            .invoke("math.add", json!({ "a": 2, "b": 3 }))
+            .await
+            .unwrap();
         assert_eq!(out, json!({ "sum": 5 }));
     }
 
     #[tokio::test]
     async fn typed_capability_rejects_bad_input() {
         let cap = Capability::typed::<AddIn, AddOut, _, _>(
-            "math.add", "", Annotations::READ_ONLY,
+            "math.add",
+            "",
+            Annotations::READ_ONLY,
             |i| async move { Ok(AddOut { sum: i.a + i.b }) },
         );
         let mut reg = Registry::new();
         reg.register(cap);
-        let err = reg.invoke("math.add", json!({ "a": "x" })).await.unwrap_err();
+        let err = reg
+            .invoke("math.add", json!({ "a": "x" }))
+            .await
+            .unwrap_err();
         assert!(matches!(err, CapabilityError::InvalidInput(_)));
     }
 }

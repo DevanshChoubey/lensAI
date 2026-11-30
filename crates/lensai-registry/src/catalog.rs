@@ -3,8 +3,8 @@
 //! so a Vitest test can cross-check the palette — and Settings can name the
 //! confirm-gated capabilities — without linking Rust. Kept in sync by a test
 //! in `lib.rs`.
-use serde::Serialize;
 use lensai_capability::{Impact, Registry};
+use serde::Serialize;
 
 #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
@@ -66,8 +66,8 @@ pub fn catalog_of(reg: &Registry) -> Vec<CatalogEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{json, Value};
     use lensai_capability::{Annotations, Capability};
+    use serde_json::{json, Value};
 
     /// Every annotation preset, projected. The `SENSITIVE_READ` row is the one
     /// that matters: `readOnly: true, destructive: false, requiresConfirm:

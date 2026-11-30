@@ -33,9 +33,9 @@
 //! `sensitive` is refused outright. The methods and their parameters are in
 //! `docs/extensions/sidecar-protocol.md`, "Calls from the sidecar".
 
-use serde_json::{json, Map, Value};
 use lensai_capability::audit::{self, AuditSink, Source};
 use lensai_capability::{CapabilityError, Impact, Registry};
+use serde_json::{json, Map, Value};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -167,18 +167,30 @@ pub struct CapabilityBroker {
 
 // Ordinary approved writes finish in their task; cancelled Jobs also need an
 // audit entry when dropping the runner starts its owned-resource cleanup.
-struct CancelledJob<'a> { broker: &'a CapabilityBroker, args: &'a Value, finished: bool }
+struct CancelledJob<'a> {
+    broker: &'a CapabilityBroker,
+    args: &'a Value,
+    finished: bool,
+}
 impl Drop for CancelledJob<'_> {
     fn drop(&mut self) {
-        if self.finished { return; }
+        if self.finished {
+            return;
+        }
         let tool = "extensions.runJob";
         let redacted = audit::redact(self.args, false);
         let (app, cluster, resource) = audit::describe_call_target(tool, self.args, &redacted);
         self.broker.audit.record(audit::AuditRecord {
             result_bytes: None,
-            source: Source::Sidecar, tool: tool.into(), app, cluster, resource,
-            decision: "approved", outcome: audit::OUTCOME_FAILED,
-            error: Some("Job scan was cancelled before completion".into()), args: redacted,
+            source: Source::Sidecar,
+            tool: tool.into(),
+            app,
+            cluster,
+            resource,
+            decision: "approved",
+            outcome: audit::OUTCOME_FAILED,
+            error: Some("Job scan was cancelled before completion".into()),
+            args: redacted,
         });
     }
 }
@@ -230,9 +242,15 @@ impl CapabilityBroker {
                 source: Source::Sidecar,
                 tool: "k8s.connectPod".into(),
                 args: json!({"capability": ask.capability, "pod": ask.pod, "service": ask.service}),
-                app: Some(audit::AppRef { id: self.app.id.clone(), revision: self.app.revision }),
+                app: Some(audit::AppRef {
+                    id: self.app.id.clone(),
+                    revision: self.app.revision,
+                }),
                 cluster: Some(ask.context.cluster_id.clone()),
-                resource: ask.pod.as_ref().map(|pod| format!("{}/{pod}", ask.context.namespace)),
+                resource: ask
+                    .pod
+                    .as_ref()
+                    .map(|pod| format!("{}/{pod}", ask.context.namespace)),
                 decision: "denied",
                 outcome: audit::OUTCOME_REJECTED,
                 error: Some(why.clone()),
@@ -285,8 +303,21 @@ impl CapabilityBroker {
         // A Job is a cancellable task with owned cleanup, unlike an ordinary
         // approved write. Dropping its future triggers that cleanup.
         if tool == "extensions.runJob" {
-            let mut guard = CancelledJob { broker: self, args: &args, finished: false };
-            let result = self.registry.invoke_audited(tool, args.clone(), self.audit.as_ref(), Source::Sidecar, "approved").await;
+            let mut guard = CancelledJob {
+                broker: self,
+                args: &args,
+                finished: false,
+            };
+            let result = self
+                .registry
+                .invoke_audited(
+                    tool,
+                    args.clone(),
+                    self.audit.as_ref(),
+                    Source::Sidecar,
+                    "approved",
+                )
+                .await;
             guard.finished = true;
             return result.map_err(|error| self.refusal(error));
         }
@@ -408,9 +439,11 @@ impl CapabilityBroker {
             }),
             "extensions.read" => {
                 let mut selection = selection();
-                if let Some(cursor) = given.get("cursor") { selection["cursor"] = cursor.clone(); }
+                if let Some(cursor) = given.get("cursor") {
+                    selection["cursor"] = cursor.clone();
+                }
                 selection
-            },
+            }
             "extensions.runJob" => {
                 let mut selection = selection();
                 selection["inputs"] = given["inputs"].clone();
@@ -453,14 +486,25 @@ pub(crate) fn host_call(name: &str, params: Value) -> Result<HostCall, RpcError>
     if name == method::HOST_RUN_JOB {
         let input: lensai_sidecar_protocol::HostRunJobParams =
             serde_json::from_value(params).map_err(|error| invalid(error.to_string()))?;
-        let context = CallContext {cluster_id:input.context.cluster_id,namespace:Some(input.context.namespace)};
-        context.validate().map_err(|error| invalid(error.to_string()))?;
+        let context = CallContext {
+            cluster_id: input.context.cluster_id,
+            namespace: Some(input.context.namespace),
+        };
+        context
+            .validate()
+            .map_err(|error| invalid(error.to_string()))?;
         if !is_identifier(&input.capability) {
-            return Err(invalid("A Job needs a selected namespace and declared capability".into()));
+            return Err(invalid(
+                "A Job needs a selected namespace and declared capability".into(),
+            ));
         }
         return Ok(HostCall {
-            tool: "extensions.runJob", context,
-            fields: json!({"capability":input.capability,"inputs":input.inputs}).as_object().unwrap().clone(),
+            tool: "extensions.runJob",
+            context,
+            fields: json!({"capability":input.capability,"inputs":input.inputs})
+                .as_object()
+                .unwrap()
+                .clone(),
         });
     }
     if name == method::HOST_BINDING_AVAILABILITY {
@@ -520,7 +564,10 @@ pub(crate) fn host_call(name: &str, params: Value) -> Result<HostCall, RpcError>
         };
         given.insert(key, value);
     }
-    if let Some(missing) = fields.iter().find(|f| **f != "cursor" && !given.contains_key(**f)) {
+    if let Some(missing) = fields
+        .iter()
+        .find(|f| **f != "cursor" && !given.contains_key(**f))
+    {
         return Err(invalid(format!("`{name}` needs `{missing}`")));
     }
     for (field, value) in &given {
@@ -528,7 +575,10 @@ pub(crate) fn host_call(name: &str, params: Value) -> Result<HostCall, RpcError>
         let (fits, shape) = match field.as_str() {
             "capability" | "action" => (is_identifier(value), IDENTIFIER),
             "name" => (is_object_name(value), OBJECT_NAME),
-            "cursor" => (value.len() <= 8192 && value.bytes().all(|b| b.is_ascii_graphic()), "a continuation token of at most 8192 printable bytes"),
+            "cursor" => (
+                value.len() <= 8192 && value.bytes().all(|b| b.is_ascii_graphic()),
+                "a continuation token of at most 8192 printable bytes",
+            ),
             _ => (is_token(value), TOKEN),
         };
         if !fits {
@@ -611,7 +661,11 @@ fn check_connect(ask: &HostConnectParams) -> Result<(), RpcError> {
     if !is_identifier(&ask.capability) {
         return Err(invalid(format!("`capability` must be {IDENTIFIER}")));
     }
-    for (field, value) in [("name", &ask.name), ("pod", &ask.pod), ("service", &ask.service)] {
+    for (field, value) in [
+        ("name", &ask.name),
+        ("pod", &ask.pod),
+        ("service", &ask.service),
+    ] {
         if value.as_deref().is_some_and(|v| !is_object_name(v)) {
             return Err(invalid(format!("`{field}` must be {OBJECT_NAME}")));
         }
@@ -639,9 +693,9 @@ const TOKEN: &str = "1 to 128 printable ASCII characters, as the object carries 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
     use lensai_capability::audit::{AuditRecord, AuditSink};
     use lensai_capability::{Annotations, Capability, CapabilityError, Impact};
+    use serde_json::json;
     use std::sync::Mutex;
 
     const APP: &str = "org.example.scanner";
@@ -846,7 +900,22 @@ mod tests {
         let call = host_call("host/runJob", params.clone()).unwrap();
         assert_eq!(call.tool, "extensions.runJob");
         assert_eq!(call.fields["inputs"], params["inputs"]);
-        for (key, value) in [("id", json!("another-app")), ("revision", json!(99)), ("inputs", json!({"bad/name":"value"})), ("inputs", json!({"image":42})), ("inputs", json!({"image":""})), ("inputs", json!({"image":"a".repeat(513)})), ("context", json!({"cluster_id":"pinned-cluster","namespace":"team"})), ("context", json!({"clusterId":"pinned-cluster","namespace":null}))] {
+        for (key, value) in [
+            ("id", json!("another-app")),
+            ("revision", json!(99)),
+            ("inputs", json!({"bad/name":"value"})),
+            ("inputs", json!({"image":42})),
+            ("inputs", json!({"image":""})),
+            ("inputs", json!({"image":"a".repeat(513)})),
+            (
+                "context",
+                json!({"cluster_id":"pinned-cluster","namespace":"team"}),
+            ),
+            (
+                "context",
+                json!({"clusterId":"pinned-cluster","namespace":null}),
+            ),
+        ] {
             let mut bad = params.clone();
             bad[key] = value;
             assert!(host_call("host/runJob", bad).is_err(), "{key}");
@@ -858,53 +927,97 @@ mod tests {
         let seen = Seen::default();
         let capture = seen.clone();
         let mut registry = Registry::new();
-        registry.register(Capability::typed::<Value, Value, _, _>("extensions.runJob", "run a scoped Job", Annotations::MUTATING, move |input| {
-            let capture = capture.clone();
-            async move {
-                capture.lock().unwrap().push(("extensions.runJob".into(), input));
-                Ok(json!({"path":"job-result.json"}))
-            }
-        }));
+        registry.register(Capability::typed::<Value, Value, _, _>(
+            "extensions.runJob",
+            "run a scoped Job",
+            Annotations::MUTATING,
+            move |input| {
+                let capture = capture.clone();
+                async move {
+                    capture
+                        .lock()
+                        .unwrap()
+                        .push(("extensions.runJob".into(), input));
+                    Ok(json!({"path":"job-result.json"}))
+                }
+            },
+        ));
         let registry = Arc::new(registry);
         let params = json!({"context":{"clusterId":"pinned-cluster","namespace":"team"},"capability":"scan-namespace","inputs":{"namespace":"team"}});
-        let denied = CapabilityBroker::new(registry.clone(), app(), Arc::new(Spy::default()), Arc::new(NoConsent));
-        assert_eq!(denied.call("host/runJob", params.clone()).await.unwrap_err().code, code::CONSENT_DENIED);
+        let denied = CapabilityBroker::new(
+            registry.clone(),
+            app(),
+            Arc::new(Spy::default()),
+            Arc::new(NoConsent),
+        );
+        assert_eq!(
+            denied
+                .call("host/runJob", params.clone())
+                .await
+                .unwrap_err()
+                .code,
+            code::CONSENT_DENIED
+        );
         assert!(seen.lock().unwrap().is_empty());
         let consent = Arc::new(Approve::default());
-        let approved = CapabilityBroker::new(registry, app(), Arc::new(Spy::default()), consent.clone());
+        let approved =
+            CapabilityBroker::new(registry, app(), Arc::new(Spy::default()), consent.clone());
         approved.call("host/runJob", params).await.unwrap();
-        assert_eq!(seen.lock().unwrap()[0].1, json!({"id":APP,"revision":7,"context":"pinned-cluster","namespace":"team","capability":"scan-namespace","inputs":{"namespace":"team"}}));
-        assert_eq!(consent.0.lock().unwrap()[0].namespace.as_deref(), Some("team"));
+        assert_eq!(
+            seen.lock().unwrap()[0].1,
+            json!({"id":APP,"revision":7,"context":"pinned-cluster","namespace":"team","capability":"scan-namespace","inputs":{"namespace":"team"}})
+        );
+        assert_eq!(
+            consent.0.lock().unwrap()[0].namespace.as_deref(),
+            Some("team")
+        );
     }
 
     #[tokio::test]
     async fn cancelling_an_approved_job_drops_the_runner_to_trigger_owned_cleanup() {
         struct Dropped(Arc<std::sync::atomic::AtomicBool>);
         impl Drop for Dropped {
-            fn drop(&mut self) { self.0.store(true, std::sync::atomic::Ordering::SeqCst); }
+            fn drop(&mut self) {
+                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
         }
         let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (started, mut running) = tokio::sync::mpsc::unbounded_channel::<()>();
         let mut registry = Registry::new();
         let d = dropped.clone();
-        registry.register(Capability::typed::<Value, Value, _, _>("extensions.runJob", "Job", Annotations::MUTATING, move |_| {
-            let guard = Dropped(d.clone());
-            let started = started.clone();
-            async move {
-                let _guard = guard;
-                let _ = started.send(());
-                std::future::pending::<()>().await;
-                Ok(Value::Null)
-            }
-        }));
+        registry.register(Capability::typed::<Value, Value, _, _>(
+            "extensions.runJob",
+            "Job",
+            Annotations::MUTATING,
+            move |_| {
+                let guard = Dropped(d.clone());
+                let started = started.clone();
+                async move {
+                    let _guard = guard;
+                    let _ = started.send(());
+                    std::future::pending::<()>().await;
+                    Ok(Value::Null)
+                }
+            },
+        ));
         let audit = Arc::new(Spy::default());
-        let broker = CapabilityBroker::new(Arc::new(registry), app(), audit.clone(), Arc::new(Approve::default()));
+        let broker = CapabilityBroker::new(
+            Arc::new(registry),
+            app(),
+            audit.clone(),
+            Arc::new(Approve::default()),
+        );
         {
             let call = broker.call("host/runJob", json!({"context":{"clusterId":"prod","namespace":"team"},"capability":"scan","inputs":{}}));
             tokio::select! { _ = call => panic!("Job finished"), _ = running.recv() => {} }
         }
-        for _ in 0..10 { tokio::task::yield_now().await; }
-        assert!(dropped.load(std::sync::atomic::Ordering::SeqCst), "Job outlived its cancellation");
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            dropped.load(std::sync::atomic::Ordering::SeqCst),
+            "Job outlived its cancellation"
+        );
         let records = audit.records();
         assert_eq!(records.len(), 1, "Cancelled approved Jobs must be audited");
         assert_eq!(records[0].outcome, audit::OUTCOME_FAILED);
@@ -949,7 +1062,10 @@ mod tests {
     async fn a_paged_read_preserves_cursor_and_host_owned_scope() {
         let h = harness(Arc::new(NoConsent));
         h.call("host/read", json!({"context":on("prod",json!("team")),"capability":"applications","cursor":"next-page"})).await.unwrap();
-        assert_eq!(h.seen()[0].1, json!({"id":APP,"revision":7,"context":"prod","namespace":"team","capability":"applications","cursor":"next-page"}));
+        assert_eq!(
+            h.seen()[0].1,
+            json!({"id":APP,"revision":7,"context":"prod","namespace":"team","capability":"applications","cursor":"next-page"})
+        );
         assert!(h.call("host/read", json!({"context":on("prod",json!("team")),"capability":"applications","cursor":"x".repeat(8193)})).await.is_err());
     }
 
@@ -1464,7 +1580,10 @@ mod tests {
     }
 
     fn with_pods(refuse: bool) -> (CapabilityBroker, Arc<Pods>, Arc<Spy>) {
-        let pods = Arc::new(Pods { refuse, ..Pods::default() });
+        let pods = Arc::new(Pods {
+            refuse,
+            ..Pods::default()
+        });
         let audit = Arc::new(Spy::default());
         let broker = CapabilityBroker::new(
             Arc::new(Registry::new()),
@@ -1495,7 +1614,11 @@ mod tests {
         }
         assert_eq!(pods.asked.lock().unwrap().len(), 60);
         let records = audit.records();
-        assert_eq!(records.len(), 1, "one record for the limit, not one per refusal");
+        assert_eq!(
+            records.len(),
+            1,
+            "one record for the limit, not one per refusal"
+        );
         assert_eq!(records[0].tool, "k8s.connectPod");
         assert!(matches!(records[0].source, Source::Sidecar));
         assert_eq!(records[0].outcome, audit::OUTCOME_REJECTED);
@@ -1543,8 +1666,13 @@ mod tests {
             ("namespace", json!("Not A Namespace")),
             ("capability", json!("two words")),
             ("pod", json!("kafka/0")),
-            ("service", json!("kafka
-")),
+            (
+                "service",
+                json!(
+                    "kafka
+"
+                ),
+            ),
             ("name", json!("a/b")),
         ] {
             let mut params = connect_params();
@@ -1558,7 +1686,11 @@ mod tests {
             }
             let (broker, pods, audit) = with_pods(false);
             let ask: HostConnectParams = serde_json::from_value(params).unwrap();
-            let error = broker.connect(ask).await.err().unwrap_or_else(|| panic!("{field} was accepted"));
+            let error = broker
+                .connect(ask)
+                .await
+                .err()
+                .unwrap_or_else(|| panic!("{field} was accepted"));
             assert_eq!(error.code, code::INVALID_PARAMS, "{field}");
             assert!(pods.asked.lock().unwrap().is_empty(), "{field}");
             assert!(audit.records().is_empty(), "{field}");

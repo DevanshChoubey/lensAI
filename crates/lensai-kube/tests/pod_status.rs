@@ -6,8 +6,8 @@
 //! file, so the two copies of kubectl's rules cannot drift apart unnoticed.
 //! Add a case there, not a test here.
 
-use serde::Deserialize;
 use lensai_kube::workloads::summarise_pod;
+use serde::Deserialize;
 
 #[derive(Deserialize)]
 struct Case {

@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use k8s_openapi::api::core::v1::Service;
 use kube::api::ListParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -59,7 +59,9 @@ pub(crate) fn external_ip(svc: &Service) -> String {
     let spec = svc.spec.as_ref();
     let type_ = spec.and_then(|s| s.type_.as_deref()).unwrap_or("ClusterIP");
     if type_ == "ExternalName" {
-        return spec.and_then(|s| s.external_name.clone()).unwrap_or_default();
+        return spec
+            .and_then(|s| s.external_name.clone())
+            .unwrap_or_default();
     }
     let mut addresses: Vec<String> = svc
         .status
@@ -73,7 +75,10 @@ pub(crate) fn external_ip(svc: &Service) -> String {
                 .collect()
         })
         .unwrap_or_default();
-    addresses.extend(spec.and_then(|s| s.external_ips.clone()).unwrap_or_default());
+    addresses.extend(
+        spec.and_then(|s| s.external_ips.clone())
+            .unwrap_or_default(),
+    );
     if !addresses.is_empty() {
         return addresses.join(", ");
     }
@@ -139,10 +144,11 @@ pub fn list_services_capability(cache: Arc<ClientCache>) -> Capability {
                     .await
                     .map_err(CapabilityError::Handler)?;
                 let api: Api<Service> = crate::scoped_api(client, &input.namespace);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list services timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| CapabilityError::Handler("list services timed out".into()))?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 Ok(ListServicesOut {
                     services: list.items.into_iter().map(summarise).collect(),
                 })

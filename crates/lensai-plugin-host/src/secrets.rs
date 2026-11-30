@@ -11,9 +11,9 @@
 //! declares as a secret slot (`Capability::secret_slots`). No capability
 //! declares one today; brokered HTTP (#568) is the first that will.
 use crate::{secret_reference, Manifest, PluginHost};
-use serde_json::{Map, Value};
 use lensai_capability::settings::SettingType;
 use lensai_capability::Capability;
+use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 
 /// The permission an app requests to keep secrets in the host's store. A

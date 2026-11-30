@@ -4,8 +4,8 @@
 //! capability marks, and a secret is injected — by the host, never by the
 //! manifest — only into an argument the capability marks as a secret slot.
 
-use serde_json::{json, Value};
 use lensai_capability::Capability;
+use serde_json::{json, Value};
 
 #[test]
 fn no_capability_takes_a_secret_unless_it_declares_the_slot() {

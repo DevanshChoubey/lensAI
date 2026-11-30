@@ -6,12 +6,12 @@
 //! These start the probe without a sandbox, on the wall clock, with short
 //! waits. The sandbox itself is checked by `sandbox_conformance.rs`.
 
-use serde_json::json;
 use lensai_plugin_host::sidecar::data::DataDir;
 use lensai_plugin_host::sidecar::{
     Enforcement, Exit, LaunchError, Launched, Launcher, Limits, LogSource, NoBroker, Policy,
     RequestError, SidecarCommand, SidecarConfig, SidecarStatus, Supervisor,
 };
+use serde_json::json;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::Stdio;

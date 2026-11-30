@@ -141,13 +141,12 @@ pub fn detect_oidc_user(auth: &kube::config::AuthInfo) -> Option<OidcClusterConf
     if let Some(exec) = &auth.exec {
         let command = exec.command.as_deref()?;
         let args = exec.args.clone().unwrap_or_default();
-        let is_oidc_login =
-            is_kubelogin(command) || (is_kubectl(command) && args.iter().any(|a| a == "oidc-login"));
+        let is_oidc_login = is_kubelogin(command)
+            || (is_kubectl(command) && args.iter().any(|a| a == "oidc-login"));
         if is_oidc_login {
             let issuer = exec_flag(&args, "--oidc-issuer-url")?;
             let client_id = exec_flag(&args, "--oidc-client-id")?;
-            let client_secret =
-                exec_flag(&args, "--oidc-client-secret").filter(|s| !s.is_empty());
+            let client_secret = exec_flag(&args, "--oidc-client-secret").filter(|s| !s.is_empty());
             let extra_scopes: Vec<String> = args
                 .iter()
                 .enumerate()
@@ -184,8 +183,14 @@ mod tests {
 
     #[test]
     fn oidc_key_is_stable_and_issuer_client_specific() {
-        assert_eq!(oidc_key("https://idp", "cid"), oidc_key("https://idp", "cid"));
-        assert_ne!(oidc_key("https://idp", "cid"), oidc_key("https://idp", "other"));
+        assert_eq!(
+            oidc_key("https://idp", "cid"),
+            oidc_key("https://idp", "cid")
+        );
+        assert_ne!(
+            oidc_key("https://idp", "cid"),
+            oidc_key("https://idp", "other")
+        );
     }
 
     #[test]

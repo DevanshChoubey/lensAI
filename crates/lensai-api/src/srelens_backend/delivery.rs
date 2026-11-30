@@ -428,9 +428,7 @@ mod tests {
             data: Some(BTreeMap::from([
                 (
                     "url".to_owned(),
-                    lensai_kube::k8s_openapi::ByteString(
-                        b"https://git.example.com/a.git".to_vec(),
-                    ),
+                    lensai_kube::k8s_openapi::ByteString(b"https://git.example.com/a.git".to_vec()),
                 ),
                 (
                     "password".to_owned(),

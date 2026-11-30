@@ -3,9 +3,9 @@
 //! kubeconfig.
 
 use base64::Engine;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::oidc_detect::OidcClusterConfig;
 
@@ -70,7 +70,10 @@ pub fn synthesize_kubeconfig(form: &ClusterForm) -> Result<String, String> {
         // sign-in; native kubeconfig+plugin contexts carry no marker and are
         // left to run their own exec plugin. `kubelogin` ignores unknown env.
         let mut env_entry = serde_yaml::Mapping::new();
-        env_entry.insert("name".into(), crate::oidc_detect::SRELENS_MANAGED_OIDC_ENV.into());
+        env_entry.insert(
+            "name".into(),
+            crate::oidc_detect::SRELENS_MANAGED_OIDC_ENV.into(),
+        );
         env_entry.insert("value".into(), "1".into());
         exec.insert(
             "env".into(),
@@ -105,7 +108,8 @@ pub fn synthesize_kubeconfig(form: &ClusterForm) -> Result<String, String> {
         "contexts".into(),
         named(name, "context", serde_yaml::Value::Mapping(context_inner)),
     );
-    let doc = serde_yaml::to_string(&serde_yaml::Value::Mapping(root)).map_err(|e| e.to_string())?;
+    let doc =
+        serde_yaml::to_string(&serde_yaml::Value::Mapping(root)).map_err(|e| e.to_string())?;
     Ok(doc)
 }
 

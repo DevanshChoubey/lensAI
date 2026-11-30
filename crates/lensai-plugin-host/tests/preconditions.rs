@@ -3,9 +3,9 @@
 //!
 //! Against the real host registry, like `actions.rs`: what is being checked is
 //! that an app cannot widen what the real primitives accept.
-use serde_json::{json, Value};
 use lensai_capability::Registry;
 use lensai_plugin_host::{Manifest, PluginHost, ValidationCode};
+use serde_json::{json, Value};
 use std::sync::Arc;
 
 /// A Flux app whose reconcile action is declared with both predicate lists.

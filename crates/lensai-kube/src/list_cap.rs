@@ -8,8 +8,8 @@
 use crate::connect::request_timeout;
 use kube::api::{Api, ListParams, ObjectList, PartialObjectMeta};
 use kube::Resource;
-use serde::de::DeserializeOwned;
 use lensai_capability::CapabilityError;
+use serde::de::DeserializeOwned;
 use std::collections::HashSet;
 use std::fmt::Debug;
 use std::time::Duration;
@@ -407,9 +407,7 @@ mod tests {
             event_list(vec![event("kept")], None),
         ]);
         let api: Api<Event> = Api::all(client);
-        let (items, truncated) = list_capped(&api, ListParams::default())
-            .await
-            .unwrap();
+        let (items, truncated) = list_capped(&api, ListParams::default()).await.unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].metadata.name.as_deref(), Some("kept"));
         assert!(!truncated);
@@ -426,9 +424,7 @@ mod tests {
             event_list(vec![event("c")], None),
         ]);
         let api: Api<Event> = Api::all(client);
-        let (items, truncated) = list_capped(&api, ListParams::default())
-            .await
-            .unwrap();
+        let (items, truncated) = list_capped(&api, ListParams::default()).await.unwrap();
         assert_eq!(
             items
                 .iter()
@@ -454,9 +450,7 @@ mod tests {
             event_list(page, Some("p5")),
         ]);
         let api: Api<Event> = Api::all(client);
-        let (items, truncated) = list_capped(&api, ListParams::default())
-            .await
-            .unwrap();
+        let (items, truncated) = list_capped(&api, ListParams::default()).await.unwrap();
         assert_eq!(items.len(), APP_LIST_CAP);
         assert!(truncated);
         assert_eq!(uris.lock().unwrap().len(), 4);
@@ -491,7 +485,11 @@ mod tests {
             "got {error:?}"
         );
         assert!(error.to_string().contains("did not advance"), "{error}");
-        assert_eq!(uris.lock().unwrap().len(), 2, "one repeat is enough to know");
+        assert_eq!(
+            uris.lock().unwrap().len(),
+            2,
+            "one repeat is enough to know"
+        );
         match error.into_capability_error("list events") {
             CapabilityError::Handler(message) => {
                 assert!(message.starts_with("list events failed: "), "{message}")
@@ -637,7 +635,10 @@ mod tests {
             .expect("every page answered");
 
         assert!(items.is_empty());
-        assert!(truncated, "a walk cut off by the page bound has more unread");
+        assert!(
+            truncated,
+            "a walk cut off by the page bound has more unread"
+        );
         assert_eq!(uris.lock().unwrap().len(), APP_LIST_MAX_PAGES);
     }
 

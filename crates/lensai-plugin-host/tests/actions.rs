@@ -4,9 +4,9 @@
 //! These run against the real host registry rather than a fixture, because
 //! what is being checked is that an app cannot widen what the real primitives
 //! accept.
-use serde_json::{json, Value};
 use lensai_capability::{CapabilityError, Impact, Registry};
 use lensai_plugin_host::{Manifest, PluginHost, ValidationCode, ValidationError};
+use serde_json::{json, Value};
 use std::sync::Arc;
 
 fn manifest() -> Value {
@@ -311,10 +311,13 @@ async fn builtin_bindings_keep_host_identity_safety_and_revocation() {
         }
         let mcp = lensai_capability_mcp::McpServer::new(Arc::new(registry.clone()));
         let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":id,"arguments":input.clone()}});
-        let response =
-            lensai_capability_mcp::stdio::handle_request(&mcp, &request, lensai_capability_mcp::Transport::Stdio)
-                .await
-                .unwrap();
+        let response = lensai_capability_mcp::stdio::handle_request(
+            &mcp,
+            &request,
+            lensai_capability_mcp::Transport::Stdio,
+        )
+        .await
+        .unwrap();
         assert_eq!(response["result"]["isError"], true);
         let snapshot = registry.clone();
         registration.unregister(&mut registry);

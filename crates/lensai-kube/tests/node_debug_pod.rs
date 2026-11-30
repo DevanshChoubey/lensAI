@@ -8,12 +8,12 @@
 
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Value};
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::debug::{
     delete_node_debug_pod, node_debug_pod_capability, node_debug_pod_spec, node_debug_pod_uid,
     DebugPodDeleted,
 };
+use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -53,7 +53,9 @@ impl Api {
                     let (status, reply) = match method.as_str() {
                         "POST" => (201, created_pod()),
                         "DELETE" => (delete_status, delete_reply(delete_status)),
-                        "GET" if path.ends_with("/pods/srelens-node-debug-x1") => (200, created_pod()),
+                        "GET" if path.ends_with("/pods/srelens-node-debug-x1") => {
+                            (200, created_pod())
+                        }
                         _ => (404, status_body(404, "NotFound", "no such thing")),
                     };
                     let reply = reply.to_string();
@@ -163,7 +165,11 @@ fn delete_reply(status: u16) -> Value {
             "Conflict",
             "Precondition failed: UID in precondition: uid-1, UID in object meta: uid-2",
         ),
-        _ => status_body(status, "Forbidden", "pods is forbidden: user cannot delete pods"),
+        _ => status_body(
+            status,
+            "Forbidden",
+            "pods is forbidden: user cannot delete pods",
+        ),
     }
 }
 
@@ -184,7 +190,10 @@ async fn creating_a_debug_pod_answers_its_uid() {
     let mut registry = lensai_capability::Registry::new();
     registry.register(node_debug_pod_capability(api.cache()));
     let out = registry
-        .invoke("k8s.createNodeDebugPod", json!({ "context": "fake", "node": "node-1" }))
+        .invoke(
+            "k8s.createNodeDebugPod",
+            json!({ "context": "fake", "node": "node-1" }),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -198,9 +207,14 @@ async fn creating_a_debug_pod_answers_its_uid() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_delete_is_pinned_to_the_pods_uid() {
     let api = Api::start(200).await;
-    let deleted = delete_node_debug_pod(api.client().await, "default", "srelens-node-debug-x1", "uid-1")
-        .await
-        .unwrap();
+    let deleted = delete_node_debug_pod(
+        api.client().await,
+        "default",
+        "srelens-node-debug-x1",
+        "uid-1",
+    )
+    .await
+    .unwrap();
     assert_eq!(deleted, DebugPodDeleted::Deleted);
     let deletes = api.deletes();
     assert_eq!(deletes.len(), 1);
@@ -215,9 +229,14 @@ async fn a_delete_is_pinned_to_the_pods_uid() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pod_already_gone_is_not_a_failure() {
     let api = Api::start(404).await;
-    let deleted = delete_node_debug_pod(api.client().await, "default", "srelens-node-debug-x1", "uid-1")
-        .await
-        .unwrap();
+    let deleted = delete_node_debug_pod(
+        api.client().await,
+        "default",
+        "srelens-node-debug-x1",
+        "uid-1",
+    )
+    .await
+    .unwrap();
     assert_eq!(deleted, DebugPodDeleted::AlreadyGone);
 }
 
@@ -226,9 +245,14 @@ async fn a_pod_already_gone_is_not_a_failure() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pod_replaced_under_the_same_name_is_left_alone() {
     let api = Api::start(409).await;
-    let deleted = delete_node_debug_pod(api.client().await, "default", "srelens-node-debug-x1", "uid-1")
-        .await
-        .unwrap();
+    let deleted = delete_node_debug_pod(
+        api.client().await,
+        "default",
+        "srelens-node-debug-x1",
+        "uid-1",
+    )
+    .await
+    .unwrap();
     assert_eq!(deleted, DebugPodDeleted::Replaced);
     assert_eq!(api.deletes().len(), 1, "no second, unpinned delete");
 }
@@ -255,8 +279,13 @@ async fn a_debug_pods_uid_is_read_back_from_the_cluster_it_is_on() {
 #[tokio::test(flavor = "multi_thread")]
 async fn any_other_refusal_is_an_error() {
     let api = Api::start(403).await;
-    let err = delete_node_debug_pod(api.client().await, "default", "srelens-node-debug-x1", "uid-1")
-        .await
-        .unwrap_err();
+    let err = delete_node_debug_pod(
+        api.client().await,
+        "default",
+        "srelens-node-debug-x1",
+        "uid-1",
+    )
+    .await
+    .unwrap_err();
     assert!(err.contains("forbidden"), "{err}");
 }

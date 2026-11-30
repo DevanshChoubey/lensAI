@@ -7,10 +7,32 @@ use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, CONTRO
 /// aggressive: `/` and `:` MUST be encoded (EKS context ARNs contain both), and
 /// encoding a few extra characters is harmless while missing one is not.
 const SEGMENT: &AsciiSet = &CONTROLS
-    .add(b' ').add(b'"').add(b'#').add(b'<').add(b'>').add(b'?').add(b'`')
-    .add(b'{').add(b'}').add(b'/').add(b':').add(b'%').add(b'[').add(b']')
-    .add(b'@').add(b'!').add(b'$').add(b'&').add(b'\'').add(b'(').add(b')')
-    .add(b'*').add(b'+').add(b',').add(b';').add(b'=');
+    .add(b' ')
+    .add(b'"')
+    .add(b'#')
+    .add(b'<')
+    .add(b'>')
+    .add(b'?')
+    .add(b'`')
+    .add(b'{')
+    .add(b'}')
+    .add(b'/')
+    .add(b':')
+    .add(b'%')
+    .add(b'[')
+    .add(b']')
+    .add(b'@')
+    .add(b'!')
+    .add(b'$')
+    .add(b'&')
+    .add(b'\'')
+    .add(b'(')
+    .add(b')')
+    .add(b'*')
+    .add(b'+')
+    .add(b',')
+    .add(b';')
+    .add(b'=');
 
 fn encode(s: &str) -> String {
     utf8_percent_encode(s, SEGMENT).to_string()
@@ -32,7 +54,9 @@ pub enum SubResource {
     Events,
     /// `None` means "omit the container", which is only valid for a
     /// single-container pod — see `k8s://.../Pod/<name>/logs[/<container>]`.
-    Logs { container: Option<String> },
+    Logs {
+        container: Option<String>,
+    },
 }
 
 impl SubResource {
@@ -123,7 +147,11 @@ impl ResourceUri {
 
         Ok(ResourceUri::Object {
             context,
-            namespace: if namespace_raw == CLUSTER_SCOPED { None } else { Some(namespace_raw) },
+            namespace: if namespace_raw == CLUSTER_SCOPED {
+                None
+            } else {
+                Some(namespace_raw)
+            },
             kind,
             name,
             sub,
@@ -199,8 +227,10 @@ impl ObjectWatcher for NoWatcher {
         _on_change: Box<dyn FnMut() + Send>,
         _on_dead: Box<dyn FnOnce(String) + Send>,
     ) -> Result<tokio::task::AbortHandle, String> {
-        Err("this server has no cluster watcher wired, so resources cannot be subscribed to"
-            .to_string())
+        Err(
+            "this server has no cluster watcher wired, so resources cannot be subscribed to"
+                .to_string(),
+        )
     }
 }
 
@@ -213,16 +243,19 @@ pub fn is_subscribable(uri: &ResourceUri) -> Result<(), String> {
         ResourceUri::Catalog => {
             Err("`k8s://catalog` is static and cannot be subscribed to".to_string())
         }
-        ResourceUri::Contexts => {
-            Err("`k8s://contexts` is a fixed listing, not a watchable object, and \
+        ResourceUri::Contexts => Err(
+            "`k8s://contexts` is a fixed listing, not a watchable object, and \
                  cannot be subscribed to"
-                .to_string())
-        }
-        ResourceUri::Object { sub: Some(SubResource::Logs { .. }), .. } => {
-            Err("pod logs are a stream, not a state change; subscribe to the \
+                .to_string(),
+        ),
+        ResourceUri::Object {
+            sub: Some(SubResource::Logs { .. }),
+            ..
+        } => Err(
+            "pod logs are a stream, not a state change; subscribe to the \
                  pod's manifest instead"
-                .to_string())
-        }
+                .to_string(),
+        ),
         ResourceUri::Object { .. } => Ok(()),
     }
 }
@@ -313,9 +346,13 @@ pub fn plan_read(uri: &ResourceUri, kinds: &dyn KindResolver) -> Result<Resource
                 mime: "application/json",
             })
         }
-        ResourceUri::Object { context, namespace, kind, name, sub } => {
-            (context, namespace, kind, name, sub)
-        }
+        ResourceUri::Object {
+            context,
+            namespace,
+            kind,
+            name,
+            sub,
+        } => (context, namespace, kind, name, sub),
     };
 
     let scope = kinds.scope(kind).ok_or_else(|| {
@@ -348,7 +385,11 @@ pub fn plan_read(uri: &ResourceUri, kinds: &dyn KindResolver) -> Result<Resource
             if let Some(ns) = namespace {
                 args["namespace"] = json!(ns);
             }
-            Ok(ResourceRead { capability: MappedCapability::Manifest, args, mime: "application/yaml" })
+            Ok(ResourceRead {
+                capability: MappedCapability::Manifest,
+                args,
+                mime: "application/yaml",
+            })
         }
         Some(SubResource::Events) => Ok(ResourceRead {
             capability: MappedCapability::Events,
@@ -362,9 +403,7 @@ pub fn plan_read(uri: &ResourceUri, kinds: &dyn KindResolver) -> Result<Resource
         }),
         Some(SubResource::Logs { container }) => {
             if kind != "Pod" {
-                return Err(format!(
-                    "logs exist only for Pods; `{kind}` has none"
-                ));
+                return Err(format!("logs exist only for Pods; `{kind}` has none"));
             }
             let mut args = json!({
                 "context": context,
@@ -374,7 +413,11 @@ pub fn plan_read(uri: &ResourceUri, kinds: &dyn KindResolver) -> Result<Resource
             if let Some(c) = container {
                 args["container"] = json!(c);
             }
-            Ok(ResourceRead { capability: MappedCapability::Logs, args, mime: "text/plain" })
+            Ok(ResourceRead {
+                capability: MappedCapability::Logs,
+                args,
+                mime: "text/plain",
+            })
         }
     }
 }
@@ -384,12 +427,21 @@ impl std::fmt::Display for ResourceUri {
         match self {
             ResourceUri::Contexts => write!(f, "k8s://contexts"),
             ResourceUri::Catalog => write!(f, "k8s://catalog"),
-            ResourceUri::Object { context, namespace, kind, name, sub } => {
+            ResourceUri::Object {
+                context,
+                namespace,
+                kind,
+                name,
+                sub,
+            } => {
                 write!(
                     f,
                     "k8s://{}/{}/{}/{}",
                     encode(context),
-                    namespace.as_deref().map(encode).unwrap_or_else(|| CLUSTER_SCOPED.to_string()),
+                    namespace
+                        .as_deref()
+                        .map(encode)
+                        .unwrap_or_else(|| CLUSTER_SCOPED.to_string()),
                     encode(kind),
                     encode(name)
                 )?;
@@ -501,7 +553,9 @@ mod tests {
     #[test]
     fn the_default_watcher_refuses_every_subscription() {
         let uri = ResourceUri::parse("k8s://c/ns/Pod/web-0").unwrap();
-        let err = NoWatcher.watch(&uri, Box::new(|| {}), Box::new(|_| {})).unwrap_err();
+        let err = NoWatcher
+            .watch(&uri, Box::new(|| {}), Box::new(|_| {}))
+            .unwrap_err();
         assert!(err.contains("no cluster watcher"), "got: {err}");
     }
 
@@ -516,7 +570,10 @@ mod tests {
     #[test]
     fn event_collections_are_subscribable() {
         for uri in ["k8s://c/ns/Pod/p/events", "k8s://c/-/Node/n/events"] {
-            assert!(is_subscribable(&ResourceUri::parse(uri).unwrap()).is_ok(), "{uri}");
+            assert!(
+                is_subscribable(&ResourceUri::parse(uri).unwrap()).is_ok(),
+                "{uri}"
+            );
         }
     }
 
@@ -539,7 +596,10 @@ mod tests {
         let r = plan_read(&u, &StubKinds).unwrap();
         assert_eq!(r.capability, MappedCapability::Manifest);
         assert_eq!(r.mime, "application/yaml");
-        assert_eq!(r.args, json!({"context":"c","kind":"Pod","namespace":"ns","name":"web-0"}));
+        assert_eq!(
+            r.args,
+            json!({"context":"c","kind":"Pod","namespace":"ns","name":"web-0"})
+        );
     }
 
     #[test]
@@ -567,7 +627,10 @@ mod tests {
         let r = plan_read(&u, &StubKinds).unwrap();
         assert_eq!(r.capability, MappedCapability::Logs);
         assert_eq!(r.mime, "text/plain");
-        assert_eq!(r.args, json!({"context":"c","namespace":"ns","pod":"web-0"}));
+        assert_eq!(
+            r.args,
+            json!({"context":"c","namespace":"ns","pod":"web-0"})
+        );
     }
 
     /// The sixth segment names a container, so a multi-container (sidecar)
@@ -601,7 +664,11 @@ mod tests {
         assert_eq!(c.capability.capability_id(), Some("k8s.listContexts"));
         let cat = plan_read(&ResourceUri::Catalog, &StubKinds).unwrap();
         assert_eq!(cat.capability, MappedCapability::CatalogInProcess);
-        assert_eq!(cat.capability.capability_id(), None, "the catalog invokes nothing");
+        assert_eq!(
+            cat.capability.capability_id(),
+            None,
+            "the catalog invokes nothing"
+        );
     }
 
     #[test]
@@ -659,7 +726,9 @@ mod tests {
     fn parses_a_cluster_scoped_object_via_the_dash_sentinel() {
         let u = ResourceUri::parse("k8s://kind-demo/-/Node/node-1").unwrap();
         match u {
-            ResourceUri::Object { namespace, kind, .. } => {
+            ResourceUri::Object {
+                namespace, kind, ..
+            } => {
                 assert_eq!(namespace, None);
                 assert_eq!(kind, "Node");
             }
@@ -673,8 +742,14 @@ mod tests {
         let l = ResourceUri::parse("k8s://c/ns/Pod/p/logs").unwrap();
         match (e, l) {
             (
-                ResourceUri::Object { sub: Some(SubResource::Events), .. },
-                ResourceUri::Object { sub: Some(SubResource::Logs { container: None }), .. },
+                ResourceUri::Object {
+                    sub: Some(SubResource::Events),
+                    ..
+                },
+                ResourceUri::Object {
+                    sub: Some(SubResource::Logs { container: None }),
+                    ..
+                },
             ) => {}
             other => panic!("expected events + logs, got {other:?}"),
         }
@@ -684,7 +759,10 @@ mod tests {
     fn parses_a_sixth_segment_as_the_logs_container() {
         let u = ResourceUri::parse("k8s://c/ns/Pod/p/logs/sidecar").unwrap();
         match u {
-            ResourceUri::Object { sub: Some(SubResource::Logs { container }), .. } => {
+            ResourceUri::Object {
+                sub: Some(SubResource::Logs { container }),
+                ..
+            } => {
                 assert_eq!(container, Some("sidecar".into()));
             }
             other => panic!("expected logs with a container, got {other:?}"),
@@ -711,8 +789,14 @@ mod tests {
 
     #[test]
     fn parses_the_two_fixed_resources() {
-        assert_eq!(ResourceUri::parse("k8s://contexts").unwrap(), ResourceUri::Contexts);
-        assert_eq!(ResourceUri::parse("k8s://catalog").unwrap(), ResourceUri::Catalog);
+        assert_eq!(
+            ResourceUri::parse("k8s://contexts").unwrap(),
+            ResourceUri::Contexts
+        );
+        assert_eq!(
+            ResourceUri::parse("k8s://catalog").unwrap(),
+            ResourceUri::Catalog
+        );
     }
 
     /// The load-bearing case: an EKS context name is an ARN containing `/` and
@@ -728,7 +812,10 @@ mod tests {
             sub: None,
         };
         let rendered = original.to_string();
-        assert!(!rendered.contains("cluster/prod"), "the slash must be encoded: {rendered}");
+        assert!(
+            !rendered.contains("cluster/prod"),
+            "the slash must be encoded: {rendered}"
+        );
         assert_eq!(ResourceUri::parse(&rendered).unwrap(), original);
     }
 
@@ -759,11 +846,19 @@ mod tests {
             namespace: Some("ns".into()),
             kind: "Pod".into(),
             name: "web-0".into(),
-            sub: Some(SubResource::Logs { container: Some("sidecar/proxy:1".into()) }),
+            sub: Some(SubResource::Logs {
+                container: Some("sidecar/proxy:1".into()),
+            }),
         };
         let rendered = original.to_string();
-        assert!(!rendered.contains("proxy:1"), "the colon must be encoded: {rendered}");
-        assert!(!rendered.ends_with("sidecar/proxy:1"), "the slash must be encoded: {rendered}");
+        assert!(
+            !rendered.contains("proxy:1"),
+            "the colon must be encoded: {rendered}"
+        );
+        assert!(
+            !rendered.ends_with("sidecar/proxy:1"),
+            "the slash must be encoded: {rendered}"
+        );
         assert_eq!(ResourceUri::parse(&rendered).unwrap(), original);
     }
 
@@ -779,14 +874,21 @@ mod tests {
             ("k8s://nonsense", "k8s://"),
         ] {
             let e = ResourceUri::parse(uri).unwrap_err();
-            assert!(e.contains(expect), "for {uri}, message {e:?} should mention {expect:?}");
+            assert!(
+                e.contains(expect),
+                "for {uri}, message {e:?} should mention {expect:?}"
+            );
         }
     }
 
     #[test]
     fn list_returns_only_the_two_fixed_resources() {
         let list = fixed_resources();
-        assert_eq!(list.len(), 2, "cluster objects must never be enumerated: {list:?}");
+        assert_eq!(
+            list.len(),
+            2,
+            "cluster objects must never be enumerated: {list:?}"
+        );
         let uris: Vec<&str> = list.iter().map(|r| r["uri"].as_str().unwrap()).collect();
         assert!(uris.contains(&"k8s://contexts"));
         assert!(uris.contains(&"k8s://catalog"));
@@ -801,7 +903,10 @@ mod tests {
     fn templates_describe_the_four_parameterised_shapes() {
         let t = templates();
         assert_eq!(t.len(), 4);
-        let patterns: Vec<&str> = t.iter().map(|x| x["uriTemplate"].as_str().unwrap()).collect();
+        let patterns: Vec<&str> = t
+            .iter()
+            .map(|x| x["uriTemplate"].as_str().unwrap())
+            .collect();
         assert!(patterns.contains(&"k8s://{context}/{namespace}/{kind}/{name}"));
         assert!(patterns.contains(&"k8s://{context}/{namespace}/{kind}/{name}/events"));
         assert!(patterns.contains(&"k8s://{context}/{namespace}/Pod/{name}/logs"));
@@ -824,7 +929,9 @@ mod tests {
         let registry = std::sync::Arc::new(lensai_registry::build_registry());
         let server = crate::McpServer::new(registry.clone());
         for mapped in MappedCapability::ALL {
-            let Some(id) = mapped.capability_id() else { continue };
+            let Some(id) = mapped.capability_id() else {
+                continue;
+            };
             let cap = registry
                 .get(id)
                 .unwrap_or_else(|| panic!("{id} is mapped for resource reads but not registered"));
@@ -870,8 +977,11 @@ mod tests {
         match SubResource::Events {
             SubResource::Events | SubResource::Logs { .. } => {}
         }
-        let sub_variants =
-            [None, Some(SubResource::Events), Some(SubResource::Logs { container: None })];
+        let sub_variants = [
+            None,
+            Some(SubResource::Events),
+            Some(SubResource::Logs { container: None }),
+        ];
 
         // Resolver that allows all kinds we need to exercise every plan_read path:
         // Pod (namespaced, can have logs), and Node (cluster-scoped).
@@ -896,7 +1006,10 @@ mod tests {
 
         // ResourceUri::Contexts
         let read = plan_read(&ResourceUri::Contexts, &AllowPodAndNode).unwrap();
-        assert!(read.capability.capability_id().is_some(), "Contexts maps to a real capability");
+        assert!(
+            read.capability.capability_id().is_some(),
+            "Contexts maps to a real capability"
+        );
         capabilities_named.insert(read.capability);
 
         // ResourceUri::Catalog — the in-process variant, a member of ALL

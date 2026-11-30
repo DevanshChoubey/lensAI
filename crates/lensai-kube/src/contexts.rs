@@ -205,7 +205,10 @@ async fn list_from(
     let mut failed = Vec::new();
     for path in &paths {
         match kube::config::Kubeconfig::read_from(path) {
-            Ok(config) => configs.push(SourceConfig { source: path.clone(), config }),
+            Ok(config) => configs.push(SourceConfig {
+                source: path.clone(),
+                config,
+            }),
             // Parser errors may quote credential values. Report the source,
             // never its contents, on this read-only surface.
             Err(_) => failed.push(path.display().to_string()),
@@ -216,9 +219,17 @@ async fn list_from(
             "no kubeconfig contexts could be read".to_string(),
         ));
     }
-    let contexts = resolve_from(&configs).into_iter().map(build_context_dto).collect();
-    let error = if failed.is_empty() { None } else {
-        Some(format!("Could not read kubeconfig files: {}", failed.join(", ")))
+    let contexts = resolve_from(&configs)
+        .into_iter()
+        .map(build_context_dto)
+        .collect();
+    let error = if failed.is_empty() {
+        None
+    } else {
+        Some(format!(
+            "Could not read kubeconfig files: {}",
+            failed.join(", ")
+        ))
     };
     Ok(ListContextsOut { contexts, error })
 }
@@ -313,7 +324,10 @@ pub fn delete_context_capability(cache: Arc<ClientCache>) -> Capability {
                     };
 
                     if let Some(mapping) = yaml_value.as_mapping_mut() {
-                        if let Some(contexts) = mapping.get_mut("contexts").and_then(|c| c.as_sequence_mut()) {
+                        if let Some(contexts) = mapping
+                            .get_mut("contexts")
+                            .and_then(|c| c.as_sequence_mut())
+                        {
                             let mut target_index = None;
                             let mut cluster_to_remove = None;
                             let mut user_to_remove = None;
@@ -323,8 +337,14 @@ pub fn delete_context_capability(cache: Arc<ClientCache>) -> Capability {
                                     if name == context_name {
                                         target_index = Some(i);
                                         if let Some(context_data) = ctx.get("context") {
-                                            cluster_to_remove = context_data.get("cluster").and_then(|c| c.as_str()).map(String::from);
-                                            user_to_remove = context_data.get("user").and_then(|u| u.as_str()).map(String::from);
+                                            cluster_to_remove = context_data
+                                                .get("cluster")
+                                                .and_then(|c| c.as_str())
+                                                .map(String::from);
+                                            user_to_remove = context_data
+                                                .get("user")
+                                                .and_then(|u| u.as_str())
+                                                .map(String::from);
                                         }
                                         break;
                                     }
@@ -339,12 +359,16 @@ pub fn delete_context_capability(cache: Arc<ClientCache>) -> Capability {
                                 let mut user_used = false;
                                 for ctx in contexts.iter() {
                                     if let Some(context_data) = ctx.get("context") {
-                                        if let Some(c) = context_data.get("cluster").and_then(|c| c.as_str()) {
+                                        if let Some(c) =
+                                            context_data.get("cluster").and_then(|c| c.as_str())
+                                        {
                                             if Some(c) == cluster_to_remove.as_deref() {
                                                 cluster_used = true;
                                             }
                                         }
-                                        if let Some(u) = context_data.get("user").and_then(|u| u.as_str()) {
+                                        if let Some(u) =
+                                            context_data.get("user").and_then(|u| u.as_str())
+                                        {
                                             if Some(u) == user_to_remove.as_deref() {
                                                 user_used = true;
                                             }
@@ -355,8 +379,14 @@ pub fn delete_context_capability(cache: Arc<ClientCache>) -> Capability {
                                 // Remove the cluster if no longer used
                                 if !cluster_used {
                                     if let Some(cluster_name) = cluster_to_remove {
-                                        if let Some(clusters) = mapping.get_mut("clusters").and_then(|c| c.as_sequence_mut()) {
-                                            if let Some(pos) = clusters.iter().position(|c| c.get("name").and_then(|n| n.as_str()) == Some(&cluster_name)) {
+                                        if let Some(clusters) = mapping
+                                            .get_mut("clusters")
+                                            .and_then(|c| c.as_sequence_mut())
+                                        {
+                                            if let Some(pos) = clusters.iter().position(|c| {
+                                                c.get("name").and_then(|n| n.as_str())
+                                                    == Some(&cluster_name)
+                                            }) {
                                                 clusters.remove(pos);
                                             }
                                         }
@@ -366,8 +396,14 @@ pub fn delete_context_capability(cache: Arc<ClientCache>) -> Capability {
                                 // Remove the user if no longer used
                                 if !user_used {
                                     if let Some(user_name) = user_to_remove {
-                                        if let Some(users) = mapping.get_mut("users").and_then(|u| u.as_sequence_mut()) {
-                                            if let Some(pos) = users.iter().position(|u| u.get("name").and_then(|n| n.as_str()) == Some(&user_name)) {
+                                        if let Some(users) = mapping
+                                            .get_mut("users")
+                                            .and_then(|u| u.as_sequence_mut())
+                                        {
+                                            if let Some(pos) = users.iter().position(|u| {
+                                                u.get("name").and_then(|n| n.as_str())
+                                                    == Some(&user_name)
+                                            }) {
                                                 users.remove(pos);
                                             }
                                         }
@@ -485,7 +521,10 @@ mod tests {
         // must come from `ResolvedContext.source` directly, the same place
         // `stable_id` takes it, not by parsing either string back apart.
         let dto = dto_for("only-one", "/home/dana/.kube/edge.yaml", "token");
-        assert_eq!(dto.name, "only-one", "unique name carries no collision prefix");
+        assert_eq!(
+            dto.name, "only-one",
+            "unique name carries no collision prefix"
+        );
         assert_eq!(dto.source_file, "/home/dana/.kube/edge.yaml");
     }
 
@@ -545,7 +584,10 @@ mod tests {
         assert_eq!(json["stableId"], "/home/dana/.kube/config#prod-eu");
         assert_eq!(json["key"], "/home/dana/.kube/config#prod-eu");
         #[cfg(unix)]
-        assert_eq!(json["pinnedId"], "srelens-context:/home/dana/.kube/config#prod-eu");
+        assert_eq!(
+            json["pinnedId"],
+            "srelens-context:/home/dana/.kube/config#prod-eu"
+        );
         assert_eq!(json["isCurrent"], false);
         assert_eq!(json["isLocal"], false);
         assert_eq!(json["name"], "prod-eu");
@@ -678,7 +720,12 @@ mod tests {
     }
 
     fn names(out: &serde_json::Value) -> Vec<&str> {
-        out["contexts"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect()
+        out["contexts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["name"].as_str().unwrap())
+            .collect()
     }
 
     #[tokio::test]
@@ -690,9 +737,15 @@ mod tests {
         std::fs::write(&theirs, one_context("theirs")).unwrap();
         let cache = ClientCache::new(mine.clone());
         let mut reg = Registry::new();
-        reg.register(list_own_contexts_capability(cache.clone(), vec![mine.clone()]));
+        reg.register(list_own_contexts_capability(
+            cache.clone(),
+            vec![mine.clone()],
+        ));
 
-        let err = reg.invoke("k8s.listContexts", json!({ "paths": [theirs] })).await.unwrap_err();
+        let err = reg
+            .invoke("k8s.listContexts", json!({ "paths": [theirs] }))
+            .await
+            .unwrap_err();
 
         assert!(matches!(err, CapabilityError::InvalidInput(_)), "{err:?}");
         assert_eq!(cache.paths().await, [mine]);
@@ -709,7 +762,10 @@ mod tests {
         // capability's own files.
         let cache = ClientCache::new_many(vec![mine.clone(), stray]);
         let mut reg = Registry::new();
-        reg.register(list_own_contexts_capability(cache.clone(), vec![mine.clone()]));
+        reg.register(list_own_contexts_capability(
+            cache.clone(),
+            vec![mine.clone()],
+        ));
 
         for input in [json!({ "paths": [] }), json!({})] {
             let out = reg.invoke("k8s.listContexts", input.clone()).await.unwrap();
@@ -730,7 +786,11 @@ mod tests {
         .unwrap();
 
         let mut reg = Registry::new();
-        reg.register(list_contexts_capability(ClientCache::new(path.clone()), vec![path.clone()], None));
+        reg.register(list_contexts_capability(
+            ClientCache::new(path.clone()),
+            vec![path.clone()],
+            None,
+        ));
         let out = reg.invoke("k8s.listContexts", json!({})).await.unwrap();
 
         assert_eq!(out["contexts"][0]["name"], "ctx-a");
@@ -747,12 +807,22 @@ mod tests {
         std::fs::write(&good, yaml).unwrap();
         std::fs::write(&bad, "contexts: [invalid").unwrap();
         let mut reg = Registry::new();
-        reg.register(list_contexts_capability(ClientCache::new(good.clone()), vec![good, bad.clone()], None));
-        let partial = reg.invoke("k8s.listContexts", json!({"paths": []})).await.unwrap();
+        reg.register(list_contexts_capability(
+            ClientCache::new(good.clone()),
+            vec![good, bad.clone()],
+            None,
+        ));
+        let partial = reg
+            .invoke("k8s.listContexts", json!({"paths": []}))
+            .await
+            .unwrap();
         assert_eq!(partial["contexts"].as_array().unwrap().len(), 1);
         assert!(partial["error"].as_str().unwrap().contains("bad.yaml"));
         std::fs::write(&bad, yaml).unwrap();
-        let complete = reg.invoke("k8s.listContexts", json!({"paths": []})).await.unwrap();
+        let complete = reg
+            .invoke("k8s.listContexts", json!({"paths": []}))
+            .await
+            .unwrap();
         assert_eq!(complete["contexts"].as_array().unwrap().len(), 2);
         assert!(complete.get("error").is_none());
     }
@@ -761,7 +831,11 @@ mod tests {
     async fn missing_file_is_a_handler_error() {
         let mut reg = Registry::new();
         let path = PathBuf::from("/no/such/kubeconfig");
-        reg.register(list_contexts_capability(ClientCache::new(path.clone()), vec![path], None));
+        reg.register(list_contexts_capability(
+            ClientCache::new(path.clone()),
+            vec![path],
+            None,
+        ));
         let err = reg.invoke("k8s.listContexts", json!({})).await.unwrap_err();
         assert!(matches!(err, CapabilityError::Handler(_)));
     }
@@ -794,7 +868,11 @@ users:
         .unwrap();
 
         let mut reg = Registry::new();
-        reg.register(list_contexts_capability(ClientCache::new(path.clone()), vec![path.clone()], None));
+        reg.register(list_contexts_capability(
+            ClientCache::new(path.clone()),
+            vec![path.clone()],
+            None,
+        ));
         let out = reg.invoke("k8s.listContexts", json!({})).await.unwrap();
         let contexts = out["contexts"].as_array().unwrap();
 
@@ -811,7 +889,10 @@ users:
     async fn classifies_local_and_remote_contexts() {
         let dir = std::env::temp_dir();
         // Unique per process so concurrent test runs don't collide on the path.
-        let path = dir.join(format!("srelens-classify-kubeconfig-{}.yaml", std::process::id()));
+        let path = dir.join(format!(
+            "srelens-classify-kubeconfig-{}.yaml",
+            std::process::id()
+        ));
         // A local kind cluster (client-cert auth) and a managed EKS cluster
         // (aws exec plugin) side by side.
         tokio::fs::write(
@@ -843,7 +924,11 @@ users:
         .unwrap();
 
         let mut reg = Registry::new();
-        reg.register(list_contexts_capability(ClientCache::new(path.clone()), vec![path.clone()], None));
+        reg.register(list_contexts_capability(
+            ClientCache::new(path.clone()),
+            vec![path.clone()],
+            None,
+        ));
         let out = reg.invoke("k8s.listContexts", json!({})).await.unwrap();
         let contexts = out["contexts"].as_array().unwrap();
 
@@ -886,7 +971,10 @@ users:
         ));
 
         // Registered while the folder is empty.
-        let before = reg.invoke("k8s.listContexts", json!({ "paths": [] })).await.unwrap();
+        let before = reg
+            .invoke("k8s.listContexts", json!({ "paths": [] }))
+            .await
+            .unwrap();
         assert_eq!(before["contexts"].as_array().unwrap().len(), 1);
 
         // Now a config is pasted in, long after the capability was built.
@@ -895,17 +983,37 @@ users:
             "clusters:\n- name: b\n  cluster: { server: https://b }\ncontexts:\n- name: ctx-b\n  context: { cluster: b, user: user-b }\n",
         ).await.unwrap();
 
-        let after = reg.invoke("k8s.listContexts", json!({ "paths": [] })).await.unwrap();
-        let names: Vec<String> = after["contexts"].as_array().unwrap().iter()
-            .map(|c| c["name"].as_str().unwrap().to_string()).collect();
-        assert!(names.iter().any(|n| n == "ctx-b"), "pasted context missing: {names:?}");
+        let after = reg
+            .invoke("k8s.listContexts", json!({ "paths": [] }))
+            .await
+            .unwrap();
+        let names: Vec<String> = after["contexts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["name"].as_str().unwrap().to_string())
+            .collect();
+        assert!(
+            names.iter().any(|n| n == "ctx-b"),
+            "pasted context missing: {names:?}"
+        );
 
         // …and removing it takes the context away again, no restart either.
         std::fs::remove_file(managed.join("pasted.yaml")).unwrap();
-        let removed = reg.invoke("k8s.listContexts", json!({ "paths": [] })).await.unwrap();
-        let names: Vec<String> = removed["contexts"].as_array().unwrap().iter()
-            .map(|c| c["name"].as_str().unwrap().to_string()).collect();
-        assert!(!names.iter().any(|n| n == "ctx-b"), "deleted context lingered: {names:?}");
+        let removed = reg
+            .invoke("k8s.listContexts", json!({ "paths": [] }))
+            .await
+            .unwrap();
+        let names: Vec<String> = removed["contexts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["name"].as_str().unwrap().to_string())
+            .collect();
+        assert!(
+            !names.iter().any(|n| n == "ctx-b"),
+            "deleted context lingered: {names:?}"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -925,14 +1033,25 @@ users:
         let startup_paths = vec![base.clone(), pasted.clone()];
         let cache = ClientCache::new(base.clone());
         let mut reg = Registry::new();
-        reg.register(list_contexts_capability(cache.clone(), startup_paths, Some(managed.clone())));
+        reg.register(list_contexts_capability(
+            cache.clone(),
+            startup_paths,
+            Some(managed.clone()),
+        ));
 
         // The user deletes it while the app runs.
         std::fs::remove_file(&pasted).unwrap();
 
-        let out = reg.invoke("k8s.listContexts", json!({ "paths": [] })).await.unwrap();
-        let names: Vec<String> = out["contexts"].as_array().unwrap().iter()
-            .map(|c| c["name"].as_str().unwrap().to_string()).collect();
+        let out = reg
+            .invoke("k8s.listContexts", json!({ "paths": [] }))
+            .await
+            .unwrap();
+        let names: Vec<String> = out["contexts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["name"].as_str().unwrap().to_string())
+            .collect();
         assert_eq!(names, ["ctx-a"], "the deleted context must be gone");
 
         // The important half: default_paths is a startup SNAPSHOT that still
@@ -976,13 +1095,26 @@ users:
 
         // Invoked with NO paths key at all.
         let out = reg.invoke("k8s.listContexts", json!({})).await.unwrap();
-        let names: Vec<String> = out["contexts"].as_array().unwrap().iter()
-            .map(|c| c["name"].as_str().unwrap().to_string()).collect();
-        assert!(names.iter().any(|n| n == "ctx-c"), "new file not discovered: {names:?}");
-        assert!(!names.iter().any(|n| n == "ctx-b"), "deleted file lingered: {names:?}");
+        let names: Vec<String> = out["contexts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["name"].as_str().unwrap().to_string())
+            .collect();
+        assert!(
+            names.iter().any(|n| n == "ctx-c"),
+            "new file not discovered: {names:?}"
+        );
+        assert!(
+            !names.iter().any(|n| n == "ctx-b"),
+            "deleted file lingered: {names:?}"
+        );
 
         let active = cache.paths().await;
-        assert!(!active.contains(&seeded), "deleted path still active: {active:?}");
+        assert!(
+            !active.contains(&seeded),
+            "deleted path still active: {active:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1003,10 +1135,13 @@ users:
         let cache = ClientCache::new(first.clone());
         let mut reg = Registry::new();
         reg.register(list_contexts_capability(cache, vec![first.clone()], None));
-        let out = reg.invoke(
-            "k8s.listContexts",
-            json!({ "paths": [second.to_string_lossy()] }),
-        ).await.unwrap();
+        let out = reg
+            .invoke(
+                "k8s.listContexts",
+                json!({ "paths": [second.to_string_lossy()] }),
+            )
+            .await
+            .unwrap();
         assert_eq!(out["contexts"].as_array().unwrap().len(), 2);
         assert_eq!(out["contexts"][1]["name"], "ctx-b");
 
@@ -1036,10 +1171,17 @@ users:
         let cache = ClientCache::new(path.clone());
         let mut reg = Registry::new();
         reg.register(delete_context_capability(cache.clone()));
-        reg.register(list_contexts_capability(cache.clone(), vec![path.clone()], None));
+        reg.register(list_contexts_capability(
+            cache.clone(),
+            vec![path.clone()],
+            None,
+        ));
 
         // Delete the context
-        let out = reg.invoke("k8s.deleteContext", json!({ "context": "ctx-a" })).await.unwrap();
+        let out = reg
+            .invoke("k8s.deleteContext", json!({ "context": "ctx-a" }))
+            .await
+            .unwrap();
         assert_eq!(out["success"], true);
 
         // List contexts to check that it is empty

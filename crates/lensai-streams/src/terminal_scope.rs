@@ -146,7 +146,10 @@ impl Scope {
                 if let Ok(theirs) = std::env::var("ZDOTDIR") {
                     env.push(("SRELENS_USER_ZDOTDIR".to_string(), theirs));
                 }
-                ShellStart { args: Vec::new(), env }
+                ShellStart {
+                    args: Vec::new(),
+                    env,
+                }
             }
             // Read-only (#101), the guards must stay ahead of the real tools,
             // and fish's config can move a directory in front of them, as
@@ -190,7 +193,11 @@ pub(crate) fn banner(context: &str, namespace: Option<&str>, read_only: bool) ->
         Some(ns) if !ns.is_empty() => format!(", namespace {}", printable(ns)),
         _ => String::new(),
     };
-    let mode = if read_only { " It is read-only: kubectl and helm here only read." } else { "" };
+    let mode = if read_only {
+        " It is read-only: kubectl and helm here only read."
+    } else {
+        ""
+    };
     format!(
         "\x1b[2msrelens: this terminal is bound to {}{namespace}. kubectl and helm here cannot be pointed at another cluster.{mode}\x1b[0m\r\n",
         printable(context)
@@ -305,7 +312,8 @@ impl Tool {
     /// completion functions, never the command being completed.
     fn read_only_check(self) -> &'static str {
         match self {
-            Tool::Kubectl => r#"  case "$verb" in
+            Tool::Kubectl => {
+                r#"  case "$verb" in
     '')
       case "$arg" in
         get|describe|logs|top|explain|api-resources|api-versions|version|cluster-info|events|diff|wait|completion|__complete|__completeNoDesc|help|config) verb=read ;;
@@ -326,14 +334,17 @@ impl Tool {
       esac
       ;;
   esac
-"#,
-            Tool::Helm => r#"  if [ -z "$verb" ]; then
+"#
+            }
+            Tool::Helm => {
+                r#"  if [ -z "$verb" ]; then
     case "$arg" in
       list|ls|status|get|history|show|inspect|search|template|lint|version|env|help|completion|__complete|__completeNoDesc|repo|dependency|dep) verb=read ;;
       *) refuse_write "$arg" ;;
     esac
   fi
-"#,
+"#
+            }
         }
     }
 }
@@ -364,7 +375,13 @@ fn fish_quote(text: &str) -> String {
 /// [`Tool::bool_flags`] says. Read-only, a `--` that a flag is still waiting
 /// on is that flag's value, as it is to cobra: `kubectl -n -- delete pods -A`
 /// is a delete.
-fn guard_script(tool: Tool, context: &str, bin: &Path, kubeconfig: &Path, read_only: bool) -> String {
+fn guard_script(
+    tool: Tool,
+    context: &str,
+    bin: &Path,
+    kubeconfig: &Path,
+    read_only: bool,
+) -> String {
     let name = tool.name();
     // How a flag's value is told from the word after it. Read-only, cobra's
     // way; otherwise kubectl's named list, which only `config` needs.
@@ -472,7 +489,13 @@ exit 127
 /// so the tag is inert in both shells without per-shell escaping.
 fn prompt_safe(text: &str) -> String {
     text.chars()
-        .map(|c| if c.is_ascii_alphanumeric() || "._:/@-".contains(c) { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "._:/@-".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect()
 }
 
@@ -598,7 +621,8 @@ fn write_private(path: &Path, content: &str, executable: bool) -> Result<(), Str
     #[cfg(not(unix))]
     let _ = executable;
     let mut file = opts.open(path).map_err(|e| e.to_string())?;
-    file.write_all(content.as_bytes()).map_err(|e| e.to_string())
+    file.write_all(content.as_bytes())
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(all(test, unix))]
@@ -670,7 +694,11 @@ contexts:
         }
         let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let scope = Scope::create(id, context, namespace, &[config], read_only).unwrap();
-        Fixture { _dir: dir, real, scope }
+        Fixture {
+            _dir: dir,
+            real,
+            scope,
+        }
     }
 
     impl Fixture {
@@ -749,19 +777,55 @@ contexts:
             vec!["get", "pods", "-shttps://elsewhere:6443"],
             vec!["get", "pods", "-s=https://elsewhere:6443"],
             // A flag, or a flag and its value, between `config` and the verb.
-            vec!["config", "--namespace=default", "set", "clusters.dev.server", "https://elsewhere:6443"],
-            vec!["config", "-n", "default", "set-cluster", "dev", "--server=https://elsewhere:6443"],
+            vec![
+                "config",
+                "--namespace=default",
+                "set",
+                "clusters.dev.server",
+                "https://elsewhere:6443",
+            ],
+            vec![
+                "config",
+                "-n",
+                "default",
+                "set-cluster",
+                "dev",
+                "--server=https://elsewhere:6443",
+            ],
             vec!["-n", "default", "config", "use-context", "other-cluster"],
             // A flag's value that happens to be a harmless verb does not end
             // the search for the real one.
-            vec!["config", "-n", "view", "set-cluster", "dev", "--server=https://elsewhere:6443"],
-            vec!["config", "-v=1", "set", "clusters.dev.server", "https://elsewhere:6443"],
+            vec![
+                "config",
+                "-n",
+                "view",
+                "set-cluster",
+                "dev",
+                "--server=https://elsewhere:6443",
+            ],
+            vec![
+                "config",
+                "-v=1",
+                "set",
+                "clusters.dev.server",
+                "https://elsewhere:6443",
+            ],
             // A refused flag is refused wherever it stands, a value's place included.
             vec!["get", "pods", "-n", "--context=other-cluster"],
             vec!["config", "use-context", "other-cluster"],
-            vec!["config", "set-cluster", "dev", "--server=https://elsewhere:6443"],
+            vec![
+                "config",
+                "set-cluster",
+                "dev",
+                "--server=https://elsewhere:6443",
+            ],
             vec!["config", "set-credentials", "dev-user", "--token=x"],
-            vec!["config", "set", "clusters.dev.server", "https://elsewhere:6443"],
+            vec![
+                "config",
+                "set",
+                "clusters.dev.server",
+                "https://elsewhere:6443",
+            ],
         ] {
             let out = f.run("kubectl", &args);
             assert_eq!(out.status.code(), Some(64), "{args:?} was not refused");
@@ -780,7 +844,16 @@ contexts:
             // How a namespace is changed; the file holds one cluster to name.
             vec!["config", "set-context", "--current", "--namespace=payments"],
             // After `--` the words are the remote command's, not kubectl's.
-            vec!["exec", "web-0", "--", "curl", "--server", "x", "-s", "http://svc"],
+            vec![
+                "exec",
+                "web-0",
+                "--",
+                "curl",
+                "--server",
+                "x",
+                "-s",
+                "http://svc",
+            ],
             // A value that merely looks like a refused verb.
             vec!["get", "configmap", "set"],
             // Once the verb is found, later words are its arguments: a
@@ -836,7 +909,12 @@ contexts:
             .env("HELM_KUBEAPISERVER", "https://elsewhere:6443")
             .output()
             .unwrap();
-        assert_eq!(stdout(&out).trim(), "context=unset server=unset", "{}", stderr(&out));
+        assert_eq!(
+            stdout(&out).trim(),
+            "context=unset server=unset",
+            "{}",
+            stderr(&out)
+        );
     }
 
     #[test]
@@ -953,7 +1031,10 @@ contexts:
         std::fs::write(home.path().join(".zshenv"), "SRELENS_TEST_ENV=read\n").unwrap();
         std::fs::write(
             home.path().join(".zshrc"),
-            format!("PATH={}:$PATH\nSRELENS_TEST_RC=read\nPROMPT='%% '\n", f.real.display()),
+            format!(
+                "PATH={}:$PATH\nSRELENS_TEST_RC=read\nPROMPT='%% '\n",
+                f.real.display()
+            ),
         )
         .unwrap();
         // Started as the terminal starts it: by name, with our ZDOTDIR.
@@ -978,8 +1059,14 @@ contexts:
         assert!(said.contains("refused=64"), "{context}");
         // zsh stops the list at an assignment to a read-only variable.
         assert!(!said.contains("reassigned"), "{context}");
-        assert!(said.contains(&format!("kc={}", f.scope.kubeconfig.display())), "{context}");
-        assert!(said.contains("prompt=[dev-cluster/payments] %% "), "{context}");
+        assert!(
+            said.contains(&format!("kc={}", f.scope.kubeconfig.display())),
+            "{context}"
+        );
+        assert!(
+            said.contains("prompt=[dev-cluster/payments] %% "),
+            "{context}"
+        );
         // Ours for as long as it took to find our `.zshrc`, and no longer: a
         // shell started from this one reads the reader's files, not these.
         assert!(said.contains("zdotdir=unset"), "{context}");
@@ -991,7 +1078,10 @@ contexts:
         assert_eq!(f.scope.shell_start("/usr/bin/fish"), ShellStart::default());
         assert_eq!(
             f.scope.shell_start("/bin/bash").args,
-            vec!["--rcfile".to_string(), f.scope.dir.join("bashrc").display().to_string()]
+            vec![
+                "--rcfile".to_string(),
+                f.scope.dir.join("bashrc").display().to_string()
+            ]
         );
         assert_eq!(f.scope.shell_start("/bin/zsh").env[0].0, "ZDOTDIR");
     }
@@ -1010,7 +1100,10 @@ contexts:
         // bash and zsh do it from `init.sh`, so they start as they always did.
         assert_eq!(
             f.scope.shell_start("/bin/bash").args,
-            vec!["--rcfile".to_string(), f.scope.dir.join("bashrc").display().to_string()]
+            vec![
+                "--rcfile".to_string(),
+                f.scope.dir.join("bashrc").display().to_string()
+            ]
         );
         assert!(f.scope.shell_start("/bin/zsh").args.is_empty());
         // Inside fish's single quotes a backslash escapes, unlike sh's.
@@ -1031,7 +1124,10 @@ contexts:
         // holds its own kubectl to the front.
         std::fs::write(
             config.join("config.fish"),
-            format!("set -gx PATH {} $PATH\n", fish_quote(&f.real.to_string_lossy())),
+            format!(
+                "set -gx PATH {} $PATH\n",
+                fish_quote(&f.real.to_string_lossy())
+            ),
         )
         .unwrap();
         // Started as the terminal starts it: by name.
@@ -1048,7 +1144,10 @@ contexts:
         let context = format!("{said}\n{}", stderr(&out));
         assert!(said.contains("refused=64"), "{context}");
         assert!(!said.contains("real-kubectl"), "{context}");
-        assert!(stderr(&out).contains(&read_only_refusal("kubectl delete")), "{context}");
+        assert!(
+            stderr(&out).contains(&read_only_refusal("kubectl delete")),
+            "{context}"
+        );
     }
 
     #[test]
@@ -1103,7 +1202,10 @@ contexts:
             ("kubectl", vec!["cluster-info"]),
             ("kubectl", vec!["events"]),
             ("kubectl", vec!["diff", "-f", "web.yaml"]),
-            ("kubectl", vec!["wait", "--for=condition=Ready", "pod/web-0"]),
+            (
+                "kubectl",
+                vec!["wait", "--for=condition=Ready", "pod/web-0"],
+            ),
             ("kubectl", vec!["completion", "bash"]),
             ("kubectl", vec!["help", "delete"]),
             ("kubectl", vec!["config", "get-contexts"]),
@@ -1138,7 +1240,10 @@ contexts:
         ] {
             let out = f.run(tool, &args);
             assert!(out.status.success(), "{tool} {args:?}: {}", stderr(&out));
-            assert!(stdout(&out).starts_with(&format!("real-{tool} ")), "{tool} {args:?}");
+            assert!(
+                stdout(&out).starts_with(&format!("real-{tool} ")),
+                "{tool} {args:?}"
+            );
         }
     }
 
@@ -1149,21 +1254,37 @@ contexts:
             ("kubectl", vec!["delete", "pod", "web-0"], "kubectl delete"),
             ("kubectl", vec!["apply", "-f", "web.yaml"], "kubectl apply"),
             ("kubectl", vec!["edit", "deploy/web"], "kubectl edit"),
-            ("kubectl", vec!["scale", "deploy/web", "--replicas=0"], "kubectl scale"),
+            (
+                "kubectl",
+                vec!["scale", "deploy/web", "--replicas=0"],
+                "kubectl scale",
+            ),
             ("kubectl", vec!["exec", "web-0", "--", "sh"], "kubectl exec"),
             ("kubectl", vec!["cordon", "node-1"], "kubectl cordon"),
             // `auth` reads only through `can-i` and `whoami`; `reconcile` writes RBAC.
-            ("kubectl", vec!["auth", "reconcile", "-f", "rbac.yaml"], "kubectl auth reconcile"),
+            (
+                "kubectl",
+                vec!["auth", "reconcile", "-f", "rbac.yaml"],
+                "kubectl auth reconcile",
+            ),
             // A plugin, or anything else nobody listed, is not a read.
             ("kubectl", vec!["neat", "get", "pods"], "kubectl neat"),
             ("helm", vec!["install", "web", "./chart"], "helm install"),
             ("helm", vec!["upgrade", "web", "./chart"], "helm upgrade"),
             ("helm", vec!["rollback", "web", "1"], "helm rollback"),
             ("helm", vec!["uninstall", "web"], "helm uninstall"),
-            ("helm", vec!["plugin", "install", "https://example.com/p"], "helm plugin"),
+            (
+                "helm",
+                vec!["plugin", "install", "https://example.com/p"],
+                "helm plugin",
+            ),
         ] {
             let out = f.run(tool, &args);
-            assert_eq!(out.status.code(), Some(64), "{tool} {args:?} was not refused");
+            assert_eq!(
+                out.status.code(),
+                Some(64),
+                "{tool} {args:?} was not refused"
+            );
             assert_eq!(stdout(&out), "", "{tool} {args:?} reached the real {tool}");
             assert_eq!(stderr(&out), read_only_refusal(said), "{tool} {args:?}");
         }
@@ -1181,15 +1302,27 @@ contexts:
     #[test]
     fn a_read_only_rollout_may_be_watched_but_not_changed() {
         let f = fixture_in_mode("dev-cluster", None, true);
-        for args in [vec!["rollout", "status", "deploy/web"], vec!["rollout", "history", "deploy/web"]] {
+        for args in [
+            vec!["rollout", "status", "deploy/web"],
+            vec!["rollout", "history", "deploy/web"],
+        ] {
             let out = f.run("kubectl", &args);
             assert!(out.status.success(), "{args:?}: {}", stderr(&out));
             assert!(stdout(&out).starts_with("real-kubectl "), "{args:?}");
         }
         for (args, said) in [
-            (vec!["rollout", "restart", "deploy/web"], "kubectl rollout restart"),
-            (vec!["rollout", "undo", "deploy/web"], "kubectl rollout undo"),
-            (vec!["rollout", "pause", "deploy/web"], "kubectl rollout pause"),
+            (
+                vec!["rollout", "restart", "deploy/web"],
+                "kubectl rollout restart",
+            ),
+            (
+                vec!["rollout", "undo", "deploy/web"],
+                "kubectl rollout undo",
+            ),
+            (
+                vec!["rollout", "pause", "deploy/web"],
+                "kubectl rollout pause",
+            ),
         ] {
             let out = f.run("kubectl", &args);
             assert_eq!(out.status.code(), Some(64), "{args:?} was not refused");
@@ -1209,7 +1342,10 @@ contexts:
             ("kubectl", vec!["--insecure-skip-tls-verify", "get", "pods"]),
             ("kubectl", vec!["--alsologtostderr", "get", "pods"]),
             ("kubectl", vec!["--insecure_skip_tls_verify", "get", "pods"]),
-            ("kubectl", vec!["rollout", "-n", "prod", "status", "deploy/web"]),
+            (
+                "kubectl",
+                vec!["rollout", "-n", "prod", "status", "deploy/web"],
+            ),
             ("helm", vec!["-n", "prod", "list"]),
             ("helm", vec!["--debug", "status", "web"]),
         ] {
@@ -1219,18 +1355,50 @@ contexts:
         for (tool, args, said) in [
             // A read standing as a flag's value is the value: the subcommand
             // is the word after it.
-            ("kubectl", vec!["-n", "get", "delete", "pods", "--all"], "kubectl delete"),
+            (
+                "kubectl",
+                vec!["-n", "get", "delete", "pods", "--all"],
+                "kubectl delete",
+            ),
             // A flag the guard has never heard of takes the next word, as
             // kubectl itself reads it: `get` is delete's label selector here.
-            ("kubectl", vec!["-l", "get", "delete", "pods"], "kubectl delete"),
-            ("kubectl", vec!["--selector", "get", "delete", "pods"], "kubectl delete"),
-            ("kubectl", vec!["rollout", "-n", "status", "restart", "deploy/web"], "kubectl rollout restart"),
-            ("helm", vec!["-n", "list", "uninstall", "web"], "helm uninstall"),
-            ("helm", vec!["--kube-as-user", "list", "uninstall", "web"], "helm uninstall"),
-            ("kubectl", vec!["--logtostderr", "apply", "-f", "web.yaml"], "kubectl apply"),
+            (
+                "kubectl",
+                vec!["-l", "get", "delete", "pods"],
+                "kubectl delete",
+            ),
+            (
+                "kubectl",
+                vec!["--selector", "get", "delete", "pods"],
+                "kubectl delete",
+            ),
+            (
+                "kubectl",
+                vec!["rollout", "-n", "status", "restart", "deploy/web"],
+                "kubectl rollout restart",
+            ),
+            (
+                "helm",
+                vec!["-n", "list", "uninstall", "web"],
+                "helm uninstall",
+            ),
+            (
+                "helm",
+                vec!["--kube-as-user", "list", "uninstall", "web"],
+                "helm uninstall",
+            ),
+            (
+                "kubectl",
+                vec!["--logtostderr", "apply", "-f", "web.yaml"],
+                "kubectl apply",
+            ),
         ] {
             let out = f.run(tool, &args);
-            assert_eq!(out.status.code(), Some(64), "{tool} {args:?} was not refused");
+            assert_eq!(
+                out.status.code(),
+                Some(64),
+                "{tool} {args:?} was not refused"
+            );
             assert_eq!(stderr(&out), read_only_refusal(said), "{tool} {args:?}");
         }
         // Every klog boolean kubectl 1.25 and earlier registered takes no
@@ -1245,8 +1413,16 @@ contexts:
             "--skip-log-headers",
         ] {
             let out = f.run("kubectl", &[flag, "apply", "-f", "web.yaml"]);
-            assert_eq!(out.status.code(), Some(64), "kubectl {flag} apply was not refused");
-            assert_eq!(stderr(&out), read_only_refusal("kubectl apply"), "kubectl {flag} apply");
+            assert_eq!(
+                out.status.code(),
+                Some(64),
+                "kubectl {flag} apply was not refused"
+            );
+            assert_eq!(
+                stderr(&out),
+                read_only_refusal("kubectl apply"),
+                "kubectl {flag} apply"
+            );
         }
         // kubectl reads `_` in a flag name as `-`, so a boolean flag is one in
         // either spelling, and in a mix of the two. Each global boolean with
@@ -1268,8 +1444,16 @@ contexts:
             "--warnings_as_errors",
         ] {
             let out = f.run("kubectl", &[flag, "apply", "-f", "web.yaml"]);
-            assert_eq!(out.status.code(), Some(64), "kubectl {flag} apply was not refused");
-            assert_eq!(stderr(&out), read_only_refusal("kubectl apply"), "kubectl {flag} apply");
+            assert_eq!(
+                out.status.code(),
+                Some(64),
+                "kubectl {flag} apply was not refused"
+            );
+            assert_eq!(
+                stderr(&out),
+                read_only_refusal("kubectl apply"),
+                "kubectl {flag} apply"
+            );
         }
     }
 
@@ -1293,8 +1477,14 @@ contexts:
         // `--` is `-n`'s value, so the words after it are still kubectl's,
         // and the flags and verbs that leave the cluster are refused (#846).
         for (args, said) in [
-            (vec!["-n", "--", "--kubeconfig=/x", "get", "pods"], "--kubeconfig=/x"),
-            (vec!["-n", "--", "config", "set-cluster", "x"], "config set-cluster"),
+            (
+                vec!["-n", "--", "--kubeconfig=/x", "get", "pods"],
+                "--kubeconfig=/x",
+            ),
+            (
+                vec!["-n", "--", "config", "set-cluster", "x"],
+                "config set-cluster",
+            ),
         ] {
             let out = f.run("kubectl", &args);
             assert_eq!(out.status.code(), Some(64), "{args:?} was not refused");
@@ -1319,10 +1509,14 @@ contexts:
         ] {
             let out = f.run(tool, &args);
             assert!(out.status.success(), "{tool} {args:?}: {}", stderr(&out));
-            assert!(stdout(&out).starts_with(&format!("real-{tool} ")), "{tool} {args:?}");
+            assert!(
+                stdout(&out).starts_with(&format!("real-{tool} ")),
+                "{tool} {args:?}"
+            );
         }
         for tool in [Tool::Kubectl, Tool::Helm] {
-            let script = std::fs::read_to_string(f.scope.bin.as_ref().unwrap().join(tool.name())).unwrap();
+            let script =
+                std::fs::read_to_string(f.scope.bin.as_ref().unwrap().join(tool.name())).unwrap();
             assert!(!script.contains("read-only"), "{script}");
         }
         let init = std::fs::read_to_string(f.scope.dir.join("init.sh")).unwrap();
@@ -1333,9 +1527,18 @@ contexts:
     fn a_read_only_terminal_says_so_in_its_prompt() {
         let f = fixture_in_mode("dev-cluster", Some("payments"), true);
         let home = tempfile::tempdir().unwrap();
-        let out = interactive(&f, "bash", home.path(), "PS1='$ '; __srelens_prompt; echo \"ps1=$PS1\"");
+        let out = interactive(
+            &f,
+            "bash",
+            home.path(),
+            "PS1='$ '; __srelens_prompt; echo \"ps1=$PS1\"",
+        );
         let said = stdout(&out);
-        assert!(said.contains("ps1=[dev-cluster/payments read-only] $ "), "{said}\n{}", stderr(&out));
+        assert!(
+            said.contains("ps1=[dev-cluster/payments read-only] $ "),
+            "{said}\n{}",
+            stderr(&out)
+        );
     }
 
     #[test]

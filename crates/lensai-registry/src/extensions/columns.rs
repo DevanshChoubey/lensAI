@@ -1,7 +1,7 @@
 use super::*;
-use serde_json::Map;
 use lensai_capability::status::{self, ResolvedStatus};
 use lensai_plugin_host::{Badge, Join, JoinMatch, TableColumn};
+use serde_json::Map;
 use std::{
     collections::HashMap,
     future::Future,

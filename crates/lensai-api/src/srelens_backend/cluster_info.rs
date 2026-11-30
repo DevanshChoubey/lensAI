@@ -6,11 +6,11 @@ use super::kube_error::{CallError, call};
 use super::reads::read_value;
 use crate::backend::BoxFuture;
 use lensai_core::{ContextId, NodeUsage, QueryError, QueryErrorKind, QueryResult, Target};
-use serde::Deserialize;
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::serde_json;
 use lensai_kube::kube::api::ListParams;
 use lensai_kube::kube::core::Request;
+use serde::Deserialize;
 use std::sync::Arc;
 
 /// The reason a cluster without a metrics server reports (the spec's exact words).

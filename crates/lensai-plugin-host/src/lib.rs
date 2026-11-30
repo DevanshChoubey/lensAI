@@ -15,8 +15,8 @@ pub use manifest::*;
 pub use secrets::*;
 pub use validation::*;
 
-use serde_json::{json, Map, Value};
 use lensai_capability::{Annotations, BoxFuture, Capability, CapabilityError, Registry};
+use serde_json::{json, Map, Value};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -87,8 +87,9 @@ impl Registration {
 /// How the host runs one of an app's tools: given the operation's name and
 /// the checked input, the broker's own path for it (#574), with every check a
 /// call through that path makes.
-pub type ToolRoute =
-    Arc<dyn Fn(String, Map<String, Value>) -> BoxFuture<Result<Value, CapabilityError>> + Send + Sync>;
+pub type ToolRoute = Arc<
+    dyn Fn(String, Map<String, Value>) -> BoxFuture<Result<Value, CapabilityError>> + Send + Sync,
+>;
 
 /// The longest a string a caller passes to a binding's or an action's tool may
 /// be, in bytes (#610): longer than any context, namespace, name, UID or
@@ -115,7 +116,10 @@ struct Tool {
 #[derive(Clone)]
 enum ToolInputs {
     /// Reader/action strings: bounded names, with an 8 KiB image cursor exception.
-    Strings { names: Vec<String>, required: Vec<String> },
+    Strings {
+        names: Vec<String>,
+        required: Vec<String>,
+    },
     /// A sidecar operation's declared inputs.
     Operation(Operation),
 }
@@ -136,14 +140,16 @@ impl ToolInputs {
                     let Some(text) = value.as_str() else {
                         return Err(invalid(format!("`{key}` must be a string")));
                     };
-                    let limit = if key == "cursor" { 8192 } else { MAX_TOOL_STRING_BYTES };
+                    let limit = if key == "cursor" {
+                        8192
+                    } else {
+                        MAX_TOOL_STRING_BYTES
+                    };
                     if key == "cursor" && !text.bytes().all(|b| (0x21..=0x7e).contains(&b)) {
                         return Err(invalid("`cursor` must contain printable ASCII".into()));
                     }
                     if text.len() > limit {
-                        return Err(invalid(format!(
-                            "`{key}` is at most {limit} bytes"
-                        )));
+                        return Err(invalid(format!("`{key}` is at most {limit} bytes")));
                     }
                 }
                 if let Some(missing) = required.iter().find(|key| !fields.contains_key(*key)) {
@@ -462,7 +468,10 @@ impl PluginHost {
         let exposed: Map<String, Value> = inputs
             .iter()
             .map(|k| {
-                let property = properties.get(k).cloned().unwrap_or(json!({"type": "string"}));
+                let property = properties
+                    .get(k)
+                    .cloned()
+                    .unwrap_or(json!({"type": "string"}));
                 (k.clone(), property)
             })
             .collect();
@@ -591,7 +600,10 @@ impl PluginHost {
             });
         }
         let operation_row = sidecar_operation_annotations(writes);
-        for operation in manifest.sidecar.iter().flat_map(|sidecar| &sidecar.operations)
+        for operation in manifest
+            .sidecar
+            .iter()
+            .flat_map(|sidecar| &sidecar.operations)
             .filter(|operation| !operation.view.as_ref().is_some_and(|view| view.stream))
         {
             tools.push(Tool {
@@ -766,8 +778,7 @@ impl PluginHost {
             // declares no annotations today, so the binding brings `WEAKEST`;
             // the rule lives in `for_binding` rather than in the absence of a
             // field, so #549 cannot reopen the hole by adding one.
-            let annotations =
-                Annotations::for_binding(target.annotations, Annotations::WEAKEST);
+            let annotations = Annotations::for_binding(target.annotations, Annotations::WEAKEST);
             capabilities.push(Capability {
                 id, summary: format!("{}: {}", manifest.name, binding.title), annotations,
                 input_schema: schema, output_schema: target.output_schema.clone(),

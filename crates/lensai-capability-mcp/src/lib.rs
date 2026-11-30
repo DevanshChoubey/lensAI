@@ -399,7 +399,11 @@ impl McpServer {
     /// Rendered here rather than in each policy so every surface — the GUI
     /// prompt, the headless denial, the host confirmation (#552) — shows one
     /// sentence, written once, in the host.
-    pub fn consent_request(&self, name: &str, args: &Value) -> Option<crate::policy::ConsentRequest> {
+    pub fn consent_request(
+        &self,
+        name: &str,
+        args: &Value,
+    ) -> Option<crate::policy::ConsentRequest> {
         Self::consent_request_in(&self.holding(name), name, args)
     }
 
@@ -433,9 +437,11 @@ mod tests {
 
     fn registry_with_ping() -> Arc<Registry> {
         let mut reg = Registry::new();
-        reg.register(Capability::read_only("ping", "health check", |v| async move {
-            Ok(json!({ "echo": v }))
-        }));
+        reg.register(Capability::read_only(
+            "ping",
+            "health check",
+            |v| async move { Ok(json!({ "echo": v })) },
+        ));
         Arc::new(reg)
     }
 
@@ -449,8 +455,7 @@ mod tests {
             }
         }
 
-        let server =
-            McpServer::new(registry_with_ping()).with_kind_resolver(Arc::new(PodKinds));
+        let server = McpServer::new(registry_with_ping()).with_kind_resolver(Arc::new(PodKinds));
 
         assert_eq!(
             server.kind_resolver().scope("Pod"),
@@ -471,9 +476,8 @@ mod tests {
         let long = "z".repeat(400);
         let name = format!("api\u{202E}{long}");
         let mut reg = Registry::new();
-        let mut cap = Capability::read_only("k8s.deleteResource", "deletes", |_| async {
-            Ok(json!({}))
-        });
+        let mut cap =
+            Capability::read_only("k8s.deleteResource", "deletes", |_| async { Ok(json!({})) });
         cap.annotations = lensai_capability::Annotations::DESTRUCTIVE;
         reg.register(cap);
         let server = McpServer::new(Arc::new(reg));
@@ -528,9 +532,11 @@ mod tests {
     #[tokio::test]
     async fn a_ui_only_capability_is_neither_listed_nor_callable() {
         let mut reg = Registry::new();
-        reg.register(Capability::read_only("ping", "health check", |v| async move {
-            Ok(json!({ "echo": v }))
-        }));
+        reg.register(Capability::read_only(
+            "ping",
+            "health check",
+            |v| async move { Ok(json!({ "echo": v })) },
+        ));
         reg.register(
             Capability::read_only("app.logs", "an app's log", |_| async {
                 Ok(json!({"lines": ["srelens: the extension is running"]}))
@@ -600,14 +606,12 @@ mod tests {
     #[tokio::test]
     async fn a_gated_mutating_capability_is_destructive() {
         let mut reg = Registry::new();
-        let mut destructive = Capability::read_only("k8s.deletePod", "deletes", |_| async {
-            Ok(json!({}))
-        });
+        let mut destructive =
+            Capability::read_only("k8s.deletePod", "deletes", |_| async { Ok(json!({})) });
         destructive.annotations = lensai_capability::Annotations::DESTRUCTIVE;
         reg.register(destructive);
-        let mut mutating = Capability::read_only("k8s.applyManifest", "applies", |_| async {
-            Ok(json!({}))
-        });
+        let mut mutating =
+            Capability::read_only("k8s.applyManifest", "applies", |_| async { Ok(json!({})) });
         mutating.annotations = lensai_capability::Annotations::MUTATING;
         reg.register(mutating);
         let server = McpServer::new(Arc::new(reg));
@@ -636,8 +640,10 @@ mod tests {
         let mut cap = Capability::read_only("k8s.updateConfigData", "writes a Secret", |_| async {
             Ok(json!({}))
         });
-        cap.annotations =
-            lensai_capability::Annotations { sensitive: true, ..lensai_capability::Annotations::MUTATING };
+        cap.annotations = lensai_capability::Annotations {
+            sensitive: true,
+            ..lensai_capability::Annotations::MUTATING
+        };
         reg.register(cap);
         let server = McpServer::new(Arc::new(reg));
 

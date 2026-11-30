@@ -25,7 +25,11 @@ pub fn assert_every_capability_has_a_tool(
             }
         })
         .collect();
-    if wrong.is_empty() { Ok(()) } else { Err(wrong) }
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(wrong)
+    }
 }
 
 /// Returns Err(missing) for every one of `operations` — `plugin/<id>/<name>` for each
@@ -44,7 +48,11 @@ pub fn assert_every_app_operation_has_a_tool(
         .filter(|name| !tool_names.contains(name.as_str()))
         .cloned()
         .collect();
-    if missing.is_empty() { Ok(()) } else { Err(missing) }
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(missing)
+    }
 }
 
 /// Returns Err(problems) for every tool in a `tools/list` result whose
@@ -61,7 +69,10 @@ pub fn assert_every_input_schema_is_an_object(
         let name = tool["name"].as_str().unwrap_or("?");
         let schema = &tool["inputSchema"];
         if schema["type"] != "object" {
-            problems.push(format!("{name}: root type is {}, not \"object\"", schema["type"]));
+            problems.push(format!(
+                "{name}: root type is {}, not \"object\"",
+                schema["type"]
+            ));
         }
         match schema.get("properties") {
             None => {}
@@ -74,12 +85,19 @@ pub fn assert_every_input_schema_is_an_object(
             Some(other) => problems.push(format!("{name}: properties is {other}")),
         }
         if let Some(required) = schema.get("required") {
-            if !required.as_array().is_some_and(|r| r.iter().all(|k| k.is_string())) {
+            if !required
+                .as_array()
+                .is_some_and(|r| r.iter().all(|k| k.is_string()))
+            {
                 problems.push(format!("{name}: required is {required}"));
             }
         }
     }
-    if problems.is_empty() { Ok(()) } else { Err(problems) }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems)
+    }
 }
 
 /// A capability that mutates something (i.e. is not `read_only`) but is not
@@ -140,7 +158,10 @@ pub fn assert_impact_matches_the_gate(reg: &lensai_capability::Registry) {
             Some(format!("{} ({complaint})", c.id))
         })
         .collect();
-    assert!(wrong.is_empty(), "impact disagrees with the gate: {wrong:?}");
+    assert!(
+        wrong.is_empty(),
+        "impact disagrees with the gate: {wrong:?}"
+    );
 }
 
 /// Every host confirmation template must be well-formed and must render with
@@ -177,8 +198,8 @@ pub fn assert_confirm_templates_are_renderable(reg: &lensai_capability::Registry
 #[cfg(test)]
 mod metadata_tests {
     use super::*;
-    use serde_json::json;
     use lensai_capability::{Annotations, Capability, Impact, Registry};
+    use serde_json::json;
 
     fn with_annotations(id: &str, annotations: Annotations) -> Registry {
         let mut reg = Registry::new();
@@ -225,7 +246,11 @@ mod metadata_tests {
 
     #[test]
     fn accepts_every_preset_template() {
-        for a in [Annotations::MUTATING, Annotations::SENSITIVE_READ, Annotations::DESTRUCTIVE] {
+        for a in [
+            Annotations::MUTATING,
+            Annotations::SENSITIVE_READ,
+            Annotations::DESTRUCTIVE,
+        ] {
             assert_confirm_templates_are_renderable(&with_annotations("t.x", a));
         }
     }
@@ -248,8 +273,8 @@ mod metadata_tests {
 #[cfg(test)]
 mod gate_tests {
     use super::*;
-    use serde_json::json;
     use lensai_capability::{Annotations, Capability, Registry};
+    use serde_json::json;
 
     #[test]
     fn flags_a_mutating_capability_that_is_not_gated() {
@@ -278,8 +303,8 @@ mod gate_tests {
     #[test]
     fn does_not_flag_a_confirm_gated_mutating_capability() {
         let mut reg = Registry::new();
-        let mut cap = Capability::read_only("safe-mutate", "mutates, but asks first", |_| {
-            async { Ok(json!({})) }
+        let mut cap = Capability::read_only("safe-mutate", "mutates, but asks first", |_| async {
+            Ok(json!({}))
         });
         cap.annotations = Annotations::MUTATING;
         reg.register(cap);
@@ -291,10 +316,13 @@ mod gate_tests {
         // The narrower "destructive but ungated" case must still be caught
         // by the widened predicate.
         let mut reg = Registry::new();
-        let mut cap = Capability::read_only("oops-destroy", "destroys without asking", |_| {
-            async { Ok(json!({})) }
+        let mut cap = Capability::read_only("oops-destroy", "destroys without asking", |_| async {
+            Ok(json!({}))
         });
-        cap.annotations = Annotations { requires_confirm: false, ..Annotations::DESTRUCTIVE };
+        cap.annotations = Annotations {
+            requires_confirm: false,
+            ..Annotations::DESTRUCTIVE
+        };
         reg.register(cap);
         let reg = std::panic::AssertUnwindSafe(reg);
         let caught = std::panic::catch_unwind(|| assert_mutating_capabilities_are_gated(&reg));
@@ -315,7 +343,9 @@ mod tests {
     #[test]
     fn complete_registry_passes() {
         let mut reg = Registry::new();
-        reg.register(Capability::read_only("a", "", |_| async { Ok(json!(null)) }));
+        reg.register(Capability::read_only("a", "", |_| async {
+            Ok(json!(null))
+        }));
         let server = McpServer::new(Arc::new(reg.clone()));
         assert_eq!(assert_every_capability_has_a_tool(&reg, &server), Ok(()));
     }
@@ -324,7 +354,9 @@ mod tests {
     fn detects_capability_with_no_tool() {
         // server built from an empty registry => "a" is missing a tool
         let mut reg = Registry::new();
-        reg.register(Capability::read_only("a", "", |_| async { Ok(json!(null)) }));
+        reg.register(Capability::read_only("a", "", |_| async {
+            Ok(json!(null))
+        }));
         let empty = McpServer::new(Arc::new(Registry::new()));
         assert_eq!(
             assert_every_capability_has_a_tool(&reg, &empty),

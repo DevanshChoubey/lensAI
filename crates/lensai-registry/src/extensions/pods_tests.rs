@@ -8,7 +8,6 @@
 use super::pods::{ExecAsk, KindRef, LogEvent, LogsAsk, PodCluster};
 use super::streams::{ExtensionStreams, PodTiming};
 use super::tests::{configure, fake_core};
-use serde_json::{json, Value};
 use lensai_capability::audit::{AuditRecord, AuditSink};
 use lensai_capability::Registry;
 use lensai_kube::app_pods::{
@@ -16,6 +15,7 @@ use lensai_kube::app_pods::{
 };
 use lensai_kube::logs::Line;
 use lensai_streams::test_util::TestSink;
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1519,8 +1519,9 @@ const LOGS_PAYLOAD: &str =
     include_str!("../../../../testdata/backend/packages/core/src/lib/extension-stream-logs.json");
 const EXEC_PAYLOAD: &str =
     include_str!("../../../../testdata/backend/packages/core/src/lib/extension-stream-exec.json");
-const FORWARD_PAYLOAD: &str =
-    include_str!("../../../../testdata/backend/packages/core/src/lib/extension-stream-port-forward.json");
+const FORWARD_PAYLOAD: &str = include_str!(
+    "../../../../testdata/backend/packages/core/src/lib/extension-stream-port-forward.json"
+);
 
 /// What `@srelens/core` sends, byte for byte: `extensionStreams.test.ts`
 /// holds the wrapper to these same files. The snake_case spellings are refused.

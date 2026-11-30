@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use k8s_openapi::api::core::v1::{Node, Pod};
 use kube::api::{Api, DeleteParams, DynamicObject, EvictParams, ListParams, Patch, PatchParams};
 use kube::core::ApiResource;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -42,10 +42,13 @@ pub fn delete_pod_capability(cache: Arc<ClientCache>) -> Capability {
                     .await
                     .map_err(CapabilityError::Handler)?;
                 let api: Api<Pod> = Api::namespaced(client, &input.namespace);
-                tokio::time::timeout(request_timeout(), api.delete(&input.pod, &DeleteParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("delete pod timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                tokio::time::timeout(
+                    request_timeout(),
+                    api.delete(&input.pod, &DeleteParams::default()),
+                )
+                .await
+                .map_err(|_| CapabilityError::Handler("delete pod timed out".into()))?
+                .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 Ok(DeletePodOut {
                     name: input.pod,
                     deleted: true,
@@ -72,13 +75,22 @@ pub fn evict_pod_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: EvictPodIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
-                let api: Api<Pod> = Api::namespaced(client, &input.namespace);
-                tokio::time::timeout(request_timeout(), api.evict(&input.pod, &EvictParams::default()))
+                let client = cache
+                    .get(&input.context)
                     .await
-                    .map_err(|_| CapabilityError::Handler("evict pod timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
-                Ok(ActionOut { name: input.pod, ok: true })
+                    .map_err(CapabilityError::Handler)?;
+                let api: Api<Pod> = Api::namespaced(client, &input.namespace);
+                tokio::time::timeout(
+                    request_timeout(),
+                    api.evict(&input.pod, &EvictParams::default()),
+                )
+                .await
+                .map_err(|_| CapabilityError::Handler("evict pod timed out".into()))?
+                .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                Ok(ActionOut {
+                    name: input.pod,
+                    ok: true,
+                })
             }
         },
     )
@@ -91,9 +103,14 @@ fn dynamic_api(
     kind: &str,
     namespace: &str,
 ) -> Result<Api<DynamicObject>, CapabilityError> {
-    let (gvk, namespaced) =
-        gvk_for(kind).ok_or_else(|| CapabilityError::Handler(format!("unsupported kind: {kind}")))?;
-    Ok(scoped_api(client, &ApiResource::from_gvk(&gvk), namespaced, namespace))
+    let (gvk, namespaced) = gvk_for(kind)
+        .ok_or_else(|| CapabilityError::Handler(format!("unsupported kind: {kind}")))?;
+    Ok(scoped_api(
+        client,
+        &ApiResource::from_gvk(&gvk),
+        namespaced,
+        namespace,
+    ))
 }
 
 /// Whether `plural` in `group/version` is namespaced, by that API's own
@@ -110,7 +127,11 @@ async fn served_scope(
     let list = if group.is_empty() {
         tokio::time::timeout(request_timeout(), client.list_core_api_resources(version)).await
     } else {
-        tokio::time::timeout(request_timeout(), client.list_api_group_resources(&format!("{group}/{version}"))).await
+        tokio::time::timeout(
+            request_timeout(),
+            client.list_api_group_resources(&format!("{group}/{version}")),
+        )
+        .await
     }
     .map_err(|_| CapabilityError::Handler("discovery timed out".into()))?
     .map_err(|e| CapabilityError::Handler(format!("discover {plural}: {e}")))?;
@@ -118,7 +139,9 @@ async fn served_scope(
         .resources
         .iter()
         .find(|r| r.name == plural)
-        .ok_or_else(|| CapabilityError::Handler(format!("{} serves no {plural}", list.group_version)))?;
+        .ok_or_else(|| {
+            CapabilityError::Handler(format!("{} serves no {plural}", list.group_version))
+        })?;
     if !served.kind.eq_ignore_ascii_case(kind) {
         return Err(CapabilityError::Handler(format!(
             "{plural} in {} are {}, not {kind}",
@@ -128,7 +151,12 @@ async fn served_scope(
     Ok(served.namespaced)
 }
 
-fn scoped_api(client: kube::Client, ar: &ApiResource, namespaced: bool, namespace: &str) -> Api<DynamicObject> {
+fn scoped_api(
+    client: kube::Client,
+    ar: &ApiResource,
+    namespaced: bool,
+    namespace: &str,
+) -> Api<DynamicObject> {
     if namespaced && !namespace.is_empty() {
         Api::namespaced_with(client, namespace, ar)
     } else {
@@ -174,7 +202,11 @@ pub(crate) fn build_config_patch(
     let field = match kind {
         "ConfigMap" => "data",
         "Secret" => "stringData",
-        other => return Err(format!("in-place data edit not supported for kind: {other}")),
+        other => {
+            return Err(format!(
+                "in-place data edit not supported for kind: {other}"
+            ))
+        }
     };
     Ok(json!({ field: data }))
 }
@@ -196,13 +228,17 @@ pub fn update_config_data_capability(cache: Arc<ClientCache>) -> Capability {
     Capability::typed::<UpdateConfigDataIn, ActionOut, _, _>(
         "k8s.updateConfigData",
         "update ConfigMap or Secret values in place (merge patch)",
-        Annotations::MUTATING.with_confirm("Overwrite values[ in {resource}][ in cluster {cluster}]?"),
+        Annotations::MUTATING
+            .with_confirm("Overwrite values[ in {resource}][ in cluster {cluster}]?"),
         move |input: UpdateConfigDataIn| {
             let cache = cache.clone();
             async move {
                 let patch = build_config_patch(&input.kind, &input.data)
                     .map_err(CapabilityError::Handler)?;
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
+                let client = cache
+                    .get(&input.context)
+                    .await
+                    .map_err(CapabilityError::Handler)?;
                 let api = dynamic_api(client, &input.kind, &input.namespace)?;
                 tokio::time::timeout(
                     request_timeout(),
@@ -211,7 +247,10 @@ pub fn update_config_data_capability(cache: Arc<ClientCache>) -> Capability {
                 .await
                 .map_err(|_| CapabilityError::Handler("update config data timed out".into()))?
                 .map_err(|e| CapabilityError::Handler(e.to_string()))?;
-                Ok(ActionOut { name: input.name, ok: true })
+                Ok(ActionOut {
+                    name: input.name,
+                    ok: true,
+                })
             }
         },
     )
@@ -280,7 +319,10 @@ pub fn scale_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: ScaleIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
+                let client = cache
+                    .get(&input.context)
+                    .await
+                    .map_err(CapabilityError::Handler)?;
                 let api = dynamic_api(client, &input.kind, &input.namespace)?;
                 let patch = json!({ "spec": { "replicas": input.replicas } });
                 tokio::time::timeout(
@@ -290,7 +332,10 @@ pub fn scale_capability(cache: Arc<ClientCache>) -> Capability {
                 .await
                 .map_err(|_| CapabilityError::Handler("scale timed out".into()))?
                 .map_err(|e| CapabilityError::Handler(e.to_string()))?;
-                Ok(ActionOut { name: input.name, ok: true })
+                Ok(ActionOut {
+                    name: input.name,
+                    ok: true,
+                })
             }
         },
     )
@@ -327,7 +372,10 @@ pub fn rollout_restart_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: RestartIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
+                let client = cache
+                    .get(&input.context)
+                    .await
+                    .map_err(CapabilityError::Handler)?;
                 let api = dynamic_api(client, &input.kind, &input.namespace)?;
                 let patch = restart_patch();
                 tokio::time::timeout(
@@ -337,7 +385,10 @@ pub fn rollout_restart_capability(cache: Arc<ClientCache>) -> Capability {
                 .await
                 .map_err(|_| CapabilityError::Handler("restart timed out".into()))?
                 .map_err(|e| CapabilityError::Handler(e.to_string()))?;
-                Ok(ActionOut { name: input.name, ok: true })
+                Ok(ActionOut {
+                    name: input.name,
+                    ok: true,
+                })
             }
         },
     )
@@ -362,7 +413,10 @@ pub fn cordon_node_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: CordonIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
+                let client = cache
+                    .get(&input.context)
+                    .await
+                    .map_err(CapabilityError::Handler)?;
                 let api: Api<Node> = Api::all(client);
                 let patch = cordon_patch(input.unschedulable);
                 tokio::time::timeout(
@@ -372,7 +426,10 @@ pub fn cordon_node_capability(cache: Arc<ClientCache>) -> Capability {
                 .await
                 .map_err(|_| CapabilityError::Handler("cordon timed out".into()))?
                 .map_err(|e| CapabilityError::Handler(e.to_string()))?;
-                Ok(ActionOut { name: input.name, ok: true })
+                Ok(ActionOut {
+                    name: input.name,
+                    ok: true,
+                })
             }
         },
     )
@@ -402,7 +459,10 @@ pub fn drain_node_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: DrainIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
+                let client = cache
+                    .get(&input.context)
+                    .await
+                    .map_err(CapabilityError::Handler)?;
                 // 1. Cordon so nothing reschedules onto the node mid-drain.
                 let nodes: Api<Node> = Api::all(client.clone());
                 let patch = json!({ "spec": { "unschedulable": true } });
@@ -445,14 +505,21 @@ pub fn drain_node_capability(cache: Arc<ClientCache>) -> Capability {
                         continue;
                     }
                     let api: Api<Pod> = Api::namespaced(client.clone(), &ns);
-                    match tokio::time::timeout(request_timeout(), api.evict(&name, &EvictParams::default()))
-                        .await
+                    match tokio::time::timeout(
+                        request_timeout(),
+                        api.evict(&name, &EvictParams::default()),
+                    )
+                    .await
                     {
                         Ok(Ok(_)) => evicted += 1,
                         _ => skipped += 1,
                     }
                 }
-                Ok(DrainOut { name: input.name, evicted, skipped })
+                Ok(DrainOut {
+                    name: input.name,
+                    evicted,
+                    skipped,
+                })
             }
         },
     )
@@ -472,10 +539,16 @@ mod tests {
         let mut data = std::collections::BTreeMap::new();
         data.insert("app.conf".to_string(), "level=debug".to_string());
         let cm = build_config_patch("ConfigMap", &data).unwrap();
-        assert_eq!(cm, serde_json::json!({ "data": { "app.conf": "level=debug" } }));
+        assert_eq!(
+            cm,
+            serde_json::json!({ "data": { "app.conf": "level=debug" } })
+        );
         // Secret uses stringData so the apiserver base64-encodes it; the UI sends plaintext.
         let sec = build_config_patch("Secret", &data).unwrap();
-        assert_eq!(sec, serde_json::json!({ "stringData": { "app.conf": "level=debug" } }));
+        assert_eq!(
+            sec,
+            serde_json::json!({ "stringData": { "app.conf": "level=debug" } })
+        );
     }
 
     #[test]
@@ -527,19 +600,31 @@ mod tests {
 
     /// What the fake API server's discovery says a group/version serves.
     fn served(path: &str) -> Option<serde_json::Value> {
-        let resource = |name: &str, kind: &str, namespaced: bool| {
-            json!({ "name": name, "singularName": "", "kind": kind, "namespaced": namespaced, "verbs": ["delete"] })
-        };
+        let resource = |name: &str, kind: &str, namespaced: bool| json!({ "name": name, "singularName": "", "kind": kind, "namespaced": namespaced, "verbs": ["delete"] });
         let (group_version, resources) = match path {
             "/apis/acme.io/v1" => (
                 "acme.io/v1",
-                vec![resource("widgets", "Widget", true), resource("deployments", "Deployment", true)],
+                vec![
+                    resource("widgets", "Widget", true),
+                    resource("deployments", "Deployment", true),
+                ],
             ),
-            "/apis/acme.io/v1beta1" => ("acme.io/v1beta1", vec![resource("gadgets", "Gadget", false)]),
-            "/api/v1" => ("v1", vec![resource("secrets", "Secret", true), resource("configmaps", "ConfigMap", true)]),
+            "/apis/acme.io/v1beta1" => (
+                "acme.io/v1beta1",
+                vec![resource("gadgets", "Gadget", false)],
+            ),
+            "/api/v1" => (
+                "v1",
+                vec![
+                    resource("secrets", "Secret", true),
+                    resource("configmaps", "ConfigMap", true),
+                ],
+            ),
             _ => return None,
         };
-        Some(json!({ "kind": "APIResourceList", "apiVersion": "v1", "groupVersion": group_version, "resources": resources }))
+        Some(
+            json!({ "kind": "APIResourceList", "apiVersion": "v1", "groupVersion": group_version, "resources": resources }),
+        )
     }
 
     /// Runs `k8s.deleteResource` against a fake API server that answers
@@ -574,7 +659,9 @@ mod tests {
             }
         });
         let cache = cache();
-        cache.preload("prod", kube::Client::new(service, "default")).await;
+        cache
+            .preload("prod", kube::Client::new(service, "default"))
+            .await;
         let out = (delete_resource_capability(cache).handler)(input).await;
         let seen = seen.lock().unwrap().clone();
         (out, seen)
@@ -594,7 +681,13 @@ mod tests {
         )
         .await;
         out.expect("the delete is sent");
-        assert_eq!(seen, ["GET /apis/acme.io/v1", "DELETE /apis/acme.io/v1/namespaces/default/widgets/left"]);
+        assert_eq!(
+            seen,
+            [
+                "GET /apis/acme.io/v1",
+                "DELETE /apis/acme.io/v1/namespaces/default/widgets/left"
+            ]
+        );
     }
 
     #[tokio::test]
@@ -607,7 +700,13 @@ mod tests {
         )
         .await;
         out.expect("the delete is sent");
-        assert_eq!(seen, ["GET /apis/acme.io/v1beta1", "DELETE /apis/acme.io/v1beta1/gadgets/big"]);
+        assert_eq!(
+            seen,
+            [
+                "GET /apis/acme.io/v1beta1",
+                "DELETE /apis/acme.io/v1beta1/gadgets/big"
+            ]
+        );
     }
 
     /// A CRD may reuse a built-in kind's name in its own group. Resolved by the
@@ -622,7 +721,13 @@ mod tests {
         )
         .await;
         out.expect("the delete is sent");
-        assert_eq!(seen, ["GET /apis/acme.io/v1", "DELETE /apis/acme.io/v1/namespaces/default/deployments/api"]);
+        assert_eq!(
+            seen,
+            [
+                "GET /apis/acme.io/v1",
+                "DELETE /apis/acme.io/v1/namespaces/default/deployments/api"
+            ]
+        );
     }
 
     #[tokio::test]
@@ -668,7 +773,13 @@ mod tests {
             panic!("a refusal must not read as success, got {out:?}");
         };
         assert!(message.contains("forbidden"), "{message}");
-        assert_eq!(seen, ["GET /apis/acme.io/v1", "DELETE /apis/acme.io/v1/namespaces/default/widgets/left"]);
+        assert_eq!(
+            seen,
+            [
+                "GET /apis/acme.io/v1",
+                "DELETE /apis/acme.io/v1/namespaces/default/widgets/left"
+            ]
+        );
     }
 
     /// The confirmation names the caller's kind, so that kind must be what the
@@ -710,7 +821,10 @@ mod tests {
                 panic!("{group:?}/{version:?}/{plural:?} must be refused, got {out:?}");
             };
             assert!(message.contains("group, version and plural"), "{message}");
-            assert!(seen.is_empty(), "nothing may reach the cluster for {group:?}/{version:?}/{plural:?}: {seen:?}");
+            assert!(
+                seen.is_empty(),
+                "nothing may reach the cluster for {group:?}/{version:?}/{plural:?}: {seen:?}"
+            );
         }
     }
 
@@ -726,7 +840,13 @@ mod tests {
         )
         .await;
         out.expect("the delete is sent");
-        assert_eq!(seen, ["GET /apis/acme.io/v1beta1", "DELETE /apis/acme.io/v1beta1/gadgets/big"]);
+        assert_eq!(
+            seen,
+            [
+                "GET /apis/acme.io/v1beta1",
+                "DELETE /apis/acme.io/v1beta1/gadgets/big"
+            ]
+        );
     }
 
     /// Group, version and plural become path segments, so each must be a name
@@ -734,7 +854,11 @@ mod tests {
     #[tokio::test]
     async fn delete_resource_refuses_a_group_version_or_plural_that_is_not_a_name() {
         for (group, version, plural) in [
-            ("acme.io", "v1", "widgets/../../../api/v1/namespaces/default/secrets"),
+            (
+                "acme.io",
+                "v1",
+                "widgets/../../../api/v1/namespaces/default/secrets",
+            ),
             ("acme.io/../../api", "v1", "secrets"),
             ("acme.io", "v1/..", "widgets"),
             ("acme.io", "v1", "widgets%2Fx"),
@@ -746,8 +870,14 @@ mod tests {
                 deleted("Widget", "left"),
             )
             .await;
-            assert!(out.is_err(), "{group}/{version}/{plural} must be refused, got {out:?}");
-            assert!(seen.is_empty(), "nothing may reach the cluster for {group}/{version}/{plural}: {seen:?}");
+            assert!(
+                out.is_err(),
+                "{group}/{version}/{plural} must be refused, got {out:?}"
+            );
+            assert!(
+                seen.is_empty(),
+                "nothing may reach the cluster for {group}/{version}/{plural}: {seen:?}"
+            );
         }
     }
 }

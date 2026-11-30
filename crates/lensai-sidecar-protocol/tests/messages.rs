@@ -3,8 +3,8 @@
 //! committed schema with `jsonschema`, which is not in the offline cache here;
 //! those tests were left out, see docs/plans/imported-backend.md.)
 
-use serde_json::Value;
 use lensai_sidecar_protocol::{MethodSpec, METHODS};
+use serde_json::Value;
 use std::path::PathBuf;
 
 /// `(line number, message)` for every message in a fixture file.

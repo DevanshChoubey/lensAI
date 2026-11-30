@@ -66,7 +66,10 @@ impl Platform {
 }
 
 fn unsupported(os: &str, arch: &str) -> InstallError {
-    InstallError::UnsupportedPlatform { os: os.to_string(), arch: arch.to_string() }
+    InstallError::UnsupportedPlatform {
+        os: os.to_string(),
+        arch: arch.to_string(),
+    }
 }
 
 /// A resolved single-binary download: where to get it, where its checksum is,
@@ -150,15 +153,9 @@ fn write_binary(target: &Path, bytes: &[u8]) -> Result<PathBuf, InstallError> {
     if let Some(dir) = target.parent() {
         std::fs::create_dir_all(dir).map_err(io)?;
     }
-    let name = target
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("bin");
+    let name = target.file_name().and_then(|s| s.to_str()).unwrap_or("bin");
     let seq = PARTIAL_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = target.with_file_name(format!(
-        "{name}.partial.{}-{seq}",
-        std::process::id()
-    ));
+    let tmp = target.with_file_name(format!("{name}.partial.{}-{seq}", std::process::id()));
     std::fs::write(&tmp, bytes).map_err(io)?;
     set_executable(&tmp)?;
     std::fs::rename(&tmp, target).map_err(io)?;
@@ -194,8 +191,7 @@ pub fn ambient_github_token() -> Option<String> {
 }
 
 /// GitHub API endpoint for helm's latest release (helm has no `stable.txt`).
-pub const HELM_LATEST_RELEASE_URL: &str =
-    "https://api.github.com/repos/helm/helm/releases/latest";
+pub const HELM_LATEST_RELEASE_URL: &str = "https://api.github.com/repos/helm/helm/releases/latest";
 
 #[cfg(test)]
 mod github_auth_tests {
@@ -203,10 +199,16 @@ mod github_auth_tests {
 
     #[test]
     fn only_the_github_api_host_gets_the_token() {
-        assert!(github_api_wants_auth("https://api.github.com/repos/helm/helm/releases/latest"));
-        assert!(!github_api_wants_auth("https://github.com/srelens/srelens/releases"));
+        assert!(github_api_wants_auth(
+            "https://api.github.com/repos/helm/helm/releases/latest"
+        ));
+        assert!(!github_api_wants_auth(
+            "https://github.com/srelens/srelens/releases"
+        ));
         assert!(!github_api_wants_auth("https://get.helm.sh/helm-v3.tar.gz"));
-        assert!(!github_api_wants_auth("https://api.github.com.evil.example/x"));
+        assert!(!github_api_wants_auth(
+            "https://api.github.com.evil.example/x"
+        ));
     }
 }
 
@@ -225,8 +227,10 @@ pub fn parse_github_latest_tag(body: &[u8]) -> Result<String, InstallError> {
 /// Plan a helm install for `version` (a `vX.Y.Z` tag) into `install_dir`.
 pub fn helm_install(version: &str, platform: &Platform, install_dir: &Path) -> ArchiveInstall {
     let ext = if platform.os == "windows" { ".exe" } else { "" };
-    let archive_url =
-        format!("https://get.helm.sh/helm-{version}-{}-{}.tar.gz", platform.os, platform.arch);
+    let archive_url = format!(
+        "https://get.helm.sh/helm-{version}-{}-{}.tar.gz",
+        platform.os, platform.arch
+    );
     ArchiveInstall {
         sha256_url: format!("{archive_url}.sha256sum"),
         member: format!("{}-{}/helm{ext}", platform.os, platform.arch),
@@ -295,19 +299,27 @@ fn extract_member(targz: &[u8], member: &str) -> Result<Vec<u8>, InstallError> {
     use tar::Archive;
 
     let mut archive = Archive::new(GzDecoder::new(targz));
-    let entries = archive.entries().map_err(|e| InstallError::BadArchive(e.to_string()))?;
+    let entries = archive
+        .entries()
+        .map_err(|e| InstallError::BadArchive(e.to_string()))?;
     for entry in entries {
         let mut entry = entry.map_err(|e| InstallError::BadArchive(e.to_string()))?;
-        let path = entry.path().map_err(|e| InstallError::BadArchive(e.to_string()))?;
+        let path = entry
+            .path()
+            .map_err(|e| InstallError::BadArchive(e.to_string()))?;
         // Tars vary on a leading `./` (helm omits it, krew includes it); compare
         // on the normalized path so a plan's `member` needn't carry the prefix.
         if path.to_string_lossy().trim_start_matches("./") == member {
             let mut buf = Vec::new();
-            entry.read_to_end(&mut buf).map_err(|e| InstallError::BadArchive(e.to_string()))?;
+            entry
+                .read_to_end(&mut buf)
+                .map_err(|e| InstallError::BadArchive(e.to_string()))?;
             return Ok(buf);
         }
     }
-    Err(InstallError::MemberNotFound { member: member.to_string() })
+    Err(InstallError::MemberNotFound {
+        member: member.to_string(),
+    })
 }
 
 fn io(e: std::io::Error) -> InstallError {
@@ -336,11 +348,17 @@ mod tests {
     fn platform_maps_rust_names_to_vendor_tokens() {
         assert_eq!(
             Platform::resolve("linux", "x86_64").unwrap(),
-            Platform { os: "linux", arch: "amd64" }
+            Platform {
+                os: "linux",
+                arch: "amd64"
+            }
         );
         assert_eq!(
             Platform::resolve("macos", "aarch64").unwrap(),
-            Platform { os: "darwin", arch: "arm64" }
+            Platform {
+                os: "darwin",
+                arch: "arm64"
+            }
         );
         assert!(matches!(
             Platform::resolve("freebsd", "x86_64"),
@@ -356,11 +374,20 @@ mod tests {
     fn kubectl_plan_builds_the_dl_k8s_urls_and_target() {
         let p = kubectl_install(
             "v1.30.2",
-            &Platform { os: "linux", arch: "amd64" },
+            &Platform {
+                os: "linux",
+                arch: "amd64",
+            },
             Path::new("/home/u/.srelens/bin"),
         );
-        assert_eq!(p.binary_url, "https://dl.k8s.io/release/v1.30.2/bin/linux/amd64/kubectl");
-        assert_eq!(p.sha256_url, "https://dl.k8s.io/release/v1.30.2/bin/linux/amd64/kubectl.sha256");
+        assert_eq!(
+            p.binary_url,
+            "https://dl.k8s.io/release/v1.30.2/bin/linux/amd64/kubectl"
+        );
+        assert_eq!(
+            p.sha256_url,
+            "https://dl.k8s.io/release/v1.30.2/bin/linux/amd64/kubectl.sha256"
+        );
         assert_eq!(p.target, Path::new("/home/u/.srelens/bin/kubectl"));
     }
 
@@ -368,7 +395,10 @@ mod tests {
     fn kubectl_plan_adds_exe_on_windows() {
         let p = kubectl_install(
             "v1.30.2",
-            &Platform { os: "windows", arch: "amd64" },
+            &Platform {
+                os: "windows",
+                arch: "amd64",
+            },
             Path::new("C:/bin"),
         );
         assert!(p.binary_url.ends_with("/kubectl.exe"));
@@ -380,8 +410,14 @@ mod tests {
         let hex = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
         assert_eq!(parse_sha256(&format!("{hex}\n")).unwrap(), hex);
         assert_eq!(parse_sha256(&format!("{hex}  kubectl\n")).unwrap(), hex);
-        assert!(matches!(parse_sha256("nope"), Err(InstallError::BadChecksumFile)));
-        assert!(matches!(parse_sha256(""), Err(InstallError::BadChecksumFile)));
+        assert!(matches!(
+            parse_sha256("nope"),
+            Err(InstallError::BadChecksumFile)
+        ));
+        assert!(matches!(
+            parse_sha256(""),
+            Err(InstallError::BadChecksumFile)
+        ));
     }
 
     #[test]
@@ -398,8 +434,10 @@ mod tests {
 
     /// A fake network: maps URL → bytes.
     fn net(entries: &[(&str, &[u8])]) -> impl Fn(&str) -> Result<Vec<u8>, InstallError> {
-        let map: HashMap<String, Vec<u8>> =
-            entries.iter().map(|(u, b)| (u.to_string(), b.to_vec())).collect();
+        let map: HashMap<String, Vec<u8>> = entries
+            .iter()
+            .map(|(u, b)| (u.to_string(), b.to_vec()))
+            .collect();
         move |url: &str| {
             map.get(url)
                 .cloned()
@@ -417,7 +455,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let plan = kubectl_install(
             "v1.30.2",
-            &Platform { os: "linux", arch: "amd64" },
+            &Platform {
+                os: "linux",
+                arch: "amd64",
+            },
             &dir.path().join("bin"),
         );
         let payload = b"#!/bin/sh\necho kubectl\n";
@@ -447,7 +488,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let plan = kubectl_install(
             "v1.30.2",
-            &Platform { os: "linux", arch: "amd64" },
+            &Platform {
+                os: "linux",
+                arch: "amd64",
+            },
             dir.path(),
         );
         // Checksum is for different bytes than the binary payload.
@@ -460,7 +504,10 @@ mod tests {
             install_binary(&plan, &fetch),
             Err(InstallError::ChecksumMismatch { .. })
         ));
-        assert!(!plan.target.exists(), "a mismatched binary must not be installed");
+        assert!(
+            !plan.target.exists(),
+            "a mismatched binary must not be installed"
+        );
         let leftovers: Vec<_> = std::fs::read_dir(plan.target.parent().unwrap())
             .unwrap()
             .filter_map(|e| e.ok())
@@ -472,9 +519,19 @@ mod tests {
     #[test]
     fn install_binary_surfaces_a_download_failure_as_retryable() {
         let dir = tempfile::tempdir().unwrap();
-        let plan = kubectl_install("v1.30.2", &Platform { os: "linux", arch: "amd64" }, dir.path());
+        let plan = kubectl_install(
+            "v1.30.2",
+            &Platform {
+                os: "linux",
+                arch: "amd64",
+            },
+            dir.path(),
+        );
         let fetch = net(&[]); // nothing resolves
-        assert!(matches!(install_binary(&plan, &fetch), Err(InstallError::Download(_))));
+        assert!(matches!(
+            install_binary(&plan, &fetch),
+            Err(InstallError::Download(_))
+        ));
     }
 
     #[test]
@@ -491,18 +548,30 @@ mod tests {
             parse_github_latest_tag(br#"{"tag_name":""}"#),
             Err(InstallError::Download(_))
         ));
-        assert!(matches!(parse_github_latest_tag(b"not json"), Err(InstallError::Download(_))));
+        assert!(matches!(
+            parse_github_latest_tag(b"not json"),
+            Err(InstallError::Download(_))
+        ));
     }
 
     #[test]
     fn helm_plan_builds_the_get_helm_urls_member_and_target() {
         let p = helm_install(
             "v3.16.2",
-            &Platform { os: "darwin", arch: "arm64" },
+            &Platform {
+                os: "darwin",
+                arch: "arm64",
+            },
             Path::new("/home/u/.srelens/bin"),
         );
-        assert_eq!(p.archive_url, "https://get.helm.sh/helm-v3.16.2-darwin-arm64.tar.gz");
-        assert_eq!(p.sha256_url, "https://get.helm.sh/helm-v3.16.2-darwin-arm64.tar.gz.sha256sum");
+        assert_eq!(
+            p.archive_url,
+            "https://get.helm.sh/helm-v3.16.2-darwin-arm64.tar.gz"
+        );
+        assert_eq!(
+            p.sha256_url,
+            "https://get.helm.sh/helm-v3.16.2-darwin-arm64.tar.gz.sha256sum"
+        );
         assert_eq!(p.member, "darwin-arm64/helm");
         assert_eq!(p.target, Path::new("/home/u/.srelens/bin/helm"));
     }
@@ -524,8 +593,14 @@ mod tests {
     #[test]
     fn install_from_targz_extracts_and_installs_the_planned_member() {
         let dir = tempfile::tempdir().unwrap();
-        let plan =
-            helm_install("v3.16.2", &Platform { os: "linux", arch: "amd64" }, &dir.path().join("bin"));
+        let plan = helm_install(
+            "v3.16.2",
+            &Platform {
+                os: "linux",
+                arch: "amd64",
+            },
+            &dir.path().join("bin"),
+        );
         let payload = b"#!/bin/sh\necho helm\n";
         let archive = make_targz(&[
             ("linux-amd64/LICENSE", b"license"),
@@ -550,7 +625,14 @@ mod tests {
     #[test]
     fn install_from_targz_errors_when_the_member_is_absent() {
         let dir = tempfile::tempdir().unwrap();
-        let plan = helm_install("v3.16.2", &Platform { os: "linux", arch: "amd64" }, dir.path());
+        let plan = helm_install(
+            "v3.16.2",
+            &Platform {
+                os: "linux",
+                arch: "amd64",
+            },
+            dir.path(),
+        );
         let archive = make_targz(&[("linux-amd64/NOT_HELM", b"x")]);
         let fetch = net(&[
             (plan.sha256_url.as_str(), sha256_hex(&archive).as_bytes()),
@@ -567,13 +649,23 @@ mod tests {
     fn extract_member_ignores_a_leading_dot_slash() {
         // krew's tar prefixes members with `./`.
         let archive = make_targz(&[("./krew-linux_amd64", b"payload")]);
-        assert_eq!(extract_member(&archive, "krew-linux_amd64").unwrap(), b"payload");
+        assert_eq!(
+            extract_member(&archive, "krew-linux_amd64").unwrap(),
+            b"payload"
+        );
     }
 
     #[test]
     fn krew_plan_targets_the_github_release_and_transient_binary() {
         let staging = std::path::Path::new("/tmp/stage");
-        let p = krew_archive("v0.5.0", &Platform { os: "linux", arch: "amd64" }, staging);
+        let p = krew_archive(
+            "v0.5.0",
+            &Platform {
+                os: "linux",
+                arch: "amd64",
+            },
+            staging,
+        );
         assert_eq!(
             p.archive_url,
             "https://github.com/kubernetes-sigs/krew/releases/download/v0.5.0/krew-linux_amd64.tar.gz"
@@ -587,7 +679,14 @@ mod tests {
     fn install_krew_extracts_then_bootstraps_with_install_krew() {
         use std::cell::RefCell;
         let dir = tempfile::tempdir().unwrap();
-        let plan = krew_archive("v0.5.0", &Platform { os: "linux", arch: "amd64" }, dir.path());
+        let plan = krew_archive(
+            "v0.5.0",
+            &Platform {
+                os: "linux",
+                arch: "amd64",
+            },
+            dir.path(),
+        );
         let payload = b"#!/bin/sh\n";
         let archive = make_targz(&[(format!("./{}", plan.member).as_str(), payload)]);
         let fetch = net(&[
@@ -597,9 +696,10 @@ mod tests {
 
         let calls: RefCell<Vec<(String, Vec<String>)>> = RefCell::new(Vec::new());
         let run = |bin: &Path, args: &[&str]| {
-            calls
-                .borrow_mut()
-                .push((bin.to_string_lossy().into_owned(), args.iter().map(|s| s.to_string()).collect()));
+            calls.borrow_mut().push((
+                bin.to_string_lossy().into_owned(),
+                args.iter().map(|s| s.to_string()).collect(),
+            ));
             Ok(())
         };
 
@@ -607,7 +707,10 @@ mod tests {
 
         let calls = calls.into_inner();
         assert_eq!(calls.len(), 1);
-        assert!(calls[0].0.ends_with("krew-linux_amd64"), "bootstrap ran the extracted binary");
+        assert!(
+            calls[0].0.ends_with("krew-linux_amd64"),
+            "bootstrap ran the extracted binary"
+        );
         assert_eq!(calls[0].1, vec!["install", "krew"]);
     }
 
@@ -615,7 +718,14 @@ mod tests {
     fn install_krew_does_not_bootstrap_a_tampered_archive() {
         use std::cell::Cell;
         let dir = tempfile::tempdir().unwrap();
-        let plan = krew_archive("v0.5.0", &Platform { os: "linux", arch: "amd64" }, dir.path());
+        let plan = krew_archive(
+            "v0.5.0",
+            &Platform {
+                os: "linux",
+                arch: "amd64",
+            },
+            dir.path(),
+        );
         let archive = make_targz(&[(plan.member.as_str(), b"payload")]);
         let fetch = net(&[
             (plan.sha256_url.as_str(), sha256_hex(b"other").as_bytes()),
@@ -630,16 +740,29 @@ mod tests {
             install_krew(&plan, &fetch, &run),
             Err(InstallError::ChecksumMismatch { .. })
         ));
-        assert!(!ran.get(), "must not bootstrap when the archive fails verification");
+        assert!(
+            !ran.get(),
+            "must not bootstrap when the archive fails verification"
+        );
     }
 
     #[test]
     fn install_from_targz_refuses_a_tampered_archive() {
         let dir = tempfile::tempdir().unwrap();
-        let plan = helm_install("v3.16.2", &Platform { os: "linux", arch: "amd64" }, dir.path());
+        let plan = helm_install(
+            "v3.16.2",
+            &Platform {
+                os: "linux",
+                arch: "amd64",
+            },
+            dir.path(),
+        );
         let archive = make_targz(&[(plan.member.as_str(), b"payload")]);
         let fetch = net(&[
-            (plan.sha256_url.as_str(), sha256_hex(b"different bytes").as_bytes()),
+            (
+                plan.sha256_url.as_str(),
+                sha256_hex(b"different bytes").as_bytes(),
+            ),
             (plan.archive_url.as_str(), &archive),
         ]);
         assert!(matches!(

@@ -27,11 +27,11 @@ use base64::{
     },
     Engine as _,
 };
+use lensai_plugin_host::is_format_character;
 use ring::signature::{UnparsedPublicKey, ED25519};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use lensai_plugin_host::is_format_character;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
@@ -1243,8 +1243,12 @@ mod tests {
             .owner("org.srelens.flux")
             .expect("org.srelens is delegated");
         for release_key in [
-            key_id(include_bytes!("../../tests/fixtures/trust/srelens-apps.pub")),
-            key_id(include_bytes!("../../tests/fixtures/trust/srelens-publisher.pub")),
+            key_id(include_bytes!(
+                "../../tests/fixtures/trust/srelens-apps.pub"
+            )),
+            key_id(include_bytes!(
+                "../../tests/fixtures/trust/srelens-publisher.pub"
+            )),
         ] {
             assert!(srelens.keys.iter().any(|key| key.id == release_key));
         }

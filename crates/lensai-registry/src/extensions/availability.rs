@@ -1,8 +1,8 @@
 //! Discovery of declared bindings, with absence kept distinct from a failed read.
 use super::{crd, resolver_app, Store};
+use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
 use std::collections::HashSet;
 use std::sync::Arc;
 

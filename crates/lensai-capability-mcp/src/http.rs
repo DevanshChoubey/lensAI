@@ -77,7 +77,9 @@ pub struct HttpSessionRegistry {
 
 impl Default for HttpSessionRegistry {
     fn default() -> Self {
-        Self { push: Arc::new(PushState::default()) }
+        Self {
+            push: Arc::new(PushState::default()),
+        }
     }
 }
 
@@ -191,10 +193,15 @@ fn bounded_client_text(value: Option<&Value>, max_chars: usize) -> Option<String
 }
 
 fn client_identity(request: &Value) -> ClientIdentity {
-    let info = request.get("params").and_then(|params| params.get("clientInfo"));
+    let info = request
+        .get("params")
+        .and_then(|params| params.get("clientInfo"));
     ClientIdentity {
-        name: bounded_client_text(info.and_then(|value| value.get("name")), MAX_CLIENT_NAME_CHARS)
-            .unwrap_or_else(|| UNKNOWN_CLIENT_NAME.to_string()),
+        name: bounded_client_text(
+            info.and_then(|value| value.get("name")),
+            MAX_CLIENT_NAME_CHARS,
+        )
+        .unwrap_or_else(|| UNKNOWN_CLIENT_NAME.to_string()),
         version: bounded_client_text(
             info.and_then(|value| value.get("version")),
             MAX_CLIENT_VERSION_CHARS,
@@ -221,7 +228,11 @@ impl PushState {
         // if its guard has not run yet. Never evict a live stream: doing so
         // would silently terminate a connected client's session.
         for session in sessions.values_mut() {
-            if session.stream.as_ref().is_some_and(|stream| stream.wake.is_closed()) {
+            if session
+                .stream
+                .as_ref()
+                .is_some_and(|stream| stream.wake.is_closed())
+            {
                 session.stream = None;
             }
         }
@@ -290,11 +301,20 @@ impl PushState {
         let replacing = existing.stream.is_some();
         if !replacing {
             for existing in sessions.values_mut() {
-                if existing.stream.as_ref().is_some_and(|stream| stream.wake.is_closed()) {
+                if existing
+                    .stream
+                    .as_ref()
+                    .is_some_and(|stream| stream.wake.is_closed())
+                {
                     existing.stream = None;
                 }
             }
-            if sessions.values().filter(|session| session.stream.is_some()).count() >= MAX_PUSH_SESSIONS {
+            if sessions
+                .values()
+                .filter(|session| session.stream.is_some())
+                .count()
+                >= MAX_PUSH_SESSIONS
+            {
                 return Err(StatusCode::TOO_MANY_REQUESTS);
             }
         }
@@ -307,7 +327,10 @@ impl PushState {
 
     fn terminate(&self, session: &str) -> Result<(), StatusCode> {
         let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
-        sessions.remove(session).map(|_| ()).ok_or(StatusCode::NOT_FOUND)
+        sessions
+            .remove(session)
+            .map(|_| ())
+            .ok_or(StatusCode::NOT_FOUND)
     }
 
     /// Graceful-shutdown teardown (#193 review): drop every session's
@@ -327,7 +350,11 @@ impl PushState {
         // poll; report that channel as closed and release it while taking the
         // snapshot, just as cap-time reaping does.
         for session in sessions.values_mut() {
-            if session.stream.as_ref().is_some_and(|stream| stream.wake.is_closed()) {
+            if session
+                .stream
+                .as_ref()
+                .is_some_and(|stream| stream.wake.is_closed())
+            {
                 session.stream = None;
             }
         }
@@ -407,7 +434,11 @@ impl Drop for StreamGuard {
     fn drop(&mut self) {
         let mut sessions = self.push.sessions.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(session) = sessions.get_mut(&self.session) {
-            if session.stream.as_ref().is_some_and(|stream| stream.id == self.id) {
+            if session
+                .stream
+                .as_ref()
+                .is_some_and(|stream| stream.id == self.id)
+            {
                 session.stream = None;
             }
         }
@@ -546,7 +577,11 @@ async fn sse(State(st): State<AppState>, headers: axum::http::HeaderMap) -> Resp
         .collect::<Vec<_>>()
         .join(",");
     if !accept.is_empty() && !accepts_event_stream(&accept) {
-        return (StatusCode::NOT_ACCEPTABLE, "this endpoint streams text/event-stream").into_response();
+        return (
+            StatusCode::NOT_ACCEPTABLE,
+            "this endpoint streams text/event-stream",
+        )
+            .into_response();
     }
 
     let (wake_tx, wake_rx) = tokio::sync::mpsc::channel(1);
@@ -556,7 +591,12 @@ async fn sse(State(st): State<AppState>, headers: axum::http::HeaderMap) -> Resp
     // must still count as one this stream has not told its client about.
     let tools = st.server.app_tools().cloned().map(|source| {
         let changes = source.changes();
-        tokio::spawn(follow_app_tools(source, changes, tools_changed.clone(), wake_tx.clone()))
+        tokio::spawn(follow_app_tools(
+            source,
+            changes,
+            tools_changed.clone(),
+            wake_tx.clone(),
+        ))
     });
     let chans = PushChannels {
         id: st.push.next_id.fetch_add(1, Ordering::Relaxed),
@@ -592,7 +632,9 @@ async fn sse(State(st): State<AppState>, headers: axum::http::HeaderMap) -> Resp
     (
         [(MCP_SESSION_ID.clone(), session)],
         Sse::new(stream).keep_alive(
-            KeepAlive::new().interval(std::time::Duration::from_secs(20)).text("keep-alive"),
+            KeepAlive::new()
+                .interval(std::time::Duration::from_secs(20))
+                .text("keep-alive"),
         ),
     )
         .into_response()
@@ -664,7 +706,8 @@ fn presented_session(headers: &axum::http::HeaderMap) -> Result<Option<&str>, St
         return Err(StatusCode::BAD_REQUEST);
     }
     let value = value.to_str().map_err(|_| StatusCode::BAD_REQUEST)?;
-    let valid = !value.is_empty() && value.len() <= 128 && value.bytes().all(|b| matches!(b, 0x21..=0x7e));
+    let valid =
+        !value.is_empty() && value.len() <= 128 && value.bytes().all(|b| matches!(b, 0x21..=0x7e));
     valid.then_some(Some(value)).ok_or(StatusCode::BAD_REQUEST)
 }
 
@@ -704,7 +747,10 @@ async fn rpc(
         }
         let caller = caller.map(|axum::Extension(caller)| caller);
         return match handle_request_as(&st.server, &req, crate::Transport::Http, caller).await {
-            Some(resp) if resp.get("result").is_some() => match st.push.create_session(client_identity(&req)) {
+            Some(resp) if resp.get("result").is_some() => match st
+                .push
+                .create_session(client_identity(&req))
+            {
                 Ok(session) => ([(MCP_SESSION_ID.clone(), session)], Json(resp)).into_response(),
                 Err(status) => session_error(status),
             },
@@ -728,7 +774,9 @@ async fn rpc(
     // to send them.
     // #968: a subscription the AI Assistant setting rules out is refused here,
     // before the sessions lock below — reading the setting awaits.
-    let refused = crate::stdio::assistant_refuses_subscription(&st.server, &req, crate::Transport::Http).await;
+    let refused =
+        crate::stdio::assistant_refuses_subscription(&st.server, &req, crate::Transport::Http)
+            .await;
     let resp = if refused.is_some() {
         refused
     } else if method == "resources/subscribe" || method == "resources/unsubscribe" {
@@ -741,7 +789,10 @@ async fn rpc(
         // holds a success response for a subscription the new stream will
         // never deliver.
         let sessions = st.push.sessions.lock().unwrap_or_else(|e| e.into_inner());
-        match sessions.get(&session).and_then(|session| session.stream.as_ref()) {
+        match sessions
+            .get(&session)
+            .and_then(|session| session.stream.as_ref())
+        {
             Some(c) => handle_subscription(
                 &st.server,
                 &c.subs,
@@ -991,9 +1042,15 @@ fn router_inner_with_sessions(
 ) -> Router {
     // Read off the server before it moves into the state: the tokens a host
     // mints for its chats are the ones the server it built was given.
-    let auth = TokenAuth { token, callers: server.caller_tokens().clone() };
+    let auth = TokenAuth {
+        token,
+        callers: server.caller_tokens().clone(),
+    };
     let push = sessions.push;
-    let state = AppState { server: Arc::new(server), push: push.clone() };
+    let state = AppState {
+        server: Arc::new(server),
+        push: push.clone(),
+    };
     Router::new()
         // All MCP methods share the route, so the token `route_layer` below
         // covers the SSE stream exactly like the JSON-RPC endpoint — a
@@ -1150,7 +1207,9 @@ where
         shutdown.await;
         push.end_streams();
     };
-    axum::serve(listener, router).with_graceful_shutdown(shutdown).await
+    axum::serve(listener, router)
+        .with_graceful_shutdown(shutdown)
+        .await
 }
 
 #[cfg(test)]
@@ -1159,8 +1218,8 @@ mod tests {
     use crate::McpServer;
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
-    use serde_json::json;
     use lensai_capability::{Capability, Registry};
+    use serde_json::json;
     use tower::ServiceExt; // oneshot
 
     fn test_server() -> McpServer {
@@ -1175,9 +1234,7 @@ mod tests {
     /// firing `on_change` once synchronously (so the notification is already
     /// queued when subscribe answers) and parking each task's JoinHandle where
     /// the test can await its cancellation.
-    fn subscribable_server(
-        joins: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>>,
-    ) -> McpServer {
+    fn subscribable_server(joins: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>>) -> McpServer {
         struct Kinds;
         impl crate::resources::KindResolver for Kinds {
             fn scope(&self, kind: &str) -> Option<crate::resources::KindScope> {
@@ -1283,20 +1340,35 @@ mod tests {
     #[tokio::test]
     async fn a_subscription_to_a_disabled_cluster_is_refused_over_http() {
         let joins = Arc::new(Mutex::new(Vec::new()));
-        let app =
-            router(subscribable_server(joins.clone()).with_assistant(crate::assistant::Scripted::off_for("c", &["c"])));
+        let app = router(
+            subscribable_server(joins.clone())
+                .with_assistant(crate::assistant::Scripted::off_for("c", &["c"])),
+        );
         let session = initialize_session(app.clone()).await;
-        let stream_resp = app.clone().oneshot(sse_get_with_session(&session)).await.unwrap();
+        let stream_resp = app
+            .clone()
+            .oneshot(sse_get_with_session(&session))
+            .await
+            .unwrap();
         assert_eq!(stream_resp.status(), StatusCode::OK);
 
         let resp = app
             .clone()
-            .oneshot(subscribe_post_with_session("k8s://c/ns/Pod/web-0", &session))
+            .oneshot(subscribe_post_with_session(
+                "k8s://c/ns/Pod/web-0",
+                &session,
+            ))
             .await
             .unwrap();
-        let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
         let v: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(v["error"]["message"], json!("The srelens AI Assistant is turned off for cluster c."), "{v}");
+        assert_eq!(
+            v["error"]["message"],
+            json!("The srelens AI Assistant is turned off for cluster c."),
+            "{v}"
+        );
         assert!(joins.lock().unwrap().is_empty(), "no watch was started");
     }
 
@@ -1317,18 +1389,30 @@ mod tests {
 
         // A stream must exist for the subscribe to reach the handler at all.
         let session = initialize_session(app.clone()).await;
-        let stream_resp = app.clone().oneshot(sse_get_with_session(&session)).await.unwrap();
+        let stream_resp = app
+            .clone()
+            .oneshot(sse_get_with_session(&session))
+            .await
+            .unwrap();
         assert_eq!(stream_resp.status(), StatusCode::OK);
         let _ = app
             .clone()
-            .oneshot(subscribe_post_with_session("k8s://c/ns/Pod/web-0", &session))
+            .oneshot(subscribe_post_with_session(
+                "k8s://c/ns/Pod/web-0",
+                &session,
+            ))
             .await
             .unwrap();
 
         let seen = spy.0.lock().unwrap().clone();
-        let subscribes: Vec<_> =
-            seen.iter().filter(|(tool, _)| tool == "resources/subscribe").collect();
-        assert!(!subscribes.is_empty(), "the subscribe must be audited: {seen:?}");
+        let subscribes: Vec<_> = seen
+            .iter()
+            .filter(|(tool, _)| tool == "resources/subscribe")
+            .collect();
+        assert!(
+            !subscribes.is_empty(),
+            "the subscribe must be audited: {seen:?}"
+        );
         for (tool, source) in subscribes {
             assert_eq!(
                 *source,
@@ -1344,17 +1428,25 @@ mod tests {
         let app = router(subscribable_server(joins.clone()));
         let session = initialize_session(app.clone()).await;
         let resp = app
-            .oneshot(subscribe_post_with_session("k8s://c/ns/Pod/web-0", &session))
+            .oneshot(subscribe_post_with_session(
+                "k8s://c/ns/Pod/web-0",
+                &session,
+            ))
             .await
             .unwrap();
-        let body = axum::body::to_bytes(resp.into_body(), 64 * 1024).await.unwrap();
+        let body = axum::body::to_bytes(resp.into_body(), 64 * 1024)
+            .await
+            .unwrap();
         let v: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(v["error"]["code"], json!(-32002));
         assert!(
             v["error"]["message"].as_str().unwrap().contains("GET /mcp"),
             "the refusal must say how to fix it: {v}"
         );
-        assert!(joins.lock().unwrap().is_empty(), "no watch may be spawned for a refused subscribe");
+        assert!(
+            joins.lock().unwrap().is_empty(),
+            "no watch may be spawned for a refused subscribe"
+        );
     }
 
     #[tokio::test]
@@ -1363,7 +1455,11 @@ mod tests {
         let app = router(subscribable_server(joins));
 
         let session = initialize_session(app.clone()).await;
-        let stream_resp = app.clone().oneshot(sse_get_with_session(&session)).await.unwrap();
+        let stream_resp = app
+            .clone()
+            .oneshot(sse_get_with_session(&session))
+            .await
+            .unwrap();
         assert_eq!(stream_resp.status(), StatusCode::OK);
         assert!(
             stream_resp
@@ -1376,12 +1472,20 @@ mod tests {
         let mut body = stream_resp.into_body().into_data_stream();
 
         let sub_resp = app
-            .oneshot(subscribe_post_with_session("k8s://c/ns/Pod/web-0", &session))
+            .oneshot(subscribe_post_with_session(
+                "k8s://c/ns/Pod/web-0",
+                &session,
+            ))
             .await
             .unwrap();
-        let sub_body = axum::body::to_bytes(sub_resp.into_body(), 64 * 1024).await.unwrap();
+        let sub_body = axum::body::to_bytes(sub_resp.into_body(), 64 * 1024)
+            .await
+            .unwrap();
         let v: Value = serde_json::from_slice(&sub_body).unwrap();
-        assert!(v.get("error").is_none(), "subscribe must succeed with a live stream: {v}");
+        assert!(
+            v.get("error").is_none(),
+            "subscribe must succeed with a live stream: {v}"
+        );
 
         // The watcher fired on_change synchronously inside subscribe, so the
         // notification is queued; read frames until it arrives (skipping any
@@ -1399,7 +1503,8 @@ mod tests {
             }
         }
         assert!(
-            seen.contains("notifications/resources/updated") && seen.contains("k8s://c/ns/Pod/web-0"),
+            seen.contains("notifications/resources/updated")
+                && seen.contains("k8s://c/ns/Pod/web-0"),
             "the update notification must reach the HTTP client: got {seen:?}"
         );
     }
@@ -1410,14 +1515,25 @@ mod tests {
         let app = router(subscribable_server(joins.clone()));
 
         let session = initialize_session(app.clone()).await;
-        let stream_resp = app.clone().oneshot(sse_get_with_session(&session)).await.unwrap();
+        let stream_resp = app
+            .clone()
+            .oneshot(sse_get_with_session(&session))
+            .await
+            .unwrap();
         let sub_resp = app
             .clone()
-            .oneshot(subscribe_post_with_session("k8s://c/ns/Pod/web-0", &session))
+            .oneshot(subscribe_post_with_session(
+                "k8s://c/ns/Pod/web-0",
+                &session,
+            ))
             .await
             .unwrap();
         assert_eq!(sub_resp.status(), StatusCode::OK);
-        assert_eq!(joins.lock().unwrap().len(), 1, "the subscribe spawned a watch");
+        assert_eq!(
+            joins.lock().unwrap().len(),
+            1,
+            "the subscribe spawned a watch"
+        );
 
         // Client disconnect: hyper drops the response body; its guard removes
         // the channels, whose teardown aborts the watch.
@@ -1439,15 +1555,25 @@ mod tests {
         let joins = Arc::new(Mutex::new(Vec::new()));
         let app = router(subscribable_server(joins.clone()));
         let session = initialize_session(app.clone()).await;
-        let stream_resp = app.clone().oneshot(sse_get_with_session(&session)).await.unwrap();
+        let stream_resp = app
+            .clone()
+            .oneshot(sse_get_with_session(&session))
+            .await
+            .unwrap();
         let subscribed = app
             .clone()
-            .oneshot(subscribe_post_with_session("k8s://c/ns/Pod/web-0", &session))
+            .oneshot(subscribe_post_with_session(
+                "k8s://c/ns/Pod/web-0",
+                &session,
+            ))
             .await
             .unwrap();
         assert_eq!(subscribed.status(), StatusCode::OK);
 
-        let deleted = app.oneshot(delete_session_request(Some(&session))).await.unwrap();
+        let deleted = app
+            .oneshot(delete_session_request(Some(&session)))
+            .await
+            .unwrap();
         assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
         // Server-side work stops immediately on DELETE, even when a
         // backpressured client has not polled or dropped its SSE body.
@@ -1464,14 +1590,25 @@ mod tests {
     #[test]
     fn accept_header_parsing_is_case_insensitive_and_honors_q_values() {
         assert!(accepts_event_stream("text/event-stream"));
-        assert!(accepts_event_stream("Text/Event-Stream"), "media types are case-insensitive");
-        assert!(accepts_event_stream("application/json, text/event-stream;q=0.5"));
+        assert!(
+            accepts_event_stream("Text/Event-Stream"),
+            "media types are case-insensitive"
+        );
+        assert!(accepts_event_stream(
+            "application/json, text/event-stream;q=0.5"
+        ));
         assert!(accepts_event_stream("*/*"));
         assert!(accepts_event_stream("text/*"));
         assert!(!accepts_event_stream("application/json"));
-        assert!(!accepts_event_stream("text/event-stream;q=0"), "q=0 is an explicit refusal");
+        assert!(
+            !accepts_event_stream("text/event-stream;q=0"),
+            "q=0 is an explicit refusal"
+        );
         assert!(!accepts_event_stream("text/event-stream; q=0.0"));
-        assert!(accepts_event_stream("text/event-stream;charset=utf-8"), "non-q params ignored");
+        assert!(
+            accepts_event_stream("text/event-stream;charset=utf-8"),
+            "non-q params ignored"
+        );
         // The most specific matching range decides — a wildcard cannot
         // resurrect an explicitly refused exact range.
         assert!(!accepts_event_stream("text/event-stream;q=0, */*;q=1"));
@@ -1547,8 +1684,10 @@ mod tests {
 
     async fn initialize_session_with_authorization(app: Router, authorization: &str) -> String {
         let mut req = initialize_post();
-        req.headers_mut()
-            .insert(axum::http::header::AUTHORIZATION, authorization.parse().unwrap());
+        req.headers_mut().insert(
+            axum::http::header::AUTHORIZATION,
+            authorization.parse().unwrap(),
+        );
         let resp = app.oneshot(req).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
         resp.headers()
@@ -1562,12 +1701,8 @@ mod tests {
     #[tokio::test]
     async fn connected_clients_snapshot_names_initialized_clients_without_exposing_session_ids() {
         let sessions = HttpSessionRegistry::default();
-        let app = router_inner_with_sessions(
-            test_server(),
-            None,
-            Exposure::Loopback,
-            sessions.clone(),
-        );
+        let app =
+            router_inner_with_sessions(test_server(), None, Exposure::Loopback, sessions.clone());
 
         let response = app
             .clone()
@@ -1596,10 +1731,23 @@ mod tests {
 
         let serialized = serde_json::to_value(&clients).unwrap();
         let text = serialized.to_string();
-        assert!(!text.contains(&session), "session credentials must never enter the Settings snapshot");
+        assert!(
+            !text.contains(&session),
+            "session credentials must never enter the Settings snapshot"
+        );
         let fields = serialized[0].as_object().unwrap();
-        assert_eq!(fields.len(), 5, "the snapshot must not grow privacy-sensitive fields");
-        for field in ["name", "version", "connectedAt", "lastSeen", "notificationsConnected"] {
+        assert_eq!(
+            fields.len(),
+            5,
+            "the snapshot must not grow privacy-sensitive fields"
+        );
+        for field in [
+            "name",
+            "version",
+            "connectedAt",
+            "lastSeen",
+            "notificationsConnected",
+        ] {
             assert!(fields.contains_key(field), "missing public field {field}");
         }
 
@@ -1612,12 +1760,8 @@ mod tests {
     #[tokio::test]
     async fn client_identity_is_sanitized_bounded_and_cannot_grow_the_session_snapshot() {
         let sessions = HttpSessionRegistry::default();
-        let app = router_inner_with_sessions(
-            test_server(),
-            None,
-            Exposure::Loopback,
-            sessions.clone(),
-        );
+        let app =
+            router_inner_with_sessions(test_server(), None, Exposure::Loopback, sessions.clone());
         let oversized = format!("\u{0}\u{202e}  Cursor\nNightly  {}", "x".repeat(10_000));
 
         for index in 0..(MAX_HTTP_SESSIONS + 5) {
@@ -1627,7 +1771,10 @@ mod tests {
             let (name, version) = if index == MAX_HTTP_SESSIONS + 4 {
                 (json!(oversized), json!({ "not": "a string" }))
             } else {
-                (json!({ "not": "a string" }), json!(["also", "not", "a", "string"]))
+                (
+                    json!({ "not": "a string" }),
+                    json!(["also", "not", "a", "string"]),
+                )
             };
             let response = app
                 .clone()
@@ -1638,17 +1785,34 @@ mod tests {
         }
 
         let clients = sessions.connected_clients();
-        assert_eq!(clients.len(), MAX_HTTP_SESSIONS, "the public snapshot inherits the bounded session registry");
-        assert!(clients.iter().all(|client| client.name.chars().count() <= MAX_CLIENT_NAME_CHARS));
-        assert!(clients.iter().all(|client| !client.name.chars().any(char::is_control)));
-        assert!(clients.iter().all(|client| !client.name.contains('\u{202e}')));
-        assert!(clients.iter().all(|client| client.version.as_ref().map_or(true, |version| {
-            version.chars().count() <= MAX_CLIENT_VERSION_CHARS
-                && !version.chars().any(char::is_control)
-        })));
-        assert!(clients.iter().any(|client| client.name.starts_with("Cursor Nightly")));
-        assert!(clients.iter().any(|client| client.name == UNKNOWN_CLIENT_NAME));
-        serde_json::to_value(clients).expect("malformed clientInfo must not break the Settings snapshot");
+        assert_eq!(
+            clients.len(),
+            MAX_HTTP_SESSIONS,
+            "the public snapshot inherits the bounded session registry"
+        );
+        assert!(clients
+            .iter()
+            .all(|client| client.name.chars().count() <= MAX_CLIENT_NAME_CHARS));
+        assert!(clients
+            .iter()
+            .all(|client| !client.name.chars().any(char::is_control)));
+        assert!(clients
+            .iter()
+            .all(|client| !client.name.contains('\u{202e}')));
+        assert!(clients
+            .iter()
+            .all(|client| client.version.as_ref().map_or(true, |version| {
+                version.chars().count() <= MAX_CLIENT_VERSION_CHARS
+                    && !version.chars().any(char::is_control)
+            })));
+        assert!(clients
+            .iter()
+            .any(|client| client.name.starts_with("Cursor Nightly")));
+        assert!(clients
+            .iter()
+            .any(|client| client.name == UNKNOWN_CLIENT_NAME));
+        serde_json::to_value(clients)
+            .expect("malformed clientInfo must not break the Settings snapshot");
     }
 
     #[test]
@@ -1656,20 +1820,34 @@ mod tests {
         let sessions = HttpSessionRegistry::default();
         let first = sessions
             .push
-            .create_session(ClientIdentity { name: "First".into(), version: None })
+            .create_session(ClientIdentity {
+                name: "First".into(),
+                version: None,
+            })
             .unwrap();
         sessions
             .push
-            .create_session(ClientIdentity { name: "Second".into(), version: None })
+            .create_session(ClientIdentity {
+                name: "Second".into(),
+                version: None,
+            })
             .unwrap();
         assert_eq!(
-            sessions.connected_clients().iter().map(|client| client.name.as_str()).collect::<Vec<_>>(),
+            sessions
+                .connected_clients()
+                .iter()
+                .map(|client| client.name.as_str())
+                .collect::<Vec<_>>(),
             ["Second", "First"]
         );
 
         sessions.push.touch_session(&first).unwrap();
         assert_eq!(
-            sessions.connected_clients().iter().map(|client| client.name.as_str()).collect::<Vec<_>>(),
+            sessions
+                .connected_clients()
+                .iter()
+                .map(|client| client.name.as_str())
+                .collect::<Vec<_>>(),
             ["First", "Second"]
         );
     }
@@ -1728,8 +1906,16 @@ mod tests {
 
         let session_a = initialize_session(app.clone()).await;
         let session_b = initialize_session(app.clone()).await;
-        let a = app.clone().oneshot(sse_get_with_session(&session_a)).await.unwrap();
-        let b = app.clone().oneshot(sse_get_with_session(&session_b)).await.unwrap();
+        let a = app
+            .clone()
+            .oneshot(sse_get_with_session(&session_a))
+            .await
+            .unwrap();
+        let b = app
+            .clone()
+            .oneshot(sse_get_with_session(&session_b))
+            .await
+            .unwrap();
         assert_eq!(a.status(), StatusCode::OK);
         assert_eq!(b.status(), StatusCode::OK);
         let mut a_body = a.into_body().into_data_stream();
@@ -1738,10 +1924,15 @@ mod tests {
         // A subscribes; the notification reaches A's stream...
         let sub = app
             .clone()
-            .oneshot(subscribe_post_with_session("k8s://c/ns/Pod/web-0", &session_a))
+            .oneshot(subscribe_post_with_session(
+                "k8s://c/ns/Pod/web-0",
+                &session_a,
+            ))
             .await
             .unwrap();
-        let sub_body = axum::body::to_bytes(sub.into_body(), 64 * 1024).await.unwrap();
+        let sub_body = axum::body::to_bytes(sub.into_body(), 64 * 1024)
+            .await
+            .unwrap();
         let v: Value = serde_json::from_slice(&sub_body).unwrap();
         assert!(v.get("error").is_none(), "A's subscribe must succeed: {v}");
         let mut seen = String::new();
@@ -1756,14 +1947,24 @@ mod tests {
                 None => break,
             }
         }
-        assert!(seen.contains("k8s://c/ns/Pod/web-0"), "A gets its notification: {seen:?}");
+        assert!(
+            seen.contains("k8s://c/ns/Pod/web-0"),
+            "A gets its notification: {seen:?}"
+        );
 
         // ...and NOT B's, whose stream stays open and quiet (the bounded read
         // times out with nothing).
-        assert!(next_chunk(&mut b_body).await.is_none(), "B must not receive A's notification");
+        assert!(
+            next_chunk(&mut b_body).await.is_none(),
+            "B must not receive A's notification"
+        );
 
         // B's own GET reconnect replaces only B's stream: A's watch survives.
-        let b2 = app.clone().oneshot(sse_get_with_session(&session_b)).await.unwrap();
+        let b2 = app
+            .clone()
+            .oneshot(sse_get_with_session(&session_b))
+            .await
+            .unwrap();
         assert_eq!(b2.status(), StatusCode::OK);
         assert_eq!(joins.lock().unwrap().len(), 1, "A's watch still exists");
         let join = joins.lock().unwrap().pop().unwrap();
@@ -1808,7 +2009,10 @@ mod tests {
         let minted = initialize_session(app.clone()).await;
         let valid = app.oneshot(tools_list_post(Some(&minted))).await.unwrap();
         assert_eq!(valid.status(), StatusCode::OK);
-        assert_eq!(valid.headers().get(&MCP_SESSION_ID).unwrap(), minted.as_str());
+        assert_eq!(
+            valid.headers().get(&MCP_SESSION_ID).unwrap(),
+            minted.as_str()
+        );
     }
 
     #[tokio::test]
@@ -1816,7 +2020,8 @@ mod tests {
         let app = router(test_server());
         let chosen = "b".repeat(64);
         let mut req = initialize_post();
-        req.headers_mut().insert(&MCP_SESSION_ID, chosen.parse().unwrap());
+        req.headers_mut()
+            .insert(&MCP_SESSION_ID, chosen.parse().unwrap());
         let resp = app.clone().oneshot(req).await.unwrap();
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
         assert!(resp.headers().get(&MCP_SESSION_ID).is_none());
@@ -1832,7 +2037,11 @@ mod tests {
         assert_eq!(missing.status(), StatusCode::BAD_REQUEST);
 
         let chosen = "c".repeat(64);
-        let unknown = app.clone().oneshot(sse_get_with_session(&chosen)).await.unwrap();
+        let unknown = app
+            .clone()
+            .oneshot(sse_get_with_session(&chosen))
+            .await
+            .unwrap();
         assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
 
         let wrong_accept = Request::builder()
@@ -1844,7 +2053,10 @@ mod tests {
             .body(Body::empty())
             .unwrap();
         let unknown_before_content_negotiation = app.clone().oneshot(wrong_accept).await.unwrap();
-        assert_eq!(unknown_before_content_negotiation.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            unknown_before_content_negotiation.status(),
+            StatusCode::NOT_FOUND
+        );
 
         let minted = initialize_session(app.clone()).await;
         let valid = app.oneshot(sse_get_with_session(&minted)).await.unwrap();
@@ -1862,7 +2074,11 @@ mod tests {
             .unwrap();
         assert_eq!(ended.status(), StatusCode::NO_CONTENT);
 
-        let later = app.clone().oneshot(tools_list_post(Some(&minted))).await.unwrap();
+        let later = app
+            .clone()
+            .oneshot(tools_list_post(Some(&minted)))
+            .await
+            .unwrap();
         assert_eq!(later.status(), StatusCode::NOT_FOUND);
         let later_get = app.oneshot(sse_get_with_session(&minted)).await.unwrap();
         assert_eq!(later_get.status(), StatusCode::NOT_FOUND);
@@ -1872,7 +2088,11 @@ mod tests {
     async fn malformed_and_duplicate_session_headers_are_400() {
         let app = router(test_server());
         let oversized = "x".repeat(129);
-        let resp = app.clone().oneshot(tools_list_post(Some(&oversized))).await.unwrap();
+        let resp = app
+            .clone()
+            .oneshot(tools_list_post(Some(&oversized)))
+            .await
+            .unwrap();
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 
         // Any visible-ASCII shape is syntactically valid per MCP; it is still
@@ -1958,10 +2178,17 @@ mod tests {
     #[tokio::test]
     async fn delete_requires_a_known_session() {
         let app = router(test_server());
-        let missing = app.clone().oneshot(delete_session_request(None)).await.unwrap();
+        let missing = app
+            .clone()
+            .oneshot(delete_session_request(None))
+            .await
+            .unwrap();
         assert_eq!(missing.status(), StatusCode::BAD_REQUEST);
         let unknown_id = "f".repeat(64);
-        let unknown = app.oneshot(delete_session_request(Some(&unknown_id))).await.unwrap();
+        let unknown = app
+            .oneshot(delete_session_request(Some(&unknown_id)))
+            .await
+            .unwrap();
         assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
     }
 
@@ -1969,14 +2196,22 @@ mod tests {
     async fn bounded_sessions_retire_an_idle_session_but_preserve_a_live_stream() {
         let app = router(test_server());
         let live = initialize_session(app.clone()).await;
-        let stream = app.clone().oneshot(sse_get_with_session(&live)).await.unwrap();
+        let stream = app
+            .clone()
+            .oneshot(sse_get_with_session(&live))
+            .await
+            .unwrap();
         assert_eq!(stream.status(), StatusCode::OK);
 
         let mut idle = Vec::new();
         for _ in 0..MAX_HTTP_SESSIONS {
             idle.push(initialize_session(app.clone()).await);
         }
-        let retired = app.clone().oneshot(tools_list_post(Some(&idle[0]))).await.unwrap();
+        let retired = app
+            .clone()
+            .oneshot(tools_list_post(Some(&idle[0])))
+            .await
+            .unwrap();
         assert_eq!(retired.status(), StatusCode::NOT_FOUND);
         let live_still_valid = app.oneshot(tools_list_post(Some(&live))).await.unwrap();
         assert_eq!(live_still_valid.status(), StatusCode::OK);
@@ -1995,10 +2230,17 @@ mod tests {
             router_inner_with_push(subscribable_server(joins.clone()), None, Exposure::Loopback);
 
         let session = initialize_session(app.clone()).await;
-        let stream_resp = app.clone().oneshot(sse_get_with_session(&session)).await.unwrap();
+        let stream_resp = app
+            .clone()
+            .oneshot(sse_get_with_session(&session))
+            .await
+            .unwrap();
         let sub = app
             .clone()
-            .oneshot(subscribe_post_with_session("k8s://c/ns/Pod/web-0", &session))
+            .oneshot(subscribe_post_with_session(
+                "k8s://c/ns/Pod/web-0",
+                &session,
+            ))
             .await
             .unwrap();
         assert_eq!(sub.status(), StatusCode::OK);
@@ -2027,10 +2269,17 @@ mod tests {
         let app = router(subscribable_server(joins.clone()));
 
         let session = initialize_session(app.clone()).await;
-        let first = app.clone().oneshot(sse_get_with_session(&session)).await.unwrap();
+        let first = app
+            .clone()
+            .oneshot(sse_get_with_session(&session))
+            .await
+            .unwrap();
         let sub = app
             .clone()
-            .oneshot(subscribe_post_with_session("k8s://c/ns/Pod/web-0", &session))
+            .oneshot(subscribe_post_with_session(
+                "k8s://c/ns/Pod/web-0",
+                &session,
+            ))
             .await
             .unwrap();
         assert_eq!(sub.status(), StatusCode::OK);
@@ -2041,7 +2290,11 @@ mod tests {
         // survives the sender dropping), so drain to end-of-stream rather
         // than expecting an instant close — but it must END within those
         // already-queued frames, not linger half-dead.
-        let second = app.clone().oneshot(sse_get_with_session(&session)).await.unwrap();
+        let second = app
+            .clone()
+            .oneshot(sse_get_with_session(&session))
+            .await
+            .unwrap();
         assert_eq!(second.status(), StatusCode::OK);
         assert_stream_ends(&mut first_body, 3, "the replaced stream").await;
         drop(first_body);
@@ -2054,12 +2307,20 @@ mod tests {
 
         // The new stream subscribes cleanly — replacement leaves no residue.
         let resub = app
-            .oneshot(subscribe_post_with_session("k8s://c/ns/Pod/web-0", &session))
+            .oneshot(subscribe_post_with_session(
+                "k8s://c/ns/Pod/web-0",
+                &session,
+            ))
             .await
             .unwrap();
-        let body = axum::body::to_bytes(resub.into_body(), 64 * 1024).await.unwrap();
+        let body = axum::body::to_bytes(resub.into_body(), 64 * 1024)
+            .await
+            .unwrap();
         let v: Value = serde_json::from_slice(&body).unwrap();
-        assert!(v.get("error").is_none(), "resubscribe on the new stream must succeed: {v}");
+        assert!(
+            v.get("error").is_none(),
+            "resubscribe on the new stream must succeed: {v}"
+        );
     }
 
     #[tokio::test]
@@ -2120,10 +2381,15 @@ mod tests {
             session.as_str(),
             "a subsequent JSON-RPC response echoes the established session"
         );
-        let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024).await.unwrap();
+        let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024)
+            .await
+            .unwrap();
         let v: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(v["result"]["isError"], false);
-        assert!(v["result"]["content"][0]["text"].as_str().unwrap().contains("echo"));
+        assert!(v["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("echo"));
     }
 
     #[tokio::test]
@@ -2148,8 +2414,13 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::ACCEPTED);
-        let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024).await.unwrap();
-        assert!(bytes.is_empty(), "a 202 notification response must have no body");
+        let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024)
+            .await
+            .unwrap();
+        assert!(
+            bytes.is_empty(),
+            "a 202 notification response must have no body"
+        );
     }
 
     fn call_body() -> Body {
@@ -2203,11 +2474,15 @@ mod tests {
     /// A server with one gated tool and a policy that records the caller it
     /// was told about, and approves.
     #[allow(clippy::type_complexity)]
-    fn gated_server_recording_caller() -> (McpServer, Arc<Mutex<Option<Option<crate::policy::Caller>>>>) {
+    fn gated_server_recording_caller(
+    ) -> (McpServer, Arc<Mutex<Option<Option<crate::policy::Caller>>>>) {
         struct Saw(Arc<Mutex<Option<Option<crate::policy::Caller>>>>);
         #[async_trait::async_trait]
         impl crate::policy::ConfirmPolicy for Saw {
-            async fn confirm(&self, request: &crate::policy::ConsentRequest) -> crate::policy::Decision {
+            async fn confirm(
+                &self,
+                request: &crate::policy::ConsentRequest,
+            ) -> crate::policy::Decision {
                 *self.0.lock().unwrap() = Some(request.caller.clone());
                 crate::policy::Decision::Approved
             }
@@ -2217,7 +2492,10 @@ mod tests {
         let mut cap = Capability::read_only("danger", "destructive", |_| async { Ok(json!({})) });
         cap.annotations = lensai_capability::Annotations::MUTATING;
         reg.register(cap);
-        (McpServer::new(Arc::new(reg)).with_policy(Arc::new(Saw(saw.clone()))), saw)
+        (
+            McpServer::new(Arc::new(reg)).with_policy(Arc::new(Saw(saw.clone()))),
+            saw,
+        )
     }
 
     fn post_gated_call(bearer: &str, session: &str) -> Request<Body> {
@@ -2241,10 +2519,20 @@ mod tests {
         let (server, saw) = gated_server_recording_caller();
         let guard = server.caller_tokens().mint("sess-7");
         let app = router_with_auth(server, crate::auth::Token::generate(), Exposure::Loopback);
-        let session = initialize_session_with_authorization(app.clone(), &format!("Bearer {}", guard.token())).await;
-        let resp = app.oneshot(post_gated_call(guard.token(), &session)).await.unwrap();
+        let session = initialize_session_with_authorization(
+            app.clone(),
+            &format!("Bearer {}", guard.token()),
+        )
+        .await;
+        let resp = app
+            .oneshot(post_gated_call(guard.token(), &session))
+            .await
+            .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
-        assert_eq!(*saw.lock().unwrap(), Some(Some(crate::policy::Caller::Chat("sess-7".into()))));
+        assert_eq!(
+            *saw.lock().unwrap(),
+            Some(Some(crate::policy::Caller::Chat("sess-7".into())))
+        );
     }
 
     /// The Settings token still authenticates — and names nobody.
@@ -2253,8 +2541,15 @@ mod tests {
         let (server, saw) = gated_server_recording_caller();
         let token = crate::auth::Token::generate();
         let app = router_with_auth(server, token.clone(), Exposure::Loopback);
-        let session = initialize_session_with_authorization(app.clone(), &format!("Bearer {}", token.as_str())).await;
-        let resp = app.oneshot(post_gated_call(token.as_str(), &session)).await.unwrap();
+        let session = initialize_session_with_authorization(
+            app.clone(),
+            &format!("Bearer {}", token.as_str()),
+        )
+        .await;
+        let resp = app
+            .oneshot(post_gated_call(token.as_str(), &session))
+            .await
+            .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
         assert_eq!(*saw.lock().unwrap(), Some(None));
     }
@@ -2265,7 +2560,10 @@ mod tests {
         let (server, _) = gated_server_recording_caller();
         let presented = server.caller_tokens().mint("sess-7").token().to_string();
         let app = router_with_auth(server, crate::auth::Token::generate(), Exposure::Loopback);
-        let resp = app.oneshot(post_gated_call(&presented, &"a".repeat(64))).await.unwrap();
+        let resp = app
+            .oneshot(post_gated_call(&presented, &"a".repeat(64)))
+            .await
+            .unwrap();
         assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
     }
 

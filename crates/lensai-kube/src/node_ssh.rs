@@ -8,9 +8,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 
@@ -622,7 +622,11 @@ pub fn diagnostics_result(
     Ok(NodeRuntimeDiagnosticsOut {
         check: check.to_string(),
         command: command.to_string(),
-        output: if stdout.is_empty() { check_stderr } else { stdout },
+        output: if stdout.is_empty() {
+            check_stderr
+        } else {
+            stdout
+        },
     })
 }
 
@@ -942,10 +946,14 @@ mod tests {
     fn a_failed_journalctl_is_an_error_but_a_grep_with_no_match_is_not() {
         // An unparseable --since exits 1 and says why on stderr. Returning
         // that as zero lines would claim the node has no logs.
-        let err =
-            journal_logs_result("worker-1", String::new(), "Failed to parse timestamp: nonsense\n", 1)
-                .unwrap_err()
-                .to_string();
+        let err = journal_logs_result(
+            "worker-1",
+            String::new(),
+            "Failed to parse timestamp: nonsense\n",
+            1,
+        )
+        .unwrap_err()
+        .to_string();
         assert!(err.contains("Failed to parse timestamp"), "{err}");
         assert!(err.contains("worker-1"), "{err}");
 
@@ -976,7 +984,10 @@ mod tests {
         )
         .unwrap_err()
         .to_string();
-        assert!(unreachable.contains("SSH connection to 'worker-1' failed"), "{unreachable}");
+        assert!(
+            unreachable.contains("SSH connection to 'worker-1' failed"),
+            "{unreachable}"
+        );
 
         let logs = journal_logs_result("worker-1", "one\ntwo\n".into(), "", 0).unwrap();
         assert_eq!(logs.lines_returned, 2);
@@ -994,7 +1005,10 @@ mod tests {
         )
         .unwrap_err()
         .to_string();
-        assert!(err.contains("'disk' on 'worker-1' failed (exit 1)"), "{err}");
+        assert!(
+            err.contains("'disk' on 'worker-1' failed (exit 1)"),
+            "{err}"
+        );
         assert!(err.contains("Permission denied"), "{err}");
 
         // Exit 0 is a reading...

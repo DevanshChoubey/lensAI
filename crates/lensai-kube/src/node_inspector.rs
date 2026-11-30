@@ -1,8 +1,8 @@
 use k8s_openapi::api::core::v1::{Node, Pod};
 use kube::{api::ListParams, Api, Client};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use std::sync::Arc;
 
 use crate::client_cache::ClientCache;
@@ -873,11 +873,17 @@ mod tests {
         assert_eq!(details.gpu_memory_requests_mib, 15360);
     }
 
-    fn requesting(cpu: &str, mem: &str) -> Option<k8s_openapi::api::core::v1::ResourceRequirements> {
+    fn requesting(
+        cpu: &str,
+        mem: &str,
+    ) -> Option<k8s_openapi::api::core::v1::ResourceRequirements> {
         let mut r = BTreeMap::new();
         r.insert("cpu".to_string(), Quantity(cpu.to_string()));
         r.insert("memory".to_string(), Quantity(mem.to_string()));
-        Some(k8s_openapi::api::core::v1::ResourceRequirements { requests: Some(r), ..Default::default() })
+        Some(k8s_openapi::api::core::v1::ResourceRequirements {
+            requests: Some(r),
+            ..Default::default()
+        })
     }
 
     fn container(name: &str, cpu: &str, mem: &str) -> k8s_openapi::api::core::v1::Container {
@@ -926,10 +932,14 @@ mod tests {
     #[test]
     fn a_finished_pod_is_listed_but_no_longer_counts_as_allocated() {
         let pod = |name: &str, phase: &str, cpu: &str, mem: &str| {
-            pod_in(name, phase, k8s_openapi::api::core::v1::PodSpec {
-                containers: vec![container("c", cpu, mem)],
-                ..Default::default()
-            })
+            pod_in(
+                name,
+                phase,
+                k8s_openapi::api::core::v1::PodSpec {
+                    containers: vec![container("c", cpu, mem)],
+                    ..Default::default()
+                },
+            )
         };
         let details = parse_node_details(
             &plain_node(),
@@ -939,9 +949,15 @@ mod tests {
                 pod("job-2", "Failed", "300m", "512Mi"),
             ],
         );
-        assert_eq!((details.cpu_requests_millicores, details.mem_requests_mib), (100, 128));
-        let mut listed: Vec<(&str, i64)> =
-            details.pods.iter().map(|p| (p.name.as_str(), p.cpu_requests_millicores)).collect();
+        assert_eq!(
+            (details.cpu_requests_millicores, details.mem_requests_mib),
+            (100, 128)
+        );
+        let mut listed: Vec<(&str, i64)> = details
+            .pods
+            .iter()
+            .map(|p| (p.name.as_str(), p.cpu_requests_millicores))
+            .collect();
         listed.sort();
         assert_eq!(listed, vec![("job-1", 500), ("job-2", 300), ("web", 100)]);
     }
@@ -963,8 +979,17 @@ mod tests {
             ..Default::default()
         };
         let details = parse_node_details(&plain_node(), &[pod_in("web", "Running", spec)]);
-        assert_eq!((details.pods[0].cpu_requests_millicores, details.pods[0].mem_requests_mib), (2010, 257));
-        assert_eq!((details.cpu_requests_millicores, details.mem_requests_mib), (2010, 257));
+        assert_eq!(
+            (
+                details.pods[0].cpu_requests_millicores,
+                details.pods[0].mem_requests_mib
+            ),
+            (2010, 257)
+        );
+        assert_eq!(
+            (details.cpu_requests_millicores, details.mem_requests_mib),
+            (2010, 257)
+        );
     }
 
     #[test]

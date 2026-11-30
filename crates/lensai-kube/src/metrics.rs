@@ -3,9 +3,9 @@
 
 use std::sync::Arc;
 
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use kube::api::{Api, DynamicObject, ListParams};
 use kube::core::{ApiResource, GroupVersionKind};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -62,7 +62,12 @@ pub fn mem_mib(s: &str) -> i64 {
     (number.parse::<f64>().unwrap_or(0.0) * bytes_per_unit / MIB) as i64
 }
 
-fn metrics_api(client: kube::Client, kind: &str, namespaced: bool, namespace: &str) -> Api<DynamicObject> {
+fn metrics_api(
+    client: kube::Client,
+    kind: &str,
+    namespaced: bool,
+    namespace: &str,
+) -> Api<DynamicObject> {
     let gvk = GroupVersionKind::gvk("metrics.k8s.io", "v1beta1", kind);
     let ar = ApiResource::from_gvk(&gvk);
     if namespaced && !namespace.is_empty() {
@@ -108,12 +113,16 @@ pub fn node_metrics_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: NodeMetricsIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
-                let api = metrics_api(client, "NodeMetrics", false, "");
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                let client = cache
+                    .get(&input.context)
                     .await
-                    .map_err(|_| CapabilityError::Handler("node metrics timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                    .map_err(CapabilityError::Handler)?;
+                let api = metrics_api(client, "NodeMetrics", false, "");
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| CapabilityError::Handler("node metrics timed out".into()))?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 let metrics = list
                     .items
                     .into_iter()
@@ -176,12 +185,16 @@ pub fn pod_metrics_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: PodMetricsIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
-                let api = metrics_api(client, "PodMetrics", true, &input.namespace);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                let client = cache
+                    .get(&input.context)
                     .await
-                    .map_err(|_| CapabilityError::Handler("pod metrics timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                    .map_err(CapabilityError::Handler)?;
+                let api = metrics_api(client, "PodMetrics", true, &input.namespace);
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| CapabilityError::Handler("pod metrics timed out".into()))?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 let metrics = list
                     .items
                     .into_iter()

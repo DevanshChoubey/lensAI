@@ -13,11 +13,11 @@
 //! store (#543) writes once it has the value, and no caller can save one.
 use super::{identifier, is_false, label, unique, Manifest};
 use crate::{ValidationCode as Code, ValidationErrors};
+use lensai_capability::is_format_character;
+use lensai_capability::settings::{self, SettingType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Number, Value};
-use lensai_capability::is_format_character;
-use lensai_capability::settings::{self, SettingType};
 
 /// Most settings one manifest may declare.
 pub const MAX_SETTINGS: usize = 32;

@@ -32,12 +32,12 @@
 //! cargo test --release -p lensai-plugin-host --test sandbox_conformance -- --ignored --test-threads=1 --nocapture
 //! ```
 
-use serde_json::{json, Value};
 use lensai_plugin_host::sidecar::data::DataDir;
 use lensai_plugin_host::sidecar::{
     CgroupRoot, Limits, NoBroker, OsSandbox, Policy, RequestError, SandboxConfig, SidecarCommand,
     SidecarConfig, SidecarStatus, Supervisor,
 };
+use serde_json::{json, Value};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

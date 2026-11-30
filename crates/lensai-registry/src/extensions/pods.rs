@@ -13,14 +13,14 @@
 //! cluster; the host's is [`KubePods`].
 
 use super::crd;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use lensai_capability::{Annotations, Capability, CapabilityError, Impact, Registry};
 use lensai_kube::app_pods::{Output, PodFacts, ReadError, ServiceFacts, Upstream};
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::logs::Line;
 use lensai_plugin_host::{Binding, Manifest, PodScope, POD_EXEC, POD_FORWARD, POD_LOGS};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedSender;

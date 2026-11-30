@@ -30,12 +30,12 @@ use super::turn::ErrorSlot;
 use super::vault::{KeyError, KeyVault};
 use async_trait::async_trait;
 use lensai_core::{AssistantError, Clock, ProviderKind as SettingKind, SystemClock};
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
-use reqwest::{RequestBuilder, Response, Url};
 use lensai_llm::{
     LlmError, ModelInfo, Provider, ProviderConfig as SrelensDefaults, ProviderKind, StreamItem,
     ToolDef, Turn,
 };
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::{RequestBuilder, Response, Url};
 use std::fmt;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, PoisonError};

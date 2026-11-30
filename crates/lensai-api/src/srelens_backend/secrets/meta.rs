@@ -8,9 +8,9 @@
 use crate::srelens_backend::convert::RowError;
 use crate::srelens_backend::raw_watch::{Converted, Key};
 use lensai_core::{SecretKey, SecretRow};
-use serde::de::{self, Deserialize, Deserializer, Visitor};
 use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::{ObjectMeta, Time};
 use lensai_kube::k8s_openapi::{Metadata, NamespaceResourceScope, Resource};
+use serde::de::{self, Deserialize, Deserializer, Visitor};
 use std::collections::BTreeMap;
 use std::fmt;
 

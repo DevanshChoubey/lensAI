@@ -174,7 +174,9 @@ pub fn decide(
 /// A source that answers a script of snapshots, repeating the last — for the
 /// request-path tests in this crate.
 #[cfg(test)]
-pub(crate) struct Scripted(std::sync::Mutex<std::collections::VecDeque<Result<AssistantSnapshot, String>>>);
+pub(crate) struct Scripted(
+    std::sync::Mutex<std::collections::VecDeque<Result<AssistantSnapshot, String>>>,
+);
 
 #[cfg(test)]
 impl Scripted {
@@ -208,7 +210,10 @@ impl AssistantSource for Scripted {
         if script.len() > 1 {
             script.pop_front().unwrap()
         } else {
-            script.front().cloned().expect("a scripted source needs one answer")
+            script
+                .front()
+                .cloned()
+                .expect("a scripted source needs one answer")
         }
     }
 }
@@ -496,11 +501,23 @@ mod tests {
             known: Some(vec!["dev".into(), "prod".into(), "kube_a/prod".into()]),
             ..off_for_prod()
         };
-        assert_eq!(decide(&listed, "k8s.listPods", &json!({"context": "a/prod"}), true), unknown);
-        assert_eq!(decide(&listed, "k8s.listPods", &json!({"context": "dev"}), true), Ok(()));
+        assert_eq!(
+            decide(&listed, "k8s.listPods", &json!({"context": "a/prod"}), true),
+            unknown
+        );
+        assert_eq!(
+            decide(&listed, "k8s.listPods", &json!({"context": "dev"}), true),
+            Ok(())
+        );
         // Nothing switched off: no name is checked.
-        let all_on = AssistantSnapshot { known: Some(vec!["dev".into()]), ..on() };
-        assert_eq!(decide(&all_on, "k8s.listPods", &json!({"context": "a/prod"}), true), Ok(()));
+        let all_on = AssistantSnapshot {
+            known: Some(vec!["dev".into()]),
+            ..on()
+        };
+        assert_eq!(
+            decide(&all_on, "k8s.listPods", &json!({"context": "a/prod"}), true),
+            Ok(())
+        );
     }
 
     #[test]

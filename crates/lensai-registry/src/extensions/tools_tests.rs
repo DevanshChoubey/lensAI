@@ -65,8 +65,10 @@ fn acting_core() -> Arc<Registry> {
 
 /// The Argo CD example, with its reader and three declared actions, under a local ID.
 fn argocd_with_actions(path: &Path) -> u64 {
-    let mut source: Value =
-        serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
+    let mut source: Value = serde_json::from_str(include_str!(
+        "../../../../testdata/backend/examples/extensions/argocd.json"
+    ))
+    .unwrap();
     source["id"] = json!("org.example.argocd");
     configure(
         path,
@@ -236,10 +238,13 @@ async fn a_disabled_or_removed_apps_tools_disappear_and_an_old_snapshot_cannot_r
     .unwrap();
     assert!(names(&mcp).await.is_empty());
     assert!(again.invoke(APPLICATIONS, args.clone()).await.is_err());
-    let called =
-        lensai_capability_mcp::stdio::handle_request(&mcp, &call(APPLICATIONS, args), Transport::Stdio)
-            .await
-            .unwrap();
+    let called = lensai_capability_mcp::stdio::handle_request(
+        &mcp,
+        &call(APPLICATIONS, args),
+        Transport::Stdio,
+    )
+    .await
+    .unwrap();
     assert_eq!(called["result"]["isError"], true);
 }
 
@@ -319,10 +324,13 @@ async fn a_declared_action_is_a_gated_tool_that_runs_through_the_host_action_pat
     let args = json!({"context":"cluster/a","namespace":"argocd","name":"web","uid":"u-1",
         "resourceVersion":"7"});
     // Nobody to ask: denied, never run.
-    let refused =
-        lensai_capability_mcp::stdio::handle_request(&denied, &call(SYNC, args.clone()), Transport::Stdio)
-            .await
-            .unwrap();
+    let refused = lensai_capability_mcp::stdio::handle_request(
+        &denied,
+        &call(SYNC, args.clone()),
+        Transport::Stdio,
+    )
+    .await
+    .unwrap();
     assert_eq!(
         refused["result"]["_meta"]["srelens/denied"], true,
         "{refused}"
@@ -330,7 +338,10 @@ async fn a_declared_action_is_a_gated_tool_that_runs_through_the_host_action_pat
     // Asked through the one host policy, in the primitive's own words and level.
     let request = denied.consent_request(SYNC, &args).unwrap();
     let primitive = acting_core().get("k8s.mergePatch").unwrap().annotations;
-    assert_eq!(request.kind, lensai_capability_mcp::policy::ConsentKind::Destructive);
+    assert_eq!(
+        request.kind,
+        lensai_capability_mcp::policy::ConsentKind::Destructive
+    );
     assert_eq!(
         request.impact,
         primitive.impact.max(lensai_capability::Impact::Medium)
@@ -359,10 +370,13 @@ async fn a_declared_action_is_a_gated_tool_that_runs_through_the_host_action_pat
     // A caller cannot hand the action a patch of its own.
     let mut forged = confirmed;
     forged["patch"] = json!({"spec":{}});
-    let forged =
-        lensai_capability_mcp::stdio::handle_request(&approved, &call(SYNC, forged), Transport::Stdio)
-            .await
-            .unwrap();
+    let forged = lensai_capability_mcp::stdio::handle_request(
+        &approved,
+        &call(SYNC, forged),
+        Transport::Stdio,
+    )
+    .await
+    .unwrap();
     assert_eq!(forged["result"]["isError"], true);
 }
 
@@ -391,7 +405,10 @@ async fn native_operations_check_revision_inputs_and_scope_before_running() {
     setup.tools.script_sidecars(Arc::new(fake));
     let revision = install_scanner(&setup.path);
     let input = json!({"id":SCANNER,"revision":revision,"context":"demo","operation":"scan","params":{"image":"alpine:3.9"}});
-    let cap = setup.registry.get("extensions.callOperation").expect("native operation capability");
+    let cap = setup
+        .registry
+        .get("extensions.callOperation")
+        .expect("native operation capability");
     let answer = (cap.handler)(input.clone()).await.unwrap();
     assert_eq!(answer["params"], json!({"image":"alpine:3.9"}));
     for refused in [
@@ -403,10 +420,20 @@ async fn native_operations_check_revision_inputs_and_scope_before_running() {
         json!({"context":""}),
     ] {
         let mut request = input.clone();
-        request.as_object_mut().unwrap().extend(refused.as_object().unwrap().clone());
-        assert!((cap.handler)(request.clone()).await.is_err(), "accepted {request}");
+        request
+            .as_object_mut()
+            .unwrap()
+            .extend(refused.as_object().unwrap().clone());
+        assert!(
+            (cap.handler)(request.clone()).await.is_err(),
+            "accepted {request}"
+        );
     }
-    configure(&setup.path, json!({"action":"enable","id":SCANNER,"enabled":false})).unwrap();
+    configure(
+        &setup.path,
+        json!({"action":"enable","id":SCANNER,"enabled":false}),
+    )
+    .unwrap();
     assert!((cap.handler)(input).await.is_err());
 }
 
@@ -426,21 +453,39 @@ async fn streaming_operations_are_native_streams_not_broken_request_tools() {
 #[tokio::test]
 async fn binding_availability_distinguishes_absence_from_failed_discovery() {
     let mut core = (*fake_core()).clone();
-    core.register(Capability::read_only(super::crd::CHECK, "Discover report APIs", |input| async move {
-        match input["context"].as_str() {
-            Some("served") => Ok(json!("v1alpha1")),
-            Some("absent") => Ok(Value::Null),
-            _ => Err(CapabilityError::Handler("discovery forbidden".into())),
-        }
-    }));
+    core.register(Capability::read_only(
+        super::crd::CHECK,
+        "Discover report APIs",
+        |input| async move {
+            match input["context"].as_str() {
+                Some("served") => Ok(json!("v1alpha1")),
+                Some("absent") => Ok(Value::Null),
+                _ => Err(CapabilityError::Handler("discovery forbidden".into())),
+            }
+        },
+    ));
     let setup = setup(Arc::new(core));
     let revision = install_reader(&setup.path);
-    for (context, expected) in [("served", "served"), ("absent", "absent"), ("failed", "unknown")] {
+    for (context, expected) in [
+        ("served", "served"),
+        ("absent", "absent"),
+        ("failed", "unknown"),
+    ] {
         let out = setup.registry.invoke("extensions.bindingAvailability", json!({"id":"org.example.argocd","revision":revision,"context":context,"bindings":["applications"]})).await.unwrap();
         assert_eq!(out["bindings"][0]["state"], expected);
-        if context == "failed" { assert!(out["bindings"][0]["reason"].as_str().unwrap().contains("forbidden")); }
+        if context == "failed" {
+            assert!(out["bindings"][0]["reason"]
+                .as_str()
+                .unwrap()
+                .contains("forbidden"));
+        }
     }
-    for bindings in [json!([]), json!(["undeclared"]), json!(["applications", "applications"]), json!(vec!["applications"; 17])] {
+    for bindings in [
+        json!([]),
+        json!(["undeclared"]),
+        json!(["applications", "applications"]),
+        json!(vec!["applications"; 17]),
+    ] {
         assert!(setup.registry.invoke("extensions.bindingAvailability", json!({"id":"org.example.argocd","revision":revision,"context":"served","bindings":bindings})).await.is_err());
     }
 }
@@ -462,7 +507,11 @@ fn workload_image_bindings_fix_kind_and_expose_only_cluster_and_namespace() {
     let paged = Manifest::parse(&value.to_string()).unwrap();
     let paged_validation = validate_app(&paged, &["k8s.listWorkloadImages".into()], core.clone());
     assert!(paged_validation.is_ok(), "{paged_validation:?}");
-    for bad in [json!({"kind":"Pod"}), json!({"kind":"Deployment","manifest":true}), json!({})] {
+    for bad in [
+        json!({"kind":"Pod"}),
+        json!({"kind":"Deployment","manifest":true}),
+        json!({}),
+    ] {
         value["capabilities"][0]["arguments"] = bad;
         let parsed = Manifest::parse(&value.to_string()).unwrap();
         assert!(validate_app(&parsed, &["k8s.listWorkloadImages".into()], core.clone()).is_err());

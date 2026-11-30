@@ -3,8 +3,8 @@
 //! A link may point at a built-in kind the host lists, not only at one a declared
 //! reader lists, and may name its target through a path on the `from` resource in the
 //! predicate grammar (#550) plus `[*]`. Both are validated here, at install.
-use serde_json::{json, Value};
 use lensai_plugin_host::{builtin_link_kind, Manifest, ValidationCode, ValidationError};
+use serde_json::{json, Value};
 
 /// A Flux-shaped app on API 0.5 with readers for Kustomizations, GitRepositories and
 /// Gateway API HTTPRoutes, and ExternalSecrets.

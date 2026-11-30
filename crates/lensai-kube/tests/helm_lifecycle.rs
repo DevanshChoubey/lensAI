@@ -19,11 +19,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use serde_json::{json, Value};
 use lensai_capability::Capability;
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::helm::{get_helm_release_capability, list_helm_releases_capability};
 use lensai_kube::helm_cli::*;
+use serde_json::{json, Value};
 
 const NS: &str = "srelens-e2e";
 const RELEASE: &str = "e2e-demo";
@@ -96,7 +96,11 @@ async fn full_helm_lifecycle_with_values() {
     let chart = chart_dir.to_string_lossy().to_string();
 
     // helm must be present.
-    let v = call(&helm_version_capability(cache.clone()), json!({"context": ctx})).await;
+    let v = call(
+        &helm_version_capability(cache.clone()),
+        json!({"context": ctx}),
+    )
+    .await;
     let helm_version = v["version"].as_str().unwrap_or_default().to_string();
     assert!(!helm_version.is_empty(), "helm version should be reported");
     println!("helm: {helm_version}");

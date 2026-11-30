@@ -6,10 +6,10 @@ use super::package;
 use super::signing::{self, ReleaseSignature, MAX_RELEASE_SIGNATURE};
 use super::trust::{Delegations, Envelope, Signer, TrustRoot, CATALOG_TYPE, MAX_PUBLISHERS};
 use super::*;
-use sha2::{Digest, Sha256};
 use lensai_plugin_host::{
     is_format_character, negotiate_api_version_in, MAX_MANIFEST_BYTES, SUPPORTED_API_VERSIONS,
 };
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
     io::Read as _,
@@ -1101,7 +1101,9 @@ mod tests {
     fn validates_catalog_and_reports_api_compatibility() {
         let catalog = parse_catalog(&payload()).unwrap();
         assert_eq!(catalog.extensions.len(), 2);
-        assert!(!compatible(&catalog.extensions[0].release.srelens_api_version));
+        assert!(!compatible(
+            &catalog.extensions[0].release.srelens_api_version
+        ));
         assert!(compatible("^0.3"));
         assert!(compatible("^0.4"));
         assert!(!compatible("^0.2"));

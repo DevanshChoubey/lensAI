@@ -829,13 +829,25 @@ mod tests {
         let cache = ClientCache::new(PathBuf::from("/nonexistent"));
         let mut index = DiscoveryIndex::new();
         index.insert(DiscoveredResource {
-            ar: crate::crds::custom_api_resource("kubevirt.io", "v1", "VirtualMachine", "virtualmachines"),
+            ar: crate::crds::custom_api_resource(
+                "kubevirt.io",
+                "v1",
+                "VirtualMachine",
+                "virtualmachines",
+            ),
             namespaced: true,
         });
         cache.preload_discovery("cluster-a", index).await;
 
         let (ar, _) = cache
-            .resolve_resource("cluster-a", "VirtualMachine", None, Some("v1alpha1"), None, false)
+            .resolve_resource(
+                "cluster-a",
+                "VirtualMachine",
+                None,
+                Some("v1alpha1"),
+                None,
+                false,
+            )
             .await
             .expect("resolves the discovered kind at the asked version");
 
@@ -885,7 +897,14 @@ mod tests {
         assert!(!ns_calico);
 
         let (ar_metallb, ns_metallb) = cache
-            .resolve_resource("cluster-a", "BGPPeer", Some("metallb.io"), None, None, false)
+            .resolve_resource(
+                "cluster-a",
+                "BGPPeer",
+                Some("metallb.io"),
+                None,
+                None,
+                false,
+            )
             .await
             .expect("resolves MetalLB BGPPeer");
         assert_eq!(ar_metallb.group, "metallb.io");

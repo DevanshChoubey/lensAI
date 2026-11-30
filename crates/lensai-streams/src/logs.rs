@@ -9,9 +9,9 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use serde::{Deserialize, Serialize};
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::logs::{stream_pod_logs_resilient, Line, StreamOpts};
+use serde::{Deserialize, Serialize};
 use tokio::task::JoinHandle;
 
 use crate::log_spool::{LogSpool, SpoolDirs, SpoolPage, SpoolSnapshot};
@@ -613,14 +613,19 @@ mod tests {
         let mut payloads = Vec::new();
         for _ in 0..200 {
             payloads = sink.payloads_for("logs:1");
-            if payloads.iter().any(is_error) && payloads.iter().any(|p| p["status"] == "reconnecting") {
+            if payloads.iter().any(is_error)
+                && payloads.iter().any(|p| p["status"] == "reconnecting")
+            {
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         manager.stop("logs:1");
 
-        let error_at = payloads.iter().position(is_error).expect("the error line went out");
+        let error_at = payloads
+            .iter()
+            .position(is_error)
+            .expect("the error line went out");
         let status_at = payloads
             .iter()
             .position(|p| p["status"] == "reconnecting")

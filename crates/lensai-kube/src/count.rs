@@ -31,9 +31,9 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use kube::api::{Api, ApiResource, DynamicObject, ListParams};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use tokio::time::Instant;
 
 use crate::client_cache::ClientCache;
@@ -713,7 +713,10 @@ mod count_tests {
                 plural: None,
                 namespaced: None,
             },
-            Ok((ApiResource::erase::<k8s_openapi::api::apps::v1::Deployment>(&()), true)),
+            Ok((
+                ApiResource::erase::<k8s_openapi::api::apps::v1::Deployment>(&()),
+                true,
+            )),
         );
         let (client, handle, _) = fake_api(vec![
             ok("/apis/apps/v1/deployments", holding(2)),
@@ -723,9 +726,14 @@ mod count_tests {
         let out = count_kinds(client, vec![deployments, pods()], &[], BUDGET)
             .await
             .unwrap();
-        let got: Vec<(&str, &str, Option<i64>)> =
-            out.iter().map(|c| (c.kind.as_str(), c.group.as_str(), c.count)).collect();
-        assert_eq!(got, vec![("Deployment", "apps", Some(2)), ("Pod", "", Some(1))]);
+        let got: Vec<(&str, &str, Option<i64>)> = out
+            .iter()
+            .map(|c| (c.kind.as_str(), c.group.as_str(), c.count))
+            .collect();
+        assert_eq!(
+            got,
+            vec![("Deployment", "apps", Some(2)), ("Pod", "", Some(1))]
+        );
         handle.abort();
     }
 

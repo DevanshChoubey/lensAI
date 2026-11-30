@@ -4,10 +4,10 @@
 //! A pod binding reaches only pods an object of a kind the app reads selects — its
 //! own label selector — or pods in namespaces its permission grants. An exec binding
 //! runs one command fixed in the manifest; a port-forward names one remote port.
-use serde_json::{json, Value};
 use lensai_plugin_host::{
     Manifest, PodScope, ValidationCode, ValidationError, POD_EXEC, POD_FORWARD, POD_LOGS,
 };
+use serde_json::{json, Value};
 
 /// A cert-manager app: it reads the controller Deployments and Argo Rollouts, streams
 /// the controller's logs, runs `cmctl status` in it, and forwards its metrics port. One

@@ -17,8 +17,8 @@ use lensai_core::{
     AssistantError, ContextId, Freshness, ObjectRef, ReleaseRef, ResourceKind, ResultScope,
     SourceTarget,
 };
-use serde_json::{Value, json};
 use lensai_llm::{LlmError, ModelInfo, Provider, StopReason, StreamItem, ToolCall, ToolDef, Turn};
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;

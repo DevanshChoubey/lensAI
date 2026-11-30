@@ -7,9 +7,9 @@ use std::sync::Arc;
 use k8s_openapi::api::core::v1::{ContainerStateTerminated, Namespace, Pod};
 use kube::api::ListParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -526,7 +526,11 @@ fn pod_containers(pod: &Pod) -> Vec<PodContainer> {
         let waiting = state.and_then(|s| s.waiting.as_ref());
         let (word, reason, exit_code) = match (running, terminated, waiting) {
             (true, _, _) => ("running", String::new(), None),
-            (false, Some(t), _) => ("terminated", t.reason.clone().unwrap_or_default(), Some(t.exit_code)),
+            (false, Some(t), _) => (
+                "terminated",
+                t.reason.clone().unwrap_or_default(),
+                Some(t.exit_code),
+            ),
             (false, None, Some(w)) => ("waiting", w.reason.clone().unwrap_or_default(), None),
             (false, None, None) => ("unknown", String::new(), None),
         };
@@ -543,7 +547,11 @@ fn pod_containers(pod: &Pod) -> Vec<PodContainer> {
     };
     let apps = spec.containers.iter().map(|c| one(c, "app", app_statuses));
     let inits = spec.init_containers.iter().flatten().map(|c| {
-        let kind = if c.restart_policy.as_deref() == Some("Always") { "sidecar" } else { "init" };
+        let kind = if c.restart_policy.as_deref() == Some("Always") {
+            "sidecar"
+        } else {
+            "init"
+        };
         one(c, kind, init_statuses)
     });
     apps.chain(inits).collect()
@@ -606,10 +614,11 @@ pub fn list_pods_capability(cache: Arc<ClientCache>) -> Capability {
                     .await
                     .map_err(CapabilityError::Handler)?;
                 let api: Api<Pod> = crate::scoped_api(client, &input.namespace);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list pods timed out".into()))?
-                    .map_err(handler_err)?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| CapabilityError::Handler("list pods timed out".into()))?
+                        .map_err(handler_err)?;
                 let pods = list.items.into_iter().map(summarise_pod).collect();
                 Ok(ListPodsOut { pods })
             }
@@ -980,14 +989,35 @@ mod tests {
         }));
         let containers = summarise_pod(pod).containers;
         let row = |c: &PodContainer| {
-            (c.name.clone(), c.state.clone(), c.reason.clone(), c.exit_code, c.ready, c.restarts)
+            (
+                c.name.clone(),
+                c.state.clone(),
+                c.reason.clone(),
+                c.exit_code,
+                c.ready,
+                c.restarts,
+            )
         };
         assert_eq!(
             containers.iter().map(row).collect::<Vec<_>>(),
             vec![
                 ("api".into(), "running".into(), "".into(), None, true, 0),
-                ("worker".into(), "waiting".into(), "CrashLoopBackOff".into(), None, false, 14),
-                ("report".into(), "terminated".into(), "OOMKilled".into(), Some(137), false, 1),
+                (
+                    "worker".into(),
+                    "waiting".into(),
+                    "CrashLoopBackOff".into(),
+                    None,
+                    false,
+                    14
+                ),
+                (
+                    "report".into(),
+                    "terminated".into(),
+                    "OOMKilled".into(),
+                    Some(137),
+                    false,
+                    1
+                ),
                 // Named in the spec, not yet reported on: listed, not missing.
                 ("late".into(), "unknown".into(), "".into(), None, false, 0),
             ]
@@ -1022,8 +1052,15 @@ mod tests {
         }));
         let containers = summarise_pod(pod).containers;
         assert_eq!(
-            containers.iter().map(|c| (c.name.as_str(), c.kind.as_str(), c.state.as_str())).collect::<Vec<_>>(),
-            vec![("api", "app", "running"), ("migrate", "init", "terminated"), ("proxy", "sidecar", "running")]
+            containers
+                .iter()
+                .map(|c| (c.name.as_str(), c.kind.as_str(), c.state.as_str()))
+                .collect::<Vec<_>>(),
+            vec![
+                ("api", "app", "running"),
+                ("migrate", "init", "terminated"),
+                ("proxy", "sidecar", "running")
+            ]
         );
         assert_eq!(containers[1].exit_code, Some(0));
     }
@@ -1055,7 +1092,8 @@ mod tests {
             }
             serde_json::json!({ "limits": limits.clone(), "requests": limits })
         };
-        let mut init_container = serde_json::json!({ "name": "init", "image": "img", "resources": limits(init) });
+        let mut init_container =
+            serde_json::json!({ "name": "init", "image": "img", "resources": limits(init) });
         if sidecar {
             init_container["restartPolicy"] = serde_json::json!("Always");
         }
@@ -1073,7 +1111,11 @@ mod tests {
     fn a_sidecar_counts_toward_the_pods_bounds_because_its_usage_counts_toward_the_pods_usage() {
         // An unlimited sidecar beside a limited app: the pod has no CPU
         // ceiling, whatever the app's own limit says.
-        let unlimited = summarise_pod(pod_with_init((Some("500m"), Some("256Mi")), (None, None), true));
+        let unlimited = summarise_pod(pod_with_init(
+            (Some("500m"), Some("256Mi")),
+            (None, None),
+            true,
+        ));
         assert!(!unlimited.cpu_lim_all && !unlimited.mem_lim_all);
 
         // A limited sidecar: its limit and request are part of the pod's.
@@ -1083,17 +1125,31 @@ mod tests {
             true,
         ));
         assert!(limited.cpu_lim_all && limited.mem_lim_all);
-        assert_eq!((limited.cpu_lim_millicores, limited.mem_lim_mib), (600, 320));
-        assert_eq!((limited.cpu_req_millicores, limited.mem_req_mib), (600, 320));
+        assert_eq!(
+            (limited.cpu_lim_millicores, limited.mem_lim_mib),
+            (600, 320)
+        );
+        assert_eq!(
+            (limited.cpu_req_millicores, limited.mem_req_mib),
+            (600, 320)
+        );
     }
 
     #[test]
     fn an_ordinary_init_container_does_not_count_having_finished_before_the_pod_ran() {
         // No limit on it, and it does not take the pod's ceiling away.
-        let pod = summarise_pod(pod_with_init((Some("500m"), Some("256Mi")), (None, None), false));
+        let pod = summarise_pod(pod_with_init(
+            (Some("500m"), Some("256Mi")),
+            (None, None),
+            false,
+        ));
         assert!(pod.cpu_lim_all && pod.mem_lim_all);
         // A large limit on it, and it does not raise the pod's ceiling.
-        let pod = summarise_pod(pod_with_init((Some("500m"), Some("256Mi")), (Some("4"), Some("8Gi")), false));
+        let pod = summarise_pod(pod_with_init(
+            (Some("500m"), Some("256Mi")),
+            (Some("4"), Some("8Gi")),
+            false,
+        ));
         assert_eq!((pod.cpu_lim_millicores, pod.mem_lim_mib), (500, 256));
     }
 
@@ -1111,7 +1167,9 @@ mod tests {
 
     #[test]
     fn the_ceiling_flags_are_sent_under_the_names_the_frontend_reads() {
-        let json = serde_json::to_value(summarise_pod(pod_with_limits(&[(Some("1"), Some("1Gi"))]))).unwrap();
+        let json =
+            serde_json::to_value(summarise_pod(pod_with_limits(&[(Some("1"), Some("1Gi"))])))
+                .unwrap();
         assert_eq!(json["cpuLimAll"], true);
         assert_eq!(json["memLimAll"], true);
         assert_eq!(json["cpuLimMillicores"], 1000);

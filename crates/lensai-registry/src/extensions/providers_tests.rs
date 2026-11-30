@@ -5,10 +5,10 @@
 use super::*;
 use crate::extensions::http_test_support::{server, Reply, Server, Vault};
 use crate::extensions::tests::fake_core;
-use serde_json::{json, Value};
 use lensai_capability::Registry;
 use lensai_plugin_host::Manifest;
 use lensai_streams::test_util::TestSink;
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -19,8 +19,9 @@ const APP: &str = "org.example.observability";
 
 /// What `@srelens/core`'s `queryExtensionProvider` sends, byte for byte:
 /// `extensions.test.ts` holds the wrapper to this same file.
-const WRAPPER_PAYLOAD: &str =
-    include_str!("../../../../testdata/backend/packages/core/src/lib/extension-query-provider.json");
+const WRAPPER_PAYLOAD: &str = include_str!(
+    "../../../../testdata/backend/packages/core/src/lib/extension-query-provider.json"
+);
 
 /// Prometheus, Loki and Tempo behind one app, each URL a setting on this
 /// computer's loopback.
@@ -773,7 +774,9 @@ async fn the_loki_reference_follows_a_pod_and_reads_a_workloads_lines() {
     let url = format!("http://{}", loki.addr);
     let h = harness_for(
         "kind-dev",
-        reference(include_str!("../../../../testdata/backend/examples/extensions/loki.json")),
+        reference(include_str!(
+            "../../../../testdata/backend/examples/extensions/loki.json"
+        )),
         json!({"lokiUrl": url}),
     )
     .await;

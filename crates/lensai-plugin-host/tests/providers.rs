@@ -1,12 +1,12 @@
 //! Metric, log and trace providers (#569): the query templates an app declares,
 //! the variables the host binds into them, and how each value is escaped for its
 //! query language so that a resource or cluster name can never become query syntax.
-use proptest::prelude::*;
-use serde_json::{json, Value};
 use lensai_plugin_host::{
     host_parameters, Manifest, ProviderKind, QueryLanguage, QueryTemplate, QueryValues,
     ValidationCode, ValidationError, Variable,
 };
+use proptest::prelude::*;
+use serde_json::{json, Value};
 
 /// Prometheus, Loki and Tempo behind one app, each reached through its own
 /// `network.http` binding.
