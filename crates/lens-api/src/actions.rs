@@ -2,6 +2,7 @@
 //! per-context state the gate checks (rules A4, A5). `Api::prepare` and `Api::confirm` are the
 //! only users, so the UI, the CLI and MCP share one gate.
 
+use crate::production::ChangeKind;
 use crate::settings::SettingsStore;
 use lens_core::{Action, ActionRisk, ContextId, DryRun, ObjectRef, Origin, PodOwner, Target};
 use std::collections::{BTreeMap, BTreeSet};
@@ -96,8 +97,9 @@ impl ActionPlan {
     }
 
     /// Why this plan may not run now, or `None` when the gate lets it through. Checks, in
-    /// order: the context was not switched since prepare, the dry run allows the call, and a
-    /// protected context got the typed target name (see [`gate_refusal`]).
+    /// order: the context was not switched since prepare, the context is not production now
+    /// (A11), the dry run allows the call, and a protected context got the typed target name
+    /// (see [`gate_refusal`]).
     pub(crate) fn refusal(
         &self,
         confirmation: &Confirmation,
@@ -105,6 +107,7 @@ impl ActionPlan {
     ) -> Option<String> {
         gate_refusal(
             &self.target,
+            ChangeKind::of_action(self.action),
             self.epoch,
             self.needs_typed_name,
             confirmation,
@@ -127,13 +130,15 @@ impl ActionPlan {
     }
 }
 
-/// The one confirmation gate (rules A4, A5), shared by `Api::confirm` and `Api::reveal`. Checks,
-/// in order: the context was not switched since the plan was prepared (`planned_epoch`);
-/// `middle`, the check only this kind of plan has (the dry run for an action, the permission
+/// The one confirmation gate (rules A4, A5, A11), shared by `Api::confirm` and `Api::reveal`.
+/// Checks, in order: the context was not switched since the plan was prepared (`planned_epoch`);
+/// the context is not production now for a `kind` A11 refuses (the live flag, so a context marked
+/// production after review cannot be confirmed); `middle`, the check only this kind of plan has (the dry run for an action, the permission
 /// check for a reveal); and, on a protected context, that the typed name equals the target's
 /// name. Returns the reason for the first check that fails.
 pub(crate) fn gate_refusal(
     target: &ObjectRef,
+    kind: ChangeKind,
     planned_epoch: u64,
     planned_typed_name: bool,
     confirmation: &Confirmation,
@@ -143,6 +148,7 @@ pub(crate) fn gate_refusal(
     gate_refusal_named(
         &target.context,
         &target.name,
+        kind,
         planned_epoch,
         planned_typed_name,
         confirmation,
@@ -154,9 +160,14 @@ pub(crate) fn gate_refusal(
 /// The gate for a target that is not an [`ObjectRef`] (a Helm release): the same three checks,
 /// with `name` as what the user types on a protected context. One function, so the Helm flows
 /// cannot drift from the others (rule A4).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the one shared gate: every check's input is named, so no caller can skip one"
+)]
 pub(crate) fn gate_refusal_named(
     context: &ContextId,
     name: &str,
+    kind: ChangeKind,
     planned_epoch: u64,
     planned_typed_name: bool,
     confirmation: &Confirmation,
@@ -173,6 +184,9 @@ pub(crate) fn gate_refusal_named(
             "the context or namespace changed after this confirmation was prepared; \
              nothing was changed on {context}"
         ));
+    }
+    if let Some(reason) = crate::production::refusal(gate.is_protected(context), context, kind) {
+        return Some(reason);
     }
     if let Some(reason) = middle() {
         return Some(reason);

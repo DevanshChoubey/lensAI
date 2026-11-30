@@ -204,6 +204,7 @@ impl NodeShellPlan {
     ) -> Option<String> {
         gate_refusal(
             &self.node,
+            crate::production::ChangeKind::NodeShell,
             self.epoch,
             self.needs_typed_name,
             confirmation,
