@@ -689,6 +689,10 @@ metrics: ..." (`podmet`) and "Range: ..." (`metrange=15m|1h|6h|24h|7d`) in the M
 | Configured (phase 1) | "Set by you, not checked yet": the Service and transport the user chose, when; checked the first time a metrics screen opens, or now. Check now / Change | `…&promsrc=configured` | `s14-source-configured.png` |
 | ProxyForbidden, port-forward allowed (phase 1) | As ProxyForbidden, plus "Port-forward: does not use the service proxy; you have `pods/portforward` (SelfSubjectAccessReview)" and **Use port-forward instead** (owner answer 1) | `…&promsrc=forbiddenpf` | `s15-source-forbidden-portforward-allowed.png` |
 | Reachable, port-forward, pod replaced (phase 1) | The forwarded pod restarted; lensAI reconnected on its own to a ready pod behind the same Service and says so ("Reconnected ... The transport did not change"; owner answer 2) | `…&promsrc=reachable&promvia=pfre` | `s16-source-portforward-reconnected.png` |
+| Couldn't look (phase 1 build) | Listing Services failed (the API server's message); "This is not \"none found\": lensAI could not look". Check again | `…&promsrc=couldntlook` | not taken |
+| Control plane can't reach the pod, port-forward not allowed (phase 1 build) | As above, but the SelfSubjectAccessReview denies `pods/portforward`: the Port-forward row says so and there is no Use port-forward button | `…&promsrc=netunreachnopf` | not taken |
+| Service not found (phase 1 build) | The set Service does not exist (the API server's 404 message). Choose a Service / Check again | `…&promsrc=nosvc` | not taken |
+| Unreachable, other (phase 1 build) | Any other failure, with the message as reported. Check again | `…&promsrc=otherfail` | not taken |
 
 ### Pod detail > Metrics
 
@@ -718,6 +722,9 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 | Side pane (not expanded) | The same tab in the 380 px pane: charts stack in one column | `#screen=pods&sel=2&detailTab=metrics&podmet=values` | `p21-pod-side-pane-open.png` |
 | Proxy forbidden, port-forward allowed (phase 1) | Short reason, "you may use `pods/portforward`", **Use port-forward instead**, link to the rule | `…&podmet=forbiddenpf` | `p22-pod-forbidden-portforward-allowed.png` |
 | Values via port-forward, pod replaced (phase 1) | Source line "via port-forward to `prometheus-kube-prom-prometheus-1` (reconnected on its own at 14:05:10 ...)" | `…&podmet=values&promvia=pfre` | `p23-pod-values-portforward-reconnected.png` |
+| Couldn't look, can't reach without port-forward, Service not found, other failure (phase 1 build) | Each with its short reason and a link to the setting | `…&podmet=couldntlook`, `netunreachnopf`, `nosvc`, `otherfail` | not taken |
+| History request lost (phase 1 build) | "History was not read": the request stopped before Prometheus answered; nothing is drawn; Read again | `…&podmet=lost` | not taken |
+| One chart not read (phase 1 build) | The memory query failed: "Not read" with the message and "This is not zero"; the other charts are drawn | `…&podmet=charterr` | not taken |
 
 ### Decisions
 
@@ -760,6 +767,14 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 5. "Now" stays on the Metrics tab, next to the history.
 6. "Looked, none found" is its own status, `NoneFound` (s13).
 7. `Configured` gets a card, "set by you, not checked yet" (s14).
+
+### Added while building phase 1 (2026-12-01)
+
+- The states above marked "phase 1 build" have no screenshot; they were drawn so every card and pod state the
+  app can reach has a mock state.
+- Looked, none found: "Choose a Service" is disabled with the reason "No Service was found to choose from.
+  Typing a Service and port is a later step." (there is nothing to pick from, and a typed Service is later).
+- The app draws 241 points for 1 h at 15 s (both ends of the window are sample times); the mock says 240.
 
 ## Limitations of the mock
 
