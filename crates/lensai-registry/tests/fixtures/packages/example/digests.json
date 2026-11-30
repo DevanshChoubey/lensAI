@@ -6,8 +6,8 @@
   "files": [
     {
       "path": "LICENSE",
-      "size": 68,
-      "sha256": "ee246b7ed7cb0ce3e8ec2f52b1b9a93ff0d3b4d0dca8c7217daf2dd82b759dec"
+      "size": 67,
+      "sha256": "b8aa266e8b12433ec33bd551a11afd48547a11ae6841ac57688c6a45945a1ff9"
     },
     {
       "path": "README.md",
@@ -16,8 +16,8 @@
     },
     {
       "path": "extension.json",
-      "size": 799,
-      "sha256": "bc396e76563451cb3dfb8e4ab1d6e047a633ebd16af1103bdc35ab1eaa2175fc"
+      "size": 798,
+      "sha256": "d67c0b48dccfa758e862e1bed2417a75468ce619de0ae4e2361956e77cfadeef"
     },
     {
       "path": "icons/icon.svg",

@@ -2,38 +2,38 @@
   "schemaVersion": 1,
   "extensions": [
     {
-      "id": "org.srelens.argocd",
+      "id": "org.lensai.argocd",
       "name": "Argo CD",
-      "description": "Native Argo CD resource views for srelens.",
-      "repository": "https://github.com/srelens/extension-argocd",
+      "description": "Native Argo CD resource views for lensai.",
+      "repository": "https://github.com/lensai/extension-argocd",
       "license": "MIT",
       "release": {
         "version": "0.3.0",
-        "manifestUrl": "https://github.com/srelens/extension-argocd/releases/download/v0.3.0/manifest.json",
-        "sha256": "36f0e1747d1af9d59ed535ffdb3c254d3f55df02d1b652d39f78b62582615fd7",
-        "srelensApiVersion": "^0.3",
+        "manifestUrl": "https://github.com/lensai/extension-argocd/releases/download/v0.3.0/manifest.json",
+        "sha256": "bb3b43cce95eaf17b886f1adac8d4631ed80c71225ba93cd06f92b93bfc4a6f4",
+        "lensaiApiVersion": "^0.3",
         "prerelease": true
       },
       "testedHost": {
-        "repository": "https://github.com/srelens/srelens",
+        "repository": "https://github.com/DevanshChoubey/lensAI",
         "revision": "67ef94ad06271813817697e9ee81114cd3bd7876"
       }
     },
     {
-      "id": "org.srelens.flux",
+      "id": "org.lensai.flux",
       "name": "Flux",
-      "description": "Native Flux resource views for srelens.",
-      "repository": "https://github.com/srelens/extension-flux",
+      "description": "Native Flux resource views for lensai.",
+      "repository": "https://github.com/lensai/extension-flux",
       "license": "MIT",
       "release": {
         "version": "0.4.0",
-        "manifestUrl": "https://github.com/srelens/extension-flux/releases/download/v0.4.0/manifest.json",
-        "sha256": "e568691ef8814cf1a7516c27f349f320764ee22cb93a1c02acacc2928c2b2657",
-        "srelensApiVersion": "^0.3",
+        "manifestUrl": "https://github.com/lensai/extension-flux/releases/download/v0.4.0/manifest.json",
+        "sha256": "8cd7809cd7025a8c7ad1ed61589872443484628b67b7760de79225f5384a579f",
+        "lensaiApiVersion": "^0.3",
         "prerelease": true
       },
       "testedHost": {
-        "repository": "https://github.com/srelens/srelens",
+        "repository": "https://github.com/DevanshChoubey/lensAI",
         "revision": "67ef94ad06271813817697e9ee81114cd3bd7876"
       }
     }

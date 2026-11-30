@@ -1,0 +1,10 @@
+{
+  "payloadType": "application/vnd.lensai.publisher+json",
+  "payload": "ewogICJfdHlwZSI6ICJwdWJsaXNoZXIiLAogICJ2ZXJzaW9uIjogMSwKICAiaWQiOiAibGVuc2FpIiwKICAibmFtZSI6ICJsZW5zYWkiLAogICJrZXlzIjogWwogICAgewogICAgICAia2V5dHlwZSI6ICJlZDI1NTE5IiwKICAgICAgInNjaGVtZSI6ICJlZDI1NTE5IiwKICAgICAgImtleXZhbCI6IHsKICAgICAgICAicHVibGljIjogIjZlZTA5MWZkMjgwYTliNjg1NTRmYTczYzU4ODEyNWQ0N2QzNDI1YzY4YTI2YmEyMzZiNGRhZDkwZjkwYThmOTIiCiAgICAgIH0KICAgIH0KICBdLAogICJuYW1lc3BhY2VzIjogWwogICAgIm9yZy5sZW5zYWkiCiAgXQp9",
+  "signatures": [
+    {
+      "keyid": "7c43b35c4bd15e85e504bfab0807c6ff00b4656a8195046b9766e1db0b0a0d1a",
+      "sig": "9GFX/ri0eMDs674e2UZ64f5HrLBLDpxV7k7QB57z8xpBbjBvGn1RCChwoTX3E0aEh7Tf9HI1I10cE6uXY7JKDA=="
+    }
+  ]
+}

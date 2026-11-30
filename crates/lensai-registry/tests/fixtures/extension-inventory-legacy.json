@@ -11,11 +11,11 @@
     },
     {
       "manifest": {
-        "$schema": "https://raw.githubusercontent.com/srelens/srelens/main/schemas/extension-manifest.v0.1.json",
+        "$schema": "https://raw.githubusercontent.com/DevanshChoubey/lensAI/main/testdata/backend/schemas/extension-manifest.v0.1.json",
         "id": "org.example.argocd",
         "name": "Argo CD",
         "version": "0.2.0",
-        "srelensApiVersion": "^0.1",
+        "lensaiApiVersion": "^0.1",
         "kind": "declarative",
         "permissions": [
           "k8s.listCustomResource"
