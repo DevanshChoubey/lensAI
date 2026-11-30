@@ -1,6 +1,6 @@
 use super::columns::{join_objects, match_joined, JoinCache};
 use super::*;
-use srelens_plugin_host::{DetailPanel, DetailSection};
+use lensai_plugin_host::{DetailPanel, DetailSection};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Deserialize, JsonSchema)]
@@ -114,7 +114,7 @@ pub(super) fn register(
     reg: &mut Registry,
     path: Store,
     core: Arc<Registry>,
-    client_cache: Arc<srelens_kube::client_cache::ClientCache>,
+    client_cache: Arc<lensai_kube::client_cache::ClientCache>,
     cache: JoinCache,
 ) {
     reg.register(Capability::typed::<ResolvePanels, ResolvedPanels, _, _>(
@@ -274,7 +274,7 @@ fn resolve_panel(
                     Ok(target) => target,
                     Err(reason) => return json!({"label":field.label,"value":null,"error":reason}),
                 };
-                let value = target.map(|target| srelens_kube::crds::resolve_json_path(target, &field.json_path)).unwrap_or_default();
+                let value = target.map(|target| lensai_kube::crds::resolve_json_path(target, &field.json_path)).unwrap_or_default();
                 if value.len() > 1_024 {
                     json!({"label":field.label,"value":null,"error":"Value exceeds 1,024 bytes"})
                 } else {
@@ -446,7 +446,7 @@ mod tests {
         .unwrap()
         .plugins[0]
             .revision;
-        let cache = srelens_kube::client_cache::ClientCache::new_many(vec![]);
+        let cache = lensai_kube::client_cache::ClientCache::new_many(vec![]);
         let mut reg = Registry::new();
         super::super::register(&mut reg, path, core, cache);
         let input = json!({"id":"org.example.argocd","revision":revision,"context":"cluster/a",
@@ -501,7 +501,7 @@ mod tests {
             &mut reg,
             path,
             core,
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         let result = reg
             .invoke(

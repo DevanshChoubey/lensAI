@@ -22,8 +22,8 @@ use lensai_core::{
     ADMISSION_GROUP, AdmissionDetail, AdmissionKind, AdmissionKindState, AdmissionRow, ContextId,
     KindServed, QueryError, QueryResult, Target,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::kube::Client;
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::kube::Client;
 use std::sync::Arc;
 
 fn target(context: &ContextId, kind: &str, name: Option<&str>) -> Target {

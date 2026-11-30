@@ -1,7 +1,12 @@
 [package]
-name = "srelens-agent"
-version.workspace = true
-edition.workspace = true
+name = "lensai-agent-cli"
+description = "Agent-CLI bridge: normalises agent CLIs' streaming output into one event stream."
+# Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30 (LICENSE-MIT).
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+repository.workspace = true
+publish = false
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

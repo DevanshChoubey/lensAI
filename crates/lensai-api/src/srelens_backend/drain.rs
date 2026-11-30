@@ -17,11 +17,11 @@ use super::patch_actions::{Change, dry_run_result, patch_outcome, patch_params, 
 use crate::actions::target_of;
 use futures::StreamExt;
 use lensai_core::{ActionOutcome, DryRun, ObjectRef, QueryError, QueryErrorKind, Target};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::core::v1::{Node, Pod};
-use srelens_kube::k8s_openapi::serde_json::Value;
-use srelens_kube::kube::api::{EvictParams, ListParams, Patch, PostParams};
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::core::v1::{Node, Pod};
+use lensai_kube::k8s_openapi::serde_json::Value;
+use lensai_kube::kube::api::{EvictParams, ListParams, Patch, PostParams};
+use lensai_kube::kube::{Api, Client};
 
 /// How many eviction dry runs are in flight at once. Results keep the pods' order.
 const DRY_RUN_CONCURRENCY: usize = 8;
@@ -197,7 +197,7 @@ async fn evict_all(client: Client, node: &str, shown: &Target) -> ActionOutcome 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_kube::kube::core::Request;
+    use lensai_kube::kube::core::Request;
 
     #[test]
     fn an_eviction_dry_run_is_dry_run_all_on_the_url_and_sends_no_delete_options() {
@@ -222,7 +222,7 @@ mod tests {
         assert!(!real.uri().to_string().contains("dryRun"));
         for request in [&dry, &real] {
             let body: Value =
-                srelens_kube::k8s_openapi::serde_json::from_slice(request.body()).expect("json");
+                lensai_kube::k8s_openapi::serde_json::from_slice(request.body()).expect("json");
             assert_eq!(body["metadata"]["name"], "web-1");
             assert_eq!(body["delete_options"], Value::Null);
         }

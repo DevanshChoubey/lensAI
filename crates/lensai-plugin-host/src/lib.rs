@@ -16,7 +16,7 @@ pub use secrets::*;
 pub use validation::*;
 
 use serde_json::{json, Map, Value};
-use srelens_capability::{Annotations, BoxFuture, Capability, CapabilityError, Registry};
+use lensai_capability::{Annotations, BoxFuture, Capability, CapabilityError, Registry};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -233,8 +233,8 @@ impl PluginHost {
             return why.to_owned();
         }
         let used = Value::Object(used);
-        let redacted = srelens_capability::audit::redact(&used, true);
-        srelens_capability::audit::redact_error(why, &used, &redacted)
+        let redacted = lensai_capability::audit::redact(&used, true);
+        lensai_capability::audit::redact_error(why, &used, &redacted)
     }
 
     /// The arguments `binding` sends to `target`, with each
@@ -263,7 +263,7 @@ impl PluginHost {
         let mut arguments = binding.arguments.clone();
         let mut problems = Vec::new();
         for (key, value) in &binding.arguments {
-            let id = match srelens_capability::settings::reference(value) {
+            let id = match lensai_capability::settings::reference(value) {
                 None => continue,
                 Some(Err(why)) => {
                     problems.push((key.clone(), why));

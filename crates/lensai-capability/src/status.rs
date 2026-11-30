@@ -6,8 +6,8 @@
 //! (`statusResolvers`) and a badge on a built-in row (`badges`).
 //!
 //! In the lowest crate beside [`crate::Predicate`], for the same reason: the
-//! rule is checked where a manifest is accepted (`srelens-plugin-host`) and
-//! evaluated where the objects are (`srelens-kube`'s custom-resource list, the
+//! rule is checked where a manifest is accepted (`lensai-plugin-host`) and
+//! evaluated where the objects are (`lensai-kube`'s custom-resource list, the
 //! registry's badge resolver), and those must not drift. The conditions ARE
 //! predicates' — [`Condition`] — so there is one path grammar and one
 //! evaluator, not a second one for status.

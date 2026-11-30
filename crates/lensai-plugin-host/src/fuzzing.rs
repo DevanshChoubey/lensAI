@@ -365,8 +365,8 @@ mod tests {
     use proptest::{collection::vec, prelude::*, test_runner::RngSeed};
 
     const EXAMPLES: [&str; 2] = [
-        include_str!("../../../examples/extensions/argocd.json"),
-        include_str!("../../../examples/extensions/flux.json"),
+        include_str!("../../../testdata/backend/examples/extensions/argocd.json"),
+        include_str!("../../../testdata/backend/examples/extensions/flux.json"),
     ];
 
     /// The same cases on every run, so a red build points at a change rather than a lucky

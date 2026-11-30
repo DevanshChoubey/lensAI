@@ -9,7 +9,7 @@
 //! and [`check_arguments`] — and [`read`] is the only path that sends one.
 //!
 //! [`read`] builds the request itself rather than handing JSON to a handler,
-//! so a secret header travels as a [`srelens_plugin_host::SecretValue`] and
+//! so a secret header travels as a [`lensai_plugin_host::SecretValue`] and
 //! then a sensitive header value, never through a `serde_json::Value` that a
 //! log line or an error could print.
 //!
@@ -18,7 +18,7 @@
 //! - the URL and every redirect: HTTPS, or plain HTTP to this computer when a
 //!   person has allowed that for the app; no credentials or fragment; a host
 //!   and port on the allowlist resolved from the manifest and the app's saved
-//!   settings ([`srelens_plugin_host::Manifest::network_allowlist`]);
+//!   settings ([`lensai_plugin_host::Manifest::network_allowlist`]);
 //! - under an administrator's policy (#578), a host and port its ceiling allows
 //!   too, and HTTPS only: the host's loopback is not one person's to open;
 //! - a request carrying a secret follows no redirect to another origin;
@@ -32,9 +32,9 @@ use reqwest::Url;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use srelens_capability::settings::SettingType;
-use srelens_capability::{Annotations, Capability, CapabilityError, Registry};
-use srelens_plugin_host::{
+use lensai_capability::settings::SettingType;
+use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
+use lensai_plugin_host::{
     Binding, HostRule, Manifest, PluginHost, SecretStore, ValidationCode as Code, ValidationErrors,
     NETWORK_HTTP,
 };
@@ -183,7 +183,7 @@ pub(super) fn refusal_reason(
     if said.is_empty() {
         lead
     } else {
-        format!("{lead}: {}", srelens_capability::escape_invisible(&said))
+        format!("{lead}: {}", lensai_capability::escape_invisible(&said))
     }
 }
 
@@ -481,7 +481,7 @@ pub(super) fn binding_problems(
         .arguments
         .get("url")
         .and_then(Value::as_str)
-        .filter(|url| !srelens_capability::settings::mentions_setting(url))
+        .filter(|url| !lensai_capability::settings::mentions_setting(url))
         .and_then(|url| Url::parse(url).ok());
     if let Some(url) = literal {
         let allowlist = manifest.network_allowlist(&Map::new());

@@ -9,11 +9,11 @@ use lensai_core::{
     HpaMetricKind, HpaPolicy, HpaRules, HpaTarget, Known, MetricIdentity, Milli, OwnerLink,
     PolicyType, SelectPolicy, TargetRef,
 };
-use srelens_kube::k8s_openapi::api::autoscaling::v2::{
+use lensai_kube::k8s_openapi::api::autoscaling::v2::{
     HPAScalingPolicy, HPAScalingRules, HorizontalPodAutoscaler, HorizontalPodAutoscalerBehavior,
     MetricIdentifier, MetricSpec, MetricStatus, MetricTarget, MetricValueStatus,
 };
-use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::{LabelSelector, Time};
+use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::{LabelSelector, Time};
 use std::time::SystemTime;
 
 fn whole(n: i32, what: &str) -> Result<u32, String> {
@@ -56,7 +56,7 @@ fn identity_of(m: &MetricIdentifier) -> MetricIdentity {
 
 fn target(t: &MetricTarget) -> Known<HpaTarget> {
     let milli = |q: &Option<_>, field: &str| -> Result<Milli, String> {
-        let q: &srelens_kube::k8s_openapi::apimachinery::pkg::api::resource::Quantity = q
+        let q: &lensai_kube::k8s_openapi::apimachinery::pkg::api::resource::Quantity = q
             .as_ref()
             .ok_or_else(|| format!("target type {} has no {field}", t.type_))?;
         Milli::parse(&q.0).map_err(|e| format!("{field} {:?}: {e}", q.0))
@@ -80,7 +80,7 @@ fn target(t: &MetricTarget) -> Known<HpaTarget> {
 }
 
 fn measured(c: &MetricValueStatus) -> Result<HpaCurrent, String> {
-    let q = |v: &Option<srelens_kube::k8s_openapi::apimachinery::pkg::api::resource::Quantity>| {
+    let q = |v: &Option<lensai_kube::k8s_openapi::apimachinery::pkg::api::resource::Quantity>| {
         v.as_ref()
             .map(|q| Milli::parse(&q.0).map_err(|e| format!("current {:?}: {e}", q.0)))
             .transpose()

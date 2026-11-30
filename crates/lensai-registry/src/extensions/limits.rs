@@ -5,7 +5,7 @@
 use serde::de::{self, Deserializer, SeqAccess, Visitor};
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use srelens_plugin_host::MAX_MANIFEST_BYTES;
+use lensai_plugin_host::MAX_MANIFEST_BYTES;
 use std::fmt;
 
 /// The length of an Ed25519 signature, the only kind a publisher key verifies.

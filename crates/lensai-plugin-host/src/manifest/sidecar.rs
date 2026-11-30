@@ -18,7 +18,7 @@ use crate::{ValidationCode as Code, ValidationErrors};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use srelens_capability::Annotations;
+use lensai_capability::Annotations;
 use std::collections::BTreeMap;
 
 const LABEL: &str =

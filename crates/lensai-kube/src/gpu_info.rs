@@ -3,7 +3,7 @@ use kube::api::ListParams;
 use kube::{Api, Client};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use std::collections::HashMap;
 use std::sync::Arc;
 

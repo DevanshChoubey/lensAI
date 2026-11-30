@@ -14,11 +14,11 @@ use lensai_core::{
     LogLine, ObjectRef, QueryError, QueryResult, ResourceKind, StreamState, Target,
     sanitize_log_text,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::core::v1::Pod;
-use srelens_kube::kube::Api;
-use srelens_kube::kube::api::LogParams;
-use srelens_kube::logs::{LineReader, MAX_LOG_LINE_BYTES};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::core::v1::Pod;
+use lensai_kube::kube::Api;
+use lensai_kube::kube::api::LogParams;
+use lensai_kube::logs::{LineReader, MAX_LOG_LINE_BYTES};
 use std::sync::Arc;
 
 /// Appended to a line that was longer than the limit and so cut (rule D3: nothing is lost

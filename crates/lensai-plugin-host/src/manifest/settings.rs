@@ -4,7 +4,7 @@
 //! The host draws the form from these declarations and holds every saved
 //! value to them, whatever the form allowed. A setting reaches a cluster
 //! request only through a binding argument the capability behind it marks as
-//! settable (`srelens_capability::settings`), checked by
+//! settable (`lensai_capability::settings`), checked by
 //! [`crate::PluginHost::interpolate`] at install, on save and on every
 //! request.
 //!
@@ -16,8 +16,8 @@ use crate::{ValidationCode as Code, ValidationErrors};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Number, Value};
-use srelens_capability::is_format_character;
-use srelens_capability::settings::{self, SettingType};
+use lensai_capability::is_format_character;
+use lensai_capability::settings::{self, SettingType};
 
 /// Most settings one manifest may declare.
 pub const MAX_SETTINGS: usize = 32;

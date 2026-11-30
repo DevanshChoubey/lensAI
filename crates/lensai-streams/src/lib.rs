@@ -1,5 +1,5 @@
 //! Host-agnostic streaming cores shared by the Tauri desktop app and the web
-//! server: each manager drives srelens-kube streams and emits events into an
+//! server: each manager drives lensai-kube streams and emits events into an
 //! [`EventSink`] implemented by the host (Tauri events, WebSocket frames).
 
 pub mod app;

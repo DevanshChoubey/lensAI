@@ -1,6 +1,6 @@
 //! Typed app settings (#542): what a setting can be, and where one may go.
 //!
-//! An app declares settings in its manifest (`srelens-plugin-host`), a person
+//! An app declares settings in its manifest (`lensai-plugin-host`), a person
 //! fills them in on a host form, and the host may interpolate one into a
 //! binding argument — but only an argument the capability behind the binding
 //! marks as settable, and only a setting whose type that argument accepts.

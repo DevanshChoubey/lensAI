@@ -1,8 +1,12 @@
 [package]
-name = "srelens-llm"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+name = "lensai-llm"
+description = "LLM provider transport: request builders, SSE parsers and the agent loop."
+# Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30 (LICENSE-MIT).
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+repository.workspace = true
+publish = false
 
 # Native in-process LLM agent: talks directly to provider APIs (Anthropic,
 # OpenAI, Gemini, OpenAI-compatible) with the user's own key, and drives
@@ -11,7 +15,7 @@ license.workspace = true
 # wrappers touch the network.
 
 [dependencies]
-srelens-agent = { path = "../agent" }
+lensai-agent-cli = { path = "../lensai-agent-cli" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 futures = "0.3"

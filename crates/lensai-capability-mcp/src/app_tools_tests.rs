@@ -4,7 +4,7 @@ use crate::policy::{ConfirmPolicy, ConsentRequest, Decision};
 use crate::stdio::{handle_request, serve};
 use crate::{McpServer, ToolSource, Transport};
 use serde_json::{json, Value};
-use srelens_capability::{Annotations, Capability, CapabilityError, Registry};
+use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

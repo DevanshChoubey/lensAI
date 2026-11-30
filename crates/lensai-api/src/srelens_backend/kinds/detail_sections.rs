@@ -7,16 +7,16 @@ use super::network_rows::{EndpointCounts, policy_types};
 use lensai_core::{
     Cell, ContextId, DetailSection, ObjectLink, ObjectRef, ResourceKind, SectionBody, Tone,
 };
-use srelens_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
-use srelens_kube::k8s_openapi::api::batch::v1::{CronJob, Job};
-use srelens_kube::k8s_openapi::api::core::v1::{
+use lensai_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
+use lensai_kube::k8s_openapi::api::batch::v1::{CronJob, Job};
+use lensai_kube::k8s_openapi::api::core::v1::{
     ConfigMap, PersistentVolume, PersistentVolumeClaim, Pod, Service, ServiceAccount,
 };
-use srelens_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
-use srelens_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
-use srelens_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding, Subject};
-use srelens_kube::k8s_openapi::api::storage::v1::StorageClass;
-use srelens_kube::k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
+use lensai_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
+use lensai_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
+use lensai_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding, Subject};
+use lensai_kube::k8s_openapi::api::storage::v1::StorageClass;
+use lensai_kube::k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
 use std::time::SystemTime;
 
 /// A section of rows.
@@ -295,7 +295,7 @@ pub(super) fn recent_jobs(cron: &CronJob, jobs: &[Job], limit: usize) -> DetailS
 }
 
 fn backend_text(
-    backend: &srelens_kube::k8s_openapi::api::networking::v1::IngressBackend,
+    backend: &lensai_kube::k8s_openapi::api::networking::v1::IngressBackend,
 ) -> String {
     match (&backend.service, &backend.resource) {
         (Some(s), _) => {
@@ -374,7 +374,7 @@ fn kind_of_target(kind: &str) -> Option<ResourceKind> {
     }
 }
 
-fn metric_target(target: &srelens_kube::k8s_openapi::api::autoscaling::v2::MetricTarget) -> String {
+fn metric_target(target: &lensai_kube::k8s_openapi::api::autoscaling::v2::MetricTarget) -> String {
     if let Some(n) = target.average_utilization {
         return format!("{n}% average");
     }

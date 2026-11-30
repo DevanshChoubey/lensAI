@@ -16,10 +16,10 @@ use crate::srelens_backend::watches::row_failure;
 use futures::StreamExt;
 use futures::stream::{self, BoxStream};
 use lensai_core::{ResultScope, Target};
-use srelens_kube::k8s_openapi::serde::de::DeserializeOwned;
-use srelens_kube::kube::runtime::WatchStreamExt;
-use srelens_kube::kube::runtime::watcher::{self, Config, Event};
-use srelens_kube::kube::{Api, Resource};
+use lensai_kube::k8s_openapi::serde::de::DeserializeOwned;
+use lensai_kube::kube::runtime::WatchStreamExt;
+use lensai_kube::kube::runtime::watcher::{self, Config, Event};
+use lensai_kube::kube::{Api, Resource};
 use std::fmt::Debug;
 
 /// One report of a source.

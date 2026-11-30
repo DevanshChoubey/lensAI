@@ -5,7 +5,7 @@
 //! manifest — only into an argument the capability marks as a secret slot.
 
 use serde_json::{json, Value};
-use srelens_capability::Capability;
+use lensai_capability::Capability;
 
 #[test]
 fn no_capability_takes_a_secret_unless_it_declares_the_slot() {

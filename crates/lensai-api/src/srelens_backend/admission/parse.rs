@@ -13,7 +13,7 @@ use lensai_core::{
     SelectorOp, SelectorRequirement, SelectorView, SideEffects, ValidationAction, ValidationView,
     WebhookView,
 };
-use srelens_kube::k8s_openapi::serde_json::Value;
+use lensai_kube::k8s_openapi::serde_json::Value;
 
 fn to_u32(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)

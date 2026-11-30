@@ -8,8 +8,8 @@
 #![cfg(target_os = "macos")]
 
 use serde_json::{json, Value};
-use srelens_plugin_host::sidecar::sandbox::watch;
-use srelens_plugin_host::sidecar::{Exit, Launched, Limits, MemoryProbe, Process};
+use lensai_plugin_host::sidecar::sandbox::watch;
+use lensai_plugin_host::sidecar::{Exit, Launched, Limits, MemoryProbe, Process};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, Lines};

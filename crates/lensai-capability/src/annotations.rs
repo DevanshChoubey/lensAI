@@ -104,7 +104,7 @@ fn for_confirmation(value: &str) -> String {
 ///
 /// It escapes one character at a time and stops as soon as the escaped text
 /// has passed the bound, because what arrives here is bounded only by the
-/// transport — 4 MiB over MCP (`srelens_mcp::MAX_REQUEST_BYTES`), and by
+/// transport — 4 MiB over MCP (`lensai_capability_mcp::MAX_REQUEST_BYTES`), and by
 /// nothing at all over the desktop bridge — while at most
 /// [`CONFIRM_FIELD_MAX_CHARS`] of it is ever kept. Escaping the whole value
 /// first would do that work, and hold that allocation, for a few megabytes to
@@ -623,7 +623,7 @@ mod template_tests {
 
     /// PR #661 follow-up review. A caller-controlled field arrives here
     /// bounded only by the transport — 4 MiB over MCP
-    /// (`srelens_mcp::MAX_REQUEST_BYTES`), and by nothing at all over the
+    /// (`lensai_capability_mcp::MAX_REQUEST_BYTES`), and by nothing at all over the
     /// desktop bridge — while at most 80 characters are kept. Escaping the
     /// whole value first did the work and the allocation for all of it.
     ///

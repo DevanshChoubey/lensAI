@@ -3,7 +3,7 @@
 //! query language so that a resource or cluster name can never become query syntax.
 use proptest::prelude::*;
 use serde_json::{json, Value};
-use srelens_plugin_host::{
+use lensai_plugin_host::{
     host_parameters, Manifest, ProviderKind, QueryLanguage, QueryTemplate, QueryValues,
     ValidationCode, ValidationError, Variable,
 };

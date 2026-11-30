@@ -1,5 +1,5 @@
 use serde_json::json;
-use srelens_capability::audit::{AuditSink, JsonlAuditLog, NoopAudit};
+use lensai_capability::audit::{AuditSink, JsonlAuditLog, NoopAudit};
 
 fn scratch(label: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("audit-export-{label}-{}", std::process::id()));

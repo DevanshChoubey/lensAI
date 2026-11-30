@@ -2,7 +2,7 @@
 //! to read every element of a list, since a link names a set of targets.
 
 use serde_json::{json, Value};
-use srelens_capability::{check_link_path, check_path, resolve_each, MAX_LINK_VALUES};
+use lensai_capability::{check_link_path, check_path, resolve_each, MAX_LINK_VALUES};
 
 /// An HTTPRoute with two rules, one backend each, and one with two.
 fn route() -> Value {

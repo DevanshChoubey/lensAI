@@ -8,7 +8,7 @@ use super::test_server::{Reply, Server, cut_short, http, sse};
 use super::*;
 use crate::assistant::KeyVault;
 use lensai_core::ProviderKind as Kind;
-use srelens_llm::StopReason;
+use lensai_llm::StopReason;
 use std::sync::Mutex;
 
 const KEY: &str = "sk-test-CANARY-7731";

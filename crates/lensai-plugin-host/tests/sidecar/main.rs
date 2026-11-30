@@ -6,8 +6,8 @@ mod fake;
 
 use fake::{FakeLauncher, Reply};
 use serde_json::{json, Value};
-use srelens_plugin_host::sidecar::data::DataDir;
-use srelens_plugin_host::sidecar::{
+use lensai_plugin_host::sidecar::data::DataDir;
+use lensai_plugin_host::sidecar::{
     Action, AppLog, Enforcement, LaunchError, Launched, Launcher, Limits, LogLevel, LogSource,
     NoBroker, Policy, RequestError, RequestMetrics, SidecarCommand, SidecarConfig, SidecarStatus,
     StreamEvent, Supervisor, SIDECAR_API_VERSIONS, UNEXPECTED_EXIT,
@@ -68,7 +68,7 @@ async fn running(supervisor: &Supervisor) -> SidecarStatus {
 }
 
 /// The stream's next event, failing at a virtual deadline like `until`.
-async fn next(stream: &mut srelens_plugin_host::sidecar::SidecarStream) -> Option<StreamEvent> {
+async fn next(stream: &mut lensai_plugin_host::sidecar::SidecarStream) -> Option<StreamEvent> {
     tokio::time::timeout(secs(24 * 3600), stream.next())
         .await
         .expect("the stream's next event never came")
@@ -777,7 +777,7 @@ impl Drop for Flag {
     }
 }
 
-impl srelens_plugin_host::sidecar::Broker for Waiting {
+impl lensai_plugin_host::sidecar::Broker for Waiting {
     fn call<'a>(
         &'a self,
         _method: &'a str,
@@ -785,7 +785,7 @@ impl srelens_plugin_host::sidecar::Broker for Waiting {
     ) -> std::pin::Pin<
         Box<
             dyn std::future::Future<
-                    Output = Result<Value, srelens_plugin_host::sidecar::protocol::RpcError>,
+                    Output = Result<Value, lensai_plugin_host::sidecar::protocol::RpcError>,
                 > + Send
                 + 'a,
         >,
@@ -1135,7 +1135,7 @@ async fn the_hosts_log_outlives_the_supervisor_that_wrote_to_it() {
 /// an SDK that validates what it reads against the schema accepts all of it.
 #[tokio::test(start_paused = true)]
 async fn everything_srelens_writes_is_a_host_message_in_the_protocol_schema() {
-    let root = srelens_sidecar_protocol::schema();
+    let root = lensai_sidecar_protocol::schema();
     let host_message = jsonschema::draft7::new(&json!({
         "definitions": root["definitions"],
         "allOf": [{"$ref": "#/definitions/HostMessage"}],

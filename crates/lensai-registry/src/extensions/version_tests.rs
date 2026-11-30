@@ -207,7 +207,7 @@ async fn broker(
     }
     let kubeconfig = dir.join("config");
     fs::write(&kubeconfig, config).unwrap();
-    let cache = srelens_kube::client_cache::ClientCache::new_many(vec![kubeconfig.clone()]);
+    let cache = lensai_kube::client_cache::ClientCache::new_many(vec![kubeconfig.clone()]);
     let mut core = crate::build_registry_with_paths(cache.clone(), vec![kubeconfig]);
     core.register(crd::check_capability(cache.clone()));
     let mut registry = Registry::new();
@@ -595,7 +595,7 @@ async fn a_read_stream_reads_the_resolved_version_on_every_tick() {
     let dir = tempfile::tempdir().unwrap();
     let older = Cluster::serving(&["v2beta2"]);
     let (_registry, streams, revision) = broker(dir.path(), &[("older", &older)]).await;
-    let sink = Arc::new(srelens_streams::test_util::TestSink::default());
+    let sink = Arc::new(lensai_streams::test_util::TestSink::default());
     let opened = streams
         .open(
             sink.clone(),

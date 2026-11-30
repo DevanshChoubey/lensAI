@@ -19,7 +19,7 @@ pub use agent_text::MAX_RESULT_BYTES;
 
 use std::sync::Arc;
 
-use srelens_capability::{CapabilityError, Registry};
+use lensai_capability::{CapabilityError, Registry};
 use serde_json::Value;
 
 /// Every installed app's tool is `plugin/<app id>/<operation>` (#574).
@@ -294,7 +294,7 @@ impl McpServer {
 
     /// The host's tools, then the app tools as last built (#574).
     pub fn list_tools(&self) -> Vec<ToolDescriptor> {
-        let describe = |cap: &srelens_capability::Capability| ToolDescriptor {
+        let describe = |cap: &lensai_capability::Capability| ToolDescriptor {
             name: cap.id.clone(),
             description: cap.summary.clone(),
             input_schema: cap.input_schema.clone(),
@@ -428,7 +428,7 @@ impl McpServer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_capability::Capability;
+    use lensai_capability::Capability;
     use serde_json::json;
 
     fn registry_with_ping() -> Arc<Registry> {
@@ -474,7 +474,7 @@ mod tests {
         let mut cap = Capability::read_only("k8s.deleteResource", "deletes", |_| async {
             Ok(json!({}))
         });
-        cap.annotations = srelens_capability::Annotations::DESTRUCTIVE;
+        cap.annotations = lensai_capability::Annotations::DESTRUCTIVE;
         reg.register(cap);
         let server = McpServer::new(Arc::new(reg));
 
@@ -565,7 +565,7 @@ mod tests {
         let mut cap = Capability::read_only("k8s.getSecret", "reads a secret", |_| async {
             Ok(json!({}))
         });
-        cap.annotations = srelens_capability::Annotations::SENSITIVE_READ;
+        cap.annotations = lensai_capability::Annotations::SENSITIVE_READ;
         reg.register(cap);
         let server = McpServer::new(Arc::new(reg));
 
@@ -584,7 +584,7 @@ mod tests {
         let mut cap = Capability::read_only("k8s.getSecret", "reads a secret", |_| async {
             Ok(json!({}))
         });
-        cap.annotations = srelens_capability::Annotations::SENSITIVE_READ;
+        cap.annotations = lensai_capability::Annotations::SENSITIVE_READ;
         reg.register(cap);
         let server = McpServer::new(Arc::new(reg));
 
@@ -603,12 +603,12 @@ mod tests {
         let mut destructive = Capability::read_only("k8s.deletePod", "deletes", |_| async {
             Ok(json!({}))
         });
-        destructive.annotations = srelens_capability::Annotations::DESTRUCTIVE;
+        destructive.annotations = lensai_capability::Annotations::DESTRUCTIVE;
         reg.register(destructive);
         let mut mutating = Capability::read_only("k8s.applyManifest", "applies", |_| async {
             Ok(json!({}))
         });
-        mutating.annotations = srelens_capability::Annotations::MUTATING;
+        mutating.annotations = lensai_capability::Annotations::MUTATING;
         reg.register(mutating);
         let server = McpServer::new(Arc::new(reg));
 
@@ -637,7 +637,7 @@ mod tests {
             Ok(json!({}))
         });
         cap.annotations =
-            srelens_capability::Annotations { sensitive: true, ..srelens_capability::Annotations::MUTATING };
+            lensai_capability::Annotations { sensitive: true, ..lensai_capability::Annotations::MUTATING };
         reg.register(cap);
         let server = McpServer::new(Arc::new(reg));
 
@@ -674,9 +674,9 @@ mod tests {
         let mut cap = Capability::read_only("k8s.diffManifest", "diff a manifest", |_| async {
             Ok(json!({}))
         });
-        cap.annotations = srelens_capability::Annotations {
+        cap.annotations = lensai_capability::Annotations {
             sensitive: true,
-            ..srelens_capability::Annotations::READ_ONLY
+            ..lensai_capability::Annotations::READ_ONLY
         };
         reg.register(cap);
         let server = McpServer::new(Arc::new(reg));

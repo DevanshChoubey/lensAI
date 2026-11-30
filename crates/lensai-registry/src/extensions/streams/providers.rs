@@ -18,10 +18,10 @@ use super::super::providers::{
 use super::pods::{line_frame, Pending};
 use super::{ExtensionStreams, OpenStreamIn, OpenStreamOut, StreamSourceIn};
 use serde_json::{json, Value};
-use srelens_kube::logs::Line;
-use srelens_plugin_host::ProviderKind;
-use srelens_streams::app::{StreamEmitter, StreamOwner, StreamWindow};
-use srelens_streams::EventSink;
+use lensai_kube::logs::Line;
+use lensai_plugin_host::ProviderKind;
+use lensai_streams::app::{StreamEmitter, StreamOwner, StreamWindow};
+use lensai_streams::EventSink;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;

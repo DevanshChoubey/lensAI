@@ -16,10 +16,10 @@ fixtures = []
 [dependencies]
 lensai-core.workspace = true
 serde.workspace = true
-srelens-registry.workspace = true
-srelens-kube.workspace = true
-srelens-llm.workspace = true
-srelens-agent.workspace = true
+lensai-registry.workspace = true
+lensai-kube.workspace = true
+lensai-llm.workspace = true
+lensai-agent-cli.workspace = true
 keyring.workspace = true
 reqwest.workspace = true
 rustls.workspace = true

@@ -2,7 +2,7 @@ use k8s_openapi::api::core::v1::{Node, Pod};
 use kube::{api::ListParams, Api, Client};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use std::sync::Arc;
 
 use crate::client_cache::ClientCache;

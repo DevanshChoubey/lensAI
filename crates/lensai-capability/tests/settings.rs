@@ -3,8 +3,8 @@
 //! positions a host capability marks as settable.
 
 use serde_json::{json, Value};
-use srelens_capability::settings::{self, SettingType};
-use srelens_capability::{Annotations, Capability};
+use lensai_capability::settings::{self, SettingType};
+use lensai_capability::{Annotations, Capability};
 
 #[test]
 fn setting_types_use_the_manifest_spelling() {

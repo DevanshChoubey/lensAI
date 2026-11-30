@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 
 /// Locate the user's `helm` on PATH, with a friendly error when it's missing.
 pub fn helm_binary() -> Result<PathBuf, String> {

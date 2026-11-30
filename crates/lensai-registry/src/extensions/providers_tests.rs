@@ -6,9 +6,9 @@ use super::*;
 use crate::extensions::http_test_support::{server, Reply, Server, Vault};
 use crate::extensions::tests::fake_core;
 use serde_json::{json, Value};
-use srelens_capability::Registry;
-use srelens_plugin_host::Manifest;
-use srelens_streams::test_util::TestSink;
+use lensai_capability::Registry;
+use lensai_plugin_host::Manifest;
+use lensai_streams::test_util::TestSink;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,7 +20,7 @@ const APP: &str = "org.example.observability";
 /// What `@srelens/core`'s `queryExtensionProvider` sends, byte for byte:
 /// `extensions.test.ts` holds the wrapper to this same file.
 const WRAPPER_PAYLOAD: &str =
-    include_str!("../../../../packages/core/src/lib/extension-query-provider.json");
+    include_str!("../../../../testdata/backend/packages/core/src/lib/extension-query-provider.json");
 
 /// Prometheus, Loki and Tempo behind one app, each URL a setting on this
 /// computer's loopback.
@@ -92,7 +92,7 @@ async fn harness_for(context: &str, manifest: Value, settings: Value) -> Harness
         &mut reg,
         path,
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![kubeconfig]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![kubeconfig]),
         Arc::new(Vault::default()),
     );
     streams.set_provider_timing(ProviderTiming {
@@ -208,7 +208,7 @@ fn the_wrappers_payload_deserializes_and_snake_case_is_rejected() {
 fn the_wrappers_log_follow_payload_deserializes_and_snake_case_is_rejected() {
     use super::super::streams::{OpenStreamIn, StreamSourceIn};
     let payload: Value = serde_json::from_str(include_str!(
-        "../../../../packages/core/src/lib/extension-stream-log-provider.json"
+        "../../../../testdata/backend/packages/core/src/lib/extension-stream-log-provider.json"
     ))
     .unwrap();
     let input: OpenStreamIn = serde_json::from_value(payload.clone()).unwrap();
@@ -726,7 +726,7 @@ async fn the_prometheus_reference_charts_each_workload_and_pod_query() {
     let h = harness_for(
         "kind-dev",
         reference(include_str!(
-            "../../../../examples/extensions/prometheus.json"
+            "../../../../testdata/backend/examples/extensions/prometheus.json"
         )),
         json!({"prometheusUrl": url}),
     )
@@ -773,7 +773,7 @@ async fn the_loki_reference_follows_a_pod_and_reads_a_workloads_lines() {
     let url = format!("http://{}", loki.addr);
     let h = harness_for(
         "kind-dev",
-        reference(include_str!("../../../../examples/extensions/loki.json")),
+        reference(include_str!("../../../../testdata/backend/examples/extensions/loki.json")),
         json!({"lokiUrl": url}),
     )
     .await;

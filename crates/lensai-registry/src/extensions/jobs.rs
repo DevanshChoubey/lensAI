@@ -5,14 +5,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use srelens_capability::{Annotations, Capability, CapabilityError, Registry};
-use srelens_kube::k8s_openapi::api::batch::v1::Job;
-use srelens_kube::k8s_openapi::api::core::v1::{ConfigMap, Pod, ServiceAccount};
-use srelens_kube::k8s_openapi::api::rbac::v1::{Role, RoleBinding};
-use srelens_kube::kube::api::{
+use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
+use lensai_kube::k8s_openapi::api::batch::v1::Job;
+use lensai_kube::k8s_openapi::api::core::v1::{ConfigMap, Pod, ServiceAccount};
+use lensai_kube::k8s_openapi::api::rbac::v1::{Role, RoleBinding};
+use lensai_kube::kube::api::{
     DeleteParams, ListParams, LogParams, PostParams, Preconditions, PropagationPolicy,
 };
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::kube::{Api, Client};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -68,7 +68,7 @@ pub(super) fn register(
     reg: &mut Registry,
     apps: &super::Apps,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
 ) {
     let store = apps.inventory.clone();
     let root = apps.data.clone();
@@ -84,7 +84,7 @@ pub(super) fn register(
             let app = &state.plugins[index];
             let binding = app.manifest.capabilities.iter().find(|binding| binding.name == input.capability)
                 .ok_or_else(|| CapabilityError::InvalidInput("The app declares no such Job binding".into()))?;
-            if app.manifest.kind != srelens_plugin_host::ManifestKind::Executable || binding.target != "k8s.runJob" || !app.grants.iter().any(|grant| grant == "k8s.runJob") {
+            if app.manifest.kind != lensai_plugin_host::ManifestKind::Executable || binding.target != "k8s.runJob" || !app.grants.iter().any(|grant| grant == "k8s.runJob") {
                 return Err(CapabilityError::InvalidInput("This executable app has no grant for the declared Job".into()));
             }
             let template: JobTemplate = serde_json::from_value(serde_json::Value::Object(binding.arguments.clone()))
@@ -92,9 +92,9 @@ pub(super) fn register(
             let run = run_id();
             let job = build_job(&input.id, &input.namespace, &run, &template, &input.inputs).map_err(CapabilityError::InvalidInput)?;
             let permit = Active::take(active, &input.id).map_err(CapabilityError::Handler)?;
-            let data = srelens_plugin_host::sidecar::data::DataDir::for_app(&root, &input.id).map_err(|e| CapabilityError::Handler(e.to_string()))?;
-            let limits = srelens_plugin_host::sidecar::Limits::default();
-            let usage = srelens_plugin_host::sidecar::data::measure(data.path(), limits.data_entries).map_err(|e| CapabilityError::Handler(e.to_string()))?;
+            let data = lensai_plugin_host::sidecar::data::DataDir::for_app(&root, &input.id).map_err(|e| CapabilityError::Handler(e.to_string()))?;
+            let limits = lensai_plugin_host::sidecar::Limits::default();
+            let usage = lensai_plugin_host::sidecar::data::measure(data.path(), limits.data_entries).map_err(|e| CapabilityError::Handler(e.to_string()))?;
             if usage.entries >= limits.data_entries || usage.bytes.saturating_add(MAX_RESULT as u64) > limits.data_bytes {
                 return Err(CapabilityError::Handler("The app's report storage is full; remove old results before scanning".into()));
             }
@@ -282,7 +282,7 @@ async fn delete_owned(api: &Api<Job>, name: &str, uid: &str) -> Result<(), Strin
     let cleanup = async {
         match api.delete(name, &params).await {
             Ok(_) => {}
-            Err(srelens_kube::kube::Error::Api(status)) if matches!(status.code, 404 | 409) => {
+            Err(lensai_kube::kube::Error::Api(status)) if matches!(status.code, 404 | 409) => {
                 return Ok(())
             }
             Err(e) => return Err(format!("Could not clean up scan Job {name}: {e}")),
@@ -291,7 +291,7 @@ async fn delete_owned(api: &Api<Job>, name: &str, uid: &str) -> Result<(), Strin
             match api.get(name).await {
                 Ok(job) if job.metadata.uid.as_deref() != Some(uid) => return Ok(()),
                 Ok(_) => tokio::time::sleep(Duration::from_millis(250)).await,
-                Err(srelens_kube::kube::Error::Api(status)) if status.code == 404 => return Ok(()),
+                Err(lensai_kube::kube::Error::Api(status)) if status.code == 404 => return Ok(()),
                 Err(e) => return Err(format!("Could not confirm scan Job cleanup: {e}")),
             }
         }
@@ -421,7 +421,7 @@ async fn run_job(
                 _ => Err("The API returned a scan Job without its name or UID".to_owned()),
             },
             Ok(Err(error)) => {
-                if matches!(&error, srelens_kube::kube::Error::Api(status) if matches!(status.code, 400 | 401 | 403 | 404 | 422))
+                if matches!(&error, lensai_kube::kube::Error::Api(status) if matches!(status.code, 400 | 401 | 403 | 404 | 422))
                 {
                     cleanup.pending = None; // An explicit refusal did not create a Job.
                 }
@@ -648,7 +648,7 @@ fn check_template(template: &JobTemplate) -> Result<(), String> {
     let mut names = HashSet::new();
     if template.input_names.len() > 16
         || template.input_names.iter().any(|name| {
-            !srelens_sidecar_protocol::shape::is_identifier(name) || !names.insert(name.as_str())
+            !lensai_sidecar_protocol::shape::is_identifier(name) || !names.insert(name.as_str())
         })
     {
         return Err("A Job may declare at most sixteen unique input names".into());
@@ -816,7 +816,7 @@ mod tests {
                 &BTreeMap::from([("image".into(), image.into())])
             )
             .is_err());
-            assert!(serde_json::from_value::<srelens_sidecar_protocol::HostRunJobParams>(json!({"context":{"clusterId":"demo","namespace":"team"},"capability":"image-job","inputs":{"image":image}})).is_err());
+            assert!(serde_json::from_value::<lensai_sidecar_protocol::HostRunJobParams>(json!({"context":{"clusterId":"demo","namespace":"team"},"capability":"image-job","inputs":{"image":image}})).is_err());
         }
     }
 
@@ -966,7 +966,7 @@ mod tests {
         }}]);
         value["contributions"] = json!({"pages":[],"detailTabs":[],"detailLinks":[]});
         let core = super::super::tests::fake_core();
-        let manifest: srelens_plugin_host::Manifest =
+        let manifest: lensai_plugin_host::Manifest =
             serde_json::from_value(value.clone()).unwrap();
         super::super::validate_app(&manifest, &["k8s.runJob".into()], core.clone()).unwrap();
         assert!(super::super::validate_app(&manifest, &[], core.clone()).is_err());
@@ -999,7 +999,7 @@ mod tests {
     #[test]
     fn a_report_requires_an_owned_successful_worker_and_cannot_follow_a_replacement() {
         let job: Job = serde_json::from_value(json!({"metadata":{"name":"scan","uid":"j-1"},"status":{"succeeded":1,"conditions":[{"type":"Complete","status":"True"}]}})).unwrap();
-        let pod: srelens_kube::k8s_openapi::api::core::v1::Pod = serde_json::from_value(json!({"metadata":{"name":"worker","uid":"p-1","ownerReferences":[{"apiVersion":"batch/v1","kind":"Job","name":"scan","uid":"j-1","controller":true}]},"spec":{"containers":[{"name":"worker"}]},"status":{"phase":"Succeeded","containerStatuses":[{"name":"worker","image":"trivy","imageID":"sha256:a","ready":false,"restartCount":0,"state":{"terminated":{"exitCode":0,"reason":"Completed"}}}]}})).unwrap();
+        let pod: lensai_kube::k8s_openapi::api::core::v1::Pod = serde_json::from_value(json!({"metadata":{"name":"worker","uid":"p-1","ownerReferences":[{"apiVersion":"batch/v1","kind":"Job","name":"scan","uid":"j-1","controller":true}]},"spec":{"containers":[{"name":"worker"}]},"status":{"phase":"Succeeded","containerStatuses":[{"name":"worker","image":"trivy","imageID":"sha256:a","ready":false,"restartCount":0,"state":{"terminated":{"exitCode":0,"reason":"Completed"}}}]}})).unwrap();
         assert_eq!(
             completed_worker(&job, "j-1", &[pod.clone()])
                 .unwrap()

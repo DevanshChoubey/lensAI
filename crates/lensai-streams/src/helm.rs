@@ -81,21 +81,21 @@ impl HelmManager {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let bin = match &self.helm {
             Some(helm) => helm.clone(),
-            None => srelens_kube::helm_cli::helm_binary()?,
+            None => lensai_kube::helm_cli::helm_binary()?,
         };
 
         let ctx = context.clone();
         let kubeconfig_path = tokio::task::spawn_blocking(move || {
-            srelens_kube::connect::write_single_context_kubeconfig(&kubeconfig_paths, &ctx)
+            lensai_kube::connect::write_single_context_kubeconfig(&kubeconfig_paths, &ctx)
         })
         .await
         .map_err(|e| e.to_string())??;
         // Guard wraps the kubeconfig so it's removed on every exit path
         // (success, error, or an aborted/cancelled session) — see `close`.
-        let kubeconfig = srelens_kube::helm_cli::TempFile(kubeconfig_path);
+        let kubeconfig = lensai_kube::helm_cli::TempFile(kubeconfig_path);
 
-        let values_file = srelens_kube::helm_cli::write_values_file(&values)?
-            .map(srelens_kube::helm_cli::TempFile);
+        let values_file = lensai_kube::helm_cli::write_values_file(&values)?
+            .map(lensai_kube::helm_cli::TempFile);
         let mut full_args = args;
         if let Some(ref vf) = values_file {
             full_args.push("--values".to_string());

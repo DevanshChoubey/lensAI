@@ -11,10 +11,10 @@ use super::patch_actions::{dry_run_result, patch_outcome, patch_params};
 use crate::backend::BoxFuture;
 use crate::merge_patch::target_of_patch;
 use lensai_core::{ActionOutcome, DryRun, GatedPatchTarget, QueryError, QueryErrorKind, Target};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::serde_json::{Value, json};
-use srelens_kube::kube::api::{ApiResource, DynamicObject, GroupVersionKind, Patch};
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::serde_json::{Value, json};
+use lensai_kube::kube::api::{ApiResource, DynamicObject, GroupVersionKind, Patch};
+use lensai_kube::kube::{Api, Client};
 use std::sync::Arc;
 
 pub(super) fn other(shown: &Target, message: impl Into<String>) -> QueryError {

@@ -1,20 +1,20 @@
 //! A sidecar calling back into the host (#573), against the real app facade:
-//! `srelens_plugin_host::sidecar::CapabilityBroker` in front of the
+//! `lensai_plugin_host::sidecar::CapabilityBroker` in front of the
 //! `extensions.read`, `extensions.resource` and `extensions.action` this module
 //! registers, so every refusal here is the one the UI gets. The last test runs
 //! a whole supervisor with a scripted sidecar and reads every byte srelens
 //! wrote to it, for the credentials that must never be there.
 use super::tests::{fake_core, manifest};
 use super::*;
-use srelens_capability::audit::{AuditRecord, AuditSink};
-use srelens_plugin_host::sidecar::data::DataDir;
-use srelens_plugin_host::sidecar::protocol::code;
-use srelens_plugin_host::sidecar::{
+use lensai_capability::audit::{AuditRecord, AuditSink};
+use lensai_plugin_host::sidecar::data::DataDir;
+use lensai_plugin_host::sidecar::protocol::code;
+use lensai_plugin_host::sidecar::{
     AppIdentity, Broker, CapabilityBroker, Consent, ConsentRequest, Enforcement, Exit, LaunchError,
     Launched, Launcher, Limits, NoConsent, Policy, Process, SidecarCommand, SidecarConfig,
     SidecarStatus, Supervisor,
 };
-use srelens_plugin_host::{SecretStore, SecretValue, SECRET_STORE_PERMISSION};
+use lensai_plugin_host::{SecretStore, SecretValue, SECRET_STORE_PERMISSION};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -106,7 +106,7 @@ fn core() -> Arc<Registry> {
 /// The same, but with the host's real `k8s.getCustomResource`, reaching the
 /// kubeconfig's cluster through `cache`: a kube client is built from the
 /// user's token and key, and its failure to connect is what the sidecar hears.
-fn core_on(cache: Arc<srelens_kube::client_cache::ClientCache>) -> Arc<Registry> {
+fn core_on(cache: Arc<lensai_kube::client_cache::ClientCache>) -> Arc<Registry> {
     let real = crate::build_registry_with_paths(cache, vec![]);
     let mut core = (*core()).clone();
     core.register(real.get("k8s.getCustomResource").unwrap().clone());
@@ -265,7 +265,7 @@ impl Host {
         let credentials = Credentials::new();
         let path = dir.path().join("settings.extensions.json");
         let config = kubeconfig(dir.path(), &credentials, !real_cluster);
-        let cache = srelens_kube::client_cache::ClientCache::new_many(vec![config]);
+        let cache = lensai_kube::client_cache::ClientCache::new_many(vec![config]);
         let core = if real_cluster {
             core_on(cache.clone())
         } else {
@@ -421,7 +421,7 @@ async fn an_ungranted_capability_is_refused() {
     assert!(error.message.contains("granted"), "{error}");
     // Writes are what the trail records, and none ran.
     let wrote = host.audit.records().iter().any(|r| {
-        r.tool == "extensions.action" && r.outcome == srelens_capability::audit::OUTCOME_OK
+        r.tool == "extensions.action" && r.outcome == lensai_capability::audit::OUTCOME_OK
     });
     assert!(!wrote, "an ungranted write ran");
 }
@@ -498,7 +498,7 @@ async fn an_action_is_confirmed_then_run_and_recorded_as_the_app() {
 
     let records = host.audit.records();
     assert_eq!(records.len(), 2, "{records:?}");
-    let app = Some(srelens_capability::audit::AppRef {
+    let app = Some(lensai_capability::audit::AppRef {
         id: WRITER.into(),
         revision,
     });
@@ -506,12 +506,12 @@ async fn an_action_is_confirmed_then_run_and_recorded_as_the_app() {
         (
             &records[0],
             "denied",
-            srelens_capability::audit::OUTCOME_REJECTED,
+            lensai_capability::audit::OUTCOME_REJECTED,
         ),
         (
             &records[1],
             "approved",
-            srelens_capability::audit::OUTCOME_OK,
+            lensai_capability::audit::OUTCOME_OK,
         ),
     ] {
         assert_eq!(record.source.as_str(), "app");

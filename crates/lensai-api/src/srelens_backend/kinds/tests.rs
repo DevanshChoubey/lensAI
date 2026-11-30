@@ -7,18 +7,18 @@ use super::network_rows::EndpointCounts;
 use super::rows;
 use super::watch::slice_counts;
 use lensai_core::{Cell, KindList, KindRow, Tone};
-use srelens_kube::k8s_openapi::api::apps::v1::{DaemonSet, StatefulSet};
-use srelens_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
-use srelens_kube::k8s_openapi::api::batch::v1::{CronJob, Job};
-use srelens_kube::k8s_openapi::api::core::v1::{
+use lensai_kube::k8s_openapi::api::apps::v1::{DaemonSet, StatefulSet};
+use lensai_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
+use lensai_kube::k8s_openapi::api::batch::v1::{CronJob, Job};
+use lensai_kube::k8s_openapi::api::core::v1::{
     ConfigMap, PersistentVolume, PersistentVolumeClaim, Service, ServiceAccount,
 };
-use srelens_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
-use srelens_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
-use srelens_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding};
-use srelens_kube::k8s_openapi::api::storage::v1::StorageClass;
-use srelens_kube::k8s_openapi::serde::de::DeserializeOwned;
-use srelens_kube::k8s_openapi::serde_json;
+use lensai_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
+use lensai_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
+use lensai_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding};
+use lensai_kube::k8s_openapi::api::storage::v1::StorageClass;
+use lensai_kube::k8s_openapi::serde::de::DeserializeOwned;
+use lensai_kube::k8s_openapi::serde_json;
 use std::time::{Duration, UNIX_EPOCH};
 
 /// 2026-11-01T10:00:00Z in seconds since the epoch (hand count: 20,758 days since 1970-01-01
@@ -621,7 +621,7 @@ fn a_row_with_a_different_number_of_cells_than_columns_is_refused() {
     // provenance: the converter guard: a shifted row must never reach the screen.
     use super::common::converted;
     use lensai_core::ResourceKind;
-    let meta: srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta =
+    let meta: lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta =
         serde_json::from_str(r#"{"name":"x","namespace":"n"}"#).expect("meta");
     let result = converted(ResourceKind::ConfigMap, 4, &meta, |_| Ok(vec![Cell::None]));
     assert!(result.1.is_err());

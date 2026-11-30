@@ -6,8 +6,8 @@ use super::table::{TableProblem, parse_table};
 use super::watch::list_path;
 use crate::srelens_backend::access_review::Verdict;
 use lensai_core::{Access, Cell, CrdKind, NamespaceScope};
-use srelens_kube::k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
-use srelens_kube::k8s_openapi::serde_json;
+use lensai_kube::k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
+use lensai_kube::k8s_openapi::serde_json;
 use std::time::{Duration, UNIX_EPOCH};
 
 fn at(secs: u64) -> Cell {

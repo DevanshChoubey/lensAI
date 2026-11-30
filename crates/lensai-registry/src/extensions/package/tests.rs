@@ -122,7 +122,7 @@ fn assert_refused(archive: &[u8], expected: &str) {
 }
 
 /// The fixtures' digest lists describe their files, and the signed one carries the test
-/// publisher's signature over its list. `UPDATE_CATALOG=1 cargo test -p srelens-registry`
+/// publisher's signature over its list. `UPDATE_CATALOG=1 cargo test -p lensai-registry`
 /// makes them again after a fixture file changes.
 #[test]
 fn fixture_digest_lists_are_current() {
@@ -139,7 +139,7 @@ fn fixture_digest_lists_are_current() {
         assert_eq!(
             fs::read(dir.join(DIGESTS)).unwrap(),
             want,
-            "{name}/digests.json is stale — run UPDATE_CATALOG=1 cargo test -p srelens-registry"
+            "{name}/digests.json is stale — run UPDATE_CATALOG=1 cargo test -p lensai-registry"
         );
     }
     let signed = fixture("signed");

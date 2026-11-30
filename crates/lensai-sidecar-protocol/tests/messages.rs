@@ -3,7 +3,7 @@
 //! with `#` explain the ones below them.
 
 use serde_json::{json, Value};
-use srelens_sidecar_protocol::{schema, MethodSpec, MAX_CALL_FIELD_BYTES, METHODS};
+use lensai_sidecar_protocol::{schema, MethodSpec, MAX_CALL_FIELD_BYTES, METHODS};
 use std::path::PathBuf;
 
 fn validator(definition: &str) -> jsonschema::Validator {

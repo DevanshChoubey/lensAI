@@ -18,7 +18,7 @@ use lensai_core::{
     SourceTarget,
 };
 use serde_json::{Value, json};
-use srelens_llm::{LlmError, ModelInfo, Provider, StopReason, StreamItem, ToolCall, ToolDef, Turn};
+use lensai_llm::{LlmError, ModelInfo, Provider, StopReason, StreamItem, ToolCall, ToolDef, Turn};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;

@@ -31,11 +31,11 @@ use lensai_core::{
     ContextId, DryRun, ObjectRef, QueryError, QueryErrorKind, QueryResult, ResourceKind,
     ResultScope, Target,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::core::v1::Pod;
-use srelens_kube::k8s_openapi::serde_json;
-use srelens_kube::kube::Api;
-use srelens_kube::kube::api::{DeleteParams, ListParams, PostParams, Preconditions};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::core::v1::Pod;
+use lensai_kube::k8s_openapi::serde_json;
+use lensai_kube::kube::Api;
+use lensai_kube::kube::api::{DeleteParams, ListParams, PostParams, Preconditions};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -348,7 +348,7 @@ pub(super) fn list_node_shell_pods(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_kube::kube::core::Request;
+    use lensai_kube::kube::core::Request;
 
     fn spec() -> NodeShellSpec {
         NodeShellSpec {
@@ -582,7 +582,7 @@ mod tests {
         // provenance: derived from rule A5 and A4: with no remembered UID the delete cannot be
         // bound, so it is refused before any cluster call (the cache has no kubeconfig, so a
         // call would fail differently); and a pod outside `kube-system` is never touched.
-        let cache = srelens_kube::client_cache::ClientCache::new_many(Vec::new());
+        let cache = lensai_kube::client_cache::ClientCache::new_many(Vec::new());
         let pod = spec().pod();
         let error = delete(Arc::clone(&cache), CreatedPods::default(), pod.clone())
             .await

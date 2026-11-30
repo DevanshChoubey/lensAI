@@ -9,13 +9,13 @@ use super::pods::{ExecAsk, KindRef, LogEvent, LogsAsk, PodCluster};
 use super::streams::{ExtensionStreams, PodTiming};
 use super::tests::{configure, fake_core};
 use serde_json::{json, Value};
-use srelens_capability::audit::{AuditRecord, AuditSink};
-use srelens_capability::Registry;
-use srelens_kube::app_pods::{
+use lensai_capability::audit::{AuditRecord, AuditSink};
+use lensai_capability::Registry;
+use lensai_kube::app_pods::{
     ContainerPort, Output, PodFacts, PortTarget, ReadError, ServiceFacts, ServicePort, Upstream,
 };
-use srelens_kube::logs::Line;
-use srelens_streams::test_util::TestSink;
+use lensai_kube::logs::Line;
+use lensai_streams::test_util::TestSink;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -386,7 +386,7 @@ fn host() -> Host {
         &mut registry,
         path.clone(),
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let cluster = Cluster::standard();
     streams.script_pods(cluster.clone(), FAST);
@@ -1516,11 +1516,11 @@ async fn disabling_the_app_ends_its_forwards() {
 // ---- The contract, as the wrapper sends it ----
 
 const LOGS_PAYLOAD: &str =
-    include_str!("../../../../packages/core/src/lib/extension-stream-logs.json");
+    include_str!("../../../../testdata/backend/packages/core/src/lib/extension-stream-logs.json");
 const EXEC_PAYLOAD: &str =
-    include_str!("../../../../packages/core/src/lib/extension-stream-exec.json");
+    include_str!("../../../../testdata/backend/packages/core/src/lib/extension-stream-exec.json");
 const FORWARD_PAYLOAD: &str =
-    include_str!("../../../../packages/core/src/lib/extension-stream-port-forward.json");
+    include_str!("../../../../testdata/backend/packages/core/src/lib/extension-stream-port-forward.json");
 
 /// What `@srelens/core` sends, byte for byte: `extensionStreams.test.ts`
 /// holds the wrapper to these same files. The snake_case spellings are refused.
@@ -1561,8 +1561,8 @@ fn the_wrappers_pod_payloads_deserialize_and_snake_case_is_rejected() {
 
 // ---- The access review (#554) ----
 
-fn parsed(value: &Value) -> srelens_plugin_host::Manifest {
-    srelens_plugin_host::Manifest::parse(&value.to_string()).unwrap_or_else(|e| panic!("{e}"))
+fn parsed(value: &Value) -> lensai_plugin_host::Manifest {
+    lensai_plugin_host::Manifest::parse(&value.to_string()).unwrap_or_else(|e| panic!("{e}"))
 }
 
 fn grants() -> Vec<String> {

@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::logs::{stream_pod_logs_resilient, Line, StreamOpts};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::logs::{stream_pod_logs_resilient, Line, StreamOpts};
 use tokio::task::JoinHandle;
 
 use crate::log_spool::{LogSpool, SpoolDirs, SpoolPage, SpoolSnapshot};
@@ -32,7 +32,7 @@ pub struct LogTarget {
 }
 
 /// A line emitted on the stream channel: its source tag and text, and whether
-/// the host cut it at [`srelens_kube::logs::MAX_LOG_LINE_BYTES`] (#747). The
+/// the host cut it at [`lensai_kube::logs::MAX_LOG_LINE_BYTES`] (#747). The
 /// flag is sent only on a cut line, so every other line's payload is as it was.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LogLine {

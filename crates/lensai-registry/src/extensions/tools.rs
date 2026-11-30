@@ -32,8 +32,8 @@ use super::{
     Read, Store, MAX_INVENTORY_BYTES,
 };
 use serde_json::{Map, Value};
-use srelens_capability::{BoxFuture, CapabilityError, Registry};
-use srelens_plugin_host::{is_pod_target, PluginHost, Registration, SecretStore, ToolRoute};
+use lensai_capability::{BoxFuture, CapabilityError, Registry};
+use lensai_plugin_host::{is_pod_target, PluginHost, Registration, SecretStore, ToolRoute};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -51,7 +51,7 @@ pub struct AppTools {
 struct Inner {
     store: Store,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
     snapshots: columns::JoinCache,
     secrets: Arc<dyn SecretStore>,
     sidecars: Arc<AppSidecars>,
@@ -87,7 +87,7 @@ impl AppTools {
     pub(super) fn new(
         store: Store,
         core: Arc<Registry>,
-        cache: Arc<srelens_kube::client_cache::ClientCache>,
+        cache: Arc<lensai_kube::client_cache::ClientCache>,
         snapshots: columns::JoinCache,
         secrets: Arc<dyn SecretStore>,
         sidecars: AppSidecars,
@@ -150,7 +150,7 @@ impl AppTools {
         Ok((app, params))
     }
 
-    pub(super) async fn open_native_stream(&self, app: &super::Installed, method: &str, params: Map<String, Value>) -> Result<srelens_plugin_host::sidecar::SidecarStream, CapabilityError> {
+    pub(super) async fn open_native_stream(&self, app: &super::Installed, method: &str, params: Map<String, Value>) -> Result<lensai_plugin_host::sidecar::SidecarStream, CapabilityError> {
         self.inner.sidecars.open_stream(app, method, params).await
     }
 
@@ -163,7 +163,7 @@ impl AppTools {
     #[cfg(test)]
     pub(super) fn script_sidecars(
         &self,
-        launcher: Arc<dyn srelens_plugin_host::sidecar::Launcher>,
+        launcher: Arc<dyn lensai_plugin_host::sidecar::Launcher>,
     ) {
         self.inner.sidecars.script(launcher);
     }
@@ -383,7 +383,7 @@ async fn run_operation(
 }
 
 #[async_trait::async_trait]
-impl srelens_mcp::ToolSource for AppTools {
+impl lensai_capability_mcp::ToolSource for AppTools {
     async fn tools(&self) -> Arc<Registry> {
         let inner = self.inner.clone();
         // A failed refresh leaves the snapshot as it was; its calls still check the

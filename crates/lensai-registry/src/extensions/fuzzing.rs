@@ -386,7 +386,7 @@ mod tests {
     use super::super::{catalog::parse_catalog, catalog::MAX_CATALOG, Inventory};
     use super::*;
     use proptest::{collection::vec, prelude::*, sample::Index, test_runner::RngSeed};
-    use srelens_plugin_host::fuzzing::mutate;
+    use lensai_plugin_host::fuzzing::mutate;
     use std::io::Read as _;
 
     const INVENTORY: &[u8] = include_bytes!("../../tests/fixtures/extension-inventory.json");

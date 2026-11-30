@@ -55,7 +55,7 @@ async fn unsigned_writes_require_policy_and_toggle_revokes_existing_brokers() {
         &mut registry,
         path.clone(),
         core.clone(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let selected = json!({"id":"org.example.argocd","revision":revision,"capability":"applications","context":"cluster/a","namespace":"team","name":"app"});
     let reader = json!({"id":"org.example.argocd","revision":revision,"capability":"applications","context":"cluster/a"});
@@ -106,7 +106,7 @@ async fn validation_reports_policy_and_executable_manifests_stay_unsupported() {
         &mut registry,
         path.clone(),
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let payload = json!({"manifest":writer(),"grants":["k8s.listCustomResource","k8s.annotate"]});
     let report = registry

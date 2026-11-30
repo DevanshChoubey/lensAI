@@ -3,7 +3,7 @@
 //! flags), and tests (a stub) without branching inside the request handler.
 
 use serde_json::Value;
-use srelens_capability::Impact;
+use lensai_capability::Impact;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Decision {

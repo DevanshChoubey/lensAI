@@ -7,7 +7,7 @@
 //! dotted built-in group such as `networking.k8s.io`, an aggregated API, and a version of
 //! a CRD's group and plural that something other than the CRD serves.
 use super::*;
-use srelens_plugin_host::Binding;
+use lensai_plugin_host::Binding;
 
 /// The broker's check that a CustomResourceDefinition serves a bound group and plural, and
 /// which of the binding's versions it serves first (#547). Registered only in the registry
@@ -25,7 +25,7 @@ struct CheckIn {
     plural: String,
 }
 
-pub(crate) fn check_capability(cache: Arc<srelens_kube::client_cache::ClientCache>) -> Capability {
+pub(crate) fn check_capability(cache: Arc<lensai_kube::client_cache::ClientCache>) -> Capability {
     Capability::typed::<CheckIn, Option<String>, _, _>(
         CHECK,
         "The first of a group's and plural's versions a CustomResourceDefinition on the cluster serves",
@@ -34,18 +34,18 @@ pub(crate) fn check_capability(cache: Arc<srelens_kube::client_cache::ClientCach
             let cache = cache.clone();
             async move {
                 if input.versions.is_empty()
-                    || input.versions.len() > srelens_plugin_host::MAX_BINDING_VERSIONS
+                    || input.versions.len() > lensai_plugin_host::MAX_BINDING_VERSIONS
                 {
                     return Err(CapabilityError::InvalidInput(format!(
                         "Name 1–{} versions",
-                        srelens_plugin_host::MAX_BINDING_VERSIONS
+                        lensai_plugin_host::MAX_BINDING_VERSIONS
                     )));
                 }
                 let client = cache
                     .get(&input.context)
                     .await
                     .map_err(CapabilityError::Handler)?;
-                srelens_kube::crds::custom_resource_first_served(
+                lensai_kube::crds::custom_resource_first_served(
                     client,
                     &input.group,
                     &input.versions,
@@ -201,7 +201,7 @@ mod tests {
     fn the_check_is_offered_to_the_broker_only() {
         let dir = tempfile::tempdir().unwrap();
         let reg = crate::build_registry_with_paths_and_settings(
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             vec![],
             Some(dir.path().join("settings.json")),
         );
@@ -212,8 +212,8 @@ mod tests {
     #[test]
     fn the_flux_and_argo_cd_examples_bind_only_crd_groups() {
         for source in [
-            include_str!("../../../../examples/extensions/argocd.json"),
-            include_str!("../../../../examples/extensions/flux.json"),
+            include_str!("../../../../testdata/backend/examples/extensions/argocd.json"),
+            include_str!("../../../../testdata/backend/examples/extensions/flux.json"),
         ] {
             let manifest = Manifest::parse(source).unwrap();
             assert!(group_problems(&manifest).0.is_empty());

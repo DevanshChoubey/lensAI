@@ -34,7 +34,7 @@ use base64::Engine as _;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use srelens_plugin_host::{
+use lensai_plugin_host::{
     is_format_character, Manifest, ValidationCode as Code, ValidationErrors, MAX_MANIFEST_BYTES,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,7 +54,7 @@ const FORMAT: &str = "srelens-extension-package";
 const FORMAT_VERSION: u32 = 1;
 /// The platforms `bin/` may hold binaries for: the ones an executable app's sidecar may
 /// ship for (#574).
-pub(super) const PLATFORMS: [&str; 5] = srelens_plugin_host::SIDECAR_PLATFORMS;
+pub(super) const PLATFORMS: [&str; 5] = lensai_plugin_host::SIDECAR_PLATFORMS;
 /// The app's logo, in the order it is looked for, with the media type it is shown as.
 const LOGOS: [(&str, &str); 2] = [
     ("icons/icon.svg", "image/svg+xml"),

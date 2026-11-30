@@ -31,7 +31,7 @@ const SUPPORTED_PROTOCOL_VERSIONS: [&str; 2] = ["2024-11-05", "2025-03-26"];
 
 /// Stable prefix on the text of a consent-denied tool result. CLI transports
 /// strip `_meta`, so this text is the only denial signal that survives the
-/// round trip through an agent CLI's transcript. `srelens_agent` defines the
+/// round trip through an agent CLI's transcript. `lensai_agent_cli` defines the
 /// same constant for its parsers (neither crate depends on the other); the
 /// desktop crate has a test pinning the two equal.
 pub const DENIED_PREFIX: &str = "consent denied: ";
@@ -164,7 +164,7 @@ fn mcp_input_schema(schema: Value) -> Value {
 
 /// Whether `name`'s input schema has a `context`, so a call without one could
 /// still reach a cluster (the current one).
-fn takes_context(registry: &srelens_capability::Registry, name: &str) -> bool {
+fn takes_context(registry: &lensai_capability::Registry, name: &str) -> bool {
     registry
         .get(name)
         .is_some_and(|cap| cap.input_schema["properties"].get("context").is_some())
@@ -412,7 +412,7 @@ pub async fn handle_request_as(
                     // user declined" rather than a failed execution; CLI
                     // clients strip it, which is why the text also carries
                     // `DENIED_PREFIX` — the only signal that survives a CLI's
-                    // transcript for the srelens_agent parsers to match on.
+                    // transcript for the lensai_agent_cli parsers to match on.
                     return Some(ok(
                         id?,
                         json!({
@@ -1247,7 +1247,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_capability::{Capability, Registry};
+    use lensai_capability::{Capability, Registry};
     use std::sync::Arc;
     use tokio::io::BufReader;
 
@@ -1310,7 +1310,7 @@ mod tests {
     /// size is sent, because the change happened either way.
     #[tokio::test]
     async fn tools_call_trims_a_node_and_refuses_only_an_over_limit_read() {
-        use srelens_capability::Annotations;
+        use lensai_capability::Annotations;
         struct Yes;
         #[async_trait::async_trait]
         impl crate::policy::ConfirmPolicy for Yes {
@@ -1361,7 +1361,7 @@ mod tests {
     }
 
     fn server_with_destructive() -> McpServer {
-        use srelens_capability::{Annotations, Capability};
+        use lensai_capability::{Annotations, Capability};
         let mut reg = Registry::new();
         let mut cap = Capability::read_only("danger", "destructive", |_| async {
             Ok(json!({ "done": true }))
@@ -1376,7 +1376,7 @@ mod tests {
     // (build via `Capability::read_only`, then override only what differs)
     // rather than constructing the struct literal directly.
     fn server_with_readonly() -> McpServer {
-        use srelens_capability::{Annotations, Capability};
+        use lensai_capability::{Annotations, Capability};
         let mut reg = Registry::new();
         let mut cap = Capability::read_only("readit", "reads", |_| async {
             Ok(json!({ "ok": true }))
@@ -1446,7 +1446,7 @@ mod tests {
     /// with nothing else in this suite catching it.
     #[tokio::test]
     async fn approving_policy_lets_the_tool_run_and_strips_confirm() {
-        use srelens_capability::Annotations;
+        use lensai_capability::Annotations;
         use std::sync::Mutex;
 
         // Captures what each side actually received, rather than trusting
@@ -1487,7 +1487,7 @@ mod tests {
             })
         };
         cap.annotations = Annotations::MUTATING
-            .with_impact(srelens_capability::Impact::High)
+            .with_impact(lensai_capability::Impact::High)
             .with_confirm("Recycle {resource} in cluster {cluster}?");
         reg.register(cap);
         let server =
@@ -1528,7 +1528,7 @@ mod tests {
         assert_eq!(seen_by_policy.kind, crate::policy::ConsentKind::Destructive);
         assert_eq!(
             seen_by_policy.impact,
-            srelens_capability::Impact::High,
+            lensai_capability::Impact::High,
             "the policy gets the capability's own level, not one inferred \
              from its kind"
         );
@@ -1559,7 +1559,7 @@ mod tests {
 
     #[tokio::test]
     async fn extension_update_consent_uses_host_diff_and_executes_reviewed_revision() {
-        use srelens_capability::Annotations;
+        use lensai_capability::Annotations;
         use std::sync::Mutex;
         struct Yes(Arc<Mutex<Option<crate::policy::ConsentRequest>>>);
         #[async_trait::async_trait]
@@ -1597,7 +1597,7 @@ mod tests {
     /// cannot pass an install that then fails on its key, or the other way round.
     #[tokio::test]
     async fn extension_install_preview_checks_the_signature_and_key_the_install_names() {
-        use srelens_capability::Annotations;
+        use lensai_capability::Annotations;
         use std::sync::Mutex;
         struct Yes;
         #[async_trait::async_trait]
@@ -1635,7 +1635,7 @@ mod tests {
     /// changes in the prompt and the reviewed revision the host's.
     #[tokio::test]
     async fn package_installs_preview_what_the_host_reads_from_the_package() {
-        use srelens_capability::Annotations;
+        use lensai_capability::Annotations;
         use std::sync::Mutex;
         struct Yes(Arc<Mutex<Option<crate::policy::ConsentRequest>>>);
         #[async_trait::async_trait]
@@ -1727,7 +1727,7 @@ mod tests {
 
     #[tokio::test]
     async fn rejected_extension_preview_is_audited_without_running_install() {
-        use srelens_capability::Annotations;
+        use lensai_capability::Annotations;
         use std::sync::Mutex;
         struct Spy {
             records: Mutex<Vec<crate::audit::AuditRecord>>,
@@ -1817,7 +1817,7 @@ mod tests {
     /// looked at them.
     #[tokio::test]
     async fn a_denied_extension_settings_call_is_audited_without_its_setting_values() {
-        use srelens_capability::Annotations;
+        use lensai_capability::Annotations;
         use std::sync::Mutex;
         #[derive(Default)]
         struct Spy(Mutex<Vec<crate::audit::AuditRecord>>);
@@ -1878,7 +1878,7 @@ mod tests {
     #[tokio::test]
     async fn an_approved_settings_call_refused_by_the_capability_is_audited_without_the_refused_value(
     ) {
-        use srelens_capability::{Annotations, CapabilityError};
+        use lensai_capability::{Annotations, CapabilityError};
         use std::sync::Mutex;
         #[derive(Default)]
         struct Spy(Mutex<Vec<crate::audit::AuditRecord>>);
@@ -2534,7 +2534,7 @@ mod tests {
     }
 
     fn server_with_kinds_and_manifest(
-        handler: impl Fn(Value) -> Result<Value, srelens_capability::CapabilityError>
+        handler: impl Fn(Value) -> Result<Value, lensai_capability::CapabilityError>
             + Send
             + Sync
             + 'static,
@@ -2602,7 +2602,7 @@ mod tests {
     #[tokio::test]
     async fn resources_read_surfaces_a_capability_failure_as_internal_error() {
         let server = server_with_kinds_and_manifest(|_| {
-            Err(srelens_capability::CapabilityError::Handler("no such pod".to_string()))
+            Err(lensai_capability::CapabilityError::Handler("no such pod".to_string()))
         });
 
         let resp = handle_request(
@@ -3669,7 +3669,7 @@ mod tests {
         let saw: Arc<Mutex<Option<crate::policy::ConsentRequest>>> = Arc::new(Mutex::new(None));
         let mut reg = Registry::new();
         let mut cap = Capability::read_only("danger", "destructive", |_| async { Ok(json!({})) });
-        cap.annotations = srelens_capability::Annotations::MUTATING;
+        cap.annotations = lensai_capability::Annotations::MUTATING;
         reg.register(cap);
         let server = McpServer::new(Arc::new(reg)).with_policy(Arc::new(Saw(saw.clone())));
         let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -3735,7 +3735,7 @@ mod tests {
                 });
                 cap.input_schema = json!({"type": "object", "properties": {"context": {"type": "string"}}});
                 if mutating {
-                    cap.annotations = srelens_capability::Annotations::MUTATING;
+                    cap.annotations = lensai_capability::Annotations::MUTATING;
                 }
                 reg.register(cap);
             }

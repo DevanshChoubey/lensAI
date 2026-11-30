@@ -121,9 +121,9 @@ impl ValidationError {
 
 /// `text` with control and format characters written as `\u{…}` escapes.
 ///
-/// The rule lives in `srelens-capability` because a confirmation sentence
+/// The rule lives in `lensai-capability` because a confirmation sentence
 /// escapes its substituted values the same way and for the same reason (#661).
-use srelens_capability::escape_invisible as shown;
+use lensai_capability::escape_invisible as shown;
 
 impl fmt::Display for ValidationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

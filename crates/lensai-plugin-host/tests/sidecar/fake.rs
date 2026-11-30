@@ -4,7 +4,7 @@
 //! deadline, and a backoff is exactly its length.
 
 use serde_json::{json, Value};
-use srelens_plugin_host::sidecar::{
+use lensai_plugin_host::sidecar::{
     Enforcement, Exit, LaunchError, Launched, Launcher, Limits, Process, SidecarCommand,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};

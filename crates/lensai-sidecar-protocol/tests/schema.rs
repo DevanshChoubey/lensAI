@@ -2,14 +2,14 @@
 //! validates against. It must equal what this crate's types generate.
 
 use serde_json::{json, Value};
-use srelens_sidecar_protocol::{
+use lensai_sidecar_protocol::{
     code, schema, schema_file, Kind, MAX_MESSAGE_BYTES, METHODS, SIDECAR_API_VERSIONS,
 };
 use std::path::PathBuf;
 
 fn committed_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../schemas")
+        .join("../../testdata/backend/schemas")
         .join(schema_file())
 }
 
@@ -28,7 +28,7 @@ fn committed_text(schema: &Value) -> String {
     text + "\n"
 }
 
-/// Regenerate with `UPDATE_CATALOG=1 cargo test -p srelens-sidecar-protocol --test schema`,
+/// Regenerate with `UPDATE_CATALOG=1 cargo test -p lensai-sidecar-protocol --test schema`,
 /// the knob the manifest schema and the capability catalog use.
 #[test]
 fn committed_protocol_schema_matches_the_types() {
@@ -40,7 +40,7 @@ fn committed_protocol_schema_matches_the_types() {
     }
     let committed = std::fs::read_to_string(&path).unwrap_or_else(|_| {
         panic!(
-            "{} is missing: run UPDATE_CATALOG=1 cargo test -p srelens-sidecar-protocol --test schema",
+            "{} is missing: run UPDATE_CATALOG=1 cargo test -p lensai-sidecar-protocol --test schema",
             path.display()
         )
     });
@@ -48,7 +48,7 @@ fn committed_protocol_schema_matches_the_types() {
     // Parsed values, never text: key order depends on the workspace's serde_json features.
     assert!(
         committed == generated,
-        "{} is stale: run UPDATE_CATALOG=1 cargo test -p srelens-sidecar-protocol --test schema",
+        "{} is stale: run UPDATE_CATALOG=1 cargo test -p lensai-sidecar-protocol --test schema",
         path.display()
     );
 }
@@ -315,7 +315,7 @@ fn the_committed_schema_shows_every_white_space_character_as_an_escape() {
         .collect();
     assert!(
         hidden.is_empty(),
-        "{} holds raw {hidden:?}: run UPDATE_CATALOG=1 cargo test -p srelens-sidecar-protocol --test schema",
+        "{} holds raw {hidden:?}: run UPDATE_CATALOG=1 cargo test -p lensai-sidecar-protocol --test schema",
         committed_path().display()
     );
 }

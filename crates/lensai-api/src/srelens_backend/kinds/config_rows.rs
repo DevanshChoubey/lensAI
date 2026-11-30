@@ -2,10 +2,10 @@
 
 use super::common::{Meta, age_cell, name_cell, namespace_cell, non_negative, text, unknown};
 use lensai_core::{Cell, Tone};
-use srelens_kube::k8s_openapi::api::autoscaling::v2::{
+use lensai_kube::k8s_openapi::api::autoscaling::v2::{
     HorizontalPodAutoscaler, MetricSpec, MetricStatus,
 };
-use srelens_kube::k8s_openapi::api::core::v1::ConfigMap;
+use lensai_kube::k8s_openapi::api::core::v1::ConfigMap;
 use std::collections::BTreeMap;
 
 /// `ConfigMaps`: Name, Namespace, Keys, Age. Keys count `data` and `binaryData` together (the API

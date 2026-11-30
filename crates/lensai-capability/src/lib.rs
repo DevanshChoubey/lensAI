@@ -50,7 +50,7 @@ pub struct Capability {
     /// A schema says a field is a string; it cannot say that the string is one
     /// of two substitution tokens, that a JSON pointer stays under `spec`, or
     /// that a merge patch does not touch `metadata.finalizers`. Those rules
-    /// live with the handler that enforces them (`srelens_kube`'s action
+    /// live with the handler that enforces them (`lensai_kube`'s action
     /// primitives), and the broker runs the same closure where a binding is
     /// accepted — at install, and again when a stored app is reverified — so a
     /// manifest cannot be admitted holding a template the handler would refuse.

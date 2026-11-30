@@ -18,7 +18,7 @@ use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
 use super::protocol::{self, code, method, Incoming, RpcError, Violation};
 use super::tunnel::{self, OpenTunnel, Tunnel, TUNNEL_LANE};
 use super::Limits;
-use srelens_sidecar_protocol::{
+use lensai_sidecar_protocol::{
     CancelParams, HostConnectParams, HostConnectResult, RequestId, StreamCancelParams,
     StreamOpenParams, MAX_TUNNELS,
 };
@@ -33,7 +33,7 @@ pub const STREAM_BUFFER: usize = 64;
 /// its stdin could grow the host's memory without limit.
 pub const ANSWER_BUFFER: usize = 16;
 
-pub use srelens_sidecar_protocol::MAX_CALL_FIELD_BYTES;
+pub use lensai_sidecar_protocol::MAX_CALL_FIELD_BYTES;
 
 /// Why a request did not get an answer.
 #[derive(Debug, Clone, PartialEq)]
@@ -1723,7 +1723,7 @@ mod tests {
 
     use base64::engine::general_purpose::STANDARD as BASE64;
     use base64::Engine as _;
-    use srelens_sidecar_protocol::{
+    use lensai_sidecar_protocol::{
         HostConnectParams, MAX_TUNNELS, MAX_TUNNEL_CHUNK_BYTES, TUNNEL_WINDOW_BYTES,
     };
     use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};

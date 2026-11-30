@@ -4,7 +4,7 @@
 use super::*;
 use crate::extensions::http_test_support::{digest, server, stand_in_secret, Reply, Vault};
 use crate::extensions::tests::fake_core;
-use srelens_plugin_host::{secret_key, SECRET_STORE_PERMISSION};
+use lensai_plugin_host::{secret_key, SECRET_STORE_PERMISSION};
 
 fn policy(rules: Vec<HostRule>, loopback_http: bool) -> Policy {
     Policy {
@@ -430,7 +430,7 @@ fn broker(dir: &std::path::Path, vault: Arc<Vault>) -> (std::path::PathBuf, Regi
         &mut reg,
         path.clone(),
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
         vault,
     );
     (path, reg)

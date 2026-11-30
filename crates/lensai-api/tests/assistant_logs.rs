@@ -27,7 +27,7 @@ use lensai_core::{
     ProviderKind, Settings,
 };
 use serde_json::json;
-use srelens_llm::Turn;
+use lensai_llm::Turn;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 

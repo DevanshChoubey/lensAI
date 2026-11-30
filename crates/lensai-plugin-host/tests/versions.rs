@@ -5,7 +5,7 @@
 //! `jsonPathOverrides`. Everything that reads the binding's objects is rewritten for the
 //! version resolved, and nothing is ever read at a version the binding does not list.
 use serde_json::{json, Value};
-use srelens_plugin_host::{
+use lensai_plugin_host::{
     DetailSection, Manifest, ValidationCode, ValidationError, MAX_BINDING_VERSIONS,
 };
 
@@ -503,7 +503,7 @@ fn an_action_is_bound_only_once_its_reader_is_at_a_version() {
 
 #[test]
 fn the_flux_example_reads_releases_and_oci_sources_of_older_flux_too() {
-    let flux = Manifest::parse(include_str!("../../../examples/extensions/flux.json")).unwrap();
+    let flux = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/flux.json")).unwrap();
     assert_eq!(flux.accepted_versions("helmreleases"), ["v2", "v2beta2"]);
     assert_eq!(flux.accepted_versions("ocirepositories"), ["v1", "v1beta2"]);
     for binding in ["helmreleases", "ocirepositories"] {
@@ -518,8 +518,8 @@ fn the_flux_example_reads_releases_and_oci_sources_of_older_flux_too() {
 
 /// The real host registry, with the reader and the action primitive answering with
 /// the arguments they were called with instead of calling a cluster.
-fn echoing_core() -> std::sync::Arc<srelens_capability::Registry> {
-    let mut core = srelens_registry::build_registry();
+fn echoing_core() -> std::sync::Arc<lensai_capability::Registry> {
+    let mut core = lensai_registry::build_registry();
     for id in ["k8s.listCustomResource", "k8s.setFields", "k8s.annotate"] {
         let mut capability = core.get(id).unwrap().clone();
         capability.handler = std::sync::Arc::new(|args| Box::pin(async move { Ok(args) }));
@@ -531,7 +531,7 @@ fn echoing_core() -> std::sync::Arc<srelens_capability::Registry> {
 #[test]
 fn the_host_checks_a_multi_version_reader_and_its_action_against_their_targets() {
     let manifest = parse(&manifest());
-    let host = srelens_plugin_host::PluginHost::new(echoing_core());
+    let host = lensai_plugin_host::PluginHost::new(echoing_core());
     // `version` is chosen per cluster, so a reader that lists versions leaves it unbound.
     assert_eq!(
         host.binding_problems(0, &manifest, &manifest.capabilities[0]),
@@ -554,17 +554,17 @@ fn the_host_checks_a_multi_version_reader_and_its_action_against_their_targets()
 async fn a_reader_is_callable_only_at_a_resolved_version_and_its_action_goes_with_it() {
     let manifest = parse(&manifest());
     let grants = manifest.permission_names();
-    let host = srelens_plugin_host::PluginHost::new(echoing_core());
+    let host = lensai_plugin_host::PluginHost::new(echoing_core());
 
     // Unresolved, nothing reads HelmReleases or acts on them: no version was chosen.
-    let mut reg = srelens_capability::Registry::new();
+    let mut reg = lensai_capability::Registry::new();
     host.register(&mut reg, manifest.clone(), &grants).unwrap();
     assert!(reg.get("plugin/org.example.flux/helmreleases").is_none());
     assert!(reg.get("plugin/org.example.flux/suspend").is_none());
     assert!(reg.get("plugin/org.example.flux/kustomizations").is_some());
 
     let resolved = manifest.at_version("helmreleases", "v2beta2").unwrap();
-    let mut reg = srelens_capability::Registry::new();
+    let mut reg = lensai_capability::Registry::new();
     host.register(&mut reg, resolved, &grants).unwrap();
     let read = reg
         .invoke(
@@ -611,7 +611,7 @@ fn saved(value: Value) -> serde_json::Map<String, Value> {
 #[test]
 fn a_saved_setting_is_checked_by_an_action_on_a_multi_version_reader() {
     let manifest = parse(&with_setting());
-    let host = srelens_plugin_host::PluginHost::new(echoing_core());
+    let host = lensai_plugin_host::PluginHost::new(echoing_core());
     // The reader is checked as bound at a version, as at install: not refused for
     // lacking the `version` a cluster chooses.
     let found = host.settings_problems(&manifest, &saved(json!({"mode":"hard"})));
@@ -626,9 +626,9 @@ fn a_saved_setting_is_checked_by_an_action_on_a_multi_version_reader() {
 #[tokio::test]
 async fn a_request_interpolates_the_setting_into_the_resolved_version_binding() {
     let manifest = parse(&with_setting());
-    let host = srelens_plugin_host::PluginHost::new(echoing_core());
+    let host = lensai_plugin_host::PluginHost::new(echoing_core());
     let resolved = manifest.at_version("helmreleases", "v2beta2").unwrap();
-    let mut reg = srelens_capability::Registry::new();
+    let mut reg = lensai_capability::Registry::new();
     host.register_with_settings(
         &mut reg,
         resolved,

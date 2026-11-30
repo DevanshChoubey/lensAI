@@ -8,19 +8,19 @@ use lensai_core::{
     Cell, ContextId, DetailSection, KindRow, ObjectLink, ResourceKind, ResultScope, SectionBody,
     Tone,
 };
-use srelens_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
-use srelens_kube::k8s_openapi::api::batch::v1::{CronJob, Job};
-use srelens_kube::k8s_openapi::api::core::v1::{
+use lensai_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
+use lensai_kube::k8s_openapi::api::batch::v1::{CronJob, Job};
+use lensai_kube::k8s_openapi::api::core::v1::{
     ConfigMap, PersistentVolume, PersistentVolumeClaim, Pod,
 };
-use srelens_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
-use srelens_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
-use srelens_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding};
-use srelens_kube::k8s_openapi::api::storage::v1::StorageClass;
-use srelens_kube::k8s_openapi::serde::de::DeserializeOwned;
-use srelens_kube::k8s_openapi::serde_json;
-use srelens_kube::kube;
-use srelens_kube::kube::core::Status;
+use lensai_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
+use lensai_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
+use lensai_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding};
+use lensai_kube::k8s_openapi::api::storage::v1::StorageClass;
+use lensai_kube::k8s_openapi::serde::de::DeserializeOwned;
+use lensai_kube::k8s_openapi::serde_json;
+use lensai_kube::kube;
+use lensai_kube::kube::core::Status;
 
 fn parse<K: DeserializeOwned>(json: &str) -> K {
     serde_json::from_str(json).expect("fixture parses")

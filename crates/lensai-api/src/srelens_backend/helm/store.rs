@@ -8,9 +8,9 @@ use super::decode::parse_secret_name;
 use super::rows::RawRevision;
 use crate::srelens_backend::kube_error::{CallError, call};
 use lensai_core::zero_in_place;
-use srelens_kube::k8s_openapi::api::core::v1::Secret;
-use srelens_kube::kube::Api;
-use srelens_kube::kube::api::ListParams;
+use lensai_kube::k8s_openapi::api::core::v1::Secret;
+use lensai_kube::kube::Api;
+use lensai_kube::kube::api::ListParams;
 
 /// Why a read of one release's revisions failed.
 pub(super) enum ReadFail {

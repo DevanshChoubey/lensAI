@@ -3,7 +3,7 @@
 
 use super::convert::parse_time;
 use lensai_core::{CondState, GwCondition, Known};
-use srelens_kube::k8s_openapi::serde_json::Value;
+use lensai_kube::k8s_openapi::serde_json::Value;
 use std::time::SystemTime;
 
 /// A string field.

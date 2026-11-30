@@ -3,7 +3,7 @@
 
 use super::meta::{SecretMeta, base64_decoded_len, convert, secret_row};
 use super::reveal::version_matches;
-use srelens_kube::k8s_openapi::serde_json;
+use lensai_kube::k8s_openapi::serde_json;
 
 /// The plaintext the sentinel tests look for. Its base64 is `SENTINEL_B64`.
 const SENTINEL: &str = "SENTINEL-hunter2-xyzzy";

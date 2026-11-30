@@ -24,11 +24,11 @@ use crate::terminal::{
 };
 use futures::channel::mpsc::Sender;
 use lensai_core::{QueryError, QueryErrorKind, Target};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::core::v1::Pod;
-use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::Status;
-use srelens_kube::kube::Api;
-use srelens_kube::kube::api::{AttachParams, AttachedProcess, TerminalSize};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::core::v1::Pod;
+use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::Status;
+use lensai_kube::kube::Api;
+use lensai_kube::kube::api::{AttachParams, AttachedProcess, TerminalSize};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -464,7 +464,7 @@ pub(super) fn exec(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_kube::k8s_openapi::serde_json::{self, json};
+    use lensai_kube::k8s_openapi::serde_json::{self, json};
 
     fn pod(value: serde_json::Value) -> Pod {
         serde_json::from_value(value).expect("a pod")

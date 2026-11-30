@@ -14,10 +14,10 @@ use lensai_core::esync::{
 use lensai_core::{
     ContextId, CustomObject, NamespaceScope, OperatorFamily, OperatorPresence, QueryResult, Target,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::core::v1::{Pod, Secret};
-use srelens_kube::kube::api::ListParams;
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::core::v1::{Pod, Secret};
+use lensai_kube::kube::api::ListParams;
+use lensai_kube::kube::{Api, Client};
 use std::sync::Arc;
 
 fn target(context: &ContextId, namespace: Option<&str>, kind: &str) -> Target {
@@ -140,7 +140,7 @@ async fn pod_uses(
             list.items
                 .iter()
                 .filter_map(|pod| {
-                    secret_uses(&srelens_kube::k8s_openapi::serde_json::to_value(pod).ok()?)
+                    secret_uses(&lensai_kube::k8s_openapi::serde_json::to_value(pod).ok()?)
                 })
                 .filter(|p| !p.uses.is_empty())
                 .collect(),

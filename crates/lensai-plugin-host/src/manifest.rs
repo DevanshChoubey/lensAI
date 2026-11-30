@@ -2,8 +2,8 @@ use crate::{ValidationCode as Code, ValidationError, ValidationErrors};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use srelens_capability::status::{self, StatusRule};
-use srelens_capability::{Predicate, ReferenceFormat, MAX_PREDICATES};
+use lensai_capability::status::{self, StatusRule};
+use lensai_capability::{Predicate, ReferenceFormat, MAX_PREDICATES};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod builtin;
@@ -153,7 +153,7 @@ const fn api_0_4_filter(path: &'static str) -> ApiField {
 }
 
 fn uses_filter(_manifest: &Value, path: &str) -> bool {
-    srelens_capability::path_uses_filter(path)
+    lensai_capability::path_uses_filter(path)
 }
 
 /// Whether a binding's `target` is one of API 0.5's pod targets (#567).
@@ -239,7 +239,7 @@ pub const API_FIELDS: &[ApiField] = &[
         removed: None,
         form: Some(ApiForm {
             name: "a settings-backed duration",
-            matches: |_manifest, text| srelens_capability::settings::mentions_setting(text),
+            matches: |_manifest, text| lensai_capability::settings::mentions_setting(text),
         }),
     },
     // Added to API 0.3 in place while the platform was being built, then moved to a line
@@ -969,7 +969,7 @@ pub struct DetailLink {
 /// Reports every declared predicate the host will not evaluate, at the field
 /// that has to change.
 ///
-/// The rule itself is `Predicate::check` in `srelens-capability`, which the
+/// The rule itself is `Predicate::check` in `lensai-capability`, which the
 /// action primitives run again on the way to the cluster. This is the same
 /// rule read at the place a person can fix it, not a second one: a list that
 /// passes here cannot be refused there, and one refused there could not have
@@ -1023,10 +1023,10 @@ fn identifier(value: &str) -> bool {
 /// override or a zero-width space. Text shown as an app's identity refuses them, because
 /// they can make it display differently from what it holds.
 ///
-/// Re-exported from `srelens-capability`, which holds the single copy of the ranges: the
+/// Re-exported from `lensai-capability`, which holds the single copy of the ranges: the
 /// confirmation sentences a capability renders (#661) need the same rule and this crate
 /// sits above that one, so the table moved down rather than being written twice.
-pub use srelens_capability::is_format_character;
+pub use lensai_capability::is_format_character;
 
 fn label(value: &str) -> bool {
     !value.trim().is_empty()
@@ -2176,7 +2176,7 @@ impl Manifest {
             }
             if let Some(path) = &matching.path {
                 let path_at = format!("{at}.match.path");
-                if let Err(why) = srelens_capability::check_link_path(path) {
+                if let Err(why) = lensai_capability::check_link_path(path) {
                     problems.push(Code::InvalidBinding, path_at, why);
                 } else if link.from == "/Secret" {
                     // A Secret's body is its values: the host reads none of it for an app.

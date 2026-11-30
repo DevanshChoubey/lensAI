@@ -1,13 +1,17 @@
 [package]
-name = "srelens-plugin-host"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+name = "lensai-plugin-host"
+description = "Extension contract, declarative capability broker and sandboxed sidecar host."
+# Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30 (LICENSE-MIT).
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+repository.workspace = true
+publish = false
 
 [dependencies]
-srelens-capability = { path = "../capability" }
+lensai-capability = { path = "../lensai-capability" }
 # The sidecar wire's constants and message types, shared with the SDKs (#576).
-srelens-sidecar-protocol = { path = "../../sdk/protocol" }
+lensai-sidecar-protocol = { path = "../lensai-sidecar-protocol" }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: without it serde_json reads about a third of doubles back one step
 # off, so a manifest argument changed each time a manifest was stored and read, and a
@@ -18,7 +22,7 @@ schemars = "0.8"
 semver = "1"
 # A `url` setting (#542) is parsed, not pattern-matched, so a scheme or
 # credentials in it cannot hide behind unusual spelling. Already in the
-# workspace through srelens-capability.
+# workspace through lensai-capability.
 url = "2"
 # Redacting an app's log lines (#575): matching is linear in the line, so a
 # line a sidecar writes cannot make it slow. Already in the lockfile.
@@ -31,7 +35,7 @@ tokio = { version = "1", features = ["rt", "sync", "time", "io-util", "process",
 # Windows AppContainer profile is. Already in the lockfile.
 sha2 = "0.10"
 # Pod tunnel bytes travel base64 in `tunnel/data` frames (#1091). Already in
-# the lockfile through srelens-kube.
+# the lockfile through lensai-kube.
 base64 = "0.22"
 
 [target.'cfg(unix)'.dependencies]
@@ -68,19 +72,19 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [features]
-# Exposes `srelens_plugin_host::fuzzing` to the fuzz targets in `fuzz/` and to
-# srelens-registry's property tests. Test support, not an API.
+# Exposes `lensai_plugin_host::fuzzing` to the fuzz targets in `fuzz/` and to
+# lensai-registry's property tests. Test support, not an API.
 fuzzing = []
 
 [dev-dependencies]
-srelens-registry = { path = "../registry" }
-srelens-mcp = { path = "../mcp" }
+lensai-registry = { path = "../lensai-registry" }
+lensai-capability-mcp = { path = "../lensai-capability-mcp" }
 tokio = { version = "1", features = ["macros", "rt", "io-std", "test-util"] }
 tempfile = "3"
 proptest = { version = "1", default-features = false, features = ["std"] }
 # The protocol's schema is generated only with its `schema` feature, off by
 # default for sidecar authors; the broker's tests and `tests/sidecar` read it.
-srelens-sidecar-protocol = { path = "../../sdk/protocol", features = ["schema"] }
+lensai-sidecar-protocol = { path = "../lensai-sidecar-protocol", features = ["schema"] }
 # Holds what srelens writes, and the broker's `host/*` checks, to the committed
 # sidecar protocol schema (#576). No default features: see sdk/protocol/Cargo.toml.
 jsonschema = { version = "0.58", default-features = false }

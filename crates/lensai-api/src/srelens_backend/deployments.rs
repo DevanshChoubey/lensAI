@@ -10,13 +10,13 @@ use lensai_core::{
     ConditionStatus, ContextId, DeploymentCondition, DeploymentRow, DeploymentStrategy,
     NamespaceScope, RolloutState, Target,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::apps::v1::{
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::apps::v1::{
     Deployment, DeploymentCondition as KubeCondition, DeploymentStrategy as KubeStrategy,
 };
-use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
-use srelens_kube::k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
-use srelens_kube::kube::Api;
+use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
+use lensai_kube::k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
+use lensai_kube::kube::Api;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -172,7 +172,7 @@ pub(super) fn deployment_row(deployment: &Deployment) -> Result<DeploymentRow, S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_kube::k8s_openapi::serde_json::{Value, from_value, json};
+    use lensai_kube::k8s_openapi::serde_json::{Value, from_value, json};
     use std::time::{Duration, UNIX_EPOCH};
 
     // provenance of every fixture here: derived from the Kubernetes API reference for apps/v1

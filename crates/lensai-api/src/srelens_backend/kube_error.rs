@@ -2,8 +2,8 @@
 
 use super::classify::query_error;
 use lensai_core::{QueryError, QueryErrorKind, Target};
-use srelens_kube::connect::request_timeout;
-use srelens_kube::kube;
+use lensai_kube::connect::request_timeout;
+use lensai_kube::kube;
 use std::future::Future;
 
 /// How a one-shot kube-rs call failed.
@@ -85,7 +85,7 @@ pub(super) async fn call<T>(
 mod tests {
     use super::*;
     use lensai_core::ContextId;
-    use srelens_kube::kube::core::Status;
+    use lensai_kube::kube::core::Status;
 
     fn target() -> Target {
         Target {

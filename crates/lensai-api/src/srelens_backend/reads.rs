@@ -10,20 +10,20 @@ use lensai_core::{
     ContextId, Freshness, ObjectRef, PodDetail, QueryError, QueryErrorKind, QueryResult,
     ResourceKind, ResultScope, Snapshot, Target,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::apps::v1::{DaemonSet, Deployment, StatefulSet};
-use srelens_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
-use srelens_kube::k8s_openapi::api::batch::v1::{CronJob, Job};
-use srelens_kube::k8s_openapi::api::core::v1::{
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::apps::v1::{DaemonSet, Deployment, StatefulSet};
+use lensai_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
+use lensai_kube::k8s_openapi::api::batch::v1::{CronJob, Job};
+use lensai_kube::k8s_openapi::api::core::v1::{
     ConfigMap, Event, Namespace, Node, PersistentVolume, PersistentVolumeClaim, Pod, Service,
     ServiceAccount,
 };
-use srelens_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
-use srelens_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding};
-use srelens_kube::k8s_openapi::api::storage::v1::StorageClass;
-use srelens_kube::kube::core::{ApiResource, DynamicObject};
-use srelens_kube::kube::{Api, Client};
-use srelens_kube::manifest::{get_in_server_order, readable_manifest};
+use lensai_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
+use lensai_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding};
+use lensai_kube::k8s_openapi::api::storage::v1::StorageClass;
+use lensai_kube::kube::core::{ApiResource, DynamicObject};
+use lensai_kube::kube::{Api, Client};
+use lensai_kube::manifest::{get_in_server_order, readable_manifest};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
@@ -189,7 +189,7 @@ pub(super) fn get_yaml(
 mod tests {
     use super::*;
     use lensai_core::ContextId;
-    use srelens_kube::k8s_openapi::serde_json::{Value, json};
+    use lensai_kube::k8s_openapi::serde_json::{Value, json};
 
     // provenance of the fixture: derived from the Kubernetes API reference (Pod v1 and ObjectMeta
     // v1, https://kubernetes.io/docs/reference/kubernetes-api/common-definitions/object-meta/),
@@ -373,7 +373,7 @@ mod tests {
     async fn a_namespace_mismatch_is_refused_before_any_request() {
         // provenance: derived from the Kubernetes API reference scopes: Pod and Event are
         // namespaced, Namespace and Node are cluster-scoped (see `ResourceKind::is_namespaced`).
-        let client = srelens_kube::kube::Client::try_from(srelens_kube::kube::Config::new(
+        let client = lensai_kube::kube::Client::try_from(lensai_kube::kube::Config::new(
             "https://10.0.0.1:6443".parse().expect("uri"),
         ))
         .expect("client");

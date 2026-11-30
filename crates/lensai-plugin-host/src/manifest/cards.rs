@@ -8,8 +8,8 @@ use crate::{ValidationCode as Code, ValidationErrors};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use srelens_capability::settings::{self, SettingType};
-use srelens_capability::{check_path, CardPredicate};
+use lensai_capability::settings::{self, SettingType};
+use lensai_capability::{check_path, CardPredicate};
 
 /// Most dashboard cards one manifest may declare.
 pub const MAX_DASHBOARD_CARDS: usize = 16;

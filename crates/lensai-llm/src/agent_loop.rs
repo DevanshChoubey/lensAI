@@ -4,7 +4,7 @@
 //! `ToolInvoker` traits so it is unit-tested with stubs and run with real
 //! network clients unchanged.
 
-use srelens_agent::event::{AgentEvent, ToolStatus};
+use lensai_agent_cli::event::{AgentEvent, ToolStatus};
 
 use crate::error::LlmError;
 use crate::provider::{Provider, ToolInvoker};
@@ -190,7 +190,7 @@ async fn invoke_one(
             let is_error = res.is_error || res.denied;
             // The row's summary reads the same text the model is given (#385),
             // so the two never tell different stories about one call.
-            let summary = srelens_agent::event::summarize_result(&content, is_error);
+            let summary = lensai_agent_cli::event::summarize_result(&content, is_error);
             on_event(AgentEvent::ToolResult {
                 id: call.id.clone(),
                 status,
@@ -206,7 +206,7 @@ async fn invoke_one(
         Err(e) => {
             let err_str = e.to_string();
             let content = cap_tool_result_content(&call.name, &err_str);
-            let summary = srelens_agent::event::summarize_result(&content, true);
+            let summary = lensai_agent_cli::event::summarize_result(&content, true);
             on_event(AgentEvent::ToolResult {
                 id: call.id.clone(),
                 status: ToolStatus::Error,

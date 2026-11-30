@@ -127,7 +127,7 @@ impl CapabilityInfo {
 
 /// Every capability the pinned srelens backend registers, sorted by id (rule A7).
 pub fn capabilities() -> Vec<CapabilityInfo> {
-    let mut out: Vec<CapabilityInfo> = srelens_registry::capability_catalog()
+    let mut out: Vec<CapabilityInfo> = lensai_registry::capability_catalog()
         .into_iter()
         .map(|entry| CapabilityInfo {
             risk: risk_of(entry.read_only, entry.destructive),

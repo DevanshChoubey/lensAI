@@ -10,9 +10,9 @@ use super::patch_actions::{dry_run_result, patch_outcome, patch_params};
 use crate::backend::BoxFuture;
 use crate::merge_patch::target_of_patch;
 use lensai_core::{ActionOutcome, DryRun, GatedPatchTarget, QueryError};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::serde_json::Value;
-use srelens_kube::kube::api::Patch;
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::serde_json::Value;
+use lensai_kube::kube::api::Patch;
 use std::sync::Arc;
 
 pub(super) fn prepare_status_patch(

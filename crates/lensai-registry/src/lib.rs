@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::json;
-use srelens_capability::{Capability, Registry};
-use srelens_kube::client_cache::ClientCache;
+use lensai_capability::{Capability, Registry};
+use lensai_kube::client_cache::ClientCache;
 
 mod catalog;
 mod durable;
@@ -33,12 +33,12 @@ pub use extensions::{
     TrustRoot, MAX_POLICY_BYTES,
 };
 /// Who confirms a sidecar's gated call (#573): a host's own, or `NoConsent`.
-pub use srelens_plugin_host::sidecar::{
+pub use lensai_plugin_host::sidecar::{
     AppIdentity as SidecarApp, Consent as SidecarConsent, ConsentRequest as SidecarConsentRequest,
     NoConsent,
 };
 /// Making `.srelens-extension` packages (#562): what a publisher runs before a release, and
-/// what `cargo run -p srelens-registry --example pack-extension` wraps.
+/// what `cargo run -p lensai-registry --example pack-extension` wraps.
 pub mod extension_package {
     pub use crate::extensions::package::{digest_list, pack, MAX_PACKAGE_BYTES};
 }
@@ -48,7 +48,7 @@ pub use extensions::{declares_secret_setting, SECRET_STORE_ANNOTATIONS};
 pub use settings::default_settings_path;
 /// The secret store a host supplies for apps' secret settings (#543), so a
 /// host implements it against this crate alone.
-pub use srelens_plugin_host::{NoSecretStore, SecretStore, SecretValue, SECRET_STORE_PERMISSION};
+pub use lensai_plugin_host::{NoSecretStore, SecretStore, SecretValue, SECRET_STORE_PERMISSION};
 
 // Test-only: every consumer of this module — `render_catalog` (regenerated via
 // `UPDATE_CATALOG=1 cargo test`), the doc-scan tests below, and mcp_docs.rs's
@@ -65,7 +65,7 @@ pub fn capability_catalog() -> Vec<CatalogEntry> {
     catalog_of(&build_registry())
 }
 
-pub use srelens_kube::connect::{default_kubeconfig_dir, managed_kubeconfig_files};
+pub use lensai_kube::connect::{default_kubeconfig_dir, managed_kubeconfig_files};
 
 /// The STATIC kubeconfig sources: every `$KUBECONFIG` entry, else
 /// `$HOME/.kube/config`.
@@ -80,7 +80,7 @@ pub fn kubeconfig_paths_in_home(home: &std::path::Path) -> Vec<PathBuf> {
     let dot_kube = home.join(".kube");
     let mut paths = vec![dot_kube.join("config")];
     if dot_kube.is_dir() {
-        for file in srelens_kube::connect::discover_kubeconfig_files_in(&dot_kube) {
+        for file in lensai_kube::connect::discover_kubeconfig_files_in(&dot_kube) {
             if !paths.contains(&file) {
                 paths.push(file);
             }
@@ -125,7 +125,7 @@ pub fn default_kubeconfig_paths() -> Vec<PathBuf> {
 /// reuse wants [`default_kubeconfig_paths`] plus a live folder read instead.
 pub fn all_kubeconfig_paths() -> Vec<PathBuf> {
     let mut paths = default_kubeconfig_paths();
-    for managed in srelens_kube::connect::managed_kubeconfig_files() {
+    for managed in lensai_kube::connect::managed_kubeconfig_files() {
         if !paths.contains(&managed) {
             paths.push(managed);
         }
@@ -144,8 +144,8 @@ pub fn default_kubeconfig_path() -> PathBuf {
 /// Blocking HTTP GET for Toolbox tool downloads. Called only from inside
 /// `spawn_blocking` (the install capabilities), so blocking here is fine. A
 /// non-2xx or transport error maps to the retryable `Download` variant.
-fn http_get(url: &str) -> Result<Vec<u8>, srelens_kube::toolbox_install::InstallError> {
-    use srelens_kube::toolbox_install::{
+fn http_get(url: &str) -> Result<Vec<u8>, lensai_kube::toolbox_install::InstallError> {
+    use lensai_kube::toolbox_install::{
         ambient_github_token, github_api_wants_auth, InstallError,
     };
     let client = reqwest::blocking::Client::builder()
@@ -185,8 +185,8 @@ fn http_get(url: &str) -> Result<Vec<u8>, srelens_kube::toolbox_install::Install
 pub fn run_tool(
     bin: &std::path::Path,
     args: &[&str],
-) -> Result<(), srelens_kube::toolbox_install::InstallError> {
-    use srelens_kube::toolbox_install::InstallError;
+) -> Result<(), lensai_kube::toolbox_install::InstallError> {
+    use lensai_kube::toolbox_install::InstallError;
     let output = std::process::Command::new(bin)
         .args(args)
         .output()
@@ -203,9 +203,9 @@ pub fn run_tool(
 /// Run `kubectl-krew` with args, returning stdout (or stderr as an error).
 /// Prefers the krew shim under `~/.krew/bin`, falling back to PATH. Called
 /// inside spawn_blocking by the plugin capabilities.
-fn run_krew(args: &[&str]) -> Result<String, srelens_kube::toolbox_install::InstallError> {
-    use srelens_kube::toolbox_install::InstallError;
-    let shim = srelens_kube::toolbox::krew_bin_dir().join("kubectl-krew");
+fn run_krew(args: &[&str]) -> Result<String, lensai_kube::toolbox_install::InstallError> {
+    use lensai_kube::toolbox_install::InstallError;
+    let shim = lensai_kube::toolbox::krew_bin_dir().join("kubectl-krew");
     let bin = if shim.is_file() {
         shim
     } else {
@@ -235,7 +235,7 @@ fn tool_version(name: &str, path: &std::path::Path) -> Option<String> {
     };
     let output = std::process::Command::new(path).args(args).output().ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
-    srelens_kube::toolbox::first_semver(&text)
+    lensai_kube::toolbox::first_semver(&text)
 }
 
 /// Build the registry with a freshly-created client cache. Used by the MCP
@@ -336,13 +336,13 @@ pub fn build_registry_and_app_streams(
         cache,
         kubeconfig_paths,
         settings_path,
-        Arc::new(srelens_plugin_host::NoSecretStore),
+        Arc::new(lensai_plugin_host::NoSecretStore),
     )
 }
 
 /// [`build_registry_and_app_streams`], with `secrets` keeping apps' secret
 /// settings (#543). A store the host does not have is
-/// [`srelens_plugin_host::NoSecretStore`], which stores and deletes nothing.
+/// [`lensai_plugin_host::NoSecretStore`], which stores and deletes nothing.
 pub fn build_registry_app_streams_and_secrets(
     cache: Arc<ClientCache>,
     kubeconfig_paths: Vec<PathBuf>,
@@ -371,7 +371,7 @@ pub fn build_registry_with_paths_settings_and_trust(
         cache,
         kubeconfig_paths,
         Some(settings_path),
-        Arc::new(srelens_plugin_host::NoSecretStore),
+        Arc::new(lensai_plugin_host::NoSecretStore),
         trust,
     )
     .0
@@ -426,164 +426,164 @@ fn build_with(
     });
 
     reg.register(match kubeconfigs {
-        Kubeconfigs::Local => srelens_kube::contexts::list_contexts_capability(
+        Kubeconfigs::Local => lensai_kube::contexts::list_contexts_capability(
             cache.clone(),
             kubeconfig_paths.clone(),
-            srelens_kube::connect::default_kubeconfig_dir(),
+            lensai_kube::connect::default_kubeconfig_dir(),
         ),
-        Kubeconfigs::OwnOnly => srelens_kube::contexts::list_own_contexts_capability(
+        Kubeconfigs::OwnOnly => lensai_kube::contexts::list_own_contexts_capability(
             cache.clone(),
             kubeconfig_paths.clone(),
         ),
     });
-    reg.register(srelens_kube::contexts::delete_context_capability(
+    reg.register(lensai_kube::contexts::delete_context_capability(
         cache.clone(),
     ));
 
-    reg.register(srelens_kube::toolbox::diagnose_context_capability(
+    reg.register(lensai_kube::toolbox::diagnose_context_capability(
         kubeconfig_paths.clone(),
-        srelens_kube::toolbox::SearchPaths::from_env(),
+        lensai_kube::toolbox::SearchPaths::from_env(),
         |path| path.is_file(),
     ));
-    reg.register(srelens_kube::toolbox::install_kubectl_capability(
-        srelens_kube::toolbox::srelens_bin_dir(),
+    reg.register(lensai_kube::toolbox::install_kubectl_capability(
+        lensai_kube::toolbox::srelens_bin_dir(),
         http_get,
     ));
-    reg.register(srelens_kube::toolbox::install_helm_capability(
-        srelens_kube::toolbox::srelens_bin_dir(),
+    reg.register(lensai_kube::toolbox::install_helm_capability(
+        lensai_kube::toolbox::srelens_bin_dir(),
         http_get,
     ));
-    reg.register(srelens_kube::toolbox::install_krew_capability(
+    reg.register(lensai_kube::toolbox::install_krew_capability(
         std::env::temp_dir(),
         http_get,
         run_tool,
     ));
-    reg.register(srelens_kube::toolbox::status_capability(
-        srelens_kube::toolbox::SearchPaths::from_env(),
+    reg.register(lensai_kube::toolbox::status_capability(
+        lensai_kube::toolbox::SearchPaths::from_env(),
         vec![
-            srelens_kube::toolbox::srelens_bin_dir(),
-            srelens_kube::toolbox::krew_bin_dir(),
+            lensai_kube::toolbox::srelens_bin_dir(),
+            lensai_kube::toolbox::krew_bin_dir(),
         ],
         |path| path.is_file(),
         tool_version,
     ));
-    reg.register(srelens_kube::toolbox::search_plugins_capability(run_krew));
-    reg.register(srelens_kube::toolbox::install_plugin_capability(run_krew));
-    reg.register(srelens_kube::toolbox::upgrade_plugin_capability(run_krew));
-    reg.register(srelens_kube::toolbox::remove_plugin_capability(run_krew));
+    reg.register(lensai_kube::toolbox::search_plugins_capability(run_krew));
+    reg.register(lensai_kube::toolbox::install_plugin_capability(run_krew));
+    reg.register(lensai_kube::toolbox::upgrade_plugin_capability(run_krew));
+    reg.register(lensai_kube::toolbox::remove_plugin_capability(run_krew));
 
-    reg.register(srelens_kube::connect::cluster_info_capability(
+    reg.register(lensai_kube::connect::cluster_info_capability(
         cache.clone(),
     ));
     // The overview rail's control-plane facts. Deliberately separate from the
     // reachability probe above, which runs for every cluster on every launch.
-    reg.register(srelens_kube::connect::cluster_facts_capability(
+    reg.register(lensai_kube::connect::cluster_facts_capability(
         cache.clone(),
     ));
     // Add-cluster form support (desktop + web): synthesize a kubeconfig from
     // form fields, and probe a kubeconfig's reachability before saving it.
-    reg.register(srelens_kube::cluster_synth::synthesize_cluster_capability());
-    reg.register(srelens_kube::connect::test_cluster_connection_capability());
-    reg.register(srelens_kube::workloads::list_namespaces_capability(
+    reg.register(lensai_kube::cluster_synth::synthesize_cluster_capability());
+    reg.register(lensai_kube::connect::test_cluster_connection_capability());
+    reg.register(lensai_kube::workloads::list_namespaces_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::workloads::list_pods_capability(cache.clone()));
-    reg.register(srelens_kube::workload_images::list_workload_images_capability(cache.clone()));
-    reg.register(srelens_kube::workloads::pods_for_selector_capability(
+    reg.register(lensai_kube::workloads::list_pods_capability(cache.clone()));
+    reg.register(lensai_kube::workload_images::list_workload_images_capability(cache.clone()));
+    reg.register(lensai_kube::workloads::pods_for_selector_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::workloads::pods_on_node_capability(
+    reg.register(lensai_kube::workloads::pods_on_node_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::logs::pod_logs_capability(cache.clone()));
-    reg.register(srelens_kube::endpoint_query::query_pod_endpoint_capability(
+    reg.register(lensai_kube::logs::pod_logs_capability(cache.clone()));
+    reg.register(lensai_kube::endpoint_query::query_pod_endpoint_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::deployments::list_deployments_capability(
+    reg.register(lensai_kube::deployments::list_deployments_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::deployments::list_replicasets_capability(
+    reg.register(lensai_kube::deployments::list_replicasets_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::statefulsets::list_statefulsets_capability(
+    reg.register(lensai_kube::statefulsets::list_statefulsets_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::daemonsets::list_daemonsets_capability(
+    reg.register(lensai_kube::daemonsets::list_daemonsets_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::jobs::list_jobs_capability(cache.clone()));
-    reg.register(srelens_kube::cronjobs::list_cronjobs_capability(
+    reg.register(lensai_kube::jobs::list_jobs_capability(cache.clone()));
+    reg.register(lensai_kube::cronjobs::list_cronjobs_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::cronjobs::cronjob_set_suspend_capability(
+    reg.register(lensai_kube::cronjobs::cronjob_set_suspend_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::cronjobs::cronjob_trigger_now_capability(
+    reg.register(lensai_kube::cronjobs::cronjob_trigger_now_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::configmaps::list_configmaps_capability(
+    reg.register(lensai_kube::configmaps::list_configmaps_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::secrets::list_secrets_capability(
+    reg.register(lensai_kube::secrets::list_secrets_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::resourcequotas::list_resourcequotas_capability(cache.clone()));
-    reg.register(srelens_kube::limitranges::list_limitranges_capability(
+    reg.register(lensai_kube::resourcequotas::list_resourcequotas_capability(cache.clone()));
+    reg.register(lensai_kube::limitranges::list_limitranges_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::services::list_services_capability(
+    reg.register(lensai_kube::services::list_services_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::ingresses::list_ingresses_capability(
+    reg.register(lensai_kube::ingresses::list_ingresses_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::endpoints::list_endpoints_capability(
+    reg.register(lensai_kube::endpoints::list_endpoints_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::endpointslices::list_endpointslices_capability(cache.clone()));
-    reg.register(srelens_kube::networkpolicies::list_networkpolicies_capability(cache.clone()));
-    reg.register(srelens_kube::pvcs::list_pvcs_capability(cache.clone()));
-    reg.register(srelens_kube::pvcs::pods_for_pvc_capability(cache.clone()));
-    reg.register(srelens_kube::persistentvolumes::list_pvs_capability(
+    reg.register(lensai_kube::endpointslices::list_endpointslices_capability(cache.clone()));
+    reg.register(lensai_kube::networkpolicies::list_networkpolicies_capability(cache.clone()));
+    reg.register(lensai_kube::pvcs::list_pvcs_capability(cache.clone()));
+    reg.register(lensai_kube::pvcs::pods_for_pvc_capability(cache.clone()));
+    reg.register(lensai_kube::persistentvolumes::list_pvs_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::storageclasses::list_storageclasses_capability(cache.clone()));
-    reg.register(srelens_kube::serviceaccounts::list_serviceaccounts_capability(cache.clone()));
-    reg.register(srelens_kube::serviceaccounts::pods_for_service_account_capability(cache.clone()));
+    reg.register(lensai_kube::storageclasses::list_storageclasses_capability(cache.clone()));
+    reg.register(lensai_kube::serviceaccounts::list_serviceaccounts_capability(cache.clone()));
+    reg.register(lensai_kube::serviceaccounts::pods_for_service_account_capability(cache.clone()));
     reg.register(
-        srelens_kube::serviceaccounts::bindings_for_service_account_capability(cache.clone()),
+        lensai_kube::serviceaccounts::bindings_for_service_account_capability(cache.clone()),
     );
-    reg.register(srelens_kube::roles::list_roles_capability(cache.clone()));
-    reg.register(srelens_kube::roles::list_clusterroles_capability(
+    reg.register(lensai_kube::roles::list_roles_capability(cache.clone()));
+    reg.register(lensai_kube::roles::list_clusterroles_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::rolebindings::list_rolebindings_capability(
+    reg.register(lensai_kube::rolebindings::list_rolebindings_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::rolebindings::list_clusterrolebindings_capability(cache.clone()));
-    reg.register(srelens_kube::actions::delete_pod_capability(cache.clone()));
-    reg.register(srelens_kube::actions::evict_pod_capability(cache.clone()));
-    reg.register(srelens_kube::actions::delete_resource_capability(
+    reg.register(lensai_kube::rolebindings::list_clusterrolebindings_capability(cache.clone()));
+    reg.register(lensai_kube::actions::delete_pod_capability(cache.clone()));
+    reg.register(lensai_kube::actions::evict_pod_capability(cache.clone()));
+    reg.register(lensai_kube::actions::delete_resource_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::actions::scale_capability(cache.clone()));
-    reg.register(srelens_kube::actions::rollout_restart_capability(
+    reg.register(lensai_kube::actions::scale_capability(cache.clone()));
+    reg.register(lensai_kube::actions::rollout_restart_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::deployments::rollout_undo_capability(
+    reg.register(lensai_kube::deployments::rollout_undo_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::actions::update_config_data_capability(
+    reg.register(lensai_kube::actions::update_config_data_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::actions::cordon_node_capability(cache.clone()));
-    reg.register(srelens_kube::actions::drain_node_capability(cache.clone()));
-    reg.register(srelens_kube::debug::debug_pod_capability(cache.clone()));
-    reg.register(srelens_kube::debug::node_debug_pod_capability(
+    reg.register(lensai_kube::actions::cordon_node_capability(cache.clone()));
+    reg.register(lensai_kube::actions::drain_node_capability(cache.clone()));
+    reg.register(lensai_kube::debug::debug_pod_capability(cache.clone()));
+    reg.register(lensai_kube::debug::node_debug_pod_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::events::list_events_capability(cache.clone()));
-    reg.register(srelens_kube::changed::list_changes_capability(
+    reg.register(lensai_kube::events::list_events_capability(cache.clone()));
+    reg.register(lensai_kube::changed::list_changes_capability(
         cache.clone(),
     ));
     // Why a `k8s.listChanges` rollout happened: its Argo sync's GitHub PRs.
@@ -593,139 +593,139 @@ fn build_with(
     if network == BrokeredNetwork::Desktop {
         reg.register(github::rollout_cause_capability());
     }
-    reg.register(srelens_kube::metrics::node_metrics_capability(
+    reg.register(lensai_kube::metrics::node_metrics_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::metrics::pod_metrics_capability(cache.clone()));
-    reg.register(srelens_kube::pod_count::pod_count_capability(cache.clone()));
-    reg.register(srelens_kube::pod_overview::pod_overview_capability(
+    reg.register(lensai_kube::metrics::pod_metrics_capability(cache.clone()));
+    reg.register(lensai_kube::pod_count::pod_count_capability(cache.clone()));
+    reg.register(lensai_kube::pod_overview::pod_overview_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::service_health::service_health_probe_capability(cache.clone()));
-    reg.register(srelens_kube::why_not_ready::why_not_ready_capability(
+    reg.register(lensai_kube::service_health::service_health_probe_capability(cache.clone()));
+    reg.register(lensai_kube::why_not_ready::why_not_ready_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::why_pending::why_pending_capability(
+    reg.register(lensai_kube::why_pending::why_pending_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::topology::topology_graph_capability(
+    reg.register(lensai_kube::topology::topology_graph_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::lineage::resource_tree_capability(
+    reg.register(lensai_kube::lineage::resource_tree_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::topology::topology_probe_capability(
+    reg.register(lensai_kube::topology::topology_probe_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::prometheus::prometheus_discover_capability(
+    reg.register(lensai_kube::prometheus::prometheus_discover_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::prometheus::prometheus_query_capability(
+    reg.register(lensai_kube::prometheus::prometheus_query_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::connections::pod_connections_capability(
+    reg.register(lensai_kube::connections::pod_connections_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::nodes::list_nodes_capability(cache.clone()));
-    reg.register(srelens_kube::nodes::node_capacity_overview_capability(
+    reg.register(lensai_kube::nodes::list_nodes_capability(cache.clone()));
+    reg.register(lensai_kube::nodes::node_capacity_overview_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::node_inspector::node_inspect_capability(
+    reg.register(lensai_kube::node_inspector::node_inspect_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::gpu_info::gpu_inventory_capability(
+    reg.register(lensai_kube::gpu_info::gpu_inventory_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::node_ssh::node_service_status_capability(
+    reg.register(lensai_kube::node_ssh::node_service_status_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::node_ssh::node_journal_logs_capability(
+    reg.register(lensai_kube::node_ssh::node_journal_logs_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::node_ssh::node_runtime_diagnostics_capability(
+    reg.register(lensai_kube::node_ssh::node_runtime_diagnostics_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::node_ssh::node_service_restart_capability(
+    reg.register(lensai_kube::node_ssh::node_service_restart_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::manifest::get_manifest_capability(
+    reg.register(lensai_kube::manifest::get_manifest_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::manifest::get_object_capability(cache.clone()));
-    reg.register(srelens_kube::secrets::get_secret_capability(cache.clone()));
-    reg.register(srelens_kube::manifest::apply_manifest_capability(
+    reg.register(lensai_kube::manifest::get_object_capability(cache.clone()));
+    reg.register(lensai_kube::secrets::get_secret_capability(cache.clone()));
+    reg.register(lensai_kube::manifest::apply_manifest_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::manifest::validate_manifest_capability(
+    reg.register(lensai_kube::manifest::validate_manifest_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::manifest::diff_manifest_capability(
+    reg.register(lensai_kube::manifest::diff_manifest_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::manifest::diff_secret_capability(cache.clone()));
-    reg.register(srelens_kube::access::can_i_capability(cache.clone()));
+    reg.register(lensai_kube::manifest::diff_secret_capability(cache.clone()));
+    reg.register(lensai_kube::access::can_i_capability(cache.clone()));
     // Collections (#881, #885): pure matching over what the caller hands in.
     // For srelens's own views only for now: the collections live in the UI's
     // settings, so an agent has nothing to pass them.
-    reg.register(srelens_kube::collections::validate_capability().only_in_the_ui());
-    reg.register(srelens_kube::collections::resolve_namespaces_capability().only_in_the_ui());
-    reg.register(srelens_kube::collections::match_names_capability().only_in_the_ui());
+    reg.register(lensai_kube::collections::validate_capability().only_in_the_ui());
+    reg.register(lensai_kube::collections::resolve_namespaces_capability().only_in_the_ui());
+    reg.register(lensai_kube::collections::match_names_capability().only_in_the_ui());
     // The kinds a collection's resource filter may name (#885), offered by
     // its editor.
     reg.register(
-        srelens_kube::collections::list_api_kinds_capability(cache.clone()).only_in_the_ui(),
+        lensai_kube::collections::list_api_kinds_capability(cache.clone()).only_in_the_ui(),
     );
-    reg.register(srelens_kube::schema::open_api_schema_capability(
+    reg.register(lensai_kube::schema::open_api_schema_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::gitops::resource_capability(cache.clone()));
+    reg.register(lensai_kube::gitops::resource_capability(cache.clone()));
     // The host action primitives an app's manifest binds as `actions` (#549).
     // They are host capabilities like any other — one MCP tool and one catalog
     // row each.
-    for primitive in srelens_kube::action_primitives::capabilities(cache.clone()) {
+    for primitive in lensai_kube::action_primitives::capabilities(cache.clone()) {
         reg.register(primitive);
     }
-    reg.register(srelens_kube::crds::list_crds_capability(cache.clone()));
-    reg.register(srelens_kube::crds::list_custom_resource_capability(
+    reg.register(lensai_kube::crds::list_crds_capability(cache.clone()));
+    reg.register(lensai_kube::crds::list_custom_resource_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::helm::list_helm_releases_capability(
+    reg.register(lensai_kube::helm::list_helm_releases_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::helm::get_helm_release_capability(
+    reg.register(lensai_kube::helm::get_helm_release_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::helm_cli::helm_version_capability(
+    reg.register(lensai_kube::helm_cli::helm_version_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::helm_cli::helm_template_capability(
+    reg.register(lensai_kube::helm_cli::helm_template_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::helm_cli::helm_install_capability(
+    reg.register(lensai_kube::helm_cli::helm_install_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::helm_cli::helm_upgrade_capability(
+    reg.register(lensai_kube::helm_cli::helm_upgrade_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::helm_cli::helm_rollback_capability(
+    reg.register(lensai_kube::helm_cli::helm_rollback_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::helm_cli::helm_uninstall_capability(
+    reg.register(lensai_kube::helm_cli::helm_uninstall_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::helm_cli::helm_repo_add_capability(
+    reg.register(lensai_kube::helm_cli::helm_repo_add_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::helm_cli::helm_repo_update_capability(
+    reg.register(lensai_kube::helm_cli::helm_repo_update_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::helm_cli::helm_search_repo_capability(
+    reg.register(lensai_kube::helm_cli::helm_search_repo_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::manifest::list_resource_capability(
+    reg.register(lensai_kube::manifest::list_resource_capability(
         cache.clone(),
     ));
-    reg.register(srelens_kube::count::count_resources_capability(
+    reg.register(lensai_kube::count::count_resources_capability(
         cache.clone(),
     ));
 
@@ -789,27 +789,27 @@ pub fn build_registry_with(cache: Arc<ClientCache>) -> Registry {
     )
 }
 
-/// The real resource kind resolver, over `srelens_kube::manifest::gvk_for`.
+/// The real resource kind resolver, over `lensai_kube::manifest::gvk_for`.
 ///
 /// `Secret` is excluded deliberately: it is the one read-only kind that is
 /// consent-gated (`k8s.getSecret` is `SENSITIVE_READ`), and resource reads must
 /// never trip the consent gate — clients auto-fetch resources to populate
 /// context, so a confirm dialog there would be a consent-fatigue vector.
-pub fn kind_resolver() -> std::sync::Arc<dyn srelens_mcp::resources::KindResolver> {
+pub fn kind_resolver() -> std::sync::Arc<dyn lensai_capability_mcp::resources::KindResolver> {
     struct GvkKinds;
-    impl srelens_mcp::resources::KindResolver for GvkKinds {
+    impl lensai_capability_mcp::resources::KindResolver for GvkKinds {
         fn canonical_kind(&self, kind: &str) -> String {
-            srelens_kube::manifest::gvk_for(kind)
+            lensai_kube::manifest::gvk_for(kind)
                 .map(|(gvk, _)| gvk.kind)
                 .unwrap_or_else(|| kind.to_string())
         }
 
-        fn scope(&self, kind: &str) -> Option<srelens_mcp::resources::KindScope> {
-            use srelens_mcp::resources::KindScope;
+        fn scope(&self, kind: &str) -> Option<lensai_capability_mcp::resources::KindScope> {
+            use lensai_capability_mcp::resources::KindScope;
             if kind == "Secret" {
                 return None;
             }
-            srelens_kube::manifest::gvk_for(kind).map(|(_, namespaced)| {
+            lensai_kube::manifest::gvk_for(kind).map(|(_, namespaced)| {
                 if namespaced {
                     KindScope::Namespaced
                 } else {
@@ -824,8 +824,8 @@ pub fn kind_resolver() -> std::sync::Arc<dyn srelens_mcp::resources::KindResolve
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_mcp::completeness::assert_every_capability_has_a_tool;
-    use srelens_mcp::McpServer;
+    use lensai_capability_mcp::completeness::assert_every_capability_has_a_tool;
+    use lensai_capability_mcp::McpServer;
     use std::sync::Arc;
 
     #[test]
@@ -833,7 +833,7 @@ mod tests {
         let reg = build_registry();
         let server = McpServer::new(Arc::new(reg.clone()));
         assert_eq!(assert_every_capability_has_a_tool(&reg, &server), Ok(()));
-        srelens_mcp::completeness::assert_mutating_capabilities_are_gated(&reg);
+        lensai_capability_mcp::completeness::assert_mutating_capabilities_are_gated(&reg);
     }
 
     /// #920: Cursor drops the whole tool list when one `inputSchema` fails the MCP
@@ -843,12 +843,12 @@ mod tests {
         let server = McpServer::new(Arc::new(build_registry()));
         let request = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
         let resp =
-            srelens_mcp::stdio::handle_request(&server, &request, srelens_mcp::Transport::Http)
+            lensai_capability_mcp::stdio::handle_request(&server, &request, lensai_capability_mcp::Transport::Http)
                 .await
                 .unwrap();
         let tools = resp["result"]["tools"].as_array().unwrap();
         assert_eq!(
-            srelens_mcp::completeness::assert_every_input_schema_is_an_object(tools),
+            lensai_capability_mcp::completeness::assert_every_input_schema_is_an_object(tools),
             Ok(())
         );
     }
@@ -858,7 +858,7 @@ mod tests {
     #[test]
     #[allow(clippy::assertions_on_constants)]
     fn a_log_page_fits_the_mcp_result_cap() {
-        assert!(srelens_kube::log_pages::MAX_ANSWER_BYTES <= srelens_mcp::MAX_RESULT_BYTES);
+        assert!(lensai_kube::log_pages::MAX_ANSWER_BYTES <= lensai_capability_mcp::MAX_RESULT_BYTES);
     }
 
     /// #574: every installed app's reader, declared action and sidecar operation is
@@ -880,8 +880,8 @@ mod tests {
             .await
             .unwrap();
         let mut sources: Vec<serde_json::Value> = [
-            include_str!("../../../examples/extensions/argocd.json"),
-            include_str!("../../../examples/extensions/flux.json"),
+            include_str!("../../../testdata/backend/examples/extensions/argocd.json"),
+            include_str!("../../../testdata/backend/examples/extensions/flux.json"),
         ]
         .iter()
         .map(|source| {
@@ -925,7 +925,7 @@ mod tests {
         // An executable app, from a package carrying a binary for every platform.
         let package = tempfile::tempdir().unwrap();
         let binaries: serde_json::Map<String, serde_json::Value> =
-            srelens_plugin_host::SIDECAR_PLATFORMS
+            lensai_plugin_host::SIDECAR_PLATFORMS
                 .iter()
                 .map(|platform| {
                     let path = format!("bin/{platform}/scanner");
@@ -957,7 +957,7 @@ mod tests {
 
         let tools = streams.unwrap().app_tools();
         let server = McpServer::new(Arc::new(reg.clone())).with_app_tools(tools.clone());
-        let snapshot = srelens_mcp::ToolSource::tools(&*tools).await;
+        let snapshot = lensai_capability_mcp::ToolSource::tools(&*tools).await;
         let listed = reg.invoke("extensions.list", json!({})).await.unwrap();
         let mut operations = Vec::new();
         let mut sessions = Vec::new();
@@ -968,7 +968,7 @@ mod tests {
                 format!("plugin/{id}/{}", item["name"].as_str().unwrap())
             };
             for binding in manifest["capabilities"].as_array().unwrap() {
-                if srelens_plugin_host::is_pod_target(binding["target"].as_str().unwrap()) {
+                if lensai_plugin_host::is_pod_target(binding["target"].as_str().unwrap()) {
                     sessions.push(named(binding));
                 } else {
                     operations.push(named(binding));
@@ -989,16 +989,16 @@ mod tests {
         assert!(operations.len() > 40, "{operations:?}");
         assert_eq!(sessions, ["plugin/org.example.releases/logs"]);
         assert_eq!(
-            srelens_mcp::completeness::assert_every_app_operation_has_a_tool(&operations, &server),
+            lensai_capability_mcp::completeness::assert_every_app_operation_has_a_tool(&operations, &server),
             Ok(())
         );
         let request = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
         let resp =
-            srelens_mcp::stdio::handle_request(&server, &request, srelens_mcp::Transport::Http)
+            lensai_capability_mcp::stdio::handle_request(&server, &request, lensai_capability_mcp::Transport::Http)
                 .await
                 .unwrap();
         assert_eq!(
-            srelens_mcp::completeness::assert_every_input_schema_is_an_object(
+            lensai_capability_mcp::completeness::assert_every_input_schema_is_an_object(
                 resp["result"]["tools"].as_array().unwrap()
             ),
             Ok(())
@@ -1009,9 +1009,9 @@ mod tests {
             assert_every_capability_has_a_tool(&snapshot, &server),
             Ok(())
         );
-        srelens_mcp::completeness::assert_mutating_capabilities_are_gated(&snapshot);
-        srelens_mcp::completeness::assert_impact_matches_the_gate(&snapshot);
-        srelens_mcp::completeness::assert_confirm_templates_are_renderable(&snapshot);
+        lensai_capability_mcp::completeness::assert_mutating_capabilities_are_gated(&snapshot);
+        lensai_capability_mcp::completeness::assert_impact_matches_the_gate(&snapshot);
+        lensai_capability_mcp::completeness::assert_confirm_templates_are_renderable(&snapshot);
         let silent: Vec<&str> = snapshot
             .ids()
             .into_iter()
@@ -1064,12 +1064,12 @@ mod tests {
         for id in &ui_only {
             assert!(!tools.iter().any(|tool| tool == id), "{id} is an MCP tool");
             let args = serde_json::json!({"id": "org.example.argocd"});
-            for transport in [srelens_mcp::Transport::Stdio, srelens_mcp::Transport::Http] {
+            for transport in [lensai_capability_mcp::Transport::Stdio, lensai_capability_mcp::Transport::Http] {
                 assert!(matches!(
                     server
                         .call_tool_audited(id, args.clone(), transport, "auto")
                         .await,
-                    Err(srelens_capability::CapabilityError::NotFound(_))
+                    Err(lensai_capability::CapabilityError::NotFound(_))
                 ));
             }
         }
@@ -1081,8 +1081,8 @@ mod tests {
         // The UI's own reads of them are not recorded either.
         #[derive(Default)]
         struct Spy(std::sync::Mutex<usize>);
-        impl srelens_capability::audit::AuditSink for Spy {
-            fn record(&self, _: srelens_capability::audit::AuditRecord) {
+        impl lensai_capability::audit::AuditSink for Spy {
+            fn record(&self, _: lensai_capability::audit::AuditRecord) {
                 *self.0.lock().unwrap() += 1;
             }
         }
@@ -1093,7 +1093,7 @@ mod tests {
                     id,
                     serde_json::json!({"id": "org.example.argocd"}),
                     &spy,
-                    srelens_capability::audit::Source::Ui,
+                    lensai_capability::audit::Source::Ui,
                     "auto",
                 )
                 .await;
@@ -1108,9 +1108,9 @@ mod tests {
     fn the_code_that_holds_app_logs_and_metrics_opens_no_connection() {
         let sources = [
             include_str!("extensions/inspector.rs"),
-            include_str!("../../plugin-host/src/app_log.rs"),
-            include_str!("../../plugin-host/src/app_log/redact.rs"),
-            include_str!("../../plugin-host/src/sidecar/metrics.rs"),
+            include_str!("../../lensai-plugin-host/src/app_log.rs"),
+            include_str!("../../lensai-plugin-host/src/app_log/redact.rs"),
+            include_str!("../../lensai-plugin-host/src/sidecar/metrics.rs"),
         ];
         for source in sources {
             for client in [
@@ -1135,8 +1135,8 @@ mod tests {
     #[test]
     fn every_capability_carries_coherent_v2_metadata() {
         let reg = build_registry();
-        srelens_mcp::completeness::assert_impact_matches_the_gate(&reg);
-        srelens_mcp::completeness::assert_confirm_templates_are_renderable(&reg);
+        lensai_capability_mcp::completeness::assert_impact_matches_the_gate(&reg);
+        lensai_capability_mcp::completeness::assert_confirm_templates_are_renderable(&reg);
     }
 
     /// Every gated capability has the host's own words for it. A gate with no
@@ -1290,7 +1290,7 @@ mod tests {
             settings.clone(),
             trust,
         );
-        let flux = include_str!("../../../examples/extensions/flux.json");
+        let flux = include_str!("../../../testdata/backend/examples/extensions/flux.json");
         let grants =
             serde_json::from_str::<serde_json::Value>(flux).unwrap()["permissions"].clone();
         let codes = |report: &serde_json::Value| -> Vec<String> {
@@ -1488,12 +1488,12 @@ mod tests {
         assert!(
             broker_only(ClientCache::new_many(vec![]), BrokeredNetwork::Desktop)
                 .iter()
-                .any(|capability| capability.id == srelens_plugin_host::NETWORK_HTTP)
+                .any(|capability| capability.id == lensai_plugin_host::NETWORK_HTTP)
         );
         assert!(
             !broker_only(ClientCache::new_many(vec![]), BrokeredNetwork::Off)
                 .iter()
-                .any(|capability| capability.id == srelens_plugin_host::NETWORK_HTTP)
+                .any(|capability| capability.id == lensai_plugin_host::NETWORK_HTTP)
         );
     }
 
@@ -1551,7 +1551,7 @@ mod tests {
         let reg = build_registry();
         let broker = broker_only(ClientCache::new_many(vec![]), BrokeredNetwork::Desktop);
         for capability in reg.entries().chain(broker.iter()) {
-            let expected: &[&str] = if capability.id == srelens_plugin_host::NETWORK_HTTP {
+            let expected: &[&str] = if capability.id == lensai_plugin_host::NETWORK_HTTP {
                 &["secretHeaders"]
             } else {
                 &[]
@@ -1565,7 +1565,7 @@ mod tests {
                 assert!(
                     !position
                         .accepts
-                        .contains(&srelens_capability::settings::SettingType::SecretReference),
+                        .contains(&lensai_capability::settings::SettingType::SecretReference),
                     "{}.{} takes a secret",
                     capability.id,
                     position.argument
@@ -1574,21 +1574,21 @@ mod tests {
         }
         // Called directly, network.http would fetch any URL: neither the catalog
         // nor MCP may offer it, on any build.
-        assert!(reg.get(srelens_plugin_host::NETWORK_HTTP).is_none());
+        assert!(reg.get(lensai_plugin_host::NETWORK_HTTP).is_none());
         assert!(capability_catalog()
             .iter()
-            .all(|entry| entry.id != srelens_plugin_host::NETWORK_HTTP));
+            .all(|entry| entry.id != lensai_plugin_host::NETWORK_HTTP));
         let dir = tempfile::tempdir().unwrap();
         let desktop = build_registry_with_paths_and_settings(
             ClientCache::new_many(vec![]),
             vec![],
             Some(dir.path().join("settings.json")),
         );
-        assert!(desktop.get(srelens_plugin_host::NETWORK_HTTP).is_none());
-        let tools = srelens_mcp::McpServer::new(Arc::new(desktop)).list_tools();
+        assert!(desktop.get(lensai_plugin_host::NETWORK_HTTP).is_none());
+        let tools = lensai_capability_mcp::McpServer::new(Arc::new(desktop)).list_tools();
         assert!(tools
             .iter()
-            .all(|tool| tool.name != srelens_plugin_host::NETWORK_HTTP));
+            .all(|tool| tool.name != lensai_plugin_host::NETWORK_HTTP));
     }
 
     /// The desktop hands its vault to the registry; every other build says
@@ -1596,11 +1596,11 @@ mod tests {
     #[tokio::test]
     async fn the_secret_store_a_host_supplies_is_the_one_the_apps_use() {
         struct Open;
-        impl srelens_plugin_host::SecretStore for Open {
+        impl lensai_plugin_host::SecretStore for Open {
             fn status(&self) -> Result<(), String> {
                 Ok(())
             }
-            fn put(&self, _: &str, _: &srelens_plugin_host::SecretValue) -> Result<(), String> {
+            fn put(&self, _: &str, _: &lensai_plugin_host::SecretValue) -> Result<(), String> {
                 Ok(())
             }
             fn contains(&self, _: &str) -> Result<bool, String> {
@@ -1609,7 +1609,7 @@ mod tests {
             fn retain(&self, _: &std::collections::BTreeSet<String>) -> Result<(), String> {
                 Ok(())
             }
-            fn reveal(&self, _: &str) -> Result<Option<srelens_plugin_host::SecretValue>, String> {
+            fn reveal(&self, _: &str) -> Result<Option<lensai_plugin_host::SecretValue>, String> {
                 Ok(None)
             }
         }
@@ -1642,7 +1642,7 @@ mod tests {
 
     #[test]
     fn event_resource_aliases_read_the_same_kind_as_the_watch() {
-        use srelens_mcp::resources::{plan_read, ResourceUri};
+        use lensai_capability_mcp::resources::{plan_read, ResourceUri};
         let kinds = crate::kind_resolver();
         for (alias, canonical, namespace) in [
             ("pod", "Pod", "ns"),
@@ -1653,7 +1653,7 @@ mod tests {
             let uri =
                 ResourceUri::parse(&format!("k8s://c/{namespace}/{alias}/web-0/events")).unwrap();
             let read = plan_read(&uri, kinds.as_ref()).unwrap();
-            let (gvk, _) = srelens_kube::manifest::gvk_for(alias).unwrap();
+            let (gvk, _) = lensai_kube::manifest::gvk_for(alias).unwrap();
             assert_eq!(gvk.kind, canonical);
             assert_eq!(read.args["objectKind"], gvk.kind);
             assert_eq!(read.args["objectName"], "web-0");
@@ -1662,7 +1662,7 @@ mod tests {
 
     #[test]
     fn the_real_kind_resolver_covers_namespaced_and_cluster_scoped_kinds() {
-        use srelens_mcp::resources::KindScope;
+        use lensai_capability_mcp::resources::KindScope;
         let r = crate::kind_resolver();
         assert_eq!(r.scope("Pod"), Some(KindScope::Namespaced));
         assert_eq!(r.scope("Deployment"), Some(KindScope::Namespaced));
@@ -1687,7 +1687,7 @@ mod tests {
         // what the frontend palette audit reads.
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../packages/core/src/lib/capability-catalog.json"
+            "/../../testdata/backend/packages/core/src/lib/capability-catalog.json"
         );
         let want = serde_json::to_string_pretty(&capability_catalog()).unwrap() + "\n";
         if std::env::var("UPDATE_CATALOG").is_ok() {
@@ -1698,7 +1698,7 @@ mod tests {
         let got = std::fs::read_to_string(path)
             .unwrap_or_default()
             .replace("\r\n", "\n");
-        assert_eq!(got, want, "capability-catalog.json is stale — run UPDATE_CATALOG=1 cargo test -p srelens-registry");
+        assert_eq!(got, want, "capability-catalog.json is stale — run UPDATE_CATALOG=1 cargo test -p lensai-registry");
     }
 
     /// The published catalog MUST equal what the live registry, prompt library
@@ -1718,7 +1718,7 @@ mod tests {
             .replace("\r\n", "\n");
         assert_eq!(
             got, want,
-            "docs/mcp-catalog.md is stale — run `UPDATE_CATALOG=1 cargo test -p srelens-registry`"
+            "docs/mcp-catalog.md is stale — run `UPDATE_CATALOG=1 cargo test -p lensai-registry`"
         );
     }
 

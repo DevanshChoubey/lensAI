@@ -159,7 +159,7 @@ async fn controlled_server(
             });
         }
     });
-    let config = srelens_kube::kube::Config::new(format!("http://{address}").parse().unwrap());
+    let config = lensai_kube::kube::Config::new(format!("http://{address}").parse().unwrap());
     (Client::try_from(config).unwrap(), requests, task)
 }
 
@@ -204,7 +204,7 @@ async fn facade_rechecks_enabled_revision_scope_grants_and_binding_before_any_cl
     let revision = app["revision"].as_u64().unwrap();
     let apps = super::super::Apps::from(path.clone());
     let (client, requests, server) = server(Scenario::Complete).await;
-    let cache = srelens_kube::client_cache::ClientCache::new_many(vec![]);
+    let cache = lensai_kube::client_cache::ClientCache::new_many(vec![]);
     cache.preload("prod", client).await;
     let mut registry = Registry::new();
     register(&mut registry, &apps, core, cache);
@@ -393,7 +393,7 @@ async fn dropping_a_running_job_deletes_only_its_uid_and_releases_the_active_slo
 #[ignore = "creates a scoped scanner Job in kind-srelens-demo/srelens-trivy-test"]
 async fn live_kind_namespace_scan_uses_the_constrained_runner() {
     let client =
-        srelens_kube::client_cache::ClientCache::new_many(crate::default_kubeconfig_paths())
+        lensai_kube::client_cache::ClientCache::new_many(crate::default_kubeconfig_paths())
             .get("kind-srelens-demo")
             .await
             .unwrap();

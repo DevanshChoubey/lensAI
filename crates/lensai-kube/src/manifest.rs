@@ -9,7 +9,7 @@ use kube::core::{discovery::Scope, ApiResource, GroupVersionKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use similar::{ChangeTag, TextDiff};
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -2359,10 +2359,10 @@ metadata:
     #[test]
     fn diff_secrets_confirm_names_the_secret() {
         let cap = diff_secret_capability(ClientCache::new(PathBuf::from("/x")));
-        let fields = srelens_capability::confirm_fields(
+        let fields = lensai_capability::confirm_fields(
             &serde_json::json!({ "context": "prod", "namespace": "team", "name": "db", "yaml": SECRET_DRAFT }),
         );
-        let text = srelens_capability::render_confirm(cap.annotations.confirm.unwrap(), &fields).unwrap();
+        let text = lensai_capability::render_confirm(cap.annotations.confirm.unwrap(), &fields).unwrap();
         assert!(text.contains("team/db"), "{text}");
         assert!(text.contains("prod"), "{text}");
     }

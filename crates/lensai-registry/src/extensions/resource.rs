@@ -1,6 +1,6 @@
 //! Resource selection comes from host UI; extension readers cannot invoke writes.
 use super::*;
-use srelens_kube::gitops::ResourceIn;
+use lensai_kube::gitops::ResourceIn;
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Selection {
@@ -23,7 +23,7 @@ pub(super) struct Action {
 async fn resolve(
     path: Store,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
     selection: Selection,
 ) -> Result<(ResourceIn, Installed), CapabilityError> {
     let resolved = request_context(&cache, &selection.context).await;
@@ -105,7 +105,7 @@ pub(super) fn register(
     reg: &mut Registry,
     path: Store,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
 ) {
     let p = path.clone();
     let c = core.clone();
@@ -133,7 +133,7 @@ pub(super) fn register(
                 detail["actionMeta"] = Value::Object(meta);
                 // The verdict the list draws for this row, from the same rules (#541).
                 if let Some(rules) = plugin.manifest.status_rules_for_binding(&binding_name) {
-                    detail["status"] = json!(srelens_capability::status::resolve_status(rules, &detail["resource"]));
+                    detail["status"] = json!(lensai_capability::status::resolve_status(rules, &detail["resource"]));
                 }
                 Ok(detail)
             }
@@ -141,7 +141,7 @@ pub(super) fn register(
     ));
     // The generic endpoint carries the highest primitive impact. Per-action
     // wording and impact come exclusively from the host primitive metadata.
-    reg.register(Capability::typed::<Action, Value, _, _>("extensions.action", "Run a declared action on an app resource; requires explicit confirmation", Annotations::MUTATING.with_impact(srelens_capability::Impact::High).with_confirm("Run the declared action[ ({action})][ on {resource}][ in cluster {cluster}]?"), move |input| {
+    reg.register(Capability::typed::<Action, Value, _, _>("extensions.action", "Run a declared action on an app resource; requires explicit confirmation", Annotations::MUTATING.with_impact(lensai_capability::Impact::High).with_confirm("Run the declared action[ ({action})][ on {resource}][ in cluster {cluster}]?"), move |input| {
         run_action(path.clone(), core.clone(), cache.clone(), input)
     }));
 }
@@ -152,7 +152,7 @@ pub(super) fn register(
 pub(super) async fn run_action(
     path: Store,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
     input: Action,
 ) -> Result<Value, CapabilityError> {
     let binding_name = input.resource.capability.clone();
@@ -183,7 +183,7 @@ mod tests {
         let resolved = resolve(
             Store::file(path.clone()),
             core.clone(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             serde_json::from_value(payload.clone()).unwrap(),
         )
         .await
@@ -206,7 +206,7 @@ mod tests {
         assert!(resolve(
             Store::file(path),
             core,
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             serde_json::from_value(payload).unwrap()
         )
         .await
@@ -226,7 +226,7 @@ mod tests {
         let resolved = resolve(
             Store::file(path),
             core,
-            srelens_kube::client_cache::ClientCache::new_many(vec![config.clone()]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![config.clone()]),
             serde_json::from_value(selection).unwrap(),
         )
         .await
@@ -278,7 +278,7 @@ mod tests {
             &mut reg,
             Store::file(path.clone()),
             core.clone(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         let selected = |revision: u64| json!({"id":"org.example.argocd","revision":revision,"capability":binding,"context":"cluster/a","namespace":"team","name":"app"});
         let revision = state.plugins[0].revision;
@@ -329,7 +329,7 @@ mod tests {
             &mut reg,
             Store::file(path.clone()),
             core.clone(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         let selected = |revision: u64| json!({"id":"org.example.argocd","revision":revision,"capability":"applications","context":"cluster/a","namespace":"team","name":"app"});
         let revision = mutate(
@@ -367,7 +367,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("apps.json");
         let mut core = crate::build_registry_with_paths(
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             vec![],
         );
         for id in ["k8s.getCustomResource", "k8s.mergePatch"] {
@@ -378,7 +378,7 @@ mod tests {
         super::super::tests::serve_crds(&mut core, &["applications.argoproj.io/v1alpha1"]);
         let core = Arc::new(core);
         let mut manifest: Value =
-            serde_json::from_str(include_str!("../../../../examples/extensions/argocd.json"))
+            serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json"))
                 .unwrap();
         manifest["id"] = json!("org.example.argocd");
         mutate(
@@ -414,7 +414,7 @@ mod tests {
             &mut reg,
             Store::file(path.clone()),
             core.clone(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         let selected = json!({"id":"org.example.argocd","revision":revision,"capability":binding,"context":"cluster/a","namespace":"team","name":"app"});
         let detail = reg
@@ -442,10 +442,10 @@ mod tests {
         assert_eq!(result["group"], "argoproj.io");
         assert_eq!(result["name"], "app");
         assert_eq!(result["resourceVersion"], "2");
-        let mcp = srelens_mcp::McpServer::new(Arc::new(reg));
+        let mcp = lensai_capability_mcp::McpServer::new(Arc::new(reg));
         let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"extensions.action","arguments":payload}});
         let response =
-            srelens_mcp::stdio::handle_request(&mcp, &request, srelens_mcp::Transport::Stdio)
+            lensai_capability_mcp::stdio::handle_request(&mcp, &request, lensai_capability_mcp::Transport::Stdio)
                 .await
                 .unwrap();
         assert_eq!(response["result"]["isError"], true);
@@ -460,7 +460,7 @@ mod tests {
         assert!(resolve(
             Store::file(path),
             core,
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             serde_json::from_value(selected).unwrap()
         )
         .await
@@ -479,8 +479,8 @@ mod migration_tests {
             "GitOps writes must only use declared primitives"
         );
         for source in [
-            include_str!("../../../../examples/extensions/flux.json"),
-            include_str!("../../../../examples/extensions/argocd.json"),
+            include_str!("../../../../testdata/backend/examples/extensions/flux.json"),
+            include_str!("../../../../testdata/backend/examples/extensions/argocd.json"),
         ] {
             let manifest = Manifest::parse(source).unwrap();
             assert!(
@@ -513,7 +513,7 @@ mod migration_tests {
             &mut reg,
             Store::file(path),
             core,
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         let result = reg.invoke("extensions.action", json!({"resource":{"id":"org.example.argocd","revision":revision,"capability":binding,"context":"cluster/a","namespace":"team","name":"app"},"action":"sync","uid":"u","resourceVersion":"2"})).await;
         assert!(result.is_err(), "A reader grant must never grant a write");
@@ -526,7 +526,7 @@ mod declaration_tests {
     #[test]
     fn flux_and_argo_actions_preserve_existing_patches_and_preconditions() {
         let flux =
-            Manifest::parse(include_str!("../../../../examples/extensions/flux.json")).unwrap();
+            Manifest::parse(include_str!("../../../../testdata/backend/examples/extensions/flux.json")).unwrap();
         assert_eq!(flux.actions.len(), 29);
         for reader in &flux.capabilities {
             let actions: Vec<_> = flux
@@ -561,7 +561,7 @@ mod declaration_tests {
                 let active = json!({"spec":{"suspend":false}});
                 let absent = json!({});
                 let allowed = |resource: &Value| {
-                    srelens_capability::unmet(&action.preconditions, resource).is_none()
+                    lensai_capability::unmet(&action.preconditions, resource).is_none()
                 };
                 assert_eq!(allowed(&suspended), verb == "resume", "{}", action.name);
                 assert_eq!(allowed(&active), verb != "resume", "{}", action.name);
@@ -600,18 +600,18 @@ mod declaration_tests {
             }
         }
         let argo =
-            Manifest::parse(include_str!("../../../../examples/extensions/argocd.json")).unwrap();
+            Manifest::parse(include_str!("../../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
         assert_eq!(argo.actions.len(), 3);
         let sync = argo.actions.iter().find(|a| a.name == "sync").unwrap();
         assert_eq!(
             sync.arguments["patch"],
             json!({"operation":{"initiatedBy":{"username":"srelens"},"sync":{"prune":false,"syncStrategy":{"hook":{}}}}})
         );
-        assert!(srelens_capability::unmet(&sync.preconditions, &json!({"operation":{}})).is_some());
+        assert!(lensai_capability::unmet(&sync.preconditions, &json!({"operation":{}})).is_some());
         assert!(
-            srelens_capability::unmet(&sync.preconditions, &json!({"operation":null})).is_none()
+            lensai_capability::unmet(&sync.preconditions, &json!({"operation":null})).is_none()
         );
-        assert!(srelens_capability::unmet(&sync.preconditions, &json!({})).is_none());
+        assert!(lensai_capability::unmet(&sync.preconditions, &json!({})).is_none());
         for action in &argo.actions[..2] {
             assert!(action.preconditions.is_empty());
             assert_eq!(action.arguments["key"], "argocd.argoproj.io/refresh");

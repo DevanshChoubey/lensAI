@@ -5,7 +5,7 @@
 //! own label selector — or pods in namespaces its permission grants. An exec binding
 //! runs one command fixed in the manifest; a port-forward names one remote port.
 use serde_json::{json, Value};
-use srelens_plugin_host::{
+use lensai_plugin_host::{
     Manifest, PodScope, ValidationCode, ValidationError, POD_EXEC, POD_FORWARD, POD_LOGS,
 };
 

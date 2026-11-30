@@ -47,7 +47,7 @@ pub(crate) use turn::{
 pub use vault::{KeyError, KeyVault};
 pub use view::{KeyNames, LogView, ReadResult, render};
 
-use srelens_llm::Provider;
+use lensai_llm::Provider;
 use std::sync::Arc;
 
 /// What the assistant talks to: the model's provider, where its typed failures are left, the

@@ -3,7 +3,7 @@
 //! the value as a timestamp relative to a clock the caller supplies.
 
 use serde_json::{json, Value};
-use srelens_capability::CardPredicate;
+use lensai_capability::CardPredicate;
 
 fn predicate(value: Value) -> CardPredicate {
     serde_json::from_value(value).expect("a card predicate deserializes")

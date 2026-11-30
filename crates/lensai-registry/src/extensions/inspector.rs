@@ -19,10 +19,10 @@ use super::streams::ExtensionStreams;
 use super::{Inventory, Store};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError, Registry};
-use srelens_plugin_host::app_log::{AppLog, LogLevel, LogLine, LogSource, LOG_LINES};
-use srelens_plugin_host::sidecar::{Action, Enforcement, Inspect, SidecarMetrics, SidecarStatus};
-use srelens_streams::app::StreamMetrics;
+use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
+use lensai_plugin_host::app_log::{AppLog, LogLevel, LogLine, LogSource, LOG_LINES};
+use lensai_plugin_host::sidecar::{Action, Enforcement, Inspect, SidecarMetrics, SidecarStatus};
+use lensai_streams::app::StreamMetrics;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -508,13 +508,13 @@ mod tests {
     use super::super::tests::{configure, fake_core, install};
     use super::*;
     use serde_json::{json, Value};
-    use srelens_plugin_host::sidecar::{Latency, Limits, RequestMetrics, UNEXPECTED_EXIT};
+    use lensai_plugin_host::sidecar::{Latency, Limits, RequestMetrics, UNEXPECTED_EXIT};
     use std::path::{Path, PathBuf};
 
     /// What `@srelens/core`'s `extensionLogs` sends, byte for byte:
     /// `extensions.test.ts` holds the wrapper to this same file.
     const LOGS_PAYLOAD: &str =
-        include_str!("../../../../packages/core/src/lib/extension-logs-request.json");
+        include_str!("../../../../testdata/backend/packages/core/src/lib/extension-logs-request.json");
     const APP: &str = "org.example.argocd";
 
     fn setup(dir: &Path) -> (PathBuf, Registry, Arc<ExtensionStreams>) {
@@ -524,7 +524,7 @@ mod tests {
             &mut reg,
             path.clone(),
             fake_core(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         (path, reg, streams)
     }

@@ -57,8 +57,8 @@ use app_settings::{checked_settings, drop_secret_values, setting_scope};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use srelens_capability::{Annotations, Capability, CapabilityError, Registry};
-use srelens_plugin_host::{
+use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
+use lensai_plugin_host::{
     Manifest, PluginHost, ValidationCode as Code, ValidationError, ValidationErrors,
 };
 use std::{
@@ -128,7 +128,7 @@ pub struct Apps {
     /// package and offers a catalog release's single-file manifest instead.
     packages: Option<PathBuf>,
     /// Where each app's sidecar data directory is kept (#573), one per app,
-    /// named by `srelens_plugin_host::sidecar::data`. Apart from `packages`,
+    /// named by `lensai_plugin_host::sidecar::data`. Apart from `packages`,
     /// whose pruning would remove it. `None` where no sidecar runs.
     data: Option<PathBuf>,
 }
@@ -152,7 +152,7 @@ impl Apps {
     }
 
     /// The root of the apps' data directories: where the host that starts an
-    /// app's sidecar opens its [`srelens_plugin_host::sidecar::data::DataDir`].
+    /// app's sidecar opens its [`lensai_plugin_host::sidecar::data::DataDir`].
     /// Whatever is there for an app that is no longer installed is removed with
     /// the next change to the inventory, so a later app with the same ID starts
     /// empty.
@@ -284,7 +284,7 @@ impl Installed {
     /// resolve is refused too, but with why: whether the app is enabled there is unknown.
     fn check_scope(
         &self,
-        context: &Result<srelens_kube::context_resolve::ResolvedContext, String>,
+        context: &Result<lensai_kube::context_resolve::ResolvedContext, String>,
     ) -> Result<(), CapabilityError> {
         let Some(contexts) = &self.contexts else {
             return Ok(());
@@ -306,12 +306,12 @@ impl Installed {
 /// capabilities resolve their context again, and by name a kubeconfig change in between could
 /// reach a cluster that took the name since.
 async fn request_context(
-    cache: &srelens_kube::client_cache::ClientCache,
+    cache: &lensai_kube::client_cache::ClientCache,
     context: &str,
-) -> Result<srelens_kube::context_resolve::ResolvedContext, String> {
+) -> Result<lensai_kube::context_resolve::ResolvedContext, String> {
     let paths = cache.paths().await;
-    let all = srelens_kube::context_resolve::resolve_contexts(&paths);
-    if let Some(resolved) = srelens_kube::context_resolve::find_context(&all, context) {
+    let all = lensai_kube::context_resolve::resolve_contexts(&paths);
+    if let Some(resolved) = lensai_kube::context_resolve::find_context(&all, context) {
         // The request goes on under the pinned ID; without one it cannot go on safely.
         if resolved.pinned_id().is_none() {
             return Err(format!(
@@ -320,7 +320,7 @@ async fn request_context(
         }
         return Ok(resolved);
     }
-    let unreadable = srelens_kube::context_resolve::unreadable_kubeconfigs(&paths);
+    let unreadable = lensai_kube::context_resolve::unreadable_kubeconfigs(&paths);
     Err(if unreadable.is_empty() {
         format!("no kubeconfig declares the context \"{context}\"")
     } else {
@@ -422,7 +422,7 @@ impl Default for Inventory {
 async fn resolver_app(
     inventory: Store,
     core: &Arc<Registry>,
-    client_cache: &Arc<srelens_kube::client_cache::ClientCache>,
+    client_cache: &Arc<lensai_kube::client_cache::ClientCache>,
     id: &str,
     revision: u64,
     context: String,
@@ -439,13 +439,13 @@ struct ResolvedApp {
     context: String,
     /// The context as the host's kubeconfig files declare it, or why it did not
     /// resolve. A provider binds its name as `${cluster}` (#569).
-    resolved: Result<srelens_kube::context_resolve::ResolvedContext, String>,
+    resolved: Result<lensai_kube::context_resolve::ResolvedContext, String>,
 }
 /// [`resolver_app`], keeping the resolved context.
 async fn resolve_app(
     inventory: Store,
     core: &Arc<Registry>,
-    client_cache: &Arc<srelens_kube::client_cache::ClientCache>,
+    client_cache: &Arc<lensai_kube::client_cache::ClientCache>,
     id: &str,
     revision: u64,
     context: String,
@@ -721,14 +721,14 @@ const UNSIGNED_POLICY_REASON: &str = "Turn on \"Allow unsigned apps to modify cl
 /// on this computer, sandboxed or not.
 fn needs_unsigned_policy(manifest: &Manifest) -> bool {
     match manifest.kind {
-        srelens_plugin_host::ManifestKind::Declarative => {
+        lensai_plugin_host::ManifestKind::Declarative => {
             !manifest.actions.is_empty()
                 || manifest
                     .capabilities
                     .iter()
-                    .any(|binding| binding.target == srelens_plugin_host::POD_EXEC)
+                    .any(|binding| binding.target == lensai_plugin_host::POD_EXEC)
         }
-        srelens_plugin_host::ManifestKind::Executable => true,
+        lensai_plugin_host::ManifestKind::Executable => true,
     }
 }
 fn check_unsigned_policy(manifest: &Manifest, verified: bool, allow: bool) -> Result<(), String> {
@@ -898,7 +898,7 @@ fn validate_app(
         let at = format!("capabilities[{index}]");
         // Brokered HTTP (#568): a request to one of the app's granted hosts, checked
         // by its own rules rather than a reader's.
-        if binding.target == srelens_plugin_host::NETWORK_HTTP {
+        if binding.target == lensai_plugin_host::NETWORK_HTTP {
             if core.get(&binding.target).is_none() {
                 problems.push(
                     Code::UnsupportedTarget,
@@ -912,7 +912,7 @@ fn validate_app(
         }
         // Logs, exec and port-forwards (#567): their scope and what they run are the
         // manifest's own rules; here, only whether this host provides them.
-        if srelens_plugin_host::is_pod_target(&binding.target) {
+        if lensai_plugin_host::is_pod_target(&binding.target) {
             if core.get(&binding.target).is_none() {
                 problems.push(
                     Code::UnsupportedTarget,
@@ -923,7 +923,7 @@ fn validate_app(
             continue;
         }
         if binding.target == "k8s.runJob" {
-            if manifest.kind != srelens_plugin_host::ManifestKind::Executable || core.get(&binding.target).is_none() {
+            if manifest.kind != lensai_plugin_host::ManifestKind::Executable || core.get(&binding.target).is_none() {
                 problems.push(Code::UnsupportedTarget,format!("{at}.target"),"Jobs require an executable app and a host that provides k8s.runJob");
             }
             if !binding.inputs.is_empty() || !binding.versions.is_empty() || !binding.json_path_overrides.is_empty() {
@@ -931,7 +931,7 @@ fn validate_app(
             }
             continue;
         }
-        let builtin = srelens_plugin_host::builtin_reader_identity(&binding.target);
+        let builtin = lensai_plugin_host::builtin_reader_identity(&binding.target);
         if builtin.is_none()
             && !matches!(
                 binding.target.as_str(),
@@ -1081,13 +1081,13 @@ fn validate_app(
     // `permissions` buys an action, never a reader, and the reverse.
     for (index, action) in manifest.actions.iter().enumerate() {
         let at = format!("actions[{index}].target");
-        if !srelens_kube::action_primitives::PRIMITIVES.contains(&action.target.as_str()) {
+        if !lensai_kube::action_primitives::PRIMITIVES.contains(&action.target.as_str()) {
             problems.push(
                 Code::UnsupportedTarget,
                 at,
                 format!(
                     "An action binds a host action primitive: {}",
-                    srelens_kube::action_primitives::PRIMITIVES.join(", ")
+                    lensai_kube::action_primitives::PRIMITIVES.join(", ")
                 ),
             );
             continue;
@@ -1096,7 +1096,7 @@ fn validate_app(
             .capabilities
             .iter()
             .find(|b| b.name == action.resource)
-            .is_some_and(|b| srelens_plugin_host::builtin_reader_identity(&b.target).is_some())
+            .is_some_and(|b| lensai_plugin_host::builtin_reader_identity(&b.target).is_some())
             && !matches!(
                 action.target.as_str(),
                 "k8s.requestRolloutRestart" | "k8s.requestCordonNode"
@@ -1124,7 +1124,7 @@ fn validate_app(
             let Some((group, name)) = kind.split_once('/') else {
                 continue; // Reported by the manifest's own rules.
             };
-            let builtin = srelens_kube::manifest::gvk_for(name)
+            let builtin = lensai_kube::manifest::gvk_for(name)
                 .is_some_and(|(gvk, _)| gvk.group == group && gvk.kind == name);
             if !builtin || (group.is_empty() && name == "Secret") {
                 problems.push(
@@ -1661,7 +1661,7 @@ fn mutate(path: &Path, core: Arc<Registry>, input: Configure) -> Result<Inventor
     configure(
         &Apps::from(path.to_path_buf()),
         core,
-        &srelens_plugin_host::NoSecretStore,
+        &lensai_plugin_host::NoSecretStore,
         input,
     )
 }
@@ -1672,7 +1672,7 @@ fn mutate(path: &Path, core: Arc<Registry>, input: Configure) -> Result<Inventor
 fn configure(
     apps: &Apps,
     core: Arc<Registry>,
-    secrets: &dyn srelens_plugin_host::SecretStore,
+    secrets: &dyn lensai_plugin_host::SecretStore,
     input: Configure,
 ) -> Result<Inventory, String> {
     // A catalog package is downloaded before the inventory is locked: every other change
@@ -1890,7 +1890,7 @@ fn configure(
             if allow_loopback_http && app.manifest.network_hosts().is_empty() {
                 return Err(format!(
                     "{id} does not request {}",
-                    srelens_plugin_host::NETWORK_HTTP
+                    lensai_plugin_host::NETWORK_HTTP
                 ));
             }
             // Under a policy, this computer is the host every user shares: its loopback
@@ -1979,7 +1979,7 @@ fn configure(
     // next change.
     if let Some(root) = &apps.data {
         let installed: Vec<&str> = state.plugins.iter().map(|app| app.manifest.id.as_str()).collect();
-        if let Err(error) = srelens_plugin_host::sidecar::data::prune(root, &installed) {
+        if let Err(error) = lensai_plugin_host::sidecar::data::prune(root, &installed) {
             log::warn!(
                 "could not remove an uninstalled app's data under {}: {error}",
                 root.display()
@@ -1993,7 +1993,7 @@ fn configure(
     // next change.
     #[cfg(windows)]
     for id in uninstalled(&installed_before, &state) {
-        if let Err(error) = srelens_plugin_host::sidecar::sandbox::delete_profile(id) {
+        if let Err(error) = lensai_plugin_host::sidecar::sandbox::delete_profile(id) {
             log::warn!("could not delete the AppContainer profile of the uninstalled app {id}: {error}");
         }
     }
@@ -2100,7 +2100,7 @@ fn access_items(manifest: &Manifest, grants: &[String]) -> std::collections::BTr
         .settings
         .iter()
         .filter(|setting| {
-            setting.setting_type == srelens_capability::settings::SettingType::SecretReference
+            setting.setting_type == lensai_capability::settings::SettingType::SecretReference
         })
         .map(|setting| setting.id.as_str())
         .collect();
@@ -2109,7 +2109,7 @@ fn access_items(manifest: &Manifest, grants: &[String]) -> std::collections::BTr
         access.insert(format!(
             "Keep secrets for settings [{}] with {}",
             secrets.join(","),
-            srelens_plugin_host::SECRET_STORE_PERMISSION
+            lensai_plugin_host::SECRET_STORE_PERMISSION
         ));
     }
     // Where the app may reach (#568), one item per host, so an update that adds a host
@@ -2120,13 +2120,13 @@ fn access_items(manifest: &Manifest, grants: &[String]) -> std::collections::BTr
         access.insert(format!(
             "Reach {host}{} with {}",
             setting_scope(manifest, &reference),
-            srelens_plugin_host::NETWORK_HTTP
+            lensai_plugin_host::NETWORK_HTTP
         ));
     }
     // What a reader reads: its arguments and, when it lists several, the versions it may
     // read and the paths each moves (#547). Another accepted version reads more, and a
     // moved path changes what an action's precondition checks there.
-    let reads = |binding: &srelens_plugin_host::Binding| {
+    let reads = |binding: &lensai_plugin_host::Binding| {
         let mut identity = binding.arguments.clone();
         if !binding.versions.is_empty() {
             identity.insert("versions".into(), json!(binding.versions));
@@ -2169,13 +2169,13 @@ fn access_items(manifest: &Manifest, grants: &[String]) -> std::collections::BTr
     // through and where it is shown, so a changed query shows as changed access.
     for provider in manifest.providers() {
         let (verb, what) = match provider.kind {
-            srelens_plugin_host::ProviderKind::Metrics => ("Query", "metrics"),
-            srelens_plugin_host::ProviderKind::Logs => ("Follow", "logs"),
-            srelens_plugin_host::ProviderKind::Traces => ("Search", "traces"),
+            lensai_plugin_host::ProviderKind::Metrics => ("Query", "metrics"),
+            lensai_plugin_host::ProviderKind::Logs => ("Follow", "logs"),
+            lensai_plugin_host::ProviderKind::Traces => ("Search", "traces"),
         };
         let mut kinds = provider.for_kinds.to_vec();
         kinds.sort();
-        let polling: &str = if provider.kind == srelens_plugin_host::ProviderKind::Logs {
+        let polling: &str = if provider.kind == lensai_plugin_host::ProviderKind::Logs {
             &format!(
                 ", asking again every {} s while a log view is open",
                 providers::ProviderTiming::default().poll.as_secs()
@@ -2243,17 +2243,17 @@ fn access_items(manifest: &Manifest, grants: &[String]) -> std::collections::BTr
 /// namespaces. `None` for any other binding.
 fn pod_access(
     manifest: &Manifest,
-    binding: &srelens_plugin_host::Binding,
-    reads: &dyn Fn(&srelens_plugin_host::Binding) -> String,
+    binding: &lensai_plugin_host::Binding,
+    reads: &dyn Fn(&lensai_plugin_host::Binding) -> String,
 ) -> Option<String> {
-    use srelens_plugin_host::{PodScope, POD_EXEC, POD_FORWARD, POD_LOGS};
-    if !srelens_plugin_host::is_pod_target(&binding.target) {
+    use lensai_plugin_host::{PodScope, POD_EXEC, POD_FORWARD, POD_LOGS};
+    if !lensai_plugin_host::is_pod_target(&binding.target) {
         return None;
     }
     let pods = match manifest.pod_scope(binding).ok()? {
         PodScope::Namespaces(_) => "pods in a granted namespace".to_owned(),
         PodScope::Selected { reader, selector } => {
-            let kind = srelens_plugin_host::builtin_reader_identity(&reader.target)
+            let kind = lensai_plugin_host::builtin_reader_identity(&reader.target)
                 .and_then(|identity| identity["kind"].as_str().map(str::to_owned))
                 .or_else(|| {
                     reader
@@ -2263,7 +2263,7 @@ fn pod_access(
                         .map(str::to_owned)
                 })
                 .unwrap_or_else(|| reader.name.clone());
-            let at = if srelens_plugin_host::builtin_reader_identity(&reader.target).is_some() {
+            let at = if lensai_plugin_host::builtin_reader_identity(&reader.target).is_some() {
                 String::new()
             } else {
                 format!(" at {selector}")
@@ -2275,7 +2275,7 @@ fn pod_access(
             )
         }
     };
-    let container = srelens_plugin_host::pod_container(binding)
+    let container = lensai_plugin_host::pod_container(binding)
         .map(|container| format!("container {container} of "))
         .unwrap_or_default();
     Some(match binding.target.as_str() {
@@ -2285,8 +2285,8 @@ fn pod_access(
             canonical(binding.arguments.get("command").unwrap_or(&Value::Null))
         ),
         _ => {
-            let port = srelens_plugin_host::forward_port(binding).unwrap_or_default();
-            let via = if srelens_plugin_host::forward_via_service(binding) {
+            let port = lensai_plugin_host::forward_port(binding).unwrap_or_default();
+            let via = if lensai_plugin_host::forward_via_service(binding) {
                 " through a Service to"
             } else {
                 " of"
@@ -2318,26 +2318,26 @@ pub fn register(
     reg: &mut Registry,
     apps: impl Into<Apps>,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
 ) -> Arc<streams::ExtensionStreams> {
     register_with_secrets(
         reg,
         apps,
         core,
         cache,
-        Arc::new(srelens_plugin_host::NoSecretStore),
+        Arc::new(lensai_plugin_host::NoSecretStore),
     )
 }
 /// Every `extensions.*` capability over `apps` — an inventory file for the desktop's
 /// layout, or one web user's inventory and the shared catalog — with `secrets` keeping
 /// apps' secret settings (#543): the desktop vault, or
-/// [`srelens_plugin_host::NoSecretStore`].
+/// [`lensai_plugin_host::NoSecretStore`].
 pub fn register_with_secrets(
     reg: &mut Registry,
     apps: impl Into<Apps>,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
-    secrets: Arc<dyn srelens_plugin_host::SecretStore>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
+    secrets: Arc<dyn lensai_plugin_host::SecretStore>,
 ) -> Arc<streams::ExtensionStreams> {
     register_apps(reg, apps.into(), core, cache, Some(secrets))
 }
@@ -2349,7 +2349,7 @@ pub fn register_without_secrets(
     reg: &mut Registry,
     apps: impl Into<Apps>,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
 ) -> Arc<streams::ExtensionStreams> {
     register_apps(reg, apps.into(), core, cache, None)
 }
@@ -2357,8 +2357,8 @@ fn register_apps(
     reg: &mut Registry,
     apps: Apps,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
-    secrets: Option<Arc<dyn srelens_plugin_host::SecretStore>>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
+    secrets: Option<Arc<dyn lensai_plugin_host::SecretStore>>,
 ) -> Arc<streams::ExtensionStreams> {
     let path = apps.inventory.clone();
     let secrets = match secrets {
@@ -2366,7 +2366,7 @@ fn register_apps(
             secret_store::register(reg, path.clone(), secrets.clone());
             secrets
         }
-        None => Arc::new(srelens_plugin_host::NoSecretStore),
+        None => Arc::new(lensai_plugin_host::NoSecretStore),
     };
     catalog::register(
         reg,
@@ -2521,9 +2521,9 @@ fn register_apps(
 async fn read_contribution(
     p: Store,
     c: Arc<Registry>,
-    k: Arc<srelens_kube::client_cache::ClientCache>,
+    k: Arc<lensai_kube::client_cache::ClientCache>,
     snapshots: columns::JoinCache,
-    secrets: Arc<dyn srelens_plugin_host::SecretStore>,
+    secrets: Arc<dyn lensai_plugin_host::SecretStore>,
     input: Read,
 ) -> Result<Value, CapabilityError> {
     let resolved = request_context(&k, &input.context).await;
@@ -2592,7 +2592,7 @@ async fn read_contribution(
         .manifest
         .capabilities
         .iter()
-        .any(|b| b.name == input.capability && b.target == srelens_plugin_host::NETWORK_HTTP)
+        .any(|b| b.name == input.capability && b.target == lensai_plugin_host::NETWORK_HTTP)
     {
         if input.card.is_some() {
             return Err(CapabilityError::InvalidInput(
@@ -2614,7 +2614,7 @@ async fn read_contribution(
         .manifest
         .capabilities
         .iter()
-        .find(|b| b.name == input.capability && srelens_plugin_host::is_pod_target(&b.target))
+        .find(|b| b.name == input.capability && lensai_plugin_host::is_pod_target(&b.target))
     {
         return Err(CapabilityError::InvalidInput(format!(
             "\"{}\" is a {} binding: a view opens it as a stream, not a read",
@@ -2748,16 +2748,16 @@ async fn read_contribution(
 pub(crate) mod tests {
     use super::*;
     use serde_json::json;
-    use srelens_capability::Registry;
+    use lensai_capability::Registry;
 
     /// The inventory's JSON Schema, which includes the manifest's, is what @srelens/core
     /// holds its extension types to (packages/core/src/lib/extensionTypes.test.ts). It
-    /// MUST equal these types; regenerate with `UPDATE_CATALOG=1 cargo test -p srelens-registry`.
+    /// MUST equal these types; regenerate with `UPDATE_CATALOG=1 cargo test -p lensai-registry`.
     #[test]
     fn extension_inventory_schema_json_is_in_sync() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../packages/core/src/lib/extension-inventory.schema.json"
+            "/../../testdata/backend/packages/core/src/lib/extension-inventory.schema.json"
         );
         let want = serde_json::to_value(schemars::schema_for!(Inventory)).unwrap();
         if std::env::var("UPDATE_CATALOG").is_ok() {
@@ -2772,7 +2772,7 @@ pub(crate) mod tests {
         // features the rest of the workspace enables (see AGENTS.md).
         assert!(
             got == want,
-            "extension-inventory.schema.json is stale — run UPDATE_CATALOG=1 cargo test -p srelens-registry"
+            "extension-inventory.schema.json is stale — run UPDATE_CATALOG=1 cargo test -p lensai-registry"
         );
     }
 
@@ -2967,7 +2967,7 @@ pub(crate) mod tests {
             "{message}"
         );
 
-        let huge_manifest = " ".repeat(srelens_plugin_host::MAX_MANIFEST_BYTES + 1);
+        let huge_manifest = " ".repeat(lensai_plugin_host::MAX_MANIFEST_BYTES + 1);
         for (capability, input) in [
             (
                 "extensions.validate",
@@ -3038,8 +3038,8 @@ pub(crate) mod tests {
     fn setup_with(
         path: &std::path::Path,
         kubeconfigs: Vec<PathBuf>,
-    ) -> (Registry, Arc<srelens_kube::client_cache::ClientCache>) {
-        let cache = srelens_kube::client_cache::ClientCache::new_many(kubeconfigs.clone());
+    ) -> (Registry, Arc<lensai_kube::client_cache::ClientCache>) {
+        let cache = lensai_kube::client_cache::ClientCache::new_many(kubeconfigs.clone());
         let core = crate::build_registry_with_paths(cache.clone(), kubeconfigs);
         let mut reg = Registry::new();
         register(
@@ -3536,7 +3536,7 @@ pub(crate) mod tests {
             &mut reg,
             path,
             core,
-            srelens_kube::client_cache::ClientCache::new_many(vec![first.clone()]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![first.clone()]),
         );
         let output = reg
             .invoke(
@@ -3561,7 +3561,7 @@ pub(crate) mod tests {
         let first_default = format!("srelens-context:{}#default", first.display());
         let impostor = kubeconfig(dir.path(), "impostor.yaml", &[&first_default]);
         let reached = |paths: &[PathBuf]| {
-            srelens_kube::context_resolve::resolve_context(paths, &first_default)
+            lensai_kube::context_resolve::resolve_context(paths, &first_default)
                 .map(|context| context.source)
         };
         // Alone, the ID reaches its context; with the impostor listed, the string means two
@@ -3581,7 +3581,7 @@ pub(crate) mod tests {
         let relative = PathBuf::from(dir.path().file_name().unwrap()).join("first.yaml");
         let stable = format!("{}#default", relative.display());
         let given = [relative.clone()];
-        let listed = srelens_kube::context_resolve::resolve_contexts(&given);
+        let listed = lensai_kube::context_resolve::resolve_contexts(&given);
         assert_eq!(listed[0].stable_id(), stable);
 
         let path = dir.path().join("extensions.json");
@@ -3593,7 +3593,7 @@ pub(crate) mod tests {
         )
         .unwrap();
         let mut reg = Registry::new();
-        let cache = srelens_kube::client_cache::ClientCache::new_many(vec![relative.clone()]);
+        let cache = lensai_kube::client_cache::ClientCache::new_many(vec![relative.clone()]);
         register(&mut reg, path, core, cache);
         let output = reg
             .invoke(
@@ -3612,7 +3612,7 @@ pub(crate) mod tests {
 
         let impostor = kubeconfig(dir.path(), "impostor.yaml", &[&pinned]);
         let reached = |paths: &[PathBuf]| {
-            srelens_kube::context_resolve::resolve_context(paths, &pinned)
+            lensai_kube::context_resolve::resolve_context(paths, &pinned)
                 .map(|context| context.original_name)
         };
         assert_eq!(reached(&[relative.clone()]), Some("default".to_owned()));
@@ -3630,7 +3630,7 @@ pub(crate) mod tests {
         let first = kubeconfig(dir.path(), "a", &["b#c"]);
         let second = kubeconfig(dir.path(), "a#b", &["c"]);
         let listed =
-            srelens_kube::context_resolve::resolve_contexts(&[first.clone(), second.clone()]);
+            lensai_kube::context_resolve::resolve_contexts(&[first.clone(), second.clone()]);
         assert_eq!(listed[0].stable_id(), listed[1].stable_id());
         let (reg, cache) = setup_with(&path, vec![first.clone(), second.clone()]);
         let revision = install(&path, fake_core());
@@ -3677,7 +3677,7 @@ pub(crate) mod tests {
         );
         let revision = install(&path, core.clone());
         let mut reg = Registry::new();
-        let cache = srelens_kube::client_cache::ClientCache::new_many(vec![first, second]);
+        let cache = lensai_kube::client_cache::ClientCache::new_many(vec![first, second]);
         register(&mut reg, path, core, cache);
         let read = |context: Value| {
             let payload = json!({"id":"org.example.argocd","revision":revision,
@@ -3779,11 +3779,11 @@ pub(crate) mod tests {
     #[test]
     fn events_are_an_explicit_read_only_grant() {
         let core = Arc::new(crate::build_registry_with_paths(
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             vec![],
         ));
         let mut value: Value =
-            serde_json::from_str(include_str!("../../../examples/extensions/flux.json")).unwrap();
+            serde_json::from_str(include_str!("../../../testdata/backend/examples/extensions/flux.json")).unwrap();
         let parsed = Manifest::parse(&value.to_string()).unwrap();
         let grants = parsed.permission_names();
         let without_events: Vec<_> = grants
@@ -3812,7 +3812,7 @@ pub(crate) mod tests {
     #[test]
     fn builtin_actions_are_narrowly_bound_to_host_reader_identity() {
         let core = Arc::new(crate::build_registry_with_paths(
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             vec![],
         ));
         for (reader, target, arguments) in [
@@ -3876,11 +3876,11 @@ pub(crate) mod tests {
     #[test]
     fn declared_actions_bind_the_host_primitives_and_nothing_else() {
         let core = Arc::new(crate::build_registry_with_paths(
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             vec![],
         ));
         let mut value: Value =
-            serde_json::from_str(include_str!("../../../examples/extensions/argocd.json")).unwrap();
+            serde_json::from_str(include_str!("../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
         value["permissions"] = json!(["k8s.listCustomResource", "k8s.annotate"]);
         value["actions"] = json!([{
             "name":"refresh", "title":"Refresh", "target":"k8s.annotate", "resource":"applications",
@@ -4170,7 +4170,7 @@ pub(crate) mod tests {
             &mut reg,
             path,
             core,
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         let read_args = |id: &str, revision: u64| json!({"id":id,"revision":revision,"capability":"applications","context":"staging","namespace":""});
         assert!(reg
@@ -4216,7 +4216,7 @@ pub(crate) mod tests {
             &mut reg,
             path.clone(),
             core,
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         assert!(reg
             .invoke(
@@ -4254,7 +4254,7 @@ pub(crate) mod tests {
                 &mut reg,
                 path.clone(),
                 Arc::new(core),
-                srelens_kube::client_cache::ClientCache::new_many(vec![]),
+                lensai_kube::client_cache::ClientCache::new_many(vec![]),
             );
             async move {
                 reg.invoke(
@@ -4292,7 +4292,7 @@ pub(crate) mod tests {
     }
     pub(crate) fn fake_core() -> Arc<Registry> {
         let mut core = crate::build_registry_with_paths(
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             vec![],
         );
         let mut cap = core.get("k8s.listCustomResource").unwrap().clone();
@@ -4311,7 +4311,7 @@ pub(crate) mod tests {
     /// `{plural}.{group}/{version}` would: the first listed version served, or none.
     pub(super) fn serve_crds(core: &mut Registry, names: &'static [&'static str]) {
         let mut cap =
-            crd::check_capability(srelens_kube::client_cache::ClientCache::new_many(vec![]));
+            crd::check_capability(lensai_kube::client_cache::ClientCache::new_many(vec![]));
         cap.handler = Arc::new(move |args| {
             Box::pin(async move {
                 let served = args["versions"]
@@ -4391,7 +4391,7 @@ pub(crate) mod tests {
             &mut reader,
             path.clone(),
             core.clone(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         // `fake_core`'s reader echoes what it was sent: the host's binding,
         // with the rules copied out of the manifest under the reader's
@@ -4466,7 +4466,7 @@ pub(crate) mod tests {
             &mut reader,
             path.clone(),
             core.clone(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         let args = json!({"id":"org.example.argocd","revision":revision,"capability":"applications","context":"staging","namespace":"argo"});
         let output = reader
@@ -4666,11 +4666,11 @@ pub(crate) mod tests {
         assert!(store.requires_confirm && store.sensitive && !store.read_only);
         let job = reg.get("extensions.runJob").unwrap().annotations;
         assert!(job.requires_confirm && !job.read_only && !job.sensitive);
-        let mcp = srelens_mcp::McpServer::new(Arc::new(reg));
+        let mcp = lensai_capability_mcp::McpServer::new(Arc::new(reg));
         assert_eq!(mcp.list_tools().len(), 20);
         assert!(mcp.list_tools().iter().any(|tool| tool.name == "extensions.bindingAvailability"));
         assert!(!mcp.list_tools().iter().any(|tool| tool.name == "extensions.callOperation"));
-        use srelens_mcp::{stdio::handle_request, Transport};
+        use lensai_capability_mcp::{stdio::handle_request, Transport};
         for args in [
             json!({"action":"install","manifest":manifest(),"grants":["k8s.listCustomResource"]}),
             json!({"action":"install","manifest":manifest(),"grants":["k8s.listCustomResource"],"_confirm":true}),
@@ -4762,7 +4762,7 @@ pub(crate) mod tests {
             &mut reg,
             path.clone(),
             core.clone(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         let listed = reg.invoke("extensions.list", json!({})).await.unwrap();
         assert!(listed["plugins"]
@@ -4919,7 +4919,7 @@ pub(crate) mod tests {
             &mut reg,
             path.clone(),
             fake_core(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         // The review names the signer before anything is installed.
         let report = reg
@@ -5048,7 +5048,7 @@ pub(crate) mod tests {
             let refused = super::configure(
                 &apps,
                 fake_core(),
-                &srelens_plugin_host::NoSecretStore,
+                &lensai_plugin_host::NoSecretStore,
                 unsigned(id),
             )
             .err()
@@ -5074,7 +5074,7 @@ pub(crate) mod tests {
         let refused = super::configure(
             &apps,
             fake_core(),
-            &srelens_plugin_host::NoSecretStore,
+            &lensai_plugin_host::NoSecretStore,
             Configure::Rollback {
                 id: "org.example.argocd".into(),
                 revision: 1,

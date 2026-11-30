@@ -3,7 +3,7 @@
 //! and nothing the host would refuse at install treated as a match.
 
 use serde_json::{json, Value};
-use srelens_capability::status::{
+use lensai_capability::status::{
     first_match, resolve_status, resolve_statuses, rule_problems, NormalizedStatus, ResolvedStatus,
     StatusRule, MAX_RULES,
 };

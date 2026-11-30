@@ -11,8 +11,8 @@ use lensai_core::{
     OperatorPresence, ScaledObject, ToolRead, TriggerAuth, VpaDetail, parse_node_claim,
     parse_node_pool, parse_scaled_object, parse_trigger_auth, parse_vpa,
 };
-use srelens_kube::k8s_openapi::serde_json::Value;
-use srelens_kube::kube::Client;
+use lensai_kube::k8s_openapi::serde_json::Value;
+use lensai_kube::kube::Client;
 
 /// The version to read, or the tool's state when it cannot be read.
 async fn gate<T>(

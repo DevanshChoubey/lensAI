@@ -5,7 +5,7 @@
 //! dashboard with three cards over one reader lists it once, and a card that
 //! cannot be read says why on that card alone.
 use super::*;
-use srelens_plugin_host::{Binding, CardAggregate, CardOrder, CardType, DashboardCard};
+use lensai_plugin_host::{Binding, CardAggregate, CardOrder, CardType, DashboardCard};
 
 /// Most namespaces one call may narrow to. The dashboard's selection is a
 /// person's pick from a list, not an export of the cluster.
@@ -147,7 +147,7 @@ pub(super) type StatusResolver = dyn Fn(&Value) -> Option<String> + Send + Sync;
 pub(super) fn status_resolver(manifest: &Manifest, source: &str) -> Option<Box<StatusResolver>> {
     let rules = manifest.status_rules_for_binding(source)?.to_vec();
     Some(Box::new(move |object| {
-        Some(srelens_capability::status::resolve_status(&rules, object).label)
+        Some(lensai_capability::status::resolve_status(&rules, object).label)
     }))
 }
 
@@ -250,7 +250,7 @@ pub(super) fn resolve_card(
             };
             let mut numbers = Vec::new();
             for object in matched {
-                match srelens_capability::resolve(object, &metric.json_path) {
+                match lensai_capability::resolve(object, &metric.json_path) {
                     None | Some(Value::Null) => {}
                     Some(Value::Number(number)) => match number.as_f64() {
                         Some(number) => numbers.push(number),
@@ -315,12 +315,12 @@ pub(super) fn resolve_card(
                 .as_ref()
                 .and_then(|list| list.limit)
                 .unwrap_or_else(|| card.size.default_rows())
-                .min(srelens_plugin_host::MAX_CARD_LIST_ROWS);
+                .min(lensai_plugin_host::MAX_CARD_LIST_ROWS);
             let mut rows: Vec<(&Value, Option<&Value>)> = matched
                 .map(|object| {
                     (
                         object,
-                        path.and_then(|path| srelens_capability::resolve(object, path)),
+                        path.and_then(|path| lensai_capability::resolve(object, path)),
                     )
                 })
                 .collect();
@@ -396,7 +396,7 @@ fn usable_app<'a>(
     state: &'a Inventory,
     id: &str,
     revision: u64,
-    resolved: &Result<srelens_kube::context_resolve::ResolvedContext, String>,
+    resolved: &Result<lensai_kube::context_resolve::ResolvedContext, String>,
     core: Arc<Registry>,
 ) -> Result<&'a Installed, CapabilityError> {
     let plugin = state
@@ -489,7 +489,7 @@ pub(super) fn check_card_namespaces(
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn card_rows(
     snapshots: &columns::JoinCache,
-    client_cache: &srelens_kube::client_cache::ClientCache,
+    client_cache: &lensai_kube::client_cache::ClientCache,
     core: &Registry,
     plugin: &Installed,
     card_id: &str,
@@ -546,7 +546,7 @@ pub(super) fn register(
     reg: &mut Registry,
     path: Store,
     core: Arc<Registry>,
-    client_cache: Arc<srelens_kube::client_cache::ClientCache>,
+    client_cache: Arc<lensai_kube::client_cache::ClientCache>,
     snapshots: columns::JoinCache,
 ) {
     reg.register(Capability::typed::<ResolveCards, ResolvedCards, _, _>(
@@ -616,7 +616,7 @@ pub(super) fn register(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_plugin_host::DashboardCard;
+    use lensai_plugin_host::DashboardCard;
 
     /// 2026-09-23T00:00:00Z.
     const NOW: i64 = 1_790_121_600;
@@ -988,7 +988,7 @@ mod tests {
             &mut registry,
             path,
             core,
-            srelens_kube::client_cache::ClientCache::new_many(vec![kubeconfig]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![kubeconfig]),
         );
         (dir, registry, revision)
     }
@@ -1390,7 +1390,7 @@ mod tests {
 
     #[test]
     fn a_read_namespace_follows_the_selection_rule_of_the_resource_lists() {
-        let binding = |namespaced: bool| srelens_plugin_host::Binding {
+        let binding = |namespaced: bool| lensai_plugin_host::Binding {
             name: "r".into(),
             title: "R".into(),
             target: "k8s.listCustomResource".into(),

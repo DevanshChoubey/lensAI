@@ -87,7 +87,7 @@ impl Provider for HttpProvider {
     ) -> Result<(), LlmError> {
         // Same identity/scope the CLI agents get — operate the cluster only
         // through the srelens MCP tools, no local filesystem/shell.
-        let system = srelens_agent::adapter::BASE_SYSTEM_PROMPT;
+        let system = lensai_agent_cli::adapter::BASE_SYSTEM_PROMPT;
         let (url, body, mut parser) = match self.config.kind {
             ProviderKind::Anthropic => (
                 format!("{}/v1/messages", self.base()),

@@ -4,8 +4,8 @@
 //! Against the real host registry, like `actions.rs`: what is being checked is
 //! that an app cannot widen what the real primitives accept.
 use serde_json::{json, Value};
-use srelens_capability::Registry;
-use srelens_plugin_host::{Manifest, PluginHost, ValidationCode};
+use lensai_capability::Registry;
+use lensai_plugin_host::{Manifest, PluginHost, ValidationCode};
 use std::sync::Arc;
 
 /// A Flux app whose reconcile action is declared with both predicate lists.
@@ -49,7 +49,7 @@ fn install(value: &Value) -> Result<Registry, String> {
     let manifest = parse(value)?;
     let grants = manifest.permission_names();
     let mut reg = Registry::new();
-    PluginHost::new(Arc::new(srelens_registry::build_registry()))
+    PluginHost::new(Arc::new(lensai_registry::build_registry()))
         .register(&mut reg, manifest, &grants)?;
     Ok(reg)
 }

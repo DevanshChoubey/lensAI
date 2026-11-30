@@ -23,7 +23,7 @@ use tokio::task::AbortHandle;
 
 use super::connection::Connection;
 use super::protocol::{self, method, Violation};
-use srelens_sidecar_protocol::{
+use lensai_sidecar_protocol::{
     TunnelCloseParams, TunnelCreditParams, TunnelDataParams, MAX_TUNNEL_CHUNK_BYTES,
     MAX_TUNNEL_CHUNK_TEXT, TUNNEL_WINDOW_BYTES,
 };

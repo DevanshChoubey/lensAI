@@ -5,7 +5,7 @@
 //! (`ScalingActive`, `FailedGetResourceMetric`). Object names are fictional (rule E7).
 
 use super::*;
-use srelens_kube::k8s_openapi::serde_json::{Value, from_value, json};
+use lensai_kube::k8s_openapi::serde_json::{Value, from_value, json};
 
 #[expect(
     clippy::needless_pass_by_value,

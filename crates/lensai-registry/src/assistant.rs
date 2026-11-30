@@ -1,7 +1,7 @@
 //! The AI Assistant setting (#968), read for every srelens MCP server.
 //!
 //! The frontend writes `srelens.assistant` into the durable settings file;
-//! `srelens_mcp::assistant` decides what a call may do. This is the half in
+//! `lensai_capability_mcp::assistant` decides what a call may do. This is the half in
 //! between: it reads the file on every call (the GUI and a headless process can
 //! both be running, as for the settings store itself), and turns the stored
 //! stable IDs into every name a call could use for those clusters.
@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::Value;
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::context_resolve::ResolvedContext;
-use srelens_mcp::assistant::{AssistantSnapshot, AssistantSource, DisabledCluster, SETTING_KEY};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::context_resolve::ResolvedContext;
+use lensai_capability_mcp::assistant::{AssistantSnapshot, AssistantSource, DisabledCluster, SETTING_KEY};
 
 /// `(enabled, disabled stable IDs)` from the settings file at `settings`.
 ///
@@ -62,7 +62,7 @@ impl AssistantSource for SettingsAssistant {
         if !enabled || ids.is_empty() {
             return Ok(AssistantSnapshot { enabled, disabled: Vec::new(), known: None });
         }
-        let contexts = srelens_kube::context_resolve::resolve_contexts(&self.cache.paths().await);
+        let contexts = lensai_kube::context_resolve::resolve_contexts(&self.cache.paths().await);
         Ok(AssistantSnapshot {
             enabled,
             disabled: disabled_clusters(&ids, &contexts),
@@ -159,8 +159,8 @@ pub(crate) fn disabled_clusters(ids: &[String], contexts: &[ResolvedContext]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_kube::client_cache::ClientCache;
-    use srelens_mcp::assistant::AssistantSource;
+    use lensai_kube::client_cache::ClientCache;
+    use lensai_capability_mcp::assistant::AssistantSource;
     use std::path::{Path, PathBuf};
 
     const KUBECONFIG: &str = "apiVersion: v1\nkind: Config\n\
@@ -229,7 +229,7 @@ mod tests {
     fn the_same_kubeconfig_spelled_another_way_is_still_disabled() {
         let dir = tempfile::tempdir().unwrap();
         let config = kubeconfig(dir.path());
-        let contexts = srelens_kube::context_resolve::resolve_contexts(&[config.clone()]);
+        let contexts = lensai_kube::context_resolve::resolve_contexts(&[config.clone()]);
         let prod = contexts.iter().find(|c| c.original_name == "prod").unwrap();
         // The same file through `.` and, on Windows, with the other slash.
         let dotted = format!("{}#prod", dir.path().join(".").join("config").display());
@@ -255,7 +255,7 @@ mod tests {
         let odd = dir.path().join("team%1");
         std::fs::create_dir(&odd).unwrap();
         let config = kubeconfig(&odd);
-        let contexts = srelens_kube::context_resolve::resolve_contexts(&[config]);
+        let contexts = lensai_kube::context_resolve::resolve_contexts(&[config]);
         let prod = contexts.iter().find(|c| c.original_name == "prod").unwrap();
         assert_ne!(prod.key(), prod.stable_id(), "the fixture must make the two forms differ");
         let disabled = disabled_clusters(&[prod.stable_id()], &contexts);
@@ -271,7 +271,7 @@ mod tests {
         let odd = dir.path().join("team%1");
         std::fs::create_dir(&odd).unwrap();
         let config = kubeconfig(&odd);
-        let contexts = srelens_kube::context_resolve::resolve_contexts(&[config.clone()]);
+        let contexts = lensai_kube::context_resolve::resolve_contexts(&[config.clone()]);
         let prod = contexts.iter().find(|c| c.original_name == "prod").unwrap();
 
         // The file is gone: nothing is listed any more.

@@ -19,5 +19,5 @@ fn helm_binary_finds_helm_under_the_name_the_platform_gives_executables() {
     }
     std::env::set_var("PATH", dir.path());
 
-    assert_eq!(srelens_kube::helm_cli::helm_binary(), Ok(helm));
+    assert_eq!(lensai_kube::helm_cli::helm_binary(), Ok(helm));
 }

@@ -2,8 +2,8 @@
 
 use jiff::Timestamp;
 use lensai_core::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
-use srelens_kube::watch::NamespaceSummary;
-use srelens_kube::workloads::PodSummary;
+use lensai_kube::watch::NamespaceSummary;
+use lensai_kube::workloads::PodSummary;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// A row that could not be built exactly from a srelens summary.
@@ -45,7 +45,7 @@ pub(super) fn system_time(ts: Timestamp) -> Option<SystemTime> {
 /// total comes from there when it is present. `None` when `ready` then exceeds the total.
 pub(super) fn with_spec_total(
     parsed: ReadyCount,
-    containers: &[srelens_kube::workloads::PodContainer],
+    containers: &[lensai_kube::workloads::PodContainer],
 ) -> Option<ReadyCount> {
     if containers.is_empty() {
         return Some(parsed);
@@ -244,8 +244,8 @@ mod tests {
         );
     }
 
-    fn container(name: &str, kind: &str) -> srelens_kube::workloads::PodContainer {
-        srelens_kube::workloads::PodContainer {
+    fn container(name: &str, kind: &str) -> lensai_kube::workloads::PodContainer {
+        lensai_kube::workloads::PodContainer {
             name: name.to_owned(),
             kind: kind.to_owned(),
             state: "unknown".to_owned(),

@@ -5,7 +5,7 @@
 use base64::Engine;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::oidc_detect::OidcClusterConfig;
 

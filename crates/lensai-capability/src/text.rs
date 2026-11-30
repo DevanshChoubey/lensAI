@@ -2,8 +2,8 @@
 //!
 //! One copy of the rule, in the lowest crate, because the rule has three
 //! callers that must not drift apart: an extension manifest's validation
-//! problems (`srelens-plugin-host`), the public catalog's licence check
-//! (`srelens-registry`), and the sentence a confirmation dialog asks
+//! problems (`lensai-plugin-host`), the public catalog's licence check
+//! (`lensai-registry`), and the sentence a confirmation dialog asks
 //! (`super::annotations`). The table below started as one of those and the
 //! others reached for it; keeping it here is what stops a fourth caller from
 //! writing a fifth version of the ranges.

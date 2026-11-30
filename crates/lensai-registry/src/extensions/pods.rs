@@ -16,11 +16,11 @@ use super::crd;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use srelens_capability::{Annotations, Capability, CapabilityError, Impact, Registry};
-use srelens_kube::app_pods::{Output, PodFacts, ReadError, ServiceFacts, Upstream};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::logs::Line;
-use srelens_plugin_host::{Binding, Manifest, PodScope, POD_EXEC, POD_FORWARD, POD_LOGS};
+use lensai_capability::{Annotations, Capability, CapabilityError, Impact, Registry};
+use lensai_kube::app_pods::{Output, PodFacts, ReadError, ServiceFacts, Upstream};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::logs::Line;
+use lensai_plugin_host::{Binding, Manifest, PodScope, POD_EXEC, POD_FORWARD, POD_LOGS};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedSender;
@@ -131,7 +131,7 @@ impl PodCluster for KubePods {
         namespace: &str,
         name: &str,
     ) -> Result<Option<Value>, ReadError> {
-        srelens_kube::app_pods::get_object(
+        lensai_kube::app_pods::get_object(
             &self.0,
             context,
             &kind.group,
@@ -149,7 +149,7 @@ impl PodCluster for KubePods {
         namespace: &str,
         labels: &str,
     ) -> Result<(Vec<PodFacts>, bool), ReadError> {
-        srelens_kube::app_pods::list_pods(&self.0, context, namespace, labels).await
+        lensai_kube::app_pods::list_pods(&self.0, context, namespace, labels).await
     }
     async fn pod(
         &self,
@@ -157,24 +157,24 @@ impl PodCluster for KubePods {
         namespace: &str,
         name: &str,
     ) -> Result<Option<PodFacts>, ReadError> {
-        srelens_kube::app_pods::get_pod(&self.0, context, namespace, name).await
+        lensai_kube::app_pods::get_pod(&self.0, context, namespace, name).await
     }
     async fn services(
         &self,
         context: &str,
         namespace: &str,
     ) -> Result<Vec<ServiceFacts>, ReadError> {
-        srelens_kube::app_pods::list_services(&self.0, context, namespace).await
+        lensai_kube::app_pods::list_services(&self.0, context, namespace).await
     }
     async fn logs(&self, ask: &LogsAsk, events: UnboundedSender<LogEvent>) -> Result<(), String> {
         let lines = events.clone();
-        srelens_kube::logs::stream_pod_logs(
+        lensai_kube::logs::stream_pod_logs(
             self.0.clone(),
             ask.context.clone(),
             ask.namespace.clone(),
             ask.pod.clone(),
             Some(ask.container.clone()),
-            srelens_kube::logs::StreamOpts {
+            lensai_kube::logs::StreamOpts {
                 tail_lines: ask.tail_lines,
                 since_seconds: ask.since_seconds,
                 timestamps: ask.timestamps,
@@ -194,7 +194,7 @@ impl PodCluster for KubePods {
         ask: &ExecAsk,
         output: UnboundedSender<(Output, String)>,
     ) -> Result<i32, String> {
-        srelens_kube::app_pods::exec_once(
+        lensai_kube::app_pods::exec_once(
             &self.0,
             &ask.context,
             &ask.namespace,
@@ -214,7 +214,7 @@ impl PodCluster for KubePods {
         pod: &str,
         port: u16,
     ) -> Result<Box<dyn Upstream>, String> {
-        srelens_kube::app_pods::connect_port(self.0.clone(), context, namespace, pod, port).await
+        lensai_kube::app_pods::connect_port(self.0.clone(), context, namespace, pod, port).await
     }
 }
 
@@ -471,7 +471,7 @@ async fn reader_kind(
     context: &str,
     reader: &Binding,
 ) -> Result<KindRef, ScopeError> {
-    if let Some(identity) = srelens_plugin_host::builtin_reader_identity(&reader.target) {
+    if let Some(identity) = lensai_plugin_host::builtin_reader_identity(&reader.target) {
         let field = |key: &str| identity[key].as_str().unwrap_or_default().to_owned();
         return Ok(KindRef {
             group: field("group"),
@@ -664,7 +664,7 @@ pub fn pod_name(name: &str) -> bool {
 /// The container a session runs in: the binding's own, else the one the view
 /// asked for, else the pod's only one. It must be one of the pod's.
 pub fn container(binding: &Binding, pod: &PodFacts, asked: Option<&str>) -> Result<String, String> {
-    let fixed = srelens_plugin_host::pod_container(binding);
+    let fixed = lensai_plugin_host::pod_container(binding);
     let chosen = match (fixed, asked) {
         (Some(fixed), Some(asked)) if fixed != asked => {
             return Err(format!(
@@ -694,7 +694,7 @@ pub fn container(binding: &Binding, pod: &PodFacts, asked: Option<&str>) -> Resu
 // ---- The broker's declarations ----
 
 /// The arguments a pod binding may bind. The rules for them are the
-/// manifest's (`srelens_plugin_host::pod_problems`); this is what the broker's
+/// manifest's (`lensai_plugin_host::pod_problems`); this is what the broker's
 /// schema check reads.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -861,8 +861,8 @@ pub(super) async fn targets(
     // Matched again here: the cluster's answer to a query is not the scope.
     let pods: Vec<PodFacts> = pods.into_iter().filter(|pod| scope.admits(pod)).collect();
     let services =
-        if binding.target == POD_FORWARD && srelens_plugin_host::forward_via_service(binding) {
-            let port = srelens_plugin_host::forward_port(binding).unwrap_or_default();
+        if binding.target == POD_FORWARD && lensai_plugin_host::forward_via_service(binding) {
+            let port = lensai_plugin_host::forward_port(binding).unwrap_or_default();
             let services = cluster.services(context, &scope.namespace).await?;
             Some(
                 services
@@ -1079,7 +1079,7 @@ mod tests {
         assert_eq!(declared[1], (POD_EXEC.to_owned(), EXEC_ANNOTATIONS));
         assert_eq!(declared[2], (POD_FORWARD.to_owned(), FORWARD_ANNOTATIONS));
         const { assert!(EXEC_ANNOTATIONS.requires_confirm && EXEC_ANNOTATIONS.sensitive) };
-        srelens_capability::check_confirm_template(template).unwrap();
+        lensai_capability::check_confirm_template(template).unwrap();
     }
 
     #[test]

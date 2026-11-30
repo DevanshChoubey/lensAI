@@ -15,10 +15,10 @@
 use super::inspector::AppRuntime;
 use super::{package, Installed, Inventory};
 use serde_json::{Map, Value};
-use srelens_capability::audit::AuditSink;
-use srelens_capability::{CapabilityError, Registry};
-use srelens_plugin_host::sidecar::data::DataDir;
-use srelens_plugin_host::sidecar::{
+use lensai_capability::audit::AuditSink;
+use lensai_capability::{CapabilityError, Registry};
+use lensai_plugin_host::sidecar::data::DataDir;
+use lensai_plugin_host::sidecar::{
     AppIdentity, Broker, CapabilityBroker, CgroupRoot, Consent, Enforcement, LaunchError, Launched,
     Launcher, Limits, NoBroker, OsSandbox, Policy, SandboxConfig, SidecarCommand, SidecarConfig,
     SidecarStatus, Supervisor,
@@ -200,7 +200,7 @@ impl AppSidecars {
     }
 
     /// The supervisor of `app` at its revision, started now if there is none.
-    pub(super) async fn open_stream(&self, app: &Installed, method: &str, params: Map<String, Value>) -> Result<srelens_plugin_host::sidecar::SidecarStream, CapabilityError> {
+    pub(super) async fn open_stream(&self, app: &Installed, method: &str, params: Map<String, Value>) -> Result<lensai_plugin_host::sidecar::SidecarStream, CapabilityError> {
         let supervisor = self.supervisor(app).await?;
         let mut status = supervisor.watch();
         let _ = tokio::time::timeout(START_WAIT, status.wait_for(|status| !matches!(status, SidecarStatus::Starting))).await;
@@ -357,7 +357,7 @@ fn config_for(
         return Err(NO_FILES.into());
     };
     let manifest = &app.manifest;
-    let platform = srelens_plugin_host::host_platform().ok_or_else(|| {
+    let platform = lensai_plugin_host::host_platform().ok_or_else(|| {
         format!(
             "srelens runs no executable apps on {} {}",
             std::env::consts::OS,
@@ -407,7 +407,7 @@ fn config_for(
 #[cfg(test)]
 pub(super) mod fake {
     use serde_json::{json, Value};
-    use srelens_plugin_host::sidecar::{
+    use lensai_plugin_host::sidecar::{
         Enforcement, Exit, LaunchError, Launched, Launcher, Limits, Process, SidecarCommand,
     };
     use std::sync::{Arc, Mutex};
@@ -697,7 +697,7 @@ mod tests {
         assert_eq!(command.app_id, SCANNER);
         assert!(command.env.is_empty(), "{:?}", command.env);
         assert!(command.args.is_empty());
-        let platform = srelens_plugin_host::host_platform().unwrap();
+        let platform = lensai_plugin_host::host_platform().unwrap();
         assert!(
             command
                 .program
@@ -709,7 +709,7 @@ mod tests {
         assert_eq!(
             command.data_dir,
             path.with_extension("data")
-                .join(srelens_plugin_host::sidecar::data::directory_name(SCANNER))
+                .join(lensai_plugin_host::sidecar::data::directory_name(SCANNER))
         );
         assert!(command.data_dir.is_dir());
         #[cfg(unix)]
@@ -733,7 +733,7 @@ mod tests {
         let fake = FakeSidecar::default();
         let sidecars = sidecars(&path, &fake);
         let app = scanner(&path);
-        let platform = srelens_plugin_host::host_platform().unwrap();
+        let platform = lensai_plugin_host::host_platform().unwrap();
         let binary = path
             .with_extension("packages")
             .join(SCANNER)
@@ -764,7 +764,7 @@ mod tests {
         let sidecars = sidecars(&path, &fake);
         let app = scanner(&path);
         sidecars.request(&app, "scan", scan("nginx")).await.unwrap();
-        let platform = srelens_plugin_host::host_platform().unwrap();
+        let platform = lensai_plugin_host::host_platform().unwrap();
         let binary = path
             .with_extension("packages")
             .join(SCANNER)
@@ -889,7 +889,7 @@ mod tests {
         // Removed: stopped, and its data directory goes with it.
         let data = path
             .with_extension("data")
-            .join(srelens_plugin_host::sidecar::data::directory_name(SCANNER));
+            .join(lensai_plugin_host::sidecar::data::directory_name(SCANNER));
         assert!(data.is_dir());
         let state = configure(&path, json!({"action":"remove","id":SCANNER})).unwrap();
         sidecars.reconcile(&state);

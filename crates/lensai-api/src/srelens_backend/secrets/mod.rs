@@ -15,8 +15,8 @@ use lensai_core::{
     Target,
 };
 use meta::{SecretMeta, convert, secret_row};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::kube::Api;
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::kube::Api;
 use std::sync::Arc;
 
 pub(in crate::srelens_backend) use reveal::{prepare_reveal, reveal_secret_key};

@@ -17,7 +17,7 @@
 //!   mistake, which is how they end up in logs.
 //!
 //! Over-scrubbing is the safe direction, as in the audit trail
-//! (`srelens_capability::audit`): `author=` loses its value too, and a log
+//! (`lensai_capability::audit`): `author=` loses its value too, and a log
 //! reader loses a word, where the alternative is a credential on screen.
 //!
 //! Every pattern is compiled by the `regex` crate, which matches in time

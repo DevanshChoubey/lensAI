@@ -812,7 +812,7 @@ pub(super) fn provider_problems(manifest: &Manifest, problems: &mut ValidationEr
             Ok(template) => template,
             // `${settings.…}` outside a settable argument is the settings rule's to
             // report, at this same path.
-            Err(_) if srelens_capability::settings::mentions_setting(provider.query) => continue,
+            Err(_) if lensai_capability::settings::mentions_setting(provider.query) => continue,
             Err(why) => {
                 problems.push(Code::InvalidBinding, query_at, why);
                 continue;

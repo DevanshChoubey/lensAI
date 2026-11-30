@@ -1,4 +1,4 @@
-use srelens_kube::bgp::{
+use lensai_kube::bgp::{
     BgpAdvertisedService, BgpClusterSummary, BgpEngineType, BgpIpPool, BgpNeighbor, BgpSessionState,
 };
 

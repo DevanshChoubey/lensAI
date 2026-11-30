@@ -7,10 +7,10 @@ use super::reads::read_value;
 use crate::backend::BoxFuture;
 use lensai_core::{ContextId, NodeUsage, QueryError, QueryErrorKind, QueryResult, Target};
 use serde::Deserialize;
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::serde_json;
-use srelens_kube::kube::api::ListParams;
-use srelens_kube::kube::core::Request;
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::serde_json;
+use lensai_kube::kube::api::ListParams;
+use lensai_kube::kube::core::Request;
 use std::sync::Arc;
 
 /// The reason a cluster without a metrics server reports (the spec's exact words).
@@ -149,8 +149,8 @@ pub(super) fn server_version(
 mod tests {
     use super::*;
     use lensai_core::QueryErrorKind;
-    use srelens_kube::kube;
-    use srelens_kube::kube::core::Status;
+    use lensai_kube::kube;
+    use lensai_kube::kube::core::Status;
 
     fn api_error(code: u16) -> CallError {
         CallError::Kube(kube::Error::Api(Box::new(

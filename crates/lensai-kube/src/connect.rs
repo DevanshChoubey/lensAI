@@ -15,7 +15,7 @@ use kube::config::{Config, KubeConfigOptions, Kubeconfig};
 use kube::Client;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::context_resolve::{is_pinned_context, resolve_context};
@@ -974,7 +974,7 @@ mod tests {
     ///
     /// This only bites when the crate is built on its own: a workspace build
     /// unifies `ring` in from a sibling crate and hides it. CI runs the
-    /// kind-bound suites as `cargo test -p srelens-kube`, so guard that.
+    /// kind-bound suites as `cargo test -p lensai-kube`, so guard that.
     #[tokio::test]
     async fn building_a_client_selects_a_rustls_crypto_provider() {
         let config = kube::Config::new("https://127.0.0.1:6443".parse().expect("uri"));
@@ -1054,7 +1054,7 @@ mod tests {
     use k8s_openapi::api::core::v1::NodeSpec;
     use k8s_openapi::apimachinery::pkg::apis::meta::v1::{APIGroup, GroupVersionForDiscovery};
     use serde_json::json;
-    use srelens_capability::Registry;
+    use lensai_capability::Registry;
     use std::path::PathBuf;
 
     #[test]

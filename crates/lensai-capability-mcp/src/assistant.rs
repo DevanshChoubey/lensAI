@@ -99,7 +99,7 @@ pub fn guarded_setting(tool: &str, args: &Value) -> Option<String> {
 
 /// Every cluster a call names, under any of `CLUSTER_KEYS` — a string, or a
 /// list of strings — at the top level, under `resource` (where
-/// `srelens_capability::audit::describe_target` looks) and under `params` (an
+/// `lensai_capability::audit::describe_target` looks) and under `params` (an
 /// app operation's `clusterId`). A value that is not a context name can only
 /// refuse more.
 pub fn named_clusters(args: &Value) -> Vec<String> {

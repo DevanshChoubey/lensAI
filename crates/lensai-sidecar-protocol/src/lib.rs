@@ -2,7 +2,7 @@
 //! (#572, #573): JSON-RPC 2.0, one message per line on the sidecar's stdin
 //! and stdout.
 //!
-//! The contract both sides build on. The host (`srelens-plugin-host`) and the
+//! The contract both sides build on. The host (`lensai-plugin-host`) and the
 //! SDKs (#576) share these constants and types, and the committed
 //! `schemas/sidecar-protocol.v0.3.json` is generated from them. The prose is
 //! `docs/extensions/sidecar-protocol.md`.
@@ -15,7 +15,7 @@
 //! has `schema()` and `schema_file()`. Without it, a sidecar builds none
 //! of schemars, dyn-clone, schemars_derive or serde_derive_internals, and the
 //! wire types and constants are the same. The tests that hold the committed
-//! schema (this crate's, srelens-sidecar's and srelens-plugin-host's) turn it on,
+//! schema (this crate's, srelens-sidecar's and lensai-plugin-host's) turn it on,
 //! as dev-dependencies.
 
 use serde::{Deserialize, Serialize};
@@ -58,7 +58,7 @@ pub use wire::{JsonRpc, Message, Notification, Request, Response};
 pub const SIDECAR_API_VERSIONS: &[&str] = &["0.1.0", "0.2.0", "0.3.0"];
 
 /// The longest line a sidecar may write, not counting its line ending. The
-/// same bound as one MCP request (`MAX_REQUEST_BYTES` in `srelens-mcp`).
+/// same bound as one MCP request (`MAX_REQUEST_BYTES` in `lensai-capability-mcp`).
 pub const MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
 
 /// Method names. The lifecycle methods and everything under `$/` and

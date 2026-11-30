@@ -9,7 +9,7 @@ use crate::connect::request_timeout;
 use kube::api::{Api, ListParams, ObjectList, PartialObjectMeta};
 use kube::Resource;
 use serde::de::DeserializeOwned;
-use srelens_capability::CapabilityError;
+use lensai_capability::CapabilityError;
 use std::collections::HashSet;
 use std::fmt::Debug;
 use std::time::Duration;
