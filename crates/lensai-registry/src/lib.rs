@@ -1204,7 +1204,8 @@ mod tests {
         // Default falls back to a path under HOME when KUBECONFIG is unset.
         let path = default_kubeconfig_path();
         assert!(
-            path.to_string_lossy().contains(".kube/config") || std::env::var("KUBECONFIG").is_ok()
+            path.ends_with(std::path::Path::new(".kube").join("config"))
+                || std::env::var("KUBECONFIG").is_ok()
         );
     }
 

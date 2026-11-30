@@ -1132,17 +1132,19 @@ mod tests {
     }
 
     /// The `File::open` half of the same property, on a refusal that is not
-    /// `NotFound`: the log's parent is a regular file, so opening it fails with
-    /// ENOTDIR. A fresh install's absent log and a log srelens cannot get at
-    /// are different answers and this is the one that must not be silent.
+    /// `NotFound`. The path carries a NUL byte, which every platform's file API
+    /// rejects before touching the disk (`InvalidInput`). A regular file standing
+    /// where a directory should be was used before, but it is not portable: Unix
+    /// reports ENOTDIR, while Windows reports ERROR_PATH_NOT_FOUND, which Rust maps
+    /// to `NotFound` and so reads as a fresh install. A fresh install's absent log
+    /// and a log srelens cannot get at are different answers and this is the one
+    /// that must not be silent.
     #[test]
     fn tail_of_a_log_that_cannot_be_opened_is_an_error_not_an_empty_trail() {
         let dir = std::env::temp_dir().join(format!("srelens-tailopen-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let blocker = dir.join("not-a-directory");
-        std::fs::write(&blocker, "i am a file\n").unwrap();
 
-        let out = tail(&blocker.join("audit.jsonl"), 50);
+        let out = tail(&dir.join("audit\0.jsonl"), 50);
 
         let err = out.expect_err("a log that cannot be opened is not an empty trail");
         assert_ne!(err.kind(), std::io::ErrorKind::NotFound);
