@@ -147,6 +147,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # Build provenance: a GitHub-signed record of the commit and workflow behind each file.
+      id-token: write
+      attestations: write
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
@@ -197,9 +200,18 @@ jobs:
             echo '- **macOS:** the app is signed ad hoc only, so Gatekeeper blocks the first launch. Choose Open Anyway in System Settings > Privacy & Security, or clear the quarantine flag with `xattr -d com.apple.quarantine /Applications/lensAI.app`.'
             echo '- **Windows:** SmartScreen warns on the first run. Choose "More info", then "Run anyway".'
             echo ""
-            echo 'Check downloads against `SHA256SUMS`.'
+            echo 'Check downloads against `SHA256SUMS`. Each file also has a build attestation signed by GitHub, naming the commit and workflow that built it. Check one with:'
+            echo ""
+            echo '```sh'
+            echo "gh attestation verify <file> --repo $GITHUB_REPOSITORY"
+            echo '```'
           } >> "$notes"
           echo "NOTES_FILE=$notes" >> "$GITHUB_ENV"
+      # Runs only when publishing, so a dry run never attests files that are not released.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
       - name: Create the release, or upload to the existing one
         shell: bash
         run: |
