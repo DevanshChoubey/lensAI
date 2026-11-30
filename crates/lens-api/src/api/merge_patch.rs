@@ -4,6 +4,7 @@
 use super::{Api, Ticket};
 use crate::actions::Confirmation;
 use crate::merge_patch::{MergePatchPlan, MergePatchRequest, target_of_patch};
+use crate::production::ChangeKind;
 use lens_core::{ActionOutcome, PatchSubresource, QueryError, QueryErrorKind};
 use std::sync::Arc;
 
@@ -16,7 +17,7 @@ impl Api {
         &self,
         request: MergePatchRequest,
     ) -> Ticket<Result<MergePatchPlan, QueryError>> {
-        self.prepare_patch_on(request, PatchSubresource::Main)
+        self.prepare_patch_as(request, PatchSubresource::Main, ChangeKind::MergePatch)
     }
 
     /// Like [`Api::prepare_merge_patch`] for a patch of the object's `status` subresource.
@@ -24,13 +25,16 @@ impl Api {
         &self,
         request: MergePatchRequest,
     ) -> Ticket<Result<MergePatchPlan, QueryError>> {
-        self.prepare_patch_on(request, PatchSubresource::Status)
+        self.prepare_patch_as(request, PatchSubresource::Status, ChangeKind::StatusPatch)
     }
 
-    fn prepare_patch_on(
+    /// A gated patch that A11 knows as `kind` (a replica pin, a force sync): the same dry run
+    /// and plan, refused on a production context before any call when A11 refuses the kind.
+    pub(super) fn prepare_patch_as(
         &self,
         request: MergePatchRequest,
         subresource: PatchSubresource,
+        kind: ChangeKind,
     ) -> Ticket<Result<MergePatchPlan, QueryError>> {
         let span = tracing::info_span!(
             "prepare_merge_patch",
@@ -39,7 +43,7 @@ impl Api {
             namespace = ?request.target.namespace,
             name = %request.target.name,
         );
-        let plan = self.plan_future(request, subresource);
+        let plan = self.plan_future(request, subresource, kind);
         self.spawn_ticket(span, plan)
     }
 
@@ -52,6 +56,7 @@ impl Api {
         &self,
         request: MergePatchRequest,
         subresource: PatchSubresource,
+        kind: ChangeKind,
     ) -> impl std::future::Future<Output = Result<MergePatchPlan, QueryError>> + Send + 'static
     {
         let epoch = self.gate.epoch(&request.target.context);
@@ -62,6 +67,7 @@ impl Api {
             subresource,
             epoch,
             needs_typed_name,
+            kind,
         )
     }
 
@@ -136,7 +142,9 @@ impl Api {
 }
 
 /// Dry-runs `request` on `subresource` and builds the plan bound to `epoch`. A request with no
-/// resource version is refused: it would be unconditional (rule A5).
+/// resource version is refused: it would be unconditional (rule A5). On a production context
+/// (`needs_typed_name`, read at prepare) a `kind` A11 refuses is `Unsupported` before the dry
+/// run.
 #[expect(
     clippy::result_large_err,
     reason = "QueryError is the backend trait's error type; the plan future returns it as is"
@@ -147,7 +155,15 @@ pub(super) async fn plan_with(
     subresource: PatchSubresource,
     epoch: u64,
     needs_typed_name: bool,
+    kind: ChangeKind,
 ) -> Result<MergePatchPlan, QueryError> {
+    let context = &request.target.context;
+    if let Some(reason) = crate::production::refusal(needs_typed_name, context, kind) {
+        return Err(crate::production::refusal_error(
+            target_of_patch(&request.target),
+            reason,
+        ));
+    }
     if request.resource_version.is_empty() {
         return Err(QueryError {
             kind: QueryErrorKind::Other,
@@ -169,5 +185,5 @@ pub(super) async fn plan_with(
                 .await?
         }
     };
-    Ok(MergePatchPlan::new(request, dry_run, epoch, needs_typed_name).on(subresource))
+    Ok(MergePatchPlan::new(request, dry_run, epoch, needs_typed_name, kind).on(subresource))
 }

@@ -8,6 +8,7 @@ use super::delivery::{application_crd, flux_crd, rollout_crd};
 use super::{Api, Ticket};
 use crate::actions::Confirmation;
 use crate::merge_patch::{MergePatchPlan, MergePatchRequest};
+use crate::production::ChangeKind;
 use lens_core::{
     ActionOutcome, ActionRisk, ArgoAppDetail, ContextId, CrdKind, CustomObject, DeliveryWarning,
     FluxDetail, FluxResourceKind, GatedPatchTarget, PatchSubresource, QueryError, QueryResult,
@@ -78,9 +79,26 @@ impl Api {
         crd: CrdKind,
         namespace: &str,
         name: &str,
+        change: ChangeKind,
         make: impl FnOnce(&CustomObject) -> Result<Built, Refusal> + Send + 'static,
     ) -> Ticket<Result<DeliveryPlan, DeliveryPrepareError>> {
         let span = tracing::info_span!("prepare_delivery", context = %context, kind = %crd.kind, name = %name);
+        // A11: refused on production before the object is even read.
+        if let Some(reason) =
+            crate::production::refusal(self.gate.is_protected(context), context, change)
+        {
+            let target = lens_core::Target {
+                context: context.clone(),
+                namespace: Some(namespace.to_owned()),
+                kind: crd.kind.clone(),
+                name: Some(name.to_owned()),
+            };
+            let error = crate::production::refusal_error(target, reason);
+            return self.spawn_ticket(
+                span,
+                async move { Err(DeliveryPrepareError::Failed(error)) },
+            );
+        }
         let read = self
             .backend
             .get_custom_object(context, &crd, Some(namespace), name);
@@ -104,7 +122,7 @@ impl Api {
                 effect: built.effect,
                 controller_dependent: true,
             };
-            let plan = planner(request, built.subresource)
+            let plan = planner(request, built.subresource, change)
                 .await
                 .map_err(DeliveryPrepareError::Failed)?;
             Ok(DeliveryPlan {
@@ -122,24 +140,31 @@ impl Api {
         name: &str,
         kind: RefreshKind,
     ) -> Ticket<Result<DeliveryPlan, DeliveryPrepareError>> {
-        self.prepare_delivery(context, application_crd(), namespace, name, move |o| {
-            let detail = ArgoAppDetail::from_object(o);
-            let verb = match kind {
-                RefreshKind::Normal => "Refresh",
-                RefreshKind::Hard => "Hard refresh",
-            };
-            Ok(Built {
-                patch: refresh_patch(&detail, kind)?,
-                subresource: PatchSubresource::Main,
-                verb: verb.to_owned(),
-                risk: ActionRisk::Write,
-                effect: format!(
-                    "Asks Argo CD to re-read {} from its source.",
-                    detail.row.name
-                ),
-                warnings: Vec::new(),
-            })
-        })
+        self.prepare_delivery(
+            context,
+            application_crd(),
+            namespace,
+            name,
+            ChangeKind::ArgoRefresh,
+            move |o| {
+                let detail = ArgoAppDetail::from_object(o);
+                let verb = match kind {
+                    RefreshKind::Normal => "Refresh",
+                    RefreshKind::Hard => "Hard refresh",
+                };
+                Ok(Built {
+                    patch: refresh_patch(&detail, kind)?,
+                    subresource: PatchSubresource::Main,
+                    verb: verb.to_owned(),
+                    risk: ActionRisk::Write,
+                    effect: format!(
+                        "Asks Argo CD to re-read {} from its source.",
+                        detail.row.name
+                    ),
+                    warnings: Vec::new(),
+                })
+            },
+        )
     }
 
     /// Asks Argo CD to sync an application (a patch of `operation.sync`). Prune is a
@@ -151,21 +176,28 @@ impl Api {
         name: &str,
         options: SyncOptions,
     ) -> Ticket<Result<DeliveryPlan, DeliveryPrepareError>> {
-        self.prepare_delivery(context, application_crd(), namespace, name, move |o| {
-            let detail = ArgoAppDetail::from_object(o);
-            Ok(Built {
-                patch: sync_patch(&detail, options)?,
-                subresource: PatchSubresource::Main,
-                verb: "Sync".to_owned(),
-                risk: if options.prune {
-                    ActionRisk::Destructive
-                } else {
-                    ActionRisk::Write
-                },
-                effect: sync_effect(&detail, options),
-                warnings: sync_warnings(&detail, options),
-            })
-        })
+        self.prepare_delivery(
+            context,
+            application_crd(),
+            namespace,
+            name,
+            ChangeKind::ArgoSync,
+            move |o| {
+                let detail = ArgoAppDetail::from_object(o);
+                Ok(Built {
+                    patch: sync_patch(&detail, options)?,
+                    subresource: PatchSubresource::Main,
+                    verb: "Sync".to_owned(),
+                    risk: if options.prune {
+                        ActionRisk::Destructive
+                    } else {
+                        ActionRisk::Write
+                    },
+                    effect: sync_effect(&detail, options),
+                    warnings: sync_warnings(&detail, options),
+                })
+            },
+        )
     }
 
     /// Prepares a sync for each of `apps` (`namespace`, `name`), one dry run each, so the dialog
@@ -195,20 +227,27 @@ impl Api {
         name: &str,
     ) -> Ticket<Result<DeliveryPlan, DeliveryPrepareError>> {
         let stamp = requested_at(self.clock.now());
-        self.prepare_delivery(context, flux_crd(kind), namespace, name, move |o| {
-            let detail = FluxDetail::from_object(kind, o);
-            Ok(Built {
-                patch: reconcile_patch(&detail, &stamp?)?,
-                subresource: PatchSubresource::Main,
-                verb: "Reconcile".to_owned(),
-                risk: ActionRisk::Write,
-                effect: format!(
-                    "Asks the Flux controller to reconcile {} now.",
-                    detail.row.name
-                ),
-                warnings: Vec::new(),
-            })
-        })
+        self.prepare_delivery(
+            context,
+            flux_crd(kind),
+            namespace,
+            name,
+            ChangeKind::FluxReconcile,
+            move |o| {
+                let detail = FluxDetail::from_object(kind, o);
+                Ok(Built {
+                    patch: reconcile_patch(&detail, &stamp?)?,
+                    subresource: PatchSubresource::Main,
+                    verb: "Reconcile".to_owned(),
+                    risk: ActionRisk::Write,
+                    effect: format!(
+                        "Asks the Flux controller to reconcile {} now.",
+                        detail.row.name
+                    ),
+                    warnings: Vec::new(),
+                })
+            },
+        )
     }
 
     /// Sets `spec.suspend` on a Flux object: its controller then ignores it.
@@ -219,26 +258,34 @@ impl Api {
         namespace: &str,
         name: &str,
     ) -> Ticket<Result<DeliveryPlan, DeliveryPrepareError>> {
-        self.prepare_delivery(context, flux_crd(kind), namespace, name, move |o| {
-            let detail = FluxDetail::from_object(kind, o);
-            Ok(Built {
-                patch: suspend_patch(&detail)?,
-                subresource: PatchSubresource::Main,
-                verb: "Suspend".to_owned(),
-                risk: ActionRisk::Write,
-                effect: format!(
-                    "Sets spec.suspend on {}: Flux stops reconciling it until it is resumed.",
-                    detail.row.name
-                ),
-                warnings: vec![DeliveryWarning {
-                    kind: WarningKind::Suspended,
-                    title: "Changes stop being applied".to_owned(),
-                    lines: vec![
-                        "While suspended, Git changes are not applied to the cluster.".to_owned(),
-                    ],
-                }],
-            })
-        })
+        self.prepare_delivery(
+            context,
+            flux_crd(kind),
+            namespace,
+            name,
+            ChangeKind::FluxSuspend,
+            move |o| {
+                let detail = FluxDetail::from_object(kind, o);
+                Ok(Built {
+                    patch: suspend_patch(&detail)?,
+                    subresource: PatchSubresource::Main,
+                    verb: "Suspend".to_owned(),
+                    risk: ActionRisk::Write,
+                    effect: format!(
+                        "Sets spec.suspend on {}: Flux stops reconciling it until it is resumed.",
+                        detail.row.name
+                    ),
+                    warnings: vec![DeliveryWarning {
+                        kind: WarningKind::Suspended,
+                        title: "Changes stop being applied".to_owned(),
+                        lines: vec![
+                            "While suspended, Git changes are not applied to the cluster."
+                                .to_owned(),
+                        ],
+                    }],
+                })
+            },
+        )
     }
 
     /// Clears `spec.suspend` on a Flux object.
@@ -249,17 +296,24 @@ impl Api {
         namespace: &str,
         name: &str,
     ) -> Ticket<Result<DeliveryPlan, DeliveryPrepareError>> {
-        self.prepare_delivery(context, flux_crd(kind), namespace, name, move |o| {
-            let detail = FluxDetail::from_object(kind, o);
-            Ok(Built {
-                patch: resume_patch(&detail)?,
-                subresource: PatchSubresource::Main,
-                verb: "Resume".to_owned(),
-                risk: ActionRisk::Write,
-                effect: format!("Clears spec.suspend on {}.", detail.row.name),
-                warnings: Vec::new(),
-            })
-        })
+        self.prepare_delivery(
+            context,
+            flux_crd(kind),
+            namespace,
+            name,
+            ChangeKind::FluxResume,
+            move |o| {
+                let detail = FluxDetail::from_object(kind, o);
+                Ok(Built {
+                    patch: resume_patch(&detail)?,
+                    subresource: PatchSubresource::Main,
+                    verb: "Resume".to_owned(),
+                    risk: ActionRisk::Write,
+                    effect: format!("Clears spec.suspend on {}.", detail.row.name),
+                    warnings: Vec::new(),
+                })
+            },
+        )
     }
 
     /// One Rollout action: one patch, to the subresource the action needs.
@@ -270,7 +324,8 @@ impl Api {
         name: &str,
         action: RolloutAction,
     ) -> Ticket<Result<DeliveryPlan, DeliveryPrepareError>> {
-        self.prepare_delivery(context, rollout_crd(), namespace, name, move |o| {
+        let kind = ChangeKind::of_rollout(action);
+        self.prepare_delivery(context, rollout_crd(), namespace, name, kind, move |o| {
             let row = RolloutRow::from_object(o);
             let risk = match action {
                 RolloutAction::Promote | RolloutAction::PromoteFull | RolloutAction::Abort => {
@@ -307,20 +362,19 @@ impl Api {
     }
 }
 
+/// A merge patch plan being made, owned by the caller.
+type PlanFuture =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<MergePatchPlan, QueryError>> + Send>>;
+
 impl Api {
     /// A handle that plans a patch without borrowing `self`.
     fn clone_for_plan(
         &self,
-    ) -> impl Fn(
-        MergePatchRequest,
-        PatchSubresource,
-    ) -> std::pin::Pin<
-        Box<dyn std::future::Future<Output = Result<MergePatchPlan, QueryError>> + Send>,
-    > + Send
-    + 'static {
+    ) -> impl Fn(MergePatchRequest, PatchSubresource, ChangeKind) -> PlanFuture + Send + 'static
+    {
         let backend = Arc::clone(&self.backend);
         let gate = Arc::clone(&self.gate);
-        move |request, subresource| {
+        move |request, subresource, kind| {
             let epoch = gate.epoch(&request.target.context);
             let needs_typed_name = gate.is_protected(&request.target.context);
             let backend = Arc::clone(&backend);
@@ -330,6 +384,7 @@ impl Api {
                 subresource,
                 epoch,
                 needs_typed_name,
+                kind,
             ))
         }
     }

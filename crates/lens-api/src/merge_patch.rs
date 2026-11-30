@@ -8,6 +8,7 @@
 //! [`lens_core::ActionOutcome::Conflict`] and is never retried with the newer version.
 
 use crate::actions::{Confirmation, ContextGate, gate_refusal_named};
+use crate::production::ChangeKind;
 use lens_core::{ActionRisk, DryRun, GatedPatchTarget, PatchSubresource};
 use serde_json::Value;
 
@@ -44,6 +45,8 @@ pub struct MergePatchPlan {
     epoch: u64,
     needs_typed_name: bool,
     subresource: PatchSubresource,
+    /// What A11 calls this patch, checked again at confirm time.
+    kind: ChangeKind,
 }
 
 impl MergePatchPlan {
@@ -52,6 +55,7 @@ impl MergePatchPlan {
         dry_run: DryRun,
         epoch: u64,
         needs_typed_name: bool,
+        kind: ChangeKind,
     ) -> Self {
         let effect = if request.controller_dependent {
             format!("{} {CONTROLLER_NOTE}", request.effect)
@@ -65,6 +69,7 @@ impl MergePatchPlan {
             epoch,
             needs_typed_name,
             subresource: PatchSubresource::Main,
+            kind,
         }
     }
 
@@ -124,6 +129,11 @@ impl MergePatchPlan {
         self.needs_typed_name
     }
 
+    /// What the patch is, for the production gate (A11): a sync, a reconcile, a replica pin.
+    pub fn kind(&self) -> ChangeKind {
+        self.kind
+    }
+
     pub(crate) fn refusal(
         &self,
         confirmation: &Confirmation,
@@ -133,6 +143,7 @@ impl MergePatchPlan {
         gate_refusal_named(
             &target.context,
             &target.name,
+            self.kind,
             self.epoch,
             self.needs_typed_name,
             confirmation,
