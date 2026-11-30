@@ -1,10 +1,11 @@
 //! What the bottom hint bar shows, from the open screen and context.
 
 use super::Running;
-use crate::keymap::HintOn;
+use crate::keymap::{Action, HintOn};
 use crate::shell::{
     ContextView, Screen, ShellEvent, StatusAction, scope_label, status_right, status_word,
 };
+use lensai_api::{ChangeKind, ProductionVerdict};
 
 impl Running {
     /// Draws the bottom hint bar; its connection button's Reconnect becomes
@@ -19,12 +20,29 @@ impl Running {
         let word = status_word(latest.as_deref(), self.zone);
         let scope = scope_label(&self.scope).to_owned();
         let mut action = None;
-        crate::keymap::view::hint_bar(ui, &theme, self.hint_context(), |ui| {
+        // A11: the bar lists only keys the API offers on this context; Delete is not offered on
+        // production (the gate decides, not the bar).
+        let hidden = self.hidden_hints();
+        crate::keymap::view::hint_bar(ui, &theme, self.hint_context(), &hidden, |ui| {
             action = status_right(ui, &theme.palette, &scope, context, Some(&word));
         });
         action.map(|action| match action {
             StatusAction::Reconnect => ShellEvent::Reconnect,
         })
+    }
+
+    /// The actions the bottom bar leaves out on the open context: Delete selected while the
+    /// gate does not offer a pod delete there (rule A11).
+    fn hidden_hints(&self) -> Vec<Action> {
+        let Some(context) = self.current.as_ref() else {
+            return Vec::new();
+        };
+        match self.api.production_gate(context, ChangeKind::DeletePod) {
+            ProductionVerdict::Allowed => Vec::new(),
+            ProductionVerdict::PullRequest | ProductionVerdict::Unsupported { .. } => {
+                vec![Action::DeleteSelected]
+            }
+        }
     }
 
     /// What the bottom bar lists keys for: the pod detail, the Pods list, or any other screen.

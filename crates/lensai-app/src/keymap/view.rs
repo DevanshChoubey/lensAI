@@ -2,7 +2,7 @@
 //! and the bottom hint bar (`.status .keys`). Both read [`super::BINDINGS`]; neither has a key
 //! of its own.
 
-use super::{Group, HintOn, SECTIONS, hints, listed};
+use super::{Action, Group, HintOn, SECTIONS, hints, listed};
 use crate::theme::{self, Palette, Theme};
 use egui::{
     Align, Align2, Color32, Context, CornerRadius, FontId, Frame, Id, Layout, Margin, Modal,
@@ -115,10 +115,17 @@ pub fn chip_and_label(ui: &mut Ui, p: &Palette, keys: &str, words: &str) {
         .widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, format!("{keys}: {words}")));
 }
 
-/// Draws the bottom bar for the screen `on`: its keys on the left, and `right` (the scope, the
-/// context and the connection button, `shell::status_right`) drawn right to left at the right.
+/// Draws the bottom bar for the screen `on`: its keys on the left, without the `hidden` actions,
+/// and `right` (the scope, the context and the connection button, `shell::status_right`) drawn
+/// right to left at the right.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub fn hint_bar(ui: &mut Ui, theme: &Theme, on: HintOn, right: impl FnOnce(&mut Ui)) {
+pub fn hint_bar(
+    ui: &mut Ui,
+    theme: &Theme,
+    on: HintOn,
+    hidden: &[Action],
+    right: impl FnOnce(&mut Ui),
+) {
     let p = theme.palette;
     egui::Panel::bottom("keymap-hint-bar")
         .exact_size(HINT_BAR_HEIGHT)
@@ -137,7 +144,7 @@ pub fn hint_bar(ui: &mut Ui, theme: &Theme, on: HintOn, right: impl FnOnce(&mut 
                 .hline(rect.x_range().expand(14.0), top, Stroke::new(1.0, p.line));
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 14.0;
-                for binding in hints(on) {
+                for binding in hints(on).filter(|b| !hidden.contains(&b.action)) {
                     chip_and_label(ui, &p, binding.display, binding.word(on));
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
