@@ -237,10 +237,13 @@ fn group_column<'a>(
     ui.add_space(8.0);
     for (display, label) in rows {
         let size = vec2(ui.available_width(), ROW_HEIGHT);
-        ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
-            ui.label(RichText::new(label).size(12.0).color(p.ink_2));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                kbd(ui, p, display);
+        // The key cap first, from the right, so a long label is cut short rather than drawn
+        // under it.
+        ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+            kbd(ui, p, display);
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let words = RichText::new(label).size(12.0).color(p.ink_2);
+                ui.add(egui::Label::new(words).truncate());
             });
         });
     }

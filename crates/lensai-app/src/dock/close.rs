@@ -111,6 +111,7 @@ fn words(tabs: &[&Tab]) -> Words {
 }
 
 /// Draws the confirmation while one is asked for, and closes the tabs when it is accepted.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn dialog(ctx: &Context, dock: &mut Dock, theme: &Theme) {
     let Some(ids) = dock.asking.clone() else {
         return;
@@ -129,7 +130,12 @@ pub(super) fn dialog(ctx: &Context, dock: &mut Dock, theme: &Theme) {
         .corner_radius(egui::CornerRadius::same(theme.radii.xl))
         .inner_margin(Margin::same(18))
         .shadow(theme.shadows.modal);
-    let modal = Modal::new(Id::new("terminal-close-confirm"))
+    let id = Id::new("terminal-close-confirm");
+    // Near the top, as the mock's dialogs sit (`padding-top:12vh`).
+    let top = ctx.content_rect().height() * 0.12;
+    let area = Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, top));
+    let modal = Modal::new(id)
+        .area(area)
         .frame(frame)
         .backdrop_color(crate::keymap::view::SCRIM)
         .show(ctx, |ui| {
