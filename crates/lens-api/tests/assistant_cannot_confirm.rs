@@ -136,7 +136,7 @@ fn on_a_protected_context_the_typed_name_is_required_and_the_assistant_cannot_su
     // confirmation, the model's title, the wrong name and the proposal's own words all fail; the
     // exact target name passes.
     let (api, _handle, spy) = rig(FixtureScript::Injection, &Cluster::default());
-    api.set_protected(&staging(), true);
+    api.set_protected(&staging(), true).unwrap();
     let proposal = injected(&api);
     // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a plan where every wrong name was cancelled and the exact
     // pod name deleted it; now the protected context is production, so the review itself is
@@ -307,7 +307,7 @@ fn a_rollback_on_a_protected_context_needs_the_typed_name_and_the_default_runs_n
     // derived: A4: the typed-name rule applies to Helm plans too, and the gate is the same for
     // a proposal as for a click.
     let (api, _handle, spy) = rig(FixtureScript::AnswerAndProposal, &Cluster::default());
-    api.set_protected(&staging(), true);
+    api.set_protected(&staging(), true).unwrap();
     let (proposals, _) = ask(&api);
     // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a Helm plan needing the typed name, cancelled with the
     // default confirmation; now a rollback on production is refused at review.

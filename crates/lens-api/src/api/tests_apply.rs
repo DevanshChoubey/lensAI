@@ -243,7 +243,7 @@ fn the_gate_refuses_after_cancel_pending_and_on_a_protected_context_without_the_
         "{outcome:?}"
     );
 
-    api.set_protected(&gateway_ref().context, true);
+    api.set_protected(&gateway_ref().context, true).unwrap();
     // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a plan needing the typed name, then the replace with
     // "payments-gateway"; now an edited YAML on production is a pull request draft, so
     // prepare refuses before the dry run and nothing is replaced, whatever name is typed.

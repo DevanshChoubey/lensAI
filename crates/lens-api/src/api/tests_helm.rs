@@ -309,7 +309,8 @@ fn a_protected_context_needs_the_release_name_typed() {
     // provenance: rule A4: on a protected context the typed name must equal the target's name,
     // here the release name.
     let api = api_for(&HelmScenario::mock());
-    api.set_protected(&ContextId("staging-eu".to_owned()), true);
+    api.set_protected(&ContextId("staging-eu".to_owned()), true)
+        .unwrap();
     // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a plan needing the release name, a wrong name cancelled and
     // "payments-gateway" rolling back; now a Helm rollback on production is refused at
     // prepare, so the release stays at revision 15.

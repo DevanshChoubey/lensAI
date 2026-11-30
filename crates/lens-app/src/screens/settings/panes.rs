@@ -72,24 +72,9 @@ pub(super) fn appearance(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec
     });
 }
 
-pub(super) fn clusters(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<Action>) {
+pub(super) fn clusters(ui: &mut Ui, view: &SettingsView<'_>) {
     let s = view.settings;
     let theme = view.theme;
-    row(
-        ui,
-        theme,
-        "Protected contexts",
-        "Destructive actions there need the object's name typed to confirm.",
-        |ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            for name in view.contexts {
-                let mut on = s.is_protected(name);
-                if ui.checkbox(&mut on, name).changed() {
-                    actions.push(Action::Set(Change::Protected(name.clone(), on)));
-                }
-            }
-        },
-    );
     row(
         ui,
         theme,

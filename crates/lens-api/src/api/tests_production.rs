@@ -56,14 +56,14 @@ fn object(context: &str, kind: ResourceKind, namespace: Option<&str>, name: &str
 fn demo_on_production() -> (crate::Api, Arc<FixtureBackend>) {
     let backend = Arc::new(FixtureBackend::demo_dropping_after(Duration::from_hours(1)));
     let api = api_over(backend.clone());
-    api.set_protected(&ctx("staging-eu"), true);
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
     (api, backend)
 }
 
 #[test]
 fn every_cluster_action_is_refused_on_production_before_its_dry_run() {
     let (api, spy) = api_with(&ActionBehavior::Accept, vec![]);
-    api.set_protected(&ctx("prod-payments"), true);
+    api.set_protected(&ctx("prod-payments"), true).unwrap();
     let deployment = object(
         "prod-payments",
         ResourceKind::Deployment,
@@ -92,7 +92,7 @@ fn every_cluster_action_is_refused_on_production_before_its_dry_run() {
 fn the_same_actions_off_production_still_reach_the_dry_run() {
     // The gate is A11's, not a blanket refusal: staging-eu is not production.
     let (api, spy) = api_with(&ActionBehavior::Accept, vec![]);
-    api.set_protected(&ctx("prod-payments"), true);
+    api.set_protected(&ctx("prod-payments"), true).unwrap();
     let plan = wait_ticket(api.prepare(Action::DeletePod, pod_ref("staging-eu"))).unwrap();
     assert!(!plan.needs_typed_name());
     assert_eq!(spy.wave5.prepares.load(Ordering::SeqCst), 1);
@@ -101,7 +101,7 @@ fn the_same_actions_off_production_still_reach_the_dry_run() {
 #[test]
 fn edit_yaml_and_pod_exec_are_refused_on_production_before_any_call() {
     let (api, spy) = api_over_fixture(FixtureBackend::demo());
-    api.set_protected(&ctx("staging-eu"), true);
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
     let edited = crate::fixture_backend::payments_gateway_yaml_for_tests("884213", 3, "6.4.2");
     assert_a11(&wait_ticket(api.prepare_apply(gateway_ref(), edited)).unwrap_err());
     assert_a11(
@@ -265,7 +265,7 @@ fn argo_sync_flux_reconcile_and_rollout_promote_and_abort_still_pass_on_producti
 #[test]
 fn a_secret_reveal_is_still_prepared_on_production() {
     let (api, spy) = super::test_support::api_with_secrets(&crate::RevealBehavior::Allow);
-    api.set_protected(&ctx("prod-payments"), true);
+    api.set_protected(&ctx("prod-payments"), true).unwrap();
     let plan = wait_ticket(api.prepare_reveal(
         super::test_support::secret_ref("prod-payments"),
         "password".to_owned(),
@@ -304,7 +304,7 @@ fn an_edit_reviewed_off_production_is_not_applied_once_production_is_on() {
     let (api, spy) = api_over_fixture(FixtureBackend::demo());
     let edited = crate::fixture_backend::payments_gateway_yaml_for_tests("884213", 3, "6.4.2");
     let plan = wait_ticket(api.prepare_apply(gateway_ref(), edited)).unwrap();
-    api.set_protected(&ctx("staging-eu"), true);
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
     let outcome = wait_ticket(api.apply(plan, typed("payments-gateway")));
     match outcome {
         ApplyOutcome::Cancelled { reason } => assert!(reason.contains("A11"), "{reason}"),
@@ -325,7 +325,7 @@ fn a_patch_reviewed_off_production_is_not_sent_once_production_is_on() {
     let plan =
         wait_ticket(api.prepare_rollout(&staging, "shop", "checkout-api", RolloutAction::Pause))
             .unwrap();
-    api.set_protected(&staging, true);
+    api.set_protected(&staging, true).unwrap();
     let outcome = wait_ticket(api.confirm_delivery(plan, typed("checkout-api")));
     let ActionOutcome::Cancelled { reason } = outcome else {
         panic!("expected Cancelled, got {outcome:?}");
@@ -338,7 +338,7 @@ fn a_patch_reviewed_off_production_is_not_sent_once_production_is_on() {
 fn the_gate_tells_the_screens_what_to_offer() {
     let (api, _) = api_with(&ActionBehavior::Accept, vec![]);
     let prod = ctx("prod-payments");
-    api.set_protected(&prod, true);
+    api.set_protected(&prod, true).unwrap();
     assert!(api.is_production(&prod));
     assert_eq!(
         api.production_gate(&prod, ChangeKind::ArgoSync),
@@ -366,7 +366,7 @@ fn turning_production_off_needs_the_exact_name_and_is_recorded() {
     let store = Arc::new(SettingsStore::in_memory(settings));
     let api = api.with_settings(Arc::clone(&store));
     let prod = ctx("prod-payments");
-    api.set_protected(&prod, true);
+    api.set_protected(&prod, true).unwrap();
     for wrong in ["", "prod", "Prod-Payments", "prod-payments "] {
         assert_eq!(
             api.turn_off_production(&prod, wrong),
@@ -562,4 +562,87 @@ fn a_repository_address_with_a_credential_is_not_linked() {
         Err(LinkedRepoError::UrlHasCredentials { what: "a password" })
     );
     assert_eq!(api.linked_repos(&staging), Vec::<LinkedRepo>::new());
+}
+
+#[test]
+fn set_protected_false_does_not_clear_production_without_the_typed_name() {
+    // provenance: derived from rule A11 ("Turning the production flag off needs the context name
+    // typed and is recorded in Audit"): `set_protected(.., false)` is not that path, so the flag,
+    // from the in-app mark or from Settings, stays on and nothing is recorded.
+    let (api, _) = api_with(&ActionBehavior::Accept, vec![]);
+    let mut settings = Settings::default();
+    settings.protected.insert("prod-payments".to_owned());
+    let store = Arc::new(SettingsStore::in_memory(settings));
+    let api = api.with_settings(Arc::clone(&store));
+    let marked = ctx("staging-eu");
+    let listed = ctx("prod-payments");
+    api.set_protected(&marked, true).unwrap();
+    let did = ActivityFilter {
+        kind: Some(ActivityKind::Did),
+        incident: None,
+    };
+    let before = api.twin_activity(&did).len();
+    for context in [&marked, &listed] {
+        assert_eq!(
+            api.set_protected(context, false),
+            Err(ProductionFlagError::NeedsTypedName {
+                context: context.clone()
+            })
+        );
+        assert!(api.is_production(context), "{context} stays production");
+    }
+    assert!(store.is_protected("prod-payments"));
+    assert_eq!(
+        api.twin_activity(&did).len(),
+        before,
+        "nothing was recorded"
+    );
+    // Clearing a flag that is not on is not a change, so it is not refused.
+    assert_eq!(api.set_protected(&ctx("dev-local"), false), Ok(()));
+    // The typed-name path still turns it off.
+    api.turn_off_production(&marked, "staging-eu").unwrap();
+    assert!(!api.is_production(&marked));
+}
+
+#[test]
+fn a_settings_update_cannot_drop_a_production_context_but_can_add_one() {
+    // provenance: derived from rule A11 (as above): the Settings store's update path is not the
+    // typed-name path, so a change that removes a name from `clusters.protected` is refused
+    // whole; adding a name needs no name typed.
+    let (api, _) = api_with(&ActionBehavior::Accept, vec![]);
+    let mut settings = Settings::default();
+    settings.protected.insert("prod-payments".to_owned());
+    let store = Arc::new(SettingsStore::in_memory(settings));
+    let api = api.with_settings(Arc::clone(&store));
+    let prod = ctx("prod-payments");
+    let cleared = store.update(|s| {
+        s.protected.clear();
+        s.theme = lens_core::Theme::Dark;
+    });
+    assert_eq!(
+        cleared,
+        Err(crate::SettingsError::ProductionNeedsTypedName {
+            context: "prod-payments".to_owned()
+        })
+    );
+    let removed = store.update(|s| {
+        s.protected.remove("prod-payments");
+    });
+    assert!(removed.is_err(), "{removed:?}");
+    assert!(store.is_protected("prod-payments"));
+    assert!(api.is_production(&prod));
+    assert_eq!(
+        store.settings().theme,
+        lens_core::Theme::System,
+        "a refused change is refused whole"
+    );
+    store
+        .update(|s| {
+            s.protected.insert("staging-eu".to_owned());
+        })
+        .unwrap();
+    assert!(api.is_production(&ctx("staging-eu")));
+    api.turn_off_production(&prod, "prod-payments").unwrap();
+    assert!(!store.is_protected("prod-payments"));
+    assert!(store.is_protected("staging-eu"));
 }

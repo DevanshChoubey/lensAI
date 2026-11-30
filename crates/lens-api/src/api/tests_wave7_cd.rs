@@ -60,7 +60,16 @@ fn protected_contexts_in_the_settings_reach_the_gate_and_follow_changes() {
         .unwrap();
     reason(wait_ticket(api.confirm(plan, Confirmation::default())));
 
-    store.update(|s| s.protected.clear()).unwrap();
+    // provenance: A11 (rule A11 in docs/engineering-rules.md: turning production off needs the
+    // context name typed). Was: `update(|s| s.protected.clear())` lifted the requirement; now the
+    // store refuses an update that drops a production context, and each is turned off with its
+    // name typed.
+    assert!(store.update(|s| s.protected.clear()).is_err());
+    assert!(store.is_protected("prod-payments"));
+    api.turn_off_production(&ctx("prod-payments"), "prod-payments")
+        .unwrap();
+    api.turn_off_production(&ctx("staging-eu"), "staging-eu")
+        .unwrap();
     let plan = wait_ticket(api.prepare(Action::DeletePod, target)).unwrap();
     assert!(!plan.needs_typed_name());
     let outcome = wait_ticket(api.confirm(plan, Confirmation::default()));
@@ -75,8 +84,14 @@ fn a_manual_mark_and_the_settings_both_protect() {
     let mut settings = Settings::default();
     settings.protected.insert("a".to_owned());
     let api = api.with_settings(Arc::new(SettingsStore::in_memory(settings)));
-    api.set_protected(&ctx("b"), true);
-    api.set_protected(&ctx("a"), false);
+    api.set_protected(&ctx("b"), true).unwrap();
+    // provenance: A11 (rule A11 in docs/engineering-rules.md: turning production off needs the
+    // context name typed). Was: `set_protected(.., false)` cleared the flag; now that is refused,
+    // and the refusal is asserted.
+    assert_eq!(
+        api.set_protected(&ctx("a"), false),
+        Err(crate::ProductionFlagError::NeedsTypedName { context: ctx("a") })
+    );
     assert!(api.gate.is_protected(&ctx("a")));
     assert!(api.gate.is_protected(&ctx("b")));
     assert!(!api.gate.is_protected(&ctx("c")));

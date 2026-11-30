@@ -520,6 +520,9 @@ impl Running {
                 Action::LoadModels => self.w7.models.ticket = Some(self.api.assistant_models()),
                 Action::TestConnection => self.w7.test.ticket = Some(self.api.assistant_test()),
                 Action::Lock => self.lock_now(),
+                Action::TurnOffProduction { context, typed } => {
+                    self.turn_off_production(&context, &typed);
+                }
             }
         }
     }
@@ -539,22 +542,30 @@ impl Running {
             Change::Provider(v) => self.write(|s| s.assistant.provider = Some(*v)),
             Change::Logs(v) => self.write(|s| s.assistant.logs = *v),
             Change::LogsOnProtected(v) => self.write(|s| s.assistant.logs_on_protected = *v),
-            Change::Protected(name, on) => {
+            Change::Protect(name) => {
                 let id = ContextId(name.clone());
                 self.write(|s| {
-                    if *on {
-                        s.protected.insert(name.clone());
-                    } else {
-                        s.protected.remove(name);
-                    }
+                    s.protected.insert(name.clone());
                 });
-                self.api.set_protected(&id, *on);
-                if *on {
-                    self.protected.insert(id);
-                } else {
-                    self.protected.remove(&id);
+                match self.api.set_protected(&id, true) {
+                    Ok(()) => {
+                        self.protected.insert(id);
+                    }
+                    Err(error) => self.w7.note = Some(error.to_string()),
                 }
             }
+        }
+    }
+
+    /// Turns production off through the API's typed-name path (rule A11): the API compares the
+    /// typed text with the name, clears the flag and records it. A refusal leaves it on.
+    fn turn_off_production(&mut self, context: &str, typed: &str) {
+        let id = ContextId(context.to_owned());
+        match self.api.turn_off_production(&id, typed) {
+            Ok(()) => {
+                self.protected.remove(&id);
+            }
+            Err(error) => self.w7.note = Some(error.to_string()),
         }
     }
 
@@ -638,8 +649,9 @@ impl Running {
         let names: BTreeSet<String> = self.api.settings_store().settings().protected;
         for name in names {
             let id = ContextId(name);
-            self.api.set_protected(&id, true);
-            self.protected.insert(id);
+            if self.api.set_protected(&id, true).is_ok() {
+                self.protected.insert(id);
+            }
         }
     }
 }

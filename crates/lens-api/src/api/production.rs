@@ -185,9 +185,7 @@ impl Api {
         }
         let store = self.settings_store();
         if store.is_protected(context.as_str()) {
-            store.update(|s| {
-                s.protected.remove(context.as_str());
-            })?;
+            store.clear_protected(context.as_str())?;
         }
         self.gate.set_protected(context, false);
         crate::twin::locked(&self.tw.data).note(

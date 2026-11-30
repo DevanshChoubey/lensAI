@@ -32,6 +32,13 @@ pub enum SettingsError {
         /// What was found, in a fixed phrase.
         what: &'static str,
     },
+    /// The change would drop `context` from the production list (rule A11). That needs the
+    /// context's name typed, through `Api::turn_off_production`; nothing was written.
+    #[error("{context} is production: type its name to turn production off; nothing was changed")]
+    ProductionNeedsTypedName {
+        /// The context the change would have dropped.
+        context: String,
+    },
     /// The new file could not be written; the old one is unchanged.
     #[error("settings.toml could not be written: {reason}")]
     Write {
@@ -110,8 +117,30 @@ impl SettingsStore {
     /// # Errors
     ///
     /// [`SettingsError::Unreadable`] when the file could not be read at open (nothing is
-    /// written), [`SettingsError::Write`] when the write failed (the settings are unchanged).
+    /// written), [`SettingsError::Write`] when the write failed (the settings are unchanged),
+    /// [`SettingsError::ProductionNeedsTypedName`] when the change would drop a context from
+    /// the production list (rule A11: only `Api::turn_off_production` does that).
     pub fn update(&self, change: impl FnOnce(&mut Settings)) -> Result<Settings, SettingsError> {
+        self.write(change, None)
+    }
+
+    /// Drops `context` from the production list. Only the typed-name path
+    /// (`Api::turn_off_production`) calls it (rule A11).
+    pub(crate) fn clear_protected(&self, context: &str) -> Result<Settings, SettingsError> {
+        self.write(
+            |s| {
+                s.protected.remove(context);
+            },
+            Some(context),
+        )
+    }
+
+    /// `update`, letting the change drop `cleared` (and nothing else) from the production list.
+    fn write(
+        &self,
+        change: impl FnOnce(&mut Settings),
+        cleared: Option<&str>,
+    ) -> Result<Settings, SettingsError> {
         let mut state = self.lock();
         if let Some(path) = &self.path {
             *state = load(path);
@@ -129,6 +158,16 @@ impl SettingsStore {
         }
         let mut next = state.settings.clone();
         change(&mut next);
+        if let Some(dropped) = state
+            .settings
+            .protected
+            .iter()
+            .find(|name| !next.protected.contains(*name) && Some(name.as_str()) != cleared)
+        {
+            return Err(SettingsError::ProductionNeedsTypedName {
+                context: dropped.clone(),
+            });
+        }
         let endpoint = &next.assistant.endpoint;
         if *endpoint != state.settings.assistant.endpoint
             && let Some(what) = endpoint.as_deref().and_then(credential_in)

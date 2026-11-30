@@ -247,7 +247,7 @@ fn a_production_proposal_is_a_pull_request_draft_and_never_runs() {
     // reviewed or confirmed, and nothing reaches the cluster.
     let (api, spy) = api_with_client();
     api.mcp_set_exposed(&staging(), true);
-    api.set_protected(&staging(), true);
+    api.set_protected(&staging(), true).unwrap();
     let mut pipe = Pipe::initialized(&api);
     let made = delete_pod(&mut pipe, 2);
     assert_eq!(made["result"], "pull_request_draft", "{made}");
@@ -279,7 +279,7 @@ fn a_context_marked_production_after_review_cannot_be_confirmed() {
     let McpReview::Ready(plan) = wait_ticket(api.review_mcp_proposal(id, &staging())) else {
         panic!("should open");
     };
-    api.set_protected(&staging(), true);
+    api.set_protected(&staging(), true).unwrap();
     let typed = Confirmation {
         typed_name: Some(POD.to_owned()),
     };
@@ -417,7 +417,7 @@ fn the_ai_cli_is_not_offered_on_production() {
     // derived: owner decision 2026-11-30: the handed-off CLI runs with the user's own rights,
     // outside the app's gate, so it is not offered on a production context at all.
     let (api, _spy) = api_with_client();
-    api.set_protected(&staging(), true);
+    api.set_protected(&staging(), true).unwrap();
     let request = AiCliRequest {
         tool: AiCliTool {
             name: "Example CLI".to_owned(),
