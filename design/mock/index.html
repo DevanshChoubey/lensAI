@@ -174,10 +174,39 @@ button.chip:hover{border-color:var(--line-2);color:var(--ink)}
 .tide .line{min-width:24px}
 .tide.live .label b{color:var(--ok)} .tide.stale .label b{color:var(--warn)} .tide.down .label b{color:var(--bad)}
 .tide .label b{font-weight:600}
+/* W14 compact header (owner, 2026-11-30: "lot of wastage in space"): one row carries the title, scope chips, the list
+   filter and the freshness state. The full-width line is gone; its encoding moved to the header's bottom edge (solid
+   green live, dashed amber stale, dotted grey snapshot, dashed red disconnected), so rule A2 stays visible at no height.
+   The longer sentence of a stale or disconnected watch keeps its own slim line; a live list is one row. */
+.vh.cmp{padding:9px 24px 8px;border-bottom:2px solid var(--line)}
+.vh.cmp.f-live{border-bottom:2px solid color-mix(in srgb,var(--ok) 45%,transparent)}
+.vh.cmp.f-stale{border-bottom:2px dashed var(--warn)}
+.vh.cmp.f-snapshot{border-bottom:2px dotted var(--ink-3)}
+.vh.cmp.f-down{border-bottom:2px dashed var(--bad)}
+.vh.cmp .vh-top{gap:8px;min-height:30px;row-gap:6px}
+.vh.cmp h1{font-size:16px;white-space:nowrap}
+.vh.cmp .scope .chip{padding:3px 9px}
+.crumb-in{color:var(--ink-3);font-size:12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.crumb-in a{color:var(--ink-3);cursor:pointer;text-decoration:none} .crumb-in a:hover{color:var(--ink)}
+.crumb-in .sep{color:var(--line-2)}
+.fresh{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-3);max-width:460px;text-align:right}
+.fresh .dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--ink-3)}
+.fresh.live .dot{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft);animation:fpulse 2.4s ease-in-out infinite}
+@keyframes fpulse{50%{box-shadow:0 0 0 1px var(--ok-soft)}}
+.fresh.stale .dot{background:var(--warn)} .fresh.down .dot{background:var(--bad)}
+.fresh.snapshot .dot{background:none;border:1.5px dotted var(--ink-3);width:8px;height:8px}
+.fresh b{font-weight:600} .fresh.live b{color:var(--ok)} .fresh.stale b{color:var(--warn)} .fresh.down b{color:var(--bad)} .fresh.snapshot b{color:var(--ink-2)}
+.fresh-note{margin-top:6px;font-size:12px;color:var(--ink-2)}
+.vh.cmp .btn.tide-act{padding:3px 8px}
+.search.lf{min-width:230px;max-width:300px;flex:0 1 300px;padding:3px 5px 3px 9px}
+.search.lf.on{border-color:var(--accent-line);background:var(--accent-soft)}
+.search.lf .lf-n{color:var(--ink-3);font-size:11px;white-space:nowrap}
+.search.lf .lf-x{border:0;background:none;color:var(--ink-3);cursor:pointer;padding:0 2px;display:inline-flex}
+.search.lf .lf-x:hover{color:var(--ink)}
 
 /* ---------- body ---------- */
 .vb{flex:1;min-height:0;display:flex;overflow:hidden}
-.vb-main{flex:1;min-width:0;overflow:auto;padding:16px 24px 24px}
+.vb-main{flex:1;min-width:0;overflow:auto;padding:12px 24px 24px}
 .split{display:grid;grid-template-columns:minmax(0,1fr) 380px;flex:1;min-height:0}
 .split.helm{grid-template-columns:minmax(0,1fr) 480px}
 .split.yaml{grid-template-columns:minmax(0,1fr) 340px}
@@ -909,7 +938,7 @@ function renderNav(){
 }
 const KEYS = {
   overview:[["Ctrl+K","Go to"],["P","Pods"],["E","Events"],["?","Keys"]],
-  pods:[["↑↓","Rows"],["Enter","Expand"],["Esc","Close"],["L","Logs"],["S","Shell"],["Del","Delete"],["/","Search"]],
+  pods:[["↑↓","Rows"],["Enter","Expand"],["Esc","Close"],["L","Logs"],["S","Shell"],["Del","Delete"],["/","Filter"]],
   detail:[["L","Logs"],["S","Shell"],["Y","YAML"],["F","Forward"],["Esc","Back"]],
   logs:[["Space","Pause"],["/","Filter"],["W","Wrap"],["T","Timestamps"],["End","Follow"]],
   yaml:[["Ctrl+Enter","Dry run"],["Ctrl+Shift+Enter","Apply"],["Ctrl+F","Find"],["Esc","Close"]],
@@ -927,32 +956,62 @@ function renderStatus(){
     <span title="${ctx().full||ctx().name}">${mid(ctx().name,32)}</span><button class="live ${ctx().state==="auth"?"down":S.fresh}" data-act="connstatus" title="Connection details${S.fresh==="stale"||S.fresh==="down"?", Reconnect":""}">${fr}</button>`;
 }
 
-function tideHtml(what){
-  const snapOnly = what.startsWith("~"); if (snapOnly) what = what.slice(1);
-  const m = snapOnly && S.fresh==="live" ? {live:["snapshot",`<b>${what.replace(/\. .*/,"")}.</b> ${what.replace(/^[^.]*\.\s*/,"")}`]}.live : {
-    live:["live",`<b>Live</b>, watching ${what}`],
-    stale:["stale",`<b>Stale since 14:02:10</b> (4 min). The watch dropped; reconnecting, attempt 3, next try in 8 s. Rows show the last state seen.`],
-    snapshot:["snapshot",`<b>Snapshot</b> taken 14:05:22 (4 min ago). This kind has no watch.`],
-    down:["down",`<b>Disconnected</b> at 14:06:02: the API server stopped answering (TLS handshake timeout). Nothing here is current.`],
-  }[S.fresh];
-  /* UX recheck (UXR-F1): the line always ends in a labelled action, so an old snapshot never looks stuck */
-  const actB = {live:"", snapshot:`<button class="btn tide-act" data-act="tiderefresh" title="Read this list again (F5)">${ic("arrow-clockwise")}Refresh <kbd>F5</kbd></button>`,
-    stale:`<button class="btn tide-act" data-act="tidereconnect" title="Try the watch again now (F5)">${ic("plugs")}Reconnect now</button>`,
-    down:`<button class="btn tide-act" data-act="tidereconnect" title="Connect to the API server again (F5)">${ic("plugs")}Reconnect</button>`}[m[0]]; const act = /not available/.test(what) ? "" : actB; /* nothing to refresh when the feature is off */
-  return `<div class="tide ${m[0]}" role="status"><span class="line" aria-hidden="true"></span><span class="label">${m[1]}</span>${act}</div>`;
-}
 function scopeHtml(){
   const c = ctx();
   return `<div class="scope">
-    <span class="chip" title="Active context: ${c.full}"><span class="sw" style="background:${c.color}"></span>${mid(c.name,32)}</span>
-    <button class="chip ${S.ns.length?"on":""}" data-act="ns" title="Namespace scope (N)">${ic("folders")}${S.ns.length?S.ns.join(", "):"All namespaces"}${ic("caret-down")}</button>
+    <span class="chip" title="Active context: ${c.full}" aria-label="Context: ${c.name}"><span class="sw" style="background:${c.color}"></span>${mid(c.name,32)}</span>
+    <button class="chip ${S.ns.length?"on":""}" data-act="ns" title="Namespace scope (N)" aria-label="Namespace scope: ${S.ns.length?S.ns.join(", "):"All namespaces"}">${ic("folders")}${S.ns.length?S.ns.join(", "):"All namespaces"}${ic("caret-down")}</button>
   </div>`;
 }
-function header(title, crumbs, what, extra=""){
-  return `<div class="vh">
-    ${crumbs?`<div class="crumbs">${crumbs}</div>`:""}
-    <div class="vh-top"><h1>${title}</h1>${scopeHtml()}<span class="sp"></span>${extra}</div>
-    ${what?tideHtml(what):""}
+/* W14: the freshness state as it sits in the header row. Returns the state class (drives the header's bottom edge),
+   the short form for the row (dot, state with its time, the count) with its action, and the sentence that needs its
+   own line (stale, disconnected, and a feature that is not available). A dropped watch never reads as live. */
+function freshParts(what){
+  const snapOnly = what.startsWith("~"); if (snapOnly) what = what.slice(1);
+  if (snapOnly && S.fresh==="live") return {cls:"snapshot", row:`<span class="fresh snapshot" role="status"><span class="dot" aria-hidden="true"></span><span><b>${what.replace(/\. .*/,"")}</b></span></span>`, note:what.replace(/^[^.]*\.\s*/,"")};
+  const m = {
+    live:["live",`<b>Live</b> · ${what}`, ""],
+    stale:["stale",`<b>Stale since 14:02:10</b> (4 min) · ${what}`, "The watch dropped; reconnecting, attempt 3, next try in 8 s. Rows show the last state seen, not the cluster now."],
+    snapshot:["snapshot",`<b>Snapshot 14:05:22</b> (4 min ago, no watch) · ${what}`, ""],
+    down:["down",`<b>Disconnected</b> at 14:06:02 · ${what}`, "The API server stopped answering (TLS handshake timeout). Nothing here is current."],
+  }[S.fresh];
+  /* UXR-F1 kept: a non-live state always ends in a labelled action, so an old snapshot never looks stuck */
+  const actB = {live:"", snapshot:`<button class="btn tide-act" data-act="tiderefresh" title="Read this list again (F5)">${ic("arrow-clockwise")}Refresh <kbd>F5</kbd></button>`,
+    stale:`<button class="btn tide-act" data-act="tidereconnect" title="Try the watch again now (F5)">${ic("plugs")}Reconnect now</button>`,
+    down:`<button class="btn tide-act" data-act="tidereconnect" title="Connect to the API server again (F5)">${ic("plugs")}Reconnect</button>`}[m[0]];
+  const act = /not available/.test(what) ? "" : actB; /* nothing to refresh when the feature is off */
+  return {cls:m[0], row:`<span class="fresh ${m[0]}" role="status" aria-label="Freshness: ${m[1].replace(/<[^>]+>/g,"")}"><span class="dot" aria-hidden="true"></span><span>${m[1]}</span></span>${act}`, note:m[2]};
+}
+/* W14 list filter: one field per list screen, in the header row. State is keyed by context and screen, so a filter
+   typed on one tab never shows up on another tab or after switching context. Matches the name, and the namespace
+   when the list spans namespaces; case is ignored. Display only (rule C5): counts still come from the watch. */
+const lfKey = () => `${S.ctx}|${S.screen}`;
+const lfText = () => (S.lq[lfKey()]||"");
+const escH = s => String(s).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const lfSpans = () => S.ns.length!==1;
+function lfMatch(name, ns){ const q=lfText().trim().toLowerCase(); if(!q) return true;
+  return String(name).toLowerCase().includes(q) || (!!ns && lfSpans() && String(ns).toLowerCase().includes(q)); }
+function lfField(f){
+  const q = lfText(), on = q.trim()!=="";
+  const ph = f.ns && lfSpans() ? "Filter by name or namespace" : "Filter by name";
+  return `<label class="search lf ${on?"on":""}" title="Filter this list (/). Esc clears, then leaves the field.">${ic("funnel-simple")}<input id="lf" aria-label="Filter ${f.noun}" placeholder="${ph}" value="${escH(q)}" autocomplete="off" spellcheck="false">${on?`<span class="lf-n" aria-live="polite">${f.shown} of ${f.total}</span><button class="lf-x" data-act="lfclear" aria-label="Clear filter" title="Clear filter (Esc)">${ic("x")}</button>`:`<kbd>/</kbd>`}</label>`;
+}
+/* "No rows match": only when the list has rows and the filter hides all of them. Never stands in for the empty,
+   forbidden, partial or not-installed states, which keep their own wording. */
+function noMatch(noun, total){
+  return `<div class="empty" role="status"><div class="eic">${ic("funnel-simple")}</div><h2>No ${noun} match “${escH(lfText().trim())}”</h2>The list has ${total} ${noun}${S.ns.length?` in ${S.ns.join(", ")}`:""}; the filter hides all of them. This is the filter, not an empty ${S.ns.length?"namespace":"cluster"}.<div style="margin-top:12px"><button class="btn" data-act="lfclear">${ic("x")}Clear filter <kbd>Esc</kbd></button></div></div>`;
+}
+const NAV_GROUPS = new Set(NAV.map(g=>g[0]));
+/* W14: one header row. A plain group label ("Workloads") is dropped, since the sidebar and the tab already say it;
+   a breadcrumb with links (Delivery, Pods / ns) is navigation and is folded in front of the title. Any other text
+   (a note such as "Discovered when the context opened") stays, in the row. `filter` is opt-in: list screens pass
+   {noun, total, shown, ns}. */
+function header(title, crumbs, what, extra="", filter=null){
+  const fp = what ? freshParts(what) : null;
+  const crumbIn = !crumbs || NAV_GROUPS.has(crumbs) ? "" : `<span class="crumb-in">${crumbs}<span class="sep" aria-hidden="true">/</span></span>`;
+  return `<div class="vh cmp ${fp?"f-"+fp.cls:""}">
+    <div class="vh-top">${crumbIn}<h1>${title}</h1>${scopeHtml()}${filter?lfField(filter):""}<span class="sp"></span>${fp?fp.row:""}${extra}</div>
+    ${fp&&fp.note?`<div class="fresh-note">${fp.note}</div>`:""}
   </div>`;
 }
 /* UX recheck (UXR-T1, T2, T5, T6, T8): every tab has a cross, middle click closes, the strip shrinks tabs to 112 px and
@@ -1142,18 +1201,20 @@ function podRows(list){
 function filtered(list){ return S.ns.length ? list.filter(x=>S.ns.includes(x.ns)) : list; }
 
 SCREENS.pods = () => {
-  const list = S.data==="empty" ? [] : podList();
-  const table = S.data==="empty" || !list.length ? `<div class="empty"><div class="eic">${ic("cube")}</div><h2>No pods in ${S.ns.length?S.ns.join(", "):"this cluster"}</h2>
+  const all = S.data==="empty" ? [] : filtered(PODS), list = S.data==="empty" ? [] : podList();
+  const table = all.length && !list.length ? noMatch("pods", all.length) : S.data==="empty" || !list.length ? `<div class="empty"><div class="eic">${ic("cube")}</div><h2>No pods in ${S.ns.length?S.ns.join(", "):"this cluster"}</h2>
       The watch is connected and the namespace has no pods. Create one from YAML, or pick another namespace.<div style="margin-top:12px;display:flex;gap:6px;justify-content:center"><button class="btn" data-act="ns">Change namespace</button><button class="btn primary" data-go="yaml">Create from YAML</button></div></div>`
     : `<table class="t ${Object.keys(S.hideCols).filter(k=>S.hideCols[k]).map(k=>"hide-"+k).join(" ")}"><thead><tr><th style="width:24px"><input type="checkbox" aria-label="Select all" ${list.length&&list.every(p=>S.chk.includes(p.name))?"checked":""} onclick="event.stopPropagation();podChkAll()"></th>${sortTh("name","Name")}${sortTh("ns","Namespace")}${sortTh("st","Status")}<th class="num">Ready</th>${sortTh("rs","Restarts","num")}<th class="num">CPU</th><th class="num opt narrow-hide mem">Memory</th><th class="opt narrow-hide node">Node</th><th class="num opt age">Age</th></tr></thead><tbody>${podRows(list)}</tbody></table>`;
   const listPane = `<div class="vb-main">${toolbar("pods")}${partialNotice("pods")}${metricsNotice()}${table}</div>`;
-  const hd = header("Pods", "Workloads", `${list.length} pods`);
+  const hd = header("Pods", "Workloads", `${all.length} pods`, "", {noun:"pods", total:all.length, shown:list.length, ns:true});
   if (S.sel && S.pane==="expanded") return hd + `<div class="vb"><div class="expanded-page"><div class="in">${detailPane("expanded")}</div></div></div>`;
   return hd + `<div class="vb">${S.sel?splitHtml(listPane, detailPane("open")):listPane}</div>`;
 };
+const COLS_BTN = `<button class="btn tide-act" title="Show or hide columns">${ic("columns")}Columns</button>`;
 /* UXW12-3: only Pods has a checkbox column, so only Pods offers Delete selected. UXW12-2: on production it is drawn off with the A11 reason (delete is not offered there). */
 function toolbar(kind){
-  return `<div class="toolbar"><span class="search">${ic("magnifying-glass")}<input placeholder="Filter by name, label or status" aria-label="Filter"><kbd>/</kbd></span>
+  if (kind!=="pods") return "";
+  return `<div class="toolbar">
     <div class="seg" role="group" aria-label="Status filter"><button aria-pressed="true">All</button><button aria-pressed="false">Failing</button><button aria-pressed="false">Pending</button></div>
     <span style="flex:1"></span>
     ${kind==="pods"?`<span class="cols-wrap"><button class="btn" data-act="colspop" aria-expanded="${S.colsOpen}">${ic("columns")}Columns</button>${S.colsOpen?`<div class="cols-pop" role="group" aria-label="Columns"><h3>Show columns</h3>${[["mem","Memory"],["node","Node"],["age","Age"]].map(([k,l])=>`<label><input type="checkbox" ${S.hideCols[k]?"":"checked"} onclick="colToggle('${k}')"> ${l}</label>`).join("")}</div>`:""}</span>
@@ -1161,7 +1222,7 @@ function toolbar(kind){
 }
 /* Pods checkbox column: ticking never opens the pane; Delete selected asks once per pod, each through the normal confirmation. */
 function podChk(n){ S.chk = S.chk.includes(n)?S.chk.filter(x=>x!==n):[...S.chk,n]; render(); }
-function podChkAll(){ const l=filtered(PODS).map(p=>p.name); S.chk = l.every(n=>S.chk.includes(n)) ? S.chk.filter(n=>!l.includes(n)) : [...new Set([...S.chk,...l])]; render(); }
+function podChkAll(){ const l=podList().map(p=>p.name); S.chk = l.every(n=>S.chk.includes(n)) ? S.chk.filter(n=>!l.includes(n)) : [...new Set([...S.chk,...l])]; render(); }
 function colToggle(k){ S.hideCols[k]=!S.hideCols[k]; render(); }
 
 function detailPane(mode){
@@ -1210,19 +1271,20 @@ SCREENS.detail = () => {
   return header(p.name, `<a data-go="pods">Pods</a> / ${p.ns}`, "this pod") + `<div class="vb"><div class="vb-main" style="padding:0;max-width:900px">${detailPane(null)}</div></div>`;
 };
 
-SCREENS.nodes = () => header("Nodes", "Cluster", "4 nodes") + wrap(`${metricsNotice()}
-  <table class="t"><thead><tr><th>Name</th><th>Status</th><th class="opt narrow-hide">Zone</th><th>Version</th><th class="num">CPU</th><th class="num opt narrow-hide">Memory</th><th class="num opt narrow-hide">Pods</th><th class="num opt narrow-hide">Age</th><th class="opt"></th></tr></thead><tbody>
-  ${NODES.map((n,i)=>`<tr data-gsel="nodes:${i}" aria-selected="${isSel("nodes",i)}"><td class="nm">${n.name}</td><td><span class="st ${stClass(n.status)}">${n.status.replace(",SchedulingDisabled",", cordoned")}</span></td><td class="opt narrow-hide">${n.zone}</td><td>${n.ver}${n.ver!=="v1.34.2"?' <span class="badge warn">older</span>':""}</td>
+SCREENS.nodes = () => { const shown = NODES.filter(n=>lfMatch(n.name)); return header("Nodes", "Cluster", "4 nodes", "", {noun:"nodes", total:NODES.length, shown:shown.length}) + wrap(`${metricsNotice()}
+  ${!shown.length ? noMatch("nodes", NODES.length) : `<table class="t"><thead><tr><th>Name</th><th>Status</th><th class="opt narrow-hide">Zone</th><th>Version</th><th class="num">CPU</th><th class="num opt narrow-hide">Memory</th><th class="num opt narrow-hide">Pods</th><th class="num opt narrow-hide">Age</th><th class="opt"></th></tr></thead><tbody>
+  ${NODES.map((n,i)=>!lfMatch(n.name)?"":`<tr data-gsel="nodes:${i}" aria-selected="${isSel("nodes",i)}"><td class="nm">${n.name}</td><td><span class="st ${stClass(n.status)}">${n.status.replace(",SchedulingDisabled",", cordoned")}</span></td><td class="opt narrow-hide">${n.zone}</td><td>${n.ver}${n.ver!=="v1.34.2"?' <span class="badge warn">older</span>':""}</td>
     <td class="num">${n.cpu&&S.metrics==="ok"?`<span class="bar"><i class="${n.cpu[0]/n.cpu[1]>.85?"hot":""}" style="width:${n.cpu[0]/n.cpu[1]*100}%"></i></span>${(n.cpu[0]/1000).toFixed(2)} / ${n.cpu[1]/1000}`:'<span class="muted">unknown</span>'}</td>
     <td class="num opt narrow-hide">${n.mem&&S.metrics==="ok"?`${n.mem[0]} / ${n.mem[1]} GiB`:'<span class="muted">unknown</span>'}</td><td class="num opt narrow-hide">${n.pods}</td><td class="num muted opt narrow-hide">${n.age}</td>
     <td class="num opt"><span class="rowacts"><button title="${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"}" aria-label="${n.status.includes("SchedulingDisabled")?"Uncordon":"Cordon"} ${n.name}" data-confirm="${n.status.includes("SchedulingDisabled")?"uncordon":"cordon"}" data-node="${i}">${ic(n.status.includes("SchedulingDisabled")?"play":"pause")}</button><button class="danger" title="Drain" aria-label="Drain ${n.name}" data-confirm="drain" data-node="${i}">${ic("arrow-square-out")}</button><button class="danger" title="Node shell" aria-label="Node shell on ${n.name}" data-confirm="nodeshell" data-node="${i}">${ic("terminal-window")}</button></span></td></tr>`).join("")}
-  </tbody></table>`);
+  </tbody></table>`}`); };
 
-SCREENS.deployments = () => header("Deployments", "Workloads", `${filtered(DEPLOYS).length} deployments`) + wrap(`${toolbar()}
+SCREENS.deployments = () => { const all = filtered(DEPLOYS), shown = all.filter(d=>lfMatch(d.name,d.ns));
+  return header("Deployments", "Workloads", `${all.length} deployments`, COLS_BTN, {noun:"deployments", total:all.length, shown:shown.length, ns:true}) + wrap(all.length && !shown.length ? noMatch("deployments", all.length) : `
   <table class="t"><thead><tr><th>Name</th><th>Namespace</th><th>Ready</th><th class="num">Up to date</th><th class="num">Available</th><th>Image</th><th class="num opt narrow-hide">Age</th><th class="opt"></th></tr></thead><tbody>
-  ${filtered(DEPLOYS).map(d=>`<tr data-gsel="deployments:${DEPLOYS.indexOf(d)}" aria-selected="${isSel("deployments",DEPLOYS.indexOf(d))}"><td class="nm">${d.name}</td><td>${d.ns}</td><td><span class="st ${d.bad?"bad":"ok"}">${d.ready}</span></td><td class="num">${d.upd}</td><td class="num">${d.avail}</td><td class="muted mono">${d.img.replace("registry.example.com/","")}</td><td class="num muted opt narrow-hide">${d.age}</td>
+  ${shown.map(d=>`<tr data-gsel="deployments:${DEPLOYS.indexOf(d)}" aria-selected="${isSel("deployments",DEPLOYS.indexOf(d))}"><td class="nm">${d.name}</td><td>${d.ns}</td><td><span class="st ${d.bad?"bad":"ok"}">${d.ready}</span></td><td class="num">${d.upd}</td><td class="num">${d.avail}</td><td class="muted mono">${d.img.replace("registry.example.com/","")}</td><td class="num muted opt narrow-hide">${d.age}</td>
     <td class="num opt"><span class="rowacts"><button title="Scale" aria-label="Scale ${d.name}" data-form="scale">${ic("sliders-horizontal")}</button><button title="Restart" aria-label="Restart ${d.name}" data-confirm="restart" data-name="${d.name}" data-ns="${d.ns}">${ic("arrows-clockwise")}</button><button class="danger" title="Delete" aria-label="Delete ${d.name}" data-confirm="delete-deploy" data-name="${d.name}" data-ns="${d.ns}">${ic("trash")}</button></span></td></tr>`).join("")}
-  </tbody></table>`);
+  </tbody></table>`); };
 
 SCREENS.events = () => header("Events", "Cluster", "events in all namespaces") + `<div class="vb"><div class="vb-main">
   <div class="toolbar"><span class="search">${ic("magnifying-glass")}<input placeholder="Filter by reason, object or message" aria-label="Filter events"></span>
@@ -1580,9 +1642,9 @@ SCREENS.applog = () => header("App log", "Tools", "") + `<div class="vb"><div cl
   ${[["14:06:41","WARN","k8s.listPods partial: forbidden in kube-system, monitoring"],["14:06:30","INFO","metrics sampled for staging-eu (4 nodes, 15 pods)"],["14:04:30","WARN","watch pods staging-eu dropped: stream reset; reconnecting"],["14:02:10","WARN","edge-lab: exec plugin example-auth exited 1 (session expired)"],["14:01:02","INFO","context staging-eu opened, 27 CRDs discovered"]].map(([t,l,m])=>`<div class="ln"><span class="ts">${t}</span><span>lensai-api</span><span class="lv ${l}">${l}</span><span>${m}</span></div>`).join("")}
   </div><div class="muted" style="margin-top:10px">The log never records tokens, keys, secret values or object contents.</div></div></div>`;
 
-SCREENS.namespaces = () => header("Namespaces", "Cluster", "6 namespaces") + `<div class="vb"><div class="vb-main"><table class="t"><thead><tr><th>Name</th><th>Status</th><th class="num">Pods</th><th class="num">Failing</th><th class="num">Age</th></tr></thead><tbody>
-  ${NAMESPACES.map(n=>`<tr data-nsclick="${n}"><td class="nm">${n}</td><td><span class="st ok">Active</span></td><td class="num">${PODS.filter(p=>p.ns===n).length}</td><td class="num">${PODS.filter(p=>p.ns===n&&p.bad).length||'<span class="muted">0</span>'}</td><td class="num muted">${n==="kube-system"?"300d":"120d"}</td></tr>`).join("")}
-  </tbody></table></div></div>`;
+SCREENS.namespaces = () => { const shown = NAMESPACES.filter(n=>lfMatch(n)); return header("Namespaces", "Cluster", "6 namespaces", "", {noun:"namespaces", total:NAMESPACES.length, shown:shown.length}) + `<div class="vb"><div class="vb-main">${!shown.length ? noMatch("namespaces", NAMESPACES.length) : `<table class="t"><thead><tr><th>Name</th><th>Status</th><th class="num">Pods</th><th class="num">Failing</th><th class="num">Age</th></tr></thead><tbody>
+  ${shown.map(n=>`<tr data-nsclick="${n}"><td class="nm">${n}</td><td><span class="st ok">Active</span></td><td class="num">${PODS.filter(p=>p.ns===n).length}</td><td class="num">${PODS.filter(p=>p.ns===n&&p.bad).length||'<span class="muted">0</span>'}</td><td class="num muted">${n==="kube-system"?"300d":"120d"}</td></tr>`).join("")}
+  </tbody></table>`}</div></div>`; };
 
 /* ---------- every other kind: same list + detail pattern, data-driven ---------- */
 const KINDS = {
@@ -1639,11 +1701,12 @@ function kindList(id){
   const K = KINDS[id];
   const nsCol = K.cols.indexOf("Namespace");
   const rows = K.rows.map((r,i)=>[r,i]).filter(([r])=>!S.ns.length||nsCol<0||S.ns.includes(r[nsCol]));
-  const empty = S.data==="empty" || !rows.length;
-  return header(TITLES[id], K.group, empty?`0 ${TITLES[id].toLowerCase()}`:`${rows.length} ${TITLES[id].toLowerCase()}`) + wrap(`${toolbar()}${partialNotice(TITLES[id].toLowerCase())}
-    ${empty?`<div class="empty"><div class="eic">${ic(ICONS[id])}</div><h2>No ${TITLES[id].toLowerCase()} ${S.ns.length?"in "+S.ns.join(", "):"in this cluster"}</h2>The watch is connected and found none.</div>`
+  const empty = S.data==="empty" || !rows.length, noun = TITLES[id].toLowerCase();
+  const shown = empty ? [] : rows.filter(([r])=>lfMatch(r[0], nsCol<0?"":r[nsCol]));
+  return header(TITLES[id], K.group, empty?`0 ${noun}`:`${rows.length} ${noun}`, COLS_BTN, {noun, total:empty?0:rows.length, shown:shown.length, ns:nsCol>=0}) + wrap(`${partialNotice(noun)}
+    ${!empty && !shown.length ? noMatch(noun, rows.length) : empty?`<div class="empty"><div class="eic">${ic(ICONS[id])}</div><h2>No ${TITLES[id].toLowerCase()} ${S.ns.length?"in "+S.ns.join(", "):"in this cluster"}</h2>The watch is connected and found none.</div>`
     :`<table class="t"><thead><tr>${K.cols.map(c=>`<th>${c}</th>`).join("")}</tr></thead><tbody>
-      ${rows.map(([r,i])=>`<tr data-gsel="${id}:${i}" aria-selected="${isSel(id,i)}">${r.map((v,j)=>`<td class="${j===0?"nm":""}">${cellHtml(id,K.cols[j],v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`}`);
+      ${shown.map(([r,i])=>`<tr data-gsel="${id}:${i}" aria-selected="${isSel(id,i)}">${r.map((v,j)=>`<td class="${j===0?"nm":""}">${cellHtml(id,K.cols[j],v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`}`);
 }
 Object.keys(KINDS).forEach(id=>SCREENS[id]=()=>kindList(id));
 
@@ -2859,9 +2922,10 @@ const ROLLS = [
 const rollCur = () => ROLLS.find(r=>r.n===(S.gsel?.kind==="rollout"?S.gsel.key:"checkout-web")) || ROLLS[0];
 SCREENS.rollout = () => {
   if (toolGate("rollouts")!=="ok") return toolGateScreen("rollouts","Rollouts","Delivery");
-  return header("Rollouts", `<a data-go="delivery">Delivery</a>`, `${ROLLS.length} rollouts in all namespaces`) + wrap(`
+  const shown = ROLLS.filter(r=>lfMatch(r.n, r.ns));
+  return header("Rollouts", `<a data-go="delivery">Delivery</a>`, `${ROLLS.length} rollouts in all namespaces`, "", {noun:"rollouts", total:ROLLS.length, shown:shown.length, ns:true}) + wrap(!shown.length ? noMatch("rollouts", ROLLS.length) : `
     <table class="t"><thead><tr><th>Rollout</th><th>Strategy</th><th>State</th><th>Where</th><th class="opt">Traffic</th><th>Analysis</th></tr></thead><tbody>
-    ${ROLLS.map(r=>`<tr data-gsel="rollout:${r.n}" aria-selected="${isSel("rollout",r.n)}"><td><div class="nm">${r.n}</div><div class="sub">${r.ns}</div></td><td>${r.strat}</td><td><span class="st ${r.st[0]}">${r.st[1]}</span></td><td style="white-space:normal">${r.at}</td><td class="opt">${r.wt}</td><td><span class="st ${r.an[0]}">${r.an[1]}</span></td></tr>`).join("")}</tbody></table>
+    ${shown.map(r=>`<tr data-gsel="rollout:${r.n}" aria-selected="${isSel("rollout",r.n)}"><td><div class="nm">${r.n}</div><div class="sub">${r.ns}</div></td><td>${r.strat}</td><td><span class="st ${r.st[0]}">${r.st[1]}</span></td><td style="white-space:normal">${r.at}</td><td class="opt">${r.wt}</td><td><span class="st ${r.an[0]}">${r.an[1]}</span></td></tr>`).join("")}</tbody></table>
     <div class="muted" style="margin-top:10px">State, step and traffic weight are what the Rollouts controller last wrote in each Rollout's status.</div>`);
 };
 function rollFull(){ const r = ROLL;
@@ -3463,10 +3527,14 @@ function openKeymap(){
 }
 function openNs(){
   $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="Namespace scope"><div class="dialog-h"><h2>Namespace scope</h2><div class="muted">None selected means all namespaces you can list.</div></div>
-    <div class="dialog-b">${NAMESPACES.map(n=>`<label style="display:flex;gap:8px;padding:4px 0"><input type="checkbox" value="${n}" ${S.ns.includes(n)?"checked":""}> ${n}${S.data==="partial"&&(n==="kube-system"||n==="monitoring")?' <span class="badge warn">forbidden</span>':""}</label>`).join("")}</div>
+    <div class="dialog-b"><label class="search" style="min-width:0;margin-bottom:8px">${ic("funnel-simple")}<input id="nsq" aria-label="Filter namespaces" placeholder="Filter namespaces" autocomplete="off"></label><div id="nsq-none" class="muted" hidden>No namespaces match. Ticked namespaces stay ticked.</div>${NAMESPACES.map(n=>`<label data-nsrow="${n}" style="display:flex;gap:8px;padding:4px 0"><input type="checkbox" value="${n}" ${S.ns.includes(n)?"checked":""}> ${n}${S.data==="partial"&&(n==="kube-system"||n==="monitoring")?' <span class="badge warn">forbidden</span>':""}</label>`).join("")}</div>
     <div class="dialog-f"><button class="btn" data-act="nsclear">All namespaces</button><button class="btn primary" data-act="nsapply">Apply</button></div></div>`;
-  $("#scrim").classList.add("open");
+  $("#scrim").classList.add("open"); $("#nsq").focus();
 }
+/* W14: the namespace picker filters its rows as you type; hidden rows keep their ticks (Apply uses every tick) */
+document.addEventListener("input", e=>{ if(e.target.id!=="nsq") return; const q=e.target.value.trim().toLowerCase(); let any=false;
+  document.querySelectorAll("[data-nsrow]").forEach(r=>{ const ok=!q||r.dataset.nsrow.toLowerCase().includes(q); r.hidden=!ok; r.style.display=ok?"flex":"none"; any=any||ok; });
+  $("#nsq-none").hidden=any; });
 function closeOverlay(){ $("#scrim").classList.remove("open"); $("#scrim").innerHTML=""; S.pending=null; }
 
 /* =====================================================================
@@ -3494,7 +3562,7 @@ function rowDouble(id, e){ const n=Date.now(), l=S.lastRow; S.lastRow={id,t:n,x:
   return !!l && l.id===id && n-l.t<400 && Math.hypot(e.clientX-l.x,e.clientY-l.y)<6; }
 function rowPickedInPane(e){ const l=S.lastRow; return l && Date.now()-l.t<400 && Math.hypot(e.clientX-l.x,e.clientY-l.y)<6 && e.target.closest(".split.obj > .pane + .pane"); }
 function moveSel(d){
-  if(S.screen==="pods"){ const l=podList(); let i=l.findIndex(p=>p.name===S.sel); i=d>0?Math.min(l.length-1,i+1):Math.max(0,i-1); S.sel=l[i].name; return render(); }
+  if(S.screen==="pods"){ const l=podList(); if(!l.length) return; let i=l.findIndex(p=>p.name===S.sel); i=d>0?Math.min(l.length-1,i+1):Math.max(0,i-1); S.sel=l[i].name; return render(); }
   if(S.screen==="helm"){ const hr=[...document.querySelectorAll("tr[data-act=helmsel]")].map(r=>r.dataset.k); if(!hr.length) return; let i=hr.indexOf(S.hsel); i=d>0?Math.min(hr.length-1,i+1):Math.max(0,i-1); S.hsel=hr[i]; S.hGone=false; S.hv=null; return render(); }
   const rows=[...document.querySelectorAll("tr[data-gsel]")].map(r=>r.dataset.gsel); if(!rows.length) return;
   let i=rows.indexOf(S.gsel?S.gsel.kind+":"+S.gsel.key:""); i=d>0?Math.min(rows.length-1,i+1):Math.max(0,i-1); const [k,v]=rows[i].split(":"); S.gsel={kind:k,key:v}; render(); }
@@ -3561,6 +3629,7 @@ function act(a, el){
     case "mockmin": mockMin=!mockMin; renderMockbar(); break;
     case "formgo": closeOverlay(); toast("Rendered: review the diff before anything is applied"); break;
     case "ns": openNs(); break;
+    case "lfclear": S.lq[lfKey()]=""; render(); { const f=$("#lf"); if(f) f.focus(); } break;
     case "nsclear": S.ns=[]; closeOverlay(); render(); break;
     case "nsapply": { const v=[...document.querySelectorAll("#scrim input:checked")].map(i=>i.value); S.ns=v; closeOverlay(); render(); break; }
     case "cancel": closeOverlay(); break;
@@ -3630,6 +3699,7 @@ document.addEventListener("click", e=>{
   if(t.dataset.gsel){ const [k,v]=t.dataset.gsel.split(":"); const d=rowDouble(t.dataset.gsel,e); S.gsel={kind:k,key:v}; if(d) S.pane="expanded"; render(); return; }
   if(t.dataset.dock){ S.dockTab=+t.dataset.dock; render(); }
 });
+document.addEventListener("input", e=>{ if(e.target.id==="lf"){ S.lq[lfKey()]=e.target.value; const p=e.target.selectionStart; render(); const n=$("#lf"); if(n){ n.focus(); n.setSelectionRange(p,p); } return; } });
 document.addEventListener("input", e=>{ if(e.target.id==="dc-why"){ $("#dc-go").disabled = !e.target.value.trim(); } if(e.target.id==="cf-name"){ const b=$("#cf-go"); b.disabled = b.dataset.block==="1" || e.target.value.trim()!==b.dataset.expect; } });
 document.addEventListener("keydown", e=>{
   if ((S.locked || webGateOn()) && !e.target.closest?.("#mockbar")) return;
@@ -3676,7 +3746,7 @@ document.addEventListener("change", e=>{ const k=e.target.dataset?.mock; if(k){ 
    string keys get deep links from the parser below for free (tabmenu, ctxset, ctxsw, dockmenu, dockclose, dockH,
    dockmax, dockclosed, tzoom, names, sort). `tabs=many|none`, `dock=1` and `keys=1` are read here.
    ===================================================================== */
-Object.assign(S, {tabmenu:"", tabmenuFor:"", ctxset:"", ctxsw:"", dockmenu:"", dockclose:"", dockH:"230", dockmax:"", dockclosed:"", tzoom:"100", names:"", sort:"", keepNext:false, closedTabs:[]});
+Object.assign(S, {lq:{}, tabmenu:"", tabmenuFor:"", ctxset:"", ctxsw:"", dockmenu:"", dockclose:"", dockH:"230", dockmax:"", dockclosed:"", tzoom:"100", names:"", sort:"", keepNext:false, closedTabs:[]});
 const mid = (s, n) => s.length <= n ? s : s.slice(0, Math.ceil((n-1)/2)) + "…" + s.slice(s.length - Math.floor((n-1)/2));
 const dockGone = () => S.dockclosed ? S.dockclosed.split(",").filter(x=>x!=="").map(Number) : [];
 const curTabId = () => S.screen==="detail" ? "detail" : S.screen;
@@ -3707,7 +3777,7 @@ const LONG_TOPO = {"svc-pg":"payments-gateway-internal-grpc","dep-pg":"payments-
 const topoNodes = () => S.names==="long" ? TOPO.nodes.map(n=>LONG_TOPO[n.id]?{...n,n:LONG_TOPO[n.id]}:n) : TOPO.nodes;
 /* Sortable headers (UXR-L2): asc, desc, then the order the backend gave. Display order only (rule C5). */
 const SORTK = {name:p=>p.name, ns:p=>p.ns, st:p=>p.st, rs:p=>p.rs};
-function podList(){ const l = filtered(PODS); if (!S.sort) return l; const desc=S.sort.startsWith("-"), k=SORTK[S.sort.replace("-","")]; if(!k) return l;
+function podList(){ const l = filtered(PODS).filter(p=>lfMatch(p.name,p.ns)); if (!S.sort) return l; const desc=S.sort.startsWith("-"), k=SORTK[S.sort.replace("-","")]; if(!k) return l;
   return [...l].sort((a,b)=>{ const x=k(a), y=k(b); const c = typeof x==="number" ? x-y : String(x).localeCompare(String(y)); return desc?-c:c; }); }
 function sortTh(k, label, cls=""){ const on=S.sort.replace("-","")===k, desc=S.sort.startsWith("-");
   return `<th class="sortable ${cls}" data-act="sortcol" data-k="${k}" aria-sort="${on?(desc?"descending":"ascending"):"none"}" title="Sort by ${label.toLowerCase()}; drag the edge to resize, double-click it to fit">${label}${on?`<span class="car">${ic(desc?"caret-down":"caret-up")}</span>`:""}</th>`; }
@@ -3921,6 +3991,11 @@ document.addEventListener("keydown", e=>{
   const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
   const mod = e.ctrlKey || e.metaKey, k = e.key.length===1 ? e.key.toLowerCase() : e.key;
   const inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName), scrim = $("#scrim").classList.contains("open");
+  /* W14 list filter: Esc clears the text, a second Esc leaves the field (and only then closes a pane); Down moves to the rows */
+  if (e.target.id==="lf" && !scrim){
+    if (e.key==="Escape"){ stop(); if (e.target.value){ S.lq[lfKey()]=""; render(); const n=$("#lf"); if(n) n.focus(); } else e.target.blur(); return; }
+    if (e.key==="ArrowDown" || e.key==="Enter"){ stop(); e.target.blur(); moveSel(1); return; }
+  }
   if (anyMenu()){
     if (e.key==="Escape"){ stop(); closeMenus(); return; }
     if (e.key==="Enter" && S.ctxsw){ const r=document.querySelector(".ctxsw .mrow"); if(r){ stop(); r.click(); } return; }
@@ -3936,6 +4011,7 @@ document.addEventListener("keydown", e=>{
   if (mod && !e.altKey && /^[1-9]$/.test(e.key)){ stop(); const t = e.key==="9" ? S.tabs[S.tabs.length-1] : S.tabs[+e.key-1]; if (t) goTab(t.id); return; }
   if (mod && S.screen==="topology" && ["=","+","-","0"].includes(e.key)){ stop(); act("tzoom", {dataset:{k:e.key==="0"?"=100":e.key==="-"?"-25":"25"}}); return; }
   if (inField) return;
+  if (e.key==="/" && !mod && !e.altKey && $("#lf")){ stop(); const f=$("#lf"); f.focus(); f.select(); return; }
   if (e.key==="F5"){ stop(); act(S.fresh==="snapshot"?"tiderefresh":S.fresh==="live"?"tiderefresh":"tidereconnect"); return; }
   if (!mod && !e.altKey && k==="c"){ stop(); act("ctxsw"); return; }
   if (e.key==="Escape" && S.screen==="topology" && S.tsel!=="none" && !S.drawer){ stop(); S.tsel="none"; render(); return; }
@@ -4534,6 +4610,7 @@ function uxDeepLinksAfterRender(){
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
 /* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */
 try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k==="mockmin") mockMin=(v==="1"); else if(k==="mockbar") mockMin=v==="0"; else if(k==="hsel") S.hsel=v; else if(k==="drawerX") S.drawerX=v==="1"; else if(k==="drawer") S.drawer=v==="1"; else if(k==="chk") S.chk=v.split(",").map(i=>PODS[+i]?.name).filter(Boolean); else if(k==="colsOpen") S.colsOpen=v==="1"; else if(k==="hideCols") v.split(",").forEach(c=>S.hideCols[c]=true); else if(k==="sel") S.sel=PODS[+v]?PODS[+v].name:v; else if(k==="gsel"){ const [a,b]=v.split(":"); S.gsel={kind:a,key:b}; } else if(k in S && typeof S[k]==="string") S[k]=v; } if(S.term==="noshell"){ S.dockTab=1; S.dock=true; } }catch(e){}
+try{ const q=new URLSearchParams(location.hash.slice(1)).get("q"); if(q!==null) S.lq[lfKey()]=q; }catch(e){}
 try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(cf){ if(!new URLSearchParams(location.hash.slice(1)).get("screen")) S.screen={"argo-sync":"argo-app","argo-sync-bulk":"argo-apps","flux-reconcile":"flux","rollout-promote":"rollout"}[cf]||S.screen; if(cf==="argo-sync-bulk"&&!S.asel) S.asel="payments-gateway,cart-worker,fraud-score"; } }catch(e){}
 try{ const h=new URLSearchParams(location.hash.slice(1)), fs=h.get("fsel"), cf=h.get("confirm"); if(fs&&S.screen==="flux"&&!S.gsel) S.gsel={kind:"flux",key:fs}; if(W11_KEYS.includes(cf)&&!h.get("screen")){ const [sc,k]=W11_SCREEN[cf]; S.screen=sc; S.gsel=k?{kind:sc,key:k}:null; } }catch(e){}
 try{ aiDeepLinksBeforeRender(); }catch(e){}

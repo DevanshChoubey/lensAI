@@ -68,6 +68,7 @@ and EKS mode (see the twin rows below).
 | `Ctrl+L` | Lock |
 | `Alt+1` ... `Alt+9` | Switch context |
 | `N` | Namespace scope |
+| `/` | Focus the list filter (any list screen with one); in the field, `Esc` clears it, a second `Esc` leaves it, `↓` or `Enter` moves to the rows |
 | `O P D E H T F X` | Overview, Pods, Deployments, Events, Helm, Topology, Forwards, Problems |
 | `W` | Twin home (on the Logs screen `W` stays "wrap") |
 | `↑` `↓`, `Enter` | Move through rows (the side pane follows), expand the pane to the full page |
@@ -147,10 +148,11 @@ hides the state bar for screenshots.
   with a title and an accessible name; each opens the confirmation (see below).
 - **Overview uses ring gauges** for CPU and memory, and stat cards with an icon tinted by health.
   With no metrics server the rings are replaced by a "No usage figures" state, never 0%.
-- **Signature: the freshness line.** Every list and detail view has a line under its header: solid
-  green with a moving dot when the watch is live, dashed amber with the drop time when stale,
-  dotted grey for a snapshot, dashed red when disconnected. This is rule A2 made visible; it is
-  the one decorative element, so everything else stays quiet.
+- **Signature: the freshness edge.** Every list and detail view shows its freshness in the header row (a dot,
+  the state with its time, the count) and on the header's bottom edge: solid green when the watch is live,
+  dashed amber when stale, dotted grey for a snapshot, dashed red when disconnected. This is rule A2 made
+  visible; it is the one decorative element, so everything else stays quiet. (Until Wave 14 this was a
+  full-width line under the header; see "Compact list header" below.)
 - **The cluster rail is labelled.** Each item is a badge or icon with a short name under it. A
   cluster's badge sits in a health ring showing only what the app last saw: green live or healthy,
   red failing or disconnected, amber stale or signed out, grey when not opened. The current cluster
@@ -394,6 +396,51 @@ Notes:
   tab menu (right click) offers the same commands as clicks. The app gets them.
 - The side-pane grip and the 80% panel width are drawn on another branch; this section does not touch them.
 - Sorting is stable (rule A7): equal keys keep the list order.
+
+## Compact list header and list filter (Wave 14, 2026-11-30)
+
+Owner, on the Rollouts list: "can we fix these at the top ... lot of wastage in space also need to give the option
+to user to search pods/namespaces". Before: a group breadcrumb line, the title with the scope chips, then a full-width
+freshness line carrying a short label, then the toolbar with an inert search field: about 200 px from the tab strip
+to the table header on Pods, 130 px on Rollouts. After: one header row; the table header moves up 57 px on Pods and
+55 px on Rollouts at 1440x900 (`design/mock-shots-w14/`).
+
+- **One row** (`header()`): breadcrumb (only when it is navigation, see below), title, context chip, namespace chip,
+  the list filter, then on the right the freshness state and the screen's own actions (Columns, Promote, Apply).
+- **Breadcrumb.** A plain group label (Workloads, Cluster, Config, Tools ...) is dropped: the sidebar group and the
+  tab already say it. A breadcrumb with links (Delivery, `Deployments / payments / payments-gateway`) is navigation
+  and is folded into the row in front of the title. Other text in that slot stays in the row.
+- **Freshness, short form in the row:** `● Live · 15 pods`; `● Stale since 14:02:10 (4 min) · 15 pods` with
+  Reconnect now; `○ Snapshot 14:05:22 (4 min ago, no watch) · 4 nodes` with Refresh F5; `● Disconnected at 14:06:02 ·
+  15 pods` with Reconnect. Stale and disconnected keep their full sentence on a slim second line ("The watch
+  dropped; reconnecting, attempt 3 ... Rows show the last state seen, not the cluster now."), so a dropped watch
+  never reads as live and never loses its drop time. The header's bottom edge carries the state's line style. The
+  freshness element is `role="status"` with an accessible name that states the whole short form.
+- **Filter field** (`#lf`, accessible name "Filter <kind>"): on Pods, Deployments, Nodes, Namespaces, Rollouts and
+  every generic kind list (StatefulSets to Roles). It matches the name, and the namespace when the list spans
+  namespaces (scope is all or more than one namespace; placeholder "Filter by name or namespace", else "Filter by
+  name"); case is ignored; display only (rule C5), so the count in the freshness state stays the watch's count. While
+  it has text, the field shows "5 of 15" and a clear button. `/` focuses it; `Esc` clears, a second `Esc` leaves
+  it (and only a further `Esc` closes a pane); `↓` or `Enter` moves to the first row. Select all on Pods ticks only
+  the pods shown. Events, Custom resources and Logs keep their own filter fields.
+- **Scope of a filter:** per screen and per context (keyed by both), so it never follows you to another tab or to
+  another context; coming back to the same context and screen finds it again.
+- **No rows match:** only when the list has rows and the filter hides all of them: "No rollouts match
+  “zz-nothing”. The list has 3 rollouts; the filter hides all of them. This is the filter, not an empty cluster."
+  with Clear filter (Esc). It never stands in for the empty, forbidden, partial or not-installed states.
+- **Namespace picker filter** (a second reading of "search namespaces"): the Namespace scope dialog (`N`) opens with
+  a "Filter namespaces" field focused; rows that do not match hide, ticked namespaces stay ticked and Apply uses
+  every tick; "No namespaces match" when none does. Shot: `after-ns-picker-filter.png`.
+- **Pods toolbar** keeps its own row for the status segments, Columns and Delete selected; on other lists Columns
+  moved into the header row, so they have no toolbar row.
+- Deep links (add `&theme=dark&mockmin=1` for screenshots): `#screen=pods`, `#screen=rollout`,
+  `#screen=pods&q=checkout` (filtered), `#screen=rollout&q=zz-nothing` (no rows match), `#screen=statefulsets&q=ledger`
+  (name or namespace), `#screen=pods&fresh=stale`, `&fresh=down`, `#screen=nodes&fresh=snapshot`.
+- For the egui build: the title row lives in the app's content slot while the screens start at the freshness line,
+  so this design moves the freshness state and the filter into the content slot's row (one shared header, not a
+  per-screen copy). Not drawn: the Argo CD, Flux, Secrets and Helm lists have the compact header in the mock but no
+  filter field yet; the app gives them the field through the shared header. Topology's "Connecting" line and the
+  Twin header keep the old full-width line.
 
 ## UX review, Wave 12 (2026-11-30)
 

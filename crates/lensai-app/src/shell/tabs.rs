@@ -74,6 +74,9 @@ pub(super) enum TabAction {
     Dock,
     /// The assistant icon was clicked.
     Assistant,
+    /// A link in the content opened a screen (the header's linked crumb), as its sidebar entry
+    /// does.
+    Go(NavItem),
 }
 
 /// What the strip remembers between frames: where it is scrolled, which tab it last scrolled

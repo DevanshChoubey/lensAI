@@ -52,6 +52,19 @@ The sidebar groups the screens. The main ones are:
 | Helm | Releases, with values, diff, history and notes |
 | Tools | Topology, Terminals, Toolbox and the app log |
 
+Each list screen has a one-row header: the group it belongs to (a link, where the group has its own
+home screen), the screen title, the context and namespace chips, the list filter, and the state of
+the data. The state is short: **Live**, **Stale since** a time, **Snapshot** at a time, or an error.
+When the data is stale or the connection is down, the full sentence sits on a slim line under the
+header, and the header's bottom edge turns dashed. Hover the state to read it in full.
+
+The list filter is on Pods, Deployments, Nodes, Namespaces, Rollouts and the other resource lists.
+Press **/** to put the cursor in it. It matches the name, and the namespace when the list spans all
+namespaces. While it has text it shows how many rows it lets through ("3 of 8") and a clear button.
+Each context and screen keeps its own filter. When a filter hides every row, the list says so and
+offers **Clear filter**; an empty list keeps its own message. On Pods, **Select all** ticks only the
+rows the filter shows. The namespace picker has its own filter field.
+
 The side pane shows the selected object. A single click on a row opens it in the pane. A double
 click, or **Enter**, expands it to the full page. **Esc** closes one thing at a time: first an
 overlay, then the expanded page, then the pane.
@@ -78,7 +91,7 @@ Press **?** in the app to see the full list for your build. The main keys are:
 | **H**, **T**, **F** | Helm, Topology, Port forwards |
 | **F5** | Refresh a snapshot, or reconnect now |
 | **↑** **↓**, **Enter** | Move through rows; open or expand |
-| **/** | Filter the list |
+| **/** | Filter the list. In the filter, **Esc** clears it, and a second **Esc** leaves it |
 | **L**, **S**, **Y**, **Del** | On a selected pod: logs, shell, YAML, delete |
 | **Esc** | Close one thing per press |
 | **Ctrl+=**, **Ctrl+-**, **Ctrl+0** | Topology: zoom in, zoom out, fit (drag the background to pan) |
