@@ -119,10 +119,18 @@ fn every_list_binding_is_shown_on_the_overlay_by_a_row_with_the_same_words() {
 }
 
 #[test]
-fn the_list_screens_hint_bars_end_with_search_and_offer_close() {
+fn the_list_screens_hint_bars_end_with_filter_or_search_and_offer_close() {
+    // derived: W14 approved mock: `/` focuses the header's list filter, so the Deployments and
+    // Nodes bars say "Filter" (they said "Search"). The Kinds bar is shared with Custom
+    // resources, which keep their own search box, so it still says "Search".
     for on in [HintOn::Deployments, HintOn::Nodes, HintOn::Kinds] {
         let words: Vec<_> = hints(on).map(|b| b.word(on)).collect();
-        assert_eq!(words.last(), Some(&"Search"), "{on:?}");
+        let last = if on == HintOn::Kinds {
+            "Search"
+        } else {
+            "Filter"
+        };
+        assert_eq!(words.last(), Some(&last), "{on:?}");
         // Custom resources, which share the Kinds bar, keep their own split and say "Open".
         let enter = if on == HintOn::Kinds {
             "Open"
