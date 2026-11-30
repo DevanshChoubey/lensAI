@@ -478,7 +478,7 @@ fn delete_selected_is_not_offered_on_a_protected_context() {
     button.click();
     h.run_steps(6);
     assert!(!has(&h, "Delete pod?"), "no confirmation was opened");
-    assert!(spy.prepared().is_empty());
+    assert_eq!(spy.prepared(), Vec::<Action>::new(), "nothing was prepared");
 }
 
 #[test]
