@@ -1993,7 +1993,12 @@ mod powershell_text_tests {
             ps_quote(&prompt_safe(name))
         );
         assert!(script.contains(&tag), "{script}");
-        assert!(!script.contains("Remove-Item C"), "{script}");
+        // The name's text may appear only inside its single-quoted literals, which PowerShell
+        // does not expand: nowhere else in the script.
+        let outside = script
+            .replace(&ps_quote(name), "")
+            .replace(&ps_quote(&prompt_safe(name)), "");
+        assert!(!outside.contains("Remove-Item C"), "{script}");
     }
 
     #[test]
