@@ -26,7 +26,8 @@ fn main() -> anyhow::Result<()> {
         ..eframe::NativeOptions::default()
     };
     eframe::run_native(
-        "lensai",
+        // eframe's first window title (until the app sets its own) and nothing else here.
+        "lensAI",
         options,
         Box::new(move |cc| {
             theme::install(&cc.egui_ctx);
