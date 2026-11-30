@@ -666,7 +666,7 @@ expand that pane; currently only double click works; the right pane should be ex
      crumb ("Back to Pods", which collapses) and title above the pane head, which the mock does not draw.
    - Pane-to-pane arrow moves on Pods re-ask the app, which ignores the pod already shown.
 4. **PNGs:** `cargo run -p lens-app --example side_pane --offline` writes `target/screens/pane-*.png`
-   (pods closed/open/expanded, light and dark; narrow; deployments open). Mock: `<scratch folder>`.
+   (pods closed/open/expanded, light and dark; narrow; deployments open). Mock: screenshots of the matching `design/mock/index.html` states.
 
 ## U3 polish pass (wave7c/u3-polish)
 

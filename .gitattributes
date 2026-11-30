@@ -1,0 +1,6 @@
+# Recorded fixtures, snapshots and test expectations compare text byte for byte; keep LF on every
+# platform (a Windows checkout would otherwise turn them into CRLF).
+* text=auto eol=lf
+*.png binary
+*.ttf binary
+*.otf binary
