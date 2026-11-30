@@ -1,4 +1,4 @@
-//! The window title (UXR-G2): "<screen> · <context display name> — lensAI", so the system's
+//! The window title (UXR-G2): `"<screen> · <context display name> — lensAI"`, so the system's
 //! window switcher can tell two windows apart. It is sent only when it changes.
 
 use super::Running;

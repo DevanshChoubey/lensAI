@@ -1,6 +1,7 @@
 //! Drawing the confirmation dialog and the toast: layout and colours from `.dialog`, `.target`,
 //! `.notice`, `.typename` and `.toast` in `design/mock/index.html`.
 
+use super::fit::Fit;
 use super::{ConfirmDialog, PlanView, Stage, kind_word, scale};
 use crate::theme::{self, Palette, Theme, icons};
 use egui::text::{LayoutJob, TextFormat};
@@ -263,9 +264,10 @@ pub(super) fn draw(d: &mut ConfirmDialog, ctx: &Context, theme: &Theme) -> React
         .show(ctx, |ui| {
             ui.set_width(width);
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            let fit = Fit::begin(ui, id, screen.height(), top);
             header(ui, theme, &words);
-            let mut reaction = body(ui, d, theme, &words);
-            footer(ui, d, theme, &mut reaction);
+            let mut reaction = fit.body(ui, |ui| body(ui, d, theme, &words));
+            fit.footer(ui, |ui| footer(ui, d, theme, &mut reaction));
             reaction
         });
     let close = response.should_close();
