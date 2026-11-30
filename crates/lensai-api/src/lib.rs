@@ -1,8 +1,9 @@
 //! The one facade the app, the CLI and the MCP server use to reach clusters (rules C2, C5).
 //!
-//! It is the only crate that imports `srelens_*`. It exposes the backend's capability catalog
-//! with each capability's risk, and [`Api`]: requests that return a [`Ticket`] and watches that
-//! return a [`Watch`], both polled each frame (rules D1 to D4), over a [`ClusterBackend`].
+//! It is the only crate that imports the backend crates (`lensai_kube`, `lensai_registry` and the
+//! others). It exposes the backend's capability catalog with each capability's risk, and [`Api`]:
+//! requests that return a [`Ticket`] and watches that return a [`Watch`], both polled each frame
+//! (rules D1 to D4), over a [`ClusterBackend`].
 
 use lensai_core::ActionRisk;
 
@@ -24,6 +25,7 @@ mod delegate;
 mod fixture_backend;
 mod forward;
 mod helm;
+mod kube_backend;
 mod kubeconfig;
 mod lock;
 mod logs;
@@ -33,7 +35,6 @@ mod node_shell;
 mod production;
 mod reveal;
 mod settings;
-mod srelens_backend;
 mod terminal;
 mod topology;
 mod twin;
@@ -69,6 +70,7 @@ pub use fixture_backend::{
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
 pub use helm::{HelmPlan, RevealedValues, ValuesPlan};
+pub use kube_backend::KubeBackend;
 pub use kubeconfig::kubeconfig_paths;
 pub use lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticator};
 #[cfg(feature = "fixtures")]
@@ -90,7 +92,6 @@ pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Rev
 pub use settings::{
     CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME, SettingsError, SettingsStore, settings_path,
 };
-pub use srelens_backend::SrelensBackend;
 pub use terminal::{
     DEFAULT_TERMINAL_BUFFER, ExecCommand, ExecError, ExecRequest, LocalEnv, LocalTerminalConfig,
     MAX_OUTPUT_CHUNK, MAX_WRITE, NodeShellCleanup, SHELLS, TermInput, TermIo, TermOutput, TermSink,
@@ -112,20 +113,20 @@ pub struct CapabilityInfo {
     pub id: String,
     /// What the capability can do to a cluster (rule A4).
     pub risk: ActionRisk,
-    /// Whether srelens itself stops this capability at a consent step. srelens also gates some
-    /// writes and secret reads, so this can be true when `risk` alone would not require it.
+    /// Whether the backend registry itself stops this capability at a consent step. It also gates
+    /// some writes and secret reads, so this can be true when `risk` alone would not require it.
     pub backend_requires_confirm: bool,
 }
 
 impl CapabilityInfo {
     /// Whether a call must pass the confirmation gate: when our rule (A4) or the backend says so.
-    /// lensAI never confirms less than srelens does.
+    /// lensAI never confirms less than the backend registry does.
     pub fn needs_confirmation(&self) -> bool {
         self.backend_requires_confirm || self.risk.needs_confirmation()
     }
 }
 
-/// Every capability the pinned srelens backend registers, sorted by id (rule A7).
+/// Every capability the backend registry (`lensai-registry`) registers, sorted by id (rule A7).
 pub fn capabilities() -> Vec<CapabilityInfo> {
     let mut out: Vec<CapabilityInfo> = lensai_registry::capability_catalog()
         .into_iter()
@@ -139,7 +140,7 @@ pub fn capabilities() -> Vec<CapabilityInfo> {
     out
 }
 
-/// Maps srelens's annotation flags to an [`ActionRisk`]. Destructive wins over read-only, so a
+/// Maps the registry's annotation flags to an [`ActionRisk`]. Destructive wins over read-only, so a
 /// contradictory pair of flags never makes an action look safer than the backend marked it.
 fn risk_of(read_only: bool, destructive: bool) -> ActionRisk {
     match (read_only, destructive) {

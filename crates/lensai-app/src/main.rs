@@ -3,7 +3,7 @@
 //! The window is the shell from `design/mock/index.html`: rail, sidebar, tab bar and a content
 //! slot. `--demo` runs it on fictional clusters; otherwise it reads the user's kubeconfig.
 
-use lensai_api::{ClusterBackend, SrelensBackend};
+use lensai_api::{ClusterBackend, KubeBackend};
 use lensai_core::{Clock, SystemClock};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -83,7 +83,7 @@ fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
 }
 
 /// The one place the app picks its backend. `--demo` serves fictional clusters (when built with
-/// the `demo` feature); otherwise the srelens backend reads the user's kubeconfig files and
+/// the `demo` feature); otherwise the Kubernetes backend reads the user's kubeconfig files and
 /// contacts no cluster until a context is opened (rule D6).
 fn make_backend(demo: bool, clock: &Arc<dyn Clock>) -> anyhow::Result<Arc<dyn ClusterBackend>> {
     if demo {
@@ -93,7 +93,7 @@ fn make_backend(demo: bool, clock: &Arc<dyn Clock>) -> anyhow::Result<Arc<dyn Cl
         std::env::var_os("KUBECONFIG"),
         std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")),
     )?;
-    Ok(Arc::new(SrelensBackend::new_with_clock(
+    Ok(Arc::new(KubeBackend::new_with_clock(
         paths,
         Arc::clone(clock),
     )))
