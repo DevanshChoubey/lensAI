@@ -181,3 +181,31 @@ fn the_empty_sheet_reopens_a_recently_closed_tab() {
     assert_eq!(h.state().shell.current(), NavItem::Namespaces);
     h.get_by_label("content slot");
 }
+
+// UXR-T1 (empty sheet): the recently closed buttons and the Go to / Reopen closed tab row sit
+// centred under "No open tabs", not at its left edge.
+#[test]
+fn the_empty_sheet_centres_its_button_rows() {
+    let mut h = harness(Fixture::new());
+    h.get_by_label("Close tab Namespaces").click();
+    h.run();
+    h.get_by_label("Close tab Pods").click();
+    h.run();
+    h.run_steps(3);
+    let centre = h.get_by_label("No open tabs").rect().center().x;
+    let mid = |a: &str, b: &str| {
+        let left = h.get_by_label(a).rect().left();
+        let right = h.get_by_label(b).rect().right();
+        (left + right) / 2.0
+    };
+    let recent = mid("Reopen Pods", "Reopen Namespaces");
+    let keys = mid("Go to Ctrl K", "Reopen closed tab Ctrl Shift T");
+    assert!(
+        (recent - centre).abs() < 2.0,
+        "recent row {recent}, sheet {centre}"
+    );
+    assert!(
+        (keys - centre).abs() < 2.0,
+        "key row {keys}, sheet {centre}"
+    );
+}

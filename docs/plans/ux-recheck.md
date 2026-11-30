@@ -140,3 +140,33 @@ Counts: 3 blockers, 14 majors and 16 minors (33 issues), plus 2 that are fixed o
 | UXR-O1 | partly | Pan by drag and wheel, zoom by Ctrl+wheel, controls and Ctrl+= / Ctrl+- / Ctrl+0 (`Scope::Topology`). Open: Ctrl+wheel zooms toward the pointer (it zooms about the top left), Space+drag, and scrolling a selected node into view. |
 | UXR-O2 | done | Ready count as its own pill, middle-ellipsis names, the card tooltip has kind, name, namespace and readiness. |
 | UXR-L1 to L5 | open | Not started on this branch (time). L3's `W` already toggles wrap in the logs screen; the horizontal scroll is not built. L5 can reuse `shell/rail.rs` `scroll_edges` and `paint_fades`. |
+
+## As built (tabs, dock and window title)
+
+Done in the app: UXR-T1 to T9, K1, K2, K4, G2, and the tab and dock rows of the keyboard map. The
+empty tab sheet's button rows are centred under "No open tabs", and the keyboard map's labels are cut short
+before their key caps. The confirmation for a live shell opens near the top, as the mock's dialogs do.
+Screens are rendered by `cargo run -p lensai-app --example ux_tabs --offline` to
+`target/screens/uxr-<state>.png`, next to the mock's states.
+
+Not done, or done differently, and why:
+
+- UXR-K5, the collapsed bar with sessions open: the bar shows one tab per session, not the "Terminal · N
+  sessions" summary the table asks for. The empty copy and the "New terminal" label are done.
+- Middle click on a sidebar entry (open as a kept tab) needs `shell/sidebar.rs`, owned by another branch.
+  Ctrl+click on a sidebar entry keeps the tab.
+- Copy name is not in the tab menu: tabs are screens, not objects, so there is no name to copy.
+- A preview tab is kept by a double-click, Ctrl+click, a click in its sheet, or the list keys (rows, open,
+  filter). Typing in a text field alone does not keep it.
+- UXR-K3 (no shell in the container) was already on main with an observed fixture; it is checked by the
+  `term-noshell` shot, not rebuilt.
+- A local terminal closes without asking, as the mock's `dockCloseReq` does; a live pod shell and every node
+  shell ask first.
+- `Ctrl+1` to `Ctrl+9` are tab keys outside the terminal (the mock's "Tabs (not in the terminal)" group),
+  not "Anywhere" as the table above says: in the terminal they are the program's.
+- The tab keys are their own small table (`keymap/tabs.rs`), read by both the dispatcher and the `?`
+  overlay, so no list screen had to learn new actions. The dock section is titled "Terminal dock"; the
+  Topology rows the mock puts beside it are another branch's.
+- The window title is "<screen> · <context> — lensAI"; with no tab open it is "<context> — lensAI".
+- The tab strip scrolls so the active tab is in view, which can leave a part of a tab at the left edge; the
+  mock starts at a whole tab.
