@@ -407,6 +407,8 @@ contexts:
     }
 
     /// Everything the terminal on `channel` has printed so far.
+    /// Only the Unix-only shell tests read the output back this way, so it is too.
+    #[cfg(unix)]
     fn output_on(sink: &TestSink, channel: &str) -> String {
         sink.payloads_for(&format!("term:out:{channel}"))
             .iter()
@@ -414,6 +416,8 @@ contexts:
             .collect()
     }
 
+    /// Only the Unix-only shell tests read the output back this way, so it is too.
+    #[cfg(unix)]
     async fn wait_for_output(sink: &TestSink, channel: &str, needle: &str) -> bool {
         for _ in 0..100 {
             if output_on(sink, channel).contains(needle) {
