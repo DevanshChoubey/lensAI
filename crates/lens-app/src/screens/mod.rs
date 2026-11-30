@@ -585,7 +585,14 @@ impl Screens {
         screen: crate::shell::OpsScreen,
         feeds: &Feeds<'_>,
     ) {
-        ops::show(ui, ctx, screen, &mut self.ops, feeds.ops.as_ref(), &mut self.requests);
+        ops::show(
+            ui,
+            ctx,
+            screen,
+            &mut self.ops,
+            feeds.ops.as_ref(),
+            &mut self.requests,
+        );
     }
 
     /// Draws the Topology screen's body.

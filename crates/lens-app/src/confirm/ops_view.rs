@@ -6,7 +6,9 @@
 
 use super::ops::{OpsDialog, PrDraftHook, Stage, Stopped};
 use super::reveal::Failure;
-use super::view::{Press, Reaction, Target, Tone, Words, header, notice, placement, target_grid_of};
+use super::view::{
+    Press, Reaction, Target, Tone, Words, header, notice, placement, target_grid_of,
+};
 use crate::theme::{self, Theme};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
@@ -129,7 +131,10 @@ fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reactio
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 8.0);
             let protected = d.facts.as_ref().is_some_and(|f| f.needs_typed_name);
-            let kind = d.facts.as_ref().map_or(d.kind.as_str(), |f| f.kind.as_str());
+            let kind = d
+                .facts
+                .as_ref()
+                .map_or(d.kind.as_str(), |f| f.kind.as_str());
             target_grid_of(
                 ui,
                 theme,
@@ -150,7 +155,11 @@ fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reactio
                 pin_field(ui, d, theme, &mut reaction);
             } else if let Some(facts) = d.facts.clone() {
                 ui.label(RichText::new(&facts.effect).color(p.ink));
-                let tone = if facts.dry_run.0 { Tone::Info } else { Tone::Bad };
+                let tone = if facts.dry_run.0 {
+                    Tone::Info
+                } else {
+                    Tone::Bad
+                };
                 let mut lines = facts.dry_run.1.clone();
                 lines.push(format!(
                     "Bound to resourceVersion {}: if the object changes first, nothing is applied.",
@@ -171,7 +180,10 @@ fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reactio
             } else {
                 ui.label(RichText::new("Preparing...").color(p.ink_3));
             }
-            if matches!(d.stage, Stage::Ready | Stage::Preparing(_) | Stage::Pin { .. }) {
+            if matches!(
+                d.stage,
+                Stage::Ready | Stage::Preparing(_) | Stage::Pin { .. }
+            ) {
                 ui.label(
                     RichText::new("Switching context or namespace cancels this confirmation.")
                         .size(12.0)
@@ -236,7 +248,11 @@ fn typed_name(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, reaction: &mut Reac
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.label(RichText::new(format!("{} is protected. Type ", d.chip.name)).color(p.ink));
-        ui.label(RichText::new(&d.name).font(theme::semibold_font(13.0)).color(p.ink));
+        ui.label(
+            RichText::new(&d.name)
+                .font(theme::semibold_font(13.0))
+                .color(p.ink),
+        );
         ui.label(RichText::new(" to confirm.").color(p.ink));
     });
     let response = field(ui, theme, Id::new(TYPED_ID), &mut d.typed);
@@ -280,8 +296,16 @@ fn cancel_button(ui: &mut Ui, d: &OpsDialog, theme: &Theme, reaction: &mut React
     let p = theme.palette;
     let label = if d.is_report() { "Close" } else { "Cancel" };
     let mut job = LayoutJob::default();
-    job.append(label, 0.0, TextFormat::simple(FontId::proportional(13.0), p.ink));
-    job.append(" Esc", 4.0, TextFormat::simple(FontId::proportional(11.0), p.ink_3));
+    job.append(
+        label,
+        0.0,
+        TextFormat::simple(FontId::proportional(13.0), p.ink),
+    );
+    job.append(
+        " Esc",
+        4.0,
+        TextFormat::simple(FontId::proportional(11.0), p.ink_3),
+    );
     let button = Button::new(job)
         .fill(p.sheet)
         .stroke(Stroke::new(1.0, p.line_2))

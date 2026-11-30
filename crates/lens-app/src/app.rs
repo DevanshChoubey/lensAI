@@ -32,11 +32,11 @@ mod terminals;
 mod title;
 mod unavailable;
 mod ux;
+mod wave11;
 mod wave4;
 mod wave5;
 mod wave6;
 mod wave7;
-mod wave11;
 pub use services::Services;
 
 use overlays::toggle_theme;
@@ -376,7 +376,10 @@ impl Running {
             topology: w6.topology,
             helm_values: w6.helm_values,
             helm_detail: w6.helm_detail,
-            ops: w11,
+            ops: w11.map(|mut feed| {
+                feed.history = self.current.as_ref().map(|context| (api, context));
+                feed
+            }),
         };
         let edit = self.w5.edit.as_mut();
         let dock = &mut self.w5.dock;

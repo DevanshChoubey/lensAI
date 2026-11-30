@@ -139,7 +139,7 @@ impl Running {
         self.sync_wave6(ui.ctx());
         self.sync_wave11(ui.ctx());
         self.helm_step(ui);
-        self.ops_step(ui);
+        self.ops_step();
         self.ux_step(ui.ctx());
         self.observe_reveals(now);
         self.remember_current_status();

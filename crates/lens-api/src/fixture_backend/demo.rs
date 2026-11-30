@@ -38,6 +38,10 @@ pub(super) fn contexts(drop_after: Duration) -> Vec<(ContextInfo, Scenario)> {
     for (info, scenario) in &mut all {
         scenario.delivery = super::delivery::demo_for(&info.id.0);
         super::esync_demo::add_to(&info.id.0, scenario);
+        // The mock's scaling home lives on `staging-eu` (fictional, rule E7).
+        if info.id.0 == "staging-eu" {
+            scenario.scaling.inputs = Some(super::scaling::mock_inputs());
+        }
     }
     all
 }

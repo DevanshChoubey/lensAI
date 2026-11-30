@@ -18,12 +18,12 @@ mod common;
 mod delivery;
 mod esync;
 mod flux;
+mod karpenter;
 mod rollouts;
 mod scaling;
 mod scaling_lists;
 mod scaling_pane;
 mod words;
-
 
 use super::Request;
 use super::side_pane::Pane;
@@ -31,9 +31,8 @@ use crate::shell::{ContentCtx, OpsScreen};
 use egui::Ui;
 use lens_core::esync::EsyncState;
 use lens_core::{
-    ArgoAppDetail, ArgoAppRow, ContextId, FluxDetail, FluxResourceKind, FluxRow,
-    OperatorStatus, ProtectKind, QueryResult, RolloutDetail, RolloutRow, ScalingHome,
-    ScalingInputs, WorkloadRef,
+    ArgoAppDetail, ArgoAppRow, ContextId, FluxDetail, FluxResourceKind, FluxRow, OperatorStatus,
+    ProtectKind, QueryResult, RolloutDetail, RolloutRow, ScalingHome, ScalingInputs, WorkloadRef,
 };
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
@@ -44,8 +43,10 @@ pub(crate) const SNAPSHOT_EVERY: Duration = Duration::from_secs(30);
 
 /// The Flux kinds the Flux resources screen lists, in the mock's order (`FLUX`: Kustomizations,
 /// then HelmReleases).
-pub(crate) const FLUX_KINDS: [FluxResourceKind; 2] =
-    [FluxResourceKind::Kustomization, FluxResourceKind::HelmRelease];
+pub(crate) const FLUX_KINDS: [FluxResourceKind; 2] = [
+    FluxResourceKind::Kustomization,
+    FluxResourceKind::HelmRelease,
+];
 
 /// One watch as an operator screen sees it.
 pub(crate) struct Listing<'a, T> {
@@ -95,6 +96,9 @@ pub(crate) struct OpsFeed<'a> {
     pub scaling_home: Option<&'a ScalingHome>,
     /// The External Secrets snapshot.
     pub esync: Option<Snap<'a, EsyncState>>,
+    /// The Api and the open context, for the replica history the engine keeps
+    /// (`Api::replica_history`).
+    pub history: Option<(&'a lens_api::Api, &'a ContextId)>,
 }
 
 /// The object a detail read is for, with the resource version the list showed: a new version
@@ -309,7 +313,7 @@ pub(crate) fn show(
         OpsScreen::ScalingHome => scaling::show(ui, ctx, sub, feed, &mut asks),
         OpsScreen::Keda => scaling_lists::keda(ui, ctx, sub, feed, &mut asks),
         OpsScreen::Vpa => scaling_lists::vpa(ui, ctx, sub, feed, &mut asks),
-        OpsScreen::Karpenter => scaling_lists::karpenter(ui, ctx, sub, feed, &mut asks),
+        OpsScreen::Karpenter => karpenter::show(ui, ctx, sub, feed, &mut asks),
         OpsScreen::SecretSync => esync::show(ui, ctx, sub, feed, &mut asks),
     }
     out.extend(asks.into_iter().map(|ask| match ask {

@@ -8,7 +8,7 @@
 //! `Degraded` or whose analysis reports `Failed` or `Error`.
 
 use super::common::{self, Cell, Row};
-use super::{Out, OpsFeed, OpsRequest, words};
+use super::{OpsFeed, OpsRequest, Out, words};
 use crate::screens::pill::PillTone;
 use crate::shell::{ContentCtx, NavItem, OpsScreen};
 use egui::Ui;
@@ -162,11 +162,7 @@ fn look_again(ui: &mut Ui, ctx: &ContentCtx<'_>, out: &mut Vec<Out>) {
 }
 
 /// The Needs attention panel: the rows the engine flagged, in tool order.
-fn attention(
-    ui: &mut Ui,
-    ctx: &ContentCtx<'_>,
-    feed: &OpsFeed<'_>,
-) -> Option<(OpsScreen, String)> {
+fn attention(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>) -> Option<(OpsScreen, String)> {
     let theme = ctx.theme;
     let name = context(ctx).to_owned();
     let mut rows = Vec::new();
@@ -191,7 +187,13 @@ fn attention(
             };
             let key = format!("{}/{}", app.namespace.as_deref().unwrap_or(""), app.name);
             push(
-                attention_row(&key, "Failing", &format!("Application {}", app.name), why, &name),
+                attention_row(
+                    &key,
+                    "Failing",
+                    &format!("Application {}", app.name),
+                    why,
+                    &name,
+                ),
                 (OpsScreen::ArgoApps, key.clone()),
             );
         }
@@ -202,7 +204,10 @@ fn attention(
         };
         for row in &rows.value {
             let failing = !row.suspended
-                && matches!(row.ready, Reported::Value(lens_core::FluxReady::False { .. }));
+                && matches!(
+                    row.ready,
+                    Reported::Value(lens_core::FluxReady::False { .. })
+                );
             if !failing {
                 continue;
             }
@@ -255,7 +260,7 @@ fn attention(
                 common::column("Context", Some(120.0), true),
             ];
             let (clicked, _) =
-                common::table(ui, ctx, ("delivery-attention", &columns), &rows, None);
+                common::table_fit(ui, ctx, ("delivery-attention", &columns), &rows, None);
             picked = clicked.and_then(|i| targets.get(i)).cloned();
         }
         common::muted(

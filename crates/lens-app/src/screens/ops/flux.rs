@@ -56,7 +56,13 @@ pub(super) fn show(
             return states::connecting(ui, &theme, "Flux resources", &name);
         }
         if !refusals.is_empty() {
-            common::notice(ui, &theme, Tone::Bad, "Flux resources could not be listed", &refusals);
+            common::notice(
+                ui,
+                &theme,
+                Tone::Bad,
+                "Flux resources could not be listed",
+                &refusals,
+            );
             return;
         }
         states::empty(ui, &theme, "Flux resources", "this scope", true);
@@ -137,9 +143,10 @@ fn revision(row: &FluxRow) -> String {
 }
 
 fn source(row: &FluxRow) -> String {
-    row.source_ref
-        .as_ref()
-        .map_or_else(|| "not set".to_owned(), |s| format!("{} {}", s.kind, s.name))
+    row.source_ref.as_ref().map_or_else(
+        || "not set".to_owned(),
+        |s| format!("{} {}", s.kind, s.name),
+    )
 }
 
 fn row(r: &FluxRow) -> Row {
@@ -202,16 +209,23 @@ fn pane(
         let failing = matches!(r.ready, Reported::Value(FluxReady::False { .. }));
         if failing {
             common::section(ui, &theme, |ui| {
-                common::notice(ui, &theme, Tone::Bad, "The last reconcile failed", &[
-                    message.clone()
-                ]);
+                common::notice(
+                    ui,
+                    &theme,
+                    Tone::Bad,
+                    "The last reconcile failed",
+                    &[message.clone()],
+                );
             });
         }
     }
     let mut facts = vec![
         ("Revision", revision(r)),
         ("Source", source(r)),
-        ("Interval", r.interval.clone().unwrap_or_else(|| "not set".to_owned())),
+        (
+            "Interval",
+            r.interval.clone().unwrap_or_else(|| "not set".to_owned()),
+        ),
     ];
     if let Some(t) = &r.target {
         facts.push(("Target", format!("{}: {}", t.label, t.value)));
@@ -231,14 +245,22 @@ fn pane(
             common::muted(ui, &theme, "Reading the resource's status...");
         }),
         Some(QueryResult::Unsupported { reason }) => common::section(ui, &theme, |ui| {
-            common::notice(ui, &theme, Tone::Warn, "Details are not supported here", &[
-                reason.clone()
-            ]);
+            common::notice(
+                ui,
+                &theme,
+                Tone::Warn,
+                "Details are not supported here",
+                &[reason.clone()],
+            );
         }),
         Some(QueryResult::Error(error)) => common::section(ui, &theme, |ui| {
-            common::notice(ui, &theme, Tone::Bad, "The details could not be read", &[
-                error.message.clone(),
-            ]);
+            common::notice(
+                ui,
+                &theme,
+                Tone::Bad,
+                "The details could not be read",
+                &[error.message.clone()],
+            );
         }),
         Some(QueryResult::Value(snapshot)) => conditions(ui, ctx, &snapshot.value),
     }
@@ -272,5 +294,5 @@ fn conditions(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &FluxDetail) {
         common::column("Reason", Some(140.0), false),
         common::column("Message", None, false),
     ];
-    common::table(ui, ctx, ("flux-conditions", &columns), &rows, None);
+    common::table_fit(ui, ctx, ("flux-conditions", &columns), &rows, None);
 }

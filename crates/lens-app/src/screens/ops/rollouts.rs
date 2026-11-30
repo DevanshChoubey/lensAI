@@ -23,12 +23,23 @@ pub(super) fn show(
     feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
-    if common::gate(ui, ctx, feed, (OperatorFamily::ArgoRollouts, "Rollouts"), out) {
+    if common::gate(
+        ui,
+        ctx,
+        feed,
+        (OperatorFamily::ArgoRollouts, "Rollouts"),
+        out,
+    ) {
         return;
     }
     let listing = feed.rollouts.as_ref();
     let result = listing.and_then(|l| l.result);
-    ctx.list_freshness_line(ui, result, ("rollout", "rollouts"), listing.and_then(|l| l.started));
+    ctx.list_freshness_line(
+        ui,
+        result,
+        ("rollout", "rollouts"),
+        listing.and_then(|l| l.started),
+    );
     ui.add_space(12.0);
     let theme = ctx.theme;
     let name = ctx
@@ -117,9 +128,10 @@ fn analysis(r: &RolloutRow) -> Cell {
             let (t, l) = words::analysis_phase(&lens_core::Reported::Value(*phase));
             Cell::Pill(t, l)
         }
-        AnalysisState::Unsupported { reason } => {
-            Cell::Pill(crate::screens::pill::PillTone::Idle, words::unsupported(reason))
-        }
+        AnalysisState::Unsupported { reason } => Cell::Pill(
+            crate::screens::pill::PillTone::Idle,
+            words::unsupported(reason),
+        ),
     }
 }
 
@@ -132,7 +144,10 @@ fn row(r: &RolloutRow) -> Row {
             Cell::Text(words::strategy(&r.strategy)),
             Cell::Pill(t, l),
             Cell::Text(step(r)),
-            Cell::Text(r.canary_weight.map_or_else(|| "not reported".to_owned(), |w| format!("{w}%"))),
+            Cell::Text(
+                r.canary_weight
+                    .map_or_else(|| "not reported".to_owned(), |w| format!("{w}%")),
+            ),
             analysis(r),
         ],
     }
@@ -159,7 +174,12 @@ fn pane(
         },
         |ui| {
             let promote = egui_phosphor::regular::ROCKET_LAUNCH;
-            if r.paused {
+            let paused = r.paused
+                || matches!(
+                    r.phase,
+                    lens_core::Reported::Value(lens_core::RolloutPhase::Paused)
+                );
+            if paused {
                 if common::button(ui, &theme, (promote, "Promote"), expanded) {
                     out.push(Out::Ops(OpsRequest::Confirm(OpsAsk::RolloutPromote {
                         namespace: ns.to_owned(),
@@ -170,7 +190,11 @@ fn pane(
                 ui.add_enabled_ui(false, |ui| {
                     common::button(ui, &theme, (promote, "Promote"), false);
                 });
-                common::muted(ui, &theme, "Promote is offered while the rollout is paused.");
+                common::muted(
+                    ui,
+                    &theme,
+                    "Promote is offered while the rollout is paused.",
+                );
             }
         },
     );
@@ -193,7 +217,9 @@ fn pane(
         ("Updated", count(r.replicas.updated)),
         ("Images", images),
     ];
-    common::section(ui, &theme, |ui| common::facts(ui, &theme, "rollout", &facts));
+    common::section(ui, &theme, |ui| {
+        common::facts(ui, &theme, "rollout", &facts)
+    });
     let d = match detail {
         None => {
             return common::section(ui, &theme, |ui| {
@@ -202,16 +228,24 @@ fn pane(
         }
         Some(QueryResult::Unsupported { reason }) => {
             return common::section(ui, &theme, |ui| {
-                common::notice(ui, &theme, Tone::Warn, "Details are not supported here", &[
-                    reason.clone(),
-                ]);
+                common::notice(
+                    ui,
+                    &theme,
+                    Tone::Warn,
+                    "Details are not supported here",
+                    &[reason.clone()],
+                );
             });
         }
         Some(QueryResult::Error(error)) => {
             return common::section(ui, &theme, |ui| {
-                common::notice(ui, &theme, Tone::Bad, "The details could not be read", &[
-                    error.message.clone(),
-                ]);
+                common::notice(
+                    ui,
+                    &theme,
+                    Tone::Bad,
+                    "The details could not be read",
+                    &[error.message.clone()],
+                );
             });
         }
         Some(QueryResult::Value(snapshot)) => &snapshot.value,

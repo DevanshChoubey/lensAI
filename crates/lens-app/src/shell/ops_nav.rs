@@ -40,9 +40,11 @@ impl OpsScreen {
     pub fn is_scaling(self) -> bool {
         match self {
             Self::ScalingHome | Self::Keda | Self::Vpa | Self::Karpenter => true,
-            Self::DeliveryHome | Self::ArgoApps | Self::Flux | Self::Rollouts | Self::SecretSync => {
-                false
-            }
+            Self::DeliveryHome
+            | Self::ArgoApps
+            | Self::Flux
+            | Self::Rollouts
+            | Self::SecretSync => false,
         }
     }
 }

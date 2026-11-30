@@ -12,8 +12,8 @@
 
 mod empty_tabs;
 mod fit;
-mod ops_nav;
 mod freshness;
+mod ops_nav;
 mod rail;
 mod scope;
 mod sidebar;
