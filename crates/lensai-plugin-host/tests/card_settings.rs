@@ -7,7 +7,7 @@ fn declaration() -> Value {
         "../../../testdata/backend/examples/extensions/argocd.json"
     ))
     .unwrap();
-    value["srelensApiVersion"] = json!("^0.7");
+    value["lensaiApiVersion"] = json!("^0.7");
     value["settings"] = json!([{
         "id":"expiryWindow", "type":"select", "title":"Warn before expiry",
         "default":"14d", "options":[
@@ -45,7 +45,7 @@ fn a_select_duration_reference_is_valid_on_api_0_7() {
 fn duration_references_refuse_old_or_broad_api_ranges() {
     for range in ["^0.4", "^0.5", "^0.6", ">=0.4, <0.8", ">=0.6, <0.8"] {
         let mut value = declaration();
-        value["srelensApiVersion"] = json!(range);
+        value["lensaiApiVersion"] = json!(range);
         let errors = Manifest::parse(&value.to_string()).unwrap_err();
         assert!(
             errors
@@ -58,7 +58,7 @@ fn duration_references_refuse_old_or_broad_api_ranges() {
     }
     for range in ["^0.7", ">=0.7, <0.8"] {
         let mut value = declaration();
-        value["srelensApiVersion"] = json!(range);
+        value["lensaiApiVersion"] = json!(range);
         parse(&value);
     }
 }
@@ -146,7 +146,7 @@ fn references_stay_whole_and_only_in_the_duration_position() {
 fn existing_literal_windows_keep_their_api_line() {
     for literal in ["14d", "-1h"] {
         let mut value = declaration();
-        value["srelensApiVersion"] = json!("^0.4");
+        value["lensaiApiVersion"] = json!("^0.4");
         value["contributions"]["dashboardCards"][0]["predicate"]["within"] = json!(literal);
         parse(&value);
     }

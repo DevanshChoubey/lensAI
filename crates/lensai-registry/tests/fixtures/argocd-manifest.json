@@ -1,8 +1,8 @@
 {
-  "id": "org.srelens.argocd",
+  "id": "org.lensai.argocd",
   "name": "Argo CD",
   "version": "0.2.0",
-  "srelensApiVersion": "^0.1",
+  "lensaiApiVersion": "^0.1",
   "kind": "declarative",
   "permissions": [
     "k8s.listCustomResource"

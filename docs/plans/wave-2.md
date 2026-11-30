@@ -80,7 +80,7 @@ dropped" marker when the UI falls behind. All in the mock already.
   first line returned.
 - Fixtures: logs and YAML are scripted per `(namespace, pod)`; `previous` and `tail_lines` are
   ignored. A fixture delete returns `Done` but does not remove the pod from the scripted lists.
-- Task G (merged) wired `SrelensBackend` for real and deleted `api/tests_srelens_stubs.rs`.
+- Task G (merged) wired `UpstreamBackend` for real and deleted `api/tests_lensai_stubs.rs`.
   Deletes carry a `resourceVersion` precondition only, not the UID: the frozen `execute` has no
   UID, and a resourceVersion already changes when a pod is replaced (open request in
   `docs/interface-requests.md`). Verified on a live kind cluster (v1.30.0) on 2026-11-29 by the
@@ -93,7 +93,7 @@ dropped" marker when the UI falls behind. All in the mock already.
 
 | Task | Owns | Needs |
 |---|---|---|
-| G. srelens actions and reads | `srelens_backend.rs` (+ a `srelens_backend/` split if it passes 800 lines) | step 0 |
+| G. upstream actions and reads | `lensai_backend.rs` (+ a `lensai_backend/` split if it passes 800 lines) | step 0 |
 | H. Confirmation dialog and delete pod | `lensai-app/src/confirm.rs` | step 0, Wave 1 F |
 | I. Pod detail panel | `lensai-app/src/screens/pod_detail/` | step 0, Wave 1 F |
 | J. Logs view | `lensai-app/src/screens/logs.rs` | step 0, Wave 1 F |

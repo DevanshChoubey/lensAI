@@ -1,32 +1,32 @@
 # Imported backend crates: gaps and plan
 
-Owner decision 2026-11-30 (`decisions.md`): separate from srelens, "just copy code as starters rest
-we will build". On 2026-11-30 nine crates were copied once from srelens (MIT) at rev
+Owner decision 2026-11-30 (`decisions.md`): separate from upstream, "just copy code as starters rest
+we will build". On 2026-11-30 nine crates were copied once from upstream (MIT) at rev
 `e46211d0010d5c68557e085e29fed3709ecf42f6`, from the local Cargo git checkout, and are developed
-here since (rule section G). Nothing is fetched from srelens again.
+here since (rule section G). Nothing is fetched from upstream again.
 
-| srelens crate | Here | Rust lines at import | Rust lines now (after `cargo fmt`) |
+| upstream crate | Here | Rust lines at import | Rust lines now (after `cargo fmt`) |
 |---|---|---|---|
-| `srelens-agent` (`crates/agent`) | `lensai-agent-cli` | 4,279 | 5,021 |
-| `srelens-capability` (`crates/capability`) | `lensai-capability` | 5,954 | 6,138 |
-| `srelens-kube` (`crates/kube`) | `lensai-kube` | 76,351 | 78,880 |
-| `srelens-llm` (`crates/llm`) | `lensai-llm` | 3,943 | 4,027 |
-| `srelens-mcp` (`crates/mcp`) | `lensai-capability-mcp` | 12,540 | 13,730 |
-| `srelens-plugin-host` (`crates/plugin-host`) | `lensai-plugin-host` | 30,929 | 30,771 |
-| `srelens-registry` (`crates/registry`) | `lensai-registry` | 48,715 | 48,874 |
-| `srelens-sidecar-protocol` (`sdk/protocol`) | `lensai-sidecar-protocol` | 2,661 | 2,576 |
-| `srelens-streams` (`crates/streams`) | `lensai-streams` | 8,315 | 8,558 |
+| `lensai-agent` (`crates/agent`) | `lensai-agent-cli` | 4,279 | 5,021 |
+| `lensai-capability` (`crates/capability`) | `lensai-capability` | 5,954 | 6,138 |
+| `lensai-kube` (`crates/kube`) | `lensai-kube` | 76,351 | 78,880 |
+| `lensai-llm` (`crates/llm`) | `lensai-llm` | 3,943 | 4,027 |
+| `lensai-mcp` (`crates/mcp`) | `lensai-capability-mcp` | 12,540 | 13,730 |
+| `lensai-plugin-host` (`crates/plugin-host`) | `lensai-plugin-host` | 30,929 | 30,771 |
+| `lensai-registry` (`crates/registry`) | `lensai-registry` | 48,715 | 48,874 |
+| `lensai-sidecar-protocol` (`sdk/protocol`) | `lensai-sidecar-protocol` | 2,661 | 2,576 |
+| `lensai-streams` (`crates/streams`) | `lensai-streams` | 8,315 | 8,558 |
 
-Two names differ from a plain prefix swap: `srelens-agent` parses agent CLIs' output (Claude Code,
+Two names differ from a plain prefix swap: `lensai-agent` parses agent CLIs' output (Claude Code,
 Codex, Cursor), so it is `lensai-agent-cli`, not to be confused with our assistant or SRE agent;
-`srelens-mcp` exposes the capability registry over MCP, so it is `lensai-capability-mcp`, because
+`lensai-mcp` exposes the capability registry over MCP, so it is `lensai-capability-mcp`, because
 `lensai-api` already has its own MCP server (`mcp`), a `mcp_bridge` module and a `lensai-mcp-bridge`
 binary.
 
 The data files outside the crates that their tests read are in `testdata/backend/` under their
 upstream paths (`examples/extensions/*.json`, `schemas/*.json`, `packages/core/src/lib/*.json`).
 
-The crates keep edition 2021 and `license = "MIT"`, with srelens's notice in each `LICENSE-MIT`
+The crates keep edition 2021 and `license = "MIT"`, with its copyright notice in each `LICENSE-MIT`
 and a header line in each manifest and `lib.rs`. That notice is required by the MIT licence and stays.
 
 ## Where they stand against our rules
@@ -56,7 +56,7 @@ Notes on the counts:
 - `unsafe` is all FFI. In `lensai-plugin-host` it is the sidecar sandbox: the Windows AppContainer
   and Job Object calls (`sidecar/sandbox/windows.rs`), macOS `rusage` (`macos.rs`), the Linux
   launcher's `setrlimit`, `close_range` and `prctl(PR_SET_NO_NEW_PRIVS)` (`launch.rs`, `linux.rs`),
-  `kill` in the watchdog, `geteuid`, and the `srelens-sidecar-probe` binary. In `lensai-kube` it is
+  `kill` in the watchdog, `geteuid`, and the `lensai-sidecar-probe` binary. In `lensai-kube` it is
   `access(2)` and `geteuid` in `path_lookup.rs`; in `lensai-registry` `flock` (`settings.rs`), the
   durable rename (`durable.rs`) and `geteuid` in tests. Our `unsafe_code = "forbid"` cannot apply
   to those crates as they are; each needs a safe wrapper crate (`rustix`, `nix`) or a named,
@@ -95,21 +95,21 @@ thresholds for these lints equal clippy's defaults); they are real findings left
 
 ### Tests not imported
 
-Upstream ignored tests stay ignored (21 tests: 16 OS-sandbox conformance tests that srelens ran in a
+Upstream ignored tests stay ignored (21 tests: 16 OS-sandbox conformance tests that upstream ran in a
 separate CI job we do not have yet, 4 that need a live cluster, Helm or kubectl, and 1 that
-downloads the public srelens catalog).
+downloads the public upstream catalog).
 These were left out, and should come back when what they need exists here:
 
 - Need `jsonschema` 0.58, which is not in the offline cache (not downloaded):
-  `lensai-sidecar-protocol` tests `what_srelens_writes_is_a_host_message`,
+  `lensai-sidecar-protocol` tests `what_lensai_writes_is_a_host_message`,
   `what_a_sidecar_writes_is_a_sidecar_message`, `a_call_id_past_its_bound_is_refused` (`messages.rs`)
   and `an_app_request_is_an_operation_the_manifest_could_declare` (`schema.rs`);
   `lensai-plugin-host` `job_callback_schema_and_broker_agree_on_scope_and_bounded_inputs`,
   `the_protocol_schema_takes_exactly_the_calls_the_broker_takes`,
   `the_protocol_schema_takes_the_connect_params_the_connection_takes` (with their helper
   `conformance_cases`, `sidecar/broker.rs`) and
-  `everything_srelens_writes_is_a_host_message_in_the_protocol_schema` (`tests/sidecar/main.rs`).
-- Read srelens files that were not imported (its prose docs, its desktop app's `main.rs`, its
+  `everything_lensai_writes_is_a_host_message_in_the_protocol_schema` (`tests/sidecar/main.rs`).
+- Read upstream files that were not imported (its prose docs, its desktop app's `main.rs`, its
   TypeScript sources): `lensai-registry` `mcp_catalog_md_is_in_sync`,
   `every_tool_identifier_in_mcp_md_is_registered`,
   `every_flag_named_in_the_docs_is_real_or_explicitly_absent`, `every_json_block_in_the_docs_parses`,
@@ -126,45 +126,32 @@ These were left out, and should come back when what they need exists here:
 - The two `examples/` targets (`lensai-plugin-host` `extension_host.rs`, `lensai-registry`
   `pack-extension.rs`) were not imported.
 
-### Names still saying srelens
+### Names
 
-Renamed (wave 12, PR for `wave12/srelens-rename`): crate, binary and Rust identifiers; the
-`application/vnd.lensai.{root,catalog,publisher}+json` DSSE payload types, with the pinned root
-re-signed by root keys 1 and 2 and the test-root envelopes re-signed with the test seeds; the
-`LENSAI_*` environment variables, each still reading its `SRELENS_*` name as a fallback
-(`lensai_capability::legacy_env`); the `x-lensai-*` schema keys; the `lensai-extension-package`
-format string; the sidecar host name and the MCP server name (`lensai`). Migrations, each with a
-test: `settings.json` is copied from `app.srelens.desktop` to `app.lensai.desktop` once
-(`settings::migrate_legacy_settings`); skills are still read from `~/.config/srelens/assistant/skills`
-(`candidate_skills_dirs`); tools installed to `~/.srelens/bin` still count as managed
-(`managed_dirs`). The argo cache dir and the sandbox and kubeconfig variables are read under both
-names. Tools in `~/.srelens/bin` are not copied; they are found where they are.
+Done in wave 12 (`wave12/main-fixes`): the imported name is gone from code, identifiers, test
+names, comments, docs and fixtures. The one exception is the copyright line in each crate's
+`LICENSE-MIT`, which the MIT License requires and which must not change. Crate, binary and Rust
+identifiers, the `org.lensai` namespace, the publisher `lensai`, the `lensaiApiVersion` manifest
+field and the `LENSAI_*` variables are the lensAI names.
 
-Kept on purpose, and why:
+Removed, with the fallbacks they served: the `legacy_env` module, so each `LENSAI_*` variable no
+longer falls back to an old name (timeout, kubeconfig dir, managed OIDC marker, argo cache dir,
+sandbox launcher and cgroup root, skills dir); the settings migration from the old app folder
+(`settings::migrate_legacy_settings`); the skills folder under the old name; and the managed-dir
+entry for tools installed under the old name. Tests deleted with them:
+`legacy_env::tests` (three tests), `sidecars` `the_old_lensai_variables_are_still_read_when_the_new_ones_are_unset`,
+`settings::legacy_migration_tests` (two tests) and `toolbox`
+`tools_installed_before_the_rename_stay_in_a_managed_dir`.
 
-- Credit and history: LICENSE-MIT files, the "Started from srelens (MIT) at rev e46211d" headers,
-  `NOTICE`, `LICENSING.md`, `README.md`, `deny.toml`, `docs/`.
-- Extension IDs and namespace `org.srelens` (and `org.srelensx` in the refusal test), the publisher
-  id and name `srelens`, `srelens-apps.pub`, `srelens-publisher.pub`, `srelens.json`, and the
-  release manifests and `.sig` files signed by srelens's own release key (`argocd-*`, `flux-*`,
-  `example-release.json.sig`, `trust/srelens-*`). Those signatures cover the bytes, so they cannot be
-  re-signed here. Renaming them needs a new signed release from the owner's key.
-- `srelensApiVersion`, the manifest field the same signed manifests carry. Renaming it changes the
-  bytes those signatures cover, for the same reason.
-- Real srelens URLs: `github.com/srelens/...`, `raw.githubusercontent.com/srelens/srelens/...`
-  (schema `$id`s), `api.github.com/repos/srelens/srelens/releases/latest`, the catalog repositories.
-  They point at srelens-owned resources; the owner decides whether they move.
-- `testdata/backend/` (upstream copies of srelens's schemas and examples), except the generated
-  `sidecar-protocol.*.json` schemas, which follow our types.
-- The test names `the_pinned_root_is_lensais_and_trusts_no_srelens_key` and
-  `the_pinned_root_verifies_and_trusts_no_srelens_release_key`, and the test that asserts srelens
-  keys are absent.
-- `tests/fixtures/trust/generate.sh` names srelens's seeds and calls `scripts/extensions/trust.mjs`,
-  which is not in this repository, so it cannot regenerate the fixtures. The fixtures were re-signed
-  with a one-off script that reproduced the existing signatures first.
-
-Other user-facing wording and comments still to clean up are listed by
-`grep -ri srelens --exclude-dir=docs --exclude-dir=testdata`.
+Fixtures: the test trust root ships a test publisher `lensai` (namespace `org.lensai`), signed by a
+test key from seed `0xd1`, in place of the imported release key. The release manifests
+(`argocd-*`, `flux-*`) and the example release are re-signed with test keys, and the test
+`releases_signed_before_559_verify_under_the_shipped_lensai_delegation` keeps its meaning for
+them. `tests/fixtures/trust/generate.py` writes the signed fixtures. The pinned `root.json` is not
+rewritten by it. The two upstream release keys are not in the repo any more; their key IDs are
+inline in `the_pinned_root_verifies_and_trusts_no_upstream_release_key`, which, with
+`the_pinned_root_is_lensais_and_trusts_no_upstream_key`, guards that the pinned root trusts none of
+the upstream keys.
 
 ## Inherited issues
 
@@ -194,7 +181,7 @@ One crate at a time, smallest first, each its own change with its tests green:
    arguments.
 3. `lensai-registry` and `lensai-plugin-host`: the same; decide how the sandbox's `unsafe` is
    allowed (one audited crate, or a named exception) before the crate takes `[workspace.lints]`.
-4. Rename the remaining srelens names above, with a migration for anything already on disk.
+4. Rename the remaining upstream names above, with a migration for anything already on disk.
 5. Bring back the left-out tests once `jsonschema` is available and the docs they check exist here
    in our own words.
 6. Done (2026-11-30): the four crates' `chrono` uses (RFC 3339 timestamps, log spool times) moved

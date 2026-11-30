@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn only_a_403_ends_the_watch() {
-        // provenance: derived from srelens `watch.rs` `is_permanent_watch_error` (only an RBAC
+        // provenance: derived from upstream `watch.rs` `is_permanent_watch_error` (only an RBAC
         // denial is stable; 401 refreshes credentials) and the Kubernetes API conventions
         // (403 Forbidden is RBAC).
         let (call, permanent) = watch_error(watcher::Error::InitialListFailed(api_error(403)));

@@ -138,7 +138,7 @@ async fn validation_reports_policy_and_executable_manifests_stay_unsupported() {
 fn verified_writers_are_allowed_and_a_forged_proof_does_not_bypass_policy() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("apps.json");
-    // Published bytes: https://github.com/srelens/extension-argocd/releases/tag/v0.3.0
+    // Published bytes: https://github.com/lensai/extension-argocd/releases/tag/v0.3.0
     // Kept separately from the retired API fixture so those rejection tests remain intact.
     let source = include_str!("../../tests/fixtures/argocd-0.3.0-manifest.json");
     let signature = include_bytes!("../../tests/fixtures/argocd-0.3.0-manifest.sig");

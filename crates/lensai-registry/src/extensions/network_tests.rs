@@ -404,7 +404,7 @@ const APP: &str = "org.example.metrics";
 /// secret sent as a bearer header.
 fn metrics_manifest() -> Value {
     json!({
-        "id":APP, "name":"Metrics", "version":"0.1.0", "srelensApiVersion":"^0.4",
+        "id":APP, "name":"Metrics", "version":"0.1.0", "lensaiApiVersion":"^0.4",
         "kind":"declarative",
         "permissions":[
             {"capability":"network.http","hosts":["${settings.prometheusUrl}"]},

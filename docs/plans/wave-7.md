@@ -38,22 +38,22 @@ Dependencies and what is not available (checked against `Cargo.lock` 2026-11-29)
 - **Keychain: no crate in the lock.** `keyring` 4.2.0 (MIT OR Apache-2.0) with `keyring-core` 1.0.1,
   `apple-native-keyring-store` 1.0.2, `windows-native-keyring-store` 1.1.0 and
   `zbus-secret-service-keyring-store` 1.0.1 are in the local registry cache, not the lock. Owner decision O2.
-- **`srelens-llm` and `srelens-agent` are not in the lock** (lensai-api uses only registry and kube).
+- **`lensai-llm` and `lensai-agent` are not in the lock** (lensai-api uses only registry and kube).
   Adding them touches `Cargo.lock` only: their dependencies `reqwest` 0.13.5, `async-trait`, `thiserror` 1.0.69,
-  `uuid` 1.29.3 and `log` are already locked (reqwest through `srelens-registry`). `lensai-api` also names
+  `uuid` 1.29.3 and `log` are already locked (reqwest through `lensai-registry`). `lensai-api` also names
   `reqwest`, `async-trait` and `serde_json` directly. Owner decision O4; feature unification of reqwest
   (`json`, `stream`, `rustls-no-provider`, which needs a crypto provider installed) is unverified.
 - **No settings parser** is a direct dependency. In the lock: `toml_edit` (comment- and key-preserving),
-  `dirs` (via srelens), `serde_json`. Plan: `toml_edit` for `settings.toml`, `dirs` in `lensai-app` only.
+  `dirs` (via upstream), `serde_json`. Plan: `toml_edit` for `settings.toml`, `dirs` in `lensai-app` only.
 - **No passphrase KDF or OS sign-in crate** (`argon2`, `pbkdf2` are cache-only; `unsafe` is forbidden, B1).
 
-## What srelens does (rev e46211d0, read 2026-11-29) and where we differ
+## What upstream does (rev e46211d0, read 2026-11-29) and where we differ
 
-- `srelens-llm`: `Provider` and `ToolInvoker` (async traits), four `ProviderKind`s (Anthropic, OpenAI, Gemini,
+- `lensai-llm`: `Provider` and `ToolInvoker` (async traits), four `ProviderKind`s (Anthropic, OpenAI, Gemini,
   OpenAI-compatible with a user base URL), pure request builders and SSE parsers (`pub`), `HttpProvider`,
   and `agent_loop::run` (streams a turn, runs tool calls, feeds results back; caps a tool result at 16 KiB;
-  24 rounds; discards a turn cut off mid-tool-call). `srelens-agent` supplies `AgentEvent` and the system prompt.
-- **Not usable as is:** `HttpProvider` hard-codes srelens's MCP-oriented system prompt (it says changes "will
+  24 rounds; discards a turn cut off mid-tool-call). `lensai-agent` supplies `AgentEvent` and the system prompt.
+- **Not usable as is:** `HttpProvider` hard-codes upstream's MCP-oriented system prompt (it says changes "will
   prompt for confirmation", false for us); `ProviderConfig` derives `Debug` and `Clone` over a plain `String`
   key (D7); `LlmError` is `Api(String)`, so a rejected key, a rate limit and an unreachable host are one string
   (A1); reqwest error text can carry the URL. Its loop has no consent step: consent lives on the MCP side.
@@ -64,11 +64,11 @@ Dependencies and what is not available (checked against `Cargo.lock` 2026-11-29)
   loop, `Provider` and `ToolInvoker`.
 - **Tool surface:** `CORE_SRE_TOOLS` (43) holds four writes (`k8s.rolloutRestart`, `k8s.scale`, `k8s.deletePod`,
   `k8s.cordonNode`) and reads that can return Secrets (`k8s.getObject`, `k8s.getManifest`). The catalog has 147
-  capabilities: 108 read-only, 39 not; 46 stop for srelens consent (the 39 plus seven reads: `k8s.getSecret`,
+  capabilities: 108 read-only, 39 not; 46 stop for upstream consent (the 39 plus seven reads: `k8s.getSecret`,
   `k8s.diffSecret`, `k8s.nodeJournalLogs`, `k8s.nodeRuntimeDiagnostics`, `k8s.nodeServiceStatus`,
-  `k8s.podConnections`, `k8s.topologyProbe`). **We use none of srelens's tool names.** Our tool set (below) is our
+  `k8s.podConnections`, `k8s.topologyProbe`). **We use none of upstream's tool names.** Our tool set (below) is our
   own enum over `lensai-api` reads; `capabilities()` feeds only Settings > Agent access.
-- srelens keeps LLM keys in its desktop app (`keyring`), not in a library crate we could use.
+- upstream keeps LLM keys in its desktop app (`keyring`), not in a library crate we could use.
 
 ## Step 0: interfaces (lensai-core, lensai-api, and the lensai-app wiring)
 
@@ -137,7 +137,7 @@ below against `FixtureBackend` and `FixtureProvider`; tasks A7 and B7 fill in th
 - `SecretValue`-style `ApiKey` (no `Debug`, `Clone`, `Serialize`; zeroed on drop; header marked sensitive).
   `ProviderConfig { kind, base_url, model }` holds no key. Errors, `tracing` fields and spans carry the host,
   status and kind only.
-- Provider seam: srelens's `Provider` implemented by `HttpProvider` (task B7) and `FixtureProvider`. Status mapping:
+- Provider seam: upstream's `Provider` implemented by `HttpProvider` (task B7) and `FixtureProvider`. Status mapping:
   401 and 403 `KeyRejected`; 429 `RateLimited` with `Retry-After`; connect error or timeout `Unreachable`; a stream
   ending without a terminal item `ProviderFailed`; `MaxTokens` `CutOff`.
 
@@ -152,7 +152,7 @@ over it. The API key is never in this file.
 |---|---|---|---|
 | Appearance: theme, text size, density | built | `lensai-app` (theme.rs) | `appearance.theme`, `.text_size`, `.density` |
 | Clusters: protected contexts | built (replaces `App::with_protected`) | `lensai-api` `ContextGate` | `clusters.protected = [names]` |
-| Clusters: watch reconnect | built if the srelens watcher takes the delay, else disabled with the reason | `lensai-api` backend | `clusters.watch_reconnect` |
+| Clusters: watch reconnect | built if the upstream watcher takes the delay, else disabled with the reason | `lensai-api` backend | `clusters.watch_reconnect` |
 | Assistant | built (key in keychain) | `lensai-api::assistant` | `assistant.provider`, `.endpoint`, `.model`, `.logs` |
 | Agent access | built, read only | `lensai_api::capabilities()` | none |
 | Security: lock, lock after idle | built (O1) | `lensai-api` lock, `lensai-app` idle timer | `security.lock_after` |
@@ -187,7 +187,7 @@ over it. The API key is never in this file.
   checkout pods stale at 14:02:10), plus **canary values** (obviously fictional strings, each unique) in Secret data,
   Helm values, a non-host env value, ConfigMap values, a Secret's YAML, terminal output, a kubeconfig token and log
   lines with credentials.
-- srelens stubs: `SrelensBackend::log_tail` returns `Unsupported { reason: "not wired yet" }` until A7.
+- upstream stubs: `UpstreamBackend::log_tail` returns `Unsupported { reason: "not wired yet" }` until A7.
 - Step 0 fixes what its additions break (exhaustive matches, `ClusterBackend` doubles), by delegation.
 
 ### Step 0 as built
@@ -197,7 +197,7 @@ changes what a later task sees has a row in `docs/interface-requests.md`.
 
 **Owner decisions** are as in `docs/plans/decisions.md`: O1(c) the lock ships disabled with the
 "No system sign-in is available" state and keeps its interfaces; O2 keyring 4.2.0, no session-only
-key; O4 srelens-llm and srelens-agent at rev e46211d0, used from `lensai-api` only; O5 pod logs go to
+key; O4 lensai-llm and lensai-agent at rev e46211d0, used from `lensai-api` only; O5 pod logs go to
 the model as the masked last 200 lines by default and are off on protected contexts unless turned
 on there; O6 conversations in memory only; O7 `settings.toml` through `toml_edit`; O8 the closed
 list of proposal kinds, no token streaming.
@@ -227,9 +227,9 @@ list of proposal kinds, no token streaming.
 - `SettingsStore::open(&Path)` takes the settings FILE path (the plan said a directory). It never
   fails, keeps unknown keys and comments, and writes atomically. An unknown value is a
   `SettingsIssue` and the default is used.
-- The fixture engine is a small driver over srelens-llm's `Provider` (not `agent_loop`) so the
+- The fixture engine is a small driver over lensai-llm's `Provider` (not `agent_loop`) so the
   provider call count is meaningful, and it reads from a hand table (not `FixtureBackend`). The
-  answer fixture reads pod logs. `ReadTool` names are not srelens's tool names. Proposals are
+  answer fixture reads pod logs. `ReadTool` names are not upstream's tool names. Proposals are
   registered by a `propose_change` pseudo-tool. `review_proposal` takes the current context.
 - Minimal edits to `actions.rs`, `helm.rs`, `api/actions.rs`, `api/helm.rs` for `Origin::Assistant`
   (`prepare_from`, `prepare_helm_from`).
@@ -310,8 +310,8 @@ always means the rule, and tasks are called "task D7".
 
 | Task | Owns | Needs |
 |---|---|---|
-| A7. Assistant engine: loop over `agent_loop::run`, `ReadTool` invoker, `view::render` and masking, `ReadLog` and citations, answer parsing, proposals and `review_proposal`, cancellation, `log_tail` on srelens | `lensai-api/src/assistant/` (not `provider/`), `srelens_backend/logs.rs` addition | step 0 |
-| B7. `HttpProvider` (own transport on srelens-llm's pure pieces), typed status mapping, `ApiKey`, keychain read and write, models list and test connection, records provider request/response fixtures | `lensai-api/src/assistant/provider/`, `key.rs` | step 0; O2, O4 |
+| A7. Assistant engine: loop over `agent_loop::run`, `ReadTool` invoker, `view::render` and masking, `ReadLog` and citations, answer parsing, proposals and `review_proposal`, cancellation, `log_tail` on upstream | `lensai-api/src/assistant/` (not `provider/`), `lensai_backend/logs.rs` addition | step 0 |
+| B7. `HttpProvider` (own transport on lensai-llm's pure pieces), typed status mapping, `ApiKey`, keychain read and write, models list and test connection, records provider request/response fixtures | `lensai-api/src/assistant/provider/`, `key.rs` | step 0; O2, O4 |
 | C7. Settings store and types, `toml_edit` round trip, issues, protected contexts into the gate | `lensai-core/src/settings.rs`, `lensai-api/src/settings/` | step 0 |
 | D7. Lock state machine, gate integration, `Authenticator` seam with the fixture; the platform authenticator only after O1 | `lensai-api/src/lock/` | step 0; O1 for the platform half |
 | E7. Assistant panel: conversations, composer, Send and Stop, reading steps, source chips, banners, proposal card to the dialog, every mock state | `lensai-app/src/screens/assistant/`, the origin line in `confirm/` | step 0 |
@@ -324,9 +324,9 @@ Every UI task renders PNGs of each mock state of its screen and compares them wi
 
 ### B7 as built (HTTP provider and key)
 
-- `assistant/provider/`: `HttpProvider` (srelens-llm's `Provider`, reqwest transport, srelens's pure builders,
+- `assistant/provider/`: `HttpProvider` (lensai-llm's `Provider`, reqwest transport, upstream's pure builders,
   `SseDecoder` and stream parsers), `ProviderConfig` (holds no key; Debug hides the address), `ProviderBuildError`.
-  `status.rs` is the pure status mapping; `models.rs` is our own models reader (srelens's returns an empty list
+  `status.rs` is the pure status mapping; `models.rs` is our own models reader (upstream's returns an empty list
   for a wrong shape; ours is a typed error, sorted by id, no duplicates).
 - **Mapping:** 401 and 403 `KeyRejected`; 429 `RateLimited` with `Retry-After` as delay-seconds or an IMF-fixdate
   (the obsolete date forms and anything unreadable give `None`); a connect error, a connect timeout or no answer
@@ -347,7 +347,7 @@ Every UI task renders PNGs of each mock state of its screen and compares them wi
 - **Timeouts:** connect 10 s, read 60 s between pieces of an answer (a read timeout, not a total, so a long
   reply is not cut). Both are fields of `ProviderConfig`.
 - **Tests:** `provider/tests.rs` against a raw tokio loopback server (`test_server.rs`); bodies under
-  `crates/lensai-api/testdata/provider/` are hand-written from the shapes srelens's parsers read (`pending`
+  `crates/lensai-api/testdata/provider/` are hand-written from the shapes upstream's parsers read (`pending`
   against the vendors). Not tested: the real keychain (rule E4), a missing crypto provider (process-wide state).
 - **lensai-app must** install a rustls crypto provider (ring) at start: reqwest's `rustls-no-provider` panics
   inside `Client::build` without one, so `HttpProvider::new` returns `NoCryptoProvider` instead.
@@ -523,10 +523,10 @@ a counting `Spy` backend over two contexts.
 
 - **A1, A2:** distinct provider failures; every claim has a source with freshness; unsourced is shown as such.
 - **A3, A4, A5, A10:** closed enums; proposals only, the engine's dry run, bound to context and epoch, lock bumps epochs.
-- **C2, C3, C5:** only `lensai-api` uses srelens and `reqwest`; the seam is srelens's `Provider`, plus `Authenticator`
+- **C2, C3, C5:** only `lensai-api` uses upstream and `reqwest`; the seam is upstream's `Provider`, plus `Authenticator`
   (a second seam with two impls from day one); citations, banners and tones are computed in `lensai-api`.
 - **D1, D4:** every provider call and read is a ticket and is cancellable. **D5:** logs are untrusted; parsers fuzzed
-  where they take outside bytes (SSE framing is srelens's, tested there). **D6:** user action only. **D7, D8:** the
+  where they take outside bytes (SSE framing is upstream's, tested there). **D6:** user action only. **D7, D8:** the
   redaction point, key type, no content in logs. **B3:** typed errors.
 
 ## Rule conflicts and wording found
@@ -540,13 +540,13 @@ a counting `Spy` backend over two contexts.
 
 ## Not verified in this wave
 
-- Any provider over the network: built against fixtures and srelens's parser tests. Owner follow-up: one real
+- Any provider over the network: built against fixtures and upstream's parser tests. Owner follow-up: one real
   answer each from an Anthropic key, an OpenAI-compatible local server and one hosted compatible endpoint.
 - That a cited source **supports** the claim: the engine proves the id exists and reports its freshness, not that the
   model read it correctly. The UI says "sources", not "verified".
 - That masking catches every credential in logs; reqwest feature unification and the rustls crypto provider; the
   keychain crates on Windows, macOS and a Linux without a Secret Service (O2); any platform sign-in (O1).
-- Whether the srelens watcher exposes the reconnect delay; frame time of the panel with a long conversation.
+- Whether the upstream watcher exposes the reconnect delay; frame time of the panel with a long conversation.
 
 ## Owner decisions needed
 
@@ -556,7 +556,7 @@ a counting `Spy` backend over two contexts.
 2. **O2, keychain:** add `keyring` 4.2.0 and its platform stores to the lock. If declined: local endpoints without a
    key only, plus O3.
 3. **O3, session-only key** when no keychain exists (touches D7 wording); default: not offered, state removed.
-4. **O4, srelens crates:** add `srelens-llm` and `srelens-agent` at the pinned rev. If declined, tasks A7 and B7 write the
+4. **O4, upstream crates:** add `lensai-llm` and `lensai-agent` at the pinned rev. If declined, tasks A7 and B7 write the
    request builders, parsers and loop themselves.
 5. **Pod logs to the model:** default masked tail of 200 lines (as in the mock) or off.
 6. **Conversations:** in memory only (plan) or persisted (D8 review needed).
@@ -583,7 +583,7 @@ a counting `Spy` backend over two contexts.
   api_key|api-key` values, URL user info, PEM blocks and JWTs. A line it cannot be sure of is withheld and
   counted. Heuristic, not a guarantee. The newest 200 lines are asked for; the render caps at 16 KiB keeping
   the newest lines.
-- **`log_tail`.** On srelens: pods only, no follow, tail clamped to 1000. Fixture: plays the log script up to
+- **`log_tail`.** On upstream: pods only, no follow, tail clamped to 1000. Fixture: plays the log script up to
   `End`.
 - **Open reason words.** A failed read tells the model the failure kind and the object kind, never the
   server's message (D7).
@@ -631,7 +631,7 @@ Status per item (tests in `lensai-app/src/app/tests_x2.rs` unless noted):
 Bug: Shell on a distroless pod ended with "Session ended ...: Internal error occurred: Internal
 error occurred: ... exec: "sh": executable file not found in $PATH". The failure arrives on the
 exec status channel after the connection is up, so the fallback wraps connect, first-output probe
-and status together (`srelens_backend/terminal_exec.rs`), driven by `terminal/shell.rs::first_shell`
+and status together (`lensai_backend/terminal_exec.rs`), driven by `terminal/shell.rs::first_shell`
 (shared with the fixture). `SHELLS` = `/bin/sh`, `/bin/bash`, `/busybox/sh`, `/bin/ash`; the walk
 moves on only when the runtime's message is one of the two observed not-found forms for that very
 program (`classify`). Silent for 3 s counts as running. Explicit commands (node shell) never fall
@@ -700,7 +700,7 @@ The logs, terminals and shell examples add the states the sweep does not reach.
 Bug: Shell on a distroless pod ended with "Session ended ...: Internal error occurred: Internal
 error occurred: ... exec: "sh": executable file not found in $PATH". The failure arrives on the
 exec status channel after the connection is up, so the fallback wraps connect, first-output probe
-and status together (`srelens_backend/terminal_exec.rs`), driven by `terminal/shell.rs::first_shell`
+and status together (`lensai_backend/terminal_exec.rs`), driven by `terminal/shell.rs::first_shell`
 (shared with the fixture). `SHELLS` = `/bin/sh`, `/bin/bash`, `/busybox/sh`, `/bin/ash`; the walk
 moves on only when the runtime's message is one of the two observed not-found forms for that very
 program (`classify`). Silent for 3 s counts as running. Explicit commands (node shell) never fall

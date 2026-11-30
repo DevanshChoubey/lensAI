@@ -1,5 +1,4 @@
-// Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
+// MIT licensed: see LICENSE-MIT in this crate (keep it).
 //! lensai native LLM agent.
 //!
 //! Talks directly to provider APIs (Anthropic, OpenAI, Gemini, and any

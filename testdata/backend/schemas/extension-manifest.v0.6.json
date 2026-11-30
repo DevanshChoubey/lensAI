@@ -1531,7 +1531,7 @@
       ],
       "description": "The sidecar an app of kind `executable` runs, and the operations it answers (#574). Absent from a declarative manifest."
     },
-    "srelensApiVersion": {
+    "lensaiApiVersion": {
       "type": "string"
     },
     "version": {
@@ -1545,7 +1545,7 @@
     "kind",
     "name",
     "permissions",
-    "srelensApiVersion",
+    "lensaiApiVersion",
     "version"
   ],
   "title": "Manifest",

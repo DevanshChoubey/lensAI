@@ -1031,7 +1031,7 @@ mod tests {
         });
         core.register(list);
         let (_dir, registry, revision) = installed_with(port, Arc::new(core), |manifest| {
-            manifest["srelensApiVersion"] = json!("^0.7");
+            manifest["lensaiApiVersion"] = json!("^0.7");
             manifest["settings"] = json!([{
                 "id":"expiryWindow","title":"Warn before expiry","type":"select","default":"14d",
                 "options":[{"value":"7d","label":"7 days"},{"value":"14d","label":"14 days"},{"value":"30d","label":"30 days"}]

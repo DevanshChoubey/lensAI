@@ -2037,7 +2037,7 @@ mod tests {
                 "inputs":["context","namespace"]})
         };
         let manifest = json!({"id":"org.example.links","name":"Links","version":"0.1.0",
-            "srelensApiVersion":"^0.5","kind":"declarative","permissions":["k8s.listCustomResource"],
+            "lensaiApiVersion":"^0.5","kind":"declarative","permissions":["k8s.listCustomResource"],
             "capabilities":[
                 reader("externalsecrets","external-secrets.io","v1beta1","ExternalSecret"),
                 reader("httproutes","gateway.networking.k8s.io","v1","HTTPRoute"),

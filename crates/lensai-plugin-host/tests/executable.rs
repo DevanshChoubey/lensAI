@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 /// A scanner that does all its work in its sidecar: no bindings, one operation.
 fn manifest() -> Value {
     json!({
-        "id":"org.example.scanner", "name":"Scanner", "version":"0.1.0", "srelensApiVersion":"^0.6",
+        "id":"org.example.scanner", "name":"Scanner", "version":"0.1.0", "lensaiApiVersion":"^0.6",
         "kind":"executable", "permissions":[], "capabilities":[],
         "sidecar":{
             "binaries":{"linux-amd64":"bin/linux-amd64/scanner","windows-amd64":"bin/windows-amd64/scanner.exe"},
@@ -26,16 +26,16 @@ fn manifest() -> Value {
 #[test]
 fn native_operation_views_require_api_0_8_and_streams_never_auto_run() {
     let mut source = manifest();
-    source["srelensApiVersion"] = json!("^0.8");
+    source["lensaiApiVersion"] = json!("^0.8");
     source["sidecar"]["operations"][0]["view"] = json!({"autoRun":true});
     let parsed = Manifest::parse(&source.to_string()).expect("native operation view");
     assert_eq!(
         serde_json::to_value(parsed).unwrap()["sidecar"]["operations"][0]["view"]["autoRun"],
         true
     );
-    source["srelensApiVersion"] = json!("^0.7");
+    source["lensaiApiVersion"] = json!("^0.7");
     assert!(Manifest::parse(&source.to_string()).is_err());
-    source["srelensApiVersion"] = json!("^0.8");
+    source["lensaiApiVersion"] = json!("^0.8");
     source["sidecar"]["operations"][0]["view"]["stream"] = json!(true);
     assert!(
         Manifest::parse(&source.to_string()).is_err(),
@@ -98,7 +98,7 @@ fn a_declarative_app_still_needs_a_capability() {
     let mut value = manifest();
     value["kind"] = json!("declarative");
     value.as_object_mut().unwrap().remove("sidecar");
-    value["srelensApiVersion"] = json!("^0.5");
+    value["lensaiApiVersion"] = json!("^0.5");
     let (code, message) = refused_at(&value, "capabilities");
     assert_eq!(code, ValidationCode::InvalidValue);
     assert!(message.contains("1–32"), "{message}");

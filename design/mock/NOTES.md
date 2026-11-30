@@ -592,6 +592,6 @@ Open questions for the owner:
 - Not drawn: a passphrase lock (the mock assumes the system sign-in; if the owner picks a passphrase,
   its set-up and wrong-passphrase states are drawn first), a saved conversation history, the
   Settings > Assistant "Load models" result list, and MCP clients waiting while locked.
-- The Agent access rows were taken from `lensai_api::capabilities()` at lensai rev e46211d0 on
-  2026-11-29. lensai marks `k8s.helmRollback` as a write (gated by its own consent step), while
+- The Agent access rows were taken from `lensai_api::capabilities()` at upstream rev e46211d0 on
+  2026-11-29. upstream marks `k8s.helmRollback` as a write (gated by its own consent step), while
   rule A4 calls rollback destructive; the mock's confirmation follows A4.

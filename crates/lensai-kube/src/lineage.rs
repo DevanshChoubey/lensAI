@@ -527,7 +527,7 @@ pub fn is_child_of(
 /// and returning the highest ancestor (root) of the hierarchy.
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 async fn nest_in_ancestors(
     cache: &ClientCache,
@@ -999,7 +999,7 @@ enum ScanResult {
 /// Recursively expand children from the in-memory owner index.
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 fn expand_dependents_from_index(
     parent_uid: &str,
@@ -1112,7 +1112,7 @@ fn expand_dependents_from_index(
 /// Discovers child resources across the namespace/cluster in a single pass using ownerReferences.
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 async fn discover_dependents(
     cache: Arc<ClientCache>,
@@ -1381,7 +1381,7 @@ fn note_unread_children(
 /// Resolve the full relationship lineage tree for any Kubernetes resource (built-in or CRD).
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub async fn resolve_resource_lineage(
     cache: Arc<ClientCache>,

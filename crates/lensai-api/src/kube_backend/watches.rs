@@ -132,7 +132,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_unknown_context_reports_a_typed_failure_without_network() {
-        // provenance: derived from srelens connect.rs: an unknown context yields the string
+        // provenance: derived from upstream connect.rs: an unknown context yields the string
         // "context '<name>' not found in kubeconfig" before any connection is attempted.
         let dir = scratch("watch");
         let path = write_kubeconfig(&dir, "config", KUBECONFIG);

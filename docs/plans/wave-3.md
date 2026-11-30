@@ -3,7 +3,7 @@
 lensAI (formerly lens-oss). Names below are the current ones.
 
 Done when: the Deployments, Nodes, Events and Problems screens of the mock show live data from
-the fixture backend and, once the srelens task lands, from a real cluster; Scale and Restart a
+the fixture backend and, once the upstream task lands, from a real cluster; Scale and Restart a
 deployment, Cordon, Uncordon and Drain a node run through the Wave 2 confirmation gate (typed name
 on protected contexts, dry run shown, bound to the resource version); the command palette opens
 every screen and every action the gate offers; and the keyboard map in the mock works. Anything a
@@ -57,9 +57,9 @@ unsupported or left out, never filled in.
   with `ledger-sync-api` and `payments-gateway` stalled; 4 nodes: one under memory pressure, one
   cordoned on an older kubelet, one unreachable). `Scenario` gains `deployments`, `nodes`,
   `drain_blocked`.
-- `SrelensBackend` answers the new watches with `Unsupported` ("not wired in this build yet") and
-  the new actions with an error ("nothing was changed"). `srelens_backend/tests_stubs.rs` pins
-  this and is deleted by the srelens task, as Wave 2 task G deleted its stubs test.
+- `UpstreamBackend` answers the new watches with `Unsupported` ("not wired in this build yet") and
+  the new actions with an error ("nothing was changed"). `lensai_backend/tests_stubs.rs` pins
+  this and is deleted by the upstream task, as Wave 2 task G deleted its stubs test.
 
 ### Decisions
 
@@ -116,7 +116,7 @@ field is a 32-bit integer; A8).
 
 | Task | Owns | Needs |
 |---|---|---|
-| K. srelens deployments, nodes and actions | `crates/lensai-api/src/srelens_backend/` (replaces `stubs.rs`, `tests_stubs.rs`; extends `reads.rs`, `actions.rs`) | step 0 |
+| K. upstream deployments, nodes and actions | `crates/lensai-api/src/lensai_backend/` (replaces `stubs.rs`, `tests_stubs.rs`; extends `reads.rs`, `actions.rs`) | step 0 |
 | L. Deployments screen, and the generalised confirmation request | `lensai-app/src/screens/deployments/`, `lensai-app/src/confirm/` (replaces `request_delete` with a request for any `Action`, scale's replicas input, the partial-outcome view) | step 0, Wave 1 F, Wave 2 H |
 | M. Nodes screen | `lensai-app/src/screens/nodes/` | step 0, Wave 1 F, L's confirm change |
 | N. Events and Problems screens | `lensai-app/src/screens/events/`, `lensai-app/src/screens/problems/` | step 0, Wave 1 F |
@@ -124,7 +124,7 @@ field is a 32-bit integer; A8).
 
 Task K detail: its own kube calls with `dryRun` and a `resourceVersion` precondition (as Wave 2
 G); watches over the raw objects so conditions, images, strategy and zone are available (the
-current srelens summary rows do not carry them; if they cannot be sourced from the pinned srelens
+current upstream summary rows do not carry them; if they cannot be sourced from the pinned upstream
 rev, an upstream patch is the alternative and is filed in `docs/interface-requests.md`); the
 `Clock`-injected restart stamp; the drain composite dry run, failing closed with `NotOffered`;
 eviction through the Eviction subresource only.
@@ -167,7 +167,7 @@ action beyond the five above.
 - Whether an Eviction with `dryRun=All` on a real API server reports a PodDisruptionBudget block
   (rather than succeeding without checking budgets). The composite drain preview rests on it; if
   it does not, drain must be `NotOffered` and so refused until another preview exists.
-- That kube 4.2.1 and the pinned srelens rev let task K send eviction and node patch dry runs
+- That kube 4.2.1 and the pinned upstream rev let task K send eviction and node patch dry runs
   with a `resourceVersion` precondition.
 - Node `resourceVersion` churn from kubelet heartbeats.
 - The deployment `ReplicaFailure` and node `Unknown` readiness mapping to the mock's wording.
@@ -175,15 +175,15 @@ action beyond the five above.
   result); it is complete only with all-namespaces lists.
 - Nothing in this step touches a live cluster.
 
-## Task K as built (srelens deployments, nodes and actions)
+## Task K as built (upstream deployments, nodes and actions)
 
-Files: `crates/lensai-api/src/srelens_backend/` gains `raw_watch.rs` (the watch loop and its pure
+Files: `crates/lensai-api/src/lensai_backend/` gains `raw_watch.rs` (the watch loop and its pure
 reducer), `deployments.rs`, `nodes.rs` (watch plus exact converters), `patch_actions.rs` (scale,
 restart, cordon, uncordon), `drain.rs` (calls) and `drain_plan.rs` (pod selection, eviction
 answers, summaries). `stubs.rs` and `tests_stubs.rs` are deleted: they pinned the "not wired"
 answers this task replaces on purpose.
 
-- **Watches** are kube-rs watchers over `Api<Deployment>` and `Api<Node>`; srelens's summaries
+- **Watches** are kube-rs watchers over `Api<Deployment>` and `Api<Node>`; upstream's summaries
   lack what the screens need and its generic loop is private (`docs/upstream-patches.md`). Rows
   are replaced only when a list finishes or an object changes; a re-list marks the shown rows
   stale until it ends; a 403 ends the watch with a `Forbidden` failure; any other error is retried
@@ -219,7 +219,7 @@ answers this task replaces on purpose.
   body key as `delete_options`, which the API would ignore (see upstream patches).
 
 Resolved from source (offline): kube 4.2.1 builds `dryRun=All` on both the patch and the Eviction
-URL and the patch body carries `metadata.resourceVersion` (request-building tests); the srelens
+URL and the patch body carries `metadata.resourceVersion` (request-building tests); the upstream
 rev has no raw-object watch and no eviction helper, so these calls are ours.
 
 Still unverified (needs a real API server; the tests that touch them are marked `pending` in
@@ -240,7 +240,7 @@ Pending chips on Deployments; no node shell or kubelet log (Wave 5); "Ask why" o
 
 Close-out task (before Wave 4 step 0):
 
-- [x] `lensai-app` passes its clock to `SrelensBackend` (accepted request).
+- [x] `lensai-app` passes its clock to `UpstreamBackend` (accepted request).
 - [x] `NodeRow.allocatable_pods` and `kubelet_version` become `Option` (accepted request); K's
   converter and M's `pods_text`/`version_text` follow.
 - [x] Deployments and Nodes keymap scopes (Up, Down, Open, FocusFilter, CloseDetail) in the one

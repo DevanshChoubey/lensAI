@@ -573,8 +573,7 @@ pub fn invalidate_argo_applications_cache() {
 }
 
 pub fn argo_disk_cache_path(context: &str) -> Option<std::path::PathBuf> {
-    let custom_dir =
-        lensai_capability::legacy_env::env_with_legacy("LENSAI_CACHE_DIR", "SRELENS_CACHE_DIR");
+    let custom_dir = std::env::var_os("LENSAI_CACHE_DIR");
     let base = if let Some(custom) = custom_dir.map(|dir| dir.to_string_lossy().into_owned()) {
         if custom.trim().is_empty() {
             dirs::cache_dir()
@@ -1117,7 +1116,7 @@ fn store_argo_apps(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub async fn fetch_argo_applications_cached(
     cache: &Arc<ClientCache>,
@@ -1248,7 +1247,7 @@ fn resolve_from_hub_cache(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub async fn fetch_argo_applications_cached_stream(
     cache: &Arc<ClientCache>,
@@ -1763,7 +1762,7 @@ pub(crate) static CACHE_TEST_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new
 #[cfg(test)]
 #[allow(
     clippy::await_holding_lock,
-    reason = "these tests serialise on a std Mutex across awaits on purpose (single-threaded runtimes); imported from srelens"
+    reason = "these tests serialise on a std Mutex across awaits on purpose (single-threaded runtimes); imported from upstream"
 )]
 mod tests {
     use super::CACHE_TEST_MUTEX;

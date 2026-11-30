@@ -36,7 +36,7 @@ Each task owns its files; none edits another task's public interface.
 | Task | Owns | What |
 |---|---|---|
 | A. Kubeconfig and age | `lensai-api/src/kubeconfig.rs`, `lensai-core/src/age.rs` | Read contexts from `KUBECONFIG` / `~/.kube/config` with no network; `lensai_core::human_age(Duration) -> String` matching kubectl's `HumanDuration` (derived provenance from the apimachinery source) |
-| B. srelens backend | `lensai-api/src/srelens_backend.rs` | `ClusterBackend` over `srelens-kube` `watch_pods` / `watch_namespaces`; map `Reconnecting` to `dropped()`, Forbidden to `QueryErrorKind::Forbidden`; parse summaries into `PodRow` |
+| B. upstream backend | `lensai-api/src/lensai_backend.rs` | `ClusterBackend` over `lensai-kube` `watch_pods` / `watch_namespaces`; map `Reconnecting` to `dropped()`, Forbidden to `QueryErrorKind::Forbidden`; parse summaries into `PodRow` |
 | C. Fixture backend | `lensai-api/src/fixture_backend.rs`, `fixtures/` | Public `FixtureBackend` (behind a `fixtures` feature) replaying fictional scenarios: live, dropped, forbidden, partial, empty, signed out; used by the app's UI tests |
 | D. Theme and assets | `lensai-app/src/theme.rs`, `assets/` | Tokens from the mock's `:root` (light and dark), Geist fonts embedded, Phosphor icons, shadows and radii |
 | E. Shell | `lensai-app/src/shell/` | Rail (labelled, health rings), sidebar, tab bar, freshness line widget, scope chip; `egui_kittest` tests for each non-value state |
@@ -49,7 +49,7 @@ A, B, C and D start at once. E needs D; F needs D and E.
 - Geist is SIL OFL 1.1. It is an asset, not a crate, so `cargo-deny` does not see it, but it needs
   a line in `NOTICE` and `LICENSING.md`.
 - `egui-phosphor` version for egui 0.36; if none fits, embed the Phosphor font (MIT) directly.
-- srelens exposes list/watch through its registry; task B confirms the call shape at rev e46211d0
+- upstream exposes list/watch through its registry; task B confirms the call shape at rev e46211d0
   and files any gap in `docs/upstream-patches.md`.
 
 ## Out of scope (later waves)

@@ -26,12 +26,12 @@ leaves Install enabled only so its end-state dialog can be previewed), and no co
 `install_args` or `upgrade_args`.
 
 Dependencies: no new download. In `Cargo.lock` already: `serde_yaml` 0.9 (a `lensai-api`
-dependency), `flate2` 1.1.11, `base64` 0.22.1 and 0.23.1 (via srelens), `similar` 2.7.0 (Wave 5
+dependency), `flate2` 1.1.11, `base64` 0.22.1 and 0.23.1 (via upstream), `similar` 2.7.0 (Wave 5
 adds it to `lensai-api`; if Wave 6 lands first, task H1 adds it). `lensai-api` gains `flate2` and
-`base64` (0.22, the version srelens uses) as direct dependencies so it can decode release Secrets
+`base64` (0.22, the version upstream uses) as direct dependencies so it can decode release Secrets
 with a size bound (below). Not in the lock and not added: `petgraph`; the layout is hand-written.
 
-## What srelens does (rev e46211d0, read 2026-11-29) and where we differ
+## What upstream does (rev e46211d0, read 2026-11-29) and where we differ
 
 - Reads: `fetch_helm_releases` and `fetch_helm_release_detail` list every Secret labelled
   `owner=helm` and decode `release` (`base64(gzip(json))`). Writes: `helm_binary()`,
@@ -43,7 +43,7 @@ with a size bound (below). Not in the lock and not added: `petgraph`; the layout
   derives `Debug` and `Serialize` (D7); status is a `String` (A3); errors are `String`, so
   Forbidden cannot be told from a connection failure (A1). The existing Secrets list returns
   `SecretRow` (metadata only), so it cannot serve this: `lensai-api` builds a
-  `kube::Api<Secret>` (re-exported as `srelens_kube::kube`, as `drain.rs` does) from the
+  `kube::Api<Secret>` (re-exported as `lensai_kube::kube`, as `drain.rs` does) from the
   context's client and lists with the label selector `owner=helm`, which returns the raw `data`.
 - `rollback_args` is `rollback NAME REV --namespace NS` and `uninstall_args` is `uninstall NAME
   --namespace NS` (read 2026-11-29): no wait flag, no `--keep-history`. So Helm's defaults apply:
@@ -52,7 +52,7 @@ with a size bound (below). Not in the lock and not added: `petgraph`; the layout
   `run_helm` (below). The arg builders do not guard against a name starting with `-`; only the
   capability wrappers do. `lensai-api` checks release name and namespace itself (a name must be a
   DNS-1123 label or subdomain, so never flag-like).
-- The only srelens items used: `helm_binary`, `version_args`, `rollback_args`, `uninstall_args`,
+- The only upstream items used: `helm_binary`, `version_args`, `rollback_args`, `uninstall_args`,
   `run_helm`, `run_helm_local`.
 
 ## Step 0: interfaces (lensai-core, lensai-api, and the lensai-app wiring)
@@ -94,7 +94,7 @@ with a size bound (below). Not in the lock and not added: `petgraph`; the layout
 ### ClusterBackend and Api
 
 **Step 0 implements every `Api` flow below (gate, lock, re-read, verify, plan building) against
-`FixtureBackend`, plus the `ClusterBackend` signatures.** Task H1 writes only the srelens side
+`FixtureBackend`, plus the `ClusterBackend` signatures.** Task H1 writes only the upstream side
 (`ClusterBackend` impls); H2 and H4 therefore run on step 0's fixtures with real gating.
 
 - `ClusterBackend::list_releases(ctx, scope) -> BoxFuture<QueryResult<ReleaseList>>`: lists
@@ -111,7 +111,7 @@ with a size bound (below). Not in the lock and not added: `petgraph`; the layout
   click time.
 - `helm_info() -> BoxFuture<Result<HelmInfo { path, major: u8, version }, HelmBlock>>`:
   `helm_binary()`, then `helm version --short`; majors 3 and 4 are supported; any other
-  major is `NoHelm` with the hint "Install Helm 3 or 4" (the mock's text) naming the version found. Looked up on every call (srelens resolves PATH per call), so "Check again"
+  major is `NoHelm` with the hint "Install Helm 3 or 4" (the mock's text) naming the version found. Looked up on every call (upstream resolves PATH per call), so "Check again"
   works without a restart.
 - `helm_dry_run(&ReleaseRef, HelmOp) -> BoxFuture<Result<String, QueryError>>` and
   `helm_run(&ReleaseRef, HelmOp) -> BoxFuture<Result<String, QueryError>>`. The dry-run flag
@@ -156,7 +156,7 @@ with a size bound (below). Not in the lock and not added: `petgraph`; the layout
     revision); a revision Secret is immutable in content, and a missing or unreadable one is
     `Conflict`.
 - Risk: rollback and uninstall are `ActionRisk::Destructive`; this is A4 and the mock, not
-  srelens (which marks `k8s.helmRollback` a write). Effect lines are built from the plan, not
+  upstream (which marks `k8s.helmRollback` a write). Effect lines are built from the plan, not
   constants: the mock's `helmConfirm` is the contract ("goes from revision 15 to the content of
   14, creating revision 16", "runs only if the release is still at revision 15", "Helm returns
   when the objects are submitted; it does not wait for pods", what uninstall deletes and keeps,
@@ -205,7 +205,7 @@ Helm flag; not planned.
   `Redacted` line ("changed, value not shown"). This is a name heuristic and says so on screen;
   other values appear as rendered and can hold anything the chart's author put there.
 - The `helm` child gets a temp kubeconfig with the context's cluster and user (0600, removed on
-  every exit, stale ones swept at start by srelens). It can hold a static token if the user's
+  every exit, stale ones swept at start by upstream). It can hold a static token if the user's
   kubeconfig does; the Settings > Security page lists this.
 - The assistant and MCP server receive release name, namespace, revision, status, chart version
   and the diff's object list and counts, never values, notes or redacted lines.
@@ -214,7 +214,7 @@ Helm flag; not planned.
   the release `pending-rollback`. The result is delivered when the user returns. The quit
   behaviour during a run has no mock state yet; it is a decision for the owner before code
   (default: quitting is not blocked and the release may be left pending).
-  Srelens' 600 s timeout stays: after it, the outcome is `Failed` with the release read again.
+  Upstream' 600 s timeout stays: after it, the outcome is `Failed` with the release read again.
   The dry run and every read are cancellable.
 
 ### Topology (lensai-api, pure; the painter draws it)
@@ -289,7 +289,7 @@ Helm flag; not planned.
     (webhook text, release read again at 16 failed); uninstall ok;
   - topology inputs reproducing the mock's 8 nodes, plus fixtures for Ingresses forbidden, an
     empty scope, 412 objects with 150 kept, and a graph with a cycle.
-- **srelens:** every new `SrelensBackend` method returns `Unsupported { reason: "not wired yet" }`
+- **upstream:** every new `UpstreamBackend` method returns `Unsupported { reason: "not wired yet" }`
   until task H1.
 - **Breakage:** step 0 fixes what its additions break (`ClusterBackend` test doubles, exhaustive
   matches), by delegation, as in Waves 4 and 5.
@@ -298,9 +298,9 @@ Helm flag; not planned.
 
 | Task | Owns | Needs |
 |---|---|---|
-| H1. srelens: list and detail from Secrets (bounded decode, unreadable accounting, per-namespace fallback), diff and redaction, `helm_info`, dry run and run with Helm 3 and 4 flags, outcome verification; first records real `helm rollback --dry-run` and `uninstall --dry-run` output from both majors as fixtures | `lensai-api/src/srelens_backend/helm/`, `lensai-api/src/api/helm.rs` | step 0 |
+| H1. upstream: list and detail from Secrets (bounded decode, unreadable accounting, per-namespace fallback), diff and redaction, `helm_info`, dry run and run with Helm 3 and 4 flags, outcome verification; first records real `helm rollback --dry-run` and `uninstall --dry-run` output from both majors as fixtures | `lensai-api/src/lensai_backend/helm/`, `lensai-api/src/api/helm.rs` | step 0 |
 | H2. Helm screen: list, detail tabs, values reveal, rollback and uninstall dialogs, every state in the mock | `lensai-app/src/screens/helm/`, the helm view in `confirm/` | step 0 |
-| H3. Topology engine: inputs merge, edge parsing, tones, cap, layout | `lensai-api/src/topology/` (pure, tested without a cluster), `srelens_backend/topology.rs` for the watches | step 0 |
+| H3. Topology engine: inputs merge, edge parsing, tones, cap, layout | `lensai-api/src/topology/` (pure, tested without a cluster), `lensai_backend/topology.rs` for the watches | step 0 |
 | H4. Topology screen: painter drawing from `TopologyLayout`, selection and side panel, states | `lensai-app/src/screens/topology/` | step 0 (fixtures), H3 for real data |
 
 H1, H2 and H3 run in parallel after step 0; H4 runs on fixtures from step 0 and switches to H3's data
@@ -366,9 +366,9 @@ leaves a release pending.
 - `topology_view` is a stub: it answers `Unsupported` "the topology engine is not built yet (Wave 6
   task H3)". `Api::watch_topology` and the fixtures are real; the layout, caps and partial states
   are H3's.
-- `SrelensBackend` answers `Unsupported` "not wired yet" for every new method (task H1 wires
+- `UpstreamBackend` answers `Unsupported` "not wired yet" for every new method (task H1 wires
   them).
-- `api/helm.rs` carries `#![expect(clippy::result_large_err)]` for `QueryError`, as `srelens_backend`
+- `api/helm.rs` carries `#![expect(clippy::result_large_err)]` for `QueryError`, as `lensai_backend`
   does.
 
 **Fixtures** (`fixture_backend/wave6.rs`, `wave6_data.rs`, `topology_fixtures.rs`)
@@ -418,7 +418,7 @@ leaves a release pending.
 - **A3, A4, A5:** `ReleaseStatus` closed with `Other`; rollback, uninstall and the values reveal
   are destructive and gated; bound to the revision; the race is stated above.
 - **A8:** integer layout.
-- **C2, C5:** only `lensai-api` touches srelens; diffs, tones, caps and layout are computed there.
+- **C2, C5:** only `lensai-api` touches upstream; diffs, tones, caps and layout are computed there.
 - **D4:** a confirmed Helm run is not cancelled; the release is read again after.
 - **D5:** bounded decode, iterative graph code, fuzzed decoder.
 - **D7, D8:** no values in `Debug`, logs, errors or the assistant; Helm's stderr shown once, not logged.

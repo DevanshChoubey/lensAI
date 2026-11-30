@@ -1,5 +1,4 @@
-// Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
+// MIT licensed: see LICENSE-MIT in this crate (keep it).
 //! The single place the app registers every backend capability.
 //!
 //! Each capability is exposed automatically through BOTH the Tauri command
@@ -779,10 +778,6 @@ fn broker_only(cache: Arc<ClientCache>, network: BrokeredNetwork) -> Vec<Capabil
 /// default kubeconfig discovery (desktop + MCP behavior, unchanged).
 pub fn build_registry_with(cache: Arc<ClientCache>) -> Registry {
     let settings = default_settings_path();
-    // A settings file from before the rename is copied once; a failed copy leaves the defaults.
-    if let (Some(path), Some(legacy)) = (&settings, settings::legacy_settings_path()) {
-        let _ = settings::migrate_legacy_settings(path, &legacy);
-    }
     build_registry_with_paths_and_settings(cache, default_kubeconfig_paths(), settings)
 }
 
@@ -891,19 +886,19 @@ mod tests {
             let id = value["id"]
                 .as_str()
                 .unwrap()
-                .replace("org.srelens.", "org.example.");
+                .replace("org.lensai.", "org.example.");
             value["id"] = json!(id);
             value
         })
         .collect();
         sources.push(json!({
             "id": "org.example.releases", "name": "Releases", "version": "0.1.0",
-            "srelensApiVersion": "^0.5", "kind": "declarative",
+            "lensaiApiVersion": "^0.5", "kind": "declarative",
             "permissions": [{"capability": "network.http", "hosts": ["api.github.com"]},
                 "k8s.listDeployments", {"capability": "k8s.streamLogs", "namespaces": ["web"]}],
             "capabilities": [
                 {"name": "latest", "title": "Latest release", "target": "network.http",
-                 "arguments": {"url": "https://api.github.com", "path": "/repos/srelens/srelens/releases/latest"},
+                 "arguments": {"url": "https://api.github.com", "path": "/repos/DevanshChoubey/lensAI/releases/latest"},
                  "inputs": []},
                 {"name": "deployments", "title": "Deployments", "target": "k8s.listDeployments",
                  "arguments": {}, "inputs": ["context", "namespace"]},
@@ -939,7 +934,7 @@ mod tests {
                 .collect();
         let scanner = json!({
             "id": "org.example.scanner", "name": "Scanner", "version": "1.0.0",
-            "srelensApiVersion": "^0.6", "kind": "executable", "permissions": [], "capabilities": [],
+            "lensaiApiVersion": "^0.6", "kind": "executable", "permissions": [], "capabilities": [],
             "sidecar": {"binaries": binaries, "operations": [
                 {"name": "scan", "title": "Scan an image",
                  "inputs": [{"name": "image", "type": "string", "required": true}]}]},
@@ -1283,10 +1278,10 @@ mod tests {
 
     /// The desktop e2e's catalog steps (`extensions_and_gitops` in
     /// `apps/desktop/src-tauri/tests/e2e.rs`) with no cluster, on the builder it uses (#559):
-    /// the test root and its shipped delegations reserve `org.srelens.` before any catalog is
+    /// the test root and its shipped delegations reserve `org.lensai.` before any catalog is
     /// read, and a seeded signed catalog is read, checked and refused as the suite expects.
     /// The e2e runs only on a kind cluster, where a trust root without its delegations once
-    /// let an unsigned `org.srelens.flux` through.
+    /// let an unsigned `org.lensai.flux` through.
     #[tokio::test]
     async fn the_desktop_e2e_catalog_steps_hold_under_the_test_root() {
         let dir = tempfile::tempdir().unwrap();
@@ -1330,7 +1325,7 @@ mod tests {
             codes(&out).contains(&"EXTENSION_RESERVED_ID id".into()),
             "{out}"
         );
-        let local = flux.replacen("\"id\": \"org.srelens.", "\"id\": \"org.example.", 1);
+        let local = flux.replacen("\"id\": \"org.lensai.", "\"id\": \"org.example.", 1);
         let out = reg
             .invoke(
                 "extensions.validate",
@@ -1369,7 +1364,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .find(|entry| entry["id"] == "org.srelens.argocd")
+            .find(|entry| entry["id"] == "org.lensai.argocd")
             .unwrap()["release"]["sha256"]
             .clone();
         let argocd = include_str!("../tests/fixtures/argocd-manifest.json");
@@ -1399,7 +1394,7 @@ mod tests {
         let refused = reg
             .invoke(
                 "extensions.catalogManifest",
-                json!({"id": "org.srelens.argocd", "sha256": sha256}),
+                json!({"id": "org.lensai.argocd", "sha256": sha256}),
             )
             .await
             .unwrap_err()
@@ -1451,10 +1446,10 @@ mod tests {
         let reg = build_registry_for_user(ClientCache::new_many(vec![]), vec![], apps);
         let manifest = json!({
             "id": "org.example.releases", "name": "Releases", "version": "0.1.0",
-            "srelensApiVersion": "^0.4", "kind": "declarative",
+            "lensaiApiVersion": "^0.4", "kind": "declarative",
             "permissions": [{"capability": "network.http", "hosts": ["api.github.com"]}],
             "capabilities": [{"name": "latest", "title": "Latest release", "target": "network.http",
-                "arguments": {"url": "https://api.github.com", "path": "/repos/srelens/srelens/releases/latest"},
+                "arguments": {"url": "https://api.github.com", "path": "/repos/DevanshChoubey/lensAI/releases/latest"},
                 "inputs": []}],
             "contributions": {"pages": [], "detailTabs": [], "detailLinks": []}
         })
@@ -1498,10 +1493,10 @@ mod tests {
     async fn a_web_users_apps_reach_the_network_only_under_a_ceiling() {
         let releases = json!({
             "id": "org.example.releases", "name": "Releases", "version": "0.1.0",
-            "srelensApiVersion": "^0.4", "kind": "declarative",
+            "lensaiApiVersion": "^0.4", "kind": "declarative",
             "permissions": [{"capability": "network.http", "hosts": ["api.github.com"]}],
             "capabilities": [{"name": "latest", "title": "Latest release", "target": "network.http",
-                "arguments": {"url": "https://api.github.com", "path": "/repos/srelens/srelens/releases/latest"},
+                "arguments": {"url": "https://api.github.com", "path": "/repos/DevanshChoubey/lensAI/releases/latest"},
                 "inputs": []}],
             "contributions": {"pages": [], "detailTabs": [], "detailLinks": []}
         })

@@ -4,10 +4,10 @@
   the shared types.
 - The Kubernetes backend crates `lensai-agent-cli`, `lensai-capability`, `lensai-capability-mcp`,
   `lensai-kube`, `lensai-llm`, `lensai-plugin-host`, `lensai-registry`, `lensai-sidecar-protocol` and
-  `lensai-streams`: MIT (each crate's `LICENSE-MIT`). They started from the MIT code of srelens
-  (https://github.com/srelens/srelens) at rev `e46211d`, imported on 2026-11-30, and are developed
-  here since. srelens's copyright notice is kept in each crate's `LICENSE-MIT` and in `NOTICE`,
-  and must stay (rule G3). The data files in `testdata/backend/` come from the same rev, also MIT.
+  `lensai-streams`: MIT (each crate's `LICENSE-MIT`). They started from MIT-licensed code, imported
+  at rev `e46211d` on 2026-11-30, and have been developed here since. Each crate's `LICENSE-MIT`
+  keeps the copyright notice, which must stay (rule G3). The data files in `testdata/backend/` come
+  from the same rev, also MIT.
 - Every other crate and the binaries: AGPL-3.0-or-later (`LICENSE-AGPL`).
 - The lensAI icon and its design files in `design/icon/` are original work under the same licence
   as `lensai-app` (AGPL-3.0-or-later), which embeds them. See `NOTICE`.

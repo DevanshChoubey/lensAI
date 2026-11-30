@@ -1,9 +1,9 @@
 {
-  "$schema": "https://raw.githubusercontent.com/srelens/srelens/main/schemas/extension-manifest.v0.3.json",
-  "id": "org.srelens.flux",
+  "$schema": "https://raw.githubusercontent.com/DevanshChoubey/lensAI/main/testdata/backend/schemas/extension-manifest.v0.3.json",
+  "id": "org.lensai.flux",
   "name": "Flux",
   "version": "0.4.0",
-  "srelensApiVersion": "^0.3",
+  "lensaiApiVersion": "^0.3",
   "kind": "declarative",
   "permissions": [
     "k8s.listCustomResource",

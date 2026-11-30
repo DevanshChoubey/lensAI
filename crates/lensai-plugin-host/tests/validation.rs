@@ -2,14 +2,14 @@
 //! of the value at fault, so an author can fix several in one pass.
 #![allow(
     clippy::type_complexity,
-    reason = "case tables of fn pointers and strings, imported from srelens as is"
+    reason = "case tables of fn pointers and strings, imported as is"
 )]
 use lensai_plugin_host::{Manifest, ValidationCode, ValidationError};
 use serde_json::{json, Value};
 
 fn manifest() -> Value {
     json!({
-        "id":"org.example.gitops", "name":"GitOps", "version":"0.1.0", "srelensApiVersion":"^0.4",
+        "id":"org.example.gitops", "name":"GitOps", "version":"0.1.0", "lensaiApiVersion":"^0.4",
         "kind":"declarative", "permissions":["k8s.listCustomResource"],
         "capabilities":[{"name":"applications","title":"List applications", "target":"k8s.listCustomResource",
             "arguments":{"group":"argoproj.io"},"inputs":["context","namespace"]}],
@@ -451,9 +451,9 @@ fn whole_manifest_problems_have_an_empty_path() {
 fn rule_violations_carry_their_codes() {
     let cases: [(fn(&mut Value), &str, &str); 6] = [
         (
-            |value| value["srelensApiVersion"] = json!("^99"),
+            |value| value["lensaiApiVersion"] = json!("^99"),
             "EXTENSION_API_INCOMPATIBLE",
-            "srelensApiVersion",
+            "lensaiApiVersion",
         ),
         (
             |value| value["version"] = json!("one"),
@@ -655,12 +655,12 @@ fn errors_use_the_camel_case_wire_shape_and_read_as_one_line_each() {
 #[test]
 fn an_unsupported_api_range_is_reported_with_the_other_problems() {
     let mut value = manifest();
-    value["srelensApiVersion"] = json!("^99");
+    value["lensaiApiVersion"] = json!("^99");
     value["id"] = json!("Not a domain");
     assert_eq!(
         problems(&errors(&value)),
         expected(&[
-            ("EXTENSION_API_INCOMPATIBLE", "srelensApiVersion"),
+            ("EXTENSION_API_INCOMPATIBLE", "lensaiApiVersion"),
             ("EXTENSION_INVALID_ID", "id"),
         ])
     );
@@ -668,7 +668,7 @@ fn an_unsupported_api_range_is_reported_with_the_other_problems() {
     value["contributions"]["notYetAContribution"] = json!([]);
     assert_eq!(
         problems(&errors(&value)),
-        expected(&[("EXTENSION_API_INCOMPATIBLE", "srelensApiVersion")])
+        expected(&[("EXTENSION_API_INCOMPATIBLE", "lensaiApiVersion")])
     );
 }
 
@@ -1197,7 +1197,7 @@ fn an_app_id_is_the_one_the_manifest_rule_accepts() {
     }
     for id in [
         "gitops",
-        "org.srelens.*",
+        "org.lensai.*",
         "org..gitops",
         "org.example.",
         "",

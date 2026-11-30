@@ -389,7 +389,7 @@ async fn an_app_installed_before_the_permission_existed_keeps_working() {
     );
 
     // The inventory as v0.15.1-185 wrote it, under the only range it had.
-    raw["plugins"][0]["manifest"]["srelensApiVersion"] = json!("^0.3");
+    raw["plugins"][0]["manifest"]["lensaiApiVersion"] = json!("^0.3");
     fs::write(&path, raw.to_string()).unwrap();
     let app = listed(&reg).await["plugins"][0].clone();
     let reason = app["quarantined"].as_str().unwrap_or_default();
@@ -410,7 +410,7 @@ async fn a_quarantined_app_cannot_keep_a_secret() {
     install(&reg, with_secret(declared())).await;
     // Unreadable to this host's API range: quarantined when the inventory loads.
     let mut raw: Value = serde_json::from_str(&on_disk(&path)).unwrap();
-    raw["plugins"][0]["manifest"]["srelensApiVersion"] = json!("^9.0");
+    raw["plugins"][0]["manifest"]["lensaiApiVersion"] = json!("^9.0");
     fs::write(&path, raw.to_string()).unwrap();
     assert!(listed(&reg).await["plugins"][0]["quarantined"].is_string());
 
