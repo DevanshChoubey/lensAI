@@ -38,7 +38,7 @@ toml_edit = "0.25"
 async-trait = "0.1"
 serde_json = "1"
 # Time: already in the tree through k8s-openapi (lensai-kube), so no new crate is built.
-jiff = { version = "0.2", default-features = false, features = ["std"] }
+jiff = { version = "1.0", default-features = false, features = ["std"] }
 # Plumbing
 thiserror = "2"
 # AsyncBufRead for the log reader; already in the tree through lensai-kube.
