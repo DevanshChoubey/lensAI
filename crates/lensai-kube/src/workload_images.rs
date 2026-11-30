@@ -279,7 +279,7 @@ pub fn list_workload_images_capability(cache: Arc<ClientCache>) -> Capability {
 #[cfg(test)]
 #[allow(
     clippy::await_holding_lock,
-    reason = "these tests serialise on a std Mutex across awaits on purpose (single-threaded runtimes); imported from lensai"
+    reason = "these tests serialise on a std Mutex across awaits on purpose (single-threaded runtimes); imported from srelens"
 )]
 mod tests {
     use super::*;

@@ -287,7 +287,7 @@ pub fn diagnose(
 }
 
 /// The managed dirs searched before the app PATH: lensAI's own bin dir, then the one the app
-/// installed tools into before the rename from lensai (so those tools still count as managed),
+/// installed tools into before the rename from srelens (so those tools still count as managed),
 /// then krew's.
 fn managed_dirs(home: &str) -> [PathBuf; 3] {
     [

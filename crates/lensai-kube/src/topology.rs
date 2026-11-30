@@ -1042,7 +1042,7 @@ fn daemonset_workload(d: &DaemonSet) -> Workload {
 /// are not.
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from lensai as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub fn build_graph(
     ingresses: Vec<Ingress>,

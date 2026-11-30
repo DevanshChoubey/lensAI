@@ -214,7 +214,7 @@ mod tests {
 
     #[test]
     fn backend_confirmation_is_never_dropped() {
-        // provenance: derived from lensai CatalogEntry::requires_confirm docs (rev e46211d0):
+        // provenance: derived from srelens CatalogEntry::requires_confirm docs (rev e46211d0):
         // mutating and sensitive-read capabilities are gated even when not destructive.
         for cap in capabilities() {
             if cap.backend_requires_confirm {

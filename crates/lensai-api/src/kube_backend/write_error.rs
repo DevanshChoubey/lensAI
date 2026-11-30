@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn only_the_unrouted_404_means_not_served() {
-        // provenance: derived from lensai (rev e46211d0) `manifest.rs` (doc comment near line
+        // provenance: derived from srelens (rev e46211d0) `manifest.rs` (doc comment near line
         // 1030 and a test response at line 2736: a server answering a path it does not route
         // sends `404` with the message "the server could not find the requested resource") and
         // `watch.rs:1023`, which recognises the same text. A 404 for a missing object names the

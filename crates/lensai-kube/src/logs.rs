@@ -222,7 +222,7 @@ pub fn build_log_params(
 /// streaming logic stays reusable.
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from lensai as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub async fn stream_pod_logs<F, G>(
     cache: Arc<ClientCache>,
@@ -349,7 +349,7 @@ async fn read_log_pod(
 /// "completed"; other transitions emit "reconnecting"/"live".
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from lensai as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub async fn stream_pod_logs_resilient<F, G>(
     cache: Arc<ClientCache>,

@@ -41,14 +41,14 @@ const START_WAIT: Duration = Duration::from_secs(90);
 /// Names the trusted launcher, `lensai-sandbox-launch`, when it is not beside the
 /// lensai binary (Linux and macOS).
 const LAUNCHER_ENV: &str = "LENSAI_SANDBOX_LAUNCHER";
-/// The launcher variable before the rename from lensai, still read when the new one is unset.
-const LEGACY_LAUNCHER_ENV: &str = "LENSAI_SANDBOX_LAUNCHER";
+/// The launcher variable before the rename from srelens, still read when the new one is unset.
+const LEGACY_LAUNCHER_ENV: &str = "SRELENS_SANDBOX_LAUNCHER";
 /// Names the cgroup v2 directory delegated to lensai for its sidecars (Linux), set up
 /// by hand where there is no systemd user session. Without it lensai asks the systemd
 /// user manager for a delegated scope (`CgroupRoot::SystemdScope`).
 const CGROUP_ENV: &str = "LENSAI_SANDBOX_CGROUP_ROOT";
-/// The cgroup variable before the rename from lensai, still read when the new one is unset.
-const LEGACY_CGROUP_ENV: &str = "LENSAI_SANDBOX_CGROUP_ROOT";
+/// The cgroup variable before the rename from srelens, still read when the new one is unset.
+const LEGACY_CGROUP_ENV: &str = "SRELENS_SANDBOX_CGROUP_ROOT";
 
 /// Where the sandbox finds what it needs on this machine.
 fn sandbox_config() -> SandboxConfig {
@@ -652,8 +652,8 @@ mod tests {
     #[test]
     fn the_old_lensai_variables_are_still_read_when_the_new_ones_are_unset() {
         let old = |name: &str| match name {
-            "LENSAI_SANDBOX_LAUNCHER" => Some(OsString::from("/opt/old-launcher")),
-            "LENSAI_SANDBOX_CGROUP_ROOT" => Some(OsString::from("/sys/fs/cgroup/old")),
+            "SRELENS_SANDBOX_LAUNCHER" => Some(OsString::from("/opt/old-launcher")),
+            "SRELENS_SANDBOX_CGROUP_ROOT" => Some(OsString::from("/sys/fs/cgroup/old")),
             _ => None,
         };
         let config = sandbox_config_from(old, None);
@@ -664,7 +664,7 @@ mod tests {
         );
         let both = |name: &str| match name {
             "LENSAI_SANDBOX_LAUNCHER" => Some(OsString::from("/opt/new-launcher")),
-            "LENSAI_SANDBOX_LAUNCHER" => Some(OsString::from("/opt/old-launcher")),
+            "SRELENS_SANDBOX_LAUNCHER" => Some(OsString::from("/opt/old-launcher")),
             _ => None,
         };
         assert_eq!(

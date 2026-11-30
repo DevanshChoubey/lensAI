@@ -1521,7 +1521,7 @@ fn canonicalize_diff_strings(value: &mut serde_json::Value) {
 /// values. `current_json` is `json!({})` when the resource does not exist.
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from lensai as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 fn diff_document(
     kind: String,

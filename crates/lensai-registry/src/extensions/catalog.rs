@@ -2030,7 +2030,7 @@ mod tests {
     /// moves on; these stay, because installed copies of them go on reverifying.
     #[expect(
         clippy::type_complexity,
-        reason = "imported from lensai as is; a named type is planned in docs/plans/imported-backend.md"
+        reason = "imported from srelens as is; a named type is planned in docs/plans/imported-backend.md"
     )]
     fn published_0_3_line() -> (Catalog, [(&'static str, &'static [u8], &'static [u8]); 2]) {
         let catalog = parse_catalog(
