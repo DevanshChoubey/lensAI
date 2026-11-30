@@ -36,6 +36,7 @@ Done when:
 - **Metrics source**: Prometheus or VictoriaMetrics found through the service proxy (or a URL typed in
   Settings) gives CPU, memory and restart charts for pods, workloads and nodes; without it, metrics-server
   numbers only, labelled. Queries are fixed PromQL written in the plan's tests, never typed by a model.
+  **Superseded by Wave 16** (`docs/plans/wave-16.md`, owner decisions 2026-12-01).
 - **Offline switch**: one setting that blocks every outbound call the app itself makes (assistant
   provider, update checks); cluster API servers are unaffected; the assistant panel and twin say "Offline
   switch is on".
@@ -49,7 +50,7 @@ Done when:
 | 13c aggregated logs | lensai-api | Merge, labels, cap. |
 | 13d workspace | lensai-app, lensai-api | Saved searches, columns, pinned contexts, split view, deep links. |
 | 13e access and editor | lensai-api | SA kubeconfig, API version switch. |
-| 13f metrics | lensai-api | Prometheus discovery, fixed queries, charts' data. |
+| 13f metrics | lensai-api | **Superseded by Wave 16** (`wave-16.md`); not built here. Was: Prometheus discovery, fixed queries, charts' data. |
 | 13g offline switch | lensai-api, lensai-app | The setting and its states. |
 | 13h screens | lensai-app | All of the above after M13. |
 | 13i live tests | e2e | Gateway API CRDs hand-written; webhooks and VAP real on kind 1.30; DRA absent state; aggregated logs from a 3-replica Deployment; SA kubeconfig used to list pods. |
