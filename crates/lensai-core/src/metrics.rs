@@ -515,6 +515,18 @@ pub enum MetricsSourceStatus {
 }
 
 impl MetricsSourceStatus {
+    /// The state after detection: `NoneFound` for no candidates, otherwise `Detected` with the
+    /// candidates sorted (rule A7). The only way detection builds a status, so `Detected` is never
+    /// empty.
+    #[must_use]
+    pub fn from_discovery(mut candidates: Vec<PrometheusCandidate>) -> Self {
+        if candidates.is_empty() {
+            return Self::NoneFound;
+        }
+        candidates.sort();
+        Self::Detected { candidates }
+    }
+
     /// Whether the one-click "Use port-forward instead" is offered (owner decisions 2026-12-01:
     /// asked, never automatic): when the control plane cannot reach the pod, and when the proxy is
     /// forbidden but a `SelfSubjectAccessReview` said `pods/portforward` is allowed.
