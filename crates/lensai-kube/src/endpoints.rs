@@ -37,7 +37,7 @@ pub struct EndpointSummary {
     pub name: String,
     pub namespace: String,
     /// Comma-separated list of ready endpoint IP:port addresses, following `kubectl get ep`.
-    /// E.g. "10.254.98.20:15012, 10.254.98.23:15012" or "<none>".
+    /// E.g. "10.254.98.20:15012, 10.254.98.23:15012" or `"<none>"`.
     pub endpoints: String,
     /// Ready count vs total count, e.g. "3/3" or "1000/1000+" if truncated.
     #[serde(rename = "readyCount")]

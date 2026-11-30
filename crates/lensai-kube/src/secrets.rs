@@ -166,7 +166,7 @@ pub struct GetSecretOut {
     /// Base64-encoded values, keyed by name (as stored in `Secret.data`).
     pub data: BTreeMap<String, String>,
     /// The Secret's annotations as the cluster has them. The ungated readers
-    /// blank these (see [`redact_secret_data`]), so this is the only way to
+    /// blank these (see `redact_secret_data`), so this is the only way to
     /// their values.
     pub annotations: BTreeMap<String, String>,
     /// The whole manifest as YAML, in the server's key order, nothing blanked:

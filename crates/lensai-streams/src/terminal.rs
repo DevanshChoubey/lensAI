@@ -87,7 +87,7 @@ impl TerminalManager {
     /// event fires when it ends.
     ///
     /// `command`, when given, is run first and the shell follows it: see
-    /// [`run_then_shell`].
+    /// `run_then_shell`.
     ///
     /// `namespace`, when given, is the one `kubectl` uses by default in this
     /// terminal — the one the tab it was opened from is looking at (#846).

@@ -719,7 +719,7 @@ async fn probe_cluster_from_yaml(yaml: &str, context: &str) -> ClusterInfoOut {
 }
 
 /// Build the `k8s.testClusterConnection` capability — reachability check for a
-/// kubeconfig before it's saved. See [`probe_cluster_from_yaml`] for the
+/// kubeconfig before it's saved. See `probe_cluster_from_yaml` for the
 /// no-exec safety rationale.
 pub fn test_cluster_connection_capability() -> Capability {
     Capability::typed::<TestClusterIn, ClusterInfoOut, _, _>(

@@ -470,7 +470,7 @@ pub enum ArgoCoverageState {
     /// Some Applications are still loading, or the listing stopped early.
     #[serde(rename = "partial")]
     Partial,
-    /// A complete list, but older than [`ARGO_STALE_AFTER`], or kept after a
+    /// A complete list, but older than `ARGO_STALE_AFTER`, or kept after a
     /// refresh failed.
     #[serde(rename = "stale")]
     Stale,
@@ -1514,7 +1514,7 @@ struct GitOpsMatch {
 
 /// The index of the `history` entry whose sync created a rollout at
 /// `created`: the sync running at that moment, else the first to finish
-/// within [`SYNC_SKEW`] after it. `None` when no sync accounts for it — a
+/// within `SYNC_SKEW` after it. `None` when no sync accounts for it — a
 /// change made outside Argo, or a sync already trimmed from the history.
 pub fn causal_history_entry(history: &[ArgoSyncHistoryItem], created: Timestamp) -> Option<usize> {
     let parse = |s: &str| s.parse::<Timestamp>().ok();

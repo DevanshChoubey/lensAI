@@ -38,7 +38,7 @@ pub struct ResolvedContext {
     /// The user's auth-provider name, if any (for classification).
     pub auth_provider: Option<String>,
     /// The credential MECHANISM this context's `auth-info` uses — never the
-    /// credential itself. See [`auth_kind_of`] for exactly what values this
+    /// credential itself. See `auth_kind_of` for exactly what values this
     /// takes. Computed once here, while the file is already parsed in memory,
     /// rather than by re-reading the kubeconfig again per context.
     pub auth_kind: String,

@@ -851,7 +851,7 @@ fn metadata_of(
 /// (`PartialObjectMetadataList`), so no spec or status is sent, and a
 /// Secret's values never leave it — a link reads a Secret's identity, labels
 /// and owner references, and not its annotations, which the host redacts on
-/// every ungated read. What the host keeps is [`metadata_of`], whatever the
+/// every ungated read. What the host keeps is `metadata_of`, whatever the
 /// server answered.
 pub async fn list_builtin_link_metadata(
     cache: &ClientCache,

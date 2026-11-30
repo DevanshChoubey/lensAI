@@ -517,9 +517,9 @@ fn scrub_query(query: &str) -> String {
 /// values: membership is a hash lookup, and each distinct hidden value is
 /// replaced once.
 ///
-/// **Returns [`UNSCRUBBABLE`] rather than panicking or passing the message
+/// **Returns `UNSCRUBBABLE` rather than panicking or passing the message
 /// through** when the matcher cannot be built from those values — see
-/// [`scrub_or_drop`]. Failing closed here costs one sentence of an audit
+/// `scrub_or_drop`. Failing closed here costs one sentence of an audit
 /// record; failing open would write the value the redaction just removed.
 pub fn redact_error(error: &str, args: &Value, redacted: &Value) -> String {
     use std::collections::HashSet;

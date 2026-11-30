@@ -126,7 +126,7 @@ enum BlockKind {
 }
 
 /// Streaming parser for the Anthropic SSE event stream. Feed it each `data:`
-/// payload (the JSON after `data: `) via [`push`]; it dispatches on the event's
+/// payload (the JSON after `data: `) via `push`; it dispatches on the event's
 /// own `type` field, so the `event:` lines can be ignored entirely. Never
 /// errors: an unrecognized or non-JSON payload yields nothing, so a future
 /// event type is skipped rather than aborting the turn.

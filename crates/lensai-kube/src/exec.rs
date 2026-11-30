@@ -24,7 +24,7 @@ pub fn terminal_size(cols: u16, rows: u16) -> TerminalSize {
 
 use crate::client_cache::ClientCache;
 
-/// The shell to exec: the one asked for, else [`interactive_shell`] for the OS
+/// The shell to exec: the one asked for, else `interactive_shell` for the OS
 /// srelens runs on.
 pub fn shell_command(requested: Option<&str>) -> Vec<String> {
     match requested {
