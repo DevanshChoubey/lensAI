@@ -1,13 +1,7 @@
-# Upstream (srelens) notes and patches
+# Upstream (srelens) notes: closed
 
-srelens is pinned in `Cargo.toml` (rule G1). Anything we need changed there goes upstream as a pull
-request; a local workaround is recorded here until it lands (rule G2).
-
-| Date | Issue | Workaround here | Upstream PR | Status |
-|---|---|---|---|---|
-| 2026-11-29 | srelens rev `e46211d0` depends on `kube` 4.0.0, which pins `serde-saphyr` 0.0.27, which needs `smallvec` < 1.16. egui 0.37 needs `smallvec` 1.16, so the two cannot share a lockfile. | egui and eframe held at 0.36 in `Cargo.toml`. | Not filed yet: move srelens to `kube` 5.x (needs `serde-saphyr` 2.x, which accepts current `smallvec`). | Open |
-| 2026-11-29 | `srelens-capability`, `-kube`, `-mcp`, `-registry` and `-streams` have no `license` field in their manifests, so cargo-deny reports them unlicensed. | `[[licenses.clarify]]` entries in `deny.toml` (MIT, with the LICENSE file hash). | Not filed yet: add `license.workspace = true` to each crate. | Open |
-| 2026-11-29 | `PodSummary.ready` totals `status.containerStatuses`, so a pod the kubelet has not reported on reads `0/0` where `kubectl get pods` reads `0/N` (srelens `summarise_pod`, `workloads.rs`). | `SrelensBackend` takes the total from `PodSummary.containers` (the spec's app containers) when present. | Not filed yet: total from `spec.containers`. | Open |
-| 2026-11-29 | `watch_pods` / `watch_namespaces` never return an error for an unreachable or unauthorised-but-not-forbidden cluster: `watch_typed` only returns on "forbidden" and otherwise reports `Reconnecting`, so before the first list arrives there is no value to turn stale and no `ConnectionFailed` or `AuthExpired` can be reported (only errors from `ClientCache::get` and Forbidden reach us). | None: the sink has no value yet, so the screen stays in its connecting state. Needs a screen-side timeout or an upstream status carrying the last error. | Not filed yet: pass the last watcher error with `WatchStatus::Reconnecting`. | Open |
-| 2026-11-29 | srelens `DeploymentSummary` and `NodeSummary` (rev `e46211d0`) carry no conditions, images, strategy or zone, flatten roles into text, drop the cordon taint and read `allocatable.pods` through an `f64`; its generic `watch_typed` and `scoped_api` are private. | `lensai-api` runs its own kube-rs watcher over `Api<Deployment>` and `Api<Node>` (`srelens_backend/raw_watch.rs`), following srelens's reporting rules (full lists, backoff, 403 ends the watch). It duplicates about 80 lines of srelens's loop. | Not filed yet: export `watch_typed` (or a raw-object watch) from `srelens-kube`. | Open |
-| 2026-11-29 | kube-core 4.2.1 `Request::evict` writes the Eviction body's options under the key `delete_options` (`kube-core/src/subresource.rs`), while the API's key is `deleteOptions`, so `EvictParams.delete_options` (preconditions, grace period) would be silently ignored by the server. This is kube-rs, not srelens. | `lensai-api` never sets `delete_options`; `dryRun` goes as a query parameter (`post_options.dry_run`). Evictions therefore carry no preconditions, which is what wave-3.md decides (the version binds the cordon only). | Not filed yet: kube-rs, serialise as `deleteOptions` (and `apiVersion`/`kind`). | Open |
+Closed on 2026-11-30. The owner decided to separate from srelens ("just copy code as starters rest
+we will build", `docs/plans/decisions.md`): the backend crates were imported at rev `e46211d` and
+are our own code now, so there is no upstream to patch (rule section G). The notes that were open
+here moved, unchanged in substance, to "Inherited issues" in `docs/plans/imported-backend.md`.
+This file stays so that links from the older wave plans still lead somewhere.

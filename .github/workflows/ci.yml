@@ -80,11 +80,18 @@ jobs:
               echo "$c depends on a UI crate"; exit 1
             fi
           done
-      # Rule C2: only lensai-api imports srelens.
+      # Rule C2: the backend crates are used from lensai-api only; lensai-app and lensai-core never
+      # depend on them (directly or in source).
       - run: |
-          if grep -rn 'srelens_' crates --include='*.rs' | grep -v '^crates/lensai-api/'; then
-            echo "only lensai-api may import srelens crates"; exit 1
+          backend='lensai[-_](agent[-_]cli|capability|capability[-_]mcp|kube|llm|plugin[-_]host|registry|sidecar[-_]protocol|streams)'
+          if grep -rnE "\b${backend}::" crates/lensai-app crates/lensai-core --include='*.rs'; then
+            echo "only lensai-api may import the backend crates"; exit 1
           fi
+          for c in lensai-app lensai-core; do
+            if cargo tree -p "$c" -e normal --depth 1 --prefix none | grep -E "^${backend} "; then
+              echo "$c depends on a backend crate directly"; exit 1
+            fi
+          done
 
   dco:
     # Developer Certificate of Origin: every commit in a pull request must carry a

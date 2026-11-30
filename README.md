@@ -8,9 +8,11 @@ A local-first Kubernetes desktop app, written in Rust with
 [egui](https://github.com/emilk/egui). It reads your own kubeconfig and talks straight to your API
 servers: no account, no cloud service, no telemetry.
 
-The Kubernetes backend is the Rust crates of [srelens](https://github.com/srelens/srelens) (MIT),
-pinned to one commit. This repo adds the desktop app, the facade between app and backend, and
-the shared types.
+lensAI's Kubernetes backend crates (`lensai-kube`, `lensai-registry` and the crates they use)
+started from the MIT-licensed code of [srelens](https://github.com/srelens/srelens) at rev
+`e46211d`, imported on 2026-11-30, and are developed here since. They are no longer a dependency
+on srelens. This repo also holds the desktop app, the facade between app and backend, and the
+shared types.
 
 The name is a working name and may change (see [NOTICE](NOTICE)).
 
@@ -89,11 +91,17 @@ cargo test --workspace               # or: cargo nextest run --workspace
 | Crate | Role |
 | :--- | :--- |
 | `lensai-core` | Shared domain types: freshness, action risk, the clock |
-| `lensai-api` | The command, query and stream facade over srelens that the app and MCP use. Also holds the fixture backend and the `lensai-mcp-bridge` binary |
+| `lensai-api` | The command, query and stream facade over the backend crates that the app and MCP use. Also holds the fixture backend and the `lensai-mcp-bridge` binary |
+| `lensai-kube` | Kubernetes client layer: connect, list, watch, logs, exec, port-forward, Helm |
+| `lensai-registry` | Registers every backend capability and the extension inventory |
+| `lensai-capability`, `lensai-capability-mcp`, `lensai-streams`, `lensai-plugin-host`, `lensai-sidecar-protocol` | Capability registry and audit, its MCP bridge, streaming cores, extension host and its sidecar protocol |
+| `lensai-llm`, `lensai-agent-cli` | LLM provider transport and agent loop; agent-CLI event parsing |
 | `lensai-app` | The desktop app (egui) |
 | `e2e` (`lensai-e2e`) | The live-cluster suite against a throwaway kind cluster. Its own workspace, not part of the gates |
 
-The app imports only `lensai-api` and `lensai-core`, and only `lensai-api` imports srelens. The app does
+The backend crates were imported from srelens (see above); their plan to meet this repo's rules is
+[docs/plans/imported-backend.md](docs/plans/imported-backend.md). The app imports only `lensai-api` and
+`lensai-core`, and only `lensai-api` imports the backend crates. The app does
 not derive cluster state itself; `lensai-api` returns every status and count. Most tests run on
 fixtures, so they need no cluster.
 
@@ -108,7 +116,8 @@ To report a security problem, see [SECURITY.md](SECURITY.md). Do not open a publ
 ## Licence
 
 `lensai-app`, `lensai-api` and the e2e suite are AGPL-3.0-or-later. `lensai-core` is MIT OR Apache-2.0,
-so other projects can reuse the shared types. See [LICENSING.md](LICENSING.md) and
+so other projects can reuse the shared types. The nine backend crates imported from srelens stay MIT,
+with srelens's notice in each crate's `LICENSE-MIT`. See [LICENSING.md](LICENSING.md) and
 [NOTICE](NOTICE).
 
 ## Clean room

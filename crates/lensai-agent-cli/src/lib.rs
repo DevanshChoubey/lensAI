@@ -1,3 +1,5 @@
+// Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
+// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
 //! Agent-CLI bridge: normalize each supported agent CLI's streaming output
 //! into a common `AgentEvent` stream, and set up each turn for the apps that
 //! drive them. No Tauri and no cluster I/O: [`turn`] writes a turn's private
