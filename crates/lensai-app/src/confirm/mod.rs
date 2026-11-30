@@ -24,6 +24,7 @@
 
 mod apply;
 mod apply_view;
+mod fit;
 mod helm;
 mod helm_view;
 mod node_shell;
@@ -47,6 +48,8 @@ use view::Press;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_fit;
 #[cfg(test)]
 mod tests_scale;
 
