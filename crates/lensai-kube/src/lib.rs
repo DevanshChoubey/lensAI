@@ -1,5 +1,5 @@
 // Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
+// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
 pub use k8s_openapi;
 pub use kube;
 

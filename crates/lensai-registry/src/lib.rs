@@ -1,5 +1,5 @@
 // Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
+// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
 //! The single place the app registers every backend capability.
 //!
 //! Each capability is exposed automatically through BOTH the Tauri command

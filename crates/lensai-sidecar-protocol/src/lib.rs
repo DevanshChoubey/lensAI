@@ -1,5 +1,5 @@
 // Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
+// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
 //! The wire protocol between lensai and an executable extension's sidecar
 //! (#572, #573): JSON-RPC 2.0, one message per line on the sidecar's stdin
 //! and stdout.
