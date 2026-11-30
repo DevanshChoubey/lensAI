@@ -1,13 +1,13 @@
 //! The tools the model may call: thirteen reads, and the pseudo-tool `propose_change` that only
-//! records a proposal. The set is closed (rule A3) and is not srelens's tool list: nothing here
+//! records a proposal. The set is closed (rule A3) and is not lensai's tool list: nothing here
 //! can write to a cluster, read a Secret value or run a command (rules A4, A10, D7).
 
 use lensai_core::{
     ContextId, ConversationId, ObjectRef, Proposal, ProposalId, ProposalKind, ReleaseRef,
     ResourceKind, SourceKind,
 };
+use lensai_llm::ToolDef;
 use serde_json::{Value, json};
-use srelens_llm::ToolDef;
 use std::time::SystemTime;
 
 /// The name of the pseudo-tool that records a proposal.

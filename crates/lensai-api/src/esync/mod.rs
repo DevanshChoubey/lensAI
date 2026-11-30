@@ -1,6 +1,6 @@
 //! Wave 11 Secret sync (External Secrets), the `lensai-api` half: the backend seam (three
 //! trait methods, expanded by macros so the shared files stay small) and the create plan.
-//! The engine is `lensai_core::esync`; the reads are in `srelens_backend::esync` and the fixture's
+//! The engine is `lensai_core::esync`; the reads are in `kube_backend::esync` and the fixture's
 //! in `fixture_backend::esync`; the `Api` methods are in `api::esync`.
 
 mod create;
@@ -58,8 +58,8 @@ macro_rules! esync_trait_methods {
     };
 }
 
-/// The srelens implementation, expanded inside `impl ClusterBackend for SrelensBackend`.
-macro_rules! esync_srelens_methods {
+/// The lensai implementation, expanded inside `impl ClusterBackend for KubeBackend`.
+macro_rules! esync_kube_methods {
     () => {
         fn esync_read(
             &self,

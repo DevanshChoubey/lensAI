@@ -550,7 +550,7 @@ mod tests {
     }
 
     // provenance: derived from the coordinator's requirement for a watch that never answers (a
-    // known srelens gap): "Connecting for 42s", and after 15 s "No answer from the API server
+    // known lensai gap): "Connecting for 42s", and after 15 s "No answer from the API server
     // yet" in the warn colour.
     #[test]
     fn connecting_counts_up_and_goes_slow_at_15_seconds() {

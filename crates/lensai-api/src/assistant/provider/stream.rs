@@ -4,8 +4,8 @@
 use super::HttpProvider;
 use futures::StreamExt;
 use lensai_core::AssistantError;
-use srelens_llm::client::SseDecoder;
-use srelens_llm::{ProviderKind, StreamItem, ToolDef, Turn, anthropic, gemini, openai};
+use lensai_llm::client::SseDecoder;
+use lensai_llm::{ProviderKind, StreamItem, ToolDef, Turn, anthropic, gemini, openai};
 use std::sync::atomic::Ordering;
 
 /// The pure parser for the provider's stream format.
@@ -27,7 +27,7 @@ impl Parser {
 
 impl HttpProvider {
     /// The address, body and parser for one round. Provenance of the addresses and bodies:
-    /// `pending` (srelens's builders at the pinned rev, not checked against the vendors' docs).
+    /// `pending` (lensai's builders at the pinned rev, not checked against the vendors' docs).
     fn round_request(
         &self,
         turns: &[Turn],

@@ -1,6 +1,6 @@
 //! One assistant turn: the loop between the model and the reads, and the ticket the UI polls.
 //!
-//! This is a small loop of our own over srelens's `Provider` trait, kept instead of
+//! This is a small loop of our own over lensai's `Provider` trait, kept instead of
 //! `agent_loop::run` (A7 decision). `run` ends a turn with the model's text only, while this loop
 //! must also hand back what each read returned (its freshness, scope and source, for the answer's
 //! citations, rule A2) and the proposals the model made (rules A4, A10); it also enforces the
@@ -18,7 +18,7 @@ use lensai_core::{
     Answer, AssistantError, Clock, ContextId, ConversationId, Freshness, ObjectRef, Proposal,
     ProposalId, ReadState, ReadStep, ReleaseRef, ResultScope, SourceTarget,
 };
-use srelens_llm::{LlmError, Provider, StopReason, StreamItem, ToolOutcome, Turn};
+use lensai_llm::{LlmError, Provider, StopReason, StreamItem, ToolOutcome, Turn};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -283,14 +283,14 @@ fn what_of(tool: ReadTool, args: &ReadArgs) -> String {
 
 struct Round {
     text: String,
-    calls: Vec<srelens_llm::ToolCall>,
+    calls: Vec<lensai_llm::ToolCall>,
     stop: Option<StopReason>,
 }
 
 async fn one_round(
     input: &TurnInput,
     turns: &[Turn],
-    tools: &[srelens_llm::ToolDef],
+    tools: &[lensai_llm::ToolDef],
 ) -> Result<Round, AssistantError> {
     let mut round = Round {
         text: String::new(),
@@ -322,7 +322,7 @@ async fn one_round(
     Ok(round)
 }
 
-fn outcome(call: &srelens_llm::ToolCall, content: String, is_error: bool) -> ToolOutcome {
+fn outcome(call: &lensai_llm::ToolCall, content: String, is_error: bool) -> ToolOutcome {
     ToolOutcome {
         id: call.id.clone(),
         name: call.name.clone(),
@@ -353,7 +353,7 @@ async fn run_call(
     input: &TurnInput,
     shared: &TurnShared,
     state: &mut State,
-    call: &srelens_llm::ToolCall,
+    call: &lensai_llm::ToolCall,
 ) -> ToolOutcome {
     state.calls_made = state.calls_made.saturating_add(1);
     if state.calls_made > MAX_TOOL_CALLS {
@@ -389,7 +389,7 @@ async fn read_tool(
     input: &TurnInput,
     shared: &TurnShared,
     state: &mut State,
-    call: &srelens_llm::ToolCall,
+    call: &lensai_llm::ToolCall,
     tool: ReadTool,
     args: ReadArgs,
 ) -> ToolOutcome {
@@ -446,7 +446,7 @@ async fn read_tool(
     out
 }
 
-fn propose(input: &TurnInput, state: &mut State, call: &srelens_llm::ToolCall) -> ToolOutcome {
+fn propose(input: &TurnInput, state: &mut State, call: &lensai_llm::ToolCall) -> ToolOutcome {
     if state.proposals.len() >= MAX_PROPOSALS {
         return outcome(call, "Too many proposals in one answer.".to_owned(), true);
     }

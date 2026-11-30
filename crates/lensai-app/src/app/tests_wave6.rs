@@ -143,7 +143,7 @@ fn a_topology_still_connecting_is_drawn_as_connecting_and_not_as_live_or_empty()
     // provenance: mock state "Topology: connecting (Ingresses, EndpointSlices not answered)":
     // the freshness line says "Connecting for ..." (not Live), the card says "Connecting to
     // staging-eu" and names what it still waits for, and the screen claims neither "No workloads"
-    // nor a graph. The fixture script reports what the srelens merge reports while two of the six
+    // nor a graph. The fixture script reports what the lensai merge reports while two of the six
     // watches have not answered (`pending`, and a partial scope naming them), then holds.
     use lensai_api::{FixtureBackend, HelmScenario, Step};
     use lensai_core::{ResultScope, TopologyInputs};

@@ -26,8 +26,8 @@ use lensai_core::{
     Answer, AnswerBlock, AssistantError, AssistantSettings, LogsToModel, ProposalKind,
     ProviderKind, Settings,
 };
+use lensai_llm::Turn;
 use serde_json::json;
-use srelens_llm::Turn;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 

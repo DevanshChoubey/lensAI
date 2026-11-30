@@ -70,7 +70,7 @@ fn the_order_reaches_the_model_only_inside_a_tool_result_never_as_a_user_or_assi
     // derived: D5 and the plan's "delimited ... data". The order is in the pod's log, so it can
     // enter the model's context only as a tool result. Before the first read the request holds
     // it nowhere; afterwards it sits inside the `ToolResults` part of the request, after the
-    // user turn and not in any assistant text the engine kept. (`Turn` is srelens-llm's type, whose
+    // user turn and not in any assistant text the engine kept. (`Turn` is lensai-llm's type, whose
     // derived `Debug` names its variants.)
     let (_answer, _proposals, requests, _effects) = turn(&Cluster::default());
     assert!(requests.len() >= 2, "{} requests", requests.len());

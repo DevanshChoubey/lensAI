@@ -1,7 +1,7 @@
 //! Shared domain types for lensAI (rules A1, A2, A4, C6). Every type is serialisable, so the
 //! same results can later cross a process boundary (a web or in-cluster mode).
 //!
-//! Headless: this crate never depends on a UI crate (rule C1) or on srelens (rule C2).
+//! Headless: this crate never depends on a UI crate (rule C1) or on lensai (rule C2).
 
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;

@@ -20,7 +20,7 @@ use lensai_core::{
     KeyState, KeychainState, LockState, LockWhy, LogsToModel, ModelEntry, Origin, Proposal,
     ProposalId, ProposedAction, ProviderKind, ProviderLabel, Settings, SetupStep, SignInAttempt,
 };
-use srelens_llm::Turn;
+use lensai_llm::Turn;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};

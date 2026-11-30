@@ -23,7 +23,7 @@ use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-fn secret_read(id: usize) -> srelens_llm::StreamItem {
+fn secret_read(id: usize) -> lensai_llm::StreamItem {
     call_read(
         &format!("c{id}"),
         ReadTool::SecretKeys,
