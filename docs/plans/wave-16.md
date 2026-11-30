@@ -270,3 +270,38 @@ kube-state-metrics missing, several candidates, both sources present and disagre
   - Pod network queries are not container-filtered (counters belong to the pod sandbox) and use
     `max by (interface)` so copies are never added; `pending` a recording.
 
+
+## Phase 1 as built
+
+- **Commits** (branch `wave16/prometheus-p1`): lensai-kube buildinfo and the port-forward
+  transport; lensai-core's source view, per-context setting and chart model; lensai-api's
+  detection, source check, port-forward and fixture states; the app's pod Metrics tab, charts and
+  Settings > Context; mock states the build reaches; kittests.
+- **lensai-api:** `metrics_open` (detection or the check of a set Service, once, on the first
+  metrics screen), `metrics_check`, `set_metrics_source`, `metrics_use_candidate`,
+  `metrics_use_port_forward` (only when the status offers it), `metrics_use_proxy`,
+  `pod_metrics_history`, `pod_usage_now`; `build_chart` turns a range answer into a `ChartModel`
+  (runs, gaps with their reason, header, ticks, hidden series). The fixture scripts each source
+  state (`PromScenario`, `with_gaps`, `with_debug_containers`).
+- **lensai-app:** the pod detail's Metrics tab (`screens/pod_detail/metrics_tab.rs`), charts
+  painted with egui (`screens/charts`: geometry is a pure function with unit tests; f32 is layout
+  only), and Settings > Context (`screens/settings/context_pane.rs`) with one card per
+  `MetricsSourceStatus`.
+- **Deviations from the mock:**
+  - 1 h at 15 s draws 241 points (both ends of the window are sample times); the mock says 240.
+  - The "Not offered" list and the "matched by" text are not shown: detection does not return the
+    Services it skipped or the rule that matched.
+  - "Chosen at" for a port-forward and "Set by you at" are not shown: the setting stores no time.
+    The reason a port-forward was chosen holds only within the session.
+  - The port-forward's "runs only while a metrics screen is open" is not claimed.
+  - Mock phrases with no backing field (kube-rbac-proxy, the port name lensAI tried, "0 of 1 pods
+    are ready", "a SelfSubjectAccessReview agrees" on the plain 403) were dropped; the cards use
+    the API server's message as reported.
+  - "Choose a Service" with nothing found is disabled with its reason (a typed Service is later).
+  - A failed Metrics-tab action (saving the source) is written to the Settings note, which shows
+    only in Settings.
+- **Mock states added while building:** couldn't look, can't reach without port-forward, Service
+  not found and other failures (card and pod tab), a lost history request, one chart not read.
+- **Open:** the SelfSubjectAccessReview verb for `pods/portforward` is `pending` until observed;
+  a 404 from metrics-server is ambiguous (not installed, or the pod has no sample yet) and both
+  read as "no metrics server" for "Now" (interface-requests row); screenshots of the new mock states are not taken.
