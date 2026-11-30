@@ -3,13 +3,17 @@
 //! a plan is made only when the user opens the proposal in the app (`Api::review_mcp_proposal`).
 
 use super::limits::PROPOSAL_TTL;
-use lensai_core::{ContextId, McpClientId, McpProposal, McpProposalState, ProposalId};
+#[cfg(any(unix, test))]
+use lensai_core::McpClientId;
+use lensai_core::{ContextId, McpProposal, McpProposalState, ProposalId};
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
 /// The most proposals kept; the oldest closed ones go first.
+#[cfg(any(unix, test))]
 const KEEP: usize = 200;
 /// The most open proposals one client may have.
+#[cfg(any(unix, test))]
 pub(crate) const OPEN_PER_CLIENT: usize = 20;
 
 /// One proposal and what review checks it against.
@@ -29,6 +33,7 @@ pub(crate) struct Registry {
 
 impl Registry {
     /// How many open proposals `client` has.
+    #[cfg(any(unix, test))]
     pub(crate) fn open_of(&self, client: McpClientId) -> usize {
         self.entries
             .values()
@@ -36,6 +41,7 @@ impl Registry {
             .count()
     }
 
+    #[cfg(any(unix, test))]
     pub(crate) fn insert(&mut self, entry: Entry) {
         self.entries.insert(entry.proposal.id, entry);
         while self.entries.len() > KEEP {
@@ -79,6 +85,7 @@ impl Registry {
     }
 
     /// The proposal, only for the client that made it (a client cannot read another's).
+    #[cfg(any(unix, test))]
     pub(crate) fn of_client(&self, id: ProposalId, client: McpClientId) -> Option<&McpProposal> {
         self.entries
             .get(&id)

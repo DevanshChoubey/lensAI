@@ -2,6 +2,7 @@
 //! the confirmation dialog, with the destructive style (rule A4), the target, the one key, the
 //! permission-check line the plan carries, and the typed name on a protected context.
 
+use super::fit::Fit;
 use super::reveal::{Failure, RevealDialog, Stage};
 use super::view::{Press, Reaction, Tone, Words, header, notice, placement, target_grid};
 use crate::theme::{self, Theme};
@@ -85,7 +86,8 @@ fn failure_lines(failure: &Failure, name: &str, version: &str, lead: &str) -> Ve
 pub(super) fn draw(d: &mut RevealDialog, ctx: &Context, theme: &Theme) -> Reaction {
     let id = Id::new("reveal-dialog");
     let p = theme.palette;
-    let (width, top) = placement(ctx.content_rect());
+    let screen = ctx.content_rect();
+    let (width, top) = placement(screen);
     let area = Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, top));
     let frame = Frame::new()
         .fill(p.sheet)
@@ -100,9 +102,10 @@ pub(super) fn draw(d: &mut RevealDialog, ctx: &Context, theme: &Theme) -> Reacti
         .show(ctx, |ui| {
             ui.set_width(width);
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            let fit = Fit::begin(ui, id, screen.height(), top);
             header(ui, theme, &words);
-            let mut reaction = body(ui, d, theme, &words);
-            footer(ui, d, theme, &mut reaction);
+            let mut reaction = fit.body(ui, |ui| body(ui, d, theme, &words));
+            fit.footer(ui, |ui| footer(ui, d, theme, &mut reaction));
             reaction
         });
     let close = response.should_close();

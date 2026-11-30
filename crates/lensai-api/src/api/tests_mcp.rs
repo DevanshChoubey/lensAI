@@ -17,8 +17,12 @@ use lensai_core::{
 };
 use serde_json::{Value, json};
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(unix)]
+use std::sync::Mutex;
+#[cfg(unix)]
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
 
@@ -392,6 +396,7 @@ fn a_client_over_its_budget_is_rate_limited() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn the_server_is_off_until_the_user_starts_it() {
     // derived: decision P6 as built: off by default, started only by a user action; stopping
@@ -410,6 +415,31 @@ fn the_server_is_off_until_the_user_starts_it() {
     assert_eq!(api.mcp_indicator(), McpIndicator::Off);
     assert!(!socket.exists());
     let _gone = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(not(unix))]
+#[test]
+fn without_unix_sockets_the_server_is_off_and_starting_it_is_a_typed_unsupported_error() {
+    // derived: rule A1 and decision P6 as built: the server listens only on a Unix socket,
+    // never on TCP (rule D6), so on a platform without one starting it is refused with
+    // `McpError::Unsupported`, and the indicator shows that reason instead of `Off` or a
+    // listening state. A new client's token needs the Unix random source: also `Unsupported`.
+    let (api, _spy) = api_with_client();
+    assert_eq!(api.mcp_indicator(), McpIndicator::Off);
+    let dir = std::env::temp_dir().join(format!("lens-mcp-ind-{}", std::process::id()));
+    let socket = Api::mcp_default_socket(&dir);
+    let refused = api.mcp_start(&socket);
+    assert!(matches!(refused, Err(crate::mcp::McpError::Unsupported)));
+    let reason = crate::mcp::McpError::Unsupported.to_string();
+    assert_eq!(api.mcp_indicator(), McpIndicator::Failed { reason });
+    assert!(!socket.exists());
+    assert!(!api.mcp_stop(), "nothing was running");
+    assert!(matches!(
+        api.mcp_add_client("second"),
+        Err(crate::mcp::McpError::Token(
+            crate::mcp::TokenError::Unsupported
+        ))
+    ));
 }
 
 #[test]
@@ -437,19 +467,23 @@ fn the_ai_cli_is_not_offered_on_production() {
 }
 
 /// A subscriber that writes every span and event field into one string.
+#[cfg(unix)]
 struct Capture {
     text: Arc<Mutex<String>>,
     next: AtomicU64,
 }
 
+#[cfg(unix)]
 struct Fields<'a>(&'a mut String);
 
+#[cfg(unix)]
 impl tracing::field::Visit for Fields<'_> {
     fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
         let _ = write!(self.0, "{}={value:?} ", field.name());
     }
 }
 
+#[cfg(unix)]
 impl tracing::Subscriber for Capture {
     fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
         true
@@ -474,6 +508,7 @@ impl tracing::Subscriber for Capture {
 }
 
 /// One session over a pipe: the hello with `presented`, `initialize`, one read.
+#[cfg(unix)]
 async fn one_session(deps: Arc<crate::mcp::state::Deps>, presented: String) {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let server = crate::mcp::session::serve(deps, theirs);
@@ -497,6 +532,7 @@ async fn one_session(deps: Arc<crate::mcp::state::Deps>, presented: String) {
     let _both = tokio::join!(server, client);
 }
 
+#[cfg(unix)]
 #[test]
 fn the_token_never_reaches_a_log_or_debug() {
     // derived: rule D7 (tokens never reach logs) and the brief: the token's Debug is redacted.
