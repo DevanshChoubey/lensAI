@@ -4,7 +4,7 @@ use super::pill::{namespace_label, namespace_tone, pill};
 use super::states::{self, Body};
 use super::table::{self, Column, Sort, TableSpec};
 use super::{context_name, text_cell};
-use crate::shell::ContentCtx;
+use crate::shell::{ContentCtx, FilterSpec};
 use egui::{RichText, Ui};
 use lensai_core::{NamespaceRow, NamespaceScope, QueryResult, age_since};
 use std::cmp::{Ordering, Reverse};
@@ -109,6 +109,16 @@ pub(super) fn show(
             live,
             missing,
         } => {
+            let shown = matching(rows, ctx.filter()).count();
+            ctx.filter_field(
+                ui,
+                &FilterSpec {
+                    noun: "namespaces",
+                    shown,
+                    total: rows.len(),
+                    by_namespace: false,
+                },
+            );
             if let Some(missing) = missing {
                 states::partial_notice(ui, theme, "namespaces", missing);
             }
@@ -125,8 +135,31 @@ pub(super) fn show(
     }
 }
 
+/// The rows whose name contains `filter`, ignoring case.
+fn matching<'a>(
+    rows: &'a [NamespaceRow],
+    filter: &str,
+) -> impl Iterator<Item = &'a NamespaceRow> + use<'a> {
+    let needle = filter.trim().to_lowercase();
+    rows.iter()
+        .filter(move |r| needle.is_empty() || r.name.to_lowercase().contains(&needle))
+}
+
 fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut NamespacesState, rows: &[NamespaceRow]) {
-    let mut sorted: Vec<&NamespaceRow> = rows.iter().collect();
+    let mut sorted: Vec<&NamespaceRow> = matching(rows, ctx.filter()).collect();
+    if sorted.is_empty() {
+        let theme = ctx.theme;
+        let miss = states::Miss {
+            nouns: ("namespace", "namespaces"),
+            filter: ctx.filter().trim(),
+            total: rows.len(),
+            scope: None,
+        };
+        if states::list_no_match(ui, &theme, &miss) {
+            ctx.clear_filter();
+        }
+        return;
+    }
     sorted.sort_by(|a, b| compare(a, b, state.sort));
     let p = ctx.theme.palette;
     let now = ctx.view.now;

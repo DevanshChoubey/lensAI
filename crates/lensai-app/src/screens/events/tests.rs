@@ -62,7 +62,10 @@ fn reason_column(h: &AppH, reasons: &[&str]) -> Vec<String> {
     for reason in reasons {
         for node in h.query_all_by_label(reason) {
             let rect = node.rect();
-            if rect.min.x > 560.0 && rect.min.y > 250.0 {
+            // Below the header: the W14 one-row header moved the table up by about 58 points
+            // (the first row's top went from about y 295 to 237), so the old bound of 250 cut
+            // the first row off. The bound keeps the same meaning: under the header.
+            if rect.min.x > 560.0 && rect.min.y > 190.0 {
                 found.push((rect.min.y, (*reason).to_owned()));
             }
         }

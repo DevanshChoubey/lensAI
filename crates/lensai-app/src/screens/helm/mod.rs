@@ -29,7 +29,7 @@ mod tests;
 use super::side_pane::{self, Pane};
 use super::states::{self, Tone};
 use super::{Feeds, Request, context_name};
-use crate::shell::{ContentCtx, FreshnessOpts, freshness_line};
+use crate::shell::{ContentCtx, FreshnessOpts};
 use egui::{Button, RichText, Ui};
 use lensai_core::{
     ContextId, HelmBlock, QueryError, QueryErrorKind, QueryResult, ReleaseDetail, ReleaseDiff,
@@ -243,7 +243,7 @@ fn top(
         // The partial banner below says it.
         partial_note: false,
     };
-    freshness_line(ui, &ctx.theme.palette, result, &opts);
+    ctx.freshness_with(ui, result, &opts);
     ui.add_space(6.0);
     let p = ctx.theme.palette;
     ui.horizontal(|ui| {

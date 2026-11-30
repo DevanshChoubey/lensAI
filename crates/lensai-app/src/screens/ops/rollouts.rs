@@ -10,10 +10,12 @@ use super::common::{self, Cell, ListPane, Row, Tone};
 use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
-use crate::shell::ContentCtx;
+use crate::shell::{ContentCtx, FilterSpec};
 use egui::Ui;
 use lensai_api::ChangeKind;
-use lensai_core::{AnalysisState, OperatorFamily, QueryResult, RolloutDetail, RolloutRow};
+use lensai_core::{
+    AnalysisState, NamespaceScope, OperatorFamily, QueryResult, RolloutDetail, RolloutRow,
+};
 
 const ICON: &str = egui_phosphor::regular::STAIRS;
 
@@ -58,11 +60,10 @@ pub(super) fn show(
         }
         states::Body::Rows { rows, .. } => rows,
     };
-    if items.is_empty() {
-        states::empty(ui, &theme, "rollouts", "this scope", true);
+    let Some(shown) = filtered(ui, ctx, items) else {
         return;
-    }
-    let rows: Vec<Row> = items.iter().map(row).collect();
+    };
+    let rows: Vec<Row> = shown.iter().map(|r| row(r)).collect();
     let list = ListPane {
         id: "rollouts",
         columns: vec![
@@ -101,6 +102,62 @@ pub(super) fn show(
         "Phase, step and weight come from each Rollout's status, written by the rollouts \
          controller. lensAI shows them as reported.",
     );
+}
+
+/// The rollouts whose name, or namespace when the list spans namespaces, contains `filter`,
+/// ignoring case (the mock's `lfMatch`).
+/// Draws the filter field and filters the rollouts. `None` when no list follows: the scope has
+/// none, or the filter hid them all (each says so).
+fn filtered<'a>(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    items: &'a [RolloutRow],
+) -> Option<Vec<&'a RolloutRow>> {
+    let theme = ctx.theme;
+    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let shown = matching(items, (ctx.filter(), by_namespace));
+    ctx.filter_field(
+        ui,
+        &FilterSpec {
+            noun: "rollouts",
+            shown: shown.len(),
+            total: items.len(),
+            by_namespace,
+        },
+    );
+    if items.is_empty() {
+        states::empty(ui, &theme, "rollouts", "this scope", true);
+        return None;
+    }
+    if shown.is_empty() {
+        let miss = states::Miss {
+            nouns: ("rollout", "rollouts"),
+            filter: ctx.filter().trim(),
+            total: items.len(),
+            scope: Some(ctx.view.scope),
+        };
+        if states::list_no_match(ui, &theme, &miss) {
+            ctx.clear_filter();
+        }
+        return None;
+    }
+    Some(shown)
+}
+
+fn matching<'a>(
+    items: &'a [RolloutRow],
+    (filter, by_namespace): (&str, bool),
+) -> Vec<&'a RolloutRow> {
+    let needle = filter.trim().to_lowercase();
+    let hit = |text: &str| text.to_lowercase().contains(&needle);
+    items
+        .iter()
+        .filter(|r| {
+            needle.is_empty()
+                || hit(&r.name)
+                || (by_namespace && r.namespace.as_deref().is_some_and(hit))
+        })
+        .collect()
 }
 
 fn key_of(r: &RolloutRow) -> String {

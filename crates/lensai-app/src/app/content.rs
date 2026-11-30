@@ -5,7 +5,7 @@ use super::Contexts;
 use crate::screens::side_pane::{self, Mode};
 use crate::screens::yaml::Editor;
 use crate::screens::{DetailView, Feeds, PodDetailEvent, PodDetailScreen, Screens};
-use crate::shell::{ContentCtx, NAV_GROUPS, NavItem, Screen};
+use crate::shell::{ContentCtx, NAV_GROUPS, NavItem, ROW_HEIGHT, Screen, header_edge};
 use crate::theme;
 use egui::{RichText, Ui};
 use lensai_api::Api;
@@ -110,28 +110,16 @@ fn screen(
         beside = Some(detail);
     }
     let p = ctx.theme.palette;
-    ui.add_space(18.0);
+    ui.add_space(9.0);
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(24, 0))
         .show(ui, |ui| {
             if let Some(message) = no_context_message(ctx, load) {
+                ui.add_space(9.0);
                 ui.label(RichText::new(message).color(p.ink_2));
                 return;
             }
-            // The mock's Overview header passes no crumb (`header("Overview", null, ..)`).
-            if let Some(group) = group_of(ctx.nav).filter(|_| ctx.nav != NavItem::Overview) {
-                ui.label(RichText::new(group).size(12.0).color(p.ink_3));
-                ui.add_space(4.0);
-            }
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(ctx.nav.title())
-                        .font(theme::semibold_font(20.0))
-                        .color(p.ink),
-                );
-                ctx.scope_chips(ui);
-            });
-            ui.add_space(14.0);
+            let edge = header_row(ui, ctx);
             match ctx.nav.screen() {
                 Screen::Namespaces => {
                     screens.show_namespaces(ui, ctx, results.namespaces, started.namespaces);
@@ -164,7 +152,95 @@ fn screen(
                     );
                 }
             }
+            edge.finish(ui, ctx);
         });
+}
+
+/// Where the header's bottom edge goes; it is painted once the screen has said which freshness
+/// state the row shows.
+struct Edge {
+    shape: egui::layers::ShapeIdx,
+    left: f32,
+    right: f32,
+    y: f32,
+}
+
+impl Edge {
+    fn finish(self, ui: &Ui, ctx: &ContentCtx<'_>) {
+        let line = header_edge(
+            &ctx.theme.palette,
+            ctx.header_kind(),
+            self.left,
+            self.right,
+            self.y,
+        );
+        ui.painter().set(self.shape, line);
+        crate::shell::forget_filter_focus(ui.ctx());
+    }
+}
+
+/// The header row (the mock's `.vh.cmp`): a linked crumb when the screen has a home to go back
+/// to, the title and the scope chips. The rest of the row is handed to the screen for its filter
+/// and freshness state ([`ContentCtx::open_header`]); the bottom edge is drawn under it.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn header_row(ui: &mut Ui, ctx: &mut ContentCtx<'_>) -> Edge {
+    let p = ctx.theme.palette;
+    let full = ui.max_rect();
+    let row = ui.horizontal(|ui| {
+        ui.set_min_height(ROW_HEIGHT);
+        ui.spacing_mut().item_spacing.x = 8.0;
+        if let Some(home) = crumb_link(ctx.nav)
+            && crumb(ui, &p, home)
+        {
+            ctx.go(home);
+        }
+        ui.label(
+            RichText::new(ctx.nav.title())
+                .font(theme::semibold_font(16.0))
+                .color(p.ink),
+        );
+        ctx.scope_chips(ui);
+        ui.min_rect().right()
+    });
+    let rect = row.response.rect;
+    let free = egui::Rect::from_min_max(
+        egui::pos2(row.inner + 12.0, rect.top()),
+        egui::pos2(full.right(), rect.bottom()),
+    );
+    ctx.open_header(free);
+    ui.add_space(8.0);
+    let (line, _) = ui.allocate_exact_size(egui::vec2(full.width(), 2.0), egui::Sense::hover());
+    Edge {
+        shape: ui.painter().add(egui::Shape::Noop),
+        left: full.left() - 24.0,
+        right: full.right() + 24.0,
+        y: line.center().y,
+    }
+}
+
+/// The linked crumb before the title (`.crumb-in`): "Delivery /". Returns whether it was clicked.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn crumb(ui: &mut Ui, p: &theme::Palette, home: NavItem) -> bool {
+    let font = egui::FontId::proportional(12.0);
+    let words = ui
+        .painter()
+        .layout_no_wrap(home.title().to_owned(), font.clone(), p.ink_3);
+    let sep = ui.painter().layout_no_wrap("/".to_owned(), font, p.line_2);
+    let size = egui::vec2(words.size().x + 6.0 + sep.size().x, ROW_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let ink = if response.hovered() { p.ink } else { p.ink_3 };
+    let y = rect.center().y - words.size().y / 2.0;
+    let sep_x = rect.left() + words.size().x + 6.0;
+    ui.painter().galley(egui::pos2(rect.left(), y), words, ink);
+    ui.painter().galley(egui::pos2(sep_x, y), sep, p.line_2);
+    let name = format!("Go to {}", home.title());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, &name));
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+        .on_hover_text(format!("Back to {}", home.title()))
+        .clicked()
 }
 
 /// The pod's detail as the whole page (the pane expanded).
@@ -226,12 +302,13 @@ fn pane_event(event: side_pane::Event, screens: &mut Screens, events: &mut Vec<P
     }
 }
 
-/// The sidebar group an entry sits in, for the breadcrumb above its title (`.crumbs` in the mock).
-fn group_of(item: NavItem) -> Option<&'static str> {
-    NAV_GROUPS
-        .iter()
-        .find(|(_, items)| items.contains(&item))
-        .map(|(group, _)| *group)
+/// The home a screen's header links back to (`.crumb-in`): the first entry of its sidebar group
+/// when that entry is the group's own page (Delivery, Scaling). A plain group label is not shown:
+/// the sidebar and the tab already say it (the mock's `header`).
+fn crumb_link(item: NavItem) -> Option<NavItem> {
+    let (group, items) = NAV_GROUPS.iter().find(|(_, items)| items.contains(&item))?;
+    let home = *items.first()?;
+    (home != item && home.title() == *group).then_some(home)
 }
 
 /// Why there is nothing to show yet, in words: no listing, a failed listing, or no context open.

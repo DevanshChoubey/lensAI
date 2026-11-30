@@ -35,10 +35,12 @@ mod tests_wiring;
 use super::side_pane::{self, Pane};
 use super::states::{self, Body};
 use super::table::{self, Sort};
-use super::{Feeds, Request, context_name, scope_words, search_box};
-use crate::shell::ContentCtx;
+use super::{Feeds, Request, context_name, scope_words};
+use crate::shell::{ContentCtx, FilterSpec};
 use egui::{Id, Ui};
-use lensai_core::{ContextId, KindDetail, KindList, KindRow, ObjectRef, QueryResult, ResourceKind};
+use lensai_core::{
+    ContextId, KindDetail, KindList, KindRow, NamespaceScope, ObjectRef, QueryResult, ResourceKind,
+};
 
 /// An object of a list, named by where it lives. The context is part of it: a name in another
 /// context is another object.
@@ -92,12 +94,9 @@ pub(crate) struct State {
     /// The list the rest was made for; a different list starts afresh.
     list: Option<KindList>,
     sort: Sort,
-    filter: String,
     selected: Option<RowKey>,
     /// The object whose side pane is open, and whether it is expanded.
     pane: Pane<RowKey>,
-    /// The `/` key was pressed: put the cursor in the filter box.
-    focus_filter: bool,
     /// Net Up and Down presses since the list was last drawn.
     step: i32,
     /// Enter was pressed: open the selected row's detail.
@@ -124,9 +123,10 @@ impl State {
             Action::Up => self.step -= 1,
             Action::Down => self.step += 1,
             Action::Open => self.open = true,
-            Action::FocusFilter => self.focus_filter = true,
             Action::CloseDetail => self.close_detail = true,
-            Action::OpenPalette
+            // The list filter in the header takes `/` (`crate::shell::request_filter_focus`).
+            Action::FocusFilter
+            | Action::OpenPalette
             | Action::OpenKeymap
             | Action::ToggleTheme
             | Action::SwitchContext(_)
@@ -177,10 +177,8 @@ impl Default for State {
                 column: list::NAME,
                 descending: false,
             },
-            filter: String::new(),
             selected: None,
             pane: Pane::default(),
-            focus_filter: false,
             step: 0,
             open: false,
             close_detail: false,
@@ -306,17 +304,30 @@ fn list_pane(
     narrowed: bool,
 ) {
     let theme = ctx.theme;
-    let filter = search_box(ui, &theme, &mut state.filter, "Filter by name");
-    if std::mem::take(&mut state.focus_filter) {
-        filter.request_focus();
-    }
-    ui.add_space(12.0);
-    let shown = list::visible(rows, &state.filter, state.sort);
+    let by_namespace = list.is_namespaced() && matches!(ctx.view.scope, NamespaceScope::All);
+    let shown = list::visible_in(rows, (ctx.filter(), by_namespace), state.sort);
+    ctx.filter_field(
+        ui,
+        &FilterSpec {
+            noun: words::nouns(list).1,
+            shown: shown.len(),
+            total: rows.len(),
+            by_namespace,
+        },
+    );
     if shown.is_empty() {
         // Nothing to move over or open: the keys do not wait for rows that may come later.
         state.step = 0;
         state.open = false;
-        states::no_match(ui, &theme, words::nouns(list).1, state.filter.trim());
+        let miss = states::Miss {
+            nouns: words::nouns(list),
+            filter: ctx.filter().trim(),
+            total: rows.len(),
+            scope: list.is_namespaced().then_some(ctx.view.scope),
+        };
+        if states::list_no_match(ui, &theme, &miss) {
+            ctx.clear_filter();
+        }
         return;
     }
     keys(ui, state, &shown, ctx);

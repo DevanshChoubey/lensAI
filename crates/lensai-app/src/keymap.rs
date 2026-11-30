@@ -355,7 +355,7 @@ pub const BINDINGS: &[Binding] = &[
         "/",
         "Filter",
     )
-    .hint(POD_LIST, "Search")
+    .hint(POD_LIST, "Filter")
     .bar_last(),
     Binding::new(
         Scope::Pods,

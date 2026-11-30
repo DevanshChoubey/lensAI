@@ -323,12 +323,13 @@ impl Screens {
         match key {
             Key::Up => self.pods.step -= 1,
             Key::Down => self.pods.step += 1,
-            Key::FocusFilter => self.pods.focus_filter = true,
             Key::Open if self.pods.selected.is_some() => {
                 self.pods.open.clone_from(&self.pods.selected);
                 self.pods.mode = side_pane::Mode::Expanded;
             }
+            // The list filter in the header takes `/` (`crate::shell::request_filter_focus`).
             Key::Open
+            | Key::FocusFilter
             | Key::OpenPalette
             | Key::OpenKeymap
             | Key::ToggleTheme
