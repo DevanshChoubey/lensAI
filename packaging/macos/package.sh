@@ -58,7 +58,14 @@ cp "$root/LICENSE-AGPL" "$root/LICENSE-APACHE" "$root/LICENSE-MIT" "$root/NOTICE
   "$root/LICENSING.md" "$dmg_src/"
 cp "$root/crates/lensai-app/assets/fonts/OFL.txt" "$dmg_src/FONTS-OFL.txt"
 ln -s /Applications "$dmg_src/Applications"
-hdiutil create -volname "lensAI $version" -srcfolder "$dmg_src" -ov -format UDZO \
-  "$out/$name.dmg" >/dev/null
+# hdiutil guesses the image size from -srcfolder and on CI runners sometimes guesses too small
+# ("No space left on device"), so give it the folder's size plus room, and try once more if it
+# still fails.
+size_mb=$(( $(du -sm "$dmg_src" | cut -f1) + 32 ))
+make_dmg() {
+  hdiutil create -volname "lensAI $version" -srcfolder "$dmg_src" -size "${size_mb}m" -ov \
+    -format UDZO "$out/$name.dmg" >/dev/null
+}
+make_dmg || { echo "package: hdiutil failed, trying once more" >&2; sleep 5; make_dmg; }
 
 echo "package: wrote $out/$name.dmg"
