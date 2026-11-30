@@ -129,4 +129,19 @@ UXW12-9 was withdrawn on a second look (not a real issue), so the number is not 
 
 ## App status
 
-Filled in after the app pass (Step 3). See the commits on `wave12/uxfix`.
+- **UXW12-1:** fixed. Every confirmation (delete, ops, apply, Helm, node shell, reveal) keeps its header
+  and footer in view and scrolls the body once it would run past the window (`confirm/fit.rs`). Test
+  `confirm::tests_fit::a_tall_confirmation_keeps_its_buttons_inside_a_short_window`.
+- **UXW12-2:** fixed for "Delete selected". The app asks `Api::production_gate(context, DeletePod)` and
+  the Pods list draws the button off with the gate's reason. Test
+  `confirm::tests::delete_selected_is_not_offered_on_a_protected_context`. Not done here: the `Del`
+  hint stays in the Pods hint bar on production, and the pod pane still offers Delete and Shell on
+  production (the mock's prod-08 is not built in the app). The backend refuses both on its own.
+- **UXW12-11:** the panel head is fixed ("Release in payments on staging-eu"). Test
+  `screens::helm::tests::the_release_panel_names_its_context`. The app's diff scrolls sideways and is
+  never cut (`screens/helm/code.rs`), so it needed no change.
+- **UXW12-4:** the app already defaults to All.
+- **UXW12-5, UXW12-6, UXW12-12:** not checked against app screenshots. The disk was full, so the wgpu
+  examples were not run.
+- **UXW12-3, UXW12-7, UXW12-8, UXW12-10:** the app has no such surface (no Delete selected outside
+  Pods, no Twin, no Git hosts pane).
