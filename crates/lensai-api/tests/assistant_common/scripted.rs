@@ -10,10 +10,10 @@ use lensai_api::{
     TurnTicket,
 };
 use lensai_core::Settings;
-use serde_json::{Value, json};
-use srelens_llm::{
+use lensai_llm::{
     LlmError, ModelInfo, Provider, StopReason, StreamItem, ToolCall, ToolDef, ToolOutcome, Turn,
 };
+use serde_json::{Value, json};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Once, PoisonError};

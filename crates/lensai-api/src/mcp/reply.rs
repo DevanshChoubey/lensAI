@@ -191,7 +191,7 @@ mod tests {
     fn an_unsupported_read_stays_unsupported_and_is_not_an_error() {
         // derived: rule A1 (Unsupported is never turned into a value or an empty list) and MCP
         // 2025-03-26 "Error Handling" (a tool's own failure is a result with isError, not a
-        // JSON-RPC error). pending: the MCP wording is recalled, cross-checked with srelens-mcp.
+        // JSON-RPC error). pending: the MCP wording is recalled, cross-checked with lensai-capability-mcp.
         let r = Reply::from_query::<Vec<u8>>(
             QueryResult::Unsupported {
                 reason: "metrics-server is not installed".to_owned(),

@@ -33,7 +33,7 @@ use std::sync::atomic::Ordering;
 const POD: &str = "payments-gateway-66b4d7c8f-lm5sd";
 
 /// What each tool is called with on `namespace`.
-fn call_for(tool: ReadTool, namespace: &str) -> srelens_llm::StreamItem {
+fn call_for(tool: ReadTool, namespace: &str) -> lensai_llm::StreamItem {
     let (ns, name): (Option<&str>, Option<&str>) = match tool {
         ReadTool::Pods
         | ReadTool::Events
@@ -62,7 +62,7 @@ fn run_one(
     api: &lensai_api::Api,
     provider: &assistant_common::Scripted,
     next: &assistant_common::Next,
-    call: srelens_llm::StreamItem,
+    call: lensai_llm::StreamItem,
 ) -> (String, bool, String) {
     set_next(next, vec![call]);
     let mut ticket = ask(api, "why?");
@@ -187,7 +187,7 @@ fn one(
     api: &lensai_api::Api,
     p: &assistant_common::Scripted,
     next: &assistant_common::Next,
-    c: srelens_llm::StreamItem,
+    c: lensai_llm::StreamItem,
 ) -> (String, bool) {
     let (text, error, _) = run_one(api, p, next, c);
     (text, error)
