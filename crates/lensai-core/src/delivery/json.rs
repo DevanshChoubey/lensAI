@@ -53,7 +53,7 @@ pub(super) fn count(value: &Value, path: &[&str]) -> Option<u32> {
 pub(super) fn time(value: &Value, path: &[&str]) -> Option<SystemTime> {
     let text = text(value, path)?;
     let stamp: jiff::Timestamp = text.parse().ok()?;
-    Some(SystemTime::from(stamp))
+    SystemTime::try_from(stamp).ok()
 }
 
 #[cfg(test)]
