@@ -57,6 +57,8 @@ pub struct Api {
     ai_cli_tools: Mutex<Vec<lensai_core::AiCliTool>>,
     /// Repositories linked to contexts for production pull requests (A11).
     production_repos: crate::production::LinkedRepos,
+    /// Each context's metrics source (Wave 16).
+    metrics_sources: metrics::MetricsSources,
 }
 
 impl Api {
@@ -94,6 +96,7 @@ impl Api {
             mcp: crate::mcp::state::McpState::default(),
             ai_cli_tools: Mutex::default(),
             production_repos: crate::production::LinkedRepos::default(),
+            metrics_sources: metrics::MetricsSources::default(),
         })
     }
 
@@ -319,6 +322,8 @@ mod mcp;
 mod mcp_reads;
 mod merge;
 mod merge_patch;
+mod metrics;
+pub use metrics::{POD_CHARTS, PodHistory};
 mod overview;
 mod overview_capacity;
 mod overview_counts;
@@ -350,6 +355,8 @@ mod tests_helm;
 mod tests_kinds;
 #[cfg(test)]
 mod tests_mcp;
+#[cfg(test)]
+mod tests_metrics;
 #[cfg(test)]
 mod tests_net;
 #[cfg(test)]

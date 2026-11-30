@@ -74,6 +74,9 @@ pub struct MetricsSourceView {
     pub forwarded: Option<ForwardedPod>,
     /// Why the user chose port-forward, when chosen in this session: the failure it followed.
     pub port_forward_why: Option<String>,
+    /// Why detection could not look (listing Services forbidden or failed): never shown as "none
+    /// found" (rule A1).
+    pub discover_error: Option<String>,
 }
 
 impl MetricsSourceView {
@@ -101,6 +104,7 @@ impl MetricsSourceView {
             exporters: Vec::new(),
             forwarded: None,
             port_forward_why: None,
+            discover_error: None,
         }
     }
 

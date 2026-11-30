@@ -7,6 +7,7 @@
 mod chart;
 mod convert;
 mod queries;
+mod source;
 
 pub use chart::{
     ChartHeader, ChartLine, ChartModel, GapKind, GapSpan, Hover, HoverRow, RangeReply, StartReason,
@@ -20,6 +21,8 @@ pub use queries::{
     ProbeVerdict, QueryRefusal, RequiredSeries, probe_promql, probe_verdict, promql,
     rate_window_seconds, required_series,
 };
+pub(crate) use source::candidate;
+pub use source::{SourceCheck, check_failure, query_failure, wants_port_forward_review};
 
 #[cfg(test)]
 mod tests_chart;
@@ -27,3 +30,5 @@ mod tests_chart;
 mod tests_convert;
 #[cfg(test)]
 mod tests_queries;
+#[cfg(test)]
+mod tests_source;
