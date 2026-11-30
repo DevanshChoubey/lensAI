@@ -454,6 +454,8 @@ fn each_other_failure_has_its_own_reason() {
 enum Hold {
     /// Detection never answers.
     Discover,
+    /// The check of a set Service never answers.
+    Check,
     /// Range queries never answer.
     Range,
     /// The memory range query fails.
@@ -544,7 +546,7 @@ impl ClusterBackend for Gate {
     ) -> BoxFuture<QueryResult<Vec<PrometheusCandidate>>> {
         match self.hold {
             Hold::Discover => Box::pin(std::future::pending()),
-            Hold::Range | Hold::FailMemory | Hold::LoseRange => {
+            Hold::Check | Hold::Range | Hold::FailMemory | Hold::LoseRange => {
                 self.inner.prometheus_discover(context)
             }
         }
@@ -554,7 +556,12 @@ impl ClusterBackend for Gate {
         context: &ContextId,
         endpoint: PrometheusEndpoint,
     ) -> BoxFuture<QueryResult<lensai_api::SourceCheck>> {
-        self.inner.prometheus_check(context, endpoint)
+        match self.hold {
+            Hold::Check => Box::pin(std::future::pending()),
+            Hold::Discover | Hold::Range | Hold::FailMemory | Hold::LoseRange => {
+                self.inner.prometheus_check(context, endpoint)
+            }
+        }
     }
     fn prometheus_probe(
         &self,
@@ -589,7 +596,7 @@ impl ClusterBackend for Gate {
                 };
                 Box::pin(std::future::ready(QueryResult::Error(error)))
             }
-            (Hold::Discover | Hold::FailMemory, _) => self
+            (Hold::Discover | Hold::Check | Hold::FailMemory, _) => self
                 .inner
                 .prometheus_query_range(context, endpoint, query, target, range),
         }
@@ -654,4 +661,114 @@ fn a_lost_history_request_says_so_and_can_be_read_again() {
     h.get_by_label("Read again").click();
     h.run_steps(2);
     wait_until(&mut h, "lost again", |h| any(h, "History was not read"));
+}
+
+#[test]
+fn a_set_source_is_checked_on_the_first_metrics_screen() {
+    let mut h = gated(Hold::Check, kube_prom_set());
+    wait_until(&mut h, "the check", |h| {
+        any(h, "Checking monitoring/kube-prom-prometheus port 9090")
+    });
+    assert!(no_chart(&h));
+}
+
+const EDGE: &str = "edge-proxy-6c9d8f7b4-4m2wx";
+
+#[test]
+fn at_seven_days_no_data_before_names_the_day() {
+    // The edge proxy pod is 21 days old; give its series only the last 3 days, so the source has
+    // nothing older. 7 d at 1 h: 7 * 24 + 1 = 169 points. 08:00 on the fixture's day is
+    // 2027-01-15 08:00 UTC (500 000 h after the Unix epoch), so 3 days earlier is 12 Jan 08:00.
+    let mut prom = PromScenario::demo();
+    if let Some(all) = prom
+        .series
+        .get_mut(&("ingress".to_owned(), EDGE.to_owned()))
+    {
+        for series in all {
+            series.since_ago = Some(3 * 24 * 3600);
+        }
+    }
+    let mut h = on_tab(Some(&prom), true, EDGE);
+    confirm(&mut h);
+    wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));
+    h.get_by_label("7 d").click();
+    wait_until(&mut h, "7 d", |h| {
+        any(h, "from Prometheus, sampled 08:00 · step 1 h, 169 points")
+    });
+    assert_eq!(
+        h.get_all_by_label("Partial: no data before 12 Jan 08:00 (the source has nothing older).")
+            .count(),
+        3
+    );
+}
+
+#[test]
+fn at_six_hours_a_three_hour_old_pod_has_no_data_before_its_start() {
+    // checkout-api is 3 h 12 min old: it started at 04:48, a whole number of 90 s steps after the
+    // window's start (02:00). 6 h at 90 s: 21 600 / 90 + 1 = 241 points.
+    let mut h = on_tab(Some(&PromScenario::demo()), true, CHECKOUT);
+    confirm(&mut h);
+    wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));
+    h.get_by_label("6 h").click();
+    wait_until(&mut h, "6 h", |h| {
+        any(h, "from Prometheus, sampled 08:00 · step 90 s, 241 points")
+    });
+    assert_eq!(
+        h.get_all_by_label("Partial: no data before 04:48 (the pod started then).")
+            .count(),
+        3
+    );
+}
+
+#[test]
+fn in_the_side_pane_the_charts_stack() {
+    let backend = FixtureBackend::demo_with_prometheus(Some(&PromScenario::demo()), true);
+    let (mut h, _clock) = harness_sized(backend, egui::vec2(1100.0, 900.0));
+    open_staging_pods(&mut h);
+    // A single click opens the side pane, not the full page.
+    h.get_by_label(GATEWAY).click();
+    wait_until(&mut h, "the pane", |h| any(h, "Metrics tab"));
+    open_tab(&mut h);
+    confirm(&mut h);
+    wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));
+    let cpu = h.get_by_label("CPU, 1 h").rect();
+    let memory = h.get_by_label("Memory, 1 h").rect();
+    assert!(
+        memory.top() >= cpu.bottom(),
+        "stacked, not side by side: {cpu:?} {memory:?}"
+    );
+}
+
+#[test]
+fn a_missing_service_and_any_other_failure_say_so() {
+    let cases = [
+        (
+            PromAnswer::ServiceNotFound("services \"kube-prom-prometheus\" not found".to_owned()),
+            "Can't read history: the Service does not exist",
+            "Change Service",
+        ),
+        (
+            PromAnswer::Other("the server was unable to return a response in time".to_owned()),
+            "Can't read history",
+            "Metrics source settings",
+        ),
+    ];
+    for (answer, title, link) in cases {
+        let detail = match &answer {
+            PromAnswer::ServiceNotFound(d) | PromAnswer::Other(d) => d.clone(),
+            PromAnswer::Reachable { .. }
+            | PromAnswer::Forbidden(_)
+            | PromAnswer::AuthRefused(_)
+            | PromAnswer::CannotReach(_)
+            | PromAnswer::NotPrometheus(_)
+            | PromAnswer::NoEndpoints(_) => String::new(),
+        };
+        let prom = with_proxy(answer, PortForwardAccess::Denied);
+        let mut h = on_tab(Some(&prom), true, GATEWAY);
+        confirm(&mut h);
+        wait_until(&mut h, title, |h| any(h, &detail));
+        h.get_by_label(title);
+        h.get_by_label(link);
+        assert!(no_chart(&h), "{title}: no chart");
+    }
 }

@@ -253,3 +253,17 @@ fn discovery_with_no_candidates_is_none_found_never_an_empty_detected() {
         }
     );
 }
+
+#[test]
+fn bytes_are_shown_in_whole_mib_rounded_up() {
+    // derived: the owner decision "values are integers (millicores, MiB, counts), rounded up"
+    // (docs/plans/wave-16.md, design/mock/NOTES.md). 1 MiB = 1 048 576 B.
+    assert_eq!(MetricUnit::Bytes.format(0), "0 MiB");
+    assert_eq!(MetricUnit::Bytes.format(1), "1 MiB");
+    assert_eq!(MetricUnit::Bytes.format(1_048_576), "1 MiB");
+    assert_eq!(MetricUnit::Bytes.format(1_048_577), "2 MiB");
+    // 240 MiB and one byte more.
+    assert_eq!(MetricUnit::Bytes.format(251_658_241), "241 MiB");
+    assert_eq!(MetricUnit::Millicores.format(205), "205m");
+    assert_eq!(MetricUnit::Count.format(17), "17");
+}

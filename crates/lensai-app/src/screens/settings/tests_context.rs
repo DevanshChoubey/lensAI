@@ -415,3 +415,19 @@ fn while_a_check_runs_the_check_button_is_off() {
     assert!(shown(&h, "Checking"));
     assert!(disabled(&h, "Check again"));
 }
+
+#[test]
+fn a_failed_save_is_said_on_the_pane() {
+    let mut data = data();
+    data.note = Some("The metrics source was not saved: the disk is full".to_owned());
+    data.metrics = vec![ContextMetrics {
+        id: staging(),
+        name: "staging-eu".to_owned(),
+        view: MetricsSourceView::unchecked(MetricsSource::Auto),
+    }];
+    let h = open(Pane::Context, data);
+    assert!(shown(
+        &h,
+        "The metrics source was not saved: the disk is full"
+    ));
+}

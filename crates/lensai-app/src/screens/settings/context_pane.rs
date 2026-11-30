@@ -125,6 +125,9 @@ pub(super) fn show(
                 .size(12.0)
                 .color(theme.palette.ink_3),
             );
+            if let Some(note) = view.note {
+                ui.label(RichText::new(note).color(theme.palette.ink_2));
+            }
             card(screen, ui, theme, view.zone, current, actions);
         },
     );
