@@ -12,11 +12,11 @@
 //! cancellation, a partial result or a failure stays on screen until the user closes it. A
 //! conflict is never retried (rule A5).
 //!
-//! Scale starts one step earlier, in `Form`: the replicas field (see [`scale`]). Nothing is
+//! Scale starts one step earlier, in `Form`: the replicas field (see `scale`). Nothing is
 //! prepared until the user presses Next, and any edit of the field afterwards drops the plan and
 //! goes back to `Form`, so a plan is only ever confirmed for the number the field shows.
 //!
-//! The secret reveal is not an action and has its own dialog and holder ([`reveal`]); it sits in
+//! The secret reveal is not an action and has its own dialog and holder (`reveal`); it sits in
 //! [`Confirmations`] so that it shares the modality, the cancel-on-switch and the clock.
 //!
 //! [`Confirmations`] is what the app owns: the open dialog, the toast after it, and the colour of
