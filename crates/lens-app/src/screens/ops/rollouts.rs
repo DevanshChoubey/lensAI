@@ -5,12 +5,14 @@
 //!
 //! Left out (listed in the report): Abort, Retry and Promote full.
 
+use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
 use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
 use crate::shell::ContentCtx;
 use egui::Ui;
+use lens_api::ChangeKind;
 use lens_core::{AnalysisState, OperatorFamily, QueryResult, RolloutDetail, RolloutRow};
 
 const ICON: &str = egui_phosphor::regular::STAIRS;
@@ -78,7 +80,7 @@ pub(super) fn show(
         ui,
         ctx,
         sub,
-        list,
+        &list,
         |_, _| {},
         |ui, ctx, key, expanded, _tab| {
             let Some(item) = items.iter().find(|r| key_of(r) == key) else {
@@ -90,7 +92,7 @@ pub(super) fn show(
                 .as_ref()
                 .filter(|d| *d.key == detail_key(item))
                 .and_then(|d| d.result);
-            pane(ui, ctx, (item, detail), expanded, out);
+            pane(ui, ctx, (item, detail), expanded, feed, out);
         },
     );
     common::muted(
@@ -156,10 +158,12 @@ fn row(r: &RolloutRow) -> Row {
 fn pane(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
-    (r, detail): (&RolloutRow, Option<&QueryResult<RolloutDetail>>),
+    (rollout, detail): (&RolloutRow, Option<&QueryResult<RolloutDetail>>),
     expanded: bool,
+    feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
+    let r = rollout;
     let theme = ctx.theme;
     let p = theme.palette;
     let ns = r.namespace.as_deref().unwrap_or("");
@@ -180,7 +184,13 @@ fn pane(
                     lens_core::Reported::Value(lens_core::RolloutPhase::Paused)
                 );
             if paused {
-                if common::button(ui, &theme, (promote, "Promote"), expanded) {
+                let action = a11::Action {
+                    kind: ChangeKind::RolloutPromote,
+                    target: (Some(ns), "Rollout", &r.name),
+                    button: (promote, "Promote"),
+                    primary: expanded,
+                };
+                if a11::action(ui, ctx, feed, &action) {
                     out.push(Out::Ops(OpsRequest::Confirm(OpsAsk::RolloutPromote {
                         namespace: ns.to_owned(),
                         name: r.name.clone(),
@@ -198,6 +208,13 @@ fn pane(
             }
         },
     );
+    summary(ui, ctx, r);
+    details(ui, ctx, detail);
+}
+
+/// Why it is paused and what its spec and status say.
+fn summary(ui: &mut Ui, ctx: &ContentCtx<'_>, r: &RolloutRow) {
+    let theme = ctx.theme;
     if !r.pause_reasons.is_empty() {
         common::section(ui, &theme, |ui| {
             common::notice(ui, &theme, Tone::Info, "Paused", &r.pause_reasons);
@@ -218,38 +235,23 @@ fn pane(
         ("Images", images),
     ];
     common::section(ui, &theme, |ui| {
-        common::facts(ui, &theme, "rollout", &facts)
+        common::facts(ui, &theme, "rollout", &facts);
     });
-    let d = match detail {
-        None => {
-            return common::section(ui, &theme, |ui| {
-                common::muted(ui, &theme, "Reading the rollout's status...");
-            });
-        }
-        Some(QueryResult::Unsupported { reason }) => {
-            return common::section(ui, &theme, |ui| {
-                common::notice(
-                    ui,
-                    &theme,
-                    Tone::Warn,
-                    "Details are not supported here",
-                    &[reason.clone()],
-                );
-            });
-        }
-        Some(QueryResult::Error(error)) => {
-            return common::section(ui, &theme, |ui| {
-                common::notice(
-                    ui,
-                    &theme,
-                    Tone::Bad,
-                    "The details could not be read",
-                    &[error.message.clone()],
-                );
-            });
-        }
-        Some(QueryResult::Value(snapshot)) => &snapshot.value,
+}
+
+/// The detail read: steps and analysis, or why there are none.
+fn details(ui: &mut Ui, ctx: &ContentCtx<'_>, detail: Option<&QueryResult<RolloutDetail>>) {
+    let theme = ctx.theme;
+    let Some(d) = common::detail_value(ui, &theme, detail, "rollout") else {
+        return;
     };
+    steps(ui, ctx, d);
+    analysis_runs(ui, ctx, d);
+}
+
+fn steps(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &RolloutDetail) {
+    let theme = ctx.theme;
+    let p = theme.palette;
     common::section(ui, &theme, |ui| {
         common::heading(ui, &theme, "Steps");
         if d.steps.is_empty() {
@@ -264,6 +266,11 @@ fn pane(
             });
         }
     });
+}
+
+fn analysis_runs(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &RolloutDetail) {
+    let theme = ctx.theme;
+    let p = theme.palette;
     common::section(ui, &theme, |ui| {
         common::heading(ui, &theme, "Analysis");
         if d.analysis_runs.is_empty() {

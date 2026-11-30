@@ -1,17 +1,19 @@
 //! Flux resources (`SCREENS.flux`, `fluxBody` and `PANE_DETAIL.flux` in
-//! `design/mock/index.html`): Kustomizations and HelmReleases from `Api::watch_flux`, one watch
+//! `design/mock/index.html`): `Kustomizations` and `HelmReleases` from `Api::watch_flux`, one watch
 //! per kind, in one list. Reconcile is an [`OpsAsk::FluxReconcile`]; a suspended resource cannot
 //! be reconciled and the pane says why (the mock's `fluxSuspendedWarn`).
 //!
 //! Left out (listed in the report): the "N failing, M suspended" banner (no engine count,
 //! `docs/interface-requests.md`), Suspend and Resume.
 
+use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
 use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
 use crate::shell::ContentCtx;
 use egui::Ui;
+use lens_api::ChangeKind;
 use lens_core::{FluxDetail, FluxReady, FluxRow, OperatorFamily, QueryResult, Reported};
 
 const ICON: &str = egui_phosphor::regular::ARROWS_CLOCKWISE;
@@ -32,21 +34,7 @@ pub(super) fn show(
         .context()
         .map_or("this context", |c| c.name.as_str())
         .to_owned();
-    let mut items: Vec<&FluxRow> = Vec::new();
-    let mut refusals = Vec::new();
-    let mut waiting = feed.flux.is_empty();
-    for (kind, listing) in &feed.flux {
-        match states::classify(listing.result) {
-            states::Body::Connecting => waiting = true,
-            states::Body::Rows { rows, .. } => items.extend(rows.iter()),
-            states::Body::Forbidden(error) | states::Body::Failed(error) => {
-                refusals.push(format!("{}: {}", kind.kind_name(), error.message));
-            }
-            states::Body::Unsupported(reason) => {
-                refusals.push(format!("{}: {reason}", kind.kind_name()));
-            }
-        }
-    }
+    let (items, refusals, waiting) = merged(feed);
     let started = feed.flux.iter().find_map(|(_, l)| l.started);
     let first = feed.flux.first().and_then(|(_, l)| l.result);
     ctx.list_freshness_line(ui, first, ("Flux resource", "Flux resources"), started);
@@ -86,7 +74,7 @@ pub(super) fn show(
         ui,
         ctx,
         sub,
-        list,
+        &list,
         |ui, ctx| {
             if !refusals.is_empty() {
                 common::notice(
@@ -108,7 +96,7 @@ pub(super) fn show(
                 .as_ref()
                 .filter(|d| *d.key == detail_key(item))
                 .and_then(|d| d.result);
-            pane(ui, ctx, (item, detail), expanded, out);
+            pane(ui, ctx, (item, detail), expanded, feed, out);
         },
     );
     common::muted(
@@ -169,6 +157,7 @@ fn pane(
     ctx: &ContentCtx<'_>,
     (r, detail): (&FluxRow, Option<&QueryResult<FluxDetail>>),
     expanded: bool,
+    feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
     let theme = ctx.theme;
@@ -184,11 +173,15 @@ fn pane(
             common::muted(ui, &theme, "as reported by the Flux controllers");
         },
         |ui| {
+            let action = a11::Action {
+                kind: ChangeKind::FluxReconcile,
+                target: (Some(ns), r.kind.kind_name(), &r.name),
+                button: (ICON, "Reconcile now"),
+                primary: expanded,
+            };
             if r.suspended {
-                ui.add_enabled_ui(false, |ui| {
-                    common::button(ui, &theme, (ICON, "Reconcile now"), false);
-                });
-            } else if common::button(ui, &theme, (ICON, "Reconcile now"), expanded) {
+                ui.add_enabled_ui(false, |ui| common::button(ui, &theme, action.button, false));
+            } else if a11::action(ui, ctx, feed, &action) {
                 out.push(Out::Ops(OpsRequest::Confirm(OpsAsk::FluxReconcile {
                     kind: r.kind,
                     namespace: ns.to_owned(),
@@ -214,7 +207,7 @@ fn pane(
                     &theme,
                     Tone::Bad,
                     "The last reconcile failed",
-                    &[message.clone()],
+                    std::slice::from_ref(message),
                 );
             });
         }
@@ -240,29 +233,8 @@ fn pane(
         }
     }
     common::section(ui, &theme, |ui| common::facts(ui, &theme, "flux", &facts));
-    match detail {
-        None => common::section(ui, &theme, |ui| {
-            common::muted(ui, &theme, "Reading the resource's status...");
-        }),
-        Some(QueryResult::Unsupported { reason }) => common::section(ui, &theme, |ui| {
-            common::notice(
-                ui,
-                &theme,
-                Tone::Warn,
-                "Details are not supported here",
-                &[reason.clone()],
-            );
-        }),
-        Some(QueryResult::Error(error)) => common::section(ui, &theme, |ui| {
-            common::notice(
-                ui,
-                &theme,
-                Tone::Bad,
-                "The details could not be read",
-                &[error.message.clone()],
-            );
-        }),
-        Some(QueryResult::Value(snapshot)) => conditions(ui, ctx, &snapshot.value),
+    if let Some(d) = common::detail_value(ui, &theme, detail, "resource") {
+        conditions(ui, ctx, d);
     }
 }
 
@@ -295,4 +267,25 @@ fn conditions(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &FluxDetail) {
         common::column("Message", None, false),
     ];
     common::table_fit(ui, ctx, ("flux-conditions", &columns), &rows, None);
+}
+
+/// The rows of every Flux kind in one list, the kinds that could not be listed, and whether any
+/// kind is still being read.
+fn merged<'a>(feed: &OpsFeed<'a>) -> (Vec<&'a FluxRow>, Vec<String>, bool) {
+    let mut items: Vec<&FluxRow> = Vec::new();
+    let mut refusals = Vec::new();
+    let mut waiting = feed.flux.is_empty();
+    for (kind, listing) in &feed.flux {
+        match states::classify(listing.result) {
+            states::Body::Connecting => waiting = true,
+            states::Body::Rows { rows, .. } => items.extend(rows.iter()),
+            states::Body::Forbidden(error) | states::Body::Failed(error) => {
+                refusals.push(format!("{}: {}", kind.kind_name(), error.message));
+            }
+            states::Body::Unsupported(reason) => {
+                refusals.push(format!("{}: {reason}", kind.kind_name()));
+            }
+        }
+    }
+    (items, refusals, waiting)
 }

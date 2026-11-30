@@ -372,3 +372,38 @@ fn facts_of(plan: &MergePatchPlan, warnings: &[lens_core::DeliveryWarning]) -> F
         patch: plan.patch().to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! provenance: derived from the W11 screens brief (A11: where the Api refuses, the dialog
+    //! shows its reason, and the PR draft panel's hook is handed that reason and the target).
+    use super::*;
+
+    #[test]
+    fn a_refusal_is_a_report_with_the_pr_draft_hook() {
+        let reason = "prod-payments is production (A11)".to_owned();
+        let dialog = OpsDialog::open(
+            OpsOpen {
+                context: ContextId("prod-payments".to_owned()),
+                verb: "Pin replicas".to_owned(),
+                namespace: Some("checkout".to_owned()),
+                kind: "Deployment".to_owned(),
+                name: "orders-worker".to_owned(),
+                warnings: Vec::new(),
+                start: OpsStart::Refused(reason.clone()),
+            },
+            ContextChip {
+                name: "prod-payments".to_owned(),
+                color: egui::Color32::WHITE,
+            },
+        );
+        assert!(dialog.is_report());
+        assert!(!dialog.can_confirm());
+        let hook = dialog.pr_hook();
+        assert_eq!(hook.as_ref().map(|h| h.reason), Some(reason.as_str()));
+        assert_eq!(
+            hook.map(|h| h.target),
+            Some((Some("checkout"), "Deployment", "orders-worker"))
+        );
+    }
+}

@@ -13,6 +13,7 @@
 //!   Api's prepare and confirm paths. Nothing here sends anything.
 //! - Unsupported, not installed, not readable and failed are each drawn as themselves (rule A1).
 
+mod a11;
 mod argo;
 mod common;
 mod delivery;
@@ -42,7 +43,7 @@ use std::time::{Duration, SystemTime};
 pub(crate) const SNAPSHOT_EVERY: Duration = Duration::from_secs(30);
 
 /// The Flux kinds the Flux resources screen lists, in the mock's order (`FLUX`: Kustomizations,
-/// then HelmReleases).
+/// then `HelmReleases`).
 pub(crate) const FLUX_KINDS: [FluxResourceKind; 2] = [
     FluxResourceKind::Kustomization,
     FluxResourceKind::HelmRelease,
@@ -96,9 +97,9 @@ pub(crate) struct OpsFeed<'a> {
     pub scaling_home: Option<&'a ScalingHome>,
     /// The External Secrets snapshot.
     pub esync: Option<Snap<'a, EsyncState>>,
-    /// The Api and the open context, for the replica history the engine keeps
-    /// (`Api::replica_history`).
-    pub history: Option<(&'a lens_api::Api, &'a ContextId)>,
+    /// The Api and the open context: the replica history the engine keeps
+    /// (`Api::replica_history`) and the production gate (`Api::production_gate`, rule A11).
+    pub api: Option<(&'a lens_api::Api, &'a ContextId)>,
 }
 
 /// The object a detail read is for, with the resource version the list showed: a new version
@@ -271,12 +272,6 @@ impl State {
         }
     }
 
-    /// The pane key open on `screen`, if any (tests).
-    #[cfg(test)]
-    pub(crate) fn open_key(&self, screen: OpsScreen) -> Option<&String> {
-        self.subs.get(&screen).and_then(|s| s.pane.key())
-    }
-
     fn enter(&mut self, current: Option<&ContextId>) {
         if self.context.as_ref() != current {
             self.clear();
@@ -298,11 +293,12 @@ pub(crate) fn show(
     let empty = OpsFeed::default();
     let feed = feed.unwrap_or(&empty);
     let mut asks = Vec::new();
-    if screen == OpsScreen::DeliveryHome {
-        if let Some((target, key)) = delivery::show(ui, ctx, feed, &mut asks) {
-            state.subs.entry(target).or_default().pane.select(key);
-            asks.push(Out::Go(nav_of(target)));
-        }
+    a11::banner(ui, ctx, feed);
+    if screen == OpsScreen::DeliveryHome
+        && let Some((target, key)) = delivery::show(ui, ctx, feed, &mut asks)
+    {
+        state.subs.entry(target).or_default().pane.select(key);
+        asks.push(Out::Go(nav_of(target)));
     }
     let sub = state.subs.entry(screen).or_default();
     match screen {

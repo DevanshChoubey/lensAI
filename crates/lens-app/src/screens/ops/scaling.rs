@@ -49,7 +49,7 @@ pub(super) fn show(
         ui,
         ctx,
         sub,
-        list,
+        &list,
         |ui, ctx| above(ui, ctx, home),
         |ui, ctx, key, expanded, _tab| {
             let Some(found) = home.rows.iter().find(|r| key_of(r) == key) else {

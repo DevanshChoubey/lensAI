@@ -161,93 +161,18 @@ fn look_again(ui: &mut Ui, ctx: &ContentCtx<'_>, out: &mut Vec<Out>) {
     }
 }
 
+/// What one attention row opens: the screen and the row's key.
+type Found = Vec<(Row, (OpsScreen, String))>;
+
 /// The Needs attention panel: the rows the engine flagged, in tool order.
 fn attention(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>) -> Option<(OpsScreen, String)> {
     let theme = ctx.theme;
     let name = context(ctx).to_owned();
-    let mut rows = Vec::new();
-    let mut targets = Vec::new();
-    let mut push = |row: Row, target: (OpsScreen, String)| {
-        rows.push(row);
-        targets.push(target);
-    };
-    if let Some(apps) = feed.argo.as_ref().and_then(|l| value(l.result)) {
-        for app in &apps.value {
-            let Attention::Needs(reason) = &app.attention else {
-                continue;
-            };
-            let why = match reason {
-                AttentionReason::NotHealthy => words::health(&app.health).1,
-                AttentionReason::NotSynced => words::sync(&app.sync).1,
-                AttentionReason::NotHealthyAndNotSynced => format!(
-                    "{}, {}",
-                    words::health(&app.health).1,
-                    words::sync(&app.sync).1
-                ),
-            };
-            let key = format!("{}/{}", app.namespace.as_deref().unwrap_or(""), app.name);
-            push(
-                attention_row(
-                    &key,
-                    "Failing",
-                    &format!("Application {}", app.name),
-                    why,
-                    &name,
-                ),
-                (OpsScreen::ArgoApps, key.clone()),
-            );
-        }
-    }
-    for (_, listing) in &feed.flux {
-        let Some(rows) = value(listing.result) else {
-            continue;
-        };
-        for row in &rows.value {
-            let failing = !row.suspended
-                && matches!(
-                    row.ready,
-                    Reported::Value(lens_core::FluxReady::False { .. })
-                );
-            if !failing {
-                continue;
-            }
-            let key = super::flux::key_of(row);
-            let why = row
-                .message
-                .clone()
-                .unwrap_or_else(|| "Ready is False".to_owned());
-            let what = format!("{} {}", row.kind.kind_name(), row.name);
-            push(
-                attention_row(&key, "Failing", &what, format!("Failing: {why}"), &name),
-                (OpsScreen::Flux, key.clone()),
-            );
-        }
-    }
-    if let Some(rolls) = feed.rollouts.as_ref().and_then(|l| value(l.result)) {
-        for r in &rolls.value {
-            let degraded = matches!(r.phase, Reported::Value(RolloutPhase::Degraded));
-            let analysis = matches!(
-                r.analysis,
-                AnalysisState::Phase(AnalysisPhase::Failed | AnalysisPhase::Error)
-            );
-            if !degraded && !analysis {
-                continue;
-            }
-            let key = format!("{}/{}", r.namespace.as_deref().unwrap_or(""), r.name);
-            let mut why = words::rollout_phase(&r.phase).1;
-            if let Some(p) = &r.progress {
-                why = format!("{why} at step {} of {}", p.number, p.total);
-            }
-            if analysis {
-                why.push_str(", analysis failing");
-            }
-            let state = if degraded { "Failing" } else { "Stuck" };
-            push(
-                attention_row(&key, state, &format!("Rollout {}", r.name), why, &name),
-                (OpsScreen::Rollouts, key.clone()),
-            );
-        }
-    }
+    let mut found = Found::new();
+    argo_attention(feed, &name, &mut found);
+    flux_attention(feed, &name, &mut found);
+    rollout_attention(feed, &name, &mut found);
+    let (rows, targets): (Vec<Row>, Vec<(OpsScreen, String)>) = found.into_iter().unzip();
     let mut picked = None;
     common::panel(ui, &theme, ("", "Needs attention"), None, |ui| {
         if rows.is_empty() {
@@ -271,6 +196,90 @@ fn attention(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>) -> Option<(O
         );
     });
     picked
+}
+
+fn argo_attention(feed: &OpsFeed<'_>, name: &str, found: &mut Found) {
+    let Some(apps) = feed.argo.as_ref().and_then(|l| value(l.result)) else {
+        return;
+    };
+    for app in &apps.value {
+        let Attention::Needs(reason) = &app.attention else {
+            continue;
+        };
+        let why = match reason {
+            AttentionReason::NotHealthy => words::health(&app.health).1,
+            AttentionReason::NotSynced => words::sync(&app.sync).1,
+            AttentionReason::NotHealthyAndNotSynced => format!(
+                "{}, {}",
+                words::health(&app.health).1,
+                words::sync(&app.sync).1
+            ),
+        };
+        let key = format!("{}/{}", app.namespace.as_deref().unwrap_or(""), app.name);
+        let what = format!("Application {}", app.name);
+        found.push((
+            attention_row(&key, "Failing", &what, why, name),
+            (OpsScreen::ArgoApps, key.clone()),
+        ));
+    }
+}
+
+fn flux_attention(feed: &OpsFeed<'_>, name: &str, found: &mut Found) {
+    for (_, listing) in &feed.flux {
+        let Some(rows) = value(listing.result) else {
+            continue;
+        };
+        for row in &rows.value {
+            let failing = !row.suspended
+                && matches!(
+                    row.ready,
+                    Reported::Value(lens_core::FluxReady::False { .. })
+                );
+            if !failing {
+                continue;
+            }
+            let key = super::flux::key_of(row);
+            let why = row
+                .message
+                .clone()
+                .unwrap_or_else(|| "Ready is False".to_owned());
+            let what = format!("{} {}", row.kind.kind_name(), row.name);
+            found.push((
+                attention_row(&key, "Failing", &what, format!("Failing: {why}"), name),
+                (OpsScreen::Flux, key.clone()),
+            ));
+        }
+    }
+}
+
+fn rollout_attention(feed: &OpsFeed<'_>, name: &str, found: &mut Found) {
+    let Some(rolls) = feed.rollouts.as_ref().and_then(|l| value(l.result)) else {
+        return;
+    };
+    for r in &rolls.value {
+        let degraded = matches!(r.phase, Reported::Value(RolloutPhase::Degraded));
+        let analysis = matches!(
+            r.analysis,
+            AnalysisState::Phase(AnalysisPhase::Failed | AnalysisPhase::Error)
+        );
+        if !degraded && !analysis {
+            continue;
+        }
+        let key = format!("{}/{}", r.namespace.as_deref().unwrap_or(""), r.name);
+        let mut why = words::rollout_phase(&r.phase).1;
+        if let Some(p) = &r.progress {
+            why = format!("{why} at step {} of {}", p.number, p.total);
+        }
+        if analysis {
+            why.push_str(", analysis failing");
+        }
+        let state = if degraded { "Failing" } else { "Stuck" };
+        let what = format!("Rollout {}", r.name);
+        found.push((
+            attention_row(&key, state, &what, why, name),
+            (OpsScreen::Rollouts, key.clone()),
+        ));
+    }
 }
 
 fn value<T>(result: Option<&QueryResult<T>>) -> Option<&lens_core::Snapshot<T>> {
