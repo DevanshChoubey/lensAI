@@ -301,6 +301,10 @@ fn the_detail_buttons_open_cordon_and_drain_confirmations_for_that_node() {
     select_and_open(&mut h, N1);
     h.get_by_label("Cordon").click();
     wait_until(&mut h, "the dialog", |h| has_label(h, "Cordon node?"));
+    // The plan grows the dialog and moves its buttons. Clicking Cancel while the dry run was still
+    // on its way could land where the button had been, on a slow runner; wait for the plan, as the
+    // Drain half below does, so the click is on the laid-out button.
+    wait_until(&mut h, "the plan", |h| has_label(h, "Dry run: allowed."));
     h.run_steps(5);
     h.get_by_label_contains("Cancel").click();
     wait_until(&mut h, "the dialog to close", |h| {
