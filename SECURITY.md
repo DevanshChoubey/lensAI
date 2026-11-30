@@ -22,7 +22,9 @@ these as security issues:
   confirmation, or the MCP socket accepting a client that does not hold its token.
 - A vulnerability in a release artifact or in the release process.
 
-Vulnerabilities in the srelens backend crates should also be reported to srelens.
+The backend crates (`lensai-kube`, `lensai-registry` and the others in `crates/`) started from srelens
+code at rev `e46211d` and are maintained here; report problems in them to this project. If a problem
+was inherited from that code, srelens may want to know too.
 
 ## Reporting a vulnerability
 
