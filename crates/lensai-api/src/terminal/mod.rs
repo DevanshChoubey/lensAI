@@ -8,6 +8,8 @@
 mod local;
 mod shell;
 
+#[cfg(test)]
+pub(crate) use local::bench;
 pub use local::{LocalEnv, LocalTerminalConfig};
 pub(crate) use local::{LocalPlan, run_local};
 pub(crate) use shell::{

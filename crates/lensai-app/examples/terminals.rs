@@ -57,6 +57,7 @@ fn local_config(dir: PathBuf) -> LocalTerminalConfig {
         runtime_dir: Some(dir.clone()),
         user_kubeconfigs: Some(vec![PathBuf::from("/fixture/home/.kube/config")]),
         working_dir: Some(dir),
+        environment: None,
     }
 }
 

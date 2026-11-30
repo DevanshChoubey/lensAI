@@ -95,6 +95,7 @@ fn scripted_shell(dir: &std::path::Path, script: &str) -> crate::LocalTerminalCo
         runtime_dir: Some(dir.to_path_buf()),
         user_kubeconfigs: Some(vec![std::path::PathBuf::from("/fixture/home/.kube/config")]),
         working_dir: Some(dir.to_path_buf()),
+        environment: None,
     }
 }
 
@@ -480,5 +481,26 @@ fn an_explicit_command_never_falls_back_to_a_shell() {
     let mut session = api.open_terminal(&kind, TermSize::default());
     wait_for_output(&session, "/app $ ");
     assert_eq!(spy.exec_attempts().len(), 0);
+    session.close();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_kubectl_aimed_at_another_context_typed_in_a_local_terminal_is_refused_through_open_terminal() {
+    // provenance: derived from the guards' rules (terminal_scope): a `--context` naming another
+    // cluster is refused with the bound context named. Through `open_terminal`, the path the app
+    // takes; the shell is bash from a temporary HOME and the tools are stand-ins.
+    use crate::terminal::bench::{Bench, refusal, run_typed, text};
+    let bench = Bench::new("api-refused");
+    let (api, spy) = api_over_fixture(FixtureBackend::demo());
+    api.set_local_terminal(bench.config(Some("/bin/bash")));
+    let mut session = api.open_terminal(&local_kind(), TermSize::default());
+    wait_until(|| matches!(session.state(), TermState::Open));
+    run_typed(&session, "", 0);
+    run_typed(&session, "kubectl --context elsewhere get pods", 1);
+    let said = text(&session);
+    assert!(refusal(&said, "--context"), "{said}");
+    assert!(!said.contains("REAL-"), "{said}");
+    assert_eq!(spy.wave5.execs.load(Ordering::SeqCst), 0);
     session.close();
 }

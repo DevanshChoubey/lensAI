@@ -5,8 +5,8 @@ use super::{Api, Ticket};
 use crate::actions::{Confirmation, target_of};
 use crate::node_shell::{DEFAULT_NODE_SHELL_IMAGE, NodeShellPlan, NodeShellSpec, spec_for};
 use crate::terminal::{
-    CleanupCell, DEFAULT_TERMINAL_BUFFER, ExecCommand, ExecRequest, LocalEnv, LocalPlan,
-    PodCleanup, SessionSetup, TerminalSession, run_local,
+    CleanupCell, DEFAULT_TERMINAL_BUFFER, ExecCommand, ExecRequest, LocalPlan, PodCleanup,
+    SessionSetup, TerminalSession, run_local,
 };
 use lensai_core::{
     DryRun, NodeShellPod, ObjectRef, QueryError, QueryErrorKind, QueryResult, ResourceKind,
@@ -104,7 +104,7 @@ impl Api {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let plan = LocalPlan::resolve(&config, &LocalEnv::from_process(), context.clone());
+        let plan = LocalPlan::resolve(&config, &config.environment_or_process(), context.clone());
         let span = tracing::info_span!("terminal", context = %context, local = true);
         TerminalSession::spawn(
             SessionSetup {

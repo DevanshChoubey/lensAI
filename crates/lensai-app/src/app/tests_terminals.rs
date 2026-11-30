@@ -269,6 +269,7 @@ fn the_new_terminal_menu_opens_a_scripted_local_terminal_and_the_tab_survives_a_
         runtime_dir: Some(dir.clone()),
         user_kubeconfigs: Some(vec![std::path::PathBuf::from("/fixture/home/.kube/config")]),
         working_dir: Some(dir),
+        environment: None,
     };
     let clock = Arc::new(TestClock::default());
     let app = App::new(Arc::new(FixtureBackend::demo()), clock, Arc::new(|| {}))
