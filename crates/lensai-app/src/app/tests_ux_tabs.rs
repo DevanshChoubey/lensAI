@@ -129,3 +129,26 @@ fn an_ended_session_offers_reconnect_close_and_copy() {
     assert!(!shown(&h, &format!("sh: {POD}")), "the ended tab closed");
     assert!(!shown(&h, "Keep open"), "nothing was asked");
 }
+
+// The confirmation for a live shell opens near the top of the window (the mock's `padding-top:12vh`),
+// not in the middle of it.
+#[test]
+fn the_close_confirmation_sits_near_the_top_of_the_window() {
+    let mut h = staging();
+    open_exec(&mut h);
+    h.get_by_label(&format!("sh: {POD}"))
+        .click_button(egui::PointerButton::Middle);
+    let ask = format!("End the shell in {POD}?");
+    wait_until(&mut h, "the confirmation", |h| shown(h, &ask));
+    h.run_steps(3);
+    let top = h
+        .query_all_by_label_contains(&ask)
+        .next()
+        .expect("the confirmation title")
+        .rect()
+        .top();
+    assert!(
+        top < 900.0 * 0.3,
+        "the confirmation starts at {top}, not near the top"
+    );
+}
