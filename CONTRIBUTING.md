@@ -6,6 +6,8 @@ without confirmation.** Read this page and [docs/engineering-rules.md](docs/engi
 before you open a pull request.
 
 lens-oss is independent and is not affiliated with Mirantis (Lens), Freelens or srelens.
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). To report a security
+problem, see [SECURITY.md](SECURITY.md); do not open a public issue.
 
 ## The rules that matter most
 
@@ -38,6 +40,12 @@ cargo deny check
 
 - UI changes: compare against `design/mock/index.html` and note any difference you leave.
 - One topic per PR.
+
+### The live-cluster suite (optional)
+
+`e2e/` is its own cargo workspace and is not part of the gates above. It needs Docker, `kind`,
+`kubectl` and `helm`, builds a throwaway kind cluster with fictional objects, and refuses to touch
+any other kubeconfig or context. Run it with `e2e/run.sh`. In CI it is the manual `e2e` workflow.
 
 ## Never attach real cluster data
 
