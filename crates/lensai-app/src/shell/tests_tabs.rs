@@ -196,7 +196,7 @@ fn the_empty_sheet_centres_its_button_rows() {
     let mid = |a: &str, b: &str| {
         let left = h.get_by_label(a).rect().left();
         let right = h.get_by_label(b).rect().right();
-        (left + right) / 2.0
+        f32::midpoint(left, right)
     };
     let recent = mid("Reopen Pods", "Reopen Namespaces");
     let keys = mid("Go to Ctrl K", "Reopen closed tab Ctrl Shift T");
