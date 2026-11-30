@@ -23,6 +23,8 @@ mod view;
 #[cfg(test)]
 mod tests_mask;
 #[cfg(test)]
+mod tests_metrics_fence;
+#[cfg(test)]
 mod tests_pins;
 #[cfg(test)]
 mod tests_reads;

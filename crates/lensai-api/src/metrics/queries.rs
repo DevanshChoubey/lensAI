@@ -1,0 +1,337 @@
+//! The one table that turns a [`MetricQuery`] into `PromQL` (Wave 16, `docs/plans/wave-16.md`).
+//!
+//! Nothing else in lensAI writes `PromQL`: the model and the UI name a closed [`MetricQuery`] and a
+//! [`MetricTarget`]; label values are escaped here; a query of the wrong scope, a workload (until
+//! IR-3 resolves pods through owners) or a value with a control character is refused, never
+//! guessed. Metric and label names are `pending` provenance (no exporter recording yet).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use lensai_core::{
+    Exporter, MetricQuery, MetricRange, MetricScope, MetricTarget, MetricsSourceStatus,
+    ResourceKind,
+};
+use lensai_kube::prometheus::{escape_label_value, quote_meta};
+
+/// The shortest rate window, in seconds (5 minutes: several scrapes at common intervals).
+const MIN_RATE_WINDOW_SECONDS: u64 = 300;
+
+/// cAdvisor reports a cgroup for the pod itself (`container=""`) and for the pause container
+/// (`container="POD"`); per-container queries leave both out.
+const CADVISOR_CONTAINERS: &str = r#",container!="",container!="POD""#;
+
+/// The series a query reads, for the probe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RequiredSeries {
+    /// The metric name.
+    pub metric: &'static str,
+    /// Labels a series must carry for the query to join on it (node-exporter's `node`, which is
+    /// never inferred from `instance`). Labels every series of the exporter carries are not listed.
+    pub labels: &'static [&'static str],
+    /// Who exports it.
+    pub exporter: Exporter,
+}
+
+/// Why a query was not built.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum QueryRefusal {
+    /// The query is about another kind of object than the target.
+    #[error("{query} is a {query_scope:?} query; the target is a {target_scope:?}")]
+    ScopeMismatch {
+        /// The query's wire name.
+        query: &'static str,
+        /// The query's scope.
+        query_scope: MetricScope,
+        /// The target's scope.
+        target_scope: MetricScope,
+    },
+    /// Workload metrics need the workload's pods resolved through owners (IR-3); never by name.
+    #[error("workload metrics wait for owner resolution (IR-3)")]
+    WorkloadNotYet,
+    /// A namespaced target without a namespace.
+    #[error("the target has no namespace")]
+    NoNamespace,
+    /// The target's object is of another kind.
+    #[error("the target is a {found}, not a {expected}")]
+    WrongKind {
+        /// Its kind.
+        found: &'static str,
+        /// The kind the target needs.
+        expected: &'static str,
+    },
+    /// A label value holds a control character; it is not sent.
+    #[error("a label value holds a control character")]
+    UnsafeLabelValue,
+}
+
+/// The series `query` reads.
+#[must_use]
+pub fn required_series(query: MetricQuery) -> RequiredSeries {
+    let (metric, labels): (&'static str, &'static [&'static str]) = match query {
+        MetricQuery::CpuUsage => ("container_cpu_usage_seconds_total", &[]),
+        MetricQuery::MemoryWorkingSet => ("container_memory_working_set_bytes", &[]),
+        MetricQuery::Restarts => ("kube_pod_container_status_restarts_total", &[]),
+        MetricQuery::OomKills | MetricQuery::LastTerminatedReason => {
+            ("kube_pod_container_status_last_terminated_reason", &[])
+        }
+        MetricQuery::NetRx => ("container_network_receive_bytes_total", &[]),
+        MetricQuery::NetTx => ("container_network_transmit_bytes_total", &[]),
+        MetricQuery::FsRead => ("container_fs_reads_bytes_total", &[]),
+        MetricQuery::FsWrite => ("container_fs_writes_bytes_total", &[]),
+        MetricQuery::CpuUsed => ("node_cpu_seconds_total", &["node"]),
+        MetricQuery::MemAvailable => ("node_memory_MemAvailable_bytes", &["node"]),
+        MetricQuery::FsFree => ("node_filesystem_avail_bytes", &["node"]),
+        MetricQuery::PodCount => ("kube_pod_info", &[]),
+        MetricQuery::VolumeUsedBytes => ("kubelet_volume_stats_used_bytes", &[]),
+        MetricQuery::VolumeCapacityBytes => ("kubelet_volume_stats_capacity_bytes", &[]),
+    };
+    RequiredSeries {
+        metric,
+        labels,
+        exporter: query.exporter(),
+    }
+}
+
+/// The window a `rate()` covers for `range`: `max(5 m, step)`, so no step skips samples.
+#[must_use]
+pub fn rate_window_seconds(range: MetricRange) -> u64 {
+    MIN_RATE_WINDOW_SECONDS.max(range.step_seconds())
+}
+
+/// The target's escaped label values.
+enum Subject {
+    Pod { namespace: String, pod: String },
+    Node(String),
+    Pvc { namespace: String, claim: String },
+}
+
+fn escaped(value: &str) -> Result<String, QueryRefusal> {
+    escape_label_value(value).ok_or(QueryRefusal::UnsafeLabelValue)
+}
+
+fn namespaced(
+    object: &lensai_core::ObjectRef,
+    expected: ResourceKind,
+) -> Result<(String, String), QueryRefusal> {
+    if object.kind != expected {
+        return Err(QueryRefusal::WrongKind {
+            found: object.kind.as_str(),
+            expected: expected.as_str(),
+        });
+    }
+    let namespace = object
+        .namespace
+        .as_deref()
+        .ok_or(QueryRefusal::NoNamespace)?;
+    Ok((escaped(namespace)?, escaped(&object.name)?))
+}
+
+fn subject(query: MetricQuery, target: &MetricTarget) -> Result<Subject, QueryRefusal> {
+    if query.scope() != target.scope() {
+        return Err(QueryRefusal::ScopeMismatch {
+            query: query.wire(),
+            query_scope: query.scope(),
+            target_scope: target.scope(),
+        });
+    }
+    match target {
+        MetricTarget::Pod(object) => {
+            let (namespace, pod) = namespaced(object, ResourceKind::Pod)?;
+            Ok(Subject::Pod { namespace, pod })
+        }
+        MetricTarget::Workload(_) => Err(QueryRefusal::WorkloadNotYet),
+        MetricTarget::Node(name) => Ok(Subject::Node(escaped(name)?)),
+        MetricTarget::Pvc(object) => {
+            let (namespace, claim) = namespaced(object, ResourceKind::PersistentVolumeClaim)?;
+            Ok(Subject::Pvc { namespace, claim })
+        }
+    }
+}
+
+/// The `PromQL` for `query` about `target` over `range`.
+///
+/// # Errors
+///
+/// [`QueryRefusal`] when the target does not fit the query or a label value cannot be sent.
+pub fn promql(
+    query: MetricQuery,
+    target: &MetricTarget,
+    range: MetricRange,
+) -> Result<String, QueryRefusal> {
+    let metric = required_series(query).metric;
+    let window = rate_window_seconds(range);
+    let text = match subject(query, target)? {
+        Subject::Pod { namespace, pod } => {
+            let sel = format!(r#"namespace="{namespace}",pod="{pod}""#);
+            pod_query(query, metric, &sel, window)?
+        }
+        Subject::Node(node) => {
+            let sel = format!(r#"node="{node}""#);
+            node_query(query, metric, &sel, window)?
+        }
+        Subject::Pvc { namespace, claim } => {
+            format!(r#"max({metric}{{namespace="{namespace}",persistentvolumeclaim="{claim}"}})"#)
+        }
+    };
+    Ok(text)
+}
+
+fn scope_mismatch(query: MetricQuery, target_scope: MetricScope) -> QueryRefusal {
+    QueryRefusal::ScopeMismatch {
+        query: query.wire(),
+        query_scope: query.scope(),
+        target_scope,
+    }
+}
+
+fn pod_query(
+    query: MetricQuery,
+    metric: &str,
+    sel: &str,
+    window: u64,
+) -> Result<String, QueryRefusal> {
+    let c = CADVISOR_CONTAINERS;
+    Ok(match query {
+        MetricQuery::CpuUsage | MetricQuery::FsRead | MetricQuery::FsWrite => {
+            format!("sum by (container) (rate({metric}{{{sel}{c}}}[{window}s]))")
+        }
+        MetricQuery::MemoryWorkingSet => format!("sum by (container) ({metric}{{{sel}{c}}})"),
+        MetricQuery::Restarts => format!("sum by (container) ({metric}{{{sel}}})"),
+        MetricQuery::OomKills => {
+            format!(r#"sum by (container) ({metric}{{{sel},reason="OOMKilled"}})"#)
+        }
+        MetricQuery::LastTerminatedReason => {
+            format!("max by (container, reason) ({metric}{{{sel}}})")
+        }
+        // Network counters belong to the pod sandbox, so no container filter; containers share
+        // the interface, so `max` never adds copies together.
+        MetricQuery::NetRx | MetricQuery::NetTx => {
+            format!("max by (interface) (rate({metric}{{{sel}}}[{window}s]))")
+        }
+        MetricQuery::CpuUsed
+        | MetricQuery::MemAvailable
+        | MetricQuery::FsFree
+        | MetricQuery::PodCount
+        | MetricQuery::VolumeUsedBytes
+        | MetricQuery::VolumeCapacityBytes => return Err(scope_mismatch(query, MetricScope::Pod)),
+    })
+}
+
+fn node_query(
+    query: MetricQuery,
+    metric: &str,
+    sel: &str,
+    window: u64,
+) -> Result<String, QueryRefusal> {
+    Ok(match query {
+        MetricQuery::CpuUsed => {
+            format!(r#"sum(rate({metric}{{{sel},mode!="idle"}}[{window}s]))"#)
+        }
+        MetricQuery::MemAvailable => format!("max({metric}{{{sel}}})"),
+        // Memory-backed and overlay mounts are not disks; `pending` until a recording.
+        MetricQuery::FsFree => format!(
+            r#"max by (device, mountpoint) ({metric}{{{sel},fstype!~"tmpfs|overlay|squashfs"}})"#
+        ),
+        MetricQuery::PodCount => format!("count({metric}{{{sel}}})"),
+        MetricQuery::CpuUsage
+        | MetricQuery::MemoryWorkingSet
+        | MetricQuery::Restarts
+        | MetricQuery::OomKills
+        | MetricQuery::LastTerminatedReason
+        | MetricQuery::NetRx
+        | MetricQuery::NetTx
+        | MetricQuery::FsRead
+        | MetricQuery::FsWrite
+        | MetricQuery::VolumeUsedBytes
+        | MetricQuery::VolumeCapacityBytes => return Err(scope_mismatch(query, MetricScope::Node)),
+    })
+}
+
+/// The series `queries` need, grouped by the labels they must carry, names sorted.
+fn grouped(queries: &[MetricQuery]) -> BTreeMap<&'static [&'static str], BTreeSet<&'static str>> {
+    let mut groups: BTreeMap<&'static [&'static str], BTreeSet<&'static str>> = BTreeMap::new();
+    for query in queries {
+        let required = required_series(*query);
+        groups
+            .entry(required.labels)
+            .or_default()
+            .insert(required.metric);
+    }
+    groups
+}
+
+/// The capability probe: one instant query counting the series of every metric `queries` need,
+/// by name, `count by (__name__) ({__name__=~"^(a|b)$"})`, one such term per set of required
+/// labels (each label `!=""`), joined by `or`. Metric names need no escaping
+/// (`[a-zA-Z_:][a-zA-Z0-9_:]*`); `quote_meta` is applied all the same.
+#[must_use]
+pub fn probe_promql(queries: &[MetricQuery]) -> String {
+    grouped(queries)
+        .into_iter()
+        .map(|(labels, names)| {
+            let names: Vec<String> = names.into_iter().map(quote_meta).collect();
+            let extra = labels
+                .iter()
+                .map(|l| format!(r#",{l}!="""#))
+                .collect::<Vec<_>>()
+                .concat();
+            format!(
+                r#"count by (__name__) ({{__name__=~"^({})$"{extra}}})"#,
+                names.join("|")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" or ")
+}
+
+/// What the probe found missing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProbeVerdict {
+    /// The required series with no series, sorted by exporter then metric.
+    pub missing: Vec<RequiredSeries>,
+}
+
+impl ProbeVerdict {
+    /// Why `query` cannot be answered, if its series is missing: for example
+    /// `kube-state-metrics not scraped: kube_pod_info has no series`.
+    #[must_use]
+    pub fn refusal(&self, query: MetricQuery) -> Option<String> {
+        let required = required_series(query);
+        self.missing.contains(&required).then(|| {
+            let with = required
+                .labels
+                .iter()
+                .map(|l| format!(" with a `{l}` label"))
+                .collect::<Vec<_>>()
+                .concat();
+            format!(
+                "{} not scraped: {} has no series{with}",
+                required.exporter.label(),
+                required.metric
+            )
+        })
+    }
+
+    /// The source state when something is missing: the exporters, sorted, each once.
+    #[must_use]
+    pub fn status(&self) -> Option<MetricsSourceStatus> {
+        let which: BTreeSet<Exporter> = self.missing.iter().map(|r| r.exporter).collect();
+        (!which.is_empty()).then(|| MetricsSourceStatus::ExportersMissing {
+            which: which.into_iter().collect(),
+        })
+    }
+}
+
+/// The probe's verdict: which series `queries` need that are not among `present` (the names
+/// the probe counted).
+#[must_use]
+pub fn probe_verdict(queries: &[MetricQuery], present: &BTreeSet<String>) -> ProbeVerdict {
+    let mut missing: Vec<RequiredSeries> = queries
+        .iter()
+        .map(|q| required_series(*q))
+        .filter(|r| !present.contains(r.metric))
+        .collect();
+    missing.sort_by_key(|r| (r.exporter, r.metric));
+    missing.dedup();
+    ProbeVerdict { missing }
+}

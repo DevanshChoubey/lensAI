@@ -7,6 +7,7 @@
 
 use crate::apply::{ReplaceOutcome, ReplacePreview};
 use crate::logs::{LogRequest, LogSink};
+use crate::metrics::ProbeVerdict;
 use crate::node_shell::NodeShellSpec;
 use crate::reveal::RevealCheck;
 use crate::terminal::{ExecRequest, TermIo};
@@ -20,6 +21,7 @@ use lensai_core::{
     QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResourceKind,
     ResultScope, SecretRow, SecretValue, ServiceRoute, Snapshot, TopologyInputs, WorkloadConfig,
 };
+use lensai_core::{MetricQuery, MetricRange, MetricSeries, MetricTarget, PrometheusEndpoint};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -285,6 +287,34 @@ pub trait ClusterBackend: Send + Sync + 'static {
         _context: &ContextId,
         _scope: NamespaceScope,
     ) -> BoxFuture<QueryResult<Vec<PodController>>> {
+        not_wired()
+    }
+
+    /// Wave 16 (interface request 2026-12-01): one named metric over a range from the context's
+    /// in-cluster Prometheus, reached as `endpoint.transport` says. Takes a [`MetricQuery`], never
+    /// a `PromQL` string (the query comes from `metrics::promql`). Partial answers carry one
+    /// `missing` line per gap (non-finite or unreadable samples, series beyond eight, warnings).
+    /// Default: `Unsupported` (rule A1).
+    fn prometheus_query_range(
+        &self,
+        _context: &ContextId,
+        _endpoint: PrometheusEndpoint,
+        _query: MetricQuery,
+        _target: MetricTarget,
+        _range: MetricRange,
+    ) -> BoxFuture<QueryResult<Vec<MetricSeries>>> {
+        not_wired()
+    }
+
+    /// Wave 16 (interface request 2026-12-01): the capability probe (`metrics::probe_promql`) for
+    /// `queries`, run once per source and cached by the caller: which required series are
+    /// missing. Default: `Unsupported` (rule A1).
+    fn prometheus_probe(
+        &self,
+        _context: &ContextId,
+        _endpoint: PrometheusEndpoint,
+        _queries: Vec<MetricQuery>,
+    ) -> BoxFuture<QueryResult<ProbeVerdict>> {
         not_wired()
     }
 
