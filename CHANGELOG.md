@@ -6,6 +6,24 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+## 0.1.1 — 2026-11-30
+
+The first release with binaries built from this code for Windows, macOS (Intel and Apple Silicon) and
+Linux (x86_64 and aarch64). They are not signed.
+
+- **Local terminal guards.** The app's local terminal now runs through the cluster guards: one
+  kubeconfig holding only its context, in a private directory removed when the shell ends, and
+  `kubectl` and `helm` refusing the flags and `config` commands that would aim them at another
+  cluster. A `kubectl` or `helm` function or alias from the rc files is removed. The terminal is
+  refused on a protected context.
+- **Windows terminal.** On Windows the local terminal is PowerShell with the same guards as
+  functions in its start script; `cmd.exe` is refused rather than started unguarded. Arguments after
+  `--` reach the tool unchecked, as on Linux and macOS.
+- **Tabs.** Recently closed tabs and the empty tab bar's key hints.
+- **Release workflow.** Tag pushes build and publish the five archives with `SHA256SUMS`.
+- **Bumps.** jiff 1.0 (k8s-openapi still uses jiff 0.2 for its own types).
+- **Docs.** `docs/USAGE.md`, a usage guide.
+
 ## 0.1.0 — 2026-11-30
 
 First tagged release (`v0.1.0`). In short:
