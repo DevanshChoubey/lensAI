@@ -605,7 +605,7 @@ struct Placeholder {
     placeholder: String,
 }
 
-const NO_PINNED_ROOT: &str = "This build pins no srelens root key, so it trusts no catalog and no publisher signature. The root and publisher documents are created by the key ceremony in docs/extensions/trust.md";
+const NO_PINNED_ROOT: &str = "This build pins no lensAI root key, so it trusts no catalog and no publisher signature. The root and publisher documents are created by the key ceremony in docs/extensions/trust.md";
 
 /// The keys this host trusts extension distribution to: a verified root, and the
 /// publisher delegations shipped beside it.
@@ -1167,6 +1167,36 @@ mod tests {
     /// The documents a release build pins. Until the key ceremony runs they are
     /// placeholders, and the build trusts no catalog; either way they must never trust a
     /// key whose seed is in this repository.
+    /// lensAI's own root, created 2026-11-30 (owner: "just replace the trust key"). The
+    /// build must pin a root that verifies at its own threshold, trust none of the keys of
+    /// the srelens root it was imported with, and ship no publisher delegation yet.
+    #[test]
+    fn the_pinned_root_is_lensais_and_trusts_no_srelens_key() {
+        let pinned = TrustRoot::open(
+            include_bytes!("trust/root.json"),
+            Some(include_bytes!("trust/publishers.json")),
+        );
+        assert_eq!(pinned.unavailable(), None, "the pinned root must verify");
+        assert!(pinned.shipped().publishers().is_empty());
+        // The srelens root at rev e46211d: three root keys and its catalog key.
+        let srelens = [
+            "82ef90ce5156675844e4a73fdd9d867a2ef3a8f372836ad1e281f0c62343a9a4",
+            "151a130669ba6e0fe9ae39b91ec8efa10db330527838d7e56cb0c0e72cf287db",
+            "56d31a41d747e6cd84de3d8ae8cf54eae68c167744be2fc3fd2e34d85f7a4cb6",
+            "5fe7412b6449372a315109f192c89d9146bfc83cc7cf1b2bd0ba531222a1b062",
+        ];
+        for raw in [
+            &include_bytes!("trust/root.json")[..],
+            &include_bytes!("trust/publishers.json")[..],
+        ] {
+            for text in readable(raw) {
+                for old in srelens {
+                    assert!(!text.contains(old), "the pinned root still names {old}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn the_pinned_documents_trust_no_test_key() {
         let production: &[&[u8]] = &[
@@ -1227,21 +1257,21 @@ mod tests {
             .collect()
     }
 
-    /// Run once the key ceremony has replaced the placeholders: the pinned root verifies,
-    /// and its shipped srelens delegation holds the key every published release was
-    /// signed with, so apps installed before #559 go on verifying, and the key that
-    /// replaced it (#582).
+    /// The pinned root verifies, and it vouches for no srelens release key.
+    ///
+    /// provenance: owner decision 2026-11-30 ("just replace the trust key"). Was: the shipped
+    /// delegations gave `org.srelens` to srelens's two release keys, so apps srelens published
+    /// went on verifying (#559, #582). lensAI ships its own root and no delegation, so an app
+    /// signed with either srelens key is no longer trusted.
     #[test]
-    fn the_pinned_root_verifies_and_delegates_org_srelens_to_the_release_key() {
+    fn the_pinned_root_verifies_and_trusts_no_srelens_release_key() {
         let pinned = TrustRoot::open(
             include_bytes!("trust/root.json"),
             Some(include_bytes!("trust/publishers.json")),
         );
         assert!(pinned.unavailable().is_none(), "{pinned:?}");
-        let srelens = pinned.shipped();
-        let srelens = srelens
-            .owner("org.srelens.flux")
-            .expect("org.srelens is delegated");
+        let shipped = pinned.shipped();
+        assert!(shipped.owner("org.srelens.flux").is_none());
         for release_key in [
             key_id(include_bytes!(
                 "../../tests/fixtures/trust/srelens-apps.pub"
@@ -1250,7 +1280,10 @@ mod tests {
                 "../../tests/fixtures/trust/srelens-publisher.pub"
             )),
         ] {
-            assert!(srelens.keys.iter().any(|key| key.id == release_key));
+            assert!(shipped
+                .publishers()
+                .iter()
+                .all(|p| p.keys.iter().all(|key| key.id != release_key)));
         }
     }
 }
