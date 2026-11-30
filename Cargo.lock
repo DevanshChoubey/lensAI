@@ -2674,7 +2674,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "lensai-agent-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "log",
  "serde",
@@ -2685,7 +2685,7 @@ dependencies = [
 
 [[package]]
 name = "lensai-api"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2714,7 +2714,7 @@ dependencies = [
 
 [[package]]
 name = "lensai-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "dirs",
@@ -2733,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "lensai-capability"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "aho-corasick",
  "jiff 1.0.3",
@@ -2747,7 +2747,7 @@ dependencies = [
 
 [[package]]
 name = "lensai-capability-mcp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2767,7 +2767,7 @@ dependencies = [
 
 [[package]]
 name = "lensai-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "jiff 1.0.3",
  "serde",
@@ -2777,7 +2777,7 @@ dependencies = [
 
 [[package]]
 name = "lensai-kube"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2812,7 +2812,7 @@ dependencies = [
 
 [[package]]
 name = "lensai-llm"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "futures",
@@ -2826,7 +2826,7 @@ dependencies = [
 
 [[package]]
 name = "lensai-plugin-host"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "landlock",
@@ -2853,7 +2853,7 @@ dependencies = [
 
 [[package]]
 name = "lensai-registry"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2888,7 +2888,7 @@ dependencies = [
 
 [[package]]
 name = "lensai-sidecar-protocol"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "lensai-sidecar-protocol",
  "regex",
@@ -2899,7 +2899,7 @@ dependencies = [
 
 [[package]]
 name = "lensai-streams"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "jiff 1.0.3",
  "lensai-kube",

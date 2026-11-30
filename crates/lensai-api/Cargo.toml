@@ -1,7 +1,7 @@
 [package]
 name = "lensai-api"
 description = "Command, query and stream facade over the Kubernetes backend crates, used by the app, the CLI and MCP."
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 license = "AGPL-3.0-or-later"
