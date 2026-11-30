@@ -200,18 +200,26 @@ mod unix {
         path
     }
 
+    /// One `ps` column for `pid`, or `None` when no such process exists. macOS has no /proc, so
+    /// the helpers ask `ps -o <keyword>= -p <pid>` (POSIX ps; procps behaviour checked on Linux
+    /// 2026-11-30, macOS `ps` takes the same options). `ps` exits non-zero and prints nothing for
+    /// a pid that is gone; a missing `ps` fails the test rather than reading as "not running".
+    fn ps_column(pid: u32, keyword: &str) -> Option<String> {
+        let out = std::process::Command::new("ps")
+            .args(["-o", &format!("{keyword}="), "-p", &pid.to_string()])
+            .output()
+            .expect("ps runs");
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        (out.status.success() && !text.is_empty()).then_some(text)
+    }
+
+    /// Whether `pid` runs: it exists and is not a zombie (state starting with `Z`).
     fn running(pid: u32) -> bool {
-        std::fs::read_to_string(format!("/proc/{pid}/stat"))
-            .ok()
-            .and_then(|s| s.rsplit_once(") ").map(|(_, rest)| rest.chars().next()))
-            .flatten()
-            .is_some_and(|state| state != 'Z' && state != 'X')
+        ps_column(pid, "stat").is_some_and(|state| !state.starts_with('Z'))
     }
 
     fn pgid(pid: u32) -> Option<u32> {
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-        let (_, rest) = stat.rsplit_once(") ")?;
-        rest.split(' ').nth(2)?.parse().ok()
+        ps_column(pid, "pgid")?.parse().ok()
     }
 
     fn kill(pid: u32) {
@@ -243,8 +251,7 @@ mod unix {
     fn dropping_a_detached_runner_leaves_the_child_running_in_its_own_process_group() {
         // provenance: derived from the owner decision (docs/plans/decisions.md, Wave 6, "Quit
         // while a Helm rollback or uninstall runs"): the app quitting must not stop helm. `sleep`
-        // stands in for helm; /proc/<pid>/stat field 5 is the process group (proc(5), read
-        // 2026-11-29).
+        // stands in for helm; `ps -o pgid=` prints the process group (POSIX ps).
         let dir = scratch_dir("detached");
         let sleep = fake_helm(&dir, "exec sleep 30");
         let args: Vec<String> = Vec::new();
