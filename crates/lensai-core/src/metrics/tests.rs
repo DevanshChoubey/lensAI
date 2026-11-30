@@ -130,7 +130,9 @@ fn port_forward_is_offered_only_where_the_owner_decided() {
     let every = [
         MetricsSourceStatus::NotChecked,
         MetricsSourceStatus::NoneFound,
-        MetricsSourceStatus::Detected { candidates: vec![] },
+        MetricsSourceStatus::Detected {
+            candidates: vec![candidate("prometheus-k8s")],
+        },
         MetricsSourceStatus::Configured(endpoint),
         MetricsSourceStatus::Reachable {
             flavour: PrometheusFlavour::Prometheus,
@@ -209,5 +211,30 @@ fn gaps_say_what_is_missing() {
         }
         .describe(),
         "3 samples of {} were not finite (NaN or infinite)"
+    );
+}
+
+fn candidate(service: &str) -> PrometheusCandidate {
+    PrometheusCandidate {
+        namespace: "monitoring".into(),
+        service: service.into(),
+        port: 9090,
+        flavour: PrometheusFlavour::Prometheus,
+    }
+}
+
+#[test]
+fn discovery_with_no_candidates_is_none_found_never_an_empty_detected() {
+    // Owner decision 2026-12-01 (17): looked and found nothing is its own state.
+    assert_eq!(
+        MetricsSourceStatus::from_discovery(vec![]),
+        MetricsSourceStatus::NoneFound
+    );
+    // Candidates come back sorted (rule A7): "b-prom" before "z-prom".
+    assert_eq!(
+        MetricsSourceStatus::from_discovery(vec![candidate("z-prom"), candidate("b-prom")]),
+        MetricsSourceStatus::Detected {
+            candidates: vec![candidate("b-prom"), candidate("z-prom")],
+        }
     );
 }

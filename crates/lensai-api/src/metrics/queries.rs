@@ -263,10 +263,14 @@ fn grouped(queries: &[MetricQuery]) -> BTreeMap<&'static [&'static str], BTreeSe
 /// The capability probe: one instant query counting the series of every metric `queries` need,
 /// by name, `count by (__name__) ({__name__=~"^(a|b)$"})`, one such term per set of required
 /// labels (each label `!=""`), joined by `or`. Metric names need no escaping
-/// (`[a-zA-Z_:][a-zA-Z0-9_:]*`); `quote_meta` is applied all the same.
+/// (`[a-zA-Z_:][a-zA-Z0-9_:]*`); `quote_meta` is applied all the same. `None` when `queries` is
+/// empty: there is nothing to probe, and an empty query is never sent.
 #[must_use]
-pub fn probe_promql(queries: &[MetricQuery]) -> String {
-    grouped(queries)
+pub fn probe_promql(queries: &[MetricQuery]) -> Option<String> {
+    if queries.is_empty() {
+        return None;
+    }
+    let text = grouped(queries)
         .into_iter()
         .map(|(labels, names)| {
             let names: Vec<String> = names.into_iter().map(quote_meta).collect();
@@ -281,7 +285,8 @@ pub fn probe_promql(queries: &[MetricQuery]) -> String {
             )
         })
         .collect::<Vec<_>>()
-        .join(" or ")
+        .join(" or ");
+    Some(text)
 }
 
 /// What the probe found missing.

@@ -5,9 +5,8 @@
 //! `instance`, the rate window `max(5 m, step)`); every expected string is written by hand. The
 //! metric and label names themselves (`container_cpu_usage_seconds_total`, `kube_pod_info`, ...)
 //! are `pending`: no exporter documentation was read for this phase and no cluster was recorded.
-//! The selector grammar is `derived` from <https://prometheus.io/docs/prometheus/latest/querying/basics/>
-//! as quoted in the plan (regex matchers are fully anchored, at least one matcher must not match
-//! the empty string).
+//! The selector forms (`=~` regex matchers, `!=""`, `[300s]` durations, `count by`) are
+//! `pending`: the `PromQL` basics page was not read for this phase.
 
 use super::queries::{
     QueryRefusal, RequiredSeries, probe_promql, probe_verdict, promql, rate_window_seconds,
@@ -247,6 +246,7 @@ fn node_exporter_series_must_carry_a_node_label() {
 
 #[test]
 fn the_probe_counts_series_by_name_one_group_per_label_set() {
+    assert_eq!(probe_promql(&[]), None);
     let text = probe_promql(&[
         MetricQuery::PodCount,
         MetricQuery::CpuUsed,
@@ -255,12 +255,12 @@ fn the_probe_counts_series_by_name_one_group_per_label_set() {
         MetricQuery::Restarts,
     ]);
     assert_eq!(
-        text,
-        concat!(
+        text.as_deref(),
+        Some(concat!(
             r#"count by (__name__) ({__name__=~"^(kube_pod_container_status_restarts_total|kube_pod_info)$"})"#,
             " or ",
             r#"count by (__name__) ({__name__=~"^(node_cpu_seconds_total|node_memory_MemAvailable_bytes)$",node!=""})"#
-        )
+        ))
     );
 }
 
