@@ -1,33 +1,123 @@
 # lens-oss (working name)
 
-A local-first Kubernetes desktop app, written in Rust with [egui](https://github.com/emilk/egui).
+[![ci](https://github.com/DevanshChoubey/lens-oss/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DevanshChoubey/lens-oss/actions/workflows/ci.yml)
+[![licence: AGPL-3.0-or-later](https://img.shields.io/badge/licence-AGPL--3.0--or--later-blue.svg)](LICENSING.md)
+[![rust 1.100](https://img.shields.io/badge/rust-1.100-orange.svg)](rust-toolchain.toml)
 
-- **Backend:** the Rust crates of [srelens](https://github.com/srelens/srelens) (MIT), pinned to
-  one commit. They talk straight to your API servers with your own kubeconfig.
-- **This repo:** the egui app (`lens-app`), the facade between app and backend (`lens-api`), and
-  shared types (`lens-core`).
-- **Design:** `design/mock/index.html` is the central mock and the design contract. Open it in
-  a browser from disk; `design/mock/NOTES.md` lists the screens and keys.
+A local-first Kubernetes desktop app, written in Rust with
+[egui](https://github.com/emilk/egui). It reads your own kubeconfig and talks straight to your API
+servers: no account, no cloud service, no telemetry.
 
-Status: Wave 0, skeleton only. Private while the design settles.
+The Kubernetes backend is the Rust crates of [srelens](https://github.com/srelens/srelens) (MIT),
+pinned to one commit. This repo adds the desktop app, the facade between app and backend, and
+the shared types.
 
-## Build
+The name is a working name and may change (see [NOTICE](NOTICE)).
+
+## Status
+
+**Pre-alpha. Not ready for everyday use, and there are no releases yet.**
+
+"Checked on kind" means the `lens-api` calls behind a screen were run against a throwaway local
+kind cluster (Kubernetes 1.30) by the suite in `e2e/`. Nothing has been verified on a managed
+cluster (EKS, GKE, AKS) yet.
+
+| Area | State |
+| :--- | :--- |
+| Shell, contexts, Namespaces, Pods, pod detail, YAML, events, logs | Built. Tested on fixtures, checked on kind |
+| Deployments, Nodes (cordon, drain), Events, Problems, command palette | Built. Tested on fixtures; delete pod checked on kind |
+| Other workload and config kinds, Secrets with a confirmed reveal, custom resources, Overview | Built. Tested on fixtures, Secrets checked on kind |
+| Edit YAML (a replace bound to the resource version), terminals, node shell, port forwards | Built. Checked on kind |
+| Helm releases (history, diff, rollback, uninstall), topology | Built. Helm checked on kind with Helm 4 |
+| Assistant panel and settings | Built. The model is called only when you press a button; API keys live in the OS keychain |
+| Screen lock | Ships disabled, with a "no system sign-in" state |
+| SRE twin (detectors, findings, investigations) | Interfaces, store and fixtures only. No detectors for real clusters yet (`Unsupported`), no screens |
+| Argo CD, Flux, Argo Rollouts, HPA, VPA, KEDA, Karpenter, External Secrets, Gateway API, admission | Engine only, no screens yet. Live tests written, not yet run |
+| MCP server and AI CLI handoff | Engine only |
+| Web and in-cluster mode | Not built (planned) |
+| Linux | The only platform the app has been built and run on |
+| Windows, macOS, aarch64 Linux | In the CI test matrix, but never built or run yet. The MCP socket is Unix-only |
+
+Where the app cannot know something it says so instead of guessing. Some things that are
+`Unsupported` today: TLS certificate expiry on real clusters (srelens cannot read it without
+reading secret values), editing a `Secret` in Edit YAML, and forwarding a Service port that does
+not exist.
+
+The plan is in [docs/plans/roadmap.md](docs/plans/roadmap.md); the findings from the first kind
+run are in [docs/plans/wave-7c-e2e.md](docs/plans/wave-7c-e2e.md).
+
+## What it looks like
+
+There are no screenshots of the app in the repo yet. The design contract is a single HTML mock,
+[design/mock/index.html](design/mock/index.html): download it and open it from disk in any
+browser. [design/mock/NOTES.md](design/mock/NOTES.md) lists every screen, state and key. A screen
+is built only after its states are in the mock, and is compared with them before merge. The app
+icon is in [design/icon/final](design/icon/final).
+
+All data in the mock and in the fixtures is fictional.
+
+## Principles
+
+- Never show stale, partial or guessed cluster state as current. Every value comes with how fresh
+  it is, or is `Unsupported` with a reason, or is an error. "Forbidden" is not an empty list.
+- Never change a cluster without confirmation. Destructive actions name the context, namespace,
+  kind, name and effect, in the app and over MCP alike.
+- Tokens, keys and `Secret` data never reach logs. The app contacts only the clusters you open.
+- AI proposes, the backend computes, you confirm.
+
+The full rules are in [docs/engineering-rules.md](docs/engineering-rules.md).
+
+## Building
+
+Requires Rust 1.100 (pinned in `rust-toolchain.toml`; `rustup` installs it on the first build). On
+Linux the window needs the usual X11 or Wayland development libraries.
 
 ```bash
-cargo build
-cargo run -p lens-app
+git clone https://github.com/DevanshChoubey/lens-oss
+cd lens-oss
+cargo build --workspace
+cargo run -p lens-app -- --demo      # fictional clusters, no kubeconfig needed
+cargo run -p lens-app                # your kubeconfig (KUBECONFIG, else ~/.kube/config)
+cargo test --workspace               # or: cargo nextest run --workspace
 ```
 
-On Linux the egui window needs the usual X11/Wayland development libraries. The Rust version is
-pinned in `rust-toolchain.toml`.
+`--demo` needs the `demo` feature, which is on by default for now. The live-cluster suite in
+`e2e/` is separate and needs Docker and kind; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Rules
+## How it is built
 
-Read [docs/engineering-rules.md](docs/engineering-rules.md) before writing code. The short form is
-in [CLAUDE.md](CLAUDE.md). The one promise: never show stale, partial or guessed cluster state as
-current, and never change a cluster without the user's confirmation.
+| Crate | Role |
+| :--- | :--- |
+| `lens-core` | Shared domain types: freshness, action risk, the clock |
+| `lens-api` | The command, query and stream facade over srelens that the app and MCP use. Also holds the fixture backend and the `lens-mcp-bridge` binary |
+| `lens-app` | The desktop app (egui) |
+| `e2e` (`lens-e2e`) | The live-cluster suite against a throwaway kind cluster. Its own workspace, not part of the gates |
+
+The app imports only `lens-api` and `lens-core`, and only `lens-api` imports srelens. The app does
+not derive cluster state itself; `lens-api` returns every status and count. Most tests run on
+fixtures, so they need no cluster.
+
+## Contributing
+
+Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it
+explains the rules every change follows and how to report a problem without sharing cluster data.
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+To report a security problem, see [SECURITY.md](SECURITY.md). Do not open a public issue.
 
 ## Licence
 
-`lens-core` is MIT OR Apache-2.0; everything else is AGPL-3.0-or-later. See
-[LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
+`lens-app`, `lens-api` and the e2e suite are AGPL-3.0-or-later. `lens-core` is MIT OR Apache-2.0,
+so other projects can reuse the shared types. See [LICENSING.md](LICENSING.md) and
+[NOTICE](NOTICE).
+
+## Clean room
+
+lens-oss is independent. It is not affiliated with, endorsed by or supported by Mirantis (Lens),
+the Freelens project or the srelens project. "Lens" is a trademark of its owner.
+
+The project's rule (F5 in [docs/engineering-rules.md](docs/engineering-rules.md)) is a clean room
+for design: no code, artwork, icons or screenshots from Lens, Freelens or other Kubernetes desktop
+apps are used as design input. The design contract is the mock in this repo. Part of the feature
+plan was drawn from the public release notes of a commercial desktop app, as a list of what to
+build, not of how it looks.
