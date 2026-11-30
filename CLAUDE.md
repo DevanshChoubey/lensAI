@@ -1,7 +1,7 @@
-# lens-oss (working name)
+# lensAI
 
 Open-source, local-first Kubernetes desktop app in Rust + egui. The backend is srelens's Rust
-crates (MIT, pinned git dependency); this repo adds the egui app and the `lens-api` facade.
+crates (MIT, pinned git dependency); this repo adds the egui app and the `lensai-api` facade.
 Mock: `design/mock/index.html` (notes: `design/mock/NOTES.md`).
 
 ## Rules (full text: `docs/engineering-rules.md`; read it before writing code)
@@ -15,7 +15,7 @@ Mock: `design/mock/index.html` (notes: `design/mock/NOTES.md`).
   date) or `derived` (Kubernetes API reference/KEP/docs URL + date). Never copy our own output.
 - **Never delete, ignore or loosen a test to get green.** Bug fixes start with a failing test.
 - Library crates: no `unwrap`/`expect`/`panic!`/`todo!`, no `unsafe`, `thiserror` errors,
-  documented public items. Headless crates never depend on UI crates. Only `lens-api` imports
+  documented public items. Headless crates never depend on UI crates. Only `lensai-api` imports
   `srelens_*`.
 - The UI thread never blocks; streams are bounded, cancellable, and drop loudly.
 - Secrets and tokens never reach logs. Network only to clusters the user opened.

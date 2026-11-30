@@ -4,13 +4,13 @@
 //! runs, so what a controller does with a pause, a pin or a do-not-disrupt mark is `pending`
 //! (decision P3): the tests check what the API server holds after each confirmed patch.
 
-use lens_core::{
+use lensai_core::{
     ActionOutcome, CondState, DryRun, HpaConditionType,
     HpaMetricKind, Known, LinkState, ProtectKind, QueryErrorKind, QueryResult, ScalableKind,
     ScalingInputs, ToolRead, WorkloadRef, scaling_chain,
 };
-use lens_e2e::scenario::{NODE, SCALE};
-use lens_e2e::{Harness, WAIT, await_ticket, eventually, text_of};
+use lensai_e2e::scenario::{NODE, SCALE};
+use lensai_e2e::{Harness, WAIT, await_ticket, eventually, text_of};
 use std::time::Duration;
 
 fn inputs(h: &Harness) -> ScalingInputs {
@@ -56,7 +56,7 @@ fn the_hpa_is_read_with_both_metric_types_and_no_current_value_without_a_metrics
         vec![Known::Value(HpaMetricKind::Resource), Known::Value(HpaMetricKind::External)]
     );
     assert_eq!(hpa.metrics[1].identity.selector.as_deref(), Some("queue=orders"));
-    assert!(hpa.metrics.iter().all(|m| matches!(m.current, lens_core::HpaCurrent::NotReported { .. })));
+    assert!(hpa.metrics.iter().all(|m| matches!(m.current, lensai_core::HpaCurrent::NotReported { .. })));
     let active = hpa.condition(HpaConditionType::ScalingActive).unwrap();
     assert_eq!(active.status, Known::Value(CondState::False));
     assert_eq!(
@@ -139,7 +139,7 @@ fn a_pin_prepared_at_an_old_version_is_a_conflict_not_a_retry() {
     // moves because the test annotates the Deployment after the read.
     let h = Harness::connect();
     let shown = inputs(&h);
-    kubectl_ok(&h, &["-n", SCALE, "annotate", "deployment", "fraud-score", "lens-e2e/touched=1", "--overwrite"]);
+    kubectl_ok(&h, &["-n", SCALE, "annotate", "deployment", "fraud-score", "lensai-e2e/touched=1", "--overwrite"]);
     let fraud = WorkloadRef { name: "fraud-score".into(), ..orders() };
     let plan = await_ticket(h.api.prepare_pin_replicas(&h.context, &shown, &fraud, 2)).expect("plan");
     match plan.dry_run() {
@@ -185,19 +185,19 @@ fn protect_and_unprotect_a_node_set_and_remove_do_not_disrupt() {
     assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
     let shown = inputs(&h);
     let mark = shown.karpenter.value().and_then(|k| k.nodes.iter().find(|n| n.node == NODE)).expect("node listed");
-    assert_eq!(mark.protection, lens_core::Protection::Protected);
+    assert_eq!(mark.protection, lensai_core::Protection::Protected);
     let plan = await_ticket(h.api.prepare_protect(&h.context, &shown, ProtectKind::Node, NODE, false)).expect("plan");
     let outcome = await_ticket(h.api.confirm_merge_patch(plan, lens_api_confirmation()));
     assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
     eventually("the annotation to be gone", Duration::from_secs(10), || {
         let now = inputs(&h);
         match now.karpenter.value().and_then(|k| k.nodes.iter().find(|n| n.node == NODE)) {
-            Some(n) if n.protection == lens_core::Protection::NotProtected => Ok(()),
+            Some(n) if n.protection == lensai_core::Protection::NotProtected => Ok(()),
             other => Err(format!("{other:?}")),
         }
     });
 }
 
-fn lens_api_confirmation() -> lens_api::Confirmation {
-    lens_api::Confirmation::default()
+fn lens_api_confirmation() -> lensai_api::Confirmation {
+    lensai_api::Confirmation::default()
 }

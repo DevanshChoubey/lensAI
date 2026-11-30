@@ -1,0 +1,346 @@
+//! The Secrets screen (`SCREENS.secrets` and the secrets part of `kindDetail` in
+//! `design/mock/index.html`): the list with its keys and sizes, the detail panel with every key's
+//! size and a Reveal button, and the confirmed, time-limited reveal.
+//!
+//! - Values are hidden. A reveal is asked for with [`Request::Reveal`], goes through the
+//!   confirmation in [`crate::confirm`] (destructive style, typed name on protected contexts)
+//!   and comes back only as a [`RevealView`] for the frame. This screen's state holds no value,
+//!   no ticket and nothing that prints one (rule D7); it is `Clone` and `Debug` like the others.
+//! - It says what the result is in words, never an empty table pretending zero (rule A1):
+//!   connecting, forbidden, partial (naming what is missing), unsupported, failed, empty.
+//! - Rows come from `lensai-api` as given. The screen sorts them by `CellKey` and filters by name;
+//!   it works nothing else out (rule C5). The mock's "Used by" fact and its "14 secrets" count are
+//!   left out: no engine source for the first, and the freshness line already counts the rows.
+//! - Keys: the keymap's `Scope::Kinds` (rows, open, filter, Esc), as on the generic lists.
+//! - A selection, an open panel and a value belong to the context they were made in.
+
+mod detail;
+mod list;
+
+#[cfg(test)]
+mod rig;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_leaks;
+
+use super::side_pane::{self, Pane};
+use super::states::{self, Body};
+use super::table::{self, Sort};
+use super::{Feeds, Request, context_name, scope_words, search_box};
+use crate::confirm::RevealView;
+use crate::shell::ContentCtx;
+use egui::{Id, Ui, vec2};
+use lensai_core::{ContextId, ObjectRef, ResourceKind, SecretRow};
+
+/// A secret, named by where it lives. The context is part of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Key {
+    context: ContextId,
+    namespace: String,
+    name: String,
+}
+
+impl Key {
+    fn of(context: &ContextId, row: &SecretRow) -> Self {
+        Self {
+            context: context.clone(),
+            namespace: row.namespace.clone(),
+            name: row.name.clone(),
+        }
+    }
+
+    fn is(&self, row: &SecretRow) -> bool {
+        self.namespace == row.namespace && self.name == row.name
+    }
+
+    /// The Secret this key names, for a reveal.
+    fn object(&self) -> ObjectRef {
+        ObjectRef {
+            context: self.context.clone(),
+            namespace: Some(self.namespace.clone()),
+            kind: ResourceKind::Secret,
+            name: self.name.clone(),
+        }
+    }
+}
+
+/// What the screen remembers between frames. No value, no ticket (rule D7).
+#[derive(Debug, Clone)]
+pub(crate) struct State {
+    sort: Sort,
+    filter: String,
+    selected: Option<Key>,
+    /// The secret whose side pane is open, and whether it is expanded.
+    pane: Pane<Key>,
+    focus_filter: bool,
+    /// Net Up and Down presses since the list was last drawn.
+    step: i32,
+    open: bool,
+    close_detail: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            sort: Sort {
+                column: list::NAME,
+                descending: false,
+            },
+            filter: String::new(),
+            selected: None,
+            pane: Pane::default(),
+            focus_filter: false,
+            step: 0,
+            open: false,
+            close_detail: false,
+        }
+    }
+}
+
+impl State {
+    /// Takes a key of the list scope; the list applies it when it is drawn.
+    pub(crate) fn key(&mut self, key: crate::keymap::Action) {
+        use crate::keymap::Action;
+        // The list is not drawn behind an expanded pane, so only Esc means anything.
+        if self.pane.is_expanded() && !matches!(key, Action::CloseDetail) {
+            return;
+        }
+        match key {
+            Action::Up => self.step -= 1,
+            Action::Down => self.step += 1,
+            Action::Open => self.open = true,
+            Action::FocusFilter => self.focus_filter = true,
+            Action::CloseDetail => self.close_detail = true,
+            Action::OpenPalette
+            | Action::OpenKeymap
+            | Action::ToggleTheme
+            | Action::SwitchContext(_)
+            | Action::Go(_)
+            | Action::OpenLogs
+            | Action::ShowYaml
+            | Action::EditYaml
+            | Action::ToggleDock
+            | Action::ToggleAssistant
+            | Action::Lock
+            | Action::OpenSettings
+            | Action::Ux(_)
+            | Action::CloseEditor
+            | Action::OpenShell
+            | Action::DryRun
+            | Action::ApplyEdit
+            | Action::DeleteSelected
+            | Action::Back
+            | Action::Close => {}
+        }
+    }
+
+    /// Drops a selection or panel made in another context.
+    fn enter(&mut self, current: Option<&ContextId>) {
+        let stale = |key: &Option<Key>| {
+            key.as_ref()
+                .is_some_and(|key| Some(&key.context) != current)
+        };
+        if stale(&self.selected) {
+            self.selected = None;
+        }
+        self.pane.close_if(|key| Some(&key.context) != current);
+    }
+}
+
+/// Draws the screen's body: the freshness line, then the table or the state it is in.
+pub(crate) fn show(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    state: &mut State,
+    feeds: &Feeds<'_>,
+    out: &mut Vec<Request>,
+) {
+    state.enter(ctx.view.current);
+    let feed = feeds.secrets.as_ref();
+    let result = feed.and_then(|feed| feed.result);
+    ctx.list_freshness_line(
+        ui,
+        result,
+        ("secret", "secrets"),
+        feed.and_then(|feed| feed.started),
+    );
+    ui.add_space(12.0);
+    let theme = ctx.theme;
+    let theme = &theme;
+    let name = context_name(ctx).to_owned();
+    let scope = scope_words(ctx.view.scope).to_owned();
+    let (name, scope) = (name.as_str(), scope.as_str());
+    match states::classify(result) {
+        Body::Connecting => states::connecting(ui, theme, "secrets", name),
+        Body::Forbidden(error) => states::forbidden(ui, theme, "secrets", name, scope, error),
+        Body::Failed(error) => states::failed(ui, theme, "secrets", name, error),
+        Body::Unsupported(reason) => states::unsupported(ui, theme, "secrets", reason),
+        Body::Rows {
+            rows,
+            live,
+            missing,
+        } => {
+            if let Some(missing) = missing {
+                states::partial_notice(ui, theme, "secrets", missing);
+            }
+            if !rows.is_empty() {
+                body(ui, ctx, state, rows, feeds.reveal, out);
+            } else if missing.is_some() {
+                states::empty_but_partial(ui, theme, "secrets");
+            } else {
+                states::empty(ui, theme, "secrets", scope, live);
+            }
+        }
+    }
+}
+
+/// The filter and table on the left and, when a row is open, the side pane on the right.
+fn body(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    state: &mut State,
+    rows: &[SecretRow],
+    reveal: RevealView<'_>,
+    out: &mut Vec<Request>,
+) {
+    if std::mem::take(&mut state.close_detail) {
+        state.pane.escape();
+    }
+    let open = state
+        .pane
+        .key()
+        .cloned()
+        .map(|key| (key.clone(), rows.iter().find(|r| key.is(r))));
+    // A value is shown only in the panel of its own secret: closing the panel, opening another
+    // one or losing the row hides it (rule D7).
+    let shown_here = open.as_ref().is_some_and(|(key, row)| {
+        row.is_some() && reveal.shown.is_some_and(|s| s.target == &key.object())
+    });
+    if reveal.shown.is_some() && !shown_here {
+        out.push(Request::HideReveal);
+    }
+    let Some((key, row)) = open else {
+        state.selected = None;
+        list_pane(ui, ctx, state, rows, false);
+        return;
+    };
+    let theme = ctx.theme;
+    let split = side_pane::begin(ui, state.pane.mode());
+    split.list_ui(ui, |ui| list_pane(ui, ctx, state, rows, true));
+    let event = split.pane_ui(ui, &theme, ("Secret", "Close details"), |ui| {
+        let Some(row) = row else {
+            // The latest list does not have it: said plainly (rule A1).
+            detail::gone(ui, ctx, &key);
+            return;
+        };
+        detail::show(ui, ctx, &key, row, reveal, out);
+    });
+    if let Some(event) = event {
+        state.pane.apply(event);
+    }
+}
+
+/// The room the note under the list takes: its gap and one line.
+const NOTE_HEIGHT: f32 = 34.0;
+
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn list_pane(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    state: &mut State,
+    rows: &[SecretRow],
+    narrowed: bool,
+) {
+    let theme = ctx.theme;
+    let filter = search_box(ui, &theme, &mut state.filter, "Filter by name");
+    if std::mem::take(&mut state.focus_filter) {
+        filter.request_focus();
+    }
+    ui.add_space(12.0);
+    let shown = list::visible(rows, &state.filter, state.sort);
+    if shown.is_empty() {
+        state.step = 0;
+        state.open = false;
+        states::no_match(ui, &theme, "secrets", state.filter.trim());
+        return;
+    }
+    keys(ui, state, &shown, ctx);
+    // The note under the table is reserved first: the table fills whatever height is left.
+    let height = (ui.available_height() - NOTE_HEIGHT).max(0.0);
+    let picked = ui
+        .allocate_ui(vec2(ui.available_width(), height), |ui| {
+            list::show(ui, ctx, state, &shown, narrowed)
+        })
+        .inner;
+    if let Some(column) = picked.sort {
+        state.sort = state.sort.clicked(column);
+    }
+    if let Some(key) = picked.clicked {
+        // A single click selects the row and opens its pane.
+        state.selected = Some(key.clone());
+        state.pane.select(key);
+        side_pane::picked(ui.ctx());
+    }
+    if let Some(key) = picked.opened {
+        state.pane.expand(key);
+    }
+    ui.add_space(10.0);
+    ui.label(
+        egui::RichText::new(
+            "Values stay hidden until you reveal them, and they never go to logs or the assistant.",
+        )
+        .color(ctx.theme.palette.ink_3),
+    );
+}
+
+/// Applies the keys the keymap handed over to the list as shown.
+fn keys(ui: &mut Ui, state: &mut State, shown: &[&SecretRow], ctx: &ContentCtx<'_>) {
+    let step = i64::from(std::mem::take(&mut state.step));
+    let enter = std::mem::take(&mut state.open);
+    let Some(current) = ctx.view.current else {
+        return;
+    };
+    if step != 0 {
+        let position = state
+            .selected
+            .as_ref()
+            .and_then(|s| shown.iter().position(|r| s.is(r)));
+        let last = shown.len().saturating_sub(1);
+        let target = match position {
+            None => 0,
+            Some(index) => usize::try_from(
+                i64::try_from(index)
+                    .unwrap_or(i64::MAX)
+                    .saturating_add(step)
+                    .max(0),
+            )
+            .unwrap_or(0)
+            .min(last),
+        };
+        state.selected = shown.get(target).map(|r| Key::of(current, r));
+        // The pane follows the selection.
+        if let Some(key) = state.selected.clone() {
+            state.pane.select(key);
+        }
+        scroll_to(ui, target);
+    }
+    if enter && let Some(selected) = state.selected.clone() {
+        state.pane.expand(selected);
+    }
+}
+
+/// Scrolls the table so row `index` is in view.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn scroll_to(ui: &Ui, index: usize) {
+    let id = ui.make_persistent_id(Id::new("secrets-table"));
+    let mut scroll = egui::scroll_area::State::load(ui.ctx(), id).unwrap_or_default();
+    let top = table::row_height(ui.ctx()) * f32::from(u16::try_from(index).unwrap_or(u16::MAX));
+    let view = (ui.available_height() - table::HEADER_HEIGHT).max(table::row_height(ui.ctx()));
+    if top < scroll.offset.y {
+        scroll.offset.y = top;
+    } else if top + table::row_height(ui.ctx()) > scroll.offset.y + view {
+        scroll.offset.y = top + table::row_height(ui.ctx()) - view;
+    }
+    scroll.store(ui.ctx(), id);
+}

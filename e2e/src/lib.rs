@@ -1,11 +1,11 @@
-//! Live-cluster end-to-end support for lens-api. Run only by `e2e/run.sh` (rules E1, E4).
+//! Live-cluster end-to-end support for lensai-api. Run only by `e2e/run.sh` (rules E1, E4).
 //!
 //! Safety first: every [`Harness`] runs [`check_target`] before it makes an `Api`, and every
 //! `kubectl` or `helm` child it starts names the pinned kubeconfig AND the context. The owner's
 //! real clusters live in `~/.kube/config`; nothing here may ever reach them.
 
-use lens_api::{Api, SrelensBackend, Ticket, TicketPoll, Watch, kubeconfig_paths};
-use lens_core::{ContextId, ContextInfo, NamespaceScope, QueryResult, SystemClock};
+use lensai_api::{Api, SrelensBackend, Ticket, TicketPoll, Watch, kubeconfig_paths};
+use lensai_core::{ContextId, ContextInfo, NamespaceScope, QueryResult, SystemClock};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub mod scenario;
 
 /// The context `run.sh` builds when `E2E_CLUSTER` is not set.
-pub const DEFAULT_CONTEXT: &str = "kind-lens-e2e";
+pub const DEFAULT_CONTEXT: &str = "kind-lensai-e2e";
 
 /// How long a test waits for the cluster to show something before it fails.
 pub const WAIT: Duration = Duration::from_secs(60);

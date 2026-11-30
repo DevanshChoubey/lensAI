@@ -1,6 +1,6 @@
 # Code of conduct
 
-lens-oss is built by volunteers, for people who run Kubernetes clusters. Everyone who takes part,
+lensAI is built by volunteers, for people who run Kubernetes clusters. Everyone who takes part,
 in issues, pull requests, reviews and discussions, is expected to keep it a place where anyone
 can ask a question, report a problem or send a change without being put down.
 
@@ -22,7 +22,7 @@ can ask a question, report a problem or send a change without being put down.
 ## Reporting
 
 If someone's behaviour worries you, report it privately to the maintainer through
-[a private report](https://github.com/DevanshChoubey/lens-oss/security/advisories/new) on this
+[a private report](https://github.com/DevanshChoubey/lensAI/security/advisories/new) on this
 repository, starting the title with "Conduct:". Reports are read only by the maintainer and kept
 confidential.
 

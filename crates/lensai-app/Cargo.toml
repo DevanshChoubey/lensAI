@@ -1,0 +1,42 @@
+[package]
+name = "lensai-app"
+description = "lensAI desktop app (egui)."
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "AGPL-3.0-or-later"
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "lensai"
+path = "src/main.rs"
+
+[features]
+# `--demo`: the app can run on FixtureBackend's fictional clusters. On by default while there is no
+# other way to see the app without a kubeconfig; turn it off for a release that must never ship it.
+default = ["demo"]
+demo = ["lensai-api/fixtures"]
+
+[dependencies]
+lensai-api.workspace = true
+lensai-core.workspace = true
+# Local-time display; chrono is flagged unmaintained by cargo-deny (RUSTSEC-2026-0543).
+dirs.workspace = true
+jiff = { workspace = true, features = ["tz-system"] }
+egui.workspace = true
+eframe.workspace = true
+egui-phosphor.workspace = true
+anyhow.workspace = true
+regex.workspace = true
+rustls.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+# `wgpu` renders frames to PNG for the `screens` example; no test depends on a GPU.
+egui_kittest = { workspace = true, features = ["wgpu"] }
+lensai-api = { workspace = true, features = ["fixtures"] }
+
+[lints]
+workspace = true

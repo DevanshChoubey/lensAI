@@ -1,0 +1,458 @@
+//! A virtualised table (rule D10): only the rows in view are laid out, however many there are.
+//! It follows `.t` in `design/mock/index.html`: sticky header in `ink-3` 12 px, 10 px cell
+//! padding, a 1 px rule under each row, hover on `sheet-2`, selection on `accent-soft` with a
+//! 2 px accent bar on the left.
+//!
+//! The table knows nothing about pods. It lays out columns, draws the header and the row
+//! chrome, and calls back for each visible cell. Sorting is the caller's: the table reports a
+//! header click and draws the arrow.
+
+use crate::theme::Theme;
+use egui::{Align, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder, vec2};
+use egui_phosphor::regular::{CARET_DOWN, CARET_UP};
+use lensai_core::Density;
+
+/// Height of one compact body row: 8 px padding twice around a 19 px pill, plus the rule.
+const COMPACT_ROW_HEIGHT: f32 = 38.0;
+/// Height of one comfortable body row: 12 px padding twice (the mock's
+/// `html[data-density="comfortable"] .t td`), 8 px more than compact.
+const COMFORTABLE_ROW_HEIGHT: f32 = 46.0;
+
+fn density_id() -> egui::Id {
+    egui::Id::new("lens-table-density")
+}
+
+/// Sets the row density every table in this egui context draws with (Settings > Appearance).
+pub(crate) fn set_density(ctx: &egui::Context, density: Density) {
+    ctx.data_mut(|d| d.insert_temp(density_id(), density));
+}
+
+/// Height of one body row at the density in force; compact until [`set_density`] says otherwise.
+pub(crate) fn row_height(ctx: &egui::Context) -> f32 {
+    match ctx
+        .data(|d| d.get_temp::<Density>(density_id()))
+        .unwrap_or(Density::Compact)
+    {
+        Density::Compact => COMPACT_ROW_HEIGHT,
+        Density::Comfortable => COMFORTABLE_ROW_HEIGHT,
+    }
+}
+/// Height of the header row.
+pub(super) const HEADER_HEIGHT: f32 = 32.0;
+/// Cell padding on each side.
+const CELL_PAD: f32 = 10.0;
+
+/// One column.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Column {
+    /// The header text.
+    pub title: &'static str,
+    /// Width in points; `None` makes this the one flexible column, which takes what is left.
+    pub width: Option<f32>,
+    /// Narrowest the flexible column may get.
+    pub min_width: f32,
+    /// Right-aligned (numbers).
+    pub right: bool,
+    /// Whether the column is drawn at all (the Pods table drops Namespace inside one namespace).
+    pub enabled: bool,
+    /// Dropped when the window is too narrow (the mock's `narrow-hide`), last one first.
+    pub optional: bool,
+}
+
+/// How much of its width a fixed column keeps beside a side pane: the mock's table sizes its
+/// columns to their content there (`.split .t td{padding:7px 8px}`), which leaves the name more.
+const NARROWED_KEEP: f32 = 0.8;
+
+/// Prepares the columns for a list beside a side pane (the mock's `.split .t .opt`): optional
+/// columns go and the fixed ones tighten, so the flexible name column keeps more of the room.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn drop_optional(columns: &mut [Column]) {
+    for column in columns.iter_mut() {
+        if column.optional {
+            column.enabled = false;
+        } else if let Some(width) = column.width.as_mut() {
+            *width *= NARROWED_KEEP;
+        }
+    }
+}
+
+/// What a column sort is set to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Sort {
+    /// Index into the table's columns.
+    pub column: usize,
+    /// Largest first.
+    pub descending: bool,
+}
+
+impl Sort {
+    /// What a click on `column`'s header does: a new column sorts ascending, the same column
+    /// flips direction.
+    pub(super) fn clicked(self, column: usize) -> Self {
+        if self.column == column {
+            Self {
+                column,
+                descending: !self.descending,
+            }
+        } else {
+            Self {
+                column,
+                descending: false,
+            }
+        }
+    }
+}
+
+/// What the user did in one frame.
+#[derive(Debug, Default)]
+#[expect(
+    clippy::struct_field_names,
+    reason = "each field names what was clicked, and all of them are clicks"
+)]
+pub(super) struct TableEvents {
+    /// A body row was clicked (index into the rows as shown).
+    pub row_clicked: Option<usize>,
+    /// A body row was double-clicked (index into the rows as shown); `row_clicked` is set too.
+    pub row_double_clicked: Option<usize>,
+    /// A sortable header was clicked (index into the columns).
+    pub header_clicked: Option<usize>,
+}
+
+/// Which columns fit in `width`, in order. Optional columns are dropped from the right until the
+/// rest fit.
+pub(super) fn visible_columns(columns: &[Column], width: f32) -> Vec<usize> {
+    let mut shown: Vec<usize> = (0..columns.len())
+        .filter(|i| columns.get(*i).is_some_and(|c| c.enabled))
+        .collect();
+    let needed = |shown: &[usize]| -> f32 {
+        shown
+            .iter()
+            .filter_map(|i| columns.get(*i))
+            .map(|c| c.width.unwrap_or(c.min_width))
+            .sum()
+    };
+    while needed(&shown) > width {
+        let Some(pos) = shown
+            .iter()
+            .rposition(|i| columns.get(*i).is_some_and(|c| c.optional))
+        else {
+            break;
+        };
+        shown.remove(pos);
+    }
+    shown
+}
+
+/// The width of each shown column: fixed ones as given, the flexible one gets the rest.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn widths(columns: &[Column], shown: &[usize], total: f32) -> Vec<f32> {
+    let fixed: f32 = shown
+        .iter()
+        .filter_map(|i| columns.get(*i))
+        .filter_map(|c| c.width)
+        .sum();
+    shown
+        .iter()
+        .filter_map(|i| columns.get(*i))
+        .map(|c| c.width.unwrap_or_else(|| (total - fixed).max(c.min_width)))
+        .collect()
+}
+
+/// What a table needs besides its columns.
+pub(super) struct TableSpec<'a> {
+    /// Distinguishes this table's scroll state from others.
+    pub id: &'a str,
+    /// The columns, all of them; narrow windows hide the optional ones.
+    pub columns: &'a [Column],
+    /// The current sort, drawn as an arrow on its header.
+    pub sort: Sort,
+    /// How many rows there are.
+    pub row_count: usize,
+}
+
+/// Draws the table and returns what the user did. `selected(row)` says whether a row is
+/// highlighted; `cell(ui, row, column)` draws one cell of a visible row.
+pub(super) fn show(
+    ui: &mut Ui,
+    theme: &Theme,
+    spec: &TableSpec<'_>,
+    selected: &dyn Fn(usize) -> bool,
+    cell: &mut dyn FnMut(&mut Ui, usize, usize),
+) -> TableEvents {
+    show_titled(ui, theme, spec, None, selected, cell)
+}
+
+/// Like [`show`], with the header texts from `titles` (by column index) where the columns come
+/// from the server and their headings are not known at compile time. A column with no entry keeps
+/// its [`Column::title`].
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn show_titled(
+    ui: &mut Ui,
+    theme: &Theme,
+    spec: &TableSpec<'_>,
+    titles: Option<&[String]>,
+    selected: &dyn Fn(usize) -> bool,
+    cell: &mut dyn FnMut(&mut Ui, usize, usize),
+) -> TableEvents {
+    let total = ui.available_width();
+    let row_height = row_height(ui.ctx());
+    let shown = visible_columns(spec.columns, total);
+    let widths = widths(spec.columns, &shown, total);
+    let mut events = TableEvents {
+        header_clicked: header(ui, theme, spec, titles, &shown, &widths),
+        ..TableEvents::default()
+    };
+    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    egui::ScrollArea::vertical()
+        .id_salt(spec.id)
+        .auto_shrink([false, false])
+        .show_rows(ui, row_height, spec.row_count, |ui, range| {
+            for row in range {
+                let (rect, _) = ui.allocate_exact_size(vec2(total, row_height), Sense::hover());
+                let id = ui.id().with(("row", row));
+                let response = ui.interact(rect, id, Sense::click());
+                paint_row(ui, theme, rect, selected(row), response.hovered());
+                if response.clicked() {
+                    events.row_clicked = Some(row);
+                }
+                if response.double_clicked() {
+                    events.row_double_clicked = Some(row);
+                }
+                let mut x = rect.left();
+                for (col, width) in shown.iter().zip(&widths) {
+                    let cell_rect = Rect::from_min_size(
+                        egui::pos2(x, rect.top()),
+                        vec2(*width, row_height - 1.0),
+                    );
+                    x += width;
+                    let right = spec.columns.get(*col).is_some_and(|c| c.right);
+                    cell_ui(ui, cell_rect, right, |ui| cell(ui, row, *col));
+                }
+            }
+        });
+    events
+}
+
+/// Runs `add` in a cell: padded, vertically centred, clipped to the cell.
+fn cell_ui(ui: &mut Ui, rect: Rect, right: bool, add: impl FnOnce(&mut Ui)) {
+    let layout = if right {
+        Layout::right_to_left(Align::Center)
+    } else {
+        Layout::left_to_right(Align::Center)
+    };
+    let builder = UiBuilder::new()
+        .max_rect(rect.shrink2(vec2(CELL_PAD, 0.0)))
+        .layout(layout);
+    ui.scope_builder(builder, |ui| {
+        ui.set_clip_rect(ui.clip_rect().intersect(rect));
+        add(ui);
+    });
+}
+
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn paint_row(ui: &Ui, theme: &Theme, rect: Rect, selected: bool, hovered: bool) {
+    let p = &theme.palette;
+    let painter = ui.painter();
+    if selected {
+        painter.rect_filled(rect, 0.0, p.accent_soft);
+        let bar = Rect::from_min_size(rect.min, vec2(2.0, rect.height()));
+        painter.rect_filled(bar, 0.0, p.accent);
+    } else if hovered {
+        painter.rect_filled(rect, 0.0, p.sheet_2);
+    }
+    painter.hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, p.line),
+    );
+    if hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+}
+
+/// Draws the header row; returns the column whose header was clicked.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn header(
+    ui: &mut Ui,
+    theme: &Theme,
+    spec: &TableSpec<'_>,
+    titles: Option<&[String]>,
+    shown: &[usize],
+    widths: &[f32],
+) -> Option<usize> {
+    let p = &theme.palette;
+    let (rect, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), HEADER_HEIGHT), Sense::hover());
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, p.line),
+    );
+    let mut clicked = None;
+    let mut x = rect.left();
+    for (col, width) in shown.iter().zip(widths) {
+        let cell_rect = Rect::from_min_size(egui::pos2(x, rect.top()), vec2(*width, rect.height()));
+        x += width;
+        let Some(column) = spec.columns.get(*col) else {
+            continue;
+        };
+        let active = spec.sort.column == *col;
+        let colour = if active { p.ink } else { p.ink_3 };
+        cell_ui(ui, cell_rect, column.right, |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let arrow = active.then_some(if spec.sort.descending {
+                CARET_DOWN
+            } else {
+                CARET_UP
+            });
+            // In a right-to-left cell the first widget lands rightmost: arrow, then title.
+            let mut title = |ui: &mut Ui| {
+                let label = egui::Label::new(
+                    RichText::new(
+                        titles
+                            .and_then(|t| t.get(*col))
+                            .map_or(column.title, String::as_str),
+                    )
+                    .font(egui::FontId::proportional(12.0))
+                    .color(colour),
+                )
+                .sense(Sense::click());
+                let response = ui.add(label);
+                if response.clicked() {
+                    clicked = Some(*col);
+                }
+                response.on_hover_cursor(egui::CursorIcon::PointingHand);
+            };
+            let mark = |ui: &mut Ui| {
+                if let Some(glyph) = arrow {
+                    ui.label(RichText::new(glyph).size(12.0).color(p.ink_2));
+                }
+            };
+            if column.right {
+                mark(ui);
+                title(ui);
+            } else {
+                title(ui);
+                mark(ui);
+            }
+        });
+    }
+    clicked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn col(width: Option<f32>, optional: bool) -> Column {
+        Column {
+            title: "c",
+            width,
+            enabled: true,
+            min_width: 100.0,
+            right: false,
+            optional,
+        }
+    }
+
+    // provenance: derived from the mock's `narrow-hide` (optional columns go when narrow) and
+    // plain arithmetic on the widths below.
+    #[test]
+    fn narrow_windows_drop_optional_columns_from_the_right() {
+        let columns = [
+            col(None, false),
+            col(Some(100.0), false),
+            col(Some(100.0), true),
+            col(Some(100.0), true),
+        ];
+        assert_eq!(visible_columns(&columns, 400.0), vec![0, 1, 2, 3]);
+        assert_eq!(visible_columns(&columns, 399.0), vec![0, 1, 2]);
+        assert_eq!(visible_columns(&columns, 299.0), vec![0, 1]);
+        // Nothing optional left to drop: the rest stay, the window just clips.
+        assert_eq!(visible_columns(&columns, 10.0), vec![0, 1]);
+    }
+
+    #[test]
+    fn the_flexible_column_takes_what_is_left_but_not_less_than_its_minimum() {
+        let columns = [col(None, false), col(Some(100.0), false)];
+        assert_eq!(widths(&columns, &[0, 1], 500.0), vec![400.0, 100.0]);
+        assert_eq!(widths(&columns, &[0, 1], 150.0), vec![100.0, 100.0]);
+    }
+
+    #[test]
+    fn a_header_click_flips_the_same_column_and_resets_a_new_one() {
+        let sort = Sort {
+            column: 0,
+            descending: false,
+        };
+        assert!(sort.clicked(0).descending);
+        assert!(!sort.clicked(0).clicked(0).descending);
+        assert_eq!(
+            sort.clicked(2),
+            Sort {
+                column: 2,
+                descending: false
+            }
+        );
+    }
+
+    // provenance: derived from the owner's feedback ("a right pane should open in single click")
+    // and the mock's rule (design/mock/NOTES.md, Object side pane): a click on a widget inside a
+    // row (the select checkbox) belongs to that widget; only a click elsewhere on the row is a
+    // row click that opens the pane.
+    #[test]
+    fn a_checkbox_inside_a_row_is_not_a_row_click_but_the_rest_of_the_row_is() {
+        use egui_kittest::{Harness, kittest::Queryable};
+        let columns = [
+            Column {
+                title: "",
+                width: Some(200.0),
+                enabled: true,
+                min_width: 200.0,
+                right: false,
+                optional: false,
+            },
+            col(None, false),
+        ];
+        let mut harness = Harness::new_ui_state(
+            |ui, state: &mut (bool, Option<usize>)| {
+                let spec = TableSpec {
+                    id: "t",
+                    columns: &columns,
+                    sort: Sort {
+                        column: 1,
+                        descending: false,
+                    },
+                    row_count: 2,
+                };
+                let events = show(
+                    ui,
+                    &Theme::light(),
+                    &spec,
+                    &|_| false,
+                    &mut |ui, row, col| match (row, col) {
+                        (0, 0) => {
+                            ui.checkbox(&mut state.0, "Select row zero");
+                        }
+                        (_, 1) => {
+                            ui.add(egui::Label::new(format!("row {row}")).selectable(false));
+                        }
+                        _ => {}
+                    },
+                );
+                if events.row_clicked.is_some() {
+                    state.1 = events.row_clicked;
+                }
+            },
+            (false, None),
+        );
+        harness.run();
+        harness.get_by_label("Select row zero").click();
+        harness.run_steps(3);
+        assert!(harness.state().0, "the checkbox took the click");
+        assert_eq!(harness.state().1, None, "and the row did not");
+        harness.get_by_label("row 1").click();
+        harness.run_steps(3);
+        assert_eq!(harness.state().1, Some(1));
+    }
+}
