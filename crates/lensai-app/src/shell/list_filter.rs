@@ -24,6 +24,25 @@ pub struct FilterSpec<'a> {
     pub total: usize,
     /// Whether the namespace is matched too (the list spans namespaces).
     pub by_namespace: bool,
+    /// The placeholder, naming what is matched, for a list that matches more than the name and
+    /// the namespace ("Filter by name, kind or namespace"). `None` is the Wave 14 wording, from
+    /// `by_namespace`.
+    pub hint: Option<&'a str>,
+    /// Whether `↓` and `Enter` in the field move to the rows: the field lets go of the keyboard
+    /// and [`super::ContentCtx::filter_field`] returns true, for the screen to step its selection
+    /// to the first row shown (the mock's `moveSel(1)`).
+    pub to_rows: bool,
+}
+
+/// Whether `filter` is empty or one of `fields` contains it, ignoring case (the mock's `lfAny`).
+/// The screen passes only what its row shows, so nothing else (a Secret's keys or values) can
+/// ever match.
+pub fn matches_any<'a>(filter: &str, fields: impl IntoIterator<Item = &'a str>) -> bool {
+    let needle = filter.trim().to_lowercase();
+    needle.is_empty()
+        || fields
+            .into_iter()
+            .any(|field| field.to_lowercase().contains(&needle))
 }
 
 /// Below this much room in the header row the field goes under it, at the top of the list.
@@ -48,14 +67,15 @@ fn take_focus(ctx: &egui::Context) -> bool {
 }
 
 /// Draws the field into `free` (the header row's room left of the state) or, without enough
-/// room, into `ui` itself. Returns the right edge it took in the row, if it drew there.
+/// room, into `ui` itself. Returns the right edge it took in the row, if it drew there, and
+/// whether `↓` or `Enter` moved from the field to the rows (only with [`FilterSpec::to_rows`]).
 pub(super) fn show(
     ui: &mut Ui,
     theme: &Theme,
     free: Option<Rect>,
     (id, text): (Id, &mut String),
     spec: &FilterSpec<'_>,
-) -> Option<f32> {
+) -> (Option<f32>, bool) {
     if let Some(free) = free.filter(|r| r.width() >= MIN_ROOM) {
         let mut row = ui.new_child(
             UiBuilder::new()
@@ -63,16 +83,53 @@ pub(super) fn show(
                 .layout(Layout::left_to_right(Align::Center)),
         );
         row.set_clip_rect(free);
-        field(&mut row, theme, (id, text), spec);
-        Some(row.min_rect().right())
+        let down = field(&mut row, theme, (id, text), spec);
+        (Some(row.min_rect().right()), down)
     } else {
-        field(ui, theme, (id, text), spec);
+        let down = field(ui, theme, (id, text), spec);
         ui.add_space(8.0);
-        None
+        (None, down)
     }
 }
 
-fn field(ui: &mut Ui, theme: &Theme, (id, text): (Id, &mut String), spec: &FilterSpec<'_>) {
+/// `↓` or `Enter` pressed while the field has the keyboard: the field lets go of it, and the
+/// press is the field's (a list key would otherwise see it too).
+fn leave_to_rows(ui: &Ui, id: Id) -> bool {
+    if !ui.memory(|m| m.has_focus(id)) {
+        return false;
+    }
+    let pressed = ui.input_mut(|i| {
+        i.consume_key(Modifiers::NONE, Key::ArrowDown) || i.consume_key(Modifiers::NONE, Key::Enter)
+    });
+    if pressed {
+        ui.memory_mut(|m| m.surrender_focus(id));
+        ui.ctx().request_repaint();
+    }
+    pressed
+}
+
+/// The placeholder: the screen's own, or the Wave 14 wording.
+fn hint<'a>(spec: &FilterSpec<'a>) -> &'a str {
+    spec.hint.unwrap_or(if spec.by_namespace {
+        "Filter by name or namespace"
+    } else {
+        "Filter by name"
+    })
+}
+
+/// Esc in the field: clears its text, or, when it is empty, leaves the field.
+fn escape(ui: &mut Ui, response: &egui::Response, text: &mut String) {
+    if response.has_focus() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if text.is_empty() {
+            response.surrender_focus();
+        } else {
+            text.clear();
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+fn field(ui: &mut Ui, theme: &Theme, (id, text): (Id, &mut String), spec: &FilterSpec<'_>) -> bool {
     let p = &theme.palette;
     let on = !text.trim().is_empty();
     let (fill, line) = if on {
@@ -80,11 +137,8 @@ fn field(ui: &mut Ui, theme: &Theme, (id, text): (Id, &mut String), spec: &Filte
     } else {
         (p.sheet, p.line_2)
     };
-    let hint = if spec.by_namespace {
-        "Filter by name or namespace"
-    } else {
-        "Filter by name"
-    };
+    let hint = hint(spec);
+    let mut down = false;
     Frame::new()
         .fill(fill)
         .stroke(Stroke::new(1.0, line))
@@ -106,6 +160,7 @@ fn field(ui: &mut Ui, theme: &Theme, (id, text): (Id, &mut String), spec: &Filte
                     inert(ui, theme, text, (hint, width));
                     return;
                 }
+                down = spec.to_rows && leave_to_rows(ui, id);
                 let response = TextEdit::singleline(text)
                     .id(id)
                     .hint_text(hint)
@@ -126,16 +181,7 @@ fn field(ui: &mut Ui, theme: &Theme, (id, text): (Id, &mut String), spec: &Filte
                 if take_focus(ui.ctx()) {
                     response.request_focus();
                 }
-                if response.has_focus()
-                    && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
-                {
-                    if text.is_empty() {
-                        response.surrender_focus();
-                    } else {
-                        text.clear();
-                        ui.ctx().request_repaint();
-                    }
-                }
+                escape(ui, &response, text);
                 if response.changed() {
                     // The screen counted with the text it had; draw again with the new one.
                     ui.ctx().request_repaint();
@@ -156,6 +202,7 @@ fn field(ui: &mut Ui, theme: &Theme, (id, text): (Id, &mut String), spec: &Filte
                 }
             });
         });
+    down
 }
 
 /// The field's look without the field: its text, or the hint, painted.

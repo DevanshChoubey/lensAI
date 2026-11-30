@@ -36,7 +36,7 @@ pub use freshness::{
 };
 pub use header::{HeaderText, Note, ROW_HEIGHT, edge as header_edge, header_text};
 pub use list_filter::request_focus as request_filter_focus;
-pub use list_filter::{FilterSpec, forget_focus as forget_filter_focus};
+pub use list_filter::{FilterSpec, forget_focus as forget_filter_focus, matches_any};
 pub(crate) use scope::open_picker;
 pub use scope::{NamespaceChoices, namespace_choices, scope_label};
 pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, OpsScreen, Screen, server_host};
@@ -269,17 +269,19 @@ impl ContentCtx<'_> {
     }
 
     /// Draws the list filter in the header row, left of the freshness state, or at the top of the
-    /// list when the row has no room.
-    pub fn filter_field(&mut self, ui: &mut Ui, spec: &FilterSpec<'_>) {
+    /// list when the row has no room. Returns true when `↓` or `Enter` moved from the field to
+    /// the rows ([`FilterSpec::to_rows`]): the screen then steps its selection down one row.
+    pub fn filter_field(&mut self, ui: &mut Ui, spec: &FilterSpec<'_>) -> bool {
         let id = egui::Id::new(("list-filter", self.nav));
         let free = self.header.get();
-        let right = list_filter::show(ui, &self.theme, free, (id, &mut self.filter), spec);
+        let (right, down) = list_filter::show(ui, &self.theme, free, (id, &mut self.filter), spec);
         if let (Some(free), Some(right)) = (free, right) {
             self.header.set(Some(egui::Rect::from_min_max(
                 egui::pos2(right, free.top()),
                 free.max,
             )));
         }
+        down
     }
 
     /// The freshness state in the header row on the first call while the row has room, else the

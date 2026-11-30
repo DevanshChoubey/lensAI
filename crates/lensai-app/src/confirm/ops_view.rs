@@ -30,7 +30,8 @@ fn tone(d: &OpsDialog) -> Tone {
     d.facts.as_ref().map_or(Tone::Info, |f| Tone::of(f.risk))
 }
 
-fn words(d: &OpsDialog) -> Words {
+/// The dialog's title, subtitle and, where it stopped, the banner's lines.
+pub(super) fn words(d: &OpsDialog) -> Words {
     let plain = |subtitle: &str| Words {
         title: format!("{}?", d.verb),
         subtitle: subtitle.to_owned(),
@@ -286,7 +287,7 @@ fn footer(ui: &mut Ui, d: &OpsDialog, theme: &Theme, reaction: &mut Reaction) {
             ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 go_button(ui, d, theme, reaction);
-                cancel_button(ui, d, theme, reaction);
+                cancel_button(ui, theme, (d.is_report(), d.is_in_flight()), reaction);
             });
         })
         .response
@@ -295,9 +296,15 @@ fn footer(ui: &mut Ui, d: &OpsDialog, theme: &Theme, reaction: &mut Reaction) {
         .hline(rect.x_range(), rect.top(), Stroke::new(1.0, p.line));
 }
 
-fn cancel_button(ui: &mut Ui, d: &OpsDialog, theme: &Theme, reaction: &mut Reaction) {
+/// Cancel, or Close once the dialog only reports; off while a write is on its way.
+pub(super) fn cancel_button(
+    ui: &mut Ui,
+    theme: &Theme,
+    (report, in_flight): (bool, bool),
+    reaction: &mut Reaction,
+) {
     let p = theme.palette;
-    let label = if d.is_report() { "Close" } else { "Cancel" };
+    let label = if report { "Close" } else { "Cancel" };
     let mut job = LayoutJob::default();
     job.append(
         label,
@@ -314,7 +321,7 @@ fn cancel_button(ui: &mut Ui, d: &OpsDialog, theme: &Theme, reaction: &mut React
         .stroke(Stroke::new(1.0, p.line_2))
         .corner_radius(CornerRadius::same(theme.radii.m))
         .min_size(vec2(0.0, theme.spacing.control_height));
-    if ui.add_enabled(!d.is_in_flight(), button).clicked() {
+    if ui.add_enabled(!in_flight, button).clicked() {
         reaction.press(Press::Cancel);
     }
 }

@@ -178,6 +178,8 @@ pub(super) fn show(
                     shown,
                     total: rows.len(),
                     by_namespace,
+                    hint: None,
+                    to_rows: false,
                 },
             );
             if !rows.is_empty() {

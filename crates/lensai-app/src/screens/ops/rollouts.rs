@@ -123,6 +123,8 @@ fn filtered<'a>(
             shown: shown.len(),
             total: items.len(),
             by_namespace,
+            hint: None,
+            to_rows: false,
         },
     );
     if items.is_empty() {
