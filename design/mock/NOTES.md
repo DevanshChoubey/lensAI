@@ -428,6 +428,9 @@ to the table header on Pods, 130 px on Rollouts. After: one header row; the tabl
 - **No rows match:** only when the list has rows and the filter hides all of them: "No rollouts match
   “zz-nothing”. The list has 3 rollouts; the filter hides all of them. This is the filter, not an empty cluster."
   with Clear filter (Esc). It never stands in for the empty, forbidden, partial or not-installed states.
+- **Namespace picker filter** (a second reading of "search namespaces"): the Namespace scope dialog (`N`) opens with
+  a "Filter namespaces" field focused; rows that do not match hide, ticked namespaces stay ticked and Apply uses
+  every tick; "No namespaces match" when none does. Shot: `after-ns-picker-filter.png`.
 - **Pods toolbar** keeps its own row for the status segments, Columns and Delete selected; on other lists Columns
   moved into the header row, so they have no toolbar row.
 - Deep links (add `&theme=dark&mockmin=1` for screenshots): `#screen=pods`, `#screen=rollout`,
