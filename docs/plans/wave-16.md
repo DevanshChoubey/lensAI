@@ -1,0 +1,201 @@
+# Wave 16: Prometheus as a metrics source
+
+Supersedes task 13f (`docs/plans/wave-13.md`). Design approved by the owner on 2026-12-01; this plan
+records the decisions, the phases, the rules each step leans on, the tests with their provenance and
+what stays open.
+
+Done when:
+
+- **History comes from a Prometheus the cluster already runs** (kube-prometheus-stack, Prometheus
+  Operator, VictoriaMetrics), reached through the API server's service proxy, or through a
+  port-forward when the user chose it after the proxy could not reach the pod. Pod detail shows 1 h
+  of CPU, memory and restarts (phase 1); nodes, workloads and PVCs follow (phase 2).
+- **Every figure says where it came from** (metrics-server or Prometheus, with the sample time).
+  Sources are never merged or averaged.
+- **Nothing a model writes is ever sent as PromQL.** The assistant, MCP and the twin ask for a named
+  query from a closed enum (phase 3); the PromQL lives in one table in `lensai-api`.
+- **Every failure is its own state** (A1): not checked, forbidden by RBAC, refused by an auth proxy,
+  control plane cannot reach the pod, unreachable, exporter missing, off. Never an empty chart.
+- **lensAI never requires installing a metrics stack.** Without Prometheus the app shows
+  metrics-server's "now" figures, labelled, and says history needs a Prometheus the cluster already
+  runs. lensAI installs nothing, offers no install button and downloads nothing for metrics.
+
+## Owner decisions (2026-12-01)
+
+1. **Source:** an in-cluster Prometheus (kube-prometheus-stack, Prometheus Operator,
+   VictoriaMetrics) through the API-server service proxy
+   (`/api/v1/namespaces/<ns>/services/<svc>:<port>/proxy/`).
+2. **Port-forward when the control plane cannot reach the pod (decided, nothing open):** when the
+   service proxy answers but the API server cannot reach the Prometheus pod
+   (`ControlPlaneCannotReach`), lensAI **asks with one click** before using a port-forward. It never
+   switches by itself. The choice is stored per context in the `MetricsSource` setting
+   (`transport: PortForward`), so after that one click the context keeps using the port-forward.
+   This replaces the design's "port-forward fallback: off, later phase": the transport type and the
+   classification are phase 0, the port-forward wiring (through the existing `forward.rs`) is
+   phase 1, no longer phase 5.
+3. **AI, MCP and the twin use named queries only** (a closed enum). Model-written PromQL is never
+   accepted. The dormant `k8s.prometheusQuery` entry in the in-process agent's allowlist
+   (`crates/lensai-llm/src/invoker.rs`) is removed and fenced (phase 0).
+4. **First user-visible step: pod charts** (1 h of CPU, memory and restarts on pod detail). AI tools
+   come in phase 3.
+5. **Charts are drawn in egui by us.** No `egui_plot`, no new crate.
+6. **External URL** (Thanos, Mimir, Grafana Cloud) later, only when the user types one for a context;
+   the Offline switch blocks it. AMP / SigV4 deferred.
+7. **Precedence:** metrics-server stays the source for "now" figures (Overview, Nodes columns, HPA).
+   Prometheus gives history, network, disk and restarts over time. Every figure is labelled with its
+   source; sources are never merged or averaged. Without metrics-server, "now" cells may come from
+   Prometheus, labelled "from Prometheus, sampled T".
+8. **Detection runs when a metrics screen is first opened**, not when a context is opened (D6).
+9. **PvcNearFull / IR-4** is reopened through kubelet volume stats (later phase).
+10. **A multi-cluster store with no selector is `Unsupported`** until the user sets a selector
+    (phase 4).
+11. **The e2e test on kind needs a pinned Prometheus image download.** Ask the owner first (later).
+
+## Networking failures this handles, and how each is diagnosed
+
+The service proxy is two hops: lensAI to the API server (the connection every other screen uses),
+then the API server to the Prometheus pod's IP and port. Each hop fails differently, and each
+failure is a distinct `MetricsSourceStatus` (A1). Classification reads the **body shape first**, then
+the status code: a Prometheus envelope (`{"status": "error", "errorType": ...}`) is Prometheus's own
+answer even on a 503 (its query timeout); a Kubernetes `Status` object is the API server speaking;
+anything else came from whatever sits behind the proxy.
+
+| What happened | What lensAI sees | Status | What the user can do |
+|---|---|---|---|
+| The user may not use `services/proxy` | 403 with a `Status` object, reason `Forbidden` | `ProxyForbidden` | Ask for `get` on `services/proxy` in that namespace. Port-forward is not offered for this (open item 1). |
+| The API server cannot reach the pod: CNI overlay not routable from the control plane (Calico or a custom CNI on EKS), private GKE without the firewall rule from the control plane to the node port, a security group or NetworkPolicy blocking control plane to node:9090 | 503 (or 500) `Status` whose message reads "error trying to reach service: dial tcp ...: i/o timeout / connection refused / no route to host" | `ControlPlaneCannotReach { detail }` | One click: "Use a port-forward instead" (API server to kubelet to pod, which does not need the control plane on the pod network). Stored per context. |
+| No ready pod behind the Service | 503 `Status`, "no endpoints available for service" | `Unreachable { detail }` | Check the Prometheus pods. |
+| An auth proxy in front of Prometheus (kube-rbac-proxy, oauth2-proxy) refuses the caller | 401 or 403 whose body is not a `Status` object | `BackendAuthRefused` | Grant the user the proxy's permission, or point lensAI at the unprotected port. |
+| The API server itself refuses the credentials | 401 `Status` | not a metrics state: the context's normal `AuthExpired` | Sign in again. |
+| Prometheus answers with an error | Prometheus envelope, `status: "error"` (any HTTP code) | a query error with `errorType` and `error`, not a source state | Depends on the error (bad query is a bug in our table; timeout: try a shorter range). |
+| The answer is too large or too slow | more than 4 MiB, or more than 10 s | a query error (`BodyTooLarge`, `Timeout`) | Shorter range. |
+
+Provenance: the `Status` object shape and the `Forbidden` and `Unauthorized` reasons are `derived`
+from the Kubernetes API conventions (read 2026-12-01). The 503 proxy messages ("error trying to reach
+service", "no endpoints available for service") are **not documented** on the pages read, so those
+expected values are `pending` until observed on a real cluster (open item 4).
+
+## Types (phase 0)
+
+**lensai-core `metrics`** (new module):
+
+- `MetricQuery`: closed enum. Pod/container: `CpuUsage`, `MemoryWorkingSet` (cAdvisor), `Restarts`,
+  `OomKills`, `LastTerminatedReason` (kube-state-metrics), `NetRx`, `NetTx`, `FsRead`, `FsWrite`.
+  Node: `CpuUsed`, `MemAvailable`, `FsFree` (node-exporter), `PodCount`. PVC: `VolumeUsedBytes`,
+  `VolumeCapacityBytes`. Each has a `MetricUnit` (`Millicores`, `Bytes`, `BytesPerSecond`, `Count`)
+  and a target scope.
+- `MetricTarget`: `Pod(ObjectRef)`, `Workload(ObjectRef)`, `Node(String)`, `Pvc(ObjectRef)`.
+  Workload queries are the pod queries summed over the pods the engine resolves through owners
+  (IR-3), never by name match.
+- `MetricRange` (15 m, 1 h, 6 h, 24 h, 7 d) with `step = max(15 s, ceil(range / 250))`.
+- `MetricSeries { labels, unit, points }`, `MetricPoint { at_unix_seconds, value: i64 }`. Integer
+  units only (A8), rounded up. `MetricGap` names what a partial answer is missing (non-finite or
+  unreadable samples, series beyond 8 dropped, no data before T, Prometheus warnings).
+- `MetricSource`: `MetricsServer` or `Prometheus(PrometheusEndpoint)`, where the endpoint carries
+  namespace, Service, port, flavour and `MetricsTransport`.
+- `MetricsTransport`: `ServiceProxy` or `PortForward`.
+- `MetricsSourceStatus`: `NotChecked`, `Detected { candidates }`, `Configured`,
+  `Reachable { flavour, version }`, `ProxyForbidden`, `BackendAuthRefused`,
+  `ControlPlaneCannotReach { detail }`, `Unreachable { detail }`, `ExportersMissing { which }`,
+  `Off`.
+- `MetricsSource` (per-context setting): `Auto`, `InCluster { namespace, service, port, transport }`,
+  `Off`. `External { ... }` is phase 4.
+- `quantity::parse_sample_scaled(text, scale)`: exact decimal-string to integer, rounded up, no f64;
+  `NaN` and the infinities are a distinct `NonFinite` result; SI suffixes are refused.
+
+**lensai-kube `prometheus`**: typed `thiserror` errors; sample values kept as validated decimal
+strings (no f64 in the API); non-finite or unparseable samples make the answer partial; a forbidden or
+failed Service list is an error, never "none found"; a range query with the provider limits (range
+5 min to 7 d, step at least 15 s, at most 250 points, at most 8 series); a 4 MiB body cap and a 10 s
+timeout; the proxy failure classification above.
+
+**lensai-api `metrics`**: `queries.rs` holds the named-query PromQL table, one module, each query
+declaring the series and labels it needs; the capability-probe query builder
+(`count by (__name__)` over the needed metrics) and its verdict (`Unsupported { "kube-state-metrics
+not scraped: <metric> has no series" }`); the conversion from decimal strings to integer series; the
+mapping from a proxy failure to `MetricsSourceStatus`. `ClusterBackend` gains
+`prometheus_query_range` and `prometheus_probe` (interface requests, below), taking a `MetricQuery`
+and a `MetricTarget`, never a PromQL string, answering `not wired yet` by default.
+
+## Query layer rules
+
+- cAdvisor queries filter `container!="",container!="POD"`. A node-exporter join needs a `node`
+  label; it is never inferred from `instance`.
+- Label values are escaped as the provider templates do (`lensai-plugin-host` `render`): a backslash
+  and a double quote get a backslash; inside a regex matcher the value is first quoted as Go's
+  `regexp.QuoteMeta` does. A value with a control character is refused, not sent.
+- Ranges: 15 m, 1 h, 6 h, 24 h, 7 d; `step = max(15 s, range / 250)` rounded up, end aligned to the
+  step. At most 8 series; more is `Partial` naming the dropped ones. Gaps are never interpolated. A
+  range beyond retention is `Partial { "no data before T" }`.
+- Single-flight cache keyed by (context, source, query, target, range, step), TTL one step (15 s for
+  instant queries), at most 4 queries in flight per source, 10 s timeout, 4 MiB body cap (phase 2 for
+  the cache; timeout and cap in phase 0).
+- `services/proxy` Forbidden is typed distinctly; phase 1 confirms it with a SelfSubjectAccessReview.
+
+## Phases
+
+0. **(this change)** Bring `prometheus.rs` up to the rules; the core types (with
+   `MetricsTransport` and `ControlPlaneCannotReach`); the decimal parser; the range query; the
+   named-query table; the probe builder; the proxy failure classification; the interface requests;
+   fence the invoker allowlist. **No UI.**
+1. Auto-detect and the service proxy; the user picks or confirms in Settings → Context → Metrics
+   source; **port-forward through the existing `forward.rs`, offered with one click after
+   `ControlPlaneCannotReach`, the choice stored per context**; pod detail shows 1 h of CPU, memory
+   and restarts, drawn in egui. Mock first (F5).
+2. Node, workload and PVC queries, network and disk, all ranges, the cache, source labels.
+3. `read_metric` (assistant `ReadTool`), `query_metric` (MCP), twin IR-2, memory baseline, OOM peak.
+4. External URL with bearer or basic auth, Mimir tenant, cluster selector.
+5. SigV4 (AMP).
+
+### UI states for the phase 1 mock
+
+- **Settings → Context → Metrics source:** one state per `MetricsSourceStatus` variant, including
+  `ControlPlaneCannotReach` with its one-click "Use a port-forward instead"; several candidates (the
+  user picks one); the transport in use; Off.
+- **Pod detail charts:** loading; values with source and sample time; gaps; partial (series capped,
+  or retention); Unsupported with its reason ("kube-state-metrics not scraped ..."); "metrics-server
+  only: now, no history"; Off; proxy forbidden; control plane cannot reach (with the button).
+- Range picker: 15 m, 1 h, 6 h, 24 h, 7 d (phase 1 may ship 1 h only; the mock shows the picker).
+
+## Tests (E, A6)
+
+| Area | Provenance |
+|---|---|
+| Response format edge cases: error inside a 200, scalar, `NaN`, infinities, exponent values (`1e+00`), empty matrix, warnings | `derived` from the Prometheus HTTP API page, https://prometheus.io/docs/prometheus/latest/querying/api/, read 2026-12-01. The page names `NaN`, `Inf` and `-Inf` and shows `"1e+00"`; the literal `+Inf` spelling is not on it, so that one spelling is `pending`. |
+| Decimal parser: exact values, rounding up, overflow, refusal of SI suffixes | `derived`, worked by hand in the test; proptest over integer parts. |
+| Range limits and step | `derived` from `lensai-registry/src/extensions/providers.rs:37-45` and the design's step rule, worked in the test. |
+| `Status` object, 403 Forbidden, 401 Unauthorized | `derived` from the Kubernetes API conventions (`kubernetes/community` `api-conventions.md`, read 2026-12-01). |
+| 503 "error trying to reach service ...", "no endpoints available" | `pending` (not documented on the pages read; observe on a real cluster). |
+| Named-query PromQL: the cAdvisor filter, the `node` label requirement, escaping, every variant built | `derived` from the design. Metric and label names (cAdvisor, kube-state-metrics, node-exporter, kubelet) are `pending` until checked against each exporter's docs or a recording. |
+| Real cluster recordings under `testdata/prometheus/<flavour>-<version>/` | `pending` (owner-run cluster). |
+| No model-facing allowlist carries free PromQL | structural, no expected value. |
+
+FixtureBackend scenarios (present, proxy forbidden, backend auth refused, control plane cannot reach,
+kube-state-metrics missing, several candidates, both sources present and disagreeing), the injected
+`Clock` for the cache and kittest for every mock state are phases 1 and 2.
+
+## Rules this wave leans on
+
+- **A1:** forbidden, cannot reach, unreachable, exporter missing and "none found" are distinct;
+  non-finite or unreadable samples make the answer partial and say so. **A3:** closed enums, no
+  `_ =>`. **A6:** provenance above. **A7:** series sorted by labels. **A8:** no floats; integer
+  units, rounded up. **A10:** the model only names a query.
+- **B2, B3, B6:** no panics in library code, `thiserror` errors, documented public items.
+- **C2, C3, C5, C8:** lensai-app talks to `lensai-api` only; no new trait; units and statuses come
+  from the engine; trait changes through `docs/interface-requests.md`.
+- **D5:** response bodies are untrusted: capped at 4 MiB, parsed without panics. **D6:** detection
+  only when a metrics screen opens; nothing installed, nothing downloaded.
+- **E3, E7:** no test loosened; fictional names only.
+
+## Open items
+
+1. **Port-forward after `ProxyForbidden`.** The 2026-12-01 decisions cover `ControlPlaneCannotReach`
+   only. Whether a user without `services/proxy` but with `pods/portforward` is offered the same one
+   click is not decided. Default: not offered.
+2. **Fuzzing.** The repo has no `cargo-fuzz` setup; the parser gets a deterministic never-panics test
+   and proptest in phase 0. A fuzz target is open.
+3. **Workload targets** are `Unsupported` until IR-3 (`pod_controllers`) is wired.
+4. **Proxy error wording** (503 bodies) is `pending` until observed on a cluster where the control
+   plane cannot reach the pod network.
+5. **Exporter metric names** in the query table are `pending` (see Tests).
+6. The kind e2e needs a pinned Prometheus image download: owner's yes first.
