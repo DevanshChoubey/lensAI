@@ -4,31 +4,42 @@
 
 use lensai_core::McpActivity;
 use std::collections::VecDeque;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
+#[cfg(any(unix, test))]
+use std::time::SystemTime;
 
 /// Tool calls one client may make in one [`RATE_WINDOW`].
+#[cfg(any(unix, test))]
 pub(crate) const RATE_CALLS: usize = 120;
 /// The window [`RATE_CALLS`] counts over.
+#[cfg(any(unix, test))]
 pub(crate) const RATE_WINDOW: Duration = Duration::from_secs(60);
 /// Lines of activity kept; the oldest go first.
+#[cfg(any(unix, test))]
 pub(crate) const ACTIVITY_CAP: usize = 500;
 /// The longest message line accepted, in bytes. An Edit YAML proposal carries a whole object.
+#[cfg(any(unix, test))]
 pub(crate) const MAX_LINE: usize = 1024 * 1024;
 /// The most connections open at once, over every client.
+#[cfg(unix)]
 pub(crate) const MAX_CONNECTIONS: usize = 16;
 /// The most bytes of text one call returns; longer results are cut by entries and say so.
+#[cfg(any(unix, test))]
 pub(crate) const RESULT_BYTES_CAP: usize = 64 * 1024;
 /// How long a proposal waits for the user before it expires.
 pub(crate) const PROPOSAL_TTL: Duration = Duration::from_mins(15);
 /// How long the first line (the bridge's hello) may take.
+#[cfg(any(unix, test))]
 pub(crate) const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A sliding-window call counter for one client.
 #[derive(Debug, Default)]
+#[cfg(any(unix, test))]
 pub(crate) struct RateLimiter {
     calls: VecDeque<SystemTime>,
 }
 
+#[cfg(any(unix, test))]
 impl RateLimiter {
     /// Counts a call at `now` and says whether it is within budget. A call over budget is not
     /// counted, so a client that keeps calling is not locked out past the window.
@@ -56,6 +67,7 @@ pub(crate) struct ActivityLog {
 }
 
 impl ActivityLog {
+    #[cfg(any(unix, test))]
     pub(crate) fn push(&mut self, line: McpActivity) {
         self.lines.push_front(line);
         self.lines.truncate(ACTIVITY_CAP);

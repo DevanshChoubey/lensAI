@@ -296,6 +296,7 @@ pub use ai_cli::{AiCliMcp, AiCliRequest};
 pub use delivery::ATTENTION_AFTER;
 pub use delivery_actions::{DeliveryPlan, DeliveryPrepareError};
 pub use mcp::{McpPlan, McpPlanKind, McpReview};
+#[cfg(any(unix, test))]
 pub(crate) use mcp_reads::read_more;
 mod delivery_watch;
 pub use delivery_watch::MappedWatch;
@@ -314,6 +315,7 @@ mod wave7;
 pub use wave7::ProposalReview;
 mod kinds;
 mod mcp;
+#[cfg(any(unix, test))]
 mod mcp_reads;
 mod merge;
 mod merge_patch;
