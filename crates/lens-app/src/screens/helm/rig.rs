@@ -111,14 +111,6 @@ impl Rig {
         self.click_like(text);
     }
 
-    /// Types `text` into the dialog's typed-name field.
-    pub(super) fn type_name(&mut self, text: &str) {
-        self.h
-            .get_by_role(egui::accesskit::Role::TextInput)
-            .type_text(text);
-        self.h.run_steps(3);
-    }
-
     /// Whether the button labelled `label` (exact) is disabled.
     pub(super) fn disabled(&self, label: &str) -> bool {
         use egui_kittest::kittest::NodeT;

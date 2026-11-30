@@ -69,6 +69,7 @@ impl Api {
         self.spawn_ticket(span, async move {
             if let Some(reason) = gate_refusal(
                 plan.target(),
+                crate::production::ChangeKind::SecretReveal,
                 plan.epoch(),
                 plan.needs_typed_name(),
                 &confirmation,

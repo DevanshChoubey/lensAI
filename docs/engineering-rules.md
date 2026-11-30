@@ -120,7 +120,8 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
    sequences) are untrusted input. Parsers are fuzzed (`cargo-fuzz`) and never panic, hang or
    allocate without bound.
 6. Network goes only to the API servers of contexts the user opened, the auth plugins their
-   kubeconfig names, and explicit user actions (update check, cloud AI). A standing choice the
+   kubeconfig names, and explicit user actions (update check, cloud AI, and pushing or opening a pull request on the Git
+   host the user connected; GitHub first, owner decision 2026-11-30). A standing choice the
    user turns on in Settings counts as such an action: the twin's "Investigate automatically on
    watched contexts" toggle (off by default; owner decision 2026-11-30). No telemetry. Starting
    the app contacts no cluster until a context is opened.

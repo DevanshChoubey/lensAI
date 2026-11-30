@@ -54,6 +54,8 @@ pub(super) struct Wave5Calls {
     pub(super) pod_creates: AtomicUsize,
     pub(super) pod_deletes: AtomicUsize,
     pub(super) port_forwards: AtomicUsize,
+    /// Action dry runs (`prepare`), counted for the A11 tests.
+    pub(super) prepares: AtomicUsize,
     /// The pod port the last `port_forward` was asked for.
     pub(super) last_forward_port: AtomicUsize,
 }
@@ -182,6 +184,7 @@ impl ClusterBackend for Spy {
         action: &Action,
         target: &ObjectRef,
     ) -> BoxFuture<Result<(String, DryRun), QueryError>> {
+        self.wave5.prepares.fetch_add(1, Ordering::SeqCst);
         self.inner.prepare(action, target)
     }
 

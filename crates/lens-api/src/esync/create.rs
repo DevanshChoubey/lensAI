@@ -133,6 +133,7 @@ impl EsyncCreatePlan {
         gate_refusal_named(
             &self.target.context,
             &self.target.name,
+            crate::production::ChangeKind::ExternalSecretCreate,
             self.epoch,
             self.needs_typed_name,
             confirmation,
