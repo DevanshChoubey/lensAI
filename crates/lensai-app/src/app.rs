@@ -270,6 +270,15 @@ impl App {
         }
     }
 
+    /// The names the open bulk sync confirmation lists, in order (tests only).
+    #[cfg(test)]
+    pub(crate) fn ops_bulk(&self) -> Option<Vec<String>> {
+        match &self.mode {
+            Mode::Unavailable(_) => None,
+            Mode::Running(r) => r.confirm.ops_bulk(),
+        }
+    }
+
     /// The screen on show (tests only).
     #[cfg(test)]
     pub(crate) fn current_nav(&self) -> Option<crate::shell::NavItem> {
@@ -708,6 +717,8 @@ mod tests_ux;
 mod tests_ux_tabs;
 #[cfg(test)]
 mod tests_w14_header;
+#[cfg(test)]
+mod tests_w15_bulk;
 #[cfg(test)]
 mod tests_w15_filter;
 #[cfg(test)]
