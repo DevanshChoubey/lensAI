@@ -20,7 +20,9 @@
 //!   refuse every subcommand that is not a read.
 //! - `init.sh` and the rc files that source it — for bash and zsh, run after
 //!   the reader's own rc files: put `bin` back at the front of `PATH` (rc files
-//!   commonly prepend to it), make `KUBECONFIG` read-only, and tag the prompt
+//!   commonly prepend to it), drop any `kubectl` or `helm` function or alias
+//!   the rc files defined (the shell looks those up before `PATH`), make
+//!   `KUBECONFIG` read-only, and tag the prompt
 //!   with the cluster and namespace, and `read-only` when the terminal is.
 //!   Read-only, each prompt also puts `bin` back in front if a prompt hook
 //!   moved it, and fish, which reads none of these files, is started to put
@@ -522,6 +524,13 @@ fn init_script(context: &str, bin: &Path, kubeconfig: &Path, read_only: bool) ->
 # rc files commonly prepend to PATH; the guards go back in front of them.
 PATH={bin}:$PATH
 export PATH
+# A kubectl or helm function or alias from the rc files is looked up before
+# PATH, so it would step round the guards: the names go back to PATH.
+for __lensai_tool in kubectl helm; do
+  unalias "$__lensai_tool" 2>/dev/null
+  unset -f "$__lensai_tool" 2>/dev/null
+done
+unset __lensai_tool
 KUBECONFIG={kubeconfig}
 export KUBECONFIG
 readonly KUBECONFIG 2>/dev/null
@@ -1602,6 +1611,76 @@ contexts:
         let context = format!("{said}\n{}", stderr(&out));
         assert!(said.contains("refused=64"), "{context}");
         assert!(!said.contains("real-kubectl"), "{context}");
+    }
+
+    /// What a reader's rc file commonly defines: a `kubectl` function that runs
+    /// the tool by its full path (a snap or a version manager's wrapper), and a
+    /// `helm` alias doing the same. A shell looks both up before `PATH`, so
+    /// left in place they would step round the guards.
+    fn rc_with_own_kubectl_and_helm(f: &Fixture) -> String {
+        format!(
+            "kubectl() {{ {real}/kubectl \"$@\"; }}\nalias helm='{real}/helm'\n",
+            real = f.real.display()
+        )
+    }
+
+    /// Found on the owner's machine 2026-11-30: a `kubectl` function in
+    /// `~/.zshrc` let a write through a read-only terminal.
+    #[test]
+    fn a_read_only_bash_refuses_a_write_through_a_kubectl_the_rc_file_defined() {
+        let f = fixture_in_mode("dev-cluster", None, true);
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(
+            home.path().join(".bashrc"),
+            rc_with_own_kubectl_and_helm(&f),
+        )
+        .unwrap();
+        let out = interactive(
+            &f,
+            "bash",
+            home.path(),
+            "kubectl delete pods --all; echo kubectl=$?; \
+             helm --kube-context other list; echo helm=$?",
+        );
+        let said = stdout(&out);
+        let context = format!("{said}\n{}", stderr(&out));
+        assert!(said.contains("kubectl=64"), "{context}");
+        assert!(said.contains("helm=64"), "{context}");
+        assert!(!said.contains("real-kubectl"), "{context}");
+        assert!(!said.contains("real-helm"), "{context}");
+    }
+
+    /// The same as the bash case above, for zsh.
+    #[test]
+    fn a_read_only_zsh_refuses_a_write_through_a_kubectl_the_rc_file_defined() {
+        let Some(zsh) = shell_named("zsh") else {
+            eprintln!("zsh not found; skipped");
+            return;
+        };
+        let f = fixture_in_mode("dev-cluster", None, true);
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join(".zshrc"), rc_with_own_kubectl_and_helm(&f)).unwrap();
+        // Started as the terminal starts it, with our ZDOTDIR (which
+        // `interactive` takes away).
+        let start = f.scope.shell_start("/bin/zsh");
+        let out = Command::new(&zsh)
+            .args(["-i", "-c"])
+            .arg(
+                "kubectl delete pods --all; echo kubectl=$?; \
+                 helm --kube-context other list; echo helm=$?",
+            )
+            .envs(start.env.iter().cloned())
+            .env("HOME", home.path())
+            .env("PATH", f.path())
+            .env("KUBECONFIG", &f.scope.kubeconfig)
+            .output()
+            .unwrap();
+        let said = stdout(&out);
+        let context = format!("{said}\n{}", stderr(&out));
+        assert!(said.contains("kubectl=64"), "{context}");
+        assert!(said.contains("helm=64"), "{context}");
+        assert!(!said.contains("real-kubectl"), "{context}");
+        assert!(!said.contains("real-helm"), "{context}");
     }
 }
 
