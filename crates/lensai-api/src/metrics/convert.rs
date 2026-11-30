@@ -159,7 +159,8 @@ pub enum FailureVerdict {
 }
 
 /// Classify `failure`. `port_forward` is the `pods/portforward` review's answer, asked after a
-/// forbidden proxy (owner decision 2026-12-01); it decides whether port-forward is offered.
+/// forbidden proxy or a control plane that cannot reach the pod (owner decisions 2026-12-01); it
+/// decides whether port-forward is offered.
 #[must_use]
 pub fn classify_failure(failure: &ProxyFailure, port_forward: PortForwardAccess) -> FailureVerdict {
     let status = match failure {
@@ -178,6 +179,7 @@ pub fn classify_failure(failure: &ProxyFailure, port_forward: PortForwardAccess)
         ProxyFailure::ControlPlaneCannotReach { detail } => {
             MetricsSourceStatus::ControlPlaneCannotReach {
                 detail: detail.clone(),
+                port_forward,
             }
         }
         ProxyFailure::NoEndpoints { detail } => MetricsSourceStatus::Unreachable {

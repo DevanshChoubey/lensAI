@@ -499,6 +499,8 @@ pub enum MetricsSourceStatus {
     ControlPlaneCannotReach {
         /// The API server's message.
         detail: String,
+        /// Whether the account may use `pods/portforward` there (a `SelfSubjectAccessReview`).
+        port_forward: PortForwardAccess,
     },
     /// Not reachable for another reason (no ready endpoints, connection to the API server failed).
     Unreachable {
@@ -528,13 +530,13 @@ impl MetricsSourceStatus {
     }
 
     /// Whether the one-click "Use port-forward instead" is offered (owner decisions 2026-12-01:
-    /// asked, never automatic): when the control plane cannot reach the pod, and when the proxy is
-    /// forbidden but a `SelfSubjectAccessReview` said `pods/portforward` is allowed.
+    /// asked, never automatic): when the control plane cannot reach the pod or the proxy is
+    /// forbidden, and only when a `SelfSubjectAccessReview` said `pods/portforward` is allowed.
     #[must_use]
     pub fn offers_port_forward(&self) -> bool {
         match self {
-            Self::ControlPlaneCannotReach { .. } => true,
-            Self::ProxyForbidden { port_forward, .. } => match port_forward {
+            Self::ControlPlaneCannotReach { port_forward, .. }
+            | Self::ProxyForbidden { port_forward, .. } => match port_forward {
                 PortForwardAccess::Allowed => true,
                 PortForwardAccess::Denied | PortForwardAccess::NotChecked => false,
             },
