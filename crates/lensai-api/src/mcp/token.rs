@@ -5,6 +5,7 @@
 use std::fmt;
 
 /// How many random bytes a token holds.
+#[cfg(unix)]
 const TOKEN_BYTES: usize = 32;
 
 /// A client's bearer token. Deliberately has no `Display`, `Serialize`, `Clone`, `PartialEq` or
@@ -92,6 +93,7 @@ impl McpToken {
 
     /// Whether `presented` is this token. Constant time in the token's length: every byte is
     /// compared whatever the first difference, and a length difference is folded in too.
+    #[cfg(any(unix, test))]
     pub(crate) fn matches(&self, presented: &[u8]) -> bool {
         let mut diff = u8::from(self.hex.len() != presented.len());
         for (i, mine) in self.hex.iter().enumerate() {
@@ -121,6 +123,7 @@ fn random_bytes() -> Result<Vec<u8>, TokenError> {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn a_token_is_64_hex_digits_and_two_differ() {
         // derived: TOKEN_BYTES (32 bytes, 256 bits) written as two lowercase hex digits each.
@@ -142,6 +145,7 @@ mod tests {
         assert!(!t.matches(b""));
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_token_never_appears_in_debug() {
         // derived: rule D7: tokens never reach logs, and Debug is what logs print.
@@ -149,5 +153,14 @@ mod tests {
         let shown = format!("{t:?} {:?}", Some(&t));
         assert!(!shown.contains(t.expose()), "{shown}");
         assert_eq!(format!("{t:?}"), "McpToken(redacted)");
+    }
+
+    #[cfg(not(unix))]
+    #[test]
+    fn without_a_unix_random_source_a_token_is_a_typed_unsupported_error() {
+        // derived: rule A1 (an unhandled case is `Unsupported` with a reason, never a weaker
+        // token): the random source read is /dev/urandom, which only Unix has.
+        assert!(matches!(McpToken::generate(), Err(TokenError::Unsupported)));
+        assert!(!TokenError::Unsupported.to_string().is_empty());
     }
 }

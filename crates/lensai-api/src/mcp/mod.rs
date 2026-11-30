@@ -11,18 +11,29 @@
 //! - A proposal tool records a pending proposal and returns its id at once. Nothing is written
 //!   until the user opens it, sees the same confirmation a click shows, and confirms.
 
+// A session (the protocol, the tools, the proposals) runs only over the Unix socket. On other
+// platforms `Api::mcp_start` returns `McpError::Unsupported` (rule A1), so the session modules
+// are built there only for the tests, which drive a session over an in-memory pipe.
+
+#[cfg(any(unix, test))]
 pub(crate) mod args;
 pub mod bridge;
+#[cfg(any(unix, test))]
 pub(crate) mod dispatch;
+#[cfg(any(unix, test))]
 pub(crate) mod jsonrpc;
 pub(crate) mod limits;
+#[cfg(any(unix, test))]
 pub(crate) mod propose;
 pub(crate) mod registry;
+#[cfg(any(unix, test))]
 pub(crate) mod reply;
 pub(crate) mod server;
+#[cfg(any(unix, test))]
 pub(crate) mod session;
 pub(crate) mod state;
 pub(crate) mod token;
+#[cfg(any(unix, test))]
 pub(crate) mod tools;
 
 pub use token::{McpToken, TokenError};
