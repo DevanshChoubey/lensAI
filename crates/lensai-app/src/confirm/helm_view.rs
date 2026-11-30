@@ -3,6 +3,7 @@
 //! target (kind `HelmRelease`), the engine's effect line, the dry-run or permission line, and the
 //! typed release name on a protected context.
 
+use super::fit::Fit;
 use super::helm::{HelmDialog, Stage, Stopped};
 use super::reveal::Failure;
 use super::view::{
@@ -75,7 +76,8 @@ fn failure_lines(failure: &Failure) -> Vec<String> {
 pub(super) fn draw(d: &mut HelmDialog, ctx: &Context, theme: &Theme) -> Reaction {
     let id = Id::new("helm-dialog");
     let p = theme.palette;
-    let (width, top) = placement(ctx.content_rect());
+    let screen = ctx.content_rect();
+    let (width, top) = placement(screen);
     let area = Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, top));
     let frame = Frame::new()
         .fill(p.sheet)
@@ -90,9 +92,10 @@ pub(super) fn draw(d: &mut HelmDialog, ctx: &Context, theme: &Theme) -> Reaction
         .show(ctx, |ui| {
             ui.set_width(width);
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            let fit = Fit::begin(ui, id, screen.height(), top);
             header(ui, theme, &words);
-            let mut reaction = body(ui, d, theme, &words);
-            footer(ui, d, theme, &mut reaction);
+            let mut reaction = fit.body(ui, |ui| body(ui, d, theme, &words));
+            fit.footer(ui, |ui| footer(ui, d, theme, &mut reaction));
             reaction
         });
     let close = response.should_close();

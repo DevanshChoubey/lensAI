@@ -63,6 +63,24 @@ fn only_a_release_with_failing_pods_carries_the_pods_failing_badge() {
     assert_eq!(badges, 1, "labels: {:?}", r.labels());
 }
 
+// derived: the mock's UXW12-11 (`docs/plans/ux-review-w12.md`): the release panel's head names
+// the context its Roll back and Uninstall act on ("Release in payments on staging-eu", rule A4).
+#[test]
+fn the_release_panel_names_its_context() {
+    let mut r = open(&HelmScenario::mock(), false);
+    r.wait_for("edge-proxy");
+    let count = |r: &Rig| {
+        r.labels()
+            .iter()
+            .filter(|l| *l == "Label: staging-eu")
+            .count()
+    };
+    let before = count(&r);
+    r.select("payments-gateway");
+    assert!(r.shown("Release in"));
+    assert_eq!(count(&r), before + 1, "labels: {:?}", r.labels());
+}
+
 #[test]
 fn diff_is_the_first_tab_and_shows_the_engines_lines() {
     let mut r = selected(&HelmScenario::mock(), false);

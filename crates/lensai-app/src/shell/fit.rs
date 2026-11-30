@@ -9,7 +9,7 @@ use egui::{Color32, FontId, Painter, Response, Sense, Ui, Vec2, WidgetInfo, Widg
 use lensai_core::middle_ellipsis;
 
 /// How many characters a context name keeps where the mock cuts it by count: the scope chip, the
-/// status bar and a page's "on <context>" line (`mid(c.name, 32)` in `design/mock/index.html`).
+/// status bar and a page's `"on <context>"` line (`mid(c.name, 32)` in `design/mock/index.html`).
 pub const CONTEXT_CHIP_CHARS: usize = 32;
 
 impl ContextView {
