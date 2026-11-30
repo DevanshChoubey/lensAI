@@ -615,9 +615,8 @@ fn build_with(
     reg.register(lensai_kube::prometheus::prometheus_discover_capability(
         cache.clone(),
     ));
-    reg.register(lensai_kube::prometheus::prometheus_query_capability(
-        cache.clone(),
-    ));
+    // No `k8s.prometheusQuery`: free PromQL is never a capability (Wave 16, owner decision
+    // 2026-12-01); metrics are named queries in lensai-api.
     reg.register(lensai_kube::connections::pod_connections_capability(
         cache.clone(),
     ));
@@ -1667,6 +1666,30 @@ mod tests {
     #[test]
     fn the_real_kind_resolver_excludes_secrets() {
         assert_eq!(crate::kind_resolver().scope("Secret"), None);
+    }
+
+    /// Wave 16 (owner decision 2026-12-01): metrics are asked for by a named query, never by
+    /// `PromQL` a caller writes. No registered capability, and so nothing that exposes the
+    /// registry (lensai-capability-mcp, the app's palette), takes free `PromQL`.
+    #[test]
+    fn no_capability_takes_free_promql() {
+        let reg = build_registry();
+        assert!(reg.get("k8s.prometheusQuery").is_none());
+        for id in reg.ids() {
+            let Some(cap) = reg.get(id) else {
+                continue;
+            };
+            for (what, text) in [
+                ("id", cap.id.clone()),
+                ("summary", cap.summary.clone()),
+                ("input schema", cap.input_schema.to_string()),
+            ] {
+                assert!(
+                    !text.to_ascii_lowercase().contains("promql"),
+                    "{id}: its {what} mentions PromQL: {text}"
+                );
+            }
+        }
     }
 
     #[test]

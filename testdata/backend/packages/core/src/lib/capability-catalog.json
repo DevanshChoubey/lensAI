@@ -1042,15 +1042,6 @@
     "confirm": null
   },
   {
-    "id": "k8s.prometheusQuery",
-    "readOnly": true,
-    "destructive": false,
-    "requiresConfirm": false,
-    "sensitive": false,
-    "impact": "low",
-    "confirm": null
-  },
-  {
     "id": "k8s.queryPodEndpoint",
     "readOnly": true,
     "destructive": false,

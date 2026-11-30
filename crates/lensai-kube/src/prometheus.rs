@@ -1,5 +1,8 @@
-//! `k8s.prometheusDiscover` and `k8s.prometheusQuery` — reading a metrics
-//! backend the cluster already runs, without installing anything.
+//! `k8s.prometheusDiscover`, and Rust calls for instant and range queries —
+//! reading a metrics backend the cluster already runs, without installing
+//! anything. No registered capability takes free PromQL (Wave 16, owner
+//! decision 2026-12-01): metrics reach callers through `lensai-api`'s named
+//! queries.
 //!
 //! ## Why this exists
 //!
@@ -258,34 +261,11 @@ pub fn prometheus_discover_capability(cache: Arc<ClientCache>) -> Capability {
     )
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
-pub struct QueryIn {
-    pub context: String,
-    /// Where the query API is, as [`prometheus_discover_capability`] reported
-    /// it. Passed rather than rediscovered so a reader can point at one lensai
-    /// did not find, and so a screen does not list every Service on every read.
-    pub namespace: String,
-    pub service: String,
-    pub port: i32,
-    /// PromQL, sent as an instant query.
-    pub query: String,
-}
-
-#[derive(Debug, Serialize, JsonSchema)]
-pub struct QueryOut {
-    /// The finite samples, sorted by labels.
-    pub series: Vec<Sample>,
-    /// Samples left out (`NaN`, infinite, unreadable): when not empty the answer is partial.
-    pub skipped: Vec<Skipped>,
-    /// Warnings Prometheus returned with the data.
-    pub warnings: Vec<String>,
-}
-
 /// One instant query, for a caller that already holds a client.
 ///
-/// The capability below is this plus argument plumbing; [`crate::topology`]
-/// calls it directly rather than going back out through the registry, because
-/// it is already inside a handler with a client in hand.
+/// An internal Rust call, not a registered capability: [`crate::topology`]
+/// calls it with its own fixed queries, and nothing takes PromQL from a model
+/// or a registry caller.
 pub async fn instant_query(
     client: &kube::Client,
     namespace: &str,
@@ -309,39 +289,6 @@ pub async fn range_query(
 ) -> Result<RangeAnswer, PrometheusError> {
     let path = range_query_path(namespace, service, port, query, range);
     parse_range(&transport::get_proxied(client, &path).await?)
-}
-
-/// `k8s.prometheusQuery` — one PromQL instant query, proxied through the API
-/// server.
-pub fn prometheus_query_capability(cache: Arc<ClientCache>) -> Capability {
-    Capability::typed::<QueryIn, QueryOut, _, _>(
-        "k8s.prometheusQuery",
-        "run a PromQL instant query against an in-cluster Prometheus",
-        Annotations::READ_ONLY,
-        move |input: QueryIn| {
-            let cache = cache.clone();
-            async move {
-                let client = cache
-                    .get(&input.context)
-                    .await
-                    .map_err(CapabilityError::Handler)?;
-                let answer = instant_query(
-                    &client,
-                    &input.namespace,
-                    &input.service,
-                    input.port,
-                    &input.query,
-                )
-                .await
-                .map_err(|e| CapabilityError::Handler(e.to_string()))?;
-                Ok(QueryOut {
-                    series: answer.samples,
-                    skipped: answer.skipped,
-                    warnings: answer.warnings,
-                })
-            }
-        },
-    )
 }
 
 #[cfg(test)]
@@ -394,12 +341,9 @@ mod tests {
     #[test]
     fn capabilities_have_expected_ids() {
         let cache = ClientCache::new(PathBuf::from("/x"));
-        let discover = prometheus_discover_capability(cache.clone());
+        let discover = prometheus_discover_capability(cache);
         assert_eq!(discover.id, "k8s.prometheusDiscover");
         assert!(discover.annotations.read_only);
-        let query = prometheus_query_capability(cache);
-        assert_eq!(query.id, "k8s.prometheusQuery");
-        assert!(query.annotations.read_only);
     }
 
     #[test]
