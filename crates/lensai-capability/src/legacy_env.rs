@@ -1,5 +1,5 @@
-//! Environment variables renamed from lensai. The `LENSAI_*` name wins when it is set; the
-//! old `LENSAI_*` name is still read when it is not, so existing setups keep working.
+//! Environment variables renamed from srelens. The `LENSAI_*` name wins when it is set; the
+//! old `SRELENS_*` name is still read when it is not, so existing setups keep working.
 
 use std::ffi::OsString;
 
@@ -33,18 +33,18 @@ mod tests {
 
     #[test]
     fn the_lensai_name_wins_over_the_old_one() {
-        let both = env(&[("LENSAI_X", "new"), ("LENSAI_X", "old")]);
+        let both = env(&[("LENSAI_X", "new"), ("SRELENS_X", "old")]);
         assert_eq!(
-            lookup_with_legacy(both, "LENSAI_X", "LENSAI_X"),
+            lookup_with_legacy(both, "LENSAI_X", "SRELENS_X"),
             Some("new".into())
         );
     }
 
     #[test]
     fn the_old_name_is_read_when_the_new_one_is_unset() {
-        let old_only = env(&[("LENSAI_X", "old")]);
+        let old_only = env(&[("SRELENS_X", "old")]);
         assert_eq!(
-            lookup_with_legacy(old_only, "LENSAI_X", "LENSAI_X"),
+            lookup_with_legacy(old_only, "LENSAI_X", "SRELENS_X"),
             Some("old".into())
         );
     }
@@ -52,6 +52,6 @@ mod tests {
     #[test]
     fn neither_name_set_is_none() {
         let none = env(&[]);
-        assert_eq!(lookup_with_legacy(none, "LENSAI_X", "LENSAI_X"), None);
+        assert_eq!(lookup_with_legacy(none, "LENSAI_X", "SRELENS_X"), None);
     }
 }

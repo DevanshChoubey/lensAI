@@ -1617,7 +1617,7 @@ impl Manifest {
         }
         #[expect(
             clippy::type_complexity,
-            reason = "imported from lensai as is; a named type is planned in docs/plans/imported-backend.md"
+            reason = "imported from srelens as is; a named type is planned in docs/plans/imported-backend.md"
         )]
         let contributions: [(&str, Vec<(&String, &String, &String)>); 3] = [
             (

@@ -2,7 +2,7 @@
 //! of the value at fault, so an author can fix several in one pass.
 #![allow(
     clippy::type_complexity,
-    reason = "case tables of fn pointers and strings, imported from lensai as is"
+    reason = "case tables of fn pointers and strings, imported from srelens as is"
 )]
 use lensai_plugin_host::{Manifest, ValidationCode, ValidationError};
 use serde_json::{json, Value};
