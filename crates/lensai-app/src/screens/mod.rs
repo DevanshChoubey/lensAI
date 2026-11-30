@@ -1,7 +1,7 @@
 //! The list screens: Namespaces, Pods and, from Wave 3, Deployments, Nodes, Events and Problems.
 //! Each draws the freshness line, a filter where the mock
 //! has one, and then exactly one of: the table, or the state the result is in (forbidden,
-//! partial, empty, connecting, unsupported, failed; see [`states`]). Rows come from `lensai-api`
+//! partial, empty, connecting, unsupported, failed; see `states`). Rows come from `lensai-api`
 //! as given; the screens sort and filter them for display but never count, classify or compute
 //! cluster state (rule C5).
 //!
