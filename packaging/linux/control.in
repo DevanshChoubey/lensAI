@@ -1,0 +1,13 @@
+Package: lensai
+Version: @VERSION@
+Section: devel
+Priority: optional
+Architecture: @ARCH@
+Maintainer: lensAI contributors <lensai@users.noreply.github.com>
+Installed-Size: @SIZE_KB@
+Depends: libc6, libgcc-s1, libxkbcommon0, libwayland-client0, libx11-6, libvulkan1 | libgl1
+Homepage: https://github.com/DevanshChoubey/lensAI
+Description: Desktop app for Kubernetes clusters
+ lensAI is a local desktop app for seeing and operating Kubernetes clusters
+ from your kubeconfig. The lensai program is the desktop app; lensai-mcp-bridge
+ connects MCP clients to it. Every change to a cluster needs your confirmation.
