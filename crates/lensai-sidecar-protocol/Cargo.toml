@@ -2,7 +2,7 @@
 name = "lensai-sidecar-protocol"
 description = "The JSON-RPC protocol between the host and an executable extension's sidecar."
 # MIT licensed: see LICENSE-MIT in this crate.
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 repository.workspace = true
