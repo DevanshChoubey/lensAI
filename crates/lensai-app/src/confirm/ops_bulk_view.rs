@@ -94,11 +94,11 @@ fn body(ui: &mut Ui, d: &BulkDialog, theme: &Theme) {
                 theme,
                 &d.chip,
                 &Target {
-                    namespace: d.namespace(),
+                    namespace: Some(d.namespace()),
                     kind: "Application",
                     name: &name,
                 },
-                false,
+                d.protected(),
             );
             if d.is_report() {
                 outcomes(ui, d, theme);

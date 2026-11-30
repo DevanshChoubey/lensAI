@@ -67,6 +67,21 @@ fn ticked(h: &H, name: &str) -> bool {
         .is_some_and(|t| t == egui::accesskit::Toggled::True)
 }
 
+/// Clicks the dialog's confirm button (the verb alone; the toolbar's has its icon) once it has
+/// been enabled for a few frames: a click sent in the frame it turns on can be dropped.
+fn confirm(h: &mut H, verb: &str) {
+    wait_until(h, "the dialog's button to turn on", |h| {
+        h.get_all_by_label(verb)
+            .next_back()
+            .is_some_and(|n| !n.accesskit_node().is_disabled())
+    });
+    h.run_steps(3);
+    h.get_all_by_label(verb)
+        .next_back()
+        .expect("the dialog's button")
+        .click();
+}
+
 fn filter(h: &mut H, text: &str) {
     h.key_press(egui::Key::Slash);
     h.run_steps(2);
@@ -175,10 +190,7 @@ fn sync_covers_every_ticked_application_including_those_the_filter_hides() {
     });
     assert!(shown(&h, "argocd/catalog"));
     assert!(shown(&h, "argocd/checkout"));
-    h.get_all_by_label("Sync 2 applications")
-        .next_back()
-        .expect("the dialog's button")
-        .click();
+    confirm(&mut h, "Sync 2 applications");
     wait_until(&mut h, "the dialog to close", |h| {
         h.state().ops_bulk().is_none()
     });
@@ -222,4 +234,100 @@ fn cancel_sends_nothing_and_keeps_the_ticks() {
     assert_eq!(h.state().ops_bulk(), None);
     assert!(backend.applied_patches().is_empty(), "nothing was sent");
     assert!(shown(&h, "2 selected"));
+}
+
+#[test]
+fn one_refusal_does_not_stop_the_others_and_the_dialog_reports_each_end() {
+    // derived: the mock's effect line ("Each is a separate request: one refusal does not stop
+    // the others") and rule A5 (a write bound to a version that moved is a conflict, never
+    // retried). batch-jobs moves after its dry run; legacy-api does not.
+    let backend = demo();
+    let mut h = argo(backend.clone());
+    tick(&mut h, "batch-jobs");
+    tick(&mut h, "legacy-api");
+    bar_button(&h, "Sync 2 applications").click();
+    wait_until(&mut h, "both dry runs", |h| {
+        shown(h, "Server dry run: accepted for 2 of 2.")
+    });
+    backend.move_object(
+        &lensai_core::GatedPatchTarget {
+            context: lensai_core::ContextId("staging-eu".to_owned()),
+            group: "argoproj.io".to_owned(),
+            version: "v1alpha1".to_owned(),
+            kind: "Application".to_owned(),
+            plural: "applications".to_owned(),
+            namespace: Some("argocd".to_owned()),
+            name: "batch-jobs".to_owned(),
+        },
+        "7099",
+    );
+    confirm(&mut h, "Sync 2 applications");
+    wait_until(&mut h, "the report", |h| {
+        shown(h, "Not every application was synced.")
+    });
+    let synced: Vec<String> = backend
+        .applied_patches()
+        .into_iter()
+        .map(|p| p.target.name)
+        .collect();
+    assert_eq!(synced, ["legacy-api"], "the other request still went out");
+    assert_eq!(
+        h.state().ops_bulk(),
+        Some(vec!["batch-jobs".to_owned(), "legacy-api".to_owned()]),
+        "the dialog stays open"
+    );
+    assert!(shown(&h, "argocd/legacy-api: sync requested."));
+    assert!(shown(
+        &h,
+        "argocd/batch-jobs: Not applied: the object changed since it was shown."
+    ));
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert_eq!(h.state().ops_bulk(), None, "Esc closes the report");
+}
+
+#[test]
+fn on_a_protected_context_each_application_is_named_and_synced_on_its_own() {
+    // derived: rule A11 keeps an Argo CD sync confirmed as usual on production, with the name
+    // typed (`tests_wave11::argo_sync_stays_offered_on_a_protected_context`). A typed name is the
+    // object's own; the bulk dialog has no single name to type, so it sends nothing and says to
+    // sync each one on its own (left open: the mock types "N applications").
+    let clock = Arc::new(super::tests::TestClock::default());
+    let app = App::new(Arc::new(demo()), clock, Arc::new(|| {}))
+        .with_zone(ClockZone::Utc)
+        .with_protected([lensai_core::ContextId("staging-eu".to_owned())]);
+    let mut h = super::tests::harness_over(app, WIDE);
+    wait_until(&mut h, "the context list", |h| {
+        has_label(h, "Pick a context")
+    });
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
+    wait_until(&mut h, "the context", |h| has_label(h, "Live, watching"));
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(3);
+    h.get_all_by_role(egui::accesskit::Role::TextInput)
+        .find(|n| n.accesskit_node().is_focused())
+        .expect("the palette's field")
+        .type_text("Argo CD applications");
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    wait_until(&mut h, "the applications", |h| shown(h, "preview-7"));
+    tick(&mut h, "catalog");
+    tick(&mut h, "search");
+    bar_button(&h, "Sync 2 applications").click();
+    wait_until(&mut h, "both dry runs", |h| {
+        shown(h, "Server dry run: accepted for 2 of 2.")
+    });
+    assert!(
+        h.query_by_label("protected").is_some(),
+        "the target's badge names the context protected"
+    );
+    assert!(shown(
+        &h,
+        "argocd/catalog needs its name typed on this protected context: sync it on its own."
+    ));
+    let go = h
+        .get_all_by_label("Sync 2 applications")
+        .next_back()
+        .expect("the dialog's button");
+    assert!(go.accesskit_node().is_disabled());
 }
