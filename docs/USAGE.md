@@ -1,0 +1,178 @@
+# Using lensAI
+
+This guide covers what you need to use lensAI day to day: connecting your clusters, the main
+screens, the keys, how confirmations work, what happens on a protected context, and the local
+terminal and its limits. For building and contributing, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+The examples use made-up names: the contexts `orders-staging`, `payments-prod` and `kind-demo`, and
+addresses in `10.0.0.0/8`.
+
+## Start the app
+
+lensAI reads your kubeconfig from the `KUBECONFIG` environment variable, or from `~/.kube/config`
+when that is not set. To try it without any cluster, run it with `--demo`. Demo mode uses fictional
+clusters.
+
+Starting the app contacts no cluster. A context is connected when you open it.
+
+## Connect kubeconfig contexts
+
+1. Open **Connections**. Use the plus icon in the cluster rail, or the context card in the sidebar.
+2. The screen lists the kubeconfig files it read and the contexts in them, each with its state.
+3. Open a context. lensAI connects to that context's API server and reads the kinds you open.
+
+Each context shows how fresh its data is:
+
+- **live**: the watch is connected, so the data is current.
+- **stale**: the watch dropped. The screen shows when it dropped.
+- **snapshot**: one read, with the time it was taken.
+
+A view whose watch has dropped does not keep showing as live. Press **F5** to read a snapshot again,
+or to reconnect now.
+
+When a read fails, the screen says why. "Forbidden by RBAC", "API group not served" and "connection
+failed" are different messages. They are never shown as an empty list. A partial result names what
+is missing.
+
+Switch context with **C** (the context switcher), or with **Alt+1** to **Alt+9**. Switching context
+cancels any confirmation that is still waiting.
+
+## Main screens
+
+The sidebar groups the screens. The main ones are:
+
+| Group | Screens |
+| :--- | :--- |
+| Home | Across contexts: what needs attention, and live streams and forwards |
+| Cluster | Overview, Nodes (cordon, drain, node shell), Namespaces, Events, Problems |
+| Workloads | Pods, Deployments, StatefulSets, DaemonSets, Jobs, CronJobs |
+| Network | Services, Ingresses, Network policies, Port forwards |
+| Config | ConfigMaps, Secrets, Autoscalers, Secret sync |
+| Scaling, Storage, Access, Delivery | Scaling and autoscaler views, volumes and storage classes, service accounts, Argo CD, Flux and Argo Rollouts |
+| Helm | Releases, with values, diff, history and notes |
+| Tools | Topology, Terminals, Toolbox and the app log |
+
+The side pane shows the selected object. A single click on a row opens it in the pane. A double
+click, or **Enter**, expands it to the full page. **Esc** closes one thing at a time: first an
+overlay, then the expanded page, then the pane.
+
+Secrets open with their keys and sizes, and no values. **Reveal** shows one key for 60 seconds, after
+a confirmation. The value is hidden again when the time is up, or when you switch context.
+
+## Keys
+
+Press **?** in the app to see the full list for your build. The main keys are:
+
+| Keys | Action |
+| :--- | :--- |
+| **Ctrl+K** | Go to: screens, pods, deployments and contexts. Type `>` for commands |
+| **?** | Keyboard map |
+| **Ctrl+J** | Show or hide the terminal dock |
+| **Ctrl+I** | Assistant |
+| **Ctrl+,** | Settings |
+| **Ctrl+Shift+L** | Switch theme |
+| **Ctrl+L** | Lock the app |
+| **Alt+1** to **Alt+9** | Switch context |
+| **C** | Context switcher |
+| **P**, **D**, **E**, **X** | Pods, Deployments, Events, Problems |
+| **H**, **T**, **F** | Helm, Topology, Port forwards |
+| **F5** | Refresh a snapshot, or reconnect now |
+| **↑** **↓**, **Enter** | Move through rows; open or expand |
+| **/** | Filter the list |
+| **L**, **S**, **Y**, **Del** | On a selected pod: logs, shell, YAML, delete |
+| **Esc** | Close one thing per press |
+| **Ctrl+=**, **Ctrl+-**, **Ctrl+0** | Topology: zoom in, zoom out, fit (drag the background to pan) |
+
+In the YAML editor, **Ctrl+Enter** runs a dry run.
+
+## Changes and confirmations
+
+lensAI does not change a cluster without your confirmation.
+
+- Every action that changes a cluster is either a read, a write or destructive. Destructive actions
+  are delete, drain, scale to zero, rollback, uninstall, node shell and secret reveal.
+- A confirmation names the context, namespace, kind, name and effect of the action. Where the API
+  offers a server-side dry run, the confirmation uses it first.
+- On a protected context, a destructive action also needs you to type the context name.
+- A confirmed action is bound to the context, namespace and resource version you confirmed. If the
+  object changed after you saw it, lensAI reports the change and does not retry silently.
+- Edit YAML replaces the object only if it is still the version you read.
+- Helm rollback and uninstall are bound to the revision shown. If the release moved, nothing runs.
+
+The same confirmation applies to the assistant and to MCP clients. Neither applies a change on its
+own.
+
+## Protected contexts
+
+A context marked as protected (the Settings row "Protected contexts") changes only through a pull
+request. This is rule A11 in [docs/engineering-rules.md](engineering-rules.md).
+
+- Most writes are never applied directly to a protected context. The exceptions are actions that
+  ask a GitOps controller to do what Git already says: Argo CD sync, Flux reconcile, and Argo
+  Rollouts promote and abort. You can run those from the UI after the usual confirmation. Through
+  the assistant or MCP they become pull request drafts, and nothing is applied.
+- Any other write ends in a pull request draft against the Git source that owns the object (an Argo CD or
+  Flux source, or a repository you linked to the context). If no source is known, the action is
+  shown as unsupported, with the reason.
+- These actions are not offered on a protected context: restart, cordon, drain, evict, pod delete,
+  pod and node shell, a local terminal, and the AI CLI handoff. Reads, such as logs and port
+  forwarding, still work.
+- There is no override in the app.
+- To turn the mark off, type the context name. The change is recorded in the audit log.
+
+## The assistant
+
+Press **Ctrl+I** to open the assistant. It reads cluster state and proposes changes. The model is
+called only when you press a button. Each claim in an answer shows its source and that source's
+freshness. A proposal opens the normal confirmation and is marked as proposed by the assistant.
+
+API keys are stored in the operating system keychain.
+
+## Extensions
+
+The engine has code for extension packages, but lensAI has no extension screen and no
+extension API for you to use. An extension API and a marketplace are not planned (see
+[docs/plans/decisions.md](plans/decisions.md), P10).
+
+## The local terminal
+
+Open the terminal dock with **Ctrl+J**, then open a local terminal from **Tools > Terminals**. A
+local terminal is a shell on your own computer, bound to one context. It starts with that
+context's kubeconfig. Each session has its own private directory, which is removed when the session
+ends.
+
+lensAI helps keep the terminal on its context:
+
+- The kubeconfig in the session holds only that context, with its cluster and user. This is what
+  `kubectl config get-contexts` lists.
+- `kubectl` and `helm` are replaced by small guards placed first on `PATH`. The guards refuse the
+  flags and `config` commands that would point the tool at another cluster. They pin `KUBECONFIG`
+  to the session's file, and then run the real tool.
+- In a read-only terminal, which is what a protected context gets, the guards also refuse every
+  `kubectl` and `helm` subcommand that is not a read.
+- For bash and zsh, lensAI's startup files run after your own rc files. They put the guards back at
+  the front of `PATH`. They also remove any `kubectl` or `helm` function or alias that your rc files
+  defined, because the shell looks those up before `PATH`. In a read-only terminal, `KUBECONFIG` is
+  read-only too. The prompt shows the context and namespace, and `read-only` when it is one.
+- Fish is started so that the guards are first on `PATH` after its own config.
+
+### Limits
+
+The terminal is not a sandbox. It is your own shell, with your own rights, and the guards are a
+convenience, not a security boundary. These are outside what lensAI does:
+
+- A tool other than `kubectl` or `helm` that is given another kubeconfig by its own flag. In a
+  read-only terminal, a tool that changes the cluster through the session's kubeconfig (k9s, the
+  Argo CD and Flux CLIs, or a script) is also outside it.
+- A shell other than bash or zsh gets the kubeconfig and the guards, but not the read-only
+  `KUBECONFIG` or the prompt tag. In a read-only terminal, a shell other than bash, zsh and fish
+  keeps the guards only while its own config leaves `bin` first on `PATH`.
+- A user who removes the guards from `PATH` on purpose, or runs the real tool by its full path.
+
+## Where to go next
+
+- [README.md](../README.md): what lensAI does, how to build it, and its safety model.
+- [docs/engineering-rules.md](engineering-rules.md): the full rules, with their numbers.
+- [CONTRIBUTING.md](../CONTRIBUTING.md): building, the gates, and reporting problems without sharing
+  cluster data.
+- [SECURITY.md](../SECURITY.md): how to report a vulnerability.
