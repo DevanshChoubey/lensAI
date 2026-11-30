@@ -9,7 +9,7 @@ The product's one promise: **never show stale, partial or guessed cluster state 
 never change a cluster without the user's confirmation.** Section A exists to keep it.
 
 The rules adapt the engineering rules of the author's earlier project. The
-Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dependency (section G).
+Kubernetes backend crates started from srelens's MIT code and are developed here (section G).
 
 ## A. Correctness: truthful cluster state, confirmed changes
 
@@ -81,8 +81,8 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
 5. Every `#[allow(...)]` has a `reason = "..."`. Prefer `#[expect(...)]`.
 6. Public items in library crates are documented (`missing_docs`).
 7. Dependencies are checked by `cargo-deny`: permissive licences only (MIT, Apache-2.0, BSD-2/3,
-   ISC, Zlib, Unicode-3.0, MPL-2.0), no known advisories, crates.io sources only, plus the pinned
-   srelens git repository (section G). The MIT/Apache crates may depend only on
+   ISC, Zlib, Unicode-3.0, MPL-2.0), no known advisories, crates.io sources only (no git
+   dependencies). The MIT/Apache crates may depend only on
    MIT/Apache/BSD/ISC crates.
 8. C/C++ dependencies must build on Windows, macOS and Linux in CI with no manual install step
    (vendored/bundled features).
@@ -91,9 +91,10 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
 
 1. Headless crates (everything except `lensai-app`) never depend on egui/eframe/wgpu/winit or any UI
    crate. CI checks this with `cargo tree`.
-2. srelens crates are used from `lensai-api` only. `lensai-app` never imports `srelens_*`; it talks to
+2. The backend crates (`lensai-kube`, `lensai-registry`, `lensai-llm`, `lensai-agent-cli` and the
+   crates they use, section G) are used from `lensai-api` only. `lensai-app` never depends on them; it talks to
    `lensai-api` and the types in `lensai-core`.
-3. One trait per seam: `ClusterBackend` (`lensai-api` ↔ srelens), so tests run against recorded
+3. One trait per seam: `ClusterBackend` (`lensai-api` ↔ the backend crates), so tests run against recorded
    fixtures. No other traits or generics until a second implementation exists.
 4. Limits: cognitive complexity 25, function length 80 lines, 7 arguments, type complexity 250.
    Exceeding one needs an `#[expect]` with a reason.
@@ -162,12 +163,21 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
    design contract. "Lens" is a working name and appears in no product icon; factual
    compatibility labels are fine.
 
-## G. Upstream (srelens)
+## G. The backend crates (imported from srelens)
 
-1. srelens crates are a git dependency pinned to one commit (`rev = "..."` in `Cargo.toml`), never
-   a branch. Bumping the pin is its own change, and its commit summarises the upstream changes
-   it brings in.
-2. A change we need in srelens goes upstream as a pull request. Until it lands, any local patch is
-   recorded in `docs/upstream-patches.md` with the upstream PR link.
-3. srelens is MIT licensed. Its copyright notice is kept in `NOTICE`, and any srelens code copied
-   into this repo keeps its MIT header.
+1. The Kubernetes backend is our own code. Owner decision 2026-11-30 (`docs/plans/decisions.md`):
+   "just copy code as starters rest we will build". The nine crates `lensai-agent-cli`,
+   `lensai-capability`, `lensai-capability-mcp`, `lensai-kube`, `lensai-llm`, `lensai-plugin-host`,
+   `lensai-registry`, `lensai-sidecar-protocol` and `lensai-streams` were copied once from srelens
+   (`srelens/srelens`, MIT) at rev `e46211d0010d5c68557e085e29fed3709ecf42f6` and are developed here
+   since. There is no upstream pin and no git dependency, and code is not fetched from srelens
+   again. A change to the backend is an ordinary change to this repo.
+2. The imported crates do not yet meet sections A to E (unwraps, wildcard arms, long modules,
+   `[workspace.lints]`). `docs/plans/imported-backend.md` lists the gaps per crate and the plan to
+   close them; until a crate is brought up to the rules and opts into `[workspace.lints]`, it must
+   still pass `cargo fmt`, plain `clippy -D warnings`, its tests and `cargo deny`. New code in those
+   crates follows the rules in full.
+3. The imported code is MIT licensed and stays MIT. srelens's copyright notice is kept in each
+   imported crate's `LICENSE-MIT`, in a header line in each crate's manifest and `lib.rs`, and in
+   `NOTICE`. It must not be removed.
+
