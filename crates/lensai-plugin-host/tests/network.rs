@@ -10,7 +10,7 @@ use serde_json::{json, Map, Value};
 /// host and one fixed API host.
 fn manifest() -> Value {
     json!({
-        "id":"org.example.metrics", "name":"Metrics", "version":"0.1.0", "srelensApiVersion":"^0.4",
+        "id":"org.example.metrics", "name":"Metrics", "version":"0.1.0", "lensaiApiVersion":"^0.4",
         "kind":"declarative",
         "permissions":[{"capability":"network.http","hosts":["${settings.prometheusUrl}","api.github.com"]}],
         "settings":[{"id":"prometheusUrl","type":"url","title":"Prometheus URL","required":true}],
@@ -89,13 +89,13 @@ fn network_http_requires_api_0_4() {
     value["permissions"][0]["hosts"] = json!(["api.github.com"]);
     value["capabilities"][0]["arguments"]["url"] = json!("https://api.github.com");
     parse(&value);
-    value["srelensApiVersion"] = json!("^0.3");
+    value["lensaiApiVersion"] = json!("^0.3");
     let found = errors(&value);
     assert_eq!(
         problems(&found),
         [(
             code(ValidationCode::ApiIncompatible),
-            "srelensApiVersion".into()
+            "lensaiApiVersion".into()
         )]
     );
     assert!(
@@ -106,12 +106,12 @@ fn network_http_requires_api_0_4() {
         found[0].message
     );
     // A range that also admits 0.3 claims 0.3 hosts, so it is refused too.
-    value["srelensApiVersion"] = json!(">=0.3, <0.5");
+    value["lensaiApiVersion"] = json!(">=0.3, <0.5");
     assert_eq!(
         problems(&errors(&value)),
         [(
             code(ValidationCode::ApiIncompatible),
-            "srelensApiVersion".into()
+            "lensaiApiVersion".into()
         )]
     );
 }

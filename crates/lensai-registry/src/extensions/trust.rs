@@ -394,7 +394,7 @@ impl Publisher {
 }
 
 /// Whether `id` is in namespace `ns`: the namespace itself, or below it at a label
-/// boundary, so `org.srelens` covers `org.srelens.flux` and not `org.srelensx.flux`.
+/// boundary, so `org.lensai` covers `org.lensai.flux` and not `org.lensaix.flux`.
 /// Namespaces are lowercase; a local manifest's ID may not be, and `org.Lensai.flux` is
 /// covered too, so a change of case cannot step outside a reservation.
 pub(super) fn covers(ns: &str, id: &str) -> bool {
@@ -732,7 +732,7 @@ pub(super) mod testing {
     use serde_json::{json, Value};
 
     /// The seeds of the test root in `tests/fixtures/trust`, as
-    /// `scripts/extensions/trust.mjs` derives them with `seed:<byte repeated 32 times>`.
+    /// `tests/fixtures/trust/generate.py` derives them: each is one byte repeated 32 times.
     pub(crate) const ROOT_SEEDS: [u8; 2] = [0xa1, 0xa2];
     pub(crate) const CATALOG_SEED: u8 = 0xc1;
     /// The key of the test publisher Example Labs, delegated `com.example-labs`: not
@@ -741,6 +741,9 @@ pub(super) mod testing {
     /// The key of the package tests' publisher (#562), which this build's test root ships a
     /// delegation of `test.signed` for.
     pub(crate) const TEST_PUBLISHER_SEED: u8 = 0x62;
+    /// The key of the test publisher lensai, delegated `org.lensai`, which signs the test
+    /// releases that stand in for lensAI's own. Not a release key: `generate.py` writes it.
+    pub(crate) const LENSAI_APPS_SEED: u8 = 0xd1;
 
     pub(crate) fn key(seed: u8) -> Ed25519KeyPair {
         Ed25519KeyPair::from_seed_unchecked(&[seed; 32]).expect("a test key")
@@ -799,14 +802,14 @@ pub(super) mod testing {
         )
     }
 
-    /// The published lensai release key, delegated `org.srelens`: the delegation every
-    /// release signed before #559 is verified under.
-    pub(crate) fn srelens_publisher() -> Envelope {
+    /// The test publisher lensai, delegated `org.lensai`: the delegation the test releases
+    /// (the ones signed before #559 and the ones signed since) are verified under.
+    pub(crate) fn lensai_publisher() -> Envelope {
         publisher(
-            "srelens",
-            "srelens",
-            &[include_bytes!("../../tests/fixtures/trust/srelens-apps.pub").to_vec()],
-            &["org.srelens"],
+            "lensai",
+            "lensai",
+            &[include_bytes!("../../tests/fixtures/trust/lensai-apps.pub").to_vec()],
+            &["org.lensai"],
         )
     }
 
@@ -1009,18 +1012,18 @@ mod tests {
         let root = root();
         assert!(root.unavailable().is_none(), "{root:?}");
         let shipped = root.shipped();
-        let lensai = shipped.owner("org.srelens.flux").unwrap();
+        let lensai = shipped.owner("org.lensai.flux").unwrap();
         assert_eq!(
             lensai.signer(),
             Signer {
-                id: "srelens".into(),
-                name: "srelens".into()
+                id: "lensai".into(),
+                name: "lensai".into()
             }
         );
         assert!(shipped.owner("com.example-labs.app").is_none());
-        // The Node script wrote the committed fixture and these helpers sign in Rust; both
+        // The Python signer wrote the committed fixture and these helpers sign in Rust; both
         // verify, and name the same key for the same namespace.
-        let signed_here = root.publisher(&srelens_publisher()).unwrap();
+        let signed_here = root.publisher(&lensai_publisher()).unwrap();
         assert_eq!(signed_here.keys, lensai.keys);
         assert_eq!(signed_here.namespaces, lensai.namespaces);
     }
@@ -1063,11 +1066,11 @@ mod tests {
     fn delegations_give_each_app_id_at_most_one_publisher() {
         let root = root();
         let example = root.publisher(&example_publisher()).unwrap();
-        let lensai = root.publisher(&srelens_publisher()).unwrap();
+        let lensai = root.publisher(&lensai_publisher()).unwrap();
         let both = Delegations::new(vec![lensai.clone(), example.clone()]).unwrap();
         assert_eq!(both.owner("com.example-labs.app").unwrap().id, "example");
-        assert_eq!(both.owner("org.srelens.argocd").unwrap().id, "srelens");
-        assert!(both.owner("org.srelensx.argocd").is_none());
+        assert_eq!(both.owner("org.lensai.argocd").unwrap().id, "lensai");
+        assert!(both.owner("org.lensaix.argocd").is_none());
         assert!(
             both.owner("com.example-labs").is_some(),
             "a namespace covers its own name"
@@ -1078,7 +1081,7 @@ mod tests {
                 "squatter",
                 "Squatter",
                 &[public(&key(0x55))],
-                &["org.srelens.flux"],
+                &["org.lensai.flux"],
             ))
             .unwrap();
         assert!(Delegations::new(vec![lensai.clone(), inside])
@@ -1101,54 +1104,48 @@ mod tests {
             Delegations::new(vec![root
                 .publisher(&publisher_at(
                     version,
-                    "srelens",
-                    "srelens",
+                    "lensai",
+                    "lensai",
                     &[public(&key(0x77))],
-                    &["org.srelens"],
+                    &["org.lensai"],
                 ))
                 .unwrap()])
             .unwrap()
         };
-        let shipped_key = root.shipped().owner("org.srelens.flux").unwrap().keys[0].clone();
+        let shipped_key = root.shipped().owner("org.lensai.flux").unwrap().keys[0].clone();
         let rotated_key = PublicKey::parse(&KeySpec::ed25519(&public(&key(0x77)))).unwrap();
         let merged = Delegations::merged(&root.shipped(), &rotated_at(1));
-        assert_eq!(
-            merged.owner("org.srelens.flux").unwrap().keys,
-            [shipped_key]
-        );
+        assert_eq!(merged.owner("org.lensai.flux").unwrap().keys, [shipped_key]);
         let merged = Delegations::merged(&root.shipped(), &rotated_at(2));
         // The rotated lensai delegation, and the shipped ones no catalog delegation touches.
         assert_eq!(
             merged
                 .publishers()
                 .iter()
-                .filter(|p| p.id == "srelens")
+                .filter(|p| p.id == "lensai")
                 .count(),
             1
         );
-        assert_eq!(
-            merged.owner("org.srelens.flux").unwrap().keys,
-            [rotated_key]
-        );
+        assert_eq!(merged.owner("org.lensai.flux").unwrap().keys, [rotated_key]);
         assert!(merged.owner("test.signed.packaged").is_some());
         // Nor can a catalog hand back a delegation the build has already moved past.
         let mut later = root.shipped().publishers()[0].clone();
         later.version = 3;
         let shipped_later = Delegations::new(vec![later]).unwrap();
         let merged = Delegations::merged(&shipped_later, &rotated_at(2));
-        assert_eq!(merged.owner("org.srelens.flux").unwrap().version, 3);
+        assert_eq!(merged.owner("org.lensai.flux").unwrap().version, 3);
         // Nor give a namespace the build ships to another publisher.
         let usurper = Delegations::new(vec![root
             .publisher(&publisher(
                 "usurper",
                 "Usurper",
                 &[public(&key(0x78))],
-                &["org.srelens"],
+                &["org.lensai"],
             ))
             .unwrap()])
         .unwrap();
         let merged = Delegations::merged(&root.shipped(), &usurper);
-        assert_eq!(merged.owner("org.srelens.flux").unwrap().id, "srelens");
+        assert_eq!(merged.owner("org.lensai.flux").unwrap().id, "lensai");
         assert!(merged.publishers().iter().all(|p| p.id != "usurper"));
     }
 
@@ -1169,16 +1166,16 @@ mod tests {
     /// key whose seed is in this repository.
     /// lensAI's own root, created 2026-11-30 (owner: "just replace the trust key"). The
     /// build must pin a root that verifies at its own threshold, trust none of the keys of
-    /// the lensai root it was imported with, and ship no publisher delegation yet.
+    /// the upstream root it was imported with, and ship no publisher delegation yet.
     #[test]
-    fn the_pinned_root_is_lensais_and_trusts_no_srelens_key() {
+    fn the_pinned_root_is_lensais_and_trusts_no_upstream_key() {
         let pinned = TrustRoot::open(
             include_bytes!("trust/root.json"),
             Some(include_bytes!("trust/publishers.json")),
         );
         assert_eq!(pinned.unavailable(), None, "the pinned root must verify");
         assert!(pinned.shipped().publishers().is_empty());
-        // The lensai root at rev e46211d: three root keys and its catalog key.
+        // The upstream root at rev e46211d: three root keys and its catalog key.
         let lensai = [
             "82ef90ce5156675844e4a73fdd9d867a2ef3a8f372836ad1e281f0c62343a9a4",
             "151a130669ba6e0fe9ae39b91ec8efa10db330527838d7e56cb0c0e72cf287db",
@@ -1233,7 +1230,12 @@ mod tests {
     fn test_keys() -> Vec<String> {
         ROOT_SEEDS
             .iter()
-            .chain([&CATALOG_SEED, &EXAMPLE_SEED, &TEST_PUBLISHER_SEED])
+            .chain([
+                &CATALOG_SEED,
+                &EXAMPLE_SEED,
+                &TEST_PUBLISHER_SEED,
+                &LENSAI_APPS_SEED,
+            ])
             .flat_map(|seed| {
                 let key = key(*seed);
                 [id(&key), KeySpec::ed25519(&public(&key)).keyval.public]
@@ -1257,28 +1259,26 @@ mod tests {
             .collect()
     }
 
-    /// The pinned root verifies, and it vouches for no lensai release key.
+    /// The pinned root verifies, and it vouches for neither of the two upstream release keys
+    /// whose key IDs are inline below.
     ///
     /// provenance: owner decision 2026-11-30 ("just replace the trust key"). Was: the shipped
-    /// delegations gave `org.srelens` to lensai's two release keys, so apps lensai published
-    /// went on verifying (#559, #582). lensAI ships its own root and no delegation, so an app
-    /// signed with either lensai key is no longer trusted.
+    /// delegations gave the upstream namespace to those two keys, so releases they signed went
+    /// on verifying (#559, #582). lensAI ships its own root and no delegation, so an app signed
+    /// with either upstream key is no longer trusted.
     #[test]
-    fn the_pinned_root_verifies_and_trusts_no_srelens_release_key() {
+    fn the_pinned_root_verifies_and_trusts_no_upstream_release_key() {
         let pinned = TrustRoot::open(
             include_bytes!("trust/root.json"),
             Some(include_bytes!("trust/publishers.json")),
         );
         assert!(pinned.unavailable().is_none(), "{pinned:?}");
         let shipped = pinned.shipped();
-        assert!(shipped.owner("org.srelens.flux").is_none());
+        assert!(shipped.owner("org.lensai.flux").is_none());
+        // The key IDs (SHA-256 of each public key) of the upstream project's two release keys.
         for release_key in [
-            key_id(include_bytes!(
-                "../../tests/fixtures/trust/srelens-apps.pub"
-            )),
-            key_id(include_bytes!(
-                "../../tests/fixtures/trust/srelens-publisher.pub"
-            )),
+            "3a30a4d987fe9a526058b0c9fed20b8feea840478c09c14df83fd6e80051ba0a",
+            "6a93d30d250ebfa60eb3c2b339be140f464005e49add42134074ab830f3baba5",
         ] {
             assert!(shipped
                 .publishers()

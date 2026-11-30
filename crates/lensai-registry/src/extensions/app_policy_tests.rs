@@ -114,8 +114,8 @@ fn a_policy_is_checked_whole_and_what_it_leaves_out_is_allowed() {
         (json!({"allowedapps":[]}), "unknown field"),
         (json!({"blockedApps":"org.example.app"}), "invalid type"),
         (
-            json!({"blockedApps":["org.srelens.*"]}),
-            "blockedApps: \"org.srelens.*\" is not an app ID",
+            json!({"blockedApps":["org.lensai.*"]}),
+            "blockedApps: \"org.lensai.*\" is not an app ID",
         ),
         (
             json!({"allowedApps":["argocd"]}),
@@ -617,7 +617,7 @@ async fn a_provider_query_under_a_policy_reaches_only_hosts_its_ceiling_allows()
         .unwrap();
     let allowed = format!("127.0.0.1:{}", closed.port());
     let mut metrics: Value = serde_json::from_str(&manifest()).unwrap();
-    metrics["srelensApiVersion"] = json!("^0.7");
+    metrics["lensaiApiVersion"] = json!("^0.7");
     metrics["permissions"] = json!(["k8s.listCustomResource",
         {"capability":"network.http","hosts":[allowed, "metrics.example.invalid"]}]);
     for (name, url) in [
@@ -746,7 +746,7 @@ fn pod_capabilities_are_the_policys_to_allow_and_exec_is_not_a_write() {
         Manifest::parse(
             &json!({
                 "id": "org.example.certmanager", "name": "cert-manager", "version": "0.1.0",
-                "srelensApiVersion": "^0.5", "kind": "declarative",
+                "lensaiApiVersion": "^0.5", "kind": "declarative",
                 "permissions": ["k8s.listDeployments", permission],
                 "capabilities": [
                     {"name": "controllers", "title": "Controllers", "target": "k8s.listDeployments",

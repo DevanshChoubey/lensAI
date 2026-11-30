@@ -9,4 +9,4 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
 allow-print-in-tests = true
-doc-valid-idents = ["Kubernetes", "kubeconfig", "YAML", "RBAC", "CRD", "CRDs", "MCP", "egui", "eframe", "srelens", "Helm", ".."]
+doc-valid-idents = ["Kubernetes", "kubeconfig", "YAML", "RBAC", "CRD", "CRDs", "MCP", "egui", "eframe", "lensai", "Helm", ".."]

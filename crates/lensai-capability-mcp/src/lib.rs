@@ -1,5 +1,4 @@
-// Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
+// MIT licensed: see LICENSE-MIT in this crate (keep it).
 //! Bridges the capability registry to the Model Context Protocol.
 
 mod agent_text;

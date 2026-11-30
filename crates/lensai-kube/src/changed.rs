@@ -1750,7 +1750,7 @@ fn gitops_release_for(
 
 #[expect(
     clippy::type_complexity,
-    reason = "imported from srelens as is; a named type is planned in docs/plans/imported-backend.md"
+    reason = "imported as is; a named type is planned in docs/plans/imported-backend.md"
 )]
 fn evaluate_pod_failures(
     pods: &[&Pod],
@@ -2177,7 +2177,7 @@ pub struct TriageInputs<'a> {
 impl<'a> TriageInputs<'a> {
     #[expect(
         clippy::too_many_arguments,
-        reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+        reason = "imported as is; splitting the signature is planned in docs/plans/imported-backend.md"
     )]
     pub fn new(
         deployments: &'a [Deployment],
@@ -2219,7 +2219,7 @@ impl<'a> TriageInputs<'a> {
 /// to produce an SRE post-page incident triage report.
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub fn evaluate_changed_triage(
     deployments: &[Deployment],
@@ -4858,7 +4858,7 @@ pub fn list_changes_capability(cache: Arc<ClientCache>) -> Capability {
 #[cfg(test)]
 #[allow(
     clippy::await_holding_lock,
-    reason = "these tests serialise on a std Mutex across awaits on purpose (single-threaded runtimes); imported from srelens"
+    reason = "these tests serialise on a std Mutex across awaits on purpose (single-threaded runtimes); imported from upstream"
 )]
 mod tests {
     use super::*;

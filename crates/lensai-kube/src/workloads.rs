@@ -108,7 +108,7 @@ pub struct PodSummary {
     /// A pod with one limited container and one unlimited one has no CPU
     /// ceiling at all, and its partial sum is a number it can exceed without
     /// anything being wrong. A reader measuring usage against a limit needs to
-    /// know which of the two it was handed (srelens/srelens#864). False for a
+    /// know which of the two it was handed. False for a
     /// pod with no containers.
     #[serde(rename = "cpuLimAll", default)]
     pub cpu_lim_all: bool,
@@ -120,7 +120,7 @@ pub struct PodSummary {
     ///
     /// `ready` above says how many are ready and not which one is not, or why.
     /// A list that draws one mark per container needs each one's state
-    /// (srelens/srelens#878).
+    ///.
     #[serde(default)]
     pub containers: Vec<PodContainer>,
 }

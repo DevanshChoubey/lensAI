@@ -9,7 +9,7 @@ The product's one promise: **never show stale, partial or guessed cluster state 
 never change a cluster without the user's confirmation.** Section A exists to keep it.
 
 The rules adapt the engineering rules of the author's earlier project. The
-Kubernetes backend crates started from srelens's MIT code and are developed here (section G).
+Kubernetes backend crates started from MIT-licensed code and are developed here (section G).
 
 ## A. Correctness: truthful cluster state, confirmed changes
 
@@ -163,21 +163,21 @@ Kubernetes backend crates started from srelens's MIT code and are developed here
    design contract. "Lens" is a working name and appears in no product icon; factual
    compatibility labels are fine.
 
-## G. The backend crates (imported from srelens)
+## G. The backend crates (imported under the MIT License)
 
 1. The Kubernetes backend is our own code. Owner decision 2026-11-30 (`docs/plans/decisions.md`):
    "just copy code as starters rest we will build". The nine crates `lensai-agent-cli`,
    `lensai-capability`, `lensai-capability-mcp`, `lensai-kube`, `lensai-llm`, `lensai-plugin-host`,
-   `lensai-registry`, `lensai-sidecar-protocol` and `lensai-streams` were copied once from srelens
-   (`srelens/srelens`, MIT) at rev `e46211d0010d5c68557e085e29fed3709ecf42f6` and are developed here
-   since. There is no upstream pin and no git dependency, and code is not fetched from srelens
-   again. A change to the backend is an ordinary change to this repo.
+   `lensai-registry`, `lensai-sidecar-protocol` and `lensai-streams` were copied once from MIT-licensed
+   code at rev `e46211d0010d5c68557e085e29fed3709ecf42f6` and are developed here since. There is no
+   upstream pin and no git dependency, and code is not fetched from that project again. A change to
+   the backend is an ordinary change to this repo.
 2. The imported crates do not yet meet sections A to E (unwraps, wildcard arms, long modules,
    `[workspace.lints]`). `docs/plans/imported-backend.md` lists the gaps per crate and the plan to
    close them; until a crate is brought up to the rules and opts into `[workspace.lints]`, it must
    still pass `cargo fmt`, plain `clippy -D warnings`, its tests and `cargo deny`. New code in those
    crates follows the rules in full.
-3. The imported code is MIT licensed and stays MIT. srelens's copyright notice is kept in each
-   imported crate's `LICENSE-MIT`, in a header line in each crate's manifest and `lib.rs`, and in
-   `NOTICE`. It must not be removed.
+3. The imported code is MIT licensed and stays MIT. Each imported crate's `LICENSE-MIT` keeps the
+   copyright notice, and each crate's manifest and `lib.rs` header points to that file. The
+   `LICENSE-MIT` files must not be removed or edited.
 

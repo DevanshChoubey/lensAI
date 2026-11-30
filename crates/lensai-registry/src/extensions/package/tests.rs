@@ -283,9 +283,9 @@ fn a_package_signed_outside_its_publishers_namespace_is_refused() {
     let mut files = files_of("signed");
     let manifest = String::from_utf8(files[MANIFEST].clone())
         .unwrap()
-        .replace("test.signed.packaged", "org.srelens.packaged");
+        .replace("test.signed.packaged", "org.lensai.packaged");
     files.insert(MANIFEST.into(), manifest.into_bytes());
-    let digests = digests_for(&files, "org.srelens.packaged", "1.0.0");
+    let digests = digests_for(&files, "org.lensai.packaged", "1.0.0");
     files.insert(SIGNATURE.into(), test_publisher_sign(&digests));
     files.insert(DIGESTS.into(), digests.clone());
     assert_refused(&Raw::new().files(&files).gz(), "signature is invalid");
@@ -426,7 +426,7 @@ fn paths_one_file_system_would_merge_are_refused() {
 fn large_executable_files_fit_the_new_package_budget() {
     let mut files = files_of("example");
     let mut manifest: Value = serde_json::from_slice(&files[MANIFEST]).unwrap();
-    manifest["srelensApiVersion"] = json!("^0.7");
+    manifest["lensaiApiVersion"] = json!("^0.7");
     manifest["kind"] = json!("executable");
     manifest["sidecar"] = json!({
         "binaries": {"darwin-arm64": "bin/darwin-arm64/scanner"},
@@ -674,7 +674,7 @@ fn binaries_install_only_as_the_ones_an_executable_manifest_runs() {
     assert!(why.contains("its manifest runs none"), "{why}");
     // An executable app ships only what its sidecar names.
     let mut executable: Value = serde_json::from_slice(&files_of("example")[MANIFEST]).unwrap();
-    executable["srelensApiVersion"] = json!("^0.6");
+    executable["lensaiApiVersion"] = json!("^0.6");
     executable["kind"] = json!("executable");
     executable["sidecar"] = json!({"binaries":{"linux-amd64":"bin/linux-amd64/tool"},
         "operations":[{"name":"scan","title":"Scan"}]});

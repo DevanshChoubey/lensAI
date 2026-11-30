@@ -21,7 +21,7 @@ pub(super) fn scanner_manifest() -> Value {
         })
         .collect();
     json!({
-        "id": SCANNER, "name": "Scanner", "version": "1.0.0", "srelensApiVersion": "^0.6",
+        "id": SCANNER, "name": "Scanner", "version": "1.0.0", "lensaiApiVersion": "^0.6",
         "kind": "executable", "permissions": [], "capabilities": [],
         "sidecar": {"binaries": binaries, "operations": [
             {"name": "scan", "title": "Scan an image", "inputs": [

@@ -312,7 +312,7 @@ async fn a_complete_stream_for_each_kind_yields_its_text_and_a_clean_stop() {
         // Our system prompt, not lensai's, is what is sent.
         let sent = String::from_utf8_lossy(&seen[0].body).into_owned();
         assert!(
-            sent.contains("SYSTEM") && !sent.contains("srelens"),
+            sent.contains("SYSTEM") && !sent.contains("lensai"),
             "{kind:?}: {sent}"
         );
     }

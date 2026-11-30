@@ -15,7 +15,7 @@ fn manifest() -> Value {
             "inputs":["context","namespace"]})
     };
     json!({
-        "id":"org.example.links", "name":"Links", "version":"0.1.0", "srelensApiVersion":"^0.5",
+        "id":"org.example.links", "name":"Links", "version":"0.1.0", "lensaiApiVersion":"^0.5",
         "kind":"declarative", "permissions":["k8s.listCustomResource"],
         "capabilities":[
             reader("kustomizations","kustomize.toolkit.fluxcd.io","Kustomization"),

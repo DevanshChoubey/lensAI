@@ -1,5 +1,5 @@
 //! What confines a local terminal to the one cluster it was opened for
-//! (srelens/srelens#846).
+//!.
 //!
 //! A local shell is the reader's own process, so nothing here is a sandbox and
 //! none of it claims to be. The aim is narrower and worth having: a command

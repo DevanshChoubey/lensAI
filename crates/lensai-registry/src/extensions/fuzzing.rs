@@ -29,7 +29,7 @@ const SIGNED_DIGESTS_SIGNATURE: &[u8] =
 const SIGNED_CATALOG: &[u8] = include_bytes!("../../tests/fixtures/extension-catalog.signed.json");
 const SIGNED_ROOT: &[u8] = include_bytes!("../../tests/fixtures/trust/root.json");
 const SIGNED_DELEGATIONS: [&[u8]; 2] = [
-    include_bytes!("../../tests/fixtures/trust/srelens.json"),
+    include_bytes!("../../tests/fixtures/trust/lensai.json"),
     include_bytes!("../../tests/fixtures/trust/example.json"),
 ];
 
@@ -621,7 +621,7 @@ mod tests {
         assert!(parse_catalog(&catalog_document()).is_ok());
         catalog(&catalog_document());
         assert!(
-            signing::verify_for("org.srelens.argocd", SIGNED, SIGNATURE, None, delegations())
+            signing::verify_for("org.lensai.argocd", SIGNED, SIGNATURE, None, delegations())
                 .is_ok()
         );
         assert!(signing::verify(SIGNED, SIGNATURE, None, delegations())

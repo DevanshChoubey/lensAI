@@ -1,5 +1,5 @@
 {
-  "$id": "https://raw.githubusercontent.com/srelens/srelens/main/schemas/sidecar-protocol.v0.3.json",
+  "$id": "https://raw.githubusercontent.com/DevanshChoubey/lensAI/main/testdata/backend/schemas/sidecar-protocol.v0.3.json",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "anyOf": [
     {

@@ -24,7 +24,7 @@ pub use sidecar::*;
 pub use versions::{MAX_BINDING_VERSIONS, MAX_PATH_OVERRIDES};
 
 /// Extension API versions this host implements, oldest first. A manifest is accepted when
-/// its `srelensApiVersion` range matches any of them. How versions are added and retired
+/// its `lensaiApiVersion` range matches any of them. How versions are added and retired
 /// is specified in docs/extensions/specification.md.
 pub const SUPPORTED_API_VERSIONS: &[&str] = &["0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0"];
 
@@ -347,13 +347,13 @@ pub fn check_api_fields_in(
         for version in versions {
             if *version < introduced {
                 return Err(format!(
-                    "{what} requires API {introduced}, but this manifest's srelensApiVersion admits API {version}"
+                    "{what} requires API {introduced}, but this manifest's lensaiApiVersion admits API {version}"
                 ));
             }
             if let Some(removed) = &removed {
                 if version >= removed {
                     return Err(format!(
-                        "{what} was removed in API {removed}, but this manifest's srelensApiVersion admits API {version}"
+                        "{what} was removed in API {removed}, but this manifest's lensaiApiVersion admits API {version}"
                     ));
                 }
             }
@@ -417,7 +417,7 @@ pub struct Manifest {
     pub id: String,
     pub name: String,
     pub version: String,
-    #[serde(rename = "srelensApiVersion")]
+    #[serde(rename = "lensaiApiVersion")]
     pub api_version: String,
     pub kind: ManifestKind,
     /// The host capabilities the bindings target, each by id; `network.http`
@@ -1237,7 +1237,7 @@ impl Manifest {
             )
         })?;
         let unsupported = raw
-            .get("srelensApiVersion")
+            .get("lensaiApiVersion")
             .and_then(Value::as_str)
             .filter(|range| {
                 semver::VersionReq::parse(range).is_ok_and(|req| {
@@ -1253,7 +1253,7 @@ impl Manifest {
             let problem = match unsupported {
                 Some(range) => ValidationError::new(
                     Code::ApiIncompatible,
-                    "srelensApiVersion",
+                    "lensaiApiVersion",
                     unsupported_api(range),
                 ),
                 None => schema_error(&error),
@@ -1277,7 +1277,7 @@ impl Manifest {
     /// so inventory reverification applies the same rules as installation.
     pub fn check_api_fields(&self, supported: &[&str], fields: &[ApiField]) -> Result<(), String> {
         let range = semver::VersionReq::parse(&self.api_version)
-            .map_err(|e| format!("invalid srelensApiVersion: {e}"))?;
+            .map_err(|e| format!("invalid lensaiApiVersion: {e}"))?;
         let admitted = matching_api_versions_in(&range, supported);
         let value = serde_json::to_value(self).map_err(|e| e.to_string())?;
         check_api_fields_in(&value, &admitted, fields)
@@ -1425,19 +1425,19 @@ impl Manifest {
         match semver::VersionReq::parse(&self.api_version) {
             Err(e) => problems.push(
                 Code::InvalidVersion,
-                "srelensApiVersion",
-                format!("srelensApiVersion must be a SemVer range: {e}"),
+                "lensaiApiVersion",
+                format!("lensaiApiVersion must be a SemVer range: {e}"),
             ),
             Ok(range) if negotiate_api_version(&range).is_none() => problems.push(
                 Code::ApiIncompatible,
-                "srelensApiVersion",
+                "lensaiApiVersion",
                 unsupported_api(&self.api_version),
             ),
             // Stored manifests are rechecked here as well, so an app using a field a newer
             // host no longer admits is quarantined rather than left enabled.
             Ok(_) => {
                 if let Err(reason) = self.check_api_fields(SUPPORTED_API_VERSIONS, API_FIELDS) {
-                    problems.push(Code::ApiIncompatible, "srelensApiVersion", reason);
+                    problems.push(Code::ApiIncompatible, "lensaiApiVersion", reason);
                 }
             }
         }
@@ -1617,7 +1617,7 @@ impl Manifest {
         }
         #[expect(
             clippy::type_complexity,
-            reason = "imported from srelens as is; a named type is planned in docs/plans/imported-backend.md"
+            reason = "imported as is; a named type is planned in docs/plans/imported-backend.md"
         )]
         let contributions: [(&str, Vec<(&String, &String, &String)>); 3] = [
             (

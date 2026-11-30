@@ -21,7 +21,7 @@ failure states (not valid YAML, dry run rejected, conflict, session ended, lefto
 plan.
 
 Dependencies: `similar` (diff), `portable-pty` (local terminal), `serde_yaml` and kube's `ws`
-feature (exec and port-forward) are already in `Cargo.lock` through srelens, so using them adds
+feature (exec and port-forward) are already in `Cargo.lock` through upstream, so using them adds
 no download. The terminal's escape-sequence parser is `vte` 0.14, taken from the local cargo
 cache (MIT or Apache-2.0, checked by `cargo deny`). It is the one new direct dependency of the
 wave, and the owner is asked to confirm it in the progress log. If the owner declines, the
@@ -160,7 +160,7 @@ parser is written by hand in `lensai-core` against the same interface.
     deleted");
   - a node shell that creates, scripts and deletes;
   - forwards for the mock's `FORWARDS` rows, one of them Reconnecting.
-- **srelens:** every new method returns `Unsupported { reason: "not wired yet" }` until task U.
+- **upstream:** every new method returns `Unsupported { reason: "not wired yet" }` until task U.
 - **Breakage:** step 0 also fixes what its additions break, including exhaustive matches over
   `Action` and the `ClusterBackend` test doubles. The step-0 delegate macros are extended.
 
@@ -168,7 +168,7 @@ parser is written by hand in `lensai-core` against the same interface.
 
 | Task | Owns | Needs |
 |---|---|---|
-| U. srelens: replace dry run and replace (resourceVersion precondition, strict validation, conflict re-read), exec, node-shell pod lifecycle, port-forward transport | `lensai-api/src/srelens_backend/` | step 0 |
+| U. upstream: replace dry run and replace (resourceVersion precondition, strict validation, conflict re-read), exec, node-shell pod lifecycle, port-forward transport | `lensai-api/src/lensai_backend/` | step 0 |
 | V. Edit YAML screen: Edit and Diff views with highlighting, error line marker, Checks panel, conflict view, apply confirm | `lensai-app/src/screens/yaml/`, the apply view in `confirm/` | step 0 |
 | X. VT model and local terminal: `TermGrid` with `vte`, local PTY session | `lensai-core/src/vt/`, `lensai-api/src/terminal/` | step 0 |
 | W. Terminal dock, Terminals screen, node-shell confirm and leftover-pod offer | `lensai-app/src/dock/`, `lensai-app/src/screens/terminals/` | step 0, X |
@@ -237,7 +237,7 @@ changes what a later task sees has a row in `docs/interface-requests.md`.
 **lensai-api**
 
 - **`Api::prepare_apply` and `Api::apply` are fully implemented** over the new backend methods
-  `replace_dry_run` and `replace`, against the fixtures; srelens answers "not wired yet".
+  `replace_dry_run` and `replace`, against the fixtures; upstream answers "not wired yet".
   - The backend traits return the raw `ReplacePreview { live, dry_run, server_result }` and
     `ReplaceOutcome { Done, Conflict { cluster_now, now_version }, Failed }`; `Api` builds the
     plan, the checks, the diff (`similar`, at most `MAX_CHANGES` = 500 changes) and the
@@ -284,7 +284,7 @@ changes what a later task sees has a row in `docs/interface-requests.md`.
   gate and the fixture's delete answer, but the list does not shrink. The demo YAML adds a
   `resourceVersion` and a Helm annotation the mock's text lacks (the plan needs the version, and
   the Helm owner check needs the annotation).
-- **srelens.** Every new method answers `Unsupported`-style "not wired yet" through
+- **upstream.** Every new method answers `Unsupported`-style "not wired yet" through
   `unscripted_wave5!`, which takes the message as an argument. The step-0 delegate macros are
   extended (`delegate_wave5!`); every `ClusterBackend` test double got one line.
 

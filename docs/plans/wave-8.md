@@ -52,7 +52,7 @@ means the rule, and tasks are called "task A8".
   design and cannot start step 0 until Wave 7 step 0 has merged: `Source`, `ReadLog`, `AnswerBlock`, `Answer`,
   `Proposal`, `ProposalKind`, `review_proposal`, `Origin`, the `Provider` seam and `FixtureProvider`, `ReadTool`,
   `assistant::view::render` and its masking list, `ApiKey`, `SettingsStore`. **Nothing here invents a second
-  provider, citation or proposal design.** Investigations inherit Wave 7's O2 and O4 (keychain, `srelens-llm`).
+  provider, citation or proposal design.** Investigations inherit Wave 7's O2 and O4 (keychain, `lensai-llm`).
 - **Wave 6 is a plan too** (no Helm module). The Helm detector and the Helm rollback proposal run on fixtures
   until it merges.
 - **No storage crate is in the lock** (no `rusqlite`, `sled`, `redb`). `serde_json` and `tempfile` are in
@@ -77,7 +77,7 @@ means the rule, and tasks are called "task A8".
 ## Step 0: interfaces (lensai-core, lensai-api, and the lensai-app wiring)
 
 The twin lives in `lensai_api::twin` (C2), reads through `Api` like the UI (C5) and calls Wave 7's agent loop; its
-gate is `review_proposal`, not srelens's consent step. Cannot start before Wave 7 step 0. It implements every flow below against `FixtureBackend` and
+gate is `review_proposal`, not upstream's consent step. Cannot start before Wave 7 step 0. It implements every flow below against `FixtureBackend` and
 `FixtureProvider`; tasks A8 to E8 fill in the real halves. Closed enums, no `_ =>` (A3), no `Other(String)`.
 
 ### Types (lensai-core `twin`)
@@ -214,7 +214,7 @@ the test, `derived`). Defaults are not cited from memory.
   engine proves a cited source exists and its freshness; it does **not** prove the source supports the claim.
 - **Budgets:** per investigation (default 20 tool calls, 6 minutes, 16 KiB per result, Wave 7's cap), per hour and
   per day (counted per context), and tokens per day **only if the provider reports usage** (unverified for the
-  `srelens-llm` types); otherwise the meter says "not reported" and the other limits still bind. **No dollars:** a
+  `lensai-llm` types); otherwise the meter says "not reported" and the other limits still bind. **No dollars:** a
   price would need provenance, so spend is tokens, or dollars only from a price the user types (O11).
 - **Output:** `Diagnosis { blocks: Vec<AnswerBlock>, oldest, reads: Vec<Source>, budget_used }` and zero or one
   `Proposal`. The engine accepts a proposal only if its kind is in `ProposalKind` and its target is an object the
@@ -281,7 +281,7 @@ stored; no post is made (O4). No OS toasts or sound: not in the mock.
   forbidden `kube-system` and `monitoring`, signed-out edge-lab); `FixtureProvider` gets a twin script per mock
   incident (diagnosis with citations, a proposal, "ask first" from a runbook, no-action, timeout) and the
   injection script. Fixture data is fictional (E7); canary values (Wave 7's) are added to events, logs and runbook text.
-- srelens stubs: `SrelensBackend` methods for IR-1 to IR-3 return `Unsupported { reason: "not wired yet" }`.
+- upstream stubs: `UpstreamBackend` methods for IR-1 to IR-3 return `Unsupported { reason: "not wired yet" }`.
 
 ## Tasks (after step 0)
 
@@ -455,7 +455,7 @@ Built after the partial merge, on fixtures, by a different agent than wrote the 
   runbook, with `AnswerAndProposal` plus no proposal.
 - **IR-1 to IR-3:** `ClusterBackend::{workload_config, certificates}` (IR-1), `pod_metrics` (IR-2),
   `pod_controllers` (IR-3), with the frozen types `WorkloadConfig`, `CertificateStatus`, `PodUsage`,
-  `PodController` in `lensai-core::twin`. The trait default and `SrelensBackend` answer
+  `PodController` in `lensai-core::twin`. The trait default and `UpstreamBackend` answer
   `Unsupported { "not wired yet" }`. The fixture backend inherits that default: no fixture reads added.
   Rows in `docs/interface-requests.md`.
 

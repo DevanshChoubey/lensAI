@@ -213,7 +213,7 @@ pub fn schema() -> Value {
     let mut document = json!({
         "$schema": "http://json-schema.org/draft-07/schema#",
         "$id": format!(
-            "https://raw.githubusercontent.com/srelens/srelens/main/schemas/{}",
+            "https://raw.githubusercontent.com/DevanshChoubey/lensAI/main/testdata/backend/schemas/{}",
             schema_file()
         ),
         "title": "lensai sidecar protocol",

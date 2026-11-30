@@ -41,14 +41,10 @@ const START_WAIT: Duration = Duration::from_secs(90);
 /// Names the trusted launcher, `lensai-sandbox-launch`, when it is not beside the
 /// lensai binary (Linux and macOS).
 const LAUNCHER_ENV: &str = "LENSAI_SANDBOX_LAUNCHER";
-/// The launcher variable before the rename from srelens, still read when the new one is unset.
-const LEGACY_LAUNCHER_ENV: &str = "SRELENS_SANDBOX_LAUNCHER";
 /// Names the cgroup v2 directory delegated to lensai for its sidecars (Linux), set up
 /// by hand where there is no systemd user session. Without it lensai asks the systemd
 /// user manager for a delegated scope (`CgroupRoot::SystemdScope`).
 const CGROUP_ENV: &str = "LENSAI_SANDBOX_CGROUP_ROOT";
-/// The cgroup variable before the rename from srelens, still read when the new one is unset.
-const LEGACY_CGROUP_ENV: &str = "SRELENS_SANDBOX_CGROUP_ROOT";
 
 /// Where the sandbox finds what it needs on this machine.
 fn sandbox_config() -> SandboxConfig {
@@ -65,15 +61,11 @@ fn sandbox_config_from(
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
     };
-    let launcher = named(LAUNCHER_ENV)
-        .or_else(|| named(LEGACY_LAUNCHER_ENV))
-        .or_else(|| {
-            let beside = exe?.with_file_name("lensai-sandbox-launch");
-            beside.is_file().then_some(beside)
-        });
-    let cgroup = named(CGROUP_ENV)
-        .or_else(|| named(LEGACY_CGROUP_ENV))
-        .map_or(CgroupRoot::SystemdScope, CgroupRoot::Delegated);
+    let launcher = named(LAUNCHER_ENV).or_else(|| {
+        let beside = exe?.with_file_name("lensai-sandbox-launch");
+        beside.is_file().then_some(beside)
+    });
+    let cgroup = named(CGROUP_ENV).map_or(CgroupRoot::SystemdScope, CgroupRoot::Delegated);
     SandboxConfig { launcher, cgroup }
 }
 
@@ -615,15 +607,15 @@ mod tests {
             .join(app.package.as_ref().unwrap());
         let mut list: serde_json::Value =
             serde_json::from_slice(&std::fs::read(old.join("digests.json")).unwrap()).unwrap();
-        list["id"] = json!("org.srelens.trivy");
+        list["id"] = json!("org.lensai.trivy");
         let bytes = serde_json::to_vec(&list).unwrap();
         use sha2::Digest;
         let digest = format!("{:x}", sha2::Sha256::digest(&bytes));
-        let target = packages.join("org.srelens.trivy").join(&digest);
+        let target = packages.join("org.lensai.trivy").join(&digest);
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
         std::fs::rename(old, &target).unwrap();
         std::fs::write(target.join("digests.json"), bytes).unwrap();
-        app.manifest.id = "org.srelens.trivy".into();
+        app.manifest.id = "org.lensai.trivy".into();
         app.package = Some(digest);
         let (config, _) =
             config_for(Some(&packages), Some(&path.with_extension("data")), &app).unwrap();
@@ -646,30 +638,6 @@ mod tests {
         assert_eq!(
             sandbox_config_from(named, None).cgroup,
             CgroupRoot::Delegated("/sys/fs/cgroup/x".into())
-        );
-    }
-
-    #[test]
-    fn the_old_lensai_variables_are_still_read_when_the_new_ones_are_unset() {
-        let old = |name: &str| match name {
-            "SRELENS_SANDBOX_LAUNCHER" => Some(OsString::from("/opt/old-launcher")),
-            "SRELENS_SANDBOX_CGROUP_ROOT" => Some(OsString::from("/sys/fs/cgroup/old")),
-            _ => None,
-        };
-        let config = sandbox_config_from(old, None);
-        assert_eq!(config.launcher, Some(PathBuf::from("/opt/old-launcher")));
-        assert_eq!(
-            config.cgroup,
-            CgroupRoot::Delegated("/sys/fs/cgroup/old".into())
-        );
-        let both = |name: &str| match name {
-            "LENSAI_SANDBOX_LAUNCHER" => Some(OsString::from("/opt/new-launcher")),
-            "SRELENS_SANDBOX_LAUNCHER" => Some(OsString::from("/opt/old-launcher")),
-            _ => None,
-        };
-        assert_eq!(
-            sandbox_config_from(both, None).launcher,
-            Some(PathBuf::from("/opt/new-launcher"))
         );
     }
 

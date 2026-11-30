@@ -2968,7 +2968,7 @@ pub(crate) mod tests {
             [
                 (
                     "EXTENSION_API_INCOMPATIBLE".to_owned(),
-                    "srelensApiVersion".to_owned()
+                    "lensaiApiVersion".to_owned()
                 ),
                 ("EXTENSION_INVALID_SIGNATURE".to_owned(), String::new()),
                 ("EXTENSION_INVALID_VALUE".to_owned(), "name".to_owned()),
@@ -3111,7 +3111,7 @@ pub(crate) mod tests {
         let signature = include_bytes!("../tests/fixtures/argocd-manifest.sig");
         let shipped = TrustRoot::pinned().shipped();
         signing::verify_for(
-            "org.srelens.argocd",
+            "org.lensai.argocd",
             source.as_bytes(),
             signature,
             None,
@@ -3156,7 +3156,7 @@ pub(crate) mod tests {
         let mut app = fixture
             .plugins
             .into_iter()
-            .find(|app| app.manifest.id == "org.srelens.argocd")
+            .find(|app| app.manifest.id == "org.lensai.argocd")
             .unwrap();
         app.history.clear();
         let mut state = read(path).unwrap();
@@ -3185,7 +3185,7 @@ pub(crate) mod tests {
     /// (#542: a save is held to the manifest's declarations).
     pub(super) fn manifest() -> String {
         let source = include_str!("../tests/fixtures/argocd-manifest.json")
-            .replace("\"org.srelens.argocd\"", "\"org.example.argocd\"")
+            .replace("\"org.lensai.argocd\"", "\"org.example.argocd\"")
             .replace("\"^0.1\"", "\"^0.4\"");
         let mut value: Value = serde_json::from_str(&source).unwrap();
         value["settings"] = json!([{"id": "team", "type": "string", "title": "Team"}]);
@@ -3414,14 +3414,14 @@ pub(crate) mod tests {
         entry["repository"] = json!("https://github.com/example/catalog");
         entry["release"]["manifestUrl"] =
             json!("https://github.com/example/catalog/releases/download/v0.2.0/manifest.json");
-        entry["release"]["srelensApiVersion"] = json!("^0.3");
+        entry["release"]["lensaiApiVersion"] = json!("^0.3");
         use sha2::Digest;
         entry["release"]["sha256"] =
             json!(format!("{:x}", sha2::Sha256::digest(source.as_bytes())));
         fs::write(
             path.with_extension("catalog.json"),
             catalog::test_cache(
-                &[trust::testing::srelens_publisher()],
+                &[trust::testing::lensai_publisher()],
                 release["extensions"].clone(),
                 0,
             ),
@@ -4859,14 +4859,14 @@ pub(crate) mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .position(|p| p["manifest"]["id"] == "org.srelens.argocd")
+            .position(|p| p["manifest"]["id"] == "org.lensai.argocd")
             .unwrap();
         let byte = &mut stored["plugins"][signed]["signatureProof"]["signature"][0];
         *byte = json!(byte.as_u64().unwrap() ^ 1);
         fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
 
         let state = read(&path).unwrap();
-        let quarantined = find(&state, "org.srelens.argocd");
+        let quarantined = find(&state, "org.lensai.argocd");
         assert!(!quarantined.enabled);
         let proof = quarantined.signature_proof.as_ref().unwrap();
         assert!(signing::verify_for(
@@ -4904,7 +4904,7 @@ pub(crate) mod tests {
         assert!(reg
             .invoke(
                 "extensions.read",
-                read_args("org.srelens.argocd", quarantined.revision)
+                read_args("org.lensai.argocd", quarantined.revision)
             )
             .await
             .is_err());
@@ -4912,7 +4912,7 @@ pub(crate) mod tests {
             &path,
             core.clone(),
             Configure::Enable {
-                id: "org.srelens.argocd".into(),
+                id: "org.lensai.argocd".into(),
                 enabled: true,
             },
         )
@@ -4943,7 +4943,7 @@ pub(crate) mod tests {
             .err()
             .unwrap()
             .contains("requires API ^0.1"));
-        assert!(!find(&read(&path).unwrap(), "org.srelens.argocd").enabled);
+        assert!(!find(&read(&path).unwrap(), "org.lensai.argocd").enabled);
     }
     #[test]
     fn a_manifest_this_host_no_longer_accepts_is_quarantined_but_duplicates_stay_fatal() {
@@ -4951,7 +4951,7 @@ pub(crate) mod tests {
         let path = dir.path().join("extensions.json");
         install(&path, fake_core());
         let mut stored: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        stored["plugins"][0]["manifest"]["srelensApiVersion"] = json!("^99");
+        stored["plugins"][0]["manifest"]["lensaiApiVersion"] = json!("^99");
         fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
         let state = read(&path).unwrap();
         assert!(!state.plugins[0].enabled);
@@ -4994,7 +4994,7 @@ pub(crate) mod tests {
         assert_eq!(fs::read(&path).unwrap(), before);
 
         let lookalike = official
-            .replace("\"org.srelens.argocd\"", "\"org.srelensx.argocd\"")
+            .replace("\"org.lensai.argocd\"", "\"org.lensaix.argocd\"")
             .replace("^0.1", "^0.3");
         assert!(mutate(&path, core, unsigned(&lookalike)).is_ok());
     }
@@ -5005,7 +5005,7 @@ pub(crate) mod tests {
             path.with_extension("catalog.json"),
             catalog::test_cache(
                 &[
-                    trust::testing::srelens_publisher(),
+                    trust::testing::lensai_publisher(),
                     trust::testing::example_publisher(),
                 ],
                 json!([]),
@@ -5116,7 +5116,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("extensions.json");
         cache_delegating_example_labs(&path);
-        let (source, signature, key_id) = signed_by_example_labs("org.srelens.gitops");
+        let (source, signature, key_id) = signed_by_example_labs("org.lensai.gitops");
         let refused = mutate(
             &path,
             fake_core(),
@@ -5151,7 +5151,7 @@ pub(crate) mod tests {
         app["signatureProof"]["signature"] = json!(signature);
         fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
         let state = read(&path).unwrap();
-        let moved = find(&state, "org.srelens.gitops");
+        let moved = find(&state, "org.lensai.gitops");
         assert!(!moved.enabled && moved.signed_by.is_none());
         let reason = moved.quarantined.as_deref().unwrap();
         assert!(reason.contains("signature is invalid"), "{reason}");
@@ -5170,7 +5170,7 @@ pub(crate) mod tests {
             grants: vec!["k8s.listCustomResource".into()],
             reviewed_revision: None,
         };
-        for id in ["org.srelens.argocd", "org.example.argocd"] {
+        for id in ["org.lensai.argocd", "org.example.argocd"] {
             let refused = super::configure(
                 &apps,
                 fake_core(),
@@ -5235,7 +5235,7 @@ pub(crate) mod tests {
                 &["com.example-labs"],
             )
         };
-        let lensai = trust::testing::srelens_publisher();
+        let lensai = trust::testing::lensai_publisher();
         // A build shipping version 2 of Example Labs' delegation, without the key that
         // signed the app: quarantined.
         let rotated = trust::testing::root_shipping(&[lensai.clone(), example(2, 0x88)]);
@@ -5266,7 +5266,7 @@ pub(crate) mod tests {
     #[test]
     fn a_catalog_rotates_a_shipped_publisher_only_with_a_later_delegation() {
         let rotated_key = trust::testing::key(0x77);
-        let id = "org.srelens.gitops";
+        let id = "org.lensai.gitops";
         let source = manifest().replacen("org.example.argocd", id, 1);
         let signature = rotated_key.sign(source.as_bytes()).as_ref().to_vec();
         let key_id = trust::testing::id(&rotated_key);
@@ -5276,10 +5276,10 @@ pub(crate) mod tests {
                 catalog::test_cache(
                     &[trust::testing::publisher_at(
                         version,
-                        "srelens",
-                        "srelens",
+                        "lensai",
+                        "lensai",
                         &[trust::testing::public(&rotated_key)],
-                        &["org.srelens"],
+                        &["org.lensai"],
                     )],
                     json!([]),
                     now(),
@@ -5297,7 +5297,7 @@ pub(crate) mod tests {
         let Err(error) = mutate(&path, fake_core(), install()) else {
             panic!("a same-version rotation replaced the shipped lensai delegation");
         };
-        assert!(error.contains("srelens"), "{error}");
+        assert!(error.contains("lensai"), "{error}");
         assert!(read(&path).unwrap().plugins.is_empty());
 
         // Version 2 moves lensai on: the app installs, and its next load agrees.
@@ -5317,7 +5317,7 @@ pub(crate) mod tests {
             "{:?}",
             app.quarantined
         );
-        assert_eq!(app.signed_by.as_ref().unwrap().id, "srelens");
+        assert_eq!(app.signed_by.as_ref().unwrap().id, "lensai");
     }
     /// An expired catalog still reserves its namespaces but vouches for no key: a host kept
     /// from newer catalogs does not go on trusting a key they may have withdrawn (#559).
@@ -5329,7 +5329,7 @@ pub(crate) mod tests {
             path.with_extension("catalog.json"),
             catalog::test_cache_expiring(
                 &[
-                    trust::testing::srelens_publisher(),
+                    trust::testing::lensai_publisher(),
                     trust::testing::example_publisher(),
                 ],
                 json!([]),
@@ -5400,22 +5400,22 @@ pub(crate) mod tests {
         // The current local app remains usable; the authentic retired app is quarantined.
         let state = read(&path).unwrap();
         assert!(find(&state, "org.example.argocd").enabled);
-        assert!(!find(&state, "org.srelens.argocd").enabled);
+        assert!(!find(&state, "org.lensai.argocd").enabled);
         // As an entry saved before the namespace was reserved would be.
         let official = state
             .plugins
             .iter()
-            .position(|p| p.manifest.id == "org.srelens.argocd")
+            .position(|p| p.manifest.id == "org.lensai.argocd")
             .unwrap();
         strip_proof(&path, &format!("/plugins/{official}"));
 
         let state = read(&path).unwrap();
-        let stored = find(&state, "org.srelens.argocd");
+        let stored = find(&state, "org.lensai.argocd");
         assert!(!stored.enabled);
         let reason = stored.quarantined.clone().unwrap();
         assert_eq!(
             reason,
-            "App ID org.srelens.argocd is reserved for releases signed by lensai"
+            "App ID org.lensai.argocd is reserved for releases signed by lensai"
         );
         let local = find(&state, "org.example.argocd");
         assert!(local.enabled && local.quarantined.is_none());
@@ -5424,7 +5424,7 @@ pub(crate) mod tests {
             &path,
             core.clone(),
             Configure::Enable {
-                id: "org.srelens.argocd".into(),
+                id: "org.lensai.argocd".into(),
                 enabled: true,
             },
         )
@@ -5451,14 +5451,14 @@ pub(crate) mod tests {
         seed_retired_signed_app(&path);
         strip_proof(&path, "/plugins/0/history/0");
         let state = read(&path).unwrap();
-        let app = find(&state, "org.srelens.argocd");
+        let app = find(&state, "org.lensai.argocd");
         assert!(!app.enabled && app.quarantined.is_some());
         let before = fs::read(&path).unwrap();
         let refused = mutate(
             &path,
             core,
             Configure::Rollback {
-                id: "org.srelens.argocd".into(),
+                id: "org.lensai.argocd".into(),
                 revision: app.history[0].revision,
                 grants: vec!["k8s.listCustomResource".into()],
             },

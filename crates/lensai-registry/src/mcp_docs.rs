@@ -502,8 +502,7 @@ pub fn render_app_tools(reg: &lensai_capability::Registry) -> String {
         writes.impact.as_str()
     ));
     out.push_str(
-        "An executable app's sidecar reaches the host only through the broker \
-         ([#573](https://github.com/srelens/srelens/issues/573)): what its app's readers read, \
+        "An executable app's sidecar reaches the host only through the broker: what its app's readers read, \
          and its app's declared actions. So an operation of an app that declares none is not \
          gated: it can change nothing outside its sandbox. One of an app that declares actions \
          is gated as the strongest of them, and each write the sidecar then asks for is put to \
@@ -1245,7 +1244,7 @@ mod tests {
                 "^0.5"
             };
             let manifest = serde_json::json!({
-                "id":"org.example.reader","name":"Reader","version":"0.1.0","srelensApiVersion":api,
+                "id":"org.example.reader","name":"Reader","version":"0.1.0","lensaiApiVersion":api,
                 "kind":"declarative","permissions":[permission],
                 "capabilities":[{"name":"read","title":"Read","target":target,
                     "arguments":arguments,"inputs":inputs}],

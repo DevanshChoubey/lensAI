@@ -1,8 +1,8 @@
 # lensAI
 
 Open-source, local-first Kubernetes desktop app in Rust + egui. The Kubernetes backend crates
-(`lensai-kube`, `lensai-registry`, `lensai-streams` and the rest) were imported once from srelens
-(MIT) at rev e46211d and are ours now; they keep LICENSE-MIT and are not yet on
+(`lensai-kube`, `lensai-registry`, `lensai-streams` and the rest) were imported once from an MIT-licensed
+project at rev e46211d and are ours now; they keep LICENSE-MIT and are not yet on
 `[workspace.lints]` (gaps: `docs/plans/imported-backend.md`). `lensai-api` is the facade the app,
 CLI and MCP use.
 Mock: `design/mock/index.html` (notes: `design/mock/NOTES.md`).

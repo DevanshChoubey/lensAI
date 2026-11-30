@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn forbidden_is_found_in_any_case() {
-        // provenance: derived from srelens is_permanent_watch_error (watch.rs:117), which tests
+        // provenance: derived from upstream is_permanent_watch_error (watch.rs:117), which tests
         // `to_ascii_lowercase().contains("forbidden")`; the API server's text is
         // `pods is forbidden: User "u" cannot list resource "pods" ...` (fictional user).
         assert_eq!(
@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn kubeconfig_problems_are_bad_kubeconfig() {
-        // provenance: derived from srelens connect.rs (rev e46211d0) format strings.
+        // provenance: derived from upstream connect.rs (rev e46211d0) format strings.
         for m in [
             "context 'ctx-a' not found in kubeconfig",
             "context 'ctx-a' has no cluster/user",
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn unreachable_servers_are_connection_failed() {
-        // provenance: derived from srelens connect.rs ("connection timed out") and kube-client
+        // provenance: derived from upstream connect.rs ("connection timed out") and kube-client
         // error.rs (`HyperError: {0}`, `ServiceError: {0}`).
         for m in [
             "connection timed out",

@@ -126,7 +126,7 @@ fn writer() -> String {
 /// bearer header (#568).
 fn metrics() -> String {
     json!({
-        "id":METRICS, "name":"Metrics", "version":"0.1.0", "srelensApiVersion":"^0.4",
+        "id":METRICS, "name":"Metrics", "version":"0.1.0", "lensaiApiVersion":"^0.4",
         "kind":"declarative",
         "permissions":[
             {"capability":"network.http","hosts":["${settings.prometheusUrl}"]},

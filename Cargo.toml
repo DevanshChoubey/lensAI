@@ -13,8 +13,8 @@ repository = "https://github.com/DevanshChoubey/lensAI"
 # Internal crates
 lensai-core = { path = "crates/lensai-core" }
 lensai-api = { path = "crates/lensai-api" }
-# Kubernetes backend crates. Started from srelens (MIT) at rev e46211d and developed here since
-# 2026-11-30 (docs/engineering-rules.md section G). Used from lensai-api only (C2).
+# Kubernetes backend crates. MIT licensed (see each crate's LICENSE-MIT). Imported at rev e46211d
+# and developed here since 2026-11-30 (docs/engineering-rules.md section G). Used from lensai-api only (C2).
 lensai-registry = { path = "crates/lensai-registry" }
 lensai-kube = { path = "crates/lensai-kube" }
 # LLM transport pieces (request builders, SSE parsers, agent loop) and the agent event types.
