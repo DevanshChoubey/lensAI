@@ -10,8 +10,7 @@ pub mod helm;
 pub mod log_spool;
 pub mod logs;
 pub mod sink;
-pub mod terminal;
-mod terminal_scope;
+pub mod terminal_scope;
 pub mod test_util;
 pub mod watch;
 

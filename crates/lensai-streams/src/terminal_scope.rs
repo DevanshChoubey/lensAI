@@ -57,13 +57,15 @@ use std::path::{Path, PathBuf};
 /// guards can, by the parser in [`Tool::read_only_check`]. The PowerShell
 /// guards on Windows cannot be made to read a subcommand the way cobra does,
 /// and no check of theirs is claimed to, so a read-only terminal is refused
-/// there (see [`crate::terminal::TerminalManager::start`]).
-pub(crate) const READ_ONLY_CAPABLE: bool = cfg!(unix);
+/// there (see [`Scope::create`]).
+pub const READ_ONLY_CAPABLE: bool = cfg!(unix);
 
-/// A session's private directory and what the shell needs to be started in it.
-pub(crate) struct Scope {
-    /// Removed, with everything in it, when the session ends.
+/// A session's private directory and what the shell needs to be started in it. Removed, with
+/// everything in it, when dropped.
+pub struct Scope {
+    /// The session's private directory.
     pub dir: PathBuf,
+    /// The one-context kubeconfig, with its cluster and user, that `KUBECONFIG` names.
     pub kubeconfig: PathBuf,
     /// The context the session is bound to, as the reader named it.
     pub context: String,
@@ -78,13 +80,37 @@ pub(crate) struct Scope {
 
 /// How to start `shell` so that it reads its own rc files and then ours.
 #[derive(Debug, Default, PartialEq)]
-pub(crate) struct ShellStart {
+pub struct ShellStart {
+    /// Arguments to pass before the shell's own.
     pub args: Vec<String>,
+    /// Environment variables to set for the shell.
     pub env: Vec<(String, String)>,
 }
 
 impl Scope {
-    /// Create the directory for one session.
+    /// Create the directory for one session in the system's temporary directory.
+    ///
+    /// # Errors
+    ///
+    /// The context is not in `kubeconfig_paths`, or the directory cannot be made.
+    pub fn create(
+        id: u64,
+        context: &str,
+        namespace: Option<&str>,
+        kubeconfig_paths: &[PathBuf],
+        read_only: bool,
+    ) -> Result<Scope, String> {
+        Scope::create_in(
+            &std::env::temp_dir(),
+            id,
+            context,
+            namespace,
+            kubeconfig_paths,
+            read_only,
+        )
+    }
+
+    /// Create the directory for one session inside `parent`, which must exist.
     ///
     /// `create_dir` rather than `create_dir_all`, and mode 0700 at creation: a
     /// path that already exists is refused rather than followed, and there is
@@ -92,8 +118,16 @@ impl Scope {
     ///
     /// `read_only` makes the guards refuse every `kubectl` and `helm`
     /// subcommand that is not a read, and tags the prompt `read-only` (#101).
-    /// Where there are no guards it changes nothing.
-    pub fn create(
+    /// Where there are no guards it changes nothing. A caller that asks for it
+    /// must check [`READ_ONLY_CAPABLE`] first: it is silently off where the
+    /// guards cannot refuse a write.
+    ///
+    /// # Errors
+    ///
+    /// The context is not in `kubeconfig_paths`, or the directory cannot be made.
+    /// On error nothing is left behind.
+    pub fn create_in(
+        parent: &Path,
         id: u64,
         context: &str,
         namespace: Option<&str>,
@@ -105,7 +139,7 @@ impl Scope {
             context,
             namespace,
         )?;
-        let dir = std::env::temp_dir().join(format!("lensai-term-{}-{}", std::process::id(), id));
+        let dir = parent.join(format!("lensai-term-{}-{}", std::process::id(), id));
         make_private_dir(&dir).map_err(|e| e.to_string())?;
         let bin = cfg!(unix).then(|| dir.join("bin"));
         let scope = Scope {
@@ -146,7 +180,7 @@ impl Scope {
     /// its path. It holds the cluster guards ([`powershell_script`]) and, when
     /// given, the command to run first. Written beside the kubeconfig, owner-only
     /// and removed with the session.
-    pub(crate) fn powershell_start(&self, command: Option<&str>) -> Result<PathBuf, String> {
+    pub fn powershell_start(&self, command: Option<&str>) -> Result<PathBuf, String> {
         let path = self.dir.join("start.ps1");
         let script = powershell_script(&self.context, &self.kubeconfig, command);
         write_private(&path, &script, false)?;
@@ -156,6 +190,12 @@ impl Scope {
     /// The arguments and environment that make `shell` read our init file after
     /// its own. Empty for a shell this module has no init for.
     pub fn shell_start(&self, shell: &str) -> ShellStart {
+        self.shell_start_with(shell, std::env::var("ZDOTDIR").ok().as_deref())
+    }
+
+    /// [`Scope::shell_start`], with the reader's own `ZDOTDIR` given rather than
+    /// read from the environment, so the answer is a function of its inputs.
+    pub fn shell_start_with(&self, shell: &str, user_zdotdir: Option<&str>) -> ShellStart {
         let Some(bin) = &self.bin else {
             return ShellStart::default();
         };
@@ -178,8 +218,8 @@ impl Scope {
                 )];
                 // The reader's own, so our `.zshenv` can read their files from
                 // where they keep them.
-                if let Ok(theirs) = std::env::var("ZDOTDIR") {
-                    env.push(("LENSAI_USER_ZDOTDIR".to_string(), theirs));
+                if let Some(theirs) = user_zdotdir {
+                    env.push(("LENSAI_USER_ZDOTDIR".to_string(), theirs.to_string()));
                 }
                 ShellStart {
                     args: Vec::new(),
@@ -211,8 +251,16 @@ impl Scope {
         std::env::join_paths(entries).ok()
     }
 
+    /// Removes the directory and everything in it. Also done when the scope is
+    /// dropped, so a session that ends on any path leaves nothing behind.
     pub fn remove(&self) {
         let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Drop for Scope {
+    fn drop(&mut self) {
+        self.remove();
     }
 }
 
@@ -223,7 +271,7 @@ impl Scope {
 ///
 /// A read-only terminal (#101) says so here as well: only bash and zsh show
 /// it in the prompt tag.
-pub(crate) fn banner(context: &str, namespace: Option<&str>, read_only: bool) -> String {
+pub fn banner(context: &str, namespace: Option<&str>, read_only: bool) -> String {
     let namespace = match namespace {
         Some(ns) if !ns.is_empty() => format!(", namespace {}", printable(ns)),
         _ => String::new(),
@@ -677,7 +725,7 @@ fn ps_list<'a>(words: impl IntoIterator<Item = &'a str>) -> String {
 /// [`Scope::powershell_start`] wrote. It is read with `Invoke-Expression`, not
 /// dot-sourced, because the execution policy governs script files and would
 /// block a profile-less start on a machine that sets it to `Restricted`.
-pub(crate) fn powershell_args(start: &Path) -> Vec<String> {
+pub fn powershell_args(start: &Path) -> Vec<String> {
     vec![
         "-NoLogo".into(),
         "-NoExit".into(),

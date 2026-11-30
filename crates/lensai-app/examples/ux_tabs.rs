@@ -45,14 +45,36 @@ printf "$P "
 sleep 3600
 "#;
 
+/// A fixture kubeconfig holding `staging-eu` and a fixture token, nothing real. The local
+/// terminal copies it into its own owner-only directory; no cluster is contacted.
+const FIXTURE_KUBECONFIG: &str = r"apiVersion: v1
+kind: Config
+current-context: staging-eu
+clusters:
+- name: staging-eu
+  cluster:
+    server: https://127.0.0.1:1
+contexts:
+- name: staging-eu
+  context:
+    cluster: staging-eu
+    user: ops
+users:
+- name: ops
+  user:
+    token: fixture-token-not-real
+";
+
 fn harness(backend: FixtureBackend) -> Result<H> {
     let dir = std::env::temp_dir().join(format!("lensai-ux-tabs-example-{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
+    let kubeconfig = dir.join("kube-config");
+    std::fs::write(&kubeconfig, FIXTURE_KUBECONFIG)?;
     let config = LocalTerminalConfig {
         shell: Some("/bin/sh".into()),
         shell_args: vec!["-c".into(), LOCAL_SCRIPT.into()],
         runtime_dir: Some(dir.clone()),
-        user_kubeconfigs: Some(vec![PathBuf::from("/fixture/home/.kube/config")]),
+        user_kubeconfigs: Some(vec![kubeconfig]),
         working_dir: Some(dir),
         environment: None,
     };
