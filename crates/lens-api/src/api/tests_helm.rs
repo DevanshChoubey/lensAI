@@ -31,12 +31,6 @@ fn api_for(scenario: &HelmScenario) -> Api {
     api_over(Arc::new(FixtureBackend::demo_with_helm(scenario)))
 }
 
-fn typed(name: &str) -> Confirmation {
-    Confirmation {
-        typed_name: Some(name.to_owned()),
-    }
-}
-
 fn rollback(api: &Api, to: i64) -> HelmPlan {
     wait_ticket(api.prepare_helm(&gateway(), HelmOp::Rollback { to })).unwrap()
 }
@@ -316,13 +310,13 @@ fn a_protected_context_needs_the_release_name_typed() {
     // here the release name.
     let api = api_for(&HelmScenario::mock());
     api.set_protected(&ContextId("staging-eu".to_owned()), true);
-    let plan = rollback(&api, 14);
-    assert!(plan.needs_typed_name());
-    let wrong = wait_ticket(api.run_helm_op(rollback(&api, 14), typed("payments")));
-    assert!(matches!(wrong, HelmOutcome::Cancelled { .. }), "{wrong:?}");
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a plan needing the release name, a wrong name cancelled and
+    // "payments-gateway" rolling back; now a Helm rollback on production is refused at
+    // prepare, so the release stays at revision 15.
+    let error = wait_ticket(api.prepare_helm(&gateway(), HelmOp::Rollback { to: 14 })).unwrap_err();
+    assert_eq!(error.kind, QueryErrorKind::Unsupported, "{error:?}");
+    assert!(error.message.contains("A11"), "{}", error.message);
     assert_eq!(row_of(&api, &gateway()).unwrap().revision, 15);
-    let right = wait_ticket(api.run_helm_op(plan, typed("payments-gateway")));
-    assert!(matches!(right, HelmOutcome::Done { .. }), "{right:?}");
 }
 
 #[test]

@@ -37,6 +37,11 @@ impl Api {
         );
         let epoch = self.gate.epoch(&target.context);
         let needs_typed_name = self.gate.is_protected(&target.context);
+        // A11: refused on production before the dry run, the pod read or any other call.
+        let kind = crate::production::ChangeKind::of_action(action);
+        if let Some(error) = self.a11_refusal(&target.context, target_of(&target), kind) {
+            return self.spawn_ticket(span, async move { Err(error) });
+        }
         let backend_call = match check_target(action, &target) {
             Some(refusal) => Err(refusal),
             None => Ok(self.backend.prepare(&action, &target)),

@@ -136,7 +136,10 @@ impl Api {
         size: TermSize,
     ) -> Result<TerminalSession, AiCliError> {
         let context = &request.context;
-        if self.gate.is_protected(context) {
+        let handoff = crate::production::ChangeKind::AiCliHandoff;
+        let protected = self.gate.is_protected(context);
+        if crate::production::refusal(protected, context, handoff).is_some() {
+            // The handoff keeps its own words, which name why it cannot be held to A11.
             return Err(AiCliError::Unsupported {
                 reason: AI_CLI_NOT_ON_PRODUCTION.to_owned(),
             });

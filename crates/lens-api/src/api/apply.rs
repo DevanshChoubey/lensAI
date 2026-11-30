@@ -40,6 +40,12 @@ impl Api {
             namespace = ?target.namespace,
             name = %target.name,
         );
+        let kind = crate::production::ChangeKind::Apply;
+        if let Some(error) =
+            self.a11_refusal(&target.context, crate::actions::target_of(&target), kind)
+        {
+            return self.spawn_ticket(span, async move { Err(error) });
+        }
         let prep = Prep {
             epoch: self.gate.epoch(&target.context),
             needs_typed_name: self.gate.is_protected(&target.context),
