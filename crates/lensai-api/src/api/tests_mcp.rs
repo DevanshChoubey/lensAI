@@ -245,31 +245,62 @@ fn a_proposal_writes_nothing_until_the_user_confirms_in_the_app() {
 }
 
 #[test]
-fn a_production_proposal_is_a_pull_request_draft_and_never_runs() {
-    // derived: owner decision 2026-11-30 ("production contexts are PR-only, a hard rule"): a
-    // proposal on a production (protected) context becomes a pull request draft; it cannot be
-    // reviewed or confirmed, and nothing reaches the cluster.
+fn a_production_pod_delete_is_refused_over_mcp_with_the_ui_reason() {
+    // derived: rule A11 ("Not offered: ... pod and node shell"; a pod delete has no Git source,
+    // so no pull request can honestly carry it). The app's Delete selected on production says
+    // "a pod delete is not offered there" (UXW12-2); MCP refuses the same delete with the same
+    // A11 reason and keeps no proposal, so the two surfaces agree.
     let (api, spy) = api_with_client();
     api.mcp_set_exposed(&staging(), true);
     api.set_protected(&staging(), true).unwrap();
     let mut pipe = Pipe::initialized(&api);
-    let made = delete_pod(&mut pipe, 2);
+    let (refused, is_error) = pipe.tool(
+        2,
+        "propose_delete_pod",
+        &json!({"context": "staging-eu", "namespace": "payments", "name": POD, "why": "stuck"}),
+    );
+    assert!(is_error, "{refused}");
+    let reason = refused["reason"].as_str().unwrap_or_default();
+    assert!(reason.contains("(A11)"), "{refused}");
+    assert!(
+        reason.contains("a pod delete is not offered there"),
+        "{refused}"
+    );
+    assert!(api.mcp_proposals().is_empty(), "no draft is kept");
+    assert_eq!(spy.executes.load(Ordering::SeqCst), 0);
+    assert_eq!(spy.wave5.pod_deletes.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_production_scale_proposal_is_a_pull_request_draft_and_never_runs() {
+    // derived: A11 "every write ... ends in a pull request draft against the object's Git
+    // source" (a scale is a manifest change, so it has a draft form, unlike a pod delete); the
+    // proposal reaches the cluster through no path.
+    let (api, spy) = api_with_client();
+    api.mcp_set_exposed(&staging(), true);
+    api.set_protected(&staging(), true).unwrap();
+    let mut pipe = Pipe::initialized(&api);
+    let (made, is_error) = pipe.tool(
+        2,
+        "propose_scale",
+        &json!({"context": "staging-eu", "namespace": "payments", "name": "api",
+               "replicas": 3, "why": "load"}),
+    );
+    assert!(!is_error, "{made}");
     assert_eq!(made["result"], "pull_request_draft", "{made}");
     assert_eq!(made["note"], PRODUCTION_IS_PR_ONLY);
     let id = ProposalId(made["proposal"].as_u64().unwrap());
     let review = wait_ticket(api.review_mcp_proposal(id, &staging()));
     assert!(matches!(review, McpReview::Refused { .. }), "{review:?}");
     let listed = api.mcp_proposals();
-    let Some(McpProposalState::PullRequestDraft { draft }) = listed.first().map(|p| &p.state)
-    else {
-        panic!("a draft: {listed:?}");
-    };
-    assert_eq!(draft.target, format!("staging-eu/payments/{POD}"));
-    assert_eq!(draft.reason, "stuck");
-    let (status, _) = pipe.tool(3, "proposal_status", &json!({"proposal": id.0}));
-    assert_eq!(status["status"], "pull_request_draft");
+    assert!(
+        matches!(
+            listed.first().map(|p| &p.state),
+            Some(McpProposalState::PullRequestDraft { .. })
+        ),
+        "{listed:?}"
+    );
     assert_eq!(spy.executes.load(Ordering::SeqCst), 0);
-    assert_eq!(spy.wave5.pod_deletes.load(Ordering::SeqCst), 0);
 }
 
 #[test]

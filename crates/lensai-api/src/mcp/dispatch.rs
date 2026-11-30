@@ -120,9 +120,19 @@ fn record(deps: &Deps, client: McpClientId, tool: ProposeTool, arguments: Option
     let now = deps.clock.now();
     let epoch = deps.gate.epoch(draft.change.context());
     let title = draft.change.title();
+    // A11, the same verdict the app's controls use: a kind not offered on production (a pod
+    // delete has no Git source) or not draftable is refused now, with the same reason, so the
+    // client never gets a draft the app cannot make.
+    let protected = deps.gate.is_protected(draft.change.context());
+    let kind = crate::production::ChangeKind::of_change(&draft.change);
+    if let crate::production::ProductionVerdict::Unsupported { reason } =
+        crate::production::verdict(protected, draft.change.context(), kind)
+    {
+        return Reply::refused(&reason);
+    }
     // Production is changed only through a pull request (owner decision 2026-11-30): the
     // proposal is kept as a draft and never reaches review, confirm or the cluster.
-    let state = if deps.gate.is_protected(draft.change.context()) {
+    let state = if protected {
         McpProposalState::PullRequestDraft {
             draft: PullRequestDraft::of(draft.change.clone(), draft.why.clone()),
         }

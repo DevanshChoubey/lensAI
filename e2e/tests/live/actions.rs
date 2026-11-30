@@ -1,5 +1,5 @@
 use lensai_api::Confirmation;
-use lensai_core::{Action, ActionOutcome, DryRun, ObjectRef, ResourceKind};
+use lensai_core::{Action, ActionOutcome, DryRun, ObjectRef, QueryErrorKind, ResourceKind};
 use lensai_e2e::scenario::PAYMENTS;
 use lensai_e2e::{Harness, WAIT, await_ticket, eventually, text_of};
 
@@ -95,65 +95,26 @@ fn a_plan_made_before_the_pod_changed_is_a_conflict_and_deletes_nothing() {
 }
 
 #[test]
-fn a_protected_context_refuses_a_wrong_typed_name_then_deletes_with_the_right_one() {
-    // derived: rules A4/A5. On a protected context the confirmation must carry the target's exact
-    // name; a refusal is Cancelled and does not reach the cluster. With the name, the delete runs
-    // and (grace period 0 in the manifest) the pod is gone.
+fn a_protected_context_refuses_a_pod_delete_at_prepare_and_the_pod_stays() {
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: on
+    // a protected context the delete was planned, refused without the typed name and run with
+    // it. Now a pod delete is not offered on production (it has no Git source to draft a pull
+    // request against), so prepare refuses with Unsupported and no confirmation can run it.
     let h = Harness::connect();
     h.api
         .set_protected(&h.context, true)
         .expect("marking production");
-    let plan = await_ticket(
+    match await_ticket(
         h.api
             .prepare(Action::DeletePod, pod_ref(&h, "scratch-victim")),
-    )
-    .expect("plan");
-    assert!(plan.needs_typed_name());
-    let none = await_ticket(h.api.confirm(plan, Confirmation::default()));
-    assert!(matches!(none, ActionOutcome::Cancelled { .. }), "{none:?}");
+    ) {
+        Err(error) => assert_eq!(error.kind, QueryErrorKind::Unsupported, "{error:?}"),
+        Ok(_) => panic!("a pod delete was planned on a protected context"),
+    }
     assert!(
         pod_exists(&h, "scratch-victim"),
-        "a refused confirmation must not delete"
+        "a refused delete must not delete"
     );
-
-    let plan = await_ticket(
-        h.api
-            .prepare(Action::DeletePod, pod_ref(&h, "scratch-victim")),
-    )
-    .expect("plan");
-    let wrong = await_ticket(h.api.confirm(
-        plan,
-        Confirmation {
-            typed_name: Some("scratch".to_owned()),
-        },
-    ));
-    assert!(
-        matches!(wrong, ActionOutcome::Cancelled { .. }),
-        "{wrong:?}"
-    );
-    assert!(pod_exists(&h, "scratch-victim"));
-
-    let plan = await_ticket(
-        h.api
-            .prepare(Action::DeletePod, pod_ref(&h, "scratch-victim")),
-    )
-    .expect("plan");
-    match await_ticket(h.api.confirm(
-        plan,
-        Confirmation {
-            typed_name: Some("scratch-victim".to_owned()),
-        },
-    )) {
-        ActionOutcome::Done { .. } => {}
-        other => panic!("delete: {other:?}"),
-    }
-    eventually("the pod to be gone", WAIT, || {
-        if pod_exists(&h, "scratch-victim") {
-            Err("still there".to_owned())
-        } else {
-            Ok(())
-        }
-    });
 }
 
 #[test]

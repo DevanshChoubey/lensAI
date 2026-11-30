@@ -37,16 +37,18 @@ impl PodDetailScreen {
 }
 
 impl PodDetailScreen {
-    /// The Shell action (`S`): opens a shell in the pod. The app picks the container.
+    /// The Shell action (`S`): opens a shell in the pod. The app picks the container. `refused`
+    /// is the A11 reason it is off, or `None` when it is offered.
     pub(super) fn shell_button(
         &self,
         ui: &mut egui::Ui,
         p: &crate::theme::Palette,
         events: &mut Vec<PodDetailEvent>,
+        refused: Option<&str>,
     ) {
         let icon = crate::theme::icons::TERMINAL_WINDOW;
-        if super::action(ui, p, icon, "Shell", Some("S"), false, true)
-            .on_hover_text("Open a shell in this pod")
+        if super::action(ui, p, icon, "Shell", Some("S"), false, refused.is_none())
+            .on_hover_text(refused.unwrap_or("Open a shell in this pod"))
             .clicked()
         {
             events.push(PodDetailEvent::Shell(self.target.clone()));

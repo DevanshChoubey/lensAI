@@ -20,7 +20,8 @@ impl Api {
     /// it needs [`Api::prepare_node_shell`] and [`Api::open_node_shell`], so the confirmation
     /// gate cannot be skipped. A local terminal runs the user's shell on a pseudo-terminal, with
     /// `KUBECONFIG` set so `kubectl` targets the tab's context (see
-    /// [`Api::set_local_terminal`]); if the shell cannot start the tab is `Failed` saying why.
+    /// [`Api::set_local_terminal`]); it is refused on a production context (rule A11), and if the
+    /// shell cannot start the tab is `Failed` saying why.
     pub fn open_terminal(&self, kind: &TerminalKind, size: TermSize) -> TerminalSession {
         let failed = |message: &str, target: Option<&ObjectRef>| {
             let error = QueryError {
@@ -45,6 +46,26 @@ impl Api {
         };
         match kind {
             TerminalKind::Local { context } => {
+                // A11: the local shell's `kubectl` runs with the user's own rights, outside the
+                // app's gate, so it is refused on production the same way the AI CLI is.
+                let target = lensai_core::Target {
+                    context: context.clone(),
+                    namespace: None,
+                    kind: "Terminal".to_owned(),
+                    name: None,
+                };
+                if let Some(error) = self.a11_refusal(
+                    context,
+                    target,
+                    crate::production::ChangeKind::LocalTerminal,
+                ) {
+                    return TerminalSession::failed(
+                        kind.clone(),
+                        Arc::clone(&self.repaint),
+                        Arc::clone(&self.clock),
+                        error,
+                    );
+                }
                 let config = self
                     .local_terminal
                     .lock()
