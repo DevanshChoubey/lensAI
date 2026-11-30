@@ -100,7 +100,9 @@ fn a_protected_context_refuses_a_wrong_typed_name_then_deletes_with_the_right_on
     // name; a refusal is Cancelled and does not reach the cluster. With the name, the delete runs
     // and (grace period 0 in the manifest) the pod is gone.
     let h = Harness::connect();
-    h.api.set_protected(&h.context, true).expect("marking production");
+    h.api
+        .set_protected(&h.context, true)
+        .expect("marking production");
     let plan = await_ticket(
         h.api
             .prepare(Action::DeletePod, pod_ref(&h, "scratch-victim")),
