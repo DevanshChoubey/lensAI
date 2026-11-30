@@ -9,6 +9,8 @@
 
 use thiserror::Error;
 
+pub use sample::{NonFinite, SampleError, SampleValue, parse_sample_scaled};
+
 /// Why a quantity could not be turned into an exact integer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum QuantityError {
@@ -196,5 +198,10 @@ fn parse_exponent(text: &str) -> Result<i32, QuantityError> {
     Ok(value)
 }
 
+mod sample;
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod sample_tests;

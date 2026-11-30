@@ -31,6 +31,7 @@ mod lock;
 mod logs;
 mod mcp;
 mod merge_patch;
+mod metrics;
 mod node_shell;
 mod production;
 mod reveal;
@@ -79,6 +80,11 @@ pub use logs::{DEFAULT_LOG_CAPACITY, LogRequest, LogSink, LogStream};
 pub use mcp::bridge as mcp_bridge;
 pub use mcp::{McpError, McpToken, TokenError};
 pub use merge_patch::{CONTROLLER_NOTE, MergePatchPlan, MergePatchRequest};
+pub use metrics::{
+    FailureVerdict, MetricAnswer, ProbeVerdict, QueryRefusal, RequiredSeries, classify_failure,
+    convert_range, present_names, probe_promql, probe_verdict, promql, rate_window_seconds,
+    required_series,
+};
 pub use node_shell::{
     DEFAULT_NODE_SHELL_IMAGE, MANAGED_BY_LABEL, MANAGED_BY_VALUE, NODE_SHELL_LABEL,
     NODE_SHELL_NAMESPACE, NodeShellPlan, NodeShellSpec,

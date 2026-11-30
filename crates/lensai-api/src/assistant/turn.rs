@@ -269,6 +269,9 @@ pub(crate) fn provider_error(slot: &ErrorSlot, error: &LlmError) -> AssistantErr
         LlmError::Http(text) | LlmError::Api(text) | LlmError::Decode(text) => {
             AssistantError::provider_failed(None, text)
         }
+        LlmError::ToolNotAllowed { .. } => {
+            AssistantError::provider_failed(None, &error.to_string())
+        }
     }
 }
 
