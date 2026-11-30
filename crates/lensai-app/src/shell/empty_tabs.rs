@@ -38,7 +38,7 @@ pub(super) fn show(ui: &mut Ui, theme: &Theme, closed: &[NavItem]) -> Vec<TabAct
             ui.add_space(12.0);
             let recent: Vec<NavItem> = closed.iter().rev().take(SHOWN).copied().collect();
             if !recent.is_empty() {
-                centred_row(ui, recent.len(), |ui| {
+                centred_row(ui, "recent", |ui| {
                     for item in &recent {
                         let words = format!("{ARROW_COUNTER_CLOCKWISE}  {}", item.title());
                         let button = ui.button(words);
@@ -52,7 +52,7 @@ pub(super) fn show(ui: &mut Ui, theme: &Theme, closed: &[NavItem]) -> Vec<TabAct
                 });
                 ui.add_space(6.0);
             }
-            centred_row(ui, 2, |ui| {
+            centred_row(ui, "keys", |ui| {
                 let go = keyed_button(
                     ui,
                     theme,
@@ -74,10 +74,20 @@ pub(super) fn show(ui: &mut Ui, theme: &Theme, closed: &[NavItem]) -> Vec<TabAct
     actions
 }
 
-/// A row of buttons, centred in the sheet.
-fn centred_row(ui: &mut Ui, _count: usize, add: impl FnOnce(&mut Ui)) {
+/// A row of buttons, centred in the sheet. egui lays a row out left to right, so the row's width
+/// from the last frame sets the space before it; a change of width draws once more.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn centred_row(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui)) {
+    let key = egui::Id::new(("empty-tabs-row", name));
+    let last = ui.ctx().data(|d| d.get_temp::<f32>(key)).unwrap_or(0.0);
+    let room = ui.available_width();
     ui.horizontal(|ui| {
-        ui.with_layout(Layout::left_to_right(Align::Center), add);
+        ui.add_space(((room - last) / 2.0).max(0.0));
+        let width = ui.horizontal(add).response.rect.width();
+        if (width - last).abs() > 0.5 {
+            ui.ctx().data_mut(|d| d.insert_temp(key, width));
+            ui.ctx().request_repaint();
+        }
     });
 }
 
