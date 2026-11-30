@@ -31,7 +31,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 keyring = "4.2.0"
 # The per-user config directory for settings.toml (lensai-app asks, lensai-api reads; C6). Already in
 # Cargo.lock at 6.0.0.
-dirs = "6"
+dirs = "7"
 # settings.toml read and written with comments and unknown keys kept (Wave 7 O7). lensai-api only.
 toml_edit = "0.25"
 # The `Provider` trait of lensai-llm is an async trait; the fixture provider implements it.
@@ -50,7 +50,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"
 # Pseudo-terminal for the local terminal tab (lensai-api). Already in Cargo.lock through lensai-streams.
 portable-pty = "0.9"
 # Line diff for Edit YAML; already in Cargo.lock through lensai-kube.
-similar = "2"
+similar = "3"
 anyhow = "1"
 # Kubeconfig YAML (lensai-api). Already in the tree through lensai-kube/kube; no new parser.
 tracing = "0.1"
