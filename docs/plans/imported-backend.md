@@ -140,11 +140,15 @@ already exists on disk):
   (`SRELENS_LIVE_CONTEXT`, `SRELENS_PERF_REPORT_DIR`, `SRELENS_TEST_*`).
 - The two `lensai-plugin-host` binaries `srelens-sandbox-launch` and `srelens-sidecar-probe`
   (looked up by name at run time and by `CARGO_BIN_EXE_*` in tests).
-- The extension trust root and publisher list (`lensai-registry/src/extensions/trust/`) and the
-  test trust fixtures (`tests/fixtures/trust/`, including `srelens.json`) name srelens. The shipped
-  ones are srelens's keys: before any extension is installed through us, they must be replaced
-  with our own root and publishers, and the signed fixtures regenerated (`generate.sh`), not
-  edited.
+- **Extension trust root: replaced 2026-11-30** (owner: "just replace the trust key"). The pinned
+  root (`lensai-registry/src/extensions/trust/root.json`) is lensAI's own: three root keys
+  (threshold 2) and one catalog key, ed25519, signed by root keys 1 and 2. `publishers.json` is
+  empty, so no publisher, srelens included, is trusted until we delegate one. The private seeds
+  are kept outside the repository by the owner. Test
+  `the_pinned_root_is_lensais_and_trusts_no_srelens_key` keeps srelens's keys out. Still to do:
+  the DSSE payload types keep the `application/vnd.srelens.*` names (changing them means
+  regenerating the signed test fixtures with `generate.sh`, not editing them), and the test
+  fixtures (`tests/fixtures/trust/`, including `srelens.json`) still name srelens.
 - User-facing messages and comments.
 
 ## Inherited issues
