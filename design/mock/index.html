@@ -3527,10 +3527,14 @@ function openKeymap(){
 }
 function openNs(){
   $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="Namespace scope"><div class="dialog-h"><h2>Namespace scope</h2><div class="muted">None selected means all namespaces you can list.</div></div>
-    <div class="dialog-b">${NAMESPACES.map(n=>`<label style="display:flex;gap:8px;padding:4px 0"><input type="checkbox" value="${n}" ${S.ns.includes(n)?"checked":""}> ${n}${S.data==="partial"&&(n==="kube-system"||n==="monitoring")?' <span class="badge warn">forbidden</span>':""}</label>`).join("")}</div>
+    <div class="dialog-b"><label class="search" style="min-width:0;margin-bottom:8px">${ic("funnel-simple")}<input id="nsq" aria-label="Filter namespaces" placeholder="Filter namespaces" autocomplete="off"></label><div id="nsq-none" class="muted" hidden>No namespaces match. Ticked namespaces stay ticked.</div>${NAMESPACES.map(n=>`<label data-nsrow="${n}" style="display:flex;gap:8px;padding:4px 0"><input type="checkbox" value="${n}" ${S.ns.includes(n)?"checked":""}> ${n}${S.data==="partial"&&(n==="kube-system"||n==="monitoring")?' <span class="badge warn">forbidden</span>':""}</label>`).join("")}</div>
     <div class="dialog-f"><button class="btn" data-act="nsclear">All namespaces</button><button class="btn primary" data-act="nsapply">Apply</button></div></div>`;
-  $("#scrim").classList.add("open");
+  $("#scrim").classList.add("open"); $("#nsq").focus();
 }
+/* W14: the namespace picker filters its rows as you type; hidden rows keep their ticks (Apply uses every tick) */
+document.addEventListener("input", e=>{ if(e.target.id!=="nsq") return; const q=e.target.value.trim().toLowerCase(); let any=false;
+  document.querySelectorAll("[data-nsrow]").forEach(r=>{ const ok=!q||r.dataset.nsrow.toLowerCase().includes(q); r.hidden=!ok; r.style.display=ok?"flex":"none"; any=any||ok; });
+  $("#nsq-none").hidden=any; });
 function closeOverlay(){ $("#scrim").classList.remove("open"); $("#scrim").innerHTML=""; S.pending=null; }
 
 /* =====================================================================
