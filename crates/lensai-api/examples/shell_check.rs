@@ -16,7 +16,7 @@
     reason = "a command-line tool that reports what it saw"
 )]
 
-use lensai_api::{Api, SrelensBackend};
+use lensai_api::{Api, KubeBackend};
 use lensai_core::{
     ContextId, ObjectRef, ResourceKind, SystemClock, TermSize, TermState, TerminalKind,
 };
@@ -41,7 +41,7 @@ fn main() {
         std::process::exit(2);
     }
     let Ok(api) = Api::new(
-        Arc::new(SrelensBackend::new(vec![kubeconfig])),
+        Arc::new(KubeBackend::new(vec![kubeconfig])),
         Arc::new(SystemClock),
         Arc::new(|| {}),
     ) else {

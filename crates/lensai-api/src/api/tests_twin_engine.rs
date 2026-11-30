@@ -501,7 +501,7 @@ fn the_timeout_script_marks_the_model_unreachable_and_is_not_retried() {
 
 // ---- IR-1 to IR-3 ----
 
-/// derived: wave-8.md, Step 0: "`SrelensBackend` methods for IR-1 to IR-3 return `Unsupported {
+/// derived: wave-8.md, Step 0: "`KubeBackend` methods for IR-1 to IR-3 return `Unsupported {
 /// reason: "not wired yet" }`", and the fixture backend (no read added yet) says the same: an
 /// unbuilt input is `Unsupported`, never an empty list or zero (A1).
 #[tokio::test]
@@ -515,9 +515,9 @@ async fn the_interface_request_reads_answer_unsupported() {
             panic!("expected Unsupported, got {result:?}");
         }
     }
-    let srelens = crate::SrelensBackend::new_with_clock(Vec::new(), Arc::new(SystemClock));
+    let kube = crate::KubeBackend::new_with_clock(Vec::new(), Arc::new(SystemClock));
     let fixture = FixtureBackend::demo();
-    let backends: [&dyn ClusterBackend; 2] = [&srelens, &fixture];
+    let backends: [&dyn ClusterBackend; 2] = [&kube, &fixture];
     for backend in backends {
         let c = staging();
         let all = NamespaceScope::All;

@@ -4,7 +4,7 @@
 //! `kubectl` or `helm` child it starts names the pinned kubeconfig AND the context. The owner's
 //! real clusters live in `~/.kube/config`; nothing here may ever reach them.
 
-use lensai_api::{Api, SrelensBackend, Ticket, TicketPoll, Watch, kubeconfig_paths};
+use lensai_api::{Api, KubeBackend, Ticket, TicketPoll, Watch, kubeconfig_paths};
 use lensai_core::{ContextId, ContextInfo, NamespaceScope, QueryResult, SystemClock};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -190,7 +190,7 @@ pub fn watch_rows<T: Clone>(watch: &Watch<T>, what: &str, ok: impl Fn(&[T]) -> b
     })
 }
 
-/// A real `SrelensBackend` behind the real `Api`, aimed at the kind cluster and nothing else.
+/// A real `KubeBackend` behind the real `Api`, aimed at the kind cluster and nothing else.
 pub struct Harness {
     /// The facade under test.
     pub api: Api,
@@ -231,7 +231,7 @@ impl Harness {
         }
         // Before any backend exists.
         check_inputs(&expected, &paths, home.as_deref())?;
-        let backend = Arc::new(SrelensBackend::new_with_clock(
+        let backend = Arc::new(KubeBackend::new_with_clock(
             paths.clone(),
             Arc::new(SystemClock),
         ));

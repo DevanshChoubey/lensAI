@@ -31,7 +31,7 @@ use super::vault::{KeyError, KeyVault};
 use async_trait::async_trait;
 use lensai_core::{AssistantError, Clock, ProviderKind as SettingKind, SystemClock};
 use lensai_llm::{
-    LlmError, ModelInfo, Provider, ProviderConfig as SrelensDefaults, ProviderKind, StreamItem,
+    LlmError, ModelInfo, Provider, ProviderConfig as LlmDefaults, ProviderKind, StreamItem,
     ToolDef, Turn,
 };
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
@@ -209,7 +209,7 @@ impl HttpProvider {
                 return Err(ProviderBuildError::BaseUrlMissing);
             }
             (None, ProviderKind::Anthropic | ProviderKind::OpenAi | ProviderKind::Gemini) => {
-                SrelensDefaults::default_base_url(kind).to_owned()
+                LlmDefaults::default_base_url(kind).to_owned()
             }
         };
         let (base, host, plain_remote) = parse_base(&address)?;
