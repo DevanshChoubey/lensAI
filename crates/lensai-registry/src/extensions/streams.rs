@@ -56,7 +56,7 @@ const DEFAULT_INTERVAL: u64 = 15;
 const MIN_INTERVAL: u64 = 5;
 const MAX_INTERVAL: u64 = 300;
 
-/// What `@srelens/core`'s `openExtensionView(…).open(…)` sends. Every
+/// What `@lensai/core`'s `openExtensionView(…).open(…)` sends. Every
 /// multi-word field is renamed to the wrapper's camelCase spelling, and
 /// unknown fields — the snake_case spelling among them — are refused.
 #[derive(Debug, Deserialize)]
@@ -1102,7 +1102,7 @@ mod tests {
     use serde_json::json;
     use std::path::{Path, PathBuf};
 
-    /// What `@srelens/core` sends, byte for byte: `extensionStreams.test.ts`
+    /// What `@lensai/core` sends, byte for byte: `extensionStreams.test.ts`
     /// holds the wrapper to this same file.
     const WRAPPER_PAYLOAD: &str = include_str!(
         "../../../../testdata/backend/packages/core/src/lib/extension-stream-open.json"
@@ -2433,15 +2433,15 @@ mod tests {
 
     /// The whole watch path against a real cluster: a Deployments reader's
     /// kind in a throwaway namespace this test creates and deletes. With
-    /// `SRELENS_LIVE_RESTART` naming the cluster's node container, it also
+    /// `LENSAI_LIVE_RESTART` naming the cluster's node container, it also
     /// restarts it and expects `reconnecting`, then a fresh list's `synced`.
     ///
-    /// `SRELENS_LIVE_CONTEXT=kind-x cargo test -p lensai-registry --lib live_watch -- --ignored --nocapture`
+    /// `LENSAI_LIVE_CONTEXT=kind-x cargo test -p lensai-registry --lib live_watch -- --ignored --nocapture`
     #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "needs a live cluster (SRELENS_LIVE_CONTEXT) and kubectl on PATH"]
+    #[ignore = "needs a live cluster (LENSAI_LIVE_CONTEXT) and kubectl on PATH"]
     async fn live_watch_follows_a_real_cluster() {
-        let context = std::env::var("SRELENS_LIVE_CONTEXT").expect("SRELENS_LIVE_CONTEXT");
-        const NS: &str = "srelens-watch-live";
+        let context = std::env::var("LENSAI_LIVE_CONTEXT").expect("LENSAI_LIVE_CONTEXT");
+        const NS: &str = "lensai-watch-live";
         let kubectl = |args: &[&str]| {
             let out = std::process::Command::new("kubectl")
                 .arg("--context")
@@ -2553,7 +2553,7 @@ mod tests {
             "--replicas=2"
         ]));
         wait("modify", 3).await;
-        if let Ok(node) = std::env::var("SRELENS_LIVE_RESTART") {
+        if let Ok(node) = std::env::var("LENSAI_LIVE_RESTART") {
             let before = names(&sink, channel).len();
             let restarted = std::process::Command::new("docker")
                 .args(["restart", &node])

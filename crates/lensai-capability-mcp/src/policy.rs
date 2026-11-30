@@ -44,12 +44,12 @@ impl ConsentKind {
 
 /// Who raised a gated call, when the host can vouch for it (#393).
 ///
-/// Only ever derived from what the transport authenticated — a token srelens
+/// Only ever derived from what the transport authenticated — a token lensai
 /// minted for one chat turn — and never from the call's arguments, so a client
-/// cannot claim to be srelens's own agent by saying so.
+/// cannot claim to be lensai's own agent by saying so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Caller {
-    /// srelens's own agent, answering in one chat session.
+    /// lensai's own agent, answering in one chat session.
     Chat(String),
 }
 
@@ -77,7 +77,7 @@ pub struct ConsentRequest {
     /// names something this call has no value for. A surface that gets `None`
     /// shows the tool summary; it does not show half a sentence.
     pub confirm_text: Option<String>,
-    /// Which of srelens's own chats raised the call, or `None` when nobody can
+    /// Which of lensai's own chats raised the call, or `None` when nobody can
     /// be named — an external MCP client, the stdio transport, a headless run.
     pub caller: Option<Caller>,
 }
@@ -128,7 +128,7 @@ impl FlagGated {
 impl ConfirmPolicy for AlwaysDeny {
     async fn confirm(&self, request: &ConsentRequest) -> Decision {
         Decision::Denied(format!(
-            "`{}` {} and no consent mechanism is configured for this srelens process",
+            "`{}` {} and no consent mechanism is configured for this lensai process",
             request.tool,
             request.kind.effect()
         ))
@@ -141,7 +141,7 @@ impl ConfirmPolicy for FlagGated {
         let (tool, kind) = (&request.tool, request.kind);
         if !self.allows(kind) {
             return Decision::Denied(format!(
-                "`{tool}` {}; this srelens process was not started with {}",
+                "`{tool}` {}; this lensai process was not started with {}",
                 kind.effect(),
                 kind.flag()
             ));

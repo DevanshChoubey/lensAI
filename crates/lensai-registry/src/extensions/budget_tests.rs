@@ -18,7 +18,7 @@
 //!   to rerun it. The ceiling catches a change that makes a path an order of
 //!   magnitude slower; the target is what every report compares against.
 //!
-//! With `SRELENS_PERF_REPORT_DIR` set, every measurement is written there as one
+//! With `LENSAI_PERF_REPORT_DIR` set, every measurement is written there as one
 //! JSON file (`rust-<name>.json`): the median, the spread, the target, the
 //! ceiling and the build it was measured in. The targets describe a release
 //! build, so only a release build says whether one was met; a debug build's
@@ -37,7 +37,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// Where the reports go, when anywhere.
-const REPORT_DIR: &str = "SRELENS_PERF_REPORT_DIR";
+const REPORT_DIR: &str = "LENSAI_PERF_REPORT_DIR";
 
 /// One measured path: what the roadmap asks of it, and what fails the test.
 struct Budget {
@@ -372,7 +372,7 @@ fn columns_manifest() -> Value {
                 {"id": "vulns", "capability": "vulnerabilityreports",
                  "match": {"label": "trivy-operator.resource.name", "kindLabel": "trivy-operator.resource.kind"}},
                 {"id": "vulns-by-annotation", "capability": "vulnerabilityreports",
-                 "match": {"annotation": "srelens.test/workload"}},
+                 "match": {"annotation": "lensai.test/workload"}},
                 {"id": "sync", "capability": "applications", "match": {"name": true}},
             ],
             "tableColumns": [
@@ -398,7 +398,7 @@ fn joined_object(plural: &str, namespace: &str, index: usize) -> Value {
             "metadata": {"name": format!("report-{index}"), "namespace": namespace, "resourceVersion": "1",
                 "labels": {"trivy-operator.resource.name": format!("api-{index}"),
                            "trivy-operator.resource.kind": "Deployment"},
-                "annotations": {"srelens.test/workload": format!("api-{index}")}},
+                "annotations": {"lensai.test/workload": format!("api-{index}")}},
             "report": {"summary": {"criticalCount": index % 7, "highCount": index % 11}}}),
         _ => json!({
             "apiVersion": "argoproj.io/v1alpha1", "kind": "Application",

@@ -1,9 +1,9 @@
 //! The assistant's transport: [`HttpProvider`], lensai-llm's [`Provider`] over HTTP (Wave 7 B7).
 //!
 //! The request builders and stream parsers are lensai-llm's pure pieces. The transport is ours,
-//! because srelens's `HttpProvider` carries its own system prompt, keeps the key in a plain
+//! because lensai's `HttpProvider` carries its own system prompt, keeps the key in a plain
 //! `String` inside a `Debug` type, and reports every failure as one string (see
-//! `docs/plans/wave-7.md`, "What srelens does"). Here:
+//! `docs/plans/wave-7.md`, "What lensai does"). Here:
 //!
 //! - the key is read from the keychain on first use, lives in an [`ApiKey`] (no `Debug`, no
 //!   `Clone`, zeroed on drop), goes into a header marked sensitive, and is never in an error, a

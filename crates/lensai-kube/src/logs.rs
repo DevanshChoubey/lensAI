@@ -481,7 +481,7 @@ pub struct PodLogsIn {
     #[serde(default)]
     pub context_lines: Option<u32>,
     /// Page mode: the most bytes of `logs` one page holds, 1,000–40,000
-    /// (default 12,000). Every page-mode answer fits srelens' 50,000-byte cap.
+    /// (default 12,000). Every page-mode answer fits lensai' 50,000-byte cap.
     #[serde(default)]
     pub max_bytes: Option<u32>,
     /// Page mode: once the end of the log is reached and the page has room,

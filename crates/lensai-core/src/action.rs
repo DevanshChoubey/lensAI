@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 /// A cluster-changing action. Closed (rule A3): a new action must fail to compile until every
 /// match over it decides its risk, effect and dry-run support.
 ///
-/// Every action goes through `Api::prepare` and `Api::confirm`, whatever its risk: srelens
-/// itself confirms scale, restart and cordon, and this app never confirms less than srelens.
+/// Every action goes through `Api::prepare` and `Api::confirm`, whatever its risk: lensai
+/// itself confirms scale, restart and cordon, and this app never confirms less than lensai.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Action {
     /// Delete one pod.
@@ -257,7 +257,7 @@ mod tests {
     fn risk_follows_rule_a4() {
         // provenance: derived from rule A4 (docs/engineering-rules.md): drain and scale to zero
         // are listed as destructive; delete is destructive. Scale to another count, restart and
-        // cordon change the cluster and can be undone by another write, and srelens marks them
+        // cordon change the cluster and can be undone by another write, and lensai marks them
         // MUTATING, not DESTRUCTIVE (lensai-kube actions.rs at e46211d0).
         assert_eq!(Action::DrainNode.risk(), ActionRisk::Destructive);
         assert_eq!(
@@ -299,7 +299,7 @@ mod tests {
         // provenance: derived from the Kubernetes API reference: PATCH, DELETE and Eviction
         // create accept `dryRun=All` (kube-core 4.2.1 `EvictParams.post_options.dry_run` can
         // send it for an eviction). That the API server honours dryRun on Eviction is `pending`:
-        // not yet observed on a recorded cluster (Wave 3 srelens task).
+        // not yet observed on a recorded cluster (Wave 3 lensai task).
         assert!(ALL.iter().all(|a| a.supports_dry_run()));
     }
 

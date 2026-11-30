@@ -1,11 +1,11 @@
-//! [`ClusterBackend`] over srelens's `lensai-kube` crate (rules C2, C3, G1).
+//! [`ClusterBackend`] over lensai's `lensai-kube` crate (rules C2, C3, G1).
 //!
 //! Creating the backend contacts no cluster (rule D6): [`ClientCache`] builds a client the first
-//! time a watch asks for one. Dropping a watch future drops the srelens watch with it, which
+//! time a watch asks for one. Dropping a watch future drops the lensai watch with it, which
 //! closes its connection (rule D4).
 //!
 //! Reporting rules (A1, A2):
-//! - Every srelens update is a full list, reported as [`ResultScope::Complete`].
+//! - Every lensai update is a full list, reported as [`ResultScope::Complete`].
 //! - `WatchStatus::Reconnecting` becomes [`WatchSink::dropped`]. `Live` needs no call: the next
 //!   update is reported through [`WatchSink::rows`], which marks the result live again.
 //! - If a summary cannot be turned into a row exactly (an unreadable ready count, a negative
@@ -80,7 +80,7 @@ use lensai_kube::client_cache::ClientCache;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// The srelens-backed [`ClusterBackend`].
+/// The lensai-backed [`ClusterBackend`].
 pub struct KubeBackend {
     paths: Vec<PathBuf>,
     cache: Arc<ClientCache>,
@@ -454,7 +454,7 @@ impl ClusterBackend for KubeBackend {
         admission::detail(Arc::clone(&self.cache), context, kind, name)
     }
 
-    // IR-1 to IR-3 (Wave 8): not wired to srelens yet. Explicit, so a later wiring replaces them.
+    // IR-1 to IR-3 (Wave 8): not wired to lensai yet. Explicit, so a later wiring replaces them.
     fn workload_config(
         &self,
         _context: &ContextId,

@@ -2,9 +2,9 @@
 //! the #571 spike recommended (`landlock+seccomp+cgroup`, 11 of 11 checks).
 //!
 //! The host creates the sidecar's cgroup, with its memory and CPU limits,
-//! under a delegated root — one set up by hand (`SRELENS_SANDBOX_CGROUP_ROOT`),
-//! or the scope srelens asks systemd for (`systemd.rs`) — and starts
-//! `srelens-sandbox-launch`, which joins
+//! under a delegated root — one set up by hand (`LENSAI_SANDBOX_CGROUP_ROOT`),
+//! or the scope lensai asks systemd for (`systemd.rs`) — and starts
+//! `lensai-sandbox-launch`, which joins
 //! it, applies Landlock and the filter to itself, and `exec`s the sidecar
 //! (`launch.rs`). Every layer is required: the ADR's rule to refuse where no
 //! sandbox exists applies to each layer, not only the first, so a kernel
@@ -18,21 +18,21 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use super::{CgroupRoot, Exit, LaunchError, Launched, SandboxConfig, SidecarCommand};
 use crate::sidecar::Limits;
 
-/// Why there is no launcher: where srelens looked for one.
+/// Why there is no launcher: where lensai looked for one.
 fn no_launcher() -> String {
     let beside = std::env::current_exe()
         .map(|exe| {
-            exe.with_file_name("srelens-sandbox-launch")
+            exe.with_file_name("lensai-sandbox-launch")
                 .display()
                 .to_string()
         })
-        .unwrap_or_else(|_| "beside the srelens binary".into());
+        .unwrap_or_else(|_| "beside the lensai binary".into());
     format!(
-        "srelens has no sandbox launcher to start the app with, so it does not run executable apps. It looks for srelens-sandbox-launch at {beside}, or at the path in SRELENS_SANDBOX_LAUNCHER"
+        "lensai has no sandbox launcher to start the app with, so it does not run executable apps. It looks for lensai-sandbox-launch at {beside}, or at the path in LENSAI_SANDBOX_LAUNCHER"
     )
 }
 
-const NO_CGROUP: &str = "srelens has no delegated cgroup v2 directory to limit an app's memory and CPU in, so it does not run executable apps. Executable apps need one with the memory and cpu controllers enabled for its children";
+const NO_CGROUP: &str = "lensai has no delegated cgroup v2 directory to limit an app's memory and CPU in, so it does not run executable apps. Executable apps need one with the memory and cpu controllers enabled for its children";
 
 pub(super) fn launch(
     config: &SandboxConfig,
@@ -46,7 +46,7 @@ pub(super) fn launch(
     let abi = landlock_abi();
     if abi < 1 {
         return Err(LaunchError::Unavailable(
-            "Landlock is not enabled on this kernel, so srelens cannot confine an app's file access and does not run executable apps".into(),
+            "Landlock is not enabled on this kernel, so lensai cannot confine an app's file access and does not run executable apps".into(),
         ));
     }
     let root = match &config.cgroup {
@@ -77,7 +77,7 @@ pub(super) fn launch(
         .kill_on_drop(true);
     let child = cmd.spawn().map_err(|e| {
         LaunchError::Failed(format!(
-            "srelens could not start its sandbox launcher {}: {e}",
+            "lensai could not start its sandbox launcher {}: {e}",
             launcher.display()
         ))
     })?;
@@ -106,7 +106,7 @@ fn describe(status: io::Result<std::process::ExitStatus>, cgroup: Created, memor
     let mut exit = Exit::from_status(status);
     if exit.code == Some(super::launch::LAYER_FAILED) {
         exit.description.push_str(
-            ", which is also how srelens-sandbox-launch exits when it cannot apply a sandbox layer (its reason is in the log)",
+            ", which is also how lensai-sandbox-launch exits when it cannot apply a sandbox layer (its reason is in the log)",
         );
     }
     let events = std::fs::read_to_string(cgroup.path().join("memory.events"))
@@ -192,13 +192,13 @@ fn cgroup_with(
 ) -> io::Result<Created> {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
     let dir = root.join(format!(
-        "srelens-sidecar-{}-{}",
+        "lensai-sidecar-{}-{}",
         std::process::id(),
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
     std::fs::create_dir(&dir).map_err(|e| {
         io::Error::other(format!(
-            "srelens cannot create the app's cgroup {} ({e}), so it does not run executable apps. \
+            "lensai cannot create the app's cgroup {} ({e}), so it does not run executable apps. \
              Executable apps need a writable, delegated cgroup v2 directory with the memory and cpu \
              controllers enabled for its children",
             dir.display()
@@ -209,7 +209,7 @@ fn cgroup_with(
     let set = |file: &str, value: String| {
         write(&dir.join(file), &value).map_err(|e| {
             io::Error::other(format!(
-                "srelens cannot set {}/{file} to {value} ({e}), so it does not run executable apps",
+                "lensai cannot set {}/{file} to {value} ({e}), so it does not run executable apps",
                 dir.display()
             ))
         })
@@ -277,13 +277,13 @@ mod tests {
     #[test]
     fn an_unusable_cgroup_root_says_what_executable_apps_need() {
         let err = cgroup_in(
-            Path::new("/nonexistent-srelens-cgroup-root"),
+            Path::new("/nonexistent-lensai-cgroup-root"),
             &Limits::default(),
         )
         .expect_err("no cgroup under a missing root");
         let message = err.to_string();
         for needle in [
-            "/nonexistent-srelens-cgroup-root",
+            "/nonexistent-lensai-cgroup-root",
             "delegated",
             "memory and cpu",
         ] {
@@ -373,22 +373,22 @@ mod tests {
         // With a launcher but no cgroup root: refused for the cgroup, or for
         // Landlock on a kernel without it. Never started unconfined.
         let why = refused(SandboxConfig {
-            launcher: Some("/nonexistent/srelens-sandbox-launch".into()),
+            launcher: Some("/nonexistent/lensai-sandbox-launch".into()),
             cgroup: CgroupRoot::Missing,
         });
         assert!(why.contains("cgroup") || why.contains("Landlock"), "{why}");
     }
 
-    /// A bundle ships the launcher beside srelens; a build that does not is
-    /// refused with the path srelens looked at, and the variable that names
+    /// A bundle ships the launcher beside lensai; a build that does not is
+    /// refused with the path lensai looked at, and the variable that names
     /// another.
     #[test]
-    fn a_missing_launcher_is_refused_naming_where_srelens_looked() {
+    fn a_missing_launcher_is_refused_naming_where_lensai_looked() {
         let why = refused(SandboxConfig::default());
         let beside = std::env::current_exe()
             .unwrap()
-            .with_file_name("srelens-sandbox-launch");
+            .with_file_name("lensai-sandbox-launch");
         assert!(why.contains(&beside.display().to_string()), "{why}");
-        assert!(why.contains("SRELENS_SANDBOX_LAUNCHER"), "{why}");
+        assert!(why.contains("LENSAI_SANDBOX_LAUNCHER"), "{why}");
     }
 }

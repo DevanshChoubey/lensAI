@@ -1,9 +1,9 @@
 // Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
+// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
 //! Native extension contract and declarative capability broker.
 //!
 //! No package code is loaded into the host. A trusted installer supplies
-//! explicit grants for native srelens manifests. Executable apps (#574) run
+//! explicit grants for native lensai manifests. Executable apps (#574) run
 //! out of process, sandboxed, under [`sidecar::Supervisor`] (#572).
 pub mod app_log;
 #[cfg(any(test, feature = "fuzzing"))]

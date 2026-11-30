@@ -218,7 +218,7 @@ impl GitHub {
         let mut builder = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(TOTAL_TIMEOUT)
-            .user_agent("srelens");
+            .user_agent("lensai");
         if base.starts_with("http://127.0.0.1") {
             builder = builder.no_proxy();
         }

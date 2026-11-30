@@ -135,7 +135,7 @@ fn handle(method: &str, params: &Value) -> Result<Action, Fail> {
                     .unwrap_or("0.0.0")
                     .to_owned(),
             };
-            answer(json!({"apiVersion": version, "sidecar": {"name": "srelens-sidecar-probe"}}))
+            answer(json!({"apiVersion": version, "sidecar": {"name": "lensai-sidecar-probe"}}))
         }
         "activate" | "deactivate" | "health" => answer(json!({})),
         "shutdown" => Ok(Action::AnswerThenExit(json!({}))),

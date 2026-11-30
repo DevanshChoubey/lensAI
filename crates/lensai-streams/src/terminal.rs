@@ -206,7 +206,7 @@ impl TerminalManager {
             cmd.env(key, value);
         }
         cmd.env("TERM", "xterm-256color");
-        cmd.env("SRELENS_CONTEXT", &context);
+        cmd.env("LENSAI_CONTEXT", &context);
         if let Ok(home) = std::env::var("HOME") {
             cmd.cwd(home);
         }
@@ -388,7 +388,7 @@ contexts:
         // shell/theme-specific framing around the output (e.g. oh-my-zsh
         // emits an OSC window-title escape, not a bare `\n`/`\r`, right
         // before the real output line).
-        manager.input(id, "printf 'srelens-pty-result:%s\\n' $((20+22))\n");
+        manager.input(id, "printf 'lensai-pty-result:%s\\n' $((20+22))\n");
         let mut seen = false;
         for _ in 0..100 {
             let out: String = sink
@@ -396,7 +396,7 @@ contexts:
                 .iter()
                 .filter_map(|v| v.as_str().map(String::from))
                 .collect();
-            if out.contains("srelens-pty-result:42") {
+            if out.contains("lensai-pty-result:42") {
                 seen = true;
                 break;
             }
@@ -449,17 +449,17 @@ contexts:
                 "t3".into(),
                 Some(80),
                 Some(24),
-                Some("printf 'srelens-first:%s\\n' $((20+22))".into()),
+                Some("printf 'lensai-first:%s\\n' $((20+22))".into()),
                 None,
                 false,
             )
             .await
             .expect("terminal starts");
 
-        let ran = wait_for_output(&sink, "t3", "srelens-first:42").await;
+        let ran = wait_for_output(&sink, "t3", "lensai-first:42").await;
         // And the session is still a shell afterwards: it takes the next line.
-        manager.input(id, "printf 'srelens-after:%s\\n' $((1+2))\n");
-        let followed = wait_for_output(&sink, "t3", "srelens-after:3").await;
+        manager.input(id, "printf 'lensai-after:%s\\n' $((1+2))\n");
+        let followed = wait_for_output(&sink, "t3", "lensai-after:3").await;
         manager.close(id);
 
         assert!(ran, "the command ran as the terminal's first process");
@@ -485,15 +485,15 @@ contexts:
                 "t4".into(),
                 Some(80),
                 Some(24),
-                Some("srelens-no-such-command-820".into()),
+                Some("lensai-no-such-command-820".into()),
                 None,
                 false,
             )
             .await
             .expect("terminal starts");
 
-        manager.input(id, "printf 'srelens-after:%s\\n' $((1+2))\n");
-        let followed = wait_for_output(&sink, "t4", "srelens-after:3").await;
+        manager.input(id, "printf 'lensai-after:%s\\n' $((1+2))\n");
+        let followed = wait_for_output(&sink, "t4", "lensai-after:3").await;
         manager.close(id);
 
         assert!(
@@ -557,9 +557,9 @@ contexts:
         // in a sentence: it is in the kubeconfig the shell was given.
         manager.input(
             id,
-            "grep -c 'namespace: payments' \"$KUBECONFIG\" | sed 's/^/srelens-ns:/'\n",
+            "grep -c 'namespace: payments' \"$KUBECONFIG\" | sed 's/^/lensai-ns:/'\n",
         );
-        let in_kubeconfig = wait_for_output(&sink, "t5", "srelens-ns:1").await;
+        let in_kubeconfig = wait_for_output(&sink, "t5", "lensai-ns:1").await;
         manager.close(id);
 
         let first = first

@@ -18,9 +18,9 @@ pub enum ProviderKind {
     OpenAiCompatible,
 }
 
-/// A tool the model may call: its srelens MCP name, description, and JSON Schema
+/// A tool the model may call: its lensai MCP name, description, and JSON Schema
 /// for arguments. `read_only` drives the consent policy (read-only auto-runs;
-/// destructive calls route through srelens's confirm dialog), mirroring the
+/// destructive calls route through lensai's confirm dialog), mirroring the
 /// `readOnlyHint` the MCP `tools/list` advertises.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToolDef {

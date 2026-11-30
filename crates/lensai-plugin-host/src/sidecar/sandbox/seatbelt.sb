@@ -1,5 +1,5 @@
 (version 1)
-;; srelens #572: the Seatbelt (SBPL) profile a sidecar runs under on macOS.
+;; lensai #572: the Seatbelt (SBPL) profile a sidecar runs under on macOS.
 ;;
 ;; The #571 spike's profile (spikes/sidecar-sandbox/src/seatbelt.sb), with its
 ;; parameters renamed: PROBE is PROGRAM and SCRATCH is DATA. Under it, on macOS
@@ -12,7 +12,7 @@
 ;; but PROGRAM. It runs under `sandbox-exec`, which Apple documents as
 ;; deprecated.
 ;;
-;; Parameters, passed by srelens-sandbox-launch with `sandbox-exec -D KEY=VALUE`:
+;; Parameters, passed by lensai-sandbox-launch with `sandbox-exec -D KEY=VALUE`:
 ;;   PROGRAM  the sidecar binary
 ;;   DATA     the one directory the sidecar may read and write
 ;; Both must be real paths (canonicalized): Seatbelt matches the resolved path,

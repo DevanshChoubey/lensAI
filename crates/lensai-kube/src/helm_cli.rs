@@ -148,20 +148,20 @@ impl Drop for TempFile {
 const HELM_TIMEOUT_SECS: u64 = 600;
 
 /// Best-effort cleanup of temp files left behind by a crashed/killed prior
-/// run: scans the OS temp dir for `srelens-helm-*` entries older than 10
+/// run: scans the OS temp dir for `lensai-helm-*` entries older than 10
 /// minutes and removes them. The age guard keeps a second app instance from
 /// deleting another running instance's fresh temp files.
 pub fn sweep_stale_temp_files() {
     let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
         return;
     };
-    // Generous window: a second srelens instance starting mid-op must not sweep
+    // Generous window: a second lensai instance starting mid-op must not sweep
     // the temp files of a long-running helm op belonging to the first instance.
     let cutoff = std::time::Duration::from_secs(60 * 60);
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
-        if !name.starts_with("srelens-helm-") {
+        if !name.starts_with("lensai-helm-") {
             continue;
         }
         let Ok(metadata) = entry.metadata() else {
@@ -291,7 +291,7 @@ pub fn write_values_file(yaml: &str) -> Result<Option<PathBuf>, String> {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let path = std::env::temp_dir().join(format!(
-        "srelens-helm-values-{}-{nanos}-{}.yaml",
+        "lensai-helm-values-{}-{nanos}-{}.yaml",
         std::process::id(),
         id
     ));

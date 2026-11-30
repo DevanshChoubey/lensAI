@@ -6,7 +6,7 @@
 //! - **Values the host knows.** A secret, token or password the host has
 //!   handed the app, or read on its behalf, is scrubbed wherever it appears,
 //!   verbatim or JSON-escaped ([`Scrubber::remember`]). This is the guarantee:
-//!   a value srelens knows is secret never reaches the buffer.
+//!   a value lensai knows is secret never reaches the buffer.
 //! - **Shapes that carry credentials.** An `Authorization` header, a bearer or
 //!   basic credential, a URL's user and password, a `key=value` whose key
 //!   names a credential (`token`, `password`, `client-key-data`, `sig`…), a

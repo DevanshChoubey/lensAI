@@ -175,7 +175,7 @@ pub fn render_resources() -> String {
     out
 }
 
-/// srelens's own half of every client config. Generated from these constants so
+/// lensai's own half of every client config. Generated from these constants so
 /// a renamed flag is caught by `every_flag_the_configs_name_exists_in_the_cli`
 /// rather than silently breaking the documented setup path.
 pub const FLAG_STDIO: &str = "--mcp-stdio";
@@ -183,7 +183,7 @@ pub const FLAG_HTTP: &str = "--mcp-http";
 pub const FLAG_ALLOW_DESTRUCTIVE: &str = "--mcp-allow-destructive";
 pub const FLAG_ALLOW_SENSITIVE_READS: &str = "--mcp-allow-sensitive-reads";
 /// The token never goes in argv — that would leak it into `ps`.
-pub const TOKEN_ENV: &str = "SRELENS_MCP_TOKEN";
+pub const TOKEN_ENV: &str = "LENSAI_MCP_TOKEN";
 
 /// Shared helpers the tests need. No `#[cfg(test)]` of its own: the whole
 /// `mcp_docs` module is already gated on it in `lib.rs`, since `lib.rs`'s
@@ -297,7 +297,7 @@ pub mod tests_support {
 
 /// Paste-ready client configs.
 ///
-/// srelens's side is generated from the constants above. The surrounding
+/// lensai's side is generated from the constants above. The surrounding
 /// envelope (`mcpServers`, and each client's key names) is a per-client
 /// template, because that shape belongs to the client and changes outside this
 /// repo — generating it cannot make it correct, only consistent.
@@ -306,19 +306,19 @@ pub fn render_client_configs() -> String {
 
     out.push_str(
         "### Claude Desktop\n\nAdd to `claude_desktop_config.json`:\n\n```json\n{\n  \
-         \"mcpServers\": {\n    \"srelens\": {\n      \"command\": \"srelens\",\n      \
+         \"mcpServers\": {\n    \"lensai\": {\n      \"command\": \"lensai\",\n      \
          \"args\": [\"",
     );
     out.push_str(FLAG_STDIO);
     out.push_str("\"]\n    }\n  }\n}\n```\n\n");
 
-    out.push_str("### Claude Code\n\n```bash\nclaude mcp add srelens -- srelens ");
+    out.push_str("### Claude Code\n\n```bash\nclaude mcp add lensai -- lensai ");
     out.push_str(FLAG_STDIO);
     out.push_str("\n```\n\n");
 
     out.push_str(
         "### Generic stdio client\n\nSpawn the binary and speak newline-delimited \
-         JSON-RPC on stdin/stdout:\n\n```json\n{\n  \"command\": \"srelens\",\n  \
+         JSON-RPC on stdin/stdout:\n\n```json\n{\n  \"command\": \"lensai\",\n  \
          \"args\": [\"",
     );
     out.push_str(FLAG_STDIO);
@@ -341,7 +341,7 @@ pub fn render_client_configs() -> String {
          in-app one; never from argv:\n\n"
     ));
     out.push_str(
-        "```json\n{\n  \"mcpServers\": {\n    \"srelens\": {\n      \
+        "```json\n{\n  \"mcpServers\": {\n    \"lensai\": {\n      \
          \"url\": \"http://127.0.0.1:8765/mcp\",\n      \
          \"headers\": { \"Authorization\": \"Bearer <token>\" }\n    }\n  }\n}\n```\n\n",
     );
@@ -441,7 +441,7 @@ pub fn render_app_tools(reg: &lensai_capability::Registry) -> String {
          there are depends on what is installed, so `tools/list` is the list: a server \
          with app tools advertises `tools.listChanged`, and sends \
          `notifications/tools/list_changed` whenever an app is installed, updated, rolled \
-         back, enabled, disabled, blocked or removed. A change another srelens process \
+         back, enabled, disabled, blocked or removed. A change another lensai process \
          made is noticed the next time the tools are listed or called, or by a session \
          that can be pushed to within a few seconds.\n\n\
          A tool's schema and its gate are the host's, never the app's. A reader takes \
@@ -519,10 +519,10 @@ pub fn render_catalog() -> String {
     let mut out = String::from(
         "<!-- GENERATED FILE — do not edit by hand.\n     \
          Regenerate with: UPDATE_CATALOG=1 cargo test -p lensai-registry -->\n\n\
-         # srelens MCP catalog\n\n\
+         # lensai MCP catalog\n\n\
          Everything this server exposes over MCP, generated from the live \
          registry so it cannot drift. Written for someone wiring an agent to \
-         srelens; the narrative reference is [MCP.md](MCP.md).\n\n",
+         lensai; the narrative reference is [MCP.md](MCP.md).\n\n",
     );
     let reg = crate::build_registry();
     out.push_str(&render_tools(&reg));

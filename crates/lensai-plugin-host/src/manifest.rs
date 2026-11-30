@@ -278,7 +278,7 @@ pub const API_FIELDS: &[ApiField] = &[
     api_0_4("permissions[].hosts"),
     api_0_4("permissions[].capability"),
     // Resource links by spec path and to built-in kinds (#728). API 0.4 had already been
-    // published in srelens builds without them (0.15.1-186 and later), so they are a line
+    // published in lensai builds without them (0.15.1-186 and later), so they are a line
     // of their own rather than an addition to 0.4 in place.
     api_0_5("contributions.resourceLinks[].match.path"),
     api_0_5_builtin_target("contributions.resourceLinks[].to"),
@@ -303,7 +303,7 @@ pub const API_FIELDS: &[ApiField] = &[
         ..api_0_6("kind")
     },
     api_0_6("sidecar"),
-    // Metric, log and trace providers (#569). API 0.6 had been published in srelens
+    // Metric, log and trace providers (#569). API 0.6 had been published in lensai
     // builds without them (0.15.1-192 and later), so they join API 0.7. Each sends its
     // query through a `network.http` binding, which API 0.4 already had, so each list
     // is the one new field.
@@ -1599,7 +1599,7 @@ impl Manifest {
         // it may request only when it declares a secret setting. That a new
         // install declaring one must request it is `install_problems`'s: a
         // manifest stored before the permission existed (#691 shipped in
-        // `srelens-v0.15.1-185`) is re-checked here on every load and must
+        // `lensai-v0.15.1-185`) is re-checked here on every load and must
         // stay valid, or its app would be quarantined on upgrade.
         if self.declares_secrets() && permissions.contains(crate::SECRET_STORE_PERMISSION) {
             targets.insert(crate::SECRET_STORE_PERMISSION);

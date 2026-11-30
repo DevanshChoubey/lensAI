@@ -77,7 +77,7 @@ use crate::sidecar::Limits;
 pub(crate) fn profile_name(app_id: &str) -> String {
     let digest = Sha256::digest(app_id.as_bytes());
     let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
-    format!("srelens.sidecar.{hex}")
+    format!("lensai.sidecar.{hex}")
 }
 
 fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
@@ -114,7 +114,7 @@ fn container_sid(app_id: &str) -> io::Result<Sid> {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let name = wide(profile_name(app_id));
     let display = wide(app_id);
-    let description = wide(format!("srelens sidecar for {app_id}"));
+    let description = wide(format!("lensai sidecar for {app_id}"));
     let mut sid: PSID = null_mut();
     // SAFETY: valid wide strings and out-pointer; no capabilities are passed.
     let hr = unsafe {
@@ -149,7 +149,7 @@ fn container_sid(app_id: &str) -> io::Result<Sid> {
 /// registry storage, when the app is uninstalled: the registry calls it for
 /// every app a change uninstalls (#573). A profile that was never made, as for
 /// an app that never ran a sidecar, is nothing to do. Where the profiles go
-/// when srelens itself is uninstalled with apps still installed is open (ADR,
+/// when lensai itself is uninstalled with apps still installed is open (ADR,
 /// "Open questions").
 pub fn delete_profile(app_id: &str) -> io::Result<()> {
     // `HRESULT_FROM_WIN32` of `ERROR_FILE_NOT_FOUND` and of `ERROR_NOT_FOUND`:
@@ -476,10 +476,9 @@ impl Drop for Killer {
 
 pub(super) fn launch(command: &SidecarCommand, limits: &Limits) -> Result<Launched, LaunchError> {
     let unavailable = |e: io::Error| {
-        LaunchError::Unavailable(format!("srelens cannot confine the app on this Windows system ({e}), so it does not run executable apps"))
+        LaunchError::Unavailable(format!("lensai cannot confine the app on this Windows system ({e}), so it does not run executable apps"))
     };
-    let failed =
-        |e: io::Error| LaunchError::Failed(format!("srelens could not start the app: {e}"));
+    let failed = |e: io::Error| LaunchError::Failed(format!("lensai could not start the app: {e}"));
     let sid = container_sid(&command.app_id).map_err(unavailable)?;
     let sid_text = sid_string(&sid).map_err(unavailable)?;
     icacls(&command.program, &["/grant", &format!("*{sid_text}:(RX)")]).map_err(failed)?;
@@ -609,7 +608,7 @@ pub(super) fn launch(command: &SidecarCommand, limits: &Limits) -> Result<Launch
             }
         } else {
             Exit {
-                description: "ended, and srelens could not learn how".into(),
+                description: "ended, and lensai could not learn how".into(),
                 code: None,
                 signal: None,
                 memory_limit: false,
@@ -619,7 +618,7 @@ pub(super) fn launch(command: &SidecarCommand, limits: &Limits) -> Result<Launch
     });
     let exit = async move {
         exit.await.unwrap_or_else(|_| Exit {
-            description: "ended, and srelens lost track of how".into(),
+            description: "ended, and lensai lost track of how".into(),
             code: None,
             signal: None,
             memory_limit: false,
@@ -674,7 +673,7 @@ mod tests {
         for id in ["org.example.a", long.as_str()] {
             let name = profile_name(id);
             assert!(name.len() <= 64, "{name}");
-            assert!(name.starts_with("srelens.sidecar."));
+            assert!(name.starts_with("lensai.sidecar."));
         }
         assert_ne!(profile_name("org.example.a"), profile_name("org.example.b"));
         assert_eq!(profile_name("org.example.a"), profile_name("org.example.a"));

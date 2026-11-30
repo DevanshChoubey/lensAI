@@ -1,13 +1,13 @@
-//! `srelens-sandbox-launch`, the trusted launcher (Linux and macOS). The host
+//! `lensai-sandbox-launch`, the trusted launcher (Linux and macOS). The host
 //! starts it with the sidecar's command line; it confines itself and then
 //! `exec`s the sidecar, which inherits every layer.
 //!
 //! ```text
-//! srelens-sandbox-launch --cgroup DIR --data DIR --max-file-bytes N -- PROGRAM [ARGS...]   Linux
-//! srelens-sandbox-launch --data DIR --max-file-bytes N -- PROGRAM [ARGS...]                macOS
+//! lensai-sandbox-launch --cgroup DIR --data DIR --max-file-bytes N -- PROGRAM [ARGS...]   Linux
+//! lensai-sandbox-launch --data DIR --max-file-bytes N -- PROGRAM [ARGS...]                macOS
 //! ```
 //!
-//! It is srelens's own code, so it runs unconfined until it has applied the
+//! It is lensai's own code, so it runs unconfined until it has applied the
 //! layers, in this order:
 //!
 //! 1. **Every inherited descriptor above stderr is closed**, so nothing the
@@ -109,7 +109,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, String> {
 /// The launcher's `main`. Never returns: it becomes the sidecar or exits.
 pub fn main() -> ! {
     let Err(why) = run(std::env::args_os().skip(1).collect());
-    eprintln!("srelens-sandbox-launch: {why}");
+    eprintln!("lensai-sandbox-launch: {why}");
     std::process::exit(LAYER_FAILED);
 }
 
@@ -315,7 +315,7 @@ mod linux {
     }
 
     /// Syscalls newer than the `libc` crate's table for every architecture
-    /// srelens builds for. Every syscall from 424 on has one number on every
+    /// lensai builds for. Every syscall from 424 on has one number on every
     /// architecture, so these are the same on x86-64 and arm64.
     pub(super) const SYS_FCHMODAT2: i64 = 452;
     pub(super) const SYS_SETXATTRAT: i64 = 463;
@@ -331,7 +331,7 @@ mod linux {
         // A file's mode, owner and extended attributes, by path (#573).
         // Landlock has no right for them, so without this a sidecar could
         // `chmod` a kubeconfig outside its grant readable to every user, or
-        // unreadable to srelens. The same calls on a file it has open
+        // unreadable to lensai. The same calls on a file it has open
         // (`fchmod`, `fchown`, `fsetxattr`) stay allowed: it can open for
         // writing only what is in its data directory. Timestamps
         // (`utimensat`) are not refused, since unpacking an archive sets them.
@@ -422,8 +422,8 @@ mod linux {
         #[test]
         fn a_missing_data_directory_is_an_error_not_a_narrower_ruleset() {
             let program = std::env::current_exe().unwrap();
-            let err = ruleset(Path::new("/nonexistent-srelens-data"), &program).err();
-            assert!(err.is_some_and(|e| e.contains("/nonexistent-srelens-data")));
+            let err = ruleset(Path::new("/nonexistent-lensai-data"), &program).err();
+            assert!(err.is_some_and(|e| e.contains("/nonexistent-lensai-data")));
         }
 
         /// Landlock has no right for a file's mode, owner or extended

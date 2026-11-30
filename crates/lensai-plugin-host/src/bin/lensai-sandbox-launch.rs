@@ -1,4 +1,4 @@
-//! The trusted launcher srelens starts a sidecar through on Linux and macOS.
+//! The trusted launcher lensai starts a sidecar through on Linux and macOS.
 //! The work is in `lensai_plugin_host::sidecar::sandbox::launch`.
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -8,6 +8,6 @@ fn main() {
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn main() {
-    eprintln!("srelens-sandbox-launch is for Linux and macOS");
+    eprintln!("lensai-sandbox-launch is for Linux and macOS");
     std::process::exit(125);
 }

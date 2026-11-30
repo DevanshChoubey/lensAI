@@ -5,7 +5,7 @@
 //! session is there to take the call.
 //!
 //! A test binary of its own, so that its process is fresh: the app log's
-//! redaction patterns are compiled on first use, and the first line srelens
+//! redaction patterns are compiled on first use, and the first line lensai
 //! writes about a sidecar is "The extension is running". An installed desktop
 //! package showed it: the first calls to a newly started app were refused with
 //! "The extension is running" until those patterns had compiled.
@@ -20,7 +20,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
-const PROBE: &str = env!("CARGO_BIN_EXE_srelens-sidecar-probe");
+const PROBE: &str = env!("CARGO_BIN_EXE_lensai-sidecar-probe");
 
 /// Starts the probe with no sandbox. Test support only: it claims the kernel
 /// enforces limits it does not set, so that the supervisor will run it.

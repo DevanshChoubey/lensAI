@@ -1,7 +1,7 @@
 //! The topology watches: six raw watches (Ingresses, Services, Deployments, `StatefulSets`,
 //! `DaemonSets`, `EndpointSlices`) merged into one [`TopologyInputs`] (rules A1, A2, D7).
 //!
-//! The summaries srelens keeps carry no labels or environment, so each kind is watched as the
+//! The summaries lensai keeps carry no labels or environment, so each kind is watched as the
 //! object itself (see `raw_watch`). The merge is `crate::topology::merge_parts`; this module
 //! converts objects, runs the six watches side by side and reports each merge on `sink`.
 //!

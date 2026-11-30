@@ -69,11 +69,11 @@ impl fmt::Display for RequestError {
         match self {
             RequestError::Reserved { method } => write!(
                 f,
-                "`{method}` is one of srelens's own sidecar methods and cannot be requested"
+                "`{method}` is one of lensai's own sidecar methods and cannot be requested"
             ),
             RequestError::Busy { limit } => write!(
                 f,
-                "The extension already has {limit} requests in flight, the most srelens sends one extension at once; try again when one finishes"
+                "The extension already has {limit} requests in flight, the most lensai sends one extension at once; try again when one finishes"
             ),
             RequestError::TooManyStreams { limit } => write!(
                 f,
@@ -126,7 +126,7 @@ pub trait Broker: Send + Sync + 'static {
         Box::pin(async {
             Err(RpcError::new(
                 code::METHOD_NOT_FOUND,
-                "srelens opens no pod connections for this sidecar",
+                "lensai opens no pod connections for this sidecar",
             ))
         })
     }
@@ -145,7 +145,7 @@ impl Broker for NoBroker {
         Box::pin(async move {
             Err(RpcError::new(
                 code::METHOD_NOT_FOUND,
-                format!("srelens takes no calls from this sidecar; `{method}` was refused"),
+                format!("lensai takes no calls from this sidecar; `{method}` was refused"),
             ))
         })
     }
@@ -439,7 +439,7 @@ impl Connection {
                     None if id < state.next_id => {}
                     None => {
                         return Err(Violation(format!(
-                            "answered request {id}, which srelens never sent"
+                            "answered request {id}, which lensai never sent"
                         )))
                     }
                 }
@@ -525,7 +525,7 @@ impl Connection {
             .ok_or_else(|| Violation("sent a stream frame with no stream id".into()))?;
         if stream == 0 || stream >= self.state().next_stream {
             return Err(Violation(format!(
-                "sent a frame for stream {stream}, which srelens never opened"
+                "sent a frame for stream {stream}, which lensai never opened"
             )));
         }
         Ok(stream)
@@ -546,7 +546,7 @@ impl Connection {
         }
         if let Some(open) = state.open.remove(&stream) {
             let _ = open.events.try_send(StreamEvent::Failed(
-                "The extension sent stream data faster than srelens read it, so srelens stopped the stream".into(),
+                "The extension sent stream data faster than lensai read it, so lensai stopped the stream".into(),
             ));
         }
         drop(state);
@@ -578,7 +578,7 @@ impl Connection {
         let key = id.to_string();
         if self.state().calls.contains_key(&key) {
             return Err(Violation(format!(
-                "sent call {key} while srelens is still answering its earlier call with that id"
+                "sent call {key} while lensai is still answering its earlier call with that id"
             )));
         }
         let Ok(place) = self.inner.answers.clone().try_reserve_owned() else {
@@ -626,7 +626,7 @@ impl Connection {
             let error = RpcError::new(
                 code::INTERNAL_ERROR,
                 format!(
-                    "srelens is already answering {} calls from this extension; try again when one finishes",
+                    "lensai is already answering {} calls from this extension; try again when one finishes",
                     self.inner.limits.max_concurrent_requests
                 ),
             );
@@ -1337,7 +1337,7 @@ mod tests {
         let Some(StreamEvent::Failed(why)) = last else {
             panic!("the stream ended with {last:?}");
         };
-        assert!(why.contains("faster than srelens read it"), "{why}");
+        assert!(why.contains("faster than lensai read it"), "{why}");
         assert_eq!(next(&mut stream).await, None);
     }
 
@@ -1558,7 +1558,7 @@ mod tests {
         assert_eq!(dropped.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
-    /// A cancellation srelens accepted is what the sidecar is told, even when
+    /// A cancellation lensai accepted is what the sidecar is told, even when
     /// the broker's answer was ready in the same moment: polled in random
     /// order, the two would each win half the time.
     #[tokio::test(start_paused = true)]
@@ -1866,7 +1866,7 @@ mod tests {
         json!({"tunnel": tunnel, "data": BASE64.encode(bytes)})
     }
 
-    /// The pod's end reads to EOF: srelens dropped its end of the connection.
+    /// The pod's end reads to EOF: lensai dropped its end of the connection.
     async fn reads_eof(pod: &mut DuplexStream) {
         let mut rest = Vec::new();
         tokio::time::timeout(Duration::from_secs(24 * 3600), pod.read_to_end(&mut rest))
@@ -2095,7 +2095,7 @@ mod tests {
         assert!(!connection.is_ended());
     }
 
-    /// A sidecar's close is TCP's close after write: what srelens accepted
+    /// A sidecar's close is TCP's close after write: what lensai accepted
     /// reaches the pod, then the pod's connection is dropped.
     #[tokio::test(start_paused = true)]
     async fn data_then_close_in_one_read_reaches_the_pod() {
@@ -2209,7 +2209,7 @@ mod tests {
         assert_eq!(credit["params"], json!({"tunnel": 1, "bytes": 5}));
     }
 
-    /// Tunnel `tunnel` was closed by srelens, saying why: the frame and the
+    /// Tunnel `tunnel` was closed by lensai, saying why: the frame and the
     /// dropped connection to the pod. The session goes on.
     async fn closed_saying(
         connection: &Connection,
@@ -2223,7 +2223,7 @@ mod tests {
         assert_eq!(close["params"]["tunnel"], tunnel);
         let message = close["params"]["message"].as_str().expect("a message");
         assert!(message.contains(says), "{message}");
-        // The SDK adds "srelens closed the tunnel: " itself, so the reason stands alone.
+        // The SDK adds "lensai closed the tunnel: " itself, so the reason stands alone.
         assert!(message.starts_with("The extension "), "{message}");
         reads_eof(&mut upstream.pod).await;
         assert!(!connection.is_ended());

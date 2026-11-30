@@ -1,9 +1,9 @@
-//! One app's log (#575): what its sidecar wrote to stderr, and what srelens
+//! One app's log (#575): what its sidecar wrote to stderr, and what lensai
 //! did about the app, at a level from trace to error. What Settings → Apps →
 //! app → Logs shows, and what the supervisor's **View logs** opens.
 //!
-//! It is the app's own and nothing else's: srelens's core log never receives
-//! a line of it, and it never receives srelens's. It is bounded — the last
+//! It is the app's own and nothing else's: lensai's core log never receives
+//! a line of it, and it never receives lensai's. It is bounded — the last
 //! [`LOG_LINES`] lines, each at most [`LOG_LINE_BYTES`], plus the last
 //! [`RECENT_ERRORS`] errors kept apart so that a burst of chatter cannot push
 //! them out — and it lives in memory only: nothing writes it to disk, and
@@ -38,7 +38,7 @@ pub const RECENT_ERRORS: usize = 20;
 const SCRUBBED_VALUES: usize = 64;
 
 /// How much a line matters, from trace to error. Written in lowercase on the
-/// wire, as `@srelens/core` sends and reads it.
+/// wire, as `@lensai/core` sends and reads it.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
@@ -77,7 +77,7 @@ impl LogLevel {
 pub enum LogSource {
     /// The app's sidecar, on stderr.
     Sidecar,
-    /// srelens: a start, an exit, a restart, a refusal, a failed request.
+    /// lensai: a start, an exit, a restart, a refusal, a failed request.
     Host,
 }
 
@@ -181,7 +181,7 @@ impl AppLog {
         self.push(level, LogSource::Sidecar, text);
     }
 
-    /// Keep one line srelens writes about the app.
+    /// Keep one line lensai writes about the app.
     pub fn host(&self, level: LogLevel, text: &str) {
         self.push(level, LogSource::Host, text);
     }
@@ -503,10 +503,10 @@ mod tests {
         let log = AppLog::new();
         log.scrub("p4ssw0rd-value");
         let reason = log.redact(
-            "The extension reported itself unhealthy (login p4ssw0rd-value, password=other), so srelens stopped it",
+            "The extension reported itself unhealthy (login p4ssw0rd-value, password=other), so lensai stopped it",
         );
         assert!(!reason.contains("p4ssw0rd-value"), "{reason}");
         assert!(!reason.contains("other"), "{reason}");
-        assert!(reason.contains("so srelens stopped it"), "{reason}");
+        assert!(reason.contains("so lensai stopped it"), "{reason}");
     }
 }

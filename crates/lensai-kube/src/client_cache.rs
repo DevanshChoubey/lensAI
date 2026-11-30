@@ -521,7 +521,7 @@ mod tests {
     /// Write `contents` to a unique temp file (pid + nanos) and return its path.
     fn write_temp_kubeconfig(tag: &str, contents: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!(
-            "srelens-client-cache-test-{tag}-{}-{}.yaml",
+            "lensai-client-cache-test-{tag}-{}-{}.yaml",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -651,7 +651,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn get_errors_for_unknown_context() {
         let dir = std::env::temp_dir();
-        let path = dir.join("srelens-cache-test-kubeconfig.yaml");
+        let path = dir.join("lensai-cache-test-kubeconfig.yaml");
         tokio::fs::write(
             &path,
             "clusters:\n  - name: a\n    cluster: { server: https://127.0.0.1:1 }\ncontexts:\n  - name: ctx-a\n    context: { cluster: a }\n",

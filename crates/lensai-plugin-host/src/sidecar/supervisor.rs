@@ -3,7 +3,7 @@
 //! restarts it after an unexpected exit on the policy's backoff until the
 //! backoff runs out, when it is disabled.
 //!
-//! A sidecar can never take srelens down with it. Everything it does arrives
+//! A sidecar can never take lensai down with it. Everything it does arrives
 //! as bytes on a pipe or as an exit status: nothing it writes can panic the
 //! host, a request never waits past its deadline, and when the process ends
 //! every caller still waiting is answered at once.
@@ -56,7 +56,7 @@ const DISABLED_ACTIONS: &[Action] = &[Action::Restart, Action::ViewLogs, Action:
 pub enum SidecarStatus {
     /// Being launched, initialized and activated.
     Starting,
-    /// Answering requests, under the API version it and srelens agreed on.
+    /// Answering requests, under the API version it and lensai agreed on.
     Running {
         api_version: semver::Version,
         pid: Option<u32>,
@@ -155,7 +155,7 @@ impl Shared {
         self.status.send_replace(status);
     }
 
-    /// A line srelens writes about the sidecar, in its app's log.
+    /// A line lensai writes about the sidecar, in its app's log.
     fn log(&self, level: LogLevel, text: &str) {
         self.log.host(level, text);
     }
@@ -447,7 +447,7 @@ enum Ended {
     Stopped(oneshot::Sender<()>),
     /// The host asked for a restart, and it has stopped.
     Restart,
-    /// srelens stopped it for what starting it again would not change: its
+    /// lensai stopped it for what starting it again would not change: its
     /// data directory outgrew its limit or stopped being private.
     Refused(String),
     /// The supervisor is gone.
@@ -535,9 +535,7 @@ async fn supervise(
         let Some(&delay) = policy.backoff.get(failures - 1) else {
             shared.log(
                 LogLevel::Error,
-                &format!(
-                    "{UNEXPECTED_EXIT}; srelens will not start it again until it is restarted"
-                ),
+                &format!("{UNEXPECTED_EXIT}; lensai will not start it again until it is restarted"),
             );
             shared.set(SidecarStatus::Disabled { reason });
             match wait_for_restart(&shared, &mut controls).await {
@@ -610,7 +608,7 @@ async fn start(
         return Started::Refused(why);
     }
     if let Err(why) = check_data(config).await {
-        return Started::Refused(format!("{why}, so srelens did not start it"));
+        return Started::Refused(format!("{why}, so lensai did not start it"));
     }
     // A backend blocks while it launches (systemd's scope, an AppContainer's
     // ACLs), so not on a runtime thread.
@@ -624,7 +622,7 @@ async fn start(
     };
     let launched = match launch.await.unwrap_or_else(|e| {
         Err(LaunchError::Failed(format!(
-            "srelens could not start the extension: {e}"
+            "lensai could not start the extension: {e}"
         )))
     }) {
         Ok(launched) => {
@@ -681,7 +679,7 @@ async fn start(
             end = async { reader.as_mut().expect("guarded").await }, if reader.is_some() => {
                 reader = None;
                 if let Ok(ReadEnd::Violation(v)) = end {
-                    let why = format!("The extension {v}, so srelens stopped it");
+                    let why = format!("The extension {v}, so lensai stopped it");
                     connection.end(&why);
                     kill();
                     let _ = process.exit().await;
@@ -792,7 +790,7 @@ fn check_data(config: &SidecarConfig) -> DataCheck {
             .await
             .unwrap_or_else(|e| {
                 Err(format!(
-                    "srelens could not measure the extension's data directory: {e}"
+                    "lensai could not measure the extension's data directory: {e}"
                 ))
             })
     })
@@ -847,12 +845,12 @@ async fn run(
                     // Already stopped for another reason: that one stands, and
                     // the exit arm follows.
                     _ if stopped_because.is_some() => continue,
-                    Ok(ReadEnd::Violation(v)) => format!("The extension {v}, so srelens stopped it"),
+                    Ok(ReadEnd::Violation(v)) => format!("The extension {v}, so lensai stopped it"),
                     // stdout closed. Almost always the process ending; give it
                     // a moment to be reaped, so its exit says how.
                     _ => match tokio::time::timeout(Duration::from_secs(1), process.exit()).await {
                         Ok(exit) => break Ended::Crashed(crashed(&exit.description)),
-                        Err(_) => "The extension closed its standard output while still running, so srelens stopped it".to_owned(),
+                        Err(_) => "The extension closed its standard output while still running, so lensai stopped it".to_owned(),
                     },
                 };
                 connection.end(&why);
@@ -889,7 +887,7 @@ async fn run(
                 if stopped_because.is_some() {
                     continue;
                 }
-                let why = format!("{why}, so srelens stopped it");
+                let why = format!("{why}, so lensai stopped it");
                 connection.end(&why);
                 stopped_because = Some(why);
                 refused = true;
@@ -901,11 +899,11 @@ async fn run(
                     Ok(_) => continue,
                     _ if stopped_because.is_some() => continue,
                     Err(RequestError::TimedOut { after, .. }) => format!(
-                        "The extension did not answer its health check within {}, so srelens stopped it",
+                        "The extension did not answer its health check within {}, so lensai stopped it",
                         human(after)
                     ),
                     Err(RequestError::Failed(rpc)) => format!(
-                        "The extension reported itself unhealthy ({}), so srelens stopped it",
+                        "The extension reported itself unhealthy ({}), so lensai stopped it",
                         rpc.message
                     ),
                     // It ended; the exit arm says how.
@@ -945,7 +943,7 @@ async fn stop(
         shared.log(
             LogLevel::Warn,
             &format!(
-                "The extension did not exit within {} of shutdown, so srelens killed it",
+                "The extension did not exit within {} of shutdown, so lensai killed it",
                 human(grace)
             ),
         );

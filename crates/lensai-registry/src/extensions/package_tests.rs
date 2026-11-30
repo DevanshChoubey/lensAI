@@ -10,7 +10,7 @@ fn encode(archive: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(archive)
 }
 
-/// `extensions.configure`'s `installPackage`, as the `@srelens/core` wrapper sends it.
+/// `extensions.configure`'s `installPackage`, as the `@lensai/core` wrapper sends it.
 fn install_package(path: &Path, archive: &[u8]) -> Result<Inventory, String> {
     let id = package::read(archive, &mut package::Discard, &shipped())
         .map(|verified| verified.list.id)
@@ -641,7 +641,7 @@ async fn a_package_is_reviewed_and_validated_as_installing_it_would_be() {
     assert!(refused.contains("is absolute"), "{refused}");
 }
 
-/// The payloads the `@srelens/core` wrappers send are the contract (AGENTS.md): camelCase,
+/// The payloads the `@lensai/core` wrappers send are the contract (AGENTS.md): camelCase,
 /// the package as base64 text, and nothing the host does not know.
 #[test]
 fn the_wrapper_payloads_are_accepted_and_other_spellings_refused() {
@@ -694,7 +694,7 @@ fn a_package_the_cached_catalog_lists_is_recorded_as_from_the_catalog() {
         json!("https://github.com/example/packaged/releases/download/v1.0.0/manifest.json");
     entry["release"]["sha256"] = json!(package::sha256_hex(&manifest));
     entry["release"]["package"] = json!({
-        "url": "https://github.com/example/packaged/releases/download/v1.0.0/packaged.srelens-extension",
+        "url": "https://github.com/example/packaged/releases/download/v1.0.0/packaged.lensai-extension",
         "sha256": package::sha256_hex(&archive),
     });
     // A catalog the test root's catalog key signed (#559): the host trusts no other.

@@ -1,4 +1,4 @@
-//! Build a one-context kubeconfig from the srelens "Add cluster" UI form, so a
+//! Build a one-context kubeconfig from the lensai "Add cluster" UI form, so a
 //! UI-defined cluster is stored and materialised exactly like an uploaded
 //! kubeconfig.
 
@@ -41,9 +41,9 @@ pub fn synthesize_kubeconfig(form: &ClusterForm) -> Result<String, String> {
     let mut user = serde_yaml::Mapping::new();
     if let Some(oidc) = &form.oidc {
         // Emit the `exec` kubelogin form (not the legacy `auth-provider: oidc`
-        // block), stamped with srelens's managed-OIDC marker below. Both desktop
+        // block), stamped with lensai's managed-OIDC marker below. Both desktop
         // and web recognise the marker and authenticate the context with a
-        // srelens-managed token instead of running the plugin — so one
+        // lensai-managed token instead of running the plugin — so one
         // synthesized kubeconfig works on both surfaces. The exec block is still
         // emitted so the file stays a valid, portable kubeconfig for `kubectl`.
         let mut args: Vec<serde_yaml::Value> = vec![
@@ -65,14 +65,14 @@ pub fn synthesize_kubeconfig(form: &ClusterForm) -> Result<String, String> {
         exec.insert("command".into(), "kubelogin".into());
         exec.insert("args".into(), serde_yaml::Value::Sequence(args));
         exec.insert("interactiveMode".into(), "IfAvailable".into());
-        // Stamp srelens's managed-OIDC marker so this context (and only clusters
-        // added through the srelens OIDC form) is routed to the managed browser
+        // Stamp lensai's managed-OIDC marker so this context (and only clusters
+        // added through the lensai OIDC form) is routed to the managed browser
         // sign-in; native kubeconfig+plugin contexts carry no marker and are
         // left to run their own exec plugin. `kubelogin` ignores unknown env.
         let mut env_entry = serde_yaml::Mapping::new();
         env_entry.insert(
             "name".into(),
-            crate::oidc_detect::SRELENS_MANAGED_OIDC_ENV.into(),
+            crate::oidc_detect::LENSAI_MANAGED_OIDC_ENV.into(),
         );
         env_entry.insert("value".into(), "1".into());
         exec.insert(
@@ -175,7 +175,7 @@ pub fn synthesize_cluster_capability() -> Capability {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oidc_detect::{detect_oidc_user, is_srelens_managed_oidc, OidcClusterConfig};
+    use crate::oidc_detect::{detect_oidc_user, is_lensai_managed_oidc, OidcClusterConfig};
     use kube::config::Kubeconfig;
 
     #[test]
@@ -199,12 +199,12 @@ mod tests {
         assert!(yaml.contains("command: kubelogin"));
         let kc = Kubeconfig::from_yaml(&yaml).expect("kube parses it");
         assert_eq!(kc.contexts[0].name, "prod");
-        // The synthesized cluster carries srelens's managed-OIDC marker, so it
+        // The synthesized cluster carries lensai's managed-OIDC marker, so it
         // (and only form-added clusters) is routed to the managed sign-in.
         let auth = kc.auth_infos[0].auth_info.clone().unwrap();
         assert!(
-            is_srelens_managed_oidc(&auth),
-            "synthesized OIDC clusters must carry the srelens managed marker"
+            is_lensai_managed_oidc(&auth),
+            "synthesized OIDC clusters must carry the lensai managed marker"
         );
         let got = detect_oidc_user(&auth).unwrap();
         assert_eq!(got.issuer, "https://dex");

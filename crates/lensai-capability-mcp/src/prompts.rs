@@ -43,7 +43,7 @@ pub struct ArgSpec {
 }
 
 /// The YAML header. Unknown fields are ignored (serde's default), which is what
-/// makes a file written for a newer srelens still load on an older one.
+/// makes a file written for a newer lensai still load on an older one.
 #[derive(Debug, Deserialize)]
 struct FrontMatter {
     name: String,
@@ -294,7 +294,7 @@ pub fn resolve(mut candidates: Vec<PromptFile>) -> (Vec<PromptFile>, Vec<LoadIss
     (kept, issues)
 }
 
-/// The prompts srelens ships. Embedded, so they need no filesystem at runtime.
+/// The prompts lensai ships. Embedded, so they need no filesystem at runtime.
 const BUILTIN_FILES: &[(&str, &str)] = &[
     (
         "pod-crashloop.targeted.md",
@@ -482,7 +482,7 @@ impl PromptLibrary {
     }
 
     /// Re-read on every call so editing a file takes effect without restarting
-    /// srelens. A handful of small files, and callers are infrequent.
+    /// lensai. A handful of small files, and callers are infrequent.
     fn all(&self) -> (Vec<PromptFile>, Vec<LoadIssue>) {
         let (mut files, mut issues) = builtins();
         if let Some(dir) = &self.user_dir {
@@ -714,7 +714,7 @@ mod tests {
 
     #[test]
     fn unknown_front_matter_fields_are_ignored() {
-        // Forward compatibility: a file written for a newer srelens must still
+        // Forward compatibility: a file written for a newer lensai must still
         // load on an older one rather than disappearing.
         let text = "---\nname: x\nfutureField: 3\n---\nbody\n";
         let f = parse_prompt_file("x.md", text).unwrap();
@@ -792,7 +792,7 @@ mod tests {
 
     fn temp_dir(label: &str) -> std::path::PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("srelens-prompts-{label}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("lensai-prompts-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -852,7 +852,7 @@ mod tests {
     /// A directory the user never created is not a problem to report.
     #[test]
     fn load_dir_of_a_missing_directory_is_silent() {
-        let (files, issues) = load_dir(&std::env::temp_dir().join("srelens-no-such-dir-xyz"));
+        let (files, issues) = load_dir(&std::env::temp_dir().join("lensai-no-such-dir-xyz"));
         assert!(files.is_empty());
         assert!(issues.is_empty());
     }
@@ -864,7 +864,7 @@ mod tests {
     #[test]
     fn load_dir_of_a_path_that_is_a_regular_file_reports_one_issue() {
         let parent =
-            std::env::temp_dir().join(format!("srelens-prompts-notadir-{}", std::process::id()));
+            std::env::temp_dir().join(format!("lensai-prompts-notadir-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&parent);
         std::fs::create_dir_all(&parent).unwrap();
         let file_path = parent.join("this-is-a-file-not-a-dir");

@@ -1211,7 +1211,7 @@ pub async fn apply_documents(
             r.namespace.as_deref(),
             fallback_namespace,
         );
-        let mut params = PatchParams::apply("srelens");
+        let mut params = PatchParams::apply("lensai");
         if force {
             params = params.force();
         }
@@ -1239,7 +1239,7 @@ pub async fn apply_documents(
 }
 
 /// `k8s.applyManifest` — server-side apply one or more YAML documents with field
-/// manager `srelens`. Non-forcing by default: field conflicts come back as
+/// manager `lensai`. Non-forcing by default: field conflicts come back as
 /// structured `Conflict` data (per document) rather than a raw 409.
 pub fn apply_manifest_capability(cache: Arc<ClientCache>) -> Capability {
     Capability::typed::<ApplyIn, ApplyOut, _, _>(
@@ -1336,7 +1336,7 @@ async fn validate_document(
         fallback_namespace,
     );
     let params = PatchParams {
-        field_manager: Some("srelens".into()),
+        field_manager: Some("lensai".into()),
         dry_run: true,
         force: true,
         field_validation: Some(ValidationDirective::Strict),
@@ -1614,7 +1614,7 @@ async fn diff_documents(
 
         // Proposed = server dry-run apply (force to compute merged end-state).
         let params = PatchParams {
-            field_manager: Some("srelens".into()),
+            field_manager: Some("lensai".into()),
             dry_run: true,
             force: true,
             field_validation: None,
@@ -2637,7 +2637,7 @@ metadata:
         let value = serde_json::json!({
             "apiVersion": "v1", "kind": "ConfigMap", "metadata": { "name": "cfg" }
         });
-        api.patch("cfg", &PatchParams::apply("srelens"), &Patch::Apply(&value))
+        api.patch("cfg", &PatchParams::apply("lensai"), &Patch::Apply(&value))
             .await
             .unwrap();
 

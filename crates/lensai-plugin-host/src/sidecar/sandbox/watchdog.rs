@@ -261,18 +261,18 @@ fn explain(mut exit: Exit, reason: Option<Reason>) -> Exit {
             exit.memory_limit = true;
             // Rounded up, so a reading just past the limit is not shown at it.
             exit.description = format!(
-                "was stopped at its {} MiB memory limit (srelens measured {} MiB)",
+                "was stopped at its {} MiB memory limit (lensai measured {} MiB)",
                 limit / MIB,
                 measured.div_ceil(MIB)
             );
         }
         Some(Reason::Unmeasured(e)) => {
             exit.description =
-                format!("was stopped because srelens could not measure its memory and CPU: {e}");
+                format!("was stopped because lensai could not measure its memory and CPU: {e}");
         }
         Some(Reason::Unpaused(e)) => {
             exit.description = format!(
-                "was stopped because srelens could not pause it to hold it to its CPU limit: {e}"
+                "was stopped because lensai could not pause it to hold it to its CPU limit: {e}"
             );
         }
         None => {}
@@ -531,7 +531,7 @@ mod explain_tests {
         let told = explain(killed(libc::SIGKILL), over(129 * MIB, 128 * MIB));
         assert_eq!(
             told.description,
-            "was stopped at its 128 MiB memory limit (srelens measured 129 MiB)"
+            "was stopped at its 128 MiB memory limit (lensai measured 129 MiB)"
         );
         assert!(told.memory_limit);
         assert_eq!(told.signal, Some(libc::SIGKILL));
@@ -542,7 +542,7 @@ mod explain_tests {
         let told = explain(killed(libc::SIGKILL), unmeasured());
         assert!(
             told.description
-                .starts_with("was stopped because srelens could not measure its memory and CPU: "),
+                .starts_with("was stopped because lensai could not measure its memory and CPU: "),
             "{}",
             told.description
         );
@@ -583,7 +583,7 @@ mod explain_tests {
             assert_eq!(
                 told.description,
                 format!(
-                    "was stopped because srelens could not pause it to hold it to its CPU limit: {why}"
+                    "was stopped because lensai could not pause it to hold it to its CPU limit: {why}"
                 )
             );
             assert!(!told.memory_limit);
@@ -595,7 +595,7 @@ mod explain_tests {
         let told = explain(killed(libc::SIGKILL), over(256 * MIB + 1, 256 * MIB));
         assert_eq!(
             told.description,
-            "was stopped at its 256 MiB memory limit (srelens measured 257 MiB)"
+            "was stopped at its 256 MiB memory limit (lensai measured 257 MiB)"
         );
     }
 }
@@ -704,7 +704,7 @@ mod loop_tests {
         assert!(exit.memory_limit, "{exit:?}");
         assert_eq!(
             exit.description,
-            "was stopped at its 128 MiB memory limit (srelens measured 129 MiB)"
+            "was stopped at its 128 MiB memory limit (lensai measured 129 MiB)"
         );
         assert_eq!(exit.signal, Some(libc::SIGKILL));
     }
@@ -769,7 +769,7 @@ mod loop_tests {
         let exit = exit_of(&mut launched).await;
         assert_eq!(
             exit.description,
-            "was stopped because srelens could not measure its memory and CPU: no reading"
+            "was stopped because lensai could not measure its memory and CPU: no reading"
         );
         assert_eq!(exit.signal, Some(libc::SIGKILL));
     }
@@ -812,7 +812,7 @@ mod loop_tests {
         .unwrap();
         let pid = launched.process.pid().unwrap();
         let exit = exit_of(&mut launched).await;
-        assert_eq!(exit.description, "ended, and srelens lost track of how");
+        assert_eq!(exit.description, "ended, and lensai lost track of how");
         let gone = state_when(pid, Duration::from_secs(2), |s| s.is_empty() || s == "Z").await;
         assert!(gone.is_empty() || gone == "Z", "still {gone}");
     }

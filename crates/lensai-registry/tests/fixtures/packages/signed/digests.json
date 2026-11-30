@@ -1,5 +1,5 @@
 {
-  "format": "srelens-extension-package",
+  "format": "lensai-extension-package",
   "formatVersion": 1,
   "id": "test.signed.packaged",
   "version": "1.0.0",

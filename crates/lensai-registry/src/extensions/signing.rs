@@ -200,7 +200,7 @@ pub(super) mod tests {
                 name: "Example Labs".into()
             }
         );
-        // The same key over an ID in srelens's namespace: refused by name before any
+        // The same key over an ID in lensai's namespace: refused by name before any
         // verification, and refused by verification when the signature names no key.
         let theirs = manifest("org.srelens.app");
         let signature = keyed(&key, theirs.as_bytes());
@@ -211,7 +211,7 @@ pub(super) mod tests {
             &delegations,
         )
         .unwrap_err();
-        assert!(refused.contains("signed only by srelens"), "{refused}");
+        assert!(refused.contains("signed only by lensai"), "{refused}");
         let refused = verify(theirs.as_bytes(), &signature.bytes, None, &delegations).unwrap_err();
         assert!(refused.contains("signature is invalid"), "{refused}");
         // And over an ID no publisher was delegated.
@@ -281,7 +281,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn releases_signed_before_559_verify_under_the_shipped_srelens_delegation() {
+    fn releases_signed_before_559_verify_under_the_shipped_lensai_delegation() {
         let delegations = testing::root().shipped();
         for (id, raw, signature) in [
             (

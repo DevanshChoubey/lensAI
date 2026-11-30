@@ -9,7 +9,7 @@ arguments:
   - { name: pod, target: true, description: the pod that keeps restarting }
 ---
 Pod `{{pod}}` in namespace `{{namespace}}` on context `{{context}}` is restarting
-repeatedly. Work out why, using only srelens tools.
+repeatedly. Work out why, using only lensai tools.
 
 The evidence:
 

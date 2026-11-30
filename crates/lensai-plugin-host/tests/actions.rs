@@ -298,7 +298,7 @@ async fn builtin_bindings_keep_host_identity_safety_and_revocation() {
         let cap = registry.get(id).unwrap();
         assert_eq!(cap.annotations.impact, impact);
         assert!(cap.annotations.requires_confirm);
-        let input = json!({"context":"srelens-context:/config#prod","namespace":if kind=="Node" {""} else {"team"},"name":"api","uid":"u","resourceVersion":"2"});
+        let input = json!({"context":"lensai-context:/config#prod","namespace":if kind=="Node" {""} else {"team"},"name":"api","uid":"u","resourceVersion":"2"});
         let result = registry.invoke(id, input.clone()).await.unwrap();
         assert_eq!(result["kind"], kind);
         assert_eq!(result["group"], if kind == "Node" { "" } else { "apps" });

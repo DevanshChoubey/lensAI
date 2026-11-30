@@ -1,6 +1,6 @@
 //! The node watch: raw `core/v1` Nodes as [`NodeRow`]s (rules A1, A7, A8).
 //!
-//! srelens's `NodeSummary` flattens roles into text, drops the cordon taint, reads the pod
+//! lensai's `NodeSummary` flattens roles into text, drops the cordon taint, reads the pod
 //! count through a float and carries no conditions or zone, so this module watches the objects
 //! themselves (see `raw_watch`).
 

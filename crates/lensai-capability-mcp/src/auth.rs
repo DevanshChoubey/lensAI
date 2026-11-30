@@ -49,12 +49,12 @@ impl std::fmt::Debug for Token {
     }
 }
 
-/// Bearer tokens srelens mints for its own agent, one per chat turn (#393).
+/// Bearer tokens lensai mints for its own agent, one per chat turn (#393).
 ///
 /// The Settings token authenticates a client and says nothing about which
-/// one: srelens's own CLI agents and any external client used to present the
+/// one: lensai's own CLI agents and any external client used to present the
 /// same token. A token minted here is written only into the MCP config of the
-/// CLI srelens launches for one chat turn, so presenting it is the proof that
+/// CLI lensai launches for one chat turn, so presenting it is the proof that
 /// a call is that chat's — not a claim the caller makes about itself.
 #[derive(Clone, Default)]
 pub struct CallerTokens {
@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn file_store_round_trips_and_clears() {
-        let dir = std::env::temp_dir().join(format!("srelens-tok-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-tok-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let store = FileTokenStore::new(dir.join("token"));
         assert!(store.load().is_none());
@@ -258,7 +258,7 @@ mod tests {
     #[test]
     fn file_store_is_owner_only() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("srelens-perm-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-perm-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("token");
         let store = FileTokenStore::new(path.clone());
@@ -275,7 +275,7 @@ mod tests {
     #[test]
     fn file_store_tightens_loose_permissions_on_overwrite() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("srelens-perm2-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-perm2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("token");
         // Pre-create with loose permissions (0644)
@@ -292,7 +292,7 @@ mod tests {
         );
     }
 
-    /// #393: a token srelens minted for one chat names that chat, and only
+    /// #393: a token lensai minted for one chat names that chat, and only
     /// while it is live — a turn's token dies with the turn.
     #[test]
     fn a_minted_token_names_its_chat_until_it_is_dropped() {

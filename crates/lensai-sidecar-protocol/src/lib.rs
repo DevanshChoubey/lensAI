@@ -1,6 +1,6 @@
 // Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
-//! The wire protocol between srelens and an executable extension's sidecar
+// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
+//! The wire protocol between lensai and an executable extension's sidecar
 //! (#572, #573): JSON-RPC 2.0, one message per line on the sidecar's stdin
 //! and stdout.
 //!
@@ -17,7 +17,7 @@
 //! has `schema()` and `schema_file()`. Without it, a sidecar builds none
 //! of schemars, dyn-clone, schemars_derive or serde_derive_internals, and the
 //! wire types and constants are the same. The tests that hold the committed
-//! schema (this crate's, srelens-sidecar's and lensai-plugin-host's) turn it on,
+//! schema (this crate's, lensai-sidecar's and lensai-plugin-host's) turn it on,
 //! as dev-dependencies.
 
 use serde::{Deserialize, Serialize};
@@ -143,7 +143,7 @@ pub mod code {
     /// cluster said no. The message is the capability's own (#573).
     pub const CAPABILITY_FAILED: i64 = -32003;
 
-    /// Every code, by the name the schema gives it (`x-srelens-errorCodes`),
+    /// Every code, by the name the schema gives it (`x-lensai-errorCodes`),
     /// so an SDK in another language generates the same constants.
     pub const ALL: &[(&str, i64)] = &[
         ("parseError", PARSE_ERROR),

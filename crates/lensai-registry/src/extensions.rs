@@ -519,7 +519,7 @@ enum Configure {
     /// are the caller's consent, as for `install`.
     #[serde(rename = "installPackage")]
     InstallPackage {
-        /// The `.srelens-extension` file as base64: at most 512 MiB once decoded.
+        /// The `.lensai-extension` file as base64: at most 512 MiB once decoded.
         #[serde(deserialize_with = "limits::package")]
         #[schemars(with = "String")]
         package: Vec<u8>,
@@ -2071,7 +2071,7 @@ struct ValidateIn {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct PackageIn {
-    /// The `.srelens-extension` file as base64: at most 512 MiB once decoded.
+    /// The `.lensai-extension` file as base64: at most 512 MiB once decoded.
     #[serde(deserialize_with = "limits::package")]
     #[schemars(with = "String")]
     package: Vec<u8>,
@@ -2525,7 +2525,7 @@ fn register_apps(
     ));
     reg.register(Capability::typed::<PackageIn, catalog::Review, _, _>(
         "extensions.packageManifest",
-        "Verify an app package file (.srelens-extension) and return its manifest for permission review; does not install it",
+        "Verify an app package file (.lensai-extension) and return its manifest for permission review; does not install it",
         Annotations::READ_ONLY,
         move |input: PackageIn| {
             let catalog = package_catalog.clone();
@@ -2803,7 +2803,7 @@ pub(crate) mod tests {
     use lensai_capability::Registry;
     use serde_json::json;
 
-    /// The inventory's JSON Schema, which includes the manifest's, is what @srelens/core
+    /// The inventory's JSON Schema, which includes the manifest's, is what @lensai/core
     /// holds its extension types to (packages/core/src/lib/extensionTypes.test.ts). It
     /// MUST equal these types; regenerate with `UPDATE_CATALOG=1 cargo test -p lensai-registry`.
     #[test]
@@ -3655,7 +3655,7 @@ pub(crate) mod tests {
             .unwrap();
         assert_eq!(
             output["context"],
-            format!("srelens-context:{}#default", first.display())
+            format!("lensai-context:{}#default", first.display())
         );
     }
     /// A context can be named anything, including another context's stable ID. A request the
@@ -3665,7 +3665,7 @@ pub(crate) mod tests {
     fn a_context_named_like_a_stable_id_cannot_take_a_pinned_request() {
         let dir = tempfile::tempdir().unwrap();
         let first = kubeconfig(dir.path(), "first.yaml", &["default"]);
-        let first_default = format!("srelens-context:{}#default", first.display());
+        let first_default = format!("lensai-context:{}#default", first.display());
         let impostor = kubeconfig(dir.path(), "impostor.yaml", &[&first_default]);
         let reached = |paths: &[PathBuf]| {
             lensai_kube::context_resolve::resolve_context(paths, &first_default)
@@ -3712,7 +3712,7 @@ pub(crate) mod tests {
             .unwrap();
         let pinned = output["context"].as_str().unwrap().to_owned();
         assert!(
-            Path::new(pinned.strip_prefix("srelens-context:").unwrap()).is_absolute()
+            Path::new(pinned.strip_prefix("lensai-context:").unwrap()).is_absolute()
                 && pinned.ends_with("first.yaml#default"),
             "{pinned}"
         );
@@ -4998,7 +4998,7 @@ pub(crate) mod tests {
             .replace("^0.1", "^0.3");
         assert!(mutate(&path, core, unsigned(&lookalike)).is_ok());
     }
-    /// A catalog cache beside the inventory at `path` that delegates srelens and the test
+    /// A catalog cache beside the inventory at `path` that delegates lensai and the test
     /// publisher Example Labs, and lists nothing.
     pub(super) fn cache_delegating_example_labs(path: &Path) {
         fs::write(
@@ -5109,10 +5109,10 @@ pub(crate) mod tests {
             "Example Labs"
         );
     }
-    /// Acceptance (#559): the same key cannot sign an app in srelens's namespace, whether
+    /// Acceptance (#559): the same key cannot sign an app in lensai's namespace, whether
     /// the signature names it or not, and a kept delegation cannot be moved to such an app.
     #[test]
-    fn a_publisher_key_cannot_sign_an_app_in_the_srelens_namespace() {
+    fn a_publisher_key_cannot_sign_an_app_in_the_lensai_namespace() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("extensions.json");
         cache_delegating_example_labs(&path);
@@ -5124,7 +5124,7 @@ pub(crate) mod tests {
         )
         .err()
         .unwrap();
-        assert!(refused.contains("signed only by srelens"), "{refused}");
+        assert!(refused.contains("signed only by lensai"), "{refused}");
         let refused = mutate(
             &path,
             fake_core(),
@@ -5136,7 +5136,7 @@ pub(crate) mod tests {
         assert!(read(&path).unwrap().plugins.is_empty());
 
         // An inventory edited to give that app Example Labs' kept delegation: quarantined.
-        // The delegation does not cover the ID; srelens's does, and its key did not sign it.
+        // The delegation does not cover the ID; lensai's does, and its key did not sign it.
         let (own, own_signature, own_key) = signed_by_example_labs("com.example-labs.gitops");
         mutate(
             &path,
@@ -5235,10 +5235,10 @@ pub(crate) mod tests {
                 &["com.example-labs"],
             )
         };
-        let srelens = trust::testing::srelens_publisher();
+        let lensai = trust::testing::srelens_publisher();
         // A build shipping version 2 of Example Labs' delegation, without the key that
         // signed the app: quarantined.
-        let rotated = trust::testing::root_shipping(&[srelens.clone(), example(2, 0x88)]);
+        let rotated = trust::testing::root_shipping(&[lensai.clone(), example(2, 0x88)]);
         let state = read_under(&path, &rotated).unwrap();
         let app = find(&state, "com.example-labs.gitops");
         assert!(
@@ -5248,7 +5248,7 @@ pub(crate) mod tests {
         );
         // One shipping the version the install kept: still signed by Example Labs.
         let same =
-            trust::testing::root_shipping(&[srelens, example(1, trust::testing::EXAMPLE_SEED)]);
+            trust::testing::root_shipping(&[lensai, example(1, trust::testing::EXAMPLE_SEED)]);
         let state = read_under(&path, &same).unwrap();
         assert_eq!(
             find(&state, "com.example-labs.gitops")
@@ -5270,7 +5270,7 @@ pub(crate) mod tests {
         let source = manifest().replacen("org.example.argocd", id, 1);
         let signature = rotated_key.sign(source.as_bytes()).as_ref().to_vec();
         let key_id = trust::testing::id(&rotated_key);
-        let catalog_rotating_srelens_at = |path: &Path, version| {
+        let catalog_rotating_lensai_at = |path: &Path, version| {
             fs::write(
                 path.with_extension("catalog.json"),
                 catalog::test_cache(
@@ -5289,19 +5289,19 @@ pub(crate) mod tests {
         };
         let install = || install_signed(&source, signature.clone(), Some(key_id.clone()));
 
-        // The shipped srelens delegation is version 1: a catalog's version 1 with another
+        // The shipped lensai delegation is version 1: a catalog's version 1 with another
         // key does not replace it, so the install is refused up front.
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("extensions.json");
-        catalog_rotating_srelens_at(&path, 1);
+        catalog_rotating_lensai_at(&path, 1);
         let Err(error) = mutate(&path, fake_core(), install()) else {
-            panic!("a same-version rotation replaced the shipped srelens delegation");
+            panic!("a same-version rotation replaced the shipped lensai delegation");
         };
         assert!(error.contains("srelens"), "{error}");
         assert!(read(&path).unwrap().plugins.is_empty());
 
-        // Version 2 moves srelens on: the app installs, and its next load agrees.
-        catalog_rotating_srelens_at(&path, 2);
+        // Version 2 moves lensai on: the app installs, and its next load agrees.
+        catalog_rotating_lensai_at(&path, 2);
         let state = mutate(&path, fake_core(), install()).unwrap();
         let app = find(&state, id);
         assert!(
@@ -5369,13 +5369,13 @@ pub(crate) mod tests {
         let unsigned = Configure::Install {
             signature: None,
             key_id: None,
-            manifest: manifest().replacen("org.example.argocd", "org.Srelens.argocd", 1),
+            manifest: manifest().replacen("org.example.argocd", "org.Lensai.argocd", 1),
             grants: vec!["k8s.listCustomResource".into()],
             reviewed_revision: None,
         };
         let refused = mutate(&path, fake_core(), unsigned).err().unwrap();
         assert!(
-            refused.contains("reserved for releases signed by srelens"),
+            refused.contains("reserved for releases signed by lensai"),
             "{refused}"
         );
     }
@@ -5415,7 +5415,7 @@ pub(crate) mod tests {
         let reason = stored.quarantined.clone().unwrap();
         assert_eq!(
             reason,
-            "App ID org.srelens.argocd is reserved for releases signed by srelens"
+            "App ID org.srelens.argocd is reserved for releases signed by lensai"
         );
         let local = find(&state, "org.example.argocd");
         assert!(local.enabled && local.quarantined.is_none());
@@ -5466,7 +5466,7 @@ pub(crate) mod tests {
         .err()
         .unwrap();
         assert!(
-            refused.contains("reserved for releases signed by srelens"),
+            refused.contains("reserved for releases signed by lensai"),
             "{refused}"
         );
         assert_eq!(fs::read(&path).unwrap(), before);

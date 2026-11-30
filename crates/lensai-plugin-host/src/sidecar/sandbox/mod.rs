@@ -4,12 +4,12 @@
 //!
 //! | OS | Isolation | Memory and CPU |
 //! |---|---|---|
-//! | Linux | Landlock and a seccomp filter, applied by `srelens-sandbox-launch` before it `exec`s the sidecar | a cgroup v2 directory the host creates under a delegated root |
+//! | Linux | Landlock and a seccomp filter, applied by `lensai-sandbox-launch` before it `exec`s the sidecar | a cgroup v2 directory the host creates under a delegated root |
 //! | macOS | Seatbelt, through `/usr/bin/sandbox-exec` | a host-side watchdog (`watchdog.rs`, #713), weaker than the kernel's |
 //! | Windows | an AppContainer with no capabilities | the Job Object the process starts in |
 //! | anything else | none | none |
 //!
-//! [`OsSandbox`] is the only [`Launcher`] srelens runs sidecars with. The trait
+//! [`OsSandbox`] is the only [`Launcher`] lensai runs sidecars with. The trait
 //! is public so the supervisor can be tested with a fake one; a launcher that
 //! does not confine is never a fallback.
 
@@ -153,7 +153,7 @@ impl Exit {
             Ok(status) => status,
             Err(e) => {
                 return Exit {
-                    description: format!("ended, and srelens could not learn how: {e}"),
+                    description: format!("ended, and lensai could not learn how: {e}"),
                     code: None,
                     signal: None,
                     memory_limit: false,
@@ -315,7 +315,7 @@ impl Launched {
         let (ended, exit) = oneshot::channel();
         let exit = async move {
             exit.await.unwrap_or_else(|_| Exit {
-                description: "ended, and srelens lost track of how".into(),
+                description: "ended, and lensai lost track of how".into(),
                 code: None,
                 signal: None,
                 memory_limit: false,
@@ -336,7 +336,7 @@ impl Launched {
 /// Where the sandbox finds what it needs on this machine.
 #[derive(Debug, Clone, Default)]
 pub struct SandboxConfig {
-    /// `srelens-sandbox-launch`, the trusted launcher that applies the Linux
+    /// `lensai-sandbox-launch`, the trusted launcher that applies the Linux
     /// layers and starts Seatbelt on macOS. Linux and macOS only.
     pub launcher: Option<PathBuf>,
     /// Where each sidecar's cgroup is made. Linux only.
@@ -344,23 +344,23 @@ pub struct SandboxConfig {
 }
 
 /// Where a Linux sidecar's cgroup is made: under a cgroup v2 directory
-/// delegated to srelens, with the `memory` and `cpu` controllers enabled for
-/// its children, and srelens itself in a leaf of it. cgroup v2 lets a process
+/// delegated to lensai, with the `memory` and `cpu` controllers enabled for
+/// its children, and lensai itself in a leaf of it. cgroup v2 lets a process
 /// move another only between cgroups under one it may write, and each
-/// sidecar's launcher moves itself from srelens's leaf into its own.
+/// sidecar's launcher moves itself from lensai's leaf into its own.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum CgroupRoot {
     /// Nowhere: every sidecar is refused.
     #[default]
     Missing,
-    /// A directory set up by hand, as `SRELENS_SANDBOX_CGROUP_ROOT` names one.
+    /// A directory set up by hand, as `LENSAI_SANDBOX_CGROUP_ROOT` names one.
     Delegated(PathBuf),
-    /// A delegated scope srelens asks the systemd user manager for at its
+    /// A delegated scope lensai asks the systemd user manager for at its
     /// first sidecar start (`systemd.rs`).
     SystemdScope,
 }
 
-/// The sandbox backend for the OS srelens runs on.
+/// The sandbox backend for the OS lensai runs on.
 #[derive(Debug, Clone)]
 pub struct OsSandbox {
     config: SandboxConfig,
@@ -375,7 +375,7 @@ impl OsSandbox {
 /// The refusal for an OS with no backend.
 pub fn unsupported(os: &str) -> String {
     format!(
-        "srelens has no sandbox for executable apps on {os}, so it does not run them here. They run on Linux, macOS and Windows"
+        "lensai has no sandbox for executable apps on {os}, so it does not run them here. They run on Linux, macOS and Windows"
     )
 }
 

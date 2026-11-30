@@ -147,7 +147,7 @@ pub(super) fn dynamic_api(
 
 /// An object's YAML: `metadata.managedFields` removed and every other field kept (rule A9).
 ///
-/// srelens's `readable_manifest` does exactly that, and additionally moves `apiVersion` and
+/// lensai's `readable_manifest` does exactly that, and additionally moves `apiVersion` and
 /// `kind` to the top as `kubectl get -o yaml` prints them; no field is dropped or changed. The
 /// object comes from `get_in_server_order`, the raw map the server sent, because decoding into
 /// a typed object would drop `metadata` keys this client's version does not know.
@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn api_version_and_kind_lead_the_document() {
-        // provenance: `kubectl get -o yaml` prints apiVersion and kind first; srelens's
+        // provenance: `kubectl get -o yaml` prints apiVersion and kind first; lensai's
         // `readable_manifest` documents the same order.
         let text = yaml_text(mapping(&object_json())).expect("yaml");
         assert!(text.starts_with("apiVersion: v1\nkind: Pod\n"), "{text}");

@@ -1,4 +1,4 @@
-# Answers to srelens's requests
+# Answers to lensai's requests
 {"jsonrpc":"2.0","id":1,"result":{"apiVersion":"0.1.0","sidecar":{"name":"trivy-scanner","version":"1.2.0"}}}
 {"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"No sidecar API version in common","data":{"supported":["1.0.0"]}}}
 {"jsonrpc":"2.0","id":2,"result":{}}
@@ -12,7 +12,7 @@
 {"jsonrpc":"2.0","method":"stream/close","params":{"stream":1}}
 {"jsonrpc":"2.0","method":"stream/error","params":{"stream":2,"message":"The registry did not answer"}}
 {"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":"c-1"}}
-# A notification from a newer SDK, which srelens ignores
+# A notification from a newer SDK, which lensai ignores
 {"jsonrpc":"2.0","method":"$/progress","params":{"done":3}}
 {"jsonrpc":"2.0","method":"telemetry"}
 # Binding discovery uses an explicit caller context and declared names in protocol 0.2.0.

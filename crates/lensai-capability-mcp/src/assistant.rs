@@ -1,8 +1,8 @@
 //! Whether the AI Assistant may make a call (#968).
 //!
-//! The person decides, in srelens Settings, that the assistant is off — for
+//! The person decides, in lensai Settings, that the assistant is off — for
 //! everything, or for some clusters. The UI hides its entry points; this is
-//! what makes that true for every agent that reaches a cluster through srelens,
+//! what makes that true for every agent that reaches a cluster through lensai,
 //! including an outside client pointed at this server. The setting itself is
 //! read by the host (`AssistantSource`), because this crate knows neither the
 //! settings file nor the kubeconfig contexts.
@@ -10,15 +10,15 @@
 //! The agent is treated as working against the setting: besides naming a
 //! switched-off cluster, it could re-enable itself, load the same kubeconfig
 //! under another path, or reach a node by address. Each of those is refused
-//! here. What remains — an agent with a shell of its own — is outside srelens.
+//! here. What remains — an agent with a shell of its own — is outside lensai.
 
 use serde_json::Value;
 
 use crate::APP_TOOL_PREFIX;
 
 /// The settings key the switches live under, as the frontend writes it.
-pub const SETTING_KEY: &str = "srelens.assistant";
-const KUBECONFIG_FILES_KEY: &str = "srelens.kubeconfigFiles";
+pub const SETTING_KEY: &str = "lensai.assistant";
+const KUBECONFIG_FILES_KEY: &str = "lensai.kubeconfigFiles";
 
 /// Tools that can reach a cluster other than the one they name: the node-SSH
 /// tools take a node by IP or hostname with the cluster optional, and the two
@@ -94,7 +94,7 @@ fn sets(tool: &str, args: &Value, key: &str) -> bool {
 /// never change the switch that governs it.
 pub fn guarded_setting(tool: &str, args: &Value) -> Option<String> {
     sets(tool, args, SETTING_KEY)
-        .then(|| "The AI Assistant setting can only be changed in srelens Settings.".to_string())
+        .then(|| "The AI Assistant setting can only be changed in lensai Settings.".to_string())
 }
 
 /// Every cluster a call names, under any of `CLUSTER_KEYS` — a string, or a
@@ -132,13 +132,13 @@ pub fn decide(
     schema_has_context: bool,
 ) -> Result<(), String> {
     if !snapshot.enabled {
-        return Err("The srelens AI Assistant is turned off in Settings.".into());
+        return Err("The lensai AI Assistant is turned off in Settings.".into());
     }
     let named = named_clusters(args);
     for name in &named {
         if let Some(cluster) = snapshot.disabled.iter().find(|c| c.names.contains(name)) {
             return Err(format!(
-                "The srelens AI Assistant is turned off for cluster {}.",
+                "The lensai AI Assistant is turned off for cluster {}.",
                 cluster.label
             ));
         }
@@ -149,7 +149,7 @@ pub fn decide(
     if let Some(known) = &snapshot.known {
         if named.iter().any(|name| !known.contains(name)) {
             return Err(
-                "Name the cluster as srelens lists it: the AI Assistant is turned off for some clusters.".into(),
+                "Name the cluster as lensai lists it: the AI Assistant is turned off for some clusters.".into(),
             );
         }
     }
@@ -223,7 +223,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const OFF: &str = "The srelens AI Assistant is turned off in Settings.";
+    const OFF: &str = "The lensai AI Assistant is turned off in Settings.";
     const KUBECONFIG: &str =
         "Kubeconfig files can't be changed by the AI Assistant while it is turned off for some clusters.";
     const REACH: &str =
@@ -244,7 +244,7 @@ mod tests {
             disabled: vec![DisabledCluster {
                 label: "kube_a/prod".into(),
                 names: vec![
-                    "srelens-context:/k/a#prod".into(),
+                    "lensai-context:/k/a#prod".into(),
                     "/k/a#prod".into(),
                     "kube_a/prod".into(),
                     "prod".into(),
@@ -257,20 +257,20 @@ mod tests {
     #[test]
     fn settings_set_of_the_assistant_key_is_refused_even_when_on() {
         let refusal =
-            Some("The AI Assistant setting can only be changed in srelens Settings.".to_string());
-        let write = json!({"values": {"srelens.assistant": {"enabled": true}}});
-        let remove = json!({"remove": ["srelens.assistant"]});
+            Some("The AI Assistant setting can only be changed in lensai Settings.".to_string());
+        let write = json!({"values": {"lensai.assistant": {"enabled": true}}});
+        let remove = json!({"remove": ["lensai.assistant"]});
         assert_eq!(guarded_setting("settings.set", &write), refusal);
         assert_eq!(guarded_setting("settings.set", &remove), refusal);
         assert_eq!(
             guarded_setting(
                 "settings.set",
-                &json!({"values": {"srelens.design": "next"}})
+                &json!({"values": {"lensai.design": "next"}})
             ),
             None
         );
         assert_eq!(
-            guarded_setting("settings.get", &json!({"key": "srelens.assistant"})),
+            guarded_setting("settings.get", &json!({"key": "lensai.assistant"})),
             None
         );
     }
@@ -292,9 +292,9 @@ mod tests {
     #[test]
     fn a_call_naming_a_disabled_cluster_by_any_of_its_names_is_refused() {
         let refused =
-            Err("The srelens AI Assistant is turned off for cluster kube_a/prod.".to_string());
+            Err("The lensai AI Assistant is turned off for cluster kube_a/prod.".to_string());
         for name in [
-            "srelens-context:/k/a#prod",
+            "lensai-context:/k/a#prod",
             "/k/a#prod",
             "kube_a/prod",
             "prod",
@@ -344,8 +344,8 @@ mod tests {
     #[test]
     fn kubeconfig_changes_are_refused_while_any_cluster_is_off() {
         let paths = json!({"paths": ["/elsewhere/config"]});
-        let files = json!({"values": {"srelens.kubeconfigFiles": ["/x"]}});
-        let unset = json!({"remove": ["srelens.kubeconfigFiles"]});
+        let files = json!({"values": {"lensai.kubeconfigFiles": ["/x"]}});
+        let unset = json!({"remove": ["lensai.kubeconfigFiles"]});
         assert_eq!(
             decide(&off_for_prod(), "k8s.listContexts", &paths, false),
             Err(KUBECONFIG.into())
@@ -375,7 +375,7 @@ mod tests {
             decide(
                 &on(),
                 "settings.set",
-                &json!({"values": {"srelens.kubeconfigFiles": ["/x"]}}),
+                &json!({"values": {"lensai.kubeconfigFiles": ["/x"]}}),
                 false
             ),
             Ok(())
@@ -475,10 +475,10 @@ mod tests {
     #[test]
     fn a_disabled_cluster_named_under_any_cluster_key_is_refused() {
         let refused =
-            Err("The srelens AI Assistant is turned off for cluster kube_a/prod.".to_string());
+            Err("The lensai AI Assistant is turned off for cluster kube_a/prod.".to_string());
         for args in [
             json!({"context": "dev", "hubContext": "prod"}),
-            json!({"context": "dev", "params": {"clusterId": "srelens-context:/k/a#prod"}}),
+            json!({"context": "dev", "params": {"clusterId": "lensai-context:/k/a#prod"}}),
             json!({"contexts": ["dev", "prod"]}),
             json!({"resource": {"context": "dev", "clusterId": "prod"}}),
         ] {
@@ -495,7 +495,7 @@ mod tests {
     #[test]
     fn a_name_no_listed_context_answers_to_is_refused_while_any_cluster_is_off() {
         let unknown = Err(
-            "Name the cluster as srelens lists it: the AI Assistant is turned off for some clusters.".to_string(),
+            "Name the cluster as lensai lists it: the AI Assistant is turned off for some clusters.".to_string(),
         );
         let listed = AssistantSnapshot {
             known: Some(vec!["dev".into(), "prod".into(), "kube_a/prod".into()]),

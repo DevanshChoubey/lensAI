@@ -61,7 +61,7 @@ fn a_new_install_of_a_secret_setting_needs_the_secret_store_permission() {
     );
 }
 
-/// #691 shipped in `srelens-v0.15.1-185`, before the permission existed. A
+/// #691 shipped in `lensai-v0.15.1-185`, before the permission existed. A
 /// manifest stored then is still one the host keeps (it is re-checked on
 /// every load and request); only a new install is held to the rule.
 #[test]
