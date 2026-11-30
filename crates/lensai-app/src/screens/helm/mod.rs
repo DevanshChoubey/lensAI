@@ -25,15 +25,17 @@ mod words;
 mod rig;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_filter;
 
 use super::side_pane::{self, Pane};
 use super::states::{self, Tone};
 use super::{Feeds, Request, context_name};
-use crate::shell::{ContentCtx, FreshnessOpts};
+use crate::shell::{ContentCtx, FilterSpec, FreshnessOpts};
 use egui::{Button, RichText, Ui};
 use lensai_core::{
-    ContextId, HelmBlock, QueryError, QueryErrorKind, QueryResult, ReleaseDetail, ReleaseDiff,
-    ReleaseList, ReleaseRef, ReleaseRow, ResultScope, Snapshot,
+    ContextId, HelmBlock, NamespaceScope, QueryError, QueryErrorKind, QueryResult, ReleaseDetail,
+    ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResultScope, Snapshot,
 };
 use std::time::Duration;
 pub(crate) use words::Banner;
@@ -331,6 +333,23 @@ fn value(
         }
         return;
     }
+    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let shown = list::Shown::of(list, ctx.filter(), by_namespace).len();
+    let spec = FilterSpec {
+        noun: "releases",
+        shown,
+        total: list.rows.len() + list.unreadable.len(),
+        by_namespace,
+        hint: Some(if by_namespace {
+            "Filter by release, chart or namespace"
+        } else {
+            "Filter by release or chart"
+        }),
+        to_rows: true,
+    };
+    if ctx.filter_field(ui, &spec) {
+        state.keys.step += 1;
+    }
     split(ui, ctx, state, (list, missing), feeds, out);
 }
 
@@ -343,8 +362,13 @@ fn split(
     feeds: &Feeds<'_>,
     out: &mut Vec<Request>,
 ) {
-    apply_keys(state, &list.rows);
+    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let filter = ctx.filter().to_owned();
+    let shown = list::Shown::of(list, &filter, by_namespace);
+    // The keys move over the rows the filter shows.
+    apply_keys(state, &shown.rows);
     // A release that is gone (uninstalled, or the list read again without it) closes its pane.
+    // One the filter hides stays open (as on Pods).
     state.pane.close_if(|(ns, name)| {
         !list
             .rows
@@ -357,14 +381,14 @@ fn split(
         Some((release_ref(context, row), row.revision))
     });
     let (Some(row), Some(context)) = (current, ctx.view.current) else {
-        list_pane(ui, ctx, state, (list, missing), (None, false));
+        list_pane(ui, ctx, state, (list, &shown, missing), (None, false));
         return;
     };
     let theme = ctx.theme;
     let release = release_ref(context, row);
     let split = side_pane::begin(ui, state.pane.mode());
     split.list_ui(ui, |ui| {
-        list_pane(ui, ctx, state, (list, missing), (Some(row), true));
+        list_pane(ui, ctx, state, (list, &shown, missing), (Some(row), true));
     });
     let feed = feeds.helm_detail.as_ref().filter(|f| *f.release == release);
     let values = feeds
@@ -386,7 +410,7 @@ fn split(
 
 /// Applies the keys the keymap handed over to the rows as shown: Esc steps the pane back, Up
 /// and Down move the open release (the pane follows), Enter expands it.
-fn apply_keys(state: &mut State, rows: &[ReleaseRow]) {
+fn apply_keys(state: &mut State, rows: &[&ReleaseRow]) {
     let keys = std::mem::take(&mut state.keys);
     if keys.close {
         state.pane.escape();
@@ -427,13 +451,13 @@ fn release_ref(context: &ContextId, row: &ReleaseRow) -> ReleaseRef {
     }
 }
 
-/// The banner and notices above the table, then the table. `beside` is the open row and whether
-/// the list is narrowed by a pane.
+/// The banner and notices above the table, then the table of the rows the filter shows, or the
+/// "No releases match" card. `beside` is the open row and whether the list is narrowed by a pane.
 fn list_pane(
     ui: &mut Ui,
-    ctx: &ContentCtx<'_>,
+    ctx: &mut ContentCtx<'_>,
     state: &mut State,
-    (list, missing): (&ReleaseList, Option<&[String]>),
+    (list, shown, missing): (&ReleaseList, &list::Shown<'_>, Option<&[String]>),
     (current, narrowed): (Option<&ReleaseRow>, bool),
 ) {
     let theme = ctx.theme;
@@ -445,15 +469,29 @@ fn list_pane(
     if let Some(missing) = missing {
         states::partial_notice(ui, &theme, "release Secrets", missing);
     }
+    // The notice names every unreadable release, whatever the filter hides.
     notices::unreadable(ui, &theme, &list.unreadable);
-    let picked = list::show(ui, ctx, list, current, narrowed);
-    if let Some(row) = picked.clicked.and_then(|index| list.rows.get(index)) {
+    if shown.is_empty() {
+        let filter = ctx.filter().trim().to_owned();
+        let miss = states::Miss {
+            nouns: ("release", "releases"),
+            filter: &filter,
+            total: list.rows.len() + list.unreadable.len(),
+            scope: Some(ctx.view.scope),
+        };
+        if states::list_no_match(ui, &theme, &miss) {
+            ctx.clear_filter();
+        }
+        return;
+    }
+    let picked = list::show(ui, ctx, shown, current, narrowed);
+    if let Some(row) = picked.clicked.and_then(|index| shown.rows.get(index)) {
         // A single click opens the row's pane (`picked` records it for a double click whose
         // second click lands on the pane).
         state.pane.select((row.namespace.clone(), row.name.clone()));
         side_pane::picked(ui.ctx());
     }
-    if let Some(row) = picked.opened.and_then(|index| list.rows.get(index)) {
+    if let Some(row) = picked.opened.and_then(|index| shown.rows.get(index)) {
         state.pane.expand((row.namespace.clone(), row.name.clone()));
     }
 }
