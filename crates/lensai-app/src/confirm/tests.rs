@@ -286,8 +286,10 @@ pub(super) fn wait<S>(
     }
 }
 
+/// Any match counts: a production context shows the A11 reason both in the dialog and in the
+/// hint that replaces Delete selected (UXW12-2).
 pub(super) fn has<S>(h: &Harness<'static, S>, text: &str) -> bool {
-    h.query_by_label_contains(text).is_some()
+    h.query_all_by_label_contains(text).next().is_some()
 }
 
 type H = Harness<'static, App>;
@@ -461,6 +463,24 @@ fn a_protected_context_needs_the_exact_name_typed() {
     wait(&mut h, "the A11 refusal", |h| has(h, "(A11)"));
     assert!(!has(&h, "pod api-1 was deleted"));
     assert_eq!(spy.executes(), 0);
+}
+
+// derived: rule A11 (delete is not offered on production) and the mock's UXW12-2
+// (`docs/plans/ux-review-w12.md`): on a protected context the Pods list's "Delete selected" is
+// drawn off with the gate's reason, however many pods are ticked, and asks nothing.
+#[test]
+fn delete_selected_is_not_offered_on_a_protected_context() {
+    let spy = Spy::new(&ActionBehavior::Accept);
+    let mut h = open_pods(&spy, egui::Key::Num2);
+    h.get_by_label("Select api-1").click();
+    h.run_steps(4);
+    let button = h.get_by_label("Delete selected");
+    assert!(button.accesskit_node().is_disabled(), "off on vault");
+    h.get_by_label_contains("a pod delete is not offered there");
+    button.click();
+    h.run_steps(6);
+    assert!(!has(&h, "Delete pod?"), "no confirmation was opened");
+    assert_eq!(spy.prepared(), Vec::<Action>::new(), "nothing was prepared");
 }
 
 #[test]
