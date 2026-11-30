@@ -419,6 +419,7 @@ impl Api {
 
     /// The proposal id counter the assistant uses, shared with the MCP server so ids are unique
     /// in the app run.
+    #[cfg(any(unix, test))]
     pub(super) fn proposal_counter(&self) -> Arc<AtomicU64> {
         Arc::clone(&self.w7.proposal_ids)
     }

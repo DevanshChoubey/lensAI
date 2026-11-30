@@ -6,7 +6,9 @@
 //! named by `--token-file`, never from the command line, where other users could read it in the
 //! process list (rule D7). It is never printed.
 
-use std::io::{BufRead, BufReader, Read, Write};
+#[cfg(unix)]
+use std::io::{BufRead, BufReader};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 /// The variable the token is read from.
@@ -103,6 +105,7 @@ pub fn token(env: Option<String>, file: Option<&Path>) -> Result<String, BridgeE
 }
 
 /// The first line the bridge sends.
+#[cfg(any(unix, test))]
 pub(crate) fn hello_line(token: &str) -> String {
     let mut line = serde_json::json!({"lens_mcp_hello": 1, "token": token}).to_string();
     line.push('\n');
@@ -110,6 +113,7 @@ pub(crate) fn hello_line(token: &str) -> String {
 }
 
 /// Copies lines from `from` to `to` until `from` ends.
+#[cfg(unix)]
 fn pump(from: impl Read, mut to: impl Write) -> Result<(), BridgeError> {
     let mut reader = BufReader::new(from);
     let mut line = Vec::new();
