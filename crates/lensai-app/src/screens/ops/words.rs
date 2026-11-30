@@ -1,7 +1,7 @@
 //! How the engine's closed values read on screen: a pill tone and a label for each, from the
 //! mock's maps (`HEALTH`, `SYNC`, `READY`, `fluxChip` and the scaling rows' `st` in
 //! `design/mock/index.html`). One arm per value, no wildcard (rule A3); a value the engine could
-//! not read is "Unsupported: <reason>", never the nearest known one (rule A1).
+//! not read is `"Unsupported: <reason>"`, never the nearest known one (rule A1).
 
 use crate::screens::pill::PillTone;
 use lensai_core::esync::{Ready, RefreshState};

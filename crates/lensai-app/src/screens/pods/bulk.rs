@@ -30,12 +30,20 @@ pub(in crate::screens) struct Bulk {
     queue: VecDeque<PodKey>,
     /// The pod whose confirmation is open now.
     asked: Option<PodKey>,
+    /// Why the open context does not offer a pod delete (the production gate's words, rule
+    /// A11), set by the app each frame; `None` when it does.
+    refused: Option<String>,
 }
 
 impl Bulk {
     /// The next pod to open a confirmation for, once "Delete selected" was pressed and while no
     /// earlier one is still open. `None` when there is nothing to ask.
     pub(in crate::screens) fn next(&mut self) -> Option<PodKey> {
+        if self.refused.is_some() {
+            self.requested = false;
+            self.queue.clear();
+            return None;
+        }
         if std::mem::take(&mut self.requested) {
             self.queue = self.ticked.iter().cloned().collect();
             self.asked = None;
@@ -60,6 +68,16 @@ impl Bulk {
         } else {
             self.queue.clear();
         }
+    }
+
+    /// Sets why the open context does not offer a pod delete, or `None` when it does.
+    pub(in crate::screens) fn set_refused(&mut self, reason: Option<String>) {
+        self.refused = reason;
+    }
+
+    /// Why "Delete selected" is off whatever is ticked, if it is.
+    pub(super) fn refused(&self) -> Option<&str> {
+        self.refused.as_deref()
     }
 
     /// Forgets everything about ticks and the queue (another context is open).
@@ -115,23 +133,26 @@ pub(super) fn toolbar(ui: &mut Ui, theme: &Theme, bulk: &mut Bulk, wide: bool) {
 fn delete_button(ui: &mut Ui, theme: &Theme, bulk: &mut Bulk) {
     let p = theme.palette;
     let count = bulk.ticked.len();
-    let enabled = count > 0;
-    let word = if enabled {
+    let refused = bulk.refused.clone();
+    let enabled = count > 0 && refused.is_none();
+    let word = if count > 0 {
         format!("{}  Delete selected ({count})", theme::icons::TRASH)
     } else {
         format!("{}  Delete selected", theme::icons::TRASH)
     };
     let colour = if enabled { p.bad } else { p.ink_3 };
+    let hover = match &refused {
+        Some(reason) => reason.as_str(),
+        None if enabled => "Each selected pod asks for its own confirmation",
+        None => "Tick pods to delete them",
+    };
     let response = ui
         .add_enabled(
             enabled,
             egui::Button::new(RichText::new(word).color(colour)),
         )
-        .on_hover_text(if enabled {
-            "Each selected pod asks for its own confirmation"
-        } else {
-            "Tick pods to delete them"
-        });
+        .on_hover_text(hover)
+        .on_disabled_hover_text(hover);
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, "Delete selected"));
     if response.clicked() {
         bulk.requested = true;
