@@ -137,37 +137,43 @@ extension API for you to use. An extension API and a marketplace are not planned
 ## The local terminal
 
 Open the terminal dock with **Ctrl+J**, then open a local terminal from **Tools > Terminals**. A
-local terminal is a shell on your own computer, bound to one context. It starts with that
-context's kubeconfig. Each session has its own private directory, which is removed when the session
-ends.
+local terminal is a shell on your own computer, bound to the context it was opened for. The tab
+label names that context.
 
 lensAI helps keep the terminal on its context:
 
-- The kubeconfig in the session holds only that context, with its cluster and user. This is what
-  `kubectl config get-contexts` lists.
-- `kubectl` and `helm` are replaced by small guards placed first on `PATH`. The guards refuse the
-  flags and `config` commands that would point the tool at another cluster. They pin `KUBECONFIG`
-  to the session's file, and then run the real tool.
-- In a read-only terminal, which is what a protected context gets, the guards also refuse every
-  `kubectl` and `helm` subcommand that is not a read.
-- For bash and zsh, lensAI's startup files run after your own rc files. They put the guards back at
-  the front of `PATH`. They also remove any `kubectl` or `helm` function or alias that your rc files
-  defined, because the shell looks those up before `PATH`. In a read-only terminal, `KUBECONFIG` is
-  read-only too. The prompt shows the context and namespace, and `read-only` when it is one.
-- Fish is started so that the guards are first on `PATH` after its own config.
+- The session has one kubeconfig, holding only that context with its cluster and user. Its
+  credentials are copied into it from your kubeconfig files. `kubectl config get-contexts` lists
+  only that context.
+- The session's files are in a private directory, readable only by you. It is removed when the
+  shell exits or the tab is closed. lensAI waits for the shell to exit before it removes the
+  directory.
+- `kubectl` and `helm` are guarded. On Linux and macOS the guards are small scripts placed first on
+  `PATH`. They refuse `--context`, `--kubeconfig`, `--cluster`, `--server`, `-s`, `--kube-context`
+  and `--kube-apiserver`, and `kubectl config use-context`, `use`, `set-cluster`, `set-credentials`
+  and `set`. Anything else runs the real tool.
+- On Windows the shell is PowerShell (`pwsh` when it is on `PATH`, otherwise `powershell.exe`), and
+  the same refusals are functions in its start script. `cmd.exe` is not used.
+- For bash and zsh, lensAI's startup files run after your own rc files, so the guards stay first on
+  `PATH`. They also remove any `kubectl` or `helm` function or alias your rc files defined, since the
+  shell finds those before `PATH`.
+- Fish gets the guards on `PATH` at start and nothing else from lensAI. Fish's own config can put
+  another directory ahead of the guards, and lensAI does not remove a `kubectl` or `helm` function
+  that your fish config defines.
+- The local terminal is refused on a production context (rule A11), and no shell starts.
+- A read-only terminal is not offered in the app.
 
 ### Limits
 
 The terminal is not a sandbox. It is your own shell, with your own rights, and the guards are a
 convenience, not a security boundary. These are outside what lensAI does:
 
-- A tool other than `kubectl` or `helm` that is given another kubeconfig by its own flag. In a
-  read-only terminal, a tool that changes the cluster through the session's kubeconfig (k9s, the
-  Argo CD and Flux CLIs, or a script) is also outside it.
-- A shell other than bash or zsh gets the kubeconfig and the guards, but not the read-only
-  `KUBECONFIG` or the prompt tag. In a read-only terminal, a shell other than bash, zsh and fish
-  keeps the guards only while its own config leaves `bin` first on `PATH`.
-- A user who removes the guards from `PATH` on purpose, or runs the real tool by its full path.
+- A tool other than `kubectl` or `helm` that is given another kubeconfig by its own flag, or a
+  script that calls the real `kubectl` or `helm` by its full path.
+- A user who removes the guards from `PATH` on purpose, or changes the shell's own config to do so.
+- Fish, which has no init from lensAI outside the guards on `PATH`. Its behaviour is not checked in
+  the test suite.
+- Windows PowerShell. Its behaviour is checked only on the Windows CI runner.
 
 ## Where to go next
 

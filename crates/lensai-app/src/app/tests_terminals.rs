@@ -254,12 +254,34 @@ fn the_terminals_screen_offers_the_leftover_pod_and_deletes_it_only_after_confir
     );
 }
 
+/// A fixture kubeconfig holding `staging-eu` and a fixture token, nothing real. The local
+/// terminal copies it into its own owner-only directory; no cluster is contacted.
+const FIXTURE_KUBECONFIG: &str = r"apiVersion: v1
+kind: Config
+current-context: staging-eu
+clusters:
+- name: staging-eu
+  cluster:
+    server: https://127.0.0.1:1
+contexts:
+- name: staging-eu
+  context:
+    cluster: staging-eu
+    user: ops
+users:
+- name: ops
+  user:
+    token: fixture-token-not-real
+";
+
 #[test]
 fn the_new_terminal_menu_opens_a_scripted_local_terminal_and_the_tab_survives_a_screen_change() {
     // derived: the brief: a local kubectl tab labelled with its context, kept across screens.
     // The program is a fixed script, never the user's `$SHELL`.
     let dir = std::env::temp_dir().join(format!("lens-tests-terminals-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let kubeconfig = dir.join("kube-config");
+    std::fs::write(&kubeconfig, FIXTURE_KUBECONFIG).expect("a fixture kubeconfig");
     let config = lensai_api::LocalTerminalConfig {
         shell: Some("/bin/sh".into()),
         shell_args: vec![
@@ -267,7 +289,7 @@ fn the_new_terminal_menu_opens_a_scripted_local_terminal_and_the_tab_survives_a_
             "printf 'scripted-local-ready\\r\\n'; sleep 30".into(),
         ],
         runtime_dir: Some(dir.clone()),
-        user_kubeconfigs: Some(vec![std::path::PathBuf::from("/fixture/home/.kube/config")]),
+        user_kubeconfigs: Some(vec![kubeconfig]),
         working_dir: Some(dir),
         environment: None,
     };
