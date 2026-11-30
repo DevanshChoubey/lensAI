@@ -257,14 +257,29 @@ fn read_loop(reader: &mut (dyn Read + Send), out: &mpsc::Sender<Vec<u8>>) {
     }
 }
 
+/// The kubeconfig files that exist. As kubectl does, a listed kubeconfig that is missing is
+/// skipped rather than failing the terminal.
+fn present(files: &[PathBuf]) -> Vec<PathBuf> {
+    files.iter().filter(|p| p.is_file()).cloned().collect()
+}
+
 /// A shell's arguments and the extra environment its init needs.
 type ShellInit = (Vec<OsString>, Vec<(String, String)>);
 
 /// The arguments and the extra environment that make the plan's shell read the session's init:
 /// PowerShell's start script on Windows, the shell's own init files (bash `--rcfile`, zsh
-/// `ZDOTDIR`) elsewhere. The plan's own arguments come first.
+/// `ZDOTDIR`) elsewhere. The init arguments come first, so a shell's long options are read
+/// before the plan's own arguments (bash ignores `--rcfile` after a short option such as `-l`).
+/// On Windows only PowerShell is guarded, so any other configured shell is refused.
 fn shell_invocation(plan: &LocalPlan, scope: &Scope) -> Result<ShellInit, String> {
-    if cfg!(windows) && is_powershell(&plan.program) {
+    if cfg!(windows) && !is_powershell(&plan.program) {
+        return Err(format!(
+            "{} is not a PowerShell; the local terminal on Windows runs PowerShell, the only shell \
+             with the cluster guards",
+            plan.program.to_string_lossy()
+        ));
+    }
+    if cfg!(windows) {
         let start = scope
             .powershell_start(None)
             .map_err(|e| format!("could not write the terminal's start script: {e}"))?;
@@ -282,11 +297,11 @@ fn shell_invocation(plan: &LocalPlan, scope: &Scope) -> Result<ShellInit, String
         .as_ref()
         .map(|z| z.to_string_lossy().into_owned());
     let init = scope.shell_start_with(&plan.program.to_string_lossy(), zdotdir.as_deref());
-    let args = plan
+    let args = init
         .args
-        .iter()
-        .cloned()
-        .chain(init.args.into_iter().map(OsString::from))
+        .into_iter()
+        .map(OsString::from)
+        .chain(plan.args.iter().cloned())
         .collect();
     Ok((args, init.env))
 }
@@ -326,21 +341,29 @@ fn shell_command(
 /// bytes. Blocks, so it runs on the blocking pool (rule D1). Nothing is left behind on failure:
 /// the directory is removed when the scope is dropped.
 fn start(plan: &LocalPlan, size: TermSize) -> Result<Running, String> {
+    let existing = present(&plan.user_kubeconfigs);
+    // When the runtime directory itself is the problem, the message names it and says how to fix
+    // it; any other failure (a kubeconfig without the context, say) is shown as it came.
+    let directory_missing = !plan.runtime_dir.is_dir();
     let scope = Scope::create_in(
         &plan.runtime_dir,
         NEXT_SCOPE.fetch_add(1, Ordering::SeqCst),
         &plan.context.0,
         None,
-        &plan.user_kubeconfigs,
+        &existing,
         false,
     )
     .map_err(|e| {
-        format!(
-            "could not set up the terminal for {} in {}: {e}. Set XDG_RUNTIME_DIR to a \
-             directory you can write to.",
-            plan.context.0,
-            plan.runtime_dir.display()
-        )
+        if directory_missing {
+            format!(
+                "could not set up the terminal for {} in {}: {e}. Set XDG_RUNTIME_DIR to a \
+                 directory you can write to.",
+                plan.context.0,
+                plan.runtime_dir.display()
+            )
+        } else {
+            format!("could not set up the terminal for {}: {e}", plan.context.0)
+        }
     })?;
     let (args, shell_env) = shell_invocation(plan, &scope)?;
     let program = plan.program.to_string_lossy().into_owned();

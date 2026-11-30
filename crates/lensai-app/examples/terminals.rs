@@ -70,17 +70,17 @@ users:
     token: fixture-token-not-real
 ";
 
-fn local_config(dir: PathBuf) -> LocalTerminalConfig {
+fn local_config(dir: PathBuf) -> Result<LocalTerminalConfig> {
     let kubeconfig = dir.join("kube-config");
-    std::fs::write(&kubeconfig, FIXTURE_KUBECONFIG).expect("a fixture kubeconfig");
-    LocalTerminalConfig {
+    std::fs::write(&kubeconfig, FIXTURE_KUBECONFIG)?;
+    Ok(LocalTerminalConfig {
         shell: Some("/bin/sh".into()),
         shell_args: vec!["-c".into(), LOCAL_SCRIPT.into()],
         runtime_dir: Some(dir.clone()),
         user_kubeconfigs: Some(vec![kubeconfig]),
         working_dir: Some(dir),
         environment: None,
-    }
+    })
 }
 
 fn harness(dark: bool) -> Result<H> {
@@ -92,7 +92,7 @@ fn harness_over(dark: bool, backend: FixtureBackend) -> Result<H> {
     std::fs::create_dir_all(&dir)?;
     let app = App::new(Arc::new(backend), Arc::new(TwoDaysLater), Arc::new(|| {}))
         .with_zone(ClockZone::Utc)
-        .with_local_terminal(local_config(dir));
+        .with_local_terminal(local_config(dir)?);
     let h = Harness::builder()
         .with_size(egui::vec2(1440.0, 900.0))
         .wgpu()
