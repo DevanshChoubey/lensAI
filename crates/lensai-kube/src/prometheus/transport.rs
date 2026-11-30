@@ -171,6 +171,10 @@ pub enum PrometheusError {
     /// Listing Services failed for another reason. Never reported as "none found".
     #[error("listing Services failed: {0}")]
     ServiceListFailed(String),
+    /// The port-forward to the Prometheus pod could not be opened or broke (the pod is gone, not
+    /// ready, or refused the port). The caller may pick another ready pod behind the Service.
+    #[error("the port-forward to the Prometheus pod failed: {0}")]
+    Forward(String),
 }
 
 /// A checked range: `start` and `end` in Unix seconds, `step` in seconds.
@@ -239,8 +243,38 @@ pub fn encode_query(value: &str) -> String {
     out
 }
 
+fn proxy_root(namespace: &str, service: &str, port: i32) -> String {
+    format!("/api/v1/namespaces/{namespace}/services/{service}:{port}/proxy")
+}
+
 fn proxy_base(namespace: &str, service: &str, port: i32) -> String {
-    format!("/api/v1/namespaces/{namespace}/services/{service}:{port}/proxy/api/v1")
+    format!("{}/api/v1", proxy_root(namespace, service, port))
+}
+
+/// The path of Prometheus's build information, as Prometheus serves it (no proxy prefix):
+/// `/api/v1/status/buildinfo`.
+pub const BUILDINFO_PATH: &str = "/api/v1/status/buildinfo";
+
+/// The path of one instant query as Prometheus serves it (no proxy prefix), for a port-forward.
+pub fn instant_query_suffix(query: &str) -> String {
+    format!("/api/v1/query?query={}", encode_query(query))
+}
+
+/// The path of one range query as Prometheus serves it (no proxy prefix), for a port-forward.
+pub fn range_query_suffix(query: &str, range: &RangeRequest) -> String {
+    format!(
+        "/api/v1/query_range?query={}&start={}&end={}&step={}",
+        encode_query(query),
+        range.start,
+        range.end,
+        range.step
+    )
+}
+
+/// The API server path that proxies `suffix` (a path as Prometheus serves it, such as
+/// [`BUILDINFO_PATH`]) to a Service.
+pub fn proxied_path(namespace: &str, service: &str, port: i32, suffix: &str) -> String {
+    format!("{}{suffix}", proxy_root(namespace, service, port))
 }
 
 /// The API server path that proxies one instant query to a Service.
@@ -408,6 +442,82 @@ pub(super) async fn get_proxied(
                 }
             })?
             .to_bytes();
+        classify_response(status, &body)
+    };
+    tokio::time::timeout(QUERY_TIMEOUT, exchange)
+        .await
+        .map_err(|_| PrometheusError::Timeout {
+            seconds: QUERY_TIMEOUT.as_secs(),
+        })?
+}
+
+/// Aborts the port-forward's WebSocket task when the request ends or is dropped.
+struct Aborting(kube::api::Portforwarder);
+
+impl Drop for Aborting {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// GET `suffix` (a path as Prometheus serves it) from `port` of `pod` through a port-forward
+/// (API server to kubelet to pod), with the same body cap and timeout as the proxy, and classify
+/// the answer. One forward per request: nothing is left listening on the machine. The request is
+/// HTTP/1.1 over the forwarded stream (hyper's client connection, already built for kube).
+///
+/// # Errors
+///
+/// [`PrometheusError::Forward`] when the forward cannot be opened or breaks (the caller may pick
+/// another ready pod), otherwise as [`classify_response`].
+pub async fn get_forwarded(
+    pods: &kube::Api<k8s_openapi::api::core::v1::Pod>,
+    pod: &str,
+    port: u16,
+    suffix: &str,
+) -> Result<Value, PrometheusError> {
+    let exchange = async {
+        let forwarder = pods
+            .portforward(pod, &[port])
+            .await
+            .map_err(|e| PrometheusError::Forward(e.to_string()))?;
+        let mut guard = Aborting(forwarder);
+        let stream = guard.0.take_stream(port).ok_or_else(|| {
+            PrometheusError::Forward("the port-forward returned no stream for the port".into())
+        })?;
+        let (mut sender, connection) =
+            hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(stream))
+                .await
+                .map_err(|e| PrometheusError::Forward(e.to_string()))?;
+        let driver = tokio::spawn(connection);
+        let request = Request::get(suffix)
+            .header(http::header::HOST, "localhost")
+            .body(http_body_util::Empty::<bytes::Bytes>::new())
+            .map_err(|e| PrometheusError::Request(e.to_string()))?;
+        let response = sender
+            .send_request(request)
+            .await
+            .map_err(|e| PrometheusError::Forward(e.to_string()));
+        let response = match response {
+            Ok(response) => response,
+            Err(e) => {
+                driver.abort();
+                return Err(e);
+            }
+        };
+        let status = response.status().as_u16();
+        let body = Limited::new(response.into_body(), BODY_LIMIT)
+            .collect()
+            .await
+            .map_err(|e| {
+                if e.downcast_ref::<LengthLimitError>().is_some() {
+                    PrometheusError::BodyTooLarge { limit: BODY_LIMIT }
+                } else {
+                    PrometheusError::Forward(e.to_string())
+                }
+            })?
+            .to_bytes();
+        driver.abort();
+        drop(guard);
         classify_response(status, &body)
     };
     tokio::time::timeout(QUERY_TIMEOUT, exchange)

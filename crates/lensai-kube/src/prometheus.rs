@@ -64,8 +64,9 @@ pub use parse::{
     SkipReason, Skipped,
 };
 pub use transport::{
-    classify_response, encode_query, escape_label_value, instant_query_path, quote_meta,
-    range_query_path, PrometheusError, ProxyFailure, RangeError, RangeRequest, BODY_LIMIT,
+    classify_response, encode_query, escape_label_value, get_forwarded, instant_query_path,
+    instant_query_suffix, proxied_path, quote_meta, range_query_path, range_query_suffix,
+    PrometheusError, ProxyFailure, RangeError, RangeRequest, BODY_LIMIT, BUILDINFO_PATH,
     MAX_POINTS, MAX_RANGE_SECONDS, MIN_RANGE_SECONDS, MIN_STEP_SECONDS, QUERY_TIMEOUT,
 };
 
@@ -289,6 +290,100 @@ pub async fn range_query(
 ) -> Result<RangeAnswer, PrometheusError> {
     let path = range_query_path(namespace, service, port, query, range);
     parse_range(&transport::get_proxied(client, &path).await?)
+}
+
+/// How one request reaches an in-cluster Prometheus (Wave 16 phase 1).
+#[derive(Clone, Copy)]
+pub enum Via<'a> {
+    /// The API server's service proxy to `service:port` in `namespace`.
+    Proxy {
+        /// The context's client.
+        client: &'a kube::Client,
+        /// The Service's namespace.
+        namespace: &'a str,
+        /// The Service.
+        service: &'a str,
+        /// The Service port.
+        port: i32,
+    },
+    /// A port-forward to `port` of `pod` (a ready pod behind the Service, picked by the caller).
+    Forward {
+        /// Pods in the Service's namespace.
+        pods: &'a Api<k8s_openapi::api::core::v1::Pod>,
+        /// The pod.
+        pod: &'a str,
+        /// The pod's port.
+        port: u16,
+    },
+}
+
+/// GET `suffix` (a path as Prometheus serves it) the way `via` says, with the body cap and the
+/// timeout, and classify the answer.
+pub async fn fetch(via: Via<'_>, suffix: &str) -> Result<serde_json::Value, PrometheusError> {
+    match via {
+        Via::Proxy {
+            client,
+            namespace,
+            service,
+            port,
+        } => transport::get_proxied(client, &proxied_path(namespace, service, port, suffix)).await,
+        Via::Forward { pods, pod, port } => get_forwarded(pods, pod, port, suffix).await,
+    }
+}
+
+/// What `/api/v1/status/buildinfo` says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildInfo {
+    /// `data.version`, when present and text.
+    pub version: Option<String>,
+}
+
+/// Read a buildinfo answer: a Prometheus envelope with `status: "success"`. An error envelope is
+/// [`PrometheusError::Query`]; JSON without the envelope is [`PrometheusError::NotPrometheus`].
+pub fn parse_buildinfo(body: &serde_json::Value) -> Result<BuildInfo, PrometheusError> {
+    use serde_json::Value;
+    match body.get("status").and_then(Value::as_str) {
+        Some("success") => Ok(BuildInfo {
+            version: body
+                .get("data")
+                .and_then(|d| d.get("version"))
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        }),
+        Some("error") => Err(PrometheusError::Query {
+            error_type: body
+                .get("errorType")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            error: body
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+        }),
+        _ => Err(PrometheusError::NotPrometheus),
+    }
+}
+
+/// Ask `via` for its build information: whether something that speaks the Prometheus API
+/// answers, and its version.
+pub async fn build_info(via: Via<'_>) -> Result<BuildInfo, PrometheusError> {
+    parse_buildinfo(&fetch(via, BUILDINFO_PATH).await?)
+}
+
+/// One instant query the way `via` says.
+pub async fn instant(via: Via<'_>, query: &str) -> Result<InstantAnswer, PrometheusError> {
+    parse_instant(&fetch(via, &instant_query_suffix(query)).await?)
+}
+
+/// One range query the way `via` says, inside the limits [`RangeRequest`] checks.
+pub async fn range(
+    via: Via<'_>,
+    query: &str,
+    range: &RangeRequest,
+) -> Result<RangeAnswer, PrometheusError> {
+    parse_range(&fetch(via, &range_query_suffix(query, range)).await?)
 }
 
 #[cfg(test)]
@@ -539,3 +634,6 @@ mod tests_parse;
 
 #[cfg(test)]
 mod tests_transport;
+
+#[cfg(test)]
+mod tests_via;
