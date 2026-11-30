@@ -256,7 +256,7 @@ mod tests {
         // cannot resolve the name again to a cluster that took it since.
         assert_eq!(
             resolved.0.context,
-            format!("srelens-context:{}#default", config.display())
+            format!("lensai-context:{}#default", config.display())
         );
     }
     /// Neither `k8s.getCustomResource` nor a declared action is reached for a binding that
@@ -634,7 +634,7 @@ mod declaration_tests {
         let sync = argo.actions.iter().find(|a| a.name == "sync").unwrap();
         assert_eq!(
             sync.arguments["patch"],
-            json!({"operation":{"initiatedBy":{"username":"srelens"},"sync":{"prune":false,"syncStrategy":{"hook":{}}}}})
+            json!({"operation":{"initiatedBy":{"username":"lensai"},"sync":{"prune":false,"syncStrategy":{"hook":{}}}}})
         );
         assert!(lensai_capability::unmet(&sync.preconditions, &json!({"operation":{}})).is_some());
         assert!(

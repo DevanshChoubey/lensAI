@@ -1,7 +1,7 @@
 //! Following a pod's logs (rules D2, D3, D4, D5).
 //!
 //! There is no spawned task: the returned future owns the connection and the reader, so
-//! dropping it closes the stream (rule D4). Lines are cut by srelens's `LineReader`, which
+//! dropping it closes the stream (rule D4). Lines are cut by lensai's `LineReader`, which
 //! handles a line that spans chunks, decodes bytes that are not UTF-8 lossily, and holds one
 //! line to 64 KiB.
 

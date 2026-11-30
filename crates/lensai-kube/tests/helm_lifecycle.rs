@@ -10,11 +10,11 @@
 //! Ignored by default — needs a cluster and helm on PATH. Run with:
 //!
 //! ```sh
-//! kind create cluster --name srelens-helm-e2e
+//! kind create cluster --name lensai-helm-e2e
 //! cargo test -p lensai-kube --test helm_lifecycle -- --ignored --nocapture
 //! ```
 //!
-//! Override the context with `SRELENS_E2E_CONTEXT`.
+//! Override the context with `LENSAI_E2E_CONTEXT`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -25,11 +25,11 @@ use lensai_kube::helm::{get_helm_release_capability, list_helm_releases_capabili
 use lensai_kube::helm_cli::*;
 use serde_json::{json, Value};
 
-const NS: &str = "srelens-e2e";
+const NS: &str = "lensai-e2e";
 const RELEASE: &str = "e2e-demo";
 
 fn context() -> String {
-    std::env::var("SRELENS_E2E_CONTEXT").unwrap_or_else(|_| "kind-srelens-helm-e2e".to_string())
+    std::env::var("LENSAI_E2E_CONTEXT").unwrap_or_else(|_| "kind-lensai-helm-e2e".to_string())
 }
 
 fn kubeconfig_paths() -> Vec<PathBuf> {
@@ -78,7 +78,7 @@ fn helm_temp_files() -> Vec<String> {
         .flatten()
         .filter_map(|e| {
             let n = e.file_name().to_string_lossy().into_owned();
-            n.starts_with("srelens-helm-").then_some(n)
+            n.starts_with("lensai-helm-").then_some(n)
         })
         .collect()
 }
@@ -91,7 +91,7 @@ async fn full_helm_lifecycle_with_values() {
     let before = helm_temp_files();
 
     // Chart on disk (no network, no repo needed for the lifecycle itself).
-    let chart_dir = std::env::temp_dir().join(format!("srelens-e2e-chart-{}", std::process::id()));
+    let chart_dir = std::env::temp_dir().join(format!("lensai-e2e-chart-{}", std::process::id()));
     write_chart(&chart_dir);
     let chart = chart_dir.to_string_lossy().to_string();
 

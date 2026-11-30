@@ -1,4 +1,4 @@
-//! Every wired method, run against a context the kubeconfig does not have. srelens answers with
+//! Every wired method, run against a context the kubeconfig does not have. lensai answers with
 //! text before any connection is made, so each method must turn it into its own typed failure
 //! (rules A1, E4). Hermetic: a scratch kubeconfig, no network, no cluster.
 

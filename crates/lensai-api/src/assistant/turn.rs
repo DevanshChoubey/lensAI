@@ -1,6 +1,6 @@
 //! One assistant turn: the loop between the model and the reads, and the ticket the UI polls.
 //!
-//! This is a small loop of our own over srelens's `Provider` trait, kept instead of
+//! This is a small loop of our own over lensai's `Provider` trait, kept instead of
 //! `agent_loop::run` (A7 decision). `run` ends a turn with the model's text only, while this loop
 //! must also hand back what each read returned (its freshness, scope and source, for the answer's
 //! citations, rule A2) and the proposals the model made (rules A4, A10); it also enforces the

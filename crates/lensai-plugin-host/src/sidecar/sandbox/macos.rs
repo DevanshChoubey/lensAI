@@ -27,19 +27,19 @@ pub(super) fn launch(
 ) -> Result<Launched, LaunchError> {
     let launcher = config.launcher.as_ref().ok_or_else(|| {
         LaunchError::Unavailable(
-            "srelens has no sandbox launcher (srelens-sandbox-launch) to start the app with, so it does not run executable apps".into(),
+            "lensai has no sandbox launcher (lensai-sandbox-launch) to start the app with, so it does not run executable apps".into(),
         )
     })?;
     if !std::path::Path::new("/usr/bin/sandbox-exec").is_file() {
         return Err(LaunchError::Unavailable(
-            "This Mac has no /usr/bin/sandbox-exec, so srelens cannot confine an app and does not run executable apps".into(),
+            "This Mac has no /usr/bin/sandbox-exec, so lensai cannot confine an app and does not run executable apps".into(),
         ));
     }
     // Seatbelt matches resolved paths; `/var` and `/tmp` are symlinks.
     let canonical = |path: &std::path::Path, what: &str| {
         std::fs::canonicalize(path).map_err(|e| {
             LaunchError::Failed(format!(
-                "srelens could not find the app's {what} {}: {e}",
+                "lensai could not find the app's {what} {}: {e}",
                 path.display()
             ))
         })
@@ -65,7 +65,7 @@ pub(super) fn launch(
         .spawn()
         .map_err(|e| {
             LaunchError::Failed(format!(
-                "srelens could not start its sandbox launcher {}: {e}",
+                "lensai could not start its sandbox launcher {}: {e}",
                 launcher.display()
             ))
         })?;
@@ -81,7 +81,7 @@ pub(super) fn launch(
 pub fn watch(child: tokio::process::Child, limits: &Limits) -> Result<Launched, LaunchError> {
     let rusage = Rusage::new().map_err(|e| {
         LaunchError::Failed(format!(
-            "srelens could not read the Mach timebase it needs to measure the app's CPU: {e}"
+            "lensai could not read the Mach timebase it needs to measure the app's CPU: {e}"
         ))
     })?;
     watchdog::watched(child, Exit::from_status, limits, rusage)

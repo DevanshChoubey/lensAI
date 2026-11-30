@@ -38,20 +38,24 @@ pub(super) const NO_FILES: &str =
 /// wait if the supervisor is somehow slower.
 const START_WAIT: Duration = Duration::from_secs(90);
 
-/// Names the trusted launcher, `srelens-sandbox-launch`, when it is not beside the
-/// srelens binary (Linux and macOS).
-const LAUNCHER_ENV: &str = "SRELENS_SANDBOX_LAUNCHER";
-/// Names the cgroup v2 directory delegated to srelens for its sidecars (Linux), set up
-/// by hand where there is no systemd user session. Without it srelens asks the systemd
+/// Names the trusted launcher, `lensai-sandbox-launch`, when it is not beside the
+/// lensai binary (Linux and macOS).
+const LAUNCHER_ENV: &str = "LENSAI_SANDBOX_LAUNCHER";
+/// The launcher variable before the rename from srelens, still read when the new one is unset.
+const LEGACY_LAUNCHER_ENV: &str = "SRELENS_SANDBOX_LAUNCHER";
+/// Names the cgroup v2 directory delegated to lensai for its sidecars (Linux), set up
+/// by hand where there is no systemd user session. Without it lensai asks the systemd
 /// user manager for a delegated scope (`CgroupRoot::SystemdScope`).
-const CGROUP_ENV: &str = "SRELENS_SANDBOX_CGROUP_ROOT";
+const CGROUP_ENV: &str = "LENSAI_SANDBOX_CGROUP_ROOT";
+/// The cgroup variable before the rename from srelens, still read when the new one is unset.
+const LEGACY_CGROUP_ENV: &str = "SRELENS_SANDBOX_CGROUP_ROOT";
 
 /// Where the sandbox finds what it needs on this machine.
 fn sandbox_config() -> SandboxConfig {
     sandbox_config_from(|name| std::env::var_os(name), std::env::current_exe().ok())
 }
 
-/// [`sandbox_config`], from a variable lookup and srelens's own binary.
+/// [`sandbox_config`], from a variable lookup and lensai's own binary.
 fn sandbox_config_from(
     var: impl Fn(&str) -> Option<OsString>,
     exe: Option<PathBuf>,
@@ -61,11 +65,15 @@ fn sandbox_config_from(
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
     };
-    let launcher = named(LAUNCHER_ENV).or_else(|| {
-        let beside = exe?.with_file_name("srelens-sandbox-launch");
-        beside.is_file().then_some(beside)
-    });
-    let cgroup = named(CGROUP_ENV).map_or(CgroupRoot::SystemdScope, CgroupRoot::Delegated);
+    let launcher = named(LAUNCHER_ENV)
+        .or_else(|| named(LEGACY_LAUNCHER_ENV))
+        .or_else(|| {
+            let beside = exe?.with_file_name("lensai-sandbox-launch");
+            beside.is_file().then_some(beside)
+        });
+    let cgroup = named(CGROUP_ENV)
+        .or_else(|| named(LEGACY_CGROUP_ENV))
+        .map_or(CgroupRoot::SystemdScope, CgroupRoot::Delegated);
     SandboxConfig { launcher, cgroup }
 }
 
@@ -371,7 +379,7 @@ fn config_for(
     let manifest = &app.manifest;
     let platform = lensai_plugin_host::host_platform().ok_or_else(|| {
         format!(
-            "srelens runs no executable apps on {} {}",
+            "lensai runs no executable apps on {} {}",
             std::env::consts::OS,
             std::env::consts::ARCH
         )
@@ -623,7 +631,7 @@ mod tests {
     }
 
     #[test]
-    fn without_a_named_cgroup_srelens_asks_systemd_for_one() {
+    fn without_a_named_cgroup_lensai_asks_systemd_for_one() {
         let unset = |_: &str| None;
         assert_eq!(
             sandbox_config_from(unset, None).cgroup,
@@ -642,12 +650,36 @@ mod tests {
     }
 
     #[test]
-    fn the_launcher_is_the_named_one_or_the_one_beside_srelens() {
+    fn the_old_lensai_variables_are_still_read_when_the_new_ones_are_unset() {
+        let old = |name: &str| match name {
+            "SRELENS_SANDBOX_LAUNCHER" => Some(OsString::from("/opt/old-launcher")),
+            "SRELENS_SANDBOX_CGROUP_ROOT" => Some(OsString::from("/sys/fs/cgroup/old")),
+            _ => None,
+        };
+        let config = sandbox_config_from(old, None);
+        assert_eq!(config.launcher, Some(PathBuf::from("/opt/old-launcher")));
+        assert_eq!(
+            config.cgroup,
+            CgroupRoot::Delegated("/sys/fs/cgroup/old".into())
+        );
+        let both = |name: &str| match name {
+            "LENSAI_SANDBOX_LAUNCHER" => Some(OsString::from("/opt/new-launcher")),
+            "SRELENS_SANDBOX_LAUNCHER" => Some(OsString::from("/opt/old-launcher")),
+            _ => None,
+        };
+        assert_eq!(
+            sandbox_config_from(both, None).launcher,
+            Some(PathBuf::from("/opt/new-launcher"))
+        );
+    }
+
+    #[test]
+    fn the_launcher_is_the_named_one_or_the_one_beside_lensai() {
         let dir = tempfile::tempdir().unwrap();
-        let exe = dir.path().join("srelens");
+        let exe = dir.path().join("lensai");
         let unset = |_: &str| None;
         assert_eq!(sandbox_config_from(unset, Some(exe.clone())).launcher, None);
-        let beside = dir.path().join("srelens-sandbox-launch");
+        let beside = dir.path().join("lensai-sandbox-launch");
         std::fs::write(&beside, "").unwrap();
         assert_eq!(
             sandbox_config_from(unset, Some(exe.clone())).launcher,
@@ -816,7 +848,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("extensions.json");
         install_scanner(&path);
-        let fake = FakeSidecar::unavailable("srelens has no sandbox for executable apps on plan9");
+        let fake = FakeSidecar::unavailable("lensai has no sandbox for executable apps on plan9");
         let sidecars = sidecars(&path, &fake);
         let refused = sidecars
             .request(&scanner(&path), "scan", scan("nginx"))

@@ -122,7 +122,7 @@ fn every_pattern_compiles_without_lookaround() {
 #[test]
 fn the_schema_lists_every_method_with_its_direction_kind_and_types() {
     let schema = schema();
-    let table = schema["x-srelens-methods"]
+    let table = schema["x-lensai-methods"]
         .as_object()
         .expect("a method table");
     assert_eq!(table.len(), METHODS.len());
@@ -157,12 +157,12 @@ fn the_schema_lists_every_method_with_its_direction_kind_and_types() {
 fn the_schema_carries_what_an_sdk_needs_beside_the_types() {
     let schema = schema();
     assert_eq!(
-        schema["x-srelens-apiVersion"],
+        schema["x-lensai-apiVersion"],
         *SIDECAR_API_VERSIONS.last().unwrap()
     );
-    assert_eq!(schema["x-srelens-maxMessageBytes"], MAX_MESSAGE_BYTES);
+    assert_eq!(schema["x-lensai-maxMessageBytes"], MAX_MESSAGE_BYTES);
     for (name, value) in code::ALL {
-        assert_eq!(schema["x-srelens-errorCodes"][name], *value, "{name}");
+        assert_eq!(schema["x-lensai-errorCodes"][name], *value, "{name}");
     }
     assert!(schema["$id"]
         .as_str()
@@ -223,7 +223,7 @@ fn every_type_the_crate_exports_has_a_definition() {
         );
     }
     assert_eq!(
-        schema["x-srelens-errorData"]["unsupportedApiVersion"]["$ref"],
+        schema["x-lensai-errorData"]["unsupportedApiVersion"]["$ref"],
         "#/definitions/UnsupportedApiVersion"
     );
 }
@@ -248,7 +248,7 @@ fn no_pattern_uses_a_class_shorthand_engines_read_differently() {
     }
 }
 
-/// The `clusterId` pattern tells blank from not blank exactly as srelens's
+/// The `clusterId` pattern tells blank from not blank exactly as lensai's
 /// `shape::is_cluster_id` does: a value is not blank when it holds a
 /// character that `char::is_whitespace` (Unicode `White_Space`) rejects.
 #[test]

@@ -1,9 +1,9 @@
-//! Sorting srelens and kube-rs error text into [`QueryErrorKind`], with secrets removed
+//! Sorting lensai and kube-rs error text into [`QueryErrorKind`], with secrets removed
 //! (rules A1, D7).
 
 use lensai_core::{QueryError, QueryErrorKind, Target};
 
-/// Marker prefix srelens puts on an error that needs an interactive sign-in
+/// Marker prefix lensai puts on an error that needs an interactive sign-in
 /// (`NEEDS_CLUSTER_LOGIN` in `auth_resolver.rs`, rev e46211d0).
 const NEEDS_LOGIN_MARKER: &str = "NEEDS_CLUSTER_LOGIN";
 
@@ -24,9 +24,9 @@ fn contains_any(haystack: &str, needles: &[&str]) -> bool {
     needles.iter().any(|n| haystack.contains(n))
 }
 
-/// Sorts a srelens or kube-rs error string into a [`QueryErrorKind`] and the text safe to show.
+/// Sorts a lensai or kube-rs error string into a [`QueryErrorKind`] and the text safe to show.
 ///
-/// Message shapes (derived): srelens `connect.rs` (rev e46211d0) for kubeconfig and client
+/// Message shapes (derived): lensai `connect.rs` (rev e46211d0) for kubeconfig and client
 /// construction errors, `watch.rs` `is_permanent_watch_error` for the only error a running
 /// watch returns (text containing "forbidden", case-insensitively), `kube-client` 4.2.1
 /// `error.rs` and `client/auth/mod.rs` for the `Display` of connection and auth errors, and
@@ -177,13 +177,13 @@ mod tests {
 
     #[test]
     fn sign_in_failures_are_auth_expired() {
-        // provenance: derived from kube-client 4.2.1 client/auth/mod.rs error strings and srelens
+        // provenance: derived from kube-client 4.2.1 client/auth/mod.rs error strings and lensai
         // auth_resolver.rs NEEDS_CLUSTER_LOGIN marker; kube-core Status Debug prints `code: 401`.
         for m in [
             "NEEDS_CLUSTER_LOGIN:key-1:ctx-a",
             "ApiError: Unauthorized: Unauthorized (Status { code: 401, .. })",
             "auth error: unable to run auth exec: No such file or directory",
-            "exec plugin 'cloud-login' was not found on srelens's PATH (/usr/bin): x",
+            "exec plugin 'cloud-login' was not found on lensai's PATH (/usr/bin): x",
             "failed OIDC: refresh token expired",
         ] {
             assert_eq!(kind_of(m), QueryErrorKind::AuthExpired, "{m}");
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn a_bare_number_is_not_a_sign_in_failure() {
-        // provenance: derived from the srelens comment on is_permanent_watch_error: a bare
+        // provenance: derived from the lensai comment on is_permanent_watch_error: a bare
         // "401" substring risks false positives such as a byte count.
         assert_eq!(kind_of("read 14013 bytes"), QueryErrorKind::Other);
     }
@@ -221,7 +221,7 @@ mod tests {
             "Pinned context is unavailable or ambiguous",
             "Failed to infer configuration: x",
             // kube-client 4.2.1 config/mod.rs error strings; the first is what an unknown
-            // context name produced when run against the pinned srelens.
+            // context name produced when run against the pinned lensai.
             "failed to load current context: no-such",
             "failed to load the cluster of context: ctx-a",
             "failed to parse cluster url: bad",

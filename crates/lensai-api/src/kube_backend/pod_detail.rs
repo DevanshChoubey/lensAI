@@ -1,6 +1,6 @@
 //! A pod as the API server returned it, converted exactly into [`PodDetail`] (rules A1, A7, A8).
 //!
-//! The list row inside the detail comes from the same srelens summary and the same converter as
+//! The list row inside the detail comes from the same lensai summary and the same converter as
 //! the pods list, so the two cannot disagree (rule C5). Only the app containers
 //! (`spec.containers`) are listed: `ContainerDetail` has no field that tells an init container
 //! from an app one, and the row's ready count counts app containers only.

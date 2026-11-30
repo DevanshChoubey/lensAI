@@ -82,7 +82,7 @@ impl Scope {
             context,
             namespace,
         )?;
-        let dir = std::env::temp_dir().join(format!("srelens-term-{}-{}", std::process::id(), id));
+        let dir = std::env::temp_dir().join(format!("lensai-term-{}-{}", std::process::id(), id));
         make_private_dir(&dir).map_err(|e| e.to_string())?;
         let bin = cfg!(unix).then(|| dir.join("bin"));
         let scope = Scope {
@@ -144,7 +144,7 @@ impl Scope {
                 // The reader's own, so our `.zshenv` can read their files from
                 // where they keep them.
                 if let Ok(theirs) = std::env::var("ZDOTDIR") {
-                    env.push(("SRELENS_USER_ZDOTDIR".to_string(), theirs));
+                    env.push(("LENSAI_USER_ZDOTDIR".to_string(), theirs));
                 }
                 ShellStart {
                     args: Vec::new(),
@@ -199,7 +199,7 @@ pub(crate) fn banner(context: &str, namespace: Option<&str>, read_only: bool) ->
         ""
     };
     format!(
-        "\x1b[2msrelens: this terminal is bound to {}{namespace}. kubectl and helm here cannot be pointed at another cluster.{mode}\x1b[0m\r\n",
+        "\x1b[2mlensai: this terminal is bound to {}{namespace}. kubectl and helm here cannot be pointed at another cluster.{mode}\x1b[0m\r\n",
         printable(context)
     )
 }
@@ -433,7 +433,7 @@ fn guard_script(
         (
             format!(
                 r#"refuse_write() {{
-  printf 'srelens: "%s" is not available here: %s is protected and this terminal is read-only.\n' "{name} $1" "$bound" >&2
+  printf 'lensai: "%s" is not available here: %s is protected and this terminal is read-only.\n' "{name} $1" "$bound" >&2
   exit 64
 }}
 verb="#
@@ -445,7 +445,7 @@ verb="#
     };
     format!(
         r#"#!/bin/sh
-# Written by srelens for one terminal session. Keeps `{name}` in this terminal
+# Written by lensai for one terminal session. Keeps `{name}` in this terminal
 # on the cluster the terminal was opened for, then runs the real `{name}`.
 bound={bound}
 bin={bin}
@@ -453,7 +453,7 @@ KUBECONFIG={kubeconfig}
 export KUBECONFIG
 {cleared_env}
 refuse() {{
-  printf 'srelens: "%s" is not available here. This terminal is bound to %s; open a terminal from the other cluster to work there.\n' "$1" "$bound" >&2
+  printf 'lensai: "%s" is not available here. This terminal is bound to %s; open a terminal from the other cluster to work there.\n' "$1" "$bound" >&2
   exit 64
 }}
 {read_only_preamble}
@@ -473,7 +473,7 @@ for dir in $PATH; do
     exec "$dir/{name}" "$@"
   fi
 done
-printf 'srelens: {name} was not found on PATH\n' >&2
+printf 'lensai: {name} was not found on PATH\n' >&2
 exit 127
 "#,
         bound = sh_quote(&printable(context)),
@@ -518,7 +518,7 @@ fn init_script(context: &str, bin: &Path, kubeconfig: &Path, read_only: bool) ->
         String::new()
     };
     format!(
-        r#"# Written by srelens for one terminal session. See the guards beside this file.
+        r#"# Written by lensai for one terminal session. See the guards beside this file.
 # rc files commonly prepend to PATH; the guards go back in front of them.
 PATH={bin}:$PATH
 export PATH
@@ -526,35 +526,35 @@ KUBECONFIG={kubeconfig}
 export KUBECONFIG
 readonly KUBECONFIG 2>/dev/null
 
-__srelens_context={context}
-__srelens_last=
-__srelens_tag() {{
-  __srelens_ns=$(sed -n 's/^[[:space:]]*namespace:[[:space:]]*//p' "$KUBECONFIG" 2>/dev/null | head -n 1 | tr -c 'A-Za-z0-9._\n-' '_')
-  printf '[%s%s{mode}] ' "$__srelens_context" "${{__srelens_ns:+/$__srelens_ns}}"
+__lensai_context={context}
+__lensai_last=
+__lensai_tag() {{
+  __lensai_ns=$(sed -n 's/^[[:space:]]*namespace:[[:space:]]*//p' "$KUBECONFIG" 2>/dev/null | head -n 1 | tr -c 'A-Za-z0-9._\n-' '_')
+  printf '[%s%s{mode}] ' "$__lensai_context" "${{__lensai_ns:+/$__lensai_ns}}"
 }}
 if [ -n "${{BASH_VERSION-}}" ]; then
-  __srelens_prompt() {{
+  __lensai_prompt() {{
 {path_first}    local tag
-    tag=$(__srelens_tag)
+    tag=$(__lensai_tag)
     case "$PS1" in
       "$tag"*) ;;
-      *) PS1="$tag${{PS1#"$__srelens_last"}}" ;;
+      *) PS1="$tag${{PS1#"$__lensai_last"}}" ;;
     esac
-    __srelens_last=$tag
+    __lensai_last=$tag
   }}
   PROMPT_COMMAND="${{PROMPT_COMMAND:+$PROMPT_COMMAND
-}}__srelens_prompt"
+}}__lensai_prompt"
 elif [ -n "${{ZSH_VERSION-}}" ]; then
-  __srelens_prompt() {{
+  __lensai_prompt() {{
 {path_first}    local tag
-    tag=$(__srelens_tag)
+    tag=$(__lensai_tag)
     case "$PROMPT" in
       "$tag"*) ;;
-      *) PROMPT="$tag${{PROMPT#"$__srelens_last"}}" ;;
+      *) PROMPT="$tag${{PROMPT#"$__lensai_last"}}" ;;
     esac
-    __srelens_last=$tag
+    __lensai_last=$tag
   }}
-  precmd_functions+=(__srelens_prompt)
+  precmd_functions+=(__lensai_prompt)
 fi
 "#,
         bin = sh_path(bin),
@@ -578,9 +578,9 @@ fn bashrc(dir: &Path) -> String {
 /// as it takes zsh to find our `.zshrc`.
 fn zshenv(zsh: &Path) -> String {
     format!(
-        r#"if [ -n "${{SRELENS_USER_ZDOTDIR+x}}" ]; then ZDOTDIR=$SRELENS_USER_ZDOTDIR; else unset ZDOTDIR; fi
+        r#"if [ -n "${{LENSAI_USER_ZDOTDIR+x}}" ]; then ZDOTDIR=$LENSAI_USER_ZDOTDIR; else unset ZDOTDIR; fi
 [ -f "${{ZDOTDIR:-$HOME}}/.zshenv" ] && . "${{ZDOTDIR:-$HOME}}/.zshenv"
-if [ -n "${{ZDOTDIR+x}}" ]; then SRELENS_USER_ZDOTDIR=$ZDOTDIR; else unset SRELENS_USER_ZDOTDIR; fi
+if [ -n "${{ZDOTDIR+x}}" ]; then LENSAI_USER_ZDOTDIR=$ZDOTDIR; else unset LENSAI_USER_ZDOTDIR; fi
 ZDOTDIR={}
 "#,
         sh_path(zsh)
@@ -589,8 +589,8 @@ ZDOTDIR={}
 
 fn zshrc(dir: &Path) -> String {
     format!(
-        r#"if [ -n "${{SRELENS_USER_ZDOTDIR+x}}" ]; then ZDOTDIR=$SRELENS_USER_ZDOTDIR; else unset ZDOTDIR; fi
-unset SRELENS_USER_ZDOTDIR
+        r#"if [ -n "${{LENSAI_USER_ZDOTDIR+x}}" ]; then ZDOTDIR=$LENSAI_USER_ZDOTDIR; else unset ZDOTDIR; fi
+unset LENSAI_USER_ZDOTDIR
 [ -f "${{ZDOTDIR:-$HOME}}/.zshrc" ] && . "${{ZDOTDIR:-$HOME}}/.zshrc"
 . {}
 "#,
@@ -938,12 +938,12 @@ contexts:
 
     #[test]
     fn a_context_name_with_shell_syntax_in_it_is_only_ever_text() {
-        let name = "it's $(touch /tmp/srelens-846-pwned) `x`";
+        let name = "it's $(touch /tmp/lensai-846-pwned) `x`";
         let f = fixture(name, None);
         let out = f.run("kubectl", &["--context", "x"]);
         assert_eq!(out.status.code(), Some(64));
         assert!(stderr(&out).contains(name));
-        assert!(!Path::new("/tmp/srelens-846-pwned").exists());
+        assert!(!Path::new("/tmp/lensai-846-pwned").exists());
     }
 
     /// Run `script` in an interactive `shell` started the way the terminal
@@ -970,16 +970,16 @@ contexts:
         // An rc file that does what rc files do: puts something ahead on PATH.
         std::fs::write(
             home.path().join(".bashrc"),
-            format!("PATH={}:$PATH\nSRELENS_TEST_RC=read\n", f.real.display()),
+            format!("PATH={}:$PATH\nLENSAI_TEST_RC=read\n", f.real.display()),
         )
         .unwrap();
         let out = interactive(
             &f,
             "bash",
             home.path(),
-            "echo rc=$SRELENS_TEST_RC; kubectl --context other get pods; echo refused=$?; \
+            "echo rc=$LENSAI_TEST_RC; kubectl --context other get pods; echo refused=$?; \
              export KUBECONFIG=/elsewhere; echo kc=$KUBECONFIG; \
-             __srelens_prompt; echo \"ps1=$PS1\"",
+             __lensai_prompt; echo \"ps1=$PS1\"",
         );
         let said = stdout(&out);
         assert!(said.contains("rc=read"), "{said}\n{}", stderr(&out));
@@ -1000,9 +1000,9 @@ contexts:
             &f,
             "bash",
             home.path(),
-            "PS1='$ '; __srelens_prompt; __srelens_prompt; echo \"a=$PS1\"; \
+            "PS1='$ '; __lensai_prompt; __lensai_prompt; echo \"a=$PS1\"; \
              sed 's/namespace: payments/namespace: billing/' \"$KUBECONFIG\" > \"$KUBECONFIG.new\" && mv \"$KUBECONFIG.new\" \"$KUBECONFIG\"; \
-             __srelens_prompt; echo \"b=$PS1\"",
+             __lensai_prompt; echo \"b=$PS1\"",
         );
         let said = stdout(&out);
         assert!(said.contains("a=[dev-cluster/payments] $ "), "{said}");
@@ -1010,10 +1010,10 @@ contexts:
     }
 
     /// The shell `name`, where there is one: zsh is the macOS default, and
-    /// zsh and fish are absent from most Linux CI images. `SRELENS_TEST_ZSH`
-    /// and `SRELENS_TEST_FISH` name a binary that is not on `PATH`.
+    /// zsh and fish are absent from most Linux CI images. `LENSAI_TEST_ZSH`
+    /// and `LENSAI_TEST_FISH` name a binary that is not on `PATH`.
     fn shell_named(name: &str) -> Option<String> {
-        if let Ok(path) = std::env::var(format!("SRELENS_TEST_{}", name.to_uppercase())) {
+        if let Ok(path) = std::env::var(format!("LENSAI_TEST_{}", name.to_uppercase())) {
             return Some(path);
         }
         std::env::split_paths(&std::env::var_os("PATH")?)
@@ -1030,11 +1030,11 @@ contexts:
         };
         let f = fixture("dev-cluster", Some("payments"));
         let home = tempfile::tempdir().unwrap();
-        std::fs::write(home.path().join(".zshenv"), "SRELENS_TEST_ENV=read\n").unwrap();
+        std::fs::write(home.path().join(".zshenv"), "LENSAI_TEST_ENV=read\n").unwrap();
         std::fs::write(
             home.path().join(".zshrc"),
             format!(
-                "PATH={}:$PATH\nSRELENS_TEST_RC=read\nPROMPT='%% '\n",
+                "PATH={}:$PATH\nLENSAI_TEST_RC=read\nPROMPT='%% '\n",
                 f.real.display()
             ),
         )
@@ -1044,10 +1044,10 @@ contexts:
         let out = Command::new(&zsh)
             .args(["-i", "-c"])
             .arg(
-                "echo env=$SRELENS_TEST_ENV rc=$SRELENS_TEST_RC; \
+                "echo env=$LENSAI_TEST_ENV rc=$LENSAI_TEST_RC; \
                  kubectl --context other get pods; echo refused=$?; \
                  (KUBECONFIG=/elsewhere; echo reassigned) 2>/dev/null; echo kc=$KUBECONFIG; \
-                 __srelens_prompt; echo \"prompt=$PROMPT\"; echo zdotdir=${ZDOTDIR-unset}",
+                 __lensai_prompt; echo \"prompt=$PROMPT\"; echo zdotdir=${ZDOTDIR-unset}",
             )
             .envs(start.env.iter().cloned())
             .env("HOME", home.path())
@@ -1173,19 +1173,19 @@ contexts:
     fn a_read_only_terminal_says_so_in_its_opening_line() {
         assert_eq!(
             banner("dev-cluster", Some("payments"), true),
-            "\x1b[2msrelens: this terminal is bound to dev-cluster, namespace payments. kubectl and helm here cannot be pointed at another cluster. It is read-only: kubectl and helm here only read.\x1b[0m\r\n"
+            "\x1b[2mlensai: this terminal is bound to dev-cluster, namespace payments. kubectl and helm here cannot be pointed at another cluster. It is read-only: kubectl and helm here only read.\x1b[0m\r\n"
         );
         // A terminal that is not read-only opens with the line it always did.
         assert_eq!(
             banner("dev-cluster", Some("payments"), false),
-            "\x1b[2msrelens: this terminal is bound to dev-cluster, namespace payments. kubectl and helm here cannot be pointed at another cluster.\x1b[0m\r\n"
+            "\x1b[2mlensai: this terminal is bound to dev-cluster, namespace payments. kubectl and helm here cannot be pointed at another cluster.\x1b[0m\r\n"
         );
     }
 
     /// The read-only refusal, word for word (#101).
     fn read_only_refusal(said: &str) -> String {
         format!(
-            "srelens: \"{said}\" is not available here: dev-cluster is protected and this terminal is read-only.\n"
+            "lensai: \"{said}\" is not available here: dev-cluster is protected and this terminal is read-only.\n"
         )
     }
 
@@ -1493,7 +1493,7 @@ contexts:
             assert_eq!(
                 stderr(&out),
                 format!(
-                    "srelens: \"{said}\" is not available here. This terminal is bound to dev-cluster; open a terminal from the other cluster to work there.\n"
+                    "lensai: \"{said}\" is not available here. This terminal is bound to dev-cluster; open a terminal from the other cluster to work there.\n"
                 ),
                 "{args:?}"
             );
@@ -1533,7 +1533,7 @@ contexts:
             &f,
             "bash",
             home.path(),
-            "PS1='$ '; __srelens_prompt; echo \"ps1=$PS1\"",
+            "PS1='$ '; __lensai_prompt; echo \"ps1=$PS1\"",
         );
         let said = stdout(&out);
         assert!(
@@ -1560,7 +1560,7 @@ contexts:
             home.path(),
             // What bash runs before a prompt; then once more with nothing
             // moved, which must leave PATH as it was.
-            "eval \"$PROMPT_COMMAND\"; before=$PATH; __srelens_prompt; \
+            "eval \"$PROMPT_COMMAND\"; before=$PATH; __lensai_prompt; \
              [ \"$PATH\" = \"$before\" ] && echo stable; \
              kubectl delete pods --all; echo refused=$?",
         );

@@ -1,5 +1,5 @@
-//! The longest values a sidecar's call may carry. srelens refuses anything
-//! longer; the schema states each bound too (in characters, where srelens
+//! The longest values a sidecar's call may carry. lensai refuses anything
+//! longer; the schema states each bound too (in characters, where lensai
 //! counts bytes: the two differ only past ASCII).
 
 /// The longest `id` (as a string) and `method` a sidecar's call may carry.

@@ -955,7 +955,7 @@ async fn host_guard(State(exposure): State<Exposure>, req: Request, next: Next) 
 }
 
 /// What `/mcp` accepts: the Settings token, naming nobody, or a live token
-/// srelens minted for one of its own chats, naming that chat (#393).
+/// lensai minted for one of its own chats, naming that chat (#393).
 #[derive(Clone)]
 struct TokenAuth {
     token: Option<crate::auth::Token>,
@@ -965,7 +965,7 @@ struct TokenAuth {
 /// Applied to `/mcp` only: `/healthz` is deliberately reachable without a
 /// token so a client can probe liveness before it has been configured.
 ///
-/// A chat token is how a gated call proves it is srelens's own agent's, so
+/// A chat token is how a gated call proves it is lensai's own agent's, so
 /// the caller is put on the request HERE, from what was authenticated, and
 /// nothing downstream reads one from the body.
 async fn token_guard(State(auth): State<TokenAuth>, mut req: Request, next: Next) -> Response {
@@ -977,7 +977,7 @@ async fn token_guard(State(auth): State<TokenAuth>, mut req: Request, next: Next
             .and_then(strip_bearer_prefix)
             .unwrap_or("");
         if expected.matches(presented) {
-            // The Settings token: a client, and nobody srelens can name.
+            // The Settings token: a client, and nobody lensai can name.
         } else if let Some(caller) = auth.callers.caller_for(presented) {
             req.extensions_mut().insert(caller);
         } else {
@@ -1366,7 +1366,7 @@ mod tests {
         let v: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(
             v["error"]["message"],
-            json!("The srelens AI Assistant is turned off for cluster c."),
+            json!("The lensai AI Assistant is turned off for cluster c."),
             "{v}"
         );
         assert!(joins.lock().unwrap().is_empty(), "no watch was started");
@@ -2512,7 +2512,7 @@ mod tests {
             .unwrap()
     }
 
-    /// #393: a token srelens minted for one chat authenticates, and the call
+    /// #393: a token lensai minted for one chat authenticates, and the call
     /// it makes reaches the consent policy as that chat's.
     #[tokio::test]
     async fn a_minted_token_authenticates_as_its_chat() {
@@ -2652,7 +2652,7 @@ mod tests {
     }
 
     /// `/healthz` deliberately needs no token, but that must not make it a
-    /// free "is srelens listening on this port?" oracle for any process or web
+    /// free "is lensai listening on this port?" oracle for any process or web
     /// page sweeping loopback ports. The Host check is what makes the answer
     /// unavailable to a caller that isn't genuinely local, so it has to cover
     /// every route, not just `/mcp`.

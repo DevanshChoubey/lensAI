@@ -17,7 +17,7 @@ use std::time::Duration;
 
 const APP: &str = "org.example.observability";
 
-/// What `@srelens/core`'s `queryExtensionProvider` sends, byte for byte:
+/// What `@lensai/core`'s `queryExtensionProvider` sends, byte for byte:
 /// `extensions.test.ts` holds the wrapper to this same file.
 const WRAPPER_PAYLOAD: &str = include_str!(
     "../../../../testdata/backend/packages/core/src/lib/extension-query-provider.json"

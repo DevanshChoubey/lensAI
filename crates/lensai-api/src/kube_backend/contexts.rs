@@ -7,7 +7,7 @@ use lensai_kube::kube::config::Kubeconfig;
 use std::path::PathBuf;
 
 pub(super) fn list_contexts(paths: &[PathBuf]) -> Result<Vec<ContextInfo>, BackendError> {
-    // Integrator note: srelens's own resolver is used here so the ids listed are exactly the
+    // Integrator note: lensai's own resolver is used here so the ids listed are exactly the
     // names `ClientCache::get` accepts, including the file prefix it adds to a name that two
     // files share. `lensai-api`'s kubeconfig reader may replace this later.
     let mut looked_in = Vec::new();

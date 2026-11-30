@@ -573,18 +573,20 @@ pub fn invalidate_argo_applications_cache() {
 }
 
 pub fn argo_disk_cache_path(context: &str) -> Option<std::path::PathBuf> {
-    let base = if let Ok(custom) = std::env::var("SRELENS_CACHE_DIR") {
+    let custom_dir =
+        lensai_capability::legacy_env::env_with_legacy("LENSAI_CACHE_DIR", "SRELENS_CACHE_DIR");
+    let base = if let Some(custom) = custom_dir.map(|dir| dir.to_string_lossy().into_owned()) {
         if custom.trim().is_empty() {
             dirs::cache_dir()
-                .map(|p| p.join("srelens"))
-                .or_else(|| dirs::home_dir().map(|h| h.join(".cache").join("srelens")))?
+                .map(|p| p.join("lensai"))
+                .or_else(|| dirs::home_dir().map(|h| h.join(".cache").join("lensai")))?
         } else {
             std::path::PathBuf::from(custom)
         }
     } else {
         dirs::cache_dir()
-            .map(|p| p.join("srelens"))
-            .or_else(|| dirs::home_dir().map(|h| h.join(".cache").join("srelens")))?
+            .map(|p| p.join("lensai"))
+            .or_else(|| dirs::home_dir().map(|h| h.join(".cache").join("lensai")))?
     };
     let dir = base.join("argo");
     let safe_name: String = context
@@ -931,7 +933,7 @@ pub struct ArgoApplicationsFetchResult {
 /// If `current_context` has ArgoCD installed (`applications.argoproj.io` CRD exists),
 /// applications from `current_context` are returned directly with priority (`is_remote_hub = false`).
 /// If ArgoCD is NOT installed on `current_context` and a remote `hub_context` is configured,
-/// SRElens falls back to querying the Hub cluster (`is_remote_hub = true`) and filters
+/// lensAI falls back to querying the Hub cluster (`is_remote_hub = true`) and filters
 /// applications targeting `current_context` / `current_server_url`.
 pub async fn fetch_argo_applications(
     cache: &Arc<ClientCache>,
@@ -1598,7 +1600,7 @@ async fn patch_reviewed_application(
     let api: Api<DynamicObject> = Api::namespaced_with(client, &app.namespace, &ar);
     api.patch(
         &app.name,
-        &PatchParams::apply("srelens"),
+        &PatchParams::apply("lensai"),
         &Patch::Merge(&patch),
     )
     .await
@@ -1748,7 +1750,7 @@ pub async fn trigger_argo_hard_refresh(
         }
     });
 
-    api.patch(name, &PatchParams::apply("srelens"), &Patch::Merge(&patch))
+    api.patch(name, &PatchParams::apply("lensai"), &Patch::Merge(&patch))
         .await
         .map_err(|e| format!("Failed to trigger hard refresh for '{name}': {e}"))?;
 
@@ -2956,7 +2958,7 @@ mod tests {
     fn argo_disk_cache_round_trip() {
         let _lock = CACHE_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let temp_dir = tempfile::tempdir().unwrap();
-        std::env::set_var("SRELENS_CACHE_DIR", temp_dir.path());
+        std::env::set_var("LENSAI_CACHE_DIR", temp_dir.path());
 
         let ctx = "test-round-trip-ctx";
         let dummy = ArgoApplicationsFetchResult {
@@ -2980,14 +2982,14 @@ mod tests {
         invalidate_argo_disk_cache(ctx);
         assert_eq!(load_argo_apps_disk_cache(ctx), None);
 
-        std::env::remove_var("SRELENS_CACHE_DIR");
+        std::env::remove_var("LENSAI_CACHE_DIR");
     }
 
     #[test]
     fn argo_disk_cache_rejects_corrupted_and_expired_content() {
         let _lock = CACHE_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("SRELENS_CACHE_DIR", dir.path());
+        std::env::set_var("LENSAI_CACHE_DIR", dir.path());
         let ctx = "bad-cache-ctx";
 
         let path = argo_disk_cache_path(ctx).unwrap();
@@ -3028,7 +3030,7 @@ mod tests {
         assert!(load_argo_apps_disk_cache_with_age(ctx).is_some());
 
         invalidate_argo_disk_cache(ctx);
-        std::env::remove_var("SRELENS_CACHE_DIR");
+        std::env::remove_var("LENSAI_CACHE_DIR");
     }
 
     /// An Application list served one app per page, following continue
@@ -3106,7 +3108,7 @@ mod tests {
     async fn a_truncated_listing_is_kept_in_memory_but_never_written_to_disk() {
         let _lock = CACHE_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("SRELENS_CACHE_DIR", dir.path());
+        std::env::set_var("LENSAI_CACHE_DIR", dir.path());
         let ctx = "truncated-listing-ctx";
         let cache = ClientCache::new_many(vec![]);
 
@@ -3134,7 +3136,7 @@ mod tests {
         );
 
         invalidate_argo_disk_cache(ctx);
-        std::env::remove_var("SRELENS_CACHE_DIR");
+        std::env::remove_var("LENSAI_CACHE_DIR");
     }
 
     fn not_found_client() -> kube::Client {
@@ -3213,7 +3215,7 @@ mod tests {
     async fn two_spokes_of_one_hub_give_one_listing_and_filtered_apps() {
         let _lock = CACHE_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("SRELENS_CACHE_DIR", dir.path());
+        std::env::set_var("LENSAI_CACHE_DIR", dir.path());
         invalidate_argo_applications_cache();
 
         let hub = "hub-cluster";
@@ -3268,14 +3270,14 @@ mod tests {
 
         invalidate_argo_applications_cache();
         invalidate_argo_disk_cache(&format!("hub-{}", hub));
-        std::env::remove_var("SRELENS_CACHE_DIR");
+        std::env::remove_var("LENSAI_CACHE_DIR");
     }
 
     #[tokio::test(start_paused = true)]
     async fn fresh_disk_data_skips_request_and_stale_triggers_refresh() {
         let _lock = CACHE_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("SRELENS_CACHE_DIR", dir.path());
+        std::env::set_var("LENSAI_CACHE_DIR", dir.path());
         invalidate_argo_applications_cache();
 
         let hub = "hub-test-fresh";
@@ -3337,14 +3339,14 @@ mod tests {
 
         invalidate_argo_applications_cache();
         invalidate_argo_disk_cache(&format!("hub-{}", hub));
-        std::env::remove_var("SRELENS_CACHE_DIR");
+        std::env::remove_var("LENSAI_CACHE_DIR");
     }
 
     #[tokio::test(start_paused = true)]
     async fn fresh_local_disk_cache_skips_request_and_force_refresh_fetches() {
         let _lock = CACHE_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("SRELENS_CACHE_DIR", dir.path());
+        std::env::set_var("LENSAI_CACHE_DIR", dir.path());
         invalidate_argo_applications_cache();
 
         let ctx = "local-cluster";
@@ -3396,15 +3398,14 @@ mod tests {
 
         invalidate_argo_applications_cache();
         invalidate_argo_disk_cache(ctx);
-        std::env::remove_var("SRELENS_CACHE_DIR");
+        std::env::remove_var("LENSAI_CACHE_DIR");
     }
 
     #[test]
     fn store_argo_apps_skips_disk_cache_when_namespaced() {
         let _lock = CACHE_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
-        let temp_dir =
-            std::env::temp_dir().join(format!("srelens-cache-ns-{}", std::process::id()));
-        std::env::set_var("SRELENS_CACHE_DIR", temp_dir.to_str().unwrap());
+        let temp_dir = std::env::temp_dir().join(format!("lensai-cache-ns-{}", std::process::id()));
+        std::env::set_var("LENSAI_CACHE_DIR", temp_dir.to_str().unwrap());
         let ctx = "test-ns-cache";
         invalidate_argo_disk_cache(ctx);
 
@@ -3438,14 +3439,14 @@ mod tests {
             "namespaced fetch must not populate ARGO_HUB_CACHE"
         );
 
-        std::env::remove_var("SRELENS_CACHE_DIR");
+        std::env::remove_var("LENSAI_CACHE_DIR");
     }
 
     #[tokio::test(start_paused = true)]
     async fn hub_cache_does_not_shadow_unprobed_local_cluster() {
         let _lock = CACHE_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("SRELENS_CACHE_DIR", dir.path());
+        std::env::set_var("LENSAI_CACHE_DIR", dir.path());
         invalidate_argo_applications_cache();
 
         let hub = "hub-shadow-test";
@@ -3491,15 +3492,15 @@ mod tests {
         invalidate_argo_applications_cache();
         invalidate_argo_disk_cache(&format!("hub-{}", hub));
         invalidate_argo_disk_cache(local);
-        std::env::remove_var("SRELENS_CACHE_DIR");
+        std::env::remove_var("LENSAI_CACHE_DIR");
     }
 
     #[test]
     fn save_argo_apps_disk_cache_atomic_roundtrip() {
         let _lock = CACHE_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let temp_dir =
-            std::env::temp_dir().join(format!("srelens-atomic-test-{}", std::process::id()));
-        std::env::set_var("SRELENS_CACHE_DIR", temp_dir.to_str().unwrap());
+            std::env::temp_dir().join(format!("lensai-atomic-test-{}", std::process::id()));
+        std::env::set_var("LENSAI_CACHE_DIR", temp_dir.to_str().unwrap());
         let ctx = "test-atomic";
         invalidate_argo_disk_cache(ctx);
 
@@ -3529,6 +3530,6 @@ mod tests {
         assert_eq!(res.all_apps[0].name, "app1");
 
         invalidate_argo_disk_cache(ctx);
-        std::env::remove_var("SRELENS_CACHE_DIR");
+        std::env::remove_var("LENSAI_CACHE_DIR");
     }
 }

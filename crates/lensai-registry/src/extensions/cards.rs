@@ -66,7 +66,7 @@ pub(super) fn check_input(input: &ResolveCards) -> Result<(), CapabilityError> {
 
 /// The namespace to read a source in, and the selection to narrow what it
 /// returns to — the rule the resource lists follow (`watchNamespaceForSelection`
-/// in @srelens/core): one namespace is read directly, none or several read
+/// in @lensai/core): one namespace is read directly, none or several read
 /// every namespace and keep the selected ones. A cluster-scoped source has no
 /// namespace to narrow by, so no selection applies to it.
 pub(super) fn read_scope<'a>(

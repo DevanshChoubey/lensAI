@@ -144,12 +144,12 @@ impl Cursor {
         struct Version {
             v: u32,
         }
-        let garbled = || invalid(format!("`cursor` is not one srelens wrote; {AGAIN}"));
+        let garbled = || invalid(format!("`cursor` is not one lensai wrote; {AGAIN}"));
         let bytes = URL_SAFE_NO_PAD.decode(text.trim()).map_err(|_| garbled())?;
         let Version { v } = serde_json::from_slice(&bytes).map_err(|_| garbled())?;
         if v != CURSOR_VERSION {
             return Err(invalid(format!(
-                "`cursor` is from another version of srelens; {AGAIN}"
+                "`cursor` is from another version of lensai; {AGAIN}"
             )));
         }
         let cursor: Cursor = serde_json::from_slice(&bytes).map_err(|_| garbled())?;
@@ -249,7 +249,7 @@ impl PageRequest {
             (None, None, None, Some(workload)) => {
                 if !WORKLOAD_KINDS.contains(&workload.kind.as_str()) {
                     return Err(invalid(format!(
-                        "`workload.kind` {:?} is not one srelens reads; use one of {} (for a CronJob, name one of its Jobs)",
+                        "`workload.kind` {:?} is not one lensai reads; use one of {} (for a CronJob, name one of its Jobs)",
                         workload.kind,
                         WORKLOAD_KINDS.join(", ")
                     )));
@@ -293,7 +293,7 @@ impl PageRequest {
                     .build()
                     .map_err(|e| {
                         invalid(format!(
-                            "`grep` is not a regex srelens can use: {}",
+                            "`grep` is not a regex lensai can use: {}",
                             one_line(&e.to_string())
                         ))
                     })?,
@@ -315,7 +315,7 @@ impl PageRequest {
             (None, Some(seconds), _, _) if seconds < 0 => {
                 return Err(invalid("`since_seconds` must not be negative"))
             }
-            // On srelens' clock, so a cursor can carry the window.
+            // On lensai' clock, so a cursor can carry the window.
             (None, Some(seconds), _, _) => Start::At(
                 Timestamp::now()
                     .checked_sub(SignedDuration::from_secs(seconds))
@@ -523,7 +523,7 @@ const BACKLOG: Duration = Duration::from_secs(20);
 /// aside, so one stalled stream cannot hold back the others.
 const STALL: Duration = Duration::from_secs(10);
 /// Marks a line cut to fit the page.
-pub(crate) const CUT: &str = " [line cut by srelens]";
+pub(crate) const CUT: &str = " [line cut by lensai]";
 
 type LogStream = Pin<Box<dyn AsyncBufRead + Send>>;
 
@@ -1227,7 +1227,7 @@ async fn timed<T>(
 /// The most pods one page reads.
 pub const MAX_PODS: usize = 20;
 
-/// The pod selector of `workload`, which `parse` checked is a kind srelens
+/// The pod selector of `workload`, which `parse` checked is a kind lensai
 /// reads.
 async fn workload_selector(
     client: &Client,
@@ -1323,7 +1323,7 @@ async fn resolve_pods(
     .items;
     if found.len() > MAX_PODS {
         return Err(invalid(format!(
-            "{} pods match; srelens reads at most {MAX_PODS} in one call — narrow the selector (a label such as pod-template-hash, or one pod)",
+            "{} pods match; lensai reads at most {MAX_PODS} in one call — narrow the selector (a label such as pod-template-hash, or one pod)",
             found.len()
         )));
     }
@@ -1449,7 +1449,7 @@ pub(crate) async fn read_page(
     input: PodLogsIn,
 ) -> Result<PodLogsOut, CapabilityError> {
     let req = PageRequest::parse(&input)?;
-    // Where a tail that reads nothing goes on from, on srelens' clock.
+    // Where a tail that reads nothing goes on from, on lensai' clock.
     let started = Timestamp::now();
     let client = cache
         .get(&input.context)
@@ -1623,7 +1623,7 @@ mod tests {
             URL_SAFE_NO_PAD.encode(b"[1,2]"),
         ] {
             let err = Cursor::decode(&garbled, &fp).unwrap_err().to_string();
-            assert!(err.contains("not one srelens wrote"), "{garbled:?}: {err}");
+            assert!(err.contains("not one lensai wrote"), "{garbled:?}: {err}");
         }
         let later = URL_SAFE_NO_PAD.encode(format!("{{\"v\":2,\"t\":\"{fp}\",\"p\":{{}}}}"));
         let err = Cursor::decode(&later, &fp).unwrap_err().to_string();
@@ -1729,7 +1729,7 @@ mod tests {
     }
 
     #[test]
-    fn a_workload_of_a_kind_srelens_does_not_read_is_refused_naming_the_kinds() {
+    fn a_workload_of_a_kind_lensai_does_not_read_is_refused_naming_the_kinds() {
         let err = parse(json!({
             "context": "c", "namespace": "n", "workload": { "kind": "CronJob", "name": "x" }
         }))
@@ -2963,7 +2963,7 @@ mod tests {
         );
     }
 
-    /// A line longer than srelens reads of one line is searched in what it
+    /// A line longer than lensai reads of one line is searched in what it
     /// read, and the page says how many lines that was.
     #[tokio::test]
     async fn a_line_too_long_to_search_whole_is_counted_in_a_notice() {

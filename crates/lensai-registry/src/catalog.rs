@@ -38,7 +38,7 @@ pub struct CatalogEntry {
     /// confirmation (#552) reads the same words the MCP gate does, rather than
     /// a second copy in UI constants — which is where they live today.
     pub confirm: Option<&'static str>,
-    /// For srelens's own UI only, never an MCP tool (`Capability::ui_only`,
+    /// For lensai's own UI only, never an MCP tool (`Capability::ui_only`,
     /// #575): an app's logs and runtime metrics. Written only when true.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ui_only: bool,

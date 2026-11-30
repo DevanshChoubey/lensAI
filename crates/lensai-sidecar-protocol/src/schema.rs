@@ -5,13 +5,13 @@
 //!   `SidecarMessage`, a `oneOf` over every line each side writes.
 //! - The root is `anyOf` the two: a line of either kind validates. They
 //!   overlap (responses, `$/cancelRequest`), which is why it is not `oneOf`.
-//! - `x-srelens-methods`, `x-srelens-errorCodes`, `x-srelens-errorData`,
-//!   `x-srelens-apiVersion` and `x-srelens-maxMessageBytes`: what an SDK in
+//! - `x-lensai-methods`, `x-lensai-errorCodes`, `x-lensai-errorData`,
+//!   `x-lensai-apiVersion` and `x-lensai-maxMessageBytes`: what an SDK in
 //!   another language generates its constants from, so it needs nothing but
 //!   this file.
 //!
 //! A response's result cannot be tied to its request inside one line, which
-//! does not carry the method: the method table (`x-srelens-methods`, from
+//! does not carry the method: the method table (`x-lensai-methods`, from
 //! `METHODS` and `METHOD_SCHEMAS`) is where result types live.
 //!
 //! This module is the crate's `schema` feature: schemars is only a dependency
@@ -122,9 +122,9 @@ pub fn schema() -> Value {
     let request_id = to_value(generator.subschema_for::<RequestId>());
     let rpc_error = to_value(generator.subschema_for::<RpcError>());
     // Not the `data` of any params or result in METHOD_SCHEMAS: it is the `data` of
-    // error -32001, so nothing but `x-srelens-errorData` reaches it below.
+    // error -32001, so nothing but `x-lensai-errorData` reaches it below.
     let unsupported_api_version = to_value(generator.subschema_for::<UnsupportedApiVersion>());
-    // srelens numbers its own requests from 1.
+    // lensai numbers its own requests from 1.
     let host_id = json!({"type": "integer", "minimum": 1});
 
     let mut table = Map::new();
@@ -174,11 +174,11 @@ pub fn schema() -> Value {
         json!({"type": "object"}),
         host_id.clone(),
     ));
-    // srelens's answer to a sidecar's call, under the sidecar's own id.
+    // lensai's answer to a sidecar's call, under the sidecar's own id.
     host.push(response(request_id, rpc_error.clone()));
 
-    // A notification from a newer SDK, which srelens ignores. Forward
-    // compatibility only needs to allow methods srelens does not know, so
+    // A notification from a newer SDK, which lensai ignores. Forward
+    // compatibility only needs to allow methods lensai does not know, so
     // this excludes every method in the table, not only the sidecar's own
     // notifications: a known request such as `host/action` sent without an
     // id would never run.
@@ -187,7 +187,7 @@ pub fn schema() -> Value {
         json!({"type": ["object", "array"]}),
         false,
     ));
-    // The sidecar's answer to one of srelens's requests.
+    // The sidecar's answer to one of lensai's requests.
     sidecar.push(response(host_id, rpc_error));
 
     let mut definitions = to_value(generator.take_definitions());
@@ -195,7 +195,7 @@ pub fn schema() -> Value {
     definitions["HostConnectParams"]["oneOf"] =
         json!([{"required": ["pod"]}, {"required": ["service"]}]);
     definitions["HostMessage"] = json!({
-        "description": "One line srelens writes to a sidecar's stdin.",
+        "description": "One line lensai writes to a sidecar's stdin.",
         "oneOf": host,
     });
     definitions["SidecarMessage"] = json!({
@@ -206,7 +206,7 @@ pub fn schema() -> Value {
         .iter()
         .map(|(name, value)| ((*name).to_owned(), json!(value)))
         .collect();
-    // The `data` of an error, keyed by its name in `x-srelens-errorCodes`.
+    // The `data` of an error, keyed by its name in `x-lensai-errorCodes`.
     // Only `unsupportedApiVersion` (-32001) carries a typed `data` today.
     let error_data = json!({"unsupportedApiVersion": unsupported_api_version});
 
@@ -216,18 +216,18 @@ pub fn schema() -> Value {
             "https://raw.githubusercontent.com/srelens/srelens/main/schemas/{}",
             schema_file()
         ),
-        "title": "srelens sidecar protocol",
-        "description": "JSON-RPC 2.0 between srelens and an executable extension's sidecar, one message per line on its stdin and stdout. The prose is docs/extensions/sidecar-protocol.md.",
+        "title": "lensai sidecar protocol",
+        "description": "JSON-RPC 2.0 between lensai and an executable extension's sidecar, one message per line on its stdin and stdout. The prose is docs/extensions/sidecar-protocol.md.",
         "anyOf": [
             {"$ref": "#/definitions/HostMessage"},
             {"$ref": "#/definitions/SidecarMessage"},
         ],
         "definitions": definitions,
-        "x-srelens-apiVersion": SIDECAR_API_VERSIONS.last().expect("at least one version"),
-        "x-srelens-maxMessageBytes": MAX_MESSAGE_BYTES,
-        "x-srelens-errorCodes": errors,
-        "x-srelens-errorData": error_data,
-        "x-srelens-methods": table,
+        "x-lensai-apiVersion": SIDECAR_API_VERSIONS.last().expect("at least one version"),
+        "x-lensai-maxMessageBytes": MAX_MESSAGE_BYTES,
+        "x-lensai-errorCodes": errors,
+        "x-lensai-errorData": error_data,
+        "x-lensai-methods": table,
     });
     strip_nonstandard_formats(&mut document);
     document

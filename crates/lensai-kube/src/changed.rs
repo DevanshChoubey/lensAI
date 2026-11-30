@@ -7108,7 +7108,7 @@ mod tests {
             .unwrap_or_else(|e| e.into_inner());
         crate::argo::invalidate_argo_applications_cache();
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("SRELENS_CACHE_DIR", dir.path());
+        std::env::set_var("LENSAI_CACHE_DIR", dir.path());
         let ctx = "test-lookup-fetched-at";
         let cache = ClientCache::new_many(vec![]);
 
@@ -7137,7 +7137,7 @@ mod tests {
         );
 
         crate::argo::invalidate_argo_disk_cache(ctx);
-        std::env::remove_var("SRELENS_CACHE_DIR");
+        std::env::remove_var("LENSAI_CACHE_DIR");
     }
 
     #[test]

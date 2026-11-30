@@ -73,7 +73,7 @@ impl AppRuntime {
     }
 }
 
-/// What `@srelens/core`'s `inspectExtension` sends.
+/// What `@lensai/core`'s `inspectExtension` sends.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InspectIn {
@@ -81,7 +81,7 @@ pub struct InspectIn {
     pub id: String,
 }
 
-/// What `@srelens/core`'s `extensionLogs` sends. `minLevel` is the wrapper's
+/// What `@lensai/core`'s `extensionLogs` sends. `minLevel` is the wrapper's
 /// spelling; the snake_case one is refused with every other unknown field.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -474,7 +474,7 @@ pub(super) fn register(reg: &mut Registry, path: Store, streams: Arc<ExtensionSt
     reg.register(
         Capability::typed::<InspectIn, InspectOut, _, _>(
             "extensions.inspect",
-            "Report what an installed app is doing now: its process, memory, requests, open streams and watches, and recent errors. For srelens's own UI only; never offered to MCP",
+            "Report what an installed app is doing now: its process, memory, requests, open streams and watches, and recent errors. For lensai's own UI only; never offered to MCP",
             Annotations::READ_ONLY,
             move |input: InspectIn| {
                 let (p, s) = (p.clone(), s.clone());
@@ -489,7 +489,7 @@ pub(super) fn register(reg: &mut Registry, path: Store, streams: Arc<ExtensionSt
     reg.register(
         Capability::typed::<LogsIn, LogsOut, _, _>(
             "extensions.logs",
-            "Read an installed app's log, from trace to error, redacted. For srelens's own UI only; never offered to MCP",
+            "Read an installed app's log, from trace to error, redacted. For lensai's own UI only; never offered to MCP",
             Annotations::READ_ONLY,
             move |input: LogsIn| {
                 let (p, s) = (path.clone(), streams.clone());
@@ -511,7 +511,7 @@ mod tests {
     use serde_json::{json, Value};
     use std::path::{Path, PathBuf};
 
-    /// What `@srelens/core`'s `extensionLogs` sends, byte for byte:
+    /// What `@lensai/core`'s `extensionLogs` sends, byte for byte:
     /// `extensions.test.ts` holds the wrapper to this same file.
     const LOGS_PAYLOAD: &str = include_str!(
         "../../../../testdata/backend/packages/core/src/lib/extension-logs-request.json"

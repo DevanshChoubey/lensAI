@@ -1,6 +1,6 @@
 //! The deployment watch: raw `apps/v1` Deployments as [`DeploymentRow`]s (rules A1, A7, A8).
 //!
-//! srelens's `DeploymentSummary` carries no conditions, images or strategy, so this module
+//! lensai's `DeploymentSummary` carries no conditions, images or strategy, so this module
 //! watches the objects themselves (see `raw_watch`).
 
 use super::convert::{RowError, system_time};

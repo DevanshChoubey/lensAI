@@ -258,7 +258,7 @@ fn a_0_4_manifest_is_incompatible_with_a_host_that_implements_only_0_3() {
 
 /// Each thing API 0.5 added (#728), used validly, with the `API_FIELDS` entry it uses:
 /// a link's spec `path`, and a link's `to` naming a built-in kind. API 0.4 was published
-/// in srelens builds without them, so a `^0.4` manifest may use neither.
+/// in lensai builds without them, so a `^0.4` manifest may use neither.
 fn uses_of_0_5() -> Vec<(&'static str, Use)> {
     vec![
         ("contributions.resourceLinks[].match.path", |v| {
@@ -360,7 +360,7 @@ fn every_0_5_entry_in_the_table_has_a_case_above() {
 }
 
 /// Each field API 0.7 added for providers (#569), used validly, with the `API_FIELDS`
-/// entry it uses. API 0.6 was published in srelens builds without them (0.15.1-192 and
+/// entry it uses. API 0.6 was published in lensai builds without them (0.15.1-192 and
 /// later), so a `^0.6` manifest may use none. API 0.7's settings-backed card duration
 /// (#582), a form entry, has its own cases in `card_settings.rs`.
 fn uses_of_0_7() -> Vec<(&'static str, Use)> {
@@ -432,7 +432,7 @@ fn every_0_7_field_entry_in_the_table_has_a_case_above() {
 
 #[test]
 fn a_0_7_manifest_is_incompatible_with_a_host_on_the_0_6_line() {
-    // What the published 0.6 hosts (srelens 0.15.1-192 and later) check first.
+    // What the published 0.6 hosts (lensai 0.15.1-192 and later) check first.
     let published = ["0.3.0", "0.4.0", "0.5.0", "0.6.0"];
     for range in ["^0.7", ">=0.7, <0.8"] {
         let range = semver::VersionReq::parse(range).unwrap();
@@ -463,7 +463,7 @@ fn a_link_to_a_kind_a_reader_lists_stays_a_0_4_link() {
 
 #[test]
 fn a_0_5_manifest_is_incompatible_with_a_host_on_the_0_4_line() {
-    // What the published 0.4 hosts (srelens 0.15.1-186 and -187) check first.
+    // What the published 0.4 hosts (lensai 0.15.1-186 and -187) check first.
     let published = ["0.3.0", "0.4.0"];
     for range in ["^0.5", ">=0.5, <0.6"] {
         let range = semver::VersionReq::parse(range).unwrap();

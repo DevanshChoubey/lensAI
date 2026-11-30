@@ -56,7 +56,7 @@ pub fn ephemeral_patch(name: &str, image: &str, target_container: Option<&str>) 
 }
 
 /// The label every node debug pod carries.
-pub const NODE_DEBUG_LABEL: &str = "srelens.dev/node-debug";
+pub const NODE_DEBUG_LABEL: &str = "lensai.dev/node-debug";
 
 /// The privileged, host-namespaced debug pod spec pinned to `node`. It shares
 /// the host PID/network/IPC namespaces and just stays alive; the caller then
@@ -70,7 +70,7 @@ pub fn node_debug_pod_spec(node: &str, image: &str) -> Value {
         "apiVersion": "v1",
         "kind": "Pod",
         "metadata": {
-            "generateName": "srelens-node-debug-",
+            "generateName": "lensai-node-debug-",
             // What a crashed session left behind is found by this (#734): the
             // pod says what it is, not only what it happens to be called.
             "labels": { NODE_DEBUG_LABEL: "true" },

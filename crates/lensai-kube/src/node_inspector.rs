@@ -1095,31 +1095,31 @@ mod tests {
     fn deserializes_caller_payload_and_denies_unknown_fields() {
         // Valid payload
         let valid = serde_json::json!({
-            "context": "kind-srelens",
+            "context": "kind-lensai",
             "node": "worker-1"
         });
         let parsed: Result<NodeInspectIn, _> = serde_json::from_value(valid);
         assert!(parsed.is_ok());
         let input = parsed.unwrap();
-        assert_eq!(input.context, "kind-srelens");
+        assert_eq!(input.context, "kind-lensai");
         assert_eq!(input.node, "worker-1");
 
         // Missing required field 'node'
         let missing_node = serde_json::json!({
-            "context": "kind-srelens"
+            "context": "kind-lensai"
         });
         assert!(serde_json::from_value::<NodeInspectIn>(missing_node).is_err());
 
         // Wrong field name 'nodeName' rejected by deny_unknown_fields
         let wrong_field = serde_json::json!({
-            "context": "kind-srelens",
+            "context": "kind-lensai",
             "nodeName": "worker-1"
         });
         assert!(serde_json::from_value::<NodeInspectIn>(wrong_field).is_err());
 
         // Extra unexpected fields rejected by deny_unknown_fields
         let extra = serde_json::json!({
-            "context": "kind-srelens",
+            "context": "kind-lensai",
             "node": "worker-1",
             "extra": true
         });

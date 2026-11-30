@@ -228,7 +228,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_forbidden_list_is_a_failure_that_ends_the_watch() {
-        // derived: srelens watch.rs is_permanent_watch_error (only 403 is permanent) and rule A1:
+        // derived: lensai watch.rs is_permanent_watch_error (only 403 is permanent) and rule A1:
         // forbidden is not an empty list.
         let (sink, slot) = sink::<CustomObject>();
         let denied = kube::Error::Api(Box::new(Status::failure("no", "Forbidden").with_code(403)));

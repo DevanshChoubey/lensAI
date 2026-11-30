@@ -706,7 +706,7 @@ async fn exchange(
     let mut builder = reqwest::Client::builder()
         .connect_timeout(limits.connect)
         .timeout(limits.total)
-        .user_agent("srelens-app-http")
+        .user_agent("lensai-app-http")
         .redirect(http_policy::redirects(move |next| {
             hop.check(next)?;
             if carries_secret && next.origin() != origin {

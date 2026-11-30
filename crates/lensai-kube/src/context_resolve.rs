@@ -74,7 +74,7 @@ impl ResolvedContext {
     pub fn pinned_id(&self) -> Option<String> {
         let source = std::path::absolute(&self.source).ok()?;
         Some(format!(
-            "srelens-context:{}#{}",
+            "lensai-context:{}#{}",
             encode_path(&source),
             encode_part(&self.original_name)
         ))
@@ -144,7 +144,7 @@ fn encode_path(path: &Path) -> String {
 /// valid in ordinary context names and must not reserve them.
 pub fn is_pinned_context(name: &str) -> bool {
     let Some((source, context)) = name
-        .strip_prefix("srelens-context:")
+        .strip_prefix("lensai-context:")
         .and_then(|id| id.split_once('#'))
     else {
         return false;
@@ -948,7 +948,7 @@ mod tests {
             let found = find_context(&all, name).expect("literal context name resolves");
             assert_eq!(found.original_name, name);
             let pinned = found.pinned_id().unwrap();
-            assert!(pinned.starts_with("srelens-context:"));
+            assert!(pinned.starts_with("lensai-context:"));
             assert_eq!(find_context(&all, &pinned).unwrap(), found);
         }
     }
@@ -956,23 +956,23 @@ mod tests {
     #[test]
     fn a_prefix_alone_does_not_reserve_a_literal_context_name() {
         for name in [
-            "srelens-context:team",
-            "srelens-context:team#prod",
-            "srelens-context:/kube/team",
-            "srelens-context:/kube/team#prod#extra",
-            "srelens-context:/kube/team%oops#prod",
-            "srelens-context:/kube/team#prod%oops",
-            "srelens-context:/kube/team#prod%2%253",
+            "lensai-context:team",
+            "lensai-context:team#prod",
+            "lensai-context:/kube/team",
+            "lensai-context:/kube/team#prod#extra",
+            "lensai-context:/kube/team%oops#prod",
+            "lensai-context:/kube/team#prod%oops",
+            "lensai-context:/kube/team#prod%2%253",
             // `A` is printable, so the encoder never writes `%41`; uppercase hex is never written.
-            "srelens-context:/kube/team%41#prod",
-            "srelens-context:/kube/team%C3%A9#prod",
+            "lensai-context:/kube/team%41#prod",
+            "lensai-context:/kube/team%C3%A9#prod",
             // These lowercase escapes decode to valid UTF-8, so `encode_path` writes `é`.
-            "srelens-context:/kube/team%c3%a9#prod",
+            "lensai-context:/kube/team%c3%a9#prod",
             // The other platform's escape form.
             #[cfg(unix)]
-            "srelens-context:/kube/team%ud800#prod",
+            "lensai-context:/kube/team%ud800#prod",
             #[cfg(windows)]
-            "srelens-context:/kube/team%80#prod",
+            "lensai-context:/kube/team%80#prod",
         ] {
             assert!(!is_pinned_context(name), "literal name: {name}");
             let yaml = PROD.replace("default", name);
@@ -1121,7 +1121,7 @@ mod tests {
         assert_eq!(listed[0].stable_id(), "kube/prod.yaml#default");
         let pinned = listed[0].pinned_id().unwrap();
         assert!(
-            Path::new(pinned.strip_prefix("srelens-context:").unwrap()).is_absolute(),
+            Path::new(pinned.strip_prefix("lensai-context:").unwrap()).is_absolute(),
             "{pinned}"
         );
         assert_eq!(
@@ -1219,7 +1219,7 @@ mod tests {
         // for real — by any route — that read would fail, and `auth_kind`
         // could not correctly come out as "token" except by already being in
         // the in-memory `Kubeconfig` passed in.
-        let ghost = PathBuf::from("/definitely/does/not/exist/srelens-kube-ghost.yaml");
+        let ghost = PathBuf::from("/definitely/does/not/exist/lensai-kube-ghost.yaml");
         let yaml = "clusters:\n- name: c\n  cluster: { server: https://c }\ncontexts:\n- name: a\n  context: { cluster: c, user: u }\n- name: b\n  context: { cluster: c, user: u }\nusers:\n- name: u\n  user: { token: t }\n";
         let resolved = resolve_from(&[SourceConfig {
             source: ghost,

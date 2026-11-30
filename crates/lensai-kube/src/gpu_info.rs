@@ -1237,23 +1237,23 @@ mod tests {
     fn deserializes_caller_payload_and_denies_unknown_fields() {
         // Valid payload without node
         let valid_all = serde_json::json!({
-            "context": "kind-srelens"
+            "context": "kind-lensai"
         });
         let parsed: Result<GpuInventoryIn, _> = serde_json::from_value(valid_all);
         assert!(parsed.is_ok());
         let input = parsed.unwrap();
-        assert_eq!(input.context, "kind-srelens");
+        assert_eq!(input.context, "kind-lensai");
         assert_eq!(input.node, None);
 
         // Valid payload with node filter
         let valid_node = serde_json::json!({
-            "context": "kind-srelens",
+            "context": "kind-lensai",
             "node": "gpu-worker-1"
         });
         let parsed: Result<GpuInventoryIn, _> = serde_json::from_value(valid_node);
         assert!(parsed.is_ok());
         let input = parsed.unwrap();
-        assert_eq!(input.context, "kind-srelens");
+        assert_eq!(input.context, "kind-lensai");
         assert_eq!(input.node.as_deref(), Some("gpu-worker-1"));
 
         // Missing required field 'context'
@@ -1264,14 +1264,14 @@ mod tests {
 
         // Wrong field name 'nodeName' rejected by deny_unknown_fields
         let wrong_field = serde_json::json!({
-            "context": "kind-srelens",
+            "context": "kind-lensai",
             "nodeName": "gpu-worker-1"
         });
         assert!(serde_json::from_value::<GpuInventoryIn>(wrong_field).is_err());
 
         // Extra unexpected fields rejected by deny_unknown_fields
         let extra = serde_json::json!({
-            "context": "kind-srelens",
+            "context": "kind-lensai",
             "extra": true
         });
         assert!(serde_json::from_value::<GpuInventoryIn>(extra).is_err());

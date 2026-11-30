@@ -32,7 +32,10 @@ pub const MAX_TIMEOUT_SECS: u64 = 120;
 
 /// Environment variable that overrides the default timeout at startup — lets
 /// headless/MCP runs (which have no Settings UI) raise it for large clusters.
-pub const TIMEOUT_ENV: &str = "SRELENS_TIMEOUT_SECS";
+pub const TIMEOUT_ENV: &str = "LENSAI_TIMEOUT_SECS";
+
+/// The timeout variable before the rename from srelens, still read when [`TIMEOUT_ENV`] is unset.
+pub const LEGACY_TIMEOUT_ENV: &str = "SRELENS_TIMEOUT_SECS";
 
 /// Runtime-configurable per-request timeout, shared by every capability. Kept
 /// as a process-wide atomic so the Settings UI can adjust it live without
@@ -57,10 +60,12 @@ pub fn set_request_timeout_secs(secs: u64) -> u64 {
     clamped
 }
 
-/// Apply the `SRELENS_TIMEOUT_SECS` override if present and parseable. Invalid
+/// Apply the `LENSAI_TIMEOUT_SECS` override if present and parseable. Invalid
 /// values are ignored, leaving the default in place. Returns the applied value.
 pub fn init_timeout_from_env() -> u64 {
-    if let Some(raw) = std::env::var_os(TIMEOUT_ENV) {
+    if let Some(raw) =
+        lensai_capability::legacy_env::env_with_legacy(TIMEOUT_ENV, LEGACY_TIMEOUT_ENV)
+    {
         if let Some(secs) = raw.to_str().and_then(|s| s.trim().parse::<u64>().ok()) {
             return set_request_timeout_secs(secs);
         }
@@ -79,12 +84,15 @@ pub const HIDE_EXEC_PLUGIN_WINDOWS_ENV: &str = "KUBE_RS_UNSTABLE_CREATE_NO_WINDO
 /// config is saved. Tied to the bundle identifier, like `settings.json`, so it
 /// survives dev/installed builds and binary renames.
 pub fn default_kubeconfig_dir() -> Option<PathBuf> {
-    if let Some(override_dir) = std::env::var_os("SRELENS_KUBECONFIG_DIR") {
+    if let Some(override_dir) = lensai_capability::legacy_env::env_with_legacy(
+        "LENSAI_KUBECONFIG_DIR",
+        "SRELENS_KUBECONFIG_DIR",
+    ) {
         return Some(PathBuf::from(override_dir));
     }
     Some(
         dirs::config_dir()?
-            .join("app.srelens.desktop")
+            .join("app.lensai.desktop")
             .join("kubeconfigs"),
     )
 }
@@ -383,7 +391,7 @@ pub fn write_single_context_kubeconfig(
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let path = std::env::temp_dir().join(format!(
-        "srelens-helm-{}-{nanos}-{}.kubeconfig",
+        "lensai-helm-{}-{nanos}-{}.kubeconfig",
         std::process::id(),
         id
     ));
@@ -470,7 +478,7 @@ pub(crate) async fn build_client(paths: &[PathBuf], context: &str) -> Result<Cli
     Client::try_from(config).map_err(|e| match (&e, plugin) {
         // kube-rs runs the exec plugin here, and a missing one reads only
         // "unable to run auth exec: No such file or directory". Name it, and
-        // the PATH srelens searched — on macOS that is the login shell's PATH
+        // the PATH lensai searched — on macOS that is the login shell's PATH
         // read at startup, which can differ from a terminal's. NotFound also
         // comes from a plugin that is there but can't start (a script whose
         // interpreter is gone), so only a plugin the lookup can't find either
@@ -480,7 +488,7 @@ pub(crate) async fn build_client(paths: &[PathBuf], context: &str) -> Result<Cli
                 && crate::path_lookup::find_on_path(&cmd).is_none() =>
         {
             let path = std::env::var("PATH").unwrap_or_default();
-            format!("exec plugin '{cmd}' was not found on srelens's PATH ({path}): {e}")
+            format!("exec plugin '{cmd}' was not found on lensai's PATH ({path}): {e}")
         }
         _ => e.to_string(),
     })
@@ -488,7 +496,7 @@ pub(crate) async fn build_client(paths: &[PathBuf], context: &str) -> Result<Cli
 
 /// Rewrite `kc` so the user of `in_config_ctx` authenticates with a static
 /// Bearer token — strips any auth-provider/exec so kube-rs won't run a plugin.
-/// (Used for srelens-managed OIDC clusters; the id_token is the Bearer.)
+/// (Used for lensai-managed OIDC clusters; the id_token is the Bearer.)
 fn set_context_bearer(kc: &mut Kubeconfig, in_config_ctx: &str, bearer: &str) {
     let user_name = kc
         .contexts
@@ -984,7 +992,7 @@ mod tests {
     fn tmp_dir(label: &str) -> PathBuf {
         static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "srelens-kubecfg-{label}-{}-{}",
+            "lensai-kubecfg-{label}-{}-{}",
             std::process::id(),
             SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
@@ -1080,12 +1088,12 @@ mod tests {
         // run, would be obvious in the error — plus an unreachable server. The
         // probe must strip the exec (RCE-safety on the shared web server) and
         // fail with a CONNECTION error, never an exec/command error.
-        let yaml = "apiVersion: v1\nkind: Config\ncurrent-context: c\nclusters:\n- name: cl\n  cluster: {server: \"https://127.0.0.1:1\"}\nusers:\n- name: u\n  user:\n    exec:\n      apiVersion: client.authentication.k8s.io/v1beta1\n      command: srelens-should-never-run-this\ncontexts:\n- name: c\n  context: {cluster: cl, user: u}\n";
+        let yaml = "apiVersion: v1\nkind: Config\ncurrent-context: c\nclusters:\n- name: cl\n  cluster: {server: \"https://127.0.0.1:1\"}\nusers:\n- name: u\n  user:\n    exec:\n      apiVersion: client.authentication.k8s.io/v1beta1\n      command: lensai-should-never-run-this\ncontexts:\n- name: c\n  context: {cluster: cl, user: u}\n";
         let out = probe_cluster_from_yaml(yaml, "c").await;
         assert!(!out.reachable);
         let err = out.error.unwrap().to_lowercase();
         assert!(
-            !err.contains("srelens-should-never-run-this"),
+            !err.contains("lensai-should-never-run-this"),
             "exec command must not be run: {err}"
         );
         assert!(
@@ -1116,7 +1124,7 @@ mod tests {
 
         let dir = std::env::temp_dir();
         let path = dir.join(format!(
-            "srelens-clusterinfo-oidc-{}-{}.yaml",
+            "lensai-clusterinfo-oidc-{}-{}.yaml",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1149,7 +1157,7 @@ mod tests {
     fn writes_scoped_kubeconfig_file_0600_single_context() {
         use std::io::Write as _;
         // Two-context kubeconfig fixture.
-        let dir = std::env::temp_dir().join(format!("srelens-cfgtest-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-cfgtest-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let cfg = dir.join("config");
         let mut f = std::fs::File::create(&cfg).unwrap();
@@ -1175,7 +1183,7 @@ mod tests {
     fn single_context_kubeconfig_starts_in_the_namespace_it_is_given() {
         let dir = std::env::temp_dir();
         let path = dir.join(format!(
-            "srelens-single-context-ns-{}-{}.yaml",
+            "lensai-single-context-ns-{}-{}.yaml",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1216,7 +1224,7 @@ mod tests {
     fn single_context_kubeconfig_keeps_only_the_named_context() {
         let dir = std::env::temp_dir();
         let path = dir.join(format!(
-            "srelens-single-context-{}-{}.yaml",
+            "lensai-single-context-{}-{}.yaml",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1264,7 +1272,7 @@ mod tests {
     /// Write `contents` to a unique temp file (pid + nanos) and return its path.
     fn write_temp_kubeconfig(tag: &str, contents: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!(
-            "srelens-config-for-context-{tag}-{}-{}.yaml",
+            "lensai-config-for-context-{tag}-{}-{}.yaml",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1288,7 +1296,7 @@ mod tests {
     async fn a_bare_exec_plugin_that_is_not_on_path_is_named_when_the_client_is_built() {
         // kube-rs only runs the plugin on the first request, and then reports
         // "unable to run auth exec: No such file or directory" — naming nothing.
-        let file = exec_kubeconfig("missing-plugin", "srelens-test-no-such-auth-plugin");
+        let file = exec_kubeconfig("missing-plugin", "lensai-test-no-such-auth-plugin");
 
         let err = match build_client(std::slice::from_ref(&file), "ctx").await {
             Ok(_) => panic!("built a client whose auth plugin is not installed"),
@@ -1297,7 +1305,7 @@ mod tests {
 
         assert!(
             err.contains(
-                "exec plugin 'srelens-test-no-such-auth-plugin' was not found on srelens's PATH"
+                "exec plugin 'lensai-test-no-such-auth-plugin' was not found on lensai's PATH"
             ),
             "got {err}"
         );
@@ -1310,11 +1318,11 @@ mod tests {
         // script whose interpreter is gone, on Windows a `.cmd` named without
         // its extension. A PATH change would fix neither.
         let dir = tempfile::tempdir().unwrap();
-        let plugin = dir.path().join("srelens-test-plugin");
+        let plugin = dir.path().join("lensai-test-plugin");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::write(&plugin, "#!/nonexistent/srelens-test-interpreter\n").unwrap();
+            std::fs::write(&plugin, "#!/nonexistent/lensai-test-interpreter\n").unwrap();
             std::fs::set_permissions(&plugin, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         #[cfg(windows)]
@@ -1455,7 +1463,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn unknown_context_is_reported_as_unreachable() {
         let dir = std::env::temp_dir();
-        let path = dir.join("srelens-connect-test-kubeconfig.yaml");
+        let path = dir.join("lensai-connect-test-kubeconfig.yaml");
         tokio::fs::write(
             &path,
             "clusters:\n  - name: a\n    cluster: { server: https://127.0.0.1:1 }\ncontexts:\n  - name: ctx-a\n    context: { cluster: a }\n",
@@ -1532,7 +1540,7 @@ mod tests {
             "AKS"
         );
         assert_eq!(
-            provider_from_provider_id("kind://docker/srelens-demo/srelens-demo-worker"),
+            provider_from_provider_id("kind://docker/lensai-demo/lensai-demo-worker"),
             "kind"
         );
     }

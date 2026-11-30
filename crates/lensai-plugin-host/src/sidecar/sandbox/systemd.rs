@@ -1,9 +1,9 @@
-//! srelens's own delegated cgroup, on a systemd desktop.
+//! lensai's own delegated cgroup, on a systemd desktop.
 //!
-//! A sidecar's cgroup goes under a cgroup v2 directory delegated to srelens,
-//! with srelens itself in a leaf of it (`linux.rs`). On a systemd desktop the
-//! user manager hands one over: at srelens's first sidecar start, srelens asks
-//! it for a transient scope holding itself, `app-srelens-<pid>.scope`, with
+//! A sidecar's cgroup goes under a cgroup v2 directory delegated to lensai,
+//! with lensai itself in a leaf of it (`linux.rs`). On a systemd desktop the
+//! user manager hands one over: at lensai's first sidecar start, lensai asks
+//! it for a transient scope holding itself, `app-lensai-<pid>.scope`, with
 //! `Delegate=yes`, moves into the scope's `host/` leaf, and enables `memory`
 //! and `cpu` for the scope's children. That is the layout the
 //! `sandbox-conformance` CI job builds by hand. Where it cannot, the sidecar is
@@ -18,14 +18,14 @@ use std::time::Duration;
 /// The controllers a sidecar's limits need, as `cgroup.controllers` names them.
 const CONTROLLERS: [&str; 2] = ["memory", "cpu"];
 
-/// srelens's own leaf in its scope, beside its sidecars' cgroups.
+/// lensai's own leaf in its scope, beside its sidecars' cgroups.
 const LEAF: &str = "host";
 
-const NOT_UNIFIED: &str = "srelens needs the unified cgroup v2 hierarchy to limit an app's memory and CPU, so it does not run executable apps on this system";
+const NOT_UNIFIED: &str = "lensai needs the unified cgroup v2 hierarchy to limit an app's memory and CPU, so it does not run executable apps on this system";
 
-const NESTED: &str = "srelens runs in a PID namespace of its own, as in a container, where it cannot ask systemd for a cgroup, so it does not run executable apps. Name a delegated cgroup v2 directory in SRELENS_SANDBOX_CGROUP_ROOT";
+const NESTED: &str = "lensai runs in a PID namespace of its own, as in a container, where it cannot ask systemd for a cgroup, so it does not run executable apps. Name a delegated cgroup v2 directory in LENSAI_SANDBOX_CGROUP_ROOT";
 
-/// The scope srelens's sidecars' cgroups go in, made at the first call in this
+/// The scope lensai's sidecars' cgroups go in, made at the first call in this
 /// process. Later calls answer with the first success. A failure is not kept:
 /// the next start tries again, which is safe because every step can be
 /// repeated. It blocks on systemd, as a launch may (`Launcher::launch`); the
@@ -44,7 +44,7 @@ pub(super) fn scope_root() -> Result<PathBuf, String> {
 /// Every step, from wherever this process is now.
 fn adopt() -> Result<PathBuf, String> {
     let status = std::fs::read_to_string("/proc/self/status").map_err(|e| {
-        format!("srelens cannot read /proc/self/status ({e}), so it does not run executable apps")
+        format!("lensai cannot read /proc/self/status ({e}), so it does not run executable apps")
     })?;
     if in_nested_pid_namespace(&status) {
         return Err(NESTED.into());
@@ -67,7 +67,7 @@ fn adopt() -> Result<PathBuf, String> {
 /// This process's cgroup path.
 fn own_cgroup() -> Result<String, String> {
     let text = std::fs::read_to_string("/proc/self/cgroup").map_err(|e| {
-        format!("srelens cannot read /proc/self/cgroup ({e}), so it does not run executable apps")
+        format!("lensai cannot read /proc/self/cgroup ({e}), so it does not run executable apps")
     })?;
     unified_path(&text).map(str::to_owned)
 }
@@ -81,7 +81,7 @@ fn start_scope(unit: &str, pid: u32) -> Result<(), String> {
     let properties: Vec<(&str, Value)> = vec![
         ("PIDs", Value::from(vec![pid])),
         ("Delegate", Value::from(true)),
-        ("Description", Value::from("srelens executable apps")),
+        ("Description", Value::from("lensai executable apps")),
         // A scope that failed is unloaded too, so the next start can ask again.
         ("CollectMode", Value::from("inactive-or-failed")),
     ];
@@ -102,7 +102,7 @@ fn start_scope(unit: &str, pid: u32) -> Result<(), String> {
                 no_user_manager(&e.to_string())
             }
             _ => format!(
-                "The systemd user manager did not make srelens's scope {unit} ({e}), so srelens does not run executable apps"
+                "The systemd user manager did not make lensai's scope {unit} ({e}), so lensai does not run executable apps"
             ),
         })
 }
@@ -118,20 +118,20 @@ fn wait_for(unit: &str) -> Result<String, String> {
         std::thread::sleep(Duration::from_millis(10));
     }
     Err(format!(
-        "systemd did not move srelens into its scope {unit} within 2 seconds, so srelens does not run executable apps"
+        "systemd did not move lensai into its scope {unit} within 2 seconds, so lensai does not run executable apps"
     ))
 }
 
 /// The refusal where no systemd user manager answers.
 fn no_user_manager(error: &str) -> String {
     format!(
-        "srelens could not ask the systemd user manager for a cgroup ({error}), so it does not run executable apps. They need a systemd desktop session, or a delegated cgroup v2 directory named in SRELENS_SANDBOX_CGROUP_ROOT"
+        "lensai could not ask the systemd user manager for a cgroup ({error}), so it does not run executable apps. They need a systemd desktop session, or a delegated cgroup v2 directory named in LENSAI_SANDBOX_CGROUP_ROOT"
     )
 }
 
-/// The scope srelens asks for, named by the XDG convention for an app's scope.
+/// The scope lensai asks for, named by the XDG convention for an app's scope.
 fn unit_name(pid: u32) -> String {
-    format!("app-srelens-{pid}.scope")
+    format!("app-lensai-{pid}.scope")
 }
 
 /// The cgroup path in `/proc/self/cgroup`, when this process is in the unified
@@ -157,7 +157,7 @@ fn in_nested_pid_namespace(status: &str) -> bool {
 }
 
 /// The scope's path when `path` is already in it, at its root or in its leaf:
-/// an earlier start made it, or failed after systemd moved srelens there.
+/// an earlier start made it, or failed after systemd moved lensai there.
 fn scope_of<'a>(path: &'a str, unit: &str) -> Option<&'a str> {
     let scope = path
         .strip_suffix(LEAF)
@@ -172,7 +172,7 @@ fn scope_of<'a>(path: &'a str, unit: &str) -> Option<&'a str> {
 
 /// Make `scope` a root sidecars' cgroups can go under: check that it has the
 /// controllers their limits need, move every process in it into its leaf —
-/// srelens, and any child it started since systemd moved it, which would
+/// lensai, and any child it started since systemd moved it, which would
 /// otherwise make the next write fail with `EBUSY` — then enable the
 /// controllers for its children. Each step can be repeated. `write` is the
 /// cgroup filesystem's writer, passed in so a test can stand in for it.
@@ -180,7 +180,7 @@ fn prepare(scope: &Path, write: impl Fn(&Path, &str) -> io::Result<()>) -> Resul
     let read = |file: &str| {
         std::fs::read_to_string(scope.join(file)).map_err(|e| {
             format!(
-                "srelens cannot read {}/{file} ({e}), so it does not run executable apps",
+                "lensai cannot read {}/{file} ({e}), so it does not run executable apps",
                 scope.display()
             )
         })
@@ -197,7 +197,7 @@ fn prepare(scope: &Path, write: impl Fn(&Path, &str) -> io::Result<()>) -> Resul
     match std::fs::create_dir(&leaf) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => {
             return Err(format!(
-                "srelens cannot create its cgroup {} ({e}), so it does not run executable apps",
+                "lensai cannot create its cgroup {} ({e}), so it does not run executable apps",
                 leaf.display()
             ))
         }
@@ -209,7 +209,7 @@ fn prepare(scope: &Path, write: impl Fn(&Path, &str) -> io::Result<()>) -> Resul
             Err(e) if e.raw_os_error() == Some(libc::ESRCH) => {}
             Err(e) => {
                 return Err(format!(
-                    "srelens cannot move process {pid} into its cgroup {} ({e}), so it does not run executable apps",
+                    "lensai cannot move process {pid} into its cgroup {} ({e}), so it does not run executable apps",
                     leaf.display()
                 ))
             }
@@ -219,7 +219,7 @@ fn prepare(scope: &Path, write: impl Fn(&Path, &str) -> io::Result<()>) -> Resul
     let enable = "+memory +cpu";
     write(&scope.join("cgroup.subtree_control"), enable).map_err(|e| {
         format!(
-            "srelens cannot set {}/cgroup.subtree_control to {enable} ({e}), so it does not run executable apps",
+            "lensai cannot set {}/cgroup.subtree_control to {enable} ({e}), so it does not run executable apps",
             scope.display()
         )
     })
@@ -233,7 +233,7 @@ fn missing_controllers(missing: &[&str]) -> String {
         _ => (missing.join(" and "), "s"),
     };
     format!(
-        "The systemd user manager does not delegate the {names} controller{plural} to this session, so srelens cannot limit an app's memory and CPU and does not run executable apps. systemd before 252, and the RHEL 9 family, do not delegate cpu to user sessions. To delegate it, run `sudo mkdir -p /etc/systemd/system/user@.service.d`, write `[Service]` and `Delegate=pids memory cpu` on two lines to /etc/systemd/system/user@.service.d/delegate.conf, run `sudo systemctl daemon-reload`, then log out and in again"
+        "The systemd user manager does not delegate the {names} controller{plural} to this session, so lensai cannot limit an app's memory and CPU and does not run executable apps. systemd before 252, and the RHEL 9 family, do not delegate cpu to user sessions. To delegate it, run `sudo mkdir -p /etc/systemd/system/user@.service.d`, write `[Service]` and `Delegate=pids memory cpu` on two lines to /etc/systemd/system/user@.service.d/delegate.conf, run `sudo systemctl daemon-reload`, then log out and in again"
     )
 }
 
@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn the_unit_is_named_for_the_app_and_the_process() {
-        assert_eq!(unit_name(4242), "app-srelens-4242.scope");
+        assert_eq!(unit_name(4242), "app-lensai-4242.scope");
     }
 
     #[test]
@@ -264,9 +264,9 @@ mod tests {
 
     #[test]
     fn a_second_pid_in_nspid_is_a_nested_namespace() {
-        assert!(!in_nested_pid_namespace("Name:\tsrelens\nNSpid:\t4242\n"));
-        assert!(in_nested_pid_namespace("Name:\tsrelens\nNSpid:\t4242\t7\n"));
-        assert!(!in_nested_pid_namespace("Name:\tsrelens\n"));
+        assert!(!in_nested_pid_namespace("Name:\tlensai\nNSpid:\t4242\n"));
+        assert!(in_nested_pid_namespace("Name:\tlensai\nNSpid:\t4242\t7\n"));
+        assert!(!in_nested_pid_namespace("Name:\tlensai\n"));
     }
 
     #[test]
@@ -274,22 +274,22 @@ mod tests {
         let unit = unit_name(7);
         let base = "/user.slice/user-1000.slice/user@1000.service/app.slice";
         assert_eq!(
-            scope_of(&format!("{base}/app-srelens-7.scope/host"), &unit),
-            Some(format!("{base}/app-srelens-7.scope").as_str())
+            scope_of(&format!("{base}/app-lensai-7.scope/host"), &unit),
+            Some(format!("{base}/app-lensai-7.scope").as_str())
         );
         // In the scope but not yet its leaf: systemd moved it, and a step after
         // that refused (no cpu controller) or timed out. A retry carries on from
         // here; asking for the scope again would be refused as UnitExists.
         assert_eq!(
-            scope_of(&format!("{base}/app-srelens-7.scope"), &unit),
-            Some(format!("{base}/app-srelens-7.scope").as_str())
+            scope_of(&format!("{base}/app-lensai-7.scope"), &unit),
+            Some(format!("{base}/app-lensai-7.scope").as_str())
         );
         assert_eq!(
-            scope_of(&format!("{base}/app-srelens-8.scope/host"), &unit),
+            scope_of(&format!("{base}/app-lensai-8.scope/host"), &unit),
             None
         );
         assert_eq!(
-            scope_of(&format!("{base}/app-gnome-srelens-7.scope/host"), &unit),
+            scope_of(&format!("{base}/app-gnome-lensai-7.scope/host"), &unit),
             None
         );
     }
@@ -397,7 +397,7 @@ mod tests {
     fn without_a_user_manager_the_refusal_names_the_way_out() {
         let why = no_user_manager("No such file or directory");
         assert!(why.contains("No such file or directory"), "{why}");
-        assert!(why.contains("SRELENS_SANDBOX_CGROUP_ROOT"), "{why}");
+        assert!(why.contains("LENSAI_SANDBOX_CGROUP_ROOT"), "{why}");
         assert!(why.contains("does not run executable apps"), "{why}");
     }
 

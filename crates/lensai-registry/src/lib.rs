@@ -1,5 +1,5 @@
 // Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
+// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
 //! The single place the app registers every backend capability.
 //!
 //! Each capability is exposed automatically through BOTH the Tauri command
@@ -39,7 +39,7 @@ pub use lensai_plugin_host::sidecar::{
     AppIdentity as SidecarApp, Consent as SidecarConsent, ConsentRequest as SidecarConsentRequest,
     NoConsent,
 };
-/// Making `.srelens-extension` packages (#562): what a publisher runs before a release, and
+/// Making `.lensai-extension` packages (#562): what a publisher runs before a release, and
 /// what `cargo run -p lensai-registry --example pack-extension` wraps.
 pub mod extension_package {
     pub use crate::extensions::package::{digest_list, pack, MAX_PACKAGE_BYTES};
@@ -149,7 +149,7 @@ pub fn default_kubeconfig_path() -> PathBuf {
 fn http_get(url: &str) -> Result<Vec<u8>, lensai_kube::toolbox_install::InstallError> {
     use lensai_kube::toolbox_install::{ambient_github_token, github_api_wants_auth, InstallError};
     let client = reqwest::blocking::Client::builder()
-        .user_agent(concat!("srelens/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("lensai/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| InstallError::Download(e.to_string()))?;
     let mut req = client.get(url);
@@ -446,11 +446,11 @@ fn build_with(
         |path| path.is_file(),
     ));
     reg.register(lensai_kube::toolbox::install_kubectl_capability(
-        lensai_kube::toolbox::srelens_bin_dir(),
+        lensai_kube::toolbox::lensai_bin_dir(),
         http_get,
     ));
     reg.register(lensai_kube::toolbox::install_helm_capability(
-        lensai_kube::toolbox::srelens_bin_dir(),
+        lensai_kube::toolbox::lensai_bin_dir(),
         http_get,
     ));
     reg.register(lensai_kube::toolbox::install_krew_capability(
@@ -461,7 +461,7 @@ fn build_with(
     reg.register(lensai_kube::toolbox::status_capability(
         lensai_kube::toolbox::SearchPaths::from_env(),
         vec![
-            lensai_kube::toolbox::srelens_bin_dir(),
+            lensai_kube::toolbox::lensai_bin_dir(),
             lensai_kube::toolbox::krew_bin_dir(),
         ],
         |path| path.is_file(),
@@ -661,7 +661,7 @@ fn build_with(
     reg.register(lensai_kube::manifest::diff_secret_capability(cache.clone()));
     reg.register(lensai_kube::access::can_i_capability(cache.clone()));
     // Collections (#881, #885): pure matching over what the caller hands in.
-    // For srelens's own views only for now: the collections live in the UI's
+    // For lensai's own views only for now: the collections live in the UI's
     // settings, so an agent has nothing to pass them.
     reg.register(lensai_kube::collections::validate_capability().only_in_the_ui());
     reg.register(lensai_kube::collections::resolve_namespaces_capability().only_in_the_ui());
@@ -778,11 +778,12 @@ fn broker_only(cache: Arc<ClientCache>, network: BrokeredNetwork) -> Vec<Capabil
 /// Build the registry using a caller-provided client cache with the host's
 /// default kubeconfig discovery (desktop + MCP behavior, unchanged).
 pub fn build_registry_with(cache: Arc<ClientCache>) -> Registry {
-    build_registry_with_paths_and_settings(
-        cache,
-        default_kubeconfig_paths(),
-        default_settings_path(),
-    )
+    let settings = default_settings_path();
+    // A settings file from before the rename is copied once; a failed copy leaves the defaults.
+    if let (Some(path), Some(legacy)) = (&settings, settings::legacy_settings_path()) {
+        let _ = settings::migrate_legacy_settings(path, &legacy);
+    }
+    build_registry_with_paths_and_settings(cache, default_kubeconfig_paths(), settings)
 }
 
 /// The real resource kind resolver, over `lensai_kube::manifest::gvk_for`.
@@ -1034,7 +1035,7 @@ mod tests {
         );
     }
 
-    /// An app's logs and runtime metrics are local (#575): srelens's own UI
+    /// An app's logs and runtime metrics are local (#575): lensai's own UI
     /// reads them, and nothing sends them anywhere. The one path out of the
     /// registry to someone else is MCP, whose agent hands its context to an
     /// LLM provider; so they are not tools. Exactly these two are UI-only: a
@@ -1408,7 +1409,7 @@ mod tests {
 
     /// A web user's registry (#515) has every capability the desktop's has except the
     /// desktop settings file's, which the web keeps as per-user SQLite rows.
-    /// (Upstream also held this list to srelens's TypeScript `HOST_ONLY_CAPABILITY_IDS`;
+    /// (Upstream also held this list to lensai's TypeScript `HOST_ONLY_CAPABILITY_IDS`;
     /// that half reads a file we do not have and was not imported.)
     #[test]
     fn a_web_users_registry_has_apps_but_no_desktop_settings() {
@@ -1677,7 +1678,7 @@ mod tests {
     fn capability_catalog_json_is_in_sync() {
         // The committed JSON is the bridge to the frontend palette audit. It MUST
         // equal the live registry; regenerate with `UPDATE_CATALOG=1 cargo test`.
-        // Lives with the service layer it describes (@srelens/core), which is
+        // Lives with the service layer it describes (@lensai/core), which is
         // what the frontend palette audit reads.
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),

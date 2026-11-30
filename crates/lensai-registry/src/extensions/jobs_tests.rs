@@ -134,7 +134,7 @@ async fn controlled_server(
                     result["status"] = status;
                     if matches!(scenario, Scenario::ReplacedAfterLostReply) {
                         result["metadata"]["uid"] = json!("unrelated");
-                        result["metadata"]["labels"] = json!({"srelens.io/run":"another-run"});
+                        result["metadata"]["labels"] = json!({"lensai.io/run":"another-run"});
                     }
                     result.to_string()
                 } else if resource == "/api/v1/namespaces/team/pods" {
@@ -390,11 +390,11 @@ async fn dropping_a_running_job_deletes_only_its_uid_and_releases_the_active_slo
 // Explicit local acceptance only: never runs in the default suite or against
 // the current context. The dedicated kind namespace is created by the caller.
 #[tokio::test]
-#[ignore = "creates a scoped scanner Job in kind-srelens-demo/srelens-trivy-test"]
+#[ignore = "creates a scoped scanner Job in kind-lensai-demo/lensai-trivy-test"]
 async fn live_kind_namespace_scan_uses_the_constrained_runner() {
     let client =
         lensai_kube::client_cache::ClientCache::new_many(crate::default_kubeconfig_paths())
-            .get("kind-srelens-demo")
+            .get("kind-lensai-demo")
             .await
             .unwrap();
     let template: JobTemplate = serde_json::from_value(json!({
@@ -426,16 +426,16 @@ async fn live_kind_namespace_scan_uses_the_constrained_runner() {
     let run = run_id();
     let job = build_job(
         "org.example.job-proof",
-        "srelens-trivy-test",
+        "lensai-trivy-test",
         &run,
         &template,
-        &BTreeMap::from([("namespace".into(), "srelens-trivy-test".into())]),
+        &BTreeMap::from([("namespace".into(), "lensai-trivy-test".into())]),
     )
     .unwrap();
     let data = tempfile::tempdir().unwrap();
     let result = run_job(
         client,
-        "srelens-trivy-test",
+        "lensai-trivy-test",
         &run,
         job,
         &template,
@@ -445,7 +445,7 @@ async fn live_kind_namespace_scan_uses_the_constrained_runner() {
     .await
     .unwrap();
     let raw = std::fs::read(data.path().join(&result.path)).unwrap();
-    let evidence = Path::new("/private/tmp/srelens-executable-512-evidence");
+    let evidence = Path::new("/private/tmp/lensai-executable-512-evidence");
     std::fs::write(evidence.join("trivy-job-live-namespace.json"), &raw).unwrap();
     std::fs::write(
         evidence.join("trivy-job-live-result.json"),

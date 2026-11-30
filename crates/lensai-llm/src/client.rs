@@ -90,7 +90,7 @@ impl Provider for HttpProvider {
         on_item: &mut (dyn FnMut(StreamItem) + Send),
     ) -> Result<(), LlmError> {
         // Same identity/scope the CLI agents get — operate the cluster only
-        // through the srelens MCP tools, no local filesystem/shell.
+        // through the lensai MCP tools, no local filesystem/shell.
         let system = lensai_agent_cli::adapter::BASE_SYSTEM_PROMPT;
         let (url, body, mut parser) = match self.config.kind {
             ProviderKind::Anthropic => (

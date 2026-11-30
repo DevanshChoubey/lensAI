@@ -67,7 +67,7 @@ impl DataDir {
         match std::fs::symlink_metadata(&path) {
             Ok(meta) if meta.file_type().is_symlink() => {
                 return Err(io::Error::other(format!(
-                    "the app's data directory {} is a symbolic link, which srelens does not follow",
+                    "the app's data directory {} is a symbolic link, which lensai does not follow",
                     path.display()
                 )))
             }
@@ -294,7 +294,7 @@ pub fn measure(path: &Path, max_entries: u64) -> io::Result<Usage> {
 /// Whether `path` may be a sidecar's data directory under `limits`: a real
 /// directory, not a link; owner-only on Linux and macOS; and within both
 /// limits. Otherwise why not, as a clause the supervisor ends with ", so
-/// srelens did not start it" or ", so srelens stopped it".
+/// lensai did not start it" or ", so lensai stopped it".
 pub fn check(path: &Path, limits: &Limits) -> Result<(), String> {
     let meta = std::fs::symlink_metadata(path).map_err(|e| {
         format!(
@@ -340,7 +340,7 @@ pub fn check(path: &Path, limits: &Limits) -> Result<(), String> {
     })?;
     if usage.entries > limits.data_entries {
         return Err(format!(
-            "The extension's data directory holds more than {} files and directories, the most srelens allows",
+            "The extension's data directory holds more than {} files and directories, the most lensai allows",
             limits.data_entries
         ));
     }

@@ -101,7 +101,7 @@ fn a_policy_is_checked_whole_and_what_it_leaves_out_is_allowed() {
             "allowExecutableApps":false,"requiredApps":[]})
     );
     let written = json!({"allowedApps":["org.example.argocd"],"blockedApps":["org.example.other"],
-        "allowedPublishers":["srelens"],"allowUnsignedApps":false,
+        "allowedPublishers":["lensai"],"allowUnsignedApps":false,
         "allowedCapabilities":["k8s.annotate","k8s.listCustomResource","network.http"],
         "allowWriteActions":false,"networkCeiling":["api.example.com","*.corp.example.com:8443","[::1]"],
         "allowExecutableApps":false,"requiredApps":["org.example.argocd"]});
@@ -123,7 +123,7 @@ fn a_policy_is_checked_whole_and_what_it_leaves_out_is_allowed() {
         ),
         (
             json!({"allowedPublishers":["acme"]}),
-            "\"acme\" is not a publisher this host trusts (srelens",
+            "\"acme\" is not a publisher this host trusts (lensai",
         ),
         (
             json!({"allowedCapabilities":["k8s.listPods"]}),
@@ -336,7 +336,7 @@ async fn publishers_and_unsigned_apps_are_the_policys_to_allow() {
     let apps = governed(dir.path(), &rules);
     let error = refused(install_local(&apps));
     assert!(error.contains("allows only signed apps"), "{error}");
-    // Published bytes, signed by srelens.
+    // Published bytes, signed by lensai.
     let signed = json!({"action":"install",
         "manifest":include_str!("../../tests/fixtures/argocd-0.3.0-manifest.json"),
         "signature":include_bytes!("../../tests/fixtures/argocd-0.3.0-manifest.sig").to_vec(),
@@ -346,17 +346,17 @@ async fn publishers_and_unsigned_apps_are_the_policys_to_allow() {
     ));
     let error = refused(change(&apps, signed.clone()));
     assert!(
-        error.contains("does not allow apps signed by srelens"),
+        error.contains("does not allow apps signed by lensai"),
         "{error}"
     );
     rules.replace(policy(
-        json!({"allowUnsignedApps":false,"allowedPublishers":["srelens"]}),
+        json!({"allowUnsignedApps":false,"allowedPublishers":["lensai"]}),
     ));
     let state = change(&apps, signed).unwrap();
     assert!(state.plugins[0].enabled && state.plugins[0].policy_blocked.is_none());
 
     // A signature that no longer verifies is no signature, to the policy as to
-    // everything else: the app is refused as unsigned, not as srelens's.
+    // everything else: the app is refused as unsigned, not as lensai's.
     let path = dir.path().join("extensions.json");
     let mut stored: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     stored["plugins"][0]["signatureProof"]["signature"][0] = json!(0);
@@ -380,8 +380,8 @@ fn a_catalog_delegated_publisher_is_held_to_the_publishers_the_policy_allows() {
     let (source, signature, key_id) = signed_by_example_labs(id);
     let install = json!({"action":"install","manifest":source,"signature":signature,
         "keyId":key_id,"grants":["k8s.listCustomResource"]});
-    let only_srelens = || policy(json!({"allowedPublishers":["srelens"]}));
-    let rules = SharedPolicy::new(only_srelens());
+    let only_lensai = || policy(json!({"allowedPublishers":["lensai"]}));
+    let rules = SharedPolicy::new(only_lensai());
     let apps = governed(dir.path(), &rules);
     let error = refused(change(&apps, install.clone()));
     assert!(
@@ -400,7 +400,7 @@ fn a_catalog_delegated_publisher_is_held_to_the_publishers_the_policy_allows() {
     assert_eq!(app.signed_by.as_ref().unwrap().id, "example");
 
     // Installed before the policy named its publishers, and refused from the next read.
-    rules.replace(only_srelens());
+    rules.replace(only_lensai());
     let state = apps.inventory.read().unwrap();
     let app = state
         .plugins
@@ -415,18 +415,18 @@ fn a_catalog_delegated_publisher_is_held_to_the_publishers_the_policy_allows() {
 }
 
 /// A policy names publishers by the IDs of the delegations this build ships (#559): the
-/// test build's are srelens and the test publisher (#562). A publisher only a catalog
+/// test build's are lensai and the test publisher (#562). A publisher only a catalog
 /// delegates to is not one a policy can name, since the policy is read before any catalog.
 #[test]
 fn a_policy_may_name_the_publishers_this_build_ships() {
     assert_eq!(
         super::app_policy::publisher_ids(),
-        ["srelens", "test-publisher"]
+        ["lensai", "test-publisher"]
     );
-    assert!(AppPolicy::parse(r#"{"allowedPublishers":["srelens","test-publisher"]}"#).is_ok());
+    assert!(AppPolicy::parse(r#"{"allowedPublishers":["lensai","test-publisher"]}"#).is_ok());
     let error = AppPolicy::parse(r#"{"allowedPublishers":["example"]}"#).unwrap_err();
     assert!(
-        error.contains("\"example\" is not a publisher this host trusts (srelens, test-publisher)"),
+        error.contains("\"example\" is not a publisher this host trusts (lensai, test-publisher)"),
         "{error}"
     );
 }

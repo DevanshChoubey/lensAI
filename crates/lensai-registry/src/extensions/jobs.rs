@@ -331,7 +331,7 @@ impl Drop for Cleanup {
                                 Ok(job) => {
                                     let expected = &pending.metadata;
                                     let matches =
-                                        ["srelens.io/app", "srelens.io/run"].iter().all(|key| {
+                                        ["lensai.io/app", "lensai.io/run"].iter().all(|key| {
                                             job.metadata.labels.as_ref().and_then(|m| m.get(*key))
                                                 == expected
                                                     .labels
@@ -341,11 +341,11 @@ impl Drop for Cleanup {
                                             .metadata
                                             .annotations
                                             .as_ref()
-                                            .and_then(|m| m.get("srelens.io/app-id"))
+                                            .and_then(|m| m.get("lensai.io/app-id"))
                                             == expected
                                                 .annotations
                                                 .as_ref()
-                                                .and_then(|m| m.get("srelens.io/app-id"));
+                                                .and_then(|m| m.get("lensai.io/app-id"));
                                     // Admission may add metadata, but never change the
                                     // app/run identity we use to recover ownership.
                                     return if matches {
@@ -440,7 +440,7 @@ async fn run_job(
         .map_err(|_| "The scan Job creation task ended unexpectedly".to_owned())??;
     let task = async {
         if !template.read_rules.is_empty() {
-            let reader = format!("srelens-run-{run}");
+            let reader = format!("lensai-run-{run}");
             let metadata = json!({"name":reader,"namespace":namespace,"ownerReferences":[{"apiVersion":"batch/v1","kind":"Job","name":name,"uid":uid}]});
             let sa: ServiceAccount = serde_json::from_value(json!({"metadata":metadata})).unwrap();
             Api::<ServiceAccount>::namespaced(client.clone(), namespace)
@@ -468,7 +468,7 @@ async fn run_job(
                 .map_err(|e| format!("Could not start the scan worker: {e}"))?;
         }
         let pods: Api<Pod> = Api::namespaced(client.clone(), namespace);
-        let list = ListParams::default().labels(&format!("srelens.io/run={run}"));
+        let list = ListParams::default().labels(&format!("lensai.io/run={run}"));
         let (worker, failure) = loop {
             let current = api
                 .get(&name)
@@ -751,7 +751,7 @@ fn build_job(
         })
         .collect();
     let access = !template.read_rules.is_empty();
-    let name = format!("srelens-run-{run}");
+    let name = format!("lensai-run-{run}");
     let app_hash = format!("{:x}", Sha256::digest(app.as_bytes()));
     let mut volumes = vec![
         json!({"name":"data","emptyDir":{"sizeLimit":"16Gi"}}),
@@ -763,7 +763,7 @@ fn build_job(
     ];
     if access {
         volumes.push(json!({"name":"ready","configMap":{"name":name,"optional":false}}));
-        mounts.push(json!({"name":"ready","mountPath":"/run/srelens-ready","readOnly":true}));
+        mounts.push(json!({"name":"ready","mountPath":"/run/lensai-ready","readOnly":true}));
     }
     let mut pod = json!({
         "restartPolicy":"Never", "automountServiceAccountToken": access,
@@ -782,8 +782,8 @@ fn build_job(
     }
     serde_json::from_value(json!({
         "apiVersion":"batch/v1","kind":"Job",
-        "metadata":{"name":format!("srelens-scan-{run}"),"namespace":namespace,"labels":{"srelens.io/app":&app_hash[..32],"srelens.io/run":run},"annotations":{"srelens.io/app-id":app}},
-        "spec":{"backoffLimit":0,"activeDeadlineSeconds":1200,"ttlSecondsAfterFinished":600,"template":{"metadata":{"labels":{"srelens.io/app":&app_hash[..32],"srelens.io/run":run}},"spec":pod}}
+        "metadata":{"name":format!("lensai-scan-{run}"),"namespace":namespace,"labels":{"lensai.io/app":&app_hash[..32],"lensai.io/run":run},"annotations":{"lensai.io/app-id":app}},
+        "spec":{"backoffLimit":0,"activeDeadlineSeconds":1200,"ttlSecondsAfterFinished":600,"template":{"metadata":{"labels":{"lensai.io/app":&app_hash[..32],"lensai.io/run":run}},"spec":pod}}
     })).map_err(|_| "The constrained Job template could not be built".into())
 }
 
@@ -858,12 +858,12 @@ mod tests {
         assert_ne!(pod.host_ipc, Some(true));
         assert_eq!(
             pod.service_account_name.as_deref(),
-            Some("srelens-run-run-1")
+            Some("lensai-run-run-1")
         );
         assert!(pod.volumes.as_ref().unwrap().iter().any(|v| v
             .config_map
             .as_ref()
-            .is_some_and(|c| c.name == "srelens-run-run-1" && c.optional != Some(true))));
+            .is_some_and(|c| c.name == "lensai-run-run-1" && c.optional != Some(true))));
         let worker = &pod.containers[0];
         assert_eq!(worker.args.as_ref().unwrap().last().unwrap(), "team");
         let security = worker.security_context.as_ref().unwrap();

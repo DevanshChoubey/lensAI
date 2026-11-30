@@ -37,9 +37,9 @@ use std::sync::{Arc, OnceLock};
 
 /// The payload type of each signed document. A signature covers its document's type, so
 /// one made over a publisher delegation cannot pass as a catalog or a root.
-pub(super) const ROOT_TYPE: &str = "application/vnd.srelens.root+json";
-pub(super) const CATALOG_TYPE: &str = "application/vnd.srelens.catalog+json";
-pub(super) const PUBLISHER_TYPE: &str = "application/vnd.srelens.publisher+json";
+pub(super) const ROOT_TYPE: &str = "application/vnd.lensai.root+json";
+pub(super) const CATALOG_TYPE: &str = "application/vnd.lensai.catalog+json";
+pub(super) const PUBLISHER_TYPE: &str = "application/vnd.lensai.publisher+json";
 
 /// The most keys a root lists, a role names or a publisher holds.
 const MAX_KEYS: usize = 16;
@@ -395,7 +395,7 @@ impl Publisher {
 
 /// Whether `id` is in namespace `ns`: the namespace itself, or below it at a label
 /// boundary, so `org.srelens` covers `org.srelens.flux` and not `org.srelensx.flux`.
-/// Namespaces are lowercase; a local manifest's ID may not be, and `org.Srelens.flux` is
+/// Namespaces are lowercase; a local manifest's ID may not be, and `org.Lensai.flux` is
 /// covered too, so a change of case cannot step outside a reservation.
 pub(super) fn covers(ns: &str, id: &str) -> bool {
     let id = id.to_ascii_lowercase();
@@ -611,7 +611,7 @@ const NO_PINNED_ROOT: &str = "This build pins no lensAI root key, so it trusts n
 /// publisher delegations shipped beside it.
 ///
 /// The shipped delegations let apps installed before #559 be verified with no catalog at
-/// hand: their proofs name no delegation, and those were all srelens releases.
+/// hand: their proofs name no delegation, and those were all lensai releases.
 #[derive(Clone)]
 pub struct TrustRoot(Arc<Result<Anchors, String>>);
 
@@ -799,7 +799,7 @@ pub(super) mod testing {
         )
     }
 
-    /// The published srelens release key, delegated `org.srelens`: the delegation every
+    /// The published lensai release key, delegated `org.srelens`: the delegation every
     /// release signed before #559 is verified under.
     pub(crate) fn srelens_publisher() -> Envelope {
         publisher(
@@ -1005,13 +1005,13 @@ mod tests {
     }
 
     #[test]
-    fn the_test_root_verifies_and_ships_the_srelens_delegation() {
+    fn the_test_root_verifies_and_ships_the_lensai_delegation() {
         let root = root();
         assert!(root.unavailable().is_none(), "{root:?}");
         let shipped = root.shipped();
-        let srelens = shipped.owner("org.srelens.flux").unwrap();
+        let lensai = shipped.owner("org.srelens.flux").unwrap();
         assert_eq!(
-            srelens.signer(),
+            lensai.signer(),
             Signer {
                 id: "srelens".into(),
                 name: "srelens".into()
@@ -1021,8 +1021,8 @@ mod tests {
         // The Node script wrote the committed fixture and these helpers sign in Rust; both
         // verify, and name the same key for the same namespace.
         let signed_here = root.publisher(&srelens_publisher()).unwrap();
-        assert_eq!(signed_here.keys, srelens.keys);
-        assert_eq!(signed_here.namespaces, srelens.namespaces);
+        assert_eq!(signed_here.keys, lensai.keys);
+        assert_eq!(signed_here.namespaces, lensai.namespaces);
     }
 
     #[test]
@@ -1063,8 +1063,8 @@ mod tests {
     fn delegations_give_each_app_id_at_most_one_publisher() {
         let root = root();
         let example = root.publisher(&example_publisher()).unwrap();
-        let srelens = root.publisher(&srelens_publisher()).unwrap();
-        let both = Delegations::new(vec![srelens.clone(), example.clone()]).unwrap();
+        let lensai = root.publisher(&srelens_publisher()).unwrap();
+        let both = Delegations::new(vec![lensai.clone(), example.clone()]).unwrap();
         assert_eq!(both.owner("com.example-labs.app").unwrap().id, "example");
         assert_eq!(both.owner("org.srelens.argocd").unwrap().id, "srelens");
         assert!(both.owner("org.srelensx.argocd").is_none());
@@ -1081,7 +1081,7 @@ mod tests {
                 &["org.srelens.flux"],
             ))
             .unwrap();
-        assert!(Delegations::new(vec![srelens.clone(), inside])
+        assert!(Delegations::new(vec![lensai.clone(), inside])
             .unwrap_err()
             .contains("overlaps"));
         // A key shared between publishers.
@@ -1117,7 +1117,7 @@ mod tests {
             [shipped_key]
         );
         let merged = Delegations::merged(&root.shipped(), &rotated_at(2));
-        // The rotated srelens delegation, and the shipped ones no catalog delegation touches.
+        // The rotated lensai delegation, and the shipped ones no catalog delegation touches.
         assert_eq!(
             merged
                 .publishers()
@@ -1169,7 +1169,7 @@ mod tests {
     /// key whose seed is in this repository.
     /// lensAI's own root, created 2026-11-30 (owner: "just replace the trust key"). The
     /// build must pin a root that verifies at its own threshold, trust none of the keys of
-    /// the srelens root it was imported with, and ship no publisher delegation yet.
+    /// the lensai root it was imported with, and ship no publisher delegation yet.
     #[test]
     fn the_pinned_root_is_lensais_and_trusts_no_srelens_key() {
         let pinned = TrustRoot::open(
@@ -1178,8 +1178,8 @@ mod tests {
         );
         assert_eq!(pinned.unavailable(), None, "the pinned root must verify");
         assert!(pinned.shipped().publishers().is_empty());
-        // The srelens root at rev e46211d: three root keys and its catalog key.
-        let srelens = [
+        // The lensai root at rev e46211d: three root keys and its catalog key.
+        let lensai = [
             "82ef90ce5156675844e4a73fdd9d867a2ef3a8f372836ad1e281f0c62343a9a4",
             "151a130669ba6e0fe9ae39b91ec8efa10db330527838d7e56cb0c0e72cf287db",
             "56d31a41d747e6cd84de3d8ae8cf54eae68c167744be2fc3fd2e34d85f7a4cb6",
@@ -1190,7 +1190,7 @@ mod tests {
             &include_bytes!("trust/publishers.json")[..],
         ] {
             for text in readable(raw) {
-                for old in srelens {
+                for old in lensai {
                     assert!(!text.contains(old), "the pinned root still names {old}");
                 }
             }
@@ -1257,12 +1257,12 @@ mod tests {
             .collect()
     }
 
-    /// The pinned root verifies, and it vouches for no srelens release key.
+    /// The pinned root verifies, and it vouches for no lensai release key.
     ///
     /// provenance: owner decision 2026-11-30 ("just replace the trust key"). Was: the shipped
-    /// delegations gave `org.srelens` to srelens's two release keys, so apps srelens published
+    /// delegations gave `org.srelens` to lensai's two release keys, so apps lensai published
     /// went on verifying (#559, #582). lensAI ships its own root and no delegation, so an app
-    /// signed with either srelens key is no longer trusted.
+    /// signed with either lensai key is no longer trusted.
     #[test]
     fn the_pinned_root_verifies_and_trusts_no_srelens_release_key() {
         let pinned = TrustRoot::open(

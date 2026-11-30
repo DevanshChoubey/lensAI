@@ -1,4 +1,4 @@
-//! The one seam between `lensai-api` and a cluster (rule C3). The srelens implementation talks to
+//! The one seam between `lensai-api` and a cluster (rule C3). The lensai implementation talks to
 //! real API servers; the fixture implementation replays recorded fictional data for tests.
 //!
 //! A backend only reports what happened. It never decides freshness: [`WatchSink`] stamps every

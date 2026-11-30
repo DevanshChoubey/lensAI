@@ -80,7 +80,7 @@ pub(super) fn watch_pods(
     })
 }
 
-/// Maps srelens's connection state to the sink (rule A2). `Live` is not reported: the next
+/// Maps lensai's connection state to the sink (rule A2). `Live` is not reported: the next
 /// update marks the result live.
 pub(super) fn report_status<T: Clone>(status: WatchStatus, sink: &WatchSink<T>) {
     match status {

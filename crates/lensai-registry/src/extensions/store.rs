@@ -61,7 +61,7 @@ pub trait InventoryStore: Send + Sync {
 }
 
 /// The desktop's store: the inventory file, saved durably and locked across processes, so
-/// the app and a headless `srelens mcp` writing the same file never interleave.
+/// the app and a headless `lensai mcp` writing the same file never interleave.
 impl InventoryStore for Path {
     fn key(&self) -> InventoryKey {
         InventoryKey::File(self.to_path_buf())

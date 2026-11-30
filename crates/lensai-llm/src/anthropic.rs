@@ -11,7 +11,7 @@ use crate::types::{StopReason, StreamItem, TokenUsage, ToolCall, ToolDef, Turn};
 
 /// Build the JSON body for `POST /v1/messages` with `stream: true`. `system` is
 /// the base system prompt; `turns` is the running conversation; `tools` are the
-/// srelens MCP tools the model may call.
+/// lensai MCP tools the model may call.
 pub fn build_request(
     model: &str,
     max_tokens: u32,
@@ -361,7 +361,7 @@ mod tests {
         let req = build_request(
             "claude-opus-4-8",
             2048,
-            "you are srelens",
+            "you are lensai",
             &[Turn::User("why is web-0 down?".into())],
             &[tool("k8s_listPods", true), tool("k8s_scale", false)],
         );
@@ -369,7 +369,7 @@ mod tests {
         assert_eq!(req["stream"], true);
         assert_eq!(req["max_tokens"], 2048);
         assert_eq!(req["system"][0]["type"], "text");
-        assert_eq!(req["system"][0]["text"], "you are srelens");
+        assert_eq!(req["system"][0]["text"], "you are lensai");
         assert_eq!(req["system"][0]["cache_control"]["type"], "ephemeral");
         assert_eq!(req["messages"][0]["role"], "user");
         assert_eq!(

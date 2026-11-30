@@ -277,7 +277,7 @@ fn a_digest_list_changed_after_signing_is_refused() {
 
 /// A package signer is held to its publisher's namespaces as a single-file release's is
 /// (#559): the test publisher, delegated `test.signed`, cannot sign a package that names an
-/// app of srelens's, and the signature naming its key does not get it past that.
+/// app of lensai's, and the signature naming its key does not get it past that.
 #[test]
 fn a_package_signed_outside_its_publishers_namespace_is_refused() {
     let mut files = files_of("signed");
@@ -455,7 +455,7 @@ fn large_executable_files_fit_the_new_package_budget() {
 #[test]
 fn declared_binary_sizes_share_the_512_mib_budget() {
     let mut list = json!({
-        "format": "srelens-extension-package", "formatVersion": 1,
+        "format": "lensai-extension-package", "formatVersion": 1,
         "id": "org.example.packaged", "version": "1.0.0", "files": [
             {"path": "bin/darwin-arm64/scan", "size": 256 * 1024 * 1024 - 1, "sha256": "0".repeat(64)},
             {"path": "bin/linux-amd64/scan", "size": 256 * 1024 * 1024, "sha256": "0".repeat(64)},
@@ -548,7 +548,7 @@ fn a_digest_list_is_read_only_in_its_exact_form() {
             with(&|l| l["files"][0]["mode"] = json!(420)),
         ),
         (
-            "not a srelens-extension-package",
+            "not a lensai-extension-package",
             with(&|l| l["format"] = json!("zip")),
         ),
         ("format version 2", with(&|l| l["formatVersion"] = json!(2))),
