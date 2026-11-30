@@ -50,10 +50,10 @@ use lensai_core::{
     SecretValue, Target,
 };
 use rows::{RawRevision, entry_of, newest_row, row_of, summary};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::core::v1::{Namespace, Secret};
-use srelens_kube::kube::api::ListParams;
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::core::v1::{Namespace, Secret};
+use lensai_kube::kube::api::ListParams;
+use lensai_kube::kube::{Api, Client};
 use std::sync::{Arc, Once};
 use store::ReadFail;
 
@@ -61,7 +61,7 @@ use store::ReadFail;
 /// Done once per process; srelens only removes files older than an hour.
 pub(super) fn sweep_once() {
     static ONCE: Once = Once::new();
-    ONCE.call_once(srelens_kube::helm_cli::sweep_stale_temp_files);
+    ONCE.call_once(lensai_kube::helm_cli::sweep_stale_temp_files);
 }
 
 async fn client_for(
@@ -370,7 +370,7 @@ async fn tool_and_config(
         .await
         .map_err(|block| release_error(release, QueryErrorKind::Unsupported, block.reason()))?;
     let paths = cache.paths().await;
-    let file = srelens_kube::connect::write_single_context_kubeconfig(&paths, &release.context.0)
+    let file = lensai_kube::connect::write_single_context_kubeconfig(&paths, &release.context.0)
         .map_err(|message| query_error(&release_target(release), &message))?;
     Ok((tool, file))
 }
@@ -384,7 +384,7 @@ pub(in crate::srelens_backend) fn helm_dry_run(
     let release = release.clone();
     Box::pin(async move {
         let (tool, path) = tool_and_config(&cache, &release, op).await?;
-        let config = srelens_kube::helm_cli::TempFile(path);
+        let config = lensai_kube::helm_cli::TempFile(path);
         run::dry_run(&tool, &release, op, config.path()).await
     })
 }

@@ -1,7 +1,7 @@
 //! Executable apps (#574): the `executable` kind, the sidecar it declares, and the
 //! host's own checks on every operation call.
 use serde_json::{json, Value};
-use srelens_plugin_host::{
+use lensai_plugin_host::{
     host_platform, Manifest, ManifestKind, ValidationCode, MAX_OPERATION_CALL_BYTES,
     SIDECAR_OPERATION, SIDECAR_PLATFORMS,
 };
@@ -302,7 +302,7 @@ fn an_operation_runs_under_the_hosts_row_not_the_apps() {
     let row = SIDECAR_OPERATION;
     assert_eq!(
         (row.read_only, row.requires_confirm, row.destructive, row.sensitive, row.impact),
-        (true, false, false, true, srelens_capability::Impact::Low)
+        (true, false, false, true, lensai_capability::Impact::Low)
     );
 }
 

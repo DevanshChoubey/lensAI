@@ -15,7 +15,7 @@ use lensai_core::{
     AdmissionBody, AdmissionFacts, AdmissionKind, ClientTarget, FailurePolicy, Known, MatchPolicy,
     Operation, PatchType, ReinvocationPolicy, RuleScope, SelectorOp, SideEffects, ValidationAction,
 };
-use srelens_kube::k8s_openapi::serde_json::json;
+use lensai_kube::k8s_openapi::serde_json::json;
 
 #[test]
 fn a_validating_webhook_reads_every_listed_field() {

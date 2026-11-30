@@ -1,10 +1,10 @@
 //! Discovery and dynamic reads shared by the Gateway API and admission views (Wave 13, 13a).
-//! kube is reached only through `srelens_kube::kube` (rule C2).
+//! kube is reached only through `lensai_kube::kube` (rule C2).
 
 use super::kube_error::{CallError, call};
-use srelens_kube::k8s_openapi::serde_json::{self, Value};
-use srelens_kube::kube::api::{ApiResource, DynamicObject, GroupVersionKind, ListParams};
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::k8s_openapi::serde_json::{self, Value};
+use lensai_kube::kube::api::{ApiResource, DynamicObject, GroupVersionKind, ListParams};
+use lensai_kube::kube::{Api, Client};
 use std::collections::BTreeMap;
 
 /// The versions each resource of `group` is served at, by plural name (subresources skipped).

@@ -26,12 +26,12 @@ use crate::actions::target_of;
 use crate::apply::{ReplaceOutcome, ReplacePreview};
 use crate::backend::BoxFuture;
 use lensai_core::{DryRun, ObjectRef, QueryError, QueryErrorKind, Target};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::serde_json;
-use srelens_kube::kube::api::PostParams;
-use srelens_kube::kube::core::{DynamicObject, Request};
-use srelens_kube::kube::{Api, Client};
-use srelens_kube::manifest::get_in_server_order;
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::serde_json;
+use lensai_kube::kube::api::PostParams;
+use lensai_kube::kube::core::{DynamicObject, Request};
+use lensai_kube::kube::{Api, Client};
+use lensai_kube::manifest::get_in_server_order;
 use std::sync::Arc;
 
 /// The query parameter that makes the server reject unknown and duplicate fields.
@@ -469,8 +469,8 @@ mod tests {
     }
 
     fn answered(code: u16, reason: &str, message: &str) -> SendFailure {
-        use srelens_kube::kube::core::Status;
-        SendFailure::Call(CallError::Kube(srelens_kube::kube::Error::Api(Box::new(
+        use lensai_kube::kube::core::Status;
+        SendFailure::Call(CallError::Kube(lensai_kube::kube::Error::Api(Box::new(
             Status::failure(message, reason).with_code(code),
         ))))
     }

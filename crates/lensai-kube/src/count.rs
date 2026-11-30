@@ -33,7 +33,7 @@ use futures::StreamExt;
 use kube::api::{Api, ApiResource, DynamicObject, ListParams};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use tokio::time::Instant;
 
 use crate::client_cache::ClientCache;

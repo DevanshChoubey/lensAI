@@ -13,7 +13,7 @@ use crate::kubeconfig::KubeError;
 use crate::path_lookup::{platform_pathext, resolve_on_path};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -888,7 +888,7 @@ oidc-login      Log in to the cluster via OIDC           yes
 mod capability_tests {
     use super::*;
     use serde_json::json;
-    use srelens_capability::Registry;
+    use lensai_capability::Registry;
 
     /// `name` as the platform names an executable: `kubectl.exe` on Windows.
     fn exe(name: &str) -> String {

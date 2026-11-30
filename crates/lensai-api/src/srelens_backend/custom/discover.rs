@@ -13,13 +13,13 @@ use crate::srelens_backend::kube_error::call;
 use crate::srelens_backend::reads::read_scoped;
 use futures::StreamExt;
 use lensai_core::{Access, ApiGroupKinds, ContextId, CrdKind, QueryResult, ResultScope, Target};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::authorization::v1::ResourceAttributes;
-use srelens_kube::k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::{
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::authorization::v1::ResourceAttributes;
+use lensai_kube::k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::{
     CustomResourceDefinition, CustomResourceDefinitionSpec,
 };
-use srelens_kube::kube::api::ListParams;
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::kube::api::ListParams;
+use lensai_kube::kube::{Api, Client};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

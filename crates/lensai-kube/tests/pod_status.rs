@@ -7,7 +7,7 @@
 //! Add a case there, not a test here.
 
 use serde::Deserialize;
-use srelens_kube::workloads::summarise_pod;
+use lensai_kube::workloads::summarise_pod;
 
 #[derive(Deserialize)]
 struct Case {

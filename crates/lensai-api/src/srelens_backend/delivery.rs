@@ -19,12 +19,12 @@ use lensai_core::{
     KindProbe, ObjectMarks, ObjectRef, QueryError, QueryErrorKind, QueryResult, RawArgoSecret,
     Target, TrackingKnowledge,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::authorization::v1::ResourceAttributes;
-use srelens_kube::k8s_openapi::api::core::v1::{ConfigMap, Secret};
-use srelens_kube::k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
-use srelens_kube::kube::api::{ApiResource, DynamicObject, GroupVersionKind, ListParams};
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::authorization::v1::ResourceAttributes;
+use lensai_kube::k8s_openapi::api::core::v1::{ConfigMap, Secret};
+use lensai_kube::k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
+use lensai_kube::kube::api::{ApiResource, DynamicObject, GroupVersionKind, ListParams};
+use lensai_kube::kube::{Api, Client};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -416,7 +416,7 @@ mod tests {
         // derived: rule D7 (no secret value leaves the backend) and the key list in
         // `lensai_core::ALLOWED_SECRET_KEYS`: `password` and `sshPrivateKey` are never copied.
         let secret = Secret {
-            metadata: srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta {
+            metadata: lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta {
                 name: Some("repo-1".into()),
                 namespace: Some("argocd".into()),
                 labels: Some(BTreeMap::from([(
@@ -428,17 +428,17 @@ mod tests {
             data: Some(BTreeMap::from([
                 (
                     "url".to_owned(),
-                    srelens_kube::k8s_openapi::ByteString(
+                    lensai_kube::k8s_openapi::ByteString(
                         b"https://git.example.com/a.git".to_vec(),
                     ),
                 ),
                 (
                     "password".to_owned(),
-                    srelens_kube::k8s_openapi::ByteString(b"hunter2".to_vec()),
+                    lensai_kube::k8s_openapi::ByteString(b"hunter2".to_vec()),
                 ),
                 (
                     "sshPrivateKey".to_owned(),
-                    srelens_kube::k8s_openapi::ByteString(b"KEY".to_vec()),
+                    lensai_kube::k8s_openapi::ByteString(b"KEY".to_vec()),
                 ),
             ])),
             ..Default::default()

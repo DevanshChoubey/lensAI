@@ -139,7 +139,7 @@ fn the_inventory_writer_refuses_a_secret_value_whatever_path_put_it_there() {
     let mut state = read(&path).unwrap();
     state.plugins[0].settings.insert(
         "token".into(),
-        srelens_plugin_host::secret_reference(ID, "token"),
+        lensai_plugin_host::secret_reference(ID, "token"),
     );
     write(&path, &state).unwrap();
 }
@@ -159,7 +159,7 @@ async fn a_hand_edited_secret_value_is_dropped_on_load_and_then_from_disk() {
             &mut reg,
             path.clone(),
             fake_core(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         reg
     };
@@ -226,9 +226,9 @@ fn an_update_keeps_only_the_settings_the_new_version_accepts() {
 #[tokio::test]
 async fn mcp_never_carries_a_secret_setting_into_a_response_or_the_audit_log() {
     #[derive(Default)]
-    struct Spy(Mutex<Vec<srelens_capability::audit::AuditRecord>>);
-    impl srelens_capability::audit::AuditSink for Spy {
-        fn record(&self, rec: srelens_capability::audit::AuditRecord) {
+    struct Spy(Mutex<Vec<lensai_capability::audit::AuditRecord>>);
+    impl lensai_capability::audit::AuditSink for Spy {
+        fn record(&self, rec: lensai_capability::audit::AuditRecord) {
             self.0.lock().unwrap().push(rec);
         }
     }
@@ -240,21 +240,21 @@ async fn mcp_never_carries_a_secret_setting_into_a_response_or_the_audit_log() {
         &mut reg,
         path.clone(),
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let spy = Arc::new(Spy::default());
-    let server = srelens_mcp::McpServer::new(Arc::new(reg))
-        .with_policy(Arc::new(srelens_mcp::policy::FlagGated::new(true, false)))
+    let server = lensai_capability_mcp::McpServer::new(Arc::new(reg))
+        .with_policy(Arc::new(lensai_capability_mcp::policy::FlagGated::new(true, false)))
         .with_audit(spy.clone());
     let call = |name: &str, arguments: Value| json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}});
-    let refused = srelens_mcp::stdio::handle_request(
+    let refused = lensai_capability_mcp::stdio::handle_request(
         &server,
         &call(
             "extensions.configure",
             json!({"action":"settings","id":ID,"_confirm":true,
                    "settings":{"prometheusUrl":"https://prom","token":SECRET}}),
         ),
-        srelens_mcp::Transport::Stdio,
+        lensai_capability_mcp::Transport::Stdio,
     )
     .await
     .unwrap();
@@ -264,10 +264,10 @@ async fn mcp_never_carries_a_secret_setting_into_a_response_or_the_audit_log() {
         "the MCP response carried it: {refused}"
     );
 
-    let listed = srelens_mcp::stdio::handle_request(
+    let listed = lensai_capability_mcp::stdio::handle_request(
         &server,
         &call("extensions.list", json!({})),
-        srelens_mcp::Transport::Stdio,
+        lensai_capability_mcp::Transport::Stdio,
     )
     .await
     .unwrap();
@@ -300,7 +300,7 @@ fn try_refresh_app(
     settings: Value,
 ) -> Result<(Arc<Registry>, u64), String> {
     let mut core = crate::build_registry_with_paths(
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
         vec![],
     );
     for id in ["k8s.getCustomResource", "k8s.annotate"] {
@@ -311,7 +311,7 @@ fn try_refresh_app(
     super::tests::serve_crds(&mut core, &["applications.argoproj.io/v1alpha1"]);
     let core = Arc::new(core);
     let mut value: Value =
-        serde_json::from_str(include_str!("../../../../examples/extensions/argocd.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
     value["id"] = json!(ID);
     value["settings"] = settings;
     let refresh = value["actions"]
@@ -358,7 +358,7 @@ async fn refresh(
         &mut reg,
         Store::file(path),
         core,
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let binding = read(path).unwrap().plugins[0].manifest.capabilities[0]
         .name
@@ -412,7 +412,7 @@ fn the_annotation_primitive_decides_what_setting_may_fill_its_value() {
     assert!(refused.contains("actions[0].arguments.value"), "{refused}");
     // Nor is `key`, which is not settable at all.
     let mut value: Value =
-        serde_json::from_str(include_str!("../../../../examples/extensions/argocd.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
     value["settings"] = refresh_mode();
     value["actions"][0]["arguments"]["key"] = json!("${settings.refreshMode}");
     let manifest = Manifest::parse(&value.to_string()).unwrap();
@@ -459,7 +459,7 @@ fn a_saved_value_the_primitive_would_refuse_is_refused_when_saved() {
 fn the_access_review_names_the_setting_an_action_writes() {
     let manifest = |settings: Value| {
         let mut value: Value =
-            serde_json::from_str(include_str!("../../../../examples/extensions/argocd.json"))
+            serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json"))
                 .unwrap();
         value["settings"] = settings;
         value["actions"][0]["arguments"]["value"] = json!("${settings.refreshMode}");

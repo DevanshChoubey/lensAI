@@ -2,8 +2,8 @@
 
 use crate::backend::BackendError;
 use lensai_core::{ContextId, ContextInfo};
-use srelens_kube::context_resolve::{SourceConfig, resolve_from};
-use srelens_kube::kube::config::Kubeconfig;
+use lensai_kube::context_resolve::{SourceConfig, resolve_from};
+use lensai_kube::kube::config::Kubeconfig;
 use std::path::PathBuf;
 
 pub(super) fn list_contexts(paths: &[PathBuf]) -> Result<Vec<ContextInfo>, BackendError> {

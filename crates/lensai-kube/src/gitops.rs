@@ -8,7 +8,7 @@ use kube::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -491,7 +491,7 @@ mod tests {
         let err = (res_cap.handler)(json!({})).await.unwrap_err();
         assert!(matches!(
             err,
-            srelens_capability::CapabilityError::InvalidInput(_)
+            lensai_capability::CapabilityError::InvalidInput(_)
         ));
 
         // Invalid resource input (empty context)
@@ -508,7 +508,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             err,
-            srelens_capability::CapabilityError::InvalidInput(_)
+            lensai_capability::CapabilityError::InvalidInput(_)
         ));
 
         // Missing context in cache -> Handler error
@@ -526,7 +526,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             err,
-            srelens_capability::CapabilityError::Handler(_)
+            lensai_capability::CapabilityError::Handler(_)
         ));
     }
 }

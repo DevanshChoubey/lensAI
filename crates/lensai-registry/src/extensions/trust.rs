@@ -31,7 +31,7 @@ use ring::signature::{UnparsedPublicKey, ED25519};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use srelens_plugin_host::is_format_character;
+use lensai_plugin_host::is_format_character;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 

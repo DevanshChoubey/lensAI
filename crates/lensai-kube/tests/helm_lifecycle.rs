@@ -11,7 +11,7 @@
 //!
 //! ```sh
 //! kind create cluster --name srelens-helm-e2e
-//! cargo test -p srelens-kube --test helm_lifecycle -- --ignored --nocapture
+//! cargo test -p lensai-kube --test helm_lifecycle -- --ignored --nocapture
 //! ```
 //!
 //! Override the context with `SRELENS_E2E_CONTEXT`.
@@ -20,10 +20,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
-use srelens_capability::Capability;
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::helm::{get_helm_release_capability, list_helm_releases_capability};
-use srelens_kube::helm_cli::*;
+use lensai_capability::Capability;
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::helm::{get_helm_release_capability, list_helm_releases_capability};
+use lensai_kube::helm_cli::*;
 
 const NS: &str = "srelens-e2e";
 const RELEASE: &str = "e2e-demo";

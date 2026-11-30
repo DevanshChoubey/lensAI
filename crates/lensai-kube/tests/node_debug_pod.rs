@@ -9,8 +9,8 @@
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::debug::{
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::debug::{
     delete_node_debug_pod, node_debug_pod_capability, node_debug_pod_spec, node_debug_pod_uid,
     DebugPodDeleted,
 };
@@ -181,7 +181,7 @@ fn a_debug_pod_is_labelled_as_one() {
 #[tokio::test(flavor = "multi_thread")]
 async fn creating_a_debug_pod_answers_its_uid() {
     let api = Api::start(200).await;
-    let mut registry = srelens_capability::Registry::new();
+    let mut registry = lensai_capability::Registry::new();
     registry.register(node_debug_pod_capability(api.cache()));
     let out = registry
         .invoke("k8s.createNodeDebugPod", json!({ "context": "fake", "node": "node-1" }))

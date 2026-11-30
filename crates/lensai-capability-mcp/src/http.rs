@@ -1160,7 +1160,7 @@ mod tests {
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
     use serde_json::json;
-    use srelens_capability::{Capability, Registry};
+    use lensai_capability::{Capability, Registry};
     use tower::ServiceExt; // oneshot
 
     fn test_server() -> McpServer {
@@ -2215,7 +2215,7 @@ mod tests {
         let saw = Arc::new(Mutex::new(None));
         let mut reg = Registry::new();
         let mut cap = Capability::read_only("danger", "destructive", |_| async { Ok(json!({})) });
-        cap.annotations = srelens_capability::Annotations::MUTATING;
+        cap.annotations = lensai_capability::Annotations::MUTATING;
         reg.register(cap);
         (McpServer::new(Arc::new(reg)).with_policy(Arc::new(Saw(saw.clone()))), saw)
     }

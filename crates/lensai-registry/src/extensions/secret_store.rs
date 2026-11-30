@@ -18,9 +18,9 @@ use super::{read_under, write, Installed, Inventory, Store, TrustRoot};
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
-use srelens_capability::settings::SettingType;
-use srelens_capability::{Annotations, Capability, CapabilityError, Impact, Registry};
-use srelens_plugin_host::{
+use lensai_capability::settings::SettingType;
+use lensai_capability::{Annotations, Capability, CapabilityError, Impact, Registry};
+use lensai_plugin_host::{
     secret_key, secret_reference, SecretStore, SecretValue, SECRET_STORE_PERMISSION,
 };
 use std::collections::BTreeSet;
@@ -301,7 +301,7 @@ pub(super) fn register(reg: &mut Registry, inventory: Store, store: Arc<dyn Secr
                 Some(action @ ("set" | "clear")) => serde_json::json!([action]),
                 _ => Value::Null,
             };
-            let scrub = |why: String| srelens_capability::audit::redact_error(&why, &input, &kept);
+            let scrub = |why: String| lensai_capability::audit::redact_error(&why, &input, &kept);
             typed(input.clone()).await.map_err(|error| match error {
                 CapabilityError::InvalidInput(why) => CapabilityError::InvalidInput(scrub(why)),
                 CapabilityError::Handler(why) => CapabilityError::Handler(scrub(why)),

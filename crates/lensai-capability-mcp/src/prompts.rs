@@ -1328,7 +1328,7 @@ mod tests {
     /// real field is `tail_lines`) and the missing/invented keys in FIX 5/6
     /// ship: tool NAMES are checked against `ALLOWED_TOOLS` above, but until
     /// now argument KEYS were only hand-checked. This builds the real
-    /// registry (`srelens-registry` is a dev-dependency of this crate for
+    /// registry (`lensai-registry` is a dev-dependency of this crate for
     /// exactly this — see the comment in `Cargo.toml`) and asserts every key
     /// a built-in body writes is a real `properties` field of at least one
     /// allowlisted capability's `input_schema`. It does not, and cannot from
@@ -1353,7 +1353,7 @@ mod tests {
     /// the same guarantee.
     #[test]
     fn every_argument_key_in_a_builtin_body_is_a_real_capability_input_field() {
-        let registry = srelens_registry::build_registry();
+        let registry = lensai_registry::build_registry();
         let mut legal_fields: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for cap in registry.entries() {
             if !ALLOWED_TOOLS.contains(&cap.id.as_str()) {
@@ -1452,7 +1452,7 @@ mod tests {
     /// those fields appears as a backtick `key:` token on that same call.
     #[test]
     fn every_call_supplies_every_required_field_of_its_capability() {
-        let registry = srelens_registry::build_registry();
+        let registry = lensai_registry::build_registry();
         let (files, _) = builtins();
 
         let mut total_calls = 0usize;

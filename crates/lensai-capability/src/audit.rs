@@ -3,7 +3,7 @@
 //! capabilities are never written: names and shapes only.
 //!
 //! **This lives beside the registry, not beside a transport.** It used to sit
-//! in `srelens-mcp`, which made the MCP server the only thing that could write
+//! in `lensai-capability-mcp`, which made the MCP server the only thing that could write
 //! a record — so an Argo CD sync clicked in the desktop UI went straight from
 //! `invoke_capability` into [`crate::Registry::invoke`] and left no trace
 //! (#555). The registry is the one place both surfaces meet, so the sink, the
@@ -508,7 +508,7 @@ fn scrub_query(query: &str) -> String {
 /// alternative is a credential on disk.
 ///
 /// The arguments are untrusted and can be large (up to `MAX_REQUEST_BYTES`,
-/// 4 MiB, on either MCP transport — the constant is `srelens_mcp`'s, which
+/// 4 MiB, on either MCP transport — the constant is `lensai_capability_mcp`'s, which
 /// this crate cannot link to without depending on its own dependent), and a
 /// denied call is scrubbed too, so this stays near-linear in the number of
 /// values: membership is a hash lookup, and each distinct hidden value is

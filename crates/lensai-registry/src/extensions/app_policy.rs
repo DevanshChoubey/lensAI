@@ -25,7 +25,7 @@
 use super::{Installed, Inventory, InventoryKey, InventoryLock, InventoryStore, TrustRoot};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_plugin_host::{HostRule, Manifest, ManifestKind, NETWORK_HTTP};
+use lensai_plugin_host::{HostRule, Manifest, ManifestKind, NETWORK_HTTP};
 use std::collections::BTreeSet;
 use std::sync::{Arc, RwLock};
 
@@ -142,12 +142,12 @@ fn grantable() -> impl Iterator<Item = &'static str> {
         "k8s.listCustomResource",
         "k8s.listEvents",
         NETWORK_HTTP,
-        srelens_plugin_host::SECRET_STORE_PERMISSION,
+        lensai_plugin_host::SECRET_STORE_PERMISSION,
     ]
     .into_iter()
-    .chain(srelens_plugin_host::BUILTIN_READERS.iter().copied())
-    .chain(srelens_plugin_host::POD_TARGETS.iter().copied())
-    .chain(srelens_kube::action_primitives::PRIMITIVES.iter().copied())
+    .chain(lensai_plugin_host::BUILTIN_READERS.iter().copied())
+    .chain(lensai_plugin_host::POD_TARGETS.iter().copied())
+    .chain(lensai_kube::action_primitives::PRIMITIVES.iter().copied())
 }
 
 impl TryFrom<Unchecked> for AppPolicy {
@@ -165,7 +165,7 @@ impl TryFrom<Unchecked> for AppPolicy {
         ] {
             for id in ids
                 .into_iter()
-                .filter(|id| !srelens_plugin_host::is_app_id(id))
+                .filter(|id| !lensai_plugin_host::is_app_id(id))
             {
                 problems.push(format!(
                     "{field}: {id:?} is not an app ID; name each app by its exact reverse-domain ID"

@@ -7,8 +7,8 @@
 //! waits. The sandbox itself is checked by `sandbox_conformance.rs`.
 
 use serde_json::json;
-use srelens_plugin_host::sidecar::data::DataDir;
-use srelens_plugin_host::sidecar::{
+use lensai_plugin_host::sidecar::data::DataDir;
+use lensai_plugin_host::sidecar::{
     Enforcement, Exit, LaunchError, Launched, Launcher, Limits, LogSource, NoBroker, Policy,
     RequestError, SidecarCommand, SidecarConfig, SidecarStatus, Supervisor,
 };
@@ -296,10 +296,10 @@ async fn dropping_the_supervisor_kills_a_real_sidecar() {
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 #[tokio::test]
 async fn the_os_sandbox_refuses_to_run_sidecars_here_and_says_why() {
-    use srelens_plugin_host::sidecar::{OsSandbox, SandboxConfig};
+    use lensai_plugin_host::sidecar::{OsSandbox, SandboxConfig};
     let sandbox = OsSandbox::new(SandboxConfig {
         launcher: Some(env!("CARGO_BIN_EXE_srelens-sandbox-launch").into()),
-        cgroup: srelens_plugin_host::sidecar::CgroupRoot::Missing,
+        cgroup: lensai_plugin_host::sidecar::CgroupRoot::Missing,
     });
     let supervisor = Supervisor::start(config(&[]), Arc::new(sandbox), Arc::new(NoBroker));
     let SidecarStatus::Refused { reason } =
@@ -318,10 +318,10 @@ async fn the_os_sandbox_refuses_to_run_sidecars_here_and_says_why() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn without_a_delegated_cgroup_linux_refuses_to_run_sidecars() {
-    use srelens_plugin_host::sidecar::{OsSandbox, SandboxConfig};
+    use lensai_plugin_host::sidecar::{OsSandbox, SandboxConfig};
     let sandbox = OsSandbox::new(SandboxConfig {
         launcher: Some(env!("CARGO_BIN_EXE_srelens-sandbox-launch").into()),
-        cgroup: srelens_plugin_host::sidecar::CgroupRoot::Missing,
+        cgroup: lensai_plugin_host::sidecar::CgroupRoot::Missing,
     });
     let supervisor = Supervisor::start(config(&[]), Arc::new(sandbox), Arc::new(NoBroker));
     let SidecarStatus::Refused { reason } =

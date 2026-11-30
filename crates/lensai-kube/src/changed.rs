@@ -22,7 +22,7 @@ use kube::core::PartialObjectMeta;
 use kube::Api;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError, ReferenceFormat};
+use lensai_capability::{Annotations, Capability, CapabilityError, ReferenceFormat};
 
 use crate::argo::{ArgoApplication, ArgoSyncHistoryItem};
 use crate::client_cache::ClientCache;

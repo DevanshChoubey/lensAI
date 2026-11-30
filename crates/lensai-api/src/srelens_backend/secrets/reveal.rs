@@ -8,10 +8,10 @@ use crate::srelens_backend::access_review::{Verdict, review};
 use crate::srelens_backend::classify::query_error;
 use crate::srelens_backend::kube_error::{CallError, call};
 use lensai_core::{ObjectRef, QueryError, QueryErrorKind, SecretValue, Target, zero_in_place};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::authorization::v1::ResourceAttributes;
-use srelens_kube::k8s_openapi::api::core::v1::Secret;
-use srelens_kube::kube::{self, Api, Client};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::authorization::v1::ResourceAttributes;
+use lensai_kube::k8s_openapi::api::core::v1::Secret;
+use lensai_kube::kube::{self, Api, Client};
 use std::sync::Arc;
 
 /// Whether the secret is still at the version the reveal was confirmed for. `Ok` only when the

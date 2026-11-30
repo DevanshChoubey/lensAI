@@ -10,9 +10,9 @@
 //!   (`Manifest::retain_settings`, called from `mutate`).
 use super::Installed;
 use serde_json::{Map, Value};
-use srelens_capability::settings::SettingType;
-use srelens_capability::Registry;
-use srelens_plugin_host::{secret_reference, Manifest, PluginHost, ValidationErrors};
+use lensai_capability::settings::SettingType;
+use lensai_capability::Registry;
+use lensai_plugin_host::{secret_reference, Manifest, PluginHost, ValidationErrors};
 use std::sync::Arc;
 
 /// The settings to store when a person saves `values`, or every reason not.
@@ -73,7 +73,7 @@ pub(super) fn drop_secret_values(plugin: &mut Installed) {
 pub(super) fn setting_scope(manifest: &Manifest, arguments: &Map<String, Value>) -> String {
     let mut used: Vec<String> = arguments
         .values()
-        .filter_map(|value| srelens_capability::settings::reference(value)?.ok())
+        .filter_map(|value| lensai_capability::settings::reference(value)?.ok())
         .filter_map(|id| manifest.setting(id))
         .map(|setting| {
             let mut declared = serde_json::to_value(setting).unwrap_or(Value::Null);

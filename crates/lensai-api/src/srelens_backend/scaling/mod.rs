@@ -11,7 +11,7 @@ use super::classify::query_error;
 use super::reads::read_value;
 use crate::backend::BoxFuture;
 use lensai_core::{ContextId, QueryResult, ScalingInputs};
-use srelens_kube::client_cache::ClientCache;
+use lensai_kube::client_cache::ClientCache;
 use std::sync::Arc;
 
 /// The trait method of the real backend, expanded inside `impl ClusterBackend for

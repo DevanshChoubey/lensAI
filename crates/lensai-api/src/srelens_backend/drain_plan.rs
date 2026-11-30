@@ -3,8 +3,8 @@
 
 use super::kube_error::CallError;
 use lensai_core::{ActionOutcome, DryRun, QueryError, QueryErrorKind, Target};
-use srelens_kube::k8s_openapi::api::core::v1::Pod;
-use srelens_kube::kube;
+use lensai_kube::k8s_openapi::api::core::v1::Pod;
+use lensai_kube::kube;
 use std::fmt;
 
 /// The annotation the kubelet puts on the API-server mirror of a static pod.
@@ -371,8 +371,8 @@ pub(super) fn outcome(
 mod tests {
     use super::*;
     use lensai_core::ContextId;
-    use srelens_kube::k8s_openapi::serde_json::{Value, from_value, json};
-    use srelens_kube::kube::core::Status;
+    use lensai_kube::k8s_openapi::serde_json::{Value, from_value, json};
+    use lensai_kube::kube::core::Status;
 
     fn target() -> Target {
         Target {

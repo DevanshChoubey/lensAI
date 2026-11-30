@@ -1,6 +1,6 @@
-//! The assistant's transport: [`HttpProvider`], srelens-llm's [`Provider`] over HTTP (Wave 7 B7).
+//! The assistant's transport: [`HttpProvider`], lensai-llm's [`Provider`] over HTTP (Wave 7 B7).
 //!
-//! The request builders and stream parsers are srelens-llm's pure pieces. The transport is ours,
+//! The request builders and stream parsers are lensai-llm's pure pieces. The transport is ours,
 //! because srelens's `HttpProvider` carries its own system prompt, keeps the key in a plain
 //! `String` inside a `Debug` type, and reports every failure as one string (see
 //! `docs/plans/wave-7.md`, "What srelens does"). Here:
@@ -32,7 +32,7 @@ use async_trait::async_trait;
 use lensai_core::{AssistantError, Clock, ProviderKind as SettingKind, SystemClock};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::{RequestBuilder, Response, Url};
-use srelens_llm::{
+use lensai_llm::{
     LlmError, ModelInfo, Provider, ProviderConfig as SrelensDefaults, ProviderKind, StreamItem,
     ToolDef, Turn,
 };
@@ -319,7 +319,7 @@ impl HttpProvider {
                 "the saved key has characters that cannot be sent in a header",
             )
         };
-        for (name, value) in srelens_llm::HttpProvider::auth_headers(self.kind, key.expose()) {
+        for (name, value) in lensai_llm::HttpProvider::auth_headers(self.kind, key.expose()) {
             let name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| unusable())?;
             let made = HeaderValue::from_str(&value);
             let mut bytes = value.into_bytes();

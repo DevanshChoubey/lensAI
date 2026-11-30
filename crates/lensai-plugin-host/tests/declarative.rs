@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
-use srelens_capability::{Annotations, Capability, Registry};
-use srelens_plugin_host::{Manifest, PluginHost};
+use lensai_capability::{Annotations, Capability, Registry};
+use lensai_plugin_host::{Manifest, PluginHost};
 use std::sync::Arc;
 
 fn manifest() -> Value {
@@ -36,7 +36,7 @@ async fn plugin_is_callable_through_mcp_with_bound_resource_scope() {
             &["k8s.listCustomResource".into()],
         )
         .unwrap();
-    let mcp = srelens_mcp::McpServer::new(Arc::new(reg));
+    let mcp = lensai_capability_mcp::McpServer::new(Arc::new(reg));
     let id = "plugin/org.example.gitops/applications";
     assert!(mcp.list_tools().iter().any(|tool| tool.name == id));
     assert_eq!(
@@ -99,7 +99,7 @@ async fn revocation_also_blocks_existing_mcp_registry_snapshots() {
             &["k8s.listCustomResource".into()],
         )
         .unwrap();
-    let mcp = srelens_mcp::McpServer::new(Arc::new(reg.clone()));
+    let mcp = lensai_capability_mcp::McpServer::new(Arc::new(reg.clone()));
     installed.unregister(&mut reg);
     assert_eq!(reg.ids(), vec!["k8s.listCustomResource"]);
     assert!(mcp
@@ -132,7 +132,7 @@ fn plugin_cannot_downgrade_core_consent_annotations() {
             .unwrap();
         let id = "plugin/org.example.gitops/applications";
         assert_eq!(reg.get(id).unwrap().annotations, annotation);
-        let mcp = srelens_mcp::McpServer::new(Arc::new(reg));
+        let mcp = lensai_capability_mcp::McpServer::new(Arc::new(reg));
         assert!(mcp.requires_confirm(id));
         assert_eq!(mcp.is_sensitive(id), annotation.sensitive);
     }
@@ -147,7 +147,7 @@ fn plugin_cannot_downgrade_core_consent_annotations() {
 /// wording is the one it would most like to own.
 #[test]
 fn a_binding_carries_the_hosts_level_and_the_hosts_words() {
-    use srelens_capability::Impact;
+    use lensai_capability::Impact;
     let mut reg = core();
     let mut cap = reg.get("k8s.listCustomResource").unwrap().clone();
     cap.annotations = Annotations::DESTRUCTIVE.with_confirm("Drain[ {resource}]?");
@@ -171,7 +171,7 @@ fn a_binding_carries_the_hosts_level_and_the_hosts_words() {
 /// confirming surface as "stop the user for something that changes nothing".
 #[test]
 fn a_binding_of_an_ungated_host_row_is_gated_and_levelled() {
-    use srelens_capability::Impact;
+    use lensai_capability::Impact;
     let mut reg = core();
     let mut cap = reg.get("k8s.listCustomResource").unwrap().clone();
     cap.annotations = Annotations {
@@ -194,7 +194,7 @@ fn a_binding_of_an_ungated_host_row_is_gated_and_levelled() {
 
 #[tokio::test]
 async fn mcp_transport_requires_real_consent_before_dispatch() {
-    use srelens_mcp::{policy::FlagGated, stdio::handle_request, Transport};
+    use lensai_capability_mcp::{policy::FlagGated, stdio::handle_request, Transport};
     let mut core = core();
     let mut cap = core.get("k8s.listCustomResource").unwrap().clone();
     cap.annotations = Annotations::MUTATING;
@@ -208,7 +208,7 @@ async fn mcp_transport_requires_real_consent_before_dispatch() {
             &["k8s.listCustomResource".into()],
         )
         .unwrap();
-    let server = srelens_mcp::McpServer::new(Arc::new(reg))
+    let server = lensai_capability_mcp::McpServer::new(Arc::new(reg))
         .with_policy(Arc::new(FlagGated::new(true, false)));
     let mut request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"plugin/org.example.gitops/applications","arguments":{"context":"staging"}}});
     let denied = handle_request(&server, &request, Transport::Stdio)
@@ -228,11 +228,11 @@ async fn mcp_transport_requires_real_consent_before_dispatch() {
 
 #[test]
 fn gitops_examples_bind_to_the_real_host_contract() {
-    let core = Arc::new(srelens_registry::build_registry());
+    let core = Arc::new(lensai_registry::build_registry());
     let host = PluginHost::new(core);
     for source in [
-        include_str!("../../../examples/extensions/argocd.json"),
-        include_str!("../../../examples/extensions/flux.json"),
+        include_str!("../../../testdata/backend/examples/extensions/argocd.json"),
+        include_str!("../../../testdata/backend/examples/extensions/flux.json"),
     ] {
         let parsed = Manifest::parse(source).unwrap();
         // A reader that lists versions is registered once a cluster resolves it to one
@@ -278,8 +278,8 @@ fn gitops_examples_bind_to_the_real_host_contract() {
 
 #[test]
 fn gitops_examples_declare_curated_inspector_panels() {
-    let flux = Manifest::parse(include_str!("../../../examples/extensions/flux.json")).unwrap();
-    let argo = Manifest::parse(include_str!("../../../examples/extensions/argocd.json")).unwrap();
+    let flux = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/flux.json")).unwrap();
+    let argo = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
     for kind in [
         "kustomize.toolkit.fluxcd.io/Kustomization",
         "helm.toolkit.fluxcd.io/HelmRelease",
@@ -299,9 +299,9 @@ fn gitops_examples_declare_curated_inspector_panels() {
 
 #[test]
 fn the_gitops_examples_resolve_status_with_rules_and_badge_workloads() {
-    use srelens_capability::status::{first_match, resolve_status, NormalizedStatus as S};
-    let flux = Manifest::parse(include_str!("../../../examples/extensions/flux.json")).unwrap();
-    let argo = Manifest::parse(include_str!("../../../examples/extensions/argocd.json")).unwrap();
+    use lensai_capability::status::{first_match, resolve_status, NormalizedStatus as S};
+    let flux = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/flux.json")).unwrap();
+    let argo = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
     for manifest in [&flux, &argo] {
         // Migrated: no page counts by printer-column index any more, and
         // every custom-resource reader's kind has a resolver.
@@ -545,7 +545,7 @@ fn host_accepts_api_03_and_rejects_retired_api_lines() {
 
 #[test]
 fn api_ranges_negotiate_against_every_supported_version() {
-    use srelens_plugin_host::{negotiate_api_version_in, SUPPORTED_API_VERSIONS};
+    use lensai_plugin_host::{negotiate_api_version_in, SUPPORTED_API_VERSIONS};
     let req = |range: &str| semver::VersionReq::parse(range).unwrap();
     let both = ["0.1.0", "0.2.0"];
     let negotiated = |range: &str, supported: &[&str]| {
@@ -575,7 +575,7 @@ fn a_manifest_for_a_newer_api_is_told_the_version_it_needs_not_an_unknown_field(
     let error = Manifest::parse(&newer.to_string()).unwrap_err().to_string();
     assert!(error.contains("requires API ^0.9"), "{error}");
     assert!(
-        error.contains(&srelens_plugin_host::SUPPORTED_API_VERSIONS.join(", ")),
+        error.contains(&lensai_plugin_host::SUPPORTED_API_VERSIONS.join(", ")),
         "{error}"
     );
     // A supported range still gets the strict schema.
@@ -588,7 +588,7 @@ fn a_manifest_for_a_newer_api_is_told_the_version_it_needs_not_an_unknown_field(
 
 #[test]
 fn fields_must_exist_in_every_api_version_the_range_admits() {
-    use srelens_plugin_host::{
+    use lensai_plugin_host::{
         check_api_fields_in, matching_api_versions_in, ApiField, API_FIELDS, SUPPORTED_API_VERSIONS,
     };
     let version = |v: &str| semver::Version::parse(v).unwrap();
@@ -680,7 +680,7 @@ fn fields_must_exist_in_every_api_version_the_range_admits() {
 
 #[test]
 fn stored_manifests_are_rechecked_against_the_hosts_api_fields() {
-    use srelens_plugin_host::ApiField;
+    use lensai_plugin_host::ApiField;
     // An app installed while 0.2 was newest, with a range that also admits 0.3, which
     // later removes a field the app uses.
     let mut value = manifest();

@@ -2,8 +2,8 @@
 
 use super::common::{Meta, age_cell, name_cell, namespace_cell, text, unknown};
 use lensai_core::Cell;
-use srelens_kube::k8s_openapi::api::core::v1::ServiceAccount;
-use srelens_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding, RoleRef, Subject};
+use lensai_kube::k8s_openapi::api::core::v1::ServiceAccount;
+use lensai_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding, RoleRef, Subject};
 
 /// What a binding says that a service account's "Bound roles" count needs: the role it grants
 /// and the service accounts it grants it to.

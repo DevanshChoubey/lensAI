@@ -11,7 +11,7 @@ pub(super) const SCANNER: &str = "org.example.scanner";
 /// A scanner that does its work in its sidecar, shipping a binary for every platform a
 /// package may carry so the tests run wherever the host does.
 pub(super) fn scanner_manifest() -> Value {
-    let binaries: serde_json::Map<String, Value> = srelens_plugin_host::SIDECAR_PLATFORMS
+    let binaries: serde_json::Map<String, Value> = lensai_plugin_host::SIDECAR_PLATFORMS
         .iter()
         .map(|platform| {
             (
@@ -69,7 +69,7 @@ pub(super) fn package_with_binaries(manifest: &Value) -> Vec<u8> {
 
 /// The scanner's package, with the same stand-in binary for every platform.
 pub(super) fn scanner_package() -> Vec<u8> {
-    let paths: Vec<String> = srelens_plugin_host::SIDECAR_PLATFORMS
+    let paths: Vec<String> = lensai_plugin_host::SIDECAR_PLATFORMS
         .iter()
         .map(|platform| format!("bin/{platform}/scanner"))
         .collect();
@@ -199,7 +199,7 @@ async fn an_unsigned_executable_app_needs_the_unsigned_apps_setting_even_without
         &mut reg,
         path.clone(),
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let verified = package::read(
         &scanner_package(),
@@ -291,7 +291,7 @@ fn configure_apps(apps: &Apps, input: Value) -> Result<Inventory, String> {
     super::configure(
         apps,
         fake_core(),
-        &srelens_plugin_host::NoSecretStore,
+        &lensai_plugin_host::NoSecretStore,
         input,
     )
 }

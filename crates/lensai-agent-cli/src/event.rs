@@ -12,7 +12,7 @@ pub enum ToolStatus {
 }
 
 /// Stable prefix the srelens MCP server puts on the text of a consent-denied
-/// tool result (`srelens_mcp::stdio::DENIED_PREFIX` — same value; neither
+/// tool result (`lensai_capability_mcp::stdio::DENIED_PREFIX` — same value; neither
 /// crate depends on the other, and the desktop crate pins the two equal).
 /// CLI transports strip the MCP `_meta` denial marker, so this text is the
 /// only signal that survives an agent CLI's transcript.

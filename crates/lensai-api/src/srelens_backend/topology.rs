@@ -16,16 +16,16 @@ use lensai_core::{
     Clock, ContextId, EnvHostRef, IngressBackend, IngressInput, IngressRule, NamespaceScope,
     PortRef, ResultScope, ServiceInput, Target, TopologyInputs, WorkloadInput, WorkloadKind,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::apps::v1::{DaemonSet, Deployment, StatefulSet};
-use srelens_kube::k8s_openapi::api::core::v1::{Container, PodTemplateSpec, Service};
-use srelens_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
-use srelens_kube::k8s_openapi::api::networking::v1::{
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::apps::v1::{DaemonSet, Deployment, StatefulSet};
+use lensai_kube::k8s_openapi::api::core::v1::{Container, PodTemplateSpec, Service};
+use lensai_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
+use lensai_kube::k8s_openapi::api::networking::v1::{
     Ingress, IngressBackend as KubeBackend, ServiceBackendPort,
 };
-use srelens_kube::k8s_openapi::serde::de::DeserializeOwned;
-use srelens_kube::kube::core::NamespaceResourceScope;
-use srelens_kube::kube::{Api, Resource};
+use lensai_kube::k8s_openapi::serde::de::DeserializeOwned;
+use lensai_kube::kube::core::NamespaceResourceScope;
+use lensai_kube::kube::{Api, Resource};
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -349,7 +349,7 @@ fn count(n: Option<i32>, what: &str) -> Result<u32, String> {
 
 fn workload(
     kind: WorkloadKind,
-    meta: &srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta,
+    meta: &lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta,
     template: Option<&PodTemplateSpec>,
     (desired, ready): (u32, u32),
 ) -> WorkloadInput {

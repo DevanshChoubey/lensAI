@@ -111,7 +111,7 @@ async fn a_package_installs_into_its_private_directory_and_lists_its_logo() {
         &mut reg,
         path.clone(),
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let listed = reg.invoke("extensions.list", json!({})).await.unwrap();
     let icon = listed["plugins"][0]["icon"].as_str().unwrap();
@@ -426,7 +426,7 @@ async fn review_and_install(apps: Apps, archive: &[u8]) -> [Result<Value, String
         &mut reg,
         apps,
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let archive = encode(archive);
     let review = reg
@@ -525,7 +525,7 @@ async fn a_host_that_keeps_no_app_files_refuses_packages_but_can_review_them() {
         &mut reg,
         apps,
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let archive = encode(&packed("example"));
     let review = reg
@@ -566,7 +566,7 @@ async fn a_package_is_reviewed_and_validated_as_installing_it_would_be() {
         &mut reg,
         dir.path().join("extensions.json"),
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     for name in ["example", "signed"] {
         let review = reg
@@ -734,7 +734,7 @@ fn a_package_the_policy_refuses_is_neither_installed_nor_unpacked() {
     let error = match super::configure(
         &apps,
         fake_core(),
-        &srelens_plugin_host::NoSecretStore,
+        &lensai_plugin_host::NoSecretStore,
         input,
     ) {
         Ok(_) => panic!("the policy did not refuse the package"),
@@ -782,7 +782,7 @@ async fn invalid_native_upload_metadata_does_not_consume_the_archive() {
             &mut registry,
             dir.path().join("extensions.json"),
             fake_core(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         let local = streams
             .raw_package_registry(&registry, id, packed("example"))
@@ -799,7 +799,7 @@ async fn invalid_native_upload_metadata_does_not_consume_the_archive() {
 
 #[tokio::test]
 async fn native_package_bytes_preserve_review_install_grants_and_audit_without_base64() {
-    use srelens_capability::audit::{AuditRecord, AuditSink};
+    use lensai_capability::audit::{AuditRecord, AuditSink};
     #[derive(Default)]
     struct Audit(std::sync::Mutex<Vec<AuditRecord>>);
     impl AuditSink for Audit {
@@ -814,7 +814,7 @@ async fn native_package_bytes_preserve_review_install_grants_and_audit_without_b
         &mut registry,
         path.clone(),
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let archive = packed("example");
     let audit = Audit::default();
@@ -826,7 +826,7 @@ async fn native_package_bytes_preserve_review_install_grants_and_audit_without_b
             "extensions.packageManifest",
             json!({"package":""}),
             &audit,
-            srelens_capability::audit::Source::Ui,
+            lensai_capability::audit::Source::Ui,
             "auto",
         )
         .await
@@ -850,7 +850,7 @@ async fn native_package_bytes_preserve_review_install_grants_and_audit_without_b
                 "extensions.configure",
                 json!({"package":"","action":"installPackage","grants":grants}),
                 &audit,
-                srelens_capability::audit::Source::Ui,
+                lensai_capability::audit::Source::Ui,
                 "auto",
             )
             .await;
@@ -899,7 +899,7 @@ async fn native_package_bytes_preserve_review_install_grants_and_audit_without_b
             "extensions.configure",
             json!({"package":"","action":"installPackage","grants":GRANTS}),
             &audit,
-            srelens_capability::audit::Source::Ui,
+            lensai_capability::audit::Source::Ui,
             "auto",
         )
         .await

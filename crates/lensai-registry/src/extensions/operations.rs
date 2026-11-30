@@ -3,7 +3,7 @@ use super::{streams::ExtensionStreams, tools::AppTools};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use srelens_capability::{Annotations, Capability, Registry};
+use lensai_capability::{Annotations, Capability, Registry};
 use std::sync::Arc;
 
 #[derive(Deserialize, JsonSchema)]

@@ -1,9 +1,9 @@
 //! Typed settings (#542): what a manifest may declare, what a person may save
 //! into one, and where the host lets a setting fill a binding argument.
 use serde_json::{json, Map, Value};
-use srelens_capability::settings::SettingType;
-use srelens_capability::{Capability, Registry};
-use srelens_plugin_host::{
+use lensai_capability::settings::SettingType;
+use lensai_capability::{Capability, Registry};
+use lensai_plugin_host::{
     secret_reference, Manifest, PluginHost, ValidationCode, ValidationError,
 };
 use std::sync::{Arc, Mutex};

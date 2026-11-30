@@ -13,14 +13,13 @@ repository = "https://github.com/DevanshChoubey/lensAI"
 # Internal crates
 lensai-core = { path = "crates/lensai-core" }
 lensai-api = { path = "crates/lensai-api" }
-# Kubernetes backend: srelens (MIT), pinned to one commit (rule G1). Used from lensai-api only (C2).
-srelens-registry = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
-srelens-kube = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
+# Kubernetes backend crates. Started from srelens (MIT) at rev e46211d and developed here since
+# 2026-11-30 (docs/engineering-rules.md section G). Used from lensai-api only (C2).
+lensai-registry = { path = "crates/lensai-registry" }
+lensai-kube = { path = "crates/lensai-kube" }
 # LLM transport pieces (request builders, SSE parsers, agent loop) and the agent event types.
-# Same pinned rev as the rest of srelens; lensai-api only (C2). Wave 7 step 0 declares them; tasks A7
-# and B7 wire them.
-srelens-llm = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
-srelens-agent = { git = "https://github.com/srelens/srelens", rev = "e46211d0010d5c68557e085e29fed3709ecf42f6" }
+lensai-llm = { path = "crates/lensai-llm" }
+lensai-agent-cli = { path = "crates/lensai-agent-cli" }
 # HTTP client for the assistant's provider transport (Wave 7 B7). Already in Cargo.lock through
 # srelens; same features as srelens-llm, so nothing new is built. lensai-api only (C3). The crypto
 # provider for https is installed by the binary, never by a library.

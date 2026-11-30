@@ -10,7 +10,7 @@ use super::columns::{
 };
 use super::panels::check_resource_scope;
 use super::*;
-use srelens_plugin_host::{
+use lensai_plugin_host::{
     builtin_link_kind, namespace_name, Binding, BuiltinKind, JoinMatch, LinkRelation, ResourceLink,
 };
 
@@ -259,7 +259,7 @@ pub(super) fn path_references(
         .map(str::to_owned);
     let (group, kind) = link.to.split_once('/').unwrap_or(("", &link.to));
     let mut named = Vec::new();
-    for value in srelens_capability::resolve_each(object, path)? {
+    for value in lensai_capability::resolve_each(object, path)? {
         let reference = match value {
             Value::String(name) if name.is_empty() => continue,
             Value::String(name) => Reference {
@@ -359,7 +359,7 @@ impl<'a> Listed<'a> {
 #[allow(clippy::too_many_arguments)]
 async fn read_listed(
     cache: &JoinCache,
-    client_cache: &srelens_kube::client_cache::ClientCache,
+    client_cache: &lensai_kube::client_cache::ClientCache,
     core: &Registry,
     plugin: &Installed,
     listed: Listed<'_>,
@@ -393,7 +393,7 @@ async fn read_listed(
                 "",
             );
             let (objects, truncated) = cached_objects(cache, key, || {
-                srelens_kube::crds::list_builtin_link_metadata(
+                lensai_kube::crds::list_builtin_link_metadata(
                     client_cache,
                     context,
                     namespace,
@@ -413,7 +413,7 @@ async fn read_listed(
 #[allow(clippy::too_many_arguments)]
 async fn read_from(
     cache: &JoinCache,
-    client_cache: &srelens_kube::client_cache::ClientCache,
+    client_cache: &lensai_kube::client_cache::ClientCache,
     core: &Registry,
     plugin: &Installed,
     link: &ResourceLink,
@@ -569,7 +569,7 @@ pub(super) fn lookup(
 #[allow(clippy::too_many_arguments)]
 async fn resolve_link(
     cache: &JoinCache,
-    client_cache: &srelens_kube::client_cache::ClientCache,
+    client_cache: &lensai_kube::client_cache::ClientCache,
     core: &Registry,
     plugin: &Installed,
     link: &ResourceLink,
@@ -780,7 +780,7 @@ fn reverse_scope(
 #[allow(clippy::too_many_arguments)]
 async fn reverse_sources(
     cache: &JoinCache,
-    client_cache: &srelens_kube::client_cache::ClientCache,
+    client_cache: &lensai_kube::client_cache::ClientCache,
     core: &Registry,
     plugin: &Installed,
     link: &ResourceLink,
@@ -838,7 +838,7 @@ pub(super) fn register(
     reg: &mut Registry,
     path: Store,
     core: Arc<Registry>,
-    client_cache: Arc<srelens_kube::client_cache::ClientCache>,
+    client_cache: Arc<lensai_kube::client_cache::ClientCache>,
     cache: JoinCache,
 ) {
     register_reverse(
@@ -929,7 +929,7 @@ fn register_reverse(
     reg: &mut Registry,
     path: Store,
     core: Arc<Registry>,
-    client_cache: Arc<srelens_kube::client_cache::ClientCache>,
+    client_cache: Arc<lensai_kube::client_cache::ClientCache>,
     cache: JoinCache,
 ) {
     reg.register(Capability::typed::<ResolveLinks, ReverseLinks, _, _>(
@@ -1342,7 +1342,7 @@ mod tests {
             &mut reg,
             path,
             core,
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         (dir, reg, revision)
     }
@@ -1879,8 +1879,8 @@ mod tests {
 
     #[test]
     fn every_builtin_link_kind_is_one_kube_reads_in_that_group() {
-        for builtin in srelens_plugin_host::BUILTIN_LINK_KINDS {
-            let (gvk, namespaced) = srelens_kube::manifest::gvk_for(builtin.kind)
+        for builtin in lensai_plugin_host::BUILTIN_LINK_KINDS {
+            let (gvk, namespaced) = lensai_kube::manifest::gvk_for(builtin.kind)
                 .unwrap_or_else(|| panic!("{} is not a kind kube knows", builtin.kind));
             assert_eq!(
                 (
@@ -1975,10 +1975,10 @@ mod tests {
     /// A cluster with ExternalSecrets (2,500 of them in `busy`), Secrets, an
     /// HTTPRoute, Services and 2,500 Deployments, and every request it was asked.
     fn cluster() -> (
-        srelens_kube::test_support::Client,
-        Arc<std::sync::Mutex<Vec<srelens_kube::test_support::Seen>>>,
+        lensai_kube::test_support::Client,
+        Arc<std::sync::Mutex<Vec<lensai_kube::test_support::Seen>>>,
     ) {
-        srelens_kube::test_support::fake_api(|seen| {
+        lensai_kube::test_support::fake_api(|seen| {
             let list = |items: Vec<Value>| json!({"apiVersion":"v1","kind":"List","metadata":{},"items":items});
             match seen.path.as_str() {
                 "/apis/external-secrets.io/v1beta1/namespaces/team/externalsecrets" => {
@@ -2014,12 +2014,12 @@ mod tests {
         tempfile::TempDir,
         Registry,
         u64,
-        Arc<std::sync::Mutex<Vec<srelens_kube::test_support::Seen>>>,
+        Arc<std::sync::Mutex<Vec<lensai_kube::test_support::Seen>>>,
     ) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("apps.json");
         let mut core = crate::build_registry_with_paths(
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             vec![],
         );
         super::super::tests::serve_crds(
@@ -2062,7 +2062,7 @@ mod tests {
         .plugins[0]
             .revision;
         let (client, seen) = cluster();
-        let clients = srelens_kube::client_cache::ClientCache::new_many(vec![]);
+        let clients = lensai_kube::client_cache::ClientCache::new_many(vec![]);
         clients.preload("fake", client).await;
         let mut reg = Registry::new();
         super::super::register(&mut reg, path, core, clients);

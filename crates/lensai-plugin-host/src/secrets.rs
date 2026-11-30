@@ -12,8 +12,8 @@
 //! declares one today; brokered HTTP (#568) is the first that will.
 use crate::{secret_reference, Manifest, PluginHost};
 use serde_json::{Map, Value};
-use srelens_capability::settings::SettingType;
-use srelens_capability::Capability;
+use lensai_capability::settings::SettingType;
+use lensai_capability::Capability;
 use std::collections::BTreeSet;
 
 /// The permission an app requests to keep secrets in the host's store. A

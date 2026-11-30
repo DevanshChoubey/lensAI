@@ -7,12 +7,12 @@ use lensai_core::{
     ContextId, NamespaceRow, NamespaceScope, PodRow, QueryError, QueryErrorKind, ResultScope,
     Target,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::watch::{
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::watch::{
     NamespaceSummary, WatchStatus, watch_namespaces as srelens_watch_namespaces,
     watch_pods as srelens_watch_pods,
 };
-use srelens_kube::workloads::PodSummary;
+use lensai_kube::workloads::PodSummary;
 use std::sync::Arc;
 
 pub(super) fn watch_namespaces(

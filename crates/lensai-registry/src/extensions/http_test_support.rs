@@ -2,7 +2,7 @@
 //! Tempo, and an unlocked vault: what the `network.http` (#568) and provider
 //! (#569) tests drive the broker's real client against.
 use serde_json::Value;
-use srelens_plugin_host::{HostRule, SecretStore, SecretValue};
+use lensai_plugin_host::{HostRule, SecretStore, SecretValue};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};

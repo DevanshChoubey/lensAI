@@ -1,10 +1,10 @@
 //! A settings-backed expiry window must be checked by the manifest, not treated as a literal.
 use serde_json::{json, Value};
-use srelens_plugin_host::{Manifest, ValidationCode};
+use lensai_plugin_host::{Manifest, ValidationCode};
 
 fn declaration() -> Value {
     let mut value: Value =
-        serde_json::from_str(include_str!("../../../examples/extensions/argocd.json")).unwrap();
+        serde_json::from_str(include_str!("../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
     value["srelensApiVersion"] = json!("^0.7");
     value["settings"] = json!([{
         "id":"expiryWindow", "type":"select", "title":"Warn before expiry",

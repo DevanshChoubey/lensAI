@@ -19,13 +19,13 @@ use super::super::pods::{
 use super::{ExtensionStreams, OpenStreamIn, OpenStreamOut, StreamSourceIn};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use srelens_capability::audit::{AppRef, AuditRecord, AuditSink, Source};
-use srelens_capability::audit::{OUTCOME_OK, OUTCOME_REJECTED};
-use srelens_kube::app_pods::{Output, PodFacts};
-use srelens_kube::logs::Line;
-use srelens_plugin_host::{Binding, Manifest, POD_EXEC, POD_FORWARD, POD_LOGS};
-use srelens_streams::app::{StreamEmitter, StreamOwner, StreamWindow};
-use srelens_streams::EventSink;
+use lensai_capability::audit::{AppRef, AuditRecord, AuditSink, Source};
+use lensai_capability::audit::{OUTCOME_OK, OUTCOME_REJECTED};
+use lensai_kube::app_pods::{Output, PodFacts};
+use lensai_kube::logs::Line;
+use lensai_plugin_host::{Binding, Manifest, POD_EXEC, POD_FORWARD, POD_LOGS};
+use lensai_streams::app::{StreamEmitter, StreamOwner, StreamWindow};
+use lensai_streams::EventSink;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -98,8 +98,8 @@ struct Authority {
 /// What a pod source needs of its stream manager, shared with the source task.
 pub(super) struct ExtensionStreamsParts {
     pub path: super::Store,
-    pub core: Arc<srelens_capability::Registry>,
-    pub cache: Arc<srelens_kube::client_cache::ClientCache>,
+    pub core: Arc<lensai_capability::Registry>,
+    pub cache: Arc<lensai_kube::client_cache::ClientCache>,
 }
 
 impl Authority {
@@ -140,7 +140,7 @@ impl Authority {
                     binding.name, binding.target
                 ))
             }
-            None if !srelens_plugin_host::is_pod_target(&binding.target) => {
+            None if !lensai_plugin_host::is_pod_target(&binding.target) => {
                 return Err(format!(
                     "\"{}\" is a {} binding, not a pod binding",
                     binding.name, binding.target
@@ -205,10 +205,10 @@ fn check_names(
     if pod.is_some_and(|pod| !scope::pod_name(pod)) {
         return Err("Name the pod: a Kubernetes pod name".into());
     }
-    if container.is_some_and(|container| !srelens_plugin_host::namespace_name(container)) {
+    if container.is_some_and(|container| !lensai_plugin_host::namespace_name(container)) {
         return Err("Name the container: 1–63 lowercase letters, digits and -".into());
     }
-    if service.is_some_and(|service| !srelens_plugin_host::namespace_name(service)) {
+    if service.is_some_and(|service| !lensai_plugin_host::namespace_name(service)) {
         return Err("Name the Service: 1–63 lowercase letters, digits and -".into());
     }
     Ok(())
@@ -533,7 +533,7 @@ impl ExtensionStreams {
             context: &context,
             namespace: &input.namespace,
         };
-        let port = srelens_plugin_host::forward_port(&binding)
+        let port = lensai_plugin_host::forward_port(&binding)
             .ok_or_else(|| format!("\"{}\" binds no port", binding.name))?;
         let args = |target: Option<&str>| json!({"capability": capability, "pod": target, "service": service, "port": port});
         let refuse = |why: String| {
@@ -552,7 +552,7 @@ impl ExtensionStreams {
         )
         .await
         .map_err(|why| refuse(why.into()))?;
-        let via_service = srelens_plugin_host::forward_via_service(&binding);
+        let via_service = lensai_plugin_host::forward_via_service(&binding);
         let (facts, remote) = match (via_service, pod, service) {
             (false, Some(pod), None) => {
                 let facts = scope::admitted_pod(cluster.as_ref(), &context, &scope, &input.id, pod)
@@ -651,7 +651,7 @@ struct LogFollow {
     binding: Binding,
     scope: Scope,
     cluster: Arc<dyn PodCluster>,
-    core: Arc<srelens_capability::Registry>,
+    core: Arc<lensai_capability::Registry>,
     authority: Authority,
     timing: PodTiming,
     inventory: tokio::sync::watch::Receiver<u64>,
@@ -788,7 +788,7 @@ impl LogFollow {
                 }
             }
             if let Err(why) = &ended {
-                if srelens_kube::watch::is_forbidden_kind_watch_error(why) {
+                if lensai_kube::watch::is_forbidden_kind_watch_error(why) {
                     return Err(why.clone());
                 }
             }
@@ -976,7 +976,7 @@ struct Forward {
     binding: Binding,
     scope: Scope,
     cluster: Arc<dyn PodCluster>,
-    core: Arc<srelens_capability::Registry>,
+    core: Arc<lensai_capability::Registry>,
     app: String,
     authority: Authority,
     timing: PodTiming,

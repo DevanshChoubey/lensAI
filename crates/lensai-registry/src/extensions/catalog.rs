@@ -7,7 +7,7 @@ use super::signing::{self, ReleaseSignature, MAX_RELEASE_SIGNATURE};
 use super::trust::{Delegations, Envelope, Signer, TrustRoot, CATALOG_TYPE, MAX_PUBLISHERS};
 use super::*;
 use sha2::{Digest, Sha256};
-use srelens_plugin_host::{
+use lensai_plugin_host::{
     is_format_character, negotiate_api_version_in, MAX_MANIFEST_BYTES, SUPPORTED_API_VERSIONS,
 };
 use std::{
@@ -301,7 +301,7 @@ pub(super) fn parse_catalog(raw: &[u8]) -> Result<Catalog, String> {
         // A format character, such as a right-to-left override, can make one app's name
         // display as another's, and a control character can hide or reshape the rest of
         // the line. The catalog's name, description and license are rendered as a manifest
-        // label is, so they are held to the same rule (`label` in srelens-plugin-host).
+        // label is, so they are held to the same rule (`label` in lensai-plugin-host).
         if [&entry.name, &entry.description, &entry.license]
             .iter()
             .any(|s| s.chars().any(|c| c.is_control() || is_format_character(c)))
@@ -2001,10 +2001,10 @@ mod tests {
             .unwrap()
             .snapshot();
         let value = serde_json::to_value(&state).unwrap();
-        let supported = json!(srelens_plugin_host::SUPPORTED_API_VERSIONS);
+        let supported = json!(lensai_plugin_host::SUPPORTED_API_VERSIONS);
         assert_eq!(value["hostApiVersions"], supported);
         // The singular field stays for API 0.1 clients, as the newest supported version.
-        let newest = json!(srelens_plugin_host::SUPPORTED_API_VERSIONS.last().unwrap());
+        let newest = json!(lensai_plugin_host::SUPPORTED_API_VERSIONS.last().unwrap());
         assert_eq!(value["hostApiVersion"], newest);
         // A cache a host wrote before #559 holds an unsigned catalog. However fresh, it is
         // not trusted: the signed catalog is fetched, and without one nothing is shown.
@@ -2109,8 +2109,8 @@ mod tests {
         // an unknown field; this host offers them, and still offers the 0.3 line.
         let only_0_3 = ["0.3.0"];
         for example in [
-            include_str!("../../../../examples/extensions/argocd.json"),
-            include_str!("../../../../examples/extensions/flux.json"),
+            include_str!("../../../../testdata/backend/examples/extensions/argocd.json"),
+            include_str!("../../../../testdata/backend/examples/extensions/flux.json"),
         ] {
             let example: Value = serde_json::from_str(example).unwrap();
             let range = example["srelensApiVersion"].as_str().unwrap();
@@ -2135,7 +2135,7 @@ mod tests {
         let loaded = load(&dir.path().join("cache.json"), &trust, true).unwrap();
         assert!(!loaded.stale, "{:?}", loaded.error);
         let core = Arc::new(crate::build_registry_with_paths(
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             vec![],
         ));
         let delegations = Delegations::merged(&trust.shipped(), &loaded.verified.delegations);

@@ -11,10 +11,10 @@ use lensai_core::{
     ConditionStatus, ContextId, NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint,
     TaintEffect, Target,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::core::v1::{Node, NodeCondition as KubeCondition};
-use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
-use srelens_kube::kube::Api;
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::core::v1::{Node, NodeCondition as KubeCondition};
+use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
+use lensai_kube::kube::Api;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -184,7 +184,7 @@ pub(super) fn node_row(node: &Node) -> Result<NodeRow, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_kube::k8s_openapi::serde_json::{Value, from_value, json};
+    use lensai_kube::k8s_openapi::serde_json::{Value, from_value, json};
     use std::time::{Duration, UNIX_EPOCH};
 
     // provenance of every fixture here: derived from the Kubernetes API reference for core/v1

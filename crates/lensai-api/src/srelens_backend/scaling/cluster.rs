@@ -1,6 +1,6 @@
 //! The built-in reads behind the scaling views (Wave 11): workloads, unschedulable pods and the
 //! events that explain them, HPAs, and each node's do-not-disrupt mark. Typed objects from
-//! `k8s-openapi`; kube is reached only through `srelens_kube` (rule C2).
+//! `k8s-openapi`; kube is reached only through `lensai_kube` (rule C2).
 
 use super::super::convert::system_time;
 use super::super::kube_error::{CallError, call};
@@ -10,12 +10,12 @@ use lensai_core::{
     ContextId, HpaDetail, NodeMark, OwnerLink, PendingPod, PodEvent, Protection, ScalableKind,
     Target, ToolRead, WorkloadInfo, WorkloadRef, managed_by,
 };
-use srelens_kube::k8s_openapi::api::apps::v1::{Deployment, ReplicaSet, StatefulSet};
-use srelens_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
-use srelens_kube::k8s_openapi::api::core::v1::{Event, Node, Pod};
-use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference;
-use srelens_kube::kube::api::ListParams;
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::k8s_openapi::api::apps::v1::{Deployment, ReplicaSet, StatefulSet};
+use lensai_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
+use lensai_kube::k8s_openapi::api::core::v1::{Event, Node, Pod};
+use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference;
+use lensai_kube::kube::api::ListParams;
+use lensai_kube::kube::{Api, Client};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn target(context: &ContextId, kind: &str) -> Target {
@@ -79,7 +79,7 @@ pub(super) async fn workloads(client: &Client) -> Result<Vec<WorkloadInfo>, Call
 /// guess. An object without a name, namespace or version is left out: it cannot be bound to.
 fn info(
     kind: ScalableKind,
-    m: &srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta,
+    m: &lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta,
     spec: Option<i32>,
     status: Option<i32>,
     ready: Option<i32>,

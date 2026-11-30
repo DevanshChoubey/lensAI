@@ -22,12 +22,12 @@ use super::write_error::describe;
 use crate::actions::target_of;
 use crate::backend::{BoxFuture, ForwardPod};
 use lensai_core::{ObjectRef, QueryError, QueryErrorKind, ResourceKind, Target};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::core::v1::{Pod, Service};
-use srelens_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
-use srelens_kube::k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
-use srelens_kube::kube::api::{ListParams, Portforwarder};
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::core::v1::{Pod, Service};
+use lensai_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
+use lensai_kube::k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
+use lensai_kube::kube::api::{ListParams, Portforwarder};
+use lensai_kube::kube::{Api, Client};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -409,7 +409,7 @@ pub(super) fn port_forward(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_kube::k8s_openapi::serde_json::{self, json};
+    use lensai_kube::k8s_openapi::serde_json::{self, json};
 
     fn slices(value: serde_json::Value) -> Vec<EndpointSlice> {
         serde_json::from_value(value).expect("slices")

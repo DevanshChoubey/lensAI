@@ -2,7 +2,7 @@
 use super::{crd, resolver_app, Store};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError, Registry};
+use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -43,7 +43,7 @@ pub(super) fn register(
     reg: &mut Registry,
     store: Store,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
 ) {
     reg.register(Capability::typed::<AvailabilityIn, AvailabilityOut, _, _>(
         "extensions.bindingAvailability",
@@ -118,7 +118,7 @@ pub(super) fn register(
                             },
                         }
                     } else if let Some(identity) =
-                        srelens_plugin_host::builtin_reader_identity(&binding.target)
+                        lensai_plugin_host::builtin_reader_identity(&binding.target)
                     {
                         BindingAvailability::Served {
                             binding: name,

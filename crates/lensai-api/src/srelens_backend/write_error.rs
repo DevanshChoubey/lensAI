@@ -7,8 +7,8 @@
 
 use super::kube_error::{CallError, kind_for_status};
 use lensai_core::{QueryError, QueryErrorKind, Target};
-use srelens_kube::kube;
-use srelens_kube::kube::client::UpgradeConnectionError;
+use lensai_kube::kube;
+use lensai_kube::kube::client::UpgradeConnectionError;
 
 /// The text of the API server's 404 for a path it does not route at all (an API group or
 /// resource it does not serve), as opposed to a 404 for a missing object, which names the
@@ -62,7 +62,7 @@ pub(super) fn describe(error: &CallError, target: &Target) -> QueryError {
 mod tests {
     use super::*;
     use lensai_core::ContextId;
-    use srelens_kube::kube::core::Status;
+    use lensai_kube::kube::core::Status;
 
     fn target() -> Target {
         Target {

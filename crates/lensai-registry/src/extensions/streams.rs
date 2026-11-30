@@ -1,5 +1,5 @@
 //! App streams (#565): the extension broker's half of the generic stream
-//! contract in `srelens_streams::app`.
+//! contract in `lensai_streams::app`.
 //!
 //! The host opens a stream on behalf of one **view** of an installed app — a
 //! page, a detail tab, a panel — and the view owns it. This module decides
@@ -29,15 +29,15 @@ pub(super) use pods::MAX_LINES_PER_FRAME;
 use super::{columns, crd, read_contribution, resolver_app, Inventory, InventoryKey, Read, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use srelens_capability::audit::{AuditSink, NoopAudit};
-use srelens_capability::{Annotations, Capability, CapabilityError, Registry};
-use srelens_kube::watch::{CustomWatchTarget, KindSignal};
-use srelens_plugin_host::Binding;
-use srelens_streams::app::{
+use lensai_capability::audit::{AuditSink, NoopAudit};
+use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
+use lensai_kube::watch::{CustomWatchTarget, KindSignal};
+use lensai_plugin_host::Binding;
+use lensai_streams::app::{
     AppStreamMetrics, AppStreams, CloseReason, StreamEmitter, StreamLimits, StreamOwner,
     StreamWindow,
 };
-use srelens_streams::EventSink;
+use lensai_streams::EventSink;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -171,7 +171,7 @@ pub struct WatchScope {
 }
 
 /// Starts one watch session: a list, then follow, returning at its first
-/// error. The host's is `srelens_kube::watch::watch_kind_once`; tests script one.
+/// error. The host's is `lensai_kube::watch::watch_kind_once`; tests script one.
 pub type WatchSession = Arc<
     dyn Fn(WatchScope) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send>> + Send + Sync,
 >;
@@ -195,12 +195,12 @@ impl Default for WatchTiming {
     }
 }
 
-fn kube_session(cache: Arc<srelens_kube::client_cache::ClientCache>) -> WatchSession {
+fn kube_session(cache: Arc<lensai_kube::client_cache::ClientCache>) -> WatchSession {
     Arc::new(move |scope: WatchScope| {
         let cache = cache.clone();
         Box::pin(async move {
             let signals = scope.signals;
-            srelens_kube::watch::watch_kind_once(
+            lensai_kube::watch::watch_kind_once(
                 cache,
                 scope.context,
                 scope.namespace,
@@ -251,7 +251,7 @@ fn watched_kind(binding: &Binding) -> Result<CustomWatchTarget, String> {
             namespaced: true,
         });
     }
-    let identity = srelens_plugin_host::builtin_reader_identity(&binding.target)
+    let identity = lensai_plugin_host::builtin_reader_identity(&binding.target)
         .ok_or_else(|| format!("{} lists no kind this host can watch", binding.target))?;
     let field = |key: &str| identity[key].as_str().unwrap_or_default().to_owned();
     Ok(CustomWatchTarget {
@@ -277,7 +277,7 @@ pub struct ExtensionStreams {
     apps: super::Apps,
     path: Store,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
     snapshots: columns::JoinCache,
     streams: AppStreams,
     /// How a watch source follows a kind; replaced by tests.
@@ -296,7 +296,7 @@ pub struct ExtensionStreams {
     /// What the app tools (#574) are built with, and what a log provider's request
     /// (#569) carries secrets from: the store for apps' secret settings, and where
     /// packages and sidecars' directories are.
-    secrets: Arc<dyn srelens_plugin_host::SecretStore>,
+    secrets: Arc<dyn lensai_plugin_host::SecretStore>,
     packages: Option<std::path::PathBuf>,
     data: Option<std::path::PathBuf>,
     /// Installed apps' tools, once an MCP server asks for them.
@@ -437,7 +437,7 @@ impl ExtensionStreams {
         };
         // A request to another system is sent when a view asks for it, not on a
         // timer that would keep calling someone else's API while the view is open.
-        if binding.target == srelens_plugin_host::NETWORK_HTTP {
+        if binding.target == lensai_plugin_host::NETWORK_HTTP {
             return Err(format!(
                 "\"{capability}\" is a network.http request: read it with extensions.read, not a stream"
             ));
@@ -477,7 +477,7 @@ impl ExtensionStreams {
                             snapshots.clone(),
                             // `open` refuses a network.http binding, the one read that
                             // takes a secret, so a stream is never handed the store.
-                            Arc::new(srelens_plugin_host::NoSecretStore),
+                            Arc::new(lensai_plugin_host::NoSecretStore),
                             ask.read(),
                         )
                         .await
@@ -712,7 +712,7 @@ impl WatchAsk {
         &self,
         path: &Store,
         core: &Arc<Registry>,
-        cache: &Arc<srelens_kube::client_cache::ClientCache>,
+        cache: &Arc<lensai_kube::client_cache::ClientCache>,
     ) -> Result<(String, Binding), String> {
         if self.context.trim().is_empty() {
             return Err("An explicit cluster context is required".into());
@@ -781,7 +781,7 @@ struct Follow {
     binding: Binding,
     path: Store,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
     snapshots: columns::JoinCache,
     session: WatchSession,
     timing: WatchTiming,
@@ -872,13 +872,13 @@ impl Follow {
             };
             drop(session);
             // Forbidden does not heal: the stream ends with why.
-            if srelens_kube::watch::is_forbidden_kind_watch_error(&lost) {
+            if lensai_kube::watch::is_forbidden_kind_watch_error(&lost) {
                 return Err(lost);
             }
             // The kind is no longer served at the version followed: a read would
             // now resolve again (#547), and so does the watch, below. Only when it
             // resolves to the same kind again is the loss the answer.
-            let unserved = srelens_kube::watch::is_permanent_kind_watch_error(&lost);
+            let unserved = lensai_kube::watch::is_permanent_kind_watch_error(&lost);
             let gone = lost.clone();
             let mut lost = lost;
             // Starting again is following again: only while the app may, and
@@ -1005,9 +1005,9 @@ pub(super) fn register(
     reg: &mut Registry,
     apps: &super::Apps,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
     snapshots: columns::JoinCache,
-    secrets: Arc<dyn srelens_plugin_host::SecretStore>,
+    secrets: Arc<dyn lensai_plugin_host::SecretStore>,
 ) -> Arc<ExtensionStreams> {
     let path = apps.inventory.clone();
     let streams = {
@@ -1082,13 +1082,13 @@ mod tests {
     use super::super::tests::{configure, fake_core, install, manifest};
     use super::*;
     use serde_json::json;
-    use srelens_streams::test_util::TestSink;
+    use lensai_streams::test_util::TestSink;
     use std::path::{Path, PathBuf};
 
     /// What `@srelens/core` sends, byte for byte: `extensionStreams.test.ts`
     /// holds the wrapper to this same file.
     const WRAPPER_PAYLOAD: &str =
-        include_str!("../../../../packages/core/src/lib/extension-stream-open.json");
+        include_str!("../../../../testdata/backend/packages/core/src/lib/extension-stream-open.json");
     const APP: &str = "org.example.argocd";
     const OTHER: &str = "org.example.second";
 
@@ -1099,7 +1099,7 @@ mod tests {
             &mut reg,
             path.clone(),
             fake_core(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         (path, reg, streams)
     }
@@ -1593,7 +1593,7 @@ mod tests {
     // ---- The `watch` source (#566) ----
 
     const WATCH_PAYLOAD: &str =
-        include_str!("../../../../packages/core/src/lib/extension-stream-watch.json");
+        include_str!("../../../../testdata/backend/packages/core/src/lib/extension-stream-watch.json");
 
     /// One step of a scripted watch session.
     #[derive(Clone)]
@@ -2011,7 +2011,7 @@ mod tests {
         let checks = answers.clone();
         let mut core = (*fake_core()).clone();
         let mut check =
-            crd::check_capability(srelens_kube::client_cache::ClientCache::new_many(vec![]));
+            crd::check_capability(lensai_kube::client_cache::ClientCache::new_many(vec![]));
         check.handler = Arc::new(move |_| {
             let next = checks.lock().unwrap().pop_front().unwrap_or(V1A1);
             Box::pin(async move {
@@ -2027,7 +2027,7 @@ mod tests {
             &mut reg,
             path.clone(),
             Arc::new(core),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
         );
         let revision = match versions {
             None => install(&path, fake_core()),
@@ -2392,7 +2392,7 @@ mod tests {
     /// `SRELENS_LIVE_RESTART` naming the cluster's node container, it also
     /// restarts it and expects `reconnecting`, then a fresh list's `synced`.
     ///
-    /// `SRELENS_LIVE_CONTEXT=kind-x cargo test -p srelens-registry --lib live_watch -- --ignored --nocapture`
+    /// `SRELENS_LIVE_CONTEXT=kind-x cargo test -p lensai-registry --lib live_watch -- --ignored --nocapture`
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "needs a live cluster (SRELENS_LIVE_CONTEXT) and kubectl on PATH"]
     async fn live_watch_follows_a_real_cluster() {
@@ -2414,7 +2414,7 @@ mod tests {
         };
         kubectl(&["create", "namespace", NS]);
         let paths = crate::default_kubeconfig_paths();
-        let cache = srelens_kube::client_cache::ClientCache::new_many(paths.clone());
+        let cache = lensai_kube::client_cache::ClientCache::new_many(paths.clone());
         let core = Arc::new({
             let mut core = crate::build_registry_with_paths(cache.clone(), paths);
             core.register(crd::check_capability(cache.clone()));

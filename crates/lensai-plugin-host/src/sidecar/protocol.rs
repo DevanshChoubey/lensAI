@@ -20,10 +20,10 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt};
 
 use super::Limits;
 
-pub use srelens_sidecar_protocol::{
+pub use lensai_sidecar_protocol::{
     code, is_reserved, method, RpcError, MAX_MESSAGE_BYTES, SIDECAR_API_VERSIONS,
 };
-use srelens_sidecar_protocol::{InitializeLimits, InitializeParams, Peer};
+use lensai_sidecar_protocol::{InitializeLimits, InitializeParams, Peer};
 
 /// One message a sidecar wrote.
 #[derive(Debug, Clone, PartialEq)]

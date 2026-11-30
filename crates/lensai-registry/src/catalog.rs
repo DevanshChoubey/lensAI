@@ -4,7 +4,7 @@
 //! confirm-gated capabilities — without linking Rust. Kept in sync by a test
 //! in `lib.rs`.
 use serde::Serialize;
-use srelens_capability::{Impact, Registry};
+use lensai_capability::{Impact, Registry};
 
 #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
@@ -33,7 +33,7 @@ pub struct CatalogEntry {
     ///
     /// The template, not a rendered sentence: it is rendered against a call's
     /// arguments, which the catalog does not have. The scheme is documented on
-    /// `srelens_capability::render_confirm` and in
+    /// `lensai_capability::render_confirm` and in
     /// `docs/extensions/capabilities.md`. Carried here so the host
     /// confirmation (#552) reads the same words the MCP gate does, rather than
     /// a second copy in UI constants — which is where they live today.
@@ -67,7 +67,7 @@ pub fn catalog_of(reg: &Registry) -> Vec<CatalogEntry> {
 mod tests {
     use super::*;
     use serde_json::{json, Value};
-    use srelens_capability::{Annotations, Capability};
+    use lensai_capability::{Annotations, Capability};
 
     /// Every annotation preset, projected. The `SENSITIVE_READ` row is the one
     /// that matters: `readOnly: true, destructive: false, requiresConfirm:

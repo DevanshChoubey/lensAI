@@ -5,7 +5,7 @@
 use super::tests::{fake_core, manifest};
 use super::*;
 use serde_json::json;
-use srelens_plugin_host::{
+use lensai_plugin_host::{
     secret_key, secret_reference, SecretStore, SecretValue, SECRET_STORE_PERMISSION,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -97,7 +97,7 @@ fn registry(path: &Path, store: Arc<MemoryStore>) -> Registry {
         &mut reg,
         path.to_path_buf(),
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
         store,
     );
     reg
@@ -604,9 +604,9 @@ async fn a_reference_whose_value_is_gone_reads_as_not_set() {
 #[tokio::test]
 async fn neither_mcp_nor_the_audit_log_ever_carries_the_value() {
     #[derive(Default)]
-    struct Spy(Mutex<Vec<srelens_capability::audit::AuditRecord>>);
-    impl srelens_capability::audit::AuditSink for Spy {
-        fn record(&self, rec: srelens_capability::audit::AuditRecord) {
+    struct Spy(Mutex<Vec<lensai_capability::audit::AuditRecord>>);
+    impl lensai_capability::audit::AuditSink for Spy {
+        fn record(&self, rec: lensai_capability::audit::AuditRecord) {
             self.0.lock().unwrap().push(rec);
         }
     }
@@ -616,14 +616,14 @@ async fn neither_mcp_nor_the_audit_log_ever_carries_the_value() {
     let reg = registry(&path, store.clone());
     install(&reg, with_secret(declared())).await;
     let spy = Arc::new(Spy::default());
-    let server = srelens_mcp::McpServer::new(Arc::new(reg))
-        .with_policy(Arc::new(srelens_mcp::policy::FlagGated::new(true, true)))
+    let server = lensai_capability_mcp::McpServer::new(Arc::new(reg))
+        .with_policy(Arc::new(lensai_capability_mcp::policy::FlagGated::new(true, true)))
         .with_audit(spy.clone());
     let call = |arguments: Value| json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"extension.secretStore","arguments":arguments}});
     let handle = |request: Value| {
         let server = &server;
         async move {
-            srelens_mcp::stdio::handle_request(server, &request, srelens_mcp::Transport::Stdio)
+            lensai_capability_mcp::stdio::handle_request(server, &request, lensai_capability_mcp::Transport::Stdio)
                 .await
                 .unwrap()
         }
@@ -681,7 +681,7 @@ fn a_secret_is_refused_in_a_settable_position_at_install() {
     // `k8s.annotate`'s `value` takes a string or select setting; a secret
     // there would be written into a cluster object.
     let mut value: Value =
-        serde_json::from_str(include_str!("../../../../examples/extensions/argocd.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
     // Required, so the only rule that can refuse it is the one about secrets.
     value["settings"] =
         json!([{"id":"token","type":"secret-reference","title":"Token","required":true}]);
@@ -711,7 +711,7 @@ fn a_secret_is_refused_in_a_settable_position_at_install() {
         let position = target.settable_argument(argument).unwrap();
         assert!(!position
             .accepts
-            .contains(&srelens_capability::settings::SettingType::SecretReference));
+            .contains(&lensai_capability::settings::SettingType::SecretReference));
         assert!(!target.takes_secret(argument));
     }
 }
@@ -753,7 +753,7 @@ async fn a_secret_set_under_a_policy_saves_none_of_its_verdicts() {
         &mut reg,
         Apps::from(path.clone()).governed_by(rules.clone()),
         fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
         store.clone(),
     );
     install(&reg, with_secret(declared())).await;

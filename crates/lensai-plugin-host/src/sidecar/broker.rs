@@ -34,8 +34,8 @@
 //! `docs/extensions/sidecar-protocol.md`, "Calls from the sidecar".
 
 use serde_json::{json, Map, Value};
-use srelens_capability::audit::{self, AuditSink, Source};
-use srelens_capability::{CapabilityError, Impact, Registry};
+use lensai_capability::audit::{self, AuditSink, Source};
+use lensai_capability::{CapabilityError, Impact, Registry};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -45,11 +45,11 @@ use tokio::time::Instant;
 use super::connection::Broker;
 use super::protocol::{code, method, RpcError};
 use super::tunnel::Tunnel;
-use srelens_sidecar_protocol::shape::{
+use lensai_sidecar_protocol::shape::{
     is_cluster_id, is_identifier, is_namespace, is_object_name, is_token,
 };
-pub use srelens_sidecar_protocol::CallContext;
-use srelens_sidecar_protocol::{HostConnectParams, MAX_CLUSTER_ID_BYTES, MAX_CONNECTS_PER_MINUTE};
+pub use lensai_sidecar_protocol::CallContext;
+use lensai_sidecar_protocol::{HostConnectParams, MAX_CLUSTER_ID_BYTES, MAX_CONNECTS_PER_MINUTE};
 
 /// Who the sidecar is: the installed app its supervisor started it for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -451,7 +451,7 @@ pub(crate) struct HostCall {
 /// takes exactly what this takes (see the conformance test).
 pub(crate) fn host_call(name: &str, params: Value) -> Result<HostCall, RpcError> {
     if name == method::HOST_RUN_JOB {
-        let input: srelens_sidecar_protocol::HostRunJobParams =
+        let input: lensai_sidecar_protocol::HostRunJobParams =
             serde_json::from_value(params).map_err(|error| invalid(error.to_string()))?;
         let context = CallContext {cluster_id:input.context.cluster_id,namespace:Some(input.context.namespace)};
         context.validate().map_err(|error| invalid(error.to_string()))?;
@@ -464,7 +464,7 @@ pub(crate) fn host_call(name: &str, params: Value) -> Result<HostCall, RpcError>
         });
     }
     if name == method::HOST_BINDING_AVAILABILITY {
-        let input: srelens_sidecar_protocol::HostBindingAvailabilityParams =
+        let input: lensai_sidecar_protocol::HostBindingAvailabilityParams =
             serde_json::from_value(params).map_err(|error| invalid(error.to_string()))?;
         input
             .context
@@ -640,8 +640,8 @@ const TOKEN: &str = "1 to 128 printable ASCII characters, as the object carries 
 mod tests {
     use super::*;
     use serde_json::json;
-    use srelens_capability::audit::{AuditRecord, AuditSink};
-    use srelens_capability::{Annotations, Capability, CapabilityError, Impact};
+    use lensai_capability::audit::{AuditRecord, AuditSink};
+    use lensai_capability::{Annotations, Capability, CapabilityError, Impact};
     use std::sync::Mutex;
 
     const APP: &str = "org.example.scanner";
@@ -855,7 +855,7 @@ mod tests {
 
     #[test]
     fn job_callback_schema_and_broker_agree_on_scope_and_bounded_inputs() {
-        let root = srelens_sidecar_protocol::schema();
+        let root = lensai_sidecar_protocol::schema();
         let validator = jsonschema::draft7::new(&json!({"definitions":root["definitions"],"allOf":[{"$ref":"#/definitions/HostRunJobParams"}]})).unwrap();
         let valid = json!({"context":{"clusterId":"pinned-cluster","namespace":"team"},"capability":"scan","inputs":{"namespace":"team"}});
         let mut cases = vec![valid.clone()];
@@ -1561,7 +1561,7 @@ mod tests {
     /// the schema would send ones srelens refuses.
     #[test]
     fn the_protocol_schema_takes_exactly_the_calls_the_broker_takes() {
-        let root = srelens_sidecar_protocol::schema();
+        let root = lensai_sidecar_protocol::schema();
         let (mut accepted, mut refused) = (0, 0);
         for (method, definition) in [
             (method::HOST_READ, "HostReadParams"),
@@ -1712,7 +1712,7 @@ mod tests {
     /// verdict here is the parse into `HostConnectParams`.
     #[test]
     fn the_protocol_schema_takes_the_connect_params_the_connection_takes() {
-        let root = srelens_sidecar_protocol::schema();
+        let root = lensai_sidecar_protocol::schema();
         let validator = jsonschema::draft7::new(&json!({
             "definitions": root["definitions"],
             "allOf": [{"$ref": "#/definitions/HostConnectParams"}],

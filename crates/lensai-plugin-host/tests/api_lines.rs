@@ -6,7 +6,7 @@
 //! needs; one that requires `^0.4` may use every one; and a 0.3 manifest that uses none —
 //! every signed release published so far — keeps installing.
 use serde_json::{json, Value};
-use srelens_plugin_host::{
+use lensai_plugin_host::{
     check_api_fields_in, matching_api_versions_in, negotiate_api_version, Manifest, ValidationCode,
     API_FIELDS, SUPPORTED_API_VERSIONS,
 };

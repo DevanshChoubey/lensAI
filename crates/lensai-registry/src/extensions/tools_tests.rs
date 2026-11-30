@@ -8,8 +8,8 @@ use super::executable_tests::{
 use super::sidecars::fake::FakeSidecar;
 use super::tests::{configure, fake_core, manifest};
 use super::*;
-use srelens_mcp::policy::{AlwaysDeny, ConfirmPolicy, FlagGated};
-use srelens_mcp::{McpServer, ToolSource, Transport};
+use lensai_capability_mcp::policy::{AlwaysDeny, ConfirmPolicy, FlagGated};
+use lensai_capability_mcp::{McpServer, ToolSource, Transport};
 use std::sync::Mutex;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
@@ -34,7 +34,7 @@ fn setup(core: Arc<Registry>) -> Setup {
         &mut registry,
         path.clone(),
         core,
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let tools = streams.app_tools();
     Setup {
@@ -66,7 +66,7 @@ fn acting_core() -> Arc<Registry> {
 /// The Argo CD example, with its reader and three declared actions, under a local ID.
 fn argocd_with_actions(path: &Path) -> u64 {
     let mut source: Value =
-        serde_json::from_str(include_str!("../../../../examples/extensions/argocd.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
     source["id"] = json!("org.example.argocd");
     configure(
         path,
@@ -101,7 +101,7 @@ fn call(name: &str, arguments: Value) -> Value {
 }
 
 async fn names(server: &McpServer) -> Vec<String> {
-    let listed = srelens_mcp::stdio::handle_request(
+    let listed = lensai_capability_mcp::stdio::handle_request(
         server,
         &json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
         Transport::Stdio,
@@ -134,7 +134,7 @@ async fn a_newly_installed_apps_tools_appear_and_the_client_is_told() {
     let (server_out, client_out) = tokio::io::duplex(1 << 16);
     let mcp = server(&setup, Arc::new(AlwaysDeny));
     tokio::spawn(async move {
-        srelens_mcp::stdio::serve(mcp, BufReader::new(server_in), server_out).await
+        lensai_capability_mcp::stdio::serve(mcp, BufReader::new(server_in), server_out).await
     });
     let mut lines = BufReader::new(client_out).lines();
     let send = |message: Value| format!("{message}\n");
@@ -155,7 +155,7 @@ async fn a_newly_installed_apps_tools_appear_and_the_client_is_told() {
     install_reader(&setup.path);
     assert_eq!(
         next_message(&mut lines).await,
-        srelens_mcp::tools_list_changed_notification()
+        lensai_capability_mcp::tools_list_changed_notification()
     );
     client
         .write_all(send(json!({"jsonrpc":"2.0","id":3,"method":"tools/list"})).as_bytes())
@@ -237,7 +237,7 @@ async fn a_disabled_or_removed_apps_tools_disappear_and_an_old_snapshot_cannot_r
     assert!(names(&mcp).await.is_empty());
     assert!(again.invoke(APPLICATIONS, args.clone()).await.is_err());
     let called =
-        srelens_mcp::stdio::handle_request(&mcp, &call(APPLICATIONS, args), Transport::Stdio)
+        lensai_capability_mcp::stdio::handle_request(&mcp, &call(APPLICATIONS, args), Transport::Stdio)
             .await
             .unwrap();
     assert_eq!(called["result"]["isError"], true);
@@ -320,7 +320,7 @@ async fn a_declared_action_is_a_gated_tool_that_runs_through_the_host_action_pat
         "resourceVersion":"7"});
     // Nobody to ask: denied, never run.
     let refused =
-        srelens_mcp::stdio::handle_request(&denied, &call(SYNC, args.clone()), Transport::Stdio)
+        lensai_capability_mcp::stdio::handle_request(&denied, &call(SYNC, args.clone()), Transport::Stdio)
             .await
             .unwrap();
     assert_eq!(
@@ -330,10 +330,10 @@ async fn a_declared_action_is_a_gated_tool_that_runs_through_the_host_action_pat
     // Asked through the one host policy, in the primitive's own words and level.
     let request = denied.consent_request(SYNC, &args).unwrap();
     let primitive = acting_core().get("k8s.mergePatch").unwrap().annotations;
-    assert_eq!(request.kind, srelens_mcp::policy::ConsentKind::Destructive);
+    assert_eq!(request.kind, lensai_capability_mcp::policy::ConsentKind::Destructive);
     assert_eq!(
         request.impact,
-        primitive.impact.max(srelens_capability::Impact::Medium)
+        primitive.impact.max(lensai_capability::Impact::Medium)
     );
     assert_eq!(request.confirm_text, primitive.confirm_text(&args));
 
@@ -341,7 +341,7 @@ async fn a_declared_action_is_a_gated_tool_that_runs_through_the_host_action_pat
     let approved = server(&setup, Arc::new(FlagGated::new(true, false)));
     let mut confirmed = args.clone();
     confirmed["_confirm"] = json!(true);
-    let ran = srelens_mcp::stdio::handle_request(
+    let ran = lensai_capability_mcp::stdio::handle_request(
         &approved,
         &call(SYNC, confirmed.clone()),
         Transport::Stdio,
@@ -360,7 +360,7 @@ async fn a_declared_action_is_a_gated_tool_that_runs_through_the_host_action_pat
     let mut forged = confirmed;
     forged["patch"] = json!({"spec":{}});
     let forged =
-        srelens_mcp::stdio::handle_request(&approved, &call(SYNC, forged), Transport::Stdio)
+        lensai_capability_mcp::stdio::handle_request(&approved, &call(SYNC, forged), Transport::Stdio)
             .await
             .unwrap();
     assert_eq!(forged["result"]["isError"], true);
@@ -382,7 +382,7 @@ async fn a_policy_blocked_app_offers_no_tools() {
 
 /// Every record the audit log is sent.
 #[derive(Default)]
-struct Spy(Mutex<Vec<srelens_mcp::audit::AuditRecord>>);
+struct Spy(Mutex<Vec<lensai_capability_mcp::audit::AuditRecord>>);
 
 #[tokio::test]
 async fn native_operations_check_revision_inputs_and_scope_before_running() {
@@ -495,8 +495,8 @@ async fn image_cursor_errors_distinguish_binding_support_from_invalid_values() {
     }
 }
 
-impl srelens_mcp::audit::AuditSink for Spy {
-    fn record(&self, record: srelens_mcp::audit::AuditRecord) {
+impl lensai_capability_mcp::audit::AuditSink for Spy {
+    fn record(&self, record: lensai_capability_mcp::audit::AuditRecord) {
         self.0.lock().unwrap().push(record);
     }
 }
@@ -509,7 +509,7 @@ async fn a_sidecar_operation_is_a_sensitive_read_only_tool_its_sidecar_answers()
     install_scanner(&setup.path);
     let audit = Arc::new(Spy::default());
     let mcp = server(&setup, Arc::new(AlwaysDeny)).with_audit(audit.clone());
-    let listed = srelens_mcp::stdio::handle_request(
+    let listed = lensai_capability_mcp::stdio::handle_request(
         &mcp,
         &json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
         Transport::Stdio,
@@ -531,7 +531,7 @@ async fn a_sidecar_operation_is_a_sensitive_read_only_tool_its_sidecar_answers()
     // Sensitive: its arguments are the app's vocabulary, redacted whole in the log.
     assert!(mcp.is_sensitive(SCAN));
 
-    let ran = srelens_mcp::stdio::handle_request(
+    let ran = lensai_capability_mcp::stdio::handle_request(
         &mcp,
         &call(SCAN, json!({"image":"nginx:1.27"})),
         Transport::Stdio,
@@ -550,7 +550,7 @@ async fn a_sidecar_operation_is_a_sensitive_read_only_tool_its_sidecar_answers()
     assert_ne!(record.args["image"], "nginx:1.27", "{:?}", record.args);
 
     // Held to its declaration before the sidecar sees it (#610).
-    let refused = srelens_mcp::stdio::handle_request(
+    let refused = lensai_capability_mcp::stdio::handle_request(
         &mcp,
         &call(SCAN, json!({"image":"n".repeat(513)})),
         Transport::Stdio,
@@ -588,7 +588,7 @@ async fn a_sidecar_operation_is_a_sensitive_read_only_tool_its_sidecar_answers()
     )
     .unwrap();
     install_package(&setup.path, &scanner_package()).unwrap();
-    let ran = srelens_mcp::stdio::handle_request(
+    let ran = lensai_capability_mcp::stdio::handle_request(
         &mcp,
         &call(SCAN, json!({"image":"redis"})),
         Transport::Stdio,
@@ -603,13 +603,13 @@ async fn a_sidecar_operation_is_a_sensitive_read_only_tool_its_sidecar_answers()
 /// Every call a sidecar's broker put to a person, approved or not.
 struct Asked {
     approve: bool,
-    requests: Mutex<Vec<srelens_plugin_host::sidecar::ConsentRequest>>,
+    requests: Mutex<Vec<lensai_plugin_host::sidecar::ConsentRequest>>,
 }
 
-impl srelens_plugin_host::sidecar::Consent for Asked {
+impl lensai_plugin_host::sidecar::Consent for Asked {
     fn confirm<'a>(
         &'a self,
-        request: &'a srelens_plugin_host::sidecar::ConsentRequest,
+        request: &'a lensai_plugin_host::sidecar::ConsentRequest,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
         self.requests.lock().unwrap().push(request.clone());
         let approve = self.approve;
@@ -632,7 +632,7 @@ fn relaying_app() -> Value {
     app["permissions"] = json!(["k8s.listCustomResource", "k8s.annotate"]);
     app["actions"] = json!([{"name":"refresh","title":"Refresh","target":"k8s.annotate",
         "resource":"applications","arguments":{"key":"argocd.argoproj.io/refresh","value":"normal"}}]);
-    let binaries: serde_json::Map<String, Value> = srelens_plugin_host::SIDECAR_PLATFORMS
+    let binaries: serde_json::Map<String, Value> = lensai_plugin_host::SIDECAR_PLATFORMS
         .iter()
         .map(|platform| {
             (
@@ -651,7 +651,7 @@ fn relaying_app() -> Value {
 /// The relaying app installed over the broker's own facade, its sidecar a fake, its
 /// calls answered with `consent` and recorded to `audit`.
 fn relaying(
-    consent: Arc<dyn srelens_plugin_host::sidecar::Consent>,
+    consent: Arc<dyn lensai_plugin_host::sidecar::Consent>,
     audit: Arc<Spy>,
 ) -> (Setup, McpServer, FakeSidecar) {
     let mut core = (*acting_core()).clone();
@@ -685,7 +685,7 @@ fn relaying(
 const RELAY: &str = "plugin/org.example.argocd/relay";
 
 async fn relay(mcp: &McpServer, method: &str, params: Value) -> Value {
-    let called = srelens_mcp::stdio::handle_request(
+    let called = lensai_capability_mcp::stdio::handle_request(
         mcp,
         &call(
             RELAY,
@@ -710,7 +710,7 @@ async fn a_sidecar_reads_through_the_broker_and_each_write_it_asks_for_is_confir
     // Its app declares a write the sidecar may ask for, so the operation itself is gated.
     assert_eq!(
         mcp.consent_kind(RELAY),
-        Some(srelens_mcp::policy::ConsentKind::Destructive)
+        Some(lensai_capability_mcp::policy::ConsentKind::Destructive)
     );
     let context = json!({"clusterId": "cluster/a", "namespace": "team"});
 
@@ -758,7 +758,7 @@ async fn a_sidecar_reads_through_the_broker_and_each_write_it_asks_for_is_confir
 async fn where_nobody_can_be_asked_a_sidecars_write_is_refused_and_recorded() {
     let audit = Arc::new(Spy::default());
     let (_setup, mcp, _fake) = relaying(
-        Arc::new(srelens_plugin_host::sidecar::NoConsent),
+        Arc::new(lensai_plugin_host::sidecar::NoConsent),
         audit.clone(),
     );
     let refused = relay(

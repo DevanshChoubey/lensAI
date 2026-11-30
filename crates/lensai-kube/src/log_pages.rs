@@ -27,7 +27,7 @@ use regex::{Regex, RegexBuilder};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use srelens_capability::CapabilityError;
+use lensai_capability::CapabilityError;
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -508,7 +508,7 @@ pub(crate) fn restarts_of(pod: &Pod, container: &str) -> i32 {
 
 /// The most a page's answer may be, in bytes of compact JSON: under the MCP
 /// server's 50,000-byte cap on one read-only answer
-/// (`srelens_mcp::MAX_RESULT_BYTES`; a registry test pins the two), with
+/// (`lensai_capability_mcp::MAX_RESULT_BYTES`; a registry test pins the two), with
 /// room to spare.
 pub const MAX_ANSWER_BYTES: usize = 49_000;
 /// The most notices a page carries, past which one more counts the rest.

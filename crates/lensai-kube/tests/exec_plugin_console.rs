@@ -11,8 +11,8 @@
 
 use std::path::{Path, PathBuf};
 
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::connect::HIDE_EXEC_PLUGIN_WINDOWS_ENV;
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::connect::HIDE_EXEC_PLUGIN_WINDOWS_ENV;
 
 /// What one run of the probe plugin found about its console.
 struct Console {

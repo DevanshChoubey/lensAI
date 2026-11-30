@@ -18,10 +18,10 @@ use super::watches::row_failure;
 use crate::backend::WatchSink;
 use futures::StreamExt;
 use lensai_core::{ResultScope, Target};
-use srelens_kube::k8s_openapi::serde::de::DeserializeOwned;
-use srelens_kube::kube::runtime::WatchStreamExt;
-use srelens_kube::kube::runtime::watcher::{self, Config, Event};
-use srelens_kube::kube::{self, Api, Resource};
+use lensai_kube::k8s_openapi::serde::de::DeserializeOwned;
+use lensai_kube::kube::runtime::WatchStreamExt;
+use lensai_kube::kube::runtime::watcher::{self, Config, Event};
+use lensai_kube::kube::{self, Api, Resource};
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 
@@ -193,7 +193,7 @@ pub(super) async fn pump<K, T, S>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_kube::kube::core::Status;
+    use lensai_kube::kube::core::Status;
 
     /// provenance: derived from kube-runtime 4.2.1 `watcher::Event` docs (`Init` starts a list,
     /// `InitApply` carries its objects, `InitDone` ends it; `Apply` and `Delete` follow) and rules A1,

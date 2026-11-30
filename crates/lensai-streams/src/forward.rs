@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::Serialize;
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::forward;
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::forward;
 use tokio::task::JoinHandle;
 
 use crate::sink::EventSink;

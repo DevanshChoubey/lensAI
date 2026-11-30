@@ -3,8 +3,8 @@
 
 use super::args::Major;
 use lensai_core::{HelmBlock, HelmInfo};
-use srelens_kube::helm_cli::version_args;
-use srelens_kube::path_lookup::find_executable;
+use lensai_kube::helm_cli::version_args;
+use lensai_kube::path_lookup::find_executable;
 use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::Stdio;

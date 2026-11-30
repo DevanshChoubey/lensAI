@@ -1,5 +1,5 @@
 //! The generic custom-kind watcher (Wave 10): a real watch (list, then change events) over
-//! `Api<DynamicObject>` through `srelens_kube::kube`, reported as [`CustomObject`]s. Unlike
+//! `Api<DynamicObject>` through `lensai_kube::kube`, reported as [`CustomObject`]s. Unlike
 //! [`super::watch_custom`] (a polled Table), it carries `spec` and `status`, which the delivery
 //! screens need for health, sync, ready conditions and rollout steps.
 //!
@@ -15,11 +15,11 @@ use crate::srelens_backend::kinds::common::time_of;
 use crate::srelens_backend::raw_watch::{Converted, pump};
 use futures::StreamExt;
 use lensai_core::{CrdKind, CustomObject, NamespaceScope, Target};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::kube::Api;
-use srelens_kube::kube::api::{ApiResource, DynamicObject, GroupVersionKind};
-use srelens_kube::kube::runtime::WatchStreamExt;
-use srelens_kube::kube::runtime::watcher::{self, Config};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::kube::Api;
+use lensai_kube::kube::api::{ApiResource, DynamicObject, GroupVersionKind};
+use lensai_kube::kube::runtime::WatchStreamExt;
+use lensai_kube::kube::runtime::watcher::{self, Config};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -52,8 +52,8 @@ pub(in crate::srelens_backend) fn convert(object: &DynamicObject) -> Converted<C
         Ok(created) => created,
         Err(problem) => return (key, Err(bad(problem))),
     };
-    let fields: BTreeMap<String, srelens_kube::k8s_openapi::serde_json::Value> =
-        if let srelens_kube::k8s_openapi::serde_json::Value::Object(map) = &object.data {
+    let fields: BTreeMap<String, lensai_kube::k8s_openapi::serde_json::Value> =
+        if let lensai_kube::k8s_openapi::serde_json::Value::Object(map) = &object.data {
             map.iter()
                 .filter(|(k, _)| !DROPPED.contains(&k.as_str()))
                 .map(|(k, v)| (k.clone(), v.clone()))
@@ -123,10 +123,10 @@ mod tests {
     use crate::srelens_backend::test_support::sink;
     use futures::stream;
     use lensai_core::{Freshness, QueryErrorKind, QueryResult};
-    use srelens_kube::k8s_openapi::serde_json::{Value, json};
-    use srelens_kube::kube;
-    use srelens_kube::kube::core::Status;
-    use srelens_kube::kube::runtime::watcher::Event;
+    use lensai_kube::k8s_openapi::serde_json::{Value, json};
+    use lensai_kube::kube;
+    use lensai_kube::kube::core::Status;
+    use lensai_kube::kube::runtime::watcher::Event;
 
     fn object(ns: &str, name: &str, rv: &str, extra: Value) -> DynamicObject {
         let mut v = json!({

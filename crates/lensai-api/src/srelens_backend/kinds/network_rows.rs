@@ -4,8 +4,8 @@ use super::common::{
     Meta, count_cell, name_cell, namespace_cell, selector_terms, status_cell, text, text_or_none,
 };
 use lensai_core::{Cell, Tone};
-use srelens_kube::k8s_openapi::api::core::v1::Service;
-use srelens_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
+use lensai_kube::k8s_openapi::api::core::v1::Service;
+use lensai_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
 
 /// What the `EndpointSlices` say about one service: endpoints ready out of all endpoints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

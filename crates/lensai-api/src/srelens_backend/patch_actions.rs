@@ -13,14 +13,14 @@ use super::kube_error::{CallError, call};
 use crate::actions::target_of;
 use lensai_core::{Action, ActionOutcome};
 use lensai_core::{Clock, DryRun, ObjectRef, QueryError, QueryErrorKind, Target};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::apps::v1::Deployment;
-use srelens_kube::k8s_openapi::api::core::v1::Node;
-use srelens_kube::k8s_openapi::serde::Serialize;
-use srelens_kube::k8s_openapi::serde::de::DeserializeOwned;
-use srelens_kube::k8s_openapi::serde_json::{self, Value, json};
-use srelens_kube::kube::api::{Patch, PatchParams};
-use srelens_kube::kube::{Api, Resource, ResourceExt};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::apps::v1::Deployment;
+use lensai_kube::k8s_openapi::api::core::v1::Node;
+use lensai_kube::k8s_openapi::serde::Serialize;
+use lensai_kube::k8s_openapi::serde::de::DeserializeOwned;
+use lensai_kube::k8s_openapi::serde_json::{self, Value, json};
+use lensai_kube::kube::api::{Patch, PatchParams};
+use lensai_kube::kube::{Api, Resource, ResourceExt};
 use std::fmt::Debug;
 use std::time::SystemTime;
 
@@ -407,8 +407,8 @@ pub(super) async fn execute(
 mod tests {
     use super::*;
     use lensai_core::ContextId;
-    use srelens_kube::kube;
-    use srelens_kube::kube::core::{Request, Status};
+    use lensai_kube::kube;
+    use lensai_kube::kube::core::{Request, Status};
     use std::time::{Duration, UNIX_EPOCH};
 
     fn target() -> Target {

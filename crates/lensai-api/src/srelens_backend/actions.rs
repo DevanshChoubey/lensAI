@@ -15,10 +15,10 @@ use crate::backend::BoxFuture;
 use lensai_core::{
     Action, ActionOutcome, Clock, DryRun, ObjectRef, QueryError, QueryErrorKind, Target,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::core::v1::Pod;
-use srelens_kube::kube::Api;
-use srelens_kube::kube::api::{DeleteParams, Preconditions};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::core::v1::Pod;
+use lensai_kube::kube::Api;
+use lensai_kube::kube::api::{DeleteParams, Preconditions};
 use std::sync::Arc;
 
 /// The delete options for a call bound to `resource_version`.
@@ -47,7 +47,7 @@ fn dry_run_summary(name: &str, grace_seconds: Option<i64>) -> String {
 
 /// Where a pod action is aimed: a namespaced pod, or the reason it cannot be.
 fn pod_api(
-    client: srelens_kube::kube::Client,
+    client: lensai_kube::kube::Client,
     target: &ObjectRef,
 ) -> Result<Api<Pod>, Box<QueryError>> {
     match &target.namespace {
@@ -238,8 +238,8 @@ fn delete_execute(
 mod tests {
     use super::*;
     use lensai_core::{ContextId, QueryErrorKind};
-    use srelens_kube::kube;
-    use srelens_kube::kube::core::Status;
+    use lensai_kube::kube;
+    use lensai_kube::kube::core::Status;
 
     fn target() -> Target {
         Target {

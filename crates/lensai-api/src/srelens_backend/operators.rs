@@ -16,10 +16,10 @@ use lensai_core::{
     Access, ContextId, CrdSeen, OperatorFamily, OperatorPresence, OperatorStatus, QueryResult,
     Target,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::authorization::v1::ResourceAttributes;
-use srelens_kube::k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::authorization::v1::ResourceAttributes;
+use lensai_kube::k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
+use lensai_kube::kube::{Api, Client};
 use std::sync::Arc;
 
 /// The versions a CRD serves (`served: true`), in the CRD's order.
@@ -128,12 +128,12 @@ pub(super) fn operator_presence(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_kube::k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::{
+    use lensai_kube::k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::{
         CustomResourceDefinitionNames, CustomResourceDefinitionSpec,
         CustomResourceDefinitionVersion,
     };
-    use srelens_kube::kube;
-    use srelens_kube::kube::core::Status;
+    use lensai_kube::kube;
+    use lensai_kube::kube::core::Status;
 
     fn version(name: &str, served: bool) -> CustomResourceDefinitionVersion {
         CustomResourceDefinitionVersion {

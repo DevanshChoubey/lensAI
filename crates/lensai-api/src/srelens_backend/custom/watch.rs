@@ -17,11 +17,11 @@ use lensai_core::{
     Cell, CrdKind, CustomList, KindRow, NamespaceScope, QueryError, QueryErrorKind, ResultScope,
     Target,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
-use srelens_kube::kube::api::{ApiResource, DynamicObject, ListParams};
-use srelens_kube::kube::core::Request;
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use lensai_kube::kube::api::{ApiResource, DynamicObject, ListParams};
+use lensai_kube::kube::core::Request;
+use lensai_kube::kube::{Api, Client};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -126,7 +126,7 @@ async fn names_only(
     target: &Target,
 ) -> Poll {
     let resource = ApiResource::from_gvk_with_plural(
-        &srelens_kube::kube::api::GroupVersionKind::gvk(&crd.group, &crd.version, &crd.kind),
+        &lensai_kube::kube::api::GroupVersionKind::gvk(&crd.group, &crd.version, &crd.kind),
         &crd.plural,
     );
     let api: Api<DynamicObject> = match (scope, crd.namespaced) {

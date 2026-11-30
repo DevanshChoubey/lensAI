@@ -11,7 +11,7 @@ use lensai_api::{
 };
 use lensai_core::Settings;
 use serde_json::{Value, json};
-use srelens_llm::{
+use lensai_llm::{
     LlmError, ModelInfo, Provider, StopReason, StreamItem, ToolCall, ToolDef, ToolOutcome, Turn,
 };
 use std::fmt::Write as _;

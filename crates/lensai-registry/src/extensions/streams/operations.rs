@@ -1,8 +1,8 @@
 //! Declared sidecar streams retain native view and inventory ownership.
 use super::{ExtensionStreams, OpenStreamIn, OpenStreamOut, StreamSourceIn};
 use crate::extensions::operations::CallOperation;
-use srelens_plugin_host::sidecar::StreamEvent;
-use srelens_streams::{
+use lensai_plugin_host::sidecar::StreamEvent;
+use lensai_streams::{
     app::{StreamOwner, StreamWindow},
     EventSink,
 };

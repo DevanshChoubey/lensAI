@@ -1,11 +1,16 @@
 [package]
-name = "srelens-kube"
-version.workspace = true
-edition.workspace = true
+name = "lensai-kube"
+description = "Kubernetes client layer: connect, list, watch, logs, exec, port-forward, Helm."
+# Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30 (LICENSE-MIT).
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+repository.workspace = true
+publish = false
 
 [dependencies]
 regex = "1"
-srelens-capability = { path = "../capability" }
+lensai-capability = { path = "../lensai-capability" }
 async-trait = "0.1"
 # Locates the app's own kubeconfig folder (see connect::default_kubeconfig_dir).
 dirs = "6"
@@ -49,7 +54,7 @@ tower = { version = "0.5", features = ["util"], optional = true }
 libc = "0.2"
 
 [features]
-# Exposes `srelens_kube::test_support` and `ClientCache::preload` to other crates' tests
+# Exposes `lensai_kube::test_support` and `ClientCache::preload` to other crates' tests
 # (#728). Test support, not an API.
 test-support = ["dep:tower"]
 

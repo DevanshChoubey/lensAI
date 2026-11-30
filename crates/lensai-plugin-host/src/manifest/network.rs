@@ -10,7 +10,7 @@ use crate::{ValidationCode as Code, ValidationErrors};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use srelens_capability::settings::{self, SettingType};
+use lensai_capability::settings::{self, SettingType};
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 /// The one capability granted with a scope.

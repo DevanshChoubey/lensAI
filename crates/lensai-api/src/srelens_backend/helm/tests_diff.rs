@@ -14,7 +14,7 @@ use super::manifest::{ManifestError, parse};
 use lensai_core::{
     ChangeBody, ChangeKind, ManifestLineKind, ObjectChange, ObjectKey, PlanChanges, ReleaseDiff,
 };
-use srelens_kube::k8s_openapi::serde_json;
+use lensai_kube::k8s_openapi::serde_json;
 
 const SENTINELS: [&str; 6] = [
     "SENTINEL-OLD-PW",

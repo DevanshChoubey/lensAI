@@ -1,6 +1,6 @@
 //! The committed manifest JSON Schema is what editors and CI validate manifests against.
 use serde_json::{json, Value};
-use srelens_plugin_host::{negotiate_api_version, Manifest, API_FIELDS, SUPPORTED_API_VERSIONS};
+use lensai_plugin_host::{negotiate_api_version, Manifest, API_FIELDS, SUPPORTED_API_VERSIONS};
 use std::collections::BTreeSet;
 
 /// The published URL a manifest written for `version`'s line names in `$schema`.
@@ -15,7 +15,7 @@ fn schema_url_for(version: &semver::Version) -> String {
 fn schema_path_for(version: &str) -> String {
     let version = semver::Version::parse(version).unwrap();
     format!(
-        "{}/../../schemas/extension-manifest.v{}.{}.json",
+        "{}/../../testdata/backend/schemas/extension-manifest.v{}.{}.json",
         env!("CARGO_MANIFEST_DIR"),
         version.major,
         version.minor
@@ -28,7 +28,7 @@ fn schema_path() -> String {
 }
 
 /// The committed schema MUST equal the Rust contract. Regenerate it with
-/// `UPDATE_CATALOG=1 cargo test -p srelens-plugin-host`, the same knob the registry uses
+/// `UPDATE_CATALOG=1 cargo test -p lensai-plugin-host`, the same knob the registry uses
 /// for its committed catalogs.
 #[test]
 fn committed_manifest_schema_matches_the_contract() {
@@ -44,20 +44,20 @@ fn committed_manifest_schema_matches_the_contract() {
         return;
     }
     let committed = std::fs::read_to_string(&path).unwrap_or_else(|_| {
-        panic!("{path} is missing: run UPDATE_CATALOG=1 cargo test -p srelens-plugin-host")
+        panic!("{path} is missing: run UPDATE_CATALOG=1 cargo test -p lensai-plugin-host")
     });
     let committed: Value = serde_json::from_str(&committed).unwrap();
     // Compare parsed values, never text: map key order depends on which serde_json
     // features the rest of the workspace enables (see AGENTS.md).
     assert!(
         committed == generated,
-        "{path} is stale: run UPDATE_CATALOG=1 cargo test -p srelens-plugin-host"
+        "{path} is stale: run UPDATE_CATALOG=1 cargo test -p lensai-plugin-host"
     );
 }
 
 /// Every example manifest, so a new one cannot skip these checks.
 fn examples() -> Vec<(String, String)> {
-    let dir = format!("{}/../../examples/extensions", env!("CARGO_MANIFEST_DIR"));
+    let dir = format!("{}/../../testdata/backend/examples/extensions", env!("CARGO_MANIFEST_DIR"));
     let mut examples: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -151,7 +151,7 @@ fn field_paths(schema: &Value) -> BTreeSet<String> {
 }
 
 /// Whether `path` is, or is inside, an `API_FIELDS` field entry for which `accepts` holds.
-fn gated(path: &str, accepts: impl Fn(&srelens_plugin_host::ApiField) -> bool) -> bool {
+fn gated(path: &str, accepts: impl Fn(&lensai_plugin_host::ApiField) -> bool) -> bool {
     API_FIELDS.iter().any(|field| {
         field.form.is_none()
             && (path == field.path

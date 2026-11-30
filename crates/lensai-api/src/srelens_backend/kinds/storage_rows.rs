@@ -2,9 +2,9 @@
 
 use super::common::{Meta, name_cell, namespace_cell, status_cell, text, text_or_none, unknown};
 use lensai_core::{Cell, Tone};
-use srelens_kube::k8s_openapi::api::core::v1::{PersistentVolume, PersistentVolumeClaim};
-use srelens_kube::k8s_openapi::api::storage::v1::StorageClass;
-use srelens_kube::k8s_openapi::apimachinery::pkg::api::resource::Quantity;
+use lensai_kube::k8s_openapi::api::core::v1::{PersistentVolume, PersistentVolumeClaim};
+use lensai_kube::k8s_openapi::api::storage::v1::StorageClass;
+use lensai_kube::k8s_openapi::apimachinery::pkg::api::resource::Quantity;
 use std::collections::BTreeMap;
 
 /// The phase of a claim or volume as a status cell. Bound is ok, Pending and Released are

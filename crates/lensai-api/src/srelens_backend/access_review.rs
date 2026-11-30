@@ -2,13 +2,13 @@
 //! for the secret reveal (`get secrets`) and for custom resource access (`list`).
 
 use super::kube_error::{CallError, call};
-use srelens_kube::k8s_openapi::api::authorization::v1::{
+use lensai_kube::k8s_openapi::api::authorization::v1::{
     ResourceAttributes, SelfSubjectAccessReview, SelfSubjectAccessReviewSpec,
     SubjectAccessReviewStatus,
 };
-use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
-use srelens_kube::kube::api::PostParams;
-use srelens_kube::kube::{Api, Client};
+use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use lensai_kube::kube::api::PostParams;
+use lensai_kube::kube::{Api, Client};
 
 /// What the server answered to one review.
 #[derive(Debug, Clone, PartialEq, Eq)]

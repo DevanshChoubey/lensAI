@@ -1,6 +1,6 @@
 //! Metric, log and trace providers (#569): the broker's half.
 //!
-//! A provider is a query template an app declares (`srelens_plugin_host`'s
+//! A provider is a query template an app declares (`lensai_plugin_host`'s
 //! `metricProviders`, `logProviders`, `traceProviders`). A view names a
 //! resource; the host checks the app may answer for it (every check an app
 //! read makes), binds the template's variables, escaped for the language, and
@@ -24,8 +24,8 @@ use super::{resolve_app, AppPolicy, Installed, Store};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use srelens_capability::{Annotations, Capability, CapabilityError, Registry};
-use srelens_plugin_host::{
+use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
+use lensai_plugin_host::{
     namespace_name, object_name, MetricUnit, ProviderKind, QueryLanguage, QueryTemplate,
     QueryValues, SecretStore, Variable, PROVIDER_KINDS,
 };
@@ -186,7 +186,7 @@ pub(super) struct Subject {
 pub(super) struct Ask {
     pub path: Store,
     pub core: Arc<Registry>,
-    pub cache: Arc<srelens_kube::client_cache::ClientCache>,
+    pub cache: Arc<lensai_kube::client_cache::ClientCache>,
     pub secrets: Arc<dyn SecretStore>,
     pub id: String,
     pub revision: u64,
@@ -273,7 +273,7 @@ impl Ask {
         let subject = &self.subject;
         // Held to what each can be before any is looked up or repeated: a caller,
         // MCP among them, may send anything.
-        if !srelens_plugin_host::is_app_id(&self.id) {
+        if !lensai_plugin_host::is_app_id(&self.id) {
             return Err("The app ID is not one: reverse-domain, at most 128 characters".into());
         }
         if self.provider.is_empty()
@@ -557,7 +557,7 @@ fn scrubbed(scrub: &Scrub, why: &str) -> String {
 /// characters shown.
 fn quoted(text: &str) -> String {
     let cut: String = text.chars().take(MAX_QUOTED).collect();
-    srelens_capability::escape_invisible(&cut)
+    lensai_capability::escape_invisible(&cut)
 }
 
 /// `text` cut to [`MAX_TEXT`] characters.
@@ -662,7 +662,7 @@ fn read_matrix(body: &Value, bound: &Bound, grid: Grid) -> Result<Chart, String>
         }
         // A label value is the backend's text: shown with invisible characters as escapes,
         // so a name cannot display as another series'.
-        let mut name = short(&srelens_capability::escape_invisible(&name));
+        let mut name = short(&lensai_capability::escape_invisible(&name));
         // One name per series: two label sets cut to the same text are told apart.
         let base = name.clone();
         let mut ordinal = 2;
@@ -865,7 +865,7 @@ pub(super) fn register(
     reg: &mut Registry,
     path: Store,
     core: Arc<Registry>,
-    cache: Arc<srelens_kube::client_cache::ClientCache>,
+    cache: Arc<lensai_kube::client_cache::ClientCache>,
     secrets: Arc<dyn SecretStore>,
 ) {
     reg.register(Capability::typed::<QueryIn, QueryOut, _, _>(

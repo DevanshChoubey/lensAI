@@ -2,7 +2,7 @@
 //! the host refuses to accept as one.
 
 use serde_json::{json, Value};
-use srelens_capability::{
+use lensai_capability::{
     check_path, check_predicates, path_uses_filter, resolve, unmet, Condition, Predicate,
     MAX_PREDICATES,
 };
@@ -356,7 +356,7 @@ fn tracked(tracking: &str) -> Value {
 
 #[test]
 fn a_tracking_id_names_its_owner_only_when_it_names_the_object_it_is_on() {
-    use srelens_capability::ReferenceFormat;
+    use lensai_capability::ReferenceFormat;
     let format = ReferenceFormat::ArgocdTrackingId;
     let object = tracked("guestbook:apps/Deployment:team/api");
     // The application part, split the way Argo CD writes an application

@@ -4,7 +4,7 @@
 //! reader lists, and may name its target through a path on the `from` resource in the
 //! predicate grammar (#550) plus `[*]`. Both are validated here, at install.
 use serde_json::{json, Value};
-use srelens_plugin_host::{builtin_link_kind, Manifest, ValidationCode, ValidationError};
+use lensai_plugin_host::{builtin_link_kind, Manifest, ValidationCode, ValidationError};
 
 /// A Flux-shaped app on API 0.5 with readers for Kustomizations, GitRepositories and
 /// Gateway API HTTPRoutes, and ExternalSecrets.

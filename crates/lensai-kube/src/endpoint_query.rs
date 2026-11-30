@@ -9,7 +9,7 @@ use kube::api::ListParams;
 use kube::Api;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::client_cache::ClientCache;
@@ -432,7 +432,7 @@ mod tests {
         // Sorted before comparing: serde_json's map keeps declaration order
         // when any crate in the build turns on its `preserve_order` feature
         // and sorts otherwise, and a workspace test build is not the same
-        // build as `-p srelens-kube`. The contract is the set of names.
+        // build as `-p lensai-kube`. The contract is the set of names.
         let mut keys: Vec<&str> = out
             .as_object()
             .unwrap()

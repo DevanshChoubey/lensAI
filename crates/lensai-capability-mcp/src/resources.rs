@@ -821,7 +821,7 @@ mod tests {
     /// (`capability_id() == None`) invokes nothing and has nothing to check.
     #[test]
     fn every_mapped_capability_is_read_only_and_ungated() {
-        let registry = std::sync::Arc::new(srelens_registry::build_registry());
+        let registry = std::sync::Arc::new(lensai_registry::build_registry());
         let server = crate::McpServer::new(registry.clone());
         for mapped in MappedCapability::ALL {
             let Some(id) = mapped.capability_id() else { continue };
@@ -850,7 +850,7 @@ mod tests {
     /// `Some(_)`, secrets became addressable and the gate could be bypassed.
     #[test]
     fn the_real_resolver_still_excludes_secrets() {
-        assert_eq!(srelens_registry::kind_resolver().scope("Secret"), None);
+        assert_eq!(lensai_registry::kind_resolver().scope("Secret"), None);
     }
 
     /// Every capability that plan_read can name must appear in

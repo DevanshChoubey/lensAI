@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::Map;
-use srelens_capability::status::{self, ResolvedStatus};
-use srelens_plugin_host::{Badge, Join, JoinMatch, TableColumn};
+use lensai_capability::status::{self, ResolvedStatus};
+use lensai_plugin_host::{Badge, Join, JoinMatch, TableColumn};
 use std::{
     collections::HashMap,
     future::Future,
@@ -259,7 +259,7 @@ where
 
 pub(super) async fn join_objects(
     cache: &JoinCache,
-    client_cache: &srelens_kube::client_cache::ClientCache,
+    client_cache: &lensai_kube::client_cache::ClientCache,
     core: &Registry,
     plugin: &Installed,
     join: &Join,
@@ -289,7 +289,7 @@ pub(super) async fn join_objects(
 /// is computed over the objects takes its paths from that manifest.
 pub(super) async fn reader_objects(
     cache: &JoinCache,
-    client_cache: &srelens_kube::client_cache::ClientCache,
+    client_cache: &lensai_kube::client_cache::ClientCache,
     core: &Registry,
     plugin: &Installed,
     reader: &str,
@@ -318,7 +318,7 @@ pub(super) async fn reader_objects(
 /// whether it did: for a caller that reports the cut rather than refusing it (#728).
 pub(super) async fn reader_listing(
     cache: &JoinCache,
-    client_cache: &srelens_kube::client_cache::ClientCache,
+    client_cache: &lensai_kube::client_cache::ClientCache,
     core: &Registry,
     plugin: &Installed,
     reader: &str,
@@ -352,7 +352,7 @@ pub(super) async fn reader_listing(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let (objects, truncated) = cached_objects(cache, key, || {
-        srelens_kube::crds::list_custom_resource_join_objects(
+        lensai_kube::crds::list_custom_resource_join_objects(
             client_cache,
             context,
             namespace,
@@ -418,10 +418,10 @@ fn resolved_cells(
                         _ => None,
                     };
                     object.map(|object| {
-                        srelens_kube::crds::resolve_json_path(object, &source.json_path)
+                        lensai_kube::crds::resolve_json_path(object, &source.json_path)
                     })
                 } else {
-                    Some(srelens_kube::crds::resolve_json_path(
+                    Some(lensai_kube::crds::resolve_json_path(
                         &row.row,
                         &source.json_path,
                     ))
@@ -552,7 +552,7 @@ pub(super) fn register(
     reg: &mut Registry,
     path: Store,
     core: Arc<Registry>,
-    client_cache: Arc<srelens_kube::client_cache::ClientCache>,
+    client_cache: Arc<lensai_kube::client_cache::ClientCache>,
     cache: JoinCache,
 ) {
     // Panels, columns and dashboard cards share one snapshot of each reader.
@@ -657,7 +657,7 @@ pub(super) fn register(
                         version: String::new(),
                     };
                     let (objects, truncated) = cached_objects(&cache, key, || {
-                        srelens_kube::crds::list_builtin_metadata(
+                        lensai_kube::crds::list_builtin_metadata(
                             &client_cache,
                             &context,
                             &input.namespace,
@@ -1153,11 +1153,11 @@ mod tests {
             id: "count".into(),
             title: "Count".into(),
             for_kinds: vec!["/Pod".into()],
-            source: srelens_plugin_host::ColumnSource {
+            source: lensai_plugin_host::ColumnSource {
                 join: Some("reports".into()),
                 json_path: ".report.count".into(),
             },
-            format: srelens_plugin_host::ColumnFormat::Number,
+            format: lensai_plugin_host::ColumnFormat::Number,
             sortable: false,
             filterable: false,
         };
@@ -1174,7 +1174,7 @@ mod tests {
         let row_column = TableColumn {
             id: "note".into(),
             title: "Note".into(),
-            source: srelens_plugin_host::ColumnSource {
+            source: lensai_plugin_host::ColumnSource {
                 join: None,
                 json_path: ".note".into(),
             },
@@ -1356,7 +1356,7 @@ mod tests {
         assert_eq!(resolved[0].0[0].resolved.label, "No critical CVEs");
         assert_eq!(
             resolved[1].0[0].resolved.status,
-            srelens_capability::status::NormalizedStatus::Error
+            lensai_capability::status::NormalizedStatus::Error
         );
         assert_eq!(resolved[1].0[0].resolved.reason.as_deref(), Some("3"));
         assert!(resolved[2].0.is_empty());
@@ -1371,11 +1371,11 @@ mod tests {
             id: "note".into(),
             title: "Note".into(),
             for_kinds: vec!["/Pod".into()],
-            source: srelens_plugin_host::ColumnSource {
+            source: lensai_plugin_host::ColumnSource {
                 join: None,
                 json_path: ".note".into(),
             },
-            format: srelens_plugin_host::ColumnFormat::Text,
+            format: lensai_plugin_host::ColumnFormat::Text,
             sortable: false,
             filterable: false,
         };
@@ -1465,7 +1465,7 @@ mod tests {
             &mut registry,
             Store::file(path.clone()),
             core,
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             JoinCache::default(),
         );
         let payload = |kind: &str| {
@@ -1503,11 +1503,11 @@ mod tests {
                 id: "name".into(),
                 title: "Name".into(),
                 for_kinds: vec!["apps/Deployment".into()],
-                source: srelens_plugin_host::ColumnSource {
+                source: lensai_plugin_host::ColumnSource {
                     join: None,
                     json_path: ".name".into(),
                 },
-                format: srelens_plugin_host::ColumnFormat::Text,
+                format: lensai_plugin_host::ColumnFormat::Text,
                 sortable: true,
                 filterable: true,
             });
@@ -1517,7 +1517,7 @@ mod tests {
             &mut registry,
             Store::file(path.clone()),
             core.clone(),
-            srelens_kube::client_cache::ClientCache::new_many(vec![]),
+            lensai_kube::client_cache::ClientCache::new_many(vec![]),
             Arc::new(Mutex::new(HashMap::new())),
         );
         let uids: Vec<Value> = (0..1_000)

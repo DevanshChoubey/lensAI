@@ -9,11 +9,11 @@ use super::convert::{RowError, pod_row, system_time};
 use lensai_core::{
     ConditionStatus, ContainerDetail, ContainerState, OwnerRef, PodCondition, PodDetail,
 };
-use srelens_kube::k8s_openapi::api::core::v1::{
+use lensai_kube::k8s_openapi::api::core::v1::{
     ContainerState as KubeState, ContainerStatus, Pod, PodCondition as KubeCondition,
 };
-use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
-use srelens_kube::workloads::summarise_pod;
+use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
+use lensai_kube::workloads::summarise_pod;
 use std::time::SystemTime;
 
 /// Converts `pod`. An unreadable restart count or time fails the whole read, naming the pod: a
@@ -169,7 +169,7 @@ fn condition(c: &KubeCondition) -> PodCondition {
 mod tests {
     use super::*;
     use lensai_core::{PodPhase, ReadyCount};
-    use srelens_kube::k8s_openapi::serde_json::{Value, from_value, json};
+    use lensai_kube::k8s_openapi::serde_json::{Value, from_value, json};
     use std::time::{Duration, UNIX_EPOCH};
 
     // provenance of every fixture here: derived from the Kubernetes API reference (Pod v1,

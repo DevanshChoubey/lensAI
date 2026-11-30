@@ -4,7 +4,7 @@
 use crate::srelens_backend::convert::{RowError, system_time};
 use crate::srelens_backend::raw_watch::{Converted, Key};
 use lensai_core::{Cell, KindRow, ResourceKind, Tone};
-use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::{
+use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::{
     LabelSelector, ObjectMeta, Time,
 };
 use std::time::SystemTime;

@@ -23,13 +23,13 @@
 //! ceiling and the build it was measured in. The targets describe a release
 //! build, so only a release build says whether one was met; a debug build's
 //! report leaves `withinTarget` empty. CI's `extension budgets (release)` job
-//! runs `cargo test --release -p srelens-registry --lib budget_tests` and
+//! runs `cargo test --release -p lensai-registry --lib budget_tests` and
 //! uploads the directory, so a slow drift shows up across runs long before it
 //! reaches a ceiling.
 use super::*;
-use srelens_capability::audit::{NoopAudit, Source};
-use srelens_kube::watch::KindSignal;
-use srelens_streams::test_util::TestSink;
+use lensai_capability::audit::{NoopAudit, Source};
+use lensai_kube::watch::KindSignal;
+use lensai_streams::test_util::TestSink;
 use std::future::Future;
 use std::io::{BufRead, BufReader, Read as _, Write as _};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -83,7 +83,7 @@ fn report(name: &str, mut entry: Value) {
     let Ok(dir) = std::env::var(REPORT_DIR) else {
         return;
     };
-    entry["suite"] = json!("srelens-registry");
+    entry["suite"] = json!("lensai-registry");
     entry["name"] = json!(name);
     entry["build"] = json!(build());
     if let Ok(commit) = std::env::var("GITHUB_SHA") {
@@ -195,12 +195,12 @@ fn install_examples(path: &Path, count: usize) -> Vec<String> {
     for index in 0..count {
         let (source, id) = if index < count * FLUX_APPS / APPS {
             (
-                include_str!("../../../../examples/extensions/flux.json"),
+                include_str!("../../../../testdata/backend/examples/extensions/flux.json"),
                 "flux",
             )
         } else {
             (
-                include_str!("../../../../examples/extensions/argocd.json"),
+                include_str!("../../../../testdata/backend/examples/extensions/argocd.json"),
                 "argocd",
             )
         };
@@ -230,7 +230,7 @@ async fn an_inventory_of_fifty_apps_loads_within_budget() {
         &mut reg,
         path.clone(),
         super::tests::fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let listed = reg.invoke("extensions.list", json!({})).await.unwrap();
     let plugins = listed["plugins"].as_array().unwrap();
@@ -281,7 +281,7 @@ fn kubeconfig(dir: &Path, name: &str, port: u16) -> PathBuf {
 /// The host registry as `build_registry_*` assembles it, with the broker's CRD
 /// check beneath it, serving the inventory at `path` through `kubeconfig`.
 fn host(path: &Path, kubeconfig: PathBuf) -> (Registry, Arc<streams::ExtensionStreams>) {
-    let cache = srelens_kube::client_cache::ClientCache::new_many(vec![kubeconfig.clone()]);
+    let cache = lensai_kube::client_cache::ClientCache::new_many(vec![kubeconfig.clone()]);
     let mut core = crate::build_registry_with_paths(cache.clone(), vec![kubeconfig]);
     core.register(crd::check_capability(cache.clone()));
     let mut registry = Registry::new();
@@ -753,7 +753,7 @@ async fn closing_a_view_releases_every_watch_and_stream_it_opened() {
         &mut registry,
         path.clone(),
         super::tests::fake_core(),
-        srelens_kube::client_cache::ClientCache::new_many(vec![]),
+        lensai_kube::client_cache::ClientCache::new_many(vec![]),
     );
     let revision = super::tests::install(&path, super::tests::fake_core());
     let sessions = Arc::new(Sessions::default());

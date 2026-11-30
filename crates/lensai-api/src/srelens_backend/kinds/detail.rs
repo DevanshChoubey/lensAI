@@ -17,21 +17,21 @@ use lensai_core::{
     Cell, ContextId, DetailSection, KindDetail, KindList, KindRow, ObjectRef, QueryError,
     QueryErrorKind, QueryResult, ResourceKind, ResultScope,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::api::apps::v1::{DaemonSet, StatefulSet};
-use srelens_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
-use srelens_kube::k8s_openapi::api::batch::v1::{CronJob, Job};
-use srelens_kube::k8s_openapi::api::core::v1::{
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::api::apps::v1::{DaemonSet, StatefulSet};
+use lensai_kube::k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
+use lensai_kube::k8s_openapi::api::batch::v1::{CronJob, Job};
+use lensai_kube::k8s_openapi::api::core::v1::{
     ConfigMap, PersistentVolume, PersistentVolumeClaim, Pod, Service, ServiceAccount,
 };
-use srelens_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
-use srelens_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
-use srelens_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding};
-use srelens_kube::k8s_openapi::api::storage::v1::StorageClass;
-use srelens_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::LabelSelector;
-use srelens_kube::k8s_openapi::{NamespaceResourceScope, serde::de::DeserializeOwned};
-use srelens_kube::kube::api::ListParams;
-use srelens_kube::kube::{Api, Client, Resource};
+use lensai_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
+use lensai_kube::k8s_openapi::api::networking::v1::{Ingress, NetworkPolicy};
+use lensai_kube::k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding};
+use lensai_kube::k8s_openapi::api::storage::v1::StorageClass;
+use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::LabelSelector;
+use lensai_kube::k8s_openapi::{NamespaceResourceScope, serde::de::DeserializeOwned};
+use lensai_kube::kube::api::ListParams;
+use lensai_kube::kube::{Api, Client, Resource};
 use std::fmt::Debug;
 use std::sync::Arc;
 

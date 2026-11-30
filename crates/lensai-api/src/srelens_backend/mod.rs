@@ -1,4 +1,4 @@
-//! [`ClusterBackend`] over srelens's `srelens-kube` crate (rules C2, C3, G1).
+//! [`ClusterBackend`] over srelens's `lensai-kube` crate (rules C2, C3, G1).
 //!
 //! Creating the backend contacts no cluster (rule D6): [`ClientCache`] builds a client the first
 //! time a watch asks for one. Dropping a watch future drops the srelens watch with it, which
@@ -76,7 +76,7 @@ use lensai_core::{
     ResourceKind, SecretRow, SecretValue, ServiceRoute, SystemClock, TopologyInputs,
     WorkloadConfig,
 };
-use srelens_kube::client_cache::ClientCache;
+use lensai_kube::client_cache::ClientCache;
 use std::path::PathBuf;
 use std::sync::Arc;
 

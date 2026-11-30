@@ -11,8 +11,8 @@
 //! "The extension is running" until those patterns had compiled.
 
 use serde_json::json;
-use srelens_plugin_host::sidecar::data::DataDir;
-use srelens_plugin_host::sidecar::{
+use lensai_plugin_host::sidecar::data::DataDir;
+use lensai_plugin_host::sidecar::{
     Enforcement, Exit, LaunchError, Launched, Launcher, Limits, NoBroker, Policy, SidecarCommand,
     SidecarConfig, SidecarStatus, Supervisor,
 };

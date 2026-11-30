@@ -6,8 +6,8 @@ use super::common::{
     status_cell, text, text_or_none, time_of, unknown,
 };
 use lensai_core::{Cell, Tone};
-use srelens_kube::k8s_openapi::api::apps::v1::{DaemonSet, StatefulSet};
-use srelens_kube::k8s_openapi::api::batch::v1::{CronJob, Job, JobCondition};
+use lensai_kube::k8s_openapi::api::apps::v1::{DaemonSet, StatefulSet};
+use lensai_kube::k8s_openapi::api::batch::v1::{CronJob, Job, JobCondition};
 use std::time::SystemTime;
 
 const NOT_REPORTED: &str = "the controller has not reported status yet";

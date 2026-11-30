@@ -5,8 +5,8 @@
 //! Against the real host registry, because what is checked is that a manifest cannot
 //! make a tool look weaker than the host capability behind it.
 use serde_json::{json, Map, Value};
-use srelens_capability::{Annotations, CapabilityError, Impact, Registry};
-use srelens_plugin_host::{
+use lensai_capability::{Annotations, CapabilityError, Impact, Registry};
+use lensai_plugin_host::{
     Manifest, PluginHost, ToolRoute, SIDECAR_OPERATION, SIDECAR_OPERATION_CONFIRM,
 };
 use std::sync::{Arc, Mutex};
@@ -48,13 +48,13 @@ fn recording() -> (ToolRoute, Calls) {
 }
 
 fn host() -> PluginHost {
-    PluginHost::new(Arc::new(srelens_registry::build_registry()))
+    PluginHost::new(Arc::new(lensai_registry::build_registry()))
 }
 
 fn register(
     value: &Value,
     route: ToolRoute,
-) -> Result<(Registry, srelens_plugin_host::Registration), String> {
+) -> Result<(Registry, lensai_plugin_host::Registration), String> {
     let manifest = Manifest::parse(&value.to_string()).map_err(|e| e.to_string())?;
     let mut reg = Registry::new();
     let registration =
@@ -121,7 +121,7 @@ async fn every_reader_action_and_operation_is_a_tool_and_a_pod_binding_is_not() 
 
 #[test]
 fn a_tool_runs_under_its_host_capabilitys_annotations() {
-    let core = srelens_registry::build_registry();
+    let core = lensai_registry::build_registry();
     let (route, _) = recording();
     let (reg, _) = register(&manifest(), route).unwrap();
     let annotations = |name: &str| {

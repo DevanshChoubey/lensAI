@@ -11,7 +11,7 @@
 //! name, namespace and revision are validated here, so none can be read by Helm as a flag.
 
 use lensai_core::{HelmOp, ReleaseRef};
-use srelens_kube::helm_cli::{rollback_args, uninstall_args};
+use lensai_kube::helm_cli::{rollback_args, uninstall_args};
 
 /// The Helm major versions that are supported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -11,7 +11,7 @@ use lensai_core::{
     AllowedFrom, CondState, GatewayBody, GatewayFacts, GatewayKind, GwCondition, Health, Known,
     TlsMode,
 };
-use srelens_kube::k8s_openapi::serde_json::{Value, json};
+use lensai_kube::k8s_openapi::serde_json::{Value, json};
 
 fn parse(kind: GatewayKind, v: &Value) -> lensai_core::GatewayDetail {
     parse_object(kind, v).expect("fixture parses")

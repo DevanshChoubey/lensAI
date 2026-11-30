@@ -10,9 +10,9 @@ use crate::srelens_backend::net_read::dynamic_api;
 use crate::srelens_backend::patch_actions::{FIELD_MANAGER, dry_run_result};
 use lensai_core::esync::{CreateTarget, EsoKind, GROUP};
 use lensai_core::{ActionOutcome, DryRun, QueryError, QueryErrorKind, Target};
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::k8s_openapi::serde_json::{self, Value};
-use srelens_kube::kube::api::{DynamicObject, PostParams};
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::k8s_openapi::serde_json::{self, Value};
+use lensai_kube::kube::api::{DynamicObject, PostParams};
 use std::sync::Arc;
 
 fn shown(target: &CreateTarget) -> Target {

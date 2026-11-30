@@ -1,12 +1,17 @@
 [package]
-name = "srelens-mcp"
-version.workspace = true
-edition.workspace = true
+name = "lensai-capability-mcp"
+description = "Bridges the capability registry to the Model Context Protocol (stdio and HTTP)."
+# Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30 (LICENSE-MIT).
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+repository.workspace = true
+publish = false
 
 [dependencies]
 async-trait = "0.1"
 getrandom = "0.2"
-srelens-capability = { path = "../capability" }
+lensai-capability = { path = "../lensai-capability" }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 serde_yaml = "0.9"
@@ -31,4 +36,4 @@ tower = { version = "0.5", features = ["util"] }
 # checked against instead of a hand-maintained field list — see
 # `every_argument_key_in_a_builtin_body_is_a_real_capability_input_field` in
 # `src/prompts.rs`.
-srelens-registry = { path = "../registry" }
+lensai-registry = { path = "../lensai-registry" }

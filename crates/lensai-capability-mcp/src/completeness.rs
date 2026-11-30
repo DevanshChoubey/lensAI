@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use srelens_capability::Registry;
+use lensai_capability::Registry;
 
 use crate::McpServer;
 
@@ -94,7 +94,7 @@ pub fn assert_every_input_schema_is_an_object(
 /// This subsumes the narrower "destructive but not confirm-gated" check:
 /// every destructive capability is also non-read-only, so any capability the
 /// old, narrower predicate would have flagged is still flagged here.
-pub fn assert_mutating_capabilities_are_gated(reg: &srelens_capability::Registry) {
+pub fn assert_mutating_capabilities_are_gated(reg: &lensai_capability::Registry) {
     let ungated: Vec<String> = reg
         .ids()
         .into_iter()
@@ -120,8 +120,8 @@ pub fn assert_mutating_capabilities_are_gated(reg: &srelens_capability::Registry
 ///
 /// Registering a row that breaks one must fail the build. An impact level is
 /// only worth showing if it cannot disagree with the flag beside it.
-pub fn assert_impact_matches_the_gate(reg: &srelens_capability::Registry) {
-    use srelens_capability::Impact;
+pub fn assert_impact_matches_the_gate(reg: &lensai_capability::Registry) {
+    use lensai_capability::Impact;
     let wrong: Vec<String> = reg
         .ids()
         .into_iter()
@@ -151,17 +151,17 @@ pub fn assert_impact_matches_the_gate(reg: &srelens_capability::Registry) {
 /// namespace would silently fall back to the summary forever. Requiring the
 /// bare render means every template reads as a sentence on its own and every
 /// field it names is inside an optional segment.
-pub fn assert_confirm_templates_are_renderable(reg: &srelens_capability::Registry) {
+pub fn assert_confirm_templates_are_renderable(reg: &lensai_capability::Registry) {
     let bad: Vec<String> = reg
         .ids()
         .into_iter()
         .filter_map(|id| reg.get(id))
         .filter_map(|c| {
             let template = c.annotations.confirm?;
-            if let Err(why) = srelens_capability::check_confirm_template(template) {
+            if let Err(why) = lensai_capability::check_confirm_template(template) {
                 return Some(format!("{}: {why}", c.id));
             }
-            if srelens_capability::render_confirm(template, &Default::default()).is_none() {
+            if lensai_capability::render_confirm(template, &Default::default()).is_none() {
                 return Some(format!(
                     "{}: names a field outside an optional segment, so a call \
                      without that field would show no confirmation at all",
@@ -178,7 +178,7 @@ pub fn assert_confirm_templates_are_renderable(reg: &srelens_capability::Registr
 mod metadata_tests {
     use super::*;
     use serde_json::json;
-    use srelens_capability::{Annotations, Capability, Impact, Registry};
+    use lensai_capability::{Annotations, Capability, Impact, Registry};
 
     fn with_annotations(id: &str, annotations: Annotations) -> Registry {
         let mut reg = Registry::new();
@@ -249,7 +249,7 @@ mod metadata_tests {
 mod gate_tests {
     use super::*;
     use serde_json::json;
-    use srelens_capability::{Annotations, Capability, Registry};
+    use lensai_capability::{Annotations, Capability, Registry};
 
     #[test]
     fn flags_a_mutating_capability_that_is_not_gated() {
@@ -308,7 +308,7 @@ mod gate_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_capability::{Capability, Registry};
+    use lensai_capability::{Capability, Registry};
     use serde_json::json;
     use std::sync::Arc;
 

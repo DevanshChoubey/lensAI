@@ -5,8 +5,8 @@
 //! what is being checked is that an app cannot widen what the real primitives
 //! accept.
 use serde_json::{json, Value};
-use srelens_capability::{CapabilityError, Impact, Registry};
-use srelens_plugin_host::{Manifest, PluginHost, ValidationCode, ValidationError};
+use lensai_capability::{CapabilityError, Impact, Registry};
+use lensai_plugin_host::{Manifest, PluginHost, ValidationCode, ValidationError};
 use std::sync::Arc;
 
 fn manifest() -> Value {
@@ -45,7 +45,7 @@ fn problems(errors: &[ValidationError]) -> Vec<(ValidationCode, String)> {
 /// Installs `value` against the real host registry, returning the registry it
 /// registered into or every problem found.
 fn install(value: &Value) -> Result<Registry, String> {
-    let core = Arc::new(srelens_registry::build_registry());
+    let core = Arc::new(lensai_registry::build_registry());
     let host = PluginHost::new(core);
     let manifest = parse(value).map_err(|errors| {
         errors
@@ -117,7 +117,7 @@ fn an_action_carries_the_hosts_gate_level_and_words_for_the_primitive_it_binds()
     let cap = reg
         .get("plugin/org.example.gitops/refresh")
         .expect("action");
-    let core = srelens_registry::build_registry();
+    let core = lensai_registry::build_registry();
     let primitive = core.get("k8s.annotate").expect("registered").annotations;
     assert!(!cap.annotations.read_only && cap.annotations.requires_confirm);
     assert_eq!(cap.annotations.impact, primitive.impact);
@@ -193,7 +193,7 @@ fn an_actions_target_is_a_permission_the_app_declares_and_the_user_grants() {
         vec![(ValidationCode::PermissionMismatch, "permissions".to_owned())]
     );
 
-    let core = Arc::new(srelens_registry::build_registry());
+    let core = Arc::new(lensai_registry::build_registry());
     let host = PluginHost::new(core);
     let manifest = parse(&manifest()).expect("parses");
     let mut reg = Registry::new();
@@ -285,7 +285,7 @@ async fn builtin_bindings_keep_host_identity_safety_and_revocation() {
         value["actions"][0]["arguments"] = arguments;
         value["contributions"]["pages"] = json!([]);
         let parsed = parse(&value).unwrap();
-        let mut core = srelens_registry::build_registry();
+        let mut core = lensai_registry::build_registry();
         let mut primitive = core.get(target).unwrap().clone();
         primitive.handler = Arc::new(|input| Box::pin(async move { Ok(input) }));
         core.register(primitive);
@@ -309,10 +309,10 @@ async fn builtin_bindings_keep_host_identity_safety_and_revocation() {
             forged[field] = json!("forged");
             assert!(registry.invoke(id, forged).await.is_err());
         }
-        let mcp = srelens_mcp::McpServer::new(Arc::new(registry.clone()));
+        let mcp = lensai_capability_mcp::McpServer::new(Arc::new(registry.clone()));
         let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":id,"arguments":input.clone()}});
         let response =
-            srelens_mcp::stdio::handle_request(&mcp, &request, srelens_mcp::Transport::Stdio)
+            lensai_capability_mcp::stdio::handle_request(&mcp, &request, lensai_capability_mcp::Transport::Stdio)
                 .await
                 .unwrap();
         assert_eq!(response["result"]["isError"], true);

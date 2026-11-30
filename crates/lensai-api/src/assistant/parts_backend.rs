@@ -7,7 +7,7 @@ use super::reads::{LiveReads, ReadDeps};
 use super::turn::{ErrorSlot, ReadSource};
 use crate::backend::ClusterBackend;
 use lensai_core::Clock;
-use srelens_llm::Provider;
+use lensai_llm::Provider;
 use std::sync::Arc;
 
 impl AssistantParts {

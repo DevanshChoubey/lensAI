@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -438,7 +438,7 @@ pub fn delete_context_capability(cache: Arc<ClientCache>) -> Capability {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_capability::Registry;
+    use lensai_capability::Registry;
     use serde_json::json;
 
     /// Build the DTO for a context declared in `file`, carrying `auth_kind`

@@ -3,7 +3,7 @@
 use super::tests::{cache_delegating_example_labs, fake_core, manifest, signed_by_example_labs};
 use super::*;
 use serde_json::json;
-use srelens_kube::client_cache::ClientCache;
+use lensai_kube::client_cache::ClientCache;
 
 fn policy(value: Value) -> AppPolicy {
     AppPolicy::parse(&value.to_string()).unwrap()
@@ -19,7 +19,7 @@ fn change(apps: &Apps, input: Value) -> Result<Inventory, String> {
     configure(
         apps,
         fake_core(),
-        &srelens_plugin_host::NoSecretStore,
+        &lensai_plugin_host::NoSecretStore,
         input,
     )
 }

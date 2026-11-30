@@ -77,7 +77,7 @@ impl Scope {
         kubeconfig_paths: &[PathBuf],
         read_only: bool,
     ) -> Result<Scope, String> {
-        let yaml = srelens_kube::connect::single_context_kubeconfig_yaml_in(
+        let yaml = lensai_kube::connect::single_context_kubeconfig_yaml_in(
             kubeconfig_paths,
             context,
             namespace,

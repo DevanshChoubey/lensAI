@@ -1,7 +1,7 @@
 //! Manifest problems are reported together, each with a stable code and the JSON path
 //! of the value at fault, so an author can fix several in one pass.
 use serde_json::{json, Value};
-use srelens_plugin_host::{Manifest, ValidationCode, ValidationError};
+use lensai_plugin_host::{Manifest, ValidationCode, ValidationError};
 
 fn manifest() -> Value {
     json!({
@@ -594,18 +594,18 @@ fn problem_messages_never_echo_control_or_format_characters() {
             assert!(
                 !text
                     .chars()
-                    .any(|c| c.is_control() || srelens_plugin_host::is_format_character(c)),
+                    .any(|c| c.is_control() || lensai_plugin_host::is_format_character(c)),
                 "raw character in {text:?}"
             );
         }
     }
     // A manifest that is not JSON is reported through the same funnel.
-    let broken = srelens_plugin_host::Manifest::parse("{\"name\": \"\u{202E}").unwrap_err();
+    let broken = lensai_plugin_host::Manifest::parse("{\"name\": \"\u{202E}").unwrap_err();
     assert!(
         !broken
             .to_string()
             .chars()
-            .any(srelens_plugin_host::is_format_character),
+            .any(lensai_plugin_host::is_format_character),
         "{broken}"
     );
 }
@@ -670,7 +670,7 @@ fn an_unsupported_api_range_is_reported_with_the_other_problems() {
 
 #[test]
 fn too_many_printer_columns_are_refused_at_the_field_path() {
-    use srelens_plugin_host::MAX_PRINTER_COLUMNS;
+    use lensai_plugin_host::MAX_PRINTER_COLUMNS;
     let mut value = manifest();
     let columns: Vec<_> = (0..=MAX_PRINTER_COLUMNS)
         .map(|i| json!({"name": format!("Col{i}"), "jsonPath": ".status.x"}))
@@ -758,7 +758,7 @@ fn a_status_card_over_a_kind_with_no_status_rules_is_refused_at_install() {
 
 #[test]
 fn dashboard_cards_of_every_type_and_size_parse() {
-    use srelens_plugin_host::{CardAggregate, CardSize, CardType};
+    use lensai_plugin_host::{CardAggregate, CardSize, CardType};
     let parsed = Manifest::parse(&with_cards().to_string()).expect("every card type is valid");
     let cards = &parsed.contributions.dashboard_cards;
     assert_eq!(
@@ -1199,7 +1199,7 @@ fn a_default_namespace_is_only_for_argo_cd_tracking_ids_and_is_a_namespace_name(
 #[test]
 fn an_app_id_is_the_one_the_manifest_rule_accepts() {
     for id in ["org.example.gitops", "io.acme.Argo-CD", "a.b"] {
-        assert!(srelens_plugin_host::is_app_id(id), "{id}");
+        assert!(lensai_plugin_host::is_app_id(id), "{id}");
         let mut value = manifest();
         value["id"] = json!(id);
         assert!(Manifest::parse(&value.to_string()).is_ok(), "{id}");
@@ -1212,7 +1212,7 @@ fn an_app_id_is_the_one_the_manifest_rule_accepts() {
         "",
         &"a.".repeat(65),
     ] {
-        assert!(!srelens_plugin_host::is_app_id(id), "{id}");
+        assert!(!lensai_plugin_host::is_app_id(id), "{id}");
         let mut value = manifest();
         value["id"] = json!(id);
         assert!(
@@ -1227,15 +1227,15 @@ fn an_app_id_is_the_one_the_manifest_rule_accepts() {
 /// Every built-in summary reader has its host identity, and nothing else does.
 #[test]
 fn the_builtin_readers_are_exactly_those_with_a_host_identity() {
-    for target in srelens_plugin_host::BUILTIN_READERS {
+    for target in lensai_plugin_host::BUILTIN_READERS {
         assert!(
-            srelens_plugin_host::builtin_reader_identity(target).is_some(),
+            lensai_plugin_host::builtin_reader_identity(target).is_some(),
             "{target}"
         );
     }
     for target in ["k8s.listCustomResource", "k8s.listEvents", "k8s.listPods"] {
         assert!(
-            srelens_plugin_host::builtin_reader_identity(target).is_none(),
+            lensai_plugin_host::builtin_reader_identity(target).is_none(),
             "{target}"
         );
     }

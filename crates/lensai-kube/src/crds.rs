@@ -7,7 +7,7 @@ use kube::api::{Api, DynamicObject, ListParams};
 use kube::core::{ApiResource, GroupVersionKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -483,7 +483,7 @@ pub struct ListCustomIn {
     /// Evaluated here because this is where the whole object is: the rows
     /// that leave are summaries.
     #[serde(default)]
-    pub status_rules: Vec<srelens_capability::status::StatusRule>,
+    pub status_rules: Vec<lensai_capability::status::StatusRule>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
@@ -505,7 +505,7 @@ pub struct CustomRow {
     pub sort_keys: Vec<String>,
     /// The resolved status, when the request carried status rules.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<srelens_capability::status::ResolvedStatus>,
+    pub status: Option<lensai_capability::status::ResolvedStatus>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -655,7 +655,7 @@ pub fn list_custom_resource_capability(cache: Arc<ClientCache>) -> Capability {
                 // "Unknown" rows that look like an answer.
                 if !input.status_rules.is_empty() {
                     if let Some((path, why)) =
-                        srelens_capability::status::rule_problems(&input.status_rules)
+                        lensai_capability::status::rule_problems(&input.status_rules)
                             .into_iter()
                             .next()
                     {
@@ -717,7 +717,7 @@ pub fn list_custom_resource_capability(cache: Arc<ClientCache>) -> Capability {
                             .as_ref()
                             .filter(|_| !input.status_rules.is_empty())
                             .map(|object| {
-                                srelens_capability::status::resolve_status(
+                                lensai_capability::status::resolve_status(
                                     &input.status_rules,
                                     object,
                                 )
@@ -909,7 +909,7 @@ mod tests {
             .unwrap_err();
         assert!(matches!(
             err,
-            srelens_capability::CapabilityError::InvalidInput(_)
+            lensai_capability::CapabilityError::InvalidInput(_)
         ));
 
         let err = (list_crds.handler)(serde_json::json!({ "context": "missing-cluster" }))
@@ -917,7 +917,7 @@ mod tests {
             .unwrap_err();
         assert!(matches!(
             err,
-            srelens_capability::CapabilityError::Handler(_)
+            lensai_capability::CapabilityError::Handler(_)
         ));
 
         // 2. list_custom_resource_capability
@@ -927,7 +927,7 @@ mod tests {
             .unwrap_err();
         assert!(matches!(
             err,
-            srelens_capability::CapabilityError::InvalidInput(_)
+            lensai_capability::CapabilityError::InvalidInput(_)
         ));
 
         let err = (list_custom.handler)(serde_json::json!({
@@ -942,7 +942,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             err,
-            srelens_capability::CapabilityError::Handler(_)
+            lensai_capability::CapabilityError::Handler(_)
         ));
     }
 

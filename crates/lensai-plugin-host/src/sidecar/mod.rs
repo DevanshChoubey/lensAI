@@ -17,7 +17,7 @@
 //! - [`Inspect`]: what the Inspector reads from a supervisor (#575), and
 //!   [`AppLog`], the app's log it writes to.
 //!
-//! Executable apps start sidecars through `AppSidecars` in srelens-registry
+//! Executable apps start sidecars through `AppSidecars` in lensai-registry
 //! (#574). The macOS memory and CPU watchdog is `sandbox/watchdog.rs` (#713).
 
 mod broker;

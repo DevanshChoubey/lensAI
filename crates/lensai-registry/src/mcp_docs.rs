@@ -2,7 +2,7 @@
 //! library and the resource templates, so the published catalog cannot drift
 //! from what the server actually serves.
 
-use srelens_capability::Annotations;
+use lensai_capability::Annotations;
 
 /// How a tool is gated. Disjoint and exhaustive: every capability lands in
 /// exactly one of these, which `the_buckets_partition_the_whole_registry`
@@ -108,7 +108,7 @@ const SAFETY_ORDER: [SafetyClass; 4] = [
 /// Built-in prompts only. A user's own prompt directory is machine-local, so
 /// including it would make the published catalog depend on who generated it.
 pub fn render_prompts() -> String {
-    let lib = srelens_mcp::prompts::PromptLibrary::new(None);
+    let lib = lensai_capability_mcp::prompts::PromptLibrary::new(None);
     let specs = lib.list();
     let mut out = format!("## Prompts\n\n{} built-in prompts:\n\n", specs.len());
     out.push_str("| Prompt | Description | Arguments |\n| --- | --- | --- |\n");
@@ -139,8 +139,8 @@ pub fn render_prompts() -> String {
 /// The addressable resource surface: the fixed entries a client gets from
 /// `resources/list`, then the URI templates from `resources/templates/list`.
 pub fn render_resources() -> String {
-    let fixed = srelens_mcp::resources::fixed_resources();
-    let templates = srelens_mcp::resources::templates();
+    let fixed = lensai_capability_mcp::resources::fixed_resources();
+    let templates = lensai_capability_mcp::resources::templates();
     let mut out = format!(
         "## Resources\n\n`resources/list` returns only these {} fixed resources:\n\n\
          | URI | Description |\n| --- | --- |\n",
@@ -354,7 +354,7 @@ pub fn render_client_configs() -> String {
 /// Render every tool as `### <Area> — <safety> (<count>)` sections, each a
 /// table sorted by id. Empty combinations are skipped rather than rendered as
 /// an empty table.
-pub fn render_tools(reg: &srelens_capability::Registry) -> String {
+pub fn render_tools(reg: &lensai_capability::Registry) -> String {
     // What MCP offers: without the UI-only capabilities (#575), as
     // `McpServer::new` drops them.
     let mut reg = reg.clone();
@@ -426,13 +426,13 @@ const APP_READER_TARGETS: &[&str] = &[
     "k8s.listDaemonSets",
     "k8s.listWorkloadImages",
     "k8s.listNodes",
-    srelens_plugin_host::NETWORK_HTTP,
+    lensai_plugin_host::NETWORK_HTTP,
 ];
 
 /// The tools installed apps add (#574). Which ones there are depends on what a person
 /// installed, so the page gives the rules instead, and the row each kind of tool
 /// inherits, rendered from the live host rows so it cannot drift from them.
-pub fn render_app_tools(reg: &srelens_capability::Registry) -> String {
+pub fn render_app_tools(reg: &lensai_capability::Registry) -> String {
     let mut out = String::from("## App tools\n\n");
     out.push_str(
         "Every installed app that is on adds its operations as tools named \
@@ -468,7 +468,7 @@ pub fn render_app_tools(reg: &srelens_capability::Registry) -> String {
         ));
     };
     for target in APP_READER_TARGETS {
-        let host = if *target == srelens_plugin_host::NETWORK_HTTP {
+        let host = if *target == lensai_plugin_host::NETWORK_HTTP {
             network.annotations
         } else {
             reg.get(target)
@@ -477,14 +477,14 @@ pub fn render_app_tools(reg: &srelens_capability::Registry) -> String {
         };
         row("reader", &format!("`{target}`"), host);
     }
-    for primitive in srelens_kube::action_primitives::PRIMITIVES {
+    for primitive in lensai_kube::action_primitives::PRIMITIVES {
         let host = reg
             .get(primitive)
             .unwrap_or_else(|| panic!("{primitive} is not a host capability"))
             .annotations;
         row("declared action", &format!("`{primitive}`"), host);
     }
-    let reads = srelens_plugin_host::SIDECAR_OPERATION;
+    let reads = lensai_plugin_host::SIDECAR_OPERATION;
     out.push_str(&format!(
         "| sidecar operation, of an app that declares no action | its app's readers, through the broker | {} | {} |\n",
         classify(&reads).label(),
@@ -492,8 +492,8 @@ pub fn render_app_tools(reg: &srelens_capability::Registry) -> String {
     ));
     // The weakest primitive gives the floor; the row is at least that, and at least
     // the level of whichever action the app declares.
-    let writes = srelens_plugin_host::sidecar_operation_annotations(
-        srelens_kube::action_primitives::PRIMITIVES
+    let writes = lensai_plugin_host::sidecar_operation_annotations(
+        lensai_kube::action_primitives::PRIMITIVES
             .iter()
             .filter_map(|primitive| reg.get(primitive).map(|c| c.annotations))
             .min_by_key(|annotations| annotations.impact),
@@ -520,7 +520,7 @@ pub fn render_app_tools(reg: &srelens_capability::Registry) -> String {
 pub fn render_catalog() -> String {
     let mut out = String::from(
         "<!-- GENERATED FILE — do not edit by hand.\n     \
-         Regenerate with: UPDATE_CATALOG=1 cargo test -p srelens-registry -->\n\n\
+         Regenerate with: UPDATE_CATALOG=1 cargo test -p lensai-registry -->\n\n\
          # srelens MCP catalog\n\n\
          Everything this server exposes over MCP, generated from the live \
          registry so it cannot drift. Written for someone wiring an agent to \
@@ -538,7 +538,7 @@ pub fn render_catalog() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srelens_capability::Annotations;
+    use lensai_capability::Annotations;
 
     #[test]
     fn each_annotation_preset_maps_to_its_bucket() {
@@ -553,7 +553,7 @@ mod tests {
     /// mis-filing; for that, see `every_bucket_holds_only_capabilities_matching_its_definition`.
     ///
     /// The guarantee that no capability is left ungated (which would be published
-    /// as read-only without consent) lives upstream: `srelens_mcp::completeness::assert_mutating_capabilities_are_gated`
+    /// as read-only without consent) lives upstream: `lensai_capability_mcp::completeness::assert_mutating_capabilities_are_gated`
     /// (crates/mcp/src/completeness.rs:36) asserts no capability has `!read_only && !requires_confirm`.
     /// This test just validates that our bucket assignments partition the registry correctly.
     #[test]
@@ -832,7 +832,7 @@ mod tests {
 
     #[test]
     fn prompts_render_with_required_arguments_marked() {
-        let lib = srelens_mcp::prompts::PromptLibrary::new(None);
+        let lib = lensai_capability_mcp::prompts::PromptLibrary::new(None);
         let specs = lib.list();
         let md = render_prompts();
         // Every built-in prompt must appear with its full row format.
@@ -866,8 +866,8 @@ mod tests {
 
     #[test]
     fn resources_render_both_fixed_entries_and_every_template() {
-        let fixed = srelens_mcp::resources::fixed_resources();
-        let templates = srelens_mcp::resources::templates();
+        let fixed = lensai_capability_mcp::resources::fixed_resources();
+        let templates = lensai_capability_mcp::resources::templates();
         let md = render_resources();
 
         // Every fixed resource must appear with its full row format.
@@ -910,7 +910,7 @@ mod tests {
     #[test]
     fn no_prompt_or_resource_text_contains_table_or_markdown_delimiters() {
         // Check prompt descriptions and argument names.
-        let lib = srelens_mcp::prompts::PromptLibrary::new(None);
+        let lib = lensai_capability_mcp::prompts::PromptLibrary::new(None);
         for spec in lib.list() {
             assert!(
                 !spec.description.contains('|'),
@@ -956,7 +956,7 @@ mod tests {
         }
 
         // Check fixed resource names and descriptions.
-        for r in srelens_mcp::resources::fixed_resources() {
+        for r in lensai_capability_mcp::resources::fixed_resources() {
             let uri = r["uri"].as_str().expect("has 'uri' key");
             let name = r["name"].as_str().expect("has 'name' key");
             let description = r["description"].as_str().expect("has 'description' key");
@@ -999,7 +999,7 @@ mod tests {
         }
 
         // Check template names and descriptions.
-        for t in srelens_mcp::resources::templates() {
+        for t in lensai_capability_mcp::resources::templates() {
             let uri_template = t["uriTemplate"].as_str().expect("has 'uriTemplate' key");
             let name = t["name"].as_str().expect("has 'name' key");
             let description = t["description"].as_str().expect("has 'description' key");
@@ -1126,16 +1126,16 @@ mod tests {
     #[test]
     fn classify_and_consent_kind_agree_on_the_flag_a_capability_needs() {
         let reg = crate::build_registry();
-        let server = srelens_mcp::McpServer::new(std::sync::Arc::new(crate::build_registry()));
+        let server = lensai_capability_mcp::McpServer::new(std::sync::Arc::new(crate::build_registry()));
         for id in reg.ids() {
             let cap = reg.get(id).expect("capability exists");
             let published_flag = match classify(&cap.annotations) {
                 SafetyClass::ReadOnly => None,
                 SafetyClass::SensitiveRead => {
-                    Some(srelens_mcp::policy::ConsentKind::SensitiveRead.flag())
+                    Some(lensai_capability_mcp::policy::ConsentKind::SensitiveRead.flag())
                 }
                 SafetyClass::NeedsConfirm | SafetyClass::Destructive => {
-                    Some(srelens_mcp::policy::ConsentKind::Destructive.flag())
+                    Some(lensai_capability_mcp::policy::ConsentKind::Destructive.flag())
                 }
             };
             let runtime_flag = server.consent_kind(id).map(|k| k.flag());
@@ -1155,7 +1155,7 @@ mod tests {
     fn the_app_tools_table_lists_exactly_the_readers_an_app_may_bind() {
         let core = crate::extensions::tests::fake_core();
         let accepted = |target: &str| {
-            let permission = if target == srelens_plugin_host::NETWORK_HTTP {
+            let permission = if target == lensai_plugin_host::NETWORK_HTTP {
                 serde_json::json!({"capability": target, "hosts": ["api.github.com"]})
             } else {
                 serde_json::json!(target)
@@ -1180,7 +1180,7 @@ mod tests {
                     "arguments":arguments,"inputs":inputs}],
                 "contributions":{"pages":[],"detailTabs":[],"detailLinks":[]}
             });
-            let manifest = srelens_plugin_host::Manifest::parse(&manifest.to_string()).unwrap();
+            let manifest = lensai_plugin_host::Manifest::parse(&manifest.to_string()).unwrap();
             crate::extensions::validate_app_for_tests(&manifest, core.clone())
         };
         for target in APP_READER_TARGETS {
@@ -1191,7 +1191,7 @@ mod tests {
         for id in core.ids() {
             if !APP_READER_TARGETS.contains(&id)
                 && core.get(id).is_some_and(|c| c.annotations.read_only)
-                && !srelens_plugin_host::is_pod_target(id)
+                && !lensai_plugin_host::is_pod_target(id)
             {
                 assert!(accepted(id).is_err(), "{id} is a reader an app may bind, and the page omits it");
             }

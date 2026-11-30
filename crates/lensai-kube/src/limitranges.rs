@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use k8s_openapi::api::core::v1::LimitRange;
 use kube::api::ListParams;
 use kube::Api;

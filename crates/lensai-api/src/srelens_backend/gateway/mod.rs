@@ -21,8 +21,8 @@ use lensai_core::{
     ContextId, GATEWAY_GROUP, GatewayDetail, GatewayKind, GatewayKindState, GatewayRow, KindServed,
     NamespaceScope, QueryError, QueryResult, ResultScope, ServiceRoute, Target, service_routes,
 };
-use srelens_kube::client_cache::ClientCache;
-use srelens_kube::kube::Client;
+use lensai_kube::client_cache::ClientCache;
+use lensai_kube::kube::Client;
 use std::sync::Arc;
 
 fn target(context: &ContextId, namespace: Option<&str>, kind: &str, name: Option<&str>) -> Target {

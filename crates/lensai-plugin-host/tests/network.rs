@@ -2,7 +2,7 @@
 //! declares, the hosts it may name, and how the host resolves them into the
 //! allowlist every request is held to.
 use serde_json::{json, Map, Value};
-use srelens_plugin_host::{
+use lensai_plugin_host::{
     HostRule, Manifest, Permission, ValidationCode, ValidationError, NETWORK_HTTP,
 };
 

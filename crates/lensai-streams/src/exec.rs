@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use srelens_kube::client_cache::ClientCache;
+use lensai_kube::client_cache::ClientCache;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -73,7 +73,7 @@ impl ExecManager {
         let out_sink = sink.clone();
 
         let handle = tokio::spawn(async move {
-            let result = srelens_kube::exec::exec_shell(
+            let result = lensai_kube::exec::exec_shell(
                 cache,
                 context,
                 namespace,

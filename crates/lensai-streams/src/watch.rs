@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use srelens_kube::client_cache::ClientCache;
-pub use srelens_kube::watch::CustomWatchTarget;
+use lensai_kube::client_cache::ClientCache;
+pub use lensai_kube::watch::CustomWatchTarget;
 use tokio::task::JoinHandle;
 
 use crate::sink::EventSink;
@@ -38,7 +38,7 @@ macro_rules! dispatch_watch {
                                 rows_sink.emit(&rows_ch, v);
                             }
                         },
-                        move |st: srelens_kube::watch::WatchStatus| {
+                        move |st: lensai_kube::watch::WatchStatus| {
                             st_sink.emit(&st_ch, serde_json::json!({ "status": st.as_str() }));
                         },
                     )
@@ -46,8 +46,8 @@ macro_rules! dispatch_watch {
                 }
             )+
             other => {
-                if let Some((gvk, namespaced)) = srelens_kube::manifest::gvk_for(other) {
-                    let target = srelens_kube::watch::CustomWatchTarget {
+                if let Some((gvk, namespaced)) = lensai_kube::manifest::gvk_for(other) {
+                    let target = lensai_kube::watch::CustomWatchTarget {
                         group: gvk.group,
                         version: gvk.version,
                         kind: gvk.kind,
@@ -56,7 +56,7 @@ macro_rules! dispatch_watch {
                     };
                     let (rows_sink, rows_ch) = ($sink.clone(), $channel.clone());
                     let (st_sink, st_ch) = ($sink.clone(), $channel.clone());
-                    srelens_kube::watch::watch_custom_resource(
+                    lensai_kube::watch::watch_custom_resource(
                         $cache,
                         $context,
                         $namespace,
@@ -64,7 +64,7 @@ macro_rules! dispatch_watch {
                         move |rows| {
                             rows_sink.emit(&rows_ch, serde_json::Value::Array(rows));
                         },
-                        move |st: srelens_kube::watch::WatchStatus| {
+                        move |st: lensai_kube::watch::WatchStatus| {
                             st_sink.emit(&st_ch, serde_json::json!({ "status": st.as_str() }));
                         },
                     )
@@ -131,31 +131,31 @@ impl WatchManager {
         let handle = tokio::spawn(async move {
             let result = dispatch_watch!(
                 kind, cache, context, namespace, sink, emit_channel;
-                "pods" => srelens_kube::watch::watch_pods,
-                "deployments" => srelens_kube::watch::watch_deployments,
-                "statefulsets" => srelens_kube::watch::watch_statefulsets,
-                "daemonsets" => srelens_kube::watch::watch_daemonsets,
-                "jobs" => srelens_kube::watch::watch_jobs,
-                "cronjobs" => srelens_kube::watch::watch_cronjobs,
-                "configmaps" => srelens_kube::watch::watch_configmaps,
-                "secrets" => srelens_kube::watch::watch_secrets,
-                "resourcequotas" => srelens_kube::watch::watch_resourcequotas,
-                "limitranges" => srelens_kube::watch::watch_limitranges,
-                "services" => srelens_kube::watch::watch_services,
-                "ingresses" => srelens_kube::watch::watch_ingresses,
-                "endpointslices" => srelens_kube::watch::watch_endpointslices,
-                "networkpolicies" => srelens_kube::watch::watch_networkpolicies,
-                "persistentvolumeclaims" => srelens_kube::watch::watch_pvcs,
-                "persistentvolumes" => srelens_kube::watch::watch_persistentvolumes,
-                "storageclasses" => srelens_kube::watch::watch_storageclasses,
-                "serviceaccounts" => srelens_kube::watch::watch_serviceaccounts,
-                "roles" => srelens_kube::watch::watch_roles,
-                "clusterroles" => srelens_kube::watch::watch_clusterroles,
-                "rolebindings" => srelens_kube::watch::watch_rolebindings,
-                "clusterrolebindings" => srelens_kube::watch::watch_clusterrolebindings,
-                "nodes" => srelens_kube::watch::watch_nodes,
-                "namespaces" => srelens_kube::watch::watch_namespaces,
-                "events" => srelens_kube::watch::watch_events,
+                "pods" => lensai_kube::watch::watch_pods,
+                "deployments" => lensai_kube::watch::watch_deployments,
+                "statefulsets" => lensai_kube::watch::watch_statefulsets,
+                "daemonsets" => lensai_kube::watch::watch_daemonsets,
+                "jobs" => lensai_kube::watch::watch_jobs,
+                "cronjobs" => lensai_kube::watch::watch_cronjobs,
+                "configmaps" => lensai_kube::watch::watch_configmaps,
+                "secrets" => lensai_kube::watch::watch_secrets,
+                "resourcequotas" => lensai_kube::watch::watch_resourcequotas,
+                "limitranges" => lensai_kube::watch::watch_limitranges,
+                "services" => lensai_kube::watch::watch_services,
+                "ingresses" => lensai_kube::watch::watch_ingresses,
+                "endpointslices" => lensai_kube::watch::watch_endpointslices,
+                "networkpolicies" => lensai_kube::watch::watch_networkpolicies,
+                "persistentvolumeclaims" => lensai_kube::watch::watch_pvcs,
+                "persistentvolumes" => lensai_kube::watch::watch_persistentvolumes,
+                "storageclasses" => lensai_kube::watch::watch_storageclasses,
+                "serviceaccounts" => lensai_kube::watch::watch_serviceaccounts,
+                "roles" => lensai_kube::watch::watch_roles,
+                "clusterroles" => lensai_kube::watch::watch_clusterroles,
+                "rolebindings" => lensai_kube::watch::watch_rolebindings,
+                "clusterrolebindings" => lensai_kube::watch::watch_clusterrolebindings,
+                "nodes" => lensai_kube::watch::watch_nodes,
+                "namespaces" => lensai_kube::watch::watch_namespaces,
+                "events" => lensai_kube::watch::watch_events,
             );
             if let Err(msg) = result {
                 // Surface the failure on the same channel so a permanent
@@ -192,7 +192,7 @@ impl WatchManager {
         let handle = tokio::spawn(async move {
             let (rows_sink, rows_ch) = (sink.clone(), emit_channel.clone());
             let (st_sink, st_ch) = (sink.clone(), emit_channel.clone());
-            let result = srelens_kube::watch::watch_custom_resource(
+            let result = lensai_kube::watch::watch_custom_resource(
                 cache,
                 context,
                 namespace,
@@ -202,7 +202,7 @@ impl WatchManager {
                         rows_sink.emit(&rows_ch, v);
                     }
                 },
-                move |st: srelens_kube::watch::WatchStatus| {
+                move |st: lensai_kube::watch::WatchStatus| {
                     st_sink.emit(&st_ch, serde_json::json!({ "status": st.as_str() }));
                 },
             )

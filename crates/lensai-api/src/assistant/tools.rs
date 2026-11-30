@@ -7,7 +7,7 @@ use lensai_core::{
     ResourceKind, SourceKind,
 };
 use serde_json::{Value, json};
-use srelens_llm::ToolDef;
+use lensai_llm::ToolDef;
 use std::time::SystemTime;
 
 /// The name of the pseudo-tool that records a proposal.

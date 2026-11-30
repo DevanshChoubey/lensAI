@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use srelens_capability::{Annotations, Capability, CapabilityError};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 
 const SCHEMA_VERSION: u32 = 1;
 const MAX_DOCUMENT_BYTES: usize = 1024 * 1024;
@@ -288,7 +288,7 @@ pub fn default_settings_path() -> Option<PathBuf> {
 }
 
 /// Register `settings.get` and `settings.set` backed by `path`.
-pub fn register(registry: &mut srelens_capability::Registry, path: PathBuf) {
+pub fn register(registry: &mut lensai_capability::Registry, path: PathBuf) {
     // The GUI bridge and its in-process MCP server build separate registries.
     // Reuse one store per path so their read/modify/write cycles cannot race
     // and overwrite each other inside the same process.
@@ -427,7 +427,7 @@ mod tests {
     #[tokio::test]
     async fn capabilities_read_write_filter_and_remove() {
         let dir = tempfile::tempdir().unwrap();
-        let mut registry = srelens_capability::Registry::new();
+        let mut registry = lensai_capability::Registry::new();
         register(&mut registry, dir.path().join("settings.json"));
 
         registry

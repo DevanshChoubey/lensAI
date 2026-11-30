@@ -9,7 +9,7 @@
 
 use crate::srelens_backend::convert::parse_time;
 use lensai_core::{Cell, CustomList, KindRow};
-use srelens_kube::k8s_openapi::serde_json::{self, Number, Value};
+use lensai_kube::k8s_openapi::serde_json::{self, Number, Value};
 use std::time::SystemTime;
 
 /// Why a body is not a usable Table.

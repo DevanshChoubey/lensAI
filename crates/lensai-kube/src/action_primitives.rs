@@ -31,7 +31,7 @@ use kube::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use srelens_capability::{
+use lensai_capability::{
     check_predicates, unmet, Annotations, Capability, CapabilityError, Impact, Predicate,
 };
 use std::sync::Arc;
@@ -1006,9 +1006,9 @@ macro_rules! primitive {
 
 /// The setting types a free-text argument takes (#542): text a person typed
 /// or picked from the app's options. A secret is never among them.
-const TEXT_SETTINGS: &[srelens_capability::settings::SettingType] = &[
-    srelens_capability::settings::SettingType::String,
-    srelens_capability::settings::SettingType::Select,
+const TEXT_SETTINGS: &[lensai_capability::settings::SettingType] = &[
+    lensai_capability::settings::SettingType::String,
+    lensai_capability::settings::SettingType::Select,
 ];
 
 /// Every host action primitive, in [`PRIMITIVES`] order.
@@ -1144,8 +1144,8 @@ mod tests {
     #[tokio::test]
     async fn every_migrated_action_enforces_fresh_preconditions_and_pins_its_patch() {
         for source in [
-            include_str!("../../../examples/extensions/flux.json"),
-            include_str!("../../../examples/extensions/argocd.json"),
+            include_str!("../../../testdata/backend/examples/extensions/flux.json"),
+            include_str!("../../../testdata/backend/examples/extensions/argocd.json"),
         ] {
             let manifest: Value = serde_json::from_str(source).unwrap();
             for action in manifest["actions"].as_array().unwrap() {
@@ -1899,10 +1899,10 @@ mod tests {
             let a = cap.annotations;
             assert!(!a.read_only && a.requires_confirm, "{} is ungated", cap.id);
             let template = a.confirm.unwrap_or_else(|| panic!("{}: no words", cap.id));
-            srelens_capability::check_confirm_template(template)
+            lensai_capability::check_confirm_template(template)
                 .unwrap_or_else(|e| panic!("{}: {e}", cap.id));
             assert!(
-                srelens_capability::render_confirm(template, &Default::default()).is_some(),
+                lensai_capability::render_confirm(template, &Default::default()).is_some(),
                 "{} must read as a sentence with no fields resolved",
                 cap.id
             );
@@ -1920,9 +1920,9 @@ mod tests {
                 .impact
         };
         // The escape hatch is the one that can reach an Argo CD sync.
-        assert_eq!(impact(MERGE_PATCH), srelens_capability::Impact::High);
+        assert_eq!(impact(MERGE_PATCH), lensai_capability::Impact::High);
         for narrow in [ANNOTATE, SET_FIELDS, SET_STATUS_CONDITION] {
-            assert_eq!(impact(narrow), srelens_capability::Impact::Medium);
+            assert_eq!(impact(narrow), lensai_capability::Impact::Medium);
         }
     }
 
@@ -1933,7 +1933,7 @@ mod tests {
     /// so a binding is checked around it at install.
     #[test]
     fn only_an_annotation_value_and_a_condition_message_take_a_setting() {
-        use srelens_capability::settings::SettingType;
+        use lensai_capability::settings::SettingType;
         let caps = capabilities(ClientCache::new(std::path::PathBuf::from("/dev/null")));
         let text = vec![SettingType::String, SettingType::Select];
         for cap in &caps {
@@ -2202,7 +2202,7 @@ mod tests {
     fn preconditions_are_bound_in_number() {
         let one = json!({"jsonPath": ".spec.x", "present": true, "reason": "r"});
         let many: Vec<Value> =
-            std::iter::repeat_n(one, srelens_capability::MAX_PREDICATES + 1).collect();
+            std::iter::repeat_n(one, lensai_capability::MAX_PREDICATES + 1).collect();
         let refused = check_bound_arguments(
             ANNOTATE,
             json!({"key": "a.example.io/b", "value": "normal", "preconditions": many})

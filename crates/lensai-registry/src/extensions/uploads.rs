@@ -9,7 +9,7 @@ pub(super) fn registry(
     bytes: Vec<u8>,
     apps: Apps,
     core: Arc<Registry>,
-    secrets: Arc<dyn srelens_plugin_host::SecretStore>,
+    secrets: Arc<dyn lensai_plugin_host::SecretStore>,
 ) -> Result<Registry, CapabilityError> {
     if !matches!(id, "extensions.configure" | "extensions.packageManifest")
         || bytes.len() > package::MAX_PACKAGE_BYTES

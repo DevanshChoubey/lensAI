@@ -4,8 +4,8 @@
 //! One statement of the rule, in the lowest crate, because the same predicate
 //! is read in three places that must not drift: a manifest's `preconditions`
 //! and `availableWhen` are checked where a binding is accepted — at install
-//! and again at reverification (`srelens-plugin-host`) — the host evaluates
-//! the preconditions against the fresh GET before it patches (`srelens-kube`'s
+//! and again at reverification (`lensai-plugin-host`) — the host evaluates
+//! the preconditions against the fresh GET before it patches (`lensai-kube`'s
 //! action primitives), and the surface evaluates `availableWhen` to decide
 //! whether a control is offered at all.
 //!

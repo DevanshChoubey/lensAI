@@ -12,7 +12,7 @@
 //! `sandbox-conformance` CI job runs them on Linux and Windows:
 //!
 //! ```text
-//! cargo test -p srelens-plugin-host --test sandbox_conformance -- --ignored --test-threads=1
+//! cargo test -p lensai-plugin-host --test sandbox_conformance -- --ignored --test-threads=1
 //! ```
 //!
 //! A "must be denied" check passes only when, as in the spike:
@@ -29,12 +29,12 @@
 //! two readings, which a debug-built probe, allocating slowly, understates.
 //!
 //! ```text
-//! cargo test --release -p srelens-plugin-host --test sandbox_conformance -- --ignored --test-threads=1 --nocapture
+//! cargo test --release -p lensai-plugin-host --test sandbox_conformance -- --ignored --test-threads=1 --nocapture
 //! ```
 
 use serde_json::{json, Value};
-use srelens_plugin_host::sidecar::data::DataDir;
-use srelens_plugin_host::sidecar::{
+use lensai_plugin_host::sidecar::data::DataDir;
+use lensai_plugin_host::sidecar::{
     CgroupRoot, Limits, NoBroker, OsSandbox, Policy, RequestError, SandboxConfig, SidecarCommand,
     SidecarConfig, SidecarStatus, Supervisor,
 };
@@ -619,7 +619,7 @@ async fn a_unix_socket_outside_the_grant_cannot_be_reached() {
 #[test]
 #[ignore = "run last by the sandbox-conformance CI job"]
 fn zz_cleanup_deletes_the_appcontainer_profile() {
-    srelens_plugin_host::sidecar::sandbox::delete_profile(APP_ID).expect("the profile is deleted");
+    lensai_plugin_host::sidecar::sandbox::delete_profile(APP_ID).expect("the profile is deleted");
 }
 
 /// The sidecar may write its data directory and nowhere else (#573): not the
