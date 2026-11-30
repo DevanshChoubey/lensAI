@@ -62,8 +62,9 @@ Kubernetes backend crates started from srelens's MIT code and are developed here
     It never falls back to a direct apply, and there is no override in the app. Allowed through A4:
     reads (logs, port forward, Secret reveal) and actions that only apply what Git already holds or
     step a release Git defines (Argo CD sync, Flux reconcile, Rollout promote and abort). Not
-    offered: restart, cordon, drain, evict, pod and node shell, and the AI CLI handoff (it runs with
-    the user's own rights, so lensAI cannot hold it to this rule). Turning the production flag off
+    offered: restart, cordon, drain, evict, pod delete (no Git source to draft against), pod and node
+    shell, a local terminal, and the AI CLI handoff (these run with the user's own rights, so lensAI
+    cannot hold them to this rule). MCP refuses the same kinds with the same reason. Turning the production flag off
     needs the context name typed and is recorded in Audit.
 
 ## B. Code quality

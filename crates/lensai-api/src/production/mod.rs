@@ -77,6 +77,9 @@ pub enum ChangeKind {
     NodeShell,
     /// The AI command-line handoff: the user's own CLI, with the user's own rights.
     AiCliHandoff,
+    /// A local terminal: the user's own shell with `KUBECONFIG` at the tab's context, so
+    /// `kubectl` runs with the user's own rights, outside the app's gate (as the handoff does).
+    LocalTerminal,
     /// Replace an object with edited YAML.
     Apply,
     /// The generic gated merge patch on an object.
@@ -147,6 +150,7 @@ impl ChangeKind {
             | Self::PodExec
             | Self::NodeShell
             | Self::AiCliHandoff
+            | Self::LocalTerminal
             | Self::StatusPatch
             | Self::KarpenterProtect
             | Self::HelmRollback
@@ -183,6 +187,7 @@ impl ChangeKind {
             Self::PodExec => "a pod shell",
             Self::NodeShell => "a node shell",
             Self::AiCliHandoff => "the AI CLI handoff",
+            Self::LocalTerminal => "a local terminal",
             Self::Apply => "an edited YAML apply",
             Self::MergePatch => "a patch",
             Self::StatusPatch => "a status patch",

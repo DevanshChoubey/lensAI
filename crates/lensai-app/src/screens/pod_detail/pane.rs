@@ -59,7 +59,7 @@ impl PodDetailScreen {
                     self.refresh(api);
                 }
                 ui.add_space(10.0);
-                self.head(ui, view, context, &mut events);
+                self.head(ui, view, context, api, &mut events);
                 self.tab_bar(ui, &theme);
             });
         self.drop_logs_unless_shown();

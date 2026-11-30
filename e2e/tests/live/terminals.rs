@@ -138,18 +138,14 @@ fn the_node_shell_is_gated_lands_on_the_node_and_cleans_up_its_pod() {
         "prepare must create no pod"
     );
 
-    // Gate: a protected context refuses without the node name.
+    // A11: a node shell is not offered on a protected context, so prepare refuses before any
+    // debug pod is created.
     h.api
         .set_protected(&h.context, true)
         .expect("marking production");
-    let gated =
-        await_ticket(h.api.prepare_node_shell(h.context.clone(), NODE.to_owned())).expect("plan");
-    match await_ticket(
-        h.api
-            .open_node_shell(gated, Confirmation::default(), TermSize::default()),
-    ) {
-        Err(error) => assert_eq!(error.kind, QueryErrorKind::Refused, "{error:?}"),
-        Ok(_) => panic!("a node shell opened without the typed name on a protected context"),
+    match await_ticket(h.api.prepare_node_shell(h.context.clone(), NODE.to_owned())) {
+        Err(error) => assert_eq!(error.kind, QueryErrorKind::Unsupported, "{error:?}"),
+        Ok(_) => panic!("a node shell was planned on a protected context"),
     }
     assert!(
         String::from_utf8_lossy(&pods().stdout).trim().is_empty(),

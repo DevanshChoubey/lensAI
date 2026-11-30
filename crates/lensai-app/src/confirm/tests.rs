@@ -483,6 +483,38 @@ fn delete_selected_is_not_offered_on_a_protected_context() {
     assert_eq!(spy.prepared(), Vec::<Action>::new(), "nothing was prepared");
 }
 
+// derived: rule A11 (a pod delete and a pod shell are not offered on production; a local
+// shell and the Pods bar follow the gate's verdict) and UXW12-2. The bar lists Delete on a
+// context that offers it, and not on production; the pod side pane draws Shell and Delete off.
+#[test]
+fn the_hint_bar_and_the_pod_pane_offer_no_delete_or_shell_on_production() {
+    let spy = Spy::new(&ActionBehavior::Accept);
+    let mut open = open_pods(&spy, egui::Key::Num1);
+    open.run_steps(4);
+    assert!(
+        has(&open, "Del: Delete"),
+        "a context that offers delete lists the key"
+    );
+
+    let mut h = select_pod(&spy, egui::Key::Num2);
+    h.run_steps(4);
+    assert!(h.state().open_detail().is_some(), "the pod pane opened");
+    assert!(has(&h, ": Search"), "the bar is drawn");
+    assert!(
+        !has(&h, "Del: Delete"),
+        "production's bar does not list Delete"
+    );
+    assert!(
+        h.get_by_label("Shell").accesskit_node().is_disabled(),
+        "the pane's Shell is off on production"
+    );
+    assert!(
+        h.get_by_label("Delete").accesskit_node().is_disabled(),
+        "the pane's Delete is off on production"
+    );
+    assert_eq!(spy.prepared(), Vec::<Action>::new(), "nothing was prepared");
+}
+
 #[test]
 fn switching_context_while_the_dialog_is_open_closes_it_and_sends_nothing() {
     let spy = Spy::new(&ActionBehavior::Accept);

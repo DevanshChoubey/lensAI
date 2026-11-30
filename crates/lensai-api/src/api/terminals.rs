@@ -20,7 +20,8 @@ impl Api {
     /// it needs [`Api::prepare_node_shell`] and [`Api::open_node_shell`], so the confirmation
     /// gate cannot be skipped. A local terminal runs the user's shell on a pseudo-terminal, with
     /// `KUBECONFIG` set so `kubectl` targets the tab's context (see
-    /// [`Api::set_local_terminal`]); if the shell cannot start the tab is `Failed` saying why.
+    /// [`Api::set_local_terminal`]); it is refused on a production context (rule A11), and if the
+    /// shell cannot start the tab is `Failed` saying why.
     pub fn open_terminal(&self, kind: &TerminalKind, size: TermSize) -> TerminalSession {
         let failed = |message: &str, target: Option<&ObjectRef>| {
             let error = QueryError {
@@ -44,27 +45,7 @@ impl Api {
             )
         };
         match kind {
-            TerminalKind::Local { context } => {
-                let config = self
-                    .local_terminal
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone();
-                let plan = LocalPlan::resolve(&config, &LocalEnv::from_process(), context.clone());
-                let span = tracing::info_span!("terminal", context = %context, local = true);
-                TerminalSession::spawn(
-                    SessionSetup {
-                        handle: self.handle(),
-                        kind: kind.clone(),
-                        capacity: DEFAULT_TERMINAL_BUFFER,
-                        repaint: Arc::clone(&self.repaint),
-                        clock: Arc::clone(&self.clock),
-                        cleanup: CleanupCell::new(None),
-                    },
-                    move |io| run_local(plan, size, io),
-                    span,
-                )
-            }
+            TerminalKind::Local { context } => self.open_local(kind, context, size),
             TerminalKind::NodeShell { node } => failed(
                 "a node shell must be opened with prepare_node_shell and open_node_shell, which \
                  ask for confirmation",
@@ -88,6 +69,55 @@ impl Api {
                 }
             }
         }
+    }
+
+    /// A local terminal: refused on a production context (A11), else the user's shell on a
+    /// pseudo-terminal with `KUBECONFIG` at the tab's context.
+    fn open_local(
+        &self,
+        kind: &TerminalKind,
+        context: &lensai_core::ContextId,
+        size: TermSize,
+    ) -> TerminalSession {
+        // A11: the local shell's `kubectl` runs with the user's own rights, outside the
+        // app's gate, so it is refused on production the same way the AI CLI is.
+        let target = lensai_core::Target {
+            context: context.clone(),
+            namespace: None,
+            kind: "Terminal".to_owned(),
+            name: None,
+        };
+        if let Some(error) = self.a11_refusal(
+            context,
+            target,
+            crate::production::ChangeKind::LocalTerminal,
+        ) {
+            return TerminalSession::failed(
+                kind.clone(),
+                Arc::clone(&self.repaint),
+                Arc::clone(&self.clock),
+                error,
+            );
+        }
+        let config = self
+            .local_terminal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let plan = LocalPlan::resolve(&config, &LocalEnv::from_process(), context.clone());
+        let span = tracing::info_span!("terminal", context = %context, local = true);
+        TerminalSession::spawn(
+            SessionSetup {
+                handle: self.handle(),
+                kind: kind.clone(),
+                capacity: DEFAULT_TERMINAL_BUFFER,
+                repaint: Arc::clone(&self.repaint),
+                clock: Arc::clone(&self.clock),
+                cleanup: CleanupCell::new(None),
+            },
+            move |io| run_local(plan, size, io),
+            span,
+        )
     }
 
     /// A pod exec session: a shell when `command` is empty, else exactly `command`.
