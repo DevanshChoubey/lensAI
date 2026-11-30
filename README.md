@@ -22,8 +22,8 @@ The name is a working name and may change (see [NOTICE](NOTICE)).
 
 ## Status
 
-**Pre-1.0. Not ready for everyday use, and there are no releases yet.** Every platform is built from
-source for now.
+**Pre-1.0. Not ready for everyday use.** The first tagged release is 0.1.0 (`v0.1.0`). No binaries are
+published, so build from source.
 
 "Checked on kind" means the `lensai-api` calls behind a screen were run against a throwaway local
 kind cluster (Kubernetes 1.30) by the suite in `e2e/`. Nothing has been verified on a managed
@@ -78,7 +78,7 @@ All data in the mock and in the fixtures is fictional.
 
 ## Install and build
 
-There are no releases yet, so build from source. The Rust toolchain is pinned to 1.100 in
+There are no binary releases yet (see [CHANGELOG.md](CHANGELOG.md) for v0.1.0), so build from source. The Rust toolchain is pinned to 1.100 in
 `rust-toolchain.toml`; `rustup` installs it on the first build.
 
 ```bash
@@ -203,6 +203,7 @@ Report a security problem privately, as described in [SECURITY.md](SECURITY.md).
 - [GOVERNANCE.md](GOVERNANCE.md): who decides, and how
 - [SECURITY.md](SECURITY.md): how to report a vulnerability
 - [CHANGELOG.md](CHANGELOG.md): what has changed
+- [docs/USAGE.md](docs/USAGE.md): using lensAI: connecting contexts, screens, keys, confirmations, protected contexts and the local terminal
 - [docs/engineering-rules.md](docs/engineering-rules.md): the rules every change follows
 - [design/mock/index.html](design/mock/index.html): the design contract
 

@@ -2,7 +2,7 @@
 name = "lensai-llm"
 description = "LLM provider transport: request builders, SSE parsers and the agent loop."
 # MIT licensed: see LICENSE-MIT in this crate.
-version = "0.0.0"
+version = "0.1.0"
 edition = "2021"
 license = "MIT"
 repository.workspace = true
