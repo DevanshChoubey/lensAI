@@ -803,7 +803,7 @@ fn ps_guard(tool: Tool, context: &str, kubeconfig: &str) -> String {
     };
     let cleared = tool.cleared_variables();
     let run = if cleared.is_empty() {
-        "& $real.Source @args".to_owned()
+        "& $real.Source @forward".to_owned()
     } else {
         PS_CLEAR_ENV_RUN.replace("__CLEARED__", &ps_list(cleared.iter().copied()))
     };
@@ -829,9 +829,28 @@ const PS_GUARD: &str = r#"function global:__TOOL__ {
     }
     $config = ''
     $value = ''
-    foreach ($arg in $args) {
+    # PowerShell drops a bare `--` before it reaches a function. The parsed call line says where
+    # it was: the words before it are checked, the words after it are the tool's and go on
+    # unchecked. When the line cannot be matched to this call, every word is checked and
+    # forwarded as given.
+    $checked = @($args)
+    $forward = @($args)
+    $call = $null
+    if ($MyInvocation.Line) {
+        $tree = [System.Management.Automation.Language.Parser]::ParseInput([string]$MyInvocation.Line, [ref]$null, [ref]$null)
+        $call = $tree.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.Extent.StartOffset -eq ($MyInvocation.OffsetInLine - 1) }, $true) | Select-Object -First 1
+    }
+    if ($call) {
+        $elements = @($call.CommandElements | Select-Object -Skip 1)
+        $at = -1
+        for ($i = 0; $i -lt $elements.Count; $i++) { if ($elements[$i].Extent.Text -eq '--') { $at = $i; break } }
+        if ($at -ge 0 -and ($elements.Count - 1) -eq $args.Count) {
+            $checked = @($args | Select-Object -First $at)
+            $forward = @(@($args | Select-Object -First $at) + '--' + @($args | Select-Object -Skip $at))
+        }
+    }
+    foreach ($arg in $checked) {
         $word = [string]$arg
-        if ($word -eq '--') { break }
         if ($word -match '[\s"]' -and $word -match '(^|[\s"])(__NAMES__)') { Refuse-Lensai $word; return }
         foreach ($pattern in @(__PATTERNS__)) {
             if ($word -like $pattern) { Refuse-Lensai $word; return }
@@ -866,7 +885,7 @@ const PS_CLEAR_ENV_RUN: &str = r#"$saved = @{}
         $saved[$name] = [Environment]::GetEnvironmentVariable($name)
         [Environment]::SetEnvironmentVariable($name, $null)
     }
-    try { & $real.Source @args } finally {
+    try { & $real.Source @forward } finally {
         foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
     }"#;
 
@@ -2140,7 +2159,12 @@ contexts:
     /// does not load the reader's profile. `before` runs ahead of the guards, as a profile's
     /// aliases would.
     fn run(f: &Fixture, before: &str, body: &str) -> Output {
-        let start = f.scope.powershell_start(None).unwrap();
+        run_from(f, None, before, body)
+    }
+
+    /// [`run`], with `command` given to the start as the first thing it runs.
+    fn run_from(f: &Fixture, command: Option<&str>, before: &str, body: &str) -> Output {
+        let start = f.scope.powershell_start(command).unwrap();
         let system = std::env::var_os("PATH").unwrap_or_default();
         let mut entries = vec![f.real.clone()];
         entries.extend(std::env::split_paths(&system));
@@ -2212,6 +2236,44 @@ contexts:
             stdout(&out).contains("args=exec web-0 -- curl --server x"),
             "{}\n{}",
             stdout(&out),
+            stderr(&out)
+        );
+    }
+
+    #[test]
+    fn a_flag_before_a_double_dash_is_still_refused() {
+        let f = fixture("dev-cluster", None);
+        let out = run(
+            &f,
+            "",
+            "kubectl get pods --server x -- y; 'rc=' + $LASTEXITCODE",
+        );
+        assert!(
+            stdout(&out).contains("rc=64"),
+            "{}\n{}",
+            stdout(&out),
+            stderr(&out)
+        );
+        assert!(!stdout(&out).contains("real-kubectl"), "{}", stdout(&out));
+    }
+
+    #[test]
+    fn a_command_given_to_the_start_runs_first_and_the_shell_follows() {
+        // Ported from terminal::tests (TerminalManager, removed): a local terminal has no first
+        // command, so this is the Scope-level check of the start's command, non-interactive.
+        let f = fixture("dev-cluster", None);
+        let out = run_from(
+            &f,
+            Some("Write-Output 'lensai-first'"),
+            "",
+            "Write-Output 'lensai-after'",
+        );
+        let said = stdout(&out);
+        let first = said.find("lensai-first");
+        let after = said.find("lensai-after");
+        assert!(
+            matches!((first, after), (Some(a), Some(b)) if a < b),
+            "{said}\n{}",
             stderr(&out)
         );
     }

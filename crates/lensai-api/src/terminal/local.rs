@@ -184,7 +184,7 @@ fn powershell_program(path: Option<&OsStr>) -> OsString {
 }
 
 /// Whether `program` is PowerShell, by its file name.
-fn is_powershell(program: &OsStr) -> bool {
+pub(crate) fn is_powershell(program: &OsStr) -> bool {
     Path::new(program).file_stem().is_some_and(|stem| {
         let stem = stem.to_string_lossy().to_ascii_lowercase();
         stem == "pwsh" || stem == "powershell"
@@ -209,7 +209,7 @@ struct Running {
     exit: oneshot::Receiver<Result<ExitStatus, String>>,
 }
 
-fn failure(context: &ContextId, message: String) -> QueryError {
+pub(crate) fn failure(context: &ContextId, message: String) -> QueryError {
     QueryError {
         kind: QueryErrorKind::Other,
         target: Target {
@@ -270,15 +270,7 @@ type ShellInit = (Vec<OsString>, Vec<(String, String)>);
 /// PowerShell's start script on Windows, the shell's own init files (bash `--rcfile`, zsh
 /// `ZDOTDIR`) elsewhere. The init arguments come first, so a shell's long options are read
 /// before the plan's own arguments (bash ignores `--rcfile` after a short option such as `-l`).
-/// On Windows only PowerShell is guarded, so any other configured shell is refused.
 fn shell_invocation(plan: &LocalPlan, scope: &Scope) -> Result<ShellInit, String> {
-    if cfg!(windows) && !is_powershell(&plan.program) {
-        return Err(format!(
-            "{} is not a PowerShell; the local terminal on Windows runs PowerShell, the only shell \
-             with the cluster guards",
-            plan.program.to_string_lossy()
-        ));
-    }
     if cfg!(windows) {
         let start = scope
             .powershell_start(None)
@@ -1125,7 +1117,7 @@ contexts:
                 clock: Arc::new(Now),
                 cleanup: CleanupCell::new(None),
             },
-            move |io| run_local(plan, TermSize::default(), io),
+            move |io| run_local(plan, TermSize::new(200, 50), io),
             tracing::Span::none(),
         );
         (runtime, session)
@@ -1136,14 +1128,33 @@ contexts:
         String::from_utf8_lossy(&session.read_from(0).bytes).into_owned()
     }
 
-    /// Waits until `done` holds, or fails naming `what`.
+    /// The cursor-position query (`ESC[6n`) a shell sends and waits on. The app's grid answers it
+    /// (`lensai-core`, `take_replies`); the tests answer it as a terminal does, at 1;1.
+    const CURSOR_QUERY: &str = "\x1b[6n";
+    const CURSOR_REPLY: &[u8] = b"\x1b[1;1R";
+
+    /// Counts the queries the terminal has printed and answers each one once.
+    #[derive(Default)]
+    pub(crate) struct Replies(usize);
+
+    impl Replies {
+        /// Answers every query printed so far that has not been answered.
+        pub(crate) fn answer(&mut self, session: &TerminalSession) {
+            let asked = text(session).matches(CURSOR_QUERY).count();
+            while self.0 < asked {
+                session.write(CURSOR_REPLY).unwrap();
+                self.0 += 1;
+            }
+        }
+    }
+
+    /// Waits until `done` holds, or fails naming `what`. Windows starts PowerShell slowly under
+    /// `ConPTY`, so it has longer.
     pub(crate) fn until(what: &str, mut done: impl FnMut() -> bool) {
         let start = Instant::now();
+        let limit = Duration::from_secs(if cfg!(windows) { 60 } else { 20 });
         while !done() {
-            assert!(
-                start.elapsed() < Duration::from_secs(20),
-                "timed out: {what}"
-            );
+            assert!(start.elapsed() < limit, "timed out: {what}");
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -1160,11 +1171,21 @@ contexts:
 
     /// Types `line` into the terminal, then a sentinel line, and waits for the sentinel's answer:
     /// by then the shell has read and run what was typed before it. `n` must differ per call.
-    pub(crate) fn run_typed(session: &TerminalSession, line: &str, n: u32) {
+    pub(crate) fn run_typed(session: &TerminalSession, replies: &mut Replies, line: &str, n: u32) {
         let (echo, answer) = sentinel(n);
+        // Windows: PowerShell asks for the cursor before it reads input. Answer it before anything
+        // is typed; when no query comes, typing goes ahead and the wait below answers it.
+        if cfg!(windows) {
+            let settle = Instant::now();
+            while replies.0 == 0 && settle.elapsed() < Duration::from_secs(5) {
+                replies.answer(session);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
         session.write(format!("{line}\r").as_bytes()).unwrap();
         session.write(format!("{echo}\r").as_bytes()).unwrap();
         until(&format!("the shell to answer {answer}"), || {
+            replies.answer(session);
             text(session).contains(answer.as_str())
         });
     }
@@ -1190,17 +1211,33 @@ mod typed_tests {
     //! refused, and what is left reaches the real tool with the session's kubeconfig) and from
     //! the shell's lookup order (functions and aliases before `PATH`). The shell is bash, read
     //! from a temporary `HOME`; the tools are stand-ins.
-    use super::bench::{Bench, CONTEXT, refusal, run_typed, start, text};
+    use super::bench::{Bench, CONTEXT, Replies, refusal, run_typed, start, text};
     use lensai_core::TermState;
 
     #[test]
     fn kubectl_and_helm_aimed_at_another_context_are_refused_in_a_local_terminal() {
         let bench = Bench::new("refused");
         let (_runtime, session) = start(bench.plan(Some("/bin/bash")));
-        run_typed(&session, "", 0);
-        run_typed(&session, "kubectl --context elsewhere get pods", 1);
-        run_typed(&session, "kubectl config use-context elsewhere", 2);
-        run_typed(&session, "helm --kube-context elsewhere list", 3);
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "", 0);
+        run_typed(
+            &session,
+            &mut replies,
+            "kubectl --context elsewhere get pods",
+            1,
+        );
+        run_typed(
+            &session,
+            &mut replies,
+            "kubectl config use-context elsewhere",
+            2,
+        );
+        run_typed(
+            &session,
+            &mut replies,
+            "helm --kube-context elsewhere list",
+            3,
+        );
         let said = text(&session);
         assert!(refusal(&said, "--context"), "{said}");
         assert!(refusal(&said, "config use-context"), "{said}");
@@ -1222,8 +1259,14 @@ mod typed_tests {
         let bench = Bench::new("rc-function");
         bench.home_file(".bashrc", "kubectl() { echo RC-FUNCTION \"$@\"; }\n");
         let (_runtime, session) = start(bench.plan(Some("/bin/bash")));
-        run_typed(&session, "", 0);
-        run_typed(&session, "kubectl --context elsewhere get pods", 1);
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "", 0);
+        run_typed(
+            &session,
+            &mut replies,
+            "kubectl --context elsewhere get pods",
+            1,
+        );
         let said = text(&session);
         assert!(refusal(&said, "--context"), "{said}");
         assert!(!said.contains("RC-FUNCTION --context"), "{said}");
@@ -1234,8 +1277,9 @@ mod typed_tests {
     fn an_ordinary_kubectl_reaches_the_real_tool_with_only_the_session_kubeconfig() {
         let bench = Bench::new("ordinary");
         let (_runtime, session) = start(bench.plan(Some("/bin/bash")));
-        run_typed(&session, "", 0);
-        run_typed(&session, "kubectl get pods", 1);
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "", 0);
+        run_typed(&session, &mut replies, "kubectl get pods", 1);
         let said = text(&session);
         assert!(said.contains("REAL-kubectl"), "{said}");
         assert!(said.contains("args=get pods"), "{said}");
@@ -1253,22 +1297,87 @@ mod typed_tests {
     }
 }
 
+/// The local terminal's own contract, on either OS: the banner is printed, and a context that the
+/// kubeconfig does not hold is refused, not started. Provenance: derived from rules A1 and A2 (a tab
+/// that cannot start is Failed with its reason) and from the banner's wording in `terminal_scope`.
+#[cfg(test)]
+mod session_tests {
+    use super::bench::{Bench, start, text, until};
+    use lensai_core::{ContextId, TermState};
+
+    fn shell() -> Option<&'static str> {
+        if cfg!(windows) {
+            None
+        } else {
+            Some("/bin/bash")
+        }
+    }
+
+    #[test]
+    fn the_banner_names_the_context_before_the_shell_prints_anything_of_its_own() {
+        let bench = Bench::new("banner");
+        let (_runtime, session) = start(bench.plan(shell()));
+        let banner = lensai_streams::terminal_scope::banner(super::bench::CONTEXT, None, false);
+        until("the banner", || text(&session).contains(&banner));
+        let said = text(&session);
+        // The shell's own cursor query, where it asks one, comes after the banner.
+        if let Some(query) = said.find("\x1b[6n") {
+            assert!(said.find(&banner).is_some_and(|at| at < query), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_context_the_kubeconfig_does_not_hold_is_refused_and_not_started() {
+        let bench = Bench::new("absent-context");
+        let mut plan = bench.plan(shell());
+        plan.context = ContextId("not-in-the-kubeconfig".to_owned());
+        let (_runtime, session) = start(plan);
+        until("the refusal", || {
+            matches!(session.state(), TermState::Failed(_))
+        });
+        let TermState::Failed(error) = session.state() else {
+            panic!("expected Failed, got {:?}", session.state());
+        };
+        assert!(
+            error.message.contains("not-in-the-kubeconfig"),
+            "{}",
+            error.message
+        );
+    }
+}
+
 #[cfg(all(test, windows))]
 mod windows_typed_tests {
     //! The Windows counterpart of `typed_tests`: the terminal runs PowerShell, which the start
     //! script gives the same kubectl and helm guards. Provenance: derived from terminal_scope's
     //! PowerShell guard rules, the same rules as the POSIX guards. Not run on the author's
     //! machine; the Windows CI job is what runs these.
-    use super::bench::{Bench, refusal, run_typed, start, text};
+    use super::bench::{Bench, Replies, refusal, run_typed, start, text};
 
     #[test]
     fn kubectl_and_helm_aimed_at_another_context_are_refused_in_a_powershell_terminal() {
         let bench = Bench::new("ps-refused");
         let (_runtime, session) = start(bench.plan(None));
-        run_typed(&session, "", 0);
-        run_typed(&session, "kubectl --context elsewhere get pods", 1);
-        run_typed(&session, "kubectl config use-context elsewhere", 2);
-        run_typed(&session, "helm --kube-context elsewhere list", 3);
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "", 0);
+        run_typed(
+            &session,
+            &mut replies,
+            "kubectl --context elsewhere get pods",
+            1,
+        );
+        run_typed(
+            &session,
+            &mut replies,
+            "kubectl config use-context elsewhere",
+            2,
+        );
+        run_typed(
+            &session,
+            &mut replies,
+            "helm --kube-context elsewhere list",
+            3,
+        );
         let said = text(&session);
         assert!(refusal(&said, "--context"), "{said}");
         assert!(refusal(&said, "config use-context"), "{said}");
@@ -1279,12 +1388,39 @@ mod windows_typed_tests {
         );
     }
 
+    /// Ported from terminal::tests (TerminalManager, removed): PowerShell runs what is typed.
+    #[test]
+    fn a_typed_command_runs_in_the_powershell_and_its_output_arrives() {
+        let bench = Bench::new("ps-round-trip");
+        let (_runtime, session) = start(bench.plan(None));
+        let mut replies = Replies::default();
+        run_typed(
+            &session,
+            &mut replies,
+            "Write-Output ('lensai-pty-result:' + (20+22))",
+            0,
+        );
+        let said = text(&session);
+        assert!(said.contains("lensai-pty-result:42"), "{said}");
+    }
+
+    /// Ported from terminal::tests (TerminalManager, removed): a command that fails does not take
+    /// the PowerShell away. `run_typed` checks that the next line is still answered.
+    #[test]
+    fn a_failing_command_still_leaves_the_powershell() {
+        let bench = Bench::new("ps-failing");
+        let (_runtime, session) = start(bench.plan(None));
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "lensai-no-such-command-820", 0);
+    }
+
     #[test]
     fn an_ordinary_kubectl_reaches_the_real_tool_with_only_the_session_kubeconfig() {
         let bench = Bench::new("ps-ordinary");
         let (_runtime, session) = start(bench.plan(None));
-        run_typed(&session, "", 0);
-        run_typed(&session, "kubectl get pods", 1);
+        let mut replies = Replies::default();
+        run_typed(&session, &mut replies, "", 0);
+        run_typed(&session, &mut replies, "kubectl get pods", 1);
         let said = text(&session);
         assert!(said.contains("REAL-kubectl"), "{said}");
         let kubeconfig = super::bench::kubeconfig_seen_by_real_tool(&said)

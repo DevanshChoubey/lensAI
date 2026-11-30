@@ -104,6 +104,24 @@ impl Api {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
+        // Windows runs PowerShell, the one shell the cluster guards are written for. A configured
+        // shell that is not PowerShell is refused, not started without the guards.
+        if let Some(shell) = config
+            .shell
+            .as_ref()
+            .filter(|s| cfg!(windows) && !crate::terminal::is_powershell(s))
+        {
+            let message = format!(
+                "{} is not a PowerShell; the local terminal on Windows runs PowerShell, the only shell with the cluster guards",
+                shell.to_string_lossy()
+            );
+            return TerminalSession::failed(
+                kind.clone(),
+                Arc::clone(&self.repaint),
+                Arc::clone(&self.clock),
+                crate::terminal::failure(context, message),
+            );
+        }
         let plan = LocalPlan::resolve(&config, &config.environment_or_process(), context.clone());
         let span = tracing::info_span!("terminal", context = %context, local = true);
         TerminalSession::spawn(
