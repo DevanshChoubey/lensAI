@@ -251,9 +251,16 @@ fn hex(value: &str, len: usize) -> bool {
 }
 /// An RFC 3339 time as seconds since the Unix epoch.
 fn parse_expires(text: &str) -> Result<i64, String> {
-    chrono::DateTime::parse_from_rfc3339(text)
-        .map(|time| time.timestamp())
-        .map_err(|_| format!("The catalog's expiry {text:?} is not an RFC 3339 time"))
+    let time = text
+        .parse::<jiff::Timestamp>()
+        .map_err(|_| format!("The catalog's expiry {text:?} is not an RFC 3339 time"))?;
+    // Whole seconds, floored: a time before 1970 keeps the second it falls in.
+    let whole = time.as_second();
+    Ok(if time.subsec_nanosecond() < 0 {
+        whole - 1
+    } else {
+        whole
+    })
 }
 /// A catalog document's own rules, before its publishers are verified: the bytes a
 /// signature was checked over, or the fuzzer's.

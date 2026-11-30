@@ -61,9 +61,9 @@ semver = "1"
 tar = "0.4"
 flate2 = "1"
 base64 = "0.22"
-# A signed catalog (#559) expires at an RFC 3339 time. Already in the lockfile, through
-# lensai-capability and lensai-kube.
-chrono = { version = "0.4", default-features = false, features = ["std"] }
+# A signed catalog (#559) expires at an RFC 3339 time, read through jiff. Already in the
+# lockfile, through lensai-capability and lensai-kube.
+jiff.workspace = true
 
 # Windows: `durable::replace` renames with `MoveFileExW` and `MOVEFILE_WRITE_THROUGH`.
 # Already in the lockfile through tempfile and others; no new crate is built.

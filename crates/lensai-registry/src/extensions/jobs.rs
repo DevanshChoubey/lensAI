@@ -566,7 +566,10 @@ async fn run_job(
             namespace: namespace.into(),
             image: template.image.clone(),
             bytes,
-            finished_at: chrono::DateTime::<chrono::Utc>::from(SystemTime::now()).to_rfc3339(),
+            finished_at: rfc3339_auto(
+                jiff::Timestamp::try_from(SystemTime::now())
+                    .map_err(|e| format!("The clock cannot be read as a time: {e}"))?,
+            ),
         })
     };
     tokio::time::timeout(Duration::from_secs(1230), task)
@@ -782,6 +785,19 @@ fn build_job(
         "metadata":{"name":format!("srelens-scan-{run}"),"namespace":namespace,"labels":{"srelens.io/app":&app_hash[..32],"srelens.io/run":run},"annotations":{"srelens.io/app-id":app}},
         "spec":{"backoffLimit":0,"activeDeadlineSeconds":1200,"ttlSecondsAfterFinished":600,"template":{"metadata":{"labels":{"srelens.io/app":&app_hash[..32],"srelens.io/run":run}},"spec":pod}}
     })).map_err(|_| "The constrained Job template could not be built".into())
+}
+
+/// `at` as RFC 3339 in UTC with a `+00:00` offset, the text chrono's `to_rfc3339` wrote: the
+/// fraction has 0, 3, 6 or 9 digits, the fewest that are exact.
+fn rfc3339_auto(at: jiff::Timestamp) -> String {
+    let fraction = match at.subsec_nanosecond() {
+        0 => "",
+        n if n % 1_000_000 == 0 => ".%3f",
+        n if n % 1_000 == 0 => ".%6f",
+        _ => ".%9f",
+    };
+    at.strftime(&format!("%Y-%m-%dT%H:%M:%S{fraction}%:z"))
+        .to_string()
 }
 
 #[cfg(test)]

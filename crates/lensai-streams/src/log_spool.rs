@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Serialize;
 
 use crate::logs::LogLine;
@@ -298,8 +298,11 @@ impl SpoolSnapshot {
         since: Option<SystemTime>,
         name_of: &dyn Fn(&str) -> String,
     ) -> io::Result<u64> {
-        let since_utc = since.map(DateTime::<Utc>::from);
-        let mut stamp: Option<DateTime<Utc>> = None;
+        let since_utc = since
+            .map(Timestamp::try_from)
+            .transpose()
+            .map_err(io::Error::other)?;
+        let mut stamp: Option<Timestamp> = None;
         let mut written = 0;
         let mut started = false;
         for segment in &self.segments {
@@ -336,8 +339,8 @@ impl SpoolSnapshot {
 
 /// The cutoff for "the last `seconds`": now minus them, never earlier than the epoch, so a
 /// client's oversized value means "everything" instead of a panic. Flooring the subtraction
-/// alone is not enough: unix's clock can hold a time far before 1970, where chrono's
-/// conversion of it panics.
+/// alone is not enough: unix's clock can hold a time far before 1970, where converting it
+/// to a date-time used to panic.
 pub fn cutoff(seconds: u64) -> SystemTime {
     SystemTime::now()
         .checked_sub(Duration::from_secs(seconds))
@@ -372,11 +375,9 @@ fn read_record(
 }
 
 /// The RFC 3339 stamp the API server puts before a line when timestamps are on.
-fn stamp_of(text: &str) -> Option<DateTime<Utc>> {
+fn stamp_of(text: &str) -> Option<Timestamp> {
     let end = text.find(' ').unwrap_or(text.len());
-    DateTime::parse_from_rfc3339(&text[..end])
-        .ok()
-        .map(|at| at.with_timezone(&Utc))
+    text[..end].parse::<Timestamp>().ok()
 }
 
 /// Created with `O_EXCL` and its final mode, so an existing path is never
@@ -862,9 +863,7 @@ mod tests {
             ],
         );
         let since: std::time::SystemTime =
-            chrono::DateTime::parse_from_rfc3339("2026-10-13T10:05:00Z")
-                .unwrap()
-                .into();
+            "2026-10-13T10:05:00Z".parse::<Timestamp>().unwrap().into();
         let mut out = Vec::new();
         spool
             .snapshot()
@@ -889,7 +888,7 @@ mod tests {
 
     /// A span that reaches back past 1970 but not past what the clock can hold
     /// (Windows' goes to 1601, unix's far further): `checked_sub` succeeds there, and a
-    /// pre-1970 cutoff would still panic chrono's conversion, so it is the epoch too.
+    /// pre-1970 cutoff would still panic a date-time conversion, so it is the epoch too.
     #[test]
     fn a_cutoff_is_never_earlier_than_the_epoch_where_the_clock_could_hold_one() {
         let now = SystemTime::now()
@@ -976,10 +975,10 @@ mod tests {
         // so segment 0 is read in full and every line of it is dropped: nothing is
         // written before segment 1 goes.
         let cut = snapshot.segments[1].first + 2;
-        let since: std::time::SystemTime =
-            chrono::DateTime::parse_from_rfc3339(&format!("2026-10-13T10:00:{cut:02}Z"))
-                .unwrap()
-                .into();
+        let since: std::time::SystemTime = format!("2026-10-13T10:00:{cut:02}Z")
+            .parse::<Timestamp>()
+            .unwrap()
+            .into();
         fs::remove_file(&snapshot.segments[1].path).unwrap();
         let mut out = Vec::new();
         let err = snapshot
