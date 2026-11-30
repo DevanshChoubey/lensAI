@@ -2678,7 +2678,7 @@ name = "lensai-api"
 version = "0.0.0"
 dependencies = [
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "flate2",
  "futures",
  "jiff",

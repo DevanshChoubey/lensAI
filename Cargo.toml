@@ -60,7 +60,7 @@ regex = "1"
 # Helm release Secrets are base64, then gzip, then JSON (lensai-api). Both are already in Cargo.lock
 # through lensai-kube (base64 0.22 is the version it uses).
 flate2 = "1"
-base64 = "0.22"
+base64 = "0.23"
 # Tests
 # UI (lensai-app only, rule C1)
 # Held at 0.36: lensai-kube pins kube 4.0.0 -> serde-saphyr 0.0.27 -> smallvec <1.16, and egui 0.37
