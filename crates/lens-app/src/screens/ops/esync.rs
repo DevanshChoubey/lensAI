@@ -1,24 +1,27 @@
 //! Secret sync (`SCREENS.esync`, `esTrace` and `PANE_DETAIL.externalsecret` in
 //! `design/mock/index.html`), all from `Api::esync`'s [`EsyncState`]: not installed, not readable
 //! and an unknown version are drawn as themselves; installed shows what needs attention, the
-//! ExternalSecrets, and a pane with the engine's trace (`EsyncView::trace`), each link with the
+//! `ExternalSecrets`, and a pane with the engine's trace (`EsyncView::trace`), each link with the
 //! field it came from or why it is not established. Force refresh is an [`OpsAsk::ForceRefresh`]
 //! that the app prepares through `Api::force_sync_of`.
 //!
 //! Left out (listed in the report): New from template and Edit, the stores and
-//! ClusterExternalSecrets lists (stores appear in the attention list and the trace), and the
+//! `ClusterExternalSecrets` lists (stores appear in the attention list and the trace), and the
 //! "17 more" folding (every row is listed).
 
+use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
 use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
+use lens_api::ChangeKind;
 use lens_core::esync::{
     Attention, EsRow, EsyncState, EsyncView, KeyNames, Link, Listed, Ownership, ProviderName,
-    SecretExists, Severity, StoreRef, Why,
+    SecretExists, SecretNode, Severity, StoreRef, Why,
 };
 use lens_core::{QueryResult, ToolRead};
+use std::fmt::Write as _;
 
 /// Draws the screen.
 pub(super) fn show(
@@ -90,11 +93,11 @@ pub(super) fn show(
         ui,
         ctx,
         sub,
-        list,
+        &list,
         |ui, ctx| above(ui, ctx, view, unavailable),
         |ui, ctx, key, _expanded, _tab| {
             if let Some(r) = secrets.iter().find(|r| es_key(r) == key) {
-                pane(ui, ctx, view, r, &mut asks);
+                pane(ui, ctx, (view, r), feed, &mut asks);
             }
         },
     );
@@ -151,7 +154,7 @@ fn attention_row(a: &Attention) -> Row {
         Why::NotReady { ready, users } => {
             let mut text = format!("Not ready: {}", words::ready(ready).1);
             if *users > 0 {
-                text.push_str(&format!(". {users} ExternalSecrets use it"));
+                let _ = write!(text, ". {users} ExternalSecrets use it");
             }
             text
         }
@@ -219,36 +222,54 @@ fn above(ui: &mut Ui, ctx: &mut ContentCtx<'_>, view: &EsyncView, unavailable: O
     common::heading(ui, &theme, "ExternalSecrets");
 }
 
-fn pane(ui: &mut Ui, ctx: &ContentCtx<'_>, view: &EsyncView, r: &EsRow, out: &mut Vec<Out>) {
+fn pane(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    (view, es): (&EsyncView, &EsRow),
+    feed: &OpsFeed<'_>,
+    out: &mut Vec<Out>,
+) {
     let theme = ctx.theme;
     let p = theme.palette;
-    let crumb = format!("ExternalSecret in {}", r.namespace);
+    let crumb = format!("ExternalSecret in {}", es.namespace);
     common::head(
         ui,
         ctx,
-        (egui_phosphor::regular::KEY, &crumb, &r.name),
+        (egui_phosphor::regular::KEY, &crumb, &es.name),
         |ui| {
-            let (t, l) = state(r);
+            let (t, l) = state(es);
             pill(ui, &p, t, &l);
-            let every = r
+            let every = es
                 .refresh_interval
                 .clone()
                 .unwrap_or_else(|| "not set".to_owned());
-            let last = common::ago(r.last_refresh, ctx.view.now, "never");
+            let last = common::ago(es.last_refresh, ctx.view.now, "never");
             ui.label(RichText::new(format!("refresh {every}, last {last}")).color(p.ink_3));
         },
         |ui| {
             let icon = egui_phosphor::regular::ARROWS_CLOCKWISE;
-            if common::button(ui, &theme, (icon, "Force refresh"), true) {
+            let action = a11::Action {
+                kind: ChangeKind::ExternalSecretForceSync,
+                target: (Some(&es.namespace), "ExternalSecret", &es.name),
+                button: (icon, "Force refresh"),
+                primary: true,
+            };
+            if a11::action(ui, ctx, feed, &action) {
                 out.push(Out::Ops(OpsRequest::Confirm(OpsAsk::ForceRefresh {
-                    namespace: r.namespace.clone(),
-                    name: r.name.clone(),
+                    namespace: es.namespace.clone(),
+                    name: es.name.clone(),
                 })));
             }
         },
     );
+    trace_view(ui, ctx, view, es);
+}
+
+/// The engine's trace of `es`: store, `ExternalSecret`, Secret, pods, each link with its field.
+fn trace_view(ui: &mut Ui, ctx: &ContentCtx<'_>, view: &EsyncView, es: &EsRow) {
+    let theme = ctx.theme;
     common::heading(ui, &theme, "Trace");
-    let Some(trace) = view.trace(&r.namespace, &r.name) else {
+    let Some(trace) = view.trace(&es.namespace, &es.name) else {
         common::muted(ui, &theme, "This ExternalSecret is no longer in the view.");
         return;
     };
@@ -270,15 +291,15 @@ fn pane(ui: &mut Ui, ctx: &ContentCtx<'_>, view: &EsyncView, r: &EsRow, out: &mu
         }
         Link::NotEstablished { reason } => trace_link(ui, ctx, Err(reason)),
     }
-    let (t, l) = words::ready(&r.ready);
+    let (t, l) = words::ready(&es.ready);
     let es_line = format!(
         "Refresh every {}; last refreshed {} (status.refreshTime). Writes Secret {} ({}).",
-        r.refresh_interval.as_deref().unwrap_or("not set"),
-        common::ago(r.last_refresh, ctx.view.now, "never"),
-        r.target.name,
-        r.target.source.field()
+        es.refresh_interval.as_deref().unwrap_or("not set"),
+        common::ago(es.last_refresh, ctx.view.now, "never"),
+        es.target.name,
+        es.target.source.field()
     );
-    trace_node(ui, ctx, ("ExternalSecret", &r.name), (t, &l), &es_line);
+    trace_node(ui, ctx, ("ExternalSecret", &es.name), (t, &l), &es_line);
     match &trace.secret {
         Link::Established { node, source } => {
             trace_link(ui, ctx, Ok(source));
@@ -288,20 +309,7 @@ fn pane(ui: &mut Ui, ctx: &ContentCtx<'_>, view: &EsyncView, r: &EsRow, out: &mu
                 }
                 KeyNames::Unsupported { reason } => words::unsupported(reason),
             };
-            let (tone, word) = match &node.exists {
-                SecretExists::Yes => match &node.ownership {
-                    Ownership::ThisExternalSecret => {
-                        (PillTone::Ok, format!("synced by {}", r.name))
-                    }
-                    Ownership::Other { owners } => {
-                        (PillTone::Warn, format!("owned by {}", owners.join(", ")))
-                    }
-                    Ownership::Unowned => (PillTone::Idle, "no owner reference".to_owned()),
-                    Ownership::Unknown => (PillTone::Idle, "owner unknown".to_owned()),
-                },
-                SecretExists::No => (PillTone::Bad, "does not exist".to_owned()),
-                SecretExists::Unknown { reason } => (PillTone::Idle, format!("Unknown: {reason}")),
-            };
+            let (tone, word) = secret_state(node, &es.name);
             trace_node(ui, ctx, ("Secret", &node.name), (tone, &word), &keys);
         }
         Link::NotEstablished { reason } => trace_link(ui, ctx, Err(reason)),
@@ -327,7 +335,7 @@ fn pane(ui: &mut Ui, ctx: &ContentCtx<'_>, view: &EsyncView, r: &EsRow, out: &mu
         Link::NotEstablished { reason } => trace_link(ui, ctx, Err(reason)),
     }
     common::section(ui, &theme, |ui| {
-        common::muted(ui, &theme, &trace.other_users)
+        common::muted(ui, &theme, &trace.other_users);
     });
 }
 
@@ -360,6 +368,7 @@ fn trace_node(
         });
 }
 
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn trace_link(ui: &mut Ui, ctx: &ContentCtx<'_>, link: Result<&String, &String>) {
     let p = ctx.theme.palette;
     let (color, text) = match link {
@@ -380,4 +389,20 @@ fn trace_link(ui: &mut Ui, ctx: &ContentCtx<'_>, link: Result<&String, &String>)
             ui.painter()
                 .vline(top.x - 10.0, top.y..=bottom, egui::Stroke::new(2.0, color));
         });
+}
+
+/// Whether the Secret exists and who owns it, in words.
+fn secret_state(node: &SecretNode, es: &str) -> (PillTone, String) {
+    match &node.exists {
+        SecretExists::Yes => match &node.ownership {
+            Ownership::ThisExternalSecret => (PillTone::Ok, format!("synced by {es}")),
+            Ownership::Other { owners } => {
+                (PillTone::Warn, format!("owned by {}", owners.join(", ")))
+            }
+            Ownership::Unowned => (PillTone::Idle, "no owner reference".to_owned()),
+            Ownership::Unknown => (PillTone::Idle, "owner unknown".to_owned()),
+        },
+        SecretExists::No => (PillTone::Bad, "does not exist".to_owned()),
+        SecretExists::Unknown { reason } => (PillTone::Idle, format!("Unknown: {reason}")),
+    }
 }

@@ -107,7 +107,7 @@ fn click(h: &mut H, text: &str) -> Result<()> {
 
 /// Clicks the last widget labelled `text` (a list row under an attention panel).
 fn pick(h: &mut H, text: &str) -> Result<()> {
-    let Some(node) = h.query_all_by_label(text).last() else {
+    let Some(node) = h.query_all_by_label(text).next_back() else {
         bail!("nothing labelled {text}");
     };
     node.click();
@@ -117,15 +117,11 @@ fn pick(h: &mut H, text: &str) -> Result<()> {
 
 /// Clicks the last widget whose label ends with `text` (a pane's button, drawn after the list).
 fn press(h: &mut H, text: &str) -> Result<()> {
-    let Some(node) = h
-        .query_all_by_label_contains(text)
-        .filter(|n| {
-            n.accesskit_node()
-                .label()
-                .is_some_and(|l| l.ends_with(text))
-        })
-        .last()
-    else {
+    let Some(node) = h.query_all_by_label_contains(text).rfind(|n| {
+        n.accesskit_node()
+            .label()
+            .is_some_and(|l| l.ends_with(text))
+    }) else {
         bail!("no button {text}");
     };
     node.click();
@@ -210,13 +206,13 @@ fn main() -> Result<()> {
         }
         settle(&mut h);
         save(&mut h, &format!("w11-{name}-pane{tag}"))?;
-        if let Some(action) = action {
-            if press(&mut h, action).is_ok() {
-                settle(&mut h);
-                save(&mut h, &format!("w11-{name}-confirm{tag}"))?;
-                h.key_press(egui::Key::Escape);
-                settle(&mut h);
-            }
+        if let Some(action) = action
+            && press(&mut h, action).is_ok()
+        {
+            settle(&mut h);
+            save(&mut h, &format!("w11-{name}-confirm{tag}"))?;
+            h.key_press(egui::Key::Escape);
+            settle(&mut h);
         }
         h.key_press(egui::Key::Escape);
         settle(&mut h);

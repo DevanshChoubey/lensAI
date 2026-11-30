@@ -6,12 +6,14 @@
 //! Left out (listed in the report): the bulk tick column and "Sync N applications", Refresh and
 //! Hard refresh (the mock draws none of them on this screen's rows).
 
+use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
 use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
 use crate::shell::ContentCtx;
 use egui::Ui;
+use lens_api::ChangeKind;
 use lens_core::{
     ArgoAppDetail, ArgoAppRow, AutoSync, Initiator, OperatorFamily, QueryResult, Reported,
 };
@@ -77,7 +79,7 @@ pub(super) fn show(
         ui,
         ctx,
         sub,
-        list,
+        &list,
         |ui, ctx| unknown_banner(ui, ctx, apps),
         |ui, ctx, key, expanded, tab| {
             let Some(app) = apps.iter().find(|a| key_of(a) == key) else {
@@ -89,7 +91,7 @@ pub(super) fn show(
                 .as_ref()
                 .filter(|d| *d.key == detail_key(app))
                 .and_then(|d| d.result);
-            pane(ui, ctx, (app, detail), (expanded, tab), out);
+            pane(ui, ctx, (app, detail), (expanded, tab), feed, out);
         },
     );
     common::muted(
@@ -178,6 +180,7 @@ fn pane(
     ctx: &ContentCtx<'_>,
     (app, detail): (&ArgoAppRow, Option<&QueryResult<ArgoAppDetail>>),
     (expanded, tab): (bool, &mut usize),
+    feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
     let theme = ctx.theme;
@@ -196,7 +199,13 @@ fn pane(
         },
         |ui| {
             let icon = egui_phosphor::regular::ARROWS_CLOCKWISE;
-            if common::button(ui, &theme, (icon, "Sync"), expanded) {
+            let sync = a11::Action {
+                kind: ChangeKind::ArgoSync,
+                target: (Some(ns), "Application", &app.name),
+                button: (icon, "Sync"),
+                primary: expanded,
+            };
+            if a11::action(ui, ctx, feed, &sync) {
                 out.push(Out::Ops(OpsRequest::Confirm(OpsAsk::ArgoSync {
                     namespace: ns.to_owned(),
                     name: app.name.clone(),
@@ -218,38 +227,8 @@ fn pane(
             common::facts(ui, &theme, "argo", &facts);
         }
     });
-    let detail = match detail {
-        None => {
-            common::section(ui, &theme, |ui| {
-                common::muted(ui, &theme, "Reading the application's status...");
-            });
-            return;
-        }
-        Some(QueryResult::Unsupported { reason }) => {
-            common::section(ui, &theme, |ui| {
-                common::notice(
-                    ui,
-                    &theme,
-                    Tone::Warn,
-                    "Details are not supported here",
-                    &[reason.clone()],
-                );
-            });
-            return;
-        }
-        Some(QueryResult::Error(error)) => {
-            common::section(ui, &theme, |ui| {
-                common::notice(
-                    ui,
-                    &theme,
-                    Tone::Bad,
-                    "The details could not be read",
-                    &[error.message.clone()],
-                );
-            });
-            return;
-        }
-        Some(QueryResult::Value(snapshot)) => &snapshot.value,
+    let Some(detail) = common::detail_value(ui, &theme, detail, "application") else {
+        return;
     };
     notes(ui, ctx, detail);
     common::tabs(ui, &theme, &["Resources", "History"], tab);
@@ -335,7 +314,7 @@ fn resources(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, wide: bool) {
             let (st, sl) = words::sync(&r.sync);
             let health = match &r.health {
                 Reported::Absent => Cell::Muted("none reported".to_owned()),
-                other => {
+                other @ (Reported::Value(_) | Reported::Unsupported { .. }) => {
                     let (t, l) = words::health(other);
                     Cell::Pill(t, l)
                 }

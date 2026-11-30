@@ -40,6 +40,7 @@ pub use apply::ApplyEnd;
 pub use helm::{HelmEnd, HelmKind, HelmRan};
 pub use node_shell::NodeShellEnd;
 pub use ops::{OpsEnd, OpsOpen, OpsPrep, OpsStart, PrDraftHook};
+pub(crate) use ops_view::pr_draft_slot;
 pub use origin::NotOpened;
 pub use reveal::{RevealView, ShownView};
 use view::Press;

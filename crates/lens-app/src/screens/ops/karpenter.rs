@@ -1,18 +1,20 @@
 //! Karpenter (`SCREENS.karpenter` and `PANE_DETAIL.nodepool` in `design/mock/index.html`): the
-//! pools the engine says are at a limit, the pending pods, and the NodePools with their limits
-//! against usage. A pool's pane lists its NodeClaims, each with Protect from disruption or Allow
+//! pools the engine says are at a limit, the pending pods, and the `NodePools` with their limits
+//! against usage. A pool's pane lists its `NodeClaims`, each with Protect from disruption or Allow
 //! disruption as an [`OpsAsk::Protect`] on the node (or on the claim while it has no node).
 //!
 //! Left out (listed in the report): the usage bars (limits and usage are text), the pending pods
 //! sitting over the pools rather than under them (the list fills the space left), zones and the
-//! disruption budget (the engine does not read them), and NodePool Edit.
+//! disruption budget (the engine does not read them), and `NodePool` Edit.
 
+use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
 use super::scaling_lists::conditions;
 use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::ContentCtx;
 use egui::Ui;
+use lens_api::ChangeKind;
 use lens_core::{
     KarpenterInputs, Known, NodeClaim, NodeClaimStage, NodePool, PendingPod, PoolLimit,
     ProtectKind, Protection,
@@ -49,11 +51,11 @@ pub(super) fn show(
         ui,
         ctx,
         sub,
-        list,
+        &list,
         |ui, ctx| above(ui, ctx, karp, &inputs.pending),
         |ui, ctx, key, _expanded, _tab| {
             if let Some(pool) = karp.pools.iter().find(|p| p.name == key) {
-                pane(ui, ctx, karp, pool, &mut asks);
+                pane(ui, ctx, (karp, pool), feed, &mut asks);
             }
         },
     );
@@ -76,9 +78,10 @@ fn claims_of<'a>(
 }
 
 fn limit_text(l: &PoolLimit) -> String {
-    let used = l
-        .used
-        .map_or_else(|| "usage not reported".to_owned(), |u| u.display());
+    let used = l.used.map_or_else(
+        || "usage not reported".to_owned(),
+        lens_core::Amount::display,
+    );
     format!("{} {used} of {}", l.resource, l.limit.display())
 }
 
@@ -180,8 +183,8 @@ fn mark<'a>(karp: &'a KarpenterInputs, c: &'a NodeClaim) -> (ProtectKind, &'a st
 fn pane(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
-    karp: &KarpenterInputs,
-    pool: &NodePool,
+    (karp, pool): (&KarpenterInputs, &NodePool),
+    feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
     let theme = ctx.theme;
@@ -220,40 +223,12 @@ fn pane(
             );
         });
     }
-    common::section(ui, &theme, |ui| {
-        let none = |v: &Option<String>| v.clone().unwrap_or_else(|| "not set".to_owned());
-        let mut facts: Vec<(&str, String)> = pool
-            .limits
-            .iter()
-            .map(|l| (l.resource.as_str(), limit_text(l)))
-            .collect();
-        facts.push((
-            "Taints",
-            if pool.taints.is_empty() {
-                "none".to_owned()
-            } else {
-                pool.taints.join(", ")
-            },
-        ));
-        facts.push((
-            "Disruption",
-            format!(
-                "{} after {}",
-                none(&pool.consolidation_policy),
-                none(&pool.consolidate_after)
-            ),
-        ));
-        facts.push(("Expire after", none(&pool.expire_after)));
-        if let Some(class) = &pool.node_class {
-            facts.push(("Node class", format!("{} {}", class.kind, class.name)));
-        }
-        common::facts(ui, &theme, "pool", &facts);
-    });
+    pool_facts(ui, ctx, pool);
     common::heading(ui, &theme, "NodeClaims");
     let mut any = false;
     for c in claims_of(karp, pool) {
         any = true;
-        claim(ui, ctx, karp, c, out);
+        claim(ui, ctx, (karp, c), feed, out);
     }
     if !any {
         common::muted(ui, &theme, "No NodeClaim carries this pool's label.");
@@ -271,8 +246,8 @@ fn pane(
 fn claim(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
-    karp: &KarpenterInputs,
-    c: &NodeClaim,
+    (karp, c): (&KarpenterInputs, &NodeClaim),
+    feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
     let theme = ctx.theme;
@@ -322,7 +297,13 @@ fn claim(
             } else {
                 format!("Allow disruption of {target}")
             };
-            if common::button(ui, &theme, (egui_phosphor::regular::SHIELD, &label), false) {
+            let action = a11::Action {
+                kind: ChangeKind::KarpenterProtect,
+                target: (None, target, name),
+                button: (egui_phosphor::regular::SHIELD, &label),
+                primary: false,
+            };
+            if a11::action(ui, ctx, feed, &action) {
                 out.push(Out::Ops(OpsRequest::Confirm(OpsAsk::Protect {
                     what,
                     name: name.to_owned(),
@@ -330,5 +311,39 @@ fn claim(
                 })));
             }
         }
+    });
+}
+
+/// The pool's limits against usage, taints, disruption and expiry, as its spec reads.
+fn pool_facts(ui: &mut Ui, ctx: &ContentCtx<'_>, pool: &NodePool) {
+    let theme = ctx.theme;
+    common::section(ui, &theme, |ui| {
+        let none = |v: &Option<String>| v.clone().unwrap_or_else(|| "not set".to_owned());
+        let mut facts: Vec<(&str, String)> = pool
+            .limits
+            .iter()
+            .map(|l| (l.resource.as_str(), limit_text(l)))
+            .collect();
+        facts.push((
+            "Taints",
+            if pool.taints.is_empty() {
+                "none".to_owned()
+            } else {
+                pool.taints.join(", ")
+            },
+        ));
+        facts.push((
+            "Disruption",
+            format!(
+                "{} after {}",
+                none(&pool.consolidation_policy),
+                none(&pool.consolidate_after)
+            ),
+        ));
+        facts.push(("Expire after", none(&pool.expire_after)));
+        if let Some(class) = &pool.node_class {
+            facts.push(("Node class", format!("{} {}", class.kind, class.name)));
+        }
+        common::facts(ui, &theme, "pool", &facts);
     });
 }

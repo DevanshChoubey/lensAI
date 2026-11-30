@@ -122,9 +122,13 @@ pub(super) fn table_fit(
         table::row_height(ui.ctx()) * f32::from(u16::try_from(rows.len()).unwrap_or(u16::MAX));
     let height = table::HEADER_HEIGHT + rows_height + 2.0;
     let width = ui.available_width();
-    ui.allocate_ui(vec2(width, height), |ui| {
-        ui.set_height(height);
-        table(ui, ctx, spec, rows, current)
+    // Scoped by the table's id: sibling tables in one pane would otherwise share row ids.
+    ui.push_id(spec.0, |ui| {
+        ui.allocate_ui(vec2(width, height), |ui| {
+            ui.set_height(height);
+            table(ui, ctx, spec, rows, current)
+        })
+        .inner
     })
     .inner
 }
@@ -144,7 +148,7 @@ pub(super) fn list_with_pane(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
     sub: &mut Sub,
-    list: ListPane<'_>,
+    list: &ListPane<'_>,
     above: impl FnOnce(&mut Ui, &mut ContentCtx<'_>),
     pane: impl FnOnce(&mut Ui, &mut ContentCtx<'_>, &str, bool, &mut usize),
 ) {
@@ -482,6 +486,7 @@ pub(super) fn snapshot_bar(ui: &mut Ui, theme: &Theme, what: &str) {
 }
 
 /// `.subtabs`: a row of tabs; `tab` is the open one's index.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn tabs(ui: &mut Ui, theme: &Theme, labels: &[&str], tab: &mut usize) {
     let p = theme.palette;
     let rect = Frame::new()
@@ -684,4 +689,33 @@ pub(super) fn scaling_inputs<'a>(
         }
         Some(QueryResult::Value(snapshot)) => Some(&snapshot.value),
     }
+}
+
+/// A pane's detail read: its value, or its state drawn (reading, unsupported, failed) and `None`.
+pub(super) fn detail_value<'a, T>(
+    ui: &mut Ui,
+    theme: &Theme,
+    detail: Option<&'a lens_core::QueryResult<T>>,
+    what: &str,
+) -> Option<&'a T> {
+    use lens_core::QueryResult;
+    let (tone, title, line) = match detail {
+        Some(QueryResult::Value(snapshot)) => return Some(&snapshot.value),
+        None => {
+            section(ui, theme, |ui| {
+                muted(ui, theme, &format!("Reading the {what}'s status..."));
+            });
+            return None;
+        }
+        Some(QueryResult::Unsupported { reason }) => {
+            (Tone::Warn, "Details are not supported here", reason.clone())
+        }
+        Some(QueryResult::Error(error)) => (
+            Tone::Bad,
+            "The details could not be read",
+            error.message.clone(),
+        ),
+    };
+    section(ui, theme, |ui| notice(ui, theme, tone, title, &[line]));
+    None
 }

@@ -4,21 +4,23 @@
 //! [`common::tool_read`], never as an empty list. Karpenter is in [`super::karpenter`].
 //!
 //! Left out (listed in the report): the trigger authentications table sits over the
-//! ScaledObjects list rather than under it (the list fills the space left), the VPA range bars
+//! `ScaledObjects` list rather than under it (the list fills the space left), the VPA range bars
 //! (the ranges are text), polling, cooldown and last active time (the engine does not read
 //! them), and VPA Edit.
 
+use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
 use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::ContentCtx;
 use egui::Ui;
+use lens_api::ChangeKind;
 use lens_core::{
     AuthSource, CondState, FluxKind, KedaInputs, KedaPause, Known, ManagedBy, ScaledObject,
     TriggerAuth, VpaDetail, VpaRange,
 };
 
-/// KEDA: the trigger authentications, then the ScaledObjects with a pane each.
+/// KEDA: the trigger authentications, then the `ScaledObjects` with a pane each.
 pub(super) fn keda(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -50,11 +52,11 @@ pub(super) fn keda(
         ui,
         ctx,
         sub,
-        list,
+        &list,
         |ui, ctx| auths(ui, ctx, keda),
         |ui, ctx, key, _expanded, _tab| {
             if let Some(o) = keda.scaled_objects.iter().find(|o| object_key(o) == key) {
-                object_pane(ui, ctx, o, &mut asks);
+                object_pane(ui, ctx, o, feed, &mut asks);
             }
         },
     );
@@ -139,7 +141,13 @@ fn source(s: &AuthSource) -> String {
     }
 }
 
-fn object_pane(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject, out: &mut Vec<Out>) {
+fn object_pane(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    o: &ScaledObject,
+    feed: &OpsFeed<'_>,
+    out: &mut Vec<Out>,
+) {
     let theme = ctx.theme;
     let p = theme.palette;
     let crumb = format!("ScaledObject in {}", o.namespace);
@@ -172,7 +180,13 @@ fn object_pane(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject, out: &mut Ve
                 } else {
                     egui_phosphor::regular::PLAY
                 };
-                if common::button(ui, &theme, (icon, label), false) {
+                let action = a11::Action {
+                    kind: ChangeKind::ScaledObjectPause,
+                    target: (Some(&o.namespace), "ScaledObject", &o.name),
+                    button: (icon, label),
+                    primary: false,
+                };
+                if a11::action(ui, ctx, feed, &action) {
                     out.push(Out::Ops(OpsRequest::Confirm(OpsAsk::KedaPause {
                         namespace: o.namespace.clone(),
                         name: o.name.clone(),
@@ -187,6 +201,13 @@ fn object_pane(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject, out: &mut Ve
             ),
         },
     );
+    object_facts(ui, ctx, o);
+    triggers(ui, ctx, o);
+}
+
+/// Who manages it, its target, replica bounds and HPA.
+fn object_facts(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject) {
+    let theme = ctx.theme;
     if let Some(m) = managed(&o.managed_by) {
         common::section(ui, &theme, |ui| {
             common::notice(
@@ -230,6 +251,11 @@ fn object_pane(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject, out: &mut Ve
             ],
         );
     });
+}
+
+/// Its triggers, metric health and conditions.
+fn triggers(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject) {
+    let theme = ctx.theme;
     common::heading(ui, &theme, "Triggers");
     let rows: Vec<Row> = o
         .triggers
@@ -383,7 +409,7 @@ pub(super) fn vpa(
         ui,
         ctx,
         sub,
-        list,
+        &list,
         |_, _| {},
         |ui, ctx, key, _expanded, _tab| {
             if let Some(v) = vpas.iter().find(|v| vpa_key(v) == key) {

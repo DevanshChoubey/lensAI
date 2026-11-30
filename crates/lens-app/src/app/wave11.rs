@@ -26,7 +26,7 @@ use lens_core::esync::EsyncState;
 use lens_core::{
     ArgoAppDetail, ArgoAppRow, ContextId, CustomObject, FluxDetail, FluxResourceKind, FluxRow,
     NamespaceScope, OperatorStatus, ProtectKind, QueryResult, RolloutAction, RolloutDetail,
-    RolloutRow, ScalingHome, ScalingInputs, SyncOptions,
+    RolloutRow, ScalingHome, ScalingInputs, SyncOptions, WorkloadRef,
 };
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -97,17 +97,22 @@ pub(super) struct Wave11 {
     home: Option<ScalingHome>,
     esync: Snapshot<EsyncState>,
     esync_scope: Option<NamespaceScope>,
+    /// The watches' latest answers, taken once a frame in [`Wave11::sync`].
+    latest: Latest11,
 }
+
+/// One Flux kind's latest answer and when its watch started.
+type FluxLatest = (
+    FluxResourceKind,
+    Option<Arc<QueryResult<Vec<FluxRow>>>>,
+    SystemTime,
+);
 
 /// The watches' latest answers, held for the frame so the feed can borrow them.
 #[derive(Default)]
 pub(super) struct Latest11 {
     argo: Option<Arc<QueryResult<Vec<ArgoAppRow>>>>,
-    flux: Vec<(
-        FluxResourceKind,
-        Option<Arc<QueryResult<Vec<FluxRow>>>>,
-        SystemTime,
-    )>,
+    flux: Vec<FluxLatest>,
     rollouts: Option<Arc<QueryResult<Vec<RolloutRow>>>>,
 }
 
@@ -129,7 +134,7 @@ fn wants(screen: Screen) -> (bool, bool, bool) {
     }
 }
 
-fn detail<'a, T>(slot: Option<&'a (DetailKey, Read<QueryResult<T>>)>) -> Option<Detail<'a, T>> {
+fn detail<T>(slot: Option<&(DetailKey, Read<QueryResult<T>>)>) -> Option<Detail<'_, T>> {
     slot.map(|(key, read)| Detail {
         key,
         result: read.result.as_ref(),
@@ -148,7 +153,7 @@ impl Wave11 {
     }
 
     /// The latest answers of the open watches.
-    pub(super) fn latest(&self) -> Latest11 {
+    fn read_latest(&self) -> Latest11 {
         Latest11 {
             argo: self.argo.as_ref().and_then(|o| o.watch.latest()),
             flux: self
@@ -161,10 +166,16 @@ impl Wave11 {
     }
 
     /// The feed of this frame; `None` unless an operator screen is shown.
-    pub(super) fn feeds<'a>(&'a self, screen: Screen, latest: &'a Latest11) -> Option<OpsFeed<'a>> {
+    pub(super) fn feeds<'a>(
+        &'a self,
+        screen: Screen,
+        api: &'a Api,
+        current: Option<&'a ContextId>,
+    ) -> Option<OpsFeed<'a>> {
         let Screen::Ops(_) = screen else {
             return None;
         };
+        let latest = &self.latest;
         Some(OpsFeed {
             presence: self.presence.result.as_ref(),
             argo: self.argo.as_ref().map(|o| Listing {
@@ -203,7 +214,7 @@ impl Wave11 {
             .then(|| self.scaling.feed()),
             scaling_home: self.home.as_ref(),
             esync: matches!(screen, Screen::Ops(OpsScreen::SecretSync)).then(|| self.esync.feed()),
-            history: None,
+            api: current.map(|context| (api, context)),
         })
     }
 
@@ -320,13 +331,13 @@ impl Wave11 {
         for wait in waits.into_iter().flatten() {
             egui.request_repaint_after(wait);
         }
-        for (_, read) in self.argo_detail.iter_mut() {
+        if let Some((_, read)) = &mut self.argo_detail {
             read.poll();
         }
-        for (_, read) in self.flux_detail.iter_mut() {
+        if let Some((_, read)) = &mut self.flux_detail {
             read.poll();
         }
-        for (_, read) in self.rollout_detail.iter_mut() {
+        if let Some((_, read)) = &mut self.rollout_detail {
             read.poll();
         }
         if !argo {
@@ -338,6 +349,18 @@ impl Wave11 {
         if !rollouts {
             self.rollout_detail = None;
         }
+        self.sync_snapshots(api, egui, context, run);
+        self.latest = self.read_latest();
+    }
+
+    /// The scaling and External Secrets snapshots: read while their screens are shown.
+    fn sync_snapshots(
+        &mut self,
+        api: &Api,
+        egui: &Context,
+        context: &ContextId,
+        (screen, scope, now): (Screen, &NamespaceScope, SystemTime),
+    ) {
         let scaling = matches!(
             screen,
             Screen::Ops(
@@ -391,6 +414,16 @@ impl Wave11 {
 }
 
 /// What the dialog opens on when the screen's snapshot is gone.
+/// What a confirmation names: verb, namespace, kind, name.
+type Named = (String, Option<String>, String, String);
+
+/// What a scaling or External Secrets prepare answers.
+type PatchPrep = Result<lens_api::MergePatchPlan, lens_core::QueryError>;
+
+fn at(verb: &str, namespace: Option<String>, kind: &str, name: String) -> Named {
+    (verb.to_owned(), namespace, kind.to_owned(), name)
+}
+
 const NOT_SHOWN: &str =
     "The snapshot this was asked from is no longer on screen. Read it again with F5.";
 
@@ -438,16 +471,6 @@ impl Running {
 
     fn ops_open(&self, context: ContextId, ask: OpsAsk) -> OpsOpen {
         let api = &self.api;
-        let at = |verb: &str, namespace: Option<String>, kind: &str, name: String| {
-            (verb.to_owned(), namespace, kind.to_owned(), name)
-        };
-        let shown = self.w11.shown_scaling();
-        let patch = |make: &dyn Fn(&ScalingInputs) -> lens_api::Ticket<_>| {
-            shown.map_or_else(
-                || OpsStart::Refused(NOT_SHOWN.to_owned()),
-                |s| OpsStart::Prepared(OpsPrep::Patch(make(s))),
-            )
-        };
         let mut warnings = Vec::new();
         let ((verb, namespace, kind, name), start) = match ask {
             OpsAsk::ArgoSync { namespace, name } => {
@@ -480,76 +503,15 @@ impl Running {
                     OpsStart::Prepared(OpsPrep::Delivery(t)),
                 )
             }
-            OpsAsk::PinReplicas { workload, current } => {
-                let target = at(
-                    "Pin replicas",
-                    Some(workload.namespace.clone()),
-                    workload.kind.kind_name(),
-                    workload.name.clone(),
-                );
-                let start = shown.map_or_else(
-                    || OpsStart::Refused(NOT_SHOWN.to_owned()),
-                    |s| OpsStart::Pin {
-                        shown: Box::new(s.clone()),
-                        workload,
-                        current,
-                    },
-                );
-                (target, start)
-            }
+            OpsAsk::PinReplicas { workload, current } => self.pin_start(workload, current),
             OpsAsk::KedaPause {
                 namespace,
                 name,
                 pause,
-            } => {
-                let verb = if pause {
-                    "Pause ScaledObject"
-                } else {
-                    "Resume ScaledObject"
-                };
-                let start = patch(&|s| {
-                    api.prepare_pause_scaled_object(&context, s, &namespace, &name, pause)
-                });
-                (
-                    at(verb, Some(namespace.clone()), "ScaledObject", name),
-                    start,
-                )
-            }
-            OpsAsk::Protect { what, name, on } => {
-                let verb = if on {
-                    "Protect from disruption"
-                } else {
-                    "Allow disruption"
-                };
-                let kind = match what {
-                    ProtectKind::Node => "Node",
-                    ProtectKind::Pod => "Pod",
-                    ProtectKind::NodeClaim => "NodeClaim",
-                };
-                let start = patch(&|s| api.prepare_protect(&context, s, what, &name, on));
-                (at(verb, None, kind, name), start)
-            }
+            } => self.keda_start(&context, namespace, name, pause),
+            OpsAsk::Protect { what, name, on } => self.protect_start(&context, what, name, on),
             OpsAsk::ForceRefresh { namespace, name } => {
-                let start = match self
-                    .w11
-                    .shown_esync()
-                    .map(|v| api.force_sync_of(v, &namespace, &name))
-                {
-                    None => OpsStart::Refused(NOT_SHOWN.to_owned()),
-                    Some(Err(lens_core::esync::ForceSyncRefused::NotFound)) => {
-                        OpsStart::Refused(format!(
-                            "{namespace}/{name} is not in the External Secrets snapshot on screen."
-                        ))
-                    }
-                    Some(Ok(force)) => {
-                        warnings.clone_from(&force.warnings);
-                        OpsStart::Prepared(OpsPrep::Patch(api.prepare_force_sync(&context, &force)))
-                    }
-                };
-                (
-                    at("Force refresh", Some(namespace), "ExternalSecret", name),
-                    start,
-                )
+                self.force_start(&context, namespace, name, &mut warnings)
             }
         };
         OpsOpen {
@@ -561,5 +523,99 @@ impl Running {
             warnings,
             start,
         }
+    }
+
+    /// A scaling patch prepared against the snapshot on screen, or refused without one.
+    fn patch(&self, make: impl FnOnce(&ScalingInputs) -> lens_api::Ticket<PatchPrep>) -> OpsStart {
+        self.w11.shown_scaling().map_or_else(
+            || OpsStart::Refused(NOT_SHOWN.to_owned()),
+            |s| OpsStart::Prepared(OpsPrep::Patch(make(s))),
+        )
+    }
+
+    fn pin_start(&self, workload: WorkloadRef, current: u32) -> (Named, OpsStart) {
+        let target = at(
+            "Pin replicas",
+            Some(workload.namespace.clone()),
+            workload.kind.kind_name(),
+            workload.name.clone(),
+        );
+        let start = self.w11.shown_scaling().map_or_else(
+            || OpsStart::Refused(NOT_SHOWN.to_owned()),
+            |s| OpsStart::Pin {
+                shown: Box::new(s.clone()),
+                workload,
+                current,
+            },
+        );
+        (target, start)
+    }
+
+    fn keda_start(
+        &self,
+        context: &ContextId,
+        namespace: String,
+        name: String,
+        pause: bool,
+    ) -> (Named, OpsStart) {
+        let verb = if pause {
+            "Pause ScaledObject"
+        } else {
+            "Resume ScaledObject"
+        };
+        let start = self.patch(|s| {
+            self.api
+                .prepare_pause_scaled_object(context, s, &namespace, &name, pause)
+        });
+        (at(verb, Some(namespace), "ScaledObject", name), start)
+    }
+
+    fn protect_start(
+        &self,
+        context: &ContextId,
+        what: ProtectKind,
+        name: String,
+        on: bool,
+    ) -> (Named, OpsStart) {
+        let verb = if on {
+            "Protect from disruption"
+        } else {
+            "Allow disruption"
+        };
+        let kind = match what {
+            ProtectKind::Node => "Node",
+            ProtectKind::Pod => "Pod",
+            ProtectKind::NodeClaim => "NodeClaim",
+        };
+        let start = self.patch(|s| self.api.prepare_protect(context, s, what, &name, on));
+        (at(verb, None, kind, name), start)
+    }
+
+    fn force_start(
+        &self,
+        context: &ContextId,
+        namespace: String,
+        name: String,
+        warnings: &mut Vec<String>,
+    ) -> (Named, OpsStart) {
+        let api = &self.api;
+        let start = match self
+            .w11
+            .shown_esync()
+            .map(|v| api.force_sync_of(v, &namespace, &name))
+        {
+            None => OpsStart::Refused(NOT_SHOWN.to_owned()),
+            Some(Err(lens_core::esync::ForceSyncRefused::NotFound)) => OpsStart::Refused(format!(
+                "{namespace}/{name} is not in the External Secrets snapshot on screen."
+            )),
+            Some(Ok(force)) => {
+                warnings.clone_from(&force.warnings);
+                OpsStart::Prepared(OpsPrep::Patch(api.prepare_force_sync(context, &force)))
+            }
+        };
+        (
+            at("Force refresh", Some(namespace), "ExternalSecret", name),
+            start,
+        )
     }
 }

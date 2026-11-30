@@ -7,16 +7,19 @@
 //! Left out (listed in the report): the history as a drawn chart (it is a list of the engine's
 //! samples and gaps here).
 
+use super::a11;
 use super::common::{self, Cell, Row, Tone};
 use super::scaling::count;
 use super::{OpsAsk, OpsFeed, OpsRequest, Out, words};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
+use lens_api::ChangeKind;
 use lens_core::{
     ChainNode, ChainStage, GapReason, HistoryEntry, KedaPause, LinkEvidence, LinkState,
     NodePresence, ScalerKind, ScalingInputs, ScalingRow, ToolRead,
 };
+use std::fmt::Write as _;
 
 const ICON: &str = egui_phosphor::regular::TREND_UP;
 
@@ -59,7 +62,13 @@ pub(super) fn show(
         },
         |ui| {
             let pin = egui_phosphor::regular::PUSH_PIN;
-            if common::button(ui, &theme, (pin, "Pin replicas"), expanded) {
+            let action = a11::Action {
+                kind: ChangeKind::PinReplicas,
+                target: (Some(&w.namespace), w.kind.kind_name(), &w.name),
+                button: (pin, "Pin replicas"),
+                primary: expanded,
+            };
+            if a11::action(ui, ctx, feed, &action) {
                 out.push(Out::Ops(OpsRequest::Confirm(OpsAsk::PinReplicas {
                     workload: w.clone(),
                     current: row.current,
@@ -73,7 +82,13 @@ pub(super) fn show(
                     "Resume ScaledObject"
                 };
                 let icon = egui_phosphor::regular::PAUSE;
-                if common::button(ui, &theme, (icon, label), false) {
+                let action = a11::Action {
+                    kind: ChangeKind::ScaledObjectPause,
+                    target: (Some(&w.namespace), "ScaledObject", &s.name),
+                    button: (icon, label),
+                    primary: false,
+                };
+                if a11::action(ui, ctx, feed, &action) {
                     out.push(Out::Ops(OpsRequest::Confirm(OpsAsk::KedaPause {
                         namespace: w.namespace.clone(),
                         name: s.name.clone(),
@@ -83,25 +98,7 @@ pub(super) fn show(
             }
         },
     );
-    common::section(ui, &theme, |ui| {
-        ui.columns(4, |cols| {
-            let tiles = [
-                ("Current", row.current.to_string()),
-                ("Desired", count(row.desired)),
-                ("Ready", row.ready.to_string()),
-                ("Pending pods", row.pending.to_string()),
-            ];
-            for (col, (label, value)) in cols.iter_mut().zip(tiles) {
-                col.label(RichText::new(label).size(12.0).color(p.ink_3));
-                col.label(RichText::new(value).size(20.0).color(p.ink));
-            }
-        });
-        common::muted(
-            ui,
-            &theme,
-            &format!("Minimum {}, maximum {}.", count(row.min), count(row.max)),
-        );
-    });
+    tiles(ui, ctx, row);
     chain(ui, ctx, inputs, row);
     history(ui, ctx, feed, row);
 }
@@ -210,6 +207,7 @@ fn chain_node(ui: &mut Ui, ctx: &ContentCtx<'_>, node: &ChainNode, row: &Scaling
         });
 }
 
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn chain_link(ui: &mut Ui, ctx: &ContentCtx<'_>, link: &LinkState) {
     let theme = ctx.theme;
     let p = theme.palette;
@@ -227,7 +225,7 @@ fn chain_link(ui: &mut Ui, ctx: &ContentCtx<'_>, link: &LinkState) {
                 ),
             };
             if !unlinked.is_empty() {
-                text.push_str(&format!(". Not linked: {}", unlinked.join(", ")));
+                let _ = write!(text, ". Not linked: {}", unlinked.join(", "));
             }
             (p.line_2, text)
         }
@@ -254,7 +252,7 @@ fn chain_link(ui: &mut Ui, ctx: &ContentCtx<'_>, link: &LinkState) {
 fn history(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>, row: &ScalingRow) {
     let theme = ctx.theme;
     common::heading(ui, &theme, "Replica history");
-    let Some((api, context)) = feed.history else {
+    let Some((api, context)) = feed.api else {
         return;
     };
     let kept = api.replica_history(context, &row.workload);
@@ -315,6 +313,31 @@ fn history(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>, row: &ScalingR
                 "{}. Only what this app saw while it was open; gaps are unknown, never filled in.",
                 kept.label
             ),
+        );
+    });
+}
+
+/// The replica tiles; every figure is the engine's.
+fn tiles(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &ScalingRow) {
+    let theme = ctx.theme;
+    let p = theme.palette;
+    common::section(ui, &theme, |ui| {
+        ui.columns(4, |cols| {
+            let tiles = [
+                ("Current", row.current.to_string()),
+                ("Desired", count(row.desired)),
+                ("Ready", row.ready.to_string()),
+                ("Pending pods", row.pending.to_string()),
+            ];
+            for (col, (label, value)) in cols.iter_mut().zip(tiles) {
+                col.label(RichText::new(label).size(12.0).color(p.ink_3));
+                col.label(RichText::new(value).size(20.0).color(p.ink));
+            }
+        });
+        common::muted(
+            ui,
+            &theme,
+            &format!("Minimum {}, maximum {}.", count(row.min), count(row.max)),
         );
     });
 }
