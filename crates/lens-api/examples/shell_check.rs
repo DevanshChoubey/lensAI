@@ -5,7 +5,8 @@
 //!   cargo run -p lens-api --example shell_check --offline -- nosh withsh
 //! ```
 //!
-//! It refuses to run unless `KUBECONFIG` is exactly that file and the context is exactly
+//! Run it from the repository root. It refuses to run unless `KUBECONFIG` is exactly
+//! `e2e/.kube/config` (the file `e2e/run.sh` writes by default) and the context is exactly
 //! `kind-lens-e2e`, so it can never reach another cluster. It opens a shell exec on each named pod
 //! in namespace `shell-check` and prints the session's final state and output.
 
@@ -19,26 +20,28 @@ use lens_api::{Api, SrelensBackend};
 use lens_core::{
     ContextId, ObjectRef, ResourceKind, SystemClock, TermSize, TermState, TerminalKind,
 };
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const KUBECONFIG: &str = "e2e/.kube/config";
+/// The kubeconfig `e2e/run.sh` writes for its kind cluster (its default `E2E_KUBECONFIG`).
+const KUBECONFIG: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../e2e/.kube/config");
 const CONTEXT: &str = "kind-lens-e2e";
 const NAMESPACE: &str = "shell-check";
 
 fn main() {
-    if std::env::var("KUBECONFIG").as_deref() != Ok(KUBECONFIG) {
-        eprintln!("refusing: KUBECONFIG must be exactly {KUBECONFIG}");
+    let pinned = std::fs::canonicalize(KUBECONFIG).ok();
+    let given = std::env::var_os("KUBECONFIG").and_then(|p| std::fs::canonicalize(p).ok());
+    let Some(kubeconfig) = pinned.filter(|p| given.as_ref() == Some(p)) else {
+        eprintln!("refusing: KUBECONFIG must be exactly e2e/.kube/config, written by e2e/run.sh");
         std::process::exit(2);
-    }
+    };
     let pods: Vec<String> = std::env::args().skip(1).collect();
     if pods.is_empty() {
         eprintln!("usage: shell_check <pod>...   (pods in namespace {NAMESPACE})");
         std::process::exit(2);
     }
     let Ok(api) = Api::new(
-        Arc::new(SrelensBackend::new(vec![PathBuf::from(KUBECONFIG)])),
+        Arc::new(SrelensBackend::new(vec![kubeconfig])),
         Arc::new(SystemClock),
         Arc::new(|| {}),
     ) else {

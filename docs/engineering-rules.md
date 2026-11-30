@@ -130,9 +130,8 @@ Kubernetes backend is srelens (`srelens/srelens`, MIT), used as a pinned git dep
    credentials (AI keys) live in the OS keychain only.
 8. Logging and tracing use `tracing`, with spans around every request, stream, action and file
    operation. Logs never contain object contents by default.
-9. CI runs on Linux while the repo is private; Windows and macOS join the test matrix before the
-   first public release. Frame-time and startup budgets get benchmarks once the shell exists; a
-   regression over 10% fails the benchmark job.
+9. CI runs the tests on Linux (x86_64 and aarch64), Windows and macOS. Frame-time and startup
+   budgets get benchmarks once the shell exists; a regression over 10% fails the benchmark job.
 10. Large lists are virtualised: a table of 10,000 rows keeps a frame under 16 ms.
 
 ## E. Tests

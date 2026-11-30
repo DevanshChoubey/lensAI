@@ -15,6 +15,12 @@
 - [ ] Nothing new is done on the UI thread; new streams are bounded and cancellable.
 - [ ] No token, key or `Secret` value can reach a log.
 
+## Design
+
+- [ ] Not a UI change.
+- [ ] Or: the screen matches its approved mock state in `design/mock/index.html`; screenshot of
+      screen and mock side by side attached, and any difference left is listed.
+
 ## Tests
 
 - [ ] The change starts with a failing test, and I saw it fail on an assertion before the fix.
