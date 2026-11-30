@@ -28,7 +28,7 @@ use egui::{
     Button, Color32, CornerRadius, FontId, Frame, Label, Margin, Rect, Response, RichText, Sense,
     Shape, Stroke, Ui, Vec2, WidgetInfo, WidgetType,
 };
-use lensai_api::{Api, Ticket, TicketPoll, Watch};
+use lensai_api::{Api, ChangeKind, ProductionVerdict, Ticket, TicketPoll, Watch};
 use lensai_core::{
     ContextId, EventRow, Freshness, NamespaceScope, ObjectRef, PodDetail, QueryResult,
     ResourceKind, age_since,
@@ -310,6 +310,7 @@ impl PodDetailScreen {
         ui: &mut Ui,
         view: &DetailView<'_>,
         context: &str,
+        api: &Api,
         events: &mut Vec<PodDetailEvent>,
     ) {
         let p = view.theme.palette;
@@ -341,7 +342,7 @@ impl PodDetailScreen {
             });
         });
         ui.add_space(12.0);
-        self.actions(ui, view, events);
+        self.actions(ui, view, api, events);
         ui.add_space(12.0);
     }
 
@@ -410,15 +411,24 @@ impl PodDetailScreen {
     }
 
     /// The actions. Logs, Shell, Forward, Edit and Delete are real; Evict is in the mock
-    /// and not built, so it is dimmed.
-    fn actions(&mut self, ui: &mut Ui, view: &DetailView<'_>, events: &mut Vec<PodDetailEvent>) {
+    /// and not built, so it is dimmed. Shell and Delete are off on a production context with the
+    /// A11 reason the API gives (rule A11; the UI decides nothing itself).
+    fn actions(
+        &mut self,
+        ui: &mut Ui,
+        view: &DetailView<'_>,
+        api: &Api,
+        events: &mut Vec<PodDetailEvent>,
+    ) {
         let p = view.theme.palette;
+        let shell_off = refusal_for(api, &self.target.context, ChangeKind::PodExec);
+        let delete_off = refusal_for(api, &self.target.context, ChangeKind::DeletePod);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             if action(ui, &p, theme::icons::SCROLL, "Logs", Some("L"), false, true).clicked() {
                 self.open_logs(events);
             }
-            self.shell_button(ui, &p, events);
+            self.shell_button(ui, &p, events, shell_off.as_deref());
             let (icon, label) = (theme::icons::PLUGS_CONNECTED, "Forward");
             if action(ui, &p, icon, label, Some("F"), false, true)
                 .on_hover_text("Forward a local port to this pod")
@@ -451,7 +461,19 @@ impl PodDetailScreen {
                 false,
             )
             .on_hover_text(NOT_BUILT);
-            if action(ui, &p, theme::icons::TRASH, "Delete", None, true, true).clicked() {
+            let delete = action(
+                ui,
+                &p,
+                theme::icons::TRASH,
+                "Delete",
+                None,
+                true,
+                delete_off.is_none(),
+            );
+            if delete
+                .on_hover_text(delete_off.as_deref().unwrap_or("Delete this pod"))
+                .clicked()
+            {
                 events.push(PodDetailEvent::Delete(self.target.clone()));
             }
         });
@@ -607,6 +629,19 @@ fn draw_line(ui: &mut Ui, p: &theme::Palette, line: &Line) {
         }
     }
     ui.painter().galley(label_pos, galley, p.ink_3);
+}
+
+/// Why `kind` is off for a pod on `context`, as the API's A11 verdict words, or `None` when the
+/// control is offered. Reads the live flag through the API; decides nothing here.
+fn refusal_for(api: &Api, context: &ContextId, kind: ChangeKind) -> Option<String> {
+    match api.production_gate(context, kind) {
+        ProductionVerdict::Allowed => None,
+        ProductionVerdict::PullRequest => Some(format!(
+            "{context} is production: {} goes through a pull request (A11).",
+            kind.label()
+        )),
+        ProductionVerdict::Unsupported { reason } => Some(reason),
+    }
 }
 
 /// One header button (`.btn`) with an optional key hint chip (`kbd`). `danger` gives the red

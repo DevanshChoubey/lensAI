@@ -123,6 +123,34 @@ fn a_local_terminal_opens_runs_the_shell_and_ends_saying_how() {
 
 #[cfg(unix)]
 #[test]
+fn a_local_terminal_is_refused_on_a_production_context_and_no_shell_starts() {
+    // derived: rule A11 ("Not offered: ... the AI CLI handoff"): a local shell has `kubectl` at
+    // the context with the user's own rights, outside the app's gate, so it is refused on
+    // production as the handoff is. The refusal names A11 and the shell is never started: the
+    // script would write a marker file if it ran.
+    let dir = std::env::temp_dir().join(format!("lensai-api-local-prod-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let marker = dir.join("started");
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo());
+    api.set_protected(&ctx("staging-eu"), true).unwrap();
+    api.set_local_terminal(scripted_shell(&dir, &format!("touch {}", marker.display())));
+    let session = api.open_terminal(&local_kind(), TermSize::default());
+    wait_until(|| matches!(session.state(), TermState::Failed(_)));
+    let TermState::Failed(error) = session.state() else {
+        panic!("expected Failed, got {:?}", session.state());
+    };
+    assert!(error.message.contains("(A11)"), "{}", error.message);
+    assert!(
+        error.message.contains("a local terminal"),
+        "{}",
+        error.message
+    );
+    assert!(!marker.exists(), "the shell must not start");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
 fn a_local_terminal_whose_shell_cannot_start_is_failed_and_says_why() {
     // Provenance: derived from rules A1 and A2: a tab that cannot start is Failed with a reason
     // and never looks open.

@@ -12,7 +12,7 @@ fn ctx(name: &str) -> ContextId {
 }
 
 /// Every kind, so a test can walk the whole table.
-const ALL: [ChangeKind; 35] = [
+const ALL: [ChangeKind; 36] = [
     ChangeKind::Read,
     ChangeKind::Logs,
     ChangeKind::PortForward,
@@ -38,6 +38,7 @@ const ALL: [ChangeKind; 35] = [
     ChangeKind::PodExec,
     ChangeKind::NodeShell,
     ChangeKind::AiCliHandoff,
+    ChangeKind::LocalTerminal,
     ChangeKind::Apply,
     ChangeKind::MergePatch,
     ChangeKind::StatusPatch,
@@ -89,6 +90,7 @@ fn the_not_offered_list_holds_every_kind_a11_and_the_mock_name() {
         ChangeKind::PodExec,
         ChangeKind::NodeShell,
         ChangeKind::AiCliHandoff,
+        ChangeKind::LocalTerminal,
         ChangeKind::DeletePod,
         ChangeKind::HelmRollback,
         ChangeKind::HelmUninstall,
