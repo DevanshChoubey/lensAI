@@ -54,7 +54,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// Whether this platform can refuse a write in a read-only terminal. The POSIX
-/// guards can, by the parser in [`Tool::read_only_check`]. The PowerShell
+/// guards can, by the parser in `Tool::read_only_check`. The PowerShell
 /// guards on Windows cannot be made to read a subcommand the way cobra does,
 /// and no check of theirs is claimed to, so a read-only terminal is refused
 /// there (see [`Scope::create`]).
@@ -177,7 +177,7 @@ impl Scope {
     }
 
     /// Write the start script for a PowerShell terminal on Windows and return
-    /// its path. It holds the cluster guards ([`powershell_script`]) and, when
+    /// its path. It holds the cluster guards (`powershell_script`) and, when
     /// given, the command to run first. Written beside the kubeconfig, owner-only
     /// and removed with the session.
     pub fn powershell_start(&self, command: Option<&str>) -> Result<PathBuf, String> {
@@ -356,7 +356,7 @@ impl Tool {
     }
 
     /// The variables the PowerShell guard clears for one call: the ones that
-    /// aim helm at a cluster without a flag (see [`Tool::cleared_env`]).
+    /// aim helm at a cluster without a flag (see `Tool::cleared_env`).
     fn cleared_variables(self) -> &'static [&'static str] {
         match self {
             Tool::Kubectl => &[],
@@ -451,7 +451,7 @@ fn sh_path(path: &Path) -> String {
 }
 
 /// `text` as one single-quoted fish word. Inside fish's single quotes `\\`
-/// and `\'` are escapes, so [`sh_quote`]'s `'\''` does not carry over.
+/// and `\'` are escapes, so `sh_quote`'s `'\''` does not carry over.
 fn fish_quote(text: &str) -> String {
     format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
 }
@@ -463,8 +463,8 @@ fn fish_quote(text: &str) -> String {
 /// (`kubectl exec pod -- curl --server …`), not to the tool.
 ///
 /// `read_only` adds the read-only terminal's check (#101; see
-/// [`Tool::read_only_check`]), with flags and their values told apart as
-/// [`Tool::bool_flags`] says. Read-only, a `--` that a flag is still waiting
+/// `Tool::read_only_check`), with flags and their values told apart as
+/// `Tool::bool_flags` says. Read-only, a `--` that a flag is still waiting
 /// on is that flag's value, as it is to cobra: `kubectl -n -- delete pods -A`
 /// is a delete.
 fn guard_script(
@@ -819,7 +819,7 @@ fn ps_guard(tool: Tool, context: &str, kubeconfig: &str) -> String {
         .replace("__KUBECONFIG__", kubeconfig)
 }
 
-/// The guard function. Placeholders are filled by [`ps_guard`].
+/// The guard function. Placeholders are filled by `ps_guard`.
 const PS_GUARD: &str = r#"function global:__TOOL__ {
     $bound = __BOUND__
     $env:KUBECONFIG = __KUBECONFIG__
@@ -950,7 +950,7 @@ contexts:
         fixture_in_mode(context, namespace, false)
     }
 
-    /// [`fixture`], for a terminal opened read-only or not (#101).
+    /// `fixture`, for a terminal opened read-only or not (#101).
     fn fixture_in_mode(context: &str, namespace: Option<&str>, read_only: bool) -> Fixture {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("config");
