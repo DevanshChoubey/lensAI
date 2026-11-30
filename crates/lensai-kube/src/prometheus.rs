@@ -42,20 +42,29 @@
 //! those returns a 404 that looks like an outage rather than a mistake, so the
 //! exclusions are as much of this module as the matches.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use http::Request;
 use k8s_openapi::api::core::v1::Service;
 use kube::api::ListParams;
 use kube::Api;
 use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::client_cache::ClientCache;
-use crate::connect::request_timeout;
+
+mod parse;
+mod transport;
+
+pub use parse::{
+    parse_instant, parse_range, Decimal, InstantAnswer, Point, RangeAnswer, Sample, Series,
+    SkipReason, Skipped, MAX_SERIES,
+};
+pub use transport::{
+    classify_response, encode_query, escape_label_value, instant_query_path, quote_meta,
+    range_query_path, PrometheusError, ProxyFailure, RangeError, RangeRequest, BODY_LIMIT,
+    MAX_POINTS, MAX_RANGE_SECONDS, MIN_RANGE_SECONDS, MIN_STEP_SECONDS, QUERY_TIMEOUT,
+};
 
 /// What is answering, when it can be told apart.
 ///
@@ -195,122 +204,24 @@ pub fn candidates(services: &[Service]) -> Vec<PrometheusCandidate> {
     out
 }
 
-/// Percent-encode one query-string value.
+/// Every Service in the cluster that looks like a Prometheus query API.
 ///
-/// Hand-rolled because this crate has no URL dependency and needs exactly this
-/// much. Everything outside the unreserved set is escaped — notably `+`, which
-/// a decoder reads as a space, and the `{}"=~` a PromQL selector is made of.
-pub fn encode_query(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() * 2);
-    for byte in value.as_bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(*byte as char)
+/// A list that is forbidden or fails is an error ([`PrometheusError::ServiceListForbidden`],
+/// [`PrometheusError::ServiceListFailed`]), never an empty answer: "none found" is only said when
+/// the list was read (rule A1).
+pub async fn discover(client: &kube::Client) -> Result<Vec<PrometheusCandidate>, PrometheusError> {
+    // Every namespace: a monitoring stack is rarely in the one a reader happens to be looking at.
+    let api: Api<Service> = Api::all(client.clone());
+    let list = tokio::time::timeout(QUERY_TIMEOUT, api.list(&ListParams::default()))
+        .await
+        .map_err(|_| PrometheusError::ServiceListFailed("listing Services timed out".into()))?
+        .map_err(|e| match &e {
+            kube::Error::Api(status) if status.code == 403 => {
+                PrometheusError::ServiceListForbidden(status.message.clone())
             }
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
-}
-
-/// The API server path that proxies one instant query to a Service.
-pub fn instant_query_path(namespace: &str, service: &str, port: i32, query: &str) -> String {
-    format!(
-        "/api/v1/namespaces/{namespace}/services/{service}:{port}/proxy/api/v1/query?query={}",
-        encode_query(query)
-    )
-}
-
-/// One row of a query result: the labels that identify it, and its value.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-pub struct Sample {
-    pub labels: BTreeMap<String, String>,
-    pub value: f64,
-}
-
-/// Read an instant-query response.
-///
-/// Prometheus reports its own failures in a 200 body (`status: "error"`), so
-/// the status field is checked before the data — a caller that only looked at
-/// the HTTP code would read a failed query as an empty result, which for a
-/// topology means "no traffic" rather than "we could not ask".
-///
-/// A sample's value arrives as a STRING, and one that will not parse is
-/// dropped rather than defaulted: `NaN`, `+Inf` and `-Inf` are all legal there
-/// and none of them is a rate worth drawing.
-pub fn parse_instant(body: &Value) -> Result<Vec<Sample>, String> {
-    match body.get("status").and_then(Value::as_str) {
-        Some("success") => {}
-        Some("error") => {
-            let kind = body
-                .get("errorType")
-                .and_then(Value::as_str)
-                .unwrap_or("error");
-            let detail = body
-                .get("error")
-                .and_then(Value::as_str)
-                .unwrap_or("no detail");
-            return Err(format!("{kind}: {detail}"));
-        }
-        _ => return Err("not a Prometheus query response".into()),
-    }
-    let result = body
-        .pointer("/data/result")
-        .and_then(Value::as_array)
-        .ok_or("query response carried no result")?;
-    // A scalar — `time()`, or a vector reduced to one number — arrives as
-    // `[ts, "value"]` in `result` directly. Read as a vector, its two elements
-    // were skipped as malformed entries and a real answer came back as an
-    // empty, successful one. Anything that is not a vector or a scalar is a
-    // range or a string, which an INSTANT query was not asked for.
-    match body.pointer("/data/resultType").and_then(Value::as_str) {
-        Some("vector") | None => {}
-        Some("scalar") => {
-            let value = result
-                .get(1)
-                .and_then(Value::as_str)
-                .and_then(|raw| raw.parse::<f64>().ok())
-                .filter(|v| v.is_finite());
-            return Ok(value
-                .map(|value| Sample {
-                    labels: BTreeMap::new(),
-                    value,
-                })
-                .into_iter()
-                .collect());
-        }
-        Some(other) => {
-            return Err(format!(
-                "unsupported result type `{other}` for an instant query"
-            ))
-        }
-    }
-    let mut out = Vec::with_capacity(result.len());
-    for entry in result {
-        let labels = entry
-            .get("metric")
-            .and_then(Value::as_object)
-            .map(|m| {
-                m.iter()
-                    .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string())))
-                    .collect()
-            })
-            .unwrap_or_default();
-        // `[ <unix seconds>, "<value>" ]` — the timestamp is not kept: an
-        // instant query is answered as of now, and a caller that wanted a
-        // series would have asked for a range.
-        let Some(raw) = entry.pointer("/value/1").and_then(Value::as_str) else {
-            continue;
-        };
-        let Ok(value) = raw.parse::<f64>() else {
-            continue;
-        };
-        if !value.is_finite() {
-            continue;
-        }
-        out.push(Sample { labels, value });
-    }
-    Ok(out)
+            _ => PrometheusError::ServiceListFailed(e.to_string()),
+        })?;
+    Ok(candidates(&list.items))
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -320,8 +231,8 @@ pub struct DiscoverIn {
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct DiscoverOut {
-    /// Every Service that looks like a query API. Empty is an ordinary answer:
-    /// most clusters do not run one, and every caller works without it.
+    /// Every Service that looks like a query API. Empty is an ordinary answer (most
+    /// clusters do not run one); a list that could not be read is an error instead.
     pub candidates: Vec<PrometheusCandidate>,
 }
 
@@ -338,17 +249,10 @@ pub fn prometheus_discover_capability(cache: Arc<ClientCache>) -> Capability {
                     .get(&input.context)
                     .await
                     .map_err(CapabilityError::Handler)?;
-                // Every namespace: a monitoring stack is rarely in the one a
-                // reader happens to be looking at.
-                let api: Api<Service> = Api::all(client);
-                let list =
-                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                        .await
-                        .map_err(|_| CapabilityError::Handler("list services timed out".into()))?
-                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
-                Ok(DiscoverOut {
-                    candidates: candidates(&list.items),
-                })
+                let found = discover(&client)
+                    .await
+                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                Ok(DiscoverOut { candidates: found })
             }
         },
     )
@@ -369,7 +273,12 @@ pub struct QueryIn {
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct QueryOut {
+    /// The finite samples, sorted by labels.
     pub series: Vec<Sample>,
+    /// Samples left out (`NaN`, infinite, unreadable): when not empty the answer is partial.
+    pub skipped: Vec<Skipped>,
+    /// Warnings Prometheus returned with the data.
+    pub warnings: Vec<String>,
 }
 
 /// One instant query, for a caller that already holds a client.
@@ -383,16 +292,23 @@ pub async fn instant_query(
     service: &str,
     port: i32,
     query: &str,
-) -> Result<Vec<Sample>, String> {
+) -> Result<InstantAnswer, PrometheusError> {
     let path = instant_query_path(namespace, service, port, query);
-    let req = Request::get(&path)
-        .body(Vec::new())
-        .map_err(|e| e.to_string())?;
-    let body: Value = tokio::time::timeout(request_timeout(), client.request(req))
-        .await
-        .map_err(|_| "prometheus query timed out".to_string())?
-        .map_err(|e| e.to_string())?;
-    parse_instant(&body)
+    parse_instant(&transport::get_proxied(client, &path).await?)
+}
+
+/// One range query through the service proxy, inside the limits [`RangeRequest`] checks: at most
+/// [`MAX_SERIES`] series (more are named in `dropped_series`), a 4 MiB body and a 10 s timeout.
+pub async fn range_query(
+    client: &kube::Client,
+    namespace: &str,
+    service: &str,
+    port: i32,
+    query: &str,
+    range: &RangeRequest,
+) -> Result<RangeAnswer, PrometheusError> {
+    let path = range_query_path(namespace, service, port, query, range);
+    parse_range(&transport::get_proxied(client, &path).await?)
 }
 
 /// `k8s.prometheusQuery` — one PromQL instant query, proxied through the API
@@ -409,7 +325,7 @@ pub fn prometheus_query_capability(cache: Arc<ClientCache>) -> Capability {
                     .get(&input.context)
                     .await
                     .map_err(CapabilityError::Handler)?;
-                let series = instant_query(
+                let answer = instant_query(
                     &client,
                     &input.namespace,
                     &input.service,
@@ -417,8 +333,12 @@ pub fn prometheus_query_capability(cache: Arc<ClientCache>) -> Capability {
                     &input.query,
                 )
                 .await
-                .map_err(CapabilityError::Handler)?;
-                Ok(QueryOut { series })
+                .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                Ok(QueryOut {
+                    series: answer.samples,
+                    skipped: answer.skipped,
+                    warnings: answer.warnings,
+                })
             }
         },
     )
@@ -627,9 +547,10 @@ mod tests {
                 }]
             }
         });
-        let series = parse_instant(&body).unwrap();
+        let series = parse_instant(&body).unwrap().samples;
         assert_eq!(series.len(), 1);
-        assert_eq!(series[0].value, 41.2);
+        // The value is kept as Prometheus wrote it ("41.2"), never through a float (rule A8).
+        assert_eq!(series[0].value.as_str(), "41.2");
         assert_eq!(series[0].labels["source_workload"], "checkout");
     }
 
@@ -639,7 +560,7 @@ mod tests {
         // empty vector would tell a topology screen there is no traffic, which
         // is a confident false statement rather than a missing answer.
         let body = json!({ "status": "error", "errorType": "bad_data", "error": "parse error" });
-        let err = parse_instant(&body).unwrap_err();
+        let err = parse_instant(&body).unwrap_err().to_string();
         assert!(err.contains("bad_data"), "{err}");
         assert!(err.contains("parse error"), "{err}");
         assert!(parse_instant(&json!({ "hello": "world" })).is_err());
@@ -658,8 +579,19 @@ mod tests {
                 { "metric": {}, "value": [1.0, "7"] }
             ]}
         });
-        let series = parse_instant(&body).unwrap();
+        let answer = parse_instant(&body).unwrap();
+        let series = &answer.samples;
         assert_eq!(series.len(), 1);
-        assert_eq!(series[0].value, 7.0);
+        assert_eq!(series[0].value.as_str(), "7");
+        // Dropped from the samples, and no longer silently (rule A1): the three are listed and
+        // the answer says it is partial.
+        assert_eq!(answer.skipped.len(), 3);
+        assert!(answer.is_partial());
     }
 }
+
+#[cfg(test)]
+mod tests_parse;
+
+#[cfg(test)]
+mod tests_transport;

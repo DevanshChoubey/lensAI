@@ -1593,7 +1593,11 @@ fn observed_edge(
             fronting_service(graph, &workload.id).unwrap_or_else(|| workload.id.clone())
         }
     };
-    Some((from.id.clone(), to, rate_label(sample.value), sample.value))
+    // Topology draws a rate label, so the sample's exact decimal text is read as a float here,
+    // at topology's boundary; the Prometheus client itself keeps values as text (rule A8). A
+    // value that will not read is no edge, as before.
+    let per_second = sample.value.as_str().parse::<f64>().ok()?;
+    Some((from.id.clone(), to, rate_label(per_second), per_second))
 }
 
 /// The one Service that routes to a workload, if there is exactly one.
@@ -2671,7 +2675,7 @@ pub async fn build_topology(
                 // any series is taken and the rest are not asked.
                 'sources: for source in &input.prometheus {
                     for (schema, query) in CALL_GRAPH_QUERIES {
-                        let Ok(samples) = crate::prometheus::instant_query(
+                        let Ok(answer) = crate::prometheus::instant_query(
                             &client,
                             &source.namespace,
                             &source.service,
@@ -2686,7 +2690,7 @@ pub async fn build_topology(
                         // shard full of series about other namespaces answers
                         // with plenty and applies nothing, and must not stop
                         // the next candidate being asked.
-                        if apply_observed(&mut graph, &samples, *schema) > 0 {
+                        if apply_observed(&mut graph, &answer.samples, *schema) > 0 {
                             break 'sources;
                         }
                     }
@@ -3313,7 +3317,7 @@ mod tests {
                 ("destination_service_namespace", dest_ns),
                 ("destination_service_name", dest),
             ]),
-            value: per_second,
+            value: crate::prometheus::Decimal::parse(&per_second.to_string()).unwrap(),
         }
     }
 
@@ -4360,7 +4364,7 @@ mod tests {
                 ("destination_namespace", dest_ns),
                 ("destination_workload", dest),
             ]),
-            value: per_second,
+            value: crate::prometheus::Decimal::parse(&per_second.to_string()).unwrap(),
         }
     }
 
