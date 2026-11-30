@@ -13,10 +13,6 @@ use serde_json::Value;
 
 use super::PrometheusError;
 
-/// The most series one range answer keeps; more are named in `dropped_series` (the limit of
-/// `lensai-registry`'s metric providers, `MAX_SERIES`).
-pub const MAX_SERIES: usize = 8;
-
 /// A finite decimal number as Prometheus wrote it: an optional sign, digits with at most one
 /// point, an optional exponent. Kept as text so no value passes through a float.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
@@ -132,10 +128,10 @@ impl InstantAnswer {
 /// What a range query answered.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct RangeAnswer {
-    /// At most [`MAX_SERIES`] series, sorted by labels (rule A7).
+    /// Every series, sorted by labels (rule A7). Which ones a chart draws (the eight with the
+    /// highest peak, owner decision 2026-12-01) is decided by the caller, which reads the values
+    /// exactly; the 4 MiB body limit bounds how many arrive.
     pub series: Vec<Series>,
-    /// Series beyond [`MAX_SERIES`], by labels, sorted.
-    pub dropped_series: Vec<BTreeMap<String, String>>,
     /// Samples left out, in the order met.
     pub skipped: Vec<Skipped>,
     /// Warnings Prometheus returned with the data.
@@ -145,7 +141,7 @@ pub struct RangeAnswer {
 impl RangeAnswer {
     /// Whether the answer covers less than was asked (rule A1).
     pub fn is_partial(&self) -> bool {
-        !self.skipped.is_empty() || !self.warnings.is_empty() || !self.dropped_series.is_empty()
+        !self.skipped.is_empty() || !self.warnings.is_empty()
     }
 }
 
@@ -260,8 +256,7 @@ pub fn parse_instant(body: &Value) -> Result<InstantAnswer, PrometheusError> {
     Ok(answer)
 }
 
-/// Read a range-query response: a matrix. More than [`MAX_SERIES`] series are cut, the dropped
-/// ones named; gaps are left as gaps.
+/// Read a range-query response: a matrix. Every series is kept; gaps are left as gaps.
 pub fn parse_range(body: &Value) -> Result<RangeAnswer, PrometheusError> {
     let (result, kind, warnings) = envelope(body)?;
     match kind {
@@ -303,13 +298,6 @@ pub fn parse_range(body: &Value) -> Result<RangeAnswer, PrometheusError> {
         series.push(Series { labels, points });
     }
     series.sort_by(|a, b| a.labels.cmp(&b.labels));
-    if series.len() > MAX_SERIES {
-        answer.dropped_series = series
-            .split_off(MAX_SERIES)
-            .into_iter()
-            .map(|s| s.labels)
-            .collect();
-    }
     answer.series = series;
     Ok(answer)
 }

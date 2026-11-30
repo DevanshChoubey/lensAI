@@ -58,7 +58,7 @@ mod transport;
 
 pub use parse::{
     parse_instant, parse_range, Decimal, InstantAnswer, Point, RangeAnswer, Sample, Series,
-    SkipReason, Skipped, MAX_SERIES,
+    SkipReason, Skipped,
 };
 pub use transport::{
     classify_response, encode_query, escape_label_value, instant_query_path, quote_meta,
@@ -297,8 +297,8 @@ pub async fn instant_query(
     parse_instant(&transport::get_proxied(client, &path).await?)
 }
 
-/// One range query through the service proxy, inside the limits [`RangeRequest`] checks: at most
-/// [`MAX_SERIES`] series (more are named in `dropped_series`), a 4 MiB body and a 10 s timeout.
+/// One range query through the service proxy, inside the limits [`RangeRequest`] checks, with a
+/// 4 MiB body and a 10 s timeout. Every series is returned; the caller picks which to draw.
 pub async fn range_query(
     client: &kube::Client,
     namespace: &str,
