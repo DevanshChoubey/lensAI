@@ -750,7 +750,7 @@ pub fn list_custom_resource_capability(cache: Arc<ClientCache>) -> Capability {
 /// leave `extensions.resolveColumns`; an app's reader capability still returns summaries.
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported from lensai as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub async fn list_custom_resource_join_objects(
     cache: &ClientCache,

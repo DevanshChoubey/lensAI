@@ -293,7 +293,7 @@ pub async fn handle_request_as(
                             "listChanged": false
                         }
                     },
-                    "serverInfo": { "name": "srelens", "version": env!("CARGO_PKG_VERSION") }
+                    "serverInfo": { "name": "lensai", "version": env!("CARGO_PKG_VERSION") }
                 }),
             ))
         }
@@ -313,7 +313,7 @@ pub async fn handle_request_as(
                         // MCP tool annotations. `readOnlyHint` lets a client
                         // (Cursor) auto-approve read-only calls in headless
                         // mode instead of rejecting them; destructive/consent-
-                        // gated tools are `false` and stay gated by srelens's
+                        // gated tools are `false` and stay gated by lensai's
                         // own confirm dialog.
                         "annotations": {
                             "readOnlyHint": t.read_only,
@@ -500,7 +500,7 @@ pub async fn handle_request_as(
                         json!({
                             "content": [{ "type": "text", "text": format!("{DENIED_PREFIX}{reason}") }],
                             "isError": true,
-                            "_meta": { "srelens/denied": true }
+                            "_meta": { "lensai/denied": true }
                         }),
                     ));
                 }
@@ -897,7 +897,7 @@ pub(crate) fn handle_subscription(
         let subs = subs.clone();
         let dead_uri = canonical.clone();
         Box::new(move |reason: String| {
-            eprintln!("srelens: mcp watch {dead_uri} evicted: {reason}");
+            eprintln!("lensai: mcp watch {dead_uri} evicted: {reason}");
             *dead.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason);
             let generation = *my_generation.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(generation) = generation {
@@ -1373,7 +1373,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(resp["result"]["protocolVersion"], PROTOCOL_VERSION);
-        assert_eq!(resp["result"]["serverInfo"]["name"], "srelens");
+        assert_eq!(resp["result"]["serverInfo"]["name"], "lensai");
     }
 
     #[tokio::test]
@@ -1561,7 +1561,7 @@ mod tests {
         assert_eq!(resp["result"]["isError"], json!(true));
         // The refusal marker that lets the native agent report "user declined"
         // instead of a failed execution.
-        assert_eq!(resp["result"]["_meta"]["srelens/denied"], json!(true));
+        assert_eq!(resp["result"]["_meta"]["lensai/denied"], json!(true));
         // And the text marker that survives CLI transports (which strip _meta).
         let text = resp["result"]["content"][0]["text"].as_str().unwrap();
         assert!(text.starts_with(DENIED_PREFIX), "got: {text}");
@@ -1793,7 +1793,7 @@ mod tests {
             }
         }
         let review = json!({"manifest": "{\"id\":\"org.example.packaged\"}", "signature": [7, 7],
-            "package": {"sha256": "ab", "digests": "{\"format\":\"srelens-extension-package\"}", "files": []}});
+            "package": {"sha256": "ab", "digests": "{\"format\":\"lensai-extension-package\"}", "files": []}});
         let previewed = Arc::new(Mutex::new(Vec::new()));
         let executed = Arc::new(Mutex::new(None));
         let mut reg = Registry::new();
@@ -4000,7 +4000,7 @@ mod tests {
         assert!(seen[0].error.is_none(), "an unsubscribe carries no error");
     }
 
-    /// #393: the policy is told which of srelens's own chats raised a gated
+    /// #393: the policy is told which of lensai's own chats raised a gated
     /// call, from what the transport authenticated, never from the call's own
     /// arguments, which here try to claim a caller and must be ignored.
     #[tokio::test]
@@ -4056,9 +4056,9 @@ mod tests {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Mutex;
 
-        const PROD_OFF: &str = "The srelens AI Assistant is turned off for cluster kube_a/prod.";
+        const PROD_OFF: &str = "The lensai AI Assistant is turned off for cluster kube_a/prod.";
         const PROD_NAMES: &[&str] = &[
-            "srelens-context:/k/a#prod",
+            "lensai-context:/k/a#prod",
             "/k/a#prod",
             "kube_a/prod",
             "prod",
@@ -4258,7 +4258,7 @@ mod tests {
                 &server,
                 &call(
                     "settings.set",
-                    json!({"values": {"srelens.assistant": {"enabled": true}}}),
+                    json!({"values": {"lensai.assistant": {"enabled": true}}}),
                 ),
                 Transport::Http,
             )
@@ -4266,7 +4266,7 @@ mod tests {
             .unwrap();
             assert_eq!(
                 resp["result"]["content"][0]["text"],
-                json!("The AI Assistant setting can only be changed in srelens Settings.")
+                json!("The AI Assistant setting can only be changed in lensai Settings.")
             );
             assert_eq!(ran.load(Ordering::SeqCst), 0);
         }
@@ -4294,7 +4294,7 @@ mod tests {
             .unwrap();
             assert_eq!(
                 resp["error"]["message"],
-                json!("The srelens AI Assistant is turned off for cluster c."),
+                json!("The lensai AI Assistant is turned off for cluster c."),
                 "{resp}"
             );
         }
@@ -4315,7 +4315,7 @@ mod tests {
                     .unwrap();
             assert_eq!(
                 line["error"]["message"],
-                json!("The srelens AI Assistant is turned off for cluster c."),
+                json!("The lensai AI Assistant is turned off for cluster c."),
                 "{line}"
             );
         }

@@ -25,7 +25,7 @@ struct Seen {
     body: Value,
 }
 
-/// An API server that creates any pod it is sent as `srelens-node-debug-x1`
+/// An API server that creates any pod it is sent as `lensai-node-debug-x1`
 /// with uid `uid-1`, and answers every delete with `delete_status`.
 struct Api {
     kubeconfig: tempfile::TempDir,
@@ -53,7 +53,7 @@ impl Api {
                     let (status, reply) = match method.as_str() {
                         "POST" => (201, created_pod()),
                         "DELETE" => (delete_status, delete_reply(delete_status)),
-                        "GET" if path.ends_with("/pods/srelens-node-debug-x1") => {
+                        "GET" if path.ends_with("/pods/lensai-node-debug-x1") => {
                             (200, created_pod())
                         }
                         _ => (404, status_body(404, "NotFound", "no such thing")),
@@ -141,7 +141,7 @@ fn created_pod() -> Value {
     json!({
         "apiVersion": "v1",
         "kind": "Pod",
-        "metadata": { "name": "srelens-node-debug-x1", "namespace": "default", "uid": "uid-1" },
+        "metadata": { "name": "lensai-node-debug-x1", "namespace": "default", "uid": "uid-1" },
     })
 }
 
@@ -159,7 +159,7 @@ fn status_body(code: u16, reason: &str, message: &str) -> Value {
 fn delete_reply(status: u16) -> Value {
     match status {
         200 => json!({ "apiVersion": "v1", "kind": "Status", "status": "Success" }),
-        404 => status_body(404, "NotFound", "pods \"srelens-node-debug-x1\" not found"),
+        404 => status_body(404, "NotFound", "pods \"lensai-node-debug-x1\" not found"),
         409 => status_body(
             409,
             "Conflict",
@@ -173,13 +173,13 @@ fn delete_reply(status: u16) -> Value {
     }
 }
 
-/// What a crashed session left behind is found by this label, so srelens can
+/// What a crashed session left behind is found by this label, so lensai can
 /// offer to delete it: the pod says what it is, not only what it is called.
 #[test]
 fn a_debug_pod_is_labelled_as_one() {
     let spec = node_debug_pod_spec("node-1", "busybox");
-    assert_eq!(spec["metadata"]["labels"]["srelens.dev/node-debug"], "true");
-    assert_eq!(spec["metadata"]["generateName"], "srelens-node-debug-");
+    assert_eq!(spec["metadata"]["labels"]["lensai.dev/node-debug"], "true");
+    assert_eq!(spec["metadata"]["generateName"], "lensai-node-debug-");
 }
 
 /// The host deletes the pod by the identity it was created with, so the
@@ -198,7 +198,7 @@ async fn creating_a_debug_pod_answers_its_uid() {
         .unwrap();
     assert_eq!(
         out,
-        json!({ "namespace": "default", "pod": "srelens-node-debug-x1", "uid": "uid-1" })
+        json!({ "namespace": "default", "pod": "lensai-node-debug-x1", "uid": "uid-1" })
     );
 }
 
@@ -210,7 +210,7 @@ async fn a_delete_is_pinned_to_the_pods_uid() {
     let deleted = delete_node_debug_pod(
         api.client().await,
         "default",
-        "srelens-node-debug-x1",
+        "lensai-node-debug-x1",
         "uid-1",
     )
     .await
@@ -220,7 +220,7 @@ async fn a_delete_is_pinned_to_the_pods_uid() {
     assert_eq!(deletes.len(), 1);
     assert_eq!(
         deletes[0].path.split('?').next(),
-        Some("/api/v1/namespaces/default/pods/srelens-node-debug-x1")
+        Some("/api/v1/namespaces/default/pods/lensai-node-debug-x1")
     );
     assert_eq!(deletes[0].body["preconditions"]["uid"], "uid-1");
 }
@@ -232,7 +232,7 @@ async fn a_pod_already_gone_is_not_a_failure() {
     let deleted = delete_node_debug_pod(
         api.client().await,
         "default",
-        "srelens-node-debug-x1",
+        "lensai-node-debug-x1",
         "uid-1",
     )
     .await
@@ -248,7 +248,7 @@ async fn a_pod_replaced_under_the_same_name_is_left_alone() {
     let deleted = delete_node_debug_pod(
         api.client().await,
         "default",
-        "srelens-node-debug-x1",
+        "lensai-node-debug-x1",
         "uid-1",
     )
     .await
@@ -264,11 +264,11 @@ async fn a_pod_replaced_under_the_same_name_is_left_alone() {
 async fn a_debug_pods_uid_is_read_back_from_the_cluster_it_is_on() {
     let api = Api::start(200).await;
     let client = api.client().await;
-    let uid = node_debug_pod_uid(client.clone(), "default", "srelens-node-debug-x1")
+    let uid = node_debug_pod_uid(client.clone(), "default", "lensai-node-debug-x1")
         .await
         .unwrap();
     assert_eq!(uid.as_deref(), Some("uid-1"));
-    let absent = node_debug_pod_uid(client, "default", "srelens-node-debug-elsewhere")
+    let absent = node_debug_pod_uid(client, "default", "lensai-node-debug-elsewhere")
         .await
         .unwrap();
     assert_eq!(absent, None, "a pod not on this cluster has no uid here");
@@ -282,7 +282,7 @@ async fn any_other_refusal_is_an_error() {
     let err = delete_node_debug_pod(
         api.client().await,
         "default",
-        "srelens-node-debug-x1",
+        "lensai-node-debug-x1",
         "uid-1",
     )
     .await

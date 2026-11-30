@@ -425,7 +425,7 @@ pub fn delete_context_capability(cache: Arc<ClientCache>) -> Capability {
                                 let dir =
                                     path.parent().unwrap_or_else(|| std::path::Path::new("."));
                                 let tmp = dir.join(format!(
-                                    ".{}.srelens-tmp",
+                                    ".{}.lensai-tmp",
                                     path.file_name()
                                         .and_then(|f| f.to_str())
                                         .unwrap_or("kubeconfig")
@@ -586,7 +586,7 @@ mod tests {
         #[cfg(unix)]
         assert_eq!(
             json["pinnedId"],
-            "srelens-context:/home/dana/.kube/config#prod-eu"
+            "lensai-context:/home/dana/.kube/config#prod-eu"
         );
         assert_eq!(json["isCurrent"], false);
         assert_eq!(json["isLocal"], false);
@@ -603,8 +603,8 @@ mod tests {
         let first = serde_json::to_value(dto_for("b#c", "/kube/a", "token")).unwrap();
         let second = serde_json::to_value(dto_for("c", "/kube/a#b", "token")).unwrap();
         assert_eq!(first["stableId"], second["stableId"]);
-        assert_eq!(first["pinnedId"], "srelens-context:/kube/a#b%23c");
-        assert_eq!(second["pinnedId"], "srelens-context:/kube/a%23b#c");
+        assert_eq!(first["pinnedId"], "lensai-context:/kube/a#b%23c");
+        assert_eq!(second["pinnedId"], "lensai-context:/kube/a%23b#c");
         let unplaceable = serde_json::to_value(dto_for("default", "", "token")).unwrap();
         assert!(!unplaceable.as_object().unwrap().contains_key("pinnedId"));
     }
@@ -777,7 +777,7 @@ mod tests {
     #[tokio::test]
     async fn reads_and_parses_a_kubeconfig_file() {
         let dir = std::env::temp_dir();
-        let path = dir.join("srelens-test-kubeconfig.yaml");
+        let path = dir.join("lensai-test-kubeconfig.yaml");
         tokio::fs::write(
             &path,
             "clusters:\n  - name: a\n    cluster: { server: https://a }\ncontexts:\n  - name: ctx-a\n    context: { cluster: a, user: user-a }\n",
@@ -844,7 +844,7 @@ mod tests {
     async fn exposes_the_context_declared_namespace() {
         let dir = std::env::temp_dir();
         let path = dir.join(format!(
-            "srelens-ctx-namespace-kubeconfig-{}.yaml",
+            "lensai-ctx-namespace-kubeconfig-{}.yaml",
             std::process::id()
         ));
         tokio::fs::write(
@@ -890,7 +890,7 @@ users:
         let dir = std::env::temp_dir();
         // Unique per process so concurrent test runs don't collide on the path.
         let path = dir.join(format!(
-            "srelens-classify-kubeconfig-{}.yaml",
+            "lensai-classify-kubeconfig-{}.yaml",
             std::process::id()
         ));
         // A local kind cluster (client-cert auth) and a managed EKS cluster
@@ -951,7 +951,7 @@ users:
         // The #256 case: the capability is built once at startup, and the file
         // appears afterwards. Reading the folder per call — rather than
         // capturing its contents — is what makes it visible.
-        let dir = std::env::temp_dir().join(format!("srelens-managed-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-managed-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let base = dir.join("base.yaml");
         tokio::fs::write(
@@ -1020,7 +1020,7 @@ users:
 
     #[tokio::test]
     async fn a_managed_file_deleted_at_runtime_leaves_the_active_path_set() {
-        let dir = std::env::temp_dir().join(format!("srelens-repro-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-repro-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let base = dir.join("base.yaml");
         std::fs::write(&base, "clusters:\n- name: a\n  cluster: { server: https://a }\ncontexts:\n- name: ctx-a\n  context: { cluster: a, user: user-a }\n").unwrap();
@@ -1071,7 +1071,7 @@ users:
         // An MCP client calls k8s.listContexts with {}. Reconciliation used to
         // run only when `paths` was present, so such a caller kept whatever
         // the startup cache seed held — including files since deleted.
-        let dir = std::env::temp_dir().join(format!("srelens-nopaths-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-nopaths-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let base = dir.join("base.yaml");
         std::fs::write(&base, "clusters:\n- name: a\n  cluster: { server: https://a }\ncontexts:\n- name: ctx-a\n  context: { cluster: a, user: user-a }\n").unwrap();
@@ -1121,8 +1121,8 @@ users:
     #[tokio::test]
     async fn merges_additional_kubeconfig_files() {
         let dir = std::env::temp_dir();
-        let first = dir.join("srelens-contexts-first.yaml");
-        let second = dir.join("srelens-contexts-second.yaml");
+        let first = dir.join("lensai-contexts-first.yaml");
+        let second = dir.join("lensai-contexts-second.yaml");
         tokio::fs::write(
             &first,
             "clusters:\n- name: a\n  cluster: { server: https://a }\ncontexts:\n- name: ctx-a\n  context: { cluster: a, user: user-a }\n",
@@ -1153,7 +1153,7 @@ users:
     async fn deletes_a_context_from_kubeconfig_file() {
         let dir = std::env::temp_dir();
         let unique = format!(
-            "srelens-test-delete-{}-{}.yaml",
+            "lensai-test-delete-{}-{}.yaml",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

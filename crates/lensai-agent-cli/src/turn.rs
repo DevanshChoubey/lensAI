@@ -245,7 +245,7 @@ pub fn prepare_cursor_turn(
     let config = dir.join("config");
     let workspace = dir.join("workspace");
     std::fs::create_dir_all(&config).map_err(|e| e.to_string())?;
-    // Emptied first: a turn whose guard never ran (srelens was killed) left
+    // Emptied first: a turn whose guard never ran (lensai was killed) left
     // its files here, and a project `.cursor/cli.json` among them would widen
     // the box. Refuse the turn rather than run it in a workspace that can't be.
     match std::fs::remove_dir_all(&workspace) {
@@ -323,15 +323,15 @@ pub struct PreparedTurn {
 }
 
 /// Lay out one agent-CLI turn and build its command. The native agent
-/// (`Srelens`) runs in-process and has no CLI turn, so it is an error here.
+/// (`Lensai`) runs in-process and has no CLI turn, so it is an error here.
 pub fn prepare_turn(spec: &TurnSpec) -> Result<PreparedTurn, String> {
     // The turn's files and directories are named after it in `temp_dir`.
     if !crate::is_one_name(spec.session) {
         return Err(format!("invalid session id {:?}", spec.session));
     }
     match spec.kind {
-        AgentKind::Srelens => {
-            Err("srelens's own agent runs in-process; it has no CLI turn to prepare".into())
+        AgentKind::Lensai => {
+            Err("lensai's own agent runs in-process; it has no CLI turn to prepare".into())
         }
         // An empty or relative root would keep the chat, its token among
         // it, in whatever directory the app was started from.
@@ -363,16 +363,14 @@ pub fn prepare_turn(spec: &TurnSpec) -> Result<PreparedTurn, String> {
         }
         AgentKind::Claude | AgentKind::Codex => {
             // A fresh, empty scratch directory for the agent's CWD — never the
-            // srelens process's own working directory (the user's repo or home) —
+            // lensai process's own working directory (the user's repo or home) —
             // so a tool that tried to enumerate its surroundings would find nothing.
             // Removed with the turn. This is also Codex's `-C`
             // workspace (see `codex_command`): genuinely empty, per-turn, and torn
             // down with the turn — that emptiness is the whole box, so this guard
             // must never be pointed at anything else.
-            let cwd = create_private_dir(
-                spec.temp_dir,
-                &format!("srelens-agent-cwd-{}", spec.session),
-            )?;
+            let cwd =
+                create_private_dir(spec.temp_dir, &format!("lensai-agent-cwd-{}", spec.session))?;
             let cwd_guard = TempDir(cwd.clone());
 
             // Only Claude reads its MCP server config from a file (`--mcp-config`);
@@ -392,7 +390,7 @@ pub fn prepare_turn(spec: &TurnSpec) -> Result<PreparedTurn, String> {
                 let cfg = crate::adapter::McpConfig::http(spec.mcp_url, spec.token);
                 let cfg_path = spec
                     .temp_dir
-                    .join(format!("srelens-mcp-{}.json", spec.session));
+                    .join(format!("lensai-mcp-{}.json", spec.session));
                 write_private_file(&cfg_path, &serde_json::to_vec(&cfg).unwrap())
                     .map_err(|e| e.to_string())?;
                 config_guard = Some(TempFile(cfg_path.clone()));
@@ -401,7 +399,7 @@ pub fn prepare_turn(spec: &TurnSpec) -> Result<PreparedTurn, String> {
                     // The system prompt has newlines too, so it goes by file.
                     let sys_path = spec
                         .temp_dir
-                        .join(format!("srelens-sysprompt-{}.txt", spec.session));
+                        .join(format!("lensai-sysprompt-{}.txt", spec.session));
                     sysprompt_guard = Some(TempFile(sys_path.clone()));
                     write_private_file(&sys_path, crate::adapter::BASE_SYSTEM_PROMPT.as_bytes())
                         .map_err(|e| e.to_string())?;
@@ -522,7 +520,7 @@ mod tests {
     #[test]
     fn a_private_file_is_written_owner_only() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("srelens-private-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-private-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("mcp.json");
         write_private_file(&path, b"secret-bearer-token").unwrap();
@@ -540,7 +538,7 @@ mod tests {
 
     #[test]
     fn private_dirs_are_freshly_created_owner_only_and_never_reused() {
-        let base = std::env::temp_dir().join(format!("srelens-test-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("lensai-test-{}", std::process::id()));
         std::fs::create_dir_all(&base).unwrap();
         let a = create_private_dir(&base, "cfg-s1").unwrap();
         let b = create_private_dir(&base, "cfg-s1").unwrap();
@@ -562,7 +560,7 @@ mod tests {
     #[test]
     fn temp_file_guard_removes_the_file_on_drop() {
         let path = std::env::temp_dir().join(format!(
-            "srelens-assistant-tempfile-test-{}",
+            "lensai-assistant-tempfile-test-{}",
             std::process::id()
         ));
         std::fs::write(&path, b"secret").unwrap();
@@ -584,7 +582,7 @@ mod tests {
     #[test]
     fn temp_file_guard_created_before_the_write_still_cleans_up_a_partial_write() {
         let path = std::env::temp_dir().join(format!(
-            "srelens-assistant-tempfile-partial-write-test-{}",
+            "lensai-assistant-tempfile-partial-write-test-{}",
             std::process::id()
         ));
         assert!(!path.exists());
@@ -599,7 +597,7 @@ mod tests {
     #[test]
     fn temp_dir_guard_removes_the_directory_and_its_contents_on_drop() {
         let path = std::env::temp_dir().join(format!(
-            "srelens-assistant-tempdir-test-{}",
+            "lensai-assistant-tempdir-test-{}",
             std::process::id()
         ));
         std::fs::create_dir_all(&path).unwrap();
@@ -644,7 +642,7 @@ mod tests {
     /// A root of this test's own for its Cursor turns, removed when it ends.
     fn cursor_test_root() -> TempDir {
         let root =
-            std::env::temp_dir().join(format!("srelens-cursor-test-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("lensai-cursor-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         TempDir(root)
     }
@@ -806,7 +804,7 @@ mod tests {
         )
         .unwrap();
         let workspace = turn.workspace.clone();
-        std::mem::forget(turn); // srelens was killed: the guard never ran
+        std::mem::forget(turn); // lensai was killed: the guard never ran
 
         sweep_cursor_chats(&root.0, |id| id == "saved");
 
@@ -832,7 +830,7 @@ mod tests {
     }
 
     #[test]
-    fn every_cursor_turn_starts_from_srelens_deny_list() {
+    fn every_cursor_turn_starts_from_lensai_deny_list() {
         let root = cursor_test_root();
         let first = cursor_turn(&root, "s1", None);
         // Whatever rewrote it during the turn — Cursor itself, say — must not
@@ -864,7 +862,7 @@ mod tests {
     fn every_cursor_turn_starts_in_an_empty_workspace() {
         let root = cursor_test_root();
         let first = cursor_turn(&root, "s1", None);
-        // Left behind by a turn whose cleanup never ran (srelens was killed):
+        // Left behind by a turn whose cleanup never ran (lensai was killed):
         // project permissions in the workspace would widen the box.
         std::fs::write(
             first.workspace.join(".cursor").join("cli.json"),
@@ -1097,10 +1095,10 @@ mod tests {
     #[test]
     fn a_cursor_turn_needs_an_absolute_root() {
         let f = TurnFixture::new();
-        for root in ["", "srelens-relative-cursor-root"] {
+        for root in ["", "lensai-relative-cursor-root"] {
             let turn = prepare_turn(&TurnSpec {
                 cursor_root: std::path::Path::new(root),
-                conversation: Some("srelens-root-test"),
+                conversation: Some("lensai-root-test"),
                 ..f.spec(AgentKind::Cursor)
             });
             assert!(turn.is_err(), "root {root:?}");
@@ -1151,7 +1149,7 @@ mod tests {
                 turn.cmd.args
             );
             if kind == AgentKind::Claude {
-                let sysprompt = f.root.0.join("srelens-sysprompt-s1.txt");
+                let sysprompt = f.root.0.join("lensai-sysprompt-s1.txt");
                 assert!(turn
                     .cmd
                     .args
@@ -1261,7 +1259,7 @@ mod tests {
     #[test]
     fn the_native_agent_has_no_turn_to_prepare() {
         let f = TurnFixture::new();
-        assert!(prepare_turn(&f.spec(AgentKind::Srelens)).is_err());
+        assert!(prepare_turn(&f.spec(AgentKind::Lensai)).is_err());
     }
 
     /// An npm-installed agent is a `.cmd` shim on Windows. Ending only the shim

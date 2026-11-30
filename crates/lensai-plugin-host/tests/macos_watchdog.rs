@@ -14,7 +14,7 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, Lines};
 
-const PROBE: &str = env!("CARGO_BIN_EXE_srelens-sidecar-probe");
+const PROBE: &str = env!("CARGO_BIN_EXE_lensai-sidecar-probe");
 const MIB: u64 = 1024 * 1024;
 
 /// The conformance suite's limits.
@@ -116,7 +116,7 @@ async fn memory_held_past_the_limit_stops_it_at_the_limit() {
     assert!(exit.memory_limit, "{exit:?}");
     assert!(
         exit.description
-            .starts_with("was stopped at its 128 MiB memory limit (srelens measured "),
+            .starts_with("was stopped at its 128 MiB memory limit (lensai measured "),
         "{}",
         exit.description
     );

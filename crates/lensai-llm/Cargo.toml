@@ -10,7 +10,7 @@ publish = false
 
 # Native in-process LLM agent: talks directly to provider APIs (Anthropic,
 # OpenAI, Gemini, OpenAI-compatible) with the user's own key, and drives
-# srelens's MCP tools through the same boundary the CLI agents use. Request
+# lensai's MCP tools through the same boundary the CLI agents use. Request
 # construction and SSE parsing are pure and unit-tested; only the thin client
 # wrappers touch the network.
 

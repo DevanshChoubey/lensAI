@@ -27,7 +27,7 @@ impl Parser {
 
 impl HttpProvider {
     /// The address, body and parser for one round. Provenance of the addresses and bodies:
-    /// `pending` (srelens's builders at the pinned rev, not checked against the vendors' docs).
+    /// `pending` (lensai's builders at the pinned rev, not checked against the vendors' docs).
     fn round_request(
         &self,
         turns: &[Turn],

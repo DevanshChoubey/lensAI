@@ -72,7 +72,7 @@ pub struct PodSummary {
     /// `Running`, so a list that reads nothing but the phase draws it green.
     /// This carries the fact the phase omits; what it *means* — which reasons
     /// are a failure and which are a pod on its way up — is decided once, in
-    /// `podStatus` in `@srelens/core`, not here and not twice.
+    /// `podStatus` in `@lensai/core`, not here and not twice.
     ///
     /// The first non-empty waiting reason across the pod's containers, or `""`
     /// when none is waiting.
@@ -134,7 +134,7 @@ pub struct PodContainer {
     pub kind: String,
     /// `running`, `waiting`, `terminated`, or `unknown` when the kubelet has
     /// reported nothing for it yet. What each *means* is `containerVerdict`'s
-    /// to say, in `@srelens/core`, not this struct's.
+    /// to say, in `@lensai/core`, not this struct's.
     pub state: String,
     /// The waiting or terminated reason (`CrashLoopBackOff`, `OOMKilled`,
     /// `Completed`), or `""`.

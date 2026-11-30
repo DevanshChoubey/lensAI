@@ -3,12 +3,12 @@
 //!
 //! Each open tunnel has one pump task, moving both directions at once so a
 //! pod that writes before it reads cannot deadlock it. It reads the pod only
-//! while srelens has credit to send, and queues each chunk on the tunnel lane,
+//! while lensai has credit to send, and queues each chunk on the tunnel lane,
 //! the lowest of the writer's three, waiting when it is full. The reader loop
 //! never waits:
 //! it adds the sidecar's bytes to the tunnel's buffer, which the sidecar's
 //! window bounds, and closes the tunnel if it overruns. So neither the pod nor
-//! the sidecar can make srelens hold more than one window per direction per
+//! the sidecar can make lensai hold more than one window per direction per
 //! tunnel, plus [`TUNNEL_LANE`] frames per session.
 
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -54,7 +54,7 @@ pub(super) struct OpenTunnel {
     inbound: Vec<u8>,
     /// The sidecar's bytes not yet credited back. Never more than the window.
     held: usize,
-    /// Bytes srelens may still send the sidecar.
+    /// Bytes lensai may still send the sidecar.
     credit: usize,
     /// Wakes the pod-to-sidecar half: more credit.
     more_credit: Arc<Notify>,
@@ -62,7 +62,7 @@ pub(super) struct OpenTunnel {
     more_inbound: Arc<Notify>,
     /// The sidecar closed it: what was accepted is written, then it ends.
     draining: bool,
-    /// Tells the pump why srelens is closing the tunnel. Taken once it is
+    /// Tells the pump why lensai is closing the tunnel. Taken once it is
     /// closing: from then on the sidecar's frames for it are dropped.
     close: Option<oneshot::Sender<String>>,
     pump: AbortHandle,
@@ -320,14 +320,14 @@ async fn sidecar_to_pod(
             to_pod.flush().await
         };
         if let Err(e) = written.await {
-            return Some(format!("srelens could not write to the pod: {e}"));
+            return Some(format!("lensai could not write to the pod: {e}"));
         }
         if draining {
             continue;
         }
         let place = lane.reserve().await.ok()?;
         // Returned before the credit is queued, so the sidecar can never be
-        // told of room srelens has not made.
+        // told of room lensai has not made.
         if let Some(open) = connection.state().tunnels.get_mut(&id) {
             open.held -= inbound.len();
         }

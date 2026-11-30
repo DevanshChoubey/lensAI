@@ -1,10 +1,11 @@
 // Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
+// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
 //! Capability registry — the single source of truth for backend operations.
 
 mod annotations;
 pub mod audit;
 mod error;
+pub mod legacy_env;
 mod predicate;
 pub mod settings;
 pub mod status;
@@ -73,7 +74,7 @@ pub struct Capability {
     /// inventory, an MCP response or a log. Empty for every capability today,
     /// so no current consumer can receive a secret.
     pub secret_slots: Vec<String>,
-    /// Offered to srelens's own UI and never to MCP: not listed as a tool, and
+    /// Offered to lensai's own UI and never to MCP: not listed as a tool, and
     /// not callable as one (`McpServer::new` drops it). For what must not leave
     /// the host through an agent, whose context goes to its LLM provider: an
     /// app's logs, which a third party wrote, and its runtime metrics (#575).
@@ -190,7 +191,7 @@ impl Capability {
         self.secret_slots.iter().any(|slot| slot == argument)
     }
 
-    /// The same capability, for srelens's own UI only (see
+    /// The same capability, for lensai's own UI only (see
     /// [`Capability::ui_only`]).
     pub fn only_in_the_ui(mut self) -> Self {
         self.ui_only = true;
@@ -253,7 +254,7 @@ impl Registry {
     /// [`crate::audit::AuditSink::record`] is called directly for those.
     ///
     /// What the record says about the result is read off the error, because
-    /// "srelens would not do this" and "the cluster would not" are different
+    /// "lensai would not do this" and "the cluster would not" are different
     /// answers to "did my sync happen?":
     ///
     /// - no error — [`audit::OUTCOME_OK`];
@@ -629,7 +630,7 @@ mod registry_tests {
         add.annotations = Annotations::MUTATING;
         reg.register(add);
 
-        let dir = std::env::temp_dir().join(format!("srelens-pr660-url-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-pr660-url-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("audit.jsonl");
         let _ = std::fs::remove_file(&path);

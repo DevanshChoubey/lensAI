@@ -60,7 +60,7 @@ pub struct RequestMetrics {
     pub failed: u64,
     /// Not answered within the request timeout, and cancelled.
     pub timed_out: u64,
-    /// Refused by srelens before it was sent: at the request or stream limit,
+    /// Refused by lensai before it was sent: at the request or stream limit,
     /// a reserved method, or the sidecar not running.
     pub refused: u64,
     /// App requests waiting for an answer now.

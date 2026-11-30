@@ -1,6 +1,6 @@
-//! The AI Assistant setting (#968), read for every srelens MCP server.
+//! The AI Assistant setting (#968), read for every lensai MCP server.
 //!
-//! The frontend writes `srelens.assistant` into the durable settings file;
+//! The frontend writes `lensai.assistant` into the durable settings file;
 //! `lensai_capability_mcp::assistant` decides what a call may do. This is the half in
 //! between: it reads the file on every call (the GUI and a headless process can
 //! both be running, as for the settings store itself), and turns the stored
@@ -202,7 +202,7 @@ mod tests {
         let path = dir.join("settings.json");
         std::fs::write(
             &path,
-            format!(r#"{{"schema_version":1,"values":{{"srelens.assistant":{value}}}}}"#),
+            format!(r#"{{"schema_version":1,"values":{{"lensai.assistant":{value}}}}}"#),
         )
         .unwrap();
         path

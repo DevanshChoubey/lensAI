@@ -17,7 +17,7 @@
 //!
 //! ## Reached through the API server, not a port-forward
 //!
-//! A Prometheus Service is a ClusterIP: srelens cannot dial it from the
+//! A Prometheus Service is a ClusterIP: lensai cannot dial it from the
 //! machine. The obvious answer is a port-forward, and it is the wrong one — it
 //! is a long-lived tunnel, a local port to allocate and free, and a lifetime to
 //! manage for what should be one request.
@@ -28,7 +28,7 @@
 //! /api/v1/namespaces/<ns>/services/<name>:<port>/proxy/api/v1/query?query=...
 //! ```
 //!
-//! That runs over the connection and the credentials srelens already has, so it
+//! That runs over the connection and the credentials lensai already has, so it
 //! works wherever `kubectl` works — including through a bastion, an OIDC login
 //! or an exec plugin — and needs no new permission beyond `services/proxy`.
 //! Nothing is left running afterwards.
@@ -358,7 +358,7 @@ pub fn prometheus_discover_capability(cache: Arc<ClientCache>) -> Capability {
 pub struct QueryIn {
     pub context: String,
     /// Where the query API is, as [`prometheus_discover_capability`] reported
-    /// it. Passed rather than rediscovered so a reader can point at one srelens
+    /// it. Passed rather than rediscovered so a reader can point at one lensai
     /// did not find, and so a screen does not list every Service on every read.
     pub namespace: String,
     pub service: String,
@@ -607,7 +607,7 @@ mod tests {
     #[test]
     fn the_path_proxies_through_the_api_server() {
         // Not a port-forward: this runs on the connection and credentials
-        // srelens already has, and leaves nothing behind.
+        // lensai already has, and leaves nothing behind.
         let path = instant_query_path("monitoring", "prometheus", 9090, "up");
         assert_eq!(
             path,

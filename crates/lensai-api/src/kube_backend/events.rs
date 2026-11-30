@@ -1,4 +1,4 @@
-//! Events: srelens event summaries as [`EventRow`]s, filtered to one object and ordered
+//! Events: lensai event summaries as [`EventRow`]s, filtered to one object and ordered
 //! (rules A1, A7).
 
 use super::convert::{RowError, parse_time};
@@ -30,7 +30,7 @@ fn optional_time(text: Option<&str>) -> Result<Option<SystemTime>, String> {
     }
 }
 
-/// srelens writes `object` as `{kind}/{name}`. A kind has no `/`, so the first one splits it.
+/// lensai writes `object` as `{kind}/{name}`. A kind has no `/`, so the first one splits it.
 fn involved_of(summary: &EventSummary) -> Option<(String, String)> {
     let (kind, name) = summary.object.split_once('/')?;
     Some((kind.to_owned(), name.to_owned()))
@@ -135,7 +135,7 @@ mod tests {
 
     // provenance of the fixtures: derived from the Kubernetes API reference (Event v1 core,
     // https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/event-v1/, read
-    // 2026-11-29) and the srelens `EventSummary` field meanings (events.rs, rev e46211d0).
+    // 2026-11-29) and the lensai `EventSummary` field meanings (events.rs, rev e46211d0).
     // Everything is fictional. 1970-01-01T00:01:00Z is 60 s after the epoch, :02:00Z is 120 s.
     fn summary(name: &str, namespace: &str, object: &str, last: Option<&str>) -> EventSummary {
         EventSummary {

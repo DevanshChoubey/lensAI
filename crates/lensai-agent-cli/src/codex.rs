@@ -111,7 +111,7 @@ fn item_completed(item: &serde_json::Value) -> Vec<AgentEvent> {
             } else if crate::event::is_denial_text(
                 &item.get("error").map(|e| e.to_string()).unwrap_or_default(),
             ) {
-                // A consent refusal from the srelens MCP server, not a tool
+                // A consent refusal from the lensai MCP server, not a tool
                 // failure (see `DENIED_PREFIX`).
                 ToolStatus::Denied
             } else {
@@ -242,14 +242,14 @@ mod tests {
     #[test]
     fn an_mcp_tool_call_started_becomes_a_tool_call_start() {
         let out = parse_line(
-            r#"{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"everything","tool":"echo","arguments":{"message":"srelens-mcp-probe"},"result":null,"error":null,"status":"in_progress"}}"#,
+            r#"{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"everything","tool":"echo","arguments":{"message":"lensai-mcp-probe"},"result":null,"error":null,"status":"in_progress"}}"#,
         );
         assert_eq!(
             out,
             vec![AgentEvent::ToolCallStart {
                 id: "item_1".into(),
                 tool: "everything.echo".into(),
-                args: serde_json::json!({ "message": "srelens-mcp-probe" }),
+                args: serde_json::json!({ "message": "lensai-mcp-probe" }),
             }]
         );
     }
@@ -257,14 +257,14 @@ mod tests {
     #[test]
     fn an_mcp_tool_call_completed_with_null_error_and_completed_status_is_ok() {
         let out = parse_line(
-            r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"everything","tool":"echo","arguments":{"message":"srelens-mcp-probe"},"result":{"content":[{"type":"text","text":"Echo: srelens-mcp-probe"}],"structured_content":null},"error":null,"status":"completed"}}"#,
+            r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"everything","tool":"echo","arguments":{"message":"lensai-mcp-probe"},"result":{"content":[{"type":"text","text":"Echo: lensai-mcp-probe"}],"structured_content":null},"error":null,"status":"completed"}}"#,
         );
         assert_eq!(
             out,
             vec![AgentEvent::ToolResult {
                 id: "item_1".into(),
                 status: ToolStatus::Ok,
-                summary: Some("Echo: srelens-mcp-probe".into())
+                summary: Some("Echo: lensai-mcp-probe".into())
             }]
         );
     }
@@ -320,7 +320,7 @@ mod tests {
     #[test]
     fn an_mcp_tool_call_refused_by_consent_is_denied_not_error() {
         let out = parse_line(
-            r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"srelens","tool":"k8s_deletePod","arguments":{},"result":null,"error":{"message":"consent denied: user declined `k8s.deletePod`"},"status":"completed"}}"#,
+            r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"lensai","tool":"k8s_deletePod","arguments":{},"result":null,"error":{"message":"consent denied: user declined `k8s.deletePod`"},"status":"completed"}}"#,
         );
         assert_eq!(
             out,
@@ -350,14 +350,14 @@ mod tests {
     #[test]
     fn a_command_execution_started_becomes_a_shell_tool_call_start() {
         let out = parse_line(
-            r#"{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'echo srelens-probe'","aggregated_output":"","exit_code":null,"status":"in_progress"}}"#,
+            r#"{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'echo lensai-probe'","aggregated_output":"","exit_code":null,"status":"in_progress"}}"#,
         );
         assert_eq!(
             out,
             vec![AgentEvent::ToolCallStart {
                 id: "item_1".into(),
                 tool: "shell".into(),
-                args: serde_json::json!({ "command": "/bin/zsh -lc 'echo srelens-probe'" }),
+                args: serde_json::json!({ "command": "/bin/zsh -lc 'echo lensai-probe'" }),
             }]
         );
     }
@@ -365,14 +365,14 @@ mod tests {
     #[test]
     fn a_command_execution_completed_with_zero_exit_is_ok() {
         let out = parse_line(
-            r#"{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'echo srelens-probe'","aggregated_output":"srelens-probe\n","exit_code":0,"status":"completed"}}"#,
+            r#"{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'echo lensai-probe'","aggregated_output":"lensai-probe\n","exit_code":0,"status":"completed"}}"#,
         );
         assert_eq!(
             out,
             vec![AgentEvent::ToolResult {
                 id: "item_1".into(),
                 status: ToolStatus::Ok,
-                summary: Some("srelens-probe".into())
+                summary: Some("lensai-probe".into())
             }]
         );
     }
@@ -435,7 +435,7 @@ mod tests {
         assert!(events.contains(&AgentEvent::ToolResult {
             id: "item_1".into(),
             status: ToolStatus::Ok,
-            summary: Some("Echo: srelens-mcp-probe".into())
+            summary: Some("Echo: lensai-mcp-probe".into())
         }));
         assert_eq!(
             events
@@ -497,12 +497,12 @@ mod tests {
         assert!(events.contains(&AgentEvent::ToolCallStart {
             id: "item_1".into(),
             tool: "shell".into(),
-            args: serde_json::json!({ "command": "/bin/zsh -lc 'echo srelens-probe'" }),
+            args: serde_json::json!({ "command": "/bin/zsh -lc 'echo lensai-probe'" }),
         }));
         assert!(events.contains(&AgentEvent::ToolResult {
             id: "item_1".into(),
             status: ToolStatus::Ok,
-            summary: Some("srelens-probe".into())
+            summary: Some("lensai-probe".into())
         }));
         assert!(events.contains(&AgentEvent::TurnDone));
     }

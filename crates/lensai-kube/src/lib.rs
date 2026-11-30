@@ -1,5 +1,5 @@
 // Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
+// lensai's copyright notice: LICENSE-MIT in this crate (keep it).
 pub use k8s_openapi;
 pub use kube;
 
@@ -8,7 +8,7 @@ use k8s_openapi::jiff::Timestamp;
 use kube::core::NamespaceResourceScope;
 use kube::{Api, Client, Resource};
 
-/// Format a duration (seconds) as a compact srelens age string (5s, 3m,
+/// Format a duration (seconds) as a compact lensai age string (5s, 3m,
 /// 2h, 4d, 1y).
 pub fn format_age(secs: i64) -> String {
     let s = secs.max(0);

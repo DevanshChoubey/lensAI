@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Which agent backs a turn. The first three shell out to their vendor CLIs;
-/// `Srelens` is srelens's own in-process agent, which talks directly to a
+/// `Lensai` is lensai's own in-process agent, which talks directly to a
 /// provider API with the user's key and needs no external binary at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,18 +15,18 @@ pub enum AgentKind {
     Codex,
     Cursor,
     #[default]
-    Srelens,
+    Lensai,
 }
 
 impl AgentKind {
     /// The binary name to look for on PATH, or `None` for the native agent
-    /// (`Srelens`), which runs in-process and resolves no executable.
+    /// (`Lensai`), which runs in-process and resolves no executable.
     pub fn binary(self) -> Option<&'static str> {
         match self {
             AgentKind::Claude => Some("claude"),
             AgentKind::Codex => Some("codex"),
             AgentKind::Cursor => Some("cursor-agent"),
-            AgentKind::Srelens => None,
+            AgentKind::Lensai => None,
         }
     }
 
@@ -36,7 +36,7 @@ impl AgentKind {
             AgentKind::Codex => "Codex",
             AgentKind::Cursor => "Cursor",
             // Lowercase brand, deliberately.
-            AgentKind::Srelens => "srelens",
+            AgentKind::Lensai => "lensai",
         }
     }
 }
@@ -58,7 +58,7 @@ pub struct AgentInfo {
     pub gated: bool,
 }
 
-/// The `--mcp-config` file content: one HTTP MCP server named `srelens`.
+/// The `--mcp-config` file content: one HTTP MCP server named `lensai`.
 #[derive(Debug, Clone, Serialize)]
 pub struct McpConfig {
     #[serde(rename = "mcpServers")]
@@ -69,7 +69,7 @@ impl McpConfig {
     pub fn http(url: &str, token: &str) -> Self {
         McpConfig {
             servers: serde_json::json!({
-                "srelens": {
+                "lensai": {
                     "type": "http",
                     "url": url,
                     "headers": { "Authorization": format!("Bearer {token}") }
@@ -128,7 +128,7 @@ pub fn model_list_args(kind: AgentKind) -> Option<&'static [&'static str]> {
     match kind {
         AgentKind::Codex => Some(&["debug", "models"]),
         AgentKind::Cursor => Some(&["models"]),
-        AgentKind::Claude | AgentKind::Srelens => None,
+        AgentKind::Claude | AgentKind::Lensai => None,
     }
 }
 
@@ -142,7 +142,7 @@ impl AgentCommand {
         let flag = match kind {
             AgentKind::Codex => "-m",
             AgentKind::Claude | AgentKind::Cursor => "--model",
-            AgentKind::Srelens => return self,
+            AgentKind::Lensai => return self,
         };
         if let Some(id) = model.filter(|id| valid_model_id(id)) {
             let at = self.args.len().min(1);
@@ -152,14 +152,14 @@ impl AgentCommand {
     }
 }
 
-/// The only tools the agent may call: srelens's own MCP tools, exposed under
-/// the `srelens` server name configured in `McpConfig::http`. Kept for
+/// The only tools the agent may call: lensai's own MCP tools, exposed under
+/// the `lensai` server name configured in `McpConfig::http`. Kept for
 /// documentation of intent — see `DISALLOWED_TOOLS` for the flag that
 /// actually enforces this under `--dangerously-skip-permissions`.
-const ALLOWED_TOOLS: &str = "mcp__srelens__*";
+const ALLOWED_TOOLS: &str = "mcp__lensai__*";
 
 /// Built-in Claude Code tools that must never run — the agent operates the
-/// cluster only through srelens's MCP tools. This, not `ALLOWED_TOOLS`, is
+/// cluster only through lensai's MCP tools. This, not `ALLOWED_TOOLS`, is
 /// the real box: allow rules (`--allowedTools`) have no effect under
 /// `--dangerously-skip-permissions` because bypass mode already approves
 /// everything, but deny rules (`--disallowedTools`) remain effective even in
@@ -175,12 +175,12 @@ const DISALLOWED_TOOLS: &str =
     "Bash Read Edit Write NotebookEdit Glob Grep WebFetch WebSearch Task";
 
 /// Establishes the assistant's identity and scope. Deliberately names no
-/// local path and makes no mention of srelens's own source, repo, or
-/// branches — it must not leak anything about the machine srelens runs on,
+/// local path and makes no mention of lensai's own source, repo, or
+/// branches — it must not leak anything about the machine lensai runs on,
 /// only the cluster-operating role the agent is boxed into.
 pub const BASE_SYSTEM_PROMPT: &str = concat!(
-    "You are srelens's Kubernetes assistant. Investigate and operate the selected cluster(s) ",
-    "ONLY through the srelens MCP tools (the mcp__srelens__* tools). You have no access to the ",
+    "You are lensai's Kubernetes assistant. Investigate and operate the selected cluster(s) ",
+    "ONLY through the lensai MCP tools (the mcp__lensai__* tools). You have no access to the ",
     "local filesystem, shell, git, or network beyond those tools; do not attempt to read files ",
     "or run commands. Be concise. Anything that changes cluster state will prompt the user ",
     "for confirmation.\n\n",
@@ -301,16 +301,16 @@ fn claude_args(
         "--verbose".to_string(),
         "--mcp-config".to_string(),
         mcp_config_path.to_string(),
-        // Use ONLY the srelens server supplied above — without this, Claude also
+        // Use ONLY the lensai server supplied above — without this, Claude also
         // loads the user's global/project `.mcp.json` servers, whose tools the
         // model could invoke (we run with --dangerously-skip-permissions and the
-        // deny-list below covers only built-in tools), breaking the srelens-only
+        // deny-list below covers only built-in tools), breaking the lensai-only
         // box. Verified against the CLI reference.
         "--strict-mcp-config".to_string(),
-        // srelens gates tool calls itself, so bypass Claude's own permission
+        // lensai gates tool calls itself, so bypass Claude's own permission
         // prompt — otherwise every call blocks twice. Safe only because
-        // --allowedTools below restricts the agent to srelens's own MCP
-        // tools, whose destructive subset is still gated by srelens's
+        // --allowedTools below restricts the agent to lensai's own MCP
+        // tools, whose destructive subset is still gated by lensai's
         // confirm dialog.
         "--dangerously-skip-permissions".to_string(),
         "--allowedTools".to_string(),
@@ -328,7 +328,7 @@ fn claude_args(
 }
 
 /// Escape a string for embedding inside a double-quoted TOML value (used for
-/// the `-c mcp_servers.srelens.*` fragments below). Defensive: `mcp_url` is a
+/// the `-c mcp_servers.lensai.*` fragments below). Defensive: `mcp_url` is a
 /// trusted localhost URL today, but this prevents a malformed or attacker-
 /// controlled URL from breaking out of the quoted literal and injecting
 /// extra TOML keys.
@@ -339,11 +339,11 @@ fn escape_toml_string(s: &str) -> String {
 /// The environment variable name the app must set on the Codex child
 /// process to carry the MCP bearer token. Never passed via argv (see
 /// `codex_command`).
-pub const CODEX_TOKEN_ENV: &str = "SRELENS_MCP_TOKEN";
+pub const CODEX_TOKEN_ENV: &str = "LENSAI_MCP_TOKEN";
 
 /// Build the Codex CLI argv. This is the security-critical sandbox: these
 /// exact flags were verified live against the real `codex` CLI to box it to
-/// srelens's MCP tools with no other escape.
+/// lensai's MCP tools with no other escape.
 ///
 /// `--disable shell_tool --disable unified_exec` removes Codex's shell, and
 /// the feature switches below remove every other default tool surface, so no
@@ -351,12 +351,12 @@ pub const CODEX_TOKEN_ENV: &str = "SRELENS_MCP_TOKEN";
 /// reads of the whole disk (its recorded profile is `root: read`), so the
 /// absence of a reading tool, not the sandbox, is what keeps reads in. The
 /// sandbox refuses every write, and `-C` points the turn at an empty
-/// directory. MCP tools (srelens's own) still work normally, configured via
-/// the `-c mcp_servers.srelens.*` TOML overrides below. One of them,
+/// directory. MCP tools (lensai's own) still work normally, configured via
+/// the `-c mcp_servers.lensai.*` TOML overrides below. One of them,
 /// `default_tools_approval_mode="approve"`, is what lets a write reach
-/// srelens at all: `codex exec` cannot ask the user, so Codex would refuse
-/// every non-read-only tool itself, and srelens's own consent gate would never
-/// be asked. Codex hands the call over and srelens asks. Known gap:
+/// lensai at all: `codex exec` cannot ask the user, so Codex would refuse
+/// every non-read-only tool itself, and lensai's own consent gate would never
+/// be asked. Codex hands the call over and lensai asks. Known gap:
 /// `apply_patch` reads a target file to verify a patch before the sandbox
 /// refuses the write, so a model can test guesses about a file's existence
 /// and lines (never see its content); dropping the tool takes a whole
@@ -416,9 +416,9 @@ fn codex_boxed(
         "--json".to_string(),
         "--skip-git-repo-check".to_string(),
         // Do NOT load `$CODEX_HOME/config.toml` — otherwise the user's own MCP
-        // servers there stay active alongside srelens's, exposing filesystem/
-        // shell/network tools and breaking the srelens-only box. The `-c`
-        // overrides below still add srelens, and auth still uses CODEX_HOME
+        // servers there stay active alongside lensai's, exposing filesystem/
+        // shell/network tools and breaking the lensai-only box. The `-c`
+        // overrides below still add lensai, and auth still uses CODEX_HOME
         // (per `codex exec --help`).
         "--ignore-user-config".to_string(),
         "--disable".to_string(),
@@ -431,9 +431,9 @@ fn codex_boxed(
     // site deploys, …), goals, image viewing and generation, plugins and
     // their skills, sub-agents, web search, and the user's own skills catalog
     // (with its local paths). Without these a codex-cli 0.149.1 turn offered
-    // the model 221 tools; with them, srelens's MCP tools plus `apply_patch`
+    // the model 221 tools; with them, lensai's MCP tools plus `apply_patch`
     // (writes refused by `-s read-only`), `update_plan` and the MCP-resource
-    // tools (srelens's server only). An unknown feature name makes Codex
+    // tools (lensai's server only). An unknown feature name makes Codex
     // refuse to start, so a renamed flag fails closed (#215, verified live).
     for feature in ["apps", "goals", "view_image", "image_generation", "plugins"] {
         args.push("--disable".to_string());
@@ -453,24 +453,21 @@ fn codex_boxed(
         "-C".to_string(),
         empty_cwd.to_string(),
         "-c".to_string(),
-        format!(
-            "mcp_servers.srelens.url=\"{}\"",
-            escape_toml_string(mcp_url)
-        ),
+        format!("mcp_servers.lensai.url=\"{}\"", escape_toml_string(mcp_url)),
         "-c".to_string(),
-        format!("mcp_servers.srelens.bearer_token_env_var=\"{CODEX_TOKEN_ENV}\""),
+        format!("mcp_servers.lensai.bearer_token_env_var=\"{CODEX_TOKEN_ENV}\""),
         // `codex exec` has no approver: with the default approval mode every
         // MCP tool that is not `readOnlyHint` is refused inside Codex before
-        // srelens sees the call (codex-cli 0.149.1: "MCP tool call requires
+        // lensai sees the call (codex-cli 0.149.1: "MCP tool call requires
         // approval, but approval policy is never"). `approve` passes the call
-        // on, so srelens's own consent gate decides every write — as with
+        // on, so lensai's own consent gate decides every write — as with
         // Claude's `--dangerously-skip-permissions`.
         "-c".to_string(),
-        "mcp_servers.srelens.default_tools_approval_mode=\"approve\"".to_string(),
+        "mcp_servers.lensai.default_tools_approval_mode=\"approve\"".to_string(),
         // Surface the model's reasoning as `reasoning` items in the JSON
         // stream (mapped to Thinking events by `codex::parse_line`) — with
         // `--ignore-user-config` above, the user's own config.toml can't
-        // enable this, so srelens must. "detailed" only changes what the CLI
+        // enable this, so lensai must. "detailed" only changes what the CLI
         // REPORTS about reasoning the model already does; it does not raise
         // the reasoning effort. Verified live: without it exec --json emits
         // no reasoning items at all.
@@ -516,8 +513,8 @@ fn codex_boxed(
 pub const CURSOR_CONFIG_DIR_ENV: &str = "CURSOR_CONFIG_DIR";
 
 /// Build the Cursor CLI (`cursor-agent`) argv. These exact flags were
-/// verified live against the real CLI to box it to srelens's MCP tools:
-/// `--approve-mcps` loads/approves the srelens MCP *server*; `--force` is
+/// verified live against the real CLI to box it to lensai's MCP tools:
+/// `--approve-mcps` loads/approves the lensai MCP *server*; `--force` is
 /// what actually lets the tool *calls* run — without it, non-interactive `-p`
 /// mode auto-rejects every MCP call ("User rejected MCP") since Cursor has
 /// nowhere to show a per-call approval prompt.
@@ -534,11 +531,11 @@ pub const CURSOR_CONFIG_DIR_ENV: &str = "CURSOR_CONFIG_DIR";
 /// both of which are visible to anyone who can list processes on the
 /// machine.
 /// Rides at the front of Cursor's prompt (it has no `--append-system-prompt`
-/// flag) so the model operates through the srelens MCP tools instead of
+/// flag) so the model operates through the lensai MCP tools instead of
 /// flailing at its local shell/kubectl/file tools — which the box deny-lists,
-/// so they only fail and waste turns. Never shown in srelens's own transcript
+/// so they only fail and waste turns. Never shown in lensai's own transcript
 /// (it's part of the outgoing prompt, like the context preface).
-pub const CURSOR_GUIDANCE: &str = "You are srelens's Kubernetes assistant. Operate the selected cluster(s) ONLY through the srelens MCP tools (from the `srelens` MCP server). You have NO working shell, kubectl, git, or local filesystem access — those tools are blocked and will fail, so never run shell commands or kubectl or read local files; use the srelens MCP tools for everything. Anything that changes cluster state prompts the user for confirmation.";
+pub const CURSOR_GUIDANCE: &str = "You are lensai's Kubernetes assistant. Operate the selected cluster(s) ONLY through the lensai MCP tools (from the `lensai` MCP server). You have NO working shell, kubectl, git, or local filesystem access — those tools are blocked and will fail, so never run shell commands or kubectl or read local files; use the lensai MCP tools for everything. Anything that changes cluster state prompts the user for confirmation.";
 
 pub fn cursor_command(
     binary: &str,
@@ -552,7 +549,7 @@ pub fn cursor_command(
         "--output-format".to_string(),
         "stream-json".to_string(),
         "--trust".to_string(),
-        // `--approve-mcps` loads/approves the srelens MCP *server*; `--force`
+        // `--approve-mcps` loads/approves the lensai MCP *server*; `--force`
         // auto-runs the tool *calls* — without `--force`, Cursor's headless
         // `-p` mode auto-rejects every MCP call ("User rejected MCP") because
         // there is no interactive approver, even for read-only tools. `--force`
@@ -614,7 +611,7 @@ pub fn cursor_cli_config_json() -> String {
     .to_string()
 }
 
-/// The srelens MCP server entry Cursor reads from `mcp.json`, written into
+/// The lensai MCP server entry Cursor reads from `mcp.json`, written into
 /// the turn's workspace `.cursor/`. Built with `serde_json` (not hand-formatted)
 /// so `url`/`token` are always properly JSON-escaped rather than risking a
 /// malformed or attacker-controlled value breaking out of a hand-built
@@ -622,7 +619,7 @@ pub fn cursor_cli_config_json() -> String {
 pub fn cursor_mcp_json(url: &str, token: &str) -> String {
     serde_json::json!({
         "mcpServers": {
-            "srelens": {
+            "lensai": {
                 "url": url,
                 "headers": { "Authorization": format!("Bearer {token}") }
             }
@@ -645,7 +642,7 @@ mod tests {
         );
         assert_eq!(cmd.program, "/usr/bin/claude");
         // Non-interactive, streaming, our config, permissions bypassed so tool
-        // calls don't block on Claude's own allowlist (srelens gates them).
+        // calls don't block on Claude's own allowlist (lensai gates them).
         assert!(cmd.args.contains(&"-p".to_string()));
         assert!(cmd
             .args
@@ -663,8 +660,8 @@ mod tests {
     #[test]
     fn claude_command_uses_only_the_supplied_mcp_config_not_the_users_servers() {
         // Without --strict-mcp-config, the user's global/project MCP servers
-        // would load alongside srelens's and the model could call their tools
-        // (we bypass Claude's permission prompt), escaping the srelens-only box.
+        // would load alongside lensai's and the model could call their tools
+        // (we bypass Claude's permission prompt), escaping the lensai-only box.
         let cmd = claude_command("/usr/bin/claude", "hi", "/tmp/mcp.json", None);
         assert!(cmd.args.contains(&"--strict-mcp-config".to_string()));
     }
@@ -693,12 +690,12 @@ mod tests {
     }
 
     #[test]
-    fn only_srelens_mcp_tools_are_allowed() {
+    fn only_lensai_mcp_tools_are_allowed() {
         let cmd = claude_command("/usr/bin/claude", "and now?", "/tmp/mcp.json", None);
         assert!(cmd
             .args
             .windows(2)
-            .any(|w| w == ["--allowedTools", "mcp__srelens__*"]));
+            .any(|w| w == ["--allowedTools", "mcp__lensai__*"]));
     }
 
     #[test]
@@ -729,9 +726,9 @@ mod tests {
 
     #[test]
     fn base_system_prompt_scopes_the_agent_without_leaking_local_details() {
-        assert!(BASE_SYSTEM_PROMPT.contains("mcp__srelens__"));
+        assert!(BASE_SYSTEM_PROMPT.contains("mcp__lensai__"));
         assert!(BASE_SYSTEM_PROMPT.contains("cluster"));
-        // Must not leak a local path, srelens's own repo, or its branches.
+        // Must not leak a local path, lensai's own repo, or its branches.
         assert!(!BASE_SYSTEM_PROMPT.contains("/Users"));
         assert!(!BASE_SYSTEM_PROMPT.contains("/home"));
         assert!(!BASE_SYSTEM_PROMPT.to_lowercase().contains("repo"));
@@ -767,11 +764,11 @@ mod tests {
         let cfg = McpConfig::http("http://127.0.0.1:8765/mcp", "deadbeef");
         let v = serde_json::to_value(&cfg).unwrap();
         assert_eq!(
-            v["mcpServers"]["srelens"]["url"],
+            v["mcpServers"]["lensai"]["url"],
             "http://127.0.0.1:8765/mcp"
         );
         assert_eq!(
-            v["mcpServers"]["srelens"]["headers"]["Authorization"],
+            v["mcpServers"]["lensai"]["headers"]["Authorization"],
             "Bearer deadbeef"
         );
     }
@@ -782,7 +779,7 @@ mod tests {
             "Why is web-0 failing?",
             "http://127.0.0.1:8765/mcp",
             "deadbeef",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-empty-cwd",
             &[],
             None,
         )
@@ -807,7 +804,7 @@ mod tests {
     /// merges, site deploys…), plus web search, image tools, plugins,
     /// sub-agents and the user's own skills (#215, measured live).
     #[test]
-    fn codex_command_switches_off_every_tool_surface_beyond_srelens() {
+    fn codex_command_switches_off_every_tool_surface_beyond_lensai() {
         let cmd = codex_cmd();
         for feature in ["apps", "goals", "view_image", "image_generation", "plugins"] {
             assert!(
@@ -830,7 +827,7 @@ mod tests {
     #[test]
     fn codex_command_ignores_the_users_config_so_their_mcp_servers_dont_leak_in() {
         // The user's `$CODEX_HOME/config.toml` MCP servers must not stay active
-        // alongside srelens's — that would reopen filesystem/shell/network tools.
+        // alongside lensai's — that would reopen filesystem/shell/network tools.
         let cmd = codex_cmd();
         assert!(cmd.args.contains(&"--ignore-user-config".to_string()));
     }
@@ -842,31 +839,31 @@ mod tests {
         assert!(cmd
             .args
             .windows(2)
-            .any(|w| w[0] == "-C" && w[1] == "/tmp/srelens-empty-cwd"));
+            .any(|w| w[0] == "-C" && w[1] == "/tmp/lensai-empty-cwd"));
     }
 
     #[test]
     fn codex_command_points_the_mcp_config_at_our_server() {
         let cmd = codex_cmd();
         assert!(cmd.args.windows(2).any(|w| {
-            w[0] == "-c" && w[1] == "mcp_servers.srelens.url=\"http://127.0.0.1:8765/mcp\""
+            w[0] == "-c" && w[1] == "mcp_servers.lensai.url=\"http://127.0.0.1:8765/mcp\""
         }));
         assert!(cmd.args.windows(2).any(|w| {
-            w[0] == "-c" && w[1] == "mcp_servers.srelens.bearer_token_env_var=\"SRELENS_MCP_TOKEN\""
+            w[0] == "-c" && w[1] == "mcp_servers.lensai.bearer_token_env_var=\"LENSAI_MCP_TOKEN\""
         }));
     }
 
     /// `codex exec` has no approver, so with the default approval mode every
     /// MCP tool that is not `readOnlyHint` is refused inside Codex ("MCP tool
     /// call requires approval, but approval policy is never", codex-cli
-    /// 0.149.1, seen live on a rollout restart) and srelens's own consent gate
-    /// is never asked. `approve` hands the call to srelens, whose gate decides
+    /// 0.149.1, seen live on a rollout restart) and lensai's own consent gate
+    /// is never asked. `approve` hands the call to lensai, whose gate decides
     /// every write.
     #[test]
-    fn codex_command_hands_every_mcp_call_to_srelens_in_both_builders() {
+    fn codex_command_hands_every_mcp_call_to_lensai_in_both_builders() {
         let pair = [
             "-c",
-            "mcp_servers.srelens.default_tools_approval_mode=\"approve\"",
+            "mcp_servers.lensai.default_tools_approval_mode=\"approve\"",
         ];
         let url = "http://127.0.0.1:8765/mcp";
         let fresh = codex_cmd();
@@ -909,7 +906,7 @@ mod tests {
             "describe these",
             "http://127.0.0.1:8765/mcp",
             "deadbeef",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-empty-cwd",
             &["/tmp/img1.png".to_string(), "/tmp/img2.png".to_string()],
             None,
         );
@@ -926,7 +923,7 @@ mod tests {
             "Why is web-0 failing?",
             "http://127.0.0.1:8765/mcp",
             "deadbeef",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-empty-cwd",
             &["/tmp/img1.png".to_string()],
             None,
         );
@@ -963,7 +960,7 @@ mod tests {
             prompt,
             "http://127.0.0.1:8765/mcp",
             "deadbeef",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-empty-cwd",
             &[],
             None,
         );
@@ -979,7 +976,7 @@ mod tests {
             prompt,
             "http://127.0.0.1:8765/mcp",
             "deadbeef",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-empty-cwd",
             &["/tmp/img1.png".to_string()],
             None,
         );
@@ -1001,7 +998,7 @@ mod tests {
             prompt,
             "http://127.0.0.1:8765/mcp",
             "deadbeef",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-empty-cwd",
             &[],
             None,
         );
@@ -1010,7 +1007,7 @@ mod tests {
             prompt,
             "http://127.0.0.1:8765/mcp",
             "deadbeef",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-empty-cwd",
             &[],
             Some(thread),
         );
@@ -1034,7 +1031,7 @@ mod tests {
             "and this one?",
             "http://127.0.0.1:8765/mcp",
             "deadbeef",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-empty-cwd",
             &["/tmp/img1.png".to_string(), "/tmp/img2.png".to_string()],
             Some(thread),
         );
@@ -1062,11 +1059,11 @@ mod tests {
             "hi",
             "http://127.0.0.1:8765/mcp?x=\"evil\"\\",
             "deadbeef",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-empty-cwd",
             &[],
             None,
         );
-        let expected = "mcp_servers.srelens.url=\"http://127.0.0.1:8765/mcp?x=\\\"evil\\\"\\\\\"";
+        let expected = "mcp_servers.lensai.url=\"http://127.0.0.1:8765/mcp?x=\\\"evil\\\"\\\\\"";
         assert!(cmd
             .args
             .windows(2)
@@ -1077,8 +1074,8 @@ mod tests {
         cursor_command(
             "/usr/bin/cursor-agent",
             "Why is web-0 failing?",
-            "/tmp/srelens-cursor-config",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-cursor-config",
+            "/tmp/lensai-empty-cwd",
             None,
         )
     }
@@ -1094,7 +1091,7 @@ mod tests {
             "--force",
             "--approve-mcps",
             "--workspace",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-empty-cwd",
             "--",
         ]
         .into_iter()
@@ -1126,8 +1123,8 @@ mod tests {
         let cmd = cursor_command(
             "/usr/bin/cursor-agent",
             prompt,
-            "/tmp/srelens-cursor-config",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-cursor-config",
+            "/tmp/lensai-empty-cwd",
             None,
         );
         assert_eq!(cmd.args[cmd.args.len() - 2], "--");
@@ -1143,13 +1140,10 @@ mod tests {
             cmd.env,
             vec![(
                 CURSOR_CONFIG_DIR_ENV.to_string(),
-                "/tmp/srelens-cursor-config".to_string()
+                "/tmp/lensai-cursor-config".to_string()
             )]
         );
-        assert!(cmd
-            .args
-            .iter()
-            .all(|a| !a.contains("srelens-cursor-config")));
+        assert!(cmd.args.iter().all(|a| !a.contains("lensai-cursor-config")));
     }
 
     #[test]
@@ -1157,8 +1151,8 @@ mod tests {
         let cmd = cursor_command(
             "/usr/bin/cursor-agent",
             "and now?",
-            "/tmp/srelens-cursor-config",
-            "/tmp/srelens-empty-cwd",
+            "/tmp/lensai-cursor-config",
+            "/tmp/lensai-empty-cwd",
             Some("sess-123"),
         );
         assert!(cmd.args.windows(2).any(|w| w == ["--resume", "sess-123"]));
@@ -1209,11 +1203,11 @@ mod tests {
         let s = cursor_mcp_json("http://127.0.0.1:8765/mcp", "deadbeef");
         let v: serde_json::Value = serde_json::from_str(&s).unwrap();
         assert_eq!(
-            v["mcpServers"]["srelens"]["url"],
+            v["mcpServers"]["lensai"]["url"],
             "http://127.0.0.1:8765/mcp"
         );
         assert_eq!(
-            v["mcpServers"]["srelens"]["headers"]["Authorization"],
+            v["mcpServers"]["lensai"]["headers"]["Authorization"],
             "Bearer deadbeef"
         );
     }
@@ -1224,7 +1218,7 @@ mod tests {
         let s = cursor_mcp_json("http://127.0.0.1:8765/mcp", token);
         let v: serde_json::Value = serde_json::from_str(&s).unwrap();
         assert_eq!(
-            v["mcpServers"]["srelens"]["headers"]["Authorization"],
+            v["mcpServers"]["lensai"]["headers"]["Authorization"],
             format!("Bearer {token}")
         );
     }
@@ -1403,7 +1397,7 @@ mod tests {
         }
         let plain = codex_cmd();
         assert_eq!(
-            plain.clone().with_model(AgentKind::Srelens, Some("sonnet")),
+            plain.clone().with_model(AgentKind::Lensai, Some("sonnet")),
             plain
         );
     }
@@ -1416,7 +1410,7 @@ mod tests {
         );
         assert_eq!(model_list_args(AgentKind::Cursor), Some(&["models"][..]));
         assert_eq!(model_list_args(AgentKind::Claude), None);
-        assert_eq!(model_list_args(AgentKind::Srelens), None);
+        assert_eq!(model_list_args(AgentKind::Lensai), None);
     }
 
     #[test]

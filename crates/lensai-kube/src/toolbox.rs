@@ -4,7 +4,7 @@
 //! `kubectl oidc-login` fails when `kubectl-oidc_login` isn't installed. This
 //! module reads the exec-auth blocks of loaded kubeconfigs and turns each
 //! context into the set of external binaries it depends on, classified by
-//! whether srelens can install them (kubectl / krew plugins) or only report
+//! whether lensai can install them (kubectl / krew plugins) or only report
 //! them (cloud CLIs). Resolution of those requirements against the app's PATH
 //! is a separate step; this half is pure string work and fully unit-tested.
 
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// What kind of tool a requirement is — decides whether srelens can fix it.
+/// What kind of tool a requirement is — decides whether lensai can fix it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RequirementKind {
     /// The `kubectl` binary itself.
@@ -26,7 +26,7 @@ pub enum RequirementKind {
     /// (dashes, e.g. `oidc-login`); the binary it installs is in
     /// [`Requirement::binary`] (`kubectl-oidc_login`).
     KrewPlugin { plugin: String },
-    /// A tool srelens does not manage (cloud CLI, custom binary): detected and
+    /// A tool lensai does not manage (cloud CLI, custom binary): detected and
     /// reported with a vendor link, never installed.
     External,
 }
@@ -170,7 +170,7 @@ struct RawExec {
 /// rest of the crate). A hit in `app_path` is usable now; a hit only in
 /// `system_path` is present-but-not-visible-to-the-app.
 pub struct SearchPaths {
-    /// The app's effective PATH (post `fix-path-env`) plus `~/.srelens/bin` and
+    /// The app's effective PATH (post `fix-path-env`) plus `~/.lensai/bin` and
     /// `~/.krew/bin`.
     pub app_path: String,
     /// Broader locations a tool might live in that the app doesn't search.
@@ -286,18 +286,26 @@ pub fn diagnose(
     }
 }
 
+/// The managed dirs searched before the app PATH: lensAI's own bin dir, then the one the app
+/// installed tools into before the rename from srelens (so those tools still count as managed),
+/// then krew's.
+fn managed_dirs(home: &str) -> [PathBuf; 3] {
+    [
+        PathBuf::from(home).join(".lensai/bin"),
+        PathBuf::from(home).join(".srelens/bin"),
+        PathBuf::from(home).join(".krew/bin"),
+    ]
+}
+
 impl SearchPaths {
     /// Build from the process environment: the app PATH (already resolved by
-    /// `fix-path-env` at startup) with the managed dirs `~/.srelens/bin` and
+    /// `fix-path-env` at startup) with the managed dirs `~/.lensai/bin` and
     /// `~/.krew/bin` prepended, plus common system locations that back the
     /// "present but not on the app PATH" check.
     pub fn from_env() -> SearchPaths {
         let home = std::env::var("HOME").unwrap_or_default();
         let path = std::env::var_os("PATH").unwrap_or_default();
-        let managed = [
-            PathBuf::from(&home).join(".srelens/bin"),
-            PathBuf::from(&home).join(".krew/bin"),
-        ];
+        let managed = managed_dirs(&home);
         let app_dirs = managed.iter().cloned().chain(std::env::split_paths(&path));
         let system_dirs = ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin"]
             .iter()
@@ -330,7 +338,7 @@ pub struct RequirementStatusDto {
     pub kind: String,
     /// The krew plugin name when `kind == krew-plugin`.
     pub plugin: Option<String>,
-    /// Whether srelens can install it (kubectl or a krew plugin).
+    /// Whether lensai can install it (kubectl or a krew plugin).
     pub installable: bool,
     /// `found` | `not-on-app-path` | `missing`.
     pub status: String,
@@ -435,10 +443,10 @@ use crate::toolbox_install::{
     KREW_LATEST_RELEASE_URL, KUBECTL_STABLE_URL,
 };
 
-/// The directory srelens installs managed tools into: `~/.srelens/bin`.
-pub fn srelens_bin_dir() -> PathBuf {
+/// The directory lensai installs managed tools into: `~/.lensai/bin`.
+pub fn lensai_bin_dir() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_default();
-    PathBuf::from(home).join(".srelens").join("bin")
+    PathBuf::from(home).join(".lensai").join("bin")
 }
 
 /// Where krew installs its shim (`kubectl-krew`) and plugin binaries.
@@ -447,7 +455,7 @@ pub fn krew_bin_dir() -> PathBuf {
     PathBuf::from(home).join(".krew").join("bin")
 }
 
-/// The tools srelens can manage, in display order.
+/// The tools lensai can manage, in display order.
 const MANAGED_TOOLS: [&str; 3] = ["kubectl", "krew", "helm"];
 
 /// One managed tool's inventory entry for the Toolbox "Tools" section.
@@ -463,7 +471,7 @@ pub struct ToolStatusDto {
     pub installed: bool,
     pub path: Option<String>,
     pub version: Option<String>,
-    /// `managed` (srelens installed it under a managed dir) or `system`.
+    /// `managed` (lensai installed it under a managed dir) or `system`.
     pub source: Option<String>,
     /// The size in bytes of the file at `path`. `None` when the tool isn't
     /// installed (no path to size) and also `None` when it is but the path
@@ -503,8 +511,8 @@ pub fn first_semver(text: &str) -> Option<String> {
     None
 }
 
-/// `managed` when the resolved binary lives under one of the srelens-managed
-/// dirs (`~/.srelens/bin`, `~/.krew/bin`), else `system`.
+/// `managed` when the resolved binary lives under one of the lensai-managed
+/// dirs (`~/.lensai/bin`, `~/.krew/bin`), else `system`.
 fn tool_source(path: &Path, managed_dirs: &[PathBuf]) -> &'static str {
     if managed_dirs.iter().any(|dir| path.starts_with(dir)) {
         "managed"
@@ -516,7 +524,7 @@ fn tool_source(path: &Path, managed_dirs: &[PathBuf]) -> &'static str {
 /// The size in bytes of the file at `path`, or `None` if it can't be read.
 ///
 /// Uses `fs::metadata`, which follows symlinks, deliberately: entries under
-/// `~/.srelens/bin` and `/usr/local/bin` are frequently symlinks (a Homebrew
+/// `~/.lensai/bin` and `/usr/local/bin` are frequently symlinks (a Homebrew
 /// shim, a version-pinned install), and a link's own length is a handful of
 /// bytes — a number that looks like a real answer and is wrong. We want the
 /// size of the binary the tool actually runs, so we follow the link.
@@ -529,7 +537,7 @@ fn tool_size(path: &Path) -> Option<u64> {
 }
 
 /// Read-only capability: inventory the managed CLI toolchain (kubectl, krew,
-/// helm) — whether each is installed, where, its version, and whether srelens
+/// helm) — whether each is installed, where, its version, and whether lensai
 /// manages it. The resolution environment is injected so it's deterministic
 /// under test; production supplies [`SearchPaths::from_env`], a real filesystem
 /// check, and a per-tool version probe.
@@ -546,7 +554,7 @@ pub fn status_capability(
     Capability::typed::<StatusIn, StatusOut, _, _>(
         "toolbox.status",
         "inventory the managed CLI toolchain (kubectl, krew, helm): whether each \
-         is installed, its path and version, and whether srelens manages it",
+         is installed, its path and version, and whether lensai manages it",
         Annotations::READ_ONLY,
         move |_input: StatusIn| {
             let search = search.clone();
@@ -665,7 +673,7 @@ where
 }
 
 /// Confirm-gated capability: download the latest stable kubectl into
-/// `~/.srelens/bin`, verified against dl.k8s.io's published checksum. `fetch`
+/// `~/.lensai/bin`, verified against dl.k8s.io's published checksum. `fetch`
 /// (a blocking HTTP GET) is injected so the capability is testable without a
 /// real network; production supplies a reqwest-backed one at registration.
 pub fn install_kubectl_capability<F>(install_dir: PathBuf, fetch: F) -> Capability
@@ -674,7 +682,7 @@ where
 {
     Capability::typed::<InstallKubectlIn, InstallToolOut, _, _>(
         "toolbox.installKubectl",
-        "download the latest stable kubectl into ~/.srelens/bin, verified against \
+        "download the latest stable kubectl into ~/.lensai/bin, verified against \
          the dl.k8s.io checksum",
         Annotations::MUTATING,
         move |_input: InstallKubectlIn| {
@@ -697,7 +705,7 @@ where
 pub struct InstallHelmIn {}
 
 /// Confirm-gated capability: download the latest helm release into
-/// `~/.srelens/bin`, verified against helm's published checksum. Version is
+/// `~/.lensai/bin`, verified against helm's published checksum. Version is
 /// resolved from GitHub's latest-release API (helm has no `stable.txt`).
 pub fn install_helm_capability<F>(install_dir: PathBuf, fetch: F) -> Capability
 where
@@ -705,7 +713,7 @@ where
 {
     Capability::typed::<InstallHelmIn, InstallToolOut, _, _>(
         "toolbox.installHelm",
-        "download the latest helm release into ~/.srelens/bin, verified against \
+        "download the latest helm release into ~/.lensai/bin, verified against \
          its published checksum",
         Annotations::MUTATING,
         move |_input: InstallHelmIn| {
@@ -1255,7 +1263,7 @@ users:
     #[tokio::test]
     async fn status_inventories_installed_and_missing_managed_tools() {
         let dir = tempfile::tempdir().unwrap();
-        let managed = dir.path().join(".srelens/bin");
+        let managed = dir.path().join(".lensai/bin");
         std::fs::create_dir_all(&managed).unwrap();
         std::fs::write(managed.join(exe("kubectl")), b"#!/bin/sh\n").unwrap();
 
@@ -1299,9 +1307,9 @@ users:
     #[tokio::test]
     async fn status_follows_a_symlink_to_report_the_targets_size_not_the_links() {
         let dir = tempfile::tempdir().unwrap();
-        let managed = dir.path().join(".srelens/bin");
+        let managed = dir.path().join(".lensai/bin");
         std::fs::create_dir_all(&managed).unwrap();
-        // `~/.srelens/bin` entries are typically symlinks to a real download;
+        // `~/.lensai/bin` entries are typically symlinks to a real download;
         // the link itself is only a handful of bytes.
         let target = dir.path().join("kubectl-v1.30.2");
         std::fs::write(&target, vec![0u8; 5000]).unwrap();
@@ -1358,7 +1366,7 @@ users:
                 app_path: sysbin.to_string_lossy().into_owned(),
                 system_path: String::new(),
             },
-            vec![dir.path().join(".srelens/bin")], // managed dir, not where helm lives
+            vec![dir.path().join(".lensai/bin")], // managed dir, not where helm lives
             |p| p.is_file(),
             |_name, _p| None,
         );
@@ -1765,5 +1773,18 @@ users:
 "#;
         let names: Vec<_> = reqs(yaml).into_iter().map(|c| c.context).collect();
         assert_eq!(names, vec!["b", "a"]);
+    }
+}
+
+#[cfg(test)]
+mod managed_dir_migration_tests {
+    use super::*;
+
+    #[test]
+    fn tools_installed_before_the_rename_stay_in_a_managed_dir() {
+        let dirs = managed_dirs("/home/u");
+        assert_eq!(dirs[0], PathBuf::from("/home/u/.lensai/bin"));
+        assert!(dirs.contains(&PathBuf::from("/home/u/.srelens/bin")));
+        assert!(dirs.contains(&PathBuf::from("/home/u/.krew/bin")));
     }
 }

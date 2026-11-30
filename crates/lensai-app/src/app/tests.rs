@@ -155,7 +155,7 @@ fn hanging_backend() -> FixtureBackend {
         source: "~/.kube/edge.yaml".into(),
         is_current: false,
     };
-    // A watch that never answers: the srelens gap for an unreachable cluster.
+    // A watch that never answers: the lensai gap for an unreachable cluster.
     let scenario = Scenario {
         namespaces: vec![Step::Hang],
         pods: vec![Step::Hang],

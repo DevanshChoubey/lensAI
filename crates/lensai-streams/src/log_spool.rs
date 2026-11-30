@@ -396,7 +396,7 @@ fn create_private_file(path: &Path) -> io::Result<File> {
 pub const MIN_SPOOL_BYTES: u64 = 16 * 1024 * 1024;
 /// The desktop's ceiling: the largest size its setting offers.
 pub const DESKTOP_SPOOL_CEILING: u64 = 4 * 1024 * 1024 * 1024;
-const ROOT_PREFIX: &str = "srelens-logs-";
+const ROOT_PREFIX: &str = "lensai-logs-";
 const LOCK_FILE: &str = ".lock";
 
 enum Root {
@@ -544,7 +544,7 @@ fn make_process_root(base: &Path) -> io::Result<MadeRoot> {
 }
 
 /// Remove the spool roots under `base` whose process is gone: those whose lock
-/// this process can take, or that never got one. A running srelens holds its
+/// this process can take, or that never got one. A running lensai holds its
 /// own lock, so its spools stay — dev builds with other identifiers included.
 pub fn sweep_stale(base: &Path) {
     let Ok(entries) = fs::read_dir(base) else {
@@ -1023,7 +1023,7 @@ mod tests {
         let root = only_root(tmp.path());
         let name = root.file_name().unwrap().to_string_lossy().into_owned();
         assert!(
-            name.starts_with(&format!("srelens-logs-{}-", std::process::id())),
+            name.starts_with(&format!("lensai-logs-{}-", std::process::id())),
             "{name}"
         );
         assert_eq!((a, b), (root.join("0"), root.join("1")));
@@ -1072,11 +1072,11 @@ mod tests {
         live.next_stream_dir().unwrap();
         let live_root = only_root(tmp.path());
         // A dead process's root: its lock file is there, and nobody holds it.
-        let dead = tmp.path().join("srelens-logs-1-deadbeef");
+        let dead = tmp.path().join("lensai-logs-1-deadbeef");
         fs::create_dir(&dead).unwrap();
         fs::write(dead.join(".lock"), b"").unwrap();
         // Killed between making the root and its lock.
-        let bare = tmp.path().join("srelens-logs-2-cafef00d");
+        let bare = tmp.path().join("lensai-logs-2-cafef00d");
         fs::create_dir(&bare).unwrap();
         let other = tmp.path().join("something-else");
         fs::create_dir(&other).unwrap();
@@ -1086,7 +1086,7 @@ mod tests {
         assert!(live_root.is_dir(), "a running process keeps its spools");
         assert!(!dead.exists());
         assert!(!bare.exists());
-        assert!(other.is_dir(), "only srelens-logs-* is ours to sweep");
+        assert!(other.is_dir(), "only lensai-logs-* is ours to sweep");
     }
 
     #[cfg(unix)]

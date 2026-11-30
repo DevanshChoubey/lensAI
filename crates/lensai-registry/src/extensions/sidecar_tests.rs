@@ -2,7 +2,7 @@
 //! `lensai_plugin_host::sidecar::CapabilityBroker` in front of the
 //! `extensions.read`, `extensions.resource` and `extensions.action` this module
 //! registers, so every refusal here is the one the UI gets. The last test runs
-//! a whole supervisor with a scripted sidecar and reads every byte srelens
+//! a whole supervisor with a scripted sidecar and reads every byte lensai
 //! wrote to it, for the credentials that must never be there.
 use super::tests::{fake_core, manifest};
 use super::*;
@@ -538,7 +538,7 @@ async fn network_http_is_reached_through_the_broker_with_the_secret_injected_and
 }
 
 /// Answers the host's lifecycle calls, then makes `script`'s calls one at a
-/// time, recording every line srelens writes to it and every answer it gets.
+/// time, recording every line lensai writes to it and every answer it gets.
 #[derive(Clone)]
 struct Scripted {
     script: Vec<(&'static str, Value)>,
@@ -644,7 +644,7 @@ impl Launcher for Scripted {
     }
 }
 
-/// Run `script` in a supervised sidecar of `app` and return what srelens wrote
+/// Run `script` in a supervised sidecar of `app` and return what lensai wrote
 /// to it, and the answers its calls got.
 async fn run(host: &Host, app: &str, script: Vec<(&'static str, Value)>) -> (String, Vec<Value>) {
     let sidecar = Scripted::new(script);
@@ -677,7 +677,7 @@ async fn run(host: &Host, app: &str, script: Vec<(&'static str, Value)>) -> (Str
     (heard, answers)
 }
 
-/// What #573 promises most plainly: nothing srelens writes on a sidecar's pipe
+/// What #573 promises most plainly: nothing lensai writes on a sidecar's pipe
 /// carries a kubeconfig, a token or a secret's value. Every kind of call is
 /// made, answered and refused, and the whole of what the host wrote is read.
 #[tokio::test(flavor = "multi_thread")]
@@ -787,7 +787,7 @@ fn removing_an_app_removes_its_data_directory_and_keeps_the_others() {
     super::tests::install(&path, fake_core());
     let kept = DataDir::for_app(&root, WRITER).unwrap();
     std::fs::write(kept.path().join("cache.db"), "x").unwrap();
-    // Left behind by an app removed while srelens was not running.
+    // Left behind by an app removed while lensai was not running.
     let stale = DataDir::for_app(&root, "org.example.gone").unwrap();
     super::tests::configure(
         &path,

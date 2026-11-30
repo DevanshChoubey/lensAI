@@ -218,7 +218,7 @@ impl GitHub {
         let mut builder = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(TOTAL_TIMEOUT)
-            .user_agent("srelens");
+            .user_agent("lensai");
         if base.starts_with("http://127.0.0.1") {
             builder = builder.no_proxy();
         }
@@ -651,7 +651,7 @@ mod tests {
         base: String,
         #[expect(
             clippy::type_complexity,
-            reason = "imported from srelens as is; a named type is planned in docs/plans/imported-backend.md"
+            reason = "imported from lensai as is; a named type is planned in docs/plans/imported-backend.md"
         )]
         seen: Arc<Mutex<Vec<(String, Option<String>)>>>,
     }

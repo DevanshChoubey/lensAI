@@ -1,5 +1,5 @@
 //! Every method of the protocol, once: who sends it and whether it is
-//! answered. The schema's `x-srelens-methods` is generated from this table
+//! answered. The schema's `x-lensai-methods` is generated from this table
 //! and the one beside the schema generator that gives each method's params
 //! and result types (behind the `schema` feature), and [`is_reserved`] reads
 //! this one.
@@ -78,7 +78,7 @@ const fn notification(name: &'static str, direction: Direction) -> MethodSpec {
 use Direction::{Both, HostToSidecar, SidecarToHost};
 
 /// Every method, in the order `docs/extensions/sidecar-protocol.md` gives
-/// them. An app operation is a request from srelens with any method name
+/// them. An app operation is a request from lensai with any method name
 /// that is not reserved, and any params; it has no entry.
 pub static METHODS: &[MethodSpec] = &[
     request(method::INITIALIZE, HostToSidecar),
@@ -106,7 +106,7 @@ pub static METHODS: &[MethodSpec] = &[
 /// Whether `name` is one of the host's own methods, which an app request may
 /// not name: an app-facing path that forwarded `shutdown` would let a caller
 /// stop the sidecar, and one that forwarded `stream/data` would forge frames.
-/// That is every method srelens sends, and anything under `$/`, `stream/` or
+/// That is every method lensai sends, and anything under `$/`, `stream/` or
 /// `tunnel/`, the protocol's own namespaces.
 pub fn is_reserved(name: &str) -> bool {
     name.starts_with("$/")

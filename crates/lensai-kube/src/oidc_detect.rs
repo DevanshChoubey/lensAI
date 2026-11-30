@@ -1,4 +1,4 @@
-//! Detect a kubeconfig user's OIDC settings so srelens can run the flow itself
+//! Detect a kubeconfig user's OIDC settings so lensai can run the flow itself
 //! (Headlamp-style) instead of relying on a `kubelogin`/`oidc-login` exec
 //! plugin that can't run headlessly. Recognises the legacy
 //! `auth-provider: oidc` block and the `exec` kubelogin plugin's args.
@@ -71,9 +71,9 @@ fn exec_flag(args: &[String], flag: &str) -> Option<String> {
     None
 }
 
-/// Env-var marker srelens stamps into the `exec` block of kubeconfigs it
-/// synthesizes from the "Add cluster" OIDC form. It lets srelens tell apart a
-/// cluster the user added *through srelens* (which should use the managed
+/// Env-var marker lensai stamps into the `exec` block of kubeconfigs it
+/// synthesizes from the "Add cluster" OIDC form. It lets lensai tell apart a
+/// cluster the user added *through lensai* (which should use the managed
 /// browser sign-in) from a pre-existing kubeconfig context that uses its own
 /// `kubectl` exec plugin (kubelogin/aws/gke — which must be left to run
 /// natively). `kubelogin` ignores unknown env vars, so the marker is inert to
@@ -83,30 +83,37 @@ fn exec_flag(args: &[String], flag: &str) -> Option<String> {
 /// file the user controls, so an uploaded kubeconfig can set it and opt itself
 /// into the managed flow. That is no worse than the user editing any other
 /// kubeconfig field, but never use it to make an authorization decision.
-pub const SRELENS_MANAGED_OIDC_ENV: &str = "SRELENS_MANAGED_OIDC";
+pub const LENSAI_MANAGED_OIDC_ENV: &str = "LENSAI_MANAGED_OIDC";
 
-/// True when a kubeconfig user's `exec` block carries srelens's managed-OIDC
-/// marker (see [`SRELENS_MANAGED_OIDC_ENV`]) — i.e. srelens synthesized it from
+/// The marker before the rename from srelens: a kubeconfig written by the old app still counts.
+pub const LEGACY_MANAGED_OIDC_ENV: &str = "SRELENS_MANAGED_OIDC";
+
+/// True when a kubeconfig user's `exec` block carries lensai's managed-OIDC
+/// marker (see [`LENSAI_MANAGED_OIDC_ENV`]) — i.e. lensai synthesized it from
 /// the Add-cluster form. Only such contexts should be routed to the managed
 /// cluster sign-in; everything else keeps its native auth.
-pub fn is_srelens_managed_oidc(auth: &kube::config::AuthInfo) -> bool {
+pub fn is_lensai_managed_oidc(auth: &kube::config::AuthInfo) -> bool {
     let Some(exec) = &auth.exec else {
         return false;
     };
     exec.env.as_ref().is_some_and(|env| {
-        env.iter()
-            .any(|e| e.get("name").map(String::as_str) == Some(SRELENS_MANAGED_OIDC_ENV))
+        env.iter().any(|e| {
+            matches!(
+                e.get("name").map(String::as_str),
+                Some(LENSAI_MANAGED_OIDC_ENV | LEGACY_MANAGED_OIDC_ENV)
+            )
+        })
     })
 }
 
 /// Detect OIDC settings from a kubeconfig user, or None if it isn't OIDC.
 ///
-/// This answers "what OIDC config does this user describe?", NOT "should srelens
-/// manage it" — callers gate on [`is_srelens_managed_oidc`] first. Since the
-/// marker lives in an `exec` block and srelens only ever synthesizes the `exec`
+/// This answers "what OIDC config does this user describe?", NOT "should lensai
+/// manage it" — callers gate on [`is_lensai_managed_oidc`] first. Since the
+/// marker lives in an `exec` block and lensai only ever synthesizes the `exec`
 /// form, the legacy `auth-provider: oidc` branch below is currently reachable
 /// only from tests; it is kept so the detector stays complete for kubeconfigs
-/// srelens didn't write (diagnostics, and any future opt-in path).
+/// lensai didn't write (diagnostics, and any future opt-in path).
 pub fn detect_oidc_user(auth: &kube::config::AuthInfo) -> Option<OidcClusterConfig> {
     // 1) Legacy auth-provider: oidc
     if let Some(ap) = &auth.auth_provider {
@@ -310,7 +317,7 @@ users:
     #[test]
     fn azure_kubelogin_without_oidc_flags_is_none() {
         // Azure kubelogin (same binary name, different flags) is a different
-        // auth flow srelens can't manage — must not be mis-detected as OIDC.
+        // auth flow lensai can't manage — must not be mis-detected as OIDC.
         let yaml = r#"apiVersion: v1
 kind: Config
 users:
@@ -342,8 +349,8 @@ users:
     }
 
     #[test]
-    fn is_srelens_managed_oidc_requires_the_marker() {
-        // srelens-form-added: exec with the SRELENS_MANAGED_OIDC env marker.
+    fn is_lensai_managed_oidc_requires_the_marker() {
+        // lensai-form-added: exec with the LENSAI_MANAGED_OIDC env marker.
         let marked = r#"apiVersion: v1
 kind: Config
 users:
@@ -353,9 +360,9 @@ users:
       command: kubelogin
       args: [get-token, --oidc-issuer-url=https://idp, --oidc-client-id=k8s]
       env:
-      - {name: SRELENS_MANAGED_OIDC, value: "1"}
+      - {name: LENSAI_MANAGED_OIDC, value: "1"}
 "#;
-        assert!(is_srelens_managed_oidc(&auth_of(marked)));
+        assert!(is_lensai_managed_oidc(&auth_of(marked)));
 
         // A user's own kubelogin cluster: same exec shape, no marker → native.
         let plain = r#"apiVersion: v1
@@ -367,10 +374,10 @@ users:
       command: kubelogin
       args: [get-token, --oidc-issuer-url=https://idp, --oidc-client-id=k8s]
 "#;
-        assert!(!is_srelens_managed_oidc(&auth_of(plain)));
+        assert!(!is_lensai_managed_oidc(&auth_of(plain)));
 
         // No exec at all → native.
         let token = "apiVersion: v1\nkind: Config\nusers:\n- name: u\n  user: {token: static}\n";
-        assert!(!is_srelens_managed_oidc(&auth_of(token)));
+        assert!(!is_lensai_managed_oidc(&auth_of(token)));
     }
 }

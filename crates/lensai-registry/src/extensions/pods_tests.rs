@@ -1523,7 +1523,7 @@ const FORWARD_PAYLOAD: &str = include_str!(
     "../../../../testdata/backend/packages/core/src/lib/extension-stream-port-forward.json"
 );
 
-/// What `@srelens/core` sends, byte for byte: `extensionStreams.test.ts`
+/// What `@lensai/core` sends, byte for byte: `extensionStreams.test.ts`
 /// holds the wrapper to these same files. The snake_case spellings are refused.
 #[test]
 fn the_wrappers_pod_payloads_deserialize_and_snake_case_is_rejected() {

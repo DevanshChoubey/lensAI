@@ -177,7 +177,7 @@ fn tool_call(v: &serde_json::Value) -> Vec<AgentEvent> {
 
 /// Cursor nests the actual outcome under `result`. A tool blocked by the
 /// sandbox deny-list reports the denial under `result.permissionDenied` (e.g.
-/// a `shell`/`read` call refused because the srelens box denies local tools) —
+/// a `shell`/`read` call refused because the lensai box denies local tools) —
 /// surface that as `Denied` so the UI shows the box working, not a spurious
 /// "ok". A genuine failure reports `result.error`/`isError`/`is_error` and maps
 /// to `Error`. Everything else is `Ok`.
@@ -451,7 +451,7 @@ mod tests {
 
     #[test]
     fn an_mcp_consent_refusal_is_denied_not_error() {
-        // The srelens MCP server's refusal text (see `DENIED_PREFIX`) rides in
+        // The lensai MCP server's refusal text (see `DENIED_PREFIX`) rides in
         // the errored result — the user's "no", not a failed execution.
         let out = parse_line(
             r#"{"type":"tool_call","subtype":"completed","call_id":"c2","tool_call":{"mcpToolCall":{"result":{"isError":true,"content":[{"type":"text","text":"consent denied: user declined `k8s.deletePod`"}]}}}}"#,

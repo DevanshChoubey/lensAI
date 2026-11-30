@@ -768,7 +768,7 @@ pub(crate) enum AdvertisementLookup {
 #[cfg(test)]
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported from lensai as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 pub(crate) fn build_cilium_bgp_summary(
     pool_items: Vec<DynamicObject>,
@@ -1308,7 +1308,7 @@ pub(crate) fn build_cilium_bgp_summary_from(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "imported from srelens as is; splitting the signature is planned in docs/plans/imported-backend.md"
+    reason = "imported from lensai as is; splitting the signature is planned in docs/plans/imported-backend.md"
 )]
 fn update_or_insert_neighbor(
     neighbors: &mut Vec<BgpNeighbor>,

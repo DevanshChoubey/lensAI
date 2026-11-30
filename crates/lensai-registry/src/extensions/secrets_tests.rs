@@ -338,7 +338,7 @@ async fn setting_a_secret_needs_the_secret_store_grant() {
     assert!(!on_disk(&path).contains("secretRef"));
 }
 
-/// Review of #543: #691 shipped in the pre-release `srelens-v0.15.1-185`,
+/// Review of #543: #691 shipped in the pre-release `lensai-v0.15.1-185`,
 /// where a manifest could declare a `secret-reference` without requesting
 /// `extension.secretStore`. An app that requires `^0.4` without the
 /// permission keeps working — it is not quarantined on upgrade — and simply

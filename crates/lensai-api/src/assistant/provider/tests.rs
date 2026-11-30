@@ -1,6 +1,6 @@
 //! Provider tests against a loopback server started inside each test. Provenance, in general:
 //! the status meanings are `derived` from RFC 9110 and RFC 6585 (see `status.rs`); the stream and
-//! models bodies under `testdata/provider/` are hand-written from the shapes srelens's parsers
+//! models bodies under `testdata/provider/` are hand-written from the shapes lensai's parsers
 //! read, so the vendors' real bodies are `pending`; the request properties (one call, no body,
 //! which headers) are `derived` from the Wave 7 plan, rule D6 and rule D7.
 
@@ -309,7 +309,7 @@ async fn a_complete_stream_for_each_kind_yields_its_text_and_a_clean_stop() {
             ("POST", path),
             "{kind:?}"
         );
-        // Our system prompt, not srelens's, is what is sent.
+        // Our system prompt, not lensai's, is what is sent.
         let sent = String::from_utf8_lossy(&seen[0].body).into_owned();
         assert!(
             sent.contains("SYSTEM") && !sent.contains("srelens"),
@@ -320,7 +320,7 @@ async fn a_complete_stream_for_each_kind_yields_its_text_and_a_clean_stop() {
 
 #[tokio::test]
 async fn the_key_goes_in_the_providers_header_and_nowhere_else() {
-    // provenance: pending for the header names (srelens's `auth_headers`, not checked against
+    // provenance: pending for the header names (lensai's `auth_headers`, not checked against
     // the vendors' docs); the placement rules are derived from rule D7.
     let cases = [
         (Kind::Anthropic, OPENAI_OK, "x-api-key", KEY.to_owned()),

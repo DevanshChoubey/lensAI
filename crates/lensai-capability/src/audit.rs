@@ -671,7 +671,7 @@ const UNSCRUBBABLE: &str = "<redacted: the message could not be scrubbed>";
 /// after an incident, so that collapse turned a permissions change or a
 /// filesystem fault into a clean bill of health. `NotFound` is the single
 /// outcome still swallowed, because a fresh install genuinely has no log: it is
-/// the one absence that is a fact rather than a gap in what srelens knows.
+/// the one absence that is a fact rather than a gap in what lensai knows.
 pub fn tail(path: &std::path::Path, limit: usize) -> std::io::Result<Vec<Value>> {
     /// Generous next to a realistic `limit` (tens of entries at a few hundred
     /// bytes each) while staying a small fraction of the 5 MB cap.
@@ -722,7 +722,7 @@ pub fn tail(path: &std::path::Path, limit: usize) -> std::io::Result<Vec<Value>>
 ///
 /// **The log is not new.** `audit.jsonl` shipped well before #555 split
 /// `source` out of `transport` and gave `outcome` a three-word vocabulary, so
-/// an installed copy of srelens has lines on disk reading `"outcome": "error"`
+/// an installed copy of lensai has lines on disk reading `"outcome": "error"`
 /// with no `source`, `app`, `cluster` or `resource` at all. Those are real
 /// records of real calls and the pane has to keep showing them — and show them
 /// *right*: the pane's verdict falls through an outcome it does not recognise
@@ -872,7 +872,7 @@ impl AuditSink for JsonlAuditLog {
             }
         } else {
             eprintln!(
-                "srelens: could not write the capability audit log at {}",
+                "lensai: could not write the capability audit log at {}",
                 self.path.display()
             );
         }
@@ -996,7 +996,7 @@ mod tests {
 
     #[test]
     fn writes_one_json_line_per_record() {
-        let dir = std::env::temp_dir().join(format!("srelens-audit-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-audit-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("a.jsonl");
         let _ = std::fs::remove_file(&path);
@@ -1027,7 +1027,7 @@ mod tests {
     /// `null` when it did not — so a reader never tells absent from unknown.
     #[test]
     fn a_line_carries_the_result_size_or_null() {
-        let dir = std::env::temp_dir().join(format!("srelens-audit-size-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-audit-size-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("size.jsonl");
         let _ = std::fs::remove_file(&path);
@@ -1077,7 +1077,7 @@ mod tests {
 
     #[test]
     fn tail_returns_the_newest_entries_first() {
-        let dir = std::env::temp_dir().join(format!("srelens-tail-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-tail-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("t.jsonl");
         let _ = std::fs::remove_file(&path);
@@ -1096,7 +1096,7 @@ mod tests {
     /// first one. This is the only I/O outcome `tail` is entitled to swallow.
     #[test]
     fn tail_of_a_missing_log_is_an_empty_trail_and_not_an_error() {
-        let out = tail(std::path::Path::new("/nonexistent/srelens/audit.jsonl"), 50)
+        let out = tail(std::path::Path::new("/nonexistent/lensai/audit.jsonl"), 50)
             .expect("an absent log is a fresh install, not a failure");
         assert!(
             out.is_empty(),
@@ -1117,7 +1117,7 @@ mod tests {
     /// test would then pass by reading the file it meant to be refused.
     #[test]
     fn tail_of_a_log_that_cannot_be_read_is_an_error_not_an_empty_trail() {
-        let dir = std::env::temp_dir().join(format!("srelens-tailunread-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-tailunread-{}", std::process::id()));
         let path = dir.join("as-a-directory.jsonl");
         std::fs::create_dir_all(&path).unwrap();
 
@@ -1133,11 +1133,11 @@ mod tests {
 
     /// The `File::open` half of the same property, on a refusal that is not
     /// `NotFound`: the log's parent is a regular file, so opening it fails with
-    /// ENOTDIR. A fresh install's absent log and a log srelens cannot get at
+    /// ENOTDIR. A fresh install's absent log and a log lensai cannot get at
     /// are different answers and this is the one that must not be silent.
     #[test]
     fn tail_of_a_log_that_cannot_be_opened_is_an_error_not_an_empty_trail() {
-        let dir = std::env::temp_dir().join(format!("srelens-tailopen-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-tailopen-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let blocker = dir.join("not-a-directory");
         std::fs::write(&blocker, "i am a file\n").unwrap();
@@ -1155,7 +1155,7 @@ mod tests {
     /// caller asks for far more rows than exist.
     #[test]
     fn tail_reads_only_a_bounded_window_from_the_end() {
-        let dir = std::env::temp_dir().join(format!("srelens-tailwin-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-tailwin-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("big.jsonl");
         let _ = std::fs::remove_file(&path);
@@ -1181,7 +1181,7 @@ mod tests {
     /// and must be dropped rather than surfacing as a missing row or an error.
     #[test]
     fn tail_discards_the_partial_line_at_the_window_boundary() {
-        let dir = std::env::temp_dir().join(format!("srelens-tailfrag-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-tailfrag-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("frag.jsonl");
         let _ = std::fs::remove_file(&path);
@@ -1219,7 +1219,7 @@ mod tests {
     #[test]
     fn audit_log_is_owner_only() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("srelens-audit-perm-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-audit-perm-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("perm.jsonl");
         let _ = std::fs::remove_file(&path);
@@ -1241,7 +1241,7 @@ mod tests {
     #[test]
     fn audit_log_tightens_loose_permissions_on_an_existing_file() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("srelens-audit-perm2-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-audit-perm2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("loose.jsonl");
         std::fs::write(&path, "{}\n").unwrap();
@@ -1259,7 +1259,7 @@ mod tests {
 
     #[test]
     fn rotates_once_past_the_cap() {
-        let dir = std::env::temp_dir().join(format!("srelens-rot-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-rot-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("b.jsonl");
         let _ = std::fs::remove_file(&path);
@@ -1851,13 +1851,13 @@ mod tests {
     }
 
     /// The upgrade case, written as the old format actually wrote it. An
-    /// installed srelens has these lines on disk — `audit.jsonl` predates
+    /// installed lensai has these lines on disk — `audit.jsonl` predates
     /// #555 — and the pane's verdict falls through an unrecognised outcome to
     /// "allowed", so without this a failed call from before the upgrade would
     /// render as one that went through.
     #[test]
     fn a_record_from_before_the_source_field_reads_as_a_failed_mcp_call() {
-        let dir = std::env::temp_dir().join(format!("srelens-legacy-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-legacy-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("legacy.jsonl");
         let _ = std::fs::remove_file(&path);
@@ -1913,7 +1913,7 @@ mod tests {
     /// never ran, so it is a rejection and not a failure.
     #[test]
     fn a_legacy_denied_record_reads_as_rejected_not_failed() {
-        let dir = std::env::temp_dir().join(format!("srelens-legacy2-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-legacy2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("denied.jsonl");
         let _ = std::fs::remove_file(&path);
@@ -1938,7 +1938,7 @@ mod tests {
     /// current `failed` must not be confused with a legacy `error`.
     #[test]
     fn a_current_record_passes_through_the_upgrade_untouched() {
-        let dir = std::env::temp_dir().join(format!("srelens-legacy3-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-legacy3-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("current.jsonl");
         let _ = std::fs::remove_file(&path);
@@ -1975,7 +1975,7 @@ mod tests {
     /// can be torn.
     #[test]
     fn one_unreadable_line_does_not_cost_the_rest_of_the_trail() {
-        let dir = std::env::temp_dir().join(format!("srelens-legacy4-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lensai-legacy4-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("torn.jsonl");
         let _ = std::fs::remove_file(&path);

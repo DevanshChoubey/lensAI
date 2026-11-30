@@ -5,7 +5,7 @@ one promise: **never show stale, partial or guessed state as current, and never 
 without confirmation.** Read this page and [docs/engineering-rules.md](docs/engineering-rules.md)
 before you open a pull request.
 
-lensAI is independent and is not affiliated with Mirantis (Lens), Freelens or srelens.
+lensAI is independent and is not affiliated with Mirantis (Lens), Freelens or lensai.
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). To report a security
 problem, see [SECURITY.md](SECURITY.md); do not open a public issue.
 

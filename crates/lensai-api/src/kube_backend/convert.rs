@@ -1,4 +1,4 @@
-//! Exact conversion of srelens summaries into `lensai-core` rows (rules A1, A7, A8).
+//! Exact conversion of lensai summaries into `lensai-core` rows (rules A1, A7, A8).
 
 use jiff::Timestamp;
 use lensai_core::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
@@ -6,7 +6,7 @@ use lensai_kube::watch::NamespaceSummary;
 use lensai_kube::workloads::PodSummary;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// A row that could not be built exactly from a srelens summary.
+/// A row that could not be built exactly from a lensai summary.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{kind} {name}: {problem}")]
 pub(super) struct RowError {
@@ -15,7 +15,7 @@ pub(super) struct RowError {
     pub(super) problem: String,
 }
 
-/// Parses srelens's `ready` text, always `"{ready}/{total}"` (srelens `summarise_pod`,
+/// Parses lensai's `ready` text, always `"{ready}/{total}"` (lensai `summarise_pod`,
 /// `format!("{ready_count}/{total}")` at rev e46211d0). `None` for any other shape, and for more
 /// ready containers than containers.
 pub(super) fn parse_ready(text: &str) -> Option<ReadyCount> {
@@ -39,7 +39,7 @@ pub(super) fn system_time(ts: Timestamp) -> Option<SystemTime> {
     UNIX_EPOCH.checked_add(Duration::new(secs, nanos))
 }
 
-/// srelens counts `total` from `status.containerStatuses`, which is empty until the kubelet
+/// lensai counts `total` from `status.containerStatuses`, which is empty until the kubelet
 /// reports, so a new pod reads `0/0` where `kubectl get pods` reads `0/N` (kubectl divides by
 /// `len(spec.containers)`). The summary's `containers` lists the spec's app containers, so the
 /// total comes from there when it is present. `None` when `ready` then exceeds the total.
@@ -112,7 +112,7 @@ pub(super) fn pod_row(pod: &PodSummary) -> Result<PodRow, RowError> {
     })
 }
 
-/// Converts one srelens update to rows sorted by (namespace, name) (rule A7). srelens sorts by
+/// Converts one lensai update to rows sorted by (namespace, name) (rule A7). lensai sorts by
 /// name then namespace, which is not the order the list shows.
 pub(super) fn pod_rows(pods: &[PodSummary]) -> Result<Vec<PodRow>, RowError> {
     let mut rows = pods.iter().map(pod_row).collect::<Result<Vec<_>, _>>()?;
@@ -137,7 +137,7 @@ pub(super) fn namespace_row(ns: &NamespaceSummary) -> Result<NamespaceRow, RowEr
     })
 }
 
-/// Converts one srelens update to rows sorted by name (rule A7).
+/// Converts one lensai update to rows sorted by name (rule A7).
 pub(super) fn namespace_rows(
     namespaces: &[NamespaceSummary],
 ) -> Result<Vec<NamespaceRow>, RowError> {
@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn ready_text_parses_both_numbers() {
-        // provenance: derived from srelens summarise_pod (workloads.rs, rev e46211d0), which
+        // provenance: derived from lensai summarise_pod (workloads.rs, rev e46211d0), which
         // writes `format!("{ready_count}/{total}")` with ready <= total.
         assert_eq!(parse_ready("1/2"), Some(ReadyCount { ready: 1, total: 2 }));
         assert_eq!(parse_ready("0/0"), Some(ReadyCount { ready: 0, total: 0 }));
@@ -231,7 +231,7 @@ mod tests {
 
     #[test]
     fn a_pod_summary_becomes_a_row() {
-        // provenance: derived from the field meanings in srelens PodSummary (workloads.rs); the
+        // provenance: derived from the field meanings in lensai PodSummary (workloads.rs); the
         // fixture is fictional.
         let row = pod_row(&pod("shop", "api-1")).expect("row");
         assert_eq!(row.namespace, "shop");
@@ -260,7 +260,7 @@ mod tests {
     #[test]
     fn a_new_pod_counts_its_spec_containers_not_its_statuses() {
         // provenance: derived from kubectl's printer (pkg/printers/internalversion/printers.go
-        // printPod: READY is `readyContainers/len(pod.Spec.Containers)`) and srelens
+        // printPod: READY is `readyContainers/len(pod.Spec.Containers)`) and lensai
         // summarise_pod, which counts statuses and so reports "0/0" before the kubelet reports.
         // Two app containers and one init container: the total is 2.
         let mut p = pod("shop", "api-1");
@@ -308,7 +308,7 @@ mod tests {
 
     #[test]
     fn pod_rows_sort_by_namespace_then_name() {
-        // provenance: derived from rule A7. srelens orders by name then namespace
+        // provenance: derived from rule A7. lensai orders by name then namespace
         // (watch.rs object_key), so `a/zed` must come before `b/alpha`.
         let rows = pod_rows(&[pod("b", "alpha"), pod("a", "zed"), pod("a", "beta")]).expect("rows");
         let order: Vec<(&str, &str)> = rows
@@ -320,7 +320,7 @@ mod tests {
 
     #[test]
     fn namespaces_convert_and_sort() {
-        // provenance: derived from srelens summarise_namespace (watch.rs): status defaults to
+        // provenance: derived from lensai summarise_namespace (watch.rs): status defaults to
         // "Active"; created_at is "" without a timestamp.
         let ns = |name: &str, status: &str, at: &str| NamespaceSummary {
             name: name.to_owned(),

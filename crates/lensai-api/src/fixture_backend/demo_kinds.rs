@@ -295,7 +295,7 @@ fn age(text: &str) -> Option<Duration> {
 }
 
 /// The tone of a ready count: ok when complete, idle at 0/0, bad on any shortfall (the mock
-/// paints fraud-score 1/2 red; the same rule as the srelens converter).
+/// paints fraud-score 1/2 red; the same rule as the lensai converter).
 fn ready_tone(have: u32, want: u32) -> Tone {
     match (have == want, want) {
         (true, 0) => Tone::Idle,
@@ -316,7 +316,7 @@ fn ready_count(text: &str, sep: &str) -> Option<Cell> {
 }
 
 /// `a/b` job completions: ok when complete, bad when the job failed, else a warning while short
-/// (the job may still run). The same rule as the srelens converter.
+/// (the job may still run). The same rule as the lensai converter.
 fn count(text: &str, failed: bool) -> Option<Cell> {
     let (have, want) = text.split_once('/')?;
     let (have, want): (u32, u32) = (have.parse().ok()?, want.parse().ok()?);
@@ -328,7 +328,7 @@ fn count(text: &str, failed: bool) -> Option<Cell> {
     Some(Cell::Count { have, want, tone })
 }
 
-/// `41% / 70%` as a status: ok at or under the target, a warning over it (the srelens rule).
+/// `41% / 70%` as a status: ok at or under the target, a warning over it (the lensai rule).
 fn hpa_cpu(text: &str) -> Option<Cell> {
     let (now, wanted) = text.split_once(" / ")?;
     let now: u32 = now.strip_suffix('%')?.parse().ok()?;

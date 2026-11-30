@@ -14,7 +14,7 @@ use std::time::Duration;
 /// A dry run changes nothing and may be abandoned: it is cut off after this long.
 pub(super) const DRY_RUN_LIMIT: Duration = Duration::from_secs(120);
 
-/// A real run is waited for this long (srelens' own limit). When it is up Helm is left running.
+/// A real run is waited for this long (lensai' own limit). When it is up Helm is left running.
 pub(super) const RUN_LIMIT: Duration = Duration::from_secs(600);
 
 fn failure(release: &ReleaseRef, code: Option<i32>, stderr: &str) -> QueryError {

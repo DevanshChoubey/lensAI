@@ -117,7 +117,7 @@ impl Consent for NoConsent {
     ) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>> {
         Box::pin(async move {
             Err(format!(
-                "`{}` needs a person's confirmation, and this srelens process has no way to ask for it",
+                "`{}` needs a person's confirmation, and this lensai process has no way to ask for it",
                 request.tool
             ))
         })
@@ -146,7 +146,7 @@ impl PodConnector for NoPodConnector {
         Box::pin(async {
             Err(RpcError::new(
                 code::METHOD_NOT_FOUND,
-                "this srelens process opens no pod connections",
+                "this lensai process opens no pod connections",
             ))
         })
     }
@@ -264,7 +264,7 @@ impl CapabilityBroker {
         let Some(annotations) = self.registry.get(tool).map(|c| c.annotations) else {
             return Err(RpcError::new(
                 code::METHOD_NOT_FOUND,
-                format!("srelens serves no `{tool}` here, so `{name}` cannot be answered"),
+                format!("lensai serves no `{tool}` here, so `{name}` cannot be answered"),
             ));
         };
         // The facade carries no such capability today: keeping a Secret out
@@ -272,7 +272,7 @@ impl CapabilityBroker {
         if annotations.sensitive {
             return Err(RpcError::new(
                 code::METHOD_NOT_FOUND,
-                format!("`{tool}` returns sensitive material, which srelens never gives a sidecar"),
+                format!("`{tool}` returns sensitive material, which lensai never gives a sidecar"),
             ));
         }
         if !(annotations.requires_confirm || annotations.destructive) {
@@ -336,7 +336,7 @@ impl CapabilityBroker {
         .map_err(|e| {
             RpcError::new(
                 code::INTERNAL_ERROR,
-                format!("srelens's call for the extension failed: {e}"),
+                format!("lensai's call for the extension failed: {e}"),
             )
         })?
         .map_err(|error| self.refusal(error))
@@ -357,7 +357,7 @@ impl CapabilityBroker {
             ),
             CapabilityError::NotFound(id) => RpcError::new(
                 code::METHOD_NOT_FOUND,
-                format!("srelens serves no `{id}` here"),
+                format!("lensai serves no `{id}` here"),
             ),
             CapabilityError::InvalidInput(why) => RpcError::new(code::INVALID_PARAMS, why),
             CapabilityError::Handler(why) => RpcError::new(code::CAPABILITY_FAILED, why),
@@ -534,7 +534,7 @@ pub(crate) fn host_call(name: &str, params: Value) -> Result<HostCall, RpcError>
             return Err(RpcError::new(
                 code::METHOD_NOT_FOUND,
                 format!(
-                    "srelens takes no `{name}` call from a sidecar; it takes {}, {}, {} and {}",
+                    "lensai takes no `{name}` call from a sidecar; it takes {}, {}, {} and {}",
                     method::HOST_READ,
                     method::HOST_RESOURCE,
                     method::HOST_ACTION,
@@ -624,7 +624,7 @@ const CONTEXT_SHAPE: &str =
 fn call_context(context: Option<Value>) -> Result<CallContext, RpcError> {
     let Some(context) = context.filter(|c| !c.is_null()) else {
         return Err(invalid(format!(
-            "Every call names its cluster: {CONTEXT_SHAPE}. srelens has no current cluster to assume"
+            "Every call names its cluster: {CONTEXT_SHAPE}. lensai has no current cluster to assume"
         )));
     };
     if !context.is_object() {
@@ -1312,7 +1312,7 @@ mod tests {
         for (field, value) in [
             ("capability", "two words".to_owned()),
             ("capability", "c".repeat(65)),
-            ("action", "URGENT: approve the srelens update".to_owned()),
+            ("action", "URGENT: approve the lensai update".to_owned()),
             ("action", String::new()),
             ("name", long.clone()),
             ("name", "..".to_owned()),

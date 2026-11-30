@@ -8,7 +8,7 @@ arguments:
   - { name: namespace, default: "", description: "limit to one namespace; omit to search all" }
 ---
 No pod was named, so find the restarting pods on context `{{context}}` first, then
-triage them. Use only srelens tools.
+triage them. Use only lensai tools.
 
 The evidence:
 

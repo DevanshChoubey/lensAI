@@ -1,7 +1,7 @@
 //! `extension.secretStore` (#543): set, clear and report an app's secret
 //! settings, write-only.
 //!
-//! The value goes to the host's [`SecretStore`] (on the desktop, srelens's
+//! The value goes to the host's [`SecretStore`] (on the desktop, lensai's
 //! encrypted secrets vault, whose master key is held by the OS keychain or
 //! derived from the master password) and the inventory keeps only the
 //! host-minted reference, written after the value is stored. The inventory is
@@ -39,7 +39,7 @@ pub const SECRET_STORE_ANNOTATIONS: Annotations = Annotations {
     requires_confirm: true,
     sensitive: true,
     impact: Impact::Medium,
-    confirm: Some("Change a secret an app keeps in srelens's secrets vault[ ({action})]?"),
+    confirm: Some("Change a secret an app keeps in lensai's secrets vault[ ({action})]?"),
 };
 
 #[derive(Deserialize, JsonSchema)]
@@ -273,7 +273,7 @@ fn change(
 pub(super) fn register(reg: &mut Registry, inventory: Store, store: Arc<dyn SecretStore>) {
     let mut capability = Capability::typed::<SecretIn, SecretOut, _, _>(
         SECRET_STORE_PERMISSION,
-        "Set or clear a secret an app keeps in srelens's encrypted secrets vault; write-only, never returns a value; requires approval",
+        "Set or clear a secret an app keeps in lensai's encrypted secrets vault; write-only, never returns a value; requires approval",
         SECRET_STORE_ANNOTATIONS,
         move |input| {
             let inventory = inventory.clone();

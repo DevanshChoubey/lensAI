@@ -4,8 +4,8 @@
 //! - `skills.get`: Retrieve an SRE playbook or diagnostic skill by name.
 //!
 //! Provides built-in battle-tested Kubernetes diagnostic playbooks and discovers
-//! custom user skills stored in `~/.config/srelens/assistant/skills/*.md`
-//! (and GUI config directory `app.srelens.desktop/assistant/skills/*.md`).
+//! custom user skills stored in `~/.config/lensai/assistant/skills/*.md`
+//! (and GUI config directory `app.lensai.desktop/assistant/skills/*.md`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -102,19 +102,26 @@ pub fn candidate_skills_dirs(explicit: Option<&Path>) -> Vec<PathBuf> {
         return vec![dir.to_path_buf()];
     }
     let mut dirs = Vec::new();
-    if let Ok(env_dir) = std::env::var("SRELENS_SKILLS_DIR") {
+    let env_dir =
+        lensai_capability::legacy_env::env_with_legacy("LENSAI_SKILLS_DIR", "SRELENS_SKILLS_DIR");
+    if let Some(env_dir) = env_dir.map(|dir| dir.to_string_lossy().into_owned()) {
         let trimmed = env_dir.trim();
         if !trimmed.is_empty() {
             dirs.push(PathBuf::from(trimmed));
         }
     }
     if let Some(config) = dirs::config_dir() {
-        let srelens_dir = config.join("srelens").join("assistant").join("skills");
-        if !dirs.contains(&srelens_dir) {
-            dirs.push(srelens_dir);
+        let lensai_dir = config.join("lensai").join("assistant").join("skills");
+        if !dirs.contains(&lensai_dir) {
+            dirs.push(lensai_dir);
+        }
+        // Read after the lensAI folder, so skills saved before the rename still load.
+        let legacy_dir = config.join("srelens").join("assistant").join("skills");
+        if !dirs.contains(&legacy_dir) {
+            dirs.push(legacy_dir);
         }
         let desktop_dir = config
-            .join("app.srelens.desktop")
+            .join("app.lensai.desktop")
             .join("assistant")
             .join("skills");
         if !dirs.contains(&desktop_dir) {

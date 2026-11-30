@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn catalog_has_the_core_resource_capabilities() {
-        // provenance: observed in the srelens desktop log at the pinned rev e46211d0
+        // provenance: observed in the lensai desktop log at the pinned rev e46211d0
         // (2026-11-28), which named k8s.listResource and k8s.listNamespaces.
         let ids: Vec<String> = capabilities().into_iter().map(|c| c.id).collect();
         assert!(ids.iter().any(|id| id == "k8s.listResource"));
@@ -214,7 +214,7 @@ mod tests {
 
     #[test]
     fn backend_confirmation_is_never_dropped() {
-        // provenance: derived from srelens CatalogEntry::requires_confirm docs (rev e46211d0):
+        // provenance: derived from lensai CatalogEntry::requires_confirm docs (rev e46211d0):
         // mutating and sensitive-read capabilities are gated even when not destructive.
         for cap in capabilities() {
             if cap.backend_requires_confirm {

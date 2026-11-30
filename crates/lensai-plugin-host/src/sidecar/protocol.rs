@@ -1,4 +1,4 @@
-//! The wire protocol between srelens and a sidecar: JSON-RPC 2.0, one message
+//! The wire protocol between lensai and a sidecar: JSON-RPC 2.0, one message
 //! per line on the sidecar's stdin and stdout (#572).
 //!
 //! - **Framing.** Each message is one line of UTF-8 JSON ending in `\n`
@@ -93,7 +93,7 @@ pub fn parse(line: &[u8]) -> Result<Incoming, Violation> {
     let id = message
         .get("id")
         .and_then(Value::as_u64)
-        .ok_or_else(|| violation("sent a response to an id srelens never uses"))?;
+        .ok_or_else(|| violation("sent a response to an id lensai never uses"))?;
     let outcome = match (message.get("result"), message.get("error")) {
         (Some(result), None) => Ok(result.clone()),
         (None, Some(error)) => Err(serde_json::from_value::<RpcError>(error.clone())
@@ -149,7 +149,7 @@ pub fn initialize_params(offered: &[&str], limits: &Limits, data_dir: &Path) -> 
     params(&InitializeParams {
         api_versions: offered.iter().map(|v| (*v).to_owned()).collect(),
         host: Peer {
-            name: "srelens".to_owned(),
+            name: "lensai".to_owned(),
             version: env!("CARGO_PKG_VERSION").to_owned(),
         },
         limits: InitializeLimits {
@@ -171,11 +171,11 @@ pub fn negotiated(offered: &[&str], result: &Value) -> Result<semver::Version, S
     let offered_text = offered.join(", ");
     let Some(chosen) = result.get("apiVersion").and_then(Value::as_str) else {
         return Err(format!(
-            "The extension's answer to initialize names no apiVersion; srelens supports sidecar API {offered_text}"
+            "The extension's answer to initialize names no apiVersion; lensai supports sidecar API {offered_text}"
         ));
     };
     let version = semver::Version::parse(chosen).map_err(|_| {
-        format!("The extension chose sidecar API \"{chosen}\", which is not a version; srelens supports {offered_text}")
+        format!("The extension chose sidecar API \"{chosen}\", which is not a version; lensai supports {offered_text}")
     })?;
     let known = offered
         .iter()
@@ -183,7 +183,7 @@ pub fn negotiated(offered: &[&str], result: &Value) -> Result<semver::Version, S
         .any(|v| v == version);
     if !known {
         return Err(format!(
-            "The extension chose sidecar API {version}, which srelens did not offer; srelens supports {offered_text}"
+            "The extension chose sidecar API {version}, which lensai did not offer; lensai supports {offered_text}"
         ));
     }
     Ok(version)
@@ -203,12 +203,12 @@ pub fn incompatible(offered: &[&str], error: &RpcError) -> Option<String> {
         .map(|versions| versions.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
     let theirs = if supported.is_empty() {
-        "none of the versions srelens offered".to_owned()
+        "none of the versions lensai offered".to_owned()
     } else {
         format!("sidecar API {}", supported.join(", "))
     };
     Some(format!(
-        "The extension supports {theirs}; srelens supports sidecar API {}. Update the extension or srelens",
+        "The extension supports {theirs}; lensai supports sidecar API {}. Update the extension or lensai",
         offered.join(", ")
     ))
 }
@@ -447,10 +447,10 @@ mod tests {
             data_bytes: 1 << 30,
             data_entries: 100_000,
         };
-        let data = std::path::Path::new("/srv/srelens/data/0123");
+        let data = std::path::Path::new("/srv/lensai/data/0123");
         let params = initialize_params(&["0.1.0", "0.2.0"], &limits, data);
         assert_eq!(params["apiVersions"], json!(["0.1.0", "0.2.0"]));
-        assert_eq!(params["host"]["name"], "srelens");
+        assert_eq!(params["host"]["name"], "lensai");
         assert_eq!(
             params["limits"],
             json!({
@@ -465,7 +465,7 @@ mod tests {
         );
         // The one path it may write, which is also its working directory, so
         // an SDK need not rely on the latter.
-        assert_eq!(params["dataDirectory"], "/srv/srelens/data/0123");
+        assert_eq!(params["dataDirectory"], "/srv/lensai/data/0123");
     }
 
     #[test]

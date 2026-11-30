@@ -23,7 +23,7 @@
 //! when the apps in use changed — installed, updated, rolled back, enabled, disabled,
 //! blocked, quarantined or removed — and bumps [`AppTools`]'s change counter, which the
 //! MCP transports send `notifications/tools/list_changed` on. A change another process
-//! made (the app's settings window, a headless `srelens --mcp-stdio`) is found the next
+//! made (the app's settings window, a headless `lensai --mcp-stdio`) is found the next
 //! time a tool is listed or called, or by a push session's poll. The snapshot it
 //! replaces is revoked ([`Registration::revoke`]): a caller still holding it sees its
 //! tools and cannot run them.

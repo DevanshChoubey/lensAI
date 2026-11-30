@@ -381,7 +381,7 @@ pub(super) fn get_pod(
 
 pub(super) fn get_yaml(scenario: &Scenario, object: &ObjectRef) -> QueryResult<String> {
     if object.kind == ResourceKind::Secret {
-        // As the srelens backend: a Secret's YAML holds its values (rule D7), so it is never read.
+        // As the lensai backend: a Secret's YAML holds its values (rule D7), so it is never read.
         return QueryResult::Error(QueryError {
             kind: QueryErrorKind::Unsupported,
             target: target_of(object),

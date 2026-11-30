@@ -1,5 +1,5 @@
 {
-  "format": "srelens-extension-package",
+  "format": "lensai-extension-package",
   "formatVersion": 1,
   "id": "org.example.packaged",
   "version": "1.0.0",
@@ -11,8 +11,8 @@
     },
     {
       "path": "README.md",
-      "size": 171,
-      "sha256": "f9c61eefce0c9206c496219f581dd6debf03225a24962f43e818e5ab0c0216eb"
+      "size": 170,
+      "sha256": "3a63f0db966da1357a199b3bb1241c5c24ac8651bbd479227677c2f2e89741ef"
     },
     {
       "path": "extension.json",
