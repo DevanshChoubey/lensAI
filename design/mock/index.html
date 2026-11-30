@@ -2005,7 +2005,6 @@ function w16SourceCard(){
       `This is a permission, not a network problem. The API server answered 403 for <span class="mono">get services/proxy</span> on ${w16Svc()}, and a SelfSubjectAccessReview agrees. A cluster admin can grant it with a Role in ${W16_SVC.ns}:
        <pre class="msnip">- apiGroups: [""]
   resources: ["services/proxy"]
-  resourceNames: ["${W16_SVC.n}"]
   verbs: ["get"]</pre>${checked}`,
       `<button class="btn" data-act="promcopy">Copy the rule</button><button class="btn" data-act="promcheck">Check again</button>`);
     case "authrefused": return card(`<span class="st bad">Refused by an auth proxy</span>`, `Prometheus is behind an auth proxy that refused the request`,
@@ -2021,13 +2020,16 @@ function w16SourceCard(){
       `${facts([["Service", w16Svc()],["Transport", `<b>${w16Via()}</b>`], ...expRows(false,false)])}
        <div style="margin-top:8px">Pod restarts are drawn as Unsupported (they come from kube-state-metrics). Node charts, a later step, need node-exporter. CPU and memory history still work.</div>${checked}`,
       `<button class="btn" data-act="promcheck">Check again</button>`);
+    case "nonefound": return card(`<span class="st warn">None found</span>`, `lensAI looked and found no Prometheus in ${c}`,
+      `No Service matched (label <span class="mono">app.kubernetes.io/name=prometheus</span> or <span class="mono">vmsingle</span>, or a name such as <span class="mono">prometheus-operated</span>) in the namespaces you can list. Services in namespaces you cannot list were not seen. Charts stay empty and say so; metrics-server figures are not affected.${checked}`,
+      `<button class="btn" data-act="promcheck">Check again</button><button class="btn" data-act="promother">Choose a Service</button>`);
     case "off": return card(`<span class="st idle">Off</span>`, `Metrics source is off for ${c}`,
       `No Prometheus is looked for or queried on this context. Pod charts say so and link here. Figures from metrics-server ("now" CPU and memory) are not affected.`);
   }
   return "";
 }
 function w16ContextPane(){
-  const c = ctx(), off = S.promsrc==="off", auto = ["notchecked","detected","several"].includes(S.promsrc);
+  const c = ctx(), off = S.promsrc==="off", auto = ["notchecked","detected","several","nonefound"].includes(S.promsrc);
   const segBtn = (k,l,on,extra="") => `<button aria-pressed="${on}" ${extra}>${l}</button>`;
   return `
     <div class="set-row"><div>Context<div class="hint">These settings belong to one context.</div></div><div><select class="typename" style="margin-top:0;max-width:260px" aria-label="Context">${CONTEXTS.map(x=>`<option ${x.id===c.id?"selected":""}>${x.name}</option>`).join("")}</select></div></div>
@@ -2059,7 +2061,7 @@ function w16Data(p, r){
   const n = w16Pts(r), st = w16Step(r), rnd = w16Rand(p.name.length*977 + n), ctrs = w16Ctrs(p);
   const ageS = w16Age(p.age), since = S.podmet==="partial" ? new Date(2026,10,26,14,10) : new Date(W16_END - ageS*1000);
   const gaps = S.podmet==="gaps" ? [[new Date(2026,11,1,13,21),new Date(2026,11,1,13,27)],[new Date(2026,11,1,13,48),new Date(2026,11,1,13,50)]] : [];
-  const span = Math.min(ageS, n*st), restarts = [];
+  const span = Math.min(ageS, 3600), restarts = [];
   for (let k=0;k<p.rs;k++) restarts.push(new Date(W16_END - span*1000*(1-(k+.55)/Math.max(p.rs,1))));
   const out = {cpu:[], mem:[], rs:[], n, since, gaps, restarts};
   ctrs.forEach(([cn,cpu,mem],ci) => {
@@ -2111,9 +2113,8 @@ function w16Chart(o){
   const legend = o.series.length>1 ? `<div class="mleg">${o.series.map((s,si)=>`<span><i style="background:${W16_COL[si%8]}"></i>${s.n}</span>`).join("")}</div>` : "";
   const last = o.series.map(s=>[...s.v].reverse().find(v=>v!=null)).filter(v=>v!=null);
   const head = o.loading ? `<span class="muted">reading</span>` : o.capped ? `<span class="muted">no pod total: ${o.capped} series not drawn</span>` : last.length ? `<span class="muted">${o.series.length>1?"pod, latest":"latest"}</span> <b>${o.fmt(o.sum? last.reduce((a,b)=>a+b,0) : Math.max(...last))}</b>` : `<span class="muted">no samples</span>`;
-  return `<div class="mchart"><div class="mch"><b>${o.title}</b><span class="muted">${o.unitNote}</span><span style="margin-left:auto">${head}</span></div>${o.notice||""}
-    <svg class="mc" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title}, ${W16_RANGES[o.range][1]}" data-k="${o.key}">${g}</svg>${legend}
-    <div class="msrcl">${o.src}</div></div>`;
+  return `<div class="mchart"><div class="mch"><b>${o.title}</b><span class="muted">${o.unitNote}</span><span style="margin-left:auto">${head}</span></div><div class="msrcl" style="margin:0 0 4px">${o.src}</div>${o.notice||""}
+    <svg class="mc" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title}, ${W16_RANGES[o.range][1]}" data-k="${o.key}">${g}</svg>${legend}</div>`;
 }
 function w16Hover(o, i, X, Y, W, T, ph){
   const t = w16T(o.range,i,o.series[0].v.length), rows = o.series.map((s,si)=>[s.n, s.v[i], W16_COL[si%8]]).slice(0,4);
@@ -2138,7 +2139,7 @@ function w16PodMetrics(p){
   const c = ctx().name, st = S.podmet, r = S.metrange, link = (k,l="Metrics source settings") => `<a class="cite" data-act="promset" data-k="${k}">${ic("gear")}${l}</a>`;
   const now = S.metrics==="ok"
     ? `<div class="mnow"><div><span class="muted">CPU now</span><b>${p.cpu}m</b></div><div><span class="muted">Memory now</span><b>${p.mem} MiB</b></div><div class="msrcl" style="align-self:end">from metrics-server, sampled 14:06:30</div></div>`
-    : `<div class="mnow"><div class="muted" style="white-space:normal">CPU and memory now: unknown. This cluster has no metrics server (<code>metrics.k8s.io</code> is not served). History below is from Prometheus and is not used as a "now" figure.</div></div>`;
+    : `<div class="mnow"><p class="muted" style="white-space:normal;margin:0">CPU and memory now: unknown. This cluster has no metrics server (<code>metrics.k8s.io</code> is not served). History, when drawn, comes from Prometheus and is never used as a "now" figure.</p></div>`;
   const ranges = `<div class="seg" role="group" aria-label="Range">${Object.entries(W16_RANGES).map(([k,[,l]])=>`<button aria-pressed="${r===k}" data-act="mrange" data-k="${k}">${l}</button>`).join("")}</div>`;
   const hist = body => `<div class="dsec"><h3>Now</h3>${now}</div><div class="dsec"><div class="mhist-h"><h3 style="margin:0">History</h3>${body.picker?`<span class="muted" style="font-size:12px;flex:1">Source: Prometheus <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span>, ${w16Via()}</span>${ranges}`:""}</div>${body.html}</div>`;
   const why = (tt, text, acts) => hist({html:`<div class="notice bad" style="margin:0"><div><div class="tt">${tt}</div>${text}<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${acts}</div></div></div>`});
@@ -2147,8 +2148,8 @@ function w16PodMetrics(p){
     case "detecting": return hist({html:`<div class="notice" style="margin:0"><div><div class="tt">Looking for Prometheus in ${c}</div>This is the first metrics screen opened on this context, so lensAI is listing Services to find one. Nothing is drawn until it answers.</div></div>`});
     case "confirm": return hist({html:`<div class="notice" style="margin:0"><div><div class="tt">Found one Prometheus. Use it for ${c}?</div>${w16Svc()}, matched by ${W16_CANDS[0][3]}. lensAI draws history only from a source you confirm.<div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="btn primary" data-act="promuse">Use it</button>${link("detected","Open in settings")}</div></div></div>`});
     case "pick": return hist({html:`<div class="notice warn" style="margin:0"><div><div class="tt">${W16_CANDS.length} possible Prometheus sources in ${c}</div>lensAI does not choose between them. Pick one in settings; charts are drawn after that.<div style="margin-top:8px">${link("several","Choose a source")}</div></div></div>`});
-    case "msonly": return empty("chart-line","No history for this pod",`${c} has metrics-server only. It keeps the latest sample, not a history, so the figures above are all there is. Charts need a Prometheus source for this context.`, link("notchecked"));
-    case "nosource": return empty("magnifying-glass","No Prometheus found in "+c,`No Service matched (label <span class="mono">app.kubernetes.io/name=prometheus</span> or <span class="mono">vmsingle</span>, or a name such as <span class="mono">prometheus-operated</span>) in the namespaces you can list. Checked 14:03:52.`, link("notchecked","Set a source in settings"));
+    case "msonly": return empty("chart-line","No history for this pod",`${c} has metrics-server only. It keeps the latest sample, not a history, so the figures above are all there is. Charts need a Prometheus source for this context; none was found (checked 14:03:52).`, link("nonefound"));
+    case "nosource": return empty("magnifying-glass","No Prometheus found in "+c,`No Service matched (label <span class="mono">app.kubernetes.io/name=prometheus</span> or <span class="mono">vmsingle</span>, or a name such as <span class="mono">prometheus-operated</span>) in the namespaces you can list. Checked 14:03:52.`, link("nonefound","Set a source in settings"));
     case "off": return empty("prohibit","Metrics source is off for "+c,`No Prometheus is queried on this context. The "now" figures above come from metrics-server and are not affected.`, link("off"));
     case "forbidden": return why("Can't read history: no permission", `Your account may not use <span class="mono">services/proxy</span> in ${W16_SVC.ns} (the API server answered 403). A cluster admin can grant it.`, link("forbidden","See the rule in settings"));
     case "netunreach": return why("Can't read history: the control plane can't reach Prometheus", `The API server proxy timed out reaching the Prometheus pod (<span class="mono">dial tcp ${W16_SVC.ip}:9090: i/o timeout</span>). Common with Calico or custom networking on EKS. Port-forward goes through the node instead.`, `<button class="btn primary" data-act="prompf">Use port-forward instead</button>${link("netunreach","Details in settings")}`);
@@ -2169,7 +2170,7 @@ function w16PodMetrics(p){
     {key:"rs", title:"Restarts", unitNote:"count", fmt:v=>`${Math.ceil(v)}`, series:sc(d.rs), int:true, step:true, sum:true, capped: st==="capped" ? d.rs.length-8 : 0, notice: part+capped}];
   const html = `${loading?`<div class="muted" style="margin:0 0 10px">Nothing is drawn until Prometheus answers. An empty chart here is not zero.</div>`:""}${st==="gaps"?`<div class="notice warn" style="margin:0 0 10px"><div><div class="tt">Gaps in the data</div>Prometheus has no samples for this pod from 13:21 to 13:27 and from 13:48 to 13:50. They are drawn as breaks: not zero, not joined, not filled in.</div></div>`:""}
     <div class="mgrid">${charts.map(o => { o.range = r; o.loading = loading; o.src = src;
-      if (st==="unsupported" && o.key==="rs") return `<div class="mchart"><div class="mch"><b>Restarts</b><span class="muted">${o.unitNote}</span><span class="st warn" style="margin-left:auto">Unsupported</span></div><div class="munsup">kube-state-metrics not scraped: <span class="mono">kube_pod_container_status_restarts_total</span> has no series.<div class="muted" style="margin-top:6px">This is not zero restarts. The pod's status says ${p.rs} ${p.rs===1?"restart":"restarts"} now. ${link("exporters","What the source has")}</div></div><div class="msrcl">from Prometheus (<span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span>), probed 14:03:52</div></div>`;
+      if (st==="unsupported" && o.key==="rs") return `<div class="mchart"><div class="mch"><b>Restarts</b><span class="muted">${o.unitNote}</span><span class="st warn" style="margin-left:auto">Unsupported</span></div><div class="msrcl" style="margin:0 0 4px">from Prometheus, probed 14:03:52</div><div class="munsup">kube-state-metrics not scraped: <span class="mono">kube_pod_container_status_restarts_total</span> has no series.<div class="muted" style="margin-top:6px">This is not zero restarts. The pod's status says ${p.rs} ${p.rs===1?"restart":"restarts"} now. ${link("exporters","What the source has")}</div></div></div>`;
       W16_LIVE[o.key] = o; return w16Chart(o); }).join("")}</div>`;
   return hist({picker:true, html});
 }
@@ -2190,7 +2191,7 @@ act = function(a, el){ const h = W16_ACTS[a]; if (h) return h(el); return _actW1
 const _mockbarW16 = renderMockbar;
 renderMockbar = function(){ _mockbarW16();
   const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
-  $("#mockbar").insertAdjacentHTML("beforeend", sel("promsrc",[["notchecked","Metrics source: not checked"],["detected","Metrics source: one found, confirm"],["several","Metrics source: several, pick one"],["reachable","Metrics source: reachable"],["netunreach","Metrics source: control plane can't reach pod"],["forbidden","Metrics source: services/proxy forbidden"],["authrefused","Metrics source: auth proxy refused"],["wrongport","Metrics source: wrong Service or port"],["unreachable","Metrics source: no endpoints"],["exporters","Metrics source: exporters missing"],["off","Metrics source: off"]])
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("promsrc",[["notchecked","Metrics source: not checked"],["detected","Metrics source: one found, confirm"],["several","Metrics source: several, pick one"],["reachable","Metrics source: reachable"],["netunreach","Metrics source: control plane can't reach pod"],["forbidden","Metrics source: services/proxy forbidden"],["authrefused","Metrics source: auth proxy refused"],["wrongport","Metrics source: wrong Service or port"],["unreachable","Metrics source: no endpoints"],["exporters","Metrics source: exporters missing"],["nonefound","Metrics source: looked, none found"],["off","Metrics source: off"]])
     + sel("promvia",[["proxy","Transport: API server proxy"],["pf","Transport: port-forward (chosen)"]])
     + sel("podmet",[["values","Pod metrics: values"],["loading","Pod metrics: loading"],["detecting","Pod metrics: first detection"],["confirm","Pod metrics: confirm source"],["pick","Pod metrics: pick a source"],["gaps","Pod metrics: gaps"],["partial","Pod metrics: partial, no data before T"],["capped","Pod metrics: partial, series capped"],["unsupported","Pod metrics: restarts Unsupported"],["msonly","Pod metrics: metrics-server only"],["nosource","Pod metrics: no source found"],["off","Pod metrics: source off"],["forbidden","Pod metrics: proxy forbidden"],["netunreach","Pod metrics: control plane can't reach pod"],["authrefused","Pod metrics: auth proxy refused"],["wrongport","Pod metrics: wrong port"],["unreachable","Pod metrics: no endpoints"]])
     + sel("metrange",Object.entries(W16_RANGES).map(([k,[,l]])=>[k,"Range: "+l])));
