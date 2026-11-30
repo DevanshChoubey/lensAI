@@ -2,13 +2,18 @@
 //! enter. There is no TCP listener in this module or anywhere in the MCP server (rule D6); a test
 //! reads the sources for one. A connection from another user id is closed before the hello.
 
+#[cfg(unix)]
 use super::McpError;
+#[cfg(unix)]
 use super::limits::MAX_CONNECTIONS;
+#[cfg(unix)]
 use super::state::Deps;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::sync::Arc;
 
 /// The longest socket path a Unix socket address holds (`sun_path` is 108 bytes with the NUL).
+#[cfg(unix)]
 const MAX_SOCKET_PATH: usize = 107;
 
 /// Where the socket goes under the user's runtime directory (`$XDG_RUNTIME_DIR` on Linux).
@@ -65,12 +70,6 @@ pub(crate) fn bind(path: &Path) -> Result<std::os::unix::net::UnixListener, McpE
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(io)?;
     listener.set_nonblocking(true).map_err(io)?;
     Ok(listener)
-}
-
-/// No Unix sockets here: the server does not start (rule A1: refused, not faked over TCP).
-#[cfg(not(unix))]
-pub(crate) fn bind(_path: &Path) -> Result<(), McpError> {
-    Err(McpError::Unsupported)
 }
 
 /// Accepts connections until aborted. Each runs its own session task.
