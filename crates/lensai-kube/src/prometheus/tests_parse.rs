@@ -227,10 +227,10 @@ fn a_range_query_refuses_a_vector() {
 }
 
 #[test]
-fn more_than_eight_series_are_cut_and_named() {
-    // Ten series, pod "p00" to "p09", given out of order. Sorted by labels, the first eight
-    // ("p00" to "p07") are kept and "p08", "p09" are named as dropped (limit from
-    // lensai-registry providers.rs: MAX_SERIES = 8).
+fn every_series_is_kept_sorted_for_the_caller_to_rank() {
+    // Ten series, pod "p00" to "p09", given out of order. All ten come back sorted by labels:
+    // which eight a chart draws is the highest peaks (owner decision 2026-12-01), chosen by
+    // lensai-api after reading the values exactly, so the parser must not cut by label order.
     let mut result = Vec::new();
     for i in (0..10).rev() {
         result.push(json!({ "metric": { "pod": format!("p{i:02}") }, "values": [[1.0, "1"]] }));
@@ -244,15 +244,9 @@ fn more_than_eight_series_are_cut_and_named() {
         .collect();
     assert_eq!(
         kept,
-        vec!["p00", "p01", "p02", "p03", "p04", "p05", "p06", "p07"]
+        vec!["p00", "p01", "p02", "p03", "p04", "p05", "p06", "p07", "p08", "p09"]
     );
-    let dropped: Vec<&str> = answer
-        .dropped_series
-        .iter()
-        .map(|l| l["pod"].as_str())
-        .collect();
-    assert_eq!(dropped, vec!["p08", "p09"]);
-    assert!(answer.is_partial());
+    assert!(!answer.is_partial());
 }
 
 #[test]

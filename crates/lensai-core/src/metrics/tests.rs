@@ -8,12 +8,14 @@ use std::collections::BTreeSet;
 
 #[test]
 fn steps_are_worked_by_hand() {
-    // step = max(15, ceil(range / 250)):
-    // 15 m = 900 s, 900 / 250 = 3.6 -> 4, max with 15 -> 15.
-    // 1 h = 3600 s, 14.4 -> 15 -> 15.
-    // 6 h = 21600 s, 86.4 -> 87.
-    // 24 h = 86400 s, 345.6 -> 346.
-    // 7 d = 604800 s, 2419.2 -> 2420.
+    // Owner decision 2026-12-01: raw = max(15, ceil(range / 250)), then rounded up to the next
+    // ladder value (15, 30, 60, 90, 120, 300, 360, 600, 900, 1800, 2400, 3600):
+    // 15 m = 900 s, 900 / 250 = 3.6 -> 4, max with 15 -> 15; ladder -> 15.
+    // 1 h = 3600 s, 14.4 -> 15; ladder -> 15.
+    // 6 h = 21600 s, 86.4 -> 87; next ladder value -> 90 (90 s).
+    // 24 h = 86400 s, 345.6 -> 346; next ladder value -> 360 (6 m).
+    // 7 d = 604800 s, 2419.2 -> 2420; 2400 is below it, so the next ladder value is 3600 (1 h).
+    // (40 m = 2400 s would give 604800 / 2400 = 252 -> 253 points, over the limit of 250.)
     let steps: Vec<(u64, u64)> = MetricRange::ALL
         .into_iter()
         .map(|r| (r.seconds(), r.step_seconds()))
@@ -23,24 +25,30 @@ fn steps_are_worked_by_hand() {
         vec![
             (900, 15),
             (3600, 15),
-            (21_600, 87),
-            (86_400, 346),
-            (604_800, 2420)
+            (21_600, 90),
+            (86_400, 360),
+            (604_800, 3600)
         ]
     );
 }
 
 #[test]
+fn every_step_is_on_the_ladder() {
+    for range in MetricRange::ALL {
+        assert!(STEP_LADDER.contains(&range.step_seconds()), "{range:?}");
+    }
+}
+
+#[test]
 fn no_range_has_more_than_250_points() {
     // Points from start to end inclusive: floor(range / step) + 1.
-    // 900/15 = 60 -> 61; 3600/15 = 240 -> 241; 21600/87 = 248.27 -> 249;
-    // 86400/346 = 249.7 -> 250; 604800/2420 = 249.9 -> 250. A step rounded down (86) would give
-    // 21600/86 = 251.2 -> 252 points for 6 h, over the limit.
+    // 900/15 = 60 -> 61; 3600/15 = 240 -> 241; 21600/90 = 240 -> 241;
+    // 86400/360 = 240 -> 241; 604800/3600 = 168 -> 169.
     let points: Vec<u64> = MetricRange::ALL
         .into_iter()
         .map(|r| r.seconds() / r.step_seconds() + 1)
         .collect();
-    assert_eq!(points, vec![61, 241, 249, 250, 250]);
+    assert_eq!(points, vec![61, 241, 241, 241, 169]);
 }
 
 #[test]
@@ -56,11 +64,13 @@ fn the_end_is_aligned_to_the_step() {
     // 1 h, step 15: 1_700_000_007 - (1_700_000_007 mod 15) = 1_700_000_007 - 12 = 1_699_999_995.
     // (1_700_000_007 = 15 * 113_333_333 + 12.)
     assert_eq!(MetricRange::Hour1.aligned_end(1_700_000_007), 1_699_999_995);
-    // 6 h, step 87: 87 * 19_540_229 = 1_699_999_923, remainder 84, so 1_699_999_923.
+    // 6 h, step 90: 90 * 18_888_888 = 1_699_999_920, remainder 87, so 1_699_999_920.
     assert_eq!(
         MetricRange::Hours6.aligned_end(1_700_000_007),
-        1_699_999_923
+        1_699_999_920
     );
+    // 7 d, step 3600: 3600 * 472_222 = 1_699_999_200, remainder 807, so 1_699_999_200.
+    assert_eq!(MetricRange::Days7.aligned_end(1_700_000_007), 1_699_999_200);
     // An aligned time stays put.
     assert_eq!(MetricRange::Hour1.aligned_end(1_699_999_995), 1_699_999_995);
 }
@@ -106,8 +116,10 @@ fn units_scopes_and_exporters_follow_the_design() {
 }
 
 #[test]
-fn only_control_plane_cannot_reach_offers_a_port_forward() {
-    // Owner decision 2026-12-01: one click, only after the API server could not reach the pod.
+fn port_forward_is_offered_only_where_the_owner_decided() {
+    // Owner decisions 2026-12-01: one click after the API server could not reach the pod, and after
+    // a forbidden proxy when a SelfSubjectAccessReview allowed `pods/portforward`; never on a
+    // review that was denied or not made.
     let endpoint = PrometheusEndpoint {
         namespace: "monitoring".into(),
         service: "prometheus-k8s".into(),
@@ -117,13 +129,25 @@ fn only_control_plane_cannot_reach_offers_a_port_forward() {
     };
     let every = [
         MetricsSourceStatus::NotChecked,
+        MetricsSourceStatus::NoneFound,
         MetricsSourceStatus::Detected { candidates: vec![] },
         MetricsSourceStatus::Configured(endpoint),
         MetricsSourceStatus::Reachable {
             flavour: PrometheusFlavour::Prometheus,
             version: None,
         },
-        MetricsSourceStatus::ProxyForbidden { detail: "x".into() },
+        MetricsSourceStatus::ProxyForbidden {
+            detail: "x".into(),
+            port_forward: PortForwardAccess::Allowed,
+        },
+        MetricsSourceStatus::ProxyForbidden {
+            detail: "x".into(),
+            port_forward: PortForwardAccess::Denied,
+        },
+        MetricsSourceStatus::ProxyForbidden {
+            detail: "x".into(),
+            port_forward: PortForwardAccess::NotChecked,
+        },
         MetricsSourceStatus::BackendAuthRefused { status: 403 },
         MetricsSourceStatus::ControlPlaneCannotReach { detail: "x".into() },
         MetricsSourceStatus::Unreachable { detail: "x".into() },
@@ -137,7 +161,7 @@ fn only_control_plane_cannot_reach_offers_a_port_forward() {
     assert_eq!(
         offering,
         vec![
-            false, false, false, false, false, false, true, false, false, false
+            false, false, false, false, false, true, false, false, false, true, false, false, false
         ]
     );
 }

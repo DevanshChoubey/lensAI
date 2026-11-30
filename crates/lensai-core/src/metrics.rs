@@ -256,8 +256,13 @@ pub enum MetricRange {
 pub const MIN_STEP_SECONDS: u64 = 15;
 /// The most points one series of a range query has.
 pub const MAX_POINTS: u64 = 250;
-/// The most series one chart draws; more is a partial answer naming the dropped ones.
+/// The most series one chart draws; more is a partial answer naming the dropped ones. The ones
+/// drawn are those with the highest peak in the range (owner decision 2026-12-01), and no sum over
+/// the drawn series is ever shown as a total.
 pub const MAX_SERIES: usize = 8;
+/// The steps a range query may use, in seconds, shortest first (owner decision 2026-12-01):
+/// 15 s, 30 s, 1 m, 90 s, 2 m, 5 m, 6 m, 10 m, 15 m, 30 m, 40 m, 1 h.
+pub const STEP_LADDER: [u64; 12] = [15, 30, 60, 90, 120, 300, 360, 600, 900, 1800, 2400, 3600];
 
 impl MetricRange {
     /// Every range, shortest first.
@@ -281,10 +286,16 @@ impl MetricRange {
         }
     }
 
-    /// `max(15 s, ceil(range / 250))`: rounded up, so a range never has more than 250 steps.
+    /// `max(15 s, ceil(range / 250))` rounded up to the next value of [`STEP_LADDER`], so a
+    /// range never has more than 250 points. Past the ladder's top (no range here is) the raw
+    /// value is used, which still keeps the point limit.
     #[must_use]
     pub fn step_seconds(self) -> u64 {
-        MIN_STEP_SECONDS.max(self.seconds().div_ceil(MAX_POINTS))
+        let raw = MIN_STEP_SECONDS.max(self.seconds().div_ceil(MAX_POINTS));
+        STEP_LADDER
+            .into_iter()
+            .find(|&step| step >= raw)
+            .unwrap_or(raw)
     }
 
     /// `now` rounded down to a whole step, so the same range asked twice within a step is the
@@ -334,7 +345,8 @@ pub enum MetricGap {
         /// How many.
         count: u32,
     },
-    /// Series beyond [`MAX_SERIES`], not returned.
+    /// Series beyond [`MAX_SERIES`], those with the lowest peaks, not drawn (owner decision
+    /// 2026-12-01).
     SeriesDropped {
         /// The dropped series, sorted.
         series: Vec<String>,
@@ -435,17 +447,32 @@ pub enum MetricSource {
     Prometheus(PrometheusEndpoint),
 }
 
+/// Whether the account may port-forward to the Prometheus pod, from a `SelfSubjectAccessReview`
+/// for `pods/portforward` in its namespace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PortForwardAccess {
+    /// The review said allowed.
+    Allowed,
+    /// The review said denied.
+    Denied,
+    /// Not asked, or the review itself failed: never treated as allowed.
+    NotChecked,
+}
+
 /// The state of a context's metrics source (rule A1: each failure is its own state).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MetricsSourceStatus {
     /// Not looked for yet (detection runs when a metrics screen first opens).
     NotChecked,
-    /// Services that look like a query API were found; the user picks or confirms one.
+    /// Looked for, and no Service looked like a query API.
+    NoneFound,
+    /// Services that look like a query API were found; the user picks or confirms one. Never
+    /// empty: no candidates is [`MetricsSourceStatus::NoneFound`].
     Detected {
         /// The candidates, sorted.
         candidates: Vec<PrometheusCandidate>,
     },
-    /// The user configured one; not asked yet.
+    /// The user configured one; not asked yet (the UI gives it its own card).
     Configured(PrometheusEndpoint),
     /// It answers queries.
     Reachable {
@@ -458,6 +485,8 @@ pub enum MetricsSourceStatus {
     ProxyForbidden {
         /// The API server's message.
         detail: String,
+        /// Whether the account may use `pods/portforward` there (a `SelfSubjectAccessReview`).
+        port_forward: PortForwardAccess,
     },
     /// An auth proxy in front of Prometheus (kube-rbac-proxy, oauth2-proxy) refused the caller:
     /// a 401 or 403 that did not come from the API server.
@@ -486,18 +515,22 @@ pub enum MetricsSourceStatus {
 }
 
 impl MetricsSourceStatus {
-    /// Whether the one-click "Use a port-forward instead" is offered. Only when the control plane
-    /// cannot reach the pod (owner decision 2026-12-01: asked, never automatic). After
-    /// `ProxyForbidden` it is not offered (open item 1 in `wave-16.md`).
+    /// Whether the one-click "Use port-forward instead" is offered (owner decisions 2026-12-01:
+    /// asked, never automatic): when the control plane cannot reach the pod, and when the proxy is
+    /// forbidden but a `SelfSubjectAccessReview` said `pods/portforward` is allowed.
     #[must_use]
     pub fn offers_port_forward(&self) -> bool {
         match self {
             Self::ControlPlaneCannotReach { .. } => true,
+            Self::ProxyForbidden { port_forward, .. } => match port_forward {
+                PortForwardAccess::Allowed => true,
+                PortForwardAccess::Denied | PortForwardAccess::NotChecked => false,
+            },
             Self::NotChecked
+            | Self::NoneFound
             | Self::Detected { .. }
             | Self::Configured(_)
             | Self::Reachable { .. }
-            | Self::ProxyForbidden { .. }
             | Self::BackendAuthRefused { .. }
             | Self::Unreachable { .. }
             | Self::ExportersMissing { .. }

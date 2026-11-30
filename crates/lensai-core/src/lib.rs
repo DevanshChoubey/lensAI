@@ -101,8 +101,8 @@ pub use mcp::{
 pub use metrics::{
     Exporter, MAX_POINTS, MAX_SERIES, MIN_STEP_SECONDS, MetricGap, MetricPoint, MetricQuery,
     MetricRange, MetricScope, MetricSeries, MetricSource, MetricTarget, MetricUnit, MetricsSource,
-    MetricsSourceStatus, MetricsTransport, PrometheusCandidate, PrometheusEndpoint,
-    PrometheusFlavour,
+    MetricsSourceStatus, MetricsTransport, PortForwardAccess, PrometheusCandidate,
+    PrometheusEndpoint, PrometheusFlavour, STEP_LADDER,
 };
 pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
