@@ -618,7 +618,13 @@ fn unanswered(
                 }
             }
             Unanswered::Error(message) => {
-                ui.label(RichText::new(message).color(p.ink));
+                ui.label(RichText::new(format!("The query failed: {message}.")).color(p.ink));
+                ui.label(RichText::new("This is not zero.").color(p.ink_3));
+                if settings_link(ui, theme, "Metrics source settings") {
+                    events.push(PodDetailEvent::MetricsSettings(
+                        input.target.context.clone(),
+                    ));
+                }
             }
         }
     });

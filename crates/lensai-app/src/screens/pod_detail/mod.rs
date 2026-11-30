@@ -777,3 +777,5 @@ pub(super) fn card_frame(theme: &Theme) -> Frame {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_metrics;
