@@ -91,6 +91,10 @@ impl Shell {
                     events.push(ShellEvent::NavSelected(item));
                 }
             }
+            TabAction::Go(item) => {
+                self.navigate(item, false);
+                events.push(ShellEvent::NavSelected(item));
+            }
             TabAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
             TabAction::Dock => events.push(ShellEvent::DockToggled),
             TabAction::Assistant => events.push(ShellEvent::AssistantToggled),

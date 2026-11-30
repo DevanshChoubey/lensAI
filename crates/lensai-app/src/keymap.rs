@@ -355,7 +355,7 @@ pub const BINDINGS: &[Binding] = &[
         "/",
         "Filter",
     )
-    .hint(POD_LIST, "Search")
+    .hint(POD_LIST, "Filter")
     .bar_last(),
     Binding::new(
         Scope::Pods,
@@ -443,7 +443,7 @@ pub const BINDINGS: &[Binding] = &[
         "/",
         "Filter",
     )
-    .hint(DEPLOYMENT_LIST, "Search")
+    .hint(DEPLOYMENT_LIST, "Filter")
     .merged()
     .bar_last(),
     Binding::new(
@@ -502,7 +502,7 @@ pub const BINDINGS: &[Binding] = &[
         "/",
         "Filter",
     )
-    .hint(NODE_LIST, "Search")
+    .hint(NODE_LIST, "Filter")
     .merged()
     .bar_last(),
     Binding::new(

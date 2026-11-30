@@ -13,6 +13,8 @@
 mod empty_tabs;
 mod fit;
 mod freshness;
+mod header;
+mod list_filter;
 mod ops_nav;
 mod rail;
 mod scope;
@@ -32,6 +34,9 @@ pub use freshness::{
     FreshnessOpts, FreshnessText, LineAction, LineKind, SLOW_CONNECT, freshness_line,
     freshness_text, line_action, take_refresh_request,
 };
+pub use header::{HeaderText, Note, ROW_HEIGHT, edge as header_edge, header_text};
+pub use list_filter::request_focus as request_filter_focus;
+pub use list_filter::{FilterSpec, forget_focus as forget_filter_focus};
 pub(crate) use scope::open_picker;
 pub use scope::{NamespaceChoices, namespace_choices, scope_label};
 pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, OpsScreen, Screen, server_host};
@@ -48,6 +53,7 @@ use egui::{Color32, CornerRadius, Frame, Margin, Ui};
 use lensai_core::{
     ContextDisplay, ContextId, ContextInfo, NamespaceRow, NamespaceScope, QueryResult,
 };
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
@@ -190,6 +196,13 @@ pub struct ContentCtx<'a> {
     tab_actions: Vec<tabs::TabAction>,
     /// The closed tabs, for the empty sheet (`None` while a tab is open).
     closed: Option<Vec<NavItem>>,
+    /// The header row's room not yet taken, once the content slot has drawn the row
+    /// ([`ContentCtx::open_header`]); the freshness state and the filter go there.
+    header: Cell<Option<egui::Rect>>,
+    /// The freshness state drawn in the header row, for its bottom edge.
+    header_kind: Cell<Option<LineKind>>,
+    /// The list filter's text for this context and screen; the shell keeps it between frames.
+    filter: String,
 }
 
 impl ContentCtx<'_> {
@@ -227,6 +240,79 @@ impl ContentCtx<'_> {
         }
     }
 
+    /// Hands the screen the header row's room right of the title and chips. The screen's first
+    /// freshness call draws its state there, and its filter goes left of it.
+    pub fn open_header(&self, free: egui::Rect) {
+        self.header.set(Some(free));
+        self.header_kind.set(None);
+    }
+
+    /// The freshness state the header row shows, for the style of its bottom edge; `None` when
+    /// the screen drew none there.
+    pub fn header_kind(&self) -> Option<LineKind> {
+        self.header_kind.get()
+    }
+
+    /// Asks the shell to open `item`, as its sidebar entry does (the header's linked crumb).
+    pub fn go(&mut self, item: NavItem) {
+        self.tab_actions.push(tabs::TabAction::Go(item));
+    }
+
+    /// The list filter's text for this context and screen.
+    pub fn filter(&self) -> &str {
+        &self.filter
+    }
+
+    /// Empties the list filter (the "No rows match" card's Clear filter).
+    pub fn clear_filter(&mut self) {
+        self.filter.clear();
+    }
+
+    /// Draws the list filter in the header row, left of the freshness state, or at the top of the
+    /// list when the row has no room.
+    pub fn filter_field(&mut self, ui: &mut Ui, spec: &FilterSpec<'_>) {
+        let id = egui::Id::new(("list-filter", self.nav));
+        let free = self.header.get();
+        let right = list_filter::show(ui, &self.theme, free, (id, &mut self.filter), spec);
+        if let (Some(free), Some(right)) = (free, right) {
+            self.header.set(Some(egui::Rect::from_min_max(
+                egui::pos2(right, free.top()),
+                free.max,
+            )));
+        }
+    }
+
+    /// The freshness state in the header row on the first call while the row has room, else the
+    /// full line where the screen is. The other freshness methods fill `opts` in and call this.
+    #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+    pub fn freshness_with<T>(
+        &self,
+        ui: &mut Ui,
+        result: Option<&QueryResult<T>>,
+        opts: &FreshnessOpts<'_>,
+    ) {
+        let palette = &self.theme.palette;
+        match self.header.get() {
+            Some(free) if self.header_kind.get().is_none() => {
+                let text = header::header_text(result, opts);
+                let name = freshness_text(result, opts).full();
+                let left = header::draw_state(ui, palette, free, &text, &name);
+                let rest = egui::Rect::from_min_max(
+                    free.min,
+                    egui::pos2((left - 12.0).max(free.left()), free.bottom()),
+                );
+                self.header.set(Some(rest));
+                self.header_kind.set(Some(text.kind));
+                if let Some(note) = &text.note {
+                    header::draw_note(ui, palette, note);
+                }
+            }
+            Some(_) | None => {
+                freshness_line(ui, palette, result, opts);
+            }
+        }
+    }
+
     /// Draws the freshness line for `result` (`None` is connecting). `what` names what is watched
     /// ("pods"); `connecting_since` is when the app started the watch.
     pub fn freshness_line<T>(
@@ -244,7 +330,7 @@ impl ContentCtx<'_> {
             reduce_motion: self.reduce_motion,
             partial_note: true,
         };
-        freshness_line(ui, &self.theme.palette, result, &opts);
+        self.freshness_with(ui, result, &opts);
     }
 
     /// The freshness line of a list screen: "Live, watching 15 pods". The count is the number of
@@ -286,7 +372,7 @@ impl ContentCtx<'_> {
             reduce_motion: self.reduce_motion,
             partial_note: false,
         };
-        freshness_line(ui, &self.theme.palette, result, &opts);
+        self.freshness_with(ui, result, &opts);
     }
 
     /// Asks the app to change the namespace scope, as picking it in the scope chip does.
@@ -315,6 +401,9 @@ pub struct Shell {
     /// Whether the terminal dock is shown, for the pressed look of the tab bar's icon.
     dock_open: bool,
     assistant_open: bool,
+    /// The list filters' text, per context and screen (the mock's `lfKey`): a filter never shows
+    /// on another tab or in another context.
+    filters: BTreeMap<(ContextId, NavItem), String>,
 }
 
 impl Default for Shell {
@@ -338,6 +427,7 @@ impl Shell {
             problems: None,
             dock_open: false,
             assistant_open: false,
+            filters: BTreeMap::new(),
         }
     }
 
@@ -509,6 +599,11 @@ impl Shell {
             }
             ui.spacing_mut().item_spacing.y = theme.spacing.item_y;
             let slot = ui.available_rect_before_wrap();
+            let key = self.context.clone().map(|c| (c, self.current));
+            let filter = key
+                .as_ref()
+                .and_then(|k| self.filters.remove(k))
+                .unwrap_or_default();
             let mut ctx = ContentCtx {
                 theme: *theme,
                 nav: self.current,
@@ -517,8 +612,17 @@ impl Shell {
                 events,
                 tab_actions: Vec::new(),
                 closed: (!self.has_tab()).then(|| self.tabs.closed()),
+                header: Cell::new(None),
+                header_kind: Cell::new(None),
+                filter,
             };
             content(ui, &mut ctx);
+            let filter = std::mem::take(&mut ctx.filter);
+            if let Some(key) = key
+                && !filter.is_empty()
+            {
+                self.filters.insert(key, filter);
+            }
             let actions = std::mem::take(&mut ctx.tab_actions);
             for action in actions {
                 self.apply_tab(action, events, now);

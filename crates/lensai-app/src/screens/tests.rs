@@ -362,10 +362,12 @@ fn a_namespaces_row_click_sets_the_scope() {
 }
 
 #[test]
-fn the_title_has_its_breadcrumb_and_the_line_counts_rows() {
+fn the_title_has_no_plain_group_crumb_and_the_line_counts_rows() {
     let h = demo_staging();
-    // The breadcrumb above the title (the sidebar's group header may be a second one).
-    assert!(h.query_all_by_label("Workloads").count() >= 1);
+    // provenance: derived from the approved W14 mock (`header` in design/mock/index.html): a
+    // plain group label is dropped, since the sidebar and the tab already say it. This test
+    // asserted the crumb above the title before the header became one row.
+    assert!(h.query_by_label("Workloads").is_none());
     h.get_by_label("Live, watching 8 pods");
 }
 

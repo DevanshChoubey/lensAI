@@ -499,7 +499,8 @@ fn the_hint_bar_and_the_pod_pane_offer_no_delete_or_shell_on_production() {
     let mut h = select_pod(&spy, egui::Key::Num2);
     h.run_steps(4);
     assert!(h.state().open_detail().is_some(), "the pod pane opened");
-    assert!(has(&h, ": Search"), "the bar is drawn");
+    // W14: the Pods bar names `/` "Filter" (it was "Search"); the bar is the same bar.
+    assert!(has(&h, ": Filter"), "the bar is drawn");
     assert!(
         !has(&h, "Del: Delete"),
         "production's bar does not list Delete"

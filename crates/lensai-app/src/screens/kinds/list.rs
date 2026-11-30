@@ -90,10 +90,25 @@ pub(in crate::screens) fn visible<'a>(
     filter: &str,
     sort: Sort,
 ) -> Vec<&'a KindRow> {
+    visible_in(rows, (filter, false), sort)
+}
+
+/// [`visible`], also matching the namespace when the list spans namespaces (`by_namespace`, the
+/// mock's `lfMatch`).
+pub(in crate::screens) fn visible_in<'a>(
+    rows: &'a [KindRow],
+    (filter, by_namespace): (&str, bool),
+    sort: Sort,
+) -> Vec<&'a KindRow> {
     let needle = filter.trim().to_lowercase();
+    let hit = |text: &str| text.to_lowercase().contains(&needle);
     let mut shown: Vec<&KindRow> = rows
         .iter()
-        .filter(|r| needle.is_empty() || r.name.to_lowercase().contains(&needle))
+        .filter(|r| {
+            needle.is_empty()
+                || hit(&r.name)
+                || (by_namespace && r.namespace.as_deref().is_some_and(hit))
+        })
         .collect();
     shown.sort_by(|a, b| compare(a, b, sort));
     shown

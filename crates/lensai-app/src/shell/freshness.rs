@@ -333,6 +333,11 @@ pub fn take_refresh_request(ctx: &egui::Context) -> bool {
         .unwrap_or(false)
 }
 
+/// Records a click on a line's action, for [`take_refresh_request`].
+pub(super) fn request_refresh(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(REFRESH_REQUEST), true));
+}
+
 /// Draws the line's action button at the right end of `rect`; returns the width it took.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn action_button(ui: &mut Ui, palette: &Palette, rect: egui::Rect, action: LineAction) -> f32 {
@@ -349,8 +354,7 @@ fn action_button(ui: &mut Ui, palette: &Palette, rect: egui::Rect, action: LineA
     );
     let response = ui.put(at, button).on_hover_text(action.tip);
     if response.clicked() {
-        ui.ctx()
-            .data_mut(|d| d.insert_temp(egui::Id::new(REFRESH_REQUEST), true));
+        request_refresh(ui.ctx());
     }
     size.x + 8.0
 }

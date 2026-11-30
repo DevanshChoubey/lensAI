@@ -6,8 +6,8 @@ use super::pill::{pill, pod_tone};
 use super::side_pane::{self, Mode};
 use super::states::{self, Body};
 use super::table::{self, Column, Sort, TableSpec};
-use super::{context_name, link_cell, scope_words, search_box, text_cell, text_cell_response};
-use crate::shell::ContentCtx;
+use super::{context_name, link_cell, scope_words, text_cell, text_cell_response};
+use crate::shell::{ContentCtx, FilterSpec};
 use crate::theme;
 use egui::{RichText, Ui};
 use lensai_core::{NamespaceScope, PodRow, QueryResult, age_since};
@@ -25,7 +25,7 @@ const RESTARTS: usize = 5;
 const NODE: usize = 6;
 const AGE: usize = 7;
 
-/// The room the filter and both buttons need on one row.
+/// The room both buttons need, right-aligned on their row.
 const TOOLBAR_ROOM: f32 = 640.0;
 
 /// The checkbox column's width: the box and the cell padding either side.
@@ -60,7 +60,6 @@ const COLUMNS: [Column; 8] = [
 #[derive(Debug, Clone)]
 pub(super) struct PodsState {
     pub(super) sort: Sort,
-    pub(super) filter: String,
     /// The selected pod: (namespace, name).
     pub(super) selected: Option<(String, String)>,
     /// A pod the user asked to open this frame (a click, an arrow key, Enter); the app takes it
@@ -71,8 +70,6 @@ pub(super) struct PodsState {
     pub(super) mode: Mode,
     /// Rows to move the selection by, from the arrow keys since the list was last drawn.
     pub(super) step: i32,
-    /// The `/` key was pressed: put the cursor in the filter box.
-    pub(super) focus_filter: bool,
     /// The checkbox column, the Columns popover and the Delete selected queue.
     pub(super) bulk: bulk::Bulk,
 }
@@ -84,12 +81,10 @@ impl Default for PodsState {
                 column: NAMESPACE,
                 descending: false,
             },
-            filter: String::new(),
             selected: None,
             open: None,
             mode: Mode::Open,
             step: 0,
-            focus_filter: false,
             bulk: bulk::Bulk::default(),
         }
     }
@@ -128,12 +123,21 @@ pub(super) fn short_node(node: &str) -> &str {
     node.split('.').next().unwrap_or(node)
 }
 
-/// Rows whose name contains `filter`, ignoring case, in display order.
-fn visible<'a>(rows: &'a [PodRow], filter: &str, sort: Sort) -> Vec<&'a PodRow> {
+/// Rows whose name contains `filter`, ignoring case, in display order. When the list spans
+/// namespaces (`by_namespace`) the namespace is matched too (the mock's `lfMatch`).
+fn visible<'a>(
+    rows: &'a [PodRow],
+    (filter, by_namespace): (&str, bool),
+    sort: Sort,
+) -> Vec<&'a PodRow> {
     let needle = filter.trim().to_lowercase();
     let mut shown: Vec<&PodRow> = rows
         .iter()
-        .filter(|r| needle.is_empty() || r.name.to_lowercase().contains(&needle))
+        .filter(|r| {
+            needle.is_empty()
+                || r.name.to_lowercase().contains(&needle)
+                || (by_namespace && r.namespace.to_lowercase().contains(&needle))
+        })
         .collect();
     shown.sort_by(|a, b| compare(a, b, sort));
     shown
@@ -165,25 +169,21 @@ pub(super) fn show(
             live,
             missing,
         } => {
+            let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+            let shown = visible(rows, (ctx.filter(), by_namespace), state.sort).len();
+            ctx.filter_field(
+                ui,
+                &FilterSpec {
+                    noun: "pods",
+                    shown,
+                    total: rows.len(),
+                    by_namespace,
+                },
+            );
             if !rows.is_empty() {
-                // Beside an open pane the list is narrow: the buttons go under the filter.
+                // Beside an open pane the list is narrow: the buttons go to the left.
                 let wide = ui.available_width() > TOOLBAR_ROOM;
-                let mut filter_box = |ui: &mut Ui| {
-                    let filter = search_box(ui, theme, &mut state.filter, "Filter by name");
-                    if std::mem::take(&mut state.focus_filter) {
-                        filter.request_focus();
-                    }
-                };
-                if wide {
-                    ui.horizontal(|ui| {
-                        filter_box(ui);
-                        bulk::toolbar(ui, theme, &mut state.bulk, true);
-                    });
-                } else {
-                    filter_box(ui);
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| bulk::toolbar(ui, theme, &mut state.bulk, false));
-                }
+                ui.horizontal(|ui| bulk::toolbar(ui, theme, &mut state.bulk, wide));
                 if let Some(reason) = state.bulk.refused() {
                     ui.add_space(6.0);
                     ui.add(
@@ -213,6 +213,20 @@ pub(super) fn show(
     }
 }
 
+/// The filter hid every pod: say so, and offer to clear it.
+fn no_match(ui: &mut Ui, ctx: &mut ContentCtx<'_>, total: usize) {
+    let theme = ctx.theme;
+    let miss = states::Miss {
+        nouns: ("pod", "pods"),
+        filter: ctx.filter().trim(),
+        total,
+        scope: Some(ctx.view.scope),
+    };
+    if states::list_no_match(ui, &theme, &miss) {
+        ctx.clear_filter();
+    }
+}
+
 fn list(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -220,9 +234,10 @@ fn list(
     rows: &[PodRow],
     narrowed: bool,
 ) {
-    let shown = visible(rows, &state.filter, state.sort);
+    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let shown = visible(rows, (ctx.filter(), by_namespace), state.sort);
     if shown.is_empty() {
-        states::no_match(ui, &ctx.theme, "pods", state.filter.trim());
+        no_match(ui, ctx, rows.len());
         return;
     }
     let mut columns = COLUMNS;

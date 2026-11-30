@@ -20,6 +20,9 @@ pub fn scope_label(scope: &NamespaceScope) -> &str {
 /// The popup's id: the chip toggles it, and a screen's "Choose namespaces" button opens it.
 const POPUP_ID: &str = "scope-chip";
 
+/// Where the popup's filter keeps its text while the popup is open.
+const FILTER_TEXT: &str = "scope-chip-filter";
+
 /// Opens the namespace list the scope chip opens (the mock's `data-act="ns"` buttons). The
 /// chip draws the popup and reports the pick as it does for a click on the chip; a screen only
 /// asks, and owns no scope (rule D4).
@@ -113,13 +116,22 @@ pub(super) fn scope_chips(
             )
         });
         let button = button.on_hover_text("Namespace scope");
+        // A click in the filter field must not close the list: only a pick or a click outside.
         Popup::from_toggle_button_response(&button)
             .id(id)
-            .close_behavior(PopupCloseBehavior::CloseOnClick)
+            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
                 ui.set_min_width(220.0);
                 picked = popup_body(ui, palette, scope, &namespace_choices(namespaces));
             });
+        if picked.is_some() {
+            Popup::close_id(ui.ctx(), id);
+        }
+        if !Popup::is_id_open(ui.ctx(), id) {
+            // The next opening starts with an empty filter.
+            ui.ctx()
+                .data_mut(|d| d.remove_temp::<String>(Id::new(FILTER_TEXT)));
+        }
     });
     picked
 }
@@ -145,6 +157,31 @@ fn chip_frame<R>(
             ui.horizontal(|ui| add(ui));
         })
         .response
+}
+
+/// The popup's filter field (the mock's `#nsq`); returns its text. It takes the keyboard when the
+/// popup opens, so typing narrows the list at once.
+fn filter_field(ui: &mut Ui, p: &Palette) -> String {
+    let key = Id::new(FILTER_TEXT);
+    let opened = ui.ctx().data(|d| d.get_temp::<String>(key)).is_none();
+    let mut text = ui
+        .ctx()
+        .data(|d| d.get_temp::<String>(key))
+        .unwrap_or_default();
+    let response = ui.add(
+        egui::TextEdit::singleline(&mut text)
+            .id(key.with("field"))
+            .hint_text(RichText::new("Filter namespaces").color(p.ink_3))
+            .desired_width(f32::INFINITY),
+    );
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_label("Filter the namespace list");
+    });
+    if opened {
+        response.request_focus();
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(key, text.clone()));
+    text
 }
 
 fn popup_body(
@@ -178,6 +215,18 @@ fn popup_body(
             if let Some(caveat) = caveat {
                 ui.label(RichText::new(caveat).size(12.0).color(p.warn));
             }
+            let needle = filter_field(ui, p).trim().to_lowercase();
+            let names: Vec<&String> = names
+                .iter()
+                .filter(|n| needle.is_empty() || n.to_lowercase().contains(&needle))
+                .collect();
+            if names.is_empty() {
+                ui.label(
+                    RichText::new("No namespaces match")
+                        .size(12.0)
+                        .color(p.ink_3),
+                );
+            }
             egui::ScrollArea::vertical()
                 .max_height(260.0)
                 .show(ui, |ui| {
@@ -186,7 +235,7 @@ fn popup_body(
                             NamespaceScope::All => false,
                             NamespaceScope::One(n) => n == name,
                         };
-                        if ui.selectable_label(selected, name).clicked() {
+                        if ui.selectable_label(selected, name.as_str()).clicked() {
                             picked = Some(NamespaceScope::One(name.clone()));
                         }
                     }
