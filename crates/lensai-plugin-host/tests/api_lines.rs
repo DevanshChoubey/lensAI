@@ -19,7 +19,7 @@ const READY: &str = ".status.conditions[?(@.type==\"Ready\")].status";
 /// release does: printer columns evaluated that form before API 0.4, so it stays 0.3.
 fn manifest() -> Value {
     json!({
-        "id":"org.example.argocd", "name":"Argo CD", "version":"0.1.0", "srelensApiVersion":"^0.3",
+        "id":"org.example.argocd", "name":"Argo CD", "version":"0.1.0", "lensaiApiVersion":"^0.3",
         "kind":"declarative", "permissions":["k8s.listCustomResource","k8s.annotate"],
         "capabilities":[{"name":"applications","title":"List applications","target":"k8s.listCustomResource",
             "arguments":{"group":"argoproj.io","version":"v1alpha1","plural":"applications",
@@ -127,7 +127,7 @@ fn uses_of_0_4() -> Vec<(&'static [&'static str], Use)> {
 }
 
 fn with_range(mut value: Value, range: &str) -> String {
-    value["srelensApiVersion"] = json!(range);
+    value["lensaiApiVersion"] = json!(range);
     value.to_string()
 }
 
@@ -165,7 +165,7 @@ fn every_0_4_addition_under_a_0_3_range_is_told_it_requires_api_0_4() {
             assert_eq!(errors.len(), 1, "{fields:?} under {range}: {errors:?}");
             let error = &errors[0];
             assert_eq!(error.code, ValidationCode::ApiIncompatible, "{error:?}");
-            assert_eq!(error.path, "srelensApiVersion", "{error:?}");
+            assert_eq!(error.path, "lensaiApiVersion", "{error:?}");
             assert!(
                 error.message.contains("requires API 0.4.0")
                     && error.message.contains("admits API 0.3.0"),
@@ -334,7 +334,7 @@ fn every_0_5_addition_under_a_0_4_range_is_told_it_requires_api_0_5() {
             assert_eq!(errors.len(), 1, "{field} under {range}: {errors:?}");
             let error = &errors[0];
             assert_eq!(error.code, ValidationCode::ApiIncompatible, "{error:?}");
-            assert_eq!(error.path, "srelensApiVersion", "{error:?}");
+            assert_eq!(error.path, "lensaiApiVersion", "{error:?}");
             assert!(
                 error.message.contains("requires API 0.5.0")
                     && error.message.contains("admits API 0.4.0")
@@ -405,7 +405,7 @@ fn every_0_7_provider_field_under_a_0_6_range_is_told_it_requires_api_0_7() {
             assert_eq!(errors.len(), 1, "{field} under {range}: {errors:?}");
             let error = &errors[0];
             assert_eq!(error.code, ValidationCode::ApiIncompatible, "{error:?}");
-            assert_eq!(error.path, "srelensApiVersion", "{error:?}");
+            assert_eq!(error.path, "lensaiApiVersion", "{error:?}");
             assert!(
                 error.message.contains("requires API 0.7.0")
                     && error.message.contains("admits API 0.6.0")
@@ -521,7 +521,7 @@ fn every_0_6_addition_under_a_0_5_range_is_told_it_requires_api_0_6() {
             assert_eq!(errors.len(), 1, "{fields:?} under {range}: {errors:?}");
             let error = &errors[0];
             assert_eq!(error.code, ValidationCode::ApiIncompatible, "{error:?}");
-            assert_eq!(error.path, "srelensApiVersion", "{error:?}");
+            assert_eq!(error.path, "lensaiApiVersion", "{error:?}");
             assert!(
                 error
                     .message

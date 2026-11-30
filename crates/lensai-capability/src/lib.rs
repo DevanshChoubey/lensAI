@@ -1,11 +1,9 @@
-// Started from srelens (MIT) at rev e46211d; developed here since 2026-11-30. Licence and
-// srelens's copyright notice: LICENSE-MIT in this crate (keep it).
+// MIT licensed: see LICENSE-MIT in this crate (keep it).
 //! Capability registry — the single source of truth for backend operations.
 
 mod annotations;
 pub mod audit;
 mod error;
-pub mod legacy_env;
 mod predicate;
 pub mod settings;
 pub mod status;

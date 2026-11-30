@@ -30,7 +30,7 @@ const APP: &str = "org.example.certmanager";
 /// pods they select; one more logs binding reaches any pod in `cert-manager`.
 fn manifest() -> String {
     json!({
-        "id": APP, "name":"cert-manager", "version":"0.1.0", "srelensApiVersion":"^0.5",
+        "id": APP, "name":"cert-manager", "version":"0.1.0", "lensaiApiVersion":"^0.5",
         "kind":"declarative",
         "permissions":["k8s.listDeployments", "k8s.listCustomResource",
             {"capability":"k8s.streamLogs","namespaces":["cert-manager"]},

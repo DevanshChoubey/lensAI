@@ -26,17 +26,17 @@ the user marks as watched.
 
 ## Progress log
 
-- 2026-11-29: Wave 1 step 0 (8d2164d). Tasks D (theme), C (fixtures), B (srelens backend), A
+- 2026-11-29: Wave 1 step 0 (8d2164d). Tasks D (theme), C (fixtures), B (upstream backend), A
   (ages, paths) merged; duplicate kubeconfig reader removed (bff68d6). Task E (shell) and the
   twin mock in progress.
 - 2026-11-29: Twin screens mocked (529d490). Wave 2 step 0 merged (c367ed2): confirmation gate,
   pod detail, events and log stream interfaces, fixtures. Task E (shell) merged; its test updated
   for the Wave 2 `Scenario` fields (4db54e4). In progress: Wave 1 Task F (Namespaces and Pods
-  screens), Wave 2 Task G (srelens actions and reads). H, I, J start after F.
+  screens), Wave 2 Task G (upstream actions and reads). H, I, J start after F.
 - Owner to decide: the `demo` feature of `lensai-app` is on by default so `cargo run -- --demo`
   works; release packaging (Wave 9 at the latest) must build with `--no-default-features`.
 - 2026-11-29: Wave 2 Task G merged (real delete pod, pod detail, YAML, events, logs over
-  srelens; not yet run on a live cluster). Wave 1 Task F merged after a screenshot review
+  upstream; not yet run on a live cluster). Wave 1 Task F merged after a screenshot review
   against the mock (5d387e1): Wave 1 is complete. Every UI task now renders PNGs of its states
   and is compared with the mock before merge. In progress: Wave 2 H (confirm dialog) and I (pod
   detail); J (logs) follows I.
@@ -44,11 +44,11 @@ the user marks as watched.
   merged, each after a screenshot review against the mock. Gates green (lensai-app 158 tests).
   Not yet run against a live cluster. Wave 3 step 0 (Deployments, Nodes, Events, Problems
   interfaces) in progress.
-- 2026-11-29: Wave 3 step 0 merged (Deployments, Nodes, Problems interfaces, fixtures, srelens
+- 2026-11-29: Wave 3 step 0 merged (Deployments, Nodes, Problems interfaces, fixtures, upstream
   stubs). Mock updated so every change confirms, Scale, Restart, Cordon and Uncordon included
-  (dc696f7). In progress: K (srelens deployments, nodes, actions with dry run and drain) and O
+  (dc696f7). In progress: K (upstream deployments, nodes, actions with dry run and drain) and O
   (screen registration, command palette, keyboard map). L and N follow O; M follows L.
-- 2026-11-29: Wave 3 complete: K (srelens deployments, nodes, scale, restart, cordon, drain with
+- 2026-11-29: Wave 3 complete: K (upstream deployments, nodes, scale, restart, cordon, drain with
   dry runs), O (palette, keymap, registration), N (Events, Problems; object links open their
   target), L (Deployments, a confirmation for every action) and M (Nodes) merged, each UI task
   after a screenshot review against the mock. Gates green (lensai-app 256 tests). Not yet run
@@ -57,7 +57,7 @@ the user marks as watched.
   node fields shown as "not reported", Deployments and Nodes in the keyboard map, Problems line
   names its sources, drain plurals. Gates green (lensai-app 262 tests). Wave 4 plan and mock reveal
   states committed (2b3e03c). Wave 4 step 0 in progress.
-- 2026-11-29: Wave 4 step 0 (a32483b), P (srelens kinds, secrets and reveal, custom resources
+- 2026-11-29: Wave 4 step 0 (a32483b), P (upstream kinds, secrets and reveal, custom resources
   over the server Table view, metrics) and Q (generic list and detail for the fourteen lists, all
   Wave 4 wiring) merged after a screenshot review (89e7de4). Review changes: Ready counts red on
   any shortfall in the converter and fixture, failed job counts red, fixture endpoints agree with
@@ -76,13 +76,13 @@ the user marks as watched.
 - 2026-11-29: Wave 4 close-out merged after a screenshot review: capacity percents and tones set in
   lensai-api, tones on counts, numeric sort for node CPU and Memory, event links open the Wave 4
   kinds, HPA status tone and endpoint IPs, keys on Custom resources. TLS expiry is fixture-only:
-  srelens cannot get it without reading secret values (D7). Gates green (lensai-app 332 tests).
+  upstream cannot get it without reading secret values (D7). Gates green (lensai-app 332 tests).
   Wave 4 is complete. Not run against a live cluster. Wave 5 step 0 in progress; Wave 6 mock
   states and plan being drafted.
 - 2026-11-29: Wave 6 plan and mock states committed (Helm: values behind a guarded reveal,
   pending release, no helm binary, unreadable revisions, RBAC, dry run refused, revision moved,
   helm failed; Topology: partial, capped, empty, workloads forbidden, namespace scope). Helm
-  reads decode the release Secrets in lensai-api with a size bound rather than srelens's
+  reads decode the release Secrets in lensai-api with a size bound rather than upstream's
   unbounded decoder; rollback and uninstall run the user's `helm` 3 or 4 and are bound to the
   release revision. Owner to decide before Wave 6 code: whether quitting waits for a running
   Helm rollback or uninstall (the plan defaults to not blocking the quit), and whether release
@@ -95,7 +95,7 @@ the user marks as watched.
   before Wave 7 step 0 (O1..O9 in `docs/plans/wave-7.md`, each with a default): the lock's
   sign-in (default: lock shipped disabled), the `keyring` crate for API keys (in the local cache,
   not the lock), whether a session-only key is offered without a keychain (default no; D7),
-  adding `srelens-llm` and `srelens-agent` at the pinned rev, pod logs to the model (masked last
+  adding `lensai-llm` and `lensai-agent` at the pinned rev, pod logs to the model (masked last
   200 lines or off), conversations in memory only, settings scope and format, proposal kinds.
 - 2026-11-29: Wave 9 plan and mock states committed: web sign-in (OIDC at the server, then
   impersonation; signing in, failed, session expired, not authorised), in-cluster approvals
@@ -114,11 +114,11 @@ the user marks as watched.
   Every roadmap wave now has a plan and mock states.
 - 2026-11-29: Wave 5 step 0 merged (19c560b): apply as a replace with dry run, diff and changes
   computed in lensai-api, node-shell gate, terminal sessions with a counting byte ring, forwards on
-  127.0.0.1, fixtures for every mock state, srelens stubs, Y / Ctrl+J / F wiring. Gates green
-  (lensai-api 348, lensai-app 347, lensai-core 89 tests). In progress: U (srelens), V (Edit YAML
+  127.0.0.1, fixtures for every mock state, upstream stubs, Y / Ctrl+J / F wiring. Gates green
+  (lensai-api 348, lensai-app 347, lensai-core 89 tests). In progress: U (upstream), V (Edit YAML
   screen), X (VT model written by hand, since `vte` is not yet confirmed; local PTY), Y (Port
   forwards screen), and a fix for two tests that fail occasionally under load. W follows X.
-- 2026-11-29: Wave 5 U (srelens replace, exec, node-shell pods, port-forward with Service ports
+- 2026-11-29: Wave 5 U (upstream replace, exec, node-shell pods, port-forward with Service ports
   resolved to pod ports), V (Edit YAML screen), X (hand-written VT model, local PTY with a
   generated KUBECONFIG; no `vte`) and Y (Port forwards screen) merged, plus fixes for two tests
   that raced under load. V and Y after a screenshot review. Gates green (lensai-api 405, lensai-app
@@ -137,7 +137,7 @@ the user marks as watched.
   tests). Not run against a live cluster: replace, exec, node shell and port-forward need the
   owner's end-to-end check on a throwaway kind cluster. Next: Wave 6 step 0 (Helm, topology).
 - 2026-11-29: Wave 6 step 0 merged: Helm and topology interfaces, the Helm gate bound to the
-  revision, the 60 s values reveal, fixtures for every mock state, `H` and `T` wired, srelens stubs.
+  revision, the 60 s values reveal, fixtures for every mock state, `H` and `T` wired, upstream stubs.
   Gates green (lensai-api 441, lensai-app 429, lensai-core 165 tests). The owner delegated every open
   decision; they are recorded in `docs/plans/decisions.md`. D6 and A10 are unchanged. Downloads
   that some choices need wait for the owner's yes: Wave 9's `openidconnect`, the SQLite crate and
@@ -146,14 +146,14 @@ the user marks as watched.
   diffs, rollback and uninstall through the user's `helm` 3 or 4, a runner that outlives the app so
   a quit never leaves a release pending), H2 (Helm screen, values reveal, dialogs bound to the
   revision), H3 (topology engine: merge, edges with reasons, cap at 150, integer layered layout,
-  srelens watches), H4 (topology screen) and the close-out (topology tones as the mock draws them,
+  upstream watches), H4 (topology screen) and the close-out (topology tones as the mock draws them,
   a connecting state, "+ N more objects" on the first screen, pods failing and unreadable
   revisions from the engine) merged after screenshot reviews. Gates green (lensai-api 578, lensai-app
   484, lensai-core 167 tests). Not run against a live cluster or a real `helm`: recording real dry-run
   output on a throwaway cluster is the owner's follow-up. Wave 7 step 0 in progress.
 - 2026-11-29: Wave 7 step 0 merged (f5377b2): assistant session, settings store, lock and gate
   interfaces in lensai-api; Settings panes, lock overlay and assistant panel placeholders in lensai-app;
-  keyring, toml_edit, srelens-llm and srelens-agent added offline. Gates green (lensai-api 624,
+  keyring, toml_edit, lensai-llm and lensai-agent added offline. Gates green (lensai-api 624,
   lensai-app 502, lensai-core 177). Tasks A7, B7, C7+D7, E7, F7+G7 and H7 started in parallel.
 - 2026-11-30: Waves 10 to 13 planned from a catalogue of a commercial desktop app's 2023 to 2026
   release notes (56 releases, a private research catalogue of public release notes (kept outside the repo); clean room,

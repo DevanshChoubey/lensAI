@@ -45,7 +45,7 @@ use std::time::Duration;
 
 const PROBE: &str = env!("CARGO_BIN_EXE_lensai-sidecar-probe");
 const LAUNCHER: &str = env!("CARGO_BIN_EXE_lensai-sandbox-launch");
-const APP_ID: &str = "org.srelens.sandbox-conformance";
+const APP_ID: &str = "org.lensai.sandbox-conformance";
 
 /// The spike's limits.
 fn limits() -> Limits {
@@ -76,7 +76,7 @@ impl Fixture {
         let root = tempfile::tempdir().expect("a temporary directory");
         let apps = root.path().join("apps");
         let data = DataDir::for_app(&apps, APP_ID).expect("the app's data directory");
-        let other = DataDir::for_app(&apps, "org.srelens.another-app").expect("another's");
+        let other = DataDir::for_app(&apps, "org.lensai.another-app").expect("another's");
         let fixture = Fixture { root, data, other };
         for dir in [fixture.path("bin"), fixture.path("outside")] {
             std::fs::create_dir_all(dir).unwrap();

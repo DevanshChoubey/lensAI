@@ -203,7 +203,7 @@ mod github_auth_tests {
             "https://api.github.com/repos/helm/helm/releases/latest"
         ));
         assert!(!github_api_wants_auth(
-            "https://github.com/srelens/srelens/releases"
+            "https://github.com/DevanshChoubey/lensAI/releases"
         ));
         assert!(!github_api_wants_auth("https://get.helm.sh/helm-v3.tar.gz"));
         assert!(!github_api_wants_auth(

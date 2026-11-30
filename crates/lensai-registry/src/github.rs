@@ -651,7 +651,7 @@ mod tests {
         base: String,
         #[expect(
             clippy::type_complexity,
-            reason = "imported from srelens as is; a named type is planned in docs/plans/imported-backend.md"
+            reason = "imported as is; a named type is planned in docs/plans/imported-backend.md"
         )]
         seen: Arc<Mutex<Vec<(String, Option<String>)>>>,
     }

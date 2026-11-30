@@ -102,8 +102,7 @@ pub fn candidate_skills_dirs(explicit: Option<&Path>) -> Vec<PathBuf> {
         return vec![dir.to_path_buf()];
     }
     let mut dirs = Vec::new();
-    let env_dir =
-        lensai_capability::legacy_env::env_with_legacy("LENSAI_SKILLS_DIR", "SRELENS_SKILLS_DIR");
+    let env_dir = std::env::var_os("LENSAI_SKILLS_DIR");
     if let Some(env_dir) = env_dir.map(|dir| dir.to_string_lossy().into_owned()) {
         let trimmed = env_dir.trim();
         if !trimmed.is_empty() {
@@ -114,11 +113,6 @@ pub fn candidate_skills_dirs(explicit: Option<&Path>) -> Vec<PathBuf> {
         let lensai_dir = config.join("lensai").join("assistant").join("skills");
         if !dirs.contains(&lensai_dir) {
             dirs.push(lensai_dir);
-        }
-        // Read after the lensAI folder, so skills saved before the rename still load.
-        let legacy_dir = config.join("srelens").join("assistant").join("skills");
-        if !dirs.contains(&legacy_dir) {
-            dirs.push(legacy_dir);
         }
         let desktop_dir = config
             .join("app.lensai.desktop")

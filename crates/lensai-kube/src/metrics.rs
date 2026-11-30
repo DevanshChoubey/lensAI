@@ -33,7 +33,7 @@ pub fn cpu_millicores(s: &str) -> i64 {
 /// Every suffix a quantity may carry, not only the binary ones metrics-server
 /// answers in: a pod's limit is written by a person, and `500M` and `2G` are
 /// as valid as `512Mi`. Read without their suffix they parsed as nothing, and
-/// a limit of nothing is a pod with no limit (srelens/srelens#864). A bare
+/// a limit of nothing is a pod with no limit. A bare
 /// number is bytes, and may be written with an exponent (`1e9`).
 pub fn mem_mib(s: &str) -> i64 {
     const MIB: f64 = 1_048_576.0;

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://srelens.com/schemas/native-component.v1.json",
-  "title": "srelens native component v1",
+  "$id": "https://raw.githubusercontent.com/DevanshChoubey/lensAI/main/testdata/backend/schemas/native-component.v1.json",
+  "title": "lensai native component v1",
   "description": "Host-owned presentation vocabulary, independent of extension manifest API version. No app HTML, CSS, scripting or layout.",
   "oneOf": [
     {

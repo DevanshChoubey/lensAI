@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 fn manifest() -> Value {
     json!({
-        "id":"org.example.certs", "name":"Certificates", "version":"0.1.0", "srelensApiVersion":"^0.4",
+        "id":"org.example.certs", "name":"Certificates", "version":"0.1.0", "lensaiApiVersion":"^0.4",
         "kind":"declarative", "permissions":["test.read"],
         "capabilities":[{"name":"certificates","title":"List certificates", "target":"test.read",
             "arguments":{"group":"cert-manager.io"},"inputs":["context"]}],

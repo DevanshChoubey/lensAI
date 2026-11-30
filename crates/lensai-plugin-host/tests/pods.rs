@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 fn manifest() -> Value {
     json!({
         "id":"org.example.certmanager", "name":"cert-manager", "version":"0.1.0",
-        "srelensApiVersion":"^0.5", "kind":"declarative",
+        "lensaiApiVersion":"^0.5", "kind":"declarative",
         "permissions":["k8s.listDeployments", "k8s.listCustomResource",
             {"capability":"k8s.streamLogs","namespaces":["cert-manager"]},
             "k8s.exec", "k8s.portForward"],

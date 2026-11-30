@@ -24,8 +24,7 @@ struct KeyedSignature {
 
 /// Reads a release's signature file (`manifest.json.sig`): the 64 signature bytes that
 /// every release before #559 published, or a signature naming its key,
-/// `{"keyid": "<hex>", "sig": "<base64>"}`, as `scripts/extensions/trust.mjs release`
-/// writes it.
+/// `{"keyid": "<hex>", "sig": "<base64>"}`, as `tests/fixtures/trust/generate.py` writes it.
 pub(super) fn parse_release_signature(raw: &[u8]) -> Result<ReleaseSignature, String> {
     if raw.len() == limits::SIGNATURE_BYTES {
         return Ok(ReleaseSignature {
@@ -150,7 +149,7 @@ pub(super) mod tests {
         .unwrap();
         assert_eq!(signer.id, "test-publisher");
         assert!(verify_for(
-            "org.srelens.flux",
+            "org.lensai.flux",
             raw,
             &test_publisher_sign(raw),
             None,
@@ -202,7 +201,7 @@ pub(super) mod tests {
         );
         // The same key over an ID in lensai's namespace: refused by name before any
         // verification, and refused by verification when the signature names no key.
-        let theirs = manifest("org.srelens.app");
+        let theirs = manifest("org.lensai.app");
         let signature = keyed(&key, theirs.as_bytes());
         let refused = verify(
             theirs.as_bytes(),
@@ -285,12 +284,12 @@ pub(super) mod tests {
         let delegations = testing::root().shipped();
         for (id, raw, signature) in [
             (
-                "org.srelens.argocd",
+                "org.lensai.argocd",
                 &include_bytes!("../../tests/fixtures/argocd-0.3.0-manifest.json")[..],
                 &include_bytes!("../../tests/fixtures/argocd-0.3.0-manifest.sig")[..],
             ),
             (
-                "org.srelens.flux",
+                "org.lensai.flux",
                 &include_bytes!("../../tests/fixtures/flux-0.4.0-manifest.json")[..],
                 &include_bytes!("../../tests/fixtures/flux-0.4.0-manifest.sig")[..],
             ),
@@ -298,16 +297,15 @@ pub(super) mod tests {
             let parsed = parse_release_signature(signature).unwrap();
             assert_eq!(parsed.key_id, None, "{id}");
             let signer = verify_for(id, raw, &parsed.bytes, None, &delegations).unwrap();
-            assert_eq!(signer.name, "srelens");
+            assert_eq!(signer.name, "lensai");
             // Named, as a release signed since #559 names it.
-            let release_key = trust::key_id(include_bytes!(
-                "../../tests/fixtures/trust/srelens-apps.pub"
-            ));
+            let release_key =
+                trust::key_id(include_bytes!("../../tests/fixtures/trust/lensai-apps.pub"));
             assert!(verify_for(id, raw, &parsed.bytes, Some(&release_key), &delegations).is_ok());
         }
     }
 
-    /// `scripts/extensions/trust.mjs release` wrote this signature, naming its key; the
+    /// `tests/fixtures/trust/generate.py` wrote this signature, naming its key; the
     /// host reads and verifies it as a release signed since #559.
     #[test]
     fn a_release_signed_by_the_reference_script_verifies() {

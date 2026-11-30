@@ -68,8 +68,8 @@ struct Release {
     #[serde(rename = "manifestUrl")]
     manifest_url: String,
     sha256: String,
-    #[serde(rename = "srelensApiVersion")]
-    srelens_api_version: String,
+    #[serde(rename = "lensaiApiVersion")]
+    lensai_api_version: String,
     prerelease: bool,
     /// The same release as a `.lensai-extension` package (#562), which carries the app's
     /// logo and files as well. A host that predates packages ignores it and installs
@@ -343,7 +343,7 @@ pub(super) fn parse_catalog(raw: &[u8]) -> Result<Catalog, String> {
             }
         }
         semver::Version::parse(&entry.release.version).map_err(|_| "Invalid release version")?;
-        semver::VersionReq::parse(&entry.release.srelens_api_version)
+        semver::VersionReq::parse(&entry.release.lensai_api_version)
             .map_err(|_| "Invalid extension API range")?;
     }
     Ok(catalog)
@@ -469,7 +469,7 @@ impl Loaded {
             incompatible: catalog
                 .extensions
                 .iter()
-                .filter(|e| !compatible(&e.release.srelens_api_version))
+                .filter(|e| !compatible(&e.release.lensai_api_version))
                 .map(|e| e.id.clone())
                 .collect(),
             catalog: CatalogView {
@@ -686,7 +686,7 @@ fn release<'a>(catalog: &'a Catalog, id: &str, sha256: &str) -> Result<&'a Entry
         .iter()
         .find(|e| e.id == id && e.release.sha256 == sha256)
         .ok_or(CHANGED)?;
-    if !compatible(&entry.release.srelens_api_version) {
+    if !compatible(&entry.release.lensai_api_version) {
         return Err("Extension requires a different host API version".to_string());
     }
     Ok(entry)
@@ -846,7 +846,7 @@ fn verify_manifest(entry: &Entry, raw: &[u8]) -> Result<String, String> {
     let manifest = Manifest::parse(source)?;
     if manifest.id != entry.id
         || manifest.version != entry.release.version
-        || manifest.api_version != entry.release.srelens_api_version
+        || manifest.api_version != entry.release.lensai_api_version
     {
         return Err("Extension manifest identity/version/API does not match the catalog".into());
     }
@@ -1014,7 +1014,7 @@ mod tests {
         testing::root()
     }
     /// The signed fixture: the unsigned fixture's two entries, as version 1, expiring in
-    /// 2100, delegating lensai and Example Labs (`tests/fixtures/trust/generate.sh`).
+    /// 2100, delegating lensai and Example Labs (`tests/fixtures/trust/generate.py`).
     fn fixture() -> Vec<u8> {
         include_bytes!("../../tests/fixtures/extension-catalog.signed.json").to_vec()
     }
@@ -1026,7 +1026,7 @@ mod tests {
             "schemaVersion": 2,
             "version": version,
             "expires": expires,
-            "publishers": [testing::srelens_publisher(), testing::example_publisher()],
+            "publishers": [testing::lensai_publisher(), testing::example_publisher()],
             "extensions": source["extensions"],
         })
     }
@@ -1087,7 +1087,7 @@ mod tests {
             .iter()
             .map(|p| p.name.as_str())
             .collect();
-        assert_eq!(publishers, ["srelens", "Example Labs"]);
+        assert_eq!(publishers, ["lensai", "Example Labs"]);
     }
     #[test]
     fn a_cached_release_is_known_by_id_and_exact_checksum_without_fetching() {
@@ -1109,7 +1109,7 @@ mod tests {
         let catalog = parse_catalog(&payload()).unwrap();
         assert_eq!(catalog.extensions.len(), 2);
         assert!(!compatible(
-            &catalog.extensions[0].release.srelens_api_version
+            &catalog.extensions[0].release.lensai_api_version
         ));
         assert!(compatible("^0.3"));
         assert!(compatible("^0.4"));
@@ -1141,7 +1141,7 @@ mod tests {
         let source = super::super::tests::manifest();
         let raw = source.as_bytes();
         entry.id = "org.example.argocd".into();
-        entry.release.srelens_api_version = "^0.4".into();
+        entry.release.lensai_api_version = "^0.4".into();
         entry.release.sha256 = format!("{:x}", Sha256::digest(raw));
         assert!(verify_manifest(&entry, raw).is_ok());
         assert!(verify_manifest(&entry, b"{}")
@@ -1173,7 +1173,7 @@ mod tests {
         // upgrading its API range is tampering, never a newly signed release.
         let current = std::str::from_utf8(raw).unwrap().replace("^0.1", "^0.3");
         let raw = current.as_bytes();
-        entry.release.srelens_api_version = "^0.3".into();
+        entry.release.lensai_api_version = "^0.3".into();
         entry.release.sha256 = format!("{:x}", Sha256::digest(raw));
         assert!(
             verify_release(&entry, raw, raw_signature(sig), &delegations)
@@ -1192,7 +1192,7 @@ mod tests {
                 .contains("signature")
         );
         // Lookalike prefixes are ordinary, unsigned third-party entries.
-        entry.id = "org.srelensx.argocd".into();
+        entry.id = "org.lensaix.argocd".into();
         assert_eq!(signature_url(&entry, &delegations), None);
     }
     /// #559 removed the repository heuristic: a repository URL neither makes an entry
@@ -1202,14 +1202,14 @@ mod tests {
         let delegations = delegations();
         let mut entry = first_entry();
         for repository in [
-            "https://github.com/srelens/extension-argocd",
-            "https://github.com/SRELENS/Extension-ArgoCD",
+            "https://github.com/lensai/extension-argocd",
+            "https://github.com/LENSAI/Extension-ArgoCD",
             "https://github.com/attacker/extension-argocd",
         ] {
             entry.repository = repository.into();
             entry.id = "org.other.argocd".into();
             assert_eq!(signature_url(&entry, &delegations), None, "{repository}");
-            entry.id = "org.srelens.argocd".into();
+            entry.id = "org.lensai.argocd".into();
             assert!(
                 signature_url(&entry, &delegations).is_some(),
                 "{repository}"
@@ -1229,7 +1229,7 @@ mod tests {
         let mut entry = first_entry();
         entry.id = "com.example-labs.gitops".into();
         entry.release.version = Manifest::parse(&source).unwrap().version;
-        entry.release.srelens_api_version = "^0.4".into();
+        entry.release.lensai_api_version = "^0.4".into();
         entry.release.sha256 = format!("{:x}", Sha256::digest(raw));
         assert!(signature_url(&entry, &delegations).is_some());
         let keyed = ReleaseSignature {
@@ -1270,11 +1270,11 @@ mod tests {
             serde_json::from_slice(include_bytes!("../../tests/fixtures/argocd-manifest.json"))
                 .unwrap();
         manifest_val["id"] = json!("org.thirdparty.app");
-        manifest_val["srelensApiVersion"] = json!("^0.3");
+        manifest_val["lensaiApiVersion"] = json!("^0.3");
         let raw = serde_json::to_vec(&manifest_val).unwrap();
         let mut entry = first_entry();
         entry.id = "org.thirdparty.app".into();
-        entry.release.srelens_api_version = "^0.3".into();
+        entry.release.lensai_api_version = "^0.3".into();
         entry.repository = "https://github.com/thirdparty/app".into();
         entry.release.sha256 = format!("{:x}", Sha256::digest(&raw));
         assert!(
@@ -1460,11 +1460,11 @@ mod tests {
                 .unwrap();
         let mut value: Value = serde_json::from_slice(&payload()).unwrap();
         let entry = &mut value["extensions"][0];
-        let repository = "https://github.com/srelens-test-publisher/extension-packaged";
+        let repository = "https://github.com/lensai-test-publisher/extension-packaged";
         entry["id"] = json!("test.signed.packaged");
         entry["repository"] = json!(repository);
         entry["release"]["version"] = json!("1.0.0");
-        entry["release"]["srelensApiVersion"] = json!("^0.4");
+        entry["release"]["lensaiApiVersion"] = json!("^0.4");
         entry["release"]["manifestUrl"] = json!(format!(
             "{repository}/releases/download/v1.0.0/manifest.json"
         ));
@@ -1505,7 +1505,7 @@ mod tests {
             .contains("checksum"));
         // A signed app's package is published beside its manifest, nowhere else.
         let mut other = entry.clone();
-        other.release.package.as_mut().unwrap().url = "https://github.com/srelens-test-publisher/extension-packaged/releases/download/v0.9.0/packaged.lensai-extension".into();
+        other.release.package.as_mut().unwrap().url = "https://github.com/lensai-test-publisher/extension-packaged/releases/download/v0.9.0/packaged.lensai-extension".into();
         assert!(verify_package(&other, &archive, &delegations())
             .unwrap_err()
             .contains("beside its manifest"));
@@ -1553,7 +1553,7 @@ mod tests {
         third["id"] = json!("org.example.packaged");
         third["repository"] = json!("https://github.com/example/packaged");
         third["release"]["version"] = json!("1.0.0");
-        third["release"]["srelensApiVersion"] = json!("^0.4");
+        third["release"]["lensaiApiVersion"] = json!("^0.4");
         third["release"]["manifestUrl"] =
             json!("https://github.com/example/packaged/releases/download/v1.0.0/manifest.json");
         third["release"]["sha256"] = json!(package::sha256_hex(&manifest));
@@ -1646,8 +1646,8 @@ mod tests {
     #[test]
     fn additive_catalog_fields_do_not_break_released_hosts() {
         let mut value: Value = serde_json::from_slice(&payload()).unwrap();
-        value["revoked"] = json!([{"id": "org.srelens.argocd", "versions": ["0.0.1"]}]);
-        value["extensions"][0]["publisher"] = json!({"name": "srelens"});
+        value["revoked"] = json!([{"id": "org.lensai.argocd", "versions": ["0.0.1"]}]);
+        value["extensions"][0]["publisher"] = json!({"name": "lensai"});
         value["extensions"][0]["categories"] = json!(["gitops"]);
         value["extensions"][0]["release"]["signatureUrl"] = json!("https://example.invalid");
         value["extensions"][0]["testedHost"]["platform"] = json!("linux");
@@ -1907,7 +1907,7 @@ mod tests {
             "squatter",
             "Squatter",
             &[testing::public(&squatter)],
-            &["org.srelens.flux"]
+            &["org.lensai.flux"]
         ));
         let refused = load_with(&dir.path().join("b.json"), &trust(), true, || {
             Ok(signed(&overlapping))
@@ -1939,7 +1939,7 @@ mod tests {
                 json!("https://localhost/file"),
             ),
             ("/extensions/0/release/version", json!("bad")),
-            ("/extensions/0/release/srelensApiVersion", json!("bad")),
+            ("/extensions/0/release/lensaiApiVersion", json!("bad")),
             ("/extensions/0/name", json!("")),
             ("/extensions/0/repository", json!("javascript:alert(1)")),
         ] {
@@ -2037,7 +2037,7 @@ mod tests {
     /// moves on; these stay, because installed copies of them go on reverifying.
     #[expect(
         clippy::type_complexity,
-        reason = "imported from srelens as is; a named type is planned in docs/plans/imported-backend.md"
+        reason = "imported as is; a named type is planned in docs/plans/imported-backend.md"
     )]
     fn published_0_3_line() -> (Catalog, [(&'static str, &'static [u8], &'static [u8]); 2]) {
         let catalog = parse_catalog(
@@ -2051,12 +2051,12 @@ mod tests {
         .unwrap();
         let releases = [
             (
-                "org.srelens.argocd",
+                "org.lensai.argocd",
                 &include_bytes!("../../tests/fixtures/argocd-0.3.0-manifest.json")[..],
                 &include_bytes!("../../tests/fixtures/argocd-0.3.0-manifest.sig")[..],
             ),
             (
-                "org.srelens.flux",
+                "org.lensai.flux",
                 &include_bytes!("../../tests/fixtures/flux-0.4.0-manifest.json")[..],
                 &include_bytes!("../../tests/fixtures/flux-0.4.0-manifest.sig")[..],
             ),
@@ -2075,12 +2075,12 @@ mod tests {
         let path = dir.path().join("apps.json");
         for (id, raw, signature) in releases {
             let entry = catalog.extensions.iter().find(|e| e.id == id).unwrap();
-            assert_eq!(entry.release.srelens_api_version, "^0.3", "{id}");
+            assert_eq!(entry.release.lensai_api_version, "^0.3", "{id}");
             // Offered, checksum and publisher signature verified, and valid on this host.
-            assert!(compatible(&entry.release.srelens_api_version), "{id}");
+            assert!(compatible(&entry.release.lensai_api_version), "{id}");
             let review =
                 verify_release(entry, raw, raw_signature(signature), &delegations).unwrap();
-            assert_eq!(review.signed_by.as_ref().unwrap().name, "srelens", "{id}");
+            assert_eq!(review.signed_by.as_ref().unwrap().name, "lensai", "{id}");
             let parsed = Manifest::parse(&review.manifest).unwrap();
             super::super::validate_app(
                 &parsed,
@@ -2104,7 +2104,7 @@ mod tests {
             // The delegation this build ships vouches for it, so none is stored, and a host
             // from before #559 can still read the inventory.
             assert!(proof.delegation.is_none(), "{id}");
-            assert_eq!(app.signed_by.as_ref().unwrap().name, "srelens", "{id}");
+            assert_eq!(app.signed_by.as_ref().unwrap().name, "lensai", "{id}");
         }
         // Loading the inventory rechecks every app against this host's API fields.
         let state = read(&path).unwrap();
@@ -2126,7 +2126,7 @@ mod tests {
             include_str!("../../../../testdata/backend/examples/extensions/flux.json"),
         ] {
             let example: Value = serde_json::from_str(example).unwrap();
-            let range = example["srelensApiVersion"].as_str().unwrap();
+            let range = example["lensaiApiVersion"].as_str().unwrap();
             assert!(
                 !compatible_in(range, &only_0_3),
                 "{} {range}",
@@ -2136,7 +2136,7 @@ mod tests {
         }
         let (catalog, _) = published_0_3_line();
         for entry in &catalog.extensions {
-            assert!(compatible_in(&entry.release.srelens_api_version, &only_0_3));
+            assert!(compatible_in(&entry.release.lensai_api_version, &only_0_3));
         }
     }
     #[test]

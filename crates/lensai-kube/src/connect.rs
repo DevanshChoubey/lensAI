@@ -34,9 +34,6 @@ pub const MAX_TIMEOUT_SECS: u64 = 120;
 /// headless/MCP runs (which have no Settings UI) raise it for large clusters.
 pub const TIMEOUT_ENV: &str = "LENSAI_TIMEOUT_SECS";
 
-/// The timeout variable before the rename from srelens, still read when [`TIMEOUT_ENV`] is unset.
-pub const LEGACY_TIMEOUT_ENV: &str = "SRELENS_TIMEOUT_SECS";
-
 /// Runtime-configurable per-request timeout, shared by every capability. Kept
 /// as a process-wide atomic so the Settings UI can adjust it live without
 /// threading a value through the whole capability registry.
@@ -63,9 +60,7 @@ pub fn set_request_timeout_secs(secs: u64) -> u64 {
 /// Apply the `LENSAI_TIMEOUT_SECS` override if present and parseable. Invalid
 /// values are ignored, leaving the default in place. Returns the applied value.
 pub fn init_timeout_from_env() -> u64 {
-    if let Some(raw) =
-        lensai_capability::legacy_env::env_with_legacy(TIMEOUT_ENV, LEGACY_TIMEOUT_ENV)
-    {
+    if let Some(raw) = std::env::var_os(TIMEOUT_ENV) {
         if let Some(secs) = raw.to_str().and_then(|s| s.trim().parse::<u64>().ok()) {
             return set_request_timeout_secs(secs);
         }
@@ -84,10 +79,7 @@ pub const HIDE_EXEC_PLUGIN_WINDOWS_ENV: &str = "KUBE_RS_UNSTABLE_CREATE_NO_WINDO
 /// config is saved. Tied to the bundle identifier, like `settings.json`, so it
 /// survives dev/installed builds and binary renames.
 pub fn default_kubeconfig_dir() -> Option<PathBuf> {
-    if let Some(override_dir) = lensai_capability::legacy_env::env_with_legacy(
-        "LENSAI_KUBECONFIG_DIR",
-        "SRELENS_KUBECONFIG_DIR",
-    ) {
+    if let Some(override_dir) = std::env::var_os("LENSAI_KUBECONFIG_DIR") {
         return Some(PathBuf::from(override_dir));
     }
     Some(

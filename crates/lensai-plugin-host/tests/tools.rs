@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 /// Argo CD with a reader, a logs binding and a declared action, plus a sidecar.
 fn manifest() -> Value {
     json!({
-        "id":"org.example.gitops", "name":"GitOps", "version":"0.1.0", "srelensApiVersion":"^0.6",
+        "id":"org.example.gitops", "name":"GitOps", "version":"0.1.0", "lensaiApiVersion":"^0.6",
         "kind":"executable",
         "permissions":["k8s.listCustomResource","k8s.annotate","k8s.streamLogs"],
         "capabilities":[
@@ -315,7 +315,7 @@ fn a_reader_that_lists_versions_is_a_tool_whichever_version_a_cluster_serves() {
 #[tokio::test]
 async fn declared_image_cursor_is_exposed_and_accepts_bounded_pages_only() {
     let source = json!({
-        "kind":"declarative", "id":"org.example.images", "name":"Images", "version":"0.1.0", "srelensApiVersion":"^0.8",
+        "kind":"declarative", "id":"org.example.images", "name":"Images", "version":"0.1.0", "lensaiApiVersion":"^0.8",
         "permissions":["k8s.listWorkloadImages"],
         "capabilities":[{"name":"images","title":"Images","target":"k8s.listWorkloadImages",
             "arguments":{"kind":"Deployment"},"inputs":["context","namespace","cursor"]}],

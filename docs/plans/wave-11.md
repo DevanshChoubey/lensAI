@@ -70,7 +70,7 @@ Every link, row and sentence is then derived by pure functions: `scaling_home`, 
 **Reused.** `OperatorFamily` gained `Keda`, `Karpenter`, `Vpa` (`OperatorFamily::SCALING`; `ALL`
 stays the three delivery tools) and their presence probe. Actions go through `prepare_merge_patch`
 and `confirm_merge_patch` (`dryRun`, bound to the shown resourceVersion, conflict never retried).
-HPA v2 comes from `k8s-openapi` through `srelens_kube`; no new dependency.
+HPA v2 comes from `k8s-openapi` through `lensai_kube`; no new dependency.
 
 **The chain.** Six stages, five links; each established link names its source field: ScaledObject to
 HPA (`status.hpaName` and the HPA's `ownerReference`), HPA to workload (`spec.scaleTargetRef`), workload
@@ -132,8 +132,8 @@ Engine only (lensai-core, lensai-api). No lensai-app change; the screens (11d) f
 
 **lensai-api**
 - Backend trait gains `esync_read`, `esync_create_dry_run`, `esync_create`, kept in
-  `esync/mod.rs` macros (`esync_trait_methods!`, `esync_srelens_methods!`, `esync_fixture_methods!`) so
-  shared files gain one line each. The srelens implementation is in `srelens_backend/esync/` (`Secret`
+  `esync/mod.rs` macros (`esync_trait_methods!`, `esync_lensai_methods!`, `esync_fixture_methods!`) so
+  shared files gain one line each. The upstream implementation is in `lensai_backend/esync/` (`Secret`
   list via `list_metadata`, so the server sends no data).
 - `Api::{esync, secret_synced_by, force_sync_of, prepare_force_sync, prepare_esync_create,
   confirm_esync_create}`. Force sync reuses `gated_merge_patch` (dry run, `resourceVersion`).

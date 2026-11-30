@@ -27,7 +27,7 @@ const WRAPPER_PAYLOAD: &str = include_str!(
 /// computer's loopback.
 fn observability() -> Value {
     json!({
-        "id":APP, "name":"Observability", "version":"0.1.0", "srelensApiVersion":"^0.7",
+        "id":APP, "name":"Observability", "version":"0.1.0", "lensaiApiVersion":"^0.7",
         "kind":"declarative",
         "permissions":[{"capability":"network.http",
             "hosts":["${settings.prometheusUrl}","${settings.lokiUrl}","${settings.tempoUrl}"]}],
@@ -705,7 +705,7 @@ fn the_access_review_lists_each_provider_with_its_query() {
     );
 }
 
-/// A reference example as written, under [`APP`]: the examples' `org.srelens` IDs are
+/// A reference example as written, under [`APP`]: the examples' `org.lensai` IDs are
 /// reserved for signed releases, which a test does not install.
 fn reference(source: &str) -> Value {
     let mut manifest: Value = serde_json::from_str(source).unwrap();

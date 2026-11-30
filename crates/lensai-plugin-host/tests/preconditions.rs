@@ -11,7 +11,7 @@ use std::sync::Arc;
 /// A Flux app whose reconcile action is declared with both predicate lists.
 fn manifest() -> Value {
     json!({
-        "id":"org.example.flux", "name":"Flux", "version":"0.1.0", "srelensApiVersion":"^0.3",
+        "id":"org.example.flux", "name":"Flux", "version":"0.1.0", "lensaiApiVersion":"^0.3",
         "kind":"declarative",
         "permissions":["k8s.listCustomResource","k8s.annotate"],
         "capabilities":[{
@@ -111,9 +111,9 @@ fn a_path_the_host_cannot_evaluate_is_refused_at_install() {
     let mut ready = action(|a| {
         a["preconditions"][0]["jsonPath"] = json!(".status.conditions[?(@.type=='Ready')].status");
     });
-    let why = refused_at(&ready, "srelensApiVersion");
+    let why = refused_at(&ready, "lensaiApiVersion");
     assert!(why.contains("requires API 0.4.0"), "{why}");
-    ready["srelensApiVersion"] = json!("^0.4");
+    ready["lensaiApiVersion"] = json!("^0.4");
     parse(&ready).expect("the narrow filter is a path the host evaluates");
 }
 

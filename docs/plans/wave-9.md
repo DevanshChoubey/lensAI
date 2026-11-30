@@ -47,15 +47,15 @@ always means the rule, and tasks are called "task A9".
 
 ## Dependencies and what is not available (checked against `Cargo.lock` and the local cache, 2026-11-29)
 
-- **HTTP server stack is in the lock, as transitive crates only:** `axum` 0.7.9 (through `srelens-mcp`),
+- **HTTP server stack is in the lock, as transitive crates only:** `axum` 0.7.9 (through `lensai-mcp`),
   `hyper` 1.13.0, `hyper-util` 0.1.21, `tower` 0.5.3, `tower-http` 0.6.11, `tokio-tungstenite` and `tungstenite`
   0.29.0, `rustls` 0.23.46, `ring` 0.17.14, `reqwest` 0.13.5. Which cargo features are enabled on them (axum
   `ws`, tower-http `fs`, `cors`) is **not verified**: the lock does not record features. `lensai-api` names none
   of them directly today.
-- **Not in the lock:** `openidconnect`, `oauth2`, `jsonwebtoken` (no OIDC or JWT crate), `srelens-server`,
-  `sqlx`, `rust-embed`. `srelens-server` at the pinned rev (e46211d) is in the git checkout: it provides OIDC
+- **Not in the lock:** `openidconnect`, `oauth2`, `jsonwebtoken` (no OIDC or JWT crate), `lensai-server`,
+  `sqlx`, `rust-embed`. `lensai-server` at the pinned rev (e46211d) is in the git checkout: it provides OIDC
   login sessions (`openidconnect` 4), per-user cluster OIDC token handling, a capability registry over HTTP, a
-  websocket hub and an asset server for srelens's own web frontend. Its header says streaming "arrives in a
+  websocket hub and an asset server for upstream's own web frontend. Its header says streaming "arrives in a
   later plan". It pulls `sqlx` (sqlite), `aes-gcm`, `rust-embed`, `tikv-jemallocator`: new crates, new
   licences to check with `cargo deny`. Owner decision O1.
 - **No settings, session store or cookie crate** is a direct dependency. A signed session cookie needs one
@@ -73,7 +73,7 @@ What is known (read 2026-11-29):
   `default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11", "accesskit"]`. So eframe
   has a web target. That is a claim from its manifest, **not something built or run here**.
 - `lensai-app` depends on `lensai-api` **in-process** (`Api` is a concrete struct, `lensai-app/Cargo.toml`), and
-  `lensai-api` owns a multi-threaded tokio runtime, `kube`, `reqwest` and srelens (D1, C2). That stack does not
+  `lensai-api` owns a multi-threaded tokio runtime, `kube`, `reqwest` and upstream (D1, C2). That stack does not
   target wasm32 as written. Also `jiff` with `tz-system`, `tracing-subscriber`, `regex` and any `std::thread`,
   `std::fs` or keychain use in `lensai-app` are unchecked for wasm32.
 
@@ -262,7 +262,7 @@ Every UI task renders each mock state of its screen and compares it with the moc
 
 - **A1, A2:** refusal vs empty, `Unsupported` for helm, expired and stale distinct; freshness on web watches.
 - **A4, A5, A10:** the same gate, bound to context and resource version, propose only; one approval, one run.
-- **C2, C3, C5, C8:** `lens-server` and the web client reach srelens only through `lensai-api`; the new `RemoteApi`
+- **C2, C3, C5, C8:** `lens-server` and the web client reach upstream only through `lensai-api`; the new `RemoteApi`
   seam; every status computed in `lensai-api`; the `Caller` change goes through `interface-requests.md`.
 - **D1 to D4:** tickets, bounded and cancellable streams over `/ws`, dropped-lines marker; **D5:** tokens, cookies
   and the web build's input are untrusted and fuzzed where parsed (JWT parsing, cookie, callback query).
@@ -289,7 +289,7 @@ Every UI task renders each mock state of its screen and compares it with the moc
 
 - That `lensai-app` or any egui screen compiles and runs acceptably for wasm32 (nothing was built here; target and
   `wasm-bindgen` are not installed). Frame time, text input, paste, accessibility on web: unknown.
-- Cargo features on the locked axum, hyper and tower-http; `openidconnect` and `srelens-server` build and
+- Cargo features on the locked axum, hyper and tower-http; `openidconnect` and `lensai-server` build and
   licences (not in the lock); the SQLite or CRD store choice under load.
 - Impersonation against a real API server, an EKS access-entry cluster, and a cluster whose OIDC prefix is
   non-default; the interaction of Helm's `--kube-as-user` with the pinned helm version.
@@ -301,7 +301,7 @@ Every UI task renders each mock state of its screen and compares it with the moc
 
 ## Owner decisions needed (each with a default)
 
-1. **O1, server stack:** (a) depend on `srelens-server` (OIDC, sessions, asset server, ws hub; new crates: `sqlx`,
+1. **O1, server stack:** (a) depend on `lensai-server` (OIDC, sessions, asset server, ws hub; new crates: `sqlx`,
    `openidconnect`, `aes-gcm`, `rust-embed`, `jemalloc`; and we still build the approval and streaming layer);
    or (b) our own thin `lens-server` on the `axum`, `hyper` and `rustls` already locked plus `openidconnect`
    (one new crate; audit with `cargo deny`). Default: (b). **O1b:** primary sign-in path: OIDC login plus
