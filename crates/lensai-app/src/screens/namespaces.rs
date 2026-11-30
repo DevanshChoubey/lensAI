@@ -117,6 +117,8 @@ pub(super) fn show(
                     shown,
                     total: rows.len(),
                     by_namespace: false,
+                    hint: None,
+                    to_rows: false,
                 },
             );
             if let Some(missing) = missing {

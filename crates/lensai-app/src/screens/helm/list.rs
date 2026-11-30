@@ -7,9 +7,10 @@ use crate::screens::pill::{PillTone, pill};
 use crate::screens::table::{self, Column, Sort, TableSpec};
 use crate::screens::{text_cell, text_cell_response};
 use crate::shell::ContentCtx;
+use crate::shell::matches_any;
 use crate::theme;
 use egui::{RichText, Ui};
-use lensai_core::{ReleaseList, ReleaseRow, age_since};
+use lensai_core::{ReleaseList, ReleaseRow, UnreadableRelease, age_since};
 
 const RELEASE: usize = 0;
 const NAMESPACE: usize = 1;
@@ -46,7 +47,59 @@ fn columns() -> Vec<Column> {
     ]
 }
 
-/// What the user did to the table in one frame: rows are indexes into `list.rows`.
+/// The rows the header filter lets through: readable releases, then unreadable ones.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Shown<'a> {
+    /// Readable releases, in the engine's order.
+    pub(super) rows: Vec<&'a ReleaseRow>,
+    /// Releases whose Secret did not decode, in the engine's order.
+    pub(super) unreadable: Vec<&'a UnreadableRelease>,
+}
+
+impl<'a> Shown<'a> {
+    /// The releases of `list` whose name, chart or (while the list spans namespaces) namespace
+    /// contains `filter`, ignoring case (the mock's `lfAny(r.name, r.chart, r.ns)`). An
+    /// unreadable release has no chart to match: only its name and namespace are (the mock's
+    /// `lfAny("legacy-batch", "batch")`), so the "unknown" it shows is never matched.
+    pub(super) fn of(list: &'a ReleaseList, filter: &str, by_namespace: bool) -> Self {
+        let namespace = |ns: &'a str| by_namespace.then_some(ns);
+        Self {
+            rows: list
+                .rows
+                .iter()
+                .filter(|r| {
+                    let chart = r.chart_label();
+                    let fields = [
+                        Some(r.name.as_str()),
+                        chart.as_deref(),
+                        namespace(&r.namespace),
+                    ];
+                    matches_any(filter, fields.into_iter().flatten())
+                })
+                .collect(),
+            unreadable: list
+                .unreadable
+                .iter()
+                .filter(|u| {
+                    let fields = [Some(u.name.as_str()), namespace(&u.namespace)];
+                    matches_any(filter, fields.into_iter().flatten())
+                })
+                .collect(),
+        }
+    }
+
+    /// How many rows are shown, readable or not (the "N" of "N of M").
+    pub(super) fn len(&self) -> usize {
+        self.rows.len() + self.unreadable.len()
+    }
+
+    /// Whether the filter hid every row.
+    pub(super) fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// What the user did to the table in one frame: rows are indexes into [`Shown::rows`].
 #[derive(Debug, Default, Clone, Copy)]
 pub(super) struct Picked {
     /// A row was clicked once: its pane opens beside the list.
@@ -55,12 +108,13 @@ pub(super) struct Picked {
     pub(super) opened: Option<usize>,
 }
 
-/// Draws the table. The unreadable rows come after `list.rows` and cannot be selected: there is
-/// nothing to read of them. `narrowed` is a list beside a side pane (the mock's `.split .t .opt`).
+/// Draws the table of the rows shown. The unreadable rows come after the readable ones and
+/// cannot be selected: there is nothing to read of them. `narrowed` is a list beside a side pane
+/// (the mock's `.split .t .opt`).
 pub(super) fn show(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
-    list: &ReleaseList,
+    list: &Shown<'_>,
     current: Option<&ReleaseRow>,
     narrowed: bool,
 ) -> Picked {
@@ -173,5 +227,77 @@ fn row_cell(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &ReleaseRow, col: usize) {
             None => text_cell(ui, RichText::new("unknown").color(p.ink_3)),
         },
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! provenance: derived from `design/mock/NOTES.md` at 15fb0ad, "List filter on Argo CD, Flux,
+    //! Secrets and Helm (Wave 15)": Helm matches release name, chart and namespace; an unreadable
+    //! release matches on its name and namespace only; in the app the list follows the namespace
+    //! scope, and the Wave 14 rule holds (the namespace is matched only while the list spans more
+    //! than one namespace). The rows are fictional.
+    use super::Shown;
+    use lensai_core::{ReleaseList, ReleaseRow, ReleaseStatus, UnreadableRelease};
+
+    fn list() -> ReleaseList {
+        ReleaseList {
+            rows: vec![ReleaseRow {
+                name: "relay".to_owned(),
+                namespace: "monitoring".to_owned(),
+                revision: 6,
+                status: ReleaseStatus::Deployed,
+                chart: Some("metrics-relay".to_owned()),
+                chart_version: Some("0.8.4".to_owned()),
+                app_version: Some("0.8.4".to_owned()),
+                updated: None,
+                pods_failing: None,
+            }],
+            unreadable: vec![UnreadableRelease {
+                namespace: "batch".to_owned(),
+                name: "nightly-report".to_owned(),
+                revision: Some(2),
+                reason: "the release Secret did not decode".to_owned(),
+            }],
+        }
+    }
+
+    fn names(shown: &Shown<'_>) -> Vec<String> {
+        shown
+            .rows
+            .iter()
+            .map(|r| r.name.clone())
+            .chain(shown.unreadable.iter().map(|u| u.name.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn name_and_chart_match_in_any_scope() {
+        let list = list();
+        for by_namespace in [true, false] {
+            assert_eq!(names(&Shown::of(&list, "RELAY", by_namespace)), ["relay"]);
+            assert_eq!(names(&Shown::of(&list, "0.8.4", by_namespace)), ["relay"]);
+            assert_eq!(
+                names(&Shown::of(&list, "nightly", by_namespace)),
+                ["nightly-report"]
+            );
+        }
+    }
+
+    #[test]
+    fn the_namespace_matches_only_while_the_list_spans_namespaces() {
+        let list = list();
+        assert_eq!(names(&Shown::of(&list, "monitoring", true)), ["relay"]);
+        assert!(Shown::of(&list, "monitoring", false).is_empty());
+        assert_eq!(names(&Shown::of(&list, "batch", true)), ["nightly-report"]);
+        assert!(Shown::of(&list, "batch", false).is_empty());
+    }
+
+    #[test]
+    fn an_unreadable_release_counts_and_its_unknown_fields_never_match() {
+        let list = list();
+        assert_eq!(Shown::of(&list, "", true).len(), 2);
+        assert!(Shown::of(&list, "unknown", true).is_empty());
+        assert!(Shown::of(&list, "decode", true).is_empty());
     }
 }

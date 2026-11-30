@@ -1,11 +1,11 @@
 //! The Secrets table (`SCREENS.secrets` in `design/mock/index.html`): Name, Namespace, Type, Keys
-//! and Age. Filtered by name and sorted by `CellKey`, the engine's own ordering (rule C5);
+//! and Age. Filtered by the header filter (name, type, namespace) and sorted by `CellKey`, the engine's own ordering (rule C5);
 //! virtualised by the shared table (rule D10).
 
 use super::{Key, State};
 use crate::screens::table::{self, Column, Sort, TableSpec};
 use crate::screens::{text_cell, text_cell_response};
-use crate::shell::ContentCtx;
+use crate::shell::{ContentCtx, matches_any};
 use crate::theme;
 use egui::{RichText, Ui};
 use lensai_core::{CellKey, SecretRow, age_since};
@@ -76,12 +76,24 @@ fn compare(a: &SecretRow, b: &SecretRow, sort: Sort) -> Ordering {
         .then_with(|| a.name.cmp(&b.name))
 }
 
-/// Rows whose name contains `filter`, ignoring case, in display order.
-pub(super) fn visible<'a>(rows: &'a [SecretRow], filter: &str, sort: Sort) -> Vec<&'a SecretRow> {
-    let needle = filter.trim().to_lowercase();
+/// Whether the header filter lets `row` through: its name, its type, and its namespace while the
+/// list spans namespaces (the mock's `lfAny(s[0], s[2], s[1])`, with the Wave 14 namespace rule).
+/// Never a key name and never a value: only what the row shows is matched.
+pub(super) fn matches(row: &SecretRow, filter: &str, by_namespace: bool) -> bool {
+    let namespace = by_namespace.then_some(row.namespace.as_str());
+    let fields = [Some(row.name.as_str()), Some(row.type_.as_str()), namespace];
+    matches_any(filter, fields.into_iter().flatten())
+}
+
+/// The rows [`matches`] lets through, in display order.
+pub(super) fn visible<'a>(
+    rows: &'a [SecretRow],
+    (filter, by_namespace): (&str, bool),
+    sort: Sort,
+) -> Vec<&'a SecretRow> {
     let mut shown: Vec<&SecretRow> = rows
         .iter()
-        .filter(|r| needle.is_empty() || r.name.to_lowercase().contains(&needle))
+        .filter(|r| matches(r, filter, by_namespace))
         .collect();
     shown.sort_by(|a, b| compare(a, b, sort));
     shown
@@ -161,5 +173,49 @@ pub(super) fn show(
             .row_double_clicked
             .and_then(|row| shown.get(row))
             .and_then(|r| key_of(r)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! provenance: derived from `design/mock/NOTES.md` at 15fb0ad, "List filter on Argo CD, Flux,
+    //! Secrets and Helm (Wave 15)": Secrets match name, type and namespace, never key names and
+    //! never values; in the app the list follows the namespace scope, and the Wave 14 rule holds
+    //! (the namespace is matched only while the list spans more than one namespace). The row is
+    //! fictional.
+    use super::matches;
+    use lensai_core::{SecretKey, SecretRow};
+
+    fn row() -> SecretRow {
+        SecretRow {
+            name: "orders-queue".to_owned(),
+            namespace: "checkout".to_owned(),
+            type_: "kubernetes.io/basic-auth".to_owned(),
+            keys: vec![SecretKey {
+                name: "password".to_owned(),
+                bytes: 72,
+            }],
+            created: None,
+        }
+    }
+
+    #[test]
+    fn name_and_type_match_in_any_scope() {
+        for by_namespace in [true, false] {
+            assert!(matches(&row(), "Orders", by_namespace));
+            assert!(matches(&row(), "basic-auth", by_namespace));
+        }
+    }
+
+    #[test]
+    fn the_namespace_matches_only_while_the_list_spans_namespaces() {
+        assert!(matches(&row(), "checkout", true));
+        assert!(!matches(&row(), "checkout", false));
+    }
+
+    #[test]
+    fn a_key_name_never_matches() {
+        assert!(!matches(&row(), "password", true));
+        assert!(!matches(&row(), "password", false));
     }
 }

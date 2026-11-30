@@ -11,7 +11,7 @@ use super::common::{self, Cell, ListPane, Row, Tone};
 use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
-use crate::shell::ContentCtx;
+use crate::shell::{ContentCtx, FilterSpec, matches_any};
 use egui::Ui;
 use lensai_api::ChangeKind;
 use lensai_core::{
@@ -61,26 +61,27 @@ pub(super) fn show(
         states::empty(ui, &theme, "Argo CD applications", "this scope", true);
         return;
     }
-    let rows: Vec<Row> = apps.iter().map(|a| row(ctx, a)).collect();
+    let shown = filter_field(ui, ctx, sub, apps);
+    let all: Vec<Row> = apps.iter().map(|a| row(ctx, a)).collect();
+    let rows: Vec<Row> = shown.iter().map(|a| row(ctx, a)).collect();
     let list = ListPane {
         id: "argo-apps",
-        columns: vec![
-            common::column("Application", None, false),
-            common::column("Health", Some(150.0), false),
-            common::column("Sync", Some(120.0), false),
-            common::column("Destination", Some(170.0), true),
-            common::column("Git revision", Some(120.0), true),
-            common::column("Last sync", Some(90.0), false),
-        ],
+        columns: columns(),
         rows: &rows,
         labels: ("Application", "Close details"),
     };
-    common::list_with_pane(
+    common::filtered_list_with_pane(
         ui,
         ctx,
         sub,
-        &list,
-        |ui, ctx| unknown_banner(ui, ctx, apps),
+        (&list, &all),
+        |ui, ctx| {
+            // The notice names every application it is about, shown or hidden by the filter.
+            unknown_banner(ui, ctx, apps);
+            if shown.is_empty() {
+                common::no_match(ui, ctx, ("application", "applications"), apps.len());
+            }
+        },
         |ui, ctx, key, expanded, tab| {
             let Some(app) = apps.iter().find(|a| key_of(a) == key) else {
                 return;
@@ -101,6 +102,54 @@ pub(super) fn show(
          controller. lensAI shows them as reported. Click a row for its details; double click \
          for the full page.",
     );
+}
+
+/// Draws the header filter and returns the applications it lets through. ↓ or Enter in the
+/// field moves to the first of them.
+fn filter_field<'a>(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    sub: &mut Sub,
+    apps: &'a [ArgoAppRow],
+) -> Vec<&'a ArgoAppRow> {
+    let filter = ctx.filter().to_owned();
+    let shown: Vec<&ArgoAppRow> = apps.iter().filter(|a| matches(a, &filter)).collect();
+    let spec = FilterSpec {
+        noun: "applications",
+        shown: shown.len(),
+        total: apps.len(),
+        by_namespace: true,
+        hint: Some("Filter by name, project or namespace"),
+        to_rows: true,
+    };
+    if ctx.filter_field(ui, &spec) {
+        sub.keys.step += 1;
+    }
+    shown
+}
+
+/// The list's columns, in the mock's order.
+fn columns() -> Vec<crate::screens::table::Column> {
+    vec![
+        common::column("Application", None, false),
+        common::column("Health", Some(150.0), false),
+        common::column("Sync", Some(120.0), false),
+        common::column("Destination", Some(170.0), true),
+        common::column("Git revision", Some(120.0), true),
+        common::column("Last sync", Some(90.0), false),
+    ]
+}
+
+/// Whether the header filter lets `app` through: its name, its project or the namespace it
+/// deploys to (the mock's `lfAny(a.n, a.proj, a.dest)`). Its own namespace is not matched: every
+/// Application lives in Argo CD's namespace, so it would match every row.
+pub(super) fn matches(app: &ArgoAppRow, filter: &str) -> bool {
+    let fields = [
+        Some(app.name.as_str()),
+        app.project.as_deref(),
+        app.destination.namespace.as_deref(),
+    ];
+    matches_any(filter, fields.into_iter().flatten())
 }
 
 /// The list key of an application.

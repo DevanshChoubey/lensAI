@@ -709,6 +709,8 @@ mod tests_ux_tabs;
 #[cfg(test)]
 mod tests_w14_header;
 #[cfg(test)]
+mod tests_w15_filter;
+#[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]
 mod tests_wave5;

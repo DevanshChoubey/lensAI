@@ -152,12 +152,30 @@ pub(super) fn list_with_pane(
     above: impl FnOnce(&mut Ui, &mut ContentCtx<'_>),
     pane: impl FnOnce(&mut Ui, &mut ContentCtx<'_>, &str, bool, &mut usize),
 ) {
+    filtered_list_with_pane(ui, ctx, sub, (list, list.rows), above, pane);
+}
+
+/// [`list_with_pane`] for a list the header filter narrows: `list.rows` are the rows shown,
+/// `all` every row of the list. The keys move over the rows shown; an open pane stays open while
+/// its row is in `all`, shown or not (as on Pods). When the filter hides every row no table is
+/// drawn: `above` says so (the "No ... match" card).
+pub(super) fn filtered_list_with_pane(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    sub: &mut Sub,
+    (list, all): (&ListPane<'_>, &[Row]),
+    above: impl FnOnce(&mut Ui, &mut ContentCtx<'_>),
+    pane: impl FnOnce(&mut Ui, &mut ContentCtx<'_>, &str, bool, &mut usize),
+) {
     apply_keys(sub, list.rows);
-    sub.pane
-        .close_if(|key| !list.rows.iter().any(|r| &r.key == key));
+    sub.pane.close_if(|key| !all.iter().any(|r| &r.key == key));
+    let hidden_all = list.rows.is_empty() && !all.is_empty();
     let open = sub.pane.key().cloned();
     let Some(key) = open else {
         above(ui, ctx);
+        if hidden_all {
+            return;
+        }
         let (clicked, opened) = table(ui, ctx, (list.id, &list.columns), list.rows, None);
         pick(ui, sub, list.rows, clicked, opened);
         return;
@@ -167,6 +185,9 @@ pub(super) fn list_with_pane(
     let mut picked = (None, None);
     split.list_ui(ui, |ui| {
         above(ui, ctx);
+        if hidden_all {
+            return;
+        }
         let mut columns = list.columns.clone();
         table::drop_optional(&mut columns);
         picked = table(ui, ctx, (list.id, &columns), list.rows, Some(&key));
@@ -219,6 +240,22 @@ fn apply_keys(sub: &mut Sub, rows: &[Row]) {
         && let Some(key) = sub.pane.key().cloned()
     {
         sub.pane.expand(key);
+    }
+}
+
+/// The header filter hid every row (the mock's `noMatch`): the card with the list's total and a
+/// Clear filter button, which empties the filter.
+pub(super) fn no_match(ui: &mut Ui, ctx: &mut ContentCtx<'_>, nouns: (&str, &str), total: usize) {
+    let theme = ctx.theme;
+    let filter = ctx.filter().trim().to_owned();
+    let miss = crate::screens::states::Miss {
+        nouns,
+        filter: &filter,
+        total,
+        scope: Some(ctx.view.scope),
+    };
+    if crate::screens::states::list_no_match(ui, &theme, &miss) {
+        ctx.clear_filter();
     }
 }
 
