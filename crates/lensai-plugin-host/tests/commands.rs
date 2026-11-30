@@ -1,8 +1,8 @@
 //! Command palette contributions (#544): what an app may put in the palette,
 //! and every way a declaration can fail, each reported at the field that has
 //! to change.
-use serde_json::{json, Value};
 use lensai_plugin_host::{CommandTarget, Manifest, ValidationCode, ValidationError, MAX_COMMANDS};
+use serde_json::{json, Value};
 
 /// One custom-resource reader with a page, and one declared action on it.
 fn manifest() -> Value {
@@ -284,8 +284,14 @@ fn an_action_command_needs_a_page_that_shows_its_resource() {
 
 #[test]
 fn the_gitops_examples_reach_their_pages_and_reconciles_from_the_palette() {
-    let flux = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/flux.json")).unwrap();
-    let argo = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
+    let flux = Manifest::parse(include_str!(
+        "../../../testdata/backend/examples/extensions/flux.json"
+    ))
+    .unwrap();
+    let argo = Manifest::parse(include_str!(
+        "../../../testdata/backend/examples/extensions/argocd.json"
+    ))
+    .unwrap();
     let has = |manifest: &Manifest, target: &str, kind: Option<&str>| {
         manifest.contributions.commands.iter().any(|command| {
             let named = match &command.target {

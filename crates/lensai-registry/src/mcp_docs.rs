@@ -82,8 +82,9 @@ impl Area {
 ///   Toolbox — it installs the helm *binary*, which is Toolbox work, not a
 ///   Helm release operation.
 pub fn area(id: &str) -> Area {
-    let helm_prefixed =
-        id.strip_prefix("k8s.helm").is_some_and(|rest| rest.starts_with(char::is_uppercase));
+    let helm_prefixed = id
+        .strip_prefix("k8s.helm")
+        .is_some_and(|rest| rest.starts_with(char::is_uppercase));
     let helm_word = id.starts_with("k8s.") && id.contains("Helm");
     if helm_prefixed || helm_word {
         Area::Helm
@@ -135,7 +136,6 @@ pub fn render_prompts() -> String {
     out
 }
 
-
 /// The addressable resource surface: the fixed entries a client gets from
 /// `resources/list`, then the URI templates from `resources/templates/list`.
 pub fn render_resources() -> String {
@@ -148,9 +148,7 @@ pub fn render_resources() -> String {
     );
     for r in &fixed {
         // These are internally-produced values, so a missing key is a bug in this repo.
-        let uri = r["uri"]
-            .as_str()
-            .expect("fixed resource missing 'uri' key");
+        let uri = r["uri"].as_str().expect("fixed resource missing 'uri' key");
         let description = r["description"]
             .as_str()
             .expect("fixed resource missing 'description' key");
@@ -543,9 +541,15 @@ mod tests {
     #[test]
     fn each_annotation_preset_maps_to_its_bucket() {
         assert_eq!(classify(&Annotations::READ_ONLY), SafetyClass::ReadOnly);
-        assert_eq!(classify(&Annotations::SENSITIVE_READ), SafetyClass::SensitiveRead);
+        assert_eq!(
+            classify(&Annotations::SENSITIVE_READ),
+            SafetyClass::SensitiveRead
+        );
         assert_eq!(classify(&Annotations::MUTATING), SafetyClass::NeedsConfirm);
-        assert_eq!(classify(&Annotations::DESTRUCTIVE), SafetyClass::Destructive);
+        assert_eq!(
+            classify(&Annotations::DESTRUCTIVE),
+            SafetyClass::Destructive
+        );
     }
 
     /// Smoke check that `classify` is total — every capability lands in exactly
@@ -566,7 +570,11 @@ mod tests {
             *counts.entry(class.label()).or_insert(0usize) += 1;
         }
         let summed: usize = counts.values().sum();
-        assert_eq!(summed, ids.len(), "buckets do not partition the registry: {counts:?}");
+        assert_eq!(
+            summed,
+            ids.len(),
+            "buckets do not partition the registry: {counts:?}"
+        );
     }
 
     /// `sensitive` is a redaction flag, NOT a safety class. `diffManifest` is
@@ -575,16 +583,26 @@ mod tests {
     #[test]
     fn a_sensitive_but_ungated_tool_stays_read_only() {
         let reg = crate::build_registry();
-        let diff = reg.get("k8s.diffManifest").expect("k8s.diffManifest is registered");
-        assert!(diff.annotations.sensitive, "precondition: diffManifest is sensitive");
-        assert!(!diff.annotations.requires_confirm, "precondition: diffManifest is not gated");
+        let diff = reg
+            .get("k8s.diffManifest")
+            .expect("k8s.diffManifest is registered");
+        assert!(
+            diff.annotations.sensitive,
+            "precondition: diffManifest is sensitive"
+        );
+        assert!(
+            !diff.annotations.requires_confirm,
+            "precondition: diffManifest is not gated"
+        );
         assert_eq!(classify(&diff.annotations), SafetyClass::ReadOnly);
     }
 
     #[test]
     fn the_gated_secret_read_is_a_sensitive_read() {
         let reg = crate::build_registry();
-        let secret = reg.get("k8s.getSecret").expect("k8s.getSecret is registered");
+        let secret = reg
+            .get("k8s.getSecret")
+            .expect("k8s.getSecret is registered");
         assert_eq!(classify(&secret.annotations), SafetyClass::SensitiveRead);
     }
 
@@ -611,7 +629,9 @@ mod tests {
                         ann.read_only && !ann.requires_confirm && !ann.destructive,
                         "{id} classified as ReadOnly but violates definition: \
                         read_only={}, requires_confirm={}, destructive={}",
-                        ann.read_only, ann.requires_confirm, ann.destructive
+                        ann.read_only,
+                        ann.requires_confirm,
+                        ann.destructive
                     );
                 }
                 SafetyClass::SensitiveRead => {
@@ -619,7 +639,8 @@ mod tests {
                         ann.read_only && ann.requires_confirm,
                         "{id} classified as SensitiveRead but violates definition: \
                         read_only={}, requires_confirm={}",
-                        ann.read_only, ann.requires_confirm
+                        ann.read_only,
+                        ann.requires_confirm
                     );
                 }
                 SafetyClass::NeedsConfirm => {
@@ -627,7 +648,9 @@ mod tests {
                         ann.requires_confirm && !ann.read_only && !ann.destructive,
                         "{id} classified as NeedsConfirm but violates definition: \
                         requires_confirm={}, read_only={}, destructive={}",
-                        ann.requires_confirm, ann.read_only, ann.destructive
+                        ann.requires_confirm,
+                        ann.read_only,
+                        ann.destructive
                     );
                 }
                 SafetyClass::Destructive => {
@@ -680,7 +703,11 @@ mod tests {
             } else if id.starts_with("toolbox.") {
                 assert_eq!(a, Area::Toolbox, "{id}");
             } else {
-                assert_eq!(a, Area::Server, "{id} has an unexpected prefix — add an Area for it");
+                assert_eq!(
+                    a,
+                    Area::Server,
+                    "{id} has an unexpected prefix — add an Area for it"
+                );
             }
         }
     }
@@ -692,18 +719,38 @@ mod tests {
     #[test]
     fn helm_boundary_prevents_false_matches() {
         // Synthetic edge cases that must NOT match as Helm
-        assert_eq!(area("k8s.helmet"), Area::Kubernetes, "lowercase after k8s.helm");
-        assert_eq!(area("k8s.helm"), Area::Kubernetes, "bare k8s.helm with no verb");
+        assert_eq!(
+            area("k8s.helmet"),
+            Area::Kubernetes,
+            "lowercase after k8s.helm"
+        );
+        assert_eq!(
+            area("k8s.helm"),
+            Area::Kubernetes,
+            "bare k8s.helm with no verb"
+        );
 
         // Real Helm tools that MUST match, in both naming styles the registry
         // actually uses: helm as the verb prefix, and helm as a camelCase word.
         assert_eq!(area("k8s.helmInstall"), Area::Helm);
-        assert_eq!(area("k8s.getHelmRelease"), Area::Helm, "helm as a camelCase word");
-        assert_eq!(area("k8s.listHelmReleases"), Area::Helm, "helm as a camelCase word");
+        assert_eq!(
+            area("k8s.getHelmRelease"),
+            Area::Helm,
+            "helm as a camelCase word"
+        );
+        assert_eq!(
+            area("k8s.listHelmReleases"),
+            Area::Helm,
+            "helm as a camelCase word"
+        );
 
         // And the camelCase match must not reach outside `k8s.`: installing the
         // helm binary is Toolbox work.
-        assert_eq!(area("toolbox.installHelm"), Area::Toolbox, "toolbox owns binary installs");
+        assert_eq!(
+            area("toolbox.installHelm"),
+            Area::Toolbox,
+            "toolbox owns binary installs"
+        );
     }
 
     /// Adding a new `Area` variant should be caught by the exhaustive match here,
@@ -748,10 +795,20 @@ mod tests {
             let id = &capability.id;
             let cell = format!("| `{id}` |");
             let want = if capability.ui_only { 0 } else { 1 };
-            assert_eq!(md.matches(&cell).count(), want, "{id} should appear {want} times");
+            assert_eq!(
+                md.matches(&cell).count(),
+                want,
+                "{id} should appear {want} times"
+            );
         }
-        let tools = reg.entries().filter(|capability| !capability.ui_only).count();
-        assert!(md.contains(&format!("{tools} tools, grouped")), "the count is of tools");
+        let tools = reg
+            .entries()
+            .filter(|capability| !capability.ui_only)
+            .count();
+        assert!(
+            md.contains(&format!("{tools} tools, grouped")),
+            "the count is of tools"
+        );
     }
 
     /// `diffManifest` is sensitive but un-gated, so it must render under
@@ -764,7 +821,10 @@ mod tests {
             .split("### ")
             .find(|s| s.starts_with("Kubernetes — read-only"))
             .expect("a Kubernetes read-only section exists");
-        assert!(ro.contains("| `k8s.diffManifest` |"), "diffManifest belongs in read-only");
+        assert!(
+            ro.contains("| `k8s.diffManifest` |"),
+            "diffManifest belongs in read-only"
+        );
     }
 
     /// Proves the renderer **preserves** the input's sorted order across filtering and
@@ -1051,15 +1111,33 @@ mod tests {
         // `main.rs` cross-check below is what guards that flags are correct.
         assert!(md.contains(FLAG_STDIO), "FLAG_STDIO missing:\n{md}");
         assert!(md.contains(FLAG_HTTP), "FLAG_HTTP missing:\n{md}");
-        assert!(md.contains(FLAG_ALLOW_DESTRUCTIVE), "FLAG_ALLOW_DESTRUCTIVE missing:\n{md}");
-        assert!(md.contains(FLAG_ALLOW_SENSITIVE_READS), "FLAG_ALLOW_SENSITIVE_READS missing:\n{md}");
+        assert!(
+            md.contains(FLAG_ALLOW_DESTRUCTIVE),
+            "FLAG_ALLOW_DESTRUCTIVE missing:\n{md}"
+        );
+        assert!(
+            md.contains(FLAG_ALLOW_SENSITIVE_READS),
+            "FLAG_ALLOW_SENSITIVE_READS missing:\n{md}"
+        );
         assert!(md.contains(TOKEN_ENV), "TOKEN_ENV missing:\n{md}");
         // Also verify the sections that carry these constants exist.
-        assert!(md.contains("### Headless consent"), "Headless consent section missing:\n{md}");
-        assert!(md.contains("### HTTP transport"), "HTTP transport section missing:\n{md}");
+        assert!(
+            md.contains("### Headless consent"),
+            "Headless consent section missing:\n{md}"
+        );
+        assert!(
+            md.contains("### HTTP transport"),
+            "HTTP transport section missing:\n{md}"
+        );
         // Verify client names are present.
-        assert!(md.contains("Claude Desktop"), "Claude Desktop name missing:\n{md}");
-        assert!(md.contains("Claude Code"), "Claude Code name missing:\n{md}");
+        assert!(
+            md.contains("Claude Desktop"),
+            "Claude Desktop name missing:\n{md}"
+        );
+        assert!(
+            md.contains("Claude Code"),
+            "Claude Code name missing:\n{md}"
+        );
     }
 
     /// Every fenced json block in the generated configs must parse — a
@@ -1068,7 +1146,10 @@ mod tests {
     fn every_generated_json_block_parses() {
         let md = render_client_configs();
         let blocks = crate::mcp_docs::tests_support::json_blocks(&md);
-        assert!(!blocks.is_empty(), "expected at least one json block:\n{md}");
+        assert!(
+            !blocks.is_empty(),
+            "expected at least one json block:\n{md}"
+        );
         for b in blocks {
             serde_json::from_str::<serde_json::Value>(&b)
                 .unwrap_or_else(|e| panic!("generated config is not valid JSON: {e}\n{b}"));
@@ -1085,8 +1166,15 @@ mod tests {
     fn json_blocks_only_matches_exactly_json_not_json5_or_jsonc() {
         let md = "```json\n{\"a\": 1}\n```\n```json5\n{a: 1}\n```\n```jsonc\n{\"a\": 1}\n```";
         let blocks = crate::mcp_docs::tests_support::json_blocks(md);
-        assert_eq!(blocks.len(), 1, "should only match ```json, not json5 or jsonc");
-        assert!(blocks[0].contains("\"a\""), "should contain the json block content");
+        assert_eq!(
+            blocks.len(),
+            1,
+            "should only match ```json, not json5 or jsonc"
+        );
+        assert!(
+            blocks[0].contains("\"a\""),
+            "should contain the json block content"
+        );
     }
 
     /// `classify` and `McpServer::consent_kind` (`crates/mcp/src/lib.rs`) both
@@ -1104,7 +1192,8 @@ mod tests {
     #[test]
     fn classify_and_consent_kind_agree_on_the_flag_a_capability_needs() {
         let reg = crate::build_registry();
-        let server = lensai_capability_mcp::McpServer::new(std::sync::Arc::new(crate::build_registry()));
+        let server =
+            lensai_capability_mcp::McpServer::new(std::sync::Arc::new(crate::build_registry()));
         for id in reg.ids() {
             let cap = reg.get(id).expect("capability exists");
             let published_flag = match classify(&cap.annotations) {
@@ -1150,7 +1239,11 @@ mod tests {
                 "k8s.listNodes" => vec!["context"],
                 _ => vec!["context", "namespace"],
             };
-            let api = if target == "k8s.listWorkloadImages" { "^0.8" } else { "^0.5" };
+            let api = if target == "k8s.listWorkloadImages" {
+                "^0.8"
+            } else {
+                "^0.5"
+            };
             let manifest = serde_json::json!({
                 "id":"org.example.reader","name":"Reader","version":"0.1.0","srelensApiVersion":api,
                 "kind":"declarative","permissions":[permission],
@@ -1171,7 +1264,10 @@ mod tests {
                 && core.get(id).is_some_and(|c| c.annotations.read_only)
                 && !lensai_plugin_host::is_pod_target(id)
             {
-                assert!(accepted(id).is_err(), "{id} is a reader an app may bind, and the page omits it");
+                assert!(
+                    accepted(id).is_err(),
+                    "{id} is a reader an app may bind, and the page omits it"
+                );
             }
         }
     }
@@ -1179,8 +1275,15 @@ mod tests {
     #[test]
     fn the_page_opens_with_a_do_not_edit_header_and_carries_every_section() {
         let md = render_catalog();
-        assert!(md.starts_with("<!-- GENERATED FILE"), "got:\n{}", &md[..200.min(md.len())]);
-        assert!(md.contains("UPDATE_CATALOG=1"), "the header must name the fix command");
+        assert!(
+            md.starts_with("<!-- GENERATED FILE"),
+            "got:\n{}",
+            &md[..200.min(md.len())]
+        );
+        assert!(
+            md.contains("UPDATE_CATALOG=1"),
+            "the header must name the fix command"
+        );
         assert!(md.contains("\n## Tools\n"));
         assert!(md.contains("\n## App tools\n"));
         assert!(md.contains("\n## Prompts\n"));

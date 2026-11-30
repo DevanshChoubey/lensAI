@@ -180,10 +180,7 @@ pub fn validate(file: &PromptFile) -> Result<(), String> {
 ///
 /// This guarantees supplied values are treated as opaque literals and the output
 /// is not affected by argument declaration order.
-pub fn render(
-    file: &PromptFile,
-    supplied: &std::collections::BTreeMap<String, String>,
-) -> String {
+pub fn render(file: &PromptFile, supplied: &std::collections::BTreeMap<String, String>) -> String {
     let mut out = String::new();
     let mut body = file.body.as_str();
 
@@ -418,7 +415,10 @@ pub fn load_dir(dir: &std::path::Path) -> (Vec<PromptFile>, Vec<LoadIssue>) {
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
         let mut fail = |problem: String| {
-            issues.push(LoadIssue { file: name.clone(), problem });
+            issues.push(LoadIssue {
+                file: name.clone(),
+                problem,
+            });
         };
 
         match std::fs::metadata(&path) {
@@ -636,7 +636,9 @@ impl PromptLibrary {
         // instructions with an empty, multi-context-hazard value.
         for spec in &chosen.arguments {
             if spec.required
-                && !supplied.get(&spec.name).is_some_and(|v| !v.trim().is_empty())
+                && !supplied
+                    .get(&spec.name)
+                    .is_some_and(|v| !v.trim().is_empty())
             {
                 return Err(format!("`{name}` requires the `{}` argument", spec.name));
             }
@@ -655,7 +657,6 @@ mod tests {
 
     const SAMPLE: &str = "---\nname: pod-crashloop\ndescription: Triage a restarting pod\nmode: targeted\npriority: 0\narguments:\n  - { name: context, required: true }\n  - { name: pod, target: true }\n---\nTriage `{{pod}}` on `{{context}}`.\n";
 
-
     #[test]
     fn parses_front_matter_and_body() {
         let f = parse_prompt_file("pod-crashloop.targeted.md", SAMPLE).unwrap();
@@ -666,7 +667,10 @@ mod tests {
         assert_eq!(f.source, "pod-crashloop.targeted.md");
         assert_eq!(f.arguments.len(), 2);
         assert!(f.arguments[0].required, "context must parse as required");
-        assert!(f.arguments[1].target, "pod must parse as the target argument");
+        assert!(
+            f.arguments[1].target,
+            "pod must parse as the target argument"
+        );
         assert!(!f.arguments[1].required, "target arguments are optional");
         assert_eq!(f.body.trim(), "Triage `{{pod}}` on `{{context}}`.");
     }
@@ -677,7 +681,10 @@ mod tests {
         let f = parse_prompt_file("x.md", text).unwrap();
         assert_eq!(f.mode, Mode::Targeted);
         assert_eq!(f.priority, 0);
-        assert_eq!(f.description, "", "a missing description is empty, not an error");
+        assert_eq!(
+            f.description, "",
+            "a missing description is empty, not an error"
+        );
         assert!(f.arguments.is_empty());
     }
 
@@ -756,7 +763,10 @@ mod tests {
     }
 
     fn args(pairs: &[(&str, &str)]) -> std::collections::BTreeMap<String, String> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
     }
 
     fn named(name: &str, mode: Mode, priority: i64, source: &str) -> PromptFile {
@@ -781,8 +791,8 @@ mod tests {
     }
 
     fn temp_dir(label: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir()
-            .join(format!("srelens-prompts-{label}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("srelens-prompts-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -814,7 +824,10 @@ mod tests {
         write(&dir, "README", "not a prompt");
         let (files, issues) = load_dir(&dir);
         assert_eq!(files.len(), 1);
-        assert!(issues.is_empty(), "a non-.md file is not an error, got: {issues:?}");
+        assert!(
+            issues.is_empty(),
+            "a non-.md file is not an error, got: {issues:?}"
+        );
     }
 
     /// macOS and Windows filesystems treat `.md` and `.MD` as the same
@@ -826,7 +839,11 @@ mod tests {
         write(&dir, "UPPER.MD", &GOOD.replace("name: mine", "name: upper"));
         write(&dir, "Mixed.Md", &GOOD.replace("name: mine", "name: mixed"));
         let (files, issues) = load_dir(&dir);
-        assert_eq!(files.len(), 2, "both uppercase and mixed-case .md must load, got: {files:?}");
+        assert_eq!(
+            files.len(),
+            2,
+            "both uppercase and mixed-case .md must load, got: {files:?}"
+        );
         assert!(files.iter().any(|f| f.name == "upper"));
         assert!(files.iter().any(|f| f.name == "mixed"));
         assert!(issues.is_empty(), "got: {issues:?}");
@@ -846,8 +863,8 @@ mod tests {
     /// unlike a missing directory, this is a genuine problem to surface.
     #[test]
     fn load_dir_of_a_path_that_is_a_regular_file_reports_one_issue() {
-        let parent = std::env::temp_dir()
-            .join(format!("srelens-prompts-notadir-{}", std::process::id()));
+        let parent =
+            std::env::temp_dir().join(format!("srelens-prompts-notadir-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&parent);
         std::fs::create_dir_all(&parent).unwrap();
         let file_path = parent.join("this-is-a-file-not-a-dir");
@@ -862,7 +879,9 @@ mod tests {
             issues[0].file
         );
         assert!(
-            !issues[0].problem.contains(file_path.to_string_lossy().as_ref()),
+            !issues[0]
+                .problem
+                .contains(file_path.to_string_lossy().as_ref()),
             "the local path must not leak into the issue text, got: {}",
             issues[0].problem
         );
@@ -879,7 +898,9 @@ mod tests {
         assert_eq!(files.len(), 1, "the good file must still load");
         assert_eq!(issues.len(), 2);
         assert!(issues.iter().any(|i| i.file == "broken.md"));
-        assert!(issues.iter().any(|i| i.file == "typo.md" && i.problem.contains("undeclared")));
+        assert!(issues
+            .iter()
+            .any(|i| i.file == "typo.md" && i.problem.contains("undeclared")));
     }
 
     #[test]
@@ -892,14 +913,22 @@ mod tests {
         assert_eq!(files.len(), 1, "only the small file loads");
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].file, "huge.md");
-        assert!(issues[0].problem.contains("64"), "the cap must be stated, got: {}", issues[0].problem);
+        assert!(
+            issues[0].problem.contains("64"),
+            "the cap must be stated, got: {}",
+            issues[0].problem
+        );
     }
 
     #[test]
     fn load_dir_stops_at_the_file_count_cap() {
         let dir = temp_dir("count");
         for i in 0..(MAX_USER_PROMPT_FILES + 5) {
-            write(&dir, &format!("p{i:04}.md"), &GOOD.replace("name: mine", &format!("name: p{i}")));
+            write(
+                &dir,
+                &format!("p{i:04}.md"),
+                &GOOD.replace("name: mine", &format!("name: p{i}")),
+            );
         }
         let (files, issues) = load_dir(&dir);
         assert_eq!(files.len(), MAX_USER_PROMPT_FILES);
@@ -942,7 +971,11 @@ mod tests {
             named("pod-crashloop", Mode::Targeted, 0, "a.md"),
             named("pod-crashloop", Mode::Discover, 0, "b.md"),
         ]);
-        assert_eq!(kept.len(), 2, "(name, mode) is the identity, not name alone");
+        assert_eq!(
+            kept.len(),
+            2,
+            "(name, mode) is the identity, not name alone"
+        );
     }
 
     #[test]
@@ -955,7 +988,10 @@ mod tests {
         assert_eq!(kept.len(), 2);
         let targeted = kept.iter().find(|f| f.mode == Mode::Targeted).unwrap();
         let discover = kept.iter().find(|f| f.mode == Mode::Discover).unwrap();
-        assert_eq!(targeted.source, "builtin-t.md", "the untouched mode is inherited");
+        assert_eq!(
+            targeted.source, "builtin-t.md",
+            "the untouched mode is inherited"
+        );
         assert_eq!(discover.source, "mine-d.md");
     }
 
@@ -968,8 +1004,16 @@ mod tests {
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].source, "a.md", "filename order breaks the tie");
         assert_eq!(issues.len(), 1, "a silent tie-break would be a trap");
-        assert!(issues[0].problem.contains("a.md"), "got: {}", issues[0].problem);
-        assert!(issues[0].problem.contains("b.md"), "got: {}", issues[0].problem);
+        assert!(
+            issues[0].problem.contains("a.md"),
+            "got: {}",
+            issues[0].problem
+        );
+        assert!(
+            issues[0].problem.contains("b.md"),
+            "got: {}",
+            issues[0].problem
+        );
     }
 
     /// Case 1 of the provenance tie-break: builtin@0 vs user@0 -> the builtin
@@ -979,12 +1023,23 @@ mod tests {
     fn resolve_prefers_a_builtin_over_a_user_file_on_an_equal_priority_tie() {
         let (kept, issues) = resolve(vec![
             named("pod-crashloop", Mode::Targeted, 0, "mine.md"),
-            named_builtin("pod-crashloop", Mode::Targeted, 0, "pod-crashloop.targeted.md"),
+            named_builtin(
+                "pod-crashloop",
+                Mode::Targeted,
+                0,
+                "pod-crashloop.targeted.md",
+            ),
         ]);
         assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].source, "pod-crashloop.targeted.md", "the built-in must win the tie");
+        assert_eq!(
+            kept[0].source, "pod-crashloop.targeted.md",
+            "the built-in must win the tie"
+        );
         assert_eq!(issues.len(), 1, "the tie must be reported");
-        assert_eq!(issues[0].file, "mine.md", "the issue must name the file that lost");
+        assert_eq!(
+            issues[0].file, "mine.md",
+            "the issue must name the file that lost"
+        );
         assert!(
             issues[0].problem.contains("mine.md"),
             "got: {}",
@@ -1002,7 +1057,12 @@ mod tests {
     #[test]
     fn resolve_lets_a_higher_priority_user_file_cleanly_override_a_builtin() {
         let (kept, issues) = resolve(vec![
-            named_builtin("pod-crashloop", Mode::Targeted, 0, "pod-crashloop.targeted.md"),
+            named_builtin(
+                "pod-crashloop",
+                Mode::Targeted,
+                0,
+                "pod-crashloop.targeted.md",
+            ),
             named("pod-crashloop", Mode::Targeted, 10, "mine.md"),
         ]);
         assert_eq!(kept.len(), 1);
@@ -1021,7 +1081,10 @@ mod tests {
             named("x", Mode::Targeted, 5, "a.md"),
         ]);
         assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].source, "a.md", "filename order still breaks a user-vs-user tie");
+        assert_eq!(
+            kept[0].source, "a.md",
+            "filename order still breaks a user-vs-user tie"
+        );
         assert_eq!(issues.len(), 1);
         assert!(
             issues[0].problem.contains("filename order"),
@@ -1082,19 +1145,34 @@ mod tests {
     #[test]
     fn render_preserves_supplied_values_as_opaque_literals() {
         let f = file_with("{{pod}} {{namespace}}", &["pod", "namespace"]);
-        let out = render(&f, &args(&[("pod", "{{namespace}}"), ("namespace", "prod")]));
-        assert_eq!(out, "{{namespace}} prod", "pod's value is opaque text, not re-substituted");
+        let out = render(
+            &f,
+            &args(&[("pod", "{{namespace}}"), ("namespace", "prod")]),
+        );
+        assert_eq!(
+            out, "{{namespace}} prod",
+            "pod's value is opaque text, not re-substituted"
+        );
     }
 
     #[test]
     fn render_is_order_independent() {
         let f1 = file_with("{{pod}} {{namespace}}", &["pod", "namespace"]);
-        let out1 = render(&f1, &args(&[("pod", "{{namespace}}"), ("namespace", "prod")]));
+        let out1 = render(
+            &f1,
+            &args(&[("pod", "{{namespace}}"), ("namespace", "prod")]),
+        );
 
         let f2 = file_with("{{pod}} {{namespace}}", &["namespace", "pod"]);
-        let out2 = render(&f2, &args(&[("pod", "{{namespace}}"), ("namespace", "prod")]));
+        let out2 = render(
+            &f2,
+            &args(&[("pod", "{{namespace}}"), ("namespace", "prod")]),
+        );
 
-        assert_eq!(out1, out2, "output should not depend on argument declaration order");
+        assert_eq!(
+            out1, out2,
+            "output should not depend on argument declaration order"
+        );
     }
 
     #[test]
@@ -1115,7 +1193,10 @@ mod tests {
     fn render_preserves_undeclared_placeholder_verbatim() {
         let f = file_with("{{pod}} {{undeclared}}", &["pod"]);
         let out = render(&f, &args(&[("pod", "web-0")]));
-        assert_eq!(out, "web-0 {{undeclared}}", "undeclared placeholders remain as-is");
+        assert_eq!(
+            out, "web-0 {{undeclared}}",
+            "undeclared placeholders remain as-is"
+        );
     }
 
     #[test]
@@ -1141,7 +1222,10 @@ mod tests {
     #[test]
     fn validate_rejects_an_undeclared_placeholder() {
         let e = validate(&file_with("hi {{typo}}", &["context"])).unwrap_err();
-        assert!(e.contains("typo"), "the message must name the offender, got: {e}");
+        assert!(
+            e.contains("typo"),
+            "the message must name the offender, got: {e}"
+        );
     }
 
     #[test]
@@ -1153,13 +1237,19 @@ mod tests {
     #[test]
     fn validate_rejects_an_empty_placeholder() {
         let e = validate(&file_with("please check {{}}", &["context"])).unwrap_err();
-        assert!(e.contains("empty placeholder"), "the message must indicate an empty placeholder, got: {e}");
+        assert!(
+            e.contains("empty placeholder"),
+            "the message must indicate an empty placeholder, got: {e}"
+        );
     }
 
     #[test]
     fn validate_rejects_whitespace_only_placeholders() {
         let e = validate(&file_with("check {{ }}", &["context"])).unwrap_err();
-        assert!(e.contains("empty placeholder"), "the message must indicate an empty placeholder, got: {e}");
+        assert!(
+            e.contains("empty placeholder"),
+            "the message must indicate an empty placeholder, got: {e}"
+        );
     }
 
     /// Round-3 finding: `Check {{context` with no closing `}}` used to pass
@@ -1192,7 +1282,10 @@ mod tests {
     #[test]
     fn every_builtin_parses_and_validates() {
         let (files, issues) = builtins();
-        assert!(issues.is_empty(), "built-ins must be clean, got: {issues:?}");
+        assert!(
+            issues.is_empty(),
+            "built-ins must be clean, got: {issues:?}"
+        );
         assert_eq!(files.len(), 8, "four flows x targeted/discover");
         assert!(
             files.iter().all(|f| f.builtin),
@@ -1203,10 +1296,25 @@ mod tests {
     #[test]
     fn builtins_cover_the_four_documented_flows() {
         let (files, _) = builtins();
-        for name in ["pod-crashloop", "pod-pending", "node-pressure", "service-no-endpoints"] {
-            let modes: Vec<Mode> = files.iter().filter(|f| f.name == name).map(|f| f.mode).collect();
-            assert!(modes.contains(&Mode::Targeted), "{name} needs a targeted variant");
-            assert!(modes.contains(&Mode::Discover), "{name} needs a discover variant");
+        for name in [
+            "pod-crashloop",
+            "pod-pending",
+            "node-pressure",
+            "service-no-endpoints",
+        ] {
+            let modes: Vec<Mode> = files
+                .iter()
+                .filter(|f| f.name == name)
+                .map(|f| f.mode)
+                .collect();
+            assert!(
+                modes.contains(&Mode::Targeted),
+                "{name} needs a targeted variant"
+            );
+            assert!(
+                modes.contains(&Mode::Discover),
+                "{name} needs a discover variant"
+            );
         }
     }
 
@@ -1354,12 +1462,17 @@ mod tests {
     #[test]
     fn every_argument_key_in_a_builtin_body_is_a_real_capability_input_field() {
         let registry = lensai_registry::build_registry();
-        let mut legal_fields: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut legal_fields: std::collections::BTreeSet<String> =
+            std::collections::BTreeSet::new();
         for cap in registry.entries() {
             if !ALLOWED_TOOLS.contains(&cap.id.as_str()) {
                 continue;
             }
-            if let Some(props) = cap.input_schema.get("properties").and_then(|p| p.as_object()) {
+            if let Some(props) = cap
+                .input_schema
+                .get("properties")
+                .and_then(|p| p.as_object())
+            {
                 legal_fields.extend(props.keys().cloned());
             }
         }
@@ -1502,10 +1615,14 @@ mod tests {
         // using an undeclared argument; this catches a declared argument that no
         // body of that prompt uses, which is dead metadata in the client's form.
         let (files, _) = builtins();
-        for name in ["pod-crashloop", "pod-pending", "node-pressure", "service-no-endpoints"] {
+        for name in [
+            "pod-crashloop",
+            "pod-pending",
+            "node-pressure",
+            "service-no-endpoints",
+        ] {
             let group: Vec<&PromptFile> = files.iter().filter(|f| f.name == name).collect();
-            let used: Vec<String> =
-                group.iter().flat_map(|f| placeholders(&f.body)).collect();
+            let used: Vec<String> = group.iter().flat_map(|f| placeholders(&f.body)).collect();
             for f in &group {
                 for spec in &f.arguments {
                     assert!(
@@ -1532,7 +1649,11 @@ mod tests {
     #[test]
     fn list_unions_arguments_across_modes() {
         let lib = PromptLibrary::new(None);
-        let spec = lib.list().into_iter().find(|s| s.name == "pod-crashloop").unwrap();
+        let spec = lib
+            .list()
+            .into_iter()
+            .find(|s| s.name == "pod-crashloop")
+            .unwrap();
         let names: Vec<&str> = spec.arguments.iter().map(|a| a.name.as_str()).collect();
         // `pod` is declared only by the targeted file, `namespace` by both —
         // the client's form needs all of them.
@@ -1639,18 +1760,32 @@ mod tests {
     fn get_uses_the_targeted_mode_when_the_target_is_supplied() {
         let lib = PromptLibrary::new(None);
         let out = lib
-            .get("pod-crashloop", &args(&[("context", "kind"), ("pod", "web-0")]))
+            .get(
+                "pod-crashloop",
+                &args(&[("context", "kind"), ("pod", "web-0")]),
+            )
             .unwrap();
-        assert!(out.text.contains("web-0"), "the pod name must be substituted");
-        assert!(out.text.contains("previous"), "targeted triage reads previous logs");
+        assert!(
+            out.text.contains("web-0"),
+            "the pod name must be substituted"
+        );
+        assert!(
+            out.text.contains("previous"),
+            "targeted triage reads previous logs"
+        );
         assert!(!out.text.contains("{{"), "no placeholder may survive");
     }
 
     #[test]
     fn get_uses_the_discover_mode_when_the_target_is_omitted() {
         let lib = PromptLibrary::new(None);
-        let out = lib.get("pod-crashloop", &args(&[("context", "kind")])).unwrap();
-        assert!(out.text.contains("k8s.listPods"), "discovery starts by listing pods");
+        let out = lib
+            .get("pod-crashloop", &args(&[("context", "kind")]))
+            .unwrap();
+        assert!(
+            out.text.contains("k8s.listPods"),
+            "discovery starts by listing pods"
+        );
         assert!(!out.text.contains("{{"));
     }
 
@@ -1663,7 +1798,10 @@ mod tests {
         let out = lib
             .get("pod-crashloop", &args(&[("context", "kind"), ("pod", "")]))
             .unwrap();
-        assert!(out.text.contains("k8s.listPods"), "discovery starts by listing pods");
+        assert!(
+            out.text.contains("k8s.listPods"),
+            "discovery starts by listing pods"
+        );
         assert!(!out.text.contains("{{"));
     }
 
@@ -1672,9 +1810,15 @@ mod tests {
     fn get_uses_the_discover_mode_when_the_target_is_whitespace_only() {
         let lib = PromptLibrary::new(None);
         let out = lib
-            .get("pod-crashloop", &args(&[("context", "kind"), ("pod", "   ")]))
+            .get(
+                "pod-crashloop",
+                &args(&[("context", "kind"), ("pod", "   ")]),
+            )
             .unwrap();
-        assert!(out.text.contains("k8s.listPods"), "discovery starts by listing pods");
+        assert!(
+            out.text.contains("k8s.listPods"),
+            "discovery starts by listing pods"
+        );
         assert!(!out.text.contains("{{"));
     }
 
@@ -1693,7 +1837,11 @@ mod tests {
         );
         let lib = PromptLibrary::new(Some(dir));
         let out = lib.get("solo", &args(&[("context", "kind")])).unwrap();
-        assert!(out.text.contains("Check `kind` end to end."), "got: {}", out.text);
+        assert!(
+            out.text.contains("Check `kind` end to end."),
+            "got: {}",
+            out.text
+        );
     }
 
     /// Same, for the `mode: discover` variant of a no-target prompt.
@@ -1707,7 +1855,11 @@ mod tests {
         );
         let lib = PromptLibrary::new(Some(dir));
         let out = lib.get("solo", &args(&[("context", "kind")])).unwrap();
-        assert!(out.text.contains("Survey `kind` broadly."), "got: {}", out.text);
+        assert!(
+            out.text.contains("Survey `kind` broadly."),
+            "got: {}",
+            out.text
+        );
     }
 
     /// The two-mode, target-declared behaviour must be unchanged by the
@@ -1717,11 +1869,19 @@ mod tests {
     fn get_still_uses_targeted_or_discover_based_on_the_target_for_a_two_mode_prompt() {
         let lib = PromptLibrary::new(None);
         let targeted = lib
-            .get("pod-crashloop", &args(&[("context", "kind"), ("pod", "web-0")]))
+            .get(
+                "pod-crashloop",
+                &args(&[("context", "kind"), ("pod", "web-0")]),
+            )
             .unwrap();
-        assert!(targeted.text.contains("web-0"), "target supplied must pick targeted");
+        assert!(
+            targeted.text.contains("web-0"),
+            "target supplied must pick targeted"
+        );
 
-        let discover = lib.get("pod-crashloop", &args(&[("context", "kind")])).unwrap();
+        let discover = lib
+            .get("pod-crashloop", &args(&[("context", "kind")]))
+            .unwrap();
         assert!(
             discover.text.contains("k8s.listPods"),
             "target omitted must still pick discover"
@@ -1734,14 +1894,20 @@ mod tests {
         let e = lib
             .get("pod-crashloop", &args(&[("context", ""), ("pod", "web-0")]))
             .unwrap_err();
-        assert!(e.contains("context"), "an empty required value must be treated as missing, got: {e}");
+        assert!(
+            e.contains("context"),
+            "an empty required value must be treated as missing, got: {e}"
+        );
     }
 
     #[test]
     fn get_rejects_a_whitespace_only_required_argument() {
         let lib = PromptLibrary::new(None);
         let e = lib
-            .get("pod-crashloop", &args(&[("context", "   "), ("pod", "web-0")]))
+            .get(
+                "pod-crashloop",
+                &args(&[("context", "   "), ("pod", "web-0")]),
+            )
             .unwrap_err();
         assert!(
             e.contains("context"),
@@ -1753,7 +1919,10 @@ mod tests {
     fn get_accepts_a_normal_required_argument() {
         let lib = PromptLibrary::new(None);
         let out = lib
-            .get("pod-crashloop", &args(&[("context", "kind"), ("pod", "web-0")]))
+            .get(
+                "pod-crashloop",
+                &args(&[("context", "kind"), ("pod", "web-0")]),
+            )
             .unwrap();
         assert!(out.text.contains("kind"));
     }
@@ -1769,7 +1938,10 @@ mod tests {
     fn get_rejects_a_missing_required_argument() {
         let lib = PromptLibrary::new(None);
         let e = lib.get("pod-crashloop", &args(&[])).unwrap_err();
-        assert!(e.contains("context"), "the message must name the argument, got: {e}");
+        assert!(
+            e.contains("context"),
+            "the message must name the argument, got: {e}"
+        );
     }
 
     #[test]
@@ -1782,11 +1954,16 @@ mod tests {
         );
         let lib = PromptLibrary::new(Some(dir));
         let out = lib
-            .get("pod-crashloop", &args(&[("context", "kind"), ("pod", "web-0")]))
+            .get(
+                "pod-crashloop",
+                &args(&[("context", "kind"), ("pod", "web-0")]),
+            )
             .unwrap();
         assert!(out.text.contains("My own triage"), "the override must win");
         // The discover mode was not overridden, so it is inherited.
-        let disc = lib.get("pod-crashloop", &args(&[("context", "kind")])).unwrap();
+        let disc = lib
+            .get("pod-crashloop", &args(&[("context", "kind")]))
+            .unwrap();
         assert!(disc.text.contains("k8s.listPods"));
     }
 
@@ -1800,10 +1977,19 @@ mod tests {
         );
         let lib = PromptLibrary::new(Some(dir));
         let out = lib
-            .get("pod-crashloop", &args(&[("context", "kind"), ("pod", "web-0")]))
+            .get(
+                "pod-crashloop",
+                &args(&[("context", "kind"), ("pod", "web-0")]),
+            )
             .unwrap();
-        assert!(!out.text.contains("My own triage"), "priority 0 must not shadow a built-in");
-        assert!(lib.issues().iter().any(|i| i.file == "mine.md"), "the tie must be reported");
+        assert!(
+            !out.text.contains("My own triage"),
+            "priority 0 must not shadow a built-in"
+        );
+        assert!(
+            lib.issues().iter().any(|i| i.file == "mine.md"),
+            "the tie must be reported"
+        );
     }
 
     #[test]
@@ -1824,7 +2010,12 @@ mod tests {
             "---\nname: only-targeted\nmode: targeted\narguments:\n  - { name: context, required: true }\n  - { name: pod, target: true }\n---\nTriage `{{pod}}` on `{{context}}`.\n",
         );
         let lib = PromptLibrary::new(Some(dir));
-        let e = lib.get("only-targeted", &args(&[("context", "kind")])).unwrap_err();
-        assert!(e.contains("pod"), "must name the argument that would select a mode, got: {e}");
+        let e = lib
+            .get("only-targeted", &args(&[("context", "kind")]))
+            .unwrap_err();
+        assert!(
+            e.contains("pod"),
+            "must name the argument that would select a mode, got: {e}"
+        );
     }
 }

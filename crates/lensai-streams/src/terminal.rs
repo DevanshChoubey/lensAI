@@ -113,7 +113,10 @@ impl TerminalManager {
         // spawn below with an error about a path the caller never named.
         #[cfg(not(unix))]
         if command.is_some() {
-            return Err("Running a command in a new local terminal is not supported on this platform".into());
+            return Err(
+                "Running a command in a new local terminal is not supported on this platform"
+                    .into(),
+            );
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let overlay_id = NEXT_OVERLAY_ID.fetch_add(1, Ordering::SeqCst);
@@ -121,7 +124,13 @@ impl TerminalManager {
         let ctx = context.clone();
         let ns = namespace.clone();
         let scope = tokio::task::spawn_blocking(move || {
-            Scope::create(overlay_id, &ctx, ns.as_deref(), &kubeconfig_paths, read_only)
+            Scope::create(
+                overlay_id,
+                &ctx,
+                ns.as_deref(),
+                &kubeconfig_paths,
+                read_only,
+            )
         })
         .await
         .map_err(|e| e.to_string())??;
@@ -130,7 +139,9 @@ impl TerminalManager {
         // nobody to close it: the directory holds credentials, so it goes with
         // the error rather than staying in the temp directory.
         let started = self
-            .spawn(id, sink, &scope, context, namespace, channel, cols, rows, command)
+            .spawn(
+                id, sink, &scope, context, namespace, channel, cols, rows, command,
+            )
             .await;
         if started.is_err() {
             scope.remove();
@@ -151,7 +162,6 @@ impl TerminalManager {
         rows: Option<u16>,
         command: Option<String>,
     ) -> Result<(), String> {
-
         let pty = native_pty_system();
         let pair = pty
             .openpty(PtySize {
@@ -319,7 +329,6 @@ mod tests {
     use super::*;
     use crate::test_util::TestSink;
 
-
     fn fixture_kubeconfig(dir: &std::path::Path) -> PathBuf {
         let path = dir.join("config");
         let yaml = r#"apiVersion: v1
@@ -468,7 +477,10 @@ contexts:
         let followed = wait_for_output(&sink, "t4", "srelens-after:3").await;
         manager.close(id);
 
-        assert!(followed, "a refused or missing command does not take the terminal away");
+        assert!(
+            followed,
+            "a refused or missing command does not take the terminal away"
+        );
     }
 
     #[test]
@@ -519,12 +531,20 @@ contexts:
         let first = sink.payloads_for("term:out:t5").first().cloned();
         // And the namespace is the one `kubectl` will use, not only one named
         // in a sentence: it is in the kubeconfig the shell was given.
-        manager.input(id, "grep -c 'namespace: payments' \"$KUBECONFIG\" | sed 's/^/srelens-ns:/'\n");
+        manager.input(
+            id,
+            "grep -c 'namespace: payments' \"$KUBECONFIG\" | sed 's/^/srelens-ns:/'\n",
+        );
         let in_kubeconfig = wait_for_output(&sink, "t5", "srelens-ns:1").await;
         manager.close(id);
 
-        let first = first.and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
-        assert!(first.contains("bound to test, namespace payments"), "{first}");
+        let first = first
+            .and_then(|v| v.as_str().map(String::from))
+            .unwrap_or_default();
+        assert!(
+            first.contains("bound to test, namespace payments"),
+            "{first}"
+        );
         assert!(in_kubeconfig, "the session kubeconfig names the namespace");
     }
 
@@ -594,7 +614,9 @@ contexts:
 
         assert!(refused, "{}", output_on(&sink, "t8"));
         // And the line it opens with says so before anything is typed.
-        let first = first.and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
+        let first = first
+            .and_then(|v| v.as_str().map(String::from))
+            .unwrap_or_default();
         assert!(first.contains("It is read-only"), "{first}");
     }
 
@@ -650,7 +672,10 @@ contexts:
             .scope
             .dir
             .clone();
-        assert!(overlay.join("kubeconfig").exists(), "session kubeconfig was written");
+        assert!(
+            overlay.join("kubeconfig").exists(),
+            "session kubeconfig was written"
+        );
 
         manager.shutdown_all(); // no panic; subsequent close is a no-op
 

@@ -1,10 +1,10 @@
 //! Brokered HTTP (#568): the scoped `network.http` permission a manifest
 //! declares, the hosts it may name, and how the host resolves them into the
 //! allowlist every request is held to.
-use serde_json::{json, Map, Value};
 use lensai_plugin_host::{
     HostRule, Manifest, Permission, ValidationCode, ValidationError, NETWORK_HTTP,
 };
+use serde_json::{json, Map, Value};
 
 /// A metrics app: one Prometheus query, its URL a setting, reaching that URL's
 /// host and one fixed API host.

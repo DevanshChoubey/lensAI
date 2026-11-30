@@ -8,10 +8,10 @@ use std::sync::Arc;
 
 use std::collections::BTreeMap;
 
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use k8s_openapi::api::core::v1::Secret;
 use kube::api::ListParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -141,10 +141,11 @@ pub fn list_secrets_capability(cache: Arc<ClientCache>) -> Capability {
                     .await
                     .map_err(CapabilityError::Handler)?;
                 let api: Api<Secret> = crate::scoped_api(client, &input.namespace);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list secrets timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| CapabilityError::Handler("list secrets timed out".into()))?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 Ok(ListSecretsOut {
                     secrets: list.items.into_iter().map(summarise).collect(),
                 })
@@ -213,7 +214,10 @@ pub fn get_secret_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: GetSecretIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
+                let client = cache
+                    .get(&input.context)
+                    .await
+                    .map_err(CapabilityError::Handler)?;
                 let api: Api<Secret> = crate::scoped_api(client, &input.namespace);
                 let request = kube::core::Request::new(api.resource_url())
                     .get(&input.name, &kube::api::GetParams::default())
@@ -248,7 +252,10 @@ mod tests {
         let cap = get_secret_capability(ClientCache::new(PathBuf::from("/x")));
         assert_eq!(cap.id, "k8s.getSecret");
         assert!(cap.annotations.read_only);
-        assert!(cap.annotations.sensitive, "getSecret must be annotated sensitive for consent gating");
+        assert!(
+            cap.annotations.sensitive,
+            "getSecret must be annotated sensitive for consent gating"
+        );
     }
 
     /// What the desktop draws a Secret from (#1085): the values, the
@@ -281,12 +288,25 @@ type: Opaque
         assert_eq!(out.data["apple"], "YQ==");
         assert_eq!(out.annotations["note"], "annotation-fixture");
 
-        assert!(out.yaml.contains("password: aHVudGVyMg=="), "the manifest lost a value or kept managedFields");
-        assert!(out.yaml.contains("note: annotation-fixture"), "the manifest lost a value or kept managedFields");
-        assert!(!out.yaml.contains("managedFields"), "the manifest lost a value or kept managedFields");
+        assert!(
+            out.yaml.contains("password: aHVudGVyMg=="),
+            "the manifest lost a value or kept managedFields"
+        );
+        assert!(
+            out.yaml.contains("note: annotation-fixture"),
+            "the manifest lost a value or kept managedFields"
+        );
+        assert!(
+            !out.yaml.contains("managedFields"),
+            "the manifest lost a value or kept managedFields"
+        );
         // The server's order, with `apiVersion` and `kind` on top as kubectl
         // prints them: not the alphabetical order a JSON round trip gives.
-        let at = |needle: &str| out.yaml.find(needle).unwrap_or_else(|| panic!("the manifest has no {needle}"));
+        let at = |needle: &str| {
+            out.yaml
+                .find(needle)
+                .unwrap_or_else(|| panic!("the manifest has no {needle}"))
+        };
         assert!(at("apiVersion:") < at("kind:"));
         assert!(at("kind:") < at("metadata:"));
         assert!(at("metadata:") < at("data:"));
@@ -298,7 +318,8 @@ type: Opaque
     #[test]
     fn get_secret_reads_a_secret_with_no_data_or_annotations_as_empty() {
         let served: serde_yaml::Mapping =
-            serde_yaml::from_str("kind: Secret\napiVersion: v1\nmetadata:\n  name: empty\n").unwrap();
+            serde_yaml::from_str("kind: Secret\napiVersion: v1\nmetadata:\n  name: empty\n")
+                .unwrap();
         let out = secret_out(served).unwrap();
         assert!(out.data.is_empty());
         assert!(out.annotations.is_empty());
@@ -412,8 +433,14 @@ type: Opaque
     #[test]
     fn summarises_type_and_key_count_without_values() {
         let mut data = BTreeMap::new();
-        data.insert("tls.crt".to_string(), k8s_openapi::ByteString(b"SECRET-CERT".to_vec()));
-        data.insert("tls.key".to_string(), k8s_openapi::ByteString(b"SECRET-KEY".to_vec()));
+        data.insert(
+            "tls.crt".to_string(),
+            k8s_openapi::ByteString(b"SECRET-CERT".to_vec()),
+        );
+        data.insert(
+            "tls.key".to_string(),
+            k8s_openapi::ByteString(b"SECRET-KEY".to_vec()),
+        );
         let secret = Secret {
             metadata: kube::core::ObjectMeta {
                 name: Some("web-tls".into()),
@@ -430,7 +457,13 @@ type: Opaque
         assert_eq!(s.keys, 2);
         // The summary carries no field that could hold key material.
         let json = serde_json::to_string(&s).unwrap();
-        assert!(!json.contains("SECRET"), "summary must not contain any secret material: {json}");
-        assert!(!json.contains("tls.crt"), "summary must not contain key names: {json}");
+        assert!(
+            !json.contains("SECRET"),
+            "summary must not contain any secret material: {json}"
+        );
+        assert!(
+            !json.contains("tls.crt"),
+            "summary must not contain key names: {json}"
+        );
     }
 }

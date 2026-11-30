@@ -2,8 +2,8 @@
 //! path grammar and `equals` / `absent`, plus two date operators that read
 //! the value as a timestamp relative to a clock the caller supplies.
 
-use serde_json::{json, Value};
 use lensai_capability::CardPredicate;
+use serde_json::{json, Value};
 
 fn predicate(value: Value) -> CardPredicate {
     serde_json::from_value(value).expect("a card predicate deserializes")

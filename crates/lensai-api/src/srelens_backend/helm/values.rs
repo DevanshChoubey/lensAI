@@ -11,11 +11,11 @@ use crate::reveal::RevealPermission;
 use crate::srelens_backend::access_review::{Verdict, review};
 use crate::srelens_backend::kube_error::CallError;
 use lensai_core::{QueryError, QueryErrorKind, ReleaseRef, SecretValue, zero_in_place};
-use serde::de::IgnoredAny;
 use lensai_kube::k8s_openapi::api::authorization::v1::ResourceAttributes;
 use lensai_kube::k8s_openapi::api::core::v1::Secret;
 use lensai_kube::k8s_openapi::serde_json;
 use lensai_kube::kube::{Api, Client};
+use serde::de::IgnoredAny;
 
 fn data_of(raw: &RawRevision) -> Result<&[u8], Unreadable> {
     raw.data.as_deref().ok_or(Unreadable::NoRelease)

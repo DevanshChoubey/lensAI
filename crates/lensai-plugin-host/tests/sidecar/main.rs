@@ -5,13 +5,13 @@
 mod fake;
 
 use fake::{FakeLauncher, Reply};
-use serde_json::{json, Value};
 use lensai_plugin_host::sidecar::data::DataDir;
 use lensai_plugin_host::sidecar::{
     Action, AppLog, Enforcement, LaunchError, Launched, Launcher, Limits, LogLevel, LogSource,
     NoBroker, Policy, RequestError, RequestMetrics, SidecarCommand, SidecarConfig, SidecarStatus,
     StreamEvent, Supervisor, SIDECAR_API_VERSIONS, UNEXPECTED_EXIT,
 };
+use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};

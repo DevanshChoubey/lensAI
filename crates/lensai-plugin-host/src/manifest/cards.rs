@@ -5,11 +5,11 @@
 //! counts and draws; the app supplies data only, never markup or styling.
 use super::{identifier, label, unique, Manifest};
 use crate::{ValidationCode as Code, ValidationErrors};
+use lensai_capability::settings::{self, SettingType};
+use lensai_capability::{check_path, CardPredicate};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use lensai_capability::settings::{self, SettingType};
-use lensai_capability::{check_path, CardPredicate};
 
 /// Most dashboard cards one manifest may declare.
 pub const MAX_DASHBOARD_CARDS: usize = 16;

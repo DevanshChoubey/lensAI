@@ -14,9 +14,9 @@ use lensai_core::{
     ContextId, NamespaceScope, ObjectRef, QueryError, QueryErrorKind, QueryResult, SecretRow,
     Target,
 };
-use meta::{SecretMeta, convert, secret_row};
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::kube::Api;
+use meta::{SecretMeta, convert, secret_row};
 use std::sync::Arc;
 
 pub(in crate::srelens_backend) use reveal::{prepare_reveal, reveal_secret_key};

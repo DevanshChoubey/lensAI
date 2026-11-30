@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use k8s_openapi::api::core::v1::Pod;
 use kube::api::{Api, ListParams};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 
@@ -100,10 +100,11 @@ async fn count_pods(client: kube::Client, timeout: Duration) -> Result<PodCountO
     let running_only = ListParams::default().fields("status.phase=Running");
     let total_fut = api.list_metadata(&all);
     let running_fut = api.list_metadata(&running_only);
-    let (total, running) = tokio::time::timeout(timeout, futures::future::try_join(total_fut, running_fut))
-        .await
-        .map_err(|_| "pod count timed out".to_string())?
-        .map_err(|e| e.to_string())?;
+    let (total, running) =
+        tokio::time::timeout(timeout, futures::future::try_join(total_fut, running_fut))
+            .await
+            .map_err(|_| "pod count timed out".to_string())?
+            .map_err(|e| e.to_string())?;
     let total = total.items.len() as i64;
     let running = running.items.len() as i64;
     Ok(PodCountOut {
@@ -122,7 +123,10 @@ pub fn pod_count_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: PodCountIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
+                let client = cache
+                    .get(&input.context)
+                    .await
+                    .map_err(CapabilityError::Handler)?;
                 count_pods(client, POD_COUNT_TIMEOUT)
                     .await
                     .map_err(CapabilityError::Handler)
@@ -178,7 +182,11 @@ mod pod_count_tests {
     async fn fake_pod_server(
         total_body: String,
         running_body: String,
-    ) -> (Client, tokio::task::JoinHandle<()>, Arc<Mutex<Vec<(String, String)>>>) {
+    ) -> (
+        Client,
+        tokio::task::JoinHandle<()>,
+        Arc<Mutex<Vec<(String, String)>>>,
+    ) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -257,8 +265,11 @@ mod pod_count_tests {
     /// timed counts can go negative when a Job finishes between them.
     #[tokio::test(flavor = "multi_thread")]
     async fn the_total_leaves_out_pods_that_finished_successfully() {
-        let (client, handle, seen) =
-            fake_pod_server(pod_list_json(&["a", "b", "c"]), pod_list_json(&["a", "b", "c"])).await;
+        let (client, handle, seen) = fake_pod_server(
+            pod_list_json(&["a", "b", "c"]),
+            pod_list_json(&["a", "b", "c"]),
+        )
+        .await;
         let out = count_pods(client, Duration::from_secs(5)).await.unwrap();
         assert_eq!(out.total, 3);
 
@@ -315,8 +326,11 @@ mod pod_count_tests {
     /// that quietly flattens every row to "all up".
     #[tokio::test(flavor = "multi_thread")]
     async fn a_consistent_pair_is_reported_exactly_as_it_came_back() {
-        let (client, handle, _) =
-            fake_pod_server(pod_list_json(&["a", "b", "c", "d"]), pod_list_json(&["a", "b"])).await;
+        let (client, handle, _) = fake_pod_server(
+            pod_list_json(&["a", "b", "c", "d"]),
+            pod_list_json(&["a", "b"]),
+        )
+        .await;
         let out = count_pods(client, Duration::from_secs(5)).await.unwrap();
         assert_eq!((out.running, out.total), (2, 4));
         handle.abort();
@@ -348,8 +362,13 @@ mod pod_count_tests {
         let config = Config::new(format!("http://{addr}").parse().unwrap());
         let client = Client::try_from(config).unwrap();
 
-        let err = count_pods(client, Duration::from_millis(50)).await.unwrap_err();
-        assert!(err.contains("timed out"), "expected a timeout error, got: {err}");
+        let err = count_pods(client, Duration::from_millis(50))
+            .await
+            .unwrap_err();
+        assert!(
+            err.contains("timed out"),
+            "expected a timeout error, got: {err}"
+        );
 
         handle.abort();
     }

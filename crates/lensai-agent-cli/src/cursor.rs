@@ -15,8 +15,10 @@ pub fn parse_models(text: &str) -> Vec<ModelChoice> {
         .filter_map(|line| {
             let (id, label) = line.trim().split_once(" - ")?;
             let (id, label) = (id.trim(), label.trim());
-            (valid_model_id(id) && !label.is_empty())
-                .then(|| ModelChoice { id: id.to_string(), label: label.to_string() })
+            (valid_model_id(id) && !label.is_empty()).then(|| ModelChoice {
+                id: id.to_string(),
+                label: label.to_string(),
+            })
         })
         .collect()
 }
@@ -90,7 +92,11 @@ pub fn parse_line(line: &str) -> Vec<AgentEvent> {
 fn thinking(v: &serde_json::Value) -> Vec<AgentEvent> {
     match v.get("subtype").and_then(|s| s.as_str()) {
         Some("delta") => vec![AgentEvent::Thinking {
-            text: v.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string(),
+            text: v
+                .get("text")
+                .and_then(|t| t.as_str())
+                .unwrap_or("")
+                .to_string(),
         }],
         _ => Vec::new(),
     }
@@ -109,7 +115,11 @@ fn text_block(block: &serde_json::Value) -> Option<AgentEvent> {
         return None;
     }
     Some(AgentEvent::TextDelta {
-        text: block.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string(),
+        text: block
+            .get("text")
+            .and_then(|t| t.as_str())
+            .unwrap_or("")
+            .to_string(),
     })
 }
 
@@ -124,7 +134,11 @@ fn tool_call(v: &serde_json::Value) -> Vec<AgentEvent> {
     // `call_id` is shared verbatim (including any embedded `\n`) between the
     // `started` and `completed` lines for the same call, so it's what
     // correlates a `ToolResult` back to its `ToolCallStart`.
-    let id = v.get("call_id").and_then(|c| c.as_str()).unwrap_or("").to_string();
+    let id = v
+        .get("call_id")
+        .and_then(|c| c.as_str())
+        .unwrap_or("")
+        .to_string();
     let Some(inner_map) = v.get("tool_call").and_then(|t| t.as_object()) else {
         return Vec::new();
     };
@@ -142,13 +156,20 @@ fn tool_call(v: &serde_json::Value) -> Vec<AgentEvent> {
         Some("started") => vec![AgentEvent::ToolCallStart {
             id,
             tool: tool_name(key),
-            args: inner.get("args").cloned().unwrap_or(serde_json::Value::Null),
+            args: inner
+                .get("args")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
         }],
         Some("completed") => {
             let status = completion_status(inner);
             let failed = status != ToolStatus::Ok;
             let summary = crate::event::summarize_result(&result_text(inner, failed), failed);
-            vec![AgentEvent::ToolResult { id, status, summary }]
+            vec![AgentEvent::ToolResult {
+                id,
+                status,
+                summary,
+            }]
         }
         _ => Vec::new(),
     }
@@ -162,7 +183,11 @@ fn tool_call(v: &serde_json::Value) -> Vec<AgentEvent> {
 /// to `Error`. Everything else is `Ok`.
 fn completion_status(inner: &serde_json::Value) -> ToolStatus {
     let candidate = inner.get("result").unwrap_or(inner);
-    if candidate.get("permissionDenied").map(is_truthy).unwrap_or(false) {
+    if candidate
+        .get("permissionDenied")
+        .map(is_truthy)
+        .unwrap_or(false)
+    {
         return ToolStatus::Denied;
     }
     let has_error = ["error", "isError", "is_error"]
@@ -187,17 +212,25 @@ fn completion_status(inner: &serde_json::Value) -> ToolStatus {
 /// an MCP consent refusal carries nothing else (PR #806 review).
 fn result_text(inner: &serde_json::Value, failed: bool) -> String {
     let result = inner.get("result").unwrap_or(inner);
-    let content = result.get("content").and_then(|c| c.as_array()).and_then(|parts| {
-        let text: Vec<&str> = parts.iter().filter_map(|p| p.get("text").and_then(|t| t.as_str())).collect();
-        (!text.is_empty()).then(|| text.join("\n"))
-    });
+    let content = result
+        .get("content")
+        .and_then(|c| c.as_array())
+        .and_then(|parts| {
+            let text: Vec<&str> = parts
+                .iter()
+                .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+                .collect();
+            (!text.is_empty()).then(|| text.join("\n"))
+        });
     // A field with no text says nothing, and must not hide one that does.
     let pick = |path: &[&str]| -> Option<String> {
         let mut v = result;
         for key in path {
             v = v.get(*key)?;
         }
-        v.as_str().filter(|s| !s.trim().is_empty()).map(str::to_string)
+        v.as_str()
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string)
     };
     let error = || {
         pick(&["error", "errorMessage"])
@@ -205,9 +238,15 @@ fn result_text(inner: &serde_json::Value, failed: bool) -> String {
             .or_else(|| pick(&["permissionDenied", "error"]))
     };
     if failed {
-        error().or(content).or_else(|| pick(&["success", "content"])).unwrap_or_default()
+        error()
+            .or(content)
+            .or_else(|| pick(&["success", "content"]))
+            .unwrap_or_default()
     } else {
-        content.or_else(|| pick(&["success", "content"])).or_else(error).unwrap_or_default()
+        content
+            .or_else(|| pick(&["success", "content"]))
+            .or_else(error)
+            .unwrap_or_default()
     }
 }
 
@@ -245,12 +284,19 @@ mod tests {
         let out = parse_line(
             r#"{"type":"thinking","subtype":"delta","text":"I will first call the","session_id":"s1","timestamp_ms":1}"#,
         );
-        assert_eq!(out, vec![AgentEvent::Thinking { text: "I will first call the".into() }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::Thinking {
+                text: "I will first call the".into()
+            }]
+        );
     }
 
     #[test]
     fn a_thinking_completed_line_yields_nothing() {
-        assert!(parse_line(r#"{"type":"thinking","subtype":"completed","session_id":"s1"}"#).is_empty());
+        assert!(
+            parse_line(r#"{"type":"thinking","subtype":"completed","session_id":"s1"}"#).is_empty()
+        );
     }
 
     #[test]
@@ -258,7 +304,12 @@ mod tests {
         let out = parse_line(
             r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"hello"}]},"session_id":"s1"}"#,
         );
-        assert_eq!(out, vec![AgentEvent::TextDelta { text: "hello".into() }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::TextDelta {
+                text: "hello".into()
+            }]
+        );
     }
 
     #[test]
@@ -270,7 +321,9 @@ mod tests {
             out,
             vec![
                 AgentEvent::TextDelta { text: "go".into() },
-                AgentEvent::TextDelta { text: "then this".into() },
+                AgentEvent::TextDelta {
+                    text: "then this".into()
+                },
             ]
         );
     }
@@ -337,7 +390,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"tool_call","subtype":"completed","call_id":"call-1\nfc_2","tool_call":{"getMcpToolsToolCall":{"args":{"pattern":"echo"},"result":{"success":{"content":"{}"}}}}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "call-1\nfc_2".into(), status: ToolStatus::Ok, summary: None }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "call-1\nfc_2".into(),
+                status: ToolStatus::Ok,
+                summary: None
+            }]
+        );
     }
 
     #[test]
@@ -345,7 +405,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"tool_call","subtype":"completed","call_id":"call-1\nfc_2","tool_call":{"readToolCall":{"result":{"error":{"errorMessage":"Permission denied"}}}}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "call-1\nfc_2".into(), status: ToolStatus::Error, summary: Some("Permission denied".into()) }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "call-1\nfc_2".into(),
+                status: ToolStatus::Error,
+                summary: Some("Permission denied".into())
+            }]
+        );
     }
 
     /// PR #806 review: a failed call is summarised by its explicit error, not
@@ -356,7 +423,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"tool_call","subtype":"completed","call_id":"c3","tool_call":{"readToolCall":{"result":{"content":[{"type":"text","text":"partial"}],"error":{"errorMessage":"Permission denied"}}}}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "c3".into(), status: ToolStatus::Error, summary: Some("Permission denied".into()) }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "c3".into(),
+                status: ToolStatus::Error,
+                summary: Some("Permission denied".into())
+            }]
+        );
     }
 
     /// PR #806 review: an error with no text says nothing, so the content does.
@@ -365,7 +439,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"tool_call","subtype":"completed","call_id":"c4","tool_call":{"readToolCall":{"result":{"content":[{"type":"text","text":"partial"}],"error":{"errorMessage":""}}}}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "c4".into(), status: ToolStatus::Error, summary: Some("partial".into()) }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "c4".into(),
+                status: ToolStatus::Error,
+                summary: Some("partial".into())
+            }]
+        );
     }
 
     #[test]
@@ -375,7 +456,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"tool_call","subtype":"completed","call_id":"c2","tool_call":{"mcpToolCall":{"result":{"isError":true,"content":[{"type":"text","text":"consent denied: user declined `k8s.deletePod`"}]}}}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "c2".into(), status: ToolStatus::Denied, summary: Some("consent denied: user declined `k8s.deletePod`".into()) }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "c2".into(),
+                status: ToolStatus::Denied,
+                summary: Some("consent denied: user declined `k8s.deletePod`".into())
+            }]
+        );
     }
 
     #[test]
@@ -386,13 +474,22 @@ mod tests {
         let out = parse_line(
             r#"{"type":"tool_call","subtype":"completed","call_id":"c1","tool_call":{"shellToolCall":{"result":{"permissionDenied":{"command":"cat /etc/hosts"}}}}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "c1".into(), status: ToolStatus::Denied, summary: None }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "c1".into(),
+                status: ToolStatus::Denied,
+                summary: None
+            }]
+        );
     }
 
     #[test]
     fn a_result_line_ends_the_turn_regardless_of_subtype() {
         assert_eq!(
-            parse_line(r#"{"type":"result","subtype":"success","is_error":false,"result":"hello"}"#),
+            parse_line(
+                r#"{"type":"result","subtype":"success","is_error":false,"result":"hello"}"#
+            ),
             vec![AgentEvent::TurnDone]
         );
     }
@@ -404,7 +501,9 @@ mod tests {
         assert_eq!(
             parse_line(r#"{"type":"result","subtype":"error","is_error":true,"result":"boom"}"#),
             vec![
-                AgentEvent::Error { message: "boom".into() },
+                AgentEvent::Error {
+                    message: "boom".into()
+                },
                 AgentEvent::TurnDone,
             ]
         );
@@ -428,7 +527,13 @@ mod tests {
     #[test]
     fn cursor_model_lines_become_choices_and_noise_is_skipped() {
         let t = "\x1b[1mAvailable models\x1b[0m\n\nauto - Auto\ncomposer-1.5 - Composer 1.5\nTip: use --model\n";
-        assert_eq!(parse_models(t).iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["auto", "composer-1.5"]);
+        assert_eq!(
+            parse_models(t)
+                .iter()
+                .map(|m| m.id.as_str())
+                .collect::<Vec<_>>(),
+            ["auto", "composer-1.5"]
+        );
     }
 
     /// Colour codes around a line, a ` - ` inside the label, `\r\n` endings,
@@ -440,8 +545,14 @@ mod tests {
         assert_eq!(
             parse_models(t),
             vec![
-                ModelChoice { id: "gpt-5".into(), label: "GPT-5 - fast".into() },
-                ModelChoice { id: "sonnet-4".into(), label: "Sonnet 4".into() },
+                ModelChoice {
+                    id: "gpt-5".into(),
+                    label: "GPT-5 - fast".into()
+                },
+                ModelChoice {
+                    id: "sonnet-4".into(),
+                    label: "Sonnet 4".into()
+                },
             ]
         );
         assert!(parse_models("").is_empty());
@@ -449,16 +560,20 @@ mod tests {
 
     #[test]
     fn the_simple_transcript_fixture_parses_to_the_expected_shape() {
-        let raw = include_str!(
-            "../tests/fixtures/cursor-simple.stream-json"
-        );
+        let raw = include_str!("../tests/fixtures/cursor-simple.stream-json");
         let events: Vec<AgentEvent> = raw.lines().flat_map(parse_line).collect();
         assert_eq!(
             events,
             vec![
-                AgentEvent::Thinking { text: "Preparing to reply with".into() },
-                AgentEvent::Thinking { text: " exactly \"hello\".".into() },
-                AgentEvent::TextDelta { text: "hello".into() },
+                AgentEvent::Thinking {
+                    text: "Preparing to reply with".into()
+                },
+                AgentEvent::Thinking {
+                    text: " exactly \"hello\".".into()
+                },
+                AgentEvent::TextDelta {
+                    text: "hello".into()
+                },
                 AgentEvent::TurnDone,
             ]
         );
@@ -466,19 +581,47 @@ mod tests {
 
     #[test]
     fn the_toolcalls_and_thinking_transcript_fixture_parses_to_the_expected_shape() {
-        let raw = include_str!(
-            "../tests/fixtures/cursor-toolcalls-and-thinking.jsonl"
-        );
+        let raw = include_str!("../tests/fixtures/cursor-toolcalls-and-thinking.jsonl");
         let events: Vec<AgentEvent> = raw.lines().flat_map(parse_line).collect();
 
-        assert_eq!(events.iter().filter(|e| matches!(e, AgentEvent::Thinking { .. })).count(), 22);
-        assert_eq!(events.iter().filter(|e| matches!(e, AgentEvent::TextDelta { .. })).count(), 3);
-        assert_eq!(events.iter().filter(|e| matches!(e, AgentEvent::ToolCallStart { .. })).count(), 3);
-        assert_eq!(events.iter().filter(|e| matches!(e, AgentEvent::ToolResult { .. })).count(), 3);
         assert_eq!(
             events
                 .iter()
-                .filter(|e| matches!(e, AgentEvent::ToolResult { status: ToolStatus::Error, .. }))
+                .filter(|e| matches!(e, AgentEvent::Thinking { .. }))
+                .count(),
+            22
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, AgentEvent::TextDelta { .. }))
+                .count(),
+            3
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, AgentEvent::ToolCallStart { .. }))
+                .count(),
+            3
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, AgentEvent::ToolResult { .. }))
+                .count(),
+            3
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(
+                    e,
+                    AgentEvent::ToolResult {
+                        status: ToolStatus::Error,
+                        ..
+                    }
+                ))
                 .count(),
             1
         );
@@ -496,7 +639,11 @@ mod tests {
                 "toolCallId": mcp_call_id,
             }),
         }));
-        assert!(events.contains(&AgentEvent::ToolResult { id: mcp_call_id.into(), status: ToolStatus::Ok, summary: Some("0 matches".into()) }));
+        assert!(events.contains(&AgentEvent::ToolResult {
+            id: mcp_call_id.into(),
+            status: ToolStatus::Ok,
+            summary: Some("0 matches".into())
+        }));
 
         // The blocked local read: the completed line's call_id must match its
         // started line's call_id verbatim, embedded `\n` and all.
@@ -507,7 +654,10 @@ mod tests {
             tool: "read".into(),
             args: serde_json::json!({ "path": "/etc/hosts" }),
         }));
-        assert!(events
-            .contains(&AgentEvent::ToolResult { id: read_call_id.into(), status: ToolStatus::Error, summary: Some("Permission denied".into()) }));
+        assert!(events.contains(&AgentEvent::ToolResult {
+            id: read_call_id.into(),
+            status: ToolStatus::Error,
+            summary: Some("Permission denied".into())
+        }));
     }
 }

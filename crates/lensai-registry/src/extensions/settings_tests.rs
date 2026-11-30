@@ -244,7 +244,9 @@ async fn mcp_never_carries_a_secret_setting_into_a_response_or_the_audit_log() {
     );
     let spy = Arc::new(Spy::default());
     let server = lensai_capability_mcp::McpServer::new(Arc::new(reg))
-        .with_policy(Arc::new(lensai_capability_mcp::policy::FlagGated::new(true, false)))
+        .with_policy(Arc::new(lensai_capability_mcp::policy::FlagGated::new(
+            true, false,
+        )))
         .with_audit(spy.clone());
     let call = |name: &str, arguments: Value| json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}});
     let refused = lensai_capability_mcp::stdio::handle_request(
@@ -310,8 +312,10 @@ fn try_refresh_app(
     }
     super::tests::serve_crds(&mut core, &["applications.argoproj.io/v1alpha1"]);
     let core = Arc::new(core);
-    let mut value: Value =
-        serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
+    let mut value: Value = serde_json::from_str(include_str!(
+        "../../../../testdata/backend/examples/extensions/argocd.json"
+    ))
+    .unwrap();
     value["id"] = json!(ID);
     value["settings"] = settings;
     let refresh = value["actions"]
@@ -411,8 +415,10 @@ fn the_annotation_primitive_decides_what_setting_may_fill_its_value() {
     .unwrap();
     assert!(refused.contains("actions[0].arguments.value"), "{refused}");
     // Nor is `key`, which is not settable at all.
-    let mut value: Value =
-        serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
+    let mut value: Value = serde_json::from_str(include_str!(
+        "../../../../testdata/backend/examples/extensions/argocd.json"
+    ))
+    .unwrap();
     value["settings"] = refresh_mode();
     value["actions"][0]["arguments"]["key"] = json!("${settings.refreshMode}");
     let manifest = Manifest::parse(&value.to_string()).unwrap();
@@ -451,16 +457,20 @@ fn a_saved_value_the_primitive_would_refuse_is_refused_when_saved() {
     assert!(refused.contains("actions[0].arguments"), "{refused}");
     // `k8s.annotate` quotes the value it refuses; the saved value is not repeated.
     assert!(!refused.contains("bogus"), "{refused}");
-    assert!(refused.contains("is not a value this host substitutes"), "{refused}");
+    assert!(
+        refused.contains("is not a value this host substitutes"),
+        "{refused}"
+    );
     assert!(read(&path).unwrap().plugins[0].settings.is_empty());
 }
 
 #[test]
 fn the_access_review_names_the_setting_an_action_writes() {
     let manifest = |settings: Value| {
-        let mut value: Value =
-            serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json"))
-                .unwrap();
+        let mut value: Value = serde_json::from_str(include_str!(
+            "../../../../testdata/backend/examples/extensions/argocd.json"
+        ))
+        .unwrap();
         value["settings"] = settings;
         value["actions"][0]["arguments"]["value"] = json!("${settings.refreshMode}");
         Manifest::parse(&value.to_string()).unwrap()

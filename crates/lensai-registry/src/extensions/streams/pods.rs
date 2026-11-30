@@ -17,8 +17,6 @@ use super::super::pods::{
     self as scope, ExecAsk, LogEvent, LogsAsk, PodCluster, PodsIn, PodsOut, Scope, ScopeError,
 };
 use super::{ExtensionStreams, OpenStreamIn, OpenStreamOut, StreamSourceIn};
-use serde::Deserialize;
-use serde_json::{json, Value};
 use lensai_capability::audit::{AppRef, AuditRecord, AuditSink, Source};
 use lensai_capability::audit::{OUTCOME_OK, OUTCOME_REJECTED};
 use lensai_kube::app_pods::{Output, PodFacts};
@@ -26,6 +24,8 @@ use lensai_kube::logs::Line;
 use lensai_plugin_host::{Binding, Manifest, POD_EXEC, POD_FORWARD, POD_LOGS};
 use lensai_streams::app::{StreamEmitter, StreamOwner, StreamWindow};
 use lensai_streams::EventSink;
+use serde::Deserialize;
+use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;

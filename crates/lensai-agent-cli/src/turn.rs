@@ -15,7 +15,9 @@ use crate::adapter::AgentKind;
 pub fn valid_resume_id(id: &str) -> bool {
     !id.is_empty()
         && !id.starts_with('-')
-        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
 /// Removes the wrapped path when dropped. The MCP config file written for a
@@ -110,7 +112,10 @@ pub fn write_private_file(path: &std::path::Path, contents: &[u8]) -> std::io::R
         // Match the fail-closed semantics on other platforms too.
         use std::io::Write;
         let _ = std::fs::remove_file(path);
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)?;
         f.write_all(contents)
     }
 }
@@ -133,7 +138,10 @@ impl CursorChatsInUse {
     /// Claim `chat`, or `None` while something else holds it.
     pub fn claim(&self, chat: &str) -> Option<CursorChatClaim> {
         let fresh = self.0.lock().unwrap().insert(chat.to_string());
-        fresh.then(|| CursorChatClaim { in_use: self.clone(), chat: chat.to_string() })
+        fresh.then(|| CursorChatClaim {
+            in_use: self.clone(),
+            chat: chat.to_string(),
+        })
     }
 }
 
@@ -163,13 +171,20 @@ pub fn sweep_cursor_chats(root: &std::path::Path, saved: impl Fn(&str) -> bool) 
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
         Err(error) => {
-            log::warn!("could not list the Cursor chats in {}: {error}", root.display());
+            log::warn!(
+                "could not list the Cursor chats in {}: {error}",
+                root.display()
+            );
             return;
         }
     };
     for entry in entries.flatten() {
         let chat = entry.path();
-        let stale = if entry.file_name().to_str().is_some_and(&saved) { chat.join("workspace") } else { chat };
+        let stale = if entry.file_name().to_str().is_some_and(&saved) {
+            chat.join("workspace")
+        } else {
+            chat
+        };
         if let Err(error) = crate::remove_cursor_chats(&stale) {
             log::warn!("could not delete {}: {error}", stale.display());
         }
@@ -214,9 +229,9 @@ pub fn prepare_cursor_turn(
     let chat = conversation.unwrap_or(session);
     let dir = crate::cursor_chat_dir(root, chat)?;
     // Held for the whole turn, before the workspace below is emptied.
-    let claim = in_use
-        .claim(chat)
-        .ok_or("This conversation is answering in another window. Wait for it to finish, then ask again.")?;
+    let claim = in_use.claim(chat).ok_or(
+        "This conversation is answering in another window. Wait for it to finish, then ask again.",
+    )?;
     // Fixed names are safe here, unlike in the shared temp dir (see
     // `create_private_dir`): `root` is in the user's own cache dir, and
     // owner-only so no other account can read the chats kept under it.
@@ -224,7 +239,8 @@ pub fn prepare_cursor_turn(
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+        std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| e.to_string())?;
     }
     let config = dir.join("config");
     let workspace = dir.join("workspace");
@@ -239,13 +255,19 @@ pub fn prepare_cursor_turn(
     let cursor_dir = workspace.join(".cursor");
     std::fs::create_dir_all(&cursor_dir).map_err(|e| e.to_string())?;
     let workspace_guard = TempDir(workspace.clone());
-    std::fs::write(config.join("cli-config.json"), crate::adapter::cursor_cli_config_json())
-        .map_err(|e| e.to_string())?;
+    std::fs::write(
+        config.join("cli-config.json"),
+        crate::adapter::cursor_cli_config_json(),
+    )
+    .map_err(|e| e.to_string())?;
     // `mcp.json` carries the bearer token. The workspace guard removes it with
     // the workspace when the turn ends, and the model can't read it back —
     // the deny-list blocks `Read`.
-    write_private_file(&cursor_dir.join("mcp.json"), crate::adapter::cursor_mcp_json(url, token).as_bytes())
-        .map_err(|e| e.to_string())?;
+    write_private_file(
+        &cursor_dir.join("mcp.json"),
+        crate::adapter::cursor_mcp_json(url, token).as_bytes(),
+    )
+    .map_err(|e| e.to_string())?;
     let cmd = crate::adapter::cursor_command(
         agent_path,
         prompt,
@@ -253,7 +275,12 @@ pub fn prepare_cursor_turn(
         &workspace.to_string_lossy(),
         resume,
     );
-    Ok(CursorTurn { cmd, workspace, _workspace_guard: workspace_guard, _claim: claim })
+    Ok(CursorTurn {
+        cmd,
+        workspace,
+        _workspace_guard: workspace_guard,
+        _claim: claim,
+    })
 }
 
 /// Everything a front end knows about one agent-CLI turn before it is laid
@@ -303,7 +330,9 @@ pub fn prepare_turn(spec: &TurnSpec) -> Result<PreparedTurn, String> {
         return Err(format!("invalid session id {:?}", spec.session));
     }
     match spec.kind {
-        AgentKind::Srelens => Err("srelens's own agent runs in-process; it has no CLI turn to prepare".into()),
+        AgentKind::Srelens => {
+            Err("srelens's own agent runs in-process; it has no CLI turn to prepare".into())
+        }
         // An empty or relative root would keep the chat, its token among
         // it, in whatever directory the app was started from.
         AgentKind::Cursor if !spec.cursor_root.is_absolute() => {
@@ -340,7 +369,10 @@ pub fn prepare_turn(spec: &TurnSpec) -> Result<PreparedTurn, String> {
             // workspace (see `codex_command`): genuinely empty, per-turn, and torn
             // down with the turn — that emptiness is the whole box, so this guard
             // must never be pointed at anything else.
-            let cwd = create_private_dir(spec.temp_dir, &format!("srelens-agent-cwd-{}", spec.session))?;
+            let cwd = create_private_dir(
+                spec.temp_dir,
+                &format!("srelens-agent-cwd-{}", spec.session),
+            )?;
             let cwd_guard = TempDir(cwd.clone());
 
             // Only Claude reads its MCP server config from a file (`--mcp-config`);
@@ -358,13 +390,18 @@ pub fn prepare_turn(spec: &TurnSpec) -> Result<PreparedTurn, String> {
             let shim = crate::adapter::is_batch_shim(spec.binary);
             let cmd = if spec.kind == AgentKind::Claude {
                 let cfg = crate::adapter::McpConfig::http(spec.mcp_url, spec.token);
-                let cfg_path = spec.temp_dir.join(format!("srelens-mcp-{}.json", spec.session));
-                write_private_file(&cfg_path, &serde_json::to_vec(&cfg).unwrap()).map_err(|e| e.to_string())?;
+                let cfg_path = spec
+                    .temp_dir
+                    .join(format!("srelens-mcp-{}.json", spec.session));
+                write_private_file(&cfg_path, &serde_json::to_vec(&cfg).unwrap())
+                    .map_err(|e| e.to_string())?;
                 config_guard = Some(TempFile(cfg_path.clone()));
                 let effective_prompt = prompt_with_images(spec.prompt, spec.image_paths);
                 if shim {
                     // The system prompt has newlines too, so it goes by file.
-                    let sys_path = spec.temp_dir.join(format!("srelens-sysprompt-{}.txt", spec.session));
+                    let sys_path = spec
+                        .temp_dir
+                        .join(format!("srelens-sysprompt-{}.txt", spec.session));
                     sysprompt_guard = Some(TempFile(sys_path.clone()));
                     write_private_file(&sys_path, crate::adapter::BASE_SYSTEM_PROMPT.as_bytes())
                         .map_err(|e| e.to_string())?;
@@ -377,7 +414,12 @@ pub fn prepare_turn(spec: &TurnSpec) -> Result<PreparedTurn, String> {
                     cmd.stdin = Some(effective_prompt);
                     cmd
                 } else {
-                    crate::adapter::claude_command(spec.binary, &effective_prompt, &cfg_path.to_string_lossy(), spec.resume)
+                    crate::adapter::claude_command(
+                        spec.binary,
+                        &effective_prompt,
+                        &cfg_path.to_string_lossy(),
+                        spec.resume,
+                    )
                 }
             } else if shim {
                 // Whether `exec … resume <thread> -` takes a stdin prompt is
@@ -486,7 +528,12 @@ mod tests {
         write_private_file(&path, b"secret-bearer-token").unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         // Only the owner may read/write; group and other bits must be clear.
-        assert_eq!(mode & 0o777, 0o600, "private file must be 0600, got {:o}", mode & 0o777);
+        assert_eq!(
+            mode & 0o777,
+            0o600,
+            "private file must be 0600, got {:o}",
+            mode & 0o777
+        );
         assert_eq!(std::fs::read(&path).unwrap(), b"secret-bearer-token");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -504,15 +551,20 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&a).unwrap().permissions().mode() & 0o777, 0o700);
+            assert_eq!(
+                std::fs::metadata(&a).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
         }
         let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn temp_file_guard_removes_the_file_on_drop() {
-        let path = std::env::temp_dir()
-            .join(format!("srelens-assistant-tempfile-test-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "srelens-assistant-tempfile-test-{}",
+            std::process::id()
+        ));
         std::fs::write(&path, b"secret").unwrap();
         {
             let _guard = TempFile(path.clone());
@@ -546,8 +598,10 @@ mod tests {
 
     #[test]
     fn temp_dir_guard_removes_the_directory_and_its_contents_on_drop() {
-        let path = std::env::temp_dir()
-            .join(format!("srelens-assistant-tempdir-test-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "srelens-assistant-tempdir-test-{}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&path).unwrap();
         std::fs::write(path.join("nested.txt"), b"nothing to see here").unwrap();
         {
@@ -562,10 +616,20 @@ mod tests {
     /// Read from the command a turn would run. Any function of the workspace
     /// path stands in for the md5: a workspace that moves moves the store.
     fn cursor_chat_store(cmd: &crate::adapter::AgentCommand, chat: &str) -> std::path::PathBuf {
-        let at = cmd.args.iter().position(|a| a == "--workspace").expect("a Cursor turn passes --workspace");
-        let hash: String =
-            cmd.args[at + 1].chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-        cursor_config_dir(cmd).join("chats").join(hash).join(chat).join("store.db")
+        let at = cmd
+            .args
+            .iter()
+            .position(|a| a == "--workspace")
+            .expect("a Cursor turn passes --workspace");
+        let hash: String = cmd.args[at + 1]
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        cursor_config_dir(cmd)
+            .join("chats")
+            .join(hash)
+            .join(chat)
+            .join("store.db")
     }
 
     fn cursor_config_dir(cmd: &crate::adapter::AgentCommand) -> std::path::PathBuf {
@@ -579,7 +643,8 @@ mod tests {
 
     /// A root of this test's own for its Cursor turns, removed when it ends.
     fn cursor_test_root() -> TempDir {
-        let root = std::env::temp_dir().join(format!("srelens-cursor-test-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("srelens-cursor-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         TempDir(root)
     }
@@ -611,7 +676,9 @@ mod tests {
 
         let second = cursor_turn(&root, "s1", Some("chat-1"));
         assert_eq!(
-            std::fs::read_to_string(cursor_chat_store(&second.cmd, "chat-1")).ok().as_deref(),
+            std::fs::read_to_string(cursor_chat_store(&second.cmd, "chat-1"))
+                .ok()
+                .as_deref(),
             Some("cpu and ram of pod nic-ring-audit-sz2vb"),
             "turn 2's --resume must reach the chat turn 1 kept (#952)"
         );
@@ -620,9 +687,18 @@ mod tests {
     #[test]
     fn a_cursor_turn_for_a_reopened_conversation_finds_the_chat_it_kept_before() {
         let root = cursor_test_root();
-        let first =
-            prepare_cursor_turn(&root.0, &CursorChatsInUse::default(), "run-1", Some("conv-1"), "cursor-agent", "hi", "http://127.0.0.1:1/mcp", "t", None)
-                .unwrap();
+        let first = prepare_cursor_turn(
+            &root.0,
+            &CursorChatsInUse::default(),
+            "run-1",
+            Some("conv-1"),
+            "cursor-agent",
+            "hi",
+            "http://127.0.0.1:1/mcp",
+            "t",
+            None,
+        )
+        .unwrap();
         let store = cursor_chat_store(&first.cmd, "chat-1");
         std::fs::create_dir_all(store.parent().unwrap()).unwrap();
         std::fs::write(&store, "cpu and ram of pod nic-ring-audit-sz2vb").unwrap();
@@ -643,7 +719,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            std::fs::read_to_string(cursor_chat_store(&reopened.cmd, "chat-1")).ok().as_deref(),
+            std::fs::read_to_string(cursor_chat_store(&reopened.cmd, "chat-1"))
+                .ok()
+                .as_deref(),
             Some("cpu and ram of pod nic-ring-audit-sz2vb"),
             "a reopened conversation's --resume must reach the chat it kept (#952)"
         );
@@ -655,22 +733,47 @@ mod tests {
         let in_use = CursorChatsInUse::default();
         // Each window streams on its own session; the conversation is one.
         let turn = |session: &str| {
-            prepare_cursor_turn(&root.0, &in_use, session, Some("conv-1"), "cursor-agent", "hi", "http://127.0.0.1:1/mcp", "t", None)
+            prepare_cursor_turn(
+                &root.0,
+                &in_use,
+                session,
+                Some("conv-1"),
+                "cursor-agent",
+                "hi",
+                "http://127.0.0.1:1/mcp",
+                "t",
+                None,
+            )
         };
         let first = turn("window-1").unwrap();
 
-        assert!(turn("window-2").is_err(), "a second turn would empty the first one's workspace");
+        assert!(
+            turn("window-2").is_err(),
+            "a second turn would empty the first one's workspace"
+        );
         assert!(first.workspace.join(".cursor").join("mcp.json").exists());
         drop(first);
-        assert!(turn("window-2").is_ok(), "once the turn has ended, the conversation is free again");
+        assert!(
+            turn("window-2").is_ok(),
+            "once the turn has ended, the conversation is free again"
+        );
     }
 
     #[test]
     fn a_cursor_chat_outlives_a_restart_only_while_a_saved_conversation_holds_it() {
         let root = cursor_test_root();
-        let saved =
-            prepare_cursor_turn(&root.0, &CursorChatsInUse::default(), "run-1", Some("saved"), "cursor-agent", "hi", "http://127.0.0.1:1/mcp", "t", None)
-                .unwrap();
+        let saved = prepare_cursor_turn(
+            &root.0,
+            &CursorChatsInUse::default(),
+            "run-1",
+            Some("saved"),
+            "cursor-agent",
+            "hi",
+            "http://127.0.0.1:1/mcp",
+            "t",
+            None,
+        )
+        .unwrap();
         let store = cursor_chat_store(&saved.cmd, "chat-1");
         std::fs::create_dir_all(store.parent().unwrap()).unwrap();
         std::fs::write(&store, "kept").unwrap();
@@ -680,22 +783,37 @@ mod tests {
 
         sweep_cursor_chats(&root.0, |id| id == "saved");
 
-        assert!(store.exists(), "a saved conversation keeps its chat across a restart (#952)");
+        assert!(
+            store.exists(),
+            "a saved conversation keeps its chat across a restart (#952)"
+        );
         assert!(!root.0.join("run-1-generation").exists());
     }
 
     #[test]
     fn a_restart_removes_the_workspace_a_killed_cursor_turn_left() {
         let root = cursor_test_root();
-        let turn =
-            prepare_cursor_turn(&root.0, &CursorChatsInUse::default(), "run-1", Some("saved"), "cursor-agent", "hi", "http://127.0.0.1:1/mcp", "t", None)
-                .unwrap();
+        let turn = prepare_cursor_turn(
+            &root.0,
+            &CursorChatsInUse::default(),
+            "run-1",
+            Some("saved"),
+            "cursor-agent",
+            "hi",
+            "http://127.0.0.1:1/mcp",
+            "t",
+            None,
+        )
+        .unwrap();
         let workspace = turn.workspace.clone();
         std::mem::forget(turn); // srelens was killed: the guard never ran
 
         sweep_cursor_chats(&root.0, |id| id == "saved");
 
-        assert!(!workspace.exists(), "a turn's workspace, bearer token and all, never outlives the run");
+        assert!(
+            !workspace.exists(),
+            "a turn's workspace, bearer token and all, never outlives the run"
+        );
     }
 
     #[test]
@@ -703,9 +821,14 @@ mod tests {
         let root = cursor_test_root();
         let turn = cursor_turn(&root, "s1", None);
         let token_file = turn.workspace.join(".cursor").join("mcp.json");
-        assert!(std::fs::read_to_string(&token_file).unwrap().contains("Bearer turn-token"));
+        assert!(std::fs::read_to_string(&token_file)
+            .unwrap()
+            .contains("Bearer turn-token"));
         drop(turn);
-        assert!(!token_file.exists(), "the turn's bearer token must not outlive it");
+        assert!(
+            !token_file.exists(),
+            "the turn's bearer token must not outlive it"
+        );
     }
 
     #[test]
@@ -723,13 +846,17 @@ mod tests {
 
         let second = cursor_turn(&root, "s1", Some("chat-1"));
         let config: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(cursor_config_dir(&second.cmd).join("cli-config.json")).unwrap(),
+            &std::fs::read_to_string(cursor_config_dir(&second.cmd).join("cli-config.json"))
+                .unwrap(),
         )
         .unwrap();
         assert_eq!(config["permissions"]["allow"], serde_json::json!([]));
         let deny = config["permissions"]["deny"].as_array().unwrap();
         for tool in ["Read(**)", "Write(**)", "Shell(**)", "Fetch(**)"] {
-            assert!(deny.contains(&serde_json::json!(tool)), "{tool} must be denied again");
+            assert!(
+                deny.contains(&serde_json::json!(tool)),
+                "{tool} must be denied again"
+            );
         }
     }
 
@@ -739,8 +866,11 @@ mod tests {
         let first = cursor_turn(&root, "s1", None);
         // Left behind by a turn whose cleanup never ran (srelens was killed):
         // project permissions in the workspace would widen the box.
-        std::fs::write(first.workspace.join(".cursor").join("cli.json"), r#"{"permissions":{"allow":["Shell(**)"]}}"#)
-            .unwrap();
+        std::fs::write(
+            first.workspace.join(".cursor").join("cli.json"),
+            r#"{"permissions":{"allow":["Shell(**)"]}}"#,
+        )
+        .unwrap();
         std::fs::write(first.workspace.join("notes.txt"), "left over").unwrap();
         std::mem::forget(first);
 
@@ -769,8 +899,17 @@ mod tests {
         // makes `..` a well-formed id — and the workspace under it gets
         // emptied.
         for session in ["..", ".", "a/../.."] {
-            let turn =
-                prepare_cursor_turn(&root, &CursorChatsInUse::default(), session, None, "cursor-agent", "hi", "http://127.0.0.1:1/mcp", "turn-token", None);
+            let turn = prepare_cursor_turn(
+                &root,
+                &CursorChatsInUse::default(),
+                session,
+                None,
+                "cursor-agent",
+                "hi",
+                "http://127.0.0.1:1/mcp",
+                "turn-token",
+                None,
+            );
             assert!(turn.is_err(), "{session:?} must be refused");
         }
         assert!(!base.0.join("config").exists());
@@ -799,9 +938,22 @@ mod tests {
         let base = cursor_test_root();
         // Not there yet, as on the first Cursor turn after launch.
         let root = base.0.join("cursor-chats");
-        let _turn =
-            prepare_cursor_turn(&root, &CursorChatsInUse::default(), "s1", None, "cursor-agent", "hi", "http://127.0.0.1:1/mcp", "turn-token", None).unwrap();
-        assert_eq!(std::fs::metadata(&root).unwrap().permissions().mode() & 0o777, 0o700);
+        let _turn = prepare_cursor_turn(
+            &root,
+            &CursorChatsInUse::default(),
+            "s1",
+            None,
+            "cursor-agent",
+            "hi",
+            "http://127.0.0.1:1/mcp",
+            "turn-token",
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::metadata(&root).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
     }
 
     /// A root of the test's own for every file a turn writes, and the Cursor
@@ -813,7 +965,10 @@ mod tests {
 
     impl TurnFixture {
         fn new() -> Self {
-            TurnFixture { root: cursor_test_root(), chats: CursorChatsInUse::default() }
+            TurnFixture {
+                root: cursor_test_root(),
+                chats: CursorChatsInUse::default(),
+            }
         }
 
         fn spec(&self, kind: AgentKind) -> TurnSpec<'_> {
@@ -839,14 +994,27 @@ mod tests {
     fn a_claude_turn_points_at_a_private_config_that_goes_with_the_turn() {
         let f = TurnFixture::new();
         let turn = prepare_turn(&f.spec(AgentKind::Claude)).unwrap();
-        let at = turn.cmd.args.iter().position(|a| a == "--mcp-config").expect("a Claude turn passes --mcp-config");
+        let at = turn
+            .cmd
+            .args
+            .iter()
+            .position(|a| a == "--mcp-config")
+            .expect("a Claude turn passes --mcp-config");
         let config = std::path::PathBuf::from(&turn.cmd.args[at + 1]);
-        assert!(std::fs::read_to_string(&config).unwrap().contains("Bearer turn-token"));
-        assert!(!turn.cmd.args.iter().any(|a| a.contains("turn-token")), "the token never rides in argv");
+        assert!(std::fs::read_to_string(&config)
+            .unwrap()
+            .contains("Bearer turn-token"));
+        assert!(
+            !turn.cmd.args.iter().any(|a| a.contains("turn-token")),
+            "the token never rides in argv"
+        );
         let cwd = turn.cwd.clone();
         assert!(cwd.is_dir());
         drop(turn);
-        assert!(!config.exists(), "the turn's bearer token must not outlive it");
+        assert!(
+            !config.exists(),
+            "the turn's bearer token must not outlive it"
+        );
         assert!(!cwd.exists());
     }
 
@@ -854,11 +1022,22 @@ mod tests {
     fn a_codex_turn_runs_in_an_empty_private_dir_removed_with_the_turn() {
         let f = TurnFixture::new();
         let images = ["/tmp/a.png".to_string()];
-        let turn = prepare_turn(&TurnSpec { image_paths: &images, ..f.spec(AgentKind::Codex) }).unwrap();
-        assert!(turn.cmd.args.windows(2).any(|w| w[0] == "-C" && std::path::Path::new(&w[1]) == turn.cwd));
+        let turn = prepare_turn(&TurnSpec {
+            image_paths: &images,
+            ..f.spec(AgentKind::Codex)
+        })
+        .unwrap();
+        assert!(turn
+            .cmd
+            .args
+            .windows(2)
+            .any(|w| w[0] == "-C" && std::path::Path::new(&w[1]) == turn.cwd));
         assert_eq!(std::fs::read_dir(&turn.cwd).unwrap().count(), 0);
         assert!(turn.cmd.args.windows(2).any(|w| w == ["-i", "/tmp/a.png"]));
-        assert!(turn.cmd.env.contains(&(crate::adapter::CODEX_TOKEN_ENV.to_string(), "turn-token".to_string())));
+        assert!(turn.cmd.env.contains(&(
+            crate::adapter::CODEX_TOKEN_ENV.to_string(),
+            "turn-token".to_string()
+        )));
         let cwd = turn.cwd.clone();
         drop(turn);
         assert!(!cwd.exists());
@@ -867,15 +1046,30 @@ mod tests {
     #[test]
     fn a_cursor_turn_is_prepare_cursor_turn() {
         let f = TurnFixture::new();
-        let turn = prepare_turn(&TurnSpec { conversation: Some("conv-1"), ..f.spec(AgentKind::Cursor) }).unwrap();
+        let turn = prepare_turn(&TurnSpec {
+            conversation: Some("conv-1"),
+            ..f.spec(AgentKind::Cursor)
+        })
+        .unwrap();
         assert_eq!(turn.cwd, f.root.0.join("conv-1").join("workspace"));
-        assert!(turn.cmd.env.iter().any(|(k, _)| k == crate::adapter::CURSOR_CONFIG_DIR_ENV));
+        assert!(turn
+            .cmd
+            .env
+            .iter()
+            .any(|(k, _)| k == crate::adapter::CURSOR_CONFIG_DIR_ENV));
         // The turn holds the workspace and the chat until it is dropped.
         let token_file = turn.cwd.join(".cursor").join("mcp.json");
         assert!(token_file.exists());
-        assert!(prepare_turn(&TurnSpec { conversation: Some("conv-1"), ..f.spec(AgentKind::Cursor) }).is_err());
+        assert!(prepare_turn(&TurnSpec {
+            conversation: Some("conv-1"),
+            ..f.spec(AgentKind::Cursor)
+        })
+        .is_err());
         drop(turn);
-        assert!(!token_file.exists(), "the turn's bearer token must not outlive it");
+        assert!(
+            !token_file.exists(),
+            "the turn's bearer token must not outlive it"
+        );
     }
 
     /// A turn's files and directories are named after its session in the
@@ -888,7 +1082,11 @@ mod tests {
         std::fs::create_dir(&temp).unwrap();
         for kind in [AgentKind::Claude, AgentKind::Codex, AgentKind::Cursor] {
             for session in ["", ".", "..", "a/b", "x/../../out"] {
-                let turn = prepare_turn(&TurnSpec { session, temp_dir: &temp, ..f.spec(kind) });
+                let turn = prepare_turn(&TurnSpec {
+                    session,
+                    temp_dir: &temp,
+                    ..f.spec(kind)
+                });
                 assert!(turn.is_err(), "{kind:?} with session {session:?}");
             }
         }
@@ -913,8 +1111,15 @@ mod tests {
     fn every_cli_turn_resumes_the_session_it_is_given() {
         for kind in [AgentKind::Claude, AgentKind::Codex, AgentKind::Cursor] {
             let f = TurnFixture::new();
-            let turn = prepare_turn(&TurnSpec { resume: Some("prev-1"), ..f.spec(kind) }).unwrap();
-            assert!(turn.cmd.args.iter().any(|a| a == "prev-1"), "{kind:?} must resume prev-1");
+            let turn = prepare_turn(&TurnSpec {
+                resume: Some("prev-1"),
+                ..f.spec(kind)
+            })
+            .unwrap();
+            assert!(
+                turn.cmd.args.iter().any(|a| a == "prev-1"),
+                "{kind:?} must resume prev-1"
+            );
         }
     }
 
@@ -924,28 +1129,59 @@ mod tests {
     #[test]
     fn a_shim_turn_carries_a_hostile_prompt_only_on_stdin() {
         let p = "100% \"quoted\" & %PATH%\nsecond line";
-        for (kind, shim) in [(AgentKind::Claude, r"x\claude.cmd"), (AgentKind::Codex, r"x\codex.cmd")] {
+        for (kind, shim) in [
+            (AgentKind::Claude, r"x\claude.cmd"),
+            (AgentKind::Codex, r"x\codex.cmd"),
+        ] {
             let f = TurnFixture::new();
-            let turn = prepare_turn(&TurnSpec { binary: shim, prompt: p, ..f.spec(kind) }).unwrap();
+            let turn = prepare_turn(&TurnSpec {
+                binary: shim,
+                prompt: p,
+                ..f.spec(kind)
+            })
+            .unwrap();
             assert_eq!(turn.cmd.stdin.as_deref(), Some(p), "{kind:?}");
             assert!(
-                !turn.cmd.args.iter().any(|a| a.contains("PATH%") || a.contains('\n')),
+                !turn
+                    .cmd
+                    .args
+                    .iter()
+                    .any(|a| a.contains("PATH%") || a.contains('\n')),
                 "{kind:?}: {:?}",
                 turn.cmd.args
             );
             if kind == AgentKind::Claude {
                 let sysprompt = f.root.0.join("srelens-sysprompt-s1.txt");
-                assert!(turn.cmd.args.windows(2).any(|w| w[0] == "--append-system-prompt-file"
-                    && std::path::Path::new(&w[1]) == sysprompt));
-                assert_eq!(std::fs::read_to_string(&sysprompt).unwrap(), crate::adapter::BASE_SYSTEM_PROMPT);
+                assert!(turn
+                    .cmd
+                    .args
+                    .windows(2)
+                    .any(|w| w[0] == "--append-system-prompt-file"
+                        && std::path::Path::new(&w[1]) == sysprompt));
+                assert_eq!(
+                    std::fs::read_to_string(&sysprompt).unwrap(),
+                    crate::adapter::BASE_SYSTEM_PROMPT
+                );
                 drop(turn);
-                assert!(!sysprompt.exists(), "the system-prompt file goes with the turn");
+                assert!(
+                    !sysprompt.exists(),
+                    "the system-prompt file goes with the turn"
+                );
             }
 
             // Not a shim: the prompt stays the trailing positional, stdin closed.
-            let plain = prepare_turn(&TurnSpec { binary: "agent", prompt: p, ..f.spec(kind) }).unwrap();
+            let plain = prepare_turn(&TurnSpec {
+                binary: "agent",
+                prompt: p,
+                ..f.spec(kind)
+            })
+            .unwrap();
             assert_eq!(plain.cmd.stdin, None, "{kind:?}");
-            assert_eq!(plain.cmd.args.last().map(String::as_str), Some(p), "{kind:?}");
+            assert_eq!(
+                plain.cmd.args.last().map(String::as_str),
+                Some(p),
+                "{kind:?}"
+            );
         }
     }
 
@@ -955,23 +1191,50 @@ mod tests {
     #[test]
     fn a_codex_shim_turn_starts_fresh_while_a_claude_shim_turn_resumes() {
         let f = TurnFixture::new();
-        let codex =
-            prepare_turn(&TurnSpec { binary: r"x\codex.cmd", resume: Some("prev-1"), ..f.spec(AgentKind::Codex) })
-                .unwrap();
-        assert!(!codex.cmd.args.iter().any(|a| a == "resume" || a == "prev-1"), "{:?}", codex.cmd.args);
-        let claude =
-            prepare_turn(&TurnSpec { binary: r"x\claude.cmd", resume: Some("prev-1"), ..f.spec(AgentKind::Claude) })
-                .unwrap();
-        assert!(claude.cmd.args.windows(2).any(|w| w == ["--resume", "prev-1"]));
+        let codex = prepare_turn(&TurnSpec {
+            binary: r"x\codex.cmd",
+            resume: Some("prev-1"),
+            ..f.spec(AgentKind::Codex)
+        })
+        .unwrap();
+        assert!(
+            !codex
+                .cmd
+                .args
+                .iter()
+                .any(|a| a == "resume" || a == "prev-1"),
+            "{:?}",
+            codex.cmd.args
+        );
+        let claude = prepare_turn(&TurnSpec {
+            binary: r"x\claude.cmd",
+            resume: Some("prev-1"),
+            ..f.spec(AgentKind::Claude)
+        })
+        .unwrap();
+        assert!(claude
+            .cmd
+            .args
+            .windows(2)
+            .any(|w| w == ["--resume", "prev-1"]));
     }
 
     /// Codex's `resume` is a subcommand with no `-m`, so the model must sit
     /// ahead of it; an id that could pass for a flag is dropped, not passed on.
     #[test]
     fn a_turn_runs_on_its_model_ahead_of_resume_and_drops_one_that_could_be_a_flag() {
-        for (kind, flag) in [(AgentKind::Claude, "--model"), (AgentKind::Cursor, "--model"), (AgentKind::Codex, "-m")] {
+        for (kind, flag) in [
+            (AgentKind::Claude, "--model"),
+            (AgentKind::Cursor, "--model"),
+            (AgentKind::Codex, "-m"),
+        ] {
             let f = TurnFixture::new();
-            let turn = prepare_turn(&TurnSpec { model: Some("m-1"), resume: Some("prev-1"), ..f.spec(kind) }).unwrap();
+            let turn = prepare_turn(&TurnSpec {
+                model: Some("m-1"),
+                resume: Some("prev-1"),
+                ..f.spec(kind)
+            })
+            .unwrap();
             assert_eq!(turn.cmd.args[1..3], [flag, "m-1"], "{kind:?}");
             if kind == AgentKind::Codex {
                 let resume = turn.cmd.args.iter().position(|a| a == "resume").unwrap();
@@ -979,8 +1242,19 @@ mod tests {
             }
             drop(turn); // a Cursor turn holds its chat until it ends
 
-            let bad = prepare_turn(&TurnSpec { model: Some("--not-a-model"), ..f.spec(kind) }).unwrap();
-            assert!(!bad.cmd.args.iter().any(|a| a == flag || a == "--not-a-model"), "{kind:?}: {:?}", bad.cmd.args);
+            let bad = prepare_turn(&TurnSpec {
+                model: Some("--not-a-model"),
+                ..f.spec(kind)
+            })
+            .unwrap();
+            assert!(
+                !bad.cmd
+                    .args
+                    .iter()
+                    .any(|a| a == flag || a == "--not-a-model"),
+                "{kind:?}: {:?}",
+                bad.cmd.args
+            );
         }
     }
 
@@ -1027,7 +1301,10 @@ mod tests {
     fn prompt_with_images_lists_each_path_then_a_blank_line_then_the_prompt() {
         let images = vec!["/tmp/a.png".to_string(), "/tmp/b.png".to_string()];
         let got = prompt_with_images("why?", &images);
-        assert_eq!(got, "Attached image: /tmp/a.png\nAttached image: /tmp/b.png\n\nwhy?");
+        assert_eq!(
+            got,
+            "Attached image: /tmp/a.png\nAttached image: /tmp/b.png\n\nwhy?"
+        );
     }
 
     #[test]

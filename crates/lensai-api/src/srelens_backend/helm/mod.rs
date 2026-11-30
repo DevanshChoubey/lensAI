@@ -49,11 +49,11 @@ use lensai_core::{
     QueryErrorKind, QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow,
     SecretValue, Target,
 };
-use rows::{RawRevision, entry_of, newest_row, row_of, summary};
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::api::core::v1::{Namespace, Secret};
 use lensai_kube::kube::api::ListParams;
 use lensai_kube::kube::{Api, Client};
+use rows::{RawRevision, entry_of, newest_row, row_of, summary};
 use std::sync::{Arc, Once};
 use store::ReadFail;
 

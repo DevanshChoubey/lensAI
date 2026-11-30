@@ -6,9 +6,9 @@ use k8s_openapi::api::core::v1::{Pod, ServiceAccount};
 use k8s_openapi::api::rbac::v1::{ClusterRoleBinding, RoleBinding, Subject};
 use kube::api::ListParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -67,10 +67,13 @@ pub fn list_serviceaccounts_capability(cache: Arc<ClientCache>) -> Capability {
                     .await
                     .map_err(CapabilityError::Handler)?;
                 let api: Api<ServiceAccount> = crate::scoped_api(client, &input.namespace);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list serviceaccounts timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| {
+                            CapabilityError::Handler("list serviceaccounts timed out".into())
+                        })?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 Ok(ListServiceAccountsOut {
                     serviceaccounts: list.items.into_iter().map(summarise).collect(),
                 })
@@ -113,10 +116,11 @@ pub fn pods_for_service_account_capability(cache: Arc<ClientCache>) -> Capabilit
                     .await
                     .map_err(CapabilityError::Handler)?;
                 let api: Api<Pod> = crate::scoped_api(client, &input.namespace);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list pods timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| CapabilityError::Handler("list pods timed out".into()))?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 let pods = list
                     .items
                     .into_iter()
@@ -300,10 +304,22 @@ mod tests {
             namespace: None,
             ..Default::default()
         };
-        assert!(subjects_reference_sa(Some(&vec![sa_subject.clone()]), "builder", "ci"));
+        assert!(subjects_reference_sa(
+            Some(&vec![sa_subject.clone()]),
+            "builder",
+            "ci"
+        ));
         // Wrong namespace, wrong kind, and no subjects are all misses.
-        assert!(!subjects_reference_sa(Some(&vec![sa_subject]), "builder", "prod"));
-        assert!(!subjects_reference_sa(Some(&vec![user_subject]), "builder", "ci"));
+        assert!(!subjects_reference_sa(
+            Some(&vec![sa_subject]),
+            "builder",
+            "prod"
+        ));
+        assert!(!subjects_reference_sa(
+            Some(&vec![user_subject]),
+            "builder",
+            "ci"
+        ));
         assert!(!subjects_reference_sa(None, "builder", "ci"));
     }
 }

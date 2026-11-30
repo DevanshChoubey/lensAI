@@ -63,10 +63,10 @@ use futures::StreamExt;
 use http::Request;
 use k8s_openapi::api::core::v1::Pod;
 use kube::api::{Api, ListParams};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -213,7 +213,10 @@ async fn pod_table(client: kube::Client) -> Result<PodTable, String> {
         .header(http::header::ACCEPT, TABLE_ACCEPT)
         .body(Vec::new())
         .map_err(|e| e.to_string())?;
-    client.request::<PodTable>(req).await.map_err(|e| e.to_string())
+    client
+        .request::<PodTable>(req)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The overview's pod facts. See the module docs for why each one is fetched
@@ -232,10 +235,9 @@ async fn gather(client: kube::Client) -> Result<PodOverviewOut, String> {
 
     // Concurrent: neither answer depends on the other, and the by-name pass
     // below needs both before it can decide what is left to fetch.
-    let (table, not_running) = futures::future::join(
-        pod_table(client),
-        async { api.list(&phase_filtered).await.map_err(|e| e.to_string()) },
-    )
+    let (table, not_running) = futures::future::join(pod_table(client), async {
+        api.list(&phase_filtered).await.map_err(|e| e.to_string())
+    })
     .await;
     let table = table?;
     let not_running = not_running?;
@@ -498,13 +500,21 @@ mod pod_overview_tests {
 
     impl Server {
         fn lines(&self) -> Vec<String> {
-            self.seen.lock().unwrap().iter().map(|(line, _)| line.clone()).collect()
+            self.seen
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|(line, _)| line.clone())
+                .collect()
         }
 
         /// Request lines matching a substring — how a test says "and this is
         /// the only request of that shape that went out".
         fn asked(&self, needle: &str) -> Vec<String> {
-            self.lines().into_iter().filter(|l| l.contains(needle)).collect()
+            self.lines()
+                .into_iter()
+                .filter(|l| l.contains(needle))
+                .collect()
         }
 
         fn accept_for(&self, needle: &str) -> String {
@@ -590,14 +600,22 @@ mod pod_overview_tests {
         )
         .await;
 
-        let out = overview(server.client.clone(), Duration::from_secs(5)).await.unwrap();
+        let out = overview(server.client.clone(), Duration::from_secs(5))
+            .await
+            .unwrap();
 
         assert_eq!(out.total, 4);
         assert_eq!(
             out.by_node,
             vec![
-                NodePodCount { node: "n1".into(), pods: 2 },
-                NodePodCount { node: "n2".into(), pods: 1 },
+                NodePodCount {
+                    node: "n1".into(),
+                    pods: 2
+                },
+                NodePodCount {
+                    node: "n2".into(),
+                    pods: 1
+                },
             ],
             "a pod with no node belongs to no node's count"
         );
@@ -605,7 +623,11 @@ mod pod_overview_tests {
         // Exactly one request asked for the printed table, and it asked for
         // rows with no objects stapled to them.
         let table_requests = server.asked("includeObject=None");
-        assert_eq!(table_requests.len(), 1, "expected one table request, got {table_requests:?}");
+        assert_eq!(
+            table_requests.len(),
+            1,
+            "expected one table request, got {table_requests:?}"
+        );
         assert!(
             server.accept_for("includeObject=None").contains("as=Table"),
             "the counts must come from the printed table, asked: {}",
@@ -648,7 +670,9 @@ mod pod_overview_tests {
         )
         .await;
 
-        let out = overview(server.client.clone(), Duration::from_secs(5)).await.unwrap();
+        let out = overview(server.client.clone(), Duration::from_secs(5))
+            .await
+            .unwrap();
 
         let names: Vec<&str> = out.unsettled.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, vec!["bb-queue-0", "done-backup-0"]);
@@ -660,7 +684,8 @@ mod pod_overview_tests {
         let asked = server.asked("fieldSelector");
         assert_eq!(asked.len(), 1, "expected one filtered list, got {asked:?}");
         assert!(
-            asked[0].contains("status.phase") && (asked[0].contains("%21%3D") || asked[0].contains("!=")),
+            asked[0].contains("status.phase")
+                && (asked[0].contains("%21%3D") || asked[0].contains("!=")),
             "the phase filter must be server-side and a not-equals: {}",
             asked[0]
         );
@@ -681,13 +706,20 @@ mod pod_overview_tests {
             ]),
             pod_list(vec![], None),
             pod_list(
-                vec![pod("aa-worker-0", "checkout", "Running", Some("CrashLoopBackOff"))],
+                vec![pod(
+                    "aa-worker-0",
+                    "checkout",
+                    "Running",
+                    Some("CrashLoopBackOff"),
+                )],
                 None,
             ),
         )
         .await;
 
-        let out = overview(server.client.clone(), Duration::from_secs(5)).await.unwrap();
+        let out = overview(server.client.clone(), Duration::from_secs(5))
+            .await
+            .unwrap();
 
         assert_eq!(out.unsettled.len(), 1);
         let pod = &out.unsettled[0];
@@ -700,7 +732,11 @@ mod pod_overview_tests {
         assert!(!out.truncated);
 
         let by_name = server.asked("metadata.name");
-        assert_eq!(by_name.len(), 1, "only the short-of-ready row is fetched: {by_name:?}");
+        assert_eq!(
+            by_name.len(),
+            1,
+            "only the short-of-ready row is fetched: {by_name:?}"
+        );
         assert!(by_name[0].contains("aa-worker-0"));
     }
 
@@ -727,7 +763,9 @@ mod pod_overview_tests {
         )
         .await;
 
-        let out = overview(server.client.clone(), Duration::from_secs(5)).await.unwrap();
+        let out = overview(server.client.clone(), Duration::from_secs(5))
+            .await
+            .unwrap();
 
         assert_eq!(out.unsettled.len(), 3);
         assert!(
@@ -763,7 +801,9 @@ mod pod_overview_tests {
         )
         .await;
 
-        let out = overview(server.client.clone(), Duration::from_secs(5)).await.unwrap();
+        let out = overview(server.client.clone(), Duration::from_secs(5))
+            .await
+            .unwrap();
 
         let mut seen: Vec<(&str, &str)> = out
             .unsettled
@@ -782,7 +822,11 @@ mod pod_overview_tests {
         assert!(!out.truncated);
 
         let by_name = server.asked("metadata.name");
-        assert_eq!(by_name.len(), 1, "one query answers the shared name: {by_name:?}");
+        assert_eq!(
+            by_name.len(),
+            1,
+            "one query answers the shared name: {by_name:?}"
+        );
         assert!(by_name[0].contains("api-0"));
     }
 
@@ -814,14 +858,19 @@ mod pod_overview_tests {
         )
         .await;
 
-        let out = overview(server.client.clone(), Duration::from_secs(5)).await.unwrap();
+        let out = overview(server.client.clone(), Duration::from_secs(5))
+            .await
+            .unwrap();
 
         assert_eq!(
             out.unsettled.len(),
             UNSETTLED_CAP,
             "the cap holds over pods, not over the names that were asked for"
         );
-        assert!(out.truncated, "a cap that bites is reported, never presented as the whole list");
+        assert!(
+            out.truncated,
+            "a cap that bites is reported, never presented as the whole list"
+        );
     }
 
     /// A cap that bites is reported. A summary that is short and says nothing
@@ -830,13 +879,21 @@ mod pod_overview_tests {
     async fn says_so_when_there_is_more_than_it_will_return() {
         let server = serve(
             table(vec![row("sick-1", "0/1", "Error", "n1")]),
-            pod_list(vec![pod("sick-1", "ops", "Failed", None)], Some("more-please")),
+            pod_list(
+                vec![pod("sick-1", "ops", "Failed", None)],
+                Some("more-please"),
+            ),
             pod_list(vec![], None),
         )
         .await;
 
-        let out = overview(server.client.clone(), Duration::from_secs(5)).await.unwrap();
-        assert!(out.truncated, "a continue token means the page was not the whole list");
+        let out = overview(server.client.clone(), Duration::from_secs(5))
+            .await
+            .unwrap();
+        assert!(
+            out.truncated,
+            "a continue token means the page was not the whole list"
+        );
         assert_eq!(out.unsettled.len(), 1);
     }
 
@@ -865,7 +922,11 @@ mod pod_overview_tests {
                     let response = if line.contains("metadata.name") {
                         "HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".to_string()
                     } else {
-                        let body = if accept.contains("as=Table") { table_body } else { empty };
+                        let body = if accept.contains("as=Table") {
+                            table_body
+                        } else {
+                            empty
+                        };
                         format!(
                             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                             body.len(),
@@ -884,7 +945,10 @@ mod pod_overview_tests {
         // Pods tile or the per-node column.
         assert_eq!(out.total, 1);
         assert!(out.unsettled.is_empty());
-        assert!(out.truncated, "a pod that could not be read makes the list short");
+        assert!(
+            out.truncated,
+            "a pod that could not be read makes the list short"
+        );
         handle.abort();
     }
 
@@ -902,8 +966,13 @@ mod pod_overview_tests {
         .to_string();
         let server = serve(narrow, pod_list(vec![], None), pod_list(vec![], None)).await;
 
-        let err = overview(server.client.clone(), Duration::from_secs(5)).await.unwrap_err();
-        assert!(err.contains("Node"), "expected the missing column named, got: {err}");
+        let err = overview(server.client.clone(), Duration::from_secs(5))
+            .await
+            .unwrap_err();
+        assert!(
+            err.contains("Node"),
+            "expected the missing column named, got: {err}"
+        );
     }
 
     /// A cluster that did not answer has not told us it has no pods.
@@ -922,7 +991,9 @@ mod pod_overview_tests {
         let config = Config::new(format!("http://{addr}").parse().unwrap());
         let client = Client::try_from(config).unwrap();
 
-        let err = overview(client, Duration::from_millis(50)).await.unwrap_err();
+        let err = overview(client, Duration::from_millis(50))
+            .await
+            .unwrap_err();
         assert!(err.contains("timed out"), "expected a timeout, got: {err}");
         handle.abort();
     }

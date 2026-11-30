@@ -38,13 +38,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use tokio::io::AsyncReadExt;
 use k8s_openapi::api::core::v1::Pod;
 use kube::api::AttachParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
+use tokio::io::AsyncReadExt;
 
 use crate::client_cache::ClientCache;
 
@@ -91,7 +91,10 @@ pub fn decode_address(hex: &str) -> Option<String> {
             // node reports an ordinary v4 connection, and it has to come back
             // as the v4 address or it will match no pod IP in the cluster.
             if bytes[..10].iter().all(|b| *b == 0) && bytes[10] == 0xff && bytes[11] == 0xff {
-                return Some(format!("{}.{}.{}.{}", bytes[12], bytes[13], bytes[14], bytes[15]));
+                return Some(format!(
+                    "{}.{}.{}.{}",
+                    bytes[12], bytes[13], bytes[14], bytes[15]
+                ));
             }
             Some(std::net::Ipv6Addr::from(bytes).to_string())
         }
@@ -181,7 +184,11 @@ pub fn parse_proc_net_tcp(text: &str) -> Vec<Peer> {
     }
     counts
         .into_iter()
-        .map(|((address, port), count)| Peer { address, port, count })
+        .map(|((address, port), count)| Peer {
+            address,
+            port,
+            count,
+        })
         .collect()
 }
 
@@ -352,7 +359,12 @@ mod tests {
         // `20 01 0d b8` written backwards, which is the whole trap in this
         // format.
         assert_eq!(
-            decode_address("B80D01200000000000000000 01000000".replace(' ', "").as_str()).as_deref(),
+            decode_address(
+                "B80D01200000000000000000 01000000"
+                    .replace(' ', "")
+                    .as_str()
+            )
+            .as_deref(),
             Some("2001:db8::1"),
         );
     }
@@ -371,7 +383,11 @@ mod tests {
         let peers = parse_proc_net_tcp(table);
         assert_eq!(
             peers,
-            vec![Peer { address: "10.10.128.11".into(), port: 8080, count: 1 }],
+            vec![Peer {
+                address: "10.10.128.11".into(),
+                port: 8080,
+                count: 1
+            }],
         );
     }
 
@@ -385,7 +401,11 @@ mod tests {
         let client = "   0: 0A800A0A:A56B 0B800A0A:2382 01 0 0 0 0 0 0 0 1";
         assert_eq!(
             parse_proc_net_tcp(client),
-            vec![Peer { address: "10.10.128.11".into(), port: 9090, count: 1 }],
+            vec![Peer {
+                address: "10.10.128.11".into(),
+                port: 9090,
+                count: 1
+            }],
         );
         // The server's table for the very same connection: it LISTENS on that
         // local port, so the row is the other end's to report.
@@ -403,7 +423,11 @@ mod tests {
         let client = "   0: 0A800A0A:9C40 0B800A0A:C383 01 0 0 0 0 0 0 0 1";
         assert_eq!(
             parse_proc_net_tcp(client),
-            vec![Peer { address: "10.10.128.11".into(), port: 50051, count: 1 }],
+            vec![Peer {
+                address: "10.10.128.11".into(),
+                port: 50051,
+                count: 1
+            }],
         );
         let server = "   0: 00000000:C383 00000000:0000 0A 0 0 0 0 0 0 0 1
    1: 0B800A0A:C383 0A800A0A:9C40 01 0 0 0 0 0 0 0 2";
@@ -460,7 +484,11 @@ not a row at all
 ";
         let peers = parse_proc_net_tcp(table);
         assert_eq!(peers.len(), 2);
-        assert!(peers.iter().any(|p| p.address == "10.10.128.11" && p.port == 8080));
-        assert!(peers.iter().any(|p| p.address == "10.10.128.13" && p.port == 80));
+        assert!(peers
+            .iter()
+            .any(|p| p.address == "10.10.128.11" && p.port == 8080));
+        assert!(peers
+            .iter()
+            .any(|p| p.address == "10.10.128.13" && p.port == 80));
     }
 }

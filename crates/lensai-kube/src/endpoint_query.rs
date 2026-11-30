@@ -7,9 +7,9 @@ use std::time::Duration;
 use k8s_openapi::api::core::v1::Pod;
 use kube::api::ListParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::client_cache::ClientCache;
@@ -67,7 +67,11 @@ pub fn detect_target_port(pod: &Pod, requested_port: Option<u16>) -> Option<u16>
         return Some(p);
     }
 
-    let containers = pod.spec.as_ref().map(|s| s.containers.as_slice()).unwrap_or_default();
+    let containers = pod
+        .spec
+        .as_ref()
+        .map(|s| s.containers.as_slice())
+        .unwrap_or_default();
 
     // 1. Look for ports with explicit names matching metrics/prom/http
     for c in containers {
@@ -75,7 +79,8 @@ pub fn detect_target_port(pod: &Pod, requested_port: Option<u16>) -> Option<u16>
             for p in ports {
                 if let Some(name) = &p.name {
                     let lname = name.to_lowercase();
-                    if lname.contains("metric") || lname.contains("prom") || lname == "http-metrics" {
+                    if lname.contains("metric") || lname.contains("prom") || lname == "http-metrics"
+                    {
                         return Some(p.container_port as u16);
                     }
                 }
@@ -106,7 +111,12 @@ pub fn detect_target_port(pod: &Pod, requested_port: Option<u16>) -> Option<u16>
     }
 
     // 4. Heuristic based on pod name if no container ports were declared in manifest
-    let pod_name = pod.metadata.name.as_deref().unwrap_or_default().to_lowercase();
+    let pod_name = pod
+        .metadata
+        .name
+        .as_deref()
+        .unwrap_or_default()
+        .to_lowercase();
     if pod_name.contains("dcgm") || pod_name.contains("gpu") {
         Some(9400)
     } else if pod_name.contains("node-exporter") {
@@ -122,10 +132,18 @@ pub fn parse_raw_http_response(bytes: &[u8]) -> Result<(u16, String), String> {
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
         .map(|pos| (pos, 4))
-        .or_else(|| bytes.windows(2).position(|w| w == b"\n\n").map(|pos| (pos, 2)))
+        .or_else(|| {
+            bytes
+                .windows(2)
+                .position(|w| w == b"\n\n")
+                .map(|pos| (pos, 2))
+        })
         .ok_or_else(|| "Invalid HTTP response: header delimiter not found".to_string())?;
 
-    let (header_bytes, body_bytes) = (&bytes[..header_sep.0], &bytes[header_sep.0 + header_sep.1..]);
+    let (header_bytes, body_bytes) = (
+        &bytes[..header_sep.0],
+        &bytes[header_sep.0 + header_sep.1..],
+    );
 
     let header_str = String::from_utf8_lossy(header_bytes);
     let first_line = header_str.lines().next().unwrap_or("");
@@ -136,7 +154,9 @@ pub fn parse_raw_http_response(bytes: &[u8]) -> Result<(u16, String), String> {
         .ok_or_else(|| format!("Invalid HTTP status line: '{}'", first_line))?;
 
     // Decode body: if chunked, unchunk
-    let is_chunked = header_str.to_lowercase().contains("transfer-encoding: chunked");
+    let is_chunked = header_str
+        .to_lowercase()
+        .contains("transfer-encoding: chunked");
     let body_str = if is_chunked {
         decode_chunked_body(body_bytes)
     } else {
@@ -348,13 +368,24 @@ mod tests {
     fn test_detect_target_port_priority() {
         // 1. Pod with named metrics port
         let pod = Pod {
-            metadata: ObjectMeta { name: Some("my-app-pod".to_string()), ..Default::default() },
+            metadata: ObjectMeta {
+                name: Some("my-app-pod".to_string()),
+                ..Default::default()
+            },
             spec: Some(PodSpec {
                 containers: vec![Container {
                     name: "app".to_string(),
                     ports: Some(vec![
-                        ContainerPort { container_port: 8080, name: Some("http".to_string()), ..Default::default() },
-                        ContainerPort { container_port: 9090, name: Some("metrics".to_string()), ..Default::default() },
+                        ContainerPort {
+                            container_port: 8080,
+                            name: Some("http".to_string()),
+                            ..Default::default()
+                        },
+                        ContainerPort {
+                            container_port: 9090,
+                            name: Some("metrics".to_string()),
+                            ..Default::default()
+                        },
                     ]),
                     ..Default::default()
                 }],
@@ -366,13 +397,17 @@ mod tests {
 
         // 2. Pod with DCGM exporter well-known port 9400
         let dcgm_pod = Pod {
-            metadata: ObjectMeta { name: Some("nvidia-dcgm-exporter-xyz".to_string()), ..Default::default() },
+            metadata: ObjectMeta {
+                name: Some("nvidia-dcgm-exporter-xyz".to_string()),
+                ..Default::default()
+            },
             spec: Some(PodSpec {
                 containers: vec![Container {
                     name: "dcgm".to_string(),
-                    ports: Some(vec![
-                        ContainerPort { container_port: 9400, ..Default::default() },
-                    ]),
+                    ports: Some(vec![ContainerPort {
+                        container_port: 9400,
+                        ..Default::default()
+                    }]),
                     ..Default::default()
                 }],
                 ..Default::default()

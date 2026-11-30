@@ -7,10 +7,10 @@
 //! holding the URL and every redirect to [`Manifest::network_allowlist`].
 use super::{unique, Manifest};
 use crate::{ValidationCode as Code, ValidationErrors};
+use lensai_capability::settings::{self, SettingType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use lensai_capability::settings::{self, SettingType};
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 /// The one capability granted with a scope.

@@ -10,10 +10,10 @@ use std::sync::Arc;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use flate2::read::GzDecoder;
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use k8s_openapi::api::core::v1::Secret;
 use kube::api::ListParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -124,7 +124,9 @@ pub async fn fetch_helm_releases(
         let Some(raw) = secret.data.as_ref().and_then(|d| d.get("release")) else {
             continue;
         };
-        let Ok(rel) = decode_release(&raw.0) else { continue };
+        let Ok(rel) = decode_release(&raw.0) else {
+            continue;
+        };
         let sum = summarise_release(&rel);
         let key = (sum.namespace.clone(), sum.name.clone());
         match latest.get(&key) {
@@ -146,9 +148,10 @@ pub fn list_helm_releases_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: ListHelmReleasesIn| {
             let cache = cache.clone();
             async move {
-                let releases = fetch_helm_releases(&cache, &input.context, input.namespace.as_deref())
-                    .await
-                    .map_err(CapabilityError::Handler)?;
+                let releases =
+                    fetch_helm_releases(&cache, &input.context, input.namespace.as_deref())
+                        .await
+                        .map_err(CapabilityError::Handler)?;
                 Ok(ListHelmReleasesOut { releases })
             }
         },
@@ -254,10 +257,7 @@ pub async fn fetch_helm_release_detail(
         .filter_map(|b| decode_release(&b.0).ok())
         .collect();
     if revisions.is_empty() {
-        return Err(format!(
-            "no Helm release named {} in {}",
-            name, namespace
-        ));
+        return Err(format!("no Helm release named {} in {}", name, namespace));
     }
     // Newest revision first.
     revisions.sort_by(|a, b| {
@@ -364,7 +364,9 @@ mod tests {
     #[test]
     fn decodes_plain_base64_release() {
         // Older Helm data may not be gzipped — plain base64(json).
-        let raw = STANDARD.encode(r#"{"name":"nginx","version":1}"#).into_bytes();
+        let raw = STANDARD
+            .encode(r#"{"name":"nginx","version":1}"#)
+            .into_bytes();
         let v = decode_release(&raw).unwrap();
         assert_eq!(v["name"], "nginx");
     }
@@ -383,16 +385,18 @@ mod tests {
         // The wire shape existing callers already send — no `revision` key at
         // all. This must keep deserialising exactly as it did before this
         // field existed.
-        let input: GetHelmReleaseIn = serde_json::from_str(
-            r#"{"context":"kind-dev","namespace":"cache","name":"redis"}"#,
-        )
-        .unwrap();
+        let input: GetHelmReleaseIn =
+            serde_json::from_str(r#"{"context":"kind-dev","namespace":"cache","name":"redis"}"#)
+                .unwrap();
         assert_eq!(input.revision, None);
     }
 
     #[test]
     fn pick_revision_returns_the_named_revision() {
-        let revisions = vec![revision_json(119, "manifest-119"), revision_json(118, "manifest-118")];
+        let revisions = vec![
+            revision_json(119, "manifest-119"),
+            revision_json(118, "manifest-118"),
+        ];
         let picked = pick_revision(&revisions, Some(118)).unwrap();
         assert_eq!(picked["manifest"], "manifest-118");
         assert_eq!(picked["version"], 118);
@@ -402,7 +406,10 @@ mod tests {
     fn pick_revision_omitted_returns_the_current_one() {
         // Newest-first, exactly as `k8s.getHelmRelease` has always returned
         // when no revision was asked for.
-        let revisions = vec![revision_json(119, "manifest-119"), revision_json(118, "manifest-118")];
+        let revisions = vec![
+            revision_json(119, "manifest-119"),
+            revision_json(118, "manifest-118"),
+        ];
         let picked = pick_revision(&revisions, None).unwrap();
         assert_eq!(picked["manifest"], "manifest-119");
         assert_eq!(picked["version"], 119);
@@ -414,10 +421,16 @@ mod tests {
         // must not silently resolve to the current one. That would make the
         // diff pane compare a manifest with itself and render "no changes"
         // about a release that changed.
-        let revisions = vec![revision_json(119, "manifest-119"), revision_json(118, "manifest-118")];
+        let revisions = vec![
+            revision_json(119, "manifest-119"),
+            revision_json(118, "manifest-118"),
+        ];
         let err = pick_revision(&revisions, Some(42)).unwrap_err();
         let msg = err.to_string();
-        assert!(msg.contains("42"), "error should name the missing revision: {msg}");
+        assert!(
+            msg.contains("42"),
+            "error should name the missing revision: {msg}"
+        );
 
         // The load-bearing part: never the current revision's manifest.
         assert!(pick_revision(&revisions, Some(42)).is_err());

@@ -119,20 +119,20 @@ mod age_tests {
 }
 
 pub mod access;
-pub mod app_pods;
 pub mod action_primitives;
 pub mod actions;
+pub mod app_pods;
 pub mod argo;
 pub mod auth_resolver;
 pub mod bgp;
 pub mod changed;
 pub mod client_cache;
-mod cluster_distribution;
 pub mod cluster;
+mod cluster_distribution;
 pub mod cluster_synth;
+pub mod collections;
 pub mod configmaps;
 pub mod connect;
-pub mod collections;
 pub mod connections;
 pub mod context_resolve;
 pub mod contexts;
@@ -192,5 +192,5 @@ pub mod topology;
 pub mod watch;
 pub mod why_not_ready;
 pub mod why_pending;
-pub mod workloads;
 pub mod workload_images;
+pub mod workloads;

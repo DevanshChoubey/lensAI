@@ -79,14 +79,22 @@ impl CallerTokens {
         live.next += 1;
         let id = live.next;
         live.tokens.insert(id, (token.clone(), session.to_string()));
-        CallerTokenGuard { live: self.live.clone(), id, token }
+        CallerTokenGuard {
+            live: self.live.clone(),
+            id,
+            token,
+        }
     }
 
     /// End every live token at once — for a reader revoking or rotating the
     /// MCP credentials, which a turn's token must not outlive. Guards dropped
     /// afterwards remove nothing.
     pub fn revoke_all(&self) {
-        self.live.lock().unwrap_or_else(|e| e.into_inner()).tokens.clear();
+        self.live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .tokens
+            .clear();
     }
 
     /// The chat `presented` was minted for, while it is live. Every live token
@@ -119,7 +127,11 @@ impl CallerTokenGuard {
 
 impl Drop for CallerTokenGuard {
     fn drop(&mut self) {
-        self.live.lock().unwrap_or_else(|e| e.into_inner()).tokens.remove(&self.id);
+        self.live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .tokens
+            .remove(&self.id);
     }
 }
 
@@ -150,7 +162,9 @@ impl FileTokenStore {
 
 impl TokenStore for FileTokenStore {
     fn load(&self) -> Option<Token> {
-        std::fs::read_to_string(&self.path).ok().and_then(|s| Token::from_hex(&s))
+        std::fs::read_to_string(&self.path)
+            .ok()
+            .and_then(|s| Token::from_hex(&s))
     }
 
     fn save(&self, t: &Token) -> std::io::Result<()> {
@@ -214,7 +228,10 @@ mod tests {
     fn debug_never_prints_the_token() {
         let t = Token::generate();
         let shown = format!("{t:?}");
-        assert!(!shown.contains(t.as_str()), "token leaked into Debug output");
+        assert!(
+            !shown.contains(t.as_str()),
+            "token leaked into Debug output"
+        );
     }
 
     #[test]
@@ -247,7 +264,11 @@ mod tests {
         let store = FileTokenStore::new(path.clone());
         store.save(&Token::generate()).unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600, "token file must not be group/world readable");
+        assert_eq!(
+            mode & 0o777,
+            0o600,
+            "token file must not be group/world readable"
+        );
     }
 
     #[cfg(unix)]
@@ -264,7 +285,11 @@ mod tests {
         let store = FileTokenStore::new(path.clone());
         store.save(&Token::generate()).unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600, "save must tighten loose permissions to 0600");
+        assert_eq!(
+            mode & 0o777,
+            0o600,
+            "save must tighten loose permissions to 0600"
+        );
     }
 
     /// #393: a token srelens minted for one chat names that chat, and only
@@ -274,10 +299,17 @@ mod tests {
         use crate::policy::Caller;
         let tokens = CallerTokens::new();
         let guard = tokens.mint("sess-7");
-        assert_eq!(tokens.caller_for(guard.token()), Some(Caller::Chat("sess-7".into())));
+        assert_eq!(
+            tokens.caller_for(guard.token()),
+            Some(Caller::Chat("sess-7".into()))
+        );
         let presented = guard.token().to_string();
         drop(guard);
-        assert_eq!(tokens.caller_for(&presented), None, "a revoked token names nobody");
+        assert_eq!(
+            tokens.caller_for(&presented),
+            None,
+            "a revoked token names nobody"
+        );
     }
 
     /// PR #802 review: revoking the MCP credentials must end the per-turn
@@ -293,7 +325,10 @@ mod tests {
         assert_eq!(tokens.caller_for(b.token()), None);
         drop(a);
         let c = tokens.mint("sess-c");
-        assert_eq!(tokens.caller_for(c.token()), Some(crate::policy::Caller::Chat("sess-c".into())));
+        assert_eq!(
+            tokens.caller_for(c.token()),
+            Some(crate::policy::Caller::Chat("sess-c".into()))
+        );
     }
 
     #[test]
@@ -303,8 +338,14 @@ mod tests {
         let a = tokens.mint("sess-a");
         let b = tokens.mint("sess-b");
         assert_ne!(a.token(), b.token());
-        assert_eq!(tokens.caller_for(a.token()), Some(Caller::Chat("sess-a".into())));
-        assert_eq!(tokens.caller_for(b.token()), Some(Caller::Chat("sess-b".into())));
+        assert_eq!(
+            tokens.caller_for(a.token()),
+            Some(Caller::Chat("sess-a".into()))
+        );
+        assert_eq!(
+            tokens.caller_for(b.token()),
+            Some(Caller::Chat("sess-b".into()))
+        );
         assert_eq!(tokens.caller_for(&"0".repeat(64)), None);
     }
 }

@@ -4,10 +4,10 @@
 //! cluster serves and, where a field moved, reads it through that version's
 //! `jsonPathOverrides`. Everything that reads the binding's objects is rewritten for the
 //! version resolved, and nothing is ever read at a version the binding does not list.
-use serde_json::{json, Value};
 use lensai_plugin_host::{
     DetailSection, Manifest, ValidationCode, ValidationError, MAX_BINDING_VERSIONS,
 };
+use serde_json::{json, Value};
 
 const MOVED: &str = ".status.lastAttemptedRevision";
 const THERE: &str = ".status.lastReleaseRevision";
@@ -503,7 +503,10 @@ fn an_action_is_bound_only_once_its_reader_is_at_a_version() {
 
 #[test]
 fn the_flux_example_reads_releases_and_oci_sources_of_older_flux_too() {
-    let flux = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/flux.json")).unwrap();
+    let flux = Manifest::parse(include_str!(
+        "../../../testdata/backend/examples/extensions/flux.json"
+    ))
+    .unwrap();
     assert_eq!(flux.accepted_versions("helmreleases"), ["v2", "v2beta2"]);
     assert_eq!(flux.accepted_versions("ocirepositories"), ["v1", "v1beta2"]);
     for binding in ["helmreleases", "ocirepositories"] {

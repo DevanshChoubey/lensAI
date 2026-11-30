@@ -114,9 +114,9 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1::LabelSelector;
 use kube::api::ListParams;
 use kube::core::NamespaceResourceScope;
 use kube::{Api, Resource};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -525,7 +525,10 @@ fn push_edge_labelled(
 pub enum Reference {
     /// A Service in this cluster. `namespace` is `None` when the reference was
     /// a bare name, which Kubernetes resolves in the pod's own namespace.
-    Service { name: String, namespace: Option<String> },
+    Service {
+        name: String,
+        namespace: Option<String>,
+    },
     /// A host that is not a Service here.
     External { host: String },
 }
@@ -571,7 +574,11 @@ fn is_cluster_dns(host: &str) -> bool {
 /// believed.
 fn host_of(token: &str) -> Option<(String, bool)> {
     let token = token.trim_matches(|c: char| {
-        c.is_whitespace() || matches!(c, '"' | '\'' | ',' | ';' | '(' | ')' | '[' | ']' | '{' | '}')
+        c.is_whitespace()
+            || matches!(
+                c,
+                '"' | '\'' | ',' | ';' | '(' | ')' | '[' | ']' | '{' | '}'
+            )
     });
     if token.is_empty() {
         return None;
@@ -579,19 +586,31 @@ fn host_of(token: &str) -> Option<(String, bool)> {
     // A scheme is the strongest signal there is, so it is taken first and
     // remembered even after it is stripped.
     let (rest, had_scheme) = match token.split_once("://") {
-        Some((scheme, rest)) if !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '-') => (rest, true),
+        Some((scheme, rest))
+            if !scheme.is_empty()
+                && scheme
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '-') =>
+        {
+            (rest, true)
+        }
         _ => (token, false),
     };
     // Credentials, then path/query, then the fragment — everything after the
     // authority is not the host.
-    let rest = rest.rsplit_once('@').map(|(_, after)| after).unwrap_or(rest);
+    let rest = rest
+        .rsplit_once('@')
+        .map(|(_, after)| after)
+        .unwrap_or(rest);
     let rest = rest.split(['/', '?', '#']).next().unwrap_or("");
     if rest.is_empty() {
         return None;
     }
     let (host, had_port) = match rest.rsplit_once(':') {
         // Only a numeric port counts. `key:value` is not a host and a port.
-        Some((h, port)) if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) => (h, true),
+        Some((h, port)) if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) => {
+            (h, true)
+        }
         _ => (rest, false),
     };
     let host = host.trim_end_matches('.');
@@ -610,7 +629,10 @@ fn host_of(token: &str) -> Option<(String, bool)> {
     if !plausible_host(host) {
         return None;
     }
-    Some((host.to_string(), had_scheme || had_port || is_cluster_dns(host)))
+    Some((
+        host.to_string(),
+        had_scheme || had_port || is_cluster_dns(host),
+    ))
 }
 
 /// Classify one host against the cluster's own naming.
@@ -632,9 +654,14 @@ pub fn classify(host: &str, services_here: &[String]) -> Reference {
         }
     }
     if !host.contains('.') && services_here.iter().any(|s| s == host) {
-        return Reference::Service { name: host.to_string(), namespace: None };
+        return Reference::Service {
+            name: host.to_string(),
+            namespace: None,
+        };
     }
-    Reference::External { host: host.to_string() }
+    Reference::External {
+        host: host.to_string(),
+    }
 }
 
 /// The hosts this cluster's Ingresses answer to, each mapped to the Service
@@ -659,7 +686,11 @@ pub fn ingress_host_backends(ingresses: &[Ingress]) -> BTreeMap<String, (String,
                 .http
                 .as_ref()
                 .and_then(|http| http.paths.iter().find_map(|p| p.backend.service.as_ref()))
-                .or_else(|| spec.default_backend.as_ref().and_then(|b| b.service.as_ref()));
+                .or_else(|| {
+                    spec.default_backend
+                        .as_ref()
+                        .and_then(|b| b.service.as_ref())
+                });
             if let Some(service) = backend {
                 out.entry(host.to_lowercase())
                     .or_insert((namespace.clone(), service.name.clone()));
@@ -760,9 +791,7 @@ pub struct ExternalBacking {
 /// Endpoints WITH a pod `targetRef` are ignored entirely — the Service already
 /// reaches those through its selector, and adding their pod IPs would draw the
 /// cluster's own internals as external systems.
-pub fn external_backings(
-    slices: &[EndpointSlice],
-) -> Vec<(String, ExternalBacking)> {
+pub fn external_backings(slices: &[EndpointSlice]) -> Vec<(String, ExternalBacking)> {
     let mut out: Vec<(String, ExternalBacking)> = Vec::new();
     for slice in slices {
         let Some(service) = slice
@@ -864,7 +893,9 @@ struct Workload {
 /// value lives in the ConfigMap, and that is where it gets read. A Secret is
 /// never opened: a topology diagram is not worth reading secret material for,
 /// and a host worth drawing is essentially always in plain config.
-fn pod_spec_sources(template: Option<&k8s_openapi::api::core::v1::PodTemplateSpec>) -> (Vec<String>, Vec<String>) {
+fn pod_spec_sources(
+    template: Option<&k8s_openapi::api::core::v1::PodTemplateSpec>,
+) -> (Vec<String>, Vec<String>) {
     let mut text: Vec<String> = Vec::new();
     let mut config_maps: Vec<String> = Vec::new();
     let Some(spec) = template.and_then(|t| t.spec.as_ref()) else {
@@ -876,7 +907,11 @@ fn pod_spec_sources(template: Option<&k8s_openapi::api::core::v1::PodTemplateSpe
         }
         // A ConfigMap can also arrive through a projected volume, and a chart
         // that composes several into one directory mounts it no other way.
-        for source in volume.projected.iter().flat_map(|p| p.sources.iter().flatten()) {
+        for source in volume
+            .projected
+            .iter()
+            .flat_map(|p| p.sources.iter().flatten())
+        {
             if let Some(cm) = source.config_map.as_ref().map(|c| c.name.clone()) {
                 config_maps.push(cm);
             }
@@ -944,7 +979,11 @@ fn deployment_workload(d: &Deployment) -> Workload {
             spec.and_then(|s| s.template.metadata.as_ref())
                 .and_then(|m| m.labels.as_ref()),
         ),
-        ready: d.status.as_ref().and_then(|s| s.ready_replicas).unwrap_or(0),
+        ready: d
+            .status
+            .as_ref()
+            .and_then(|s| s.ready_replicas)
+            .unwrap_or(0),
         desired: spec.and_then(|s| s.replicas).unwrap_or(0),
         text,
         config_maps,
@@ -962,7 +1001,11 @@ fn statefulset_workload(s: &StatefulSet) -> Workload {
             spec.and_then(|s| s.template.metadata.as_ref())
                 .and_then(|m| m.labels.as_ref()),
         ),
-        ready: s.status.as_ref().and_then(|s| s.ready_replicas).unwrap_or(0),
+        ready: s
+            .status
+            .as_ref()
+            .and_then(|s| s.ready_replicas)
+            .unwrap_or(0),
         desired: spec.and_then(|s| s.replicas).unwrap_or(0),
         text,
         config_maps,
@@ -1240,7 +1283,10 @@ pub fn build_graph(
             for reference in references_in(blob, services_here) {
                 let reference = internalise(reference, &ingress_hosts, &service_pairs);
                 match reference {
-                    Reference::Service { name, namespace: ns } => {
+                    Reference::Service {
+                        name,
+                        namespace: ns,
+                    } => {
                         let ns = ns.unwrap_or_else(|| w.namespace.clone());
                         let to = node_id("Service", &ns, &name);
                         // A Service in another namespace is real and named, but
@@ -1253,13 +1299,23 @@ pub fn build_graph(
                                 name: name.clone(),
                                 namespace: ns.clone(),
                                 lane: Lane::Service,
-                                detail: if ns == w.namespace { String::new() } else { ns.clone() },
+                                detail: if ns == w.namespace {
+                                    String::new()
+                                } else {
+                                    ns.clone()
+                                },
                                 ready: None,
                                 desired: None,
                                 health: Health::Unknown,
                             });
                         }
-                        push_edge(&mut edges, from.clone(), to, EdgeKind::Calls, Provenance::Declared);
+                        push_edge(
+                            &mut edges,
+                            from.clone(),
+                            to,
+                            EdgeKind::Calls,
+                            Provenance::Declared,
+                        );
                     }
                     Reference::External { host } => {
                         let to = external_id(&host);
@@ -1274,7 +1330,13 @@ pub fn build_graph(
                             desired: None,
                             health: Health::Unknown,
                         });
-                        push_edge(&mut edges, from.clone(), to, EdgeKind::Calls, Provenance::Declared);
+                        push_edge(
+                            &mut edges,
+                            from.clone(),
+                            to,
+                            EdgeKind::Calls,
+                            Provenance::Declared,
+                        );
                     }
                 }
             }
@@ -1289,17 +1351,19 @@ pub fn build_graph(
     for (service, address) in external_backings(&endpointslices) {
         let ns = address.namespace.clone();
         let to = external_id(&address.host);
-        externals.entry(address.host.clone()).or_insert(TopologyNode {
-            id: to.clone(),
-            kind: "External".into(),
-            name: address.host,
-            namespace: String::new(),
-            lane: Lane::External,
-            detail: String::new(),
-            ready: None,
-            desired: None,
-            health: Health::Unknown,
-        });
+        externals
+            .entry(address.host.clone())
+            .or_insert(TopologyNode {
+                id: to.clone(),
+                kind: "External".into(),
+                name: address.host,
+                namespace: String::new(),
+                lane: Lane::External,
+                detail: String::new(),
+                ready: None,
+                desired: None,
+                health: Health::Unknown,
+            });
         push_edge(
             &mut edges,
             node_id("Service", &ns, &service),
@@ -1328,7 +1392,10 @@ pub fn build_graph(
             &service_pairs,
         );
         match reference {
-            Reference::Service { name: alias, namespace: alias_ns } => {
+            Reference::Service {
+                name: alias,
+                namespace: alias_ns,
+            } => {
                 let alias_ns = alias_ns.unwrap_or_else(|| ns.clone());
                 let to = node_id("Service", &alias_ns, &alias);
                 if !nodes.iter().any(|n| n.id == to) {
@@ -1338,7 +1405,11 @@ pub fn build_graph(
                         name: alias.clone(),
                         namespace: alias_ns.clone(),
                         lane: Lane::Service,
-                        detail: if alias_ns == ns { String::new() } else { alias_ns.clone() },
+                        detail: if alias_ns == ns {
+                            String::new()
+                        } else {
+                            alias_ns.clone()
+                        },
                         ready: None,
                         desired: None,
                         health: Health::Unknown,
@@ -1366,7 +1437,12 @@ pub fn build_graph(
 
     nodes.extend(externals.into_values());
 
-    let mut graph = TopologyGraphOut { nodes, edges, probe: None, unread: Vec::new() };
+    let mut graph = TopologyGraphOut {
+        nodes,
+        edges,
+        probe: None,
+        unread: Vec::new(),
+    };
     resolve_call_health(&mut graph);
     graph
 }
@@ -1527,7 +1603,9 @@ pub fn fronting_service(graph: &TopologyGraphOut, workload_id: &str) -> Option<S
     let mut found = graph
         .edges
         .iter()
-        .filter(|e| e.kind == EdgeKind::Routes && e.to == workload_id && e.from.starts_with("Service/"))
+        .filter(|e| {
+            e.kind == EdgeKind::Routes && e.to == workload_id && e.from.starts_with("Service/")
+        })
         .map(|e| e.from.clone());
     let first = found.next()?;
     if found.next().is_some() {
@@ -1670,7 +1748,9 @@ pub fn workload_of_pod<'a>(
     let (kind, name): (&str, &str) = match owner.kind.as_str() {
         "ReplicaSet" => (
             "Deployment",
-            owners.get(&(namespace.clone(), owner.name.clone()))?.as_str(),
+            owners
+                .get(&(namespace.clone(), owner.name.clone()))?
+                .as_str(),
         ),
         "StatefulSet" | "DaemonSet" => (owner.kind.as_str(), owner.name.as_str()),
         _ => return None,
@@ -1787,8 +1867,14 @@ pub fn label_selector_matches(selector: &LabelSelector, labels: &BTreeMap<String
 
 /// Whether a selector singles anything out, as opposed to matching everything.
 pub fn names_something(selector: &LabelSelector) -> bool {
-    selector.match_labels.as_ref().is_some_and(|m| !m.is_empty())
-        || selector.match_expressions.as_ref().is_some_and(|e| !e.is_empty())
+    selector
+        .match_labels
+        .as_ref()
+        .is_some_and(|m| !m.is_empty())
+        || selector
+            .match_expressions
+            .as_ref()
+            .is_some_and(|e| !e.is_empty())
 }
 
 /// The namespaces a peer's `namespaceSelector` reaches, out of those in view.
@@ -1843,12 +1929,19 @@ fn peer_namespaces<'a>(
 /// about the target — but the target's own node knows, and the screen colours
 /// a failing path by the edge. Run once everything that adds calls has run.
 pub fn resolve_call_health(graph: &mut TopologyGraphOut) {
-    let health: BTreeMap<&str, Health> =
-        graph.nodes.iter().map(|n| (n.id.as_str(), n.health)).collect();
+    let health: BTreeMap<&str, Health> = graph
+        .nodes
+        .iter()
+        .map(|n| (n.id.as_str(), n.health))
+        .collect();
     let resolved: Vec<Option<Health>> = graph
         .edges
         .iter()
-        .map(|e| (e.kind == EdgeKind::Calls).then(|| health.get(e.to.as_str()).copied()).flatten())
+        .map(|e| {
+            (e.kind == EdgeKind::Calls)
+                .then(|| health.get(e.to.as_str()).copied())
+                .flatten()
+        })
         .collect();
     for (edge, health) in graph.edges.iter_mut().zip(resolved) {
         if let Some(h) = health {
@@ -1934,7 +2027,9 @@ pub fn apply_allowed(
         All,
         Namespaces(Vec<String>),
     }
-    let openness = |peers: &[k8s_openapi::api::networking::v1::NetworkPolicyPeer], own: &str| -> Option<Open> {
+    let openness = |peers: &[k8s_openapi::api::networking::v1::NetworkPolicyPeer],
+                    own: &str|
+     -> Option<Open> {
         if peers.is_empty() {
             return Some(Open::All);
         }
@@ -1998,10 +2093,12 @@ pub fn apply_allowed(
                 None => {}
             }
             for peer in peers {
-                let Some(selector) = peer.pod_selector.as_ref().filter(|s| names_something(s)) else {
+                let Some(selector) = peer.pod_selector.as_ref().filter(|s| names_something(s))
+                else {
                     continue;
                 };
-                let namespaces = peer_namespaces(peer.namespace_selector.as_ref(), &namespace, &in_view);
+                let namespaces =
+                    peer_namespaces(peer.namespace_selector.as_ref(), &namespace, &in_view);
                 for from in matching(selector, &namespaces) {
                     for to in &subjects {
                         ingress_allowed.insert((from.clone(), to.clone()));
@@ -2023,10 +2120,12 @@ pub fn apply_allowed(
                 None => {}
             }
             for peer in peers {
-                let Some(selector) = peer.pod_selector.as_ref().filter(|s| names_something(s)) else {
+                let Some(selector) = peer.pod_selector.as_ref().filter(|s| names_something(s))
+                else {
                     continue;
                 };
-                let namespaces = peer_namespaces(peer.namespace_selector.as_ref(), &namespace, &in_view);
+                let namespaces =
+                    peer_namespaces(peer.namespace_selector.as_ref(), &namespace, &in_view);
                 for to in matching(selector, &namespaces) {
                     for from in &subjects {
                         egress_allowed.insert((from.clone(), to.clone()));
@@ -2036,7 +2135,10 @@ pub fn apply_allowed(
         }
     }
 
-    let pairs: BTreeSet<&(String, String)> = ingress_allowed.iter().chain(egress_allowed.iter()).collect();
+    let pairs: BTreeSet<&(String, String)> = ingress_allowed
+        .iter()
+        .chain(egress_allowed.iter())
+        .collect();
     for (from, to) in pairs {
         // Pods of one workload talking among themselves is not a dependency.
         if from == to {
@@ -2056,7 +2158,13 @@ pub fn apply_allowed(
             continue;
         }
         let to = fronting_service(graph, to).unwrap_or_else(|| to.clone());
-        push_edge(&mut graph.edges, from.clone(), to, EdgeKind::Calls, Provenance::Allowed);
+        push_edge(
+            &mut graph.edges,
+            from.clone(),
+            to,
+            EdgeKind::Calls,
+            Provenance::Allowed,
+        );
     }
 }
 
@@ -2098,7 +2206,10 @@ fn text<'v>(value: &'v serde_json::Value, key: &str) -> &'v str {
 
 /// The items of an array field, or none.
 fn items<'v>(value: &'v serde_json::Value, key: &str) -> &'v [serde_json::Value] {
-    value.get(key).and_then(|v| v.as_array()).map_or(&[], Vec::as_slice)
+    value
+        .get(key)
+        .and_then(|v| v.as_array())
+        .map_or(&[], Vec::as_slice)
 }
 
 /// Whether a list of conditions holds `kind` with `status`.
@@ -2150,7 +2261,8 @@ pub fn apply_gateway_api(
     // A parent this lane draws: the Gateway API's own Gateway, not a Service
     // (a mesh route) or an implementation's kind.
     let is_gateway = |parent: &serde_json::Value| {
-        matches!(text(parent, "kind"), "" | "Gateway") && matches!(text(parent, "group"), "" | GATEWAY_API_GROUP)
+        matches!(text(parent, "kind"), "" | "Gateway")
+            && matches!(text(parent, "group"), "" | GATEWAY_API_GROUP)
     };
 
     for gateway in gateways {
@@ -2191,7 +2303,10 @@ pub fn apply_gateway_api(
     // every route naming it, whichever order the routes were listed in.
     for route in routes {
         let namespace = text(&route["metadata"], "namespace");
-        for parent in items(&route["spec"], "parentRefs").iter().filter(|p| is_gateway(p)) {
+        for parent in items(&route["spec"], "parentRefs")
+            .iter()
+            .filter(|p| is_gateway(p))
+        {
             let parent_namespace = match text(parent, "namespace") {
                 "" => namespace,
                 other => other,
@@ -2258,9 +2373,14 @@ pub fn apply_gateway_api(
         // detail pane's "Unresolved refs" does.
         let refused = items(&route["status"], "parents").iter().any(|p| {
             let conditions = items(p, "conditions");
-            has_condition(conditions, "Accepted", "False") || has_condition(conditions, "ResolvedRefs", "False")
+            has_condition(conditions, "Accepted", "False")
+                || has_condition(conditions, "ResolvedRefs", "False")
         });
-        let health = if refused { Health::Failing } else { Health::Unknown };
+        let health = if refused {
+            Health::Failing
+        } else {
+            Health::Unknown
+        };
         let id = node_id(kind, namespace, name);
         graph.nodes.push(TopologyNode {
             id: id.clone(),
@@ -2290,7 +2410,9 @@ pub fn apply_gateway_api(
             .iter()
             .flat_map(|rule| items(rule, "backendRefs"))
         {
-            if !matches!(text(backend, "kind"), "" | "Service") || !text(backend, "group").is_empty() {
+            if !matches!(text(backend, "kind"), "" | "Service")
+                || !text(backend, "group").is_empty()
+            {
                 continue;
             }
             let to = node_id("Service", &or_own(backend), text(backend, "name"));
@@ -2303,7 +2425,11 @@ pub fn apply_gateway_api(
 
 /// Whether a controller reported `route` accepted by `parent` — the same
 /// reference, with the defaults the API applies, ignoring which listener.
-fn accepted_by(status: &serde_json::Value, parent: &serde_json::Value, route_namespace: &str) -> bool {
+fn accepted_by(
+    status: &serde_json::Value,
+    parent: &serde_json::Value,
+    route_namespace: &str,
+) -> bool {
     let identity = |reference: &serde_json::Value| {
         (
             match text(reference, "group") {
@@ -2326,7 +2452,9 @@ fn accepted_by(status: &serde_json::Value, parent: &serde_json::Value, route_nam
     };
     let wanted = identity(parent);
     items(status, "parents").iter().any(|reported| {
-        reported.get("parentRef").is_some_and(|r| identity(r) == wanted)
+        reported
+            .get("parentRef")
+            .is_some_and(|r| identity(r) == wanted)
             && has_condition(items(reported, "conditions"), "Accepted", "True")
     })
 }
@@ -2445,7 +2573,17 @@ pub async fn build_topology(
                     // Namespaces are walked in order because a reader picks a
                     // handful, not fifty, and a burst of 7n concurrent requests
                     // against one API server is a worse trade than the wait.
-                    let (ingresses, services, deployments, statefulsets, daemonsets, replicasets, config_maps, endpointslices, policies) = tokio::try_join!(
+                    let (
+                        ingresses,
+                        services,
+                        deployments,
+                        statefulsets,
+                        daemonsets,
+                        replicasets,
+                        config_maps,
+                        endpointslices,
+                        policies,
+                    ) = tokio::try_join!(
                         list_of::<Ingress>(client.clone(), ns, "ingresses"),
                         list_of::<Service>(client.clone(), ns, "services"),
                         list_of::<Deployment>(client.clone(), ns, "deployments"),
@@ -2472,7 +2610,11 @@ pub async fn build_topology(
                         list_gateway_objects(client.clone(), ns, "HTTPRoute", "httproutes"),
                         list_gateway_objects(client.clone(), ns, "GRPCRoute", "grpcroutes"),
                     );
-                    for (kind, listed) in [("Gateway", gateways), ("HTTPRoute", http_routes), ("GRPCRoute", grpc_routes)] {
+                    for (kind, listed) in [
+                        ("Gateway", gateways),
+                        ("HTTPRoute", http_routes),
+                        ("GRPCRoute", grpc_routes),
+                    ] {
                         match listed {
                             Ok(objects) if kind == "Gateway" => all.gateways.extend(objects),
                             Ok(objects) => all.routes.extend(objects),
@@ -2609,12 +2751,19 @@ pub async fn build_topology(
                         // from one where those pods talk to nothing.
                         let outcome = tokio::time::timeout(
                             request_timeout(),
-                            crate::connections::read_pod_connections(client.clone(), &namespace, &name),
+                            crate::connections::read_pod_connections(
+                                client.clone(),
+                                &namespace,
+                                &name,
+                            ),
                         )
                         .await
                         .unwrap_or_else(|_| Err("exec timed out".to_string()));
                         match outcome {
-                            Ok(peers) => read.push(PodPeers { from: from.id.clone(), peers }),
+                            Ok(peers) => read.push(PodPeers {
+                                from: from.id.clone(),
+                                peers,
+                            }),
                             Err(reason) => unreadable
                                 .push(crate::connections::Unreadable { pod: name, reason }),
                         }
@@ -2741,7 +2890,14 @@ mod tests {
         }
     }
 
-    fn replicaset(name: &str, owner: &str, revision: &str, ready: i32, desired: i32, current: i32) -> ReplicaSet {
+    fn replicaset(
+        name: &str,
+        owner: &str,
+        revision: &str,
+        ready: i32,
+        desired: i32,
+        current: i32,
+    ) -> ReplicaSet {
         let mut metadata = meta(name);
         metadata.annotations = Some(labels(&[(REVISION_ANNOTATION, revision)]));
         metadata.owner_references = Some(vec![OwnerReference {
@@ -2764,10 +2920,12 @@ mod tests {
     }
 
     fn find<'a>(g: &'a TopologyGraphOut, id: &str) -> &'a TopologyNode {
-        g.nodes
-            .iter()
-            .find(|n| n.id == id)
-            .unwrap_or_else(|| panic!("no node {id} in {:?}", g.nodes.iter().map(|n| &n.id).collect::<Vec<_>>()))
+        g.nodes.iter().find(|n| n.id == id).unwrap_or_else(|| {
+            panic!(
+                "no node {id} in {:?}",
+                g.nodes.iter().map(|n| &n.id).collect::<Vec<_>>()
+            )
+        })
     }
 
     fn has_edge(g: &TopologyGraphOut, from: &str, to: &str, kind: EdgeKind) -> bool {
@@ -2787,7 +2945,10 @@ mod tests {
         // The unambiguous form, and the only one that can name another
         // namespace. Both the long and short spellings resolve the same.
         assert_eq!(
-            references_in("http://payments-api.payments.svc.cluster.local:8080/authorize", &[]),
+            references_in(
+                "http://payments-api.payments.svc.cluster.local:8080/authorize",
+                &[]
+            ),
             vec![Reference::Service {
                 name: "payments-api".into(),
                 namespace: Some("payments".into())
@@ -2809,11 +2970,16 @@ mod tests {
         // either way without looking would be wrong half the time.
         assert_eq!(
             references_in("kafka:9092", &svc_names(&["kafka"])),
-            vec![Reference::Service { name: "kafka".into(), namespace: None }],
+            vec![Reference::Service {
+                name: "kafka".into(),
+                namespace: None
+            }],
         );
         assert_eq!(
             references_in("kafka:9092", &[]),
-            vec![Reference::External { host: "kafka".into() }],
+            vec![Reference::External {
+                host: "kafka".into()
+            }],
         );
     }
 
@@ -2821,13 +2987,17 @@ mod tests {
     fn a_dotted_host_that_is_not_cluster_dns_is_external() {
         assert_eq!(
             references_in("postgres://app:secret@db.prod.example.com:5432/orders", &[]),
-            vec![Reference::External { host: "db.prod.example.com".into() }],
+            vec![Reference::External {
+                host: "db.prod.example.com".into()
+            }],
         );
         // Credentials are stripped with the rest of the authority — a password
         // must not become half a hostname.
-        assert!(!references_in("postgres://app:secret@db.example.com/x", &[])
-            .iter()
-            .any(|r| matches!(r, Reference::External { host } if host.contains("secret"))));
+        assert!(
+            !references_in("postgres://app:secret@db.example.com/x", &[])
+                .iter()
+                .any(|r| matches!(r, Reference::External { host } if host.contains("secret")))
+        );
     }
 
     #[test]
@@ -2837,13 +3007,25 @@ mod tests {
         // `nginx.conf` node in the dependency lane. Filenames, versions and
         // class names are all dotted and vastly outnumber bare hostnames in
         // configuration.
-        for value in ["nginx.conf", "application.yaml", "1.2.3", "com.acme.Handler", "index.html"] {
-            assert_eq!(references_in(value, &[]), vec![], "{value} should name no host");
+        for value in [
+            "nginx.conf",
+            "application.yaml",
+            "1.2.3",
+            "com.acme.Handler",
+            "index.html",
+        ] {
+            assert_eq!(
+                references_in(value, &[]),
+                vec![],
+                "{value} should name no host"
+            );
         }
         // The same names ARE hosts once something says so.
         assert_eq!(
             references_in("https://nginx.conf", &[]),
-            vec![Reference::External { host: "nginx.conf".into() }],
+            vec![Reference::External {
+                host: "nginx.conf".into()
+            }],
         );
     }
 
@@ -2865,7 +3047,11 @@ mod tests {
             "-",
             "...",
         ] {
-            assert_eq!(references_in(value, &services), vec![], "{value} should name no host");
+            assert_eq!(
+                references_in(value, &services),
+                vec![],
+                "{value} should name no host"
+            );
         }
     }
 
@@ -2902,8 +3088,10 @@ mod tests {
             ]),
             ..Default::default()
         };
-        d.spec.as_mut().unwrap().template.spec =
-            Some(k8s_openapi::api::core::v1::PodSpec { containers: vec![container], ..Default::default() });
+        d.spec.as_mut().unwrap().template.spec = Some(k8s_openapi::api::core::v1::PodSpec {
+            containers: vec![container],
+            ..Default::default()
+        });
 
         let g = build_graph(
             vec![],
@@ -2936,7 +3124,11 @@ mod tests {
         ));
         // And every one of them says how it is known.
         for e in g.edges.iter().filter(|e| e.kind == EdgeKind::Calls) {
-            assert_eq!(e.provenance, Provenance::Declared, "a config reference is not observed traffic");
+            assert_eq!(
+                e.provenance,
+                Provenance::Declared,
+                "a config reference is not observed traffic"
+            );
         }
     }
 
@@ -2966,7 +3158,16 @@ mod tests {
             data: Some(labels(&[("BROKER", "kafka.example.com:9092")])),
             ..Default::default()
         };
-        let g = build_graph(vec![], vec![], vec![reader, bystander], vec![], vec![], vec![], vec![cm], vec![]);
+        let g = build_graph(
+            vec![],
+            vec![],
+            vec![reader, bystander],
+            vec![],
+            vec![],
+            vec![],
+            vec![cm],
+            vec![],
+        );
 
         assert!(has_edge(
             &g,
@@ -3044,14 +3245,27 @@ mod tests {
             vec![],
             vec![slice("checkout", &[("10.1.2.3", Some("Pod"))])],
         );
-        assert!(!g.nodes.iter().any(|n| n.lane == Lane::External), "{:?}", g.nodes);
+        assert!(
+            !g.nodes.iter().any(|n| n.lane == Lane::External),
+            "{:?}",
+            g.nodes
+        );
     }
 
     #[test]
     fn an_external_name_service_is_a_declared_dependency() {
         let mut svc = service("orders-db", &[], 5432);
         svc.spec.as_mut().unwrap().external_name = Some("db.example.com".into());
-        let g = build_graph(vec![], vec![svc], vec![], vec![], vec![], vec![], vec![], vec![]);
+        let g = build_graph(
+            vec![],
+            vec![svc],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
         assert!(has_edge(
             &g,
             "Service/checkout/orders-db",
@@ -3081,7 +3295,13 @@ mod tests {
 
     // ---- observed traffic: what telemetry measured ----
 
-    fn sample(source_ns: &str, source: &str, dest_ns: &str, dest: &str, per_second: f64) -> crate::prometheus::Sample {
+    fn sample(
+        source_ns: &str,
+        source: &str,
+        dest_ns: &str,
+        dest: &str,
+        per_second: f64,
+    ) -> crate::prometheus::Sample {
         crate::prometheus::Sample {
             labels: labels(&[
                 ("source_workload_namespace", source_ns),
@@ -3119,15 +3339,28 @@ mod tests {
         let g = build_graph(
             vec![],
             vec![service("storefront", &[("app", "storefront")], 80)],
-            vec![deployment("storefront", 1, 1, &[("app", "storefront")]), copy],
+            vec![
+                deployment("storefront", 1, 1, &[("app", "storefront")]),
+                copy,
+            ],
             vec![],
             vec![],
             vec![],
             vec![],
             vec![],
         );
-        assert!(has_edge(&g, "Service/checkout/storefront", "Deployment/checkout/storefront", EdgeKind::Routes));
-        assert!(!has_edge(&g, "Service/checkout/storefront", "Deployment/shop/storefront", EdgeKind::Routes));
+        assert!(has_edge(
+            &g,
+            "Service/checkout/storefront",
+            "Deployment/checkout/storefront",
+            EdgeKind::Routes
+        ));
+        assert!(!has_edge(
+            &g,
+            "Service/checkout/storefront",
+            "Deployment/shop/storefront",
+            EdgeKind::Routes
+        ));
     }
 
     // ---- internal hosts that only look external ----
@@ -3147,8 +3380,10 @@ mod tests {
             ),
             ..Default::default()
         };
-        d.spec.as_mut().unwrap().template.spec =
-            Some(k8s_openapi::api::core::v1::PodSpec { containers: vec![container], ..Default::default() });
+        d.spec.as_mut().unwrap().template.spec = Some(k8s_openapi::api::core::v1::PodSpec {
+            containers: vec![container],
+            ..Default::default()
+        });
         d
     }
 
@@ -3166,7 +3401,11 @@ mod tests {
             ],
             vec![
                 deployment("storefront", 1, 1, &[("app", "storefront")]),
-                with_env("webapp", &[("app", "webapp")], &[("API_BASE", "https://portal.example.com/api/v1")]),
+                with_env(
+                    "webapp",
+                    &[("app", "webapp")],
+                    &[("API_BASE", "https://portal.example.com/api/v1")],
+                ),
             ],
             vec![],
             vec![],
@@ -3174,8 +3413,17 @@ mod tests {
             vec![],
             vec![],
         );
-        assert!(has_edge(&g, "Deployment/checkout/webapp", "Service/checkout/storefront", EdgeKind::Calls));
-        assert!(!g.nodes.iter().any(|n| n.lane == Lane::External), "{:?}", g.nodes);
+        assert!(has_edge(
+            &g,
+            "Deployment/checkout/webapp",
+            "Service/checkout/storefront",
+            EdgeKind::Calls
+        ));
+        assert!(
+            !g.nodes.iter().any(|n| n.lane == Lane::External),
+            "{:?}",
+            g.nodes
+        );
     }
 
     #[test]
@@ -3189,51 +3437,88 @@ mod tests {
         let g = build_graph(
             vec![],
             vec![api],
-            vec![with_env("checkout", &[("app", "checkout")], &[("PAYMENTS", "http://payments-api.payments:8080")])],
+            vec![with_env(
+                "checkout",
+                &[("app", "checkout")],
+                &[("PAYMENTS", "http://payments-api.payments:8080")],
+            )],
             vec![],
             vec![],
             vec![],
             vec![],
             vec![],
         );
-        assert!(has_edge(&g, "Deployment/checkout/checkout", "Service/payments/payments-api", EdgeKind::Calls));
-        assert!(!g.nodes.iter().any(|n| n.lane == Lane::External), "{:?}", g.nodes);
+        assert!(has_edge(
+            &g,
+            "Deployment/checkout/checkout",
+            "Service/payments/payments-api",
+            EdgeKind::Calls
+        ));
+        assert!(
+            !g.nodes.iter().any(|n| n.lane == Lane::External),
+            "{:?}",
+            g.nodes
+        );
 
         // And when it is not in view, `payments-api.payments` cannot be told
         // from `db.example`, and stays external — the safer wrong answer.
         let g = build_graph(
             vec![],
             vec![],
-            vec![with_env("checkout", &[("app", "checkout")], &[("PAYMENTS", "http://payments-api.payments:8080")])],
+            vec![with_env(
+                "checkout",
+                &[("app", "checkout")],
+                &[("PAYMENTS", "http://payments-api.payments:8080")],
+            )],
             vec![],
             vec![],
             vec![],
             vec![],
             vec![],
         );
-        assert!(g.nodes.iter().any(|n| n.lane == Lane::External && n.name == "payments-api.payments"));
+        assert!(g
+            .nodes
+            .iter()
+            .any(|n| n.lane == Lane::External && n.name == "payments-api.payments"));
     }
 
     #[test]
     fn an_ingress_host_maps_to_its_first_backend_case_insensitively() {
-        let hosts = ingress_host_backends(&[ingress("web", "Portal.Example.com", &["storefront", "assets"])]);
+        let hosts = ingress_host_backends(&[ingress(
+            "web",
+            "Portal.Example.com",
+            &["storefront", "assets"],
+        )]);
         assert_eq!(
             hosts.get("portal.example.com"),
             Some(&("checkout".to_string(), "storefront".to_string()))
         );
         let back = internalise(
-            Reference::External { host: "PORTAL.example.com".into() },
+            Reference::External {
+                host: "PORTAL.example.com".into(),
+            },
             &hosts,
             &[],
         );
         assert_eq!(
             back,
-            Reference::Service { name: "storefront".into(), namespace: Some("checkout".into()) }
+            Reference::Service {
+                name: "storefront".into(),
+                namespace: Some("checkout".into())
+            }
         );
         // A real external host passes through untouched.
         assert_eq!(
-            internalise(Reference::External { host: "accounts.cidaas.com".into() }, &hosts, &[]),
-            Reference::External { host: "accounts.cidaas.com".into() }
+            internalise(
+                Reference::External {
+                    host: "accounts.cidaas.com".into()
+                },
+                &hosts,
+                &[]
+            ),
+            Reference::External {
+                host: "accounts.cidaas.com".into()
+            }
         );
     }
 
@@ -3249,18 +3534,31 @@ mod tests {
         let g = build_graph(
             vec![],
             vec![elsewhere],
-            vec![with_env("checkout", &[("app", "checkout")], &[("PAYMENTS", "payments:8080")])],
+            vec![with_env(
+                "checkout",
+                &[("app", "checkout")],
+                &[("PAYMENTS", "payments:8080")],
+            )],
             vec![],
             vec![],
             vec![],
             vec![],
             vec![],
         );
-        assert!(!g.nodes.iter().any(|n| n.id == "Service/checkout/payments"), "{:?}", g.nodes);
+        assert!(
+            !g.nodes.iter().any(|n| n.id == "Service/checkout/payments"),
+            "{:?}",
+            g.nodes
+        );
         // What it IS, by the same rule as `kafka:9092`: a host by that name
         // outside the cluster, which is the honest reading of a port-qualified
         // name that no local Service answers to.
-        assert!(has_edge(&g, "Deployment/checkout/checkout", "External//payments", EdgeKind::Calls));
+        assert!(has_edge(
+            &g,
+            "Deployment/checkout/checkout",
+            "External//payments",
+            EdgeKind::Calls
+        ));
     }
 
     #[test]
@@ -3298,11 +3596,22 @@ mod tests {
             vec![],
             vec![],
             vec![],
-            vec![cm("checkout", "postgres://own.example.com:5432/x"), cm("shop", "postgres://other.example.com:5432/y")],
+            vec![
+                cm("checkout", "postgres://own.example.com:5432/x"),
+                cm("shop", "postgres://other.example.com:5432/y"),
+            ],
             vec![],
         );
-        assert!(g.nodes.iter().any(|n| n.name == "own.example.com"), "{:?}", g.nodes);
-        assert!(!g.nodes.iter().any(|n| n.name == "other.example.com"), "{:?}", g.nodes);
+        assert!(
+            g.nodes.iter().any(|n| n.name == "own.example.com"),
+            "{:?}",
+            g.nodes
+        );
+        assert!(
+            !g.nodes.iter().any(|n| n.name == "other.example.com"),
+            "{:?}",
+            g.nodes
+        );
     }
 
     #[test]
@@ -3310,16 +3619,48 @@ mod tests {
         let mut edges = Vec::new();
         let from = || "Deployment/checkout/checkout".to_string();
         let to = || "Service/checkout/payments".to_string();
-        push_edge_labelled(&mut edges, from(), to(), EdgeKind::Calls, Provenance::Observed, "2 conns".into(), Some((2.0, Unit::Connections)));
-        push_edge_labelled(&mut edges, from(), to(), EdgeKind::Calls, Provenance::Observed, "3 conns".into(), Some((3.0, Unit::Connections)));
+        push_edge_labelled(
+            &mut edges,
+            from(),
+            to(),
+            EdgeKind::Calls,
+            Provenance::Observed,
+            "2 conns".into(),
+            Some((2.0, Unit::Connections)),
+        );
+        push_edge_labelled(
+            &mut edges,
+            from(),
+            to(),
+            EdgeKind::Calls,
+            Provenance::Observed,
+            "3 conns".into(),
+            Some((3.0, Unit::Connections)),
+        );
         assert_eq!(edges.len(), 1);
         assert_eq!(edges[0].weight, Some(5.0));
         assert_eq!(edges[0].detail, "5 conns");
         // A rate arriving later wins; a socket count arriving after a rate
         // does not overwrite it.
-        push_edge_labelled(&mut edges, from(), to(), EdgeKind::Calls, Provenance::Observed, "41 rpm".into(), Some((0.6867, Unit::Rps)));
+        push_edge_labelled(
+            &mut edges,
+            from(),
+            to(),
+            EdgeKind::Calls,
+            Provenance::Observed,
+            "41 rpm".into(),
+            Some((0.6867, Unit::Rps)),
+        );
         assert_eq!(edges[0].unit, Some(Unit::Rps));
-        push_edge_labelled(&mut edges, from(), to(), EdgeKind::Calls, Provenance::Observed, "1 conn".into(), Some((1.0, Unit::Connections)));
+        push_edge_labelled(
+            &mut edges,
+            from(),
+            to(),
+            EdgeKind::Calls,
+            Provenance::Observed,
+            "1 conn".into(),
+            Some((1.0, Unit::Connections)),
+        );
         assert_eq!(edges[0].unit, Some(Unit::Rps));
         assert_eq!(edges[0].detail, "41 rpm");
     }
@@ -3340,9 +3681,25 @@ mod tests {
             vec![],
         );
         let p = pod("api-v2-7d9f4b8c6-x2mzp", "10.0.0.9", "api-v2-7d9f4b8c6");
-        assert_eq!(workload_of_pod(&p, &g.nodes, &rs_owners_of(&[("api-v2-7d9f4b8c6", "api-v2"), ("api-5bc6575d7", "api")])).map(|n| n.id.as_str()), Some("Deployment/checkout/api-v2"));
+        assert_eq!(
+            workload_of_pod(
+                &p,
+                &g.nodes,
+                &rs_owners_of(&[("api-v2-7d9f4b8c6", "api-v2"), ("api-5bc6575d7", "api")])
+            )
+            .map(|n| n.id.as_str()),
+            Some("Deployment/checkout/api-v2")
+        );
         let p = pod("api-5bc6575d7-abcde", "10.0.0.10", "api-5bc6575d7");
-        assert_eq!(workload_of_pod(&p, &g.nodes, &rs_owners_of(&[("api-v2-7d9f4b8c6", "api-v2"), ("api-5bc6575d7", "api")])).map(|n| n.id.as_str()), Some("Deployment/checkout/api"));
+        assert_eq!(
+            workload_of_pod(
+                &p,
+                &g.nodes,
+                &rs_owners_of(&[("api-v2-7d9f4b8c6", "api-v2"), ("api-5bc6575d7", "api")])
+            )
+            .map(|n| n.id.as_str()),
+            Some("Deployment/checkout/api")
+        );
     }
 
     #[test]
@@ -3363,14 +3720,36 @@ mod tests {
             vec![],
             vec![],
         );
-        assert!(has_edge(&g, "Service/checkout/payments-alias", "Service/checkout/payments", EdgeKind::Calls));
-        assert!(!g.nodes.iter().any(|n| n.lane == Lane::External), "{:?}", g.nodes);
+        assert!(has_edge(
+            &g,
+            "Service/checkout/payments-alias",
+            "Service/checkout/payments",
+            EdgeKind::Calls
+        ));
+        assert!(
+            !g.nodes.iter().any(|n| n.lane == Lane::External),
+            "{:?}",
+            g.nodes
+        );
 
         // A genuinely outside host stays outside, and belongs to no namespace.
         let mut alias = service("billing", &[], 80);
         alias.spec.as_mut().unwrap().external_name = Some("billing.legacy.example.com".into());
-        let g = build_graph(vec![], vec![alias], vec![], vec![], vec![], vec![], vec![], vec![]);
-        let external = g.nodes.iter().find(|n| n.lane == Lane::External).expect("an external node");
+        let g = build_graph(
+            vec![],
+            vec![alias],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
+        let external = g
+            .nodes
+            .iter()
+            .find(|n| n.lane == Lane::External)
+            .expect("an external node");
         assert_eq!(external.namespace, "");
     }
 
@@ -3382,7 +3761,11 @@ mod tests {
             vec![],
             vec![service("payments", &[("app", "payments")], 8080)],
             vec![
-                with_env("checkout", &[("app", "checkout")], &[("PAYMENTS", "http://payments:8080")]),
+                with_env(
+                    "checkout",
+                    &[("app", "checkout")],
+                    &[("PAYMENTS", "http://payments:8080")],
+                ),
                 deployment("payments", 0, 2, &[("app", "payments")]),
             ],
             vec![],
@@ -3391,7 +3774,11 @@ mod tests {
             vec![],
             vec![],
         );
-        let call = g.edges.iter().find(|e| e.kind == EdgeKind::Calls).expect("a call");
+        let call = g
+            .edges
+            .iter()
+            .find(|e| e.kind == EdgeKind::Calls)
+            .expect("a call");
         assert_eq!(call.health, Health::Failing);
     }
 
@@ -3401,16 +3788,35 @@ mod tests {
         // with no rule out. Kubernetes blocks the call, so it is not `allowed`.
         let mut deny = policy("checkout", &[("app", "checkout")], vec![], vec![]);
         deny.spec.as_mut().unwrap().policy_types = Some(vec!["Egress".into()]);
-        let allow_in = policy("checkout", &[("app", "payments")], vec![policy_peer(&[("app", "checkout")], None)], vec![]);
+        let allow_in = policy(
+            "checkout",
+            &[("app", "payments")],
+            vec![policy_peer(&[("app", "checkout")], None)],
+            vec![],
+        );
         let mut g = demo_graph();
         apply_allowed(&mut g, &[deny.clone(), allow_in.clone()], &demo_labels());
-        assert!(g.edges.iter().all(|e| e.kind != EdgeKind::Calls), "{:?}", g.edges);
+        assert!(
+            g.edges.iter().all(|e| e.kind != EdgeKind::Calls),
+            "{:?}",
+            g.edges
+        );
 
         // Add the egress rule and both directions agree.
-        let allow_out = policy("checkout", &[("app", "checkout")], vec![], vec![policy_peer(&[("app", "payments")], None)]);
+        let allow_out = policy(
+            "checkout",
+            &[("app", "checkout")],
+            vec![],
+            vec![policy_peer(&[("app", "payments")], None)],
+        );
         let mut g = demo_graph();
         apply_allowed(&mut g, &[deny, allow_in, allow_out], &demo_labels());
-        assert!(has_edge(&g, "Deployment/checkout/checkout", "Service/checkout/payments", EdgeKind::Calls));
+        assert!(has_edge(
+            &g,
+            "Deployment/checkout/checkout",
+            "Service/checkout/payments",
+            EdgeKind::Calls
+        ));
     }
 
     #[test]
@@ -3422,12 +3828,24 @@ mod tests {
         shop_caller.metadata.namespace = Some("shop".into());
         let checkout_caller = deployment("caller", 1, 1, &[("app", "caller")]);
         let payments = deployment("payments", 1, 1, &[("app", "payments")]);
-        let labels = workload_labels(&[shop_caller.clone(), checkout_caller.clone(), payments.clone()], &[], &[]);
+        let labels = workload_labels(
+            &[
+                shop_caller.clone(),
+                checkout_caller.clone(),
+                payments.clone(),
+            ],
+            &[],
+            &[],
+        );
         let build = || {
             build_graph(
                 vec![],
                 vec![service("payments", &[("app", "payments")], 8080)],
-                vec![shop_caller.clone(), checkout_caller.clone(), payments.clone()],
+                vec![
+                    shop_caller.clone(),
+                    checkout_caller.clone(),
+                    payments.clone(),
+                ],
                 vec![],
                 vec![],
                 vec![],
@@ -3439,25 +3857,62 @@ mod tests {
         {
             let spec = admit_shop.spec.as_mut().unwrap();
             spec.policy_types = Some(vec!["Ingress".into()]);
-            spec.ingress = Some(vec![k8s_openapi::api::networking::v1::NetworkPolicyIngressRule {
-                from: Some(vec![k8s_openapi::api::networking::v1::NetworkPolicyPeer {
-                    namespace_selector: Some(selector(&[("kubernetes.io/metadata.name", "shop")])),
+            spec.ingress = Some(vec![
+                k8s_openapi::api::networking::v1::NetworkPolicyIngressRule {
+                    from: Some(vec![k8s_openapi::api::networking::v1::NetworkPolicyPeer {
+                        namespace_selector: Some(selector(&[(
+                            "kubernetes.io/metadata.name",
+                            "shop",
+                        )])),
+                        ..Default::default()
+                    }]),
                     ..Default::default()
-                }]),
-                ..Default::default()
-            }]);
+                },
+            ]);
         }
         let from_shop = {
-            let mut p = policy("shop", &[("app", "caller")], vec![], vec![policy_peer(&[("app", "payments")], Some("checkout"))]);
+            let mut p = policy(
+                "shop",
+                &[("app", "caller")],
+                vec![],
+                vec![policy_peer(&[("app", "payments")], Some("checkout"))],
+            );
             p.metadata.namespace = Some("shop".into());
             p
         };
-        let from_checkout = policy("checkout", &[("app", "caller")], vec![], vec![policy_peer(&[("app", "payments")], None)]);
+        let from_checkout = policy(
+            "checkout",
+            &[("app", "caller")],
+            vec![],
+            vec![policy_peer(&[("app", "payments")], None)],
+        );
 
         let mut g = build();
-        apply_allowed(&mut g, &[admit_shop.clone(), from_shop, from_checkout], &labels);
-        assert!(has_edge(&g, "Deployment/shop/caller", "Service/checkout/payments", EdgeKind::Calls), "{:?}", g.edges);
-        assert!(!has_edge(&g, "Deployment/checkout/caller", "Service/checkout/payments", EdgeKind::Calls), "{:?}", g.edges);
+        apply_allowed(
+            &mut g,
+            &[admit_shop.clone(), from_shop, from_checkout],
+            &labels,
+        );
+        assert!(
+            has_edge(
+                &g,
+                "Deployment/shop/caller",
+                "Service/checkout/payments",
+                EdgeKind::Calls
+            ),
+            "{:?}",
+            g.edges
+        );
+        assert!(
+            !has_edge(
+                &g,
+                "Deployment/checkout/caller",
+                "Service/checkout/payments",
+                EdgeKind::Calls
+            ),
+            "{:?}",
+            g.edges
+        );
     }
 
     #[test]
@@ -3477,8 +3932,21 @@ mod tests {
             ..Default::default()
         });
         let mut g = demo_graph();
-        apply_allowed(&mut g, &[policy("checkout", &[("app", "payments")], vec![by_tenant], vec![])], &demo_labels());
-        assert!(g.edges.iter().all(|e| e.kind != EdgeKind::Calls), "{:?}", g.edges);
+        apply_allowed(
+            &mut g,
+            &[policy(
+                "checkout",
+                &[("app", "payments")],
+                vec![by_tenant],
+                vec![],
+            )],
+            &demo_labels(),
+        );
+        assert!(
+            g.edges.iter().all(|e| e.kind != EdgeKind::Calls),
+            "{:?}",
+            g.edges
+        );
     }
 
     #[test]
@@ -3486,8 +3954,22 @@ mod tests {
         // A shard full of series about other namespaces answers with plenty
         // and applies nothing; the caller must go on to the next candidate.
         let mut g = demo_graph();
-        assert_eq!(apply_observed(&mut g, &[sample("other", "stranger", "elsewhere", "svc", 5.0)], CallSchema::Istio), 0);
-        assert_eq!(apply_observed(&mut g, &[sample("checkout", "checkout", "checkout", "payments", 5.0)], CallSchema::Istio), 1);
+        assert_eq!(
+            apply_observed(
+                &mut g,
+                &[sample("other", "stranger", "elsewhere", "svc", 5.0)],
+                CallSchema::Istio
+            ),
+            0
+        );
+        assert_eq!(
+            apply_observed(
+                &mut g,
+                &[sample("checkout", "checkout", "checkout", "payments", 5.0)],
+                CallSchema::Istio
+            ),
+            1
+        );
     }
 
     #[test]
@@ -3500,29 +3982,49 @@ mod tests {
         {
             let spec = open.spec.as_mut().unwrap();
             spec.policy_types = Some(vec!["Ingress".into()]);
-            spec.ingress = Some(vec![k8s_openapi::api::networking::v1::NetworkPolicyIngressRule::default()]);
+            spec.ingress = Some(vec![
+                k8s_openapi::api::networking::v1::NetworkPolicyIngressRule::default(),
+            ]);
         }
-        let out = policy("checkout", &[("app", "checkout")], vec![], vec![policy_peer(&[("app", "payments")], None)]);
+        let out = policy(
+            "checkout",
+            &[("app", "checkout")],
+            vec![],
+            vec![policy_peer(&[("app", "payments")], None)],
+        );
         let mut g = demo_graph();
         apply_allowed(&mut g, &[open.clone(), out.clone()], &demo_labels());
-        assert!(has_edge(&g, "Deployment/checkout/checkout", "Service/checkout/payments", EdgeKind::Calls));
+        assert!(has_edge(
+            &g,
+            "Deployment/checkout/checkout",
+            "Service/checkout/payments",
+            EdgeKind::Calls
+        ));
 
         let mut closed = open;
         closed.spec.as_mut().unwrap().ingress = None;
         let mut g = demo_graph();
         apply_allowed(&mut g, &[closed, out], &demo_labels());
-        assert!(g.edges.iter().all(|e| e.kind != EdgeKind::Calls), "{:?}", g.edges);
+        assert!(
+            g.edges.iter().all(|e| e.kind != EdgeKind::Calls),
+            "{:?}",
+            g.edges
+        );
     }
 
     #[test]
     fn an_ip_literal_with_a_scheme_or_port_is_a_host() {
         assert_eq!(
             references_in("DATABASE_URL=postgres://10.20.30.40:5432/db", &[]),
-            vec![Reference::External { host: "10.20.30.40".into() }],
+            vec![Reference::External {
+                host: "10.20.30.40".into()
+            }],
         );
         assert_eq!(
             references_in("CACHE=redis://[fd00::10]:6379", &[]),
-            vec![Reference::External { host: "fd00::10".into() }],
+            vec![Reference::External {
+                host: "fd00::10".into()
+            }],
         );
         // Loopback, unspecified, and a bare literal with neither scheme nor
         // port are not dependencies.
@@ -3554,7 +4056,15 @@ mod tests {
                 ..controller
             },
         ]);
-        assert_eq!(workload_of_pod(&p, &g.nodes, &rs_owners_of(&[("api-v2-7d9f4b8c6", "api-v2"), ("api-5bc6575d7", "api")])).map(|n| n.id.as_str()), Some("Deployment/checkout/api"));
+        assert_eq!(
+            workload_of_pod(
+                &p,
+                &g.nodes,
+                &rs_owners_of(&[("api-v2-7d9f4b8c6", "api-v2"), ("api-5bc6575d7", "api")])
+            )
+            .map(|n| n.id.as_str()),
+            Some("Deployment/checkout/api")
+        );
     }
 
     // ---- allowed: what a NetworkPolicy would let through ----
@@ -3566,10 +4076,14 @@ mod tests {
         }
     }
 
-    fn policy_peer(pods: &[(&str, &str)], namespace: Option<&str>) -> k8s_openapi::api::networking::v1::NetworkPolicyPeer {
+    fn policy_peer(
+        pods: &[(&str, &str)],
+        namespace: Option<&str>,
+    ) -> k8s_openapi::api::networking::v1::NetworkPolicyPeer {
         k8s_openapi::api::networking::v1::NetworkPolicyPeer {
             pod_selector: Some(selector(pods)),
-            namespace_selector: namespace.map(|ns| selector(&[("kubernetes.io/metadata.name", ns)])),
+            namespace_selector: namespace
+                .map(|ns| selector(&[("kubernetes.io/metadata.name", ns)])),
             ..Default::default()
         }
     }
@@ -3622,12 +4136,21 @@ mod tests {
         let mut g = demo_graph();
         apply_allowed(
             &mut g,
-            &[policy("checkout", &[("app", "payments")], vec![policy_peer(&[("app", "checkout")], None)], vec![])],
+            &[policy(
+                "checkout",
+                &[("app", "payments")],
+                vec![policy_peer(&[("app", "checkout")], None)],
+                vec![],
+            )],
             &demo_labels(),
         );
         // Drawn to the Service, which is the address the caller would use,
         // not to the pods the policy is literally about.
-        let edge = g.edges.iter().find(|e| e.kind == EdgeKind::Calls).expect("an allowed call");
+        let edge = g
+            .edges
+            .iter()
+            .find(|e| e.kind == EdgeKind::Calls)
+            .expect("an allowed call");
         assert_eq!(edge.from, "Deployment/checkout/checkout");
         assert_eq!(edge.to, "Service/checkout/payments");
         assert_eq!(edge.provenance, Provenance::Allowed);
@@ -3640,10 +4163,20 @@ mod tests {
         let mut g = demo_graph();
         apply_allowed(
             &mut g,
-            &[policy("checkout", &[("app", "checkout")], vec![], vec![policy_peer(&[("app", "payments")], None)])],
+            &[policy(
+                "checkout",
+                &[("app", "checkout")],
+                vec![],
+                vec![policy_peer(&[("app", "payments")], None)],
+            )],
             &demo_labels(),
         );
-        assert!(has_edge(&g, "Deployment/checkout/checkout", "Service/checkout/payments", EdgeKind::Calls));
+        assert!(has_edge(
+            &g,
+            "Deployment/checkout/checkout",
+            "Service/checkout/payments",
+            EdgeKind::Calls
+        ));
     }
 
     #[test]
@@ -3661,10 +4194,19 @@ mod tests {
         });
         apply_allowed(
             &mut g,
-            &[policy("checkout", &[("app", "payments")], vec![anyone, by_cidr], vec![])],
+            &[policy(
+                "checkout",
+                &[("app", "payments")],
+                vec![anyone, by_cidr],
+                vec![],
+            )],
             &demo_labels(),
         );
-        assert!(g.edges.iter().all(|e| e.kind != EdgeKind::Calls), "{:?}", g.edges);
+        assert!(
+            g.edges.iter().all(|e| e.kind != EdgeKind::Calls),
+            "{:?}",
+            g.edges
+        );
     }
 
     #[test]
@@ -3675,15 +4217,34 @@ mod tests {
         ledger.metadata.namespace = Some("payments".into());
         let checkout = deployment("checkout", 1, 1, &[("app", "checkout")]);
         let labels = workload_labels(&[checkout.clone(), ledger.clone()], &[], &[]);
-        let mut g = build_graph(vec![], vec![], vec![checkout, ledger], vec![], vec![], vec![], vec![], vec![]);
+        let mut g = build_graph(
+            vec![],
+            vec![],
+            vec![checkout, ledger],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
         apply_allowed(
             &mut g,
-            &[policy("payments", &[("app", "ledger")], vec![policy_peer(&[("app", "checkout")], Some("checkout"))], vec![])],
+            &[policy(
+                "payments",
+                &[("app", "ledger")],
+                vec![policy_peer(&[("app", "checkout")], Some("checkout"))],
+                vec![],
+            )],
             &labels,
         );
         // Nothing fronts `ledger`, so the edge lands on the workload itself
         // rather than on a Service that was guessed.
-        assert!(has_edge(&g, "Deployment/checkout/checkout", "Deployment/payments/ledger", EdgeKind::Calls));
+        assert!(has_edge(
+            &g,
+            "Deployment/checkout/checkout",
+            "Deployment/payments/ledger",
+            EdgeKind::Calls
+        ));
 
         // And a selector on any OTHER namespace label matches nothing here.
         let mut g = build_graph(
@@ -3702,7 +4263,16 @@ mod tests {
         );
         let mut by_team = policy_peer(&[("app", "checkout")], None);
         by_team.namespace_selector = Some(selector(&[("team", "shop")]));
-        apply_allowed(&mut g, &[policy("payments", &[("app", "ledger")], vec![by_team], vec![])], &labels);
+        apply_allowed(
+            &mut g,
+            &[policy(
+                "payments",
+                &[("app", "ledger")],
+                vec![by_team],
+                vec![],
+            )],
+            &labels,
+        );
         assert!(g.edges.iter().all(|e| e.kind != EdgeKind::Calls));
     }
 
@@ -3721,10 +4291,19 @@ mod tests {
         );
         apply_allowed(
             &mut g,
-            &[policy("checkout", &[("app", "payments")], vec![policy_peer(&[("app", "checkout")], None)], vec![])],
+            &[policy(
+                "checkout",
+                &[("app", "payments")],
+                vec![policy_peer(&[("app", "checkout")], None)],
+                vec![],
+            )],
             &demo_labels(),
         );
-        let calls: Vec<&TopologyEdge> = g.edges.iter().filter(|e| e.kind == EdgeKind::Calls).collect();
+        let calls: Vec<&TopologyEdge> = g
+            .edges
+            .iter()
+            .filter(|e| e.kind == EdgeKind::Calls)
+            .collect();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].provenance, Provenance::Declared);
     }
@@ -3748,8 +4327,14 @@ mod tests {
             ..Default::default()
         };
         assert!(label_selector_matches(&sel, &ok));
-        assert!(!label_selector_matches(&sel, &labels(&[("app", "checkout"), ("tier", "db")])));
-        assert!(!label_selector_matches(&sel, &labels(&[("tier", "web"), ("canary", "yes")])));
+        assert!(!label_selector_matches(
+            &sel,
+            &labels(&[("app", "checkout"), ("tier", "db")])
+        ));
+        assert!(!label_selector_matches(
+            &sel,
+            &labels(&[("tier", "web"), ("canary", "yes")])
+        ));
         // Empty matches everything — the opposite of a Service selector.
         assert!(label_selector_matches(&LabelSelector::default(), &ok));
         assert!(!names_something(&LabelSelector::default()));
@@ -3757,7 +4342,13 @@ mod tests {
 
     // ---- observed, from Hubble: pod to pod, below the Service ----
 
-    fn hubble_sample(source_ns: &str, source: &str, dest_ns: &str, dest: &str, per_second: f64) -> crate::prometheus::Sample {
+    fn hubble_sample(
+        source_ns: &str,
+        source: &str,
+        dest_ns: &str,
+        dest: &str,
+        per_second: f64,
+    ) -> crate::prometheus::Sample {
         crate::prometheus::Sample {
             labels: labels(&[
                 ("source_namespace", source_ns),
@@ -3775,8 +4366,18 @@ mod tests {
         // that was called. With one Service fronting the workload there is no
         // doubt which that was.
         let mut g = demo_graph();
-        apply_observed(&mut g, &[hubble_sample("checkout", "checkout", "checkout", "payments", 2.0)], CallSchema::Hubble);
-        let edge = g.edges.iter().find(|e| e.kind == EdgeKind::Calls).expect("an observed call");
+        apply_observed(
+            &mut g,
+            &[hubble_sample(
+                "checkout", "checkout", "checkout", "payments", 2.0,
+            )],
+            CallSchema::Hubble,
+        );
+        let edge = g
+            .edges
+            .iter()
+            .find(|e| e.kind == EdgeKind::Calls)
+            .expect("an observed call");
         assert_eq!(edge.from, "Deployment/checkout/checkout");
         assert_eq!(edge.to, "Service/checkout/payments");
         assert_eq!(edge.provenance, Provenance::Observed);
@@ -3799,8 +4400,19 @@ mod tests {
             vec![],
             vec![],
         );
-        apply_observed(&mut g, &[hubble_sample("checkout", "checkout", "checkout", "payments", 2.0)], CallSchema::Hubble);
-        assert!(has_edge(&g, "Deployment/checkout/checkout", "Deployment/checkout/payments", EdgeKind::Calls));
+        apply_observed(
+            &mut g,
+            &[hubble_sample(
+                "checkout", "checkout", "checkout", "payments", 2.0,
+            )],
+            CallSchema::Hubble,
+        );
+        assert!(has_edge(
+            &g,
+            "Deployment/checkout/checkout",
+            "Deployment/checkout/payments",
+            EdgeKind::Calls
+        ));
     }
 
     #[test]
@@ -3808,9 +4420,19 @@ mod tests {
         // Each query's labels are read under its own schema only; a sample
         // from the wrong one is dropped rather than half-matched.
         let mut g = demo_graph();
-        apply_observed(&mut g, &[sample("checkout", "checkout", "checkout", "payments", 1.0)], CallSchema::Hubble);
+        apply_observed(
+            &mut g,
+            &[sample("checkout", "checkout", "checkout", "payments", 1.0)],
+            CallSchema::Hubble,
+        );
         assert!(g.edges.iter().all(|e| e.kind != EdgeKind::Calls));
-        apply_observed(&mut g, &[hubble_sample("checkout", "checkout", "checkout", "payments", 1.0)], CallSchema::Istio);
+        apply_observed(
+            &mut g,
+            &[hubble_sample(
+                "checkout", "checkout", "checkout", "payments", 1.0,
+            )],
+            CallSchema::Istio,
+        );
         assert!(g.edges.iter().all(|e| e.kind != EdgeKind::Calls));
     }
 
@@ -3820,7 +4442,12 @@ mod tests {
     fn rs_owners_of(pairs: &[(&str, &str)]) -> ReplicaSetOwners {
         pairs
             .iter()
-            .map(|(rs, deploy)| (("checkout".to_string(), (*rs).to_string()), (*deploy).to_string()))
+            .map(|(rs, deploy)| {
+                (
+                    ("checkout".to_string(), (*rs).to_string()),
+                    (*deploy).to_string(),
+                )
+            })
             .collect()
     }
 
@@ -3844,7 +4471,8 @@ mod tests {
         assert_eq!(workload_of_pod(&canary, &g.nodes, &rs_owners_of(&[])), None);
         let owned = pod("api-5bc6575d7-abcde", "10.0.0.10", "api-5bc6575d7");
         assert_eq!(
-            workload_of_pod(&owned, &g.nodes, &rs_owners_of(&[("api-5bc6575d7", "api")])).map(|n| n.id.as_str()),
+            workload_of_pod(&owned, &g.nodes, &rs_owners_of(&[("api-5bc6575d7", "api")]))
+                .map(|n| n.id.as_str()),
             Some("Deployment/checkout/api"),
         );
     }
@@ -3879,8 +4507,16 @@ mod tests {
             vec![],
             vec![],
         );
-        let pods = vec![pod("agent-a-x", "10.0.0.5", "agent-a-7d9f"), pod("agent-b-y", "10.0.0.5", "agent-b-5bc6")];
-        let book = AddressBook::new(&[], &pods, &g.nodes, &rs_owners_of(&[("agent-a-7d9f", "agent-a"), ("agent-b-5bc6", "agent-b")]));
+        let pods = vec![
+            pod("agent-a-x", "10.0.0.5", "agent-a-7d9f"),
+            pod("agent-b-y", "10.0.0.5", "agent-b-5bc6"),
+        ];
+        let book = AddressBook::new(
+            &[],
+            &pods,
+            &g.nodes,
+            &rs_owners_of(&[("agent-a-7d9f", "agent-a"), ("agent-b-5bc6", "agent-b")]),
+        );
         assert_eq!(book.node_for("10.0.0.5"), None);
     }
 
@@ -3888,7 +4524,11 @@ mod tests {
     fn a_replicasets_controlling_deployment_wins_over_an_earlier_reference() {
         let mut rs = ReplicaSet::default();
         rs.metadata.owner_references = Some(vec![
-            OwnerReference { kind: "Deployment".into(), name: "wrong".into(), ..Default::default() },
+            OwnerReference {
+                kind: "Deployment".into(),
+                name: "wrong".into(),
+                ..Default::default()
+            },
             OwnerReference {
                 kind: "Deployment".into(),
                 name: "right".into(),
@@ -3954,7 +4594,12 @@ mod tests {
             vec![],
             vec![],
         );
-        let book = AddressBook::new(&g_services, &pods, &g.nodes, &rs_owners_of(&[("checkout-7d9f", "checkout")]));
+        let book = AddressBook::new(
+            &g_services,
+            &pods,
+            &g.nodes,
+            &rs_owners_of(&[("checkout-7d9f", "checkout")]),
+        );
         apply_connections(
             &mut g,
             &book,
@@ -3963,7 +4608,11 @@ mod tests {
                 peers: vec![peer("10.96.1.5", 8080, 5)],
             }],
         );
-        let edge = g.edges.iter().find(|e| e.kind == EdgeKind::Calls).expect("a call");
+        let edge = g
+            .edges
+            .iter()
+            .find(|e| e.kind == EdgeKind::Calls)
+            .expect("a call");
         assert_eq!(edge.to, "Service/checkout/payments");
         assert_eq!(edge.provenance, Provenance::Observed);
         assert_eq!(edge.detail, "5 conns");
@@ -3994,7 +4643,12 @@ mod tests {
             vec![],
             vec![],
         );
-        let book = AddressBook::new(&services, &pods, &g.nodes, &rs_owners_of(&[("checkout-7d9f", "checkout")]));
+        let book = AddressBook::new(
+            &services,
+            &pods,
+            &g.nodes,
+            &rs_owners_of(&[("checkout-7d9f", "checkout")]),
+        );
         assert_eq!(
             book.node_for("10.96.1.5").map(String::as_str),
             Some("Service/checkout/payments"),
@@ -4014,7 +4668,12 @@ mod tests {
             vec![],
             vec![],
         );
-        let book = AddressBook::new(&[], &pods, &g.nodes, &rs_owners_of(&[("checkout-7d9f", "checkout")]));
+        let book = AddressBook::new(
+            &[],
+            &pods,
+            &g.nodes,
+            &rs_owners_of(&[("checkout-7d9f", "checkout")]),
+        );
         apply_connections(
             &mut g,
             &book,
@@ -4023,7 +4682,11 @@ mod tests {
                 peers: vec![peer("10.1.0.9", 8080, 2)],
             }],
         );
-        assert!(g.edges.iter().all(|e| e.kind != EdgeKind::Calls), "{:?}", g.edges);
+        assert!(
+            g.edges.iter().all(|e| e.kind != EdgeKind::Calls),
+            "{:?}",
+            g.edges
+        );
     }
 
     #[test]
@@ -4057,7 +4720,13 @@ mod tests {
     #[test]
     fn measured_traffic_becomes_an_observed_edge_with_its_rate() {
         let mut g = demo_graph();
-        apply_observed(&mut g, &[sample("checkout", "checkout", "checkout", "payments", 0.6867)], CallSchema::Istio);
+        apply_observed(
+            &mut g,
+            &[sample(
+                "checkout", "checkout", "checkout", "payments", 0.6867,
+            )],
+            CallSchema::Istio,
+        );
         let edge = g
             .edges
             .iter()
@@ -4105,8 +4774,16 @@ mod tests {
         let declared = g.edges.iter().filter(|e| e.kind == EdgeKind::Calls).count();
         assert_eq!(declared, 1, "the config reference alone");
 
-        apply_observed(&mut g, &[sample("checkout", "checkout", "checkout", "payments", 1.0)], CallSchema::Istio);
-        let calls: Vec<&TopologyEdge> = g.edges.iter().filter(|e| e.kind == EdgeKind::Calls).collect();
+        apply_observed(
+            &mut g,
+            &[sample("checkout", "checkout", "checkout", "payments", 1.0)],
+            CallSchema::Istio,
+        );
+        let calls: Vec<&TopologyEdge> = g
+            .edges
+            .iter()
+            .filter(|e| e.kind == EdgeKind::Calls)
+            .collect();
         assert_eq!(calls.len(), 1, "still one dependency: {calls:?}");
         assert_eq!(calls[0].provenance, Provenance::Observed);
         assert_eq!(calls[0].detail, "60 rpm");
@@ -4127,7 +4804,11 @@ mod tests {
             ],
             CallSchema::Istio,
         );
-        assert!(g.edges.iter().all(|e| e.kind != EdgeKind::Calls), "{:?}", g.edges);
+        assert!(
+            g.edges.iter().all(|e| e.kind != EdgeKind::Calls),
+            "{:?}",
+            g.edges
+        );
     }
 
     #[test]
@@ -4215,10 +4896,22 @@ mod tests {
         let g = build_graph(
             vec![ingress("web", "checkout.acme.io", &["checkout-api"])],
             vec![service("checkout-api", &[("app", "checkout-api")], 80)],
-            vec![deployment("checkout-api", 9, 12, &[("app", "checkout-api")])],
+            vec![deployment(
+                "checkout-api",
+                9,
+                12,
+                &[("app", "checkout-api")],
+            )],
             vec![],
             vec![],
-            vec![replicaset("checkout-api-7d9f", "checkout-api", "119", 0, 3, 3)],
+            vec![replicaset(
+                "checkout-api-7d9f",
+                "checkout-api",
+                "119",
+                0,
+                3,
+                3,
+            )],
             vec![],
             vec![],
         );
@@ -4287,7 +4980,10 @@ mod tests {
             vec![],
         );
         assert!(g.edges.is_empty());
-        assert_eq!(find(&g, "Service/checkout/external").health, Health::Unknown);
+        assert_eq!(
+            find(&g, "Service/checkout/external").health,
+            Health::Unknown
+        );
     }
 
     #[test]
@@ -4362,7 +5058,16 @@ mod tests {
                 ..Default::default()
             }),
         };
-        let g = build_graph(vec![], vec![], vec![], vec![sts], vec![ds], vec![], vec![], vec![]);
+        let g = build_graph(
+            vec![],
+            vec![],
+            vec![],
+            vec![sts],
+            vec![ds],
+            vec![],
+            vec![],
+            vec![],
+        );
 
         let sts_node = find(&g, "StatefulSet/checkout/cart-session-store");
         assert_eq!(sts_node.lane, Lane::Workload);
@@ -4391,7 +5096,11 @@ mod tests {
         })
     }
 
-    fn http_route(name: &str, parents: serde_json::Value, backends: serde_json::Value) -> serde_json::Value {
+    fn http_route(
+        name: &str,
+        parents: serde_json::Value,
+        backends: serde_json::Value,
+    ) -> serde_json::Value {
         serde_json::json!({
             "kind": "HTTPRoute",
             "metadata": {"name": name, "namespace": "checkout"},
@@ -4439,8 +5148,18 @@ mod tests {
         assert_eq!(route.lane, Lane::Route);
         assert_eq!(route.detail, "shop.example.com");
 
-        assert!(has_edge(&g, "Gateway/checkout/edge", "HTTPRoute/checkout/shop", EdgeKind::Routes));
-        assert!(has_edge(&g, "HTTPRoute/checkout/shop", "Service/checkout/web", EdgeKind::Routes));
+        assert!(has_edge(
+            &g,
+            "Gateway/checkout/edge",
+            "HTTPRoute/checkout/shop",
+            EdgeKind::Routes
+        ));
+        assert!(has_edge(
+            &g,
+            "HTTPRoute/checkout/shop",
+            "Service/checkout/web",
+            EdgeKind::Routes
+        ));
         // A path into a degraded Service is drawn as one, as an Ingress's is.
         let into_service = g
             .edges
@@ -4472,7 +5191,10 @@ mod tests {
         // The route itself, and nothing invented for it to point at — nor a
         // gateway nobody listed.
         assert_eq!(g.nodes.len(), before + 1);
-        assert!(!g.edges.iter().any(|e| e.from == "HTTPRoute/checkout/shop" || e.to == "HTTPRoute/checkout/shop"));
+        assert!(!g
+            .edges
+            .iter()
+            .any(|e| e.from == "HTTPRoute/checkout/shop" || e.to == "HTTPRoute/checkout/shop"));
     }
 
     #[test]
@@ -4483,46 +5205,85 @@ mod tests {
             serde_json::json!([]),
         );
         let mut without = shop();
-        apply_gateway_api(&mut without, &[], std::slice::from_ref(&route), &in_view(&["checkout"]));
-        assert!(!without.edges.iter().any(|e| e.to == "HTTPRoute/checkout/shop"));
+        apply_gateway_api(
+            &mut without,
+            &[],
+            std::slice::from_ref(&route),
+            &in_view(&["checkout"]),
+        );
+        assert!(!without
+            .edges
+            .iter()
+            .any(|e| e.to == "HTTPRoute/checkout/shop"));
 
         let mut with = shop();
-        apply_gateway_api(&mut with, &[gateway("infra", "edge", None)], &[route], &in_view(&["checkout", "infra"]));
-        assert!(has_edge(&with, "Gateway/infra/edge", "HTTPRoute/checkout/shop", EdgeKind::Routes));
+        apply_gateway_api(
+            &mut with,
+            &[gateway("infra", "edge", None)],
+            &[route],
+            &in_view(&["checkout", "infra"]),
+        );
+        assert!(has_edge(
+            &with,
+            "Gateway/infra/edge",
+            "HTTPRoute/checkout/shop",
+            EdgeKind::Routes
+        ));
         // A Service parent is a mesh route, not a gateway's.
-        assert_eq!(with.edges.iter().filter(|e| e.to == "HTTPRoute/checkout/shop").count(), 1);
+        assert_eq!(
+            with.edges
+                .iter()
+                .filter(|e| e.to == "HTTPRoute/checkout/shop")
+                .count(),
+            1
+        );
         // Nobody has said whether this gateway is programmed.
         assert_eq!(find(&with, "Gateway/infra/edge").health, Health::Unknown);
     }
 
     #[test]
     fn a_gateway_that_is_not_programmed_and_a_route_that_was_refused_are_failing() {
-        let mut route = http_route("shop", serde_json::json!([{"name": "edge"}]), serde_json::json!([]));
+        let mut route = http_route(
+            "shop",
+            serde_json::json!([{"name": "edge"}]),
+            serde_json::json!([]),
+        );
         route["status"] = serde_json::json!({"parents": [
             {"conditions": [{"type": "Accepted", "status": "True"}]},
             {"conditions": [{"type": "Accepted", "status": "False"}]},
         ]});
         let mut g = shop();
-        apply_gateway_api(&mut g, &[gateway("checkout", "edge", Some("False"))], &[route], &in_view(&["checkout"]));
+        apply_gateway_api(
+            &mut g,
+            &[gateway("checkout", "edge", Some("False"))],
+            &[route],
+            &in_view(&["checkout"]),
+        );
         assert_eq!(find(&g, "Gateway/checkout/edge").health, Health::Failing);
         assert_eq!(find(&g, "HTTPRoute/checkout/shop").health, Health::Failing);
         // The line from the gateway says what it leads to.
-        let to_route = g.edges.iter().find(|e| e.to == "HTTPRoute/checkout/shop").unwrap();
+        let to_route = g
+            .edges
+            .iter()
+            .find(|e| e.to == "HTTPRoute/checkout/shop")
+            .unwrap();
         assert_eq!(to_route.health, Health::Failing);
     }
 
     /// A client answering every request with `status` and a `Status` body.
     fn status_client(status: u16) -> kube::Client {
-        let service = tower::service_fn(move |_request: http::Request<kube::client::Body>| async move {
-            let body = serde_json::json!({"apiVersion": "v1", "kind": "Status", "status": "Failure", "code": status, "message": "gateways is forbidden"});
-            Ok::<_, std::convert::Infallible>(
-                http::Response::builder()
-                    .status(status)
-                    .header("content-type", "application/json")
-                    .body(kube::client::Body::from(body.to_string().into_bytes()))
-                    .unwrap(),
-            )
-        });
+        let service = tower::service_fn(
+            move |_request: http::Request<kube::client::Body>| async move {
+                let body = serde_json::json!({"apiVersion": "v1", "kind": "Status", "status": "Failure", "code": status, "message": "gateways is forbidden"});
+                Ok::<_, std::convert::Infallible>(
+                    http::Response::builder()
+                        .status(status)
+                        .header("content-type", "application/json")
+                        .body(kube::client::Body::from(body.to_string().into_bytes()))
+                        .unwrap(),
+                )
+            },
+        );
         kube::Client::new(service, "default")
     }
 
@@ -4546,13 +5307,22 @@ mod tests {
         // Accepted, but a backend it may not reach (no ReferenceGrant, a
         // missing Service): the detail pane says "Unresolved refs", and the
         // graph must not draw it as carrying traffic.
-        let mut route = http_route("shop", serde_json::json!([{"name": "edge"}]), serde_json::json!([]));
+        let mut route = http_route(
+            "shop",
+            serde_json::json!([{"name": "edge"}]),
+            serde_json::json!([]),
+        );
         route["status"] = serde_json::json!({"parents": [{"conditions": [
             {"type": "Accepted", "status": "True"},
             {"type": "ResolvedRefs", "status": "False", "reason": "RefNotPermitted"},
         ]}]});
         let mut g = shop();
-        apply_gateway_api(&mut g, &[gateway("checkout", "edge", Some("True"))], &[route], &in_view(&["checkout"]));
+        apply_gateway_api(
+            &mut g,
+            &[gateway("checkout", "edge", Some("True"))],
+            &[route],
+            &in_view(&["checkout"]),
+        );
         assert_eq!(find(&g, "HTTPRoute/checkout/shop").health, Health::Failing);
     }
 
@@ -4595,13 +5365,28 @@ mod tests {
             kind: "Gateway".into(),
             reason: "gateways.gateway.networking.k8s.io is forbidden".into(),
         });
-        apply_gateway_api(&mut g, &[], &[accepted_by_infra_edge("shop")], &in_view(&["checkout", "infra"]));
+        apply_gateway_api(
+            &mut g,
+            &[],
+            &[accepted_by_infra_edge("shop")],
+            &in_view(&["checkout", "infra"]),
+        );
         let gw = find(&g, "Gateway/infra/edge");
         assert_eq!(gw.lane, Lane::Gateway);
         assert_eq!(gw.detail, "Not readable");
         assert_eq!(gw.health, Health::Unknown);
-        assert!(has_edge(&g, "Gateway/infra/edge", "HTTPRoute/checkout/shop", EdgeKind::Routes));
-        assert!(has_edge(&g, "HTTPRoute/checkout/shop", "Service/checkout/web", EdgeKind::Routes));
+        assert!(has_edge(
+            &g,
+            "Gateway/infra/edge",
+            "HTTPRoute/checkout/shop",
+            EdgeKind::Routes
+        ));
+        assert!(has_edge(
+            &g,
+            "HTTPRoute/checkout/shop",
+            "Service/checkout/web",
+            EdgeKind::Routes
+        ));
     }
 
     #[test]
@@ -4609,11 +5394,21 @@ mod tests {
         // The shared-gateway layout: the Gateway lives in `infra`, which the
         // reader did not pick. Not a permission problem, and not said as one.
         let mut g = shop();
-        apply_gateway_api(&mut g, &[], &[accepted_by_infra_edge("shop")], &in_view(&["checkout"]));
+        apply_gateway_api(
+            &mut g,
+            &[],
+            &[accepted_by_infra_edge("shop")],
+            &in_view(&["checkout"]),
+        );
         let gw = find(&g, "Gateway/infra/edge");
         assert_eq!(gw.detail, "Not in view");
         assert_eq!(gw.health, Health::Unknown);
-        assert!(has_edge(&g, "Gateway/infra/edge", "HTTPRoute/checkout/shop", EdgeKind::Routes));
+        assert!(has_edge(
+            &g,
+            "Gateway/infra/edge",
+            "HTTPRoute/checkout/shop",
+            EdgeKind::Routes
+        ));
     }
 
     #[test]
@@ -4621,7 +5416,12 @@ mod tests {
         // Its namespace was listed and it was not in it: a route still
         // accepted for it is stale, and the graph says what it found.
         let mut g = shop();
-        apply_gateway_api(&mut g, &[], &[accepted_by_infra_edge("shop")], &in_view(&["checkout", "infra"]));
+        apply_gateway_api(
+            &mut g,
+            &[],
+            &[accepted_by_infra_edge("shop")],
+            &in_view(&["checkout", "infra"]),
+        );
         assert_eq!(find(&g, "Gateway/infra/edge").detail, "Not found");
     }
 
@@ -4631,12 +5431,31 @@ mod tests {
         apply_gateway_api(
             &mut g,
             &[],
-            &[accepted_by_infra_edge("shop"), accepted_by_infra_edge("cart")],
+            &[
+                accepted_by_infra_edge("shop"),
+                accepted_by_infra_edge("cart"),
+            ],
             &in_view(&["checkout"]),
         );
-        assert_eq!(g.nodes.iter().filter(|n| n.id == "Gateway/infra/edge").count(), 1);
-        assert!(has_edge(&g, "Gateway/infra/edge", "HTTPRoute/checkout/shop", EdgeKind::Routes));
-        assert!(has_edge(&g, "Gateway/infra/edge", "HTTPRoute/checkout/cart", EdgeKind::Routes));
+        assert_eq!(
+            g.nodes
+                .iter()
+                .filter(|n| n.id == "Gateway/infra/edge")
+                .count(),
+            1
+        );
+        assert!(has_edge(
+            &g,
+            "Gateway/infra/edge",
+            "HTTPRoute/checkout/shop",
+            EdgeKind::Routes
+        ));
+        assert!(has_edge(
+            &g,
+            "Gateway/infra/edge",
+            "HTTPRoute/checkout/cart",
+            EdgeKind::Routes
+        ));
     }
 
     #[test]
@@ -4646,8 +5465,7 @@ mod tests {
         // and not only when the list happens to put it second.
         let refused = || {
             let mut route = accepted_by_infra_edge("cart");
-            route["status"]["parents"][0]["conditions"] =
-                serde_json::json!([{"type": "Accepted", "status": "False", "reason": "NotAllowedByListeners"}]);
+            route["status"]["parents"][0]["conditions"] = serde_json::json!([{"type": "Accepted", "status": "False", "reason": "NotAllowedByListeners"}]);
             route
         };
         for routes in [
@@ -4656,9 +5474,25 @@ mod tests {
         ] {
             let mut g = shop();
             apply_gateway_api(&mut g, &[], &routes, &in_view(&["checkout"]));
-            assert_eq!(g.nodes.iter().filter(|n| n.id == "Gateway/infra/edge").count(), 1);
-            assert!(has_edge(&g, "Gateway/infra/edge", "HTTPRoute/checkout/shop", EdgeKind::Routes));
-            assert!(has_edge(&g, "Gateway/infra/edge", "HTTPRoute/checkout/cart", EdgeKind::Routes));
+            assert_eq!(
+                g.nodes
+                    .iter()
+                    .filter(|n| n.id == "Gateway/infra/edge")
+                    .count(),
+                1
+            );
+            assert!(has_edge(
+                &g,
+                "Gateway/infra/edge",
+                "HTTPRoute/checkout/shop",
+                EdgeKind::Routes
+            ));
+            assert!(has_edge(
+                &g,
+                "Gateway/infra/edge",
+                "HTTPRoute/checkout/cart",
+                EdgeKind::Routes
+            ));
         }
     }
 
@@ -4686,19 +5520,30 @@ mod tests {
 
     #[test]
     fn an_accepted_parent_in_the_route_s_own_namespace_defaults_as_the_api_does() {
-        let mut route = http_route("shop", serde_json::json!([{"name": "edge"}]), serde_json::json!([]));
+        let mut route = http_route(
+            "shop",
+            serde_json::json!([{"name": "edge"}]),
+            serde_json::json!([]),
+        );
         route["status"] = serde_json::json!({"parents": [{
             "parentRef": {"name": "edge"},
             "conditions": [{"type": "Accepted", "status": "True"}],
         }]});
         let mut g = shop();
-        g.unread.push(UnreadSource { namespace: "checkout".into(), kind: "Gateway".into(), reason: "forbidden".into() });
+        g.unread.push(UnreadSource {
+            namespace: "checkout".into(),
+            kind: "Gateway".into(),
+            reason: "forbidden".into(),
+        });
         apply_gateway_api(&mut g, &[], &[route], &in_view(&["checkout"]));
         assert_eq!(find(&g, "Gateway/checkout/edge").detail, "Not readable");
     }
 
     #[test]
     fn the_gateway_lane_is_named_for_the_screen() {
-        assert_eq!(serde_json::to_string(&Lane::Gateway).unwrap(), "\"gateway\"");
+        assert_eq!(
+            serde_json::to_string(&Lane::Gateway).unwrap(),
+            "\"gateway\""
+        );
     }
 }

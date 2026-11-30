@@ -104,9 +104,9 @@ pub fn valid_model_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 128
         && !id.starts_with('-')
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '/' | '@' | '[' | ']' | '-'))
+        && id.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '/' | '@' | '[' | ']' | '-')
+        })
 }
 
 /// One model a CLI offers: the `id` goes after its model flag, the `label` is
@@ -245,7 +245,11 @@ pub fn claude_command(
     mcp_config_path: &str,
     resume: Option<&str>,
 ) -> AgentCommand {
-    let mut args = claude_args(mcp_config_path, ["--append-system-prompt", BASE_SYSTEM_PROMPT], resume);
+    let mut args = claude_args(
+        mcp_config_path,
+        ["--append-system-prompt", BASE_SYSTEM_PROMPT],
+        resume,
+    );
     // `--` ends option parsing so a prompt that itself looks like a flag
     // (e.g. a pasted `--disallowedTools none`) can never be reinterpreted by
     // clap as overriding the flags above — it is always treated as the
@@ -273,7 +277,11 @@ pub fn claude_command_via_stdin(
 ) -> AgentCommand {
     AgentCommand {
         program: binary.to_string(),
-        args: claude_args(mcp_config_path, ["--append-system-prompt-file", system_prompt_file], resume),
+        args: claude_args(
+            mcp_config_path,
+            ["--append-system-prompt-file", system_prompt_file],
+            resume,
+        ),
         env: Vec::new(),
         stdin: None,
     }
@@ -281,7 +289,11 @@ pub fn claude_command_via_stdin(
 
 /// Every Claude flag but the prompt: the box both builders above share, so
 /// they cannot drift apart. `system_prompt` is the flag and its value.
-fn claude_args(mcp_config_path: &str, system_prompt: [&str; 2], resume: Option<&str>) -> Vec<String> {
+fn claude_args(
+    mcp_config_path: &str,
+    system_prompt: [&str; 2],
+    resume: Option<&str>,
+) -> Vec<String> {
     let mut args = vec![
         "-p".to_string(),
         "--output-format".to_string(),
@@ -363,7 +375,15 @@ pub fn codex_command(
     image_paths: &[String],
     resume: Option<&str>,
 ) -> AgentCommand {
-    codex_boxed(binary, prompt, mcp_url, token, empty_cwd, image_paths, resume)
+    codex_boxed(
+        binary,
+        prompt,
+        mcp_url,
+        token,
+        empty_cwd,
+        image_paths,
+        resume,
+    )
 }
 
 /// `codex_command` for a batch shim (`is_batch_shim`): the same argv with `-`
@@ -844,7 +864,10 @@ mod tests {
     /// every write.
     #[test]
     fn codex_command_hands_every_mcp_call_to_srelens_in_both_builders() {
-        let pair = ["-c", "mcp_servers.srelens.default_tools_approval_mode=\"approve\""];
+        let pair = [
+            "-c",
+            "mcp_servers.srelens.default_tools_approval_mode=\"approve\"",
+        ];
         let url = "http://127.0.0.1:8765/mcp";
         let fresh = codex_cmd();
         let resumed = codex_command("c", "hi", url, "t", "/e", &[], Some("thread-1"));
@@ -1223,8 +1246,14 @@ mod tests {
         for resume in [None, Some("sess-123")] {
             let mut expected = claude_command("b", "p", "/c", resume).args;
             expected.truncate(expected.len() - 2); // `--` and the prompt
-            let at = expected.iter().position(|a| a == "--append-system-prompt").unwrap();
-            expected.splice(at..at + 2, ["--append-system-prompt-file".to_string(), "/s".to_string()]);
+            let at = expected
+                .iter()
+                .position(|a| a == "--append-system-prompt")
+                .unwrap();
+            expected.splice(
+                at..at + 2,
+                ["--append-system-prompt-file".to_string(), "/s".to_string()],
+            );
             let cmd = claude_command_via_stdin("b", "/c", "/s", resume);
             assert_eq!(cmd.args, expected);
             assert!(!cmd.args.iter().any(|a| a == "--" || a.contains('\n')));
@@ -1237,11 +1266,25 @@ mod tests {
     fn codex_via_stdin_keeps_the_box_and_reads_the_prompt_from_stdin() {
         let images = ["/tmp/img1.png".to_string()];
         for resume in [None, Some("thread-1")] {
-            let mut expected =
-                codex_command("b", "PROMPT", "http://127.0.0.1:8765/mcp", "deadbeef", "/e", &images, resume);
+            let mut expected = codex_command(
+                "b",
+                "PROMPT",
+                "http://127.0.0.1:8765/mcp",
+                "deadbeef",
+                "/e",
+                &images,
+                resume,
+            );
             *expected.args.last_mut().unwrap() = "-".to_string();
             assert_eq!(
-                codex_command_via_stdin("b", "http://127.0.0.1:8765/mcp", "deadbeef", "/e", &images, resume),
+                codex_command_via_stdin(
+                    "b",
+                    "http://127.0.0.1:8765/mcp",
+                    "deadbeef",
+                    "/e",
+                    &images,
+                    resume
+                ),
                 expected
             );
         }
@@ -1249,10 +1292,23 @@ mod tests {
 
     #[test]
     fn model_ids_that_could_be_flags_or_junk_are_refused() {
-        for ok in ["sonnet", "gpt-5.6-sol", "claude-fable-5[1m]", "models/gemini-2.5-pro", "a@b:c"] {
+        for ok in [
+            "sonnet",
+            "gpt-5.6-sol",
+            "claude-fable-5[1m]",
+            "models/gemini-2.5-pro",
+            "a@b:c",
+        ] {
             assert!(valid_model_id(ok), "{ok:?} must be accepted");
         }
-        for bad in ["", "-x", "--dangerously-skip-permissions", "a b", "a\nb", &"x".repeat(129)] {
+        for bad in [
+            "",
+            "-x",
+            "--dangerously-skip-permissions",
+            "a b",
+            "a\nb",
+            &"x".repeat(129),
+        ] {
             assert!(!valid_model_id(bad), "{bad:?} must be refused");
         }
         assert!(valid_model_id(&"x".repeat(128)));
@@ -1272,9 +1328,21 @@ mod tests {
         ] {
             let with = plain.clone().with_model(kind, Some(model));
             assert_eq!(with.args[..3], [first, flag, model], "{kind:?}");
-            assert_eq!([&with.args[..1], &with.args[3..]].concat(), plain.args, "{kind:?}");
-            assert_eq!(with.args.last(), plain.args.last(), "{kind:?}: the prompt stays last");
-            assert_eq!((with.program, with.env, with.stdin), (plain.program, plain.env, plain.stdin), "{kind:?}");
+            assert_eq!(
+                [&with.args[..1], &with.args[3..]].concat(),
+                plain.args,
+                "{kind:?}"
+            );
+            assert_eq!(
+                with.args.last(),
+                plain.args.last(),
+                "{kind:?}: the prompt stays last"
+            );
+            assert_eq!(
+                (with.program, with.env, with.stdin),
+                (plain.program, plain.env, plain.stdin),
+                "{kind:?}"
+            );
         }
     }
 
@@ -1283,17 +1351,33 @@ mod tests {
     #[test]
     fn the_stdin_variants_take_the_model_flag_too() {
         let claude = claude_command_via_stdin("c", "/mcp.json", "/sys.txt", None);
-        assert_eq!(claude.with_model(AgentKind::Claude, Some("sonnet")).args[..3], ["-p", "--model", "sonnet"]);
+        assert_eq!(
+            claude.with_model(AgentKind::Claude, Some("sonnet")).args[..3],
+            ["-p", "--model", "sonnet"]
+        );
         let codex = codex_command_via_stdin("c", "http://127.0.0.1:1/mcp", "t", "/e", &[], None);
-        assert_eq!(codex.with_model(AgentKind::Codex, Some("gpt-5.6-luna")).args[..3], ["exec", "-m", "gpt-5.6-luna"]);
+        assert_eq!(
+            codex
+                .with_model(AgentKind::Codex, Some("gpt-5.6-luna"))
+                .args[..3],
+            ["exec", "-m", "gpt-5.6-luna"]
+        );
     }
 
     /// `codex exec resume` has no `-m` of its own, so the model rides in
     /// `exec`'s options, ahead of the subcommand.
     #[test]
     fn codex_puts_the_model_ahead_of_resume() {
-        let resumed = codex_command("c", "hi", "http://127.0.0.1:1/mcp", "t", "/e", &[], Some("thread-1"))
-            .with_model(AgentKind::Codex, Some("gpt-5.6-luna"));
+        let resumed = codex_command(
+            "c",
+            "hi",
+            "http://127.0.0.1:1/mcp",
+            "t",
+            "/e",
+            &[],
+            Some("thread-1"),
+        )
+        .with_model(AgentKind::Codex, Some("gpt-5.6-luna"));
         let model = resumed.args.iter().position(|a| a == "-m").unwrap();
         let resume = resumed.args.iter().position(|a| a == "resume").unwrap();
         assert!(model < resume, "{:?}", resumed.args);
@@ -1302,21 +1386,34 @@ mod tests {
     #[test]
     fn no_model_a_bad_one_or_the_native_agent_leaves_the_command_alone() {
         for (kind, plain) in [
-            (AgentKind::Claude, claude_command("c", "hi", "/mcp.json", None)),
+            (
+                AgentKind::Claude,
+                claude_command("c", "hi", "/mcp.json", None),
+            ),
             (AgentKind::Cursor, cursor_cmd()),
             (AgentKind::Codex, codex_cmd()),
         ] {
             assert_eq!(plain.clone().with_model(kind, None), plain, "{kind:?}");
-            assert_eq!(plain.clone().with_model(kind, Some("-x")), plain, "{kind:?}");
+            assert_eq!(
+                plain.clone().with_model(kind, Some("-x")),
+                plain,
+                "{kind:?}"
+            );
             assert_eq!(plain.clone().with_model(kind, Some("")), plain, "{kind:?}");
         }
         let plain = codex_cmd();
-        assert_eq!(plain.clone().with_model(AgentKind::Srelens, Some("sonnet")), plain);
+        assert_eq!(
+            plain.clone().with_model(AgentKind::Srelens, Some("sonnet")),
+            plain
+        );
     }
 
     #[test]
     fn only_codex_and_cursor_have_a_model_listing_command() {
-        assert_eq!(model_list_args(AgentKind::Codex), Some(&["debug", "models"][..]));
+        assert_eq!(
+            model_list_args(AgentKind::Codex),
+            Some(&["debug", "models"][..])
+        );
         assert_eq!(model_list_args(AgentKind::Cursor), Some(&["models"][..]));
         assert_eq!(model_list_args(AgentKind::Claude), None);
         assert_eq!(model_list_args(AgentKind::Srelens), None);

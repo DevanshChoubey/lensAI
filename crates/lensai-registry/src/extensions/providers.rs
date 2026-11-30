@@ -21,14 +21,14 @@
 //! [`ProviderTiming::poll`] for what is new, for as long as the view is open.
 use super::network::{self, Limits, RequestError, Scrub};
 use super::{resolve_app, AppPolicy, Installed, Store};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
 use lensai_plugin_host::{
     namespace_name, object_name, MetricUnit, ProviderKind, QueryLanguage, QueryTemplate,
     QueryValues, SecretStore, Variable, PROVIDER_KINDS,
 };
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};

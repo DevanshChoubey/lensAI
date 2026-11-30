@@ -141,7 +141,10 @@ pub trait AuditSink: Send + Sync {
     /// A chronological snapshot of every retained record, for a user-requested
     /// export. Sinks without a readable trail must refuse, not report no calls.
     fn retained(&self) -> std::io::Result<RetainedAudit> {
-        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "this audit sink has no readable trail"))
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "this audit sink has no readable trail",
+        ))
     }
 }
 
@@ -774,7 +777,11 @@ pub struct JsonlAuditLog {
 
 impl JsonlAuditLog {
     pub fn new(path: PathBuf, cap_bytes: u64) -> Self {
-        Self { path, cap_bytes, lock: Mutex::new(()) }
+        Self {
+            path,
+            cap_bytes,
+            lock: Mutex::new(()),
+        }
     }
 }
 
@@ -803,7 +810,9 @@ impl AuditSink for JsonlAuditLog {
             let length = file.metadata()?.len();
             for line in BufReader::new(file.take(length)).split(b'\n') {
                 let line = line?;
-                if line.iter().all(u8::is_ascii_whitespace) { continue; }
+                if line.iter().all(u8::is_ascii_whitespace) {
+                    continue;
+                }
                 match serde_json::from_slice::<Value>(&line) {
                     Ok(value) if value.is_object() => snapshot.entries.push(upgrade_record(value)),
                     _ => snapshot.skipped_lines += 1,
@@ -862,7 +871,10 @@ impl AuditSink for JsonlAuditLog {
                     std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(0o600));
             }
         } else {
-            eprintln!("srelens: could not write the capability audit log at {}", self.path.display());
+            eprintln!(
+                "srelens: could not write the capability audit log at {}",
+                self.path.display()
+            );
         }
     }
 }
@@ -886,7 +898,10 @@ mod tests {
         let out = redact(&args, true);
         assert_eq!(out["namespace"], json!("<redacted>"));
         assert_eq!(out["name"], json!("<redacted>"));
-        assert!(out.get("namespace").is_some(), "keys must survive redaction");
+        assert!(
+            out.get("namespace").is_some(),
+            "keys must survive redaction"
+        );
     }
 
     #[test]
@@ -1017,10 +1032,19 @@ mod tests {
         let path = dir.join("size.jsonl");
         let _ = std::fs::remove_file(&path);
         let log = JsonlAuditLog::new(path.clone(), u64::MAX);
-        log.record(AuditRecord { result_bytes: Some(1234), ..a_record() });
-        log.record(AuditRecord { result_bytes: None, ..a_record() });
+        log.record(AuditRecord {
+            result_bytes: Some(1234),
+            ..a_record()
+        });
+        log.record(AuditRecord {
+            result_bytes: None,
+            ..a_record()
+        });
         let body = std::fs::read_to_string(&path).unwrap();
-        let lines: Vec<Value> = body.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        let lines: Vec<Value> = body
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
         assert_eq!(lines[0]["resultBytes"], json!(1234));
         assert_eq!(lines[1].get("resultBytes"), Some(&Value::Null));
     }
@@ -1074,7 +1098,10 @@ mod tests {
     fn tail_of_a_missing_log_is_an_empty_trail_and_not_an_error() {
         let out = tail(std::path::Path::new("/nonexistent/srelens/audit.jsonl"), 50)
             .expect("an absent log is a fresh install, not a failure");
-        assert!(out.is_empty(), "a log that was never written is not an error");
+        assert!(
+            out.is_empty(),
+            "a log that was never written is not an error"
+        );
     }
 
     /// The finding: three distinct failures — `File::open`, `seek` and
@@ -1139,7 +1166,11 @@ mod tests {
         let out = tail(&path, 100_000).expect("a readable log is not an error");
 
         assert!(!out.is_empty());
-        assert_eq!(out[0]["tool"], json!("tool1999"), "newest entry must be present");
+        assert_eq!(
+            out[0]["tool"],
+            json!("tool1999"),
+            "newest entry must be present"
+        );
         assert!(
             out.iter().all(|e| e["tool"] != json!("tool0")),
             "the oldest entry must not be read at all"
@@ -1196,7 +1227,11 @@ mod tests {
         JsonlAuditLog::new(path.clone(), 1024 * 1024).record(a_record());
 
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600, "the audit log must not be group/world readable");
+        assert_eq!(
+            mode & 0o777,
+            0o600,
+            "the audit log must not be group/world readable"
+        );
     }
 
     /// An upgrade case: a log already on disk from a build that created it
@@ -1215,7 +1250,11 @@ mod tests {
         JsonlAuditLog::new(path.clone(), 1024 * 1024).record(a_record());
 
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600, "an existing loose log must be tightened");
+        assert_eq!(
+            mode & 0o777,
+            0o600,
+            "an existing loose log must be tightened"
+        );
     }
 
     #[test]
@@ -1242,7 +1281,10 @@ mod tests {
         }
         assert!(dir.join("b.jsonl.1").exists(), "expected a rotated file");
         let live = std::fs::metadata(&path).unwrap().len();
-        assert!(live <= 200 * 2, "live file should stay near the cap, was {live}");
+        assert!(
+            live <= 200 * 2,
+            "live file should stay near the cap, was {live}"
+        );
     }
 
     /// `k8s.updateConfigData` takes `kind: "Secret"` and a `data` map of
@@ -1277,7 +1319,11 @@ mod tests {
             "yaml": "apiVersion: v1\nkind: Secret\nstringData:\n  password: hunter2\n"
         });
         let out = redact(&args, false);
-        assert_eq!(out["context"], json!("prod"), "which cluster must stay visible");
+        assert_eq!(
+            out["context"],
+            json!("prod"),
+            "which cluster must stay visible"
+        );
         assert_eq!(out["yaml"], json!("<redacted>"));
     }
 
@@ -1355,11 +1401,16 @@ mod tests {
     #[test]
     fn app_job_input_values_and_echoed_errors_are_redacted() {
         let args = json!({"id":"org.example.app","context":"prod","namespace":"team","capability":"worker","inputs":{"credential":"private-value","image":"private/image:tag"}});
-        let redacted = redact(&args,false);
-        assert_eq!(redacted["namespace"],"team");
-        assert_eq!(redacted["inputs"]["credential"],REDACTED);
-        assert_eq!(redacted["inputs"]["image"],REDACTED);
-        assert!(!redact_error("worker rejected private-value for private/image:tag",&args,&redacted).contains("private-value"));
+        let redacted = redact(&args, false);
+        assert_eq!(redacted["namespace"], "team");
+        assert_eq!(redacted["inputs"]["credential"], REDACTED);
+        assert_eq!(redacted["inputs"]["image"], REDACTED);
+        assert!(!redact_error(
+            "worker rejected private-value for private/image:tag",
+            &args,
+            &redacted
+        )
+        .contains("private-value"));
     }
 
     #[test]
@@ -1409,7 +1460,8 @@ mod tests {
             ("org.example.app\nforged", None),
         ] {
             let args = json!({"action":"install","name":"spoofed","manifest":json!({"id":id}).to_string()});
-            let (_, _, resource) = describe_call_target("extensions.configure", &args, &redact(&args, false));
+            let (_, _, resource) =
+                describe_call_target("extensions.configure", &args, &redact(&args, false));
             assert_eq!(resource.as_deref(), expected);
         }
     }
@@ -1549,8 +1601,15 @@ mod tests {
         let redacted = redact(&args, true);
         let started = std::time::Instant::now();
         let out = redact_error("the vault is locked", &args, &redacted);
-        assert!(out == "the vault is locked", "a message holding no value is changed by the scrub");
-        assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+        assert!(
+            out == "the vault is locked",
+            "a message holding no value is changed by the scrub"
+        );
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     /// The other `extensions.configure` actions carry no settings. Keep the

@@ -23,9 +23,9 @@
 //! match, such as an unknown publisher or capability, a wildcard app ID or a host that is
 //! not one, is refused rather than quietly allowing or blocking nothing.
 use super::{Installed, Inventory, InventoryKey, InventoryLock, InventoryStore, TrustRoot};
+use lensai_plugin_host::{HostRule, Manifest, ManifestKind, NETWORK_HTTP};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_plugin_host::{HostRule, Manifest, ManifestKind, NETWORK_HTTP};
 use std::collections::BTreeSet;
 use std::sync::{Arc, RwLock};
 

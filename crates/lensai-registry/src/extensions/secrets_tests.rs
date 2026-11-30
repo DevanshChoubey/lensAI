@@ -4,10 +4,10 @@
 //! answer, errors, MCP and the audit log — carries the reference at most.
 use super::tests::{fake_core, manifest};
 use super::*;
-use serde_json::json;
 use lensai_plugin_host::{
     secret_key, secret_reference, SecretStore, SecretValue, SECRET_STORE_PERMISSION,
 };
+use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
@@ -617,15 +617,21 @@ async fn neither_mcp_nor_the_audit_log_ever_carries_the_value() {
     install(&reg, with_secret(declared())).await;
     let spy = Arc::new(Spy::default());
     let server = lensai_capability_mcp::McpServer::new(Arc::new(reg))
-        .with_policy(Arc::new(lensai_capability_mcp::policy::FlagGated::new(true, true)))
+        .with_policy(Arc::new(lensai_capability_mcp::policy::FlagGated::new(
+            true, true,
+        )))
         .with_audit(spy.clone());
     let call = |arguments: Value| json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"extension.secretStore","arguments":arguments}});
     let handle = |request: Value| {
         let server = &server;
         async move {
-            lensai_capability_mcp::stdio::handle_request(server, &request, lensai_capability_mcp::Transport::Stdio)
-                .await
-                .unwrap()
+            lensai_capability_mcp::stdio::handle_request(
+                server,
+                &request,
+                lensai_capability_mcp::Transport::Stdio,
+            )
+            .await
+            .unwrap()
         }
     };
     let stored = handle(call(
@@ -680,8 +686,10 @@ async fn a_settings_save_never_touches_a_stored_secret() {
 fn a_secret_is_refused_in_a_settable_position_at_install() {
     // `k8s.annotate`'s `value` takes a string or select setting; a secret
     // there would be written into a cluster object.
-    let mut value: Value =
-        serde_json::from_str(include_str!("../../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
+    let mut value: Value = serde_json::from_str(include_str!(
+        "../../../../testdata/backend/examples/extensions/argocd.json"
+    ))
+    .unwrap();
     // Required, so the only rule that can refuse it is the one about secrets.
     value["settings"] =
         json!([{"id":"token","type":"secret-reference","title":"Token","required":true}]);

@@ -5,11 +5,11 @@
 //! manifest whose range admits 0.3 may use none of them, and is told the version it
 //! needs; one that requires `^0.4` may use every one; and a 0.3 manifest that uses none —
 //! every signed release published so far — keeps installing.
-use serde_json::{json, Value};
 use lensai_plugin_host::{
     check_api_fields_in, matching_api_versions_in, negotiate_api_version, Manifest, ValidationCode,
     API_FIELDS, SUPPORTED_API_VERSIONS,
 };
+use serde_json::{json, Value};
 
 const READY: &str = ".status.conditions[?(@.type==\"Ready\")].status";
 
@@ -279,7 +279,10 @@ fn uses_of_0_5() -> Vec<(&'static str, Use)> {
                 .as_array_mut()
                 .unwrap()
                 .push(json!("k8s.streamLogs"));
-            v["capabilities"].as_array_mut().unwrap().push(json!({"name":"logs",
+            v["capabilities"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"name":"logs",
                 "title":"Logs","target":"k8s.streamLogs","inputs":[],
                 "arguments":{"resource":"applications","selector":".spec.selector"}}));
         }),
@@ -290,7 +293,10 @@ fn uses_of_0_5() -> Vec<(&'static str, Use)> {
                 .as_array_mut()
                 .unwrap()
                 .push(json!({"capability":"k8s.exec","namespaces":["argocd"]}));
-            v["capabilities"].as_array_mut().unwrap().push(json!({"name":"version",
+            v["capabilities"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"name":"version",
                 "title":"Argo CD version","target":"k8s.exec","inputs":[],
                 "arguments":{"command":["argocd","version","--client"]}}));
         }),
@@ -299,10 +305,14 @@ fn uses_of_0_5() -> Vec<(&'static str, Use)> {
 
 /// A `network.http` binding named `request` to `path` on one granted host.
 fn with_request(v: &mut Value, path: &str) {
-    v["permissions"].as_array_mut().unwrap().push(
-        json!({"capability":"network.http","hosts":["observability.example.com"]}),
-    );
-    v["capabilities"].as_array_mut().unwrap().push(json!({"name":"request",
+    v["permissions"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"capability":"network.http","hosts":["observability.example.com"]}));
+    v["capabilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name":"request",
         "title":"Query","target":"network.http","inputs":[],
         "arguments":{"url":"https://observability.example.com","path":path}}));
 }
@@ -513,7 +523,9 @@ fn every_0_6_addition_under_a_0_5_range_is_told_it_requires_api_0_6() {
             assert_eq!(error.code, ValidationCode::ApiIncompatible, "{error:?}");
             assert_eq!(error.path, "srelensApiVersion", "{error:?}");
             assert!(
-                error.message.contains("the executable kind in `kind` requires API 0.6.0")
+                error
+                    .message
+                    .contains("the executable kind in `kind` requires API 0.6.0")
                     && error.message.contains("admits API 0.5.0"),
                 "{error:?}"
             );

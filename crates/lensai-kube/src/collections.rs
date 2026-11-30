@@ -30,9 +30,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use kube::core::{Expression, Selector, SelectorExt};
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 /// The version of the stored collections document.
 pub const DOCUMENT_VERSION: u32 = 1;
@@ -114,11 +114,19 @@ pub struct Problem {
 
 impl Problem {
     fn on(field: &str, message: impl Into<String>) -> Self {
-        Self { field: field.into(), index: None, message: message.into() }
+        Self {
+            field: field.into(),
+            index: None,
+            message: message.into(),
+        }
     }
 
     fn at(field: &str, index: usize, message: impl Into<String>) -> Self {
-        Self { field: field.into(), index: Some(index), message: message.into() }
+        Self {
+            field: field.into(),
+            index: Some(index),
+            message: message.into(),
+        }
     }
 }
 
@@ -131,9 +139,15 @@ pub fn validate(collection: &Collection, taken: &[String]) -> Vec<Problem> {
     if name.is_empty() {
         problems.push(Problem::on("name", "Give the collection a name."));
     } else if name.chars().count() > MAX_NAME_CHARS {
-        problems.push(Problem::on("name", format!("A name can be at most {MAX_NAME_CHARS} characters.")));
+        problems.push(Problem::on(
+            "name",
+            format!("A name can be at most {MAX_NAME_CHARS} characters."),
+        ));
     } else if taken.iter().any(|other| other.trim() == name) {
-        problems.push(Problem::on("name", format!("There is already a collection called \"{name}\".")));
+        problems.push(Problem::on(
+            "name",
+            format!("There is already a collection called \"{name}\"."),
+        ));
     }
     if collection.description.chars().count() > MAX_DESCRIPTION_CHARS {
         problems.push(Problem::on(
@@ -148,7 +162,10 @@ pub fn validate(collection: &Collection, taken: &[String]) -> Vec<Problem> {
         ("patterns", &collection.patterns),
     ] {
         if list.len() > MAX_ENTRIES {
-            problems.push(Problem::on(field, format!("At most {MAX_ENTRIES} entries.")));
+            problems.push(Problem::on(
+                field,
+                format!("At most {MAX_ENTRIES} entries."),
+            ));
         }
     }
 
@@ -159,7 +176,11 @@ pub fn validate(collection: &Collection, taken: &[String]) -> Vec<Problem> {
             }
             for (i, member) in collection.members.iter().enumerate() {
                 if let Err(why) = check_name(member, NameRule::Label) {
-                    problems.push(Problem::at("members", i, format!("\"{member}\" is not a namespace name: {why}")));
+                    problems.push(Problem::at(
+                        "members",
+                        i,
+                        format!("\"{member}\" is not a namespace name: {why}"),
+                    ));
                 }
             }
         }
@@ -188,9 +209,15 @@ pub fn validate(collection: &Collection, taken: &[String]) -> Vec<Problem> {
 
     if let Some(filter) = &collection.resources {
         if filter.kinds.is_empty() {
-            problems.push(Problem::on("resources.kinds", "Choose at least one kind to filter."));
+            problems.push(Problem::on(
+                "resources.kinds",
+                "Choose at least one kind to filter.",
+            ));
         } else if filter.kinds.len() > MAX_ENTRIES {
-            problems.push(Problem::on("resources.kinds", format!("At most {MAX_ENTRIES} kinds.")));
+            problems.push(Problem::on(
+                "resources.kinds",
+                format!("At most {MAX_ENTRIES} kinds."),
+            ));
         }
         for (i, kind) in filter.kinds.iter().enumerate() {
             if let Err(why) = check_kind(kind) {
@@ -228,19 +255,32 @@ const REGEX_SIZE_LIMIT: usize = 1 << 20;
 /// A name expression compiled, or why it cannot be.
 pub fn compile_name_regex(text: &str) -> Result<regex::Regex, String> {
     if text.trim().is_empty() {
-        return Err("Give a regular expression for the names to show, such as ^payment- or canary.".into());
+        return Err(
+            "Give a regular expression for the names to show, such as ^payment- or canary.".into(),
+        );
     }
     if text.chars().count() > MAX_REGEX_CHARS {
-        return Err(format!("A regular expression can be at most {MAX_REGEX_CHARS} characters."));
+        return Err(format!(
+            "A regular expression can be at most {MAX_REGEX_CHARS} characters."
+        ));
     }
     regex::RegexBuilder::new(text)
         .size_limit(REGEX_SIZE_LIMIT)
         .build()
-        .map_err(|e| format!("\"{text}\" is not a regular expression this can use: {}", first_line(&e.to_string())))
+        .map_err(|e| {
+            format!(
+                "\"{text}\" is not a regular expression this can use: {}",
+                first_line(&e.to_string())
+            )
+        })
 }
 
 fn first_line(text: &str) -> &str {
-    text.lines().rev().find(|l| l.trim_start().starts_with("error:")).map(str::trim).unwrap_or(text)
+    text.lines()
+        .rev()
+        .find(|l| l.trim_start().starts_with("error:"))
+        .map(str::trim)
+        .unwrap_or(text)
 }
 
 /// Whether a filter's kind entry names the kind a list shows: `group/Kind`
@@ -270,7 +310,12 @@ fn names_kind(entry: &str, kind: &str, group: Option<&str>) -> bool {
 /// allows every name, so a list is narrowed only when every collection in
 /// force filters it; then a name is shown when any of their expressions is
 /// found in it. `filtered` says whether the list was narrowed at all.
-pub fn match_names(collections: &[Collection], kind: &str, group: Option<&str>, names: &[String]) -> NameMatches {
+pub fn match_names(
+    collections: &[Collection],
+    kind: &str,
+    group: Option<&str>,
+    names: &[String],
+) -> NameMatches {
     let mut expressions = Vec::new();
     let mut problems = Vec::new();
     let mut narrowing = Vec::new();
@@ -280,7 +325,12 @@ pub fn match_names(collections: &[Collection], kind: &str, group: Option<&str>, 
             .as_ref()
             .filter(|f| f.kinds.iter().any(|k| names_kind(k, kind, group)));
         let Some(filter) = filter else {
-            return NameMatches { filtered: false, matches: vec![true; names.len()], problems, narrowing: vec![] };
+            return NameMatches {
+                filtered: false,
+                matches: vec![true; names.len()],
+                problems,
+                narrowing: vec![],
+            };
         };
         narrowing.push(collection.name.clone());
         match compile_name_regex(&filter.name_regex) {
@@ -289,10 +339,23 @@ pub fn match_names(collections: &[Collection], kind: &str, group: Option<&str>, 
         }
     }
     if collections.is_empty() {
-        return NameMatches { filtered: false, matches: vec![true; names.len()], problems, narrowing };
+        return NameMatches {
+            filtered: false,
+            matches: vec![true; names.len()],
+            problems,
+            narrowing,
+        };
     }
-    let matches = names.iter().map(|name| expressions.iter().any(|re| re.is_match(name))).collect();
-    NameMatches { filtered: true, matches, problems, narrowing }
+    let matches = names
+        .iter()
+        .map(|name| expressions.iter().any(|re| re.is_match(name)))
+        .collect();
+    NameMatches {
+        filtered: true,
+        matches,
+        problems,
+        narrowing,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -329,7 +392,10 @@ pub(crate) fn check_name(name: &str, rule: NameRule) -> Result<(), String> {
         return Err(format!("it is longer than {max} characters"));
     }
     let allowed = |c: char| {
-        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || (matches!(rule, NameRule::Subdomain) && c == '.')
+        c.is_ascii_lowercase()
+            || c.is_ascii_digit()
+            || c == '-'
+            || (matches!(rule, NameRule::Subdomain) && c == '.')
     };
     if let Some(bad) = name.chars().find(|c| !allowed(*c)) {
         return Err(if bad.is_ascii_uppercase() {
@@ -349,10 +415,13 @@ pub(crate) fn check_name(name: &str, rule: NameRule) -> Result<(), String> {
 fn check_resource_member(member: &str) -> Result<(), String> {
     match member.split_once('/') {
         Some((namespace, name)) => {
-            check_name(namespace, NameRule::Label).map_err(|why| format!("has a namespace that is not valid: {why}"))?;
-            check_name(name, NameRule::Subdomain).map_err(|why| format!("is not a resource name: {why}"))
+            check_name(namespace, NameRule::Label)
+                .map_err(|why| format!("has a namespace that is not valid: {why}"))?;
+            check_name(name, NameRule::Subdomain)
+                .map_err(|why| format!("is not a resource name: {why}"))
         }
-        None => check_name(member, NameRule::Subdomain).map_err(|why| format!("is not a resource name: {why}")),
+        None => check_name(member, NameRule::Subdomain)
+            .map_err(|why| format!("is not a resource name: {why}")),
     }
 }
 
@@ -363,11 +432,15 @@ fn check_kind(kind: &str) -> Result<(), String> {
         return Err(format!("\"{kind}\" does not name a valid API group"));
     }
     if group.contains('/') || kind.matches('/').count() > 1 {
-        return Err(format!("\"{kind}\" has a version in it; write the group and kind only, e.g. apps/Deployment"));
+        return Err(format!(
+            "\"{kind}\" has a version in it; write the group and kind only, e.g. apps/Deployment"
+        ));
     }
     let first_upper = name.chars().next().is_some_and(|c| c.is_ascii_uppercase());
     if !first_upper || !name.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err(format!("\"{kind}\" is not a kind; kinds are written like Deployment"));
+        return Err(format!(
+            "\"{kind}\" is not a kind; kinds are written like Deployment"
+        ));
     }
     Ok(())
 }
@@ -383,7 +456,9 @@ fn check_pattern(pattern: &str) -> Result<(), String> {
         .chars()
         .find(|c| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '*')))
     {
-        return Err(format!("\"{pattern}\" may not contain {bad:?}; only letters, digits, -, ., _ and * are used."));
+        return Err(format!(
+            "\"{pattern}\" may not contain {bad:?}; only letters, digits, -, ., _ and * are used."
+        ));
     }
     Ok(())
 }
@@ -446,9 +521,9 @@ fn split_terms(text: &str) -> Result<Vec<&str>, String> {
         match c {
             '(' => depth += 1,
             ')' => {
-                depth = depth
-                    .checked_sub(1)
-                    .ok_or_else(|| "The selector closes a parenthesis it never opened.".to_string())?
+                depth = depth.checked_sub(1).ok_or_else(|| {
+                    "The selector closes a parenthesis it never opened.".to_string()
+                })?
             }
             ',' if depth == 0 => {
                 terms.push(&text[start..i]);
@@ -478,7 +553,12 @@ fn parse_term(term: &str) -> Result<Expression, String> {
             let inner = rest
                 .strip_prefix('(')
                 .and_then(|r| r.strip_suffix(')'))
-                .ok_or_else(|| format!("\"{term}\": the values after `{}` go in parentheses, e.g. (a,b).", word.trim()))?;
+                .ok_or_else(|| {
+                    format!(
+                        "\"{term}\": the values after `{}` go in parentheses, e.g. (a,b).",
+                        word.trim()
+                    )
+                })?;
             let values: BTreeSet<String> = inner
                 .split(',')
                 .map(|v| v.trim().to_string())
@@ -490,7 +570,11 @@ fn parse_term(term: &str) -> Result<Expression, String> {
             for value in &values {
                 check_label_value(value)?;
             }
-            return Ok(if negated { Expression::NotIn(key.into(), values) } else { Expression::In(key.into(), values) });
+            return Ok(if negated {
+                Expression::NotIn(key.into(), values)
+            } else {
+                Expression::In(key.into(), values)
+            });
         }
     }
     for (op, negated) in [("!=", true), ("==", false), ("=", false)] {
@@ -519,7 +603,9 @@ fn check_label_key(key: &str) -> Result<(), String> {
     };
     if let Some(prefix) = prefix {
         if prefix.is_empty() || check_name(prefix, NameRule::Subdomain).is_err() {
-            return Err(format!("\"{key}\" has a prefix that is not a valid DNS subdomain."));
+            return Err(format!(
+                "\"{key}\" has a prefix that is not a valid DNS subdomain."
+            ));
         }
     }
     if name.is_empty() {
@@ -544,7 +630,10 @@ fn check_label_text(text: &str) -> Result<(), String> {
     if text.len() > 63 {
         return Err("it is longer than 63 characters".into());
     }
-    if let Some(bad) = text.chars().find(|c| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))) {
+    if let Some(bad) = text
+        .chars()
+        .find(|c| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+    {
         return Err(format!("it may not contain {bad:?}"));
     }
     let edge = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
@@ -613,7 +702,11 @@ pub struct NamespaceResolution {
 /// Patterns and selectors then match only what was listed, and explicit
 /// members the listing lacks are kept rather than dropped: the view asks for
 /// them by name, which such credentials may well be allowed to do.
-pub fn resolve_namespaces(collections: &[Collection], listing: &[NamespaceItem], complete: bool) -> NamespaceResolution {
+pub fn resolve_namespaces(
+    collections: &[Collection],
+    listing: &[NamespaceItem],
+    complete: bool,
+) -> NamespaceResolution {
     let listed: HashSet<&str> = listing.iter().map(|n| n.name.as_str()).collect();
     let mut covered: HashSet<String> = HashSet::new();
     let mut unlisted: Vec<String> = Vec::new();
@@ -633,7 +726,12 @@ pub fn resolve_namespaces(collections: &[Collection], listing: &[NamespaceItem],
             if let Some(problem) = validate(collection, &[]).into_iter().next() {
                 return refused(problem.message);
             }
-            let selector = match collection.label_selector.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let selector = match collection
+                .label_selector
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 Some(text) => match parse_selector(text) {
                     Ok(selector) => Some(selector),
                     Err(why) => return refused(why),
@@ -649,7 +747,10 @@ pub fn resolve_namespaces(collections: &[Collection], listing: &[NamespaceItem],
                     members.contains(item.name.as_str())
                         || (has_rule
                             && (collection.patterns.is_empty()
-                                || collection.patterns.iter().any(|p| glob_match(p, &item.name)))
+                                || collection
+                                    .patterns
+                                    .iter()
+                                    .any(|p| glob_match(p, &item.name)))
                             && selector.as_ref().is_none_or(|s| s.matches(&item.labels)))
                 })
                 .map(|item| item.name.clone())
@@ -671,7 +772,10 @@ pub fn resolve_namespaces(collections: &[Collection], listing: &[NamespaceItem],
                     if status == MemberStatus::Unknown {
                         matched.push(m.clone());
                     }
-                    MemberCheck { name: m.clone(), status }
+                    MemberCheck {
+                        name: m.clone(),
+                        status,
+                    }
                 })
                 .collect();
 
@@ -680,7 +784,12 @@ pub fn resolve_namespaces(collections: &[Collection], listing: &[NamespaceItem],
                     unlisted.push(name.clone());
                 }
             }
-            CollectionMatch { name: collection.name.clone(), matched, members: checks, problem: None }
+            CollectionMatch {
+                name: collection.name.clone(),
+                matched,
+                members: checks,
+                problem: None,
+            }
         })
         .collect();
 
@@ -691,7 +800,11 @@ pub fn resolve_namespaces(collections: &[Collection], listing: &[NamespaceItem],
         .collect();
     namespaces.extend(unlisted);
 
-    NamespaceResolution { namespaces, collections: results, partial: !complete }
+    NamespaceResolution {
+        namespaces,
+        collections: results,
+        partial: !complete,
+    }
 }
 
 // -- capabilities ------------------------------------------------------------------
@@ -845,7 +958,9 @@ pub fn api_kinds(discovery: &kube::Discovery) -> Vec<ApiKind> {
 
 /// `k8s.listApiKinds` — the kinds a cluster serves that can be listed, for
 /// choosing which lists a collection narrows.
-pub fn list_api_kinds_capability(cache: std::sync::Arc<crate::client_cache::ClientCache>) -> Capability {
+pub fn list_api_kinds_capability(
+    cache: std::sync::Arc<crate::client_cache::ClientCache>,
+) -> Capability {
     Capability::typed::<ListApiKindsIn, ListApiKindsOut, _, _>(
         "k8s.listApiKinds",
         "list the kinds a cluster serves that can be listed (group, version, kind, plural, scope), from its API discovery",
@@ -886,7 +1001,10 @@ mod tests {
             .iter()
             .map(|(name, labels)| NamespaceItem {
                 name: (*name).into(),
-                labels: labels.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect(),
+                labels: labels
+                    .iter()
+                    .map(|(k, v)| ((*k).into(), (*v).into()))
+                    .collect(),
             })
             .collect()
     }
@@ -924,7 +1042,10 @@ mod tests {
     // -- selectors ------------------------------------------------------------
 
     fn selects(selector: &str, labels: &[(&str, &str)]) -> bool {
-        let labels: BTreeMap<String, String> = labels.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
+        let labels: BTreeMap<String, String> = labels
+            .iter()
+            .map(|(k, v)| ((*k).into(), (*v).into()))
+            .collect();
         parse_selector(selector).unwrap().matches(&labels)
     }
 
@@ -943,8 +1064,14 @@ mod tests {
         assert!(!selects("team", &[]));
         assert!(selects("!legacy", &[]));
         assert!(!selects("!legacy", &[("legacy", "true")]));
-        assert!(selects("team=platform,env in (prod,staging),!legacy", &[("team", "platform"), ("env", "prod")]));
-        assert!(selects("app.kubernetes.io/part-of=shop", &[("app.kubernetes.io/part-of", "shop")]));
+        assert!(selects(
+            "team=platform,env in (prod,staging),!legacy",
+            &[("team", "platform"), ("env", "prod")]
+        ));
+        assert!(selects(
+            "app.kubernetes.io/part-of=shop",
+            &[("app.kubernetes.io/part-of", "shop")]
+        ));
         assert!(selects("", &[]));
     }
 
@@ -983,7 +1110,10 @@ mod tests {
 
     #[test]
     fn refuses_a_missing_or_taken_name() {
-        assert_eq!(fields(&validate(&namespace_collection("  "), &[])), ["name"]);
+        assert_eq!(
+            fields(&validate(&namespace_collection("  "), &[])),
+            ["name"]
+        );
         let taken = validate(&namespace_collection("prod"), &strings(&["prod"]));
         assert_eq!(fields(&taken), ["name"]);
         assert!(taken[0].message.contains("already"));
@@ -1019,7 +1149,12 @@ mod tests {
         let mut c = namespace_collection("release");
         c.collection_type = CollectionType::Resource;
         assert_eq!(fields(&validate(&c, &[])), ["kinds"]);
-        c.kinds = strings(&["apps/Deployment", "Service", "apps/v1/Deployment", "deployment"]);
+        c.kinds = strings(&[
+            "apps/Deployment",
+            "Service",
+            "apps/v1/Deployment",
+            "deployment",
+        ]);
         c.members = strings(&["payment-service", "prod/order-service", "a/b/c"]);
         let problems = validate(&c, &[]);
         assert_eq!(fields(&problems), ["kinds", "kinds", "members"]);
@@ -1054,14 +1189,20 @@ mod tests {
     fn patterns_alone_match_any_pattern() {
         let mut c = namespace_collection("envs");
         c.patterns = strings(&["prod-*", "staging-*"]);
-        assert_eq!(names(&resolve_namespaces(&[c], &cluster(), true)), ["prod-eu", "prod-us", "staging-eu"]);
+        assert_eq!(
+            names(&resolve_namespaces(&[c], &cluster(), true)),
+            ["prod-eu", "prod-us", "staging-eu"]
+        );
     }
 
     #[test]
     fn a_selector_alone_matches_everything_it_selects() {
         let mut c = namespace_collection("shop");
         c.label_selector = Some("team=shop".into());
-        assert_eq!(names(&resolve_namespaces(&[c], &cluster(), true)), ["prod-eu", "staging-eu"]);
+        assert_eq!(
+            names(&resolve_namespaces(&[c], &cluster(), true)),
+            ["prod-eu", "staging-eu"]
+        );
     }
 
     #[test]
@@ -1069,7 +1210,10 @@ mod tests {
         let mut c = namespace_collection("prod shop");
         c.patterns = strings(&["prod-*"]);
         c.label_selector = Some("team=shop".into());
-        assert_eq!(names(&resolve_namespaces(&[c], &cluster(), true)), ["prod-eu"]);
+        assert_eq!(
+            names(&resolve_namespaces(&[c], &cluster(), true)),
+            ["prod-eu"]
+        );
     }
 
     /// The core rule: members are in whatever the patterns and selector say.
@@ -1079,14 +1223,20 @@ mod tests {
         c.patterns = strings(&["prod-*"]);
         c.label_selector = Some("team=shop".into());
         c.members = strings(&["shared-ingress"]);
-        assert_eq!(names(&resolve_namespaces(&[c], &cluster(), true)), ["prod-eu", "shared-ingress"]);
+        assert_eq!(
+            names(&resolve_namespaces(&[c], &cluster(), true)),
+            ["prod-eu", "shared-ingress"]
+        );
     }
 
     #[test]
     fn with_neither_rule_a_collection_is_its_members() {
         let mut c = namespace_collection("picked");
         c.members = strings(&["kube-system", "staging-eu"]);
-        assert_eq!(names(&resolve_namespaces(&[c], &cluster(), true)), ["staging-eu", "kube-system"]);
+        assert_eq!(
+            names(&resolve_namespaces(&[c], &cluster(), true)),
+            ["staging-eu", "kube-system"]
+        );
     }
 
     #[test]
@@ -1106,9 +1256,18 @@ mod tests {
         c.members = strings(&["prod-eu", "prod-ue", "prod-eu"]);
         let r = resolve_namespaces(&[c], &cluster(), true);
         assert_eq!(names(&r), ["prod-eu"]);
-        let checks: Vec<(&str, MemberStatus)> =
-            r.collections[0].members.iter().map(|m| (m.name.as_str(), m.status)).collect();
-        assert_eq!(checks, [("prod-eu", MemberStatus::Found), ("prod-ue", MemberStatus::Missing)]);
+        let checks: Vec<(&str, MemberStatus)> = r.collections[0]
+            .members
+            .iter()
+            .map(|m| (m.name.as_str(), m.status))
+            .collect();
+        assert_eq!(
+            checks,
+            [
+                ("prod-eu", MemberStatus::Found),
+                ("prod-ue", MemberStatus::Missing)
+            ]
+        );
     }
 
     /// Restricted credentials list only what they are known to see. A
@@ -1143,16 +1302,31 @@ mod tests {
         resource.kinds = strings(&["apps/Deployment"]);
         let r = resolve_namespaces(&[bad, resource], &cluster(), true);
         assert!(r.namespaces.is_empty());
-        assert!(r.collections[0].problem.as_deref().unwrap().contains("reserved"));
-        assert!(r.collections[1].problem.as_deref().unwrap().contains("not a namespace collection"));
+        assert!(r.collections[0]
+            .problem
+            .as_deref()
+            .unwrap()
+            .contains("reserved"));
+        assert!(r.collections[1]
+            .problem
+            .as_deref()
+            .unwrap()
+            .contains("not a namespace collection"));
     }
 
     #[test]
     fn resolves_five_thousand_namespaces_without_trouble() {
         let items: Vec<NamespaceItem> = (0..5000)
             .map(|i| NamespaceItem {
-                name: format!("team-{}-{}", i % 50, if i % 2 == 0 { "prod" } else { "staging" }),
-                labels: BTreeMap::from([("env".to_string(), if i % 2 == 0 { "prod" } else { "staging" }.to_string())]),
+                name: format!(
+                    "team-{}-{}",
+                    i % 50,
+                    if i % 2 == 0 { "prod" } else { "staging" }
+                ),
+                labels: BTreeMap::from([(
+                    "env".to_string(),
+                    if i % 2 == 0 { "prod" } else { "staging" }.to_string(),
+                )]),
             })
             .collect();
         let mut a = namespace_collection("prod");
@@ -1174,15 +1348,28 @@ mod tests {
     fn with_filter(name: &str, kinds: &[&str], regex: &str) -> Collection {
         let mut c = namespace_collection(name);
         c.patterns = strings(&["prod-*"]);
-        c.resources = Some(ResourceFilter { kinds: strings(kinds), name_regex: regex.into() });
+        c.resources = Some(ResourceFilter {
+            kinds: strings(kinds),
+            name_regex: regex.into(),
+        });
         c
     }
 
     fn shown(m: &NameMatches, names: &[&str]) -> Vec<String> {
-        names.iter().zip(&m.matches).filter(|(_, keep)| **keep).map(|(n, _)| n.to_string()).collect()
+        names
+            .iter()
+            .zip(&m.matches)
+            .filter(|(_, keep)| **keep)
+            .map(|(n, _)| n.to_string())
+            .collect()
     }
 
-    const NAMES: [&str; 4] = ["payment-service", "order-service", "radar-app", "radar-app-canary"];
+    const NAMES: [&str; 4] = [
+        "payment-service",
+        "order-service",
+        "radar-app",
+        "radar-app-canary",
+    ];
 
     #[test]
     fn a_filter_shows_the_names_its_expression_is_found_in() {
@@ -1191,7 +1378,13 @@ mod tests {
         assert!(m.filtered);
         assert_eq!(shown(&m, &NAMES), ["payment-service", "order-service"]);
         let canary = with_filter("prod", &["Deployment"], "canary");
-        assert_eq!(shown(&match_names(&[canary], "Deployment", None, &strings(&NAMES)), &NAMES), ["radar-app-canary"]);
+        assert_eq!(
+            shown(
+                &match_names(&[canary], "Deployment", None, &strings(&NAMES)),
+                &NAMES
+            ),
+            ["radar-app-canary"]
+        );
     }
 
     #[test]
@@ -1207,7 +1400,15 @@ mod tests {
     #[test]
     fn a_custom_kind_is_matched_by_its_group_too() {
         let c = with_filter("prod", &["apps/Deployment"], "^payment-");
-        assert!(!match_names(&[c.clone()], "Deployment", Some("acme.io"), &strings(&NAMES)).filtered);
+        assert!(
+            !match_names(
+                &[c.clone()],
+                "Deployment",
+                Some("acme.io"),
+                &strings(&NAMES)
+            )
+            .filtered
+        );
         let custom = with_filter("prod", &["acme.io/Deployment"], "^payment-");
         assert!(match_names(&[custom], "Deployment", Some("acme.io"), &strings(&NAMES)).filtered);
     }
@@ -1236,7 +1437,10 @@ mod tests {
         let a = with_filter("a", &["apps/Deployment"], "^payment-");
         let b = with_filter("b", &["apps/Deployment"], "canary$");
         assert_eq!(
-            shown(&match_names(&[a.clone(), b], "Deployment", None, &strings(&NAMES)), &NAMES),
+            shown(
+                &match_names(&[a.clone(), b], "Deployment", None, &strings(&NAMES)),
+                &NAMES
+            ),
             ["payment-service", "radar-app-canary"]
         );
         let plain = namespace_collection("plain");
@@ -1258,12 +1462,23 @@ mod tests {
         let problems = validate(&c, &[]);
         let fields: Vec<&str> = problems.iter().map(|p| p.field.as_str()).collect();
         assert_eq!(fields, ["resources.kinds", "resources.nameRegex"]);
-        c.resources = Some(ResourceFilter { kinds: strings(&["apps/v1/Deployment"]), name_regex: "(unclosed".into() });
+        c.resources = Some(ResourceFilter {
+            kinds: strings(&["apps/v1/Deployment"]),
+            name_regex: "(unclosed".into(),
+        });
         let problems = validate(&c, &[]);
         assert_eq!(problems[0].field, "resources.kinds");
         assert_eq!(problems[0].index, Some(0));
-        assert!(problems[1].message.contains("(unclosed"), "{}", problems[1].message);
-        assert!(validate(&with_filter("ok", &["apps/Deployment", "Service"], "^payment-"), &[]).is_empty());
+        assert!(
+            problems[1].message.contains("(unclosed"),
+            "{}",
+            problems[1].message
+        );
+        assert!(validate(
+            &with_filter("ok", &["apps/Deployment", "Service"], "^payment-"),
+            &[]
+        )
+        .is_empty());
     }
 
     #[test]
@@ -1282,10 +1497,23 @@ mod tests {
             "resources": {"kinds": ["apps/Deployment"], "nameRegex": "^payment-"},
         }))
         .unwrap();
-        assert_eq!(c.resources, Some(ResourceFilter { kinds: strings(&["apps/Deployment"]), name_regex: "^payment-".into() }));
-        assert_eq!(serde_json::to_value(&c).unwrap()["resources"]["nameRegex"], "^payment-");
-        let plain: Collection = serde_json::from_value(serde_json::json!({"name": "a", "type": "namespace"})).unwrap();
-        assert!(serde_json::to_value(&plain).unwrap().get("resources").is_none());
+        assert_eq!(
+            c.resources,
+            Some(ResourceFilter {
+                kinds: strings(&["apps/Deployment"]),
+                name_regex: "^payment-".into()
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(&c).unwrap()["resources"]["nameRegex"],
+            "^payment-"
+        );
+        let plain: Collection =
+            serde_json::from_value(serde_json::json!({"name": "a", "type": "namespace"})).unwrap();
+        assert!(serde_json::to_value(&plain)
+            .unwrap()
+            .get("resources")
+            .is_none());
     }
 
     #[tokio::test]
@@ -1317,9 +1545,10 @@ mod tests {
         .unwrap();
         assert_eq!(c.collection_type, CollectionType::Resource);
         assert_eq!(c.members, ["payment-service"]);
-        let ns: Collection =
-            serde_json::from_value(serde_json::json!({"name": "prod", "type": "namespace", "patterns": ["prod-*"]}))
-                .unwrap();
+        let ns: Collection = serde_json::from_value(
+            serde_json::json!({"name": "prod", "type": "namespace", "patterns": ["prod-*"]}),
+        )
+        .unwrap();
         assert_eq!(ns.label_selector, None);
         assert!(ns.members.is_empty());
     }

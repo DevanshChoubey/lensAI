@@ -18,17 +18,15 @@
 //! provider (#569) is the `logProvider` source (`providers`): it follows a
 //! LogQL query with the same frames a pod's `logs` source sends.
 
+mod operations;
 mod pods;
 mod providers;
-mod operations;
-pub(super) use pods::MAX_LINE_BYTES;
-pub use pods::{ExecConfirmed, PodTiming};
 #[cfg(test)]
 pub(super) use pods::MAX_LINES_PER_FRAME;
+pub(super) use pods::MAX_LINE_BYTES;
+pub use pods::{ExecConfirmed, PodTiming};
 
 use super::{columns, crd, read_contribution, resolver_app, Inventory, InventoryKey, Read, Store};
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use lensai_capability::audit::{AuditSink, NoopAudit};
 use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
 use lensai_kube::watch::{CustomWatchTarget, KindSignal};
@@ -38,6 +36,8 @@ use lensai_streams::app::{
     StreamWindow,
 };
 use lensai_streams::EventSink;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -81,7 +81,10 @@ pub struct OpenStreamIn {
 #[serde(tag = "kind", deny_unknown_fields)]
 pub enum StreamSourceIn {
     #[serde(rename = "operation")]
-    Operation { method: String, params: serde_json::Map<String, Value> },
+    Operation {
+        method: String,
+        params: serde_json::Map<String, Value>,
+    },
     /// Re-run a declared reader every `intervalSeconds` (5–300, default 15).
     #[serde(rename = "read")]
     Read {
@@ -308,8 +311,20 @@ pub struct ExtensionStreams {
 impl ExtensionStreams {
     /// A one-call native package boundary. The archive stays in owned bytes;
     /// small JSON metadata still uses the registry's existing audit path.
-    pub fn raw_package_registry(&self, registry: &Registry, id: &str, bytes: Vec<u8>) -> Result<Registry, CapabilityError> {
-        super::uploads::registry(registry, id, bytes, self.apps.clone(), self.core.clone(), self.secrets.clone())
+    pub fn raw_package_registry(
+        &self,
+        registry: &Registry,
+        id: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Registry, CapabilityError> {
+        super::uploads::registry(
+            registry,
+            id,
+            bytes,
+            self.apps.clone(),
+            self.core.clone(),
+            self.secrets.clone(),
+        )
     }
 
     /// Open a stream for one view, owned by no window. `input` is the
@@ -391,7 +406,9 @@ impl ExtensionStreams {
             ));
         }
         let (capability, interval_seconds) = match &input.source {
-            StreamSourceIn::Operation { .. } => return self.open_operation(sink, window, input).await,
+            StreamSourceIn::Operation { .. } => {
+                return self.open_operation(sink, window, input).await
+            }
             StreamSourceIn::Read {
                 capability,
                 interval_seconds,
@@ -1081,14 +1098,15 @@ pub(super) fn register(
 mod tests {
     use super::super::tests::{configure, fake_core, install, manifest};
     use super::*;
-    use serde_json::json;
     use lensai_streams::test_util::TestSink;
+    use serde_json::json;
     use std::path::{Path, PathBuf};
 
     /// What `@srelens/core` sends, byte for byte: `extensionStreams.test.ts`
     /// holds the wrapper to this same file.
-    const WRAPPER_PAYLOAD: &str =
-        include_str!("../../../../testdata/backend/packages/core/src/lib/extension-stream-open.json");
+    const WRAPPER_PAYLOAD: &str = include_str!(
+        "../../../../testdata/backend/packages/core/src/lib/extension-stream-open.json"
+    );
     const APP: &str = "org.example.argocd";
     const OTHER: &str = "org.example.second";
 
@@ -1129,7 +1147,9 @@ mod tests {
 
     #[tokio::test]
     async fn operation_streams_check_declared_method_inputs_and_pin_before_launch() {
-        use super::super::executable_tests::{install_scanner, install_package, package_with_binaries, scanner_manifest, SCANNER};
+        use super::super::executable_tests::{
+            install_package, install_scanner, package_with_binaries, scanner_manifest, SCANNER,
+        };
         use super::super::sidecars::fake::FakeSidecar;
         let dir = tempfile::tempdir().unwrap();
         let (path, _, streams) = setup(dir.path());
@@ -1138,22 +1158,45 @@ mod tests {
         source["srelensApiVersion"] = json!("^0.8");
         source["sidecar"]["operations"][0]["view"] = json!({"stream":true});
         let installed = install_package(&path, &package_with_binaries(&source)).unwrap();
-        let revision = installed.plugins.iter().find(|p| p.manifest.id == SCANNER).unwrap().revision;
+        let revision = installed
+            .plugins
+            .iter()
+            .find(|p| p.manifest.id == SCANNER)
+            .unwrap()
+            .revision;
         let fake = FakeSidecar::default();
         streams.app_tools().script_sidecars(Arc::new(fake.clone()));
         let sink = Arc::new(TestSink::default());
         let mut input = request(SCANNER, revision, "scan-view", "extstream:scan");
         input["namespace"] = json!("");
-        input["source"] = json!({"kind":"operation","method":"scan","params":{"image":"alpine:3.9"}});
-        for changed in [json!({"method":"status","params":{}}),json!({"method":"scan","params":{"image":"alpine","unknown":true}}),json!({"method":"scan","params":{"image":"alpine","clusterId":"other"}})] {
-            let mut invalid = input.clone(); invalid["source"].as_object_mut().unwrap().extend(changed.as_object().unwrap().clone());
+        input["source"] =
+            json!({"kind":"operation","method":"scan","params":{"image":"alpine:3.9"}});
+        for changed in [
+            json!({"method":"status","params":{}}),
+            json!({"method":"scan","params":{"image":"alpine","unknown":true}}),
+            json!({"method":"scan","params":{"image":"alpine","clusterId":"other"}}),
+        ] {
+            let mut invalid = input.clone();
+            invalid["source"]
+                .as_object_mut()
+                .unwrap()
+                .extend(changed.as_object().unwrap().clone());
             assert!(streams.open(sink.clone(), invalid).await.is_err());
         }
         assert_eq!(fake.launches(), 0);
-        let opened = streams.open(sink.clone(), input).await.expect("operation stream");
-        eventually("operation data", || types(&sink, "extstream:scan").contains(&"data".into())).await;
+        let opened = streams
+            .open(sink.clone(), input)
+            .await
+            .expect("operation stream");
+        eventually("operation data", || {
+            types(&sink, "extstream:scan").contains(&"data".into())
+        })
+        .await;
         assert!(streams.cancel(&opened.stream));
-        assert_eq!(types(&sink, "extstream:scan").last().map(String::as_str), Some("close"));
+        assert_eq!(
+            types(&sink, "extstream:scan").last().map(String::as_str),
+            Some("close")
+        );
     }
 
     async fn eventually(what: &str, check: impl Fn() -> bool) {
@@ -1592,8 +1635,9 @@ mod tests {
 
     // ---- The `watch` source (#566) ----
 
-    const WATCH_PAYLOAD: &str =
-        include_str!("../../../../testdata/backend/packages/core/src/lib/extension-stream-watch.json");
+    const WATCH_PAYLOAD: &str = include_str!(
+        "../../../../testdata/backend/packages/core/src/lib/extension-stream-watch.json"
+    );
 
     /// One step of a scripted watch session.
     #[derive(Clone)]

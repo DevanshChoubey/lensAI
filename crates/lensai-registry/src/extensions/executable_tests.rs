@@ -288,10 +288,5 @@ fn a_host_that_keeps_no_app_files_installs_no_executable_app() {
 
 fn configure_apps(apps: &Apps, input: Value) -> Result<Inventory, String> {
     let input = serde_json::from_value::<Configure>(input).map_err(|e| e.to_string())?;
-    super::configure(
-        apps,
-        fake_core(),
-        &lensai_plugin_host::NoSecretStore,
-        input,
-    )
+    super::configure(apps, fake_core(), &lensai_plugin_host::NoSecretStore, input)
 }

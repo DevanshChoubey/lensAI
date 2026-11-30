@@ -28,12 +28,12 @@ use kube::{
     api::{Patch, PatchParams},
     Client,
 };
-use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{json, Map, Value};
 use lensai_capability::{
     check_predicates, unmet, Annotations, Capability, CapabilityError, Impact, Predicate,
 };
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 /// Writes one fixed annotation key. Covers Flux's reconcile, force and reset

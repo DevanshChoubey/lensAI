@@ -23,17 +23,20 @@ pub(crate) mod network;
 pub(crate) mod package;
 #[cfg(test)]
 mod package_tests;
-mod uploads;
 mod panels;
 pub mod pods;
-mod providers;
 #[cfg(test)]
 mod pods_tests;
 #[cfg(test)]
 mod policy_tests;
+mod providers;
 mod resource;
 mod secret_store;
+mod uploads;
 pub use secret_store::{declares_secret_setting, SECRET_STORE_ANNOTATIONS};
+mod availability;
+pub(crate) mod jobs;
+mod operations;
 #[cfg(test)]
 mod secrets_tests;
 #[cfg(test)]
@@ -45,22 +48,19 @@ mod signing;
 mod store;
 pub mod streams;
 pub mod tools;
-mod operations;
-mod availability;
-pub(crate) mod jobs;
 #[cfg(test)]
 mod tools_tests;
 mod trust;
 #[cfg(test)]
 mod version_tests;
 use app_settings::{checked_settings, drop_secret_values, setting_scope};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
 use lensai_plugin_host::{
     Manifest, PluginHost, ValidationCode as Code, ValidationError, ValidationErrors,
 };
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -459,7 +459,9 @@ async fn resolve_app(
         .plugins
         .iter()
         .position(|plugin| plugin.manifest.id == id)
-        .ok_or_else(|| CapabilityError::Handler("Extension was removed; refresh the view".into()))?;
+        .ok_or_else(|| {
+            CapabilityError::Handler("Extension was removed; refresh the view".into())
+        })?;
     let plugin = &state.plugins[index];
     if let Some(reason) = &plugin.policy_blocked {
         return Err(CapabilityError::Handler(reason.clone()));
@@ -923,11 +925,24 @@ fn validate_app(
             continue;
         }
         if binding.target == "k8s.runJob" {
-            if manifest.kind != lensai_plugin_host::ManifestKind::Executable || core.get(&binding.target).is_none() {
-                problems.push(Code::UnsupportedTarget,format!("{at}.target"),"Jobs require an executable app and a host that provides k8s.runJob");
+            if manifest.kind != lensai_plugin_host::ManifestKind::Executable
+                || core.get(&binding.target).is_none()
+            {
+                problems.push(
+                    Code::UnsupportedTarget,
+                    format!("{at}.target"),
+                    "Jobs require an executable app and a host that provides k8s.runJob",
+                );
             }
-            if !binding.inputs.is_empty() || !binding.versions.is_empty() || !binding.json_path_overrides.is_empty() {
-                problems.push(Code::InvalidBinding,format!("{at}.inputs"),"Job bindings fix their template; caller values use declared inputNames");
+            if !binding.inputs.is_empty()
+                || !binding.versions.is_empty()
+                || !binding.json_path_overrides.is_empty()
+            {
+                problems.push(
+                    Code::InvalidBinding,
+                    format!("{at}.inputs"),
+                    "Job bindings fix their template; caller values use declared inputNames",
+                );
             }
             continue;
         }
@@ -966,7 +981,10 @@ fn validate_app(
             continue;
         }
         for (position, key) in binding.inputs.iter().enumerate() {
-            if key != "context" && key != "namespace" && !(key == "cursor" && binding.target == "k8s.listWorkloadImages") {
+            if key != "context"
+                && key != "namespace"
+                && !(key == "cursor" && binding.target == "k8s.listWorkloadImages")
+            {
                 problems.push(
                     Code::InvalidBinding,
                     format!("{at}.inputs[{position}]"),
@@ -976,8 +994,14 @@ fn validate_app(
         }
         let accepts = |key: &str| binding.inputs.iter().any(|input| input == key);
         if binding.target == "k8s.listWorkloadImages" {
-            if binding.arguments.len() != 1 || !matches!(binding.arguments.get("kind").and_then(Value::as_str), Some("Deployment" | "StatefulSet" | "DaemonSet"))
-                || !accepts("context") || !accepts("namespace") {
+            if binding.arguments.len() != 1
+                || !matches!(
+                    binding.arguments.get("kind").and_then(Value::as_str),
+                    Some("Deployment" | "StatefulSet" | "DaemonSet")
+                )
+                || !accepts("context")
+                || !accepts("namespace")
+            {
                 problems.push(Code::InvalidBinding, format!("{at}.arguments"), "A workload image reader fixes kind to Deployment, StatefulSet or DaemonSet and accepts context plus namespace only");
             }
             continue;
@@ -1978,7 +2002,11 @@ fn configure(
     // packages are: a directory that cannot be removed now is tried again with the
     // next change.
     if let Some(root) = &apps.data {
-        let installed: Vec<&str> = state.plugins.iter().map(|app| app.manifest.id.as_str()).collect();
+        let installed: Vec<&str> = state
+            .plugins
+            .iter()
+            .map(|app| app.manifest.id.as_str())
+            .collect();
         if let Err(error) = lensai_plugin_host::sidecar::data::prune(root, &installed) {
             log::warn!(
                 "could not remove an uninstalled app's data under {}: {error}",
@@ -1994,7 +2022,9 @@ fn configure(
     #[cfg(windows)]
     for id in uninstalled(&installed_before, &state) {
         if let Err(error) = lensai_plugin_host::sidecar::sandbox::delete_profile(id) {
-            log::warn!("could not delete the AppContainer profile of the uninstalled app {id}: {error}");
+            log::warn!(
+                "could not delete the AppContainer profile of the uninstalled app {id}: {error}"
+            );
         }
     }
     app_policy::govern(&mut state, policy.as_deref());
@@ -2076,7 +2106,11 @@ fn canonical(value: &Value) -> String {
                 "{{{}}}",
                 entries
                     .iter()
-                    .map(|(key, value)| format!("{}:{}", serde_json::to_string(key).unwrap(), canonical(value)))
+                    .map(|(key, value)| format!(
+                        "{}:{}",
+                        serde_json::to_string(key).unwrap(),
+                        canonical(value)
+                    ))
                     .collect::<Vec<_>>()
                     .join(",")
             )
@@ -2155,7 +2189,10 @@ fn access_items(manifest: &Manifest, grants: &[String]) -> std::collections::BTr
             continue;
         }
         if binding.target == "k8s.runJob" {
-            access.insert(format!("Run a scoped container Job with {}", reads(binding)));
+            access.insert(format!(
+                "Run a scoped container Job with {}",
+                reads(binding)
+            ));
             continue;
         }
         access.insert(format!(
@@ -2208,7 +2245,10 @@ fn access_items(manifest: &Manifest, grants: &[String]) -> std::collections::BTr
             .iter()
             .map(|predicate| {
                 let mut fields = serde_json::Map::new();
-                fields.insert("jsonPath".into(), Value::String(predicate.json_path.clone()));
+                fields.insert(
+                    "jsonPath".into(),
+                    Value::String(predicate.json_path.clone()),
+                );
                 if let Some(value) = &predicate.equals {
                     fields.insert("equals".into(), value.clone());
                 }
@@ -2302,7 +2342,9 @@ fn permission_diff(
     grants: &[String],
 ) -> PermissionDiff {
     let current = access_items(manifest, grants);
-    let old = previous.map(|(manifest, grants, _)| access_items(manifest, grants)).unwrap_or_default();
+    let old = previous
+        .map(|(manifest, grants, _)| access_items(manifest, grants))
+        .unwrap_or_default();
     PermissionDiff {
         previous_revision: previous.map(|(_, _, revision)| revision),
         added: current.difference(&old).cloned().collect(),
@@ -2382,8 +2424,20 @@ fn register_apps(
     // One snapshot of each granted reader, shared by table columns, dashboard
     // cards and a card's target page, so the three agree and list it once.
     let snapshots = columns::JoinCache::default();
-    columns::register(reg, path.clone(), core.clone(), cache.clone(), snapshots.clone());
-    cards::register(reg, path.clone(), core.clone(), cache.clone(), snapshots.clone());
+    columns::register(
+        reg,
+        path.clone(),
+        core.clone(),
+        cache.clone(),
+        snapshots.clone(),
+    );
+    cards::register(
+        reg,
+        path.clone(),
+        core.clone(),
+        cache.clone(),
+        snapshots.clone(),
+    );
     let p = path.clone();
     let s = secrets.clone();
     reg.register(Capability::typed::<Empty, Inventory, _, _>(
@@ -2509,7 +2563,13 @@ fn register_apps(
             )
         },
     ));
-    providers::register(reg, path.clone(), core.clone(), cache.clone(), secrets.clone());
+    providers::register(
+        reg,
+        path.clone(),
+        core.clone(),
+        cache.clone(),
+        secrets.clone(),
+    );
     let streams = streams::register(reg, &runtime, core, cache, snapshots, secrets);
     operations::register(reg, streams.clone());
     inspector::register(reg, path, streams.clone());
@@ -2537,11 +2597,7 @@ async fn read_contribution(
             "A dashboard card id is at most 64 characters".into(),
         ));
     }
-    cards::check_card_namespaces(
-        input.card.is_some(),
-        &input.namespace,
-        &input.namespaces,
-    )?;
+    cards::check_card_namespaces(input.card.is_some(), &input.namespace, &input.namespaces)?;
     if !input.namespace.is_empty()
         && (input.namespace.len() > 63
             || !input
@@ -2570,9 +2626,7 @@ async fn read_contribution(
     let plugin = state
         .plugins
         .iter()
-        .find(|p| {
-            p.manifest.id == input.id && p.enabled && p.revision == input.revision
-        })
+        .find(|p| p.manifest.id == input.id && p.enabled && p.revision == input.revision)
         .ok_or_else(|| {
             CapabilityError::Handler(
                 "Extension was disabled, removed or updated; refresh the view".into(),
@@ -2646,18 +2700,22 @@ async fn read_contribution(
         .transpose()
         .map_err(|e| CapabilityError::Handler(format!("status rules: {e}")))?
     {
-        if let Some(binding) = manifest.capabilities.iter_mut().find(|b| {
-            b.name == input.capability && b.target == "k8s.listCustomResource"
-        }) {
+        if let Some(binding) = manifest
+            .capabilities
+            .iter_mut()
+            .find(|b| b.name == input.capability && b.target == "k8s.listCustomResource")
+        {
             binding
                 .arguments
                 .insert(STATUS_RULES_ARGUMENT.into(), rules);
         }
     }
     if input.use_crd_columns {
-        if let Some(binding) = manifest.capabilities.iter_mut().find(|b| {
-            b.name == input.capability && b.target == "k8s.listCustomResource"
-        }) {
+        if let Some(binding) = manifest
+            .capabilities
+            .iter_mut()
+            .find(|b| b.name == input.capability && b.target == "k8s.listCustomResource")
+        {
             binding
                 .arguments
                 .insert("useCrdColumns".into(), json!(true));
@@ -2685,12 +2743,7 @@ async fn read_contribution(
     };
     let mut registry = Registry::new();
     let _registration = PluginHost::new(c)
-        .register_with_settings(
-            &mut registry,
-            manifest,
-            &plugin.grants,
-            &plugin.settings,
-        )
+        .register_with_settings(&mut registry, manifest, &plugin.grants, &plugin.settings)
         .map_err(CapabilityError::Handler)?;
     let mut args = json!({ "context": context });
     if let Some(cursor) = &input.cursor {
@@ -2747,8 +2800,8 @@ async fn read_contribution(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use serde_json::json;
     use lensai_capability::Registry;
+    use serde_json::json;
 
     /// The inventory's JSON Schema, which includes the manifest's, is what @srelens/core
     /// holds its extension types to (packages/core/src/lib/extensionTypes.test.ts). It
@@ -3150,7 +3203,11 @@ pub(crate) mod tests {
     pub(super) fn configure(path: &Path, input: Value) -> Result<Inventory, String> {
         let mut input = input;
         if input["action"] == "install" && input.get("reviewedRevision").is_none() {
-            if let Some(id) = input["manifest"].as_str().and_then(|source| Manifest::parse(source).ok()).map(|manifest| manifest.id) {
+            if let Some(id) = input["manifest"]
+                .as_str()
+                .and_then(|source| Manifest::parse(source).ok())
+                .map(|manifest| manifest.id)
+            {
                 if let Some(app) = read(path)?.plugins.iter().find(|app| app.manifest.id == id) {
                     input["reviewedRevision"] = json!(app.revision);
                 }
@@ -3171,24 +3228,55 @@ pub(crate) mod tests {
         let mut new = old.clone();
         old.permissions.push("k8s.listEvents".into());
         new.permissions.push("k8s.annotate".into());
-        let preview = permission_diff(Some((&old, &["k8s.listCustomResource".into(), "k8s.listEvents".into()][..], 7)), &new, &["k8s.listCustomResource".into(), "k8s.annotate".into()]);
+        let preview = permission_diff(
+            Some((
+                &old,
+                &["k8s.listCustomResource".into(), "k8s.listEvents".into()][..],
+                7,
+            )),
+            &new,
+            &["k8s.listCustomResource".into(), "k8s.annotate".into()],
+        );
         assert_eq!(preview.previous_revision, Some(7));
-        assert!(preview.added.iter().any(|entry| entry.contains("k8s.annotate")));
-        assert!(preview.removed.iter().any(|entry| entry.contains("k8s.listEvents")));
-        assert!(preview.unchanged.iter().any(|entry| entry.contains("k8s.listCustomResource")));
+        assert!(preview
+            .added
+            .iter()
+            .any(|entry| entry.contains("k8s.annotate")));
+        assert!(preview
+            .removed
+            .iter()
+            .any(|entry| entry.contains("k8s.listEvents")));
+        assert!(preview
+            .unchanged
+            .iter()
+            .any(|entry| entry.contains("k8s.listCustomResource")));
     }
     #[test]
     fn changing_a_reader_kind_or_bound_action_is_an_access_change_even_with_same_grants() {
         let mut old: Manifest = serde_json::from_str(&manifest()).unwrap();
         old.actions.push(serde_json::from_value(json!({"name":"renew","title":"Renew","target":"k8s.annotate","resource":"applications","arguments":{"key":"old"}})).unwrap());
         let mut next = old.clone();
-        next.capabilities[0].arguments.insert("kind".into(), json!("OtherApplication"));
+        next.capabilities[0]
+            .arguments
+            .insert("kind".into(), json!("OtherApplication"));
         next.actions[0].arguments.insert("key".into(), json!("new"));
         let grants = ["k8s.listCustomResource".into(), "k8s.annotate".into()];
         let diff = permission_diff(Some((&old, &grants, 4)), &next, &grants);
-        assert_eq!(diff.added.len(), 2, "reader kind and action scope changed: {diff:?}");
-        assert_eq!(diff.removed.len(), 2, "the old reader and action scopes were removed: {diff:?}");
-        assert_eq!(diff.unchanged.len(), 2, "grant names alone did not change: {diff:?}");
+        assert_eq!(
+            diff.added.len(),
+            2,
+            "reader kind and action scope changed: {diff:?}"
+        );
+        assert_eq!(
+            diff.removed.len(),
+            2,
+            "the old reader and action scopes were removed: {diff:?}"
+        );
+        assert_eq!(
+            diff.unchanged.len(),
+            2,
+            "grant names alone did not change: {diff:?}"
+        );
     }
     #[test]
     fn removing_an_enforced_action_precondition_is_reported_as_broader_access() {
@@ -3202,8 +3290,16 @@ pub(crate) mod tests {
         unguarded.actions[0].preconditions.clear();
         let grants = ["k8s.listCustomResource".into(), "k8s.annotate".into()];
         let diff = permission_diff(Some((&guarded, &grants, 3)), &unguarded, &grants);
-        assert_eq!(diff.added.len(), 1, "unguarded action must be new access: {diff:?}");
-        assert_eq!(diff.removed.len(), 1, "guarded action must be removed: {diff:?}");
+        assert_eq!(
+            diff.added.len(),
+            1,
+            "unguarded action must be new access: {diff:?}"
+        );
+        assert_eq!(
+            diff.removed.len(),
+            1,
+            "guarded action must be removed: {diff:?}"
+        );
     }
     #[tokio::test]
     async fn validation_previews_installed_access_and_stale_review_cannot_replace_it() {
@@ -3214,11 +3310,22 @@ pub(crate) mod tests {
         next["version"] = json!("0.3.0");
         let source = next.to_string();
         let reg = setup(&path);
-        let preview = reg.invoke("extensions.validate", json!({"manifest":source,"grants":["k8s.listCustomResource"]})).await.unwrap();
+        let preview = reg
+            .invoke(
+                "extensions.validate",
+                json!({"manifest":source,"grants":["k8s.listCustomResource"]}),
+            )
+            .await
+            .unwrap();
         assert_eq!(preview["errors"], json!([]));
         assert_eq!(preview["permissionDiff"]["previousRevision"], old_revision);
         let before = fs::read(&path).unwrap();
-        let refused = reg.invoke("extensions.configure", json!({"action":"install","manifest":source,"grants":["k8s.listCustomResource"]})).await;
+        let refused = reg
+            .invoke(
+                "extensions.configure",
+                json!({"action":"install","manifest":source,"grants":["k8s.listCustomResource"]}),
+            )
+            .await;
         assert!(refused.is_err());
         assert_eq!(fs::read(&path).unwrap(), before);
         let installed = reg.invoke("extensions.configure", json!({"action":"install","manifest":source,"grants":["k8s.listCustomResource"],"reviewedRevision":old_revision})).await.unwrap();
@@ -3782,8 +3889,10 @@ pub(crate) mod tests {
             lensai_kube::client_cache::ClientCache::new_many(vec![]),
             vec![],
         ));
-        let mut value: Value =
-            serde_json::from_str(include_str!("../../../testdata/backend/examples/extensions/flux.json")).unwrap();
+        let mut value: Value = serde_json::from_str(include_str!(
+            "../../../testdata/backend/examples/extensions/flux.json"
+        ))
+        .unwrap();
         let parsed = Manifest::parse(&value.to_string()).unwrap();
         let grants = parsed.permission_names();
         let without_events: Vec<_> = grants
@@ -3794,7 +3903,10 @@ pub(crate) mod tests {
         assert!(validate_app(&parsed, &grants, core.clone()).is_ok());
         assert!(validate_app(&parsed, &without_events, core.clone()).is_err());
         // The example's card targets this page; it would be refused first, for its own reason.
-        value["contributions"].as_object_mut().unwrap().remove("dashboardCards");
+        value["contributions"]
+            .as_object_mut()
+            .unwrap()
+            .remove("dashboardCards");
         value["contributions"]["pages"][1]["capability"] = json!("events");
         let invalid = Manifest::decode(&value.to_string()).unwrap();
         // The specific refusal: an event reader cannot back a table. Other
@@ -3879,8 +3991,10 @@ pub(crate) mod tests {
             lensai_kube::client_cache::ClientCache::new_many(vec![]),
             vec![],
         ));
-        let mut value: Value =
-            serde_json::from_str(include_str!("../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
+        let mut value: Value = serde_json::from_str(include_str!(
+            "../../../testdata/backend/examples/extensions/argocd.json"
+        ))
+        .unwrap();
         value["permissions"] = json!(["k8s.listCustomResource", "k8s.annotate"]);
         value["actions"] = json!([{
             "name":"refresh", "title":"Refresh", "target":"k8s.annotate", "resource":"applications",
@@ -4334,7 +4448,10 @@ pub(crate) mod tests {
         core.register(cap);
     }
     pub(super) fn install(path: &Path, core: Arc<Registry>) -> u64 {
-        let reviewed_revision = read(path).unwrap().plugins.iter()
+        let reviewed_revision = read(path)
+            .unwrap()
+            .plugins
+            .iter()
             .find(|app| app.manifest.id == "org.example.argocd")
             .map(|app| app.revision);
         mutate(
@@ -4668,8 +4785,14 @@ pub(crate) mod tests {
         assert!(job.requires_confirm && !job.read_only && !job.sensitive);
         let mcp = lensai_capability_mcp::McpServer::new(Arc::new(reg));
         assert_eq!(mcp.list_tools().len(), 20);
-        assert!(mcp.list_tools().iter().any(|tool| tool.name == "extensions.bindingAvailability"));
-        assert!(!mcp.list_tools().iter().any(|tool| tool.name == "extensions.callOperation"));
+        assert!(mcp
+            .list_tools()
+            .iter()
+            .any(|tool| tool.name == "extensions.bindingAvailability"));
+        assert!(!mcp
+            .list_tools()
+            .iter()
+            .any(|tool| tool.name == "extensions.callOperation"));
         use lensai_capability_mcp::{stdio::handle_request, Transport};
         for args in [
             json!({"action":"install","manifest":manifest(),"grants":["k8s.listCustomResource"]}),

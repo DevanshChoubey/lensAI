@@ -9,10 +9,10 @@
 //! - an update or rollback keeps only what the new manifest still accepts
 //!   (`Manifest::retain_settings`, called from `mutate`).
 use super::Installed;
-use serde_json::{Map, Value};
 use lensai_capability::settings::SettingType;
 use lensai_capability::Registry;
 use lensai_plugin_host::{secret_reference, Manifest, PluginHost, ValidationErrors};
+use serde_json::{Map, Value};
 use std::sync::Arc;
 
 /// The settings to store when a person saves `values`, or every reason not.

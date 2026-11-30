@@ -7,8 +7,8 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use http::Request;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -67,7 +67,10 @@ fn collect_refs(value: &Value, out: &mut Vec<String>) {
         Value::Object(map) => {
             for (k, v) in map {
                 if k == "$ref" {
-                    if let Some(name) = v.as_str().and_then(|s| s.strip_prefix("#/components/schemas/")) {
+                    if let Some(name) = v
+                        .as_str()
+                        .and_then(|s| s.strip_prefix("#/components/schemas/"))
+                    {
                         out.push(name.to_string());
                     }
                 } else {
@@ -122,7 +125,10 @@ pub fn open_api_schema_capability(cache: Arc<ClientCache>) -> Capability {
                     .map_err(|_| CapabilityError::Handler("openapi fetch timed out".into()))?
                     .map_err(|e| CapabilityError::Handler(e.to_string()))?;
 
-                let schemas = doc.pointer("/components/schemas").cloned().unwrap_or(Value::Null);
+                let schemas = doc
+                    .pointer("/components/schemas")
+                    .cloned()
+                    .unwrap_or(Value::Null);
                 let key = find_schema_key(&schemas, &group, &version, &input.kind);
 
                 // Prune to just the kind's schema + everything it references.
@@ -199,12 +205,14 @@ mod tests {
         assert_eq!(input.api_version, "v1");
         assert_eq!(input.kind, "Secret");
         // And the struct spelling is NOT also accepted, so nothing drifts back.
-        assert!(serde_json::from_value::<OpenApiSchemaIn>(serde_json::json!({
-            "context": "prod-eu",
-            "api_version": "v1",
-            "kind": "Secret",
-        }))
-        .is_err());
+        assert!(
+            serde_json::from_value::<OpenApiSchemaIn>(serde_json::json!({
+                "context": "prod-eu",
+                "api_version": "v1",
+                "kind": "Secret",
+            }))
+            .is_err()
+        );
     }
 
     #[test]

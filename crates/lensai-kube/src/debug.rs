@@ -20,10 +20,10 @@ use std::sync::Arc;
 use k8s_openapi::api::core::v1::Pod;
 use kube::api::{DeleteParams, Patch, PatchParams, PostParams, Preconditions};
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 use crate::client_cache::ClientCache;
 use crate::connect::request_timeout;
@@ -121,13 +121,20 @@ pub fn debug_pod_capability(cache: Arc<ClientCache>) -> Capability {
         move |input: DebugPodIn| {
             let cache = cache.clone();
             async move {
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
+                let client = cache
+                    .get(&input.context)
+                    .await
+                    .map_err(CapabilityError::Handler)?;
                 let api: Api<Pod> = Api::namespaced(client, &input.namespace);
                 let name = debug_container_name();
                 let patch = ephemeral_patch(&name, &input.image, input.target_container.as_deref());
                 tokio::time::timeout(
                     request_timeout(),
-                    api.patch_ephemeral_containers(&input.pod, &PatchParams::default(), &Patch::Strategic(patch)),
+                    api.patch_ephemeral_containers(
+                        &input.pod,
+                        &PatchParams::default(),
+                        &Patch::Strategic(patch),
+                    ),
                 )
                 .await
                 .map_err(|_| CapabilityError::Handler("debug pod timed out".into()))?
@@ -175,7 +182,10 @@ pub fn node_debug_pod_capability(cache: Arc<ClientCache>) -> Capability {
                 let spec = node_debug_pod_spec(&input.node, &image);
                 let pod: Pod = serde_json::from_value(spec)
                     .map_err(|e| CapabilityError::Handler(e.to_string()))?;
-                let client = cache.get(&input.context).await.map_err(CapabilityError::Handler)?;
+                let client = cache
+                    .get(&input.context)
+                    .await
+                    .map_err(CapabilityError::Handler)?;
                 let api: Api<Pod> = Api::namespaced(client, &namespace);
                 let created = tokio::time::timeout(
                     request_timeout(),
@@ -192,7 +202,11 @@ pub fn node_debug_pod_capability(cache: Arc<ClientCache>) -> Capability {
                     .metadata
                     .uid
                     .ok_or_else(|| CapabilityError::Handler("created pod has no uid".into()))?;
-                Ok(NodeDebugOut { namespace, pod, uid })
+                Ok(NodeDebugOut {
+                    namespace,
+                    pod,
+                    uid,
+                })
             }
         },
     )
@@ -268,7 +282,10 @@ mod tests {
         assert!(c.get("targetContainerName").is_none());
 
         let p = ephemeral_patch("debugger-2", "netshoot", Some("app"));
-        assert_eq!(p["spec"]["ephemeralContainers"][0]["targetContainerName"], "app");
+        assert_eq!(
+            p["spec"]["ephemeralContainers"][0]["targetContainerName"],
+            "app"
+        );
     }
 
     #[test]
@@ -292,13 +309,20 @@ mod tests {
         let c = &s.containers[0];
         assert_eq!(c.security_context.as_ref().unwrap().privileged, Some(true));
         // The pod just stays alive; nsenter is run via exec, not the entrypoint.
-        assert!(c.command.as_ref().unwrap().iter().any(|a| a.contains("sleep")));
+        assert!(c
+            .command
+            .as_ref()
+            .unwrap()
+            .iter()
+            .any(|a| a.contains("sleep")));
     }
 
     #[test]
     fn debug_container_name_is_dns_safe_and_prefixed() {
         let n = debug_container_name();
         assert!(n.starts_with("debugger-"));
-        assert!(n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
+        assert!(n
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
     }
 }

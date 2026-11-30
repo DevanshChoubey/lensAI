@@ -16,7 +16,10 @@ use tokio::sync::mpsc::Receiver;
 /// width and rows are the height — a pure helper so the mapping can't silently
 /// get swapped.
 pub fn terminal_size(cols: u16, rows: u16) -> TerminalSize {
-    TerminalSize { width: cols, height: rows }
+    TerminalSize {
+        width: cols,
+        height: rows,
+    }
 }
 
 use crate::client_cache::ClientCache;
@@ -40,7 +43,9 @@ pub fn shell_command(requested: Option<&str>) -> Vec<String> {
 /// `@srelens/core`, by the reader's own OS.
 fn interactive_shell(macos: bool) -> Vec<String> {
     let shells = if macos { "zsh bash" } else { "bash" };
-    let script = format!("for s in {shells}; do command -v $s >/dev/null 2>&1 && exec $s; done; exec /bin/sh");
+    let script = format!(
+        "for s in {shells}; do command -v $s >/dev/null 2>&1 && exec $s; done; exec /bin/sh"
+    );
     vec!["/bin/sh".into(), "-c".into(), script]
 }
 
@@ -59,7 +64,10 @@ pub fn container_running(pod: &Pod, container: Option<&str>) -> bool {
         })
     };
     status.container_statuses.as_deref().is_some_and(running)
-        || status.ephemeral_container_statuses.as_deref().is_some_and(running)
+        || status
+            .ephemeral_container_statuses
+            .as_deref()
+            .is_some_and(running)
 }
 
 /// Poll until `container` is running, or a deadline passes. Gives debug
@@ -100,10 +108,19 @@ async fn wait_for_running(
 /// classifies the sentence and a prefix of ours would hide it.
 pub fn status_error(status: Option<&Status>) -> Option<String> {
     let status = status?;
-    if !status.status.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("Failure")) {
+    if !status
+        .status
+        .as_deref()
+        .is_some_and(|s| s.eq_ignore_ascii_case("Failure"))
+    {
         return None;
     }
-    let said = |field: &Option<String>| field.as_deref().filter(|s| !s.is_empty()).map(str::to_string);
+    let said = |field: &Option<String>| {
+        field
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
     // A failure the cluster worded poorly is still a failure, so fall through
     // its own words before settling for ours — going silent here would restore
     // the blank pane this exists to prevent.
@@ -153,7 +170,9 @@ where
 
     // An explicit `command` (e.g. the node shell's `nsenter …`) overrides the
     // default login shell.
-    let command = command.filter(|c| !c.is_empty()).unwrap_or_else(|| shell_command(shell.as_deref()));
+    let command = command
+        .filter(|c| !c.is_empty())
+        .unwrap_or_else(|| shell_command(shell.as_deref()));
     let mut attached = api
         .exec(&pod, command, &params)
         .await
@@ -173,8 +192,12 @@ where
     // the join is what turns a shell that never started into a reason.
     let status = attached.take_status();
 
-    let mut stdout = attached.stdout().ok_or_else(|| "exec: no stdout".to_string())?;
-    let mut stdin = attached.stdin().ok_or_else(|| "exec: no stdin".to_string())?;
+    let mut stdout = attached
+        .stdout()
+        .ok_or_else(|| "exec: no stdout".to_string())?;
+    let mut stdin = attached
+        .stdin()
+        .ok_or_else(|| "exec: no stdin".to_string())?;
     let mut buf = vec![0u8; 8192];
     // Once the resize channel closes we stop polling it (a closed `recv()`
     // returns immediately, which would otherwise spin the `select!`). A closed
@@ -229,7 +252,10 @@ mod tests {
 
     #[test]
     fn shell_command_runs_an_explicit_shell_as_asked() {
-        assert_eq!(shell_command(Some("/bin/bash")), vec!["/bin/bash".to_string()]);
+        assert_eq!(
+            shell_command(Some("/bin/bash")),
+            vec!["/bin/bash".to_string()]
+        );
         assert_eq!(shell_command(Some("")), shell_command(None));
     }
 
@@ -265,7 +291,10 @@ mod tests {
             .stdin(std::fs::File::open(&stdin).unwrap())
             .output()
             .unwrap();
-        String::from_utf8(out.stdout).unwrap().trim_end().to_string()
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .trim_end()
+            .to_string()
     }
 
     #[cfg(unix)]
@@ -380,9 +409,15 @@ mod tests {
             "status": "Failure",
             "reason": "InternalError",
         }));
-        assert_eq!(status_error(Some(&no_message)).as_deref(), Some("InternalError"));
+        assert_eq!(
+            status_error(Some(&no_message)).as_deref(),
+            Some("InternalError")
+        );
 
         let wordless = status_with(serde_json::json!({ "status": "Failure" }));
-        assert_eq!(status_error(Some(&wordless)).as_deref(), Some("exec: command failed"));
+        assert_eq!(
+            status_error(Some(&wordless)).as_deref(),
+            Some("exec: command failed")
+        );
     }
 }

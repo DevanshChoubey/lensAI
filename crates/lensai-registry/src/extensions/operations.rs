@@ -1,9 +1,9 @@
 //! Native executable operations use the same checked path as installed-app tools.
 use super::{streams::ExtensionStreams, tools::AppTools};
+use lensai_capability::{Annotations, Capability, Registry};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use lensai_capability::{Annotations, Capability, Registry};
 use std::sync::Arc;
 
 #[derive(Deserialize, JsonSchema)]

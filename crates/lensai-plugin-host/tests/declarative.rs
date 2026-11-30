@@ -1,6 +1,6 @@
-use serde_json::{json, Value};
 use lensai_capability::{Annotations, Capability, Registry};
 use lensai_plugin_host::{Manifest, PluginHost};
+use serde_json::{json, Value};
 use std::sync::Arc;
 
 fn manifest() -> Value {
@@ -278,8 +278,14 @@ fn gitops_examples_bind_to_the_real_host_contract() {
 
 #[test]
 fn gitops_examples_declare_curated_inspector_panels() {
-    let flux = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/flux.json")).unwrap();
-    let argo = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
+    let flux = Manifest::parse(include_str!(
+        "../../../testdata/backend/examples/extensions/flux.json"
+    ))
+    .unwrap();
+    let argo = Manifest::parse(include_str!(
+        "../../../testdata/backend/examples/extensions/argocd.json"
+    ))
+    .unwrap();
     for kind in [
         "kustomize.toolkit.fluxcd.io/Kustomization",
         "helm.toolkit.fluxcd.io/HelmRelease",
@@ -300,8 +306,14 @@ fn gitops_examples_declare_curated_inspector_panels() {
 #[test]
 fn the_gitops_examples_resolve_status_with_rules_and_badge_workloads() {
     use lensai_capability::status::{first_match, resolve_status, NormalizedStatus as S};
-    let flux = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/flux.json")).unwrap();
-    let argo = Manifest::parse(include_str!("../../../testdata/backend/examples/extensions/argocd.json")).unwrap();
+    let flux = Manifest::parse(include_str!(
+        "../../../testdata/backend/examples/extensions/flux.json"
+    ))
+    .unwrap();
+    let argo = Manifest::parse(include_str!(
+        "../../../testdata/backend/examples/extensions/argocd.json"
+    ))
+    .unwrap();
     for manifest in [&flux, &argo] {
         // Migrated: no page counts by printer-column index any more, and
         // every custom-resource reader's kind has a resolver.
@@ -538,7 +550,10 @@ fn host_accepts_api_03_and_rejects_retired_api_lines() {
     for retired in ["^0.1", "^0.2"] {
         value["srelensApiVersion"] = json!(retired);
         let error = Manifest::parse(&value.to_string()).unwrap_err().to_string();
-        assert!(error.contains(&format!("requires API {retired}")), "{error}");
+        assert!(
+            error.contains(&format!("requires API {retired}")),
+            "{error}"
+        );
         assert!(error.contains("host supports 0.3.0"), "{error}");
     }
 }

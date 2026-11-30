@@ -56,9 +56,9 @@ fn identity_of(m: &MetricIdentifier) -> MetricIdentity {
 
 fn target(t: &MetricTarget) -> Known<HpaTarget> {
     let milli = |q: &Option<_>, field: &str| -> Result<Milli, String> {
-        let q: &lensai_kube::k8s_openapi::apimachinery::pkg::api::resource::Quantity = q
-            .as_ref()
-            .ok_or_else(|| format!("target type {} has no {field}", t.type_))?;
+        let q: &lensai_kube::k8s_openapi::apimachinery::pkg::api::resource::Quantity =
+            q.as_ref()
+                .ok_or_else(|| format!("target type {} has no {field}", t.type_))?;
         Milli::parse(&q.0).map_err(|e| format!("{field} {:?}: {e}", q.0))
     };
     let built = match t.type_.as_str() {

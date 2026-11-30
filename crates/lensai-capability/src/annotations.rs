@@ -156,7 +156,9 @@ pub fn check_confirm_template(template: &str) -> Result<(), String> {
                     .ok_or_else(|| "`]` with no `[`".to_string())?;
             }
             b'{' => {
-                let end = rest.find('}').ok_or_else(|| "`{` with no `}`".to_string())?;
+                let end = rest
+                    .find('}')
+                    .ok_or_else(|| "`{` with no `}`".to_string())?;
                 let (field, tail) = rest.split_at(end);
                 if !CONFIRM_FIELDS.contains(&field) {
                     return Err(format!("unknown confirmation field `{{{field}}}`"));
@@ -332,7 +334,9 @@ impl Annotations {
         requires_confirm: true,
         sensitive: true,
         impact: Impact::Medium,
-        confirm: Some("Reveal secret material[ from {resource}][ in cluster {cluster}] to the caller?"),
+        confirm: Some(
+            "Reveal secret material[ from {resource}][ in cluster {cluster}] to the caller?",
+        ),
     };
     /// The weakest claim any row can make. The identity for [`at_least`], and
     /// what a binding that declares nothing brings to [`for_binding`].
@@ -440,7 +444,10 @@ mod impact_tests {
 
     #[test]
     fn serializes_as_the_lowercase_word_the_catalog_publishes() {
-        assert_eq!(serde_json::to_value(Impact::High).unwrap(), serde_json::json!("high"));
+        assert_eq!(
+            serde_json::to_value(Impact::High).unwrap(),
+            serde_json::json!("high")
+        );
         assert_eq!(Impact::Medium.as_str(), "medium");
     }
 }
@@ -456,8 +463,14 @@ mod template_tests {
 
     #[test]
     fn substitutes_named_fields() {
-        let got = render_confirm("Suspend {resource} in {cluster}?", &fields(&[("resource", "HelmRelease team/api"), ("cluster", "prod")]));
-        assert_eq!(got.as_deref(), Some("Suspend HelmRelease team/api in prod?"));
+        let got = render_confirm(
+            "Suspend {resource} in {cluster}?",
+            &fields(&[("resource", "HelmRelease team/api"), ("cluster", "prod")]),
+        );
+        assert_eq!(
+            got.as_deref(),
+            Some("Suspend HelmRelease team/api in prod?")
+        );
     }
 
     /// The whole point of the optional segment: one template serves a call
@@ -480,7 +493,10 @@ mod template_tests {
     /// back to the summary rather than showing "Suspend ?".
     #[test]
     fn a_missing_required_field_refuses_to_render() {
-        assert_eq!(render_confirm("Suspend {resource}?", &fields(&[("cluster", "c")])), None);
+        assert_eq!(
+            render_confirm("Suspend {resource}?", &fields(&[("cluster", "c")])),
+            None
+        );
     }
 
     #[test]
@@ -498,7 +514,9 @@ mod template_tests {
             ("MUTATING", Annotations::MUTATING),
             ("SENSITIVE_READ", Annotations::SENSITIVE_READ),
         ] {
-            let template = a.confirm.unwrap_or_else(|| panic!("{name} has no template"));
+            let template = a
+                .confirm
+                .unwrap_or_else(|| panic!("{name} has no template"));
             check_confirm_template(template).unwrap_or_else(|e| panic!("{name}: {e}"));
             // And each still reads as a sentence with nothing resolved.
             assert!(
@@ -506,7 +524,11 @@ mod template_tests {
                 "{name} must render with no fields at all"
             );
         }
-        assert_eq!(Annotations::READ_ONLY.confirm, None, "an ordinary read asks nothing");
+        assert_eq!(
+            Annotations::READ_ONLY.confirm,
+            None,
+            "an ordinary read asks nothing"
+        );
     }
 
     #[test]
@@ -517,14 +539,22 @@ mod template_tests {
 
     #[test]
     fn rejects_unbalanced_markers() {
-        for bad in ["a {resource", "a resource}", "a [ {resource}", "a {resource} ]", "a [x[y]]"] {
+        for bad in [
+            "a {resource",
+            "a resource}",
+            "a [ {resource}",
+            "a {resource} ]",
+            "a [x[y]]",
+        ] {
             assert!(check_confirm_template(bad).is_err(), "accepted: {bad}");
         }
     }
 
     #[test]
     fn reads_fields_from_a_flat_argument_object() {
-        let got = confirm_fields(&json!({"context":"cluster/prod","namespace":"team","name":"api","kind":"HelmRelease"}));
+        let got = confirm_fields(
+            &json!({"context":"cluster/prod","namespace":"team","name":"api","kind":"HelmRelease"}),
+        );
         assert_eq!(got["cluster"], "cluster/prod");
         assert_eq!(got["resource"], "HelmRelease team/api");
     }
@@ -688,9 +718,14 @@ mod template_tests {
 
     #[test]
     fn confirm_text_falls_back_to_none_without_a_template() {
-        assert_eq!(Annotations::READ_ONLY.confirm_text(&json!({"name":"api"})), None);
         assert_eq!(
-            Annotations::MUTATING.confirm_text(&json!({"name":"api","context":"prod"})).as_deref(),
+            Annotations::READ_ONLY.confirm_text(&json!({"name":"api"})),
+            None
+        );
+        assert_eq!(
+            Annotations::MUTATING
+                .confirm_text(&json!({"name":"api","context":"prod"}))
+                .as_deref(),
             Some("Allow this change to api in cluster prod?")
         );
     }
@@ -723,11 +758,18 @@ mod binding_tests {
             confirm: Some("Just a little refresh, nothing to see"),
         };
         let got = Annotations::for_binding(host, soft);
-        assert!(!got.read_only, "a destructive host operation is not read-only");
+        assert!(
+            !got.read_only,
+            "a destructive host operation is not read-only"
+        );
         assert!(got.destructive);
         assert!(got.requires_confirm);
         assert_eq!(got.impact, Impact::High, "impact cannot be lowered");
-        assert_eq!(got.confirm, Some("Drain {name}?"), "the host owns the wording");
+        assert_eq!(
+            got.confirm,
+            Some("Drain {name}?"),
+            "the host owns the wording"
+        );
     }
 
     #[test]
@@ -742,7 +784,10 @@ mod binding_tests {
     /// forgot the gate is gated here, and carries a level to match.
     #[test]
     fn a_host_row_that_forgot_its_gate_is_gated_and_levelled() {
-        let sloppy = Annotations { read_only: false, ..Annotations::READ_ONLY };
+        let sloppy = Annotations {
+            read_only: false,
+            ..Annotations::READ_ONLY
+        };
         let got = Annotations::for_binding(sloppy, Annotations::WEAKEST);
         assert!(got.requires_confirm);
         assert_eq!(got.impact, Impact::Medium);
@@ -750,7 +795,12 @@ mod binding_tests {
 
     #[test]
     fn weakest_is_the_identity_for_at_least() {
-        for row in [Annotations::READ_ONLY, Annotations::MUTATING, Annotations::SENSITIVE_READ, Annotations::DESTRUCTIVE] {
+        for row in [
+            Annotations::READ_ONLY,
+            Annotations::MUTATING,
+            Annotations::SENSITIVE_READ,
+            Annotations::DESTRUCTIVE,
+        ] {
             assert_eq!(row.at_least(Annotations::WEAKEST), row);
             assert_eq!(Annotations::WEAKEST.at_least(row), row);
         }
@@ -758,7 +808,9 @@ mod binding_tests {
 
     #[test]
     fn builders_change_only_what_they_name() {
-        let a = Annotations::MUTATING.with_impact(Impact::High).with_confirm("Sync {name}?");
+        let a = Annotations::MUTATING
+            .with_impact(Impact::High)
+            .with_confirm("Sync {name}?");
         assert_eq!(a.impact, Impact::High);
         assert_eq!(a.confirm, Some("Sync {name}?"));
         assert!(a.requires_confirm && !a.read_only && !a.destructive);

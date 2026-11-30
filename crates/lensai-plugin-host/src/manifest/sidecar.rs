@@ -15,10 +15,10 @@
 //! see [`sidecar_operation_annotations`].
 use super::{identifier, label, unique, Manifest, ManifestKind};
 use crate::{ValidationCode as Code, ValidationErrors};
+use lensai_capability::Annotations;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use lensai_capability::Annotations;
 use std::collections::BTreeMap;
 
 const LABEL: &str =
@@ -375,8 +375,16 @@ pub(super) fn sidecar_problems(manifest: &Manifest, problems: &mut ValidationErr
         .collect();
     for (index, operation) in sidecar.operations.iter().enumerate() {
         let at = format!("sidecar.operations[{index}]");
-        if operation.view.as_ref().is_some_and(|view| view.auto_run && view.stream) {
-            problems.push(Code::InvalidValue, format!("{at}.view"), "A streaming operation requires an explicit Run");
+        if operation
+            .view
+            .as_ref()
+            .is_some_and(|view| view.auto_run && view.stream)
+        {
+            problems.push(
+                Code::InvalidValue,
+                format!("{at}.view"),
+                "A streaming operation requires an explicit Run",
+            );
         }
         if !identifier(&operation.name) {
             problems.push(Code::InvalidValue, format!("{at}.name"), IDENTIFIER);

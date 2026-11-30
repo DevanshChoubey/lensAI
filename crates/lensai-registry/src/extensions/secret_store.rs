@@ -15,14 +15,14 @@
 //! refusal is written without the value, and the input's `secret` refuses a
 //! value it cannot take without repeating it.
 use super::{read_under, write, Installed, Inventory, Store, TrustRoot};
-use schemars::JsonSchema;
-use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::Value;
 use lensai_capability::settings::SettingType;
 use lensai_capability::{Annotations, Capability, CapabilityError, Impact, Registry};
 use lensai_plugin_host::{
     secret_key, secret_reference, SecretStore, SecretValue, SECRET_STORE_PERMISSION,
 };
+use schemars::JsonSchema;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;

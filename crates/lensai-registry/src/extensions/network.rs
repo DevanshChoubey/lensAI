@@ -27,17 +27,17 @@
 //! - [`Limits`]: connect and total timeouts and a response size limit.
 use super::http_policy::{self, BodyError, UrlRules};
 use super::{AppPolicy, Installed};
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
-use reqwest::Url;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
 use lensai_capability::settings::SettingType;
 use lensai_capability::{Annotations, Capability, CapabilityError, Registry};
 use lensai_plugin_host::{
     Binding, HostRule, Manifest, PluginHost, SecretStore, ValidationCode as Code, ValidationErrors,
     NETWORK_HTTP,
 };
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
+use reqwest::Url;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;

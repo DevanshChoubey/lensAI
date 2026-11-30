@@ -2,8 +2,8 @@
 //! call, to apps installed before it changed as much as to new ones.
 use super::tests::{cache_delegating_example_labs, fake_core, manifest, signed_by_example_labs};
 use super::*;
-use serde_json::json;
 use lensai_kube::client_cache::ClientCache;
+use serde_json::json;
 
 fn policy(value: Value) -> AppPolicy {
     AppPolicy::parse(&value.to_string()).unwrap()
@@ -16,12 +16,7 @@ fn governed(dir: &Path, policy: &SharedPolicy) -> Apps {
 
 fn change(apps: &Apps, input: Value) -> Result<Inventory, String> {
     let input = serde_json::from_value::<Configure>(input).map_err(|e| e.to_string())?;
-    configure(
-        apps,
-        fake_core(),
-        &lensai_plugin_host::NoSecretStore,
-        input,
-    )
+    configure(apps, fake_core(), &lensai_plugin_host::NoSecretStore, input)
 }
 
 /// Why `result` was refused; a change that went through fails the test.
@@ -641,8 +636,10 @@ async fn a_provider_query_under_a_policy_reaches_only_hosts_its_ceiling_allows()
         "grants":["k8s.listCustomResource", "network.http"]});
     let revision = change(&apps, install).unwrap().plugins[0].revision;
     let registry = broker(&apps);
-    let query = |provider: &str| json!({"id":"org.example.argocd","revision":revision,"provider":provider,
-        "context":"cluster/a","namespace":"team","resourceKind":"apps/Deployment","name":"web"});
+    let query = |provider: &str| {
+        json!({"id":"org.example.argocd","revision":revision,"provider":provider,
+        "context":"cluster/a","namespace":"team","resourceKind":"apps/Deployment","name":"web"})
+    };
     let error = registry
         .invoke("extensions.queryProvider", query("outside"))
         .await
@@ -804,7 +801,11 @@ fn an_executable_app_is_refused_under_any_policy() {
     install_scanner(&dir.path().join("extensions.json"));
     let apps = governed(dir.path(), &SharedPolicy::default());
     let state = read(&*apps.inventory).unwrap();
-    let app = state.plugins.iter().find(|app| app.manifest.id == SCANNER).unwrap();
+    let app = state
+        .plugins
+        .iter()
+        .find(|app| app.manifest.id == SCANNER)
+        .unwrap();
     assert!(!app.enabled);
     assert_eq!(
         app.policy_blocked.as_deref(),

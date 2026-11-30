@@ -294,9 +294,7 @@ pub(super) fn recent_jobs(cron: &CronJob, jobs: &[Job], limit: usize) -> DetailS
     rows_section("Recent jobs", &["Job", "Started", "Result"], rows)
 }
 
-fn backend_text(
-    backend: &lensai_kube::k8s_openapi::api::networking::v1::IngressBackend,
-) -> String {
+fn backend_text(backend: &lensai_kube::k8s_openapi::api::networking::v1::IngressBackend) -> String {
     match (&backend.service, &backend.resource) {
         (Some(s), _) => {
             let port = s

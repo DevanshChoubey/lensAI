@@ -53,7 +53,11 @@ fn content_blocks(v: &serde_json::Value) -> Vec<serde_json::Value> {
 fn block_to_event(block: &serde_json::Value) -> Option<AgentEvent> {
     match block.get("type").and_then(|t| t.as_str()) {
         Some("text") => Some(AgentEvent::TextDelta {
-            text: block.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string(),
+            text: block
+                .get("text")
+                .and_then(|t| t.as_str())
+                .unwrap_or("")
+                .to_string(),
         }),
         // The `thinking` field is the documented key for this block, but we
         // fall back to `text` defensively in case a future CLI version
@@ -75,8 +79,16 @@ fn block_to_event(block: &serde_json::Value) -> Option<AgentEvent> {
                 .to_string(),
         }),
         Some("tool_use") => Some(AgentEvent::ToolCallStart {
-            id: block.get("id").and_then(|i| i.as_str()).unwrap_or("").to_string(),
-            tool: block.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string(),
+            id: block
+                .get("id")
+                .and_then(|i| i.as_str())
+                .unwrap_or("")
+                .to_string(),
+            tool: block
+                .get("name")
+                .and_then(|n| n.as_str())
+                .unwrap_or("")
+                .to_string(),
             args: block
                 .get("input")
                 .filter(|v| v.is_object())
@@ -91,7 +103,10 @@ fn tool_result(block: &serde_json::Value) -> Option<AgentEvent> {
     if block.get("type").and_then(|t| t.as_str()) != Some("tool_result") {
         return None;
     }
-    let is_error = block.get("is_error").and_then(|e| e.as_bool()).unwrap_or(false);
+    let is_error = block
+        .get("is_error")
+        .and_then(|e| e.as_bool())
+        .unwrap_or(false);
     let status = if !is_error {
         ToolStatus::Ok
     } else if crate::event::is_denial_text(&result_text(block)) {
@@ -102,7 +117,11 @@ fn tool_result(block: &serde_json::Value) -> Option<AgentEvent> {
         ToolStatus::Error
     };
     Some(AgentEvent::ToolResult {
-        id: block.get("tool_use_id").and_then(|i| i.as_str()).unwrap_or("").to_string(),
+        id: block
+            .get("tool_use_id")
+            .and_then(|i| i.as_str())
+            .unwrap_or("")
+            .to_string(),
         status,
         summary: crate::event::summarize_result(&result_text(block), is_error),
     })
@@ -163,7 +182,12 @@ mod tests {
         let out = parse_line(
             r#"{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"let me consider the options"}]}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::Thinking { text: "let me consider the options".into() }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::Thinking {
+                text: "let me consider the options".into()
+            }]
+        );
     }
 
     #[test]
@@ -196,11 +220,25 @@ mod tests {
         let ok = parse_line(
             r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":false}]}}"#,
         );
-        assert_eq!(ok, vec![AgentEvent::ToolResult { id: "t1".into(), status: ToolStatus::Ok, summary: None }]);
+        assert_eq!(
+            ok,
+            vec![AgentEvent::ToolResult {
+                id: "t1".into(),
+                status: ToolStatus::Ok,
+                summary: None
+            }]
+        );
         let err = parse_line(
             r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true}]}}"#,
         );
-        assert_eq!(err, vec![AgentEvent::ToolResult { id: "t1".into(), status: ToolStatus::Error, summary: None }]);
+        assert_eq!(
+            err,
+            vec![AgentEvent::ToolResult {
+                id: "t1".into(),
+                status: ToolStatus::Error,
+                summary: None
+            }]
+        );
     }
 
     /// #385: the row says what the result says.
@@ -211,7 +249,11 @@ mod tests {
         );
         assert_eq!(
             out,
-            vec![AgentEvent::ToolResult { id: "t3".into(), status: ToolStatus::Ok, summary: Some("2 pods".into()) }]
+            vec![AgentEvent::ToolResult {
+                id: "t3".into(),
+                status: ToolStatus::Ok,
+                summary: Some("2 pods".into())
+            }]
         );
     }
 
@@ -221,17 +263,34 @@ mod tests {
         let blocks = parse_line(
             r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":[{"type":"text","text":"consent denied: user declined `k8s.deletePod`"}]}]}}"#,
         );
-        assert_eq!(blocks, vec![AgentEvent::ToolResult { id: "t1".into(), status: ToolStatus::Denied, summary: Some("consent denied: user declined `k8s.deletePod`".into()) }]);
+        assert_eq!(
+            blocks,
+            vec![AgentEvent::ToolResult {
+                id: "t1".into(),
+                status: ToolStatus::Denied,
+                summary: Some("consent denied: user declined `k8s.deletePod`".into())
+            }]
+        );
         // …and a bare string.
         let bare = parse_line(
             r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t2","is_error":true,"content":"consent denied: user declined `k8s.scale`"}]}}"#,
         );
-        assert_eq!(bare, vec![AgentEvent::ToolResult { id: "t2".into(), status: ToolStatus::Denied, summary: Some("consent denied: user declined `k8s.scale`".into()) }]);
+        assert_eq!(
+            bare,
+            vec![AgentEvent::ToolResult {
+                id: "t2".into(),
+                status: ToolStatus::Denied,
+                summary: Some("consent denied: user declined `k8s.scale`".into())
+            }]
+        );
     }
 
     #[test]
     fn a_result_line_ends_the_turn() {
-        assert_eq!(parse_line(r#"{"type":"result","subtype":"success"}"#), vec![AgentEvent::TurnDone]);
+        assert_eq!(
+            parse_line(r#"{"type":"result","subtype":"success"}"#),
+            vec![AgentEvent::TurnDone]
+        );
     }
 
     #[test]
@@ -242,7 +301,9 @@ mod tests {
         assert_eq!(
             out,
             vec![
-                AgentEvent::Error { message: "Credit balance too low".into() },
+                AgentEvent::Error {
+                    message: "Credit balance too low".into()
+                },
                 AgentEvent::TurnDone,
             ]
         );
@@ -261,11 +322,17 @@ mod tests {
         let events: Vec<AgentEvent> = raw.lines().flat_map(parse_line).collect();
         // 2 text deltas, 1 tool call, 1 tool result, 1 turn-done.
         assert_eq!(
-            events.iter().filter(|e| matches!(e, AgentEvent::TextDelta { .. })).count(),
+            events
+                .iter()
+                .filter(|e| matches!(e, AgentEvent::TextDelta { .. }))
+                .count(),
             2
         );
         assert_eq!(
-            events.iter().filter(|e| matches!(e, AgentEvent::ToolCallStart { .. })).count(),
+            events
+                .iter()
+                .filter(|e| matches!(e, AgentEvent::ToolCallStart { .. }))
+                .count(),
             1
         );
         assert_eq!(
@@ -273,7 +340,10 @@ mod tests {
                 .iter()
                 .filter(|e| matches!(
                     e,
-                    AgentEvent::ToolResult { status: ToolStatus::Ok, .. }
+                    AgentEvent::ToolResult {
+                        status: ToolStatus::Ok,
+                        ..
+                    }
                 ))
                 .count(),
             1

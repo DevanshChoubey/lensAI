@@ -1,10 +1,10 @@
 //! The committed schema is what an SDK generates its types from and a sidecar
 //! validates against. It must equal what this crate's types generate.
 
-use serde_json::Value;
 use lensai_sidecar_protocol::{
     code, schema, schema_file, Kind, MAX_MESSAGE_BYTES, METHODS, SIDECAR_API_VERSIONS,
 };
+use serde_json::Value;
 use std::path::PathBuf;
 
 fn committed_path() -> PathBuf {

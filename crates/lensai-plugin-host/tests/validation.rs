@@ -1,7 +1,7 @@
 //! Manifest problems are reported together, each with a stable code and the JSON path
 //! of the value at fault, so an author can fix several in one pass.
-use serde_json::{json, Value};
 use lensai_plugin_host::{Manifest, ValidationCode, ValidationError};
+use serde_json::{json, Value};
 
 fn manifest() -> Value {
     json!({
@@ -1123,13 +1123,12 @@ fn an_argo_cd_tracking_id_only_links_to_an_argo_cd_application() {
     // The parser yields an Application's name; toward any other kind the
     // host would report a same-named Kustomization as the owner.
     let mut value = with_links();
-    value["capabilities"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"name":"kustomizations","title":"List Kustomizations",
+    value["capabilities"].as_array_mut().unwrap().push(
+        json!({"name":"kustomizations","title":"List Kustomizations",
             "target":"k8s.listCustomResource",
             "arguments":{"group":"kustomize.toolkit.fluxcd.io","kind":"Kustomization"},
-            "inputs":["context","namespace"]}));
+            "inputs":["context","namespace"]}),
+    );
     value["contributions"]["resourceLinks"][0]["to"] =
         json!("kustomize.toolkit.fluxcd.io/Kustomization");
     assert_eq!(

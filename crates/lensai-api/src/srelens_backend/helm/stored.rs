@@ -7,9 +7,9 @@
 //! 4.0.0, `info.go`, `chart/metadata.go`).
 
 use lensai_core::ReleaseStatus;
+use lensai_kube::k8s_openapi::serde_json;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
-use lensai_kube::k8s_openapi::serde_json;
 
 /// A release document. `M` is the manifest's type and `N` the notes'.
 #[derive(Deserialize)]

@@ -3,10 +3,10 @@
 //! moves when every task is waiting on a timer: a timeout fires at exactly its
 //! deadline, and a backoff is exactly its length.
 
-use serde_json::{json, Value};
 use lensai_plugin_host::sidecar::{
     Enforcement, Exit, LaunchError, Launched, Launcher, Limits, Process, SidecarCommand,
 };
+use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};

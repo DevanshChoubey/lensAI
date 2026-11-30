@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use k8s_openapi::api::apps::v1::StatefulSet;
 use kube::api::ListParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -80,10 +80,13 @@ pub fn list_statefulsets_capability(cache: Arc<ClientCache>) -> Capability {
                     .await
                     .map_err(CapabilityError::Handler)?;
                 let api: Api<StatefulSet> = crate::scoped_api(client, &input.namespace);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list statefulsets timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| {
+                            CapabilityError::Handler("list statefulsets timed out".into())
+                        })?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 Ok(ListStatefulSetsOut {
                     statefulsets: list.items.into_iter().map(summarise).collect(),
                 })

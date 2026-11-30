@@ -16,8 +16,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use flate2::read::GzDecoder;
 use lensai_core::zero_in_place;
-use serde::de::DeserializeOwned;
 use lensai_kube::k8s_openapi::serde_json;
+use serde::de::DeserializeOwned;
 use std::io::Read;
 
 /// The API server caps a Secret at 1 MiB; this allows base64's overhead on top of it.

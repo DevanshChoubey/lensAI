@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use k8s_openapi::api::apps::v1::{Deployment, ReplicaSet};
 use k8s_openapi::api::core::v1::PodTemplateSpec;
 use kube::api::{ListParams, PostParams};
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -77,10 +77,11 @@ pub fn list_deployments_capability(cache: Arc<ClientCache>) -> Capability {
                     .await
                     .map_err(CapabilityError::Handler)?;
                 let api: Api<Deployment> = crate::scoped_api(client, &input.namespace);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list deployments timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| CapabilityError::Handler("list deployments timed out".into()))?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 Ok(ListDeploymentsOut {
                     deployments: list.items.into_iter().map(summarise).collect(),
                 })
@@ -160,7 +161,12 @@ pub(crate) fn summarise_rs(rs: ReplicaSet) -> ReplicaSetSummary {
         .as_ref()
         .and_then(|s| s.template.as_ref())
         .and_then(|t| t.spec.as_ref())
-        .map(|p| p.containers.iter().filter_map(|c| c.image.clone()).collect())
+        .map(|p| {
+            p.containers
+                .iter()
+                .filter_map(|c| c.image.clone())
+                .collect()
+        })
         .unwrap_or_default();
     let change_cause = rs
         .metadata
@@ -201,7 +207,9 @@ pub(crate) fn owned_by_deployment(rs: &ReplicaSet, dep: &Deployment) -> bool {
 /// — both answers — or the failure, which is the listing's failure too (PR #810
 /// review). A list quietly fallen back to names would mark no revision as the
 /// one the Deployment runs, and present a failed call as a fact about it.
-pub(crate) fn owner_read(read: Option<Result<Option<Deployment>, kube::Error>>) -> Result<Option<Deployment>, String> {
+pub(crate) fn owner_read(
+    read: Option<Result<Option<Deployment>, kube::Error>>,
+) -> Result<Option<Deployment>, String> {
     match read {
         None => Err("reading the Deployment timed out".into()),
         Some(Err(e)) => Err(e.to_string()),
@@ -213,8 +221,14 @@ pub(crate) fn owner_read(read: Option<Result<Option<Deployment>, kube::Error>>) 
 /// them. With the Deployment read (`owner`), only its own ReplicaSets, and the
 /// one whose template it runs marked `current_template`; without it, by name,
 /// none marked.
-pub(crate) fn revision_rows(owner: Option<&Deployment>, owner_name: &str, rss: Vec<ReplicaSet>) -> Vec<ReplicaSetSummary> {
-    let running = owner.and_then(|dep| dep.spec.as_ref()).map(|spec| &spec.template);
+pub(crate) fn revision_rows(
+    owner: Option<&Deployment>,
+    owner_name: &str,
+    rss: Vec<ReplicaSet>,
+) -> Vec<ReplicaSetSummary> {
+    let running = owner
+        .and_then(|dep| dep.spec.as_ref())
+        .map(|spec| &spec.template);
     let mut rows: Vec<ReplicaSetSummary> = rss
         .into_iter()
         .filter(|rs| match owner {
@@ -251,7 +265,12 @@ pub(crate) const ROLLBACK_SKIPPED_ANNOTATIONS: &[&str] = &[
 
 /// The revision a ReplicaSet was rolled out as, when it says and says a number.
 pub(crate) fn revision_of(rs: &ReplicaSet) -> Option<i64> {
-    rs.metadata.annotations.as_ref()?.get(REVISION_ANNOTATION)?.parse().ok()
+    rs.metadata
+        .annotations
+        .as_ref()?
+        .get(REVISION_ANNOTATION)?
+        .parse()
+        .ok()
 }
 
 /// The ReplicaSet carrying `revision` (#389), or the refusal naming the
@@ -270,15 +289,27 @@ pub(crate) fn pick_revision<'a>(
     let listed = if have.is_empty() {
         "it has no revisions".to_string()
     } else {
-        format!("revisions: {}", have.iter().map(i64::to_string).collect::<Vec<_>>().join(", "))
+        format!(
+            "revisions: {}",
+            have.iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
     };
-    Err(format!("Deployment {namespace}/{name} has no revision {revision} ({listed})"))
+    Err(format!(
+        "Deployment {namespace}/{name} has no revision {revision} ({listed})"
+    ))
 }
 
 /// A revision's pod template as its Deployment would hold it: without the
 /// `pod-template-hash` label the controller adds to the ReplicaSet's copy.
 pub(crate) fn template_of(rs: &ReplicaSet) -> PodTemplateSpec {
-    let mut template = rs.spec.as_ref().and_then(|s| s.template.clone()).unwrap_or_default();
+    let mut template = rs
+        .spec
+        .as_ref()
+        .and_then(|s| s.template.clone())
+        .unwrap_or_default();
     if let Some(labels) = template.metadata.as_mut().and_then(|m| m.labels.as_mut()) {
         labels.remove("pod-template-hash");
     }
@@ -294,10 +325,14 @@ pub(crate) fn undo_refusal(dep: &Deployment, target: &ReplicaSet, revision: i64)
     let name = dep.metadata.name.as_deref().unwrap_or_default();
     let spec = dep.spec.as_ref()?;
     if spec.paused == Some(true) {
-        return Some(format!("Deployment {namespace}/{name} is paused; resume it before rolling back"));
+        return Some(format!(
+            "Deployment {namespace}/{name} is paused; resume it before rolling back"
+        ));
     }
     if spec.template == template_of(target) {
-        return Some(format!("Deployment {namespace}/{name} already runs revision {revision}"));
+        return Some(format!(
+            "Deployment {namespace}/{name} already runs revision {revision}"
+        ));
     }
     None
 }
@@ -312,10 +347,22 @@ pub(crate) fn rolled_back(mut dep: Deployment, target: &ReplicaSet) -> Deploymen
     }
     let skipped = |k: &String| ROLLBACK_SKIPPED_ANNOTATIONS.contains(&k.as_str());
     let mut annotations = std::collections::BTreeMap::new();
-    for (k, v) in dep.metadata.annotations.iter().flatten().filter(|(k, _)| skipped(k)) {
+    for (k, v) in dep
+        .metadata
+        .annotations
+        .iter()
+        .flatten()
+        .filter(|(k, _)| skipped(k))
+    {
         annotations.insert(k.clone(), v.clone());
     }
-    for (k, v) in target.metadata.annotations.iter().flatten().filter(|(k, _)| !skipped(k)) {
+    for (k, v) in target
+        .metadata
+        .annotations
+        .iter()
+        .flatten()
+        .filter(|(k, _)| !skipped(k))
+    {
         annotations.insert(k.clone(), v.clone());
     }
     dep.metadata.annotations = Some(annotations);
@@ -421,21 +468,26 @@ pub fn list_replicasets_capability(cache: Arc<ClientCache>) -> Capability {
                     .get(&input.context)
                     .await
                     .map_err(CapabilityError::Handler)?;
-                let deployments: Api<Deployment> = crate::scoped_api(client.clone(), &input.namespace);
+                let deployments: Api<Deployment> =
+                    crate::scoped_api(client.clone(), &input.namespace);
                 let api: Api<ReplicaSet> = crate::scoped_api(client, &input.namespace);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list replicasets timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| CapabilityError::Handler("list replicasets timed out".into()))?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 // The owner itself: it is what scopes the list to this
                 // Deployment's UID and says which revision it runs (PR #810
                 // review). Gone, the list is by name and marks none; a failed
                 // read is the listing's failure — see `owner_read`.
-                let read = tokio::time::timeout(request_timeout(), deployments.get_opt(&input.owner_name))
-                    .await
-                    .ok();
+                let read =
+                    tokio::time::timeout(request_timeout(), deployments.get_opt(&input.owner_name))
+                        .await
+                        .ok();
                 let owner = owner_read(read).map_err(CapabilityError::Handler)?;
-                Ok(ListReplicaSetsOut { replicasets: revision_rows(owner.as_ref(), &input.owner_name, list.items) })
+                Ok(ListReplicaSetsOut {
+                    replicasets: revision_rows(owner.as_ref(), &input.owner_name, list.items),
+                })
             }
         },
     )
@@ -484,16 +536,21 @@ mod tests {
 
     fn replicaset(name: &str, owner: &str, revision: &str) -> ReplicaSet {
         let mut annotations = std::collections::BTreeMap::new();
-        annotations.insert("deployment.kubernetes.io/revision".to_string(), revision.to_string());
+        annotations.insert(
+            "deployment.kubernetes.io/revision".to_string(),
+            revision.to_string(),
+        );
         ReplicaSet {
             metadata: kube::core::ObjectMeta {
                 name: Some(name.into()),
                 annotations: Some(annotations),
-                owner_references: Some(vec![k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference {
-                    kind: "Deployment".into(),
-                    name: owner.into(),
-                    ..Default::default()
-                }]),
+                owner_references: Some(vec![
+                    k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference {
+                        kind: "Deployment".into(),
+                        name: owner.into(),
+                        ..Default::default()
+                    },
+                ]),
                 ..Default::default()
             },
             spec: Some(ReplicaSetSpec {
@@ -534,26 +591,45 @@ mod tests {
         rs.spec.as_mut().unwrap().template = Some(PodTemplateSpec {
             spec: Some(PodSpec {
                 containers: vec![
-                    Container { name: "api".into(), image: Some("api:1.4.2".into()), ..Default::default() },
-                    Container { name: "proxy".into(), image: Some("envoy:1.30".into()), ..Default::default() },
+                    Container {
+                        name: "api".into(),
+                        image: Some("api:1.4.2".into()),
+                        ..Default::default()
+                    },
+                    Container {
+                        name: "proxy".into(),
+                        image: Some("envoy:1.30".into()),
+                        ..Default::default()
+                    },
                 ],
                 ..Default::default()
             }),
             ..Default::default()
         });
         let s = summarise_rs(rs);
-        assert_eq!(s.images, vec!["api:1.4.2".to_string(), "envoy:1.30".to_string()]);
+        assert_eq!(
+            s.images,
+            vec!["api:1.4.2".to_string(), "envoy:1.30".to_string()]
+        );
         assert_eq!(s.change_cause.as_deref(), Some("bump api"));
 
         let plain = summarise_rs(replicaset("web-def", "web", "6"));
         assert!(plain.images.is_empty());
         assert_eq!(plain.change_cause, None);
         let json = serde_json::to_value(&plain).unwrap();
-        assert!(json.get("changeCause").is_none(), "an unset change-cause is omitted: {json}");
+        assert!(
+            json.get("changeCause").is_none(),
+            "an unset change-cause is omitted: {json}"
+        );
     }
 
     fn annotations(pairs: &[(&str, &str)]) -> Option<std::collections::BTreeMap<String, String>> {
-        Some(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect())
+        Some(
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        )
     }
 
     fn template(image: &str, hash: Option<&str>) -> PodTemplateSpec {
@@ -562,9 +638,16 @@ mod tests {
             labels.insert("pod-template-hash".into(), hash.into());
         }
         PodTemplateSpec {
-            metadata: Some(kube::core::ObjectMeta { labels: Some(labels), ..Default::default() }),
+            metadata: Some(kube::core::ObjectMeta {
+                labels: Some(labels),
+                ..Default::default()
+            }),
             spec: Some(PodSpec {
-                containers: vec![Container { name: "api".into(), image: Some(image.into()), ..Default::default() }],
+                containers: vec![Container {
+                    name: "api".into(),
+                    image: Some(image.into()),
+                    ..Default::default()
+                }],
                 ..Default::default()
             }),
         }
@@ -579,7 +662,10 @@ mod tests {
                 annotations: annotations(notes),
                 ..Default::default()
             },
-            spec: Some(DeploymentSpec { template: template(image, None), ..Default::default() }),
+            spec: Some(DeploymentSpec {
+                template: template(image, None),
+                ..Default::default()
+            }),
             status: None,
         }
     }
@@ -612,10 +698,19 @@ mod tests {
     #[test]
     fn a_deployments_revisions_are_its_own_not_a_deleted_namesakes() {
         let dep = deploy_with_uid("api:3", "u-new");
-        assert!(owned_by_deployment(&with_owner_uid(rs_at(1, "api:1", &[]), "u-new"), &dep));
-        assert!(!owned_by_deployment(&with_owner_uid(rs_at(1, "api:0", &[]), "u-old"), &dep));
+        assert!(owned_by_deployment(
+            &with_owner_uid(rs_at(1, "api:1", &[]), "u-new"),
+            &dep
+        ));
+        assert!(!owned_by_deployment(
+            &with_owner_uid(rs_at(1, "api:0", &[]), "u-old"),
+            &dep
+        ));
         // Read without a uid, a Deployment falls back to its name.
-        assert!(owned_by_deployment(&rs_at(1, "api:1", &[]), &deploy_at("api:3", &[])));
+        assert!(owned_by_deployment(
+            &rs_at(1, "api:1", &[]),
+            &deploy_at("api:3", &[])
+        ));
     }
 
     /// PR #810 review: the newest ReplicaSet is not always the template the
@@ -634,7 +729,10 @@ mod tests {
                 with_owner_uid(rs_at(9, "api:9", &[]), "u-old"),
             ],
         );
-        let seen: Vec<(&str, bool)> = rows.iter().map(|r| (r.revision.as_str(), r.current_template)).collect();
+        let seen: Vec<(&str, bool)> = rows
+            .iter()
+            .map(|r| (r.revision.as_str(), r.current_template))
+            .collect();
         assert_eq!(seen, vec![("3", false), ("2", true), ("1", false)]);
     }
 
@@ -644,10 +742,13 @@ mod tests {
     /// really gone (`None`, an answer) lists by name.
     #[test]
     fn a_failed_owner_read_fails_the_listing_and_only_a_missing_owner_falls_back() {
-        assert!(owner_read(Some(Ok(Some(deploy_at("api:1", &[]))))).unwrap().is_some());
+        assert!(owner_read(Some(Ok(Some(deploy_at("api:1", &[])))))
+            .unwrap()
+            .is_some());
         assert!(owner_read(Some(Ok(None))).unwrap().is_none());
         let forbidden = kube::Error::Api(Box::new(
-            kube::core::Status::failure("deployments.apps \"web\" is forbidden", "Forbidden").with_code(403),
+            kube::core::Status::failure("deployments.apps \"web\" is forbidden", "Forbidden")
+                .with_code(403),
         ));
         let refused = owner_read(Some(Err(forbidden))).unwrap_err();
         assert!(refused.to_lowercase().contains("forbidden"), "{refused}");
@@ -656,15 +757,33 @@ mod tests {
 
     #[test]
     fn revision_rows_without_the_deployment_fall_back_to_its_name_and_mark_none() {
-        let rows = revision_rows(None, "web", vec![rs_at(1, "api:1", &[]), rs_at(2, "api:2", &[])]);
-        let seen: Vec<(&str, bool)> = rows.iter().map(|r| (r.revision.as_str(), r.current_template)).collect();
+        let rows = revision_rows(
+            None,
+            "web",
+            vec![rs_at(1, "api:1", &[]), rs_at(2, "api:2", &[])],
+        );
+        let seen: Vec<(&str, bool)> = rows
+            .iter()
+            .map(|r| (r.revision.as_str(), r.current_template))
+            .collect();
         assert_eq!(seen, vec![("2", false), ("1", false)]);
     }
 
     #[test]
     fn picks_the_replicaset_carrying_the_revision_or_names_the_ones_there_are() {
-        let rss = vec![rs_at(3, "api:3", &[]), rs_at(2, "api:2", &[]), rs_at(1, "api:1", &[])];
-        assert_eq!(pick_revision(&rss, "shop", "web", 2).unwrap().metadata.name.as_deref(), Some("web-h2"));
+        let rss = vec![
+            rs_at(3, "api:3", &[]),
+            rs_at(2, "api:2", &[]),
+            rs_at(1, "api:1", &[]),
+        ];
+        assert_eq!(
+            pick_revision(&rss, "shop", "web", 2)
+                .unwrap()
+                .metadata
+                .name
+                .as_deref(),
+            Some("web-h2")
+        );
         assert_eq!(
             pick_revision(&rss, "shop", "web", 7).unwrap_err(),
             "Deployment shop/web has no revision 7 (revisions: 3, 2, 1)"
@@ -701,16 +820,32 @@ mod tests {
 
     #[test]
     fn a_rollback_takes_the_revisions_template_and_annotations_as_kubectl_does() {
-        let dep = deploy_at("api:3", &[("deployment.kubernetes.io/revision", "3"), ("team", "a")]);
+        let dep = deploy_at(
+            "api:3",
+            &[("deployment.kubernetes.io/revision", "3"), ("team", "a")],
+        );
         let target = rs_at(2, "api:2", &[("kubernetes.io/change-cause", "bump api")]);
         let next = rolled_back(dep, &target);
 
-        assert_eq!(next.spec.as_ref().unwrap().template, template("api:2", None));
+        assert_eq!(
+            next.spec.as_ref().unwrap().template,
+            template("api:2", None)
+        );
         let ann = next.metadata.annotations.unwrap();
         // Bookkeeping stays the Deployment's own; intent comes from the revision.
-        assert_eq!(ann.get("deployment.kubernetes.io/revision").map(String::as_str), Some("3"));
-        assert_eq!(ann.get("kubernetes.io/change-cause").map(String::as_str), Some("bump api"));
-        assert!(!ann.contains_key("team"), "the Deployment's own non-bookkeeping annotation is replaced: {ann:?}");
+        assert_eq!(
+            ann.get("deployment.kubernetes.io/revision")
+                .map(String::as_str),
+            Some("3")
+        );
+        assert_eq!(
+            ann.get("kubernetes.io/change-cause").map(String::as_str),
+            Some("bump api")
+        );
+        assert!(
+            !ann.contains_key("team"),
+            "the Deployment's own non-bookkeeping annotation is replaced: {ann:?}"
+        );
     }
 
     #[test]
@@ -731,10 +866,15 @@ mod tests {
     #[tokio::test]
     async fn rollout_undo_refuses_a_revision_below_one_before_any_request() {
         let cap = rollout_undo_capability(ClientCache::new(PathBuf::from("/nowhere")));
-        let err = (cap.handler)(serde_json::json!({"context": "c", "namespace": "shop", "name": "web", "revision": 0}))
-            .await
-            .unwrap_err();
-        assert!(format!("{err:?}").contains("revision must be 1 or more, not 0"), "{err:?}");
+        let err = (cap.handler)(
+            serde_json::json!({"context": "c", "namespace": "shop", "name": "web", "revision": 0}),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            format!("{err:?}").contains("revision must be 1 or more, not 0"),
+            "{err:?}"
+        );
     }
 
     #[test]

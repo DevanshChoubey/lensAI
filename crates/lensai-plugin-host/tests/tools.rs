@@ -4,11 +4,11 @@
 //!
 //! Against the real host registry, because what is checked is that a manifest cannot
 //! make a tool look weaker than the host capability behind it.
-use serde_json::{json, Map, Value};
 use lensai_capability::{Annotations, CapabilityError, Impact, Registry};
 use lensai_plugin_host::{
     Manifest, PluginHost, ToolRoute, SIDECAR_OPERATION, SIDECAR_OPERATION_CONFIRM,
 };
+use serde_json::{json, Map, Value};
 use std::sync::{Arc, Mutex};
 
 /// Argo CD with a reader, a logs binding and a declared action, plus a sidecar.

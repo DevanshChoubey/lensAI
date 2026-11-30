@@ -137,7 +137,12 @@ fn is_cloud_auth(exec_command: Option<&str>, auth_provider: Option<&str>) -> boo
     if let Some(cmd) = exec_command {
         // The command may be an absolute path and, on Windows, carry a `.exe`
         // suffix or mixed case; compare on its lowercased basename.
-        let base = cmd.rsplit(['/', '\\']).next().unwrap_or(cmd).trim().to_ascii_lowercase();
+        let base = cmd
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(cmd)
+            .trim()
+            .to_ascii_lowercase();
         let base = base.strip_suffix(".exe").unwrap_or(&base);
         if CLOUD_EXEC_COMMANDS.contains(&base) {
             return true;
@@ -377,11 +382,32 @@ mod tests {
         );
         assert_eq!(got, Classification::remote());
         // Windows kubeconfigs: `.exe` suffix and mixed case still gate.
-        for cmd in ["aws.exe", "AWS", "C:\\bin\\Az.EXE", "gke-gcloud-auth-plugin.exe"] {
-            let got = classify("kind-win", "kind-win", "https://127.0.0.1:6443", Some(cmd), None);
-            assert_eq!(got, Classification::remote(), "exec {cmd} should gate to remote");
+        for cmd in [
+            "aws.exe",
+            "AWS",
+            "C:\\bin\\Az.EXE",
+            "gke-gcloud-auth-plugin.exe",
+        ] {
+            let got = classify(
+                "kind-win",
+                "kind-win",
+                "https://127.0.0.1:6443",
+                Some(cmd),
+                None,
+            );
+            assert_eq!(
+                got,
+                Classification::remote(),
+                "exec {cmd} should gate to remote"
+            );
         }
-        let got = classify("kind-x", "kind-x", "https://localhost:6443", None, Some("GCP"));
+        let got = classify(
+            "kind-x",
+            "kind-x",
+            "https://localhost:6443",
+            None,
+            Some("GCP"),
+        );
         assert_eq!(got, Classification::remote());
     }
 

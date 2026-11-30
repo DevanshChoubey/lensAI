@@ -31,9 +31,9 @@ use super::{
     columns, package, read_contribution, resource, sidecars::AppSidecars, validate_app, Inventory,
     Read, Store, MAX_INVENTORY_BYTES,
 };
-use serde_json::{Map, Value};
 use lensai_capability::{BoxFuture, CapabilityError, Registry};
 use lensai_plugin_host::{is_pod_target, PluginHost, Registration, SecretStore, ToolRoute};
+use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -124,33 +124,72 @@ impl AppTools {
         input: super::operations::CallOperation,
     ) -> Result<Value, CapabilityError> {
         let (app, params) = self.native_authority(&input).await?;
-        if app.manifest.operation(&input.operation).and_then(|op| op.view.as_ref()).is_some_and(|view| view.stream) {
-            return Err(CapabilityError::InvalidInput("Open a streaming operation through an app view".into()));
+        if app
+            .manifest
+            .operation(&input.operation)
+            .and_then(|op| op.view.as_ref())
+            .is_some_and(|view| view.stream)
+        {
+            return Err(CapabilityError::InvalidInput(
+                "Open a streaming operation through an app view".into(),
+            ));
         }
-        self.inner.sidecars.request(&app, &input.operation, params).await
+        self.inner
+            .sidecars
+            .request(&app, &input.operation, params)
+            .await
     }
 
-    pub(super) async fn native_authority(&self, input: &super::operations::CallOperation) -> Result<(super::Installed, Map<String, Value>), CapabilityError> {
+    pub(super) async fn native_authority(
+        &self,
+        input: &super::operations::CallOperation,
+    ) -> Result<(super::Installed, Map<String, Value>), CapabilityError> {
         if input.context.is_empty() {
-            return Err(CapabilityError::InvalidInput("An app operation needs a pinned cluster".into()));
+            return Err(CapabilityError::InvalidInput(
+                "An app operation needs a pinned cluster".into(),
+            ));
         }
         let (state, index, context) = super::resolver_app(
-            self.inner.store.clone(), &self.inner.core, &self.inner.cache,
-            &input.id, input.revision, input.context.clone(),
-        ).await?;
-        if input.params.get("clusterId").is_some_and(|value| value.as_str() != Some(&context)) {
-            return Err(CapabilityError::InvalidInput("The operation's cluster differs from its pinned cluster".into()));
+            self.inner.store.clone(),
+            &self.inner.core,
+            &self.inner.cache,
+            &input.id,
+            input.revision,
+            input.context.clone(),
+        )
+        .await?;
+        if input
+            .params
+            .get("clusterId")
+            .is_some_and(|value| value.as_str() != Some(&context))
+        {
+            return Err(CapabilityError::InvalidInput(
+                "The operation's cluster differs from its pinned cluster".into(),
+            ));
         }
         let app = state.plugins[index].clone();
         // Native views currently serve reading apps. An app that can write
         // needs the operation-level consent its dynamic MCP tool already has.
-        if !app.manifest.actions.is_empty() { return Err(CapabilityError::InvalidInput("This app's operations require confirmation through its installed-app tools".into())); }
-        let operation = app.manifest.operation(&input.operation).ok_or_else(|| CapabilityError::InvalidInput("This app does not declare the operation".into()))?;
-        let params = operation.check_input(&Value::Object(input.params.clone())).map_err(CapabilityError::InvalidInput)?;
+        if !app.manifest.actions.is_empty() {
+            return Err(CapabilityError::InvalidInput(
+                "This app's operations require confirmation through its installed-app tools".into(),
+            ));
+        }
+        let operation = app.manifest.operation(&input.operation).ok_or_else(|| {
+            CapabilityError::InvalidInput("This app does not declare the operation".into())
+        })?;
+        let params = operation
+            .check_input(&Value::Object(input.params.clone()))
+            .map_err(CapabilityError::InvalidInput)?;
         Ok((app, params))
     }
 
-    pub(super) async fn open_native_stream(&self, app: &super::Installed, method: &str, params: Map<String, Value>) -> Result<lensai_plugin_host::sidecar::SidecarStream, CapabilityError> {
+    pub(super) async fn open_native_stream(
+        &self,
+        app: &super::Installed,
+        method: &str,
+        params: Map<String, Value>,
+    ) -> Result<lensai_plugin_host::sidecar::SidecarStream, CapabilityError> {
         self.inner.sidecars.open_stream(app, method, params).await
     }
 
@@ -161,10 +200,7 @@ impl AppTools {
 
     /// Start sidecars with `launcher` from now on. Test support.
     #[cfg(test)]
-    pub(super) fn script_sidecars(
-        &self,
-        launcher: Arc<dyn lensai_plugin_host::sidecar::Launcher>,
-    ) {
+    pub(super) fn script_sidecars(&self, launcher: Arc<dyn lensai_plugin_host::sidecar::Launcher>) {
         self.inner.sidecars.script(launcher);
     }
 }
@@ -299,7 +335,10 @@ impl Inner {
                     match kind {
                         Some(Kind::Reader) => {
                             let read = Read {
-                                cursor: input.get("cursor").and_then(Value::as_str).map(str::to_owned),
+                                cursor: input
+                                    .get("cursor")
+                                    .and_then(Value::as_str)
+                                    .map(str::to_owned),
                                 use_crd_columns: false,
                                 id,
                                 revision,

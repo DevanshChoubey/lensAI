@@ -18,8 +18,8 @@ use base64::engine::general_purpose::STANDARD;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use lensai_core::ReleaseStatus;
-use serde::de::IgnoredAny;
 use lensai_kube::k8s_openapi::serde_json::{self, json};
+use serde::de::IgnoredAny;
 use std::io::Write as _;
 
 /// A release document as Helm writes it, with a sentinel in the values and the notes.

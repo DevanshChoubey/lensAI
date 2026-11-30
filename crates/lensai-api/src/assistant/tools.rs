@@ -6,8 +6,8 @@ use lensai_core::{
     ContextId, ConversationId, ObjectRef, Proposal, ProposalId, ProposalKind, ReleaseRef,
     ResourceKind, SourceKind,
 };
-use serde_json::{Value, json};
 use lensai_llm::ToolDef;
+use serde_json::{Value, json};
 use std::time::SystemTime;
 
 /// The name of the pseudo-tool that records a proposal.

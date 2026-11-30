@@ -14,10 +14,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use lensai_capability::{Annotations, Capability, CapabilityError};
 
 const SCHEMA_VERSION: u32 = 1;
 const MAX_DOCUMENT_BYTES: usize = 1024 * 1024;
@@ -141,7 +141,10 @@ pub(crate) fn write_lock(path: &Path) -> Result<fs::File, String> {
         .ok_or_else(|| format!("{} has no parent directory", path.display()))?;
     crate::durable::create_dir_all(parent)
         .map_err(|error| format!("create {}: {error}", parent.display()))?;
-    let file_name = path.file_name().and_then(|name| name.to_str()).unwrap_or("settings.json");
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("settings.json");
     let lock_path = parent.join(format!("{file_name}.lock"));
     let lock = fs::File::create(&lock_path)
         .map_err(|error| format!("create {}: {error}", lock_path.display()))?;
@@ -226,7 +229,10 @@ fn read_document(path: &Path) -> Result<SettingsDocument, String> {
         Err(error) => return Err(format!("read {}: {error}", path.display())),
     };
     if raw.len() > MAX_DOCUMENT_BYTES {
-        return Err(format!("{} exceeds the 1 MB settings limit", path.display()));
+        return Err(format!(
+            "{} exceeds the 1 MB settings limit",
+            path.display()
+        ));
     }
     let document: SettingsDocument = serde_json::from_slice(&raw)
         .map_err(|error| format!("parse {}: {error}", path.display()))?;
@@ -307,54 +313,58 @@ pub fn register(registry: &mut lensai_capability::Registry, path: PathBuf) {
     drop(stores);
 
     let get_store = store.clone();
-    registry.register(Capability::typed::<GetSettingsInput, GetSettingsOutput, _, _>(
-        "settings.get",
-        "read durable desktop settings; omit key to return the complete map",
-        Annotations::READ_ONLY,
-        move |input| {
-            let store = get_store.clone();
-            async move {
-                let guard = store
-                    .lock()
-                    .map_err(|_| CapabilityError::Handler("settings lock poisoned".into()))?;
-                let document = guard.document().map_err(CapabilityError::Handler)?;
-                let values = match input.key {
-                    Some(key) => {
-                        validate_keys(std::iter::once(key.as_str()))
-                            .map_err(CapabilityError::InvalidInput)?;
-                        document
-                            .values
-                            .get(&key)
-                            .cloned()
-                            .map(|value| BTreeMap::from([(key, value)]))
-                            .unwrap_or_default()
-                    }
-                    None => document.values.clone(),
-                };
-                Ok(GetSettingsOutput {
-                    schema_version: document.schema_version,
-                    local_storage_migrated: document.local_storage_migrated,
-                    values,
-                })
-            }
-        },
-    ));
+    registry.register(
+        Capability::typed::<GetSettingsInput, GetSettingsOutput, _, _>(
+            "settings.get",
+            "read durable desktop settings; omit key to return the complete map",
+            Annotations::READ_ONLY,
+            move |input| {
+                let store = get_store.clone();
+                async move {
+                    let guard = store
+                        .lock()
+                        .map_err(|_| CapabilityError::Handler("settings lock poisoned".into()))?;
+                    let document = guard.document().map_err(CapabilityError::Handler)?;
+                    let values = match input.key {
+                        Some(key) => {
+                            validate_keys(std::iter::once(key.as_str()))
+                                .map_err(CapabilityError::InvalidInput)?;
+                            document
+                                .values
+                                .get(&key)
+                                .cloned()
+                                .map(|value| BTreeMap::from([(key, value)]))
+                                .unwrap_or_default()
+                        }
+                        None => document.values.clone(),
+                    };
+                    Ok(GetSettingsOutput {
+                        schema_version: document.schema_version,
+                        local_storage_migrated: document.local_storage_migrated,
+                        values,
+                    })
+                }
+            },
+        ),
+    );
 
-    registry.register(Capability::typed::<SetSettingsInput, SetSettingsOutput, _, _>(
-        "settings.set",
-        "atomically write or remove durable desktop settings",
-        Annotations::MUTATING,
-        move |input| {
-            let store = store.clone();
-            async move {
-                let guard = store
-                    .lock()
-                    .map_err(|_| CapabilityError::Handler("settings lock poisoned".into()))?;
-                guard.update(input).map_err(CapabilityError::Handler)?;
-                Ok(SetSettingsOutput { saved: true })
-            }
-        },
-    ));
+    registry.register(
+        Capability::typed::<SetSettingsInput, SetSettingsOutput, _, _>(
+            "settings.set",
+            "atomically write or remove durable desktop settings",
+            Annotations::MUTATING,
+            move |input| {
+                let store = store.clone();
+                async move {
+                    let guard = store
+                        .lock()
+                        .map_err(|_| CapabilityError::Handler("settings lock poisoned".into()))?;
+                    guard.update(input).map_err(CapabilityError::Handler)?;
+                    Ok(SetSettingsOutput { saved: true })
+                }
+            },
+        ),
+    );
 }
 
 #[cfg(test)]
@@ -396,7 +406,10 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
         }
     }
 
@@ -437,7 +450,10 @@ mod tests {
             )
             .await
             .unwrap();
-        let one = registry.invoke("settings.get", json!({"key": "b"})).await.unwrap();
+        let one = registry
+            .invoke("settings.get", json!({"key": "b"}))
+            .await
+            .unwrap();
         assert_eq!(one["values"], json!({"b": {"nested": true}}));
         assert_eq!(one["localStorageMigrated"], json!(true));
 
@@ -448,8 +464,14 @@ mod tests {
         let all = registry.invoke("settings.get", json!({})).await.unwrap();
         assert_eq!(all["values"], json!({"b": {"nested": true}}));
 
-        assert_eq!(registry.get("settings.get").unwrap().annotations, Annotations::READ_ONLY);
-        assert_eq!(registry.get("settings.set").unwrap().annotations, Annotations::MUTATING);
+        assert_eq!(
+            registry.get("settings.get").unwrap().annotations,
+            Annotations::READ_ONLY
+        );
+        assert_eq!(
+            registry.get("settings.set").unwrap().annotations,
+            Annotations::MUTATING
+        );
     }
 
     #[test]
@@ -463,7 +485,9 @@ mod tests {
             br#"{"schema_version":99,"local_storage_migrated":false,"values":{}}"#,
         )
         .unwrap();
-        assert!(read_document(&path).unwrap_err().contains("unsupported settings schema"));
+        assert!(read_document(&path)
+            .unwrap_err()
+            .contains("unsupported settings schema"));
     }
 
     #[test]
@@ -477,7 +501,9 @@ mod tests {
             values: BTreeMap::from([("large".into(), json!("x".repeat(MAX_DOCUMENT_BYTES)))]),
             ..Default::default()
         };
-        assert!(write_document(&path, &document).unwrap_err().contains("1 MB"));
+        assert!(write_document(&path, &document)
+            .unwrap_err()
+            .contains("1 MB"));
     }
 
     #[test]
@@ -514,7 +540,10 @@ mod tests {
 
         write_document(&path, &document).expect("a document that fits must be written");
         let on_disk = fs::metadata(&path).unwrap().len() as usize;
-        assert!(on_disk <= MAX_DOCUMENT_BYTES, "wrote {on_disk} bytes, over the limit");
+        assert!(
+            on_disk <= MAX_DOCUMENT_BYTES,
+            "wrote {on_disk} bytes, over the limit"
+        );
         read_document(&path).expect("anything written must be readable back");
     }
 

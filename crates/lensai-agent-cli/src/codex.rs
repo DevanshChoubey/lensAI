@@ -12,14 +12,25 @@ pub fn parse_models(json: &str) -> Vec<ModelChoice> {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else {
         return Vec::new();
     };
-    let models = v.get("models").and_then(|m| m.as_array()).map(Vec::as_slice).unwrap_or_default();
+    let models = v
+        .get("models")
+        .and_then(|m| m.as_array())
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     models
         .iter()
         .filter(|m| m.get("visibility").and_then(|v| v.as_str()) == Some("list"))
         .filter_map(|m| {
             let id = m.get("slug")?.as_str().filter(|id| valid_model_id(id))?;
-            let label = m.get("display_name").and_then(|l| l.as_str()).filter(|l| !l.is_empty()).unwrap_or(id);
-            Some(ModelChoice { id: id.to_string(), label: label.to_string() })
+            let label = m
+                .get("display_name")
+                .and_then(|l| l.as_str())
+                .filter(|l| !l.is_empty())
+                .unwrap_or(id);
+            Some(ModelChoice {
+                id: id.to_string(),
+                label: label.to_string(),
+            })
         })
         .collect()
 }
@@ -57,7 +68,10 @@ fn item_started(item: &serde_json::Value) -> Vec<AgentEvent> {
         Some("mcp_tool_call") => vec![AgentEvent::ToolCallStart {
             id: str_field(item, "id").to_string(),
             tool: format!("{}.{}", str_field(item, "server"), str_field(item, "tool")),
-            args: item.get("arguments").cloned().unwrap_or(serde_json::Value::Null),
+            args: item
+                .get("arguments")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
         }],
         Some("command_execution") => vec![AgentEvent::ToolCallStart {
             id: str_field(item, "id").to_string(),
@@ -84,7 +98,9 @@ fn item_completed(item: &serde_json::Value) -> Vec<AgentEvent> {
             if text.is_empty() {
                 Vec::new()
             } else {
-                vec![AgentEvent::Thinking { text: format!("{text}\n") }]
+                vec![AgentEvent::Thinking {
+                    text: format!("{text}\n"),
+                }]
             }
         }
         Some("mcp_tool_call") => {
@@ -92,8 +108,9 @@ fn item_completed(item: &serde_json::Value) -> Vec<AgentEvent> {
             let completed = item.get("status").and_then(|s| s.as_str()) == Some("completed");
             let status = if !has_error && completed {
                 ToolStatus::Ok
-            } else if crate::event::is_denial_text(&item.get("error").map(|e| e.to_string()).unwrap_or_default())
-            {
+            } else if crate::event::is_denial_text(
+                &item.get("error").map(|e| e.to_string()).unwrap_or_default(),
+            ) {
                 // A consent refusal from the srelens MCP server, not a tool
                 // failure (see `DENIED_PREFIX`).
                 ToolStatus::Denied
@@ -102,13 +119,21 @@ fn item_completed(item: &serde_json::Value) -> Vec<AgentEvent> {
             };
             let failed = status != ToolStatus::Ok;
             let summary = crate::event::summarize_result(&mcp_result_text(item, failed), failed);
-            vec![AgentEvent::ToolResult { id: str_field(item, "id").to_string(), status, summary }]
+            vec![AgentEvent::ToolResult {
+                id: str_field(item, "id").to_string(),
+                status,
+                summary,
+            }]
         }
         Some("command_execution") => {
             let ok = item.get("exit_code").and_then(|c| c.as_i64()) == Some(0);
             vec![AgentEvent::ToolResult {
                 id: str_field(item, "id").to_string(),
-                status: if ok { ToolStatus::Ok } else { ToolStatus::Error },
+                status: if ok {
+                    ToolStatus::Ok
+                } else {
+                    ToolStatus::Error
+                },
                 summary: crate::event::summarize_result(str_field(item, "aggregated_output"), !ok),
             }]
         }
@@ -121,17 +146,33 @@ fn item_completed(item: &serde_json::Value) -> Vec<AgentEvent> {
 /// reads its error first — the error is what decided its status — and its
 /// content only when there is no error to read (PR #806 review).
 fn mcp_result_text(item: &serde_json::Value, failed: bool) -> String {
-    let content = item.get("result").and_then(|r| r.get("content")).and_then(|c| c.as_array()).and_then(|parts| {
-        let text: Vec<&str> = parts.iter().filter_map(|p| p.get("text").and_then(|t| t.as_str())).collect();
-        (!text.is_empty()).then(|| text.join("\n"))
-    });
+    let content = item
+        .get("result")
+        .and_then(|r| r.get("content"))
+        .and_then(|c| c.as_array())
+        .and_then(|parts| {
+            let text: Vec<&str> = parts
+                .iter()
+                .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+                .collect();
+            (!text.is_empty()).then(|| text.join("\n"))
+        });
     // An error with no text says nothing, and must not hide content that does.
     let error = match item.get("error") {
         Some(serde_json::Value::Null) | None => None,
-        Some(e) => Some(e.get("message").and_then(|m| m.as_str()).map(str::to_string).unwrap_or_else(|| e.to_string())),
+        Some(e) => Some(
+            e.get("message")
+                .and_then(|m| m.as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| e.to_string()),
+        ),
     }
     .filter(|s| !s.trim().is_empty());
-    let (first, then) = if failed { (error, content) } else { (content, error) };
+    let (first, then) = if failed {
+        (error, content)
+    } else {
+        (content, error)
+    };
     first.or(then).unwrap_or_default()
 }
 
@@ -150,7 +191,10 @@ mod tests {
 
     #[test]
     fn thread_started_and_turn_started_are_ignored() {
-        assert!(parse_line(r#"{"type":"thread.started","thread_id":"019fe8af-25e9-7da2-905a-e07859916dbe"}"#).is_empty());
+        assert!(parse_line(
+            r#"{"type":"thread.started","thread_id":"019fe8af-25e9-7da2-905a-e07859916dbe"}"#
+        )
+        .is_empty());
         assert!(parse_line(r#"{"type":"turn.started"}"#).is_empty());
     }
 
@@ -162,13 +206,24 @@ mod tests {
         let out = parse_line(
             r#"{"type":"item.completed","item":{"id":"item_9","type":"reasoning","text":"**Mapping weigh outcomes**"}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::Thinking { text: "**Mapping weigh outcomes**\n".into() }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::Thinking {
+                text: "**Mapping weigh outcomes**\n".into()
+            }]
+        );
     }
 
     #[test]
     fn an_empty_reasoning_item_is_ignored() {
-        assert!(parse_line(r#"{"type":"item.completed","item":{"id":"item_9","type":"reasoning","text":""}}"#).is_empty());
-        assert!(parse_line(r#"{"type":"item.completed","item":{"id":"item_9","type":"reasoning"}}"#).is_empty());
+        assert!(parse_line(
+            r#"{"type":"item.completed","item":{"id":"item_9","type":"reasoning","text":""}}"#
+        )
+        .is_empty());
+        assert!(parse_line(
+            r#"{"type":"item.completed","item":{"id":"item_9","type":"reasoning"}}"#
+        )
+        .is_empty());
     }
 
     #[test]
@@ -176,7 +231,12 @@ mod tests {
         let out = parse_line(
             r#"{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"hello"}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::TextDelta { text: "hello".into() }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::TextDelta {
+                text: "hello".into()
+            }]
+        );
     }
 
     #[test]
@@ -199,7 +259,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"everything","tool":"echo","arguments":{"message":"srelens-mcp-probe"},"result":{"content":[{"type":"text","text":"Echo: srelens-mcp-probe"}],"structured_content":null},"error":null,"status":"completed"}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "item_1".into(), status: ToolStatus::Ok, summary: Some("Echo: srelens-mcp-probe".into()) }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "item_1".into(),
+                status: ToolStatus::Ok,
+                summary: Some("Echo: srelens-mcp-probe".into())
+            }]
+        );
     }
 
     /// PR #806 review: a failed call is summarised by the error that decided
@@ -209,7 +276,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"everything","tool":"echo","arguments":{},"result":{"content":[{"type":"text","text":"partial output"}]},"error":{"message":"boom"},"status":"failed"}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "item_1".into(), status: ToolStatus::Error, summary: Some("boom".into()) }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "item_1".into(),
+                status: ToolStatus::Error,
+                summary: Some("boom".into())
+            }]
+        );
     }
 
     /// PR #806 review: an error with no text says nothing, so the content does.
@@ -218,7 +292,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"everything","tool":"echo","arguments":{},"result":{"content":[{"type":"text","text":"partial output"}]},"error":{"message":""},"status":"failed"}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "item_1".into(), status: ToolStatus::Error, summary: Some("partial output".into()) }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "item_1".into(),
+                status: ToolStatus::Error,
+                summary: Some("partial output".into())
+            }]
+        );
     }
 
     #[test]
@@ -226,7 +307,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"everything","tool":"echo","arguments":{},"result":null,"error":{"message":"boom"},"status":"completed"}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "item_1".into(), status: ToolStatus::Error, summary: Some("boom".into()) }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "item_1".into(),
+                status: ToolStatus::Error,
+                summary: Some("boom".into())
+            }]
+        );
     }
 
     #[test]
@@ -234,7 +322,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"srelens","tool":"k8s_deletePod","arguments":{},"result":null,"error":{"message":"consent denied: user declined `k8s.deletePod`"},"status":"completed"}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "item_1".into(), status: ToolStatus::Denied, summary: Some("consent denied: user declined `k8s.deletePod`".into()) }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "item_1".into(),
+                status: ToolStatus::Denied,
+                summary: Some("consent denied: user declined `k8s.deletePod`".into())
+            }]
+        );
     }
 
     #[test]
@@ -242,7 +337,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"everything","tool":"echo","arguments":{},"result":null,"error":null,"status":"failed"}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "item_1".into(), status: ToolStatus::Error, summary: None }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "item_1".into(),
+                status: ToolStatus::Error,
+                summary: None
+            }]
+        );
     }
 
     #[test]
@@ -265,7 +367,14 @@ mod tests {
         let out = parse_line(
             r#"{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'echo srelens-probe'","aggregated_output":"srelens-probe\n","exit_code":0,"status":"completed"}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "item_1".into(), status: ToolStatus::Ok, summary: Some("srelens-probe".into()) }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "item_1".into(),
+                status: ToolStatus::Ok,
+                summary: Some("srelens-probe".into())
+            }]
+        );
     }
 
     #[test]
@@ -273,43 +382,66 @@ mod tests {
         let out = parse_line(
             r#"{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"false","aggregated_output":"","exit_code":1,"status":"completed"}}"#,
         );
-        assert_eq!(out, vec![AgentEvent::ToolResult { id: "item_1".into(), status: ToolStatus::Error, summary: None }]);
+        assert_eq!(
+            out,
+            vec![AgentEvent::ToolResult {
+                id: "item_1".into(),
+                status: ToolStatus::Error,
+                summary: None
+            }]
+        );
     }
 
     #[test]
     fn a_turn_completed_line_ends_the_turn() {
         assert_eq!(
-            parse_line(r#"{"type":"turn.completed","usage":{"input_tokens":15408,"cached_input_tokens":9984,"output_tokens":5,"reasoning_output_tokens":0}}"#),
+            parse_line(
+                r#"{"type":"turn.completed","usage":{"input_tokens":15408,"cached_input_tokens":9984,"output_tokens":5,"reasoning_output_tokens":0}}"#
+            ),
             vec![AgentEvent::TurnDone]
         );
     }
 
     #[test]
     fn the_simple_transcript_fixture_parses_to_the_expected_shape() {
-        let raw = include_str!(
-            "../tests/fixtures/codex-simple.jsonl"
-        );
+        let raw = include_str!("../tests/fixtures/codex-simple.jsonl");
         let events: Vec<AgentEvent> = raw
             .lines()
             .filter(|l| !l.starts_with("Reading additional input"))
             .flat_map(parse_line)
             .collect();
-        assert_eq!(events, vec![AgentEvent::TextDelta { text: "hello".into() }, AgentEvent::TurnDone]);
+        assert_eq!(
+            events,
+            vec![
+                AgentEvent::TextDelta {
+                    text: "hello".into()
+                },
+                AgentEvent::TurnDone
+            ]
+        );
     }
 
     #[test]
     fn the_mcp_tool_call_transcript_fixture_parses_to_the_expected_shape() {
-        let raw = include_str!(
-            "../tests/fixtures/codex-mcp-tool-call.jsonl"
-        );
+        let raw = include_str!("../tests/fixtures/codex-mcp-tool-call.jsonl");
         let events: Vec<AgentEvent> = raw.lines().flat_map(parse_line).collect();
         assert_eq!(
-            events.iter().filter(|e| matches!(e, AgentEvent::ToolCallStart { .. })).count(),
+            events
+                .iter()
+                .filter(|e| matches!(e, AgentEvent::ToolCallStart { .. }))
+                .count(),
             1
         );
-        assert!(events.contains(&AgentEvent::ToolResult { id: "item_1".into(), status: ToolStatus::Ok, summary: Some("Echo: srelens-mcp-probe".into()) }));
+        assert!(events.contains(&AgentEvent::ToolResult {
+            id: "item_1".into(),
+            status: ToolStatus::Ok,
+            summary: Some("Echo: srelens-mcp-probe".into())
+        }));
         assert_eq!(
-            events.iter().filter(|e| matches!(e, AgentEvent::TextDelta { .. })).count(),
+            events
+                .iter()
+                .filter(|e| matches!(e, AgentEvent::TextDelta { .. }))
+                .count(),
             2
         );
         assert!(events.contains(&AgentEvent::TurnDone));
@@ -319,7 +451,13 @@ mod tests {
     fn only_models_codex_lists_for_users_are_offered() {
         let j = r#"{"models":[{"slug":"gpt-reserve","display_name":"GPT-Reserve","visibility":"hide"},
                               {"slug":"gpt-5.6-sol","display_name":"GPT-5.6-Sol","visibility":"list"}]}"#;
-        assert_eq!(parse_models(j), vec![ModelChoice { id: "gpt-5.6-sol".into(), label: "GPT-5.6-Sol".into() }]);
+        assert_eq!(
+            parse_models(j),
+            vec![ModelChoice {
+                id: "gpt-5.6-sol".into(),
+                label: "GPT-5.6-Sol".into()
+            }]
+        );
         assert!(parse_models("not json").is_empty());
     }
 
@@ -338,8 +476,14 @@ mod tests {
         assert_eq!(
             parse_models(j),
             vec![
-                ModelChoice { id: "gpt-5.6-luna".into(), label: "gpt-5.6-luna".into() },
-                ModelChoice { id: "gpt-5.6-sol".into(), label: "GPT-5.6-Sol".into() },
+                ModelChoice {
+                    id: "gpt-5.6-luna".into(),
+                    label: "gpt-5.6-luna".into()
+                },
+                ModelChoice {
+                    id: "gpt-5.6-sol".into(),
+                    label: "GPT-5.6-Sol".into()
+                },
             ]
         );
         assert!(parse_models(r#"{"models":"nope"}"#).is_empty());
@@ -348,16 +492,18 @@ mod tests {
 
     #[test]
     fn the_command_execution_transcript_fixture_parses_to_the_expected_shape() {
-        let raw = include_str!(
-            "../tests/fixtures/codex-command-execution.jsonl"
-        );
+        let raw = include_str!("../tests/fixtures/codex-command-execution.jsonl");
         let events: Vec<AgentEvent> = raw.lines().flat_map(parse_line).collect();
         assert!(events.contains(&AgentEvent::ToolCallStart {
             id: "item_1".into(),
             tool: "shell".into(),
             args: serde_json::json!({ "command": "/bin/zsh -lc 'echo srelens-probe'" }),
         }));
-        assert!(events.contains(&AgentEvent::ToolResult { id: "item_1".into(), status: ToolStatus::Ok, summary: Some("srelens-probe".into()) }));
+        assert!(events.contains(&AgentEvent::ToolResult {
+            id: "item_1".into(),
+            status: ToolStatus::Ok,
+            summary: Some("srelens-probe".into())
+        }));
         assert!(events.contains(&AgentEvent::TurnDone));
     }
 }

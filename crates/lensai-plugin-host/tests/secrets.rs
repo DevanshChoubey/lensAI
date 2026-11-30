@@ -1,12 +1,12 @@
 //! Secret settings (#543): the permission a manifest must request to keep
 //! one, the value type that never prints, and the single host path that may
 //! put a stored secret into a request.
-use serde_json::{json, Map, Value};
 use lensai_capability::Capability;
 use lensai_plugin_host::{
     secret_key, secret_reference, Manifest, PluginHost, SecretStore, SecretValue, ValidationCode,
     SECRET_STORE_PERMISSION,
 };
+use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 

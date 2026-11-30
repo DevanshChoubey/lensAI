@@ -9,10 +9,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::Value;
+use lensai_capability_mcp::assistant::{
+    AssistantSnapshot, AssistantSource, DisabledCluster, SETTING_KEY,
+};
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::context_resolve::ResolvedContext;
-use lensai_capability_mcp::assistant::{AssistantSnapshot, AssistantSource, DisabledCluster, SETTING_KEY};
+use serde_json::Value;
 
 /// `(enabled, disabled stable IDs)` from the settings file at `settings`.
 ///
@@ -23,7 +25,9 @@ use lensai_capability_mcp::assistant::{AssistantSnapshot, AssistantSource, Disab
 /// (`packages/core/src/lib/assistantSetting.ts`): only the boolean `false`
 /// turns it off, and non-string IDs are dropped.
 pub fn read_assistant(settings: Option<&Path>) -> Result<(bool, Vec<String>), String> {
-    let Some(path) = settings else { return Ok((true, Vec::new())) };
+    let Some(path) = settings else {
+        return Ok((true, Vec::new()));
+    };
     // A string value is the text of the document, as `settingsStorage` hands
     // it to the frontend — read the same way, or the two disagree.
     let value = match crate::settings::read_value(path, SETTING_KEY)? {
@@ -37,7 +41,12 @@ pub fn read_assistant(settings: Option<&Path>) -> Result<(bool, Vec<String>), St
     let disabled = doc
         .get("disabledClusters")
         .and_then(Value::as_array)
-        .map(|ids| ids.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .map(|ids| {
+            ids.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
         .unwrap_or_default();
     Ok((enabled, disabled))
 }
@@ -60,7 +69,11 @@ impl AssistantSource for SettingsAssistant {
     async fn snapshot(&self) -> Result<AssistantSnapshot, String> {
         let (enabled, ids) = read_assistant(self.settings.as_deref())?;
         if !enabled || ids.is_empty() {
-            return Ok(AssistantSnapshot { enabled, disabled: Vec::new(), known: None });
+            return Ok(AssistantSnapshot {
+                enabled,
+                disabled: Vec::new(),
+                known: None,
+            });
         }
         let contexts = lensai_kube::context_resolve::resolve_contexts(&self.cache.paths().await);
         Ok(AssistantSnapshot {
@@ -82,7 +95,10 @@ fn canonical_stored(id: &str) -> String {
     id.match_indices('#')
         .map(|(i, _)| (Path::new(&id[..i]), &id[i + 1..]))
         .find(|(path, _)| path.is_file())
-        .map_or_else(|| id.to_string(), |(path, name)| format!("{}#{name}", canonical(path).display()))
+        .map_or_else(
+            || id.to_string(),
+            |(path, name)| format!("{}#{name}", canonical(path).display()),
+        )
 }
 
 /// A context with only its file and name, so its own `pinned_id()` and `key()`
@@ -123,16 +139,27 @@ fn names_of(context: &ResolvedContext) -> Vec<String> {
 /// another way — another slash, a `.`, a headless process's own `KUBECONFIG`
 /// spelling — is still the cluster that was switched off. An ID nothing listed
 /// matches still refuses by that ID and the context name it ends in.
-pub(crate) fn disabled_clusters(ids: &[String], contexts: &[ResolvedContext]) -> Vec<DisabledCluster> {
+pub(crate) fn disabled_clusters(
+    ids: &[String],
+    contexts: &[ResolvedContext],
+) -> Vec<DisabledCluster> {
     let mut disabled = Vec::new();
     for id in ids {
         let key = canonical_stored(id);
         let before = disabled.len();
         for context in contexts {
-            if format!("{}#{}", canonical(&context.source).display(), context.original_name) != key {
+            if format!(
+                "{}#{}",
+                canonical(&context.source).display(),
+                context.original_name
+            ) != key
+            {
                 continue;
             }
-            disabled.push(DisabledCluster { label: context.display_name.clone(), names: names_of(context) });
+            disabled.push(DisabledCluster {
+                label: context.display_name.clone(),
+                names: names_of(context),
+            });
         }
         if disabled.len() == before {
             // Placed nowhere: refuse by the ID and by every name it could end
@@ -150,7 +177,10 @@ pub(crate) fn disabled_clusters(ids: &[String], contexts: &[ResolvedContext]) ->
                 names.push(stand_in.key());
             }
             names.retain(|name| !name.is_empty());
-            disabled.push(DisabledCluster { label: id.clone(), names });
+            disabled.push(DisabledCluster {
+                label: id.clone(),
+                names,
+            });
         }
     }
     disabled
@@ -159,8 +189,8 @@ pub(crate) fn disabled_clusters(ids: &[String], contexts: &[ResolvedContext]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensai_kube::client_cache::ClientCache;
     use lensai_capability_mcp::assistant::AssistantSource;
+    use lensai_kube::client_cache::ClientCache;
     use std::path::{Path, PathBuf};
 
     const KUBECONFIG: &str = "apiVersion: v1\nkind: Config\n\
@@ -170,7 +200,11 @@ mod tests {
 
     fn settings_with(dir: &Path, value: &str) -> PathBuf {
         let path = dir.join("settings.json");
-        std::fs::write(&path, format!(r#"{{"schema_version":1,"values":{{"srelens.assistant":{value}}}}}"#)).unwrap();
+        std::fs::write(
+            &path,
+            format!(r#"{{"schema_version":1,"values":{{"srelens.assistant":{value}}}}}"#),
+        )
+        .unwrap();
         path
     }
 
@@ -188,7 +222,10 @@ mod tests {
     #[test]
     fn a_missing_file_means_on() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(read_assistant(Some(&dir.path().join("settings.json"))), Ok((true, vec![])));
+        assert_eq!(
+            read_assistant(Some(&dir.path().join("settings.json"))),
+            Ok((true, vec![]))
+        );
     }
 
     #[test]
@@ -212,8 +249,14 @@ mod tests {
     #[test]
     fn a_string_value_is_read_as_the_frontend_reads_it() {
         let dir = tempfile::tempdir().unwrap();
-        let path = settings_with(dir.path(), r#""{\"enabled\":false,\"disabledClusters\":[\"/k#prod\"]}""#);
-        assert_eq!(read_assistant(Some(&path)), Ok((false, vec!["/k#prod".to_string()])));
+        let path = settings_with(
+            dir.path(),
+            r#""{\"enabled\":false,\"disabledClusters\":[\"/k#prod\"]}""#,
+        );
+        assert_eq!(
+            read_assistant(Some(&path)),
+            Ok((false, vec!["/k#prod".to_string()]))
+        );
         let not_json = settings_with(dir.path(), r#""off""#);
         assert_eq!(read_assistant(Some(&not_json)), Ok((true, vec![])));
     }
@@ -221,8 +264,14 @@ mod tests {
     #[test]
     fn a_real_off_and_its_clusters_are_read() {
         let dir = tempfile::tempdir().unwrap();
-        let path = settings_with(dir.path(), r#"{"enabled":false,"disabledClusters":["/k#prod",3]}"#);
-        assert_eq!(read_assistant(Some(&path)), Ok((false, vec!["/k#prod".to_string()])));
+        let path = settings_with(
+            dir.path(),
+            r#"{"enabled":false,"disabledClusters":["/k#prod",3]}"#,
+        );
+        assert_eq!(
+            read_assistant(Some(&path)),
+            Ok((false, vec!["/k#prod".to_string()]))
+        );
     }
 
     #[test]
@@ -235,13 +284,20 @@ mod tests {
         let dotted = format!("{}#prod", dir.path().join(".").join("config").display());
         let mut spellings = vec![dotted];
         if cfg!(windows) {
-            spellings.push(format!("{}#prod", config.display().to_string().replace('\\', "/")));
+            spellings.push(format!(
+                "{}#prod",
+                config.display().to_string().replace('\\', "/")
+            ));
         }
         for id in spellings {
             let disabled = disabled_clusters(&[id.clone()], &contexts);
             assert_eq!(disabled.len(), 1, "{id}");
             assert_eq!(disabled[0].label, prod.display_name);
-            assert!(disabled[0].names.contains(&prod.pinned_id().unwrap()), "{id}: {:?}", disabled[0].names);
+            assert!(
+                disabled[0].names.contains(&prod.pinned_id().unwrap()),
+                "{id}: {:?}",
+                disabled[0].names
+            );
             assert!(disabled[0].names.contains(&"prod".to_string()));
             assert!(!disabled[0].names.contains(&"dev".to_string()));
         }
@@ -257,9 +313,17 @@ mod tests {
         let config = kubeconfig(&odd);
         let contexts = lensai_kube::context_resolve::resolve_contexts(&[config]);
         let prod = contexts.iter().find(|c| c.original_name == "prod").unwrap();
-        assert_ne!(prod.key(), prod.stable_id(), "the fixture must make the two forms differ");
+        assert_ne!(
+            prod.key(),
+            prod.stable_id(),
+            "the fixture must make the two forms differ"
+        );
         let disabled = disabled_clusters(&[prod.stable_id()], &contexts);
-        assert!(disabled[0].names.contains(&prod.key()), "{:?}", disabled[0].names);
+        assert!(
+            disabled[0].names.contains(&prod.key()),
+            "{:?}",
+            disabled[0].names
+        );
     }
 
     /// Review (PR #984): a switched-off cluster whose kubeconfig can no longer
@@ -279,8 +343,16 @@ mod tests {
         let disabled = disabled_clusters(&[prod.stable_id()], &[]);
 
         assert_eq!(disabled.len(), 1);
-        assert!(disabled[0].names.contains(&prod.pinned_id().unwrap()), "{:?}", disabled[0].names);
-        assert!(disabled[0].names.contains(&prod.key()), "{:?}", disabled[0].names);
+        assert!(
+            disabled[0].names.contains(&prod.pinned_id().unwrap()),
+            "{:?}",
+            disabled[0].names
+        );
+        assert!(
+            disabled[0].names.contains(&prod.key()),
+            "{:?}",
+            disabled[0].names
+        );
     }
 
     /// Security review: an ID this process cannot place still refuses by its
@@ -303,14 +375,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let config = kubeconfig(dir.path());
         let id = format!("{}#prod", config.display());
-        let settings = settings_with(dir.path(), &format!(r#"{{"enabled":true,"disabledClusters":[{}]}}"#, serde_json::json!(id)));
+        let settings = settings_with(
+            dir.path(),
+            &format!(
+                r#"{{"enabled":true,"disabledClusters":[{}]}}"#,
+                serde_json::json!(id)
+            ),
+        );
         let source = SettingsAssistant::new(Some(settings), ClientCache::new_many(vec![config]));
         let snapshot = source.snapshot().await.unwrap();
         assert!(snapshot.enabled);
         assert_eq!(snapshot.disabled.len(), 1);
         assert!(snapshot.disabled[0].names.contains(&"prod".to_string()));
         // Every name a listed context answers to, so an unknown one can be refused.
-        let known = snapshot.known.expect("a host that lists contexts says what they answer to");
-        assert!(known.contains(&"dev".to_string()) && known.contains(&"prod".to_string()), "{known:?}");
+        let known = snapshot
+            .known
+            .expect("a host that lists contexts says what they answer to");
+        assert!(
+            known.contains(&"dev".to_string()) && known.contains(&"prod".to_string()),
+            "{known:?}"
+        );
     }
 }

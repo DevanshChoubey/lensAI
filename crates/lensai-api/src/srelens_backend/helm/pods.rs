@@ -13,11 +13,11 @@ use crate::srelens_backend::topology::{
 };
 use futures::StreamExt as _;
 use lensai_core::{ReleaseList, WorkloadKind};
-use serde_yaml::Value;
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::api::apps::v1::{DaemonSet, Deployment, StatefulSet};
 use lensai_kube::kube::Api;
 use lensai_kube::kube::api::ListParams;
+use serde_yaml::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A workload a manifest names: kind, namespace and name.

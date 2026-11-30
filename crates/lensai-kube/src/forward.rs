@@ -30,10 +30,10 @@ pub enum BindError {
 impl fmt::Display for BindError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            BindError::InUse { requested, suggested } => write!(
-                f,
-                "port {requested} is already in use; {suggested} is free"
-            ),
+            BindError::InUse {
+                requested,
+                suggested,
+            } => write!(f, "port {requested} is already in use; {suggested} is free"),
             BindError::Io(msg) => write!(f, "{msg}"),
         }
     }
@@ -457,7 +457,11 @@ mod tests {
         let after_first = counter.total();
         echo_through_counted_stream(counter.clone(), b"two").await;
         assert_eq!(after_first, 6, "3 up and 3 back down");
-        assert_eq!(counter.total(), 12, "the second connection added to the first");
+        assert_eq!(
+            counter.total(),
+            12,
+            "the second connection added to the first"
+        );
     }
 
     fn svc_port(port: i32, target: Option<IntOrString>) -> ServicePort {
@@ -481,7 +485,10 @@ mod tests {
         let taken = bind_local(0).await.unwrap();
         let p = taken.local_addr().unwrap().port();
         match bind_local(p).await {
-            Err(BindError::InUse { requested, suggested }) => {
+            Err(BindError::InUse {
+                requested,
+                suggested,
+            }) => {
                 assert_eq!(requested, p);
                 assert!(suggested != 0 && suggested != p);
                 bind_local(suggested).await.expect("suggested port is free");
@@ -523,12 +530,18 @@ mod tests {
         );
         // Named target resolves against the pod's container ports.
         assert_eq!(
-            resolve_target_port(&svc_port(80, Some(IntOrString::String("http".into()))), &pod),
+            resolve_target_port(
+                &svc_port(80, Some(IntOrString::String("http".into()))),
+                &pod
+            ),
             Some(8080)
         );
         // Unknown named target resolves to nothing.
         assert_eq!(
-            resolve_target_port(&svc_port(80, Some(IntOrString::String("grpc".into()))), &pod),
+            resolve_target_port(
+                &svc_port(80, Some(IntOrString::String("grpc".into()))),
+                &pod
+            ),
             None
         );
         // Absent target defaults to the service port.
@@ -592,9 +605,12 @@ mod tests {
     }
 
     fn pod_with(phase: Option<&str>, deleted: bool) -> Pod {
-        let deletion_timestamp = deleted.then(|| {
-            k8s_openapi::apimachinery::pkg::apis::meta::v1::Time(k8s_openapi::jiff::Timestamp::now())
-        });
+        let deletion_timestamp =
+            deleted.then(|| {
+                k8s_openapi::apimachinery::pkg::apis::meta::v1::Time(
+                    k8s_openapi::jiff::Timestamp::now(),
+                )
+            });
         Pod {
             metadata: kube::core::ObjectMeta {
                 deletion_timestamp,

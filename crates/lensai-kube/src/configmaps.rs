@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use lensai_capability::{Annotations, Capability, CapabilityError};
 use k8s_openapi::api::core::v1::ConfigMap;
 use kube::api::ListParams;
 use kube::Api;
+use lensai_capability::{Annotations, Capability, CapabilityError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -68,10 +68,11 @@ pub fn list_configmaps_capability(cache: Arc<ClientCache>) -> Capability {
                     .await
                     .map_err(CapabilityError::Handler)?;
                 let api: Api<ConfigMap> = crate::scoped_api(client, &input.namespace);
-                let list = tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
-                    .await
-                    .map_err(|_| CapabilityError::Handler("list configmaps timed out".into()))?
-                    .map_err(|e| CapabilityError::Handler(e.to_string()))?;
+                let list =
+                    tokio::time::timeout(request_timeout(), api.list(&ListParams::default()))
+                        .await
+                        .map_err(|_| CapabilityError::Handler("list configmaps timed out".into()))?
+                        .map_err(|e| CapabilityError::Handler(e.to_string()))?;
                 Ok(ListConfigMapsOut {
                     configmaps: list.items.into_iter().map(summarise).collect(),
                 })
@@ -100,7 +101,9 @@ mod tests {
     #[test]
     fn summary_carries_creation_timestamp_for_a_live_age() {
         use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
-        let created = "2026-09-01T12:59:22Z".parse::<k8s_openapi::jiff::Timestamp>().unwrap();
+        let created = "2026-09-01T12:59:22Z"
+            .parse::<k8s_openapi::jiff::Timestamp>()
+            .unwrap();
         let cm = ConfigMap {
             metadata: kube::core::ObjectMeta {
                 name: Some("demo-cm".into()),
@@ -115,7 +118,10 @@ mod tests {
 
         // No timestamp => None, so the UI renders nothing rather than a wrong age.
         let bare = ConfigMap {
-            metadata: kube::core::ObjectMeta { name: Some("x".into()), ..Default::default() },
+            metadata: kube::core::ObjectMeta {
+                name: Some("x".into()),
+                ..Default::default()
+            },
             ..Default::default()
         };
         assert_eq!(summarise(bare).created, None);
@@ -127,7 +133,10 @@ mod tests {
         data.insert("app.conf".to_string(), "level=info".to_string());
         data.insert("log.conf".to_string(), "json".to_string());
         let mut binary = BTreeMap::new();
-        binary.insert("cert.der".to_string(), k8s_openapi::ByteString(vec![1, 2, 3]));
+        binary.insert(
+            "cert.der".to_string(),
+            k8s_openapi::ByteString(vec![1, 2, 3]),
+        );
         let cm = ConfigMap {
             metadata: kube::core::ObjectMeta {
                 name: Some("web-config".into()),

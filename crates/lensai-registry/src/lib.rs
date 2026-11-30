@@ -7,16 +7,16 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use serde_json::json;
 use lensai_capability::{Capability, Registry};
 use lensai_kube::client_cache::ClientCache;
+use serde_json::json;
 
 mod catalog;
 mod durable;
 pub use catalog::{catalog_of, CatalogEntry};
+pub mod assistant;
 mod extensions;
 pub mod github;
-pub mod assistant;
 mod settings;
 pub mod skills;
 /// The extension readers' fuzz entry points, for the targets in `fuzz/`. Not an API.
@@ -45,10 +45,10 @@ pub mod extension_package {
 /// The host's metadata for `extension.secretStore`, for a host that renders
 /// its confirmation from names it has vetted (#543).
 pub use extensions::{declares_secret_setting, SECRET_STORE_ANNOTATIONS};
-pub use settings::default_settings_path;
 /// The secret store a host supplies for apps' secret settings (#543), so a
 /// host implements it against this crate alone.
 pub use lensai_plugin_host::{NoSecretStore, SecretStore, SecretValue, SECRET_STORE_PERMISSION};
+pub use settings::default_settings_path;
 
 // Test-only: every consumer of this module — `render_catalog` (regenerated via
 // `UPDATE_CATALOG=1 cargo test`), the doc-scan tests below, and mcp_docs.rs's
@@ -145,9 +145,7 @@ pub fn default_kubeconfig_path() -> PathBuf {
 /// `spawn_blocking` (the install capabilities), so blocking here is fine. A
 /// non-2xx or transport error maps to the retryable `Download` variant.
 fn http_get(url: &str) -> Result<Vec<u8>, lensai_kube::toolbox_install::InstallError> {
-    use lensai_kube::toolbox_install::{
-        ambient_github_token, github_api_wants_auth, InstallError,
-    };
+    use lensai_kube::toolbox_install::{ambient_github_token, github_api_wants_auth, InstallError};
     let client = reqwest::blocking::Client::builder()
         .user_agent(concat!("srelens/", env!("CARGO_PKG_VERSION")))
         .build()
@@ -472,9 +470,7 @@ fn build_with(
     reg.register(lensai_kube::toolbox::upgrade_plugin_capability(run_krew));
     reg.register(lensai_kube::toolbox::remove_plugin_capability(run_krew));
 
-    reg.register(lensai_kube::connect::cluster_info_capability(
-        cache.clone(),
-    ));
+    reg.register(lensai_kube::connect::cluster_info_capability(cache.clone()));
     // The overview rail's control-plane facts. Deliberately separate from the
     // reachability probe above, which runs for every cluster on every launch.
     reg.register(lensai_kube::connect::cluster_facts_capability(
@@ -524,10 +520,10 @@ fn build_with(
     reg.register(lensai_kube::configmaps::list_configmaps_capability(
         cache.clone(),
     ));
-    reg.register(lensai_kube::secrets::list_secrets_capability(
+    reg.register(lensai_kube::secrets::list_secrets_capability(cache.clone()));
+    reg.register(lensai_kube::resourcequotas::list_resourcequotas_capability(
         cache.clone(),
     ));
-    reg.register(lensai_kube::resourcequotas::list_resourcequotas_capability(cache.clone()));
     reg.register(lensai_kube::limitranges::list_limitranges_capability(
         cache.clone(),
     ));
@@ -540,14 +536,18 @@ fn build_with(
     reg.register(lensai_kube::endpoints::list_endpoints_capability(
         cache.clone(),
     ));
-    reg.register(lensai_kube::endpointslices::list_endpointslices_capability(cache.clone()));
+    reg.register(lensai_kube::endpointslices::list_endpointslices_capability(
+        cache.clone(),
+    ));
     reg.register(lensai_kube::networkpolicies::list_networkpolicies_capability(cache.clone()));
     reg.register(lensai_kube::pvcs::list_pvcs_capability(cache.clone()));
     reg.register(lensai_kube::pvcs::pods_for_pvc_capability(cache.clone()));
     reg.register(lensai_kube::persistentvolumes::list_pvs_capability(
         cache.clone(),
     ));
-    reg.register(lensai_kube::storageclasses::list_storageclasses_capability(cache.clone()));
+    reg.register(lensai_kube::storageclasses::list_storageclasses_capability(
+        cache.clone(),
+    ));
     reg.register(lensai_kube::serviceaccounts::list_serviceaccounts_capability(cache.clone()));
     reg.register(lensai_kube::serviceaccounts::pods_for_service_account_capability(cache.clone()));
     reg.register(
@@ -579,13 +579,9 @@ fn build_with(
     reg.register(lensai_kube::actions::cordon_node_capability(cache.clone()));
     reg.register(lensai_kube::actions::drain_node_capability(cache.clone()));
     reg.register(lensai_kube::debug::debug_pod_capability(cache.clone()));
-    reg.register(lensai_kube::debug::node_debug_pod_capability(
-        cache.clone(),
-    ));
+    reg.register(lensai_kube::debug::node_debug_pod_capability(cache.clone()));
     reg.register(lensai_kube::events::list_events_capability(cache.clone()));
-    reg.register(lensai_kube::changed::list_changes_capability(
-        cache.clone(),
-    ));
+    reg.register(lensai_kube::changed::list_changes_capability(cache.clone()));
     // Why a `k8s.listChanges` rollout happened: its Argo sync's GitHub PRs.
     // Desktop only, like `network.http` (#568): on the web host the request
     // would leave from the shared server, with the server's GITHUB_TOKEN,
@@ -593,9 +589,7 @@ fn build_with(
     if network == BrokeredNetwork::Desktop {
         reg.register(github::rollout_cause_capability());
     }
-    reg.register(lensai_kube::metrics::node_metrics_capability(
-        cache.clone(),
-    ));
+    reg.register(lensai_kube::metrics::node_metrics_capability(cache.clone()));
     reg.register(lensai_kube::metrics::pod_metrics_capability(cache.clone()));
     reg.register(lensai_kube::pod_count::pod_count_capability(cache.clone()));
     reg.register(lensai_kube::pod_overview::pod_overview_capability(
@@ -842,10 +836,13 @@ mod tests {
     async fn every_listed_tool_has_an_object_input_schema() {
         let server = McpServer::new(Arc::new(build_registry()));
         let request = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
-        let resp =
-            lensai_capability_mcp::stdio::handle_request(&server, &request, lensai_capability_mcp::Transport::Http)
-                .await
-                .unwrap();
+        let resp = lensai_capability_mcp::stdio::handle_request(
+            &server,
+            &request,
+            lensai_capability_mcp::Transport::Http,
+        )
+        .await
+        .unwrap();
         let tools = resp["result"]["tools"].as_array().unwrap();
         assert_eq!(
             lensai_capability_mcp::completeness::assert_every_input_schema_is_an_object(tools),
@@ -858,7 +855,9 @@ mod tests {
     #[test]
     #[allow(clippy::assertions_on_constants)]
     fn a_log_page_fits_the_mcp_result_cap() {
-        assert!(lensai_kube::log_pages::MAX_ANSWER_BYTES <= lensai_capability_mcp::MAX_RESULT_BYTES);
+        assert!(
+            lensai_kube::log_pages::MAX_ANSWER_BYTES <= lensai_capability_mcp::MAX_RESULT_BYTES
+        );
     }
 
     /// #574: every installed app's reader, declared action and sidecar operation is
@@ -989,14 +988,20 @@ mod tests {
         assert!(operations.len() > 40, "{operations:?}");
         assert_eq!(sessions, ["plugin/org.example.releases/logs"]);
         assert_eq!(
-            lensai_capability_mcp::completeness::assert_every_app_operation_has_a_tool(&operations, &server),
+            lensai_capability_mcp::completeness::assert_every_app_operation_has_a_tool(
+                &operations,
+                &server
+            ),
             Ok(())
         );
         let request = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
-        let resp =
-            lensai_capability_mcp::stdio::handle_request(&server, &request, lensai_capability_mcp::Transport::Http)
-                .await
-                .unwrap();
+        let resp = lensai_capability_mcp::stdio::handle_request(
+            &server,
+            &request,
+            lensai_capability_mcp::Transport::Http,
+        )
+        .await
+        .unwrap();
         assert_eq!(
             lensai_capability_mcp::completeness::assert_every_input_schema_is_an_object(
                 resp["result"]["tools"].as_array().unwrap()
@@ -1064,7 +1069,10 @@ mod tests {
         for id in &ui_only {
             assert!(!tools.iter().any(|tool| tool == id), "{id} is an MCP tool");
             let args = serde_json::json!({"id": "org.example.argocd"});
-            for transport in [lensai_capability_mcp::Transport::Stdio, lensai_capability_mcp::Transport::Http] {
+            for transport in [
+                lensai_capability_mcp::Transport::Stdio,
+                lensai_capability_mcp::Transport::Http,
+            ] {
                 assert!(matches!(
                     server
                         .call_tool_audited(id, args.clone(), transport, "auto")
@@ -1681,7 +1689,10 @@ mod tests {
         let got = std::fs::read_to_string(path)
             .unwrap_or_default()
             .replace("\r\n", "\n");
-        assert_eq!(got, want, "capability-catalog.json is stale — run UPDATE_CATALOG=1 cargo test -p lensai-registry");
+        assert_eq!(
+            got, want,
+            "capability-catalog.json is stale — run UPDATE_CATALOG=1 cargo test -p lensai-registry"
+        );
     }
 
     #[test]

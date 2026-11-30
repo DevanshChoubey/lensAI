@@ -2,10 +2,10 @@
 //!
 //! A refused field is named in the error with its limit, and nothing past the limit is
 //! kept: a signature is refused at its 65th byte, not after the array is collected.
+use lensai_plugin_host::MAX_MANIFEST_BYTES;
 use serde::de::{self, Deserializer, SeqAccess, Visitor};
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use lensai_plugin_host::MAX_MANIFEST_BYTES;
 use std::fmt;
 
 /// The length of an Ed25519 signature, the only kind a publisher key verifies.

@@ -10,12 +10,12 @@
 //! package showed it: the first calls to a newly started app were refused with
 //! "The extension is running" until those patterns had compiled.
 
-use serde_json::json;
 use lensai_plugin_host::sidecar::data::DataDir;
 use lensai_plugin_host::sidecar::{
     Enforcement, Exit, LaunchError, Launched, Launcher, Limits, NoBroker, Policy, SidecarCommand,
     SidecarConfig, SidecarStatus, Supervisor,
 };
+use serde_json::json;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
