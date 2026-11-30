@@ -116,6 +116,11 @@ impl Api {
         let span = release_span("prepare_helm", release);
         let epoch = self.gate.epoch(&release.context);
         let typed = self.gate.is_protected(&release.context);
+        let kind = crate::production::ChangeKind::of_helm(op);
+        let target = crate::helm::release_target(release);
+        if let Some(error) = self.a11_refusal(&release.context, target, kind) {
+            return self.spawn_ticket(span, async move { Err(error) });
+        }
         let backend = Arc::clone(&self.backend);
         let release = release.clone();
         self.spawn_ticket(span, async move {
@@ -151,6 +156,7 @@ impl Api {
             let refusal = gate_refusal_named(
                 &plan.release().context,
                 &plan.release().name,
+                crate::production::ChangeKind::of_helm(plan.op()),
                 plan.epoch(),
                 plan.needs_typed_name(),
                 &confirmation,
@@ -221,6 +227,7 @@ impl Api {
             let refusal = gate_refusal_named(
                 &release.context,
                 &release.name,
+                crate::production::ChangeKind::HelmValuesReveal,
                 plan.epoch(),
                 plan.needs_typed_name(),
                 &confirmation,

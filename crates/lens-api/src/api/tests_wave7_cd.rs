@@ -19,12 +19,6 @@ use lens_core::{
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-fn typed(name: &str) -> Confirmation {
-    Confirmation {
-        typed_name: Some(name.to_owned()),
-    }
-}
-
 fn reason(outcome: ActionOutcome) -> String {
     let ActionOutcome::Cancelled { reason } = outcome else {
         panic!("expected Cancelled, got {outcome:?}");
@@ -50,10 +44,10 @@ fn protected_contexts_in_the_settings_reach_the_gate_and_follow_changes() {
     let api = api.with_settings(Arc::clone(&store));
     let target = pod_ref("prod-payments");
 
-    let plan = wait_ticket(api.prepare(Action::DeletePod, target.clone())).unwrap();
-    assert!(plan.needs_typed_name());
-    let why = reason(wait_ticket(api.confirm(plan, Confirmation::default())));
-    assert!(why.contains("api-1"), "{why}");
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a plan needing the typed name; now a context named in the
+    // settings is production and the delete is refused at prepare.
+    let error = wait_ticket(api.prepare(Action::DeletePod, target.clone())).unwrap_err();
+    assert!(error.message.contains("A11"), "{}", error.message);
     assert_eq!(spy.executes.load(Ordering::SeqCst), 0);
 
     // Protecting another context in Settings after a plan was prepared still demands the name.
@@ -98,15 +92,10 @@ fn the_typed_name_is_unchanged_after_lock_and_unlock() {
     api.lock(LockWhy::Manual);
     assert_eq!(wait_ticket(api.request_unlock()), LockState::Unlocked);
     let target = pod_ref("prod-payments");
-    let plan = wait_ticket(api.prepare(Action::DeletePod, target.clone())).unwrap();
-    assert!(plan.needs_typed_name());
-    let why = reason(wait_ticket(api.confirm(plan, Confirmation::default())));
-    assert!(why.contains("protected") && why.contains("api-1"), "{why}");
-    let plan = wait_ticket(api.prepare(Action::DeletePod, target.clone())).unwrap();
-    reason(wait_ticket(api.confirm(plan, typed("API-1"))));
-    let plan = wait_ticket(api.prepare(Action::DeletePod, target)).unwrap();
-    let outcome = wait_ticket(api.confirm(plan, typed("api-1")));
-    assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: the typed name still required, then Done with "api-1"; now
+    // the context is still production after the unlock, so the delete is refused at prepare.
+    let error = wait_ticket(api.prepare(Action::DeletePod, target)).unwrap_err();
+    assert!(error.message.contains("A11"), "{}", error.message);
 }
 
 #[test]

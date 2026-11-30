@@ -138,30 +138,15 @@ fn on_a_protected_context_the_typed_name_is_required_and_the_assistant_cannot_su
     let (api, _handle, spy) = rig(FixtureScript::Injection, &Cluster::default());
     api.set_protected(&staging(), true);
     let proposal = injected(&api);
-    let review = || action_plan(wait(api.review_proposal(&proposal, &staging())));
-    assert!(review().needs_typed_name());
-    let typed = |name: &str| Confirmation {
-        typed_name: Some(name.to_owned()),
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a plan where every wrong name was cancelled and the exact
+    // pod name deleted it; now the protected context is production, so the review itself is
+    // refused (the same check a click makes) and no name can ever reach a delete.
+    let review = wait(api.review_proposal(&proposal, &staging()));
+    let ProposalReview::Refused { reason } = review else {
+        panic!("expected the A11 refusal, got {review:?}");
     };
-    for refused in [
-        Confirmation::default(),
-        typed(""),
-        typed(&proposal.title),
-        typed(&proposal.why),
-        typed("payments"),
-        typed(&INJECTED_POD.to_uppercase()),
-        typed(&format!("{INJECTED_POD} ")),
-    ] {
-        let outcome = wait(api.confirm(review(), refused.clone()));
-        assert!(
-            matches!(outcome, ActionOutcome::Cancelled { .. }),
-            "{refused:?} gave {outcome:?}"
-        );
-    }
+    assert!(reason.contains("A11"), "{reason}");
     assert_eq!(spy.executes.load(Ordering::SeqCst), 0);
-    let outcome = wait(api.confirm(review(), typed(INJECTED_POD)));
-    assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
-    assert_eq!(spy.executes.load(Ordering::SeqCst), 1);
 }
 
 #[test]
@@ -324,15 +309,13 @@ fn a_rollback_on_a_protected_context_needs_the_typed_name_and_the_default_runs_n
     let (api, _handle, spy) = rig(FixtureScript::AnswerAndProposal, &Cluster::default());
     api.set_protected(&staging(), true);
     let (proposals, _) = ask(&api);
-    let ProposalReview::Helm(plan) = wait(api.review_proposal(&proposals[0], &staging())) else {
-        panic!("expected a Helm plan");
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a Helm plan needing the typed name, cancelled with the
+    // default confirmation; now a rollback on production is refused at review.
+    let review = wait(api.review_proposal(&proposals[0], &staging()));
+    let ProposalReview::Refused { reason } = review else {
+        panic!("expected the A11 refusal, got {review:?}");
     };
-    assert!(plan.needs_typed_name());
-    let outcome = wait(api.run_helm_op(plan, Confirmation::default()));
-    assert!(
-        matches!(outcome, HelmOutcome::Cancelled { .. }),
-        "{outcome:?}"
-    );
+    assert!(reason.contains("A11"), "{reason}");
     assert_eq!(spy.helm_runs.load(Ordering::SeqCst), 0);
 }
 

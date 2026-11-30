@@ -13,12 +13,6 @@ use crate::{ActionBehavior, Confirmation, FIXTURE_RESOURCE_VERSION};
 use lens_core::{Action, ActionOutcome, ActionRisk, DryRun, QueryErrorKind, ResourceKind};
 use std::sync::atomic::Ordering;
 
-fn typed(name: &str) -> Confirmation {
-    Confirmation {
-        typed_name: Some(name.to_owned()),
-    }
-}
-
 fn cancelled_reason(outcome: ActionOutcome) -> String {
     let ActionOutcome::Cancelled { reason } = outcome else {
         panic!("expected Cancelled, got {outcome:?}");
@@ -95,29 +89,17 @@ fn protected_context_needs_the_exact_typed_name() {
     api.set_protected(&ctx("prod-payments"), true);
     let target = pod_ref("prod-payments");
 
-    let plan = wait_ticket(api.prepare(Action::DeletePod, target.clone())).unwrap();
-    assert!(plan.needs_typed_name());
-    let reason = cancelled_reason(wait_ticket(api.confirm(plan, typed("api-2"))));
-    assert!(
-        reason.contains("api-1"),
-        "reason names what to type: {reason}"
-    );
-
-    let plan = wait_ticket(api.prepare(Action::DeletePod, target.clone())).unwrap();
-    cancelled_reason(wait_ticket(api.confirm(plan, Confirmation::default())));
-    // Case matters: Kubernetes names are case-sensitive.
-    let plan = wait_ticket(api.prepare(Action::DeletePod, target.clone())).unwrap();
-    cancelled_reason(wait_ticket(api.confirm(plan, typed("API-1"))));
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md): a protected context is production, where a pod delete is not
+    // offered. Was: a plan needing the exact typed name, then Done with "api-1"; now refused
+    // at prepare, before the dry run, whatever name would be typed.
+    let error = wait_ticket(api.prepare(Action::DeletePod, target)).unwrap_err();
+    assert_eq!(error.kind, QueryErrorKind::Unsupported, "{error:?}");
+    assert!(error.message.contains("A11"), "{}", error.message);
     assert_eq!(
         spy.executes.load(Ordering::SeqCst),
         0,
-        "no wrong name reached the cluster"
+        "nothing reached the cluster"
     );
-
-    let plan = wait_ticket(api.prepare(Action::DeletePod, target)).unwrap();
-    let outcome = wait_ticket(api.confirm(plan, typed("api-1")));
-    assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
-    assert_eq!(spy.executes.load(Ordering::SeqCst), 1);
 }
 
 #[test]

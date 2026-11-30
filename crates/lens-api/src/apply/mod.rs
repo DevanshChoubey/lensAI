@@ -215,6 +215,7 @@ impl ApplyPlan {
     ) -> Option<String> {
         gate_refusal(
             &self.target,
+            crate::production::ChangeKind::Apply,
             self.epoch,
             self.needs_typed_name,
             confirmation,

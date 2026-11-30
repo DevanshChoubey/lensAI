@@ -335,19 +335,20 @@ fn a_protected_context_needs_the_typed_name_and_a_switch_cancels_the_plan() {
     let (api, backend) = setup();
     api.set_protected(&ctx("staging-eu"), true);
     let t = target("staging-eu", "checkout");
-    let plan = wait_ticket(api.prepare_merge_patch(request(t.clone(), "7002"))).unwrap();
-    assert!(plan.needs_typed_name());
-    let outcome = wait_ticket(api.confirm_merge_patch(plan, Confirmation::default()));
-    assert!(matches!(outcome, ActionOutcome::Cancelled { .. }));
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: on the protected context a plan needing the typed name, then
+    // a switch cancelling it and a typed confirm patching; now a generic merge patch on
+    // production is refused at prepare. The switch and the confirm are kept off production.
+    let error = wait_ticket(api.prepare_merge_patch(request(t.clone(), "7002"))).unwrap_err();
+    assert_eq!(error.kind, QueryErrorKind::Unsupported, "{error:?}");
+    assert!(error.message.contains("A11"), "{}", error.message);
+    assert_eq!(backend.applied_patches().len(), 0);
+    api.set_protected(&ctx("staging-eu"), false);
     let plan = wait_ticket(api.prepare_merge_patch(request(t.clone(), "7002"))).unwrap();
     api.cancel_pending(&ctx("staging-eu"));
-    let typed = Confirmation {
-        typed_name: Some("checkout".into()),
-    };
-    let outcome = wait_ticket(api.confirm_merge_patch(plan, typed.clone()));
+    let outcome = wait_ticket(api.confirm_merge_patch(plan, Confirmation::default()));
     assert!(matches!(outcome, ActionOutcome::Cancelled { .. }));
     let plan = wait_ticket(api.prepare_merge_patch(request(t, "7002"))).unwrap();
-    let outcome = wait_ticket(api.confirm_merge_patch(plan, typed));
+    let outcome = wait_ticket(api.confirm_merge_patch(plan, Confirmation::default()));
     assert!(matches!(outcome, ActionOutcome::Done { .. }), "{outcome:?}");
     assert_eq!(backend.applied_patches().len(), 1);
 }

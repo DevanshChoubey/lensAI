@@ -297,13 +297,11 @@ fn a_protected_context_needs_the_typed_name_and_cancels_without_it() {
     // derived: rules A4/A5 for protected contexts; the same gate as every action.
     let (api, backend) = setup();
     api.set_protected(&ctx("staging-eu"), true);
-    let plan =
-        wait_ticket(api.prepare_esync_create(&ctx("staging-eu"), &form("new-token"))).unwrap();
-    let outcome = wait_ticket(api.confirm_esync_create(plan, Confirmation::default()));
-    assert!(
-        matches!(outcome, ActionOutcome::Cancelled { .. }),
-        "{outcome:?}"
-    );
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a plan, cancelled at confirm without the typed name; now a
+    // create on production is refused at prepare, before the dry run.
+    let error =
+        wait_ticket(api.prepare_esync_create(&ctx("staging-eu"), &form("new-token"))).unwrap_err();
+    assert!(error.message.contains("A11"), "{}", error.message);
     assert_eq!(
         backend.created_external_secrets(&ctx("staging-eu")).len(),
         0

@@ -55,6 +55,8 @@ pub struct Api {
     mcp: crate::mcp::state::McpState,
     /// The user's AI CLI tools (P7).
     ai_cli_tools: Mutex<Vec<lens_core::AiCliTool>>,
+    /// Repositories linked to contexts for production pull requests (A11).
+    production_repos: crate::production::LinkedRepos,
 }
 
 impl Api {
@@ -91,6 +93,7 @@ impl Api {
             scaling_history: scaling::new_history(),
             mcp: crate::mcp::state::McpState::default(),
             ai_cli_tools: Mutex::default(),
+            production_repos: crate::production::LinkedRepos::default(),
         })
     }
 
@@ -301,6 +304,7 @@ mod esync;
 mod forwards;
 mod helm;
 mod net;
+mod production;
 mod scaling;
 mod terminals;
 pub use derived::ProblemSources;
@@ -348,6 +352,8 @@ mod tests_mcp;
 mod tests_net;
 #[cfg(test)]
 mod tests_overview;
+#[cfg(test)]
+mod tests_production;
 #[cfg(test)]
 mod tests_reveal;
 #[cfg(test)]

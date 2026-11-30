@@ -74,7 +74,19 @@ impl Api {
                 target,
                 container,
                 command,
-            } => self.pod_exec_session(kind, target, container, command, size),
+            } => {
+                // A11: no pod shell on production; refused before any call.
+                let exec = crate::production::ChangeKind::PodExec;
+                match self.a11_refusal(&target.context, target_of(target), exec) {
+                    Some(error) => TerminalSession::failed(
+                        kind.clone(),
+                        Arc::clone(&self.repaint),
+                        Arc::clone(&self.clock),
+                        error,
+                    ),
+                    None => self.pod_exec_session(kind, target, container, command, size),
+                }
+            }
         }
     }
 
@@ -166,6 +178,10 @@ impl Api {
         };
         let epoch = self.gate.epoch(&context);
         let needs_typed_name = self.gate.is_protected(&context);
+        let kind = crate::production::ChangeKind::NodeShell;
+        if let Some(error) = self.a11_refusal(&context, target_of(&node_ref), kind) {
+            return self.spawn_ticket(span, async move { Err(error) });
+        }
         let backend = Arc::clone(&self.backend);
         self.spawn_ticket(span, async move {
             let spec = spec_for(&context, &node, &image).map_err(|message| QueryError {
