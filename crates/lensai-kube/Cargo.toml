@@ -13,7 +13,7 @@ regex = "1"
 lensai-capability = { path = "../lensai-capability" }
 async-trait = "0.1"
 # Locates the app's own kubeconfig folder (see connect::default_kubeconfig_dir).
-dirs = "6"
+dirs = "7"
 serde = { version = "1", features = ["derive"] }
 serde_yaml = "0.9"
 serde_json = "1"
@@ -41,7 +41,7 @@ jiff.workspace = true
 uuid = { version = "1", features = ["v4"] }
 flate2 = "1"
 http = "1"
-similar = "2"
+similar = "3"
 sha2 = "0.10"
 hex = "0.4"
 tar = "0.4"
