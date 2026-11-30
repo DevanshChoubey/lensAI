@@ -50,7 +50,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"
 # Pseudo-terminal for the local terminal tab (lensai-api). Already in Cargo.lock through lensai-streams.
 portable-pty = "0.9"
 # Line diff for Edit YAML; already in Cargo.lock through lensai-kube.
-similar = "2"
+similar = "3"
 anyhow = "1"
 # Kubeconfig YAML (lensai-api). Already in the tree through lensai-kube/kube; no new parser.
 tracing = "0.1"
