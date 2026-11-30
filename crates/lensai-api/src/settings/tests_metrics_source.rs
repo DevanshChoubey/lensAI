@@ -1,8 +1,9 @@
 //! `[metrics_source."<context>"]` (Wave 16 phase 1).
 //!
 //! Provenance: `derived` from the format in `metrics_source.rs`'s module doc and the plan
-//! (`docs/plans/wave-16.md`, "MetricsSource (per-context setting): Auto, InCluster { namespace,
-//! service, port, transport }, Off"; decision 2: the port-forward choice is stored per context).
+//! (`docs/plans/wave-16.md`, "`MetricsSource` (per-context setting): `Auto`,
+//! `InCluster { namespace, service, port, transport }`, `Off`"; decision 2: the port-forward
+//! choice is stored per context).
 
 use super::*;
 use lensai_core::{MetricsSource, MetricsTransport};

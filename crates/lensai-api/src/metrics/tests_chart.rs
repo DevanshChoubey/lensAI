@@ -8,7 +8,7 @@ use lensai_core::{MetricGap, MetricPoint, MetricQuery, MetricSeries, MetricUnit}
 use super::chart::{ChartHeader, GapKind, GapSpan, HoverRow, RangeReply, StartReason, build_chart};
 use super::convert::MetricAnswer;
 
-/// Window: 1000 s to 1600 s at 60 s steps, so 11 sample times 1_000_000 ms .. 1_600_000 ms.
+/// Window: 1000 s to 1600 s at 60 s steps, so 11 sample times `1_000_000` ms .. `1_600_000` ms.
 const START: u64 = 1000;
 const END: u64 = 1600;
 const STEP: u64 = 60;
@@ -288,7 +288,7 @@ fn dropped_series_mean_no_pod_total_and_the_hidden_are_named() {
         vec!["worker-10".to_owned(), "worker-9".to_owned()]
     );
     // The dropped gap is shown as the hidden names, not repeated as a note.
-    assert!(chart.notes.is_empty());
+    assert_eq!(chart.notes, Vec::<String>::new());
 }
 
 #[test]
