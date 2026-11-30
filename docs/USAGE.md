@@ -133,6 +133,48 @@ lensAI does not change a cluster without your confirmation.
 The same confirmation applies to the assistant and to MCP clients. Neither applies a change on its
 own.
 
+## Pod metrics
+
+A pod's detail has a **Metrics** tab, between Overview and YAML.
+
+- **Now** is CPU and memory from metrics-server, with the time it was sampled. If the cluster has no
+  metrics server, the tab says "now" is unknown.
+- **History** is CPU, memory and restarts from a Prometheus in the cluster. The ranges are 15 m, 1 h,
+  6 h, 24 h and 7 d. The step grows with the range: 15 s up to 1 h, then 90 s, 6 m and 1 h. Each
+  chart names its source, the sample time, the step and the number of points.
+- History and "now" come from different sources and are never mixed in one figure.
+- The charts draw one line per container. The header shows the pod total of the latest samples.
+  Restarts are drawn as steps.
+- A run with no samples is hatched and tagged, and the chart says why. A run before the pod started
+  says "no data before" with the time. Missing samples are never joined, filled in or drawn as zero.
+- Hover a chart to read the time and each container's value. A container with no sample at that
+  time says "no sample".
+- A chart draws at most 8 series: the 8 with the highest peak in the range. The others are named,
+  and the header leaves out the pod total, because a total of only the drawn series would be wrong.
+- A query that Prometheus cannot answer is shown as Unsupported, with the reason. For example, if
+  kube-state-metrics is not scraped, Restarts says so and shows the count from the pod's status
+  instead. It never shows zero.
+
+### Choosing the source
+
+Nothing is looked for when you open a context. The first time you open a Metrics tab on a context,
+lensAI lists the Services you can read and looks for Prometheus, Thanos Query, VictoriaMetrics or
+Mimir Query.
+
+- If it finds one, it asks whether to use it. If it finds several, you pick one in Settings. It
+  never chooses for you.
+- History is read through the API server's service proxy. If the API server cannot reach the
+  Prometheus pod, or your account may not use `services/proxy`, the tab and Settings say which it
+  is. If your account may use `pods/portforward`, they offer **Use port-forward instead**. That is
+  one click, and the context remembers the choice. If the forwarded pod restarts, lensAI moves to
+  another ready pod behind the same Service on its own and says so.
+
+**Settings > Context** holds the settings for one context. Pick the context at the top. Under
+**Metrics source**, choose Auto, a found Service, or Off. External URL is a later step and is
+shown disabled. The card under it shows what lensAI found or why it could not use the source, when
+it last checked, and the Role rule to give an admin when the proxy is not allowed. **Check now**
+looks again.
+
 ## Protected contexts
 
 A context marked as protected (the Settings row "Protected contexts") changes only through a pull
