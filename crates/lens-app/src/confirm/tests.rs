@@ -13,7 +13,6 @@ use super::Confirmations;
 use crate::app::App;
 use crate::shell::ClockZone;
 use crate::theme::Theme;
-use egui::accesskit::Role;
 use egui_kittest::{
     Harness,
     kittest::{NodeT, Queryable},
@@ -345,15 +344,6 @@ fn go_is_disabled(h: &H) -> bool {
     h.get_by_label("Delete pod").accesskit_node().is_disabled()
 }
 
-fn type_in_dialog(h: &mut H, text: &str) {
-    let field = h
-        .get_all_by_role(Role::TextInput)
-        .last()
-        .expect("the typed-name field");
-    field.type_text(text);
-    h.run_steps(2);
-}
-
 #[test]
 fn delete_on_a_selected_pod_opens_a_dialog_naming_the_target_and_the_effect() {
     let spy = Spy::new(&ActionBehavior::Accept);
@@ -465,21 +455,12 @@ fn a_protected_context_needs_the_exact_name_typed() {
     let spy = Spy::new(&ActionBehavior::Accept);
     let mut h = select_pod(&spy, egui::Key::Num2);
     press_delete(&mut h);
-    h.get_by_label("protected");
-    h.get_by_label_contains("vault is protected. Type ");
-    assert!(go_is_disabled(&h), "nothing typed yet");
-    type_in_dialog(&mut h, "api-");
-    assert!(go_is_disabled(&h), "a part of the name is not the name");
-    type_in_dialog(&mut h, "2");
-    assert!(go_is_disabled(&h), "the wrong name stays refused");
-    // Backspace over the wrong letter, then the right one.
-    h.key_press(egui::Key::Backspace);
-    h.run_steps(2);
-    type_in_dialog(&mut h, "1");
-    assert!(!go_is_disabled(&h), "the exact name enables the button");
-    h.get_by_label("Delete pod").click();
-    wait(&mut h, "the toast", |h| has(h, "pod api-1 was deleted"));
-    assert_eq!(spy.executes(), 1);
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: the typed-name field, then "pod api-1 was deleted" after the
+    // exact name; now vault is production, so the dialog shows the A11 refusal and no name
+    // can delete the pod.
+    wait(&mut h, "the A11 refusal", |h| has(h, "(A11)"));
+    assert!(!has(&h, "pod api-1 was deleted"));
+    assert_eq!(spy.executes(), 0);
 }
 
 #[test]

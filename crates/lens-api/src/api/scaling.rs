@@ -161,7 +161,11 @@ impl Api {
         };
         let who = overriders(shown, workload);
         let patch = pin_replicas(context, workload, info.spec_replicas, replicas, &who);
-        self.prepare_merge_patch(request(patch, info.resource_version.clone()))
+        self.prepare_patch_as(
+            request(patch, info.resource_version.clone()),
+            lens_core::PatchSubresource::Main,
+            crate::production::ChangeKind::PinReplicas,
+        )
     }
 
     /// Prepares pausing (`pause`) or resuming a `ScaledObject`.
@@ -186,7 +190,11 @@ impl Api {
         } else {
             resume_scaled_object(context, namespace, name, &so.managed_by)
         };
-        self.prepare_merge_patch(request(patch, so.resource_version.clone()))
+        self.prepare_patch_as(
+            request(patch, so.resource_version.clone()),
+            lens_core::PatchSubresource::Main,
+            crate::production::ChangeKind::ScaledObjectPause,
+        )
     }
 
     /// Prepares protecting (`on`) or unprotecting a node or `NodeClaim` from disruption. A pod
@@ -215,7 +223,11 @@ impl Api {
         let Some(version) = version else {
             return self.failed_plan(not_shown(context, "node or NodeClaim", name));
         };
-        self.prepare_merge_patch(request(protect(context, what, None, name, on), version))
+        self.prepare_patch_as(
+            request(protect(context, what, None, name, on), version),
+            lens_core::PatchSubresource::Main,
+            crate::production::ChangeKind::KarpenterProtect,
+        )
     }
 
     fn failed_plan(&self, error: QueryError) -> Ticket<Result<MergePatchPlan, QueryError>> {

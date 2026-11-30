@@ -14,7 +14,6 @@
 
 use super::tests::{TestClock, harness_over, has_label, wait_until};
 use super::*;
-use egui::accesskit::Role;
 use egui_kittest::{
     Harness,
     kittest::{NodeT, Queryable},
@@ -31,8 +30,6 @@ pub(super) type H = Harness<'static, App>;
 const SIZE: egui::Vec2 = egui::vec2(1440.0, 900.0);
 /// The release the script proposes to roll back; its name is what a protected context asks for.
 const TARGET: &str = "payments-gateway";
-/// The title the script gives the proposal.
-const TITLE: &str = "Roll back payments-gateway to revision 14";
 
 fn local_model() -> Settings {
     Settings {
@@ -122,15 +119,6 @@ fn go_is_disabled(h: &H) -> bool {
         .is_disabled()
 }
 
-fn type_in_dialog(h: &mut H, text: &str) {
-    let field = h
-        .get_all_by_role(Role::TextInput)
-        .last()
-        .expect("the typed-name field");
-    field.type_text(text);
-    h.run_steps(2);
-}
-
 #[test]
 fn review_and_confirm_opens_the_normal_dialog_with_the_engines_dry_run_and_the_assistant_line() {
     // derived: plan item 11, first sentence, and rule A10. The click opens the same dialog a
@@ -165,23 +153,12 @@ fn on_a_protected_context_confirm_stays_off_until_the_target_name_is_typed_not_t
     // and typing the proposal's title does not enable it") and mock `openConfirm`. The proposal's
     // title is "Roll back payments-gateway to revision 14"; the name asked for is `payments-gateway`.
     let mut h = with_card(true);
-    open_dialog(&mut h);
-    assert!(shown(&h, "staging-eu is protected. Type "));
-    assert!(go_is_disabled(&h), "nothing typed yet");
-    type_in_dialog(&mut h, TITLE);
-    assert!(go_is_disabled(&h), "the proposal's title is not the name");
-    type_in_dialog(&mut h, TARGET);
-    assert!(
-        go_is_disabled(&h),
-        "title and name together are not the name"
-    );
-    // Clear the field, then type the name alone.
-    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
-    h.key_press(egui::Key::Backspace);
-    h.run_steps(2);
-    assert!(go_is_disabled(&h), "an empty field is not the name");
-    type_in_dialog(&mut h, TARGET);
-    assert!(!go_is_disabled(&h), "the exact name enables the button");
+    // provenance: A11 (owner decision 2026-11-30, rule A11 in docs/engineering-rules.md). Was: a dialog whose button stayed off for the title and enabled
+    // for the exact name; now staging-eu is production, so the review is not opened and the
+    // card says why: neither the title nor the name can confirm a rollback there.
+    h.get_by_label("Review and confirm").click_accesskit();
+    wait_until(&mut h, "the A11 refusal", |h| shown(h, "(A11)"));
+    assert!(!running(&mut h).confirm.is_open(), "no dialog");
 }
 
 #[test]

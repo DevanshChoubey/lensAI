@@ -137,7 +137,7 @@ impl Api {
             namespace: Some(force.namespace.clone()),
             name: force.name.clone(),
         };
-        self.prepare_merge_patch(MergePatchRequest {
+        let request = MergePatchRequest {
             target,
             resource_version: force.resource_version.clone(),
             patch: force.patch.clone(),
@@ -145,7 +145,12 @@ impl Api {
             risk: ActionRisk::Write,
             effect: force.effect.clone(),
             controller_dependent: true,
-        })
+        };
+        self.prepare_patch_as(
+            request,
+            lens_core::PatchSubresource::Main,
+            crate::production::ChangeKind::ExternalSecretForceSync,
+        )
     }
 
     /// Checks the form, writes its manifest and asks the server for a dry run of creating it.
@@ -162,6 +167,12 @@ impl Api {
         let target = form.target(context.clone());
         let epoch = self.gate.epoch(context);
         let needs_typed_name = self.gate.is_protected(context);
+        let kind = crate::production::ChangeKind::ExternalSecretCreate;
+        if let Some(reason) = crate::production::refusal(needs_typed_name, context, kind) {
+            let error = error_for(&target.context, &target.namespace, &target.name, reason);
+            let error = crate::production::refusal_error(error.target, error.message);
+            return self.spawn_ticket(span, async move { Err(error) });
+        }
         let backend = Arc::clone(&self.backend);
         let built = form.to_value().and_then(|v| form.to_yaml().map(|y| (v, y)));
         self.spawn_ticket(span, async move {

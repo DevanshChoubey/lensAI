@@ -30,6 +30,7 @@ mod logs;
 mod mcp;
 mod merge_patch;
 mod node_shell;
+mod production;
 mod reveal;
 mod settings;
 mod srelens_backend;
@@ -79,6 +80,11 @@ pub use merge_patch::{CONTROLLER_NOTE, MergePatchPlan, MergePatchRequest};
 pub use node_shell::{
     DEFAULT_NODE_SHELL_IMAGE, MANAGED_BY_LABEL, MANAGED_BY_VALUE, NODE_SHELL_LABEL,
     NODE_SHELL_NAMESPACE, NodeShellPlan, NodeShellSpec,
+};
+pub use production::{
+    ChangeKind, DeliverySource, GitSource, LinkedRepo, LinkedRepoError, PathRule, ProductionClass,
+    ProductionDraft, ProductionFlagError, ProductionVerdict, SourceCandidate, change_of_proposal,
+    find_source,
 };
 pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Revealed};
 pub use settings::{SettingsError, SettingsStore};
