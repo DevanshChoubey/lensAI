@@ -6,6 +6,17 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+## 0.1.3 — 2026-11-30
+
+- **List header.** List screens have one header row: a linked crumb where the group has a home
+  screen, the title, the context and namespace chips, a filter field and the freshness state with
+  the row count. A stale or disconnected list keeps its full sentence on a slim line below. Pods
+  gains 58 px of table.
+- **List filter.** Pods, Deployments, Nodes, Namespaces, Rollouts and the kind lists have a visible
+  filter: it matches the name, and the namespace when the list spans several, and shows "N of M".
+  `/` focuses it; Esc clears it, a second Esc leaves it. The text is kept per context and screen,
+  and a filter that hides every row says so. Select all on Pods ticks only the rows shown. The
+  namespace picker has its own filter.
 - **Build attestations.** Each release file gets a GitHub-signed build provenance attestation;
   `gh attestation verify <file> --repo DevanshChoubey/lensAI` checks one.
 
