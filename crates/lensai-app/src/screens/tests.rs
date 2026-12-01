@@ -48,7 +48,7 @@ pub(super) fn pod(ns: &str, name: &str, status: &str, restarts: u32) -> PodRow {
 }
 
 /// One context named `lab` whose pods follow `pods`.
-pub(super) fn lab(pods: Vec<Step<PodRow>>) -> FixtureBackend {
+pub(crate) fn lab(pods: Vec<Step<PodRow>>) -> FixtureBackend {
     let namespaces = vec![Step::Rows(
         vec![NamespaceRow {
             name: "web".to_owned(),

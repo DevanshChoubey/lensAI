@@ -16,6 +16,7 @@ impl Running {
         let Some(context) = self.current.clone() else {
             self.problems = None;
             self.shell.set_problem_count(None);
+            self.shell.set_problems_reading(false);
             return;
         };
         let sources = ProblemSources {
@@ -50,5 +51,11 @@ impl Running {
                 }
             });
         self.shell.set_problem_count(count);
+        // A context is open and the engine has not answered yet: the badge is a shimmer pill.
+        let answered = self
+            .problems
+            .as_ref()
+            .is_some_and(|(_, result)| result.is_some());
+        self.shell.set_problems_reading(!answered);
     }
 }

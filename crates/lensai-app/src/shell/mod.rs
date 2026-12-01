@@ -411,6 +411,8 @@ pub struct Shell {
     reduce_motion: bool,
     /// The number the Problems entry shows, as `Api::problems` counted it.
     problems: Option<usize>,
+    /// Whether that count has not been read yet (the sidebar shows a shimmer pill, never 0).
+    problems_reading: bool,
     /// Whether the terminal dock is shown, for the pressed look of the tab bar's icon.
     dock_open: bool,
     assistant_open: bool,
@@ -438,6 +440,7 @@ impl Shell {
             collapsed: BTreeSet::new(),
             reduce_motion: false,
             problems: None,
+            problems_reading: false,
             dock_open: false,
             assistant_open: false,
             filters: BTreeMap::new(),
@@ -448,6 +451,12 @@ impl Shell {
     /// event (the caller is the one that asked, and already knows).
     pub fn go(&mut self, item: NavItem) {
         self.navigate(item, false);
+    }
+
+    /// Says whether the Problems count has not been read yet; the entry then shows a shimmer pill
+    /// (Wave 18), never a 0.
+    pub fn set_problems_reading(&mut self, reading: bool) {
+        self.problems_reading = reading;
     }
 
     /// Sets the number the Problems entry shows: the engine's count of problems, or `None` when
@@ -555,7 +564,7 @@ impl Shell {
                     current_view,
                     self.current,
                     &self.collapsed,
-                    self.problems,
+                    (self.problems, self.problems_reading),
                 );
                 for action in actions {
                     self.apply_sidebar(action, keep, &mut events);

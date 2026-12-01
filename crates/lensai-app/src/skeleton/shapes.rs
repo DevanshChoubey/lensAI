@@ -161,6 +161,11 @@ pub(crate) fn pill(ui: &mut Ui, width: f32) -> Rect {
     bar(ui, width, 18.0, Tone::Two)
 }
 
+/// A pill-shaped bar over `rect`, for a badge whose count is not read yet.
+pub(crate) fn bar_in(ui: &Ui, rect: Rect) {
+    paint(ui, rect, rect.height() / 2.0, Tone::Two, 1.0);
+}
+
 /// A short number bar.
 pub(crate) fn number(ui: &mut Ui, width: f32) -> Rect {
     bar(ui, width, 9.0, Tone::One)

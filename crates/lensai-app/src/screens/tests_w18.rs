@@ -102,3 +102,14 @@ fn a_read_again_keeps_the_rows_and_says_when_they_were_read() {
     });
     assert!(h.query_by_label_contains("Reading again").is_none());
 }
+
+#[test]
+fn the_sidebar_count_is_a_shimmer_pill_while_it_is_unread_never_a_zero() {
+    // provenance: derived from design rule 3 (docs/plans/wave-18.md, "Sidebar counts show a
+    // shimmer pill, never 0") and rule A1. The pill is drawn, so the entry's accessible name says
+    // the count is not read; no "0" and no number is claimed.
+    let (h, _clock) = open_pods_clocked(lab(vec![Step::Hang]));
+    h.get_by_label("Problems, count not read yet");
+    assert!(h.query_by_label("Problems").is_none());
+    assert!(h.query_by_label_contains("Problems, 0").is_none());
+}

@@ -714,6 +714,6 @@ fn search_box(ui: &mut Ui, theme: &Theme, text: &mut String, hint: &str) -> Resp
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod tests_w18;
