@@ -106,9 +106,10 @@ pub struct PrometheusCandidate {
 
 /// Service names that contain a match word but do not serve the query API.
 ///
-/// Every one of these is a real thing found beside a Prometheus: two exporters
-/// it scrapes, the controller that deploys it, and two parts of the alerting
-/// path. Pointing a query at any of them fails in a way that reads like the
+/// Every one of these is a real thing found beside a Prometheus: exporters it
+/// scrapes, the controller that deploys it, parts of the alerting path, and the
+/// Grafana that charts it (named after the same release, so its name says
+/// "prometheus"). Pointing a query at any of them fails in a way that reads like the
 /// cluster is broken rather than like the wrong address.
 const NOT_A_QUERY_API: &[&str] = &[
     "operator",
@@ -120,6 +121,7 @@ const NOT_A_QUERY_API: &[&str] = &[
     "config-reloader",
     "blackbox",
     "snmp",
+    "grafana",
 ];
 
 /// Ports a query API is served on, best first.
@@ -508,6 +510,46 @@ mod tests {
             service("monitoring", "prometheus-adapter", &[], &[("https", 443)]),
         ]);
         assert_eq!(found, vec![], "none of these answers PromQL");
+    }
+
+    #[test]
+    fn a_labelled_grafana_named_after_a_prometheus_release_is_refused() {
+        // kube-prometheus-stack names every Service after its release, so its Grafana is
+        // "<release>-grafana" and carries "prometheus" in the name. Its label says `grafana`, but
+        // the name fallback (kept for a Thanos labelled only `thanos`) still matched it, and
+        // port 80 was offered as a Prometheus.
+        let found = candidates(&[
+            service(
+                "monitoring",
+                "kube-prometheus-grafana",
+                &[("app.kubernetes.io/name", "grafana")],
+                &[("http-web", 80)],
+            ),
+            service(
+                "monitoring",
+                "kube-prometheus-kube-prome-prometheus",
+                &[("app.kubernetes.io/name", "prometheus")],
+                &[("http-web", 9090)],
+            ),
+        ]);
+        assert_eq!(
+            found.iter().map(|c| c.service.as_str()).collect::<Vec<_>>(),
+            vec!["kube-prometheus-kube-prome-prometheus"],
+        );
+    }
+
+    #[test]
+    fn an_unlabelled_grafana_named_after_a_prometheus_release_is_refused() {
+        // The same Grafana without the label: its name still says what it is.
+        assert_eq!(
+            candidates(&[service(
+                "monitoring",
+                "prometheus-stack-grafana",
+                &[],
+                &[("http", 80)],
+            )]),
+            vec![]
+        );
     }
 
     #[test]
