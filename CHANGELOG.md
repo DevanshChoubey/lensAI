@@ -6,6 +6,17 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+- **Changed: selection and failure colours.** A selected row, conversation or dropdown choice is a neutral
+  fill with a 3 px accent bar, not a raspberry fill. In the dark theme the failing colour moves off pink to
+  `#EF8A6B`, so it no longer reads as the accent. Charts get a categorical palette with no red or pink.
+- **Changed: sidebar counts.** Entries show a neutral total, and a red count of what is bad where the
+  engine has one. The tooltip says what is counted, and an empty list shows 0.
+- **Changed: Home and Settings drop the cluster sidebar.**
+- **Added: icon sidebar.** Ctrl+B or the Collapse button at the foot of the sidebar folds it to icons.
+- **Changed: status bar.** It shows the connection state only when the screen's header does not.
+- **Changed: hint bar on Pods.** It lists only keys that act now: loading, timed out, empty, disconnected,
+  no selection, a selection. A protected context drops Shell and Delete.
+- **Changed: tab close buttons** have a 24 px hit area.
 - **Fixed: no port-forward offer when the proxy gives no answer.** When the API server proxy to
   Prometheus does not answer within lensAI's 10 s limit (the API server's own "i/o timeout" can take 30 s),
   the metrics source card and the pod Metrics tab now say "No answer" and offer **Use port-forward

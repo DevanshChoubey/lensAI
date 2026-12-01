@@ -27,6 +27,8 @@ pub enum TabKey {
     MoveLeft,
     /// `Ctrl+Shift+PgDn`: move the active tab right.
     MoveRight,
+    /// `Ctrl+B`: collapse the sidebar to icons, or show its labels again (Wave 19 U21).
+    ToggleSidebar,
 }
 
 /// How long a tab-bar notice ("Pinned: unpin to close") stays, in seconds.
@@ -78,6 +80,7 @@ impl Shell {
             TabKey::MoveRight => {
                 self.tabs.move_active(true);
             }
+            TabKey::ToggleSidebar => self.sidebar = self.sidebar.toggled(),
         }
         events
     }

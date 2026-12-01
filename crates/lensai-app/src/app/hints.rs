@@ -1,15 +1,26 @@
 //! What the bottom hint bar shows, from the open screen and context.
 
+mod keys;
+#[cfg(test)]
+mod tests;
+
 use super::Running;
 use crate::keymap::{Action, HintOn};
+use crate::shell::chrome::{self, NavCount};
 use crate::shell::{
-    ContextView, Screen, ShellEvent, StatusAction, scope_label, status_right, status_word,
+    ContextView, NavItem, SLOW_CONNECT, Screen, ShellEvent, StatusAction, scope_label,
+    status_right, status_word,
 };
+use keys::PodsState;
 use lensai_api::{ChangeKind, ProductionVerdict};
+use lensai_core::QueryResult;
 
 impl Running {
     /// Draws the bottom hint bar; its connection button's Reconnect becomes
     /// [`ShellEvent::Reconnect`] (UXR-F3).
+    ///
+    /// It also tells the shell what the chrome needs this frame ([`chrome::publish`]): the bar is
+    /// drawn first, from a shared borrow, so it is the one place that can hand it over.
     pub(super) fn hint_bar(&self, ui: &mut egui::Ui, views: &[ContextView]) -> Option<ShellEvent> {
         let theme = super::current_theme(ui);
         let context = self
@@ -17,31 +28,130 @@ impl Running {
             .as_ref()
             .and_then(|id| views.iter().find(|view| &view.id == id));
         let latest = self.namespaces.as_ref().and_then(super::Watch::latest);
-        let word = status_word(latest.as_deref(), self.zone);
+        // U18: the header row says it on the screens that have one, so the bar does not repeat it.
+        let word = (!chrome::header_has_state(ui.ctx()))
+            .then(|| status_word(latest.as_deref(), self.zone));
         let scope = scope_label(&self.scope).to_owned();
         let mut action = None;
-        // A11: the bar lists only keys the API offers on this context; Delete is not offered on
-        // production (the gate decides, not the bar).
-        let hidden = self.hidden_hints();
-        crate::keymap::view::hint_bar(ui, &theme, self.hint_context(), &hidden, |ui| {
-            action = status_right(ui, &theme.palette, &scope, context, Some(&word));
-        });
+        chrome::publish(ui.ctx(), self.chrome_frame());
+        let right = |ui: &mut egui::Ui| {
+            action = status_right(ui, &theme.palette, &scope, context, word.as_ref());
+        };
+        let on = self.hint_context();
+        if on == HintOn::Pods {
+            let chips = keys::pod_chips(self.pods_hint_state());
+            crate::keymap::view::chip_bar(ui, &theme, &chips, right);
+        } else {
+            // A11: the bar lists only keys the API offers on this context; Delete is not offered
+            // on production (the gate decides, not the bar).
+            let hidden = self.hidden_hints();
+            crate::keymap::view::hint_bar(ui, &theme, on, &hidden, right);
+        }
         action.map(|action| match action {
             StatusAction::Reconnect => ShellEvent::Reconnect,
+        })
+    }
+
+    /// What the shell needs besides the views: whether the sidebar is dropped (Home, with no
+    /// context open, and Settings, U11) and the counts the engine has for its entries (U9).
+    fn chrome_frame(&self) -> chrome::Frame {
+        let hide_sidebar = self.current.is_none() || self.w7.settings.is_some();
+        let mut counts = Vec::new();
+        let mut add = |item, total: Option<usize>, of: &str| {
+            if let Some(total) = total {
+                counts.push((
+                    item,
+                    NavCount {
+                        total: Some(total),
+                        bad: 0,
+                        total_of: of.to_owned(),
+                        bad_of: String::new(),
+                    },
+                ));
+            }
+        };
+        add(
+            NavItem::Pods,
+            complete_len(self.pods.as_ref().and_then(super::Watch::latest).as_deref()),
+            "pods in the namespaces shown",
+        );
+        add(
+            NavItem::Nodes,
+            complete_len(
+                self.nodes
+                    .as_ref()
+                    .and_then(super::Watch::latest)
+                    .as_deref(),
+            ),
+            "nodes",
+        );
+        add(
+            NavItem::Events,
+            complete_len(
+                self.events
+                    .as_ref()
+                    .and_then(super::Watch::latest)
+                    .as_deref(),
+            ),
+            "events",
+        );
+        chrome::Frame {
+            hide_sidebar,
+            counts,
+        }
+    }
+
+    /// The Pods list's state, for its hint bar (U24): what the list is doing and whether a row
+    /// is selected, and which of Shell and Delete this context offers.
+    fn pods_hint_state(&self) -> PodsState {
+        let result = self.pods.as_ref().and_then(super::Watch::latest);
+        match result.as_deref() {
+            None => {
+                let waited_long = self.pods_started.is_some_and(|started| {
+                    self.clock
+                        .now()
+                        .duration_since(started)
+                        .is_ok_and(|waited| waited >= SLOW_CONNECT)
+                });
+                if waited_long {
+                    PodsState::TimedOut
+                } else {
+                    PodsState::Loading
+                }
+            }
+            Some(QueryResult::Error(_)) => PodsState::Disconnected,
+            Some(QueryResult::Unsupported { .. }) => PodsState::Loading,
+            Some(QueryResult::Value(snapshot)) if snapshot.value.is_empty() => PodsState::Empty,
+            Some(QueryResult::Value(_)) => {
+                if self.screens.selected_pod().is_none() {
+                    PodsState::NoSelection
+                } else {
+                    PodsState::Selected {
+                        shell: self.offers(ChangeKind::PodExec),
+                        delete: self.offers(ChangeKind::DeletePod),
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether the open context's gate lets `change` through directly (rule A11).
+    fn offers(&self, change: ChangeKind) -> bool {
+        self.current.as_ref().is_none_or(|context| {
+            matches!(
+                self.api.production_gate(context, change),
+                ProductionVerdict::Allowed
+            )
         })
     }
 
     /// The actions the bottom bar leaves out on the open context: Delete selected while the
     /// gate does not offer a pod delete there (rule A11).
     fn hidden_hints(&self) -> Vec<Action> {
-        let Some(context) = self.current.as_ref() else {
-            return Vec::new();
-        };
-        match self.api.production_gate(context, ChangeKind::DeletePod) {
-            ProductionVerdict::Allowed => Vec::new(),
-            ProductionVerdict::PullRequest | ProductionVerdict::Unsupported { .. } => {
-                vec![Action::DeleteSelected]
-            }
+        if self.offers(ChangeKind::DeletePod) {
+            Vec::new()
+        } else {
+            vec![Action::DeleteSelected]
         }
     }
 
@@ -70,5 +180,19 @@ impl Running {
                 _,
             ) => HintOn::Home,
         }
+    }
+}
+
+/// The number of rows of a complete, live list: a count only when nothing is missing or old
+/// (rules A1, A2). A live list with no rows is 0; no answer yet is `None`, never 0.
+fn complete_len<T>(result: Option<&QueryResult<Vec<T>>>) -> Option<usize> {
+    match result? {
+        QueryResult::Value(snapshot)
+            if snapshot.scope == lensai_core::ResultScope::Complete
+                && snapshot.freshness == lensai_core::Freshness::Live =>
+        {
+            Some(snapshot.value.len())
+        }
+        QueryResult::Value(_) | QueryResult::Unsupported { .. } | QueryResult::Error(_) => None,
     }
 }
