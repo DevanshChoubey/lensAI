@@ -478,6 +478,44 @@ For the egui build: the field comes through the shared header, as in Wave 14; ea
 own match fields. The Wave 11 screens (Scaling, KEDA, Karpenter, Secret sync) got the field in Wave 17, and VPA
 after it (owner approval 2026-12-01, next section).
 
+## Wave 17: bulk sync on protected contexts, list keys on Namespaces (2026-12-01)
+
+**No bulk sync on a protected context** (owner decision 2026-12-01). Until now "Sync N applications" on a protected
+context opened the bulk confirmation, which sent nothing and told the user to sync each application on its own. Now the
+Argo CD applications list on a protected context has no bulk sync at all: no tick column, no "N selected" toolbar,
+no "Sync N applications" and no Clear (the ticks fed only the bulk sync, so they would be dead controls). One muted
+line takes the toolbar's place: "Sync several at once: not offered on production. Sync each application on its own;
+each asks for its name typed." Each row's Sync and the pane's Sync stay, and go the protected route (A11: an Argo CD
+sync applies only what Git holds, confirmed with the name typed). `#confirm=argo-sync-bulk` does not open on a
+protected context. Unprotected contexts are unchanged.
+
+**List keys on Namespaces.** `↑`/`↓` move a row selection over the rows as shown (sorted and filtered), stopping at
+the first and the last; with nothing selected `↓` picks the first. Namespaces has no pane, so `Enter` does what a click
+on the row does: scope to the selected namespace. The arrows never change the scope. Hint bar: `↑↓ Rows`,
+`Enter Scope to it`, `/ Filter`. Rollouts already had the list keys in the app (the generic lists' bar: `↑↓ Rows`,
+`Enter Open`, `Esc Close`, `/ Search`); the mock's Rollouts bar now shows them too instead of the overview's. Its
+`/ Search` copies the app's shared generic-list word, beside a field named "Filter rollouts": left open.
+
+Open difference, filter field: in the mock, `↓` or `Enter` in any list's filter field leaves it and selects the first
+row (the field's keydown handler), so it reaches Namespaces too. In the app the Wave 14 lists (Pods, Deployments,
+Nodes, Namespaces, Rollouts, the generic lists) keep the field's `↓`/`Enter` to the field, as built; only the Wave 15
+lists (Argo CD, Flux, Secrets, Helm) move to the rows. Wave 17 keeps Namespaces and Rollouts with the other Wave 14
+lists.
+
+Deep links (add `&theme=dark&mockmin=1`): `#screen=argo-apps&ctx=prod-payments`,
+`#screen=argo-apps&ctx=prod-payments&confirm=argo-sync-bulk` (stays closed),
+`#screen=argo-apps&asel=payments-gateway,cart-worker` (unprotected, unchanged), `#screen=namespaces&nssel=payments`,
+`#screen=rollout&gsel=rollout:checkout-web`.
+
+Shots in `design/mock-shots-w17/`, 1440x900, dark, taken with local headless Chrome from the `file://` path (command
+as in the Wave 16 section):
+
+- `b01-argo-bulk-protected-hidden.png`: prod-payments, no tick column, no bulk toolbar, the one-line reason.
+- `b02-argo-bulk-unprotected-shown.png`: staging-eu, two ticked, "Sync 2 applications" and Clear as before.
+- `b03-argo-bulk-protected-deeplink-closed.png`: the bulk confirmation deep link on prod-payments opens nothing.
+- `k01-namespaces-row-keys.png`: Namespaces with payments selected and the new hint bar.
+- `k02-rollouts-row-keys.png`: Rollouts with a row selected and the list keys in the hint bar.
+
 ## UX review, Wave 12 (2026-11-30)
 
 Full list with states, reasons and app status: `docs/plans/ux-review-w12.md`. What changed in the mock:

@@ -96,6 +96,8 @@ pub enum HintOn {
     Nodes,
     /// One of the generic lists (`StatefulSets` to Roles), Secrets or Custom resources.
     Kinds,
+    /// The Namespaces list (the generic lists' keys, without a pane).
+    Namespaces,
     /// A pod's detail.
     Detail,
     /// The palette's own footer.
