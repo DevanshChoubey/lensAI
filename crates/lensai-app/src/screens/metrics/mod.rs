@@ -5,6 +5,7 @@ pub(crate) mod card;
 pub(crate) mod loading;
 pub(crate) mod object_charts;
 pub(crate) mod object_tab;
+pub(crate) mod reread;
 pub(crate) mod source;
 pub(crate) mod words;
 
@@ -36,6 +37,8 @@ mod tests_extra;
 mod tests_node;
 #[cfg(test)]
 mod tests_pod;
+#[cfg(test)]
+mod tests_reread;
 #[cfg(test)]
 mod tests_w18;
 #[cfg(test)]

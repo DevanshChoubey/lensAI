@@ -206,7 +206,10 @@ times, and a faint shimmer fills the plot: no line and no values, because an emp
 zero. A line above the charts says "Reading history from Prometheus... 4 s" with the same 2 and
 15 second rules, counted from when the query was sent. Choosing another range is a new question,
 so the charts become skeletons again; Read again on a cached result of the same range keeps the
-charts that were drawn until the new answer arrives.
+charts that were drawn, with one line under the History header: "Reading again - history as read
+at 14:04:10 - 4 s" (amber from 15 s, with "No answer from the API server yet"). If that read
+stops before Prometheus answers, the charts stay under a notice "History was not read again" with
+a Read again button; they are as read at the time shown, not now.
 
 One soft crest sweeps across every loading bar at once. Settings > Appearance > Reduce motion
 has three choices: Follow system, Reduce and Full motion. Reduce stops the sweep (the bars pulse

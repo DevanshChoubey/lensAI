@@ -13,6 +13,7 @@ use crate::screens::metrics::loading::{self, Loading};
 use crate::screens::metrics::object_charts::{
     Drawn, PairAsk, answer_for, cached_age, one_model, pair_model,
 };
+use crate::screens::metrics::reread::{self, Rereading};
 use crate::screens::metrics::source::{SourceInput, source_state};
 use crate::screens::metrics::words::{
     chart_rows, chart_words, exporter_word, figure, gaps_notice, millis_of, partial_notes,
@@ -51,8 +52,12 @@ enum History {
         /// new answer lands (a read again of the same range, never a new range or source).
         kept: Option<Box<PodHistory>>,
     },
-    /// The runtime stopped before it answered.
-    Lost,
+    /// The runtime stopped before it answered. A re-read of the same range keeps what was drawn
+    /// before it (`kept`); a first read has nothing to keep.
+    Lost {
+        /// The answer that was on screen when the re-read was asked.
+        kept: Option<Box<PodHistory>>,
+    },
     /// The answer.
     Done(PodHistory),
 }
@@ -185,7 +190,12 @@ impl MetricsTab {
         }
         // Only the same question asked again keeps what it drew; a new range or source is a new
         // question and shows the skeleton (Wave 18).
-        let kept = if same { self.take_drawn() } else { None };
+        // Only an answer that says when it was read can be kept: the marker names that time.
+        let kept = if same {
+            self.take_drawn().filter(|h| h.read_at.is_some())
+        } else {
+            None
+        };
         self.reread = false;
         let ticket = api.pod_metrics_history(target, self.range);
         // The label counts from here, where the query is sent.
@@ -202,8 +212,8 @@ impl MetricsTab {
     fn take_drawn(&mut self) -> Option<Box<PodHistory>> {
         match self.history.take() {
             Some(History::Done(history)) => Some(Box::new(history)),
-            Some(History::Pending { kept, .. }) => kept,
-            Some(History::Lost) | None => None,
+            Some(History::Pending { kept, .. } | History::Lost { kept }) => kept,
+            None => None,
         }
     }
 
@@ -212,7 +222,10 @@ impl MetricsTab {
             match ticket.poll() {
                 TicketPoll::Pending => {}
                 TicketPoll::Ready(history) => self.history = Some(History::Done(history)),
-                TicketPoll::Lost => self.history = Some(History::Lost),
+                TicketPoll::Lost => {
+                    let kept = self.take_drawn();
+                    self.history = Some(History::Lost { kept });
+                }
             }
         }
     }
@@ -293,16 +306,40 @@ impl MetricsTab {
                 since, kept: None, ..
             }) => self.loading(ui, input, Some(*since)),
             Some(History::Pending {
-                kept: Some(drawn), ..
+                since,
+                kept: Some(drawn),
+                ..
             }) => {
-                // The same range read again: what was drawn stays until the new answer lands.
+                // The same range read again: what was drawn stays until the new answer lands,
+                // under one marker that says a read is in flight (decision 10).
+                let (since, drawn) = (*since, (**drawn).clone());
+                if let Some(read_at) = drawn.read_at {
+                    reread::marker(
+                        ui,
+                        &Rereading {
+                            theme,
+                            zone: input.view.zone,
+                            now: input.view.now,
+                            read_at,
+                            since,
+                        },
+                    );
+                }
+                self.answered(ui, input, source, &drawn, true, events);
+            }
+            Some(History::Lost { kept: Some(drawn) }) => {
+                // A lost re-read keeps the charts, which are still true for their time
+                // (decision 11).
                 let drawn = (**drawn).clone();
-                if self.answered(ui, input, source, &drawn, events) {
+                if let Some(read_at) = drawn.read_at
+                    && reread::lost(ui, theme, input.view.zone, read_at)
+                {
                     input.api.metrics_read_again(&input.target.context);
                     self.reread = true;
                 }
+                self.answered(ui, input, source, &drawn, true, events);
             }
-            Some(History::Lost) => {
+            Some(History::Lost { kept: None }) => {
                 let mut again = false;
                 notice(
                     ui,
@@ -321,7 +358,7 @@ impl MetricsTab {
             }
             Some(History::Done(history)) => {
                 let history = history.clone();
-                if self.answered(ui, input, source, &history, events) {
+                if self.answered(ui, input, source, &history, false, events) {
                     input.api.metrics_read_again(&input.target.context);
                     self.reread = true;
                 }
@@ -370,6 +407,7 @@ impl MetricsTab {
         input: &TabInput<'_>,
         source: &MetricsSourceView,
         history: &PodHistory,
+        quiet: bool,
         events: &mut Vec<PodDetailEvent>,
     ) -> bool {
         let theme = &input.view.theme;
@@ -386,8 +424,9 @@ impl MetricsTab {
         });
         let models = pod_models(history, started);
         let age = cached_age(history.read_at, history.cached, input.view.now);
-        let again =
-            age.is_some_and(|age| cached_notice(ui, theme, age, history.range.step_seconds()));
+        // `quiet`: a marker or a notice above says what the read is doing, so no cached notice.
+        let again = !quiet
+            && age.is_some_and(|age| cached_notice(ui, theme, age, history.range.step_seconds()));
         if let Some(words) = models
             .iter()
             .find_map(|(_, m)| m.as_ref().ok())

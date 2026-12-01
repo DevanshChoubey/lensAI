@@ -172,18 +172,33 @@ pub(super) struct Rigged {
     /// While set, every Prometheus range query waits to answer (a switch the test flips, so one
     /// range can answer and the next be left waiting, then be let go).
     hold: Arc<AtomicBool>,
+    /// While set, every Prometheus range task dies before it answers (its ticket is lost).
+    lose: Arc<AtomicBool>,
 }
 
 /// The demo with `prom`, whose range queries answer until the returned switch is set, and are
 /// held open while it is.
 pub(super) fn switched(prom: &PromScenario) -> (Arc<dyn ClusterBackend>, Arc<AtomicBool>) {
-    let hold = Arc::new(AtomicBool::new(false));
+    let (backend, hold, _) = switched_with_loss(prom);
+    (backend, hold)
+}
+
+/// [`switched`], and a second switch: while it is set, a range query's task dies, so its ticket
+/// is lost (a re-read that never answers, as a restart of the runtime would leave it).
+pub(super) fn switched_with_loss(
+    prom: &PromScenario,
+) -> (Arc<dyn ClusterBackend>, Arc<AtomicBool>, Arc<AtomicBool>) {
+    let (hold, lose) = (
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    );
     let backend = Arc::new(Rigged {
         inner: FixtureBackend::demo_with_prometheus(Some(prom), true),
         rig: Rig::RefuseNone,
         hold: hold.clone(),
+        lose: lose.clone(),
     });
-    (backend, hold)
+    (backend, hold, lose)
 }
 
 /// The demo with `prom`, its range queries held.
@@ -197,6 +212,7 @@ pub(super) fn rigged(prom: &PromScenario, rig: Rig) -> Arc<dyn ClusterBackend> {
         inner: FixtureBackend::demo_with_prometheus(Some(prom), true),
         rig,
         hold: Arc::default(),
+        lose: Arc::default(),
     })
 }
 
@@ -373,6 +389,9 @@ impl ClusterBackend for Rigged {
         target: MetricTarget,
         range: MetricRange,
     ) -> BoxFuture<QueryResult<RangeReply>> {
+        if self.lose.load(Ordering::SeqCst) {
+            return Box::pin(async { panic!("fixture: the range task dies") });
+        }
         if self.hold.load(Ordering::SeqCst) {
             // Held while the switch is set; the answer is the fixture's once it is cleared.
             let hold = self.hold.clone();

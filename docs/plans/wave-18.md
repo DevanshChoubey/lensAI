@@ -65,17 +65,23 @@ Reduce motion uses the shared pulse, and the shared repaint decision (33 ms, 100
 none once the data lands).
 
 - A range change (or a new source) is a new question: the skeleton, and the count starts again.
-- A Read again of the same range keeps the drawn charts until the new answer lands (the cached
-  notice with its Read again stays; no new wording). Before this, Read again replaced the charts
-  with the loading grid.
-- Known gap (owner question): while the kept charts of a same-range read again are shown, nothing
-  says a read is in flight (the cached notice is unchanged), so a hung re-read has no "Reading
-  again" marker and no 15 s note. A chart "Reading again" state needs the mock, NOTES and a shot
-  first. A re-read that is lost replaces the kept charts with the existing "History was not read"
-  card.
+- A Read again of the same range keeps the drawn charts, with their own "sampled" lines, until the
+  new answer lands (decision 10, approved 2026-12-01). One marker sits under the History header:
+  "Reading again - history as read at hh:mm:ss - N s", then "Charts stay as last read until the new
+  answer arrives." N counts from the re-read request on the injected clock; from 15 s the marker is
+  amber and adds ". No answer from the API server yet". Its region is named "Reading history
+  again", the cached notice is hidden while it shows, and it repaints about once a second (not the
+  skeleton's 33 ms). Built in `screens/metrics/reread.rs`; the pod, node, workload and claim tabs
+  use it. Only an answer that says when it was read is kept (a no-volume, unsupported or unread
+  answer has no read time, so its re-read shows the skeleton).
+- A re-read that is lost keeps the charts (decision 11, approved 2026-12-01): a bad notice above
+  them, "History was not read again" with "The request stopped before Prometheus answered. The
+  charts below are as read at hh:mm:ss, not now." and a Read again button. The first read that is
+  lost is unchanged ("History was not read", nothing drawn).
 - Kept as they are: the "Now" row, every error, Unsupported and forbidden state, first detection,
   and the Overview capacity rings.
-- Tests: `screens/charts/tests_loading.rs` (frame, no line, area, pulse) and
+- Tests: `screens/metrics/tests_reread.rs` (marker, slow, repaint, range change, lost),
+  `screens/charts/tests_loading.rs` (frame, no line, area, pulse) and
   `screens/metrics/tests_w18.rs` (one per tab family, label timing, count from the query, range
   change, same-range read again, Reduce motion, repaint). Existing tests changed: n03, w02, v02
   and `loading_draws_axes_and_no_values` waited for the old line "Nothing is drawn until
