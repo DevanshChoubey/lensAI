@@ -24,3 +24,8 @@ pub(crate) enum MetricsEvent {
     /// Switch the source to port-forward.
     UsePortForward(ContextId),
 }
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_node;

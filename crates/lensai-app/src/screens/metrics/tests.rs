@@ -1,0 +1,267 @@
+//! The rig the Wave 17 Metrics tab tests share (node, workload and claim; `tests_node.rs`,
+//! `tests_workload.rs`, `tests_claim.rs`): the app on `staging-eu` over `FixtureBackend` with a
+//! Prometheus scenario, a screen opened from the sidebar, a row opened with Enter, its Metrics
+//! tab, and a backend that holds Prometheus range queries for the loading states. Rows are
+//! fictional (rule E7).
+
+use crate::app::App;
+use crate::app::Services;
+use crate::app::tests::{TestClock, harness_over, has_label, wait_until};
+use crate::shell::ClockZone;
+use egui_kittest::{Harness, kittest::Queryable};
+use lensai_api::{
+    BoxFuture, ClusterBackend, FixtureBackend, LogRequest, LogSink, PromAnswer, PromScenario,
+    RangeReply, SettingsStore, WatchSink, mock_kube_prom,
+};
+use lensai_core::{
+    Action, ActionOutcome, ContextId, DeploymentRow, DryRun, EventRow, MetricQuery, MetricRange,
+    MetricTarget, MetricsSource, NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail,
+    PodRow, PrometheusCandidate, PrometheusEndpoint, QueryError, QueryResult, Settings,
+};
+use std::sync::Arc;
+
+pub(super) type H = Harness<'static, App>;
+
+const WIDE: egui::Vec2 = egui::vec2(1440.0, 900.0);
+
+/// The mock's source line on `staging-eu`.
+pub(super) const PROXY_SOURCE: &str =
+    "Source: Prometheus monitoring/kube-prom-prometheus, via the API server proxy";
+
+/// Whether any node's name or value contains `text` (source lines repeat per chart).
+pub(super) fn any(h: &H, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
+/// How many nodes' name or value contains `text`.
+pub(super) fn count(h: &H, text: &str) -> usize {
+    h.query_all_by_label_contains(text).count()
+}
+
+/// Steps until `text` shows.
+pub(super) fn wait_for(h: &mut H, text: &str) {
+    wait_until(h, text, |h| any(h, text));
+}
+
+/// Settings where `staging-eu` uses the demo's one Prometheus (kube-prom), already confirmed.
+pub(super) fn used() -> Settings {
+    with_source(MetricsSource::use_candidate(&mock_kube_prom()))
+}
+
+/// Settings where the user turned the metrics source off on `staging-eu`.
+pub(super) fn off() -> Settings {
+    with_source(MetricsSource::Off)
+}
+
+fn with_source(source: MetricsSource) -> Settings {
+    let mut settings = Settings::default();
+    settings
+        .metrics_sources
+        .insert("staging-eu".to_owned(), source);
+    settings
+}
+
+/// The demo scenario with `services/proxy` forbidden (the API server answered 403).
+pub(super) fn forbidden() -> PromScenario {
+    PromScenario {
+        proxy: PromAnswer::Forbidden(
+            "services \"kube-prom-prometheus:9090\" is forbidden".to_owned(),
+        ),
+        ..PromScenario::demo()
+    }
+}
+
+/// The app on `staging-eu` over `backend`, with `settings` in the store and the test clock at
+/// the fixture epoch (08:00:00 UTC).
+pub(super) fn app_over(
+    backend: Arc<dyn ClusterBackend>,
+    settings: Settings,
+) -> (H, Arc<TestClock>) {
+    app_sized(backend, settings, WIDE)
+}
+
+/// [`app_over`] in a window of `size` (a tall one shows the second row of charts).
+pub(super) fn app_sized(
+    backend: Arc<dyn ClusterBackend>,
+    settings: Settings,
+    size: egui::Vec2,
+) -> (H, Arc<TestClock>) {
+    let clock = Arc::new(TestClock::default());
+    let app = App::with_services(
+        backend,
+        clock.clone(),
+        Arc::new(|| {}),
+        Services {
+            settings: Some(Arc::new(SettingsStore::in_memory(settings))),
+            ..Services::default()
+        },
+    )
+    .with_zone(ClockZone::Utc);
+    let mut h = harness_over(app, size);
+    wait_until(&mut h, "the context list", |h| {
+        has_label(h, "Pick a context")
+    });
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
+    wait_until(&mut h, "the namespaces answer", |h| {
+        has_label(h, "Live, watching")
+    });
+    (h, clock)
+}
+
+/// The demo with `prom` as `staging-eu`'s Prometheus and metrics-server running.
+pub(super) fn demo(prom: &PromScenario) -> Arc<dyn ClusterBackend> {
+    Arc::new(FixtureBackend::demo_with_prometheus(Some(prom), true))
+}
+
+/// Opens `screen` from the sidebar, then `row` with Enter, then its Metrics tab.
+pub(super) fn open_metrics(h: &mut H, screen: &str, row: &str) {
+    h.get_all_by_label(screen)
+        .next()
+        .unwrap_or_else(|| panic!("a {screen} entry in the sidebar"))
+        .click();
+    wait_until(h, row, |h| h.query_all_by_label(row).next().is_some());
+    h.get_all_by_label(row)
+        .next()
+        .unwrap_or_else(|| panic!("the row {row}"))
+        .click();
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    wait_until(h, "the Metrics tab", |h| {
+        h.query_by_label("Metrics tab").is_some()
+    });
+    h.get_by_label("Metrics tab").click();
+    h.run_steps(2);
+}
+
+/// Presses the range `label` on the picker (`15 m`, `1 h`, `6 h`, `24 h`, `7 d`).
+pub(super) fn pick(h: &mut H, label: &str) {
+    h.get_by_label(label).click();
+    h.run_steps(2);
+}
+
+/// The fixture with every Prometheus range query held open (the loading states); everything
+/// else, the "now" reads included, is the fixture's.
+pub(super) struct HoldRanges {
+    inner: FixtureBackend,
+}
+
+/// The demo with `prom`, its range queries held.
+pub(super) fn holding_ranges(prom: &PromScenario) -> Arc<dyn ClusterBackend> {
+    Arc::new(HoldRanges {
+        inner: FixtureBackend::demo_with_prometheus(Some(prom), true),
+    })
+}
+
+impl ClusterBackend for HoldRanges {
+    lensai_api::delegate_wave4_reads!(self, inner);
+    lensai_api::delegate_reveal!(self, inner);
+    lensai_api::delegate_wave5!(self, inner);
+    lensai_api::delegate_wave6!(self, inner);
+
+    fn list_contexts(&self) -> Result<Vec<lensai_core::ContextInfo>, lensai_api::BackendError> {
+        self.inner.list_contexts()
+    }
+    fn watch_namespaces(&self, context: ContextId, sink: WatchSink<NamespaceRow>) -> BoxFuture {
+        self.inner.watch_namespaces(context, sink)
+    }
+    fn watch_pods(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<PodRow>,
+    ) -> BoxFuture {
+        self.inner.watch_pods(context, scope, sink)
+    }
+    fn prepare(
+        &self,
+        action: &Action,
+        target: &ObjectRef,
+    ) -> BoxFuture<Result<(String, DryRun), QueryError>> {
+        self.inner.prepare(action, target)
+    }
+    fn execute(
+        &self,
+        action: &Action,
+        target: &ObjectRef,
+        resource_version: &str,
+    ) -> BoxFuture<ActionOutcome> {
+        self.inner.execute(action, target, resource_version)
+    }
+    fn get_pod(
+        &self,
+        context: &ContextId,
+        namespace: &str,
+        name: &str,
+    ) -> BoxFuture<QueryResult<PodDetail>> {
+        self.inner.get_pod(context, namespace, name)
+    }
+    fn get_yaml(&self, target: &ObjectRef) -> BoxFuture<QueryResult<String>> {
+        self.inner.get_yaml(target)
+    }
+    fn watch_events(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        involved: Option<ObjectRef>,
+        sink: WatchSink<EventRow>,
+    ) -> BoxFuture {
+        self.inner.watch_events(context, scope, involved, sink)
+    }
+    fn watch_deployments(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<DeploymentRow>,
+    ) -> BoxFuture {
+        self.inner.watch_deployments(context, scope, sink)
+    }
+    fn watch_nodes(&self, context: ContextId, sink: WatchSink<NodeRow>) -> BoxFuture {
+        self.inner.watch_nodes(context, sink)
+    }
+    fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture {
+        self.inner.stream_logs(request, sink)
+    }
+    fn prometheus_discover(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<PrometheusCandidate>>> {
+        self.inner.prometheus_discover(context)
+    }
+    fn prometheus_check(
+        &self,
+        context: &ContextId,
+        endpoint: PrometheusEndpoint,
+    ) -> BoxFuture<QueryResult<lensai_api::SourceCheck>> {
+        self.inner.prometheus_check(context, endpoint)
+    }
+    fn prometheus_probe(
+        &self,
+        context: &ContextId,
+        endpoint: PrometheusEndpoint,
+        queries: Vec<MetricQuery>,
+    ) -> BoxFuture<QueryResult<lensai_api::ProbeVerdict>> {
+        self.inner.prometheus_probe(context, endpoint, queries)
+    }
+    fn prometheus_query_range(
+        &self,
+        _context: &ContextId,
+        _endpoint: PrometheusEndpoint,
+        _query: MetricQuery,
+        _target: MetricTarget,
+        _range: MetricRange,
+    ) -> BoxFuture<QueryResult<RangeReply>> {
+        Box::pin(std::future::pending())
+    }
+    fn pod_usage_now(&self, pod: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::PodUsage>> {
+        self.inner.pod_usage_now(pod)
+    }
+    fn workload_pods(
+        &self,
+        workload: &ObjectRef,
+    ) -> BoxFuture<QueryResult<lensai_core::WorkloadResolution>> {
+        self.inner.workload_pods(workload)
+    }
+    fn pvc_facts(&self, claim: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::PvcFacts>> {
+        self.inner.pvc_facts(claim)
+    }
+}

@@ -336,3 +336,25 @@ kube-state-metrics missing, several candidates, both sources present and disagre
 - **Open:** the SelfSubjectAccessReview verb for `pods/portforward` is `pending` until observed;
   a 404 from metrics-server is ambiguous (not installed, or the pod has no sample yet) and both
   read as "no metrics server" for "Now" (interface-requests row).
+
+## Phase 2 as built
+
+Branch `wave17/prometheus-p2`. Each mock state (`design/mock/NOTES.md`, Wave 17) and the kittest
+that reaches it over `FixtureBackend`. Tests live in `crates/lensai-app/src/screens/metrics/`
+(`tests_node.rs`, `tests_workload.rs`, `tests_claim.rs`) and `screens/pod_detail/tests_metrics.rs`.
+
+| State | Scenario | Test |
+|---|---|---|
+| n01 node values | `PromScenario::demo()` | `n01_node_values_now_and_history_with_a_hover_read_out` |
+| n02 node pods chart | `demo()` | `n02_node_pod_count_chart_comes_from_kube_state_metrics_on_the_second_row` |
+| n03 node loading | range queries held (`HoldRanges`) | `n03_node_loading_draws_nothing_until_prometheus_answers` |
+| n04 node gaps | `with_object_gaps()` | `n04_node_gaps_are_named_and_never_joined` |
+| n05 node partial | `with_short_retention()`, 7 d | `n05_node_at_seven_days_has_no_data_before_the_source_retention` |
+| n06 node joined 2 d ago | `demo()`, ip-10-4-1-90, 7 d | `n06_node_that_joined_two_days_ago_has_no_data_before_it_joined_and_no_sample_now` |
+| n07 node capped mountpoints | `with_many_mountpoints()`, 24 h | `n07_node_with_eleven_mountpoints_draws_the_eight_highest_and_names_the_rest` |
+| n08 node exporter missing | `without_node_exporter()` | `n08_node_exporter_missing_makes_its_three_charts_unsupported_and_keeps_the_pod_count` |
+| n09 no node label | `without_node_label()` | `n09_node_exporter_without_a_node_label_is_unsupported_never_inferred_from_instance` |
+| n10 node cached | `demo()`, 6 h, away and back within a step | `n10_node_cached_result_says_its_age_and_the_step_it_is_kept_for` |
+| n11 node source off | setting `Off` | `n11_node_source_off_links_to_settings_and_keeps_now` |
+| n12 node proxy forbidden | proxy answers 403 | `n12_node_proxy_forbidden_offers_port_forward_and_the_rule` |
+| n13 node range 7 d | `demo()`, 7 d | `n13_node_at_seven_days_steps_one_hour` |
