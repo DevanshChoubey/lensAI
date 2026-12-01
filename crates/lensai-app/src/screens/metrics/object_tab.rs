@@ -10,6 +10,7 @@ use super::loading::{self, Loading};
 use super::object_charts::{
     Drawn, PairAsk, answer_for, cached_age, node_model, pair_model, workload_model,
 };
+use super::reread::{self, Rereading};
 use super::source::{SourceInput, source_state};
 use super::words::{
     chart_rows, chart_words, exporter_word, figure, gaps_notice_for, partial_notes, range_label,
@@ -159,7 +160,12 @@ enum History {
         /// new answer lands (a read again of the same range, never a new range or source).
         kept: Option<Box<ObjectHistory>>,
     },
-    Lost,
+    /// The request stopped before it answered. A re-read of the same range keeps what was drawn
+    /// before it (`kept`); a first read has nothing to keep.
+    Lost {
+        /// The answer that was on screen when the re-read was asked.
+        kept: Option<Box<ObjectHistory>>,
+    },
     Done(Box<ObjectHistory>),
 }
 
@@ -354,7 +360,12 @@ impl ObjectMetricsTab {
         }
         // Only the same question asked again keeps what it drew; a new range or source is a new
         // question and shows the skeleton (Wave 18).
-        let kept = if same { self.take_drawn() } else { None };
+        // Only an answer that says when it was read can be kept: the marker names that time.
+        let kept = if same {
+            self.take_drawn().filter(|h| h.read_at.is_some())
+        } else {
+            None
+        };
         self.reread = false;
         let ticket = match subject {
             Subject::Node => api.node_metrics_history(&target.context, &target.name, self.range),
@@ -375,8 +386,8 @@ impl ObjectMetricsTab {
     fn take_drawn(&mut self) -> Option<Box<ObjectHistory>> {
         match self.history.take() {
             Some(History::Done(history)) => Some(history),
-            Some(History::Pending { kept, .. }) => kept,
-            Some(History::Lost) | None => None,
+            Some(History::Pending { kept, .. } | History::Lost { kept }) => kept,
+            None => None,
         }
     }
 
@@ -387,7 +398,10 @@ impl ObjectMetricsTab {
                 TicketPoll::Ready(history) => {
                     self.history = Some(History::Done(Box::new(history)));
                 }
-                TicketPoll::Lost => self.history = Some(History::Lost),
+                TicketPoll::Lost => {
+                    let kept = self.take_drawn();
+                    self.history = Some(History::Lost { kept });
+                }
             }
         }
     }
@@ -441,22 +455,40 @@ impl ObjectMetricsTab {
                 since, kept: None, ..
             }) => self.loading(ui, input, subject, Some(*since)),
             Some(History::Pending {
-                kept: Some(drawn), ..
+                since,
+                kept: Some(drawn),
+                ..
             }) => {
-                // The same range read again: what was drawn stays until the new answer lands.
-                let draw = Answered {
-                    input,
-                    subject,
-                    source,
-                    range: self.range,
-                };
+                // The same range read again: what was drawn stays until the new answer lands,
+                // under one marker that says a read is in flight (decision 10).
+                let (since, drawn) = (*since, drawn.clone());
+                if let Some(read_at) = drawn.read_at {
+                    reread::marker(
+                        ui,
+                        &Rereading {
+                            theme,
+                            zone: input.zone,
+                            now: input.now,
+                            read_at,
+                            since,
+                        },
+                    );
+                }
+                self.draw_kept(ui, input, subject, source, &drawn, events);
+            }
+            Some(History::Lost { kept: Some(drawn) }) => {
+                // A lost re-read keeps the charts, which are still true for their time
+                // (decision 11).
                 let drawn = drawn.clone();
-                if draw.body(ui, &drawn, events) {
+                if let Some(read_at) = drawn.read_at
+                    && reread::lost(ui, theme, input.zone, read_at)
+                {
                     input.api.metrics_read_again(&input.target.context);
                     self.reread = true;
                 }
+                self.draw_kept(ui, input, subject, source, &drawn, events);
             }
-            Some(History::Lost) => {
+            Some(History::Lost { kept: None }) => {
                 let mut again = false;
                 notice(
                     ui,
@@ -481,12 +513,32 @@ impl ObjectMetricsTab {
                     source,
                     range: self.range,
                 };
-                if draw.body(ui, &history, events) {
+                if draw.body(ui, &history, false, events) {
                     input.api.metrics_read_again(&input.target.context);
                     self.reread = true;
                 }
             }
         }
+    }
+
+    /// The charts as they were last read, without the cached notice (the marker or the lost
+    /// notice above them says what is going on).
+    fn draw_kept(
+        &self,
+        ui: &mut Ui,
+        input: &ObjectInput<'_>,
+        subject: Subject,
+        source: &MetricsSourceView,
+        drawn: &ObjectHistory,
+        events: &mut Vec<MetricsEvent>,
+    ) {
+        let draw = Answered {
+            input,
+            subject,
+            source,
+            range: self.range,
+        };
+        draw.body(ui, drawn, true, events);
     }
 
     /// The charts as skeletons: asked, not answered (Wave 18).
@@ -820,8 +872,15 @@ struct Answered<'a> {
 }
 
 impl Answered<'_> {
-    /// Draws the answer. True when Read again was pressed on a cached result.
-    fn body(&self, ui: &mut Ui, history: &ObjectHistory, events: &mut Vec<MetricsEvent>) -> bool {
+    /// Draws the answer. True when Read again was pressed on a cached result; `quiet` leaves the
+    /// cached notice out, because a marker or a notice above says what the read is doing.
+    fn body(
+        &self,
+        ui: &mut Ui,
+        history: &ObjectHistory,
+        quiet: bool,
+        events: &mut Vec<MetricsEvent>,
+    ) -> bool {
         let theme = self.input.theme;
         match &history.body {
             ObjectBody::Charts {
@@ -830,8 +889,10 @@ impl Answered<'_> {
                 owners,
             } => {
                 let age = cached_age(history.read_at, history.cached, self.input.now);
-                let again = age
-                    .is_some_and(|age| cached_notice(ui, theme, age, history.range.step_seconds()));
+                let again = !quiet
+                    && age.is_some_and(|age| {
+                        cached_notice(ui, theme, age, history.range.step_seconds())
+                    });
                 let models = self.models(charts, totals);
                 self.gaps(ui, &models);
                 if let Some((owners, pods)) = owners {
