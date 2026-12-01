@@ -233,7 +233,10 @@ fn body(
                     at_millis: crate::screens::metrics::words::millis_of(at),
                     reason: lensai_api::StartReason::NodeJoined,
                 }),
-                pods_now: counts.of(&key.name).map(|n| n.to_string()),
+                pods_now: counts.of(&key.name).map(|n| {
+                    row.and_then(|r| r.allocatable_pods)
+                        .map_or_else(|| n.to_string(), |of| format!("{n} of {of}"))
+                }),
             };
             state.metrics.show_in(ui, ctx, open, out);
         };

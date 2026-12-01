@@ -5,14 +5,14 @@
 //! (rule A1).
 
 use super::MetricsEvent;
-use super::card::{CardInput, Unanswered, card_frame, unanswered};
+use super::card::{CardInput, Unanswered, cached_notice, unanswered};
 use super::object_charts::{
-    Drawn, PairAsk, answer_for, cached_line, node_model, pair_model, workload_model,
+    Drawn, PairAsk, answer_for, cached_age, node_model, pair_model, workload_model,
 };
 use super::source::{SourceInput, source_state};
 use super::words::{
     chart_rows, chart_words, exporter_word, figure, gaps_notice_for, partial_notes, range_label,
-    sampled_line_from, section, settings_link, step_text, ticks_for, via_words,
+    sampled_line_cached, section, step_text, ticks_for, via_words,
 };
 use crate::screens::assistant::{NoticeTone, notice};
 use crate::screens::charts::{self, ChartBody, ChartSpec};
@@ -25,8 +25,9 @@ use lensai_api::{
     Ticket, TicketPoll, WORKLOAD_CHARTS,
 };
 use lensai_core::{
-    MetricQuery, MetricRange, MetricUnit, MetricsSourceView, NodeNow, ObjectRef, PodPhase,
-    PrometheusEndpoint, PvcFacts, QueryResult, WorkloadNow, WorkloadOwners, WorkloadPod,
+    ClaimPhase, MetricQuery, MetricRange, MetricUnit, MetricsSourceView, NodeNow, ObjectRef,
+    PodOwnerKind, PodPhase, PrometheusEndpoint, PvcFacts, QueryResult, ResourceKind, WorkloadNow,
+    WorkloadOwners, WorkloadPod,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -411,7 +412,10 @@ impl ObjectMetricsTab {
                     source,
                     range: self.range,
                 };
-                draw.body(ui, &history, events);
+                if draw.body(ui, &history, events) {
+                    input.api.metrics_read_again(&input.target.context);
+                    self.asked = None;
+                }
             }
         }
     }
@@ -507,10 +511,6 @@ fn history_title(ui: &mut Ui, input: &ObjectInput<'_>, source: &MetricsSourceVie
     });
 }
 
-fn bytes(value: u64) -> String {
-    MetricUnit::Bytes.format(i64::try_from(value).unwrap_or(i64::MAX))
-}
-
 fn millicores(value: u64) -> String {
     MetricUnit::Millicores.format(i64::try_from(value).unwrap_or(i64::MAX))
 }
@@ -527,20 +527,17 @@ fn phase_word(phase: &PodPhase) -> &str {
 }
 
 const NO_METRICS_SERVER: &str = "CPU and memory now: unknown. This cluster has no metrics server \
-     (metrics.k8s.io is not served). History, when drawn, comes from Prometheus and is never \
-     used as a \"now\" figure.";
+     (metrics.k8s.io is not served). History below comes from Prometheus and is not used as a \
+     \"now\" figure.";
 
-/// "CPU now 1240m · Memory now 9.1 GiB · Pods 23 · from metrics-server, sampled T".
+fn source_note(ui: &mut Ui, theme: &Theme, text: &str) {
+    ui.label(RichText::new(text).size(11.5).color(theme.palette.ink_3));
+}
+
+/// A node's "now": metrics-server's CPU and memory, then the pods from the API watch.
 fn node_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &NodeNow) {
     let theme = input.theme;
     let p = &theme.palette;
-    let pods = |ui: &mut Ui| {
-        if let Some(pods) = &input.pods_now {
-            ui.add_space(16.0);
-            figure(ui, theme, "Pods", pods);
-            ui.label(RichText::new("from the API").size(11.5).color(p.ink_3));
-        }
-    };
     match now {
         NodeNow::Sample {
             cpu_millis,
@@ -551,34 +548,28 @@ fn node_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &NodeNow) {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 figure(ui, theme, "CPU now", &millicores(*cpu_millis));
                 ui.add_space(16.0);
-                figure(ui, theme, "Memory now", &bytes(*memory_bytes));
+                figure(ui, theme, "Memory used now", &mebibytes_up(*memory_bytes));
                 ui.add_space(16.0);
-                ui.label(
-                    RichText::new(format!(
-                        "from metrics-server, sampled {}",
+                source_note(
+                    ui,
+                    theme,
+                    &format!(
+                        "from metrics-server, sampled {} (memory: working set)",
                         format_hms(*at, input.zone)
-                    ))
-                    .size(11.5)
-                    .color(p.ink_3),
+                    ),
                 );
-                pods(ui);
             });
         }
         NodeNow::NoSample => {
             ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new(
-                        "CPU and memory now: unknown. metrics-server has no sample for this \
-                         node. This is not zero.",
-                    )
-                    .color(p.ink_3),
-                );
-                pods(ui);
+                ui.spacing_mut().item_spacing.x = 8.0;
+                figure(ui, theme, "CPU and memory now", "no sample");
+                ui.add_space(16.0);
+                source_note(ui, theme, "metrics-server has no sample for this node");
             });
         }
         NodeNow::NoMetricsServer => {
             ui.label(RichText::new(NO_METRICS_SERVER).color(p.ink_3));
-            ui.horizontal(pods);
         }
         NodeNow::Unread(message) => {
             ui.label(
@@ -586,6 +577,21 @@ fn node_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &NodeNow) {
             );
         }
     }
+    if let Some(pods) = &input.pods_now {
+        ui.add_space(10.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            figure(ui, theme, "Pods now", pods);
+            ui.add_space(16.0);
+            source_note(ui, theme, "from the API (pods watch), live");
+        });
+    }
+}
+
+/// Memory in whole MiB, rounded up (the mock's "Memory used now").
+fn mebibytes_up(bytes: u64) -> String {
+    const MIB: u64 = 1024 * 1024;
+    format!("{} MiB", bytes.div_ceil(MIB))
 }
 
 /// A workload's "now": the sum over all its pods, or no total and each pod's own figure.
@@ -606,16 +612,16 @@ fn workload_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &WorkloadNow) {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 figure(ui, theme, "CPU now", &millicores(*cpu_millis));
                 ui.add_space(16.0);
-                figure(ui, theme, "Memory now", &bytes(*memory_bytes));
+                figure(ui, theme, "Memory now", &mebibytes_up(*memory_bytes));
                 ui.add_space(16.0);
                 let noun = if *pods == 1 { "pod" } else { "pods" };
-                ui.label(
-                    RichText::new(format!(
+                source_note(
+                    ui,
+                    theme,
+                    &format!(
                         "sum over all {pods} {noun}, from metrics-server, sampled {}",
                         format_hms(*at, input.zone)
-                    ))
-                    .size(11.5)
-                    .color(p.ink_3),
+                    ),
                 );
             });
         }
@@ -624,30 +630,27 @@ fn workload_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &WorkloadNow) {
             missing_phase,
             per_pod,
         } => {
-            ui.label(
-                RichText::new("No workload total now")
-                    .font(theme::semibold_font(13.0))
-                    .color(p.ink),
-            );
-            muted(
-                ui,
-                &format!(
-                    "{missing} ({}) has no sample from metrics-server, so there is no sum. Each \
-                     pod's own figure:",
-                    phase_word(missing_phase)
-                ),
-            );
-            for pod in per_pod {
-                muted(
-                    ui,
-                    &format!(
-                        "{}: CPU {}, memory {}",
+            let each: Vec<String> = per_pod
+                .iter()
+                .map(|pod| {
+                    format!(
+                        "{} {}, {}",
                         pod.pod,
                         millicores(pod.cpu_millis),
-                        bytes(pod.memory_bytes)
-                    ),
-                );
-            }
+                        mebibytes_up(pod.memory_bytes)
+                    )
+                })
+                .collect();
+            ui.label(
+                RichText::new(format!(
+                    "No workload total now: {missing} has no metrics-server sample ({}). Per \
+                     pod: {}.",
+                    phase_word(missing_phase),
+                    each.join("; ")
+                ))
+                .color(p.ink),
+            );
+            source_note(ui, theme, "from metrics-server");
         }
         WorkloadNow::NoPods => muted(ui, "CPU and memory now: the workload has no pods now."),
         WorkloadNow::NoMetricsServer => muted(ui, NO_METRICS_SERVER),
@@ -663,38 +666,25 @@ fn claim_now(ui: &mut Ui, input: &ObjectInput<'_>, facts: &QueryResult<PvcFacts>
     let p = &theme.palette;
     match facts {
         QueryResult::Value(snapshot) => {
-            let facts = &snapshot.value;
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                figure(
+                let requested = snapshot.value.requested.as_deref().unwrap_or("none");
+                figure(ui, theme, "Requested", requested);
+                ui.add_space(16.0);
+                source_note(
                     ui,
                     theme,
-                    "Requested",
-                    facts.requested.as_deref().unwrap_or("not set"),
-                );
-                ui.add_space(16.0);
-                let volume = facts
-                    .volume
-                    .as_ref()
-                    .map_or_else(String::new, |v| format!(", volume {v}"));
-                ui.label(
-                    RichText::new(format!(
-                        "from the claim's spec ({}{volume}). metrics-server has no volume \
-                         figures.",
-                        facts.phase.as_str()
-                    ))
-                    .size(11.5)
-                    .color(p.ink_3),
+                    "the claim's spec, from the API. metrics-server has no volume figures; use \
+                     and capacity come from Prometheus, below.",
                 );
             });
         }
         QueryResult::Unsupported { reason } => {
-            ui.label(RichText::new(format!("Requested size: unknown ({reason}).")).color(p.ink_3));
+            ui.label(RichText::new(format!("Requested: unknown ({reason}).")).color(p.ink_3));
         }
         QueryResult::Error(error) => {
             ui.label(
-                RichText::new(format!("Requested size: not read ({}).", error.message))
-                    .color(p.ink_3),
+                RichText::new(format!("Requested: not read ({}).", error.message)).color(p.ink_3),
             );
         }
     }
@@ -778,7 +768,8 @@ struct Answered<'a> {
 }
 
 impl Answered<'_> {
-    fn body(&self, ui: &mut Ui, history: &ObjectHistory, events: &mut Vec<MetricsEvent>) {
+    /// Draws the answer. True when Read again was pressed on a cached result.
+    fn body(&self, ui: &mut Ui, history: &ObjectHistory, events: &mut Vec<MetricsEvent>) -> bool {
         let theme = self.input.theme;
         match &history.body {
             ObjectBody::Charts {
@@ -786,40 +777,29 @@ impl Answered<'_> {
                 totals,
                 owners,
             } => {
+                let age = cached_age(history.read_at, history.cached, self.input.now);
+                let again = age
+                    .is_some_and(|age| cached_notice(ui, theme, age, history.range.step_seconds()));
                 let models = self.models(charts, totals);
+                self.gaps(ui, &models);
                 if let Some((owners, pods)) = owners {
-                    owner_note(ui, theme, owners, pods, charts);
+                    owner_note(ui, theme, self.input.target, owners, pods, charts);
                 }
-                self.grid(ui, history, &models, events);
+                self.grid(ui, &models, age, events);
+                again
             }
             ObjectBody::NoVolume { phase } => {
-                notice(
-                    ui,
-                    theme,
-                    NoticeTone::Info,
-                    "No volume yet",
-                    &format!(
-                        "{} is {}: no volume is bound, so there is nothing to measure. This is \
-                         not zero use.",
-                        self.input.target.name,
-                        phase.as_str()
-                    ),
-                    |_| {},
-                );
+                no_volume(ui, theme, &self.input.target.name, phase);
+                false
             }
             ObjectBody::Unsupported { reason } => {
-                let mut settings = false;
-                notice(
-                    ui,
-                    theme,
-                    NoticeTone::Warn,
-                    "Unsupported",
-                    &format!("{reason} Nothing is drawn: this is not zero."),
-                    |ui| settings = settings_link(ui, theme, "What the source has"),
-                );
-                if settings {
-                    events.push(MetricsEvent::Settings(self.input.target.context.clone()));
-                }
+                // w06: every chart says why, as each chart of the mock does.
+                let models: Vec<Drawn> = drawn_queries(self.subject)
+                    .iter()
+                    .map(|q| (*q, Err(Unanswered::Unsupported(reason.clone()))))
+                    .collect();
+                self.grid(ui, &models, None, events);
+                false
             }
             ObjectBody::Unread { message } => {
                 notice(
@@ -830,6 +810,7 @@ impl Answered<'_> {
                     &format!("{message}. Nothing is drawn."),
                     |_| {},
                 );
+                false
             }
         }
     }
@@ -871,28 +852,21 @@ impl Answered<'_> {
         }
     }
 
-    fn grid(
-        &self,
-        ui: &mut Ui,
-        history: &ObjectHistory,
-        models: &[Drawn],
-        events: &mut Vec<MetricsEvent>,
-    ) {
+    fn gaps(&self, ui: &mut Ui, models: &[Drawn]) {
         let input = self.input;
-        let theme = input.theme;
-        let ticks = ticks_for(self.range);
         let subject = match self.subject {
-            Subject::Node => "this node".to_owned(),
-            Subject::Workload | Subject::Claim => input.target.name.clone(),
+            Subject::Node => "this node",
+            Subject::Workload => "this workload",
+            Subject::Claim => "this volume claim",
         };
         if let Some(words) = models
             .iter()
             .find_map(|(_, m)| m.as_ref().ok())
-            .and_then(|m| gaps_notice_for(m, ticks, input.zone, &subject))
+            .and_then(|m| gaps_notice_for(m, ticks_for(self.range), input.zone, subject))
         {
             notice(
                 ui,
-                theme,
+                input.theme,
                 NoticeTone::Warn,
                 "Gaps in the data",
                 &words,
@@ -900,7 +874,18 @@ impl Answered<'_> {
             );
             ui.add_space(8.0);
         }
-        let cached = cached_line(history.read_at, history.cached, input.now);
+    }
+
+    fn grid(
+        &self,
+        ui: &mut Ui,
+        models: &[Drawn],
+        age: Option<u64>,
+        events: &mut Vec<MetricsEvent>,
+    ) {
+        let input = self.input;
+        let theme = input.theme;
+        let ticks = ticks_for(self.range);
         // Two per row on the node (four charts), as the mock lays them out.
         let per_row = if models.len() == 4 { 2 } else { models.len() };
         chart_rows(ui, models.len(), per_row, |ui, index| {
@@ -909,9 +894,9 @@ impl Answered<'_> {
             };
             match model {
                 Ok(model) => {
-                    let mut notes = partial_notes(model, ticks, input.zone);
-                    notes.extend(cached.clone());
-                    let line = sampled_line_from(model, input.zone, Some(exporter_word(*query)));
+                    let notes = partial_notes(model, ticks, input.zone);
+                    let line =
+                        sampled_line_cached(model, input.zone, Some(exporter_word(*query)), age);
                     let spec = spec(input, self.range, *query, line, notes);
                     charts::chart(ui, theme, &spec, &ChartBody::Model(model));
                 }
@@ -938,55 +923,119 @@ impl Answered<'_> {
             },
             query,
             why,
-            "This is not zero.",
+            not_zero(self.subject, query, why),
             events,
         );
     }
 }
 
-/// "Pods matched through owner references: `ReplicaSet` checkout-api-6c8d4b7f2, ...",
-/// and the pods with no series in any chart, named with their phase.
+/// What an Unsupported chart is not, and what still works (the mock's second line per state).
+fn not_zero(subject: Subject, query: MetricQuery, why: &Unanswered) -> &'static str {
+    let Unanswered::Unsupported(reason) = why else {
+        return "This is not zero.";
+    };
+    match subject {
+        Subject::Node if query == MetricQuery::PodCount => "This is not zero.",
+        // The probe's words for series without the label (`ProbeVerdict::refusal`).
+        Subject::Node if reason.starts_with("No node label") => {
+            "This is not zero. A scrape config that copies the pod's node name into a node \
+             label fixes it."
+        }
+        Subject::Node => "This is not zero. Pod count still comes from kube-state-metrics.",
+        Subject::Workload => "This is not zero. Each pod's own Metrics tab still has its history.",
+        Subject::Claim => {
+            "This is not zero use. The claim's requested size is above, from the API."
+        }
+    }
+}
+
+/// "No volume yet": the claim is not bound, so the kubelet has nothing to report (v09).
+fn no_volume(ui: &mut Ui, theme: &Theme, name: &str, phase: &ClaimPhase) {
+    let p = &theme.palette;
+    let why = match phase {
+        ClaimPhase::Lost => format!(
+            "{name} is Lost: its volume is gone, so the kubelet has nothing to report. This is \
+             not zero use."
+        ),
+        ClaimPhase::Pending | ClaimPhase::Bound | ClaimPhase::Other(_) => format!(
+            "{name} is {}: no volume is bound, so the kubelet has nothing to report. This is \
+             not zero use.",
+            phase.as_str()
+        ),
+    };
+    ui.vertical_centered(|ui| {
+        ui.add_space(24.0);
+        ui.label(
+            RichText::new("No volume yet")
+                .font(theme::semibold_font(16.0))
+                .color(p.ink),
+        );
+        ui.add_space(6.0);
+        ui.label(RichText::new(why).color(p.ink_3));
+        ui.add_space(24.0);
+    });
+}
+
+/// "Pods resolved through owner references: Deployment → `ReplicaSets` a, b → 2 pods, matched in
+/// Prometheus by `kube_pod_owner`, never by name. ... No series: x (Pending, never ran)."
 fn owner_note(
     ui: &mut Ui,
     theme: &Theme,
+    workload: &ObjectRef,
     owners: &WorkloadOwners,
     pods: &[WorkloadPod],
     charts: &[(MetricQuery, QueryResult<RangeReply>)],
 ) {
-    let p = &theme.palette;
-    card_frame(theme).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.label(
-            RichText::new(format!(
-                "Pods matched through owner references, never by name: {} {} (kube_pod_owner).",
-                owners.owner_kind.as_str(),
+    let count = pods.len();
+    let noun = if count == 1 { "pod" } else { "pods" };
+    let chain = match owners.owner_kind {
+        PodOwnerKind::ReplicaSet => {
+            let word = if owners.owners.len() == 1 {
+                "ReplicaSet"
+            } else {
+                "ReplicaSets"
+            };
+            format!(
+                "Deployment → {word} {} → {count} {noun}",
                 owners.owners.join(", ")
-            ))
-            .size(12.0)
-            .color(p.ink_3),
-        );
-        let silent: Vec<String> = pods
-            .iter()
-            .filter(|pod| !has_series(charts, &pod.name))
-            .map(|pod| {
-                let node = pod
-                    .node
-                    .as_ref()
-                    .map_or_else(String::new, |n| format!(", on {n}"));
-                format!("{} ({}{node})", pod.name, phase_word(&pod.phase))
-            })
-            .collect();
-        if !silent.is_empty() {
-            ui.label(
-                RichText::new(format!(
-                    "No series from Prometheus: {}. Not drawn, not zero.",
-                    silent.join(", ")
-                ))
-                .size(12.0)
-                .color(p.ink),
-            );
+            )
         }
-    });
+        PodOwnerKind::StatefulSet | PodOwnerKind::DaemonSet => {
+            format!("{} → {count} {noun}", owners.owner_kind.as_str())
+        }
+    };
+    // Only a Deployment's pods come from ReplicaSets that can be gone.
+    let gone = if workload.kind == ResourceKind::Deployment {
+        " Pods of ReplicaSets that no longer exist are not counted."
+    } else {
+        ""
+    };
+    let silent: Vec<String> = pods
+        .iter()
+        .filter(|pod| !has_series(charts, &pod.name))
+        .map(|pod| {
+            let why = if pod.phase == PodPhase::Pending {
+                "Pending, never ran"
+            } else {
+                phase_word(&pod.phase)
+            };
+            format!("{} ({why})", pod.name)
+        })
+        .collect();
+    let silent = if silent.is_empty() {
+        String::new()
+    } else {
+        format!(" No series: {}.", silent.join(", "))
+    };
+    ui.label(
+        RichText::new(format!(
+            "Pods resolved through owner references: {chain}, matched in Prometheus by \
+             kube_pod_owner, never by name.{gone} Each header's workload total is the \
+             workload's own query, not a sum of the lines drawn.{silent}"
+        ))
+        .size(11.5)
+        .color(theme.palette.ink_3),
+    );
     ui.add_space(8.0);
 }
 

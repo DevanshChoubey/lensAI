@@ -117,11 +117,14 @@ pub(crate) fn millis_of(time: SystemTime) -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
-/// "from Prometheus (cAdvisor), sampled 07:59 · step 15 s, 241 points".
-pub(crate) fn sampled_line_from(
+/// "from Prometheus (cAdvisor), sampled 07:59 · step 15 s, 241 points", with the cache's age
+/// when the answer was kept ("read 40 s ago, cached
+/// (kept for one step, 90 s) · ").
+pub(crate) fn sampled_line_cached(
     model: &ChartModel,
     zone: crate::shell::ClockZone,
     exporter: Option<&str>,
+    cached_age: Option<u64>,
 ) -> String {
     let step = step_text(u64::try_from(model.step_millis / 1000).unwrap_or(0));
     let sampled = model.sampled_at_millis.map_or_else(
@@ -132,7 +135,22 @@ pub(crate) fn sampled_line_from(
         || "from Prometheus".to_owned(),
         |e| format!("from Prometheus ({e})"),
     );
-    format!("{from}, {sampled} · step {step}, {} points", model.points)
+    let cached = cached_age.map_or_else(String::new, |age| {
+        format!("read {age} s ago, cached (kept for one step, {step}) · ")
+    });
+    format!(
+        "{from}, {sampled} · {cached}step {step}, {} points",
+        model.points
+    )
+}
+
+/// "Cached result": the answer was read `age` seconds ago and kept for one step.
+pub(crate) fn cached_words(age: u64, step_seconds: u64) -> String {
+    format!(
+        "Read from Prometheus {age} s ago and kept for one step ({}), so opening this tab again \
+         did not ask again. It is read again after the step, or now.",
+        step_text(step_seconds)
+    )
 }
 
 /// The partial-answer lines of a chart: no data before T, series not drawn, other notes.

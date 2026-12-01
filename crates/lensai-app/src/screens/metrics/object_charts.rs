@@ -148,16 +148,15 @@ pub(crate) fn node_model(
     })
 }
 
-/// "read 40 s ago, cached (kept for one step)", when every chart came from the cache.
-pub(crate) fn cached_line(
+/// How many seconds ago the answer was read, when every chart came from the cache.
+pub(crate) fn cached_age(
     read_at: Option<SystemTime>,
     cached: bool,
     now: SystemTime,
-) -> Option<String> {
+) -> Option<u64> {
     if !cached {
         return None;
     }
     let at = read_at?;
-    let ago = now.duration_since(at).map_or(0, |d| d.as_secs());
-    Some(format!("read {ago} s ago, cached (kept for one step)"))
+    Some(now.duration_since(at).map_or(0, |d| d.as_secs()))
 }
