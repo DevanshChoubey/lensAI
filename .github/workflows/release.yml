@@ -81,6 +81,22 @@ jobs:
         shell: bash
         run: cargo build --release --locked --target "$TARGET" -p lensai-app -p lensai-api --bin lensai --bin lensai-mcp-bridge
 
+      # Linux only: the tar.gz and the .deb both copy these two files, so stripping here covers both
+      # and both architectures (each runs on a native runner, so the host strip is the right one).
+      # --strip-debug drops the DWARF line tables (`debug = "line-tables-only"`) but keeps the symbol
+      # table, so a panic backtrace still names functions; it loses file:line only. macOS and Windows
+      # are left as they were.
+      - name: Strip debug info (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for bin in lensai lensai-mcp-bridge; do
+            ls -l "target/$TARGET/release/$bin"
+            strip --strip-debug "target/$TARGET/release/$bin"
+            ls -l "target/$TARGET/release/$bin"
+          done
+
       - name: Package (Linux, macOS)
         if: runner.os != 'Windows'
         shell: bash
