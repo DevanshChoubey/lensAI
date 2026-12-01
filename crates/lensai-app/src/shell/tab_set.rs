@@ -98,6 +98,11 @@ impl TabSet {
         }
     }
 
+    /// Whether no tab is open.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.tabs.is_empty()
+    }
+
     /// The tabs, in strip order.
     pub(crate) fn tabs(&self) -> &[OpenTab] {
         &self.tabs
