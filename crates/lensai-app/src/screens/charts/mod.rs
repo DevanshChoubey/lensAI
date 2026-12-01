@@ -89,22 +89,78 @@ pub(crate) fn tick_label(millis: i64, style: TickStyle, zone: ClockZone) -> Stri
     }
 }
 
-/// The header figure's words: "pod, latest 205m", "no pod total: 2 series not drawn", or "no
-/// samples".
+/// The time-axis labels of a chart: on one day's range the day shows only on the first tick
+/// and where the day changes (Wave 17), so labels never collide; other styles label each tick.
+pub(crate) fn tick_labels(ticks: &[i64], style: TickStyle, zone: ClockZone) -> Vec<String> {
+    let mut last_day: Option<String> = None;
+    ticks
+        .iter()
+        .map(|at| match style {
+            TickStyle::DayClock => {
+                let t = time_of(*at);
+                let day = format_day(t, zone);
+                let label = if last_day.as_deref() == Some(day.as_str()) {
+                    format_hm(t, zone)
+                } else {
+                    format!("{day} {}", format_hm(t, zone))
+                };
+                last_day = Some(day);
+                label
+            }
+            TickStyle::Clock | TickStyle::Day => tick_label(*at, style, zone),
+        })
+        .collect()
+}
+
+/// The first word of a line's name ("rx" of "rx eth0").
+fn lead_word(name: &str) -> &str {
+    name.split_whitespace().next().unwrap_or(name)
+}
+
+/// The header figure's words: "pod, latest 205m", "no pod total: 2 series not drawn", "workload
+/// total 403m", "latest rx 419 tx 275" (bare figures, never a sum), "latest used 7.3 of 19.5
+/// GiB", or "no samples".
 pub(crate) fn header_text(model: &ChartModel) -> String {
-    match model.header {
+    match &model.header {
         ChartHeader::PodTotal { value, .. } => {
             let lead = if model.lines.len() > 1 {
                 "pod, latest"
             } else {
                 "latest"
             };
-            format!("{lead} {}", model.unit.format(value))
+            format!("{lead} {}", model.shown.format(*value))
         }
         ChartHeader::NoPodTotal { hidden } => {
             format!("no pod total: {hidden} series not drawn")
         }
         ChartHeader::NoSamples => "no samples".to_owned(),
+        ChartHeader::NoTotal => "no total: mounts can share a device".to_owned(),
+        ChartHeader::WorkloadTotal { value, .. } => {
+            format!("workload total {}", model.shown.format(*value))
+        }
+        ChartHeader::NoWorkloadTotal => "no workload total".to_owned(),
+        ChartHeader::Latest { values, .. } => {
+            let figures: Vec<(&str, &i64, lensai_core::ShownUnit)> = model
+                .lines
+                .iter()
+                .zip(values)
+                .map(|(line, v)| (lead_word(&line.name), v, line.shown))
+                .collect();
+            if let [("used", used, shown), ("capacity", capacity, cap_shown)] = figures.as_slice() {
+                format!(
+                    "latest used {} of {}",
+                    shown.figure(**used),
+                    cap_shown.format(**capacity)
+                )
+            } else {
+                let words: Vec<String> = figures
+                    .iter()
+                    .map(|(lead, v, shown)| format!("{lead} {}", shown.figure(**v)))
+                    .collect();
+                format!("latest {}", words.join(" "))
+            }
+        }
+        ChartHeader::NoSampleAtEnd => "no sample at the window's end".to_owned(),
     }
 }
 
@@ -124,7 +180,7 @@ pub(crate) fn readout(
     };
     std::iter::once(time)
         .chain(hover.rows.iter().map(|row| match row.value {
-            Some(v) => format!("{} {}", row.name, model.unit.format(v)),
+            Some(v) => format!("{} {}", row.name, model.shown.format(v)),
             None => format!("{} no sample", row.name),
         }))
         .collect()
@@ -271,7 +327,7 @@ fn plot(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &ChartBody<'_>) 
                 painter.text(
                     pos2(area.left() - 6.0, *y),
                     egui::Align2::RIGHT_CENTER,
-                    model.unit.format(*value),
+                    model.shown.format(*value),
                     small.clone(),
                     p.ink_3,
                 );
@@ -291,11 +347,15 @@ fn plot(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &ChartBody<'_>) 
             let thin = if model.lines.len() > 2 { 1.2 } else { 1.6 };
             for (index, runs) in geo.lines.iter().enumerate() {
                 let stroke = Stroke::new(thin, colour(theme, index));
+                let dashed_line = model.lines.get(index).is_some_and(|l| l.dashed);
                 for run in runs {
                     match run.as_slice() {
                         [] => {}
                         [only] => {
                             painter.circle_filled(*only, 1.8, stroke.color);
+                        }
+                        _ if dashed_line => {
+                            painter.extend(Shape::dashed_line(run, stroke, 5.0, 3.0));
                         }
                         _ => {
                             painter.add(Shape::line(run.clone(), stroke));
@@ -337,7 +397,8 @@ fn time_ticks(
     font: &FontId,
 ) {
     let last = ticks.len().saturating_sub(1);
-    for (k, at) in ticks.iter().enumerate() {
+    let labels = tick_labels(ticks, spec.ticks, spec.zone);
+    for ((k, at), label) in ticks.iter().enumerate().zip(labels) {
         let x = plot.x(*at);
         painter.line_segment(
             [
@@ -356,7 +417,7 @@ fn time_ticks(
         painter.text(
             pos2(x, outer.bottom() - 4.0),
             align,
-            tick_label(*at, spec.ticks, spec.zone),
+            label,
             font.clone(),
             theme.palette.ink_3,
         );

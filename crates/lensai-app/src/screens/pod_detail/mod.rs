@@ -21,7 +21,7 @@ mod overview;
 mod pane;
 mod yaml;
 
-pub(crate) use metrics_tab::{NONE_MATCHED, service_words, via_words};
+pub(crate) use crate::screens::metrics::words::{NONE_MATCHED, service_words, via_words};
 
 use super::logs::LogsView;
 use super::pill::{PillTone, pill, pod_tone};

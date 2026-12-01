@@ -10,7 +10,8 @@ use crate::ClusterBackend;
 use crate::metrics::{ProbeVerdict, RangeReply};
 use lensai_core::{
     ClaimPhase, Clock, ContextId, MetricQuery, MetricRange, MetricTarget, NodeNow, ObjectRef,
-    PodNow, PodPhase, PrometheusEndpoint, QueryResult, WorkloadNow, WorkloadOwners, WorkloadPod,
+    PodNow, PodPhase, PrometheusEndpoint, PvcFacts, QueryResult, WorkloadNow, WorkloadOwners,
+    WorkloadPod,
 };
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -372,6 +373,14 @@ impl Api {
             };
             history(&asker, range, read_at, cached, body)
         }))
+    }
+
+    /// A claim's phase, requested size and volume from the API (a PVC tab's "Now": metrics-server
+    /// has no volume figures).
+    pub fn pvc_facts(&self, claim: &ObjectRef) -> Ticket<QueryResult<PvcFacts>> {
+        let fut = self.backend.pvc_facts(claim);
+        let span = tracing::info_span!("pvc_facts", claim = %claim.name);
+        self.spawn_ticket(span, fut)
     }
 
     /// A node's usage now from metrics-server. No metrics server stays unknown, never zero.

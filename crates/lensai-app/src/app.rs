@@ -521,6 +521,10 @@ impl Running {
             Request::Terminal(request) => self.terminal_request(request),
             Request::Helm(request) => self.helm_request(request),
             Request::Ops(request) => self.ops_request(request),
+            Request::Metrics(event) => {
+                self.metrics_event(event);
+                true
+            }
         }
     }
 

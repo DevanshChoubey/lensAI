@@ -23,6 +23,7 @@ mod words;
 
 #[cfg(test)]
 mod tests;
+use super::metrics::object_tab::{ObjectMetricsTab, ObjectTab, Open, Subject};
 use super::side_pane::{self, Pane};
 use super::states::{self, Body};
 use super::table::{self, Sort};
@@ -53,6 +54,10 @@ pub(crate) struct State {
     open: bool,
     /// Esc was pressed: close the detail.
     close_detail: bool,
+    /// Overview or Metrics in the detail (Wave 17).
+    tab: ObjectTab,
+    /// The detail's Metrics tab.
+    metrics: ObjectMetricsTab,
 }
 
 impl State {
@@ -117,6 +122,8 @@ impl Default for State {
             step: 0,
             open: false,
             close_detail: false,
+            tab: ObjectTab::Overview,
+            metrics: ObjectMetricsTab::default(),
         }
     }
 }
@@ -164,7 +171,7 @@ pub(crate) fn show(
             } else {
                 let counts = PodCounts::from_feeds(feeds, ctx.view.scope);
                 let usage = Usage::from_feeds(feeds, rows);
-                body(ui, ctx, state, rows, (&counts, &usage), out);
+                body(ui, ctx, state, rows, (&counts, &usage), feeds.api, out);
             }
         }
     }
@@ -191,6 +198,7 @@ fn body(
     state: &mut State,
     rows: &[NodeRow],
     figures: (&PodCounts, &Usage),
+    api: &lensai_api::Api,
     out: &mut Vec<Request>,
 ) {
     let counts = figures.0;
@@ -211,7 +219,25 @@ fn body(
     });
     let event = split.pane_ui(ui, &theme, ("Node", "Close node"), |ui| {
         let row = rows.iter().find(|r| r.name == key.name);
-        match detail::show(ui, ctx, &key, row, counts) {
+        let metrics = |ui: &mut Ui| {
+            let open = Open {
+                api,
+                target: ObjectRef {
+                    context: key.context.clone(),
+                    namespace: None,
+                    kind: ResourceKind::Node,
+                    name: key.name.clone(),
+                },
+                subject: Subject::Node,
+                started: row.and_then(|r| r.created).map(|at| lensai_api::Started {
+                    at_millis: crate::screens::metrics::words::millis_of(at),
+                    reason: lensai_api::StartReason::NodeJoined,
+                }),
+                pods_now: counts.of(&key.name).map(|n| n.to_string()),
+            };
+            state.metrics.show_in(ui, ctx, open, out);
+        };
+        match detail::show(ui, ctx, &key, row, counts, (&mut state.tab, metrics)) {
             Some(detail::Event::Close) => state.pane.close(),
             Some(detail::Event::Confirm(action, target)) => {
                 out.push(Request::Confirm { action, target });

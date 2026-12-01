@@ -12,7 +12,7 @@
 )]
 
 use super::geometry::{GapMark, Plot, gap_label, layout};
-use super::{TickStyle, header_text, note_time, readout, tick_label};
+use super::{TickStyle, header_text, note_time, readout, tick_label, tick_labels};
 use crate::shell::ClockZone;
 use egui::{Rect, pos2};
 use lensai_api::{ChartHeader, ChartLine, ChartModel, GapKind, GapSpan, Hover, HoverRow};
@@ -30,6 +30,7 @@ fn model(query: MetricQuery, lines: Vec<ChartLine>, gaps: Vec<GapSpan>) -> Chart
     ChartModel {
         query,
         unit: query.unit(),
+        shown: query.shown(),
         start_millis: 0,
         end_millis: 1000,
         step_millis: 100,
@@ -78,6 +79,8 @@ fn two_runs_are_never_joined_across_a_gap() {
             vec![point(0, 2), point(100, 3), point(200, 4)],
             vec![point(500, 4), point(600, 5)],
         ],
+        shown: lensai_core::ShownUnit::Millicores,
+        dashed: false,
     };
     let gap = GapSpan {
         from_millis: 250,
@@ -111,6 +114,8 @@ fn restarts_are_drawn_as_steps_across_then_up() {
     let line = ChartLine {
         name: "gateway".to_owned(),
         runs: vec![vec![point(0, 1), point(100, 1), point(200, 2)]],
+        shown: lensai_core::ShownUnit::Millicores,
+        dashed: false,
     };
     let geo = layout(
         &model(MetricQuery::Restarts, vec![line], Vec::new()),
@@ -177,10 +182,14 @@ fn the_header_names_the_pod_total_or_why_there_is_none() {
         ChartLine {
             name: "api".to_owned(),
             runs: Vec::new(),
+            shown: lensai_core::ShownUnit::Millicores,
+            dashed: false,
         },
         ChartLine {
             name: "mesh-proxy".to_owned(),
             runs: Vec::new(),
+            shown: lensai_core::ShownUnit::Millicores,
+            dashed: false,
         },
     ];
     let mut m = model(MetricQuery::CpuUsage, two, Vec::new());
@@ -244,4 +253,68 @@ fn notes_name_the_day_on_the_long_ranges() {
         "9 Sep 01:46"
     );
     assert_eq!(note_time(at, TickStyle::Day, ClockZone::Utc), "9 Sep 01:46");
+}
+
+#[test]
+fn a_day_shows_on_the_first_tick_and_where_it_changes_only() {
+    // provenance: derived. 1_000_000_000_000 ms is 2001-09-09 01:46:40 UTC; ticks 6 h apart
+    // from 8 Sep 13:46 cross midnight once, so only the first tick and 9 Sep 01:46 carry a day.
+    let hour = 3_600_000;
+    let first = 1_000_000_000_000 - 12 * hour;
+    let ticks: Vec<i64> = (0..5).map(|k| first + k * 6 * hour).collect();
+    assert_eq!(
+        tick_labels(&ticks, TickStyle::DayClock, ClockZone::Utc),
+        ["8 Sep 13:46", "19:46", "9 Sep 01:46", "07:46", "13:46"]
+    );
+    assert_eq!(
+        tick_labels(&ticks[..1], TickStyle::Clock, ClockZone::Utc),
+        ["13:46"]
+    );
+}
+
+#[test]
+fn phase_two_headers_give_each_figure_never_a_sum() {
+    let line = |name: &str, shown| ChartLine {
+        name: name.to_owned(),
+        runs: Vec::new(),
+        shown,
+        dashed: false,
+    };
+    // Network: 429056 B/s = 419 KiB/s, 281600 B/s = 275 KiB/s (bare figures).
+    let mut m = model(
+        MetricQuery::NetRx,
+        vec![
+            line("rx eth0", lensai_core::ShownUnit::KibPerSecond),
+            line("tx eth0", lensai_core::ShownUnit::KibPerSecond),
+        ],
+        Vec::new(),
+    );
+    m.header = ChartHeader::Latest {
+        values: vec![429_056, 281_600],
+        at_millis: 1000,
+    };
+    assert_eq!(header_text(&m), "latest rx 419 tx 275");
+    // Volume: used 7.25 GiB rounds up to 7.3; capacity 20957446144 B = 19.518 GiB rounds down
+    // to 19.5.
+    let mut v = model(
+        MetricQuery::VolumeUsedBytes,
+        vec![
+            line("used", lensai_core::ShownUnit::GibTenthsUp),
+            line("capacity", lensai_core::ShownUnit::GibTenthsDown),
+        ],
+        Vec::new(),
+    );
+    v.header = ChartHeader::Latest {
+        values: vec![7_784_628_224, 20_957_446_144],
+        at_millis: 1000,
+    };
+    assert_eq!(header_text(&v), "latest used 7.3 of 19.5 GiB");
+    let mut w = model(MetricQuery::Restarts, Vec::new(), Vec::new());
+    w.header = ChartHeader::WorkloadTotal {
+        value: 33,
+        at_millis: 1000,
+    };
+    assert_eq!(header_text(&w), "workload total 33");
+    w.header = ChartHeader::NoWorkloadTotal;
+    assert_eq!(header_text(&w), "no workload total");
 }
