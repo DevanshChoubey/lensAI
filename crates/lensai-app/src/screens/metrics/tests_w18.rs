@@ -72,8 +72,7 @@ fn node_charts_loading_show_titles_units_and_the_region_and_no_data() {
         ("Filesystem free", "GiB, per mountpoint"),
         ("Pods", "count"),
     ] {
-        // "Pods" is also the sidebar's entry: any one is the chart's title.
-        h.get_all_by_label(title).next().expect("the title");
+        // The chart's own name carries its title ("Pods" is also the sidebar's entry).
         h.get_by_label(unit);
         h.get_by_label(&format!("{title}, 1 h, reading"));
     }

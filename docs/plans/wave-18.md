@@ -68,6 +68,11 @@ none once the data lands).
 - A Read again of the same range keeps the drawn charts until the new answer lands (the cached
   notice with its Read again stays; no new wording). Before this, Read again replaced the charts
   with the loading grid.
+- Known gap (owner question): while the kept charts of a same-range read again are shown, nothing
+  says a read is in flight (the cached notice is unchanged), so a hung re-read has no "Reading
+  again" marker and no 15 s note. A chart "Reading again" state needs the mock, NOTES and a shot
+  first. A re-read that is lost replaces the kept charts with the existing "History was not read"
+  card.
 - Kept as they are: the "Now" row, every error, Unsupported and forbidden state, first detection,
   and the Overview capacity rings.
 - Tests: `screens/charts/tests_loading.rs` (frame, no line, area, pulse) and
