@@ -128,10 +128,11 @@ fn a_loading_chart_shows_title_unit_and_the_time_frame_and_nothing_that_looks_li
 }
 
 #[test]
-fn a_loading_chart_strokes_no_series_line() {
+fn a_loading_chart_strokes_the_frame_and_no_series_line() {
     let theme = Theme::light();
     let series = colours(&theme);
     let frame = [theme.palette.line, theme.palette.line_2];
+    let mut axis_segments = 0;
     for shape in loading_shapes(false, 0) {
         let colour = if let Shape::LineSegment { stroke, .. } = &shape {
             Some(stroke.color)
@@ -148,8 +149,16 @@ fn a_loading_chart_strokes_no_series_line() {
                 frame.contains(&colour),
                 "only the frame (grid and axes) is stroked, not {colour:?}"
             );
+            if colour == theme.palette.line_2 {
+                axis_segments += 1;
+            }
         }
     }
+    // Two axis lines and one tick under each of the five times.
+    assert!(
+        axis_segments >= 7,
+        "the axis frame is drawn: {axis_segments}"
+    );
 }
 
 #[test]
