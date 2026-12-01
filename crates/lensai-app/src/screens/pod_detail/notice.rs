@@ -46,16 +46,21 @@ pub(super) fn value_or_notice<'a, T>(
     }
 }
 
-/// Waiting for the answer.
+/// Waiting for the first answer (Wave 18): bars where the text will be, and the label "Reading
+/// <what> from <context>... N s" (hidden for 2 s, amber from 15 s). The pane has no start time of
+/// its own, so the first frame it was drawn counts.
 fn reading(ui: &mut Ui, theme: &Theme, what: &str, context: &str) {
-    states::card(
-        ui,
-        theme,
-        Tone::Info,
-        theme::icons::PLUGS_CONNECTED,
-        &format!("Reading {what} from {context}"),
-        &["Nothing is shown until the API server answers.".to_owned()],
-    );
+    let region = crate::skeleton::Region {
+        what,
+        from: context,
+        since: None,
+    };
+    let top = ui.cursor().min;
+    crate::skeleton::label(ui, theme, &region);
+    ui.add_space(8.0);
+    crate::skeleton::lines(ui, 8, what.contains("YAML"), 0);
+    let rect = egui::Rect::from_min_max(top, ui.cursor().min.max(top + egui::vec2(1.0, 1.0)));
+    crate::skeleton::name_region(ui, rect, &region);
 }
 
 /// The read's ticket was lost: the runtime stopped before it answered.
