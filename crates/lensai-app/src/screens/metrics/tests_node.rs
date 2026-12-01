@@ -99,10 +99,8 @@ fn n02_node_pod_count_chart_comes_from_kube_state_metrics_on_the_second_row() {
 fn n03_node_loading_draws_nothing_until_prometheus_answers() {
     let (mut h, _clock) = app_over(holding_ranges(&PromScenario::demo()), used());
     open_metrics(&mut h, "Nodes", N2);
-    wait_for(
-        &mut h,
-        "Nothing is drawn until Prometheus answers. An empty chart here is not zero.",
-    );
+    // Wave 18: the region is named from the first frame; its label shows from 2 s.
+    wait_for(&mut h, "Loading history from Prometheus");
     assert_eq!(count(&h, "asking Prometheus · step 15 s"), 4);
     h.get_by_label("CPU used, 1 h, reading");
     h.get_by_label("Pods, 1 h, reading");

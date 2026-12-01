@@ -2,6 +2,7 @@
 //! words, the source states, the unanswered card, and the events a tab sends to the app.
 
 pub(crate) mod card;
+pub(crate) mod loading;
 pub(crate) mod object_charts;
 pub(crate) mod object_tab;
 pub(crate) mod source;
@@ -35,5 +36,7 @@ mod tests_extra;
 mod tests_node;
 #[cfg(test)]
 mod tests_pod;
+#[cfg(test)]
+mod tests_w18;
 #[cfg(test)]
 mod tests_workload;

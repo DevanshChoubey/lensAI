@@ -14,13 +14,8 @@
 pub(crate) mod crest;
 mod shapes;
 
-#[expect(
-    unused_imports,
-    reason = "chart skeletons come after Prometheus phase 2 (docs/plans/wave-18.md)"
-)]
-pub(crate) use shapes::area;
 pub(crate) use shapes::{
-    Tone as BarTone, bar, bar_in, cell, cell_shape, lines, log_lines, number, pill, ring,
+    Tone as BarTone, area, bar, bar_in, cell, cell_shape, lines, log_lines, number, pill, ring,
 };
 
 use crate::shell::SLOW_CONNECT;
