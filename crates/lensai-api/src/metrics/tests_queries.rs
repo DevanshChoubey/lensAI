@@ -9,14 +9,14 @@
 //! `pending`: the `PromQL` basics page was not read for this phase.
 
 use super::queries::{
-    QueryRefusal, RequiredSeries, probe_promql, probe_verdict, promql, rate_window_seconds,
-    required_series,
+    QueryRefusal, RequiredSeries, probe_promql, probe_unlabelled_promql, probe_verdict,
+    probe_verdict_counted, promql, rate_window_seconds, required_series,
 };
 use lensai_core::{
     ContextId, Exporter, MetricQuery, MetricRange, MetricTarget, MetricsSourceStatus, ObjectRef,
-    ResourceKind,
+    PodOwnerKind, ResourceKind, WorkloadOwners,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn object(kind: ResourceKind, namespace: Option<&str>, name: &str) -> ObjectRef {
     ObjectRef {
@@ -314,4 +314,182 @@ fn nothing_missing_is_no_status_change() {
     let verdict = probe_verdict(&queries, &present);
     assert_eq!(verdict.missing, Vec::new());
     assert_eq!(verdict.status(), None);
+}
+
+fn checkout_owners(owners: &[&str]) -> WorkloadOwners {
+    WorkloadOwners {
+        workload: object(ResourceKind::Deployment, Some("shop"), "checkout-api"),
+        owner_kind: PodOwnerKind::ReplicaSet,
+        owners: owners.iter().map(|o| (*o).to_owned()).collect(),
+    }
+}
+
+#[test]
+fn every_query_reads_its_metric_for_workload_targets_or_is_refused_by_name() {
+    // Wave 17 (decision 21): only CPU, memory, restarts and pod owners have a workload form.
+    let owners = checkout_owners(&["checkout-api-7d9f8c6b5"]);
+    for query in MetricQuery::ALL {
+        for target in [
+            MetricTarget::WorkloadPods(owners.clone()),
+            MetricTarget::WorkloadTotal(owners.clone()),
+        ] {
+            let result = promql(query, &target, MetricRange::Hour1);
+            match query {
+                MetricQuery::CpuUsage
+                | MetricQuery::MemoryWorkingSet
+                | MetricQuery::Restarts
+                | MetricQuery::PodOwners => {
+                    let text = result.unwrap();
+                    assert!(text.contains(required_series(query).metric), "{text}");
+                    assert!(text.contains("kube_pod_owner{"), "{text}");
+                }
+                MetricQuery::OomKills
+                | MetricQuery::LastTerminatedReason
+                | MetricQuery::NetRx
+                | MetricQuery::NetTx
+                | MetricQuery::FsRead
+                | MetricQuery::FsWrite
+                | MetricQuery::PodFsRead
+                | MetricQuery::PodFsWrite => assert_eq!(
+                    result,
+                    Err(QueryRefusal::NotForWorkloads {
+                        query: query.wire()
+                    })
+                ),
+                MetricQuery::CpuUsed
+                | MetricQuery::MemAvailable
+                | MetricQuery::FsFree
+                | MetricQuery::PodCount
+                | MetricQuery::VolumeUsedBytes
+                | MetricQuery::VolumeCapacityBytes => {
+                    assert!(matches!(result, Err(QueryRefusal::ScopeMismatch { .. })));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn workload_queries_join_on_kube_pod_owner_never_on_pod_names() {
+    // Derived by hand from decision 21: the cAdvisor series of the namespace, times the
+    // owner gauge matched on (namespace, pod), summed per pod; the total drops `by (pod)`.
+    // Two owners (the current and an older ReplicaSet), sorted as given, `-` needs no
+    // quote_meta escape.
+    let owners = checkout_owners(&["checkout-api-6c8d4b7f2", "checkout-api-7d9f8c6b5"]);
+    let sel = r#"kube_pod_owner{namespace="shop",owner_kind="ReplicaSet",owner_name=~"^(checkout-api-6c8d4b7f2|checkout-api-7d9f8c6b5)$"}"#;
+    assert_eq!(
+        promql(
+            MetricQuery::CpuUsage,
+            &MetricTarget::WorkloadPods(owners.clone()),
+            MetricRange::Hour1
+        ),
+        Ok(format!(
+            r#"sum by (pod) (rate(container_cpu_usage_seconds_total{{namespace="shop",container!="",container!="POD"}}[300s]) * on (namespace, pod) group_left () max by (namespace, pod) ({sel}))"#
+        ))
+    );
+    assert_eq!(
+        promql(
+            MetricQuery::MemoryWorkingSet,
+            &MetricTarget::WorkloadTotal(owners.clone()),
+            MetricRange::Hour1
+        ),
+        Ok(format!(
+            r#"sum (container_memory_working_set_bytes{{namespace="shop",container!="",container!="POD"}} * on (namespace, pod) group_left () max by (namespace, pod) ({sel}))"#
+        ))
+    );
+    assert_eq!(
+        promql(
+            MetricQuery::PodOwners,
+            &MetricTarget::WorkloadTotal(owners),
+            MetricRange::Hour1
+        ),
+        Ok(format!("count (max by (namespace, pod) ({sel}))"))
+    );
+}
+
+#[test]
+fn workload_owner_names_are_regex_quoted_and_an_empty_set_is_refused() {
+    // A `.` in a name would match any character; quote_meta makes it `\.`, and the string
+    // escape doubles the backslash: `a\\.b` in the PromQL text.
+    let mut owners = checkout_owners(&["a.b"]);
+    owners.owner_kind = PodOwnerKind::StatefulSet;
+    let text = promql(
+        MetricQuery::Restarts,
+        &MetricTarget::WorkloadTotal(owners.clone()),
+        MetricRange::Hour1,
+    )
+    .unwrap();
+    assert!(
+        text.contains(r#"owner_kind="StatefulSet",owner_name=~"^(a\\.b)$""#),
+        "{text}"
+    );
+    owners.owners.clear();
+    assert_eq!(
+        promql(
+            MetricQuery::Restarts,
+            &MetricTarget::WorkloadPods(owners),
+            MetricRange::Hour1
+        ),
+        Err(QueryRefusal::NoOwners)
+    );
+}
+
+#[test]
+fn pod_filesystem_io_is_the_pod_total_and_owners_name_the_owner() {
+    assert_eq!(
+        promql(MetricQuery::PodFsRead, &pod("web-0"), MetricRange::Hour1),
+        Ok(r#"sum(rate(container_fs_reads_bytes_total{namespace="shop",pod="web-0",container!="",container!="POD"}[300s]))"#.to_owned())
+    );
+    assert_eq!(
+        promql(MetricQuery::PodFsWrite, &pod("web-0"), MetricRange::Days7),
+        Ok(r#"sum(rate(container_fs_writes_bytes_total{namespace="shop",pod="web-0",container!="",container!="POD"}[3600s]))"#.to_owned())
+    );
+    assert_eq!(
+        promql(MetricQuery::PodOwners, &pod("web-0"), MetricRange::Hour1),
+        Ok(r#"max by (owner_kind, owner_name) (kube_pod_owner{namespace="shop",pod="web-0"})"#.to_owned())
+    );
+}
+
+#[test]
+fn the_second_probe_counts_labelled_metrics_without_their_labels() {
+    // Only node-exporter metrics need a label; a pod-only set needs no second probe.
+    assert_eq!(probe_unlabelled_promql(&[MetricQuery::CpuUsage]), None);
+    assert_eq!(
+        probe_unlabelled_promql(&[
+            MetricQuery::FsFree,
+            MetricQuery::CpuUsed,
+            MetricQuery::PodCount
+        ])
+        .as_deref(),
+        Some(
+            r#"count by (__name__) ({__name__=~"^(node_cpu_seconds_total|node_filesystem_avail_bytes)$"})"#
+        )
+    );
+}
+
+#[test]
+fn node_exporter_without_a_node_label_is_told_apart_from_not_scraped() {
+    let queries = [MetricQuery::CpuUsed, MetricQuery::MemAvailable];
+    let present = BTreeSet::new();
+    // n09: 4 series of node_cpu_seconds_total, none with `node`; MemAvailable has none at all.
+    let counts: BTreeMap<String, u64> = [("node_cpu_seconds_total".to_owned(), 4)].into();
+    let verdict = probe_verdict_counted(&queries, &present, &counts);
+    assert_eq!(
+        verdict.refusal(MetricQuery::CpuUsed).as_deref(),
+        Some(
+            "No node label on node-exporter series: node_cpu_seconds_total has 4 series and \
+             none carries a node label. lensAI does not work out the node from instance."
+        )
+    );
+    // n08: counted and absent, the mock's words.
+    assert_eq!(
+        verdict.refusal(MetricQuery::MemAvailable).as_deref(),
+        Some("node-exporter not scraped: node_memory_MemAvailable_bytes has no series.")
+    );
+    assert_eq!(
+        verdict.status(),
+        Some(MetricsSourceStatus::ExportersMissing {
+            which: vec![Exporter::NodeExporter],
+        })
+    );
 }

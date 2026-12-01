@@ -162,6 +162,21 @@ pub fn present_names(answer: &InstantAnswer) -> BTreeSet<String> {
         .collect()
 }
 
+/// How many series the second probe counted per metric name (its `__name__` labels and values).
+/// A value that is not a whole, non-negative number is left out, never rounded.
+#[must_use]
+pub fn present_counts(answer: &InstantAnswer) -> BTreeMap<String, u64> {
+    answer
+        .samples
+        .iter()
+        .filter_map(|s| {
+            let name = s.labels.get("__name__")?;
+            let count = u64::try_from(integer(s.value.as_str(), 0)?).ok()?;
+            Some((name.clone(), count))
+        })
+        .collect()
+}
+
 /// What a service-proxy failure means.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FailureVerdict {
