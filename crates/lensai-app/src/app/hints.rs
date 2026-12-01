@@ -55,6 +55,8 @@ impl Running {
             (Screen::Kind(_) | Screen::Secrets | Screen::CustomResources | Screen::Ops(_), _) => {
                 HintOn::Kinds
             }
+            // With no context open there is no list, only the context picker.
+            (Screen::Namespaces, _) if self.current.is_some() => HintOn::Namespaces,
             (
                 Screen::Namespaces
                 | Screen::Events

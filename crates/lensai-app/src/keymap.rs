@@ -216,6 +216,7 @@ const POD_LIST: &[HintOn] = &[HintOn::Pods];
 const DEPLOYMENT_LIST: &[HintOn] = &[HintOn::Deployments];
 const NODE_LIST: &[HintOn] = &[HintOn::Nodes];
 const KIND_LIST: &[HintOn] = &[HintOn::Kinds];
+const NAMESPACE_LIST: &[HintOn] = &[HintOn::Namespaces];
 const DETAIL: &[HintOn] = &[HintOn::Detail];
 const PALETTE: &[HintOn] = &[HintOn::Palette];
 
@@ -527,6 +528,7 @@ pub const BINDINGS: &[Binding] = &[
         "Rows",
     )
     .hint(KIND_LIST, "Rows")
+    .also_hint(NAMESPACE_LIST, "Rows")
     .merged()
     .repeats(),
     Binding::new(
@@ -550,6 +552,7 @@ pub const BINDINGS: &[Binding] = &[
         "Open",
     )
     .hint(KIND_LIST, "Open")
+    .also_hint(NAMESPACE_LIST, "Scope to it")
     .merged(),
     Binding::new(
         Scope::Kinds,
@@ -561,6 +564,7 @@ pub const BINDINGS: &[Binding] = &[
         "Filter",
     )
     .hint(KIND_LIST, "Search")
+    .also_hint(NAMESPACE_LIST, "Filter")
     .merged()
     .bar_last(),
     Binding::new(
