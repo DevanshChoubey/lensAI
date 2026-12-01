@@ -205,7 +205,8 @@ fn w07_deployment_cached_result_says_its_age() {
             &h,
             "read 40 s ago, cached (kept for one step, 90 s) · step 90 s, 241 points"
         ),
-        3
+        2,
+        "Wave 19 (U13): the shared cAdvisor line once, the kube-state-metrics chart's own line"
     );
 }
 

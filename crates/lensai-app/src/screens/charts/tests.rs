@@ -143,7 +143,7 @@ fn restarts_are_drawn_as_steps_across_then_up() {
 }
 
 #[test]
-fn a_narrow_gap_is_tagged_gap_and_a_wide_one_names_its_times() {
+fn a_gap_is_tagged_with_its_times_and_the_painter_fits_the_tag_to_the_room() {
     let inside = GapSpan {
         from_millis: 250,
         to_millis: 450,
@@ -151,8 +151,7 @@ fn a_narrow_gap_is_tagged_gap_and_a_wide_one_names_its_times() {
         last_missing_millis: 400,
         kind: GapKind::Inside,
     };
-    assert_eq!(gap_label(&inside, 100, 50.0, &hm), "gap");
-    assert_eq!(gap_label(&inside, 100, 51.0, &hm), "no samples t300–t400");
+    assert_eq!(gap_label(&inside, 100, &hm), "no samples t300–t400");
     let before = GapSpan {
         from_millis: 0,
         to_millis: 350,
@@ -161,7 +160,7 @@ fn a_narrow_gap_is_tagged_gap_and_a_wide_one_names_its_times() {
         kind: GapKind::NoDataBefore(lensai_api::StartReason::PodStarted),
     };
     // The first sample is one step after the last missing time.
-    assert_eq!(gap_label(&before, 100, 200.0, &hm), "no data before t400");
+    assert_eq!(gap_label(&before, 100, &hm), "no data before t400");
     let geo = layout(
         &model(MetricQuery::CpuUsage, Vec::new(), vec![before]),
         rect(),
@@ -171,7 +170,7 @@ fn a_narrow_gap_is_tagged_gap_and_a_wide_one_names_its_times() {
         geo.gaps,
         vec![GapMark {
             rect: Rect::from_min_max(pos2(0.0, 0.0), pos2(35.0, 50.0)),
-            label: "gap".to_owned(),
+            label: "no data before t400".to_owned(),
         }]
     );
 }
