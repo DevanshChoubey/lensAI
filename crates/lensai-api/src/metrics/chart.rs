@@ -8,7 +8,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use lensai_core::{ForwardedPod, MetricGap, MetricPoint, MetricQuery, MetricSeries, MetricUnit};
+use lensai_core::{
+    ForwardedPod, MetricGap, MetricPoint, MetricQuery, MetricSeries, MetricUnit, ShownUnit,
+};
 
 use super::MetricAnswer;
 
@@ -37,6 +39,23 @@ pub enum StartReason {
     PodStarted,
     /// The source has nothing older (retention), or did not record the pod before then.
     SourceHasNothingOlder,
+    /// The node joined the cluster then (its creation time).
+    NodeJoined,
+    /// The workload's first pod started then (the workload's creation time).
+    FirstPodStarted,
+    /// The claim's volume was bound then (the claim's creation time).
+    VolumeBound,
+}
+
+/// When the object a chart is about came to be, and what that is called: a leading run before it
+/// is "no data before T (reason)"; a leading run with no such start inside the window is "the
+/// source has nothing older".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Started {
+    /// Unix milliseconds.
+    pub at_millis: i64,
+    /// What happened then.
+    pub reason: StartReason,
 }
 
 /// What a missing run is.
@@ -70,6 +89,10 @@ pub struct ChartLine {
     pub name: String,
     /// Runs of samples one step apart, oldest first.
     pub runs: Vec<Vec<MetricPoint>>,
+    /// How its values are shown (a capacity line rounds down where a used line rounds up).
+    pub shown: ShownUnit,
+    /// Drawn dashed (a capacity line).
+    pub dashed: bool,
 }
 
 /// The header figure.
@@ -89,6 +112,26 @@ pub enum ChartHeader {
     },
     /// No sample time has every drawn series (or there are no samples).
     NoSamples,
+    /// The lines must not be added together (filesystems can share a device): no total.
+    NoTotal,
+    /// The workload's own total query at its latest sample (never a sum of the drawn lines).
+    WorkloadTotal {
+        /// The total.
+        value: i64,
+        /// The sample time.
+        at_millis: i64,
+    },
+    /// The workload's total query has no samples.
+    NoWorkloadTotal,
+    /// Each line's own value at the latest time all have one, in line order, never summed.
+    Latest {
+        /// One value per line.
+        values: Vec<i64>,
+        /// The sample time.
+        at_millis: i64,
+    },
+    /// The lines have no common sample at the window's end.
+    NoSampleAtEnd,
 }
 
 /// One row of the hover read-out.
@@ -116,6 +159,8 @@ pub struct ChartModel {
     pub query: MetricQuery,
     /// The values' unit.
     pub unit: MetricUnit,
+    /// How the axis and header values are shown.
+    pub shown: ShownUnit,
     /// The window's start, Unix milliseconds.
     pub start_millis: i64,
     /// The window's end, Unix milliseconds.
@@ -196,15 +241,10 @@ fn nice(top: i64) -> i64 {
     }
 }
 
-/// The bytes in one MiB: memory axes round in MiB, the shown unit.
-const MIB: i64 = 1024 * 1024;
-
-/// The axis top and ticks for `peak`, round in the shown unit (MiB for bytes).
-fn axis(unit: MetricUnit, peak: i64) -> (i64, Vec<i64>) {
-    let per = match unit {
-        MetricUnit::Bytes => MIB,
-        MetricUnit::Millicores | MetricUnit::BytesPerSecond | MetricUnit::Count => 1,
-    };
+/// The axis top and ticks for `peak`, round in the shown unit (MiB for memory, whole GiB for
+/// volumes and filesystems, KiB/s for rates).
+fn axis(shown: ShownUnit, peak: i64) -> (i64, Vec<i64>) {
+    let per = shown.grain().max(1);
     let shown_peak = peak.max(0).saturating_add(per - 1) / per;
     let top_shown = nice(shown_peak);
     let top = top_shown.saturating_mul(per);
@@ -222,7 +262,7 @@ fn gaps_of(
     start: i64,
     step: i64,
     count: usize,
-    pod_started_millis: Option<i64>,
+    started: Option<Started>,
 ) -> Vec<GapSpan> {
     let present: BTreeSet<i64> = lines
         .iter()
@@ -243,12 +283,10 @@ fn gaps_of(
             j += 1;
         }
         let kind = if i == 0 {
-            // The pod started inside the window, after its first sample time: that is why.
-            let started_inside = pod_started_millis.is_some_and(|s| s > time(0));
-            GapKind::NoDataBefore(if started_inside {
-                StartReason::PodStarted
-            } else {
-                StartReason::SourceHasNothingOlder
+            // The object started inside the window, after its first sample time: that is why.
+            GapKind::NoDataBefore(match started {
+                Some(s) if s.at_millis > time(0) => s.reason,
+                Some(_) | None => StartReason::SourceHasNothingOlder,
             })
         } else {
             GapKind::Inside
@@ -299,33 +337,42 @@ pub fn build_chart(
     reply: &RangeReply,
     pod_started_millis: Option<i64>,
 ) -> ChartModel {
-    let start = millis(reply.start_seconds);
-    let end = millis(reply.end_seconds);
-    let step = millis(reply.step_seconds).max(1);
-    let span = end.saturating_sub(start).max(0);
-    let count = usize::try_from(span / step).unwrap_or(0).saturating_add(1);
-    let mut drawn: Vec<&MetricSeries> = reply.answer.series.iter().collect();
-    drawn.sort_by_key(|s| name_of(&s.labels));
-    let lines: Vec<ChartLine> = drawn
+    let started = pod_started_millis.map(|at_millis| Started {
+        at_millis,
+        reason: StartReason::PodStarted,
+    });
+    let mut drawn: Vec<Drawn<'_>> = reply
+        .answer
+        .series
         .iter()
-        .map(|s| ChartLine {
+        .map(|s| Drawn {
             name: name_of(&s.labels),
-            runs: runs(&s.points, step),
+            series: s,
+            shown: query.shown(),
+            dashed: false,
         })
         .collect();
-    let peak = drawn
-        .iter()
-        .flat_map(|s| s.points.iter().map(|p| p.value))
-        .max()
-        .unwrap_or(0);
-    let (y_max, y_ticks) = axis(query.unit(), peak);
+    drawn.sort_by(|a, b| a.name.cmp(&b.name));
     let mut hidden: Vec<String> = reply.dropped.iter().map(name_of).collect();
     hidden.sort();
-    let last_index = i64::try_from(count.saturating_sub(1)).unwrap_or(0);
-    let x_ticks = (0..5_i64)
-        .map(|k| start.saturating_add(step.saturating_mul(k.saturating_mul(last_index) / 4)))
-        .collect();
-    let notes = reply
+    assemble(query, reply, &drawn, hidden, started, None)
+}
+
+/// One series about to be drawn.
+pub(super) struct Drawn<'a> {
+    /// The line's name.
+    pub name: String,
+    /// Its samples.
+    pub series: &'a MetricSeries,
+    /// How its values are shown.
+    pub shown: ShownUnit,
+    /// Drawn dashed.
+    pub dashed: bool,
+}
+
+/// The partial-answer lines of `reply` that are not drawn as gaps or hidden names.
+pub(super) fn notes_of(reply: &RangeReply) -> Vec<String> {
+    reply
         .answer
         .gaps
         .iter()
@@ -336,16 +383,54 @@ pub fn build_chart(
             | MetricGap::Warning(_) => true,
         })
         .map(MetricGap::describe)
+        .collect()
+}
+
+/// The chart over `reply`'s window with `drawn` lines in the order given; `header` replaces the
+/// pod total when set.
+pub(super) fn assemble(
+    query: MetricQuery,
+    reply: &RangeReply,
+    drawn: &[Drawn<'_>],
+    hidden: Vec<String>,
+    started: Option<Started>,
+    header: Option<ChartHeader>,
+) -> ChartModel {
+    let start = millis(reply.start_seconds);
+    let end = millis(reply.end_seconds);
+    let step = millis(reply.step_seconds).max(1);
+    let span = end.saturating_sub(start).max(0);
+    let count = usize::try_from(span / step).unwrap_or(0).saturating_add(1);
+    let series: Vec<&MetricSeries> = drawn.iter().map(|d| d.series).collect();
+    let peak = series
+        .iter()
+        .flat_map(|s| s.points.iter().map(|p| p.value))
+        .max()
+        .unwrap_or(0);
+    let (y_max, y_ticks) = axis(query.shown(), peak);
+    let last_index = i64::try_from(count.saturating_sub(1)).unwrap_or(0);
+    let x_ticks = (0..5_i64)
+        .map(|k| start.saturating_add(step.saturating_mul(k.saturating_mul(last_index) / 4)))
+        .collect();
+    let lines: Vec<ChartLine> = drawn
+        .iter()
+        .map(|d| ChartLine {
+            name: d.name.clone(),
+            runs: runs(&d.series.points, step),
+            shown: d.shown,
+            dashed: d.dashed,
+        })
         .collect();
     ChartModel {
         query,
         unit: query.unit(),
+        shown: query.shown(),
         start_millis: start,
         end_millis: end,
         step_millis: step,
-        gaps: gaps_of(&drawn, start, step, count, pod_started_millis),
-        header: header_of(&drawn, hidden.len()),
-        sampled_at_millis: drawn
+        gaps: gaps_of(&series, start, step, count, started),
+        header: header.unwrap_or_else(|| header_of(&series, hidden.len())),
+        sampled_at_millis: series
             .iter()
             .filter_map(|s| s.points.last().map(|p| p.at_millis))
             .max(),
@@ -356,7 +441,7 @@ pub fn build_chart(
         hidden,
         steps: matches!(query, MetricQuery::Restarts | MetricQuery::OomKills),
         points: count,
-        notes,
+        notes: notes_of(reply),
     }
 }
 

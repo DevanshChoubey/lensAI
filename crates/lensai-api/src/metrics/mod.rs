@@ -6,16 +6,20 @@
 
 mod chart;
 mod convert;
+mod object_chart;
 mod queries;
 mod source;
 
 pub use chart::{
     ChartHeader, ChartLine, ChartModel, GapKind, GapSpan, Hover, HoverRow, RangeReply, StartReason,
-    build_chart,
+    Started, build_chart,
 };
 pub use convert::{
     FailureVerdict, MetricAnswer, classify_failure, convert_range, convert_range_with_dropped,
     present_counts, present_names,
+};
+pub use object_chart::{
+    LineLabel, PairSide, build_object_chart, build_pair_chart, build_workload_chart,
 };
 pub use queries::{
     ProbeVerdict, QueryRefusal, RequiredSeries, probe_promql, probe_unlabelled_promql,
@@ -28,6 +32,8 @@ pub use source::{SourceCheck, check_failure, query_failure, wants_port_forward_r
 mod tests_chart;
 #[cfg(test)]
 mod tests_convert;
+#[cfg(test)]
+mod tests_object_chart;
 #[cfg(test)]
 mod tests_queries;
 #[cfg(test)]
