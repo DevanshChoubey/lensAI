@@ -203,6 +203,9 @@ pub struct ContentCtx<'a> {
     header_kind: Cell<Option<LineKind>>,
     /// The list filter's text for this context and screen; the shell keeps it between frames.
     filter: String,
+    /// When the rows of the list the screen is about to draw were read, while they are read
+    /// again ([`ContentCtx::set_reading_again`]).
+    reading_again: Cell<Option<SystemTime>>,
 }
 
 impl ContentCtx<'_> {
@@ -331,6 +334,7 @@ impl ContentCtx<'_> {
             connecting_since,
             reduce_motion: self.reduce_motion,
             partial_note: true,
+            reading_again: None,
         };
         self.freshness_with(ui, result, &opts);
     }
@@ -373,8 +377,15 @@ impl ContentCtx<'_> {
             connecting_since,
             reduce_motion: self.reduce_motion,
             partial_note: false,
+            reading_again: self.reading_again.take(),
         };
         self.freshness_with(ui, result, &opts);
+    }
+
+    /// Tells the next list freshness line that its rows are the last read, taken at `at`, and
+    /// that the app is reading again (Wave 18). Used once: the line takes it.
+    pub fn set_reading_again(&self, at: Option<SystemTime>) {
+        self.reading_again.set(at);
     }
 
     /// Asks the app to change the namespace scope, as picking it in the scope chip does.
@@ -491,6 +502,8 @@ impl Shell {
         view: &ShellView<'_>,
         content: impl FnOnce(&mut Ui, &mut ContentCtx<'_>),
     ) -> Vec<ShellEvent> {
+        // The frame's clock and motion choice, for every skeleton drawn below (Wave 18).
+        crate::skeleton::begin_frame(ui.ctx(), view.now, self.reduce_motion);
         let theme = if ui.visuals().dark_mode {
             Theme::dark()
         } else {
@@ -616,6 +629,7 @@ impl Shell {
                 closed: (!self.has_tab()).then(|| self.tabs.closed()),
                 header: Cell::new(None),
                 header_kind: Cell::new(None),
+                reading_again: Cell::new(None),
                 filter,
             };
             content(ui, &mut ctx);

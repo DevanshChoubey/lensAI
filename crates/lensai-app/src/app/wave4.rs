@@ -447,6 +447,7 @@ fn feed<'a, T>(
         watch: Some(watch),
         result,
         started: Some(started),
+        reading_again: None,
     }
 }
 

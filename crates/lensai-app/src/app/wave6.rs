@@ -100,6 +100,7 @@ impl Wave6 {
                     watch: Some(&open.watch),
                     result: latest.0.as_deref(),
                     started: Some(open.started),
+                    reading_again: None,
                 },
                 outcome: self.worked.as_ref().and_then(|w| w.outcome.as_ref()),
             }),
