@@ -14,6 +14,7 @@
 //!   with F5. The scaling home is `lensai_core::scaling_home` of each new answer (rule C5).
 
 use super::Running;
+use super::rereading::{Stash, read_at};
 use super::wave4::{Opened, Read};
 use crate::confirm::{BulkItem, BulkOpen, OpsEnd, OpsOpen, OpsPrep, OpsStart};
 use crate::screens::ops::{
@@ -38,6 +39,8 @@ struct Snapshot<T> {
     read: Read<QueryResult<T>>,
     started: Option<SystemTime>,
     next: Option<SystemTime>,
+    /// Set by a refresh until its read answers: when the answer on screen was read (Wave 18).
+    again: Option<SystemTime>,
 }
 
 impl<T> Default for Snapshot<T> {
@@ -46,6 +49,7 @@ impl<T> Default for Snapshot<T> {
             read: Read::default(),
             started: None,
             next: None,
+            again: None,
         }
     }
 }
@@ -61,6 +65,9 @@ impl<T> Snapshot<T> {
         let reading = self.read.ticket.is_some();
         self.read.poll();
         let answered = reading && self.read.ticket.is_none();
+        if answered {
+            self.again = None;
+        }
         let due = self.next.is_none_or(|next| now >= next);
         if self.read.ticket.is_none() && due {
             self.read.ticket = Some(ask());
@@ -74,10 +81,22 @@ impl<T> Snapshot<T> {
         answered
     }
 
+    /// Reads again at once, keeping the answer on screen and saying so.
+    fn refresh(&mut self, now: SystemTime) {
+        self.next = None;
+        let was = self
+            .read
+            .result
+            .as_ref()
+            .and_then(|result| read_at(result, now));
+        self.again = self.again.or(was);
+    }
+
     fn feed(&self) -> Snap<'_, T> {
         Snap {
             result: self.read.result.as_ref(),
             started: self.started,
+            reading_again: self.again,
         }
     }
 }
@@ -90,6 +109,9 @@ pub(super) struct Wave11 {
     argo: Option<Opened<Rows<ArgoAppRow>>>,
     flux: Vec<(FluxResourceKind, Opened<Rows<FluxRow>>)>,
     rollouts: Option<Opened<Rows<RolloutRow>>>,
+    /// The rows each list showed before a refresh restarted its watch, until the new one
+    /// answers (Wave 18).
+    kept: Kept,
     argo_detail: Option<(DetailKey, Read<QueryResult<ArgoAppDetail>>)>,
     flux_detail: Option<(DetailKey, Read<QueryResult<FluxDetail>>)>,
     rollout_detail: Option<(DetailKey, Read<QueryResult<RolloutDetail>>)>,
@@ -101,19 +123,37 @@ pub(super) struct Wave11 {
     latest: Latest11,
 }
 
-/// One Flux kind's latest answer and when its watch started.
-type FluxLatest = (
-    FluxResourceKind,
-    Option<Arc<QueryResult<Vec<FluxRow>>>>,
-    SystemTime,
-);
+/// The rows of the lists a refresh restarted.
+#[derive(Default)]
+struct Kept {
+    argo: Stash<ArgoAppRow>,
+    flux: Vec<(FluxResourceKind, Stash<FluxRow>)>,
+    rollouts: Stash<RolloutRow>,
+}
+
+/// A watch's answer to show: the latest, or the rows kept for a refresh with when they were read.
+type Held<T> = (Arc<QueryResult<Vec<T>>>, Option<SystemTime>);
+
+type Answer<T> = Option<Held<T>>;
+
+/// One Flux kind's answer, when its watch started.
+type FluxLatest = (FluxResourceKind, Answer<FluxRow>, SystemTime);
+
+/// The answer to show for a watch with `latest`, and forgets the kept rows once it has one.
+fn answer<T>(latest: Option<Arc<QueryResult<Vec<T>>>>, kept: &mut Stash<T>) -> Answer<T> {
+    if latest.is_some() {
+        kept.clear();
+        return latest.map(|result| (result, None));
+    }
+    kept.kept().map(|(result, at)| (result, Some(at)))
+}
 
 /// The watches' latest answers, held for the frame so the feed can borrow them.
 #[derive(Default)]
 pub(super) struct Latest11 {
-    argo: Option<Arc<QueryResult<Vec<ArgoAppRow>>>>,
+    argo: Answer<ArgoAppRow>,
     flux: Vec<FluxLatest>,
-    rollouts: Option<Arc<QueryResult<Vec<RolloutRow>>>>,
+    rollouts: Answer<RolloutRow>,
 }
 
 /// Which watches a screen needs: Argo CD, Flux, rollouts.
@@ -134,6 +174,15 @@ fn wants(screen: Screen) -> (bool, bool, bool) {
     }
 }
 
+/// One watch's answer as an operator screen sees it.
+fn listing<T>(shown: Option<&Held<T>>, started: SystemTime) -> Listing<'_, T> {
+    Listing {
+        result: shown.map(|(result, _)| &**result),
+        started: Some(started),
+        reading_again: shown.and_then(|(_, again)| *again),
+    }
+}
+
 fn detail<T>(slot: Option<&(DetailKey, Read<QueryResult<T>>)>) -> Option<Detail<'_, T>> {
     slot.map(|(key, read)| Detail {
         key,
@@ -143,25 +192,61 @@ fn detail<T>(slot: Option<&(DetailKey, Read<QueryResult<T>>)>) -> Option<Detail<
 
 impl Wave11 {
     /// Makes the snapshots due now and asks the presence again (F5, Refresh, Look again).
-    pub(super) fn refresh(&mut self) {
-        self.argo = None;
-        self.flux.clear();
-        self.rollouts = None;
-        self.scaling.next = None;
-        self.esync.next = None;
+    ///
+    /// The watches are opened again by the next sync; the rows they showed stay on screen,
+    /// marked as read earlier, until the new ones answer (Wave 18).
+    pub(super) fn refresh(&mut self, now: SystemTime) {
+        if let Some(o) = self.argo.take() {
+            self.kept.argo.hold(o.watch.latest(), now);
+        }
+        for (kind, o) in self.flux.drain(..) {
+            let at = self.kept.flux.iter().position(|(of, _)| *of == kind);
+            let slot = if let Some(at) = at {
+                at
+            } else {
+                self.kept.flux.push((kind, Stash::default()));
+                self.kept.flux.len().saturating_sub(1)
+            };
+            if let Some((_, stash)) = self.kept.flux.get_mut(slot) {
+                stash.hold(o.watch.latest(), now);
+            }
+        }
+        if let Some(o) = self.rollouts.take() {
+            self.kept.rollouts.hold(o.watch.latest(), now);
+        }
+        self.scaling.refresh(now);
+        self.esync.refresh(now);
         self.presence_asked = false;
     }
 
-    /// The latest answers of the open watches.
-    fn read_latest(&self) -> Latest11 {
+    /// The answers of the open watches: the latest, or what a refresh kept until it answers.
+    fn read_latest(&mut self) -> Latest11 {
+        let kept = &mut self.kept;
+        let flux = self
+            .flux
+            .iter()
+            .map(|(kind, o)| {
+                let stash = match kept.flux.iter().position(|(of, _)| of == kind) {
+                    Some(at) => kept.flux.get_mut(at),
+                    None => None,
+                };
+                let shown = match stash {
+                    Some((_, stash)) => answer(o.watch.latest(), stash),
+                    None => o.watch.latest().map(|result| (result, None)),
+                };
+                (*kind, shown, o.started)
+            })
+            .collect();
         Latest11 {
-            argo: self.argo.as_ref().and_then(|o| o.watch.latest()),
-            flux: self
-                .flux
-                .iter()
-                .map(|(kind, o)| (*kind, o.watch.latest(), o.started))
-                .collect(),
-            rollouts: self.rollouts.as_ref().and_then(|o| o.watch.latest()),
+            argo: match &self.argo {
+                Some(o) => answer(o.watch.latest(), &mut kept.argo),
+                None => kept.argo.kept().map(|(r, at)| (r, Some(at))),
+            },
+            flux,
+            rollouts: match &self.rollouts {
+                Some(o) => answer(o.watch.latest(), &mut kept.rollouts),
+                None => kept.rollouts.kept().map(|(r, at)| (r, Some(at))),
+            },
         }
     }
 
@@ -178,27 +263,19 @@ impl Wave11 {
         let latest = &self.latest;
         Some(OpsFeed {
             presence: self.presence.result.as_ref(),
-            argo: self.argo.as_ref().map(|o| Listing {
-                result: latest.argo.as_deref(),
-                started: Some(o.started),
-            }),
+            argo: self
+                .argo
+                .as_ref()
+                .map(|o| listing(latest.argo.as_ref(), o.started)),
             flux: latest
                 .flux
                 .iter()
-                .map(|(kind, result, started)| {
-                    (
-                        *kind,
-                        Listing {
-                            result: result.as_deref(),
-                            started: Some(*started),
-                        },
-                    )
-                })
+                .map(|(kind, shown, started)| (*kind, listing(shown.as_ref(), *started)))
                 .collect(),
-            rollouts: self.rollouts.as_ref().map(|o| Listing {
-                result: latest.rollouts.as_deref(),
-                started: Some(o.started),
-            }),
+            rollouts: self
+                .rollouts
+                .as_ref()
+                .map(|o| listing(latest.rollouts.as_ref(), o.started)),
             argo_detail: detail(self.argo_detail.as_ref()),
             flux_detail: detail(self.flux_detail.as_ref()),
             rollout_detail: detail(self.rollout_detail.as_ref()),
@@ -286,6 +363,7 @@ impl Wave11 {
         self.presence.poll();
         if !argo || self.argo.as_ref().is_some_and(|o| o.scope != *scope) {
             self.argo = None;
+            self.kept.argo.clear();
         }
         if argo && self.argo.is_none() {
             self.argo = Some(Opened {
@@ -296,6 +374,7 @@ impl Wave11 {
         }
         if !flux || self.flux.iter().any(|(_, o)| o.scope != *scope) {
             self.flux.clear();
+            self.kept.flux.clear();
         }
         if flux && self.flux.is_empty() {
             self.flux = FLUX_KINDS
@@ -314,6 +393,7 @@ impl Wave11 {
         }
         if !rollouts || self.rollouts.as_ref().is_some_and(|o| o.scope != *scope) {
             self.rollouts = None;
+            self.kept.rollouts.clear();
         }
         if rollouts && self.rollouts.is_none() {
             self.rollouts = Some(Opened {
@@ -443,7 +523,7 @@ impl Running {
     /// How the operator dialog ended: a write that went through reads the snapshots again.
     pub(super) fn ops_step(&mut self) {
         if let Some(OpsEnd::Done) = self.confirm.take_ops_end() {
-            self.w11.refresh();
+            self.w11.refresh(self.clock.now());
         }
     }
 
@@ -454,7 +534,7 @@ impl Running {
         };
         match request {
             OpsRequest::Refresh => {
-                self.w11.refresh();
+                self.w11.refresh(self.clock.now());
                 true
             }
             OpsRequest::Read(key) => {

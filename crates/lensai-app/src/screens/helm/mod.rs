@@ -204,13 +204,28 @@ pub(crate) fn show(
     state.enter(ctx.view.current);
     let feed = feeds.releases.as_ref();
     let result = feed.and_then(|f| f.result);
-    top(ui, ctx, result, feed.and_then(|f| f.started), out);
+    top(
+        ui,
+        ctx,
+        result,
+        (
+            feed.and_then(|f| f.started),
+            feed.and_then(|f| f.reading_again),
+        ),
+        out,
+    );
     ui.add_space(12.0);
     let theme = ctx.theme;
     let theme = &theme;
     let name = context_name(ctx).to_owned();
     match result {
-        None => states::connecting(ui, theme, "Helm releases", &name),
+        None => states::loading(
+            ui,
+            theme,
+            ("Helm releases", &name),
+            &list::columns(),
+            feed.and_then(|f| f.started),
+        ),
         Some(QueryResult::Unsupported { reason }) => {
             states::unsupported(ui, theme, "Helm releases", reason);
         }
@@ -224,7 +239,7 @@ fn top(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     result: Option<&QueryResult<ReleaseList>>,
-    started: Option<std::time::SystemTime>,
+    (started, reading_again): (Option<std::time::SystemTime>, Option<std::time::SystemTime>),
     out: &mut Vec<Request>,
 ) {
     let what = match result {
@@ -244,7 +259,7 @@ fn top(
         reduce_motion: ctx.reduce_motion,
         // The partial banner below says it.
         partial_note: false,
-        reading_again: None,
+        reading_again,
     };
     ctx.freshness_with(ui, result, &opts);
     ui.add_space(6.0);

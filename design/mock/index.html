@@ -5469,7 +5469,7 @@ freshParts = function(what){
 /* ---------- Settings > Appearance > Reduce motion ---------- */
 const _appearW18 = SET_PANES.appearance[1];
 SET_PANES.appearance[1] = () => _appearW18() + `
-  <div class="set-row"><div>Reduce motion<div class="hint">Stops the loading shimmer, the live dot and spinners. "Follow system" uses the system setting where the platform reports it. Some systems (often Linux) do not report it; then pick here.</div></div>
+  <div class="set-row"><div>Reduce motion<div class="hint">Slows the loading shimmer, the header's moving line included, to a gentle pulse and stops the live dot. "Follow system" uses the system setting where the platform reports it. Some systems (often Linux) do not report it; then pick here.</div></div>
     <div><div class="seg">${[["system","Follow system"],["reduce","Reduce"],["full","Full motion"]].map(([k,t])=>`<button aria-pressed="${S.motion===k}" data-act="w18motion" data-k="${k}">${t}</button>`).join("")}</div>
     <div class="muted" style="font-size:12px;margin-top:6px">${S.motion==="system"?(skRm()?"The system asks for reduced motion, so it is reduced.":"The system does not ask for reduced motion (or does not say), so motion is on."):S.motion==="reduce"?"Reduced: loading placeholders keep still and fade slowly.":"Full motion, whatever the system says."}</div>
     <div style="margin-top:12px">${skRegion("example", `<span class="sk" style="width:180px"></span> <span class="sk pill b2"></span> <span class="sk num"></span>`)}<div class="muted" style="font-size:12px;margin-top:4px">How loading placeholders look with this choice.</div></div></div></div>`;

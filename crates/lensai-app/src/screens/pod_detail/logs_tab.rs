@@ -51,7 +51,7 @@ impl PodDetailScreen {
                     let region = crate::skeleton::Region {
                         what: "the pod's containers",
                         from,
-                        since: None,
+                        since: Some(self.pod_asked),
                     };
                     crate::skeleton::block(ui, &view.theme, &region, (6, false));
                 });

@@ -16,6 +16,7 @@
 //!   ticket is not.
 
 use super::Running;
+use super::rereading::Stash;
 use crate::screens::{DetailRead, Feed};
 use crate::shell::Screen;
 use egui::Context;
@@ -46,6 +47,48 @@ pub(super) struct Opened<W> {
     pub(super) scope: NamespaceScope,
     pub(super) started: SystemTime,
 }
+
+/// A list watch of Wave 4 and the rows it showed before a refresh restarted it (Wave 18).
+pub(super) struct Listed<T> {
+    opened: Opened<Watch<T>>,
+    kept: Stash<T>,
+}
+
+impl<T> Listed<T> {
+    fn new(watch: Watch<T>, scope: NamespaceScope, started: SystemTime) -> Self {
+        Self {
+            opened: Opened {
+                watch,
+                scope,
+                started,
+            },
+            kept: Stash::default(),
+        }
+    }
+
+    /// Reads again: keeps the rows shown and replaces the watch with `watch`.
+    fn restart(&mut self, watch: Watch<T>, now: SystemTime) {
+        self.kept.hold(self.opened.watch.latest(), now);
+        self.opened.watch = watch;
+        self.opened.started = now;
+    }
+
+    /// The result to show and, when it is the kept one, when its rows were read. A new answer
+    /// ends the keeping.
+    fn shown(&mut self) -> Shown<T> {
+        let latest = self.opened.watch.latest();
+        if latest.is_some() {
+            self.kept.clear();
+            return latest.map(|result| (result, None));
+        }
+        self.kept.kept().map(|(result, at)| (result, Some(at)))
+    }
+}
+
+/// A list's result and, when a refresh has not answered, when it was read.
+type KindShown = (KindList, Arc<QueryResult<Vec<KindRow>>>, Option<SystemTime>);
+
+type Shown<T> = Option<(Arc<QueryResult<Vec<T>>>, Option<SystemTime>)>;
 
 /// A one-shot read that the app polls each frame.
 pub(super) struct Read<T> {
@@ -105,9 +148,9 @@ type OverviewKey = (u64, u64, bool, u64);
 /// Everything the Wave 4 screens read, and the tickets and watches behind it.
 #[derive(Default)]
 pub(super) struct Wave4 {
-    kinds: Vec<(KindList, Opened<Watch<KindRow>>)>,
-    secrets: Option<Opened<Watch<SecretRow>>>,
-    custom: Option<(CrdKind, Opened<Watch<CustomList>>)>,
+    kinds: Vec<(KindList, Listed<KindRow>)>,
+    secrets: Option<Listed<SecretRow>>,
+    custom: Option<(CrdKind, Listed<CustomList>)>,
     /// The kind the Custom resources screen asked for; opened only while that screen is shown.
     wanted_custom: Option<CrdKind>,
     discovery: Read<QueryResult<Vec<ApiGroupKinds>>>,
@@ -120,9 +163,9 @@ pub(super) struct Wave4 {
 
 /// The latest results of the open watches, held for the frame so the feeds can borrow them.
 pub(super) struct Latest {
-    kind: Option<(KindList, Arc<QueryResult<Vec<KindRow>>>)>,
-    secrets: Option<Arc<QueryResult<Vec<SecretRow>>>>,
-    custom: Option<Arc<QueryResult<Vec<CustomList>>>>,
+    kind: Option<KindShown>,
+    secrets: Shown<SecretRow>,
+    custom: Shown<CustomList>,
 }
 
 /// The Wave 4 fields of `Feeds`.
@@ -207,6 +250,7 @@ impl Wave4 {
                 target,
                 result: None,
                 lost: false,
+                asked: api.now(),
             },
             ticket: Some(ticket),
         });
@@ -228,14 +272,65 @@ impl Wave4 {
         true
     }
 
+    /// Reads again what the shown screen draws, as Refresh and Reconnect ask: the generic list,
+    /// Secrets or the open custom kind restarts its watch and keeps the rows it showed until the
+    /// new watch answers (Wave 18). The other lists are not on screen, so they are left alone.
+    pub(super) fn refresh(
+        &mut self,
+        api: &Api,
+        context: &ContextId,
+        screen: Screen,
+        now: SystemTime,
+    ) {
+        match screen {
+            Screen::Kind(list) => {
+                for (of, o) in &mut self.kinds {
+                    if *of == list {
+                        let watch = api.watch_kind(context, list, o.opened.scope.clone());
+                        o.restart(watch, now);
+                    }
+                }
+            }
+            Screen::Secrets => {
+                if let Some(o) = &mut self.secrets {
+                    let watch = api.watch_secrets(context, o.opened.scope.clone());
+                    o.restart(watch, now);
+                }
+            }
+            Screen::CustomResources => {
+                if let Some((crd, o)) = &mut self.custom {
+                    let watch = api.watch_custom(context, crd.clone(), o.opened.scope.clone());
+                    o.restart(watch, now);
+                }
+            }
+            Screen::Pods
+            | Screen::Namespaces
+            | Screen::Deployments
+            | Screen::Nodes
+            | Screen::Events
+            | Screen::Problems
+            | Screen::Overview
+            | Screen::PortForwards
+            | Screen::Terminals
+            | Screen::Helm
+            | Screen::Topology
+            | Screen::Ops(_)
+            | Screen::NotBuilt => {}
+        }
+    }
+
     /// The latest result of the watch the shown screen draws.
-    pub(super) fn latest(&self, screen: Screen) -> Latest {
+    pub(super) fn latest(&mut self, screen: Screen) -> Latest {
         let kind = match screen {
-            Screen::Kind(list) => self
-                .kinds
-                .iter()
-                .find(|(of, _)| *of == list)
-                .and_then(|(of, o)| Some((*of, o.watch.latest()?))),
+            Screen::Kind(list) => {
+                self.kinds
+                    .iter_mut()
+                    .find(|(of, _)| *of == list)
+                    .and_then(|(of, o)| {
+                        let (result, again) = o.shown()?;
+                        Some((*of, result, again))
+                    })
+            }
             Screen::Pods
             | Screen::Namespaces
             | Screen::Deployments
@@ -254,8 +349,8 @@ impl Wave4 {
         };
         Latest {
             kind,
-            secrets: self.secrets.as_ref().and_then(|o| o.watch.latest()),
-            custom: self.custom.as_ref().and_then(|(_, o)| o.watch.latest()),
+            secrets: self.secrets.as_mut().and_then(Listed::shown),
+            custom: self.custom.as_mut().and_then(|(_, o)| o.shown()),
         }
     }
 
@@ -267,8 +362,8 @@ impl Wave4 {
                 .iter()
                 .find(|(of, _)| *of == list)
                 .map(|(of, o)| {
-                    let result = latest.kind.as_ref().map(|(_, r)| &**r);
-                    (*of, feed(&o.watch, result, o.started))
+                    let shown = latest.kind.as_ref().map(|(_, r, again)| (&**r, *again));
+                    (*of, feed(&o.opened, shown))
                 }),
             Screen::Pods
             | Screen::Namespaces
@@ -289,14 +384,14 @@ impl Wave4 {
         Wave4Feeds {
             kind,
             kind_detail: self.detail.as_ref().map(|d| &d.read),
-            secrets: self
-                .secrets
-                .as_ref()
-                .map(|o| feed(&o.watch, latest.secrets.as_deref(), o.started)),
-            custom: self
-                .custom
-                .as_ref()
-                .map(|(crd, o)| (crd, feed(&o.watch, latest.custom.as_deref(), o.started))),
+            secrets: self.secrets.as_ref().map(|o| {
+                let shown = latest.secrets.as_ref().map(|(r, again)| (&**r, *again));
+                feed(&o.opened, shown)
+            }),
+            custom: self.custom.as_ref().map(|(crd, o)| {
+                let shown = latest.custom.as_ref().map(|(r, again)| (&**r, *again));
+                (crd, feed(&o.opened, shown))
+            }),
             discovery: self.discovery.result.as_ref(),
             metrics: self.metrics.read.result.as_ref(),
             overview: self.overview.as_ref().and_then(|(_, r)| r.as_ref()),
@@ -306,7 +401,7 @@ impl Wave4 {
     fn sync_kinds(&mut self, env: &Env<'_>, screen: Screen) {
         let wanted = wanted_kinds(screen);
         self.kinds.retain(|(list, o)| {
-            wanted.contains(list) && o.scope == env.scope_of(list.is_namespaced())
+            wanted.contains(list) && o.opened.scope == env.scope_of(list.is_namespaced())
         });
         for list in wanted {
             if self.kinds.iter().any(|(of, _)| *of == list) {
@@ -314,26 +409,26 @@ impl Wave4 {
             }
             let scope = env.scope_of(list.is_namespaced());
             let watch = env.api.watch_kind(env.context, list, scope.clone());
-            let opened = Opened {
-                watch,
-                scope,
-                started: env.now,
-            };
-            self.kinds.push((list, opened));
+            self.kinds.push((list, Listed::new(watch, scope, env.now)));
         }
     }
 
     fn sync_secrets(&mut self, env: &Env<'_>, screen: Screen) {
         let wanted = matches!(screen, Screen::Secrets | Screen::Overview);
-        if !wanted || self.secrets.as_ref().is_some_and(|o| o.scope != *env.scope) {
+        if !wanted
+            || self
+                .secrets
+                .as_ref()
+                .is_some_and(|o| o.opened.scope != *env.scope)
+        {
             self.secrets = None;
         }
         if wanted && self.secrets.is_none() {
-            self.secrets = Some(Opened {
-                watch: env.api.watch_secrets(env.context, env.scope.clone()),
-                scope: env.scope.clone(),
-                started: env.now,
-            });
+            self.secrets = Some(Listed::new(
+                env.api.watch_secrets(env.context, env.scope.clone()),
+                env.scope.clone(),
+                env.now,
+            ));
         }
     }
 
@@ -357,7 +452,9 @@ impl Wave4 {
             | Screen::NotBuilt => None,
         };
         let keep = match (&self.custom, &wanted) {
-            (Some((open, o)), Some(crd)) => open == crd && o.scope == env.scope_of(crd.namespaced),
+            (Some((open, o)), Some(crd)) => {
+                open == crd && o.opened.scope == env.scope_of(crd.namespaced)
+            }
             (None, None) => true,
             (Some(_), None) | (None, Some(_)) => false,
         };
@@ -369,12 +466,7 @@ impl Wave4 {
             let watch = env
                 .api
                 .watch_custom(env.context, crd.clone(), scope.clone());
-            let opened = Opened {
-                watch,
-                scope,
-                started: env.now,
-            };
-            (crd, opened)
+            (crd, Listed::new(watch, scope, env.now))
         });
     }
 
@@ -439,15 +531,14 @@ impl Wave4 {
 }
 
 fn feed<'a, T>(
-    watch: &'a Watch<T>,
-    result: Option<&'a QueryResult<Vec<T>>>,
-    started: SystemTime,
+    opened: &'a Opened<Watch<T>>,
+    shown: Option<(&'a QueryResult<Vec<T>>, Option<SystemTime>)>,
 ) -> Feed<'a, T> {
     Feed {
-        watch: Some(watch),
-        result,
-        started: Some(started),
-        reading_again: None,
+        watch: Some(&opened.watch),
+        result: shown.map(|(result, _)| result),
+        started: Some(opened.started),
+        reading_again: shown.and_then(|(_, again)| again),
     }
 }
 
@@ -490,8 +581,8 @@ impl Running {
             .iter()
             .map(|(list, o)| KindSource {
                 list: *list,
-                watch: &o.watch,
-                scope: &o.scope,
+                watch: &o.opened.watch,
+                scope: &o.opened.scope,
             })
             .collect();
         let sources = OverviewSources {
@@ -500,7 +591,11 @@ impl Running {
             nodes: self.nodes.as_ref(),
             events: self.events.as_ref(),
             kinds: &kinds,
-            secrets: self.w4.secrets.as_ref().map(|o| (&o.watch, &o.scope)),
+            secrets: self
+                .w4
+                .secrets
+                .as_ref()
+                .map(|o| (&o.opened.watch, &o.opened.scope)),
             metrics: self.w4.metrics.read.result.as_ref(),
             version: self.w4.version.result.as_ref(),
         };

@@ -362,6 +362,26 @@ pub(super) fn connecting(ui: &mut Ui, theme: &Theme, kind: &str, context: &str) 
     loading(ui, theme, (kind, context), &GENERIC_COLUMNS, None);
 }
 
+/// Waiting for the first answer of a list whose columns come with its rows (a custom kind's are
+/// the CRD's printer columns, known only from the answer): the one header every kind has. No
+/// other header is invented (rule A1).
+pub(super) fn loading_names(
+    ui: &mut Ui,
+    theme: &Theme,
+    (kind, context): (&str, &str),
+    since: Option<SystemTime>,
+) {
+    let name = Column {
+        title: "Name",
+        width: None,
+        min_width: 220.0,
+        right: false,
+        enabled: true,
+        optional: false,
+    };
+    loading(ui, theme, (kind, context), &[name], since);
+}
+
 /// Waiting for the first answer (Wave 18): the list's real headers over ten fading rows of bars,
 /// and a label "Reading <kind> from <context>... N s" (hidden for 2 s, amber from 15 s). Nothing
 /// has been read, so no row text, count or status colour is drawn (rule A1). `since` is when the

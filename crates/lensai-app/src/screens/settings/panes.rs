@@ -83,8 +83,8 @@ fn reduce_motion(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<Action>
         ui,
         theme,
         "Reduce motion",
-        "Stops the loading shimmer, the live dot and spinners. \"Follow system\" uses the system \
-         setting where the platform reports it.",
+        "Slows the loading shimmer, the header's moving line included, to a gentle pulse and stops \
+         the live dot. \"Follow system\" uses the system setting where the platform reports it.",
         |ui| {
             if let Some(choice) =
                 widgets::seg::<ReduceMotion>(ui, theme, Some(s.reduce_motion), &[], None)

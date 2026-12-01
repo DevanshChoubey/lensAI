@@ -58,7 +58,7 @@ impl PodDetailScreen {
             .show(ui, |ui| {
                 ui.set_max_width(ui.available_width().min(page.max_width));
                 if self.snapshot_line(ui, view) {
-                    self.refresh(api);
+                    self.refresh(api, view.now);
                 }
                 ui.add_space(10.0);
                 self.head(ui, view, context, api, &mut events);
@@ -74,7 +74,13 @@ impl PodDetailScreen {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         body(ui, page, |ui| {
-                            overview::show(ui, view, context, &self.pod, &mut events);
+                            overview::show(
+                                ui,
+                                view,
+                                (context, self.pod_asked),
+                                &self.pod,
+                                &mut events,
+                            );
                         });
                     });
             }
@@ -96,7 +102,13 @@ impl PodDetailScreen {
                     });
             }
             DetailTab::Yaml => body(ui, page, |ui| {
-                if yaml::show(ui, view, context, &self.yaml, &self.yaml_lines) {
+                if yaml::show(
+                    ui,
+                    view,
+                    (context, self.yaml_asked),
+                    &self.yaml,
+                    &self.yaml_lines,
+                ) {
                     events.push(PodDetailEvent::Edit(self.target.clone()));
                 }
             }),

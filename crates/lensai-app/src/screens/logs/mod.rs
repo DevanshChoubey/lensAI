@@ -74,6 +74,8 @@ pub(super) struct LogsView {
     copied: Option<usize>,
     /// Whether long lines wrap (the mock's Wrap chip, on by default) or are cut at the edge.
     wrap: bool,
+    /// When the stream was asked for, for the loading label's "N s".
+    asked: std::time::SystemTime,
 }
 
 impl LogsView {
@@ -112,6 +114,7 @@ impl LogsView {
             jump_to_end: false,
             copied: None,
             wrap: true,
+            asked: api.now(),
         }
     }
 
@@ -150,6 +153,7 @@ impl LogsView {
         self.mode = Mode::Follow;
         self.jump_to_end = false;
         self.copied = None;
+        self.asked = api.now();
     }
 
     /// Takes the lines that arrived since the last frame. Skips frames where nothing changed.
@@ -387,7 +391,8 @@ impl LogsView {
             StreamState::Connecting | StreamState::Open | StreamState::Ended => {}
         }
         if empty {
-            pad(ui, |ui| empty_card(ui, theme, state, cx.context));
+            let asked = self.asked;
+            pad(ui, |ui| empty_card(ui, theme, state, (cx.context, asked)));
             return;
         }
         if self.buffer.visible_len(self.limit()) == 0 {
@@ -664,7 +669,12 @@ fn failure_banner(ui: &mut Ui, theme: &Theme, context: &str, error: &QueryError)
 }
 
 /// No line yet, and why that is not an empty log.
-fn empty_card(ui: &mut Ui, theme: &Theme, state: &StreamState, context: &str) {
+fn empty_card(
+    ui: &mut Ui,
+    theme: &Theme,
+    state: &StreamState,
+    (context, asked): (&str, std::time::SystemTime),
+) {
     match state {
         StreamState::Connecting => {
             // No line has arrived: bars shaped like log lines (time, pod, level, message), and
@@ -672,7 +682,7 @@ fn empty_card(ui: &mut Ui, theme: &Theme, state: &StreamState, context: &str) {
             let region = crate::skeleton::Region {
                 what: "the log",
                 from: context,
-                since: None,
+                since: Some(asked),
             };
             let top = ui.cursor().min;
             crate::skeleton::label(ui, theme, &region);
