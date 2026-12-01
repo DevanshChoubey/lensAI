@@ -29,21 +29,28 @@ fn keys(action: Action) -> &'static str {
         .map_or("", |binding| binding.display)
 }
 
-/// The chips of the bar: `(keys, words)`, in the mock's order for the state. Keys the app does
-/// not have (the mock's `N` for namespaces) are not listed: the bar never offers what does
-/// nothing.
+/// The key that opens the namespace field in the list header (`shell::scope::ns_field`). It is
+/// not a row of the keymap table, because the field takes it itself while nothing takes text.
+const NAMESPACES_KEY: &str = "N";
+
+/// The chips of the bar: `(keys, words)`, in the mock's order for the state. `N Namespaces` is
+/// listed where the mock lists it (an empty list, rows with none selected): the Pods list has the
+/// namespace field there and N opens it. The bar never offers what does nothing.
 pub(super) fn pod_chips(state: PodsState) -> Vec<(&'static str, &'static str)> {
     let go_to = (keys(Action::OpenPalette), "Go to");
     let help = (keys(Action::OpenKeymap), "Keys");
     let rows = (keys(Action::Up), "Rows");
     let filter = (keys(Action::FocusFilter), "Filter");
     let reconnect = (keys(Action::Ux(UxAction::Refresh)), "Reconnect");
+    let namespaces = (NAMESPACES_KEY, "Namespaces");
     match state {
-        // Neither has a row to act on: the palette and the key list are all there is.
-        PodsState::Loading | PodsState::Empty => vec![go_to, help],
+        // No row to act on: the palette and the key list are all there is.
+        PodsState::Loading => vec![go_to, help],
+        // An empty list may be empty because of the scope, so the namespaces key leads.
+        PodsState::Empty => vec![namespaces, go_to, help],
         PodsState::TimedOut => vec![reconnect, go_to, help],
         PodsState::Disconnected => vec![rows, reconnect, filter],
-        PodsState::NoSelection => vec![rows, filter, help],
+        PodsState::NoSelection => vec![rows, filter, namespaces, help],
         PodsState::Selected { shell, delete } => {
             let mut chips = vec![
                 rows,
@@ -72,8 +79,8 @@ mod tests {
     }
 
     // provenance: derived from the mock's `renderStatus` override for U24 (design/mock/index.html,
-    // "U10, U24"), one line per state. The mock's `N Namespaces` chip is left out in the app: no
-    // key `N` exists here, so listing it would offer a key that does nothing.
+    // "U10, U24"), one line per state. `N Namespaces` is listed in the empty and no-selection lines,
+    // as the mock does: the namespace field of the list header opens on N.
     #[test]
     fn loading_offers_only_the_palette_and_the_key_list() {
         assert_eq!(
@@ -91,10 +98,10 @@ mod tests {
     }
 
     #[test]
-    fn empty_has_no_row_keys() {
+    fn empty_has_no_row_keys_and_leads_with_the_namespaces_key() {
         assert_eq!(
             words(PodsState::Empty),
-            [("Ctrl+K", "Go to"), ("?", "Keys")]
+            [("N", "Namespaces"), ("Ctrl+K", "Go to"), ("?", "Keys")]
         );
     }
 
@@ -110,7 +117,12 @@ mod tests {
     fn no_selection_has_no_open_logs_shell_or_delete() {
         assert_eq!(
             words(PodsState::NoSelection),
-            [("↑ ↓", "Rows"), ("/", "Filter"), ("?", "Keys")]
+            [
+                ("↑ ↓", "Rows"),
+                ("/", "Filter"),
+                ("N", "Namespaces"),
+                ("?", "Keys")
+            ]
         );
     }
 

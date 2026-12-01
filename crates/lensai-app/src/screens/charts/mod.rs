@@ -197,55 +197,17 @@ pub(crate) fn readout(
         .collect()
 }
 
-/// The categorical series colours of Wave 19 (the mock's `--c19-0..7`: no red, no pink, so a
-/// series never reads as an error). Light, then dark.
-///
-/// This is defined here for now: it should move to `theme.rs` as part of the palette once the
-/// theme area lands its own categorical palette (Wave 19, area A).
-const SERIES_LIGHT: [Color32; 8] = [
-    Color32::from_rgb(0x25, 0x63, 0xA6),
-    Color32::from_rgb(0x0F, 0x7A, 0x6E),
-    Color32::from_rgb(0x6B, 0x4F, 0xC8),
-    Color32::from_rgb(0x6E, 0x7A, 0x1F),
-    Color32::from_rgb(0x56, 0x63, 0x6F),
-    Color32::from_rgb(0x8A, 0x5A, 0x00),
-    Color32::from_rgb(0x2F, 0x7F, 0xA8),
-    Color32::from_rgb(0x7A, 0x6A, 0x55),
-];
-/// The dark counterpart of [`SERIES_LIGHT`].
-const SERIES_DARK: [Color32; 8] = [
-    Color32::from_rgb(0x7D, 0xB2, 0xEC),
-    Color32::from_rgb(0x4F, 0xC1, 0xB0),
-    Color32::from_rgb(0xA9, 0x94, 0xF0),
-    Color32::from_rgb(0xB5, 0xC0, 0x60),
-    Color32::from_rgb(0x9A, 0xA8, 0xB8),
-    Color32::from_rgb(0xD9, 0xA5, 0x4A),
-    Color32::from_rgb(0x6C, 0xC4, 0xE8),
-    Color32::from_rgb(0xC2, 0xB3, 0x9C),
-];
-
-/// The eight series colours of `theme`, in series order.
-pub(crate) fn colours(theme: &Theme) -> [Color32; 8] {
-    if theme.palette.dark {
-        SERIES_DARK
-    } else {
-        SERIES_LIGHT
-    }
-}
-
-/// The colour of series `index` (the ninth wraps to the first; eight at most are drawn).
+/// The colour of series `index` in the one categorical palette of `theme.rs`
+/// ([`theme::Palette::series`]); the ninth wraps to the first, and eight at most are drawn.
 pub(crate) fn colour(theme: &Theme, index: usize) -> Color32 {
-    let all = colours(theme);
-    all.get(index % all.len())
-        .copied()
-        .unwrap_or(theme.palette.info)
+    theme.palette.series_color(index)
 }
 
 /// Whether series `index` is drawn dashed: every other one, starting with the second (Wave 19,
 /// U27, so colour is not the only thing telling two lines apart), and any the model asks to be
 /// dashed (a capacity line). The legend swatch follows the same answer.
 pub(crate) fn is_dashed(model: &ChartModel, index: usize) -> bool {
-    index % 2 == 1 || model.lines.get(index).is_some_and(|l| l.dashed)
+    theme::series_dashed(index) || model.lines.get(index).is_some_and(|l| l.dashed)
 }
 
 /// Draws one chart card into `ui`, as wide as `ui` allows.

@@ -247,3 +247,25 @@ fn a_tab_cross_has_a_24_point_hit_area() {
         rect.height()
     );
 }
+
+// Decision 3: a protected context carries a neutral strip across the top of the content; an
+// unprotected one has none.
+#[test]
+fn a_protected_context_has_the_strip_and_an_unprotected_one_does_not() {
+    let mut rig = Rig::new();
+    let mut h = harness(Rig::new());
+    h.run_steps(3);
+    assert!(
+        h.query_all_by_label_contains("is protected. Changes go through a pull request")
+            .next()
+            .is_none()
+    );
+    if let Some(c) = rig.contexts.first_mut() {
+        c.protected = true;
+    }
+    let mut h = harness(rig);
+    h.run_steps(3);
+    h.get_by_label(
+        "staging-eu is protected. Changes go through a pull request, so nothing is applied from here.",
+    );
+}

@@ -29,12 +29,30 @@ fn staging_pods() -> egui_kittest::Harness<'static, crate::app::App> {
     h
 }
 
-// U9: the Pods entry carries a neutral total from the same list the screen shows, and says what
-// it counts.
+// U9: the Pods entry carries a neutral total from the same list the screen shows, a red count of
+// what is bad, and says what each counts. derived: the staging demo's 8 pods, by hand: Running
+// x4 are fine; ImagePullBackOff and two CrashLoopBackOff are failing (3); the Pending one is
+// waiting (1). That is the mock's "Pods 15 4 (3 failing, 1 pending)" at this list's size.
 #[test]
 fn the_pods_entry_shows_the_lists_total_and_says_what_it_counts() {
     let h = staging_pods();
-    h.get_by_label("8 pods in the namespaces shown");
+    h.get_by_label("8 pods in the namespaces shown, 4 not ready (3 failing, 1 pending)");
+}
+
+// U9: Nodes and Events get their red counts from the same lists. derived: the staging demo has
+// four nodes and the one whose kubelet stopped posting (Ready Unknown) is not ready, the mock's
+// "Nodes 4 1"; its events list has five events, three of type Warning.
+#[test]
+fn the_nodes_and_events_entries_show_red_counts_with_their_words() {
+    let mut h = staging_pods();
+    h.get_by_label("4 nodes, 1 not ready");
+    h.get_all_by_label("Events")
+        .next()
+        .expect("an Events entry")
+        .click();
+    wait_until(&mut h, "the events list", |h| {
+        has_label(h, "5 events, 3 warnings")
+    });
 }
 
 // U11: no context is open (Home): the cluster sidebar is not drawn.

@@ -512,9 +512,17 @@ fn the_hint_bar_and_the_pod_pane_offer_no_delete_or_shell_on_production() {
         h.get_by_label("Shell").accesskit_node().is_disabled(),
         "the pane's Shell is off on production"
     );
+    // Wave 19 U7 (approved mock): a protected pane has no More menu and no Evict or Delete
+    // button, and a note under the buttons says why (A11's own words).
+    for gone in ["More", "Evict\u{2026}", "Delete\u{2026}", "Delete"] {
+        assert!(
+            h.query_by_label(gone).is_none(),
+            "{gone} is absent on a protected pod pane"
+        );
+    }
     assert!(
-        h.get_by_label("Delete").accesskit_node().is_disabled(),
-        "the pane's Delete is off on production"
+        has(&h, "a pod delete"),
+        "the note says why there is no Delete"
     );
     assert_eq!(spy.prepared(), Vec::<Action>::new(), "nothing was prepared");
 }

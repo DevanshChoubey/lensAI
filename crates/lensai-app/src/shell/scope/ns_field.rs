@@ -18,9 +18,7 @@ use egui::{
     Align2, Area, Context, CornerRadius, EventFilter, FontId, Frame, Id, Key, Margin, Modifiers,
     Order, Rect, RichText, Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, vec2,
 };
-use egui_phosphor::regular::{
-    CARET_DOWN, CHECK, FOLDER_SIMPLE, FUNNEL_SIMPLE, MAGNIFYING_GLASS, X,
-};
+use egui_phosphor::regular::{CARET_DOWN, FOLDER_SIMPLE, FUNNEL_SIMPLE, MAGNIFYING_GLASS, X};
 use lensai_core::NamespaceScope;
 
 /// The field's narrowest and widest (`.nsf{min-width:300px;max-width:480px}`, 200 px in a narrow
@@ -719,10 +717,8 @@ fn list(ui: &mut Ui, input: &ListIn<'_>) -> Option<NamespaceScope> {
             ui.separator();
             ui.horizontal(|ui| {
                 let note = match (input.query.is_empty(), input.offers_from_text) {
-                    (false, true) => {
-                        "Enter scopes to the first match \u{b7} Ticking changes what lensAI watches"
-                    }
-                    _ => "Ticking changes what lensAI watches",
+                    (false, true) => "Enter scopes to the first match \u{b7} One at a time",
+                    _ => "One at a time \u{b7} Changes what lensAI watches",
                 };
                 ui.label(RichText::new(note).size(11.5).color(p.ink_3));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -737,7 +733,7 @@ fn list(ui: &mut Ui, input: &ListIn<'_>) -> Option<NamespaceScope> {
     picked
 }
 
-/// One namespace row: the tick, the name and its pod count.
+/// One namespace row: the single-choice mark, the name and its pod count.
 fn row(
     ui: &mut Ui,
     p: &Palette,
@@ -751,22 +747,18 @@ fn row(
         ui.painter()
             .rect_filled(rect, CornerRadius::same(5), p.sheet_2);
     }
-    let boxed = Rect::from_min_size(rect.left_center() + vec2(8.0, -8.0), vec2(16.0, 16.0));
-    ui.painter().rect(
-        boxed,
-        CornerRadius::same(4),
-        if ticked { p.accent } else { p.sheet },
+    // A single-choice mark (a radio), not a checkbox: the engine's scope is one namespace or all
+    // of them, so picking another replaces the current one. Several namespaces at once (the
+    // mock's checkboxes) are a pending owner decision; the engine takes one.
+    let centre = rect.left_center() + vec2(16.0, 0.0);
+    ui.painter().circle(
+        centre,
+        8.0,
+        p.sheet,
         Stroke::new(1.5, if ticked { p.accent } else { p.line_2 }),
-        egui::StrokeKind::Inside,
     );
     if ticked {
-        ui.painter().text(
-            boxed.center(),
-            Align2::CENTER_CENTER,
-            CHECK,
-            FontId::proportional(11.0),
-            p.accent_ink,
-        );
+        ui.painter().circle_filled(centre, 4.0, p.accent);
     }
     ui.painter().text(
         rect.left_center() + vec2(33.0, 0.0),
@@ -789,7 +781,7 @@ fn row(
             p.ink_3,
         );
     }
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, ticked, name));
+    response.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, ticked, name));
     response.clicked()
 }
 

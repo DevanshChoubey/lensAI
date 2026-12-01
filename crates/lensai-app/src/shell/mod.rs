@@ -18,6 +18,7 @@ mod header;
 mod list_filter;
 mod nav_rows;
 mod ops_nav;
+mod protected_strip;
 mod rail;
 mod scope;
 mod sidebar;
@@ -684,6 +685,9 @@ impl Shell {
             self.notice = tabs::notice(ui, theme, self.notice, now);
             for action in actions {
                 self.apply_tab(action, events, now);
+            }
+            if let Some(context) = current_view {
+                protected_strip::show(ui, p, context);
             }
             ui.spacing_mut().item_spacing.y = theme.spacing.item_y;
             let slot = ui.available_rect_before_wrap();
