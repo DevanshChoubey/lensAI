@@ -25,7 +25,7 @@ pub(super) fn show(
     ui: &mut Ui,
     view: &DetailView<'_>,
     context: (&str, std::time::SystemTime),
-    pod: &Read<PodDetail>,
+    (pod, target): (&Read<PodDetail>, &ObjectRef),
     events: &mut Vec<PodDetailEvent>,
 ) {
     let Some(snapshot) = value_or_notice(ui, &view.theme, pod, "this pod", context) else {
@@ -33,7 +33,9 @@ pub(super) fn show(
     };
     let detail = &snapshot.value;
     crash_notices(ui, view, detail, events);
-    section(ui, &view.theme, "Status", |ui| status(ui, view, detail));
+    section(ui, &view.theme, "Status", |ui| {
+        status(ui, view, detail, target);
+    });
     section(ui, &view.theme, "Containers", |ui| {
         containers(ui, view, detail, events);
     });
@@ -163,33 +165,49 @@ fn section(ui: &mut Ui, theme: &Theme, title: &str, content: impl FnOnce(&mut Ui
 }
 
 /// `dl.facts`: Phase, Ready, Restarts, Node, Pod IP, `QoS` class, Controlled by, Service account.
-fn status(ui: &mut Ui, view: &DetailView<'_>, detail: &PodDetail) {
+/// Each row has a "Copy as kubectl" button that shows while the row is hovered (Wave 19, U32).
+#[expect(
+    clippy::too_many_lines,
+    reason = "the eight fact rows, each with its kubectl path, read top to bottom"
+)]
+fn status(ui: &mut Ui, view: &DetailView<'_>, detail: &PodDetail, target: &ObjectRef) {
     let p = view.theme.palette;
     let row = &detail.row;
-    let missing = |text: &str| RichText::new(text.to_owned()).color(p.ink_3);
+    let missing = |ui: &mut Ui, text: &str| {
+        ui.label(RichText::new(text.to_owned()).color(p.ink_3));
+    };
     Grid::new("pod-detail-facts")
         .num_columns(2)
         .min_col_width(130.0)
         .min_row_height(27.0)
         .spacing([12.0, 0.0])
         .show(ui, |ui| {
-            fact(ui, &p, "Phase");
-            pill(ui, &p, pod_tone(&row.phase, &row.status), &row.status);
-            ui.end_row();
-
-            fact(ui, &p, "Ready");
-            ui.label(format!(
-                "{}/{} containers",
-                row.ready.ready, row.ready.total
-            ));
-            ui.end_row();
-
-            fact(ui, &p, "Restarts");
-            ui.label(row.restarts.to_string());
-            ui.end_row();
-
-            fact(ui, &p, "Node");
-            match &row.node {
+            let fact = |ui: &mut Ui, term: &str, path: &str, value: &mut dyn FnMut(&mut Ui)| {
+                fact_row(ui, &p, target, (term, path), value);
+            };
+            fact(ui, "Phase", ".status.phase", &mut |ui| {
+                pill(ui, &p, pod_tone(&row.phase, &row.status), &row.status);
+            });
+            fact(
+                ui,
+                "Ready",
+                ".status.containerStatuses[*].ready",
+                &mut |ui| {
+                    ui.label(format!(
+                        "{}/{} containers",
+                        row.ready.ready, row.ready.total
+                    ));
+                },
+            );
+            fact(
+                ui,
+                "Restarts",
+                ".status.containerStatuses[*].restartCount",
+                &mut |ui| {
+                    ui.label(row.restarts.to_string());
+                },
+            );
+            fact(ui, "Node", ".spec.nodeName", &mut |ui| match &row.node {
                 Some(node) => {
                     // A link in the mock; the Nodes screen is not built, so it only hints.
                     ui.add(
@@ -199,46 +217,129 @@ fn status(ui: &mut Ui, view: &DetailView<'_>, detail: &PodDetail) {
                     )
                     .on_hover_text(format!("{node}\nNodes screen arrives in Wave 3"));
                 }
-                None => {
-                    ui.label(missing("not scheduled"));
-                }
-            }
-            ui.end_row();
-
-            fact(ui, &p, "Pod IP");
-            match &detail.pod_ip {
-                Some(ip) => ui.label(ip),
-                None => ui.label(missing("not assigned yet")),
-            };
-            ui.end_row();
-
-            fact(ui, &p, "QoS class");
-            match &detail.qos_class {
-                Some(qos) => ui.label(qos),
-                None => ui.label(missing("not reported")),
-            };
-            ui.end_row();
-
-            fact(ui, &p, "Controlled by");
-            match &detail.owner {
-                Some(owner) => {
-                    ui.label(RichText::new(format!("{} {}", owner.kind, owner.name)).color(p.info))
-                }
-                None => ui.label(missing("no controller")),
-            };
-            ui.end_row();
-
-            fact(ui, &p, "Service account");
-            match &detail.service_account {
-                Some(account) => ui.label(account),
-                None => ui.label(missing("not reported")),
-            };
-            ui.end_row();
+                None => missing(ui, "not scheduled"),
+            });
+            fact(
+                ui,
+                "Pod IP",
+                ".status.podIP",
+                &mut |ui| match &detail.pod_ip {
+                    Some(ip) => {
+                        ui.label(ip);
+                    }
+                    None => missing(ui, "not assigned yet"),
+                },
+            );
+            fact(
+                ui,
+                "QoS class",
+                ".status.qosClass",
+                &mut |ui| match &detail.qos_class {
+                    Some(qos) => {
+                        ui.label(qos);
+                    }
+                    None => missing(ui, "not reported"),
+                },
+            );
+            fact(
+                ui,
+                "Controlled by",
+                ".metadata.ownerReferences[0].name",
+                &mut |ui| match &detail.owner {
+                    Some(owner) => {
+                        ui.label(
+                            RichText::new(format!("{} {}", owner.kind, owner.name)).color(p.info),
+                        );
+                    }
+                    None => missing(ui, "no controller"),
+                },
+            );
+            fact(
+                ui,
+                "Service account",
+                ".spec.serviceAccountName",
+                &mut |ui| match &detail.service_account {
+                    Some(account) => {
+                        ui.label(account);
+                    }
+                    None => missing(ui, "not reported"),
+                },
+            );
         });
 }
 
-fn fact(ui: &mut Ui, p: &Palette, term: &str) {
-    ui.label(RichText::new(term).color(p.ink_3));
+/// One fact row: the term, the value and, while the row is hovered or the button has focus, a
+/// button that copies the `kubectl` command that reads the same field (Wave 19, U32).
+fn fact_row(
+    ui: &mut Ui,
+    p: &Palette,
+    target: &ObjectRef,
+    (term, path): (&str, &str),
+    value: &mut dyn FnMut(&mut Ui),
+) {
+    let term_response = ui.label(RichText::new(term).color(p.ink_3));
+    let y = term_response.rect.y_range();
+    let x = ui.clip_rect().x_range();
+    let hot = ui
+        .ctx()
+        .input(|i| i.pointer.hover_pos())
+        .is_some_and(|at| y.contains(at.y) && x.contains(at.x));
+    ui.horizontal(|ui| {
+        value(ui);
+        let command = kubectl_command(target, path);
+        let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(24.0), Sense::click());
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Copy as kubectl")
+        });
+        let shown = hot || response.has_focus() || response.hovered();
+        if shown {
+            if response.hovered() {
+                ui.painter()
+                    .rect_filled(rect, CornerRadius::same(5), p.sheet_2);
+            }
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                egui_phosphor::regular::COPY,
+                egui::FontId::proportional(14.0),
+                if response.hovered() { p.ink } else { p.ink_3 },
+            );
+        }
+        if response
+            .on_hover_text(format!("Copy as kubectl: {command}"))
+            .clicked()
+        {
+            ui.ctx().copy_text(command);
+        }
+    });
+    ui.end_row();
+}
+
+/// The `kubectl` command that reads one field of `target`: `kubectl --context C -n NS get pod N
+/// -o jsonpath='{PATH}'`. Words that are not plain (a context named by an ARN, say) are single
+/// quoted so the line pastes into a shell as it reads.
+pub(super) fn kubectl_command(target: &ObjectRef, path: &str) -> String {
+    let namespace = target.namespace.as_deref().unwrap_or("default");
+    format!(
+        "kubectl --context {} -n {} get pod {} -o jsonpath='{{{path}}}'",
+        shell_word(&target.context.0),
+        shell_word(namespace),
+        shell_word(&target.name),
+    )
+}
+
+/// `word` as one shell word: itself when it is only letters, digits and `-_.:/@=+`, else single
+/// quoted with any `'` written as `'\''`.
+fn shell_word(word: &str) -> String {
+    let plain = !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.:/@=+".contains(c));
+    if plain {
+        word.to_owned()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
 }
 
 /// How a container state is drawn: the pill's tone and word, and a sentence with the details.

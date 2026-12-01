@@ -4,7 +4,7 @@
 use super::{
     DetailTab, DetailView, PodDetailEvent, PodDetailScreen, body, metrics_tab, overview, yaml,
 };
-use egui::{Frame, Margin, ScrollArea, Ui};
+use egui::{Button, Frame, Margin, Rect, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
 use lensai_api::Api;
 
 /// The inset and widest content of a layout.
@@ -16,6 +16,9 @@ pub(super) struct Page {
     pub(super) max_width: f32,
     /// Space above the first line.
     top: f32,
+    /// A side pane beside the list (the narrow layout of Wave 19, U7): the actions fold into
+    /// More, and the header has the back link when the pane covers the list.
+    pub(super) narrow: bool,
 }
 
 impl Page {
@@ -25,17 +28,52 @@ impl Page {
         margin: 24,
         max_width: 900.0,
         top: 0.0,
+        narrow: false,
     };
     /// A side pane's content: as wide as the pane, inset 16 (`.dhead{padding:16px}`).
     pub(super) const PANE: Self = Self {
         margin: 16,
         max_width: f32::INFINITY,
         top: 0.0,
+        narrow: true,
     };
 }
 
 impl PodDetailScreen {
+    /// "← Pods (15)" in the pane's header row, at its left, when the pane covers the list
+    /// (Wave 19, U20): a way back that says where it goes. The count is left out unless the app
+    /// told the pane (`set_list_count`).
+    #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+    fn back_link(&self, ui: &mut Ui, view: &DetailView<'_>, events: &mut Vec<PodDetailEvent>) {
+        let p = view.theme.palette;
+        let words = self
+            .list_count
+            .map_or_else(|| "Pods".to_owned(), |n| format!("Pods ({n})"));
+        // The header row is the strip above the content (`side_pane::BAR_HEIGHT`).
+        let bar = crate::screens::side_pane::bar_rect(ui);
+        let rect = Rect::from_min_size(
+            bar.min + egui::vec2(8.0, 0.0),
+            egui::vec2(bar.width() - 120.0, bar.height()),
+        );
+        let text = RichText::new(format!("{}  {words}", egui_phosphor::regular::ARROW_LEFT))
+            .size(12.5)
+            .color(p.ink_2);
+        let response = ui
+            .put(rect, Button::new(text).frame(false))
+            .on_hover_text("Back to the list (Esc)");
+        response.widget_info(|| {
+            WidgetInfo::labeled(WidgetType::Button, true, format!("Back to {words}"))
+        });
+        if response.clicked() {
+            events.push(PodDetailEvent::Close);
+        }
+    }
+
     /// Draws the screen into `ui` in `page`'s layout and returns what the user asked for.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the page or pane layout in drawing order"
+    )]
     pub(super) fn show_in(
         &mut self,
         ui: &mut Ui,
@@ -53,6 +91,9 @@ impl PodDetailScreen {
         let theme = view.theme;
         let context = view.context.map_or("this context", |c| c.name.as_str());
         ui.add_space(page.top);
+        if page.narrow && crate::screens::side_pane::covers_list(ui.ctx()) {
+            self.back_link(ui, view, &mut events);
+        }
         Frame::new()
             .inner_margin(Margin::symmetric(page.margin, 0))
             .show(ui, |ui| {
@@ -78,7 +119,7 @@ impl PodDetailScreen {
                                 ui,
                                 view,
                                 (context, self.pod_asked),
-                                &self.pod,
+                                (&self.pod, &self.target),
                                 &mut events,
                             );
                         });
