@@ -6,6 +6,11 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+- **Fixed: no port-forward offer when the proxy gives no answer.** When the API server proxy to
+  Prometheus does not answer within lensAI's 10 s limit (the API server's own "i/o timeout" can take 30 s),
+  the metrics source card and the pod Metrics tab now say "No answer" and offer **Use port-forward
+  instead** when your account may use `pods/portforward`, instead of a bare "Unreachable".
+
 ## 0.1.4 — 2026-12-01
 
 - **Prometheus history on pods.** The pod detail has a Metrics tab. "Now" comes from metrics-server, and the

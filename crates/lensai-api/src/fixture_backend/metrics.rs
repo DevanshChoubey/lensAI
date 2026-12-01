@@ -16,6 +16,7 @@ use lensai_core::{
     PvcFacts, QueryError, QueryErrorKind, QueryResult, Target, UnreachableCause,
     WorkloadResolution,
 };
+use lensai_kube::prometheus::QUERY_TIMEOUT;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -34,6 +35,9 @@ pub enum PromAnswer {
     AuthRefused(u16),
     /// The control plane cannot reach the pod; the API server's message.
     CannotReach(String),
+    /// Nothing comes back through the API server proxy within lensAI's query limit (a control
+    /// plane that cannot reach the pod, or a slow Prometheus).
+    NoAnswer,
     /// Something answers on the port, but not Prometheus (a 404 HTML page).
     NotPrometheus(String),
     /// The Service has no ready endpoints; the API server's message.
@@ -212,6 +216,10 @@ fn status_of(
             detail: detail.clone(),
             port_forward: prom.port_forward,
         },
+        PromAnswer::NoAnswer => MetricsSourceStatus::NoAnswerThroughProxy {
+            seconds: QUERY_TIMEOUT.as_secs(),
+            port_forward: prom.port_forward,
+        },
         PromAnswer::NotPrometheus(detail) => MetricsSourceStatus::Unreachable {
             cause: UnreachableCause::NotPrometheus,
             detail: detail.clone(),
@@ -277,6 +285,13 @@ pub(super) fn refused<T>(
         PromAnswer::AuthRefused(s) => (
             QueryErrorKind::Other,
             format!("the service's auth proxy refused the request (HTTP {s})"),
+        ),
+        PromAnswer::NoAnswer => (
+            QueryErrorKind::Other,
+            format!(
+                "the Prometheus query timed out after {} s",
+                QUERY_TIMEOUT.as_secs()
+            ),
         ),
         PromAnswer::CannotReach(m)
         | PromAnswer::NotPrometheus(m)

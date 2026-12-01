@@ -163,6 +163,18 @@ fn port_forward_is_offered_only_where_the_owner_decided() {
             detail: "x".into(),
             port_forward: PortForwardAccess::NotChecked,
         },
+        MetricsSourceStatus::NoAnswerThroughProxy {
+            seconds: 10,
+            port_forward: PortForwardAccess::Allowed,
+        },
+        MetricsSourceStatus::NoAnswerThroughProxy {
+            seconds: 10,
+            port_forward: PortForwardAccess::Denied,
+        },
+        MetricsSourceStatus::NoAnswerThroughProxy {
+            seconds: 10,
+            port_forward: PortForwardAccess::NotChecked,
+        },
         MetricsSourceStatus::Unreachable {
             cause: crate::UnreachableCause::NoEndpoints,
             detail: "x".into(),
@@ -177,8 +189,8 @@ fn port_forward_is_offered_only_where_the_owner_decided() {
     assert_eq!(
         offering,
         vec![
-            false, false, false, false, false, true, false, false, false, true, false, false,
-            false, false, false
+            false, false, false, false, false, true, false, false, false, true, false, false, true,
+            false, false, false, false, false
         ]
     );
 }
@@ -266,4 +278,17 @@ fn bytes_are_shown_in_whole_mib_rounded_up() {
     assert_eq!(MetricUnit::Bytes.format(251_658_241), "241 MiB");
     assert_eq!(MetricUnit::Millicores.format(205), "205m");
     assert_eq!(MetricUnit::Count.format(17), "17");
+}
+
+#[test]
+fn a_proxy_that_gave_no_answer_keeps_its_seconds_and_access_when_saved_and_loaded() {
+    // derived: the state is stored in the metrics-source view cache like its siblings, so it
+    // must round-trip through serde unchanged.
+    let status = MetricsSourceStatus::NoAnswerThroughProxy {
+        seconds: 10,
+        port_forward: PortForwardAccess::Allowed,
+    };
+    let saved = serde_json::to_string(&status).unwrap_or_default();
+    let loaded: Option<MetricsSourceStatus> = serde_json::from_str(&saved).ok();
+    assert_eq!(loaded, Some(status));
 }

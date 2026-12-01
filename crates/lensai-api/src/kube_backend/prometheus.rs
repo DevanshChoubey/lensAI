@@ -272,15 +272,20 @@ pub(super) fn check(
                     },
                     forwarded,
                 }),
-                Err(error) => failed(&error, PortForwardAccess::NotChecked, target),
+                Err(error) => failed(
+                    &error,
+                    PortForwardAccess::NotChecked,
+                    endpoint.transport,
+                    target,
+                ),
             },
             Err(error) => {
-                let access = if wants_port_forward_review(&error) {
+                let access = if wants_port_forward_review(&error, endpoint.transport) {
                     port_forward_access(client, &endpoint.namespace).await
                 } else {
                     PortForwardAccess::NotChecked
                 };
-                failed(&error, access, target)
+                failed(&error, access, endpoint.transport, target)
             }
         }
     })
@@ -289,9 +294,10 @@ pub(super) fn check(
 fn failed(
     error: &PrometheusError,
     access: PortForwardAccess,
+    transport: MetricsTransport,
     target: Target,
 ) -> QueryResult<SourceCheck> {
-    match check_failure(error, access) {
+    match check_failure(error, access, transport) {
         FailureVerdict::Source(status) => value(SourceCheck {
             status,
             forwarded: None,

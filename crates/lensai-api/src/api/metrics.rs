@@ -157,6 +157,7 @@ impl Api {
             | MetricsSourceStatus::ProxyForbidden { .. }
             | MetricsSourceStatus::BackendAuthRefused { .. }
             | MetricsSourceStatus::ControlPlaneCannotReach { .. }
+            | MetricsSourceStatus::NoAnswerThroughProxy { .. }
             | MetricsSourceStatus::Unreachable { .. }
             | MetricsSourceStatus::ExportersMissing { .. }
             | MetricsSourceStatus::Off => false,
@@ -304,6 +305,9 @@ impl Api {
         let why = match &view.status {
             MetricsSourceStatus::ControlPlaneCannotReach { detail, .. } => {
                 format!("the API server proxy could not reach the pod ({detail})")
+            }
+            MetricsSourceStatus::NoAnswerThroughProxy { seconds, .. } => {
+                format!("the API server proxy gave no answer in {seconds} s")
             }
             MetricsSourceStatus::ProxyForbidden { detail, .. } => {
                 format!("the API server proxy is not allowed ({detail})")

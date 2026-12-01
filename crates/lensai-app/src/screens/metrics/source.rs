@@ -242,6 +242,53 @@ pub(crate) fn source_state(
                 },
             );
         }
+        MetricsSourceStatus::NoAnswerThroughProxy {
+            seconds,
+            port_forward,
+        } => {
+            let tail = match port_forward {
+                PortForwardAccess::Allowed => {
+                    "Port-forward goes through the node instead.".to_owned()
+                }
+                PortForwardAccess::Denied => format!(
+                    "Port-forward would go through the node, but your account may not use \
+                     pods/portforward in {namespace}."
+                ),
+                PortForwardAccess::NotChecked => {
+                    "Whether port-forward is allowed was not checked.".to_owned()
+                }
+            };
+            let allowed = *port_forward == PortForwardAccess::Allowed;
+            notice(
+                ui,
+                theme,
+                NoticeTone::Bad,
+                "Can't read history: no answer through the API server proxy",
+                &format!(
+                    "No answer from Prometheus through the API server proxy within {seconds} s. \
+                     The control plane may not reach the pod (common with Calico or custom \
+                     networking on EKS), or Prometheus is slow. {tail}"
+                ),
+                |ui| {
+                    ui.horizontal(|ui| {
+                        if allowed
+                            && widgets::button(
+                                ui,
+                                theme,
+                                "Use port-forward instead",
+                                None,
+                                Tone::Primary,
+                                None,
+                            )
+                            .clicked()
+                        {
+                            use_port_forward = true;
+                        }
+                        link(ui, "Details in settings");
+                    });
+                },
+            );
+        }
         MetricsSourceStatus::BackendAuthRefused { status } => notice(
             ui,
             theme,

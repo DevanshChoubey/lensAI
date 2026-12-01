@@ -736,6 +736,8 @@ metrics: ..." (`podmet`) and "Range: ..." (`metrange=15m|1h|6h|24h|7d`) in the M
 | Control plane can't reach the pod, port-forward not allowed (phase 1, approved 2026-12-01) | As above, but the SelfSubjectAccessReview denies `pods/portforward`: the Port-forward row says so and there is no Use port-forward button | `…&promsrc=netunreachnopf` | `../mock-shots-w17/a02-settings-cant-reach-no-portforward.png` |
 | Service not found (phase 1, approved 2026-12-01) | The set Service does not exist (the API server's 404 message). Choose a Service / Check again | `…&promsrc=nosvc` | `../mock-shots-w17/a03-settings-service-not-found.png` |
 | Unreachable, other (phase 1, approved 2026-12-01) | Any other failure, with the message as reported. Check again | `…&promsrc=otherfail` | `../mock-shots-w17/a04-settings-other-failure.png` |
+| No answer through the proxy in 10 s (approved by the owner, 2026-12-01) | lensAI's 10 s query limit ran out before the API server said why. On EKS with Calico the proxy's own `dial tcp … i/o timeout` comes after about 30 s, so a control plane that can't reach the pod first looks like this; a slow Prometheus looks the same, so the card names both causes and claims neither. Waited 10 s; the `pods/portforward` review is asked as for a forbidden proxy. **Use port-forward instead** / Check again | `…&promsrc=proxytimeout` | `s21-source-proxy-timeout-light.png`, `-dark.png` |
+| No answer in 10 s, port-forward not allowed (approved by the owner, 2026-12-01) | As above; the Port-forward row says the account may not use `pods/portforward`, and there is no Use port-forward button | `…&promsrc=proxytimeoutnopf` | `s22-source-proxy-timeout-nopf.png` |
 
 ### Pod detail > Metrics
 
@@ -768,6 +770,7 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 | Couldn't look, can't reach without port-forward, Service not found, other failure (phase 1, approved 2026-12-01) | Each with its short reason and a link to the setting | `…&podmet=couldntlook`, `netunreachnopf`, `nosvc`, `otherfail` | `../mock-shots-w17/a05-pod-couldnt-look.png`, `a06-pod-cant-reach-no-portforward.png`, `a07-pod-service-not-found.png`, `a08-pod-other-failure.png` |
 | History request lost (phase 1, approved 2026-12-01) | "History was not read": the request stopped before Prometheus answered; nothing is drawn; Read again | `…&podmet=lost` | `../mock-shots-w17/a09-pod-history-request-lost.png` |
 | One chart not read (phase 1, approved 2026-12-01) | The memory query failed: "Not read" with the message and "This is not zero"; the other charts are drawn | `…&podmet=charterr` | `../mock-shots-w17/a10-pod-one-chart-not-read.png` |
+| No answer through the proxy in 10 s (approved by the owner, 2026-12-01) | "Can't read history: no answer through the API server proxy": no answer within 10 s; the control plane may not reach the pod (Calico or custom networking on EKS), or Prometheus is slow. **Use port-forward instead** / Details in settings. Without `pods/portforward`, the same text says so and has no button (`podmet=proxytimeoutnopf`, `p31-pod-proxy-timeout-nopf.png`) | `…&podmet=proxytimeout` | `p30-pod-proxy-timeout.png` |
 
 ### Decisions
 
