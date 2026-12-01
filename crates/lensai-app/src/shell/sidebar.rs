@@ -612,11 +612,7 @@ fn nav_row(
             problems_badge(painter, p, rect, count);
         }
         if reading {
-            let pill = egui::Rect::from_min_size(
-                egui::pos2(rect.right() - 10.0 - 24.0, rect.center().y - 9.0),
-                Vec2::new(24.0, 18.0),
-            );
-            crate::skeleton::bar_in(ui, pill);
+            crate::skeleton::bar_in(ui, reading_pill(rect));
         }
     }
     if enabled {
@@ -625,6 +621,15 @@ fn nav_row(
         response.on_hover_text(NOT_BUILT);
         false
     }
+}
+
+/// Where the shimmer pill of an unread count goes: the badge's place at the row's right edge.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn reading_pill(rect: egui::Rect) -> egui::Rect {
+    egui::Rect::from_min_size(
+        egui::pos2(rect.right() - 10.0 - 24.0, rect.center().y - 9.0),
+        Vec2::new(24.0, 18.0),
+    )
 }
 
 /// `.nav a .count.bad`: the number in a red pill at the row's right edge. Zero draws nothing:

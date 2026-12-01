@@ -85,13 +85,8 @@ fn body(ui: &mut Ui, theme: &Theme, editor: &Editor) -> Option<PanelAction> {
     }
     match &editor.load {
         Load::Loading(_) => {
-            notice(
-                ui,
-                theme,
-                Look::Info,
-                None,
-                "Reading the object from the cluster.",
-            );
+            // The left pane carries the skeleton and the label; the side panel waits with bars.
+            crate::skeleton::lines(ui, 4, false, 7);
             return None;
         }
         Load::Failed(why) => {

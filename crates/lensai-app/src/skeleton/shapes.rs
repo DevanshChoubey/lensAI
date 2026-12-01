@@ -35,7 +35,11 @@ pub(crate) fn paint(ui: &Ui, rect: Rect, radius: f32, tone: Tone, fade: f32) {
         Motion::Pulse => crest::pulse_opacity(environment.now),
     };
     let painter = ui.painter();
-    #[expect(clippy::cast_possible_truncation, reason = "a radius in points")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a radius in points, clamped to 0..255"
+    )]
     let corner = egui::CornerRadius::same(radius.round().clamp(0.0, 255.0) as u8);
     painter.rect_filled(rect, corner, base.gamma_multiply(opacity * fade));
     if environment.motion == Motion::Full {
@@ -82,11 +86,16 @@ fn overlay(
     let radius = radius.min(rect.height() / 2.0);
     let mut mesh = Mesh::default();
     let columns = column_count(rect.width());
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a handful of mesh rows, at least one"
+    )]
     let rows = ((rect.height() / 12.0).ceil().max(1.0)) as u32;
     for i in 0..columns {
         let (x0, x1) = slice(rect, columns, i);
         // A rounded end loses height where the circle bends away: inset by the circle's chord.
-        let mid = (x0 + x1) / 2.0;
+        let mid = x0.midpoint(x1);
         let inset = end_inset(rect, radius, mid);
         let (top, bottom) = (rect.top() + inset, rect.bottom() - inset);
         if bottom <= top {
@@ -171,21 +180,6 @@ pub(crate) fn number(ui: &mut Ui, width: f32) -> Rect {
     bar(ui, width, 9.0, Tone::One)
 }
 
-/// A rounded square (a stat icon).
-pub(crate) fn square(ui: &mut Ui, size: f32) -> Rect {
-    let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
-    paint(ui, rect, 9.0, Tone::Two, 1.0);
-    rect
-}
-
-/// A button's shape: the pane buttons are real disabled buttons, this one is for places where
-/// the label is not known.
-pub(crate) fn button(ui: &mut Ui, width: f32, radius: f32) -> Rect {
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 28.0), Sense::hover());
-    paint(ui, rect, radius, Tone::Two, 1.0);
-    rect
-}
-
 /// A gauge ring's track only: no arc, since an arc would be a value.
 pub(crate) fn ring(ui: &mut Ui, size: f32) -> Rect {
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
@@ -206,6 +200,10 @@ pub(crate) fn ring(ui: &mut Ui, size: f32) -> Rect {
 }
 
 /// A faint shimmer area (a chart's plot area): the crest over a quarter-dim base.
+#[expect(
+    dead_code,
+    reason = "chart skeletons come after Prometheus phase 2 (docs/plans/wave-18.md)"
+)]
 pub(crate) fn area(ui: &mut Ui, rect: Rect) {
     paint(ui, rect, 4.0, Tone::One, 0.45);
 }
@@ -275,8 +273,6 @@ fn hashed(r: usize, c: usize, lo: u32, hi: u32) -> f32 {
 /// What shape a table column's cells take, from its header (the mock's `skType`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CellShape {
-    /// A select checkbox.
-    Check,
     /// A name: a long bar.
     Name,
     /// A status: a pill, with no status colour.
@@ -369,10 +365,6 @@ pub(crate) fn cell(
     let room = (width - 4.0).max(8.0);
     let w = |lo: u32, hi: u32| hashed(row, col, lo, hi).min(room);
     match shape {
-        CellShape::Check => {
-            let (rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-            paint(ui, rect, 4.0, Tone::One, fade);
-        }
         CellShape::Name => {
             bar_faded(ui, w(130, 240), 10.0, Tone::One, fade);
         }

@@ -3,7 +3,7 @@
 
 use super::{DetailTab, DetailView, PodDetailScreen, ReadState, body};
 use crate::screens::logs::{LogsCtx, LogsView};
-use egui::{RichText, Ui};
+use egui::Ui;
 use lensai_api::Api;
 use lensai_core::QueryResult;
 
@@ -47,10 +47,13 @@ impl PodDetailScreen {
         if self.logs.is_none() {
             if matches!(self.pod.state, ReadState::Pending) {
                 body(ui, self.page, |ui| {
-                    ui.label(
-                        RichText::new("Reading the pod's containers before opening its log")
-                            .color(view.theme.palette.ink_3),
-                    );
+                    let from = view.context.map_or("this context", |c| c.name.as_str());
+                    let region = crate::skeleton::Region {
+                        what: "the pod's containers",
+                        from,
+                        since: None,
+                    };
+                    crate::skeleton::block(ui, &view.theme, &region, (6, false));
                 });
                 return;
             }

@@ -14,9 +14,13 @@
 pub(crate) mod crest;
 mod shapes;
 
+#[expect(
+    unused_imports,
+    reason = "chart skeletons come after Prometheus phase 2 (docs/plans/wave-18.md)"
+)]
+pub(crate) use shapes::area;
 pub(crate) use shapes::{
-    CellShape, Tone as BarTone, area, bar, bar_in, button, cell, cell_shape, fade_at, lines,
-    log_lines, number, pill, ring, square,
+    Tone as BarTone, bar, bar_in, cell, cell_shape, lines, log_lines, number, pill, ring,
 };
 
 use crate::shell::SLOW_CONNECT;
@@ -86,6 +90,7 @@ pub(crate) fn env(ctx: &Context) -> Env {
 
 /// The repaint delay a skeleton asked for this frame, `None` when none was drawn (and so none
 /// was requested). For tests and for the app's own checks.
+#[cfg(test)]
 pub(crate) fn requested_repaint(ctx: &Context) -> Option<Duration> {
     env(ctx).repaint
 }
@@ -237,6 +242,22 @@ pub(crate) fn name_region(ui: &Ui, rect: Rect, region: &Region<'_>) {
     let response = ui.interact(rect, id, Sense::hover());
     let name = region.name();
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &name));
+}
+
+/// A loading region of text lines: the label, then `count` bars like lines of text (`indent` for
+/// code), named as the region. `since` is when the read started, if the screen knows.
+pub(crate) fn block(
+    ui: &mut Ui,
+    theme: &Theme,
+    region: &Region<'_>,
+    (count, indent): (usize, bool),
+) {
+    let top = ui.cursor().min;
+    label(ui, theme, region);
+    ui.add_space(8.0);
+    lines(ui, count, indent, 0);
+    let rect = Rect::from_min_max(top, ui.cursor().min.max(top + vec2(1.0, 1.0)));
+    name_region(ui, rect, region);
 }
 
 /// A small caption in the quiet colour, for the part of a skeleton that is the screen's own words.

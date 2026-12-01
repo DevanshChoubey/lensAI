@@ -548,37 +548,48 @@ impl PodDetailScreen {
             {
                 events.push(PodDetailEvent::Edit(self.target.clone()));
             }
-            // Evict has no `ResourceKind` action yet; Delete is the one destructive action built.
-            action(
-                ui,
-                &p,
-                theme::icons::ARROW_SQUARE_OUT,
-                "Evict",
-                None,
-                true,
-                false,
-            )
-            .on_hover_text(if reading {
-                AVAILABLE_ONCE_READ
-            } else {
-                NOT_BUILT
-            });
-            let delete = action(
-                ui,
-                &p,
-                theme::icons::TRASH,
-                "Delete",
-                None,
-                true,
-                delete_off.is_none(),
-            );
-            if delete
-                .on_hover_text(delete_off.as_deref().unwrap_or("Delete this pod"))
-                .clicked()
-            {
-                events.push(PodDetailEvent::Delete(self.target.clone()));
-            }
+            self.destructive_actions(ui, &p, (reading, delete_off.as_deref()), events);
         });
+    }
+
+    /// Evict (not built) and Delete, the two destructive buttons after the others.
+    fn destructive_actions(
+        &self,
+        ui: &mut Ui,
+        p: &theme::Palette,
+        (reading, delete_off): (bool, Option<&str>),
+        events: &mut Vec<PodDetailEvent>,
+    ) {
+        // Evict has no `ResourceKind` action yet; Delete is the one destructive action built.
+        action(
+            ui,
+            p,
+            theme::icons::ARROW_SQUARE_OUT,
+            "Evict",
+            None,
+            true,
+            false,
+        )
+        .on_hover_text(if reading {
+            AVAILABLE_ONCE_READ
+        } else {
+            NOT_BUILT
+        });
+        let delete = action(
+            ui,
+            p,
+            theme::icons::TRASH,
+            "Delete",
+            None,
+            true,
+            delete_off.is_none(),
+        );
+        if delete
+            .on_hover_text(delete_off.unwrap_or("Delete this pod"))
+            .clicked()
+        {
+            events.push(PodDetailEvent::Delete(self.target.clone()));
+        }
     }
 
     /// `.subtabs`: the four tabs, the selected one underlined.

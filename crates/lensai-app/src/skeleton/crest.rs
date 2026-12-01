@@ -109,9 +109,14 @@ pub(crate) const CREST_END: f32 = 0.511;
 /// One colour stop, premultiplied, as `[r, g, b, a]`.
 type Stop = (f32, [f32; 4]);
 
-fn premultiplied(c: Color32) -> [f32; 4] {
-    let [r, g, b, a] = c.to_array();
-    [f32::from(r), f32::from(g), f32::from(b), f32::from(a)]
+fn premultiplied(colour: Color32) -> [f32; 4] {
+    let [red, green, blue, alpha] = colour.to_array();
+    [
+        f32::from(red),
+        f32::from(green),
+        f32::from(blue),
+        f32::from(alpha),
+    ]
 }
 
 /// Linear interpolation between stops, in premultiplied space (as CSS does).
@@ -181,6 +186,7 @@ pub(crate) fn edge_color(t: f32, tokens: &Tokens) -> Color32 {
     )
 }
 
+#[cfg(test)]
 /// The crest's colour at the screen point `p` for the clock `now`: the one value every skeleton
 /// asks, so the sweep is one continuous line through all of them.
 pub(crate) fn crest_at(p: Pos2, screen: Rect, now: SystemTime, tokens: &Tokens) -> Color32 {

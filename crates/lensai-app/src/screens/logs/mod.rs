@@ -387,7 +387,7 @@ impl LogsView {
             StreamState::Connecting | StreamState::Open | StreamState::Ended => {}
         }
         if empty {
-            pad(ui, |ui| empty_card(ui, theme, state));
+            pad(ui, |ui| empty_card(ui, theme, state, cx.context));
             return;
         }
         if self.buffer.visible_len(self.limit()) == 0 {
@@ -664,16 +664,24 @@ fn failure_banner(ui: &mut Ui, theme: &Theme, context: &str, error: &QueryError)
 }
 
 /// No line yet, and why that is not an empty log.
-fn empty_card(ui: &mut Ui, theme: &Theme, state: &StreamState) {
+fn empty_card(ui: &mut Ui, theme: &Theme, state: &StreamState, context: &str) {
     match state {
-        StreamState::Connecting => states::card(
-            ui,
-            theme,
-            Tone::Info,
-            theme::icons::PLUGS_CONNECTED,
-            "Connecting to the log",
-            &["No line has arrived yet. The log is not empty; it is not here yet.".to_owned()],
-        ),
+        StreamState::Connecting => {
+            // No line has arrived: bars shaped like log lines (time, pod, level, message), and
+            // the label (Wave 18). The log is not empty; it is not here yet.
+            let region = crate::skeleton::Region {
+                what: "the log",
+                from: context,
+                since: None,
+            };
+            let top = ui.cursor().min;
+            crate::skeleton::label(ui, theme, &region);
+            ui.add_space(8.0);
+            crate::skeleton::log_lines(ui, 10);
+            let rect =
+                egui::Rect::from_min_max(top, ui.cursor().min.max(top + egui::vec2(1.0, 1.0)));
+            crate::skeleton::name_region(ui, rect, &region);
+        }
         StreamState::Open => states::card(
             ui,
             theme,
