@@ -1,15 +1,17 @@
 //! The one table that turns a [`MetricQuery`] into `PromQL` (Wave 16, `docs/plans/wave-16.md`).
 //!
 //! Nothing else in lensAI writes `PromQL`: the model and the UI name a closed [`MetricQuery`] and a
-//! [`MetricTarget`]; label values are escaped here; a query of the wrong scope, a workload (until
-//! IR-3 resolves pods through owners) or a value with a control character is refused, never
-//! guessed. Metric and label names are `pending` provenance (no exporter recording yet).
+//! [`MetricTarget`]; label values are escaped here; a query of the wrong scope, a workload whose
+//! owners are not resolved, or a value with a control character is refused, never guessed.
+//! Workload queries join on `kube_pod_owner` with the owners the API resolved (owner decision
+//! 21), never on pod names. Metric and label names are `pending` provenance (no exporter
+//! recording yet).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use lensai_core::{
     Exporter, MetricQuery, MetricRange, MetricScope, MetricTarget, MetricsSourceStatus,
-    ResourceKind,
+    ResourceKind, WorkloadOwners,
 };
 use lensai_kube::prometheus::{escape_label_value, quote_meta};
 
@@ -62,6 +64,15 @@ pub enum QueryRefusal {
     /// A label value holds a control character; it is not sent.
     #[error("a label value holds a control character")]
     UnsafeLabelValue,
+    /// The query has no workload form (only CPU, memory, restarts and pod owners do).
+    #[error("{query} has no workload form")]
+    NotForWorkloads {
+        /// The query's wire name.
+        query: &'static str,
+    },
+    /// The workload has no owners to match: an empty regex is never sent.
+    #[error("the workload has no owners to match")]
+    NoOwners,
 }
 
 /// The series `query` reads.
@@ -76,8 +87,9 @@ pub fn required_series(query: MetricQuery) -> RequiredSeries {
         }
         MetricQuery::NetRx => ("container_network_receive_bytes_total", &[]),
         MetricQuery::NetTx => ("container_network_transmit_bytes_total", &[]),
-        MetricQuery::FsRead => ("container_fs_reads_bytes_total", &[]),
-        MetricQuery::FsWrite => ("container_fs_writes_bytes_total", &[]),
+        MetricQuery::FsRead | MetricQuery::PodFsRead => ("container_fs_reads_bytes_total", &[]),
+        MetricQuery::FsWrite | MetricQuery::PodFsWrite => ("container_fs_writes_bytes_total", &[]),
+        MetricQuery::PodOwners => ("kube_pod_owner", &[]),
         MetricQuery::CpuUsed => ("node_cpu_seconds_total", &["node"]),
         MetricQuery::MemAvailable => ("node_memory_MemAvailable_bytes", &["node"]),
         MetricQuery::FsFree => ("node_filesystem_avail_bytes", &["node"]),
@@ -100,9 +112,20 @@ pub fn rate_window_seconds(range: MetricRange) -> u64 {
 
 /// The target's escaped label values.
 enum Subject {
-    Pod { namespace: String, pod: String },
+    Pod {
+        namespace: String,
+        pod: String,
+    },
+    Workload {
+        namespace: String,
+        owners: String,
+        total: bool,
+    },
     Node(String),
-    Pvc { namespace: String, claim: String },
+    Pvc {
+        namespace: String,
+        claim: String,
+    },
 }
 
 fn escaped(value: &str) -> Result<String, QueryRefusal> {
@@ -140,12 +163,43 @@ fn subject(query: MetricQuery, target: &MetricTarget) -> Result<Subject, QueryRe
             Ok(Subject::Pod { namespace, pod })
         }
         MetricTarget::Workload(_) => Err(QueryRefusal::WorkloadNotYet),
+        MetricTarget::WorkloadPods(owners) => workload_subject(owners, false),
+        MetricTarget::WorkloadTotal(owners) => workload_subject(owners, true),
         MetricTarget::Node(name) => Ok(Subject::Node(escaped(name)?)),
         MetricTarget::Pvc(object) => {
             let (namespace, claim) = namespaced(object, ResourceKind::PersistentVolumeClaim)?;
             Ok(Subject::Pvc { namespace, claim })
         }
     }
+}
+
+/// The `kube_pod_owner` selector for a workload's owners: `namespace`, `owner_kind` and an
+/// anchored regex of the owner names, each name `quote_meta`'d then escaped.
+fn workload_subject(owners: &WorkloadOwners, total: bool) -> Result<Subject, QueryRefusal> {
+    let object = &owners.workload;
+    let namespace = object
+        .namespace
+        .as_deref()
+        .ok_or(QueryRefusal::NoNamespace)?;
+    if owners.owners.is_empty() {
+        return Err(QueryRefusal::NoOwners);
+    }
+    let names = owners
+        .owners
+        .iter()
+        .map(|name| escaped(&quote_meta(name)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let namespace = escaped(namespace)?;
+    let owners = format!(
+        r#"namespace="{namespace}",owner_kind="{}",owner_name=~"^({})$""#,
+        owners.owner_kind.as_str(),
+        names.join("|")
+    );
+    Ok(Subject::Workload {
+        namespace,
+        owners,
+        total,
+    })
 }
 
 /// The `PromQL` for `query` about `target` over `range`.
@@ -165,6 +219,11 @@ pub fn promql(
             let sel = format!(r#"namespace="{namespace}",pod="{pod}""#);
             pod_query(query, metric, &sel, window)?
         }
+        Subject::Workload {
+            namespace,
+            owners,
+            total,
+        } => workload_query(query, metric, &namespace, &owners, total, window)?,
         Subject::Node(node) => {
             let sel = format!(r#"node="{node}""#);
             node_query(query, metric, &sel, window)?
@@ -197,6 +256,11 @@ fn pod_query(
         }
         MetricQuery::MemoryWorkingSet => format!("sum by (container) ({metric}{{{sel}{c}}})"),
         MetricQuery::Restarts => format!("sum by (container) ({metric}{{{sel}}})"),
+        // The pod's own total: one series for the "Filesystem I/O" chart.
+        MetricQuery::PodFsRead | MetricQuery::PodFsWrite => {
+            format!("sum(rate({metric}{{{sel}{c}}}[{window}s]))")
+        }
+        MetricQuery::PodOwners => format!("max by (owner_kind, owner_name) ({metric}{{{sel}}})"),
         MetricQuery::OomKills => {
             format!(r#"sum by (container) ({metric}{{{sel},reason="OOMKilled"}})"#)
         }
@@ -242,9 +306,61 @@ fn node_query(
         | MetricQuery::NetTx
         | MetricQuery::FsRead
         | MetricQuery::FsWrite
+        | MetricQuery::PodFsRead
+        | MetricQuery::PodFsWrite
+        | MetricQuery::PodOwners
         | MetricQuery::VolumeUsedBytes
         | MetricQuery::VolumeCapacityBytes => return Err(scope_mismatch(query, MetricScope::Node)),
     })
+}
+
+/// A workload query: the pod-level series of the workload's namespace, multiplied by
+/// `kube_pod_owner` (a 0/1 gauge, 1 for each pod's current owner) matched on `namespace` and
+/// `pod`, then summed per pod or in total. Pods are attributed only by the owner kube-state-metrics
+/// records, so replaced pods of a listed owner count and pods of owners no longer listed do not.
+/// `group_left ()` lets each pod's many series meet its one owner series. Provenance `pending`.
+fn workload_query(
+    query: MetricQuery,
+    metric: &str,
+    namespace: &str,
+    owners: &str,
+    total: bool,
+    window: u64,
+) -> Result<String, QueryRefusal> {
+    let c = CADVISOR_CONTAINERS;
+    let sel = format!(r#"namespace="{namespace}""#);
+    let owner = format!("max by (namespace, pod) (kube_pod_owner{{{owners}}})");
+    let inner = match query {
+        MetricQuery::CpuUsage => format!("rate({metric}{{{sel}{c}}}[{window}s])"),
+        MetricQuery::MemoryWorkingSet => format!("{metric}{{{sel}{c}}}"),
+        MetricQuery::Restarts => format!("{metric}{{{sel}}}"),
+        MetricQuery::PodOwners => {
+            let by = if total { "" } else { " by (pod)" };
+            return Ok(format!("count{by} ({owner})"));
+        }
+        MetricQuery::OomKills
+        | MetricQuery::LastTerminatedReason
+        | MetricQuery::NetRx
+        | MetricQuery::NetTx
+        | MetricQuery::FsRead
+        | MetricQuery::FsWrite
+        | MetricQuery::PodFsRead
+        | MetricQuery::PodFsWrite => {
+            return Err(QueryRefusal::NotForWorkloads {
+                query: query.wire(),
+            });
+        }
+        MetricQuery::CpuUsed
+        | MetricQuery::MemAvailable
+        | MetricQuery::FsFree
+        | MetricQuery::PodCount
+        | MetricQuery::VolumeUsedBytes
+        | MetricQuery::VolumeCapacityBytes => return Err(scope_mismatch(query, MetricScope::Pod)),
+    };
+    let by = if total { "" } else { " by (pod)" };
+    Ok(format!(
+        "sum{by} ({inner} * on (namespace, pod) group_left () {owner})"
+    ))
 }
 
 /// The series `queries` need, grouped by the labels they must carry, names sorted.
@@ -289,11 +405,38 @@ pub fn probe_promql(queries: &[MetricQuery]) -> Option<String> {
     Some(text)
 }
 
+/// The second probe, for the series that must carry labels: the same count by name without the
+/// label matchers, so a metric scraped without its `node` label (n09) is told apart from one not
+/// scraped at all (n08). `PromQL`'s `or` drops right-hand elements whose label set the left side
+/// already has, so this cannot ride in [`probe_promql`]'s query. `None` when no query needs labels.
+#[must_use]
+pub fn probe_unlabelled_promql(queries: &[MetricQuery]) -> Option<String> {
+    let names: BTreeSet<&'static str> = grouped(queries)
+        .into_iter()
+        .filter(|(labels, _)| !labels.is_empty())
+        .flat_map(|(_, names)| names)
+        .collect();
+    if names.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = names.into_iter().map(quote_meta).collect();
+    Some(format!(
+        r#"count by (__name__) ({{__name__=~"^({})$"}})"#,
+        names.join("|")
+    ))
+}
+
 /// What the probe found missing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProbeVerdict {
     /// The required series with no series, sorted by exporter then metric.
     pub missing: Vec<RequiredSeries>,
+    /// Of `missing`, the ones the second probe found without their required labels, with how
+    /// many series it counted.
+    pub unlabelled: Vec<(RequiredSeries, u64)>,
+    /// Whether the second probe ran, so a missing labelled series is known to have no series at
+    /// all rather than none with its labels.
+    pub counted: bool,
 }
 
 impl ProbeVerdict {
@@ -302,6 +445,23 @@ impl ProbeVerdict {
     #[must_use]
     pub fn refusal(&self, query: MetricQuery) -> Option<String> {
         let required = required_series(query);
+        if let Some((_, count)) = self.unlabelled.iter().find(|(r, _)| *r == required) {
+            let labels = required.labels.join(", ");
+            return Some(format!(
+                "No {labels} label on {} series: {} has {count} series and none carries a \
+                 {labels} label. lensAI does not work out the {labels} from instance.",
+                required.exporter.label(),
+                required.metric
+            ));
+        }
+        // Only a labelled series was counted twice; an unlabelled one keeps its words.
+        if self.counted && !required.labels.is_empty() && self.missing.contains(&required) {
+            return Some(format!(
+                "{} not scraped: {} has no series.",
+                required.exporter.label(),
+                required.metric
+            ));
+        }
         self.missing.contains(&required).then(|| {
             let with = required
                 .labels
@@ -338,5 +498,46 @@ pub fn probe_verdict(queries: &[MetricQuery], present: &BTreeSet<String>) -> Pro
         .collect();
     missing.sort_by_key(|r| (r.exporter, r.metric));
     missing.dedup();
-    ProbeVerdict { missing }
+    ProbeVerdict {
+        missing,
+        unlabelled: Vec::new(),
+        counted: false,
+    }
+}
+
+/// The second probe's query, when `first` (the verdict of the first) leaves a series that needs
+/// labels missing; `None` otherwise. Both backends decide through this, so the fixture walks the
+/// same two steps as a cluster.
+#[must_use]
+pub fn second_probe(queries: &[MetricQuery], first: &ProbeVerdict) -> Option<String> {
+    if first.missing.iter().any(|r| !r.labels.is_empty()) {
+        probe_unlabelled_promql(queries)
+    } else {
+        None
+    }
+}
+
+/// The verdict with the second probe's counts (`unlabelled`: series per metric name with no
+/// label filter): a missing labelled series with series there is scraped without its labels.
+#[must_use]
+pub fn probe_verdict_counted(
+    queries: &[MetricQuery],
+    present: &BTreeSet<String>,
+    unlabelled: &BTreeMap<String, u64>,
+) -> ProbeVerdict {
+    let mut verdict = probe_verdict(queries, present);
+    verdict.unlabelled = verdict
+        .missing
+        .iter()
+        .filter(|r| !r.labels.is_empty())
+        .filter_map(|r| {
+            unlabelled
+                .get(r.metric)
+                .copied()
+                .filter(|n| *n > 0)
+                .map(|n| (*r, n))
+        })
+        .collect();
+    verdict.counted = true;
+    verdict
 }

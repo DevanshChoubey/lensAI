@@ -17,8 +17,8 @@ use super::reads::{read_scoped, read_value};
 use crate::backend::BoxFuture;
 use crate::metrics::{
     FailureVerdict, ProbeVerdict, RangeReply, SourceCheck, candidate, check_failure,
-    convert_range_with_dropped, present_names, probe_promql, probe_verdict, promql, query_failure,
-    wants_port_forward_review,
+    convert_range_with_dropped, present_counts, present_names, probe_promql, probe_verdict,
+    probe_verdict_counted, promql, query_failure, second_probe, wants_port_forward_review,
 };
 use lensai_core::{
     Clock, ContextId, ForwardedPod, MetricQuery, MetricRange, MetricTarget, MetricsSourceStatus,
@@ -33,7 +33,7 @@ use lensai_kube::kube::core::Request;
 use lensai_kube::kube::{Api, Client};
 use lensai_kube::prometheus::{self as prom, PrometheusError, RangeRequest, Via};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The pod each port-forwarded Service last went to, by (context, namespace, service, port).
@@ -317,9 +317,7 @@ pub(super) fn probe(
     Box::pin(async move {
         let target = prom_target(&context, &endpoint);
         let Some(text) = probe_promql(&queries) else {
-            return value(ProbeVerdict {
-                missing: Vec::new(),
-            });
+            return value(probe_verdict(&queries, &BTreeSet::new()));
         };
         let client = match client(&cache, &target).await {
             Ok(c) => c,
@@ -332,15 +330,35 @@ pub(super) fn probe(
             context,
             endpoint,
         };
-        let suffix = prom::instant_query_suffix(&text);
-        match reach.fetch(&client, &suffix).await {
-            Ok((body, _)) => match prom::parse_instant(&body) {
-                Ok(answer) => value(probe_verdict(&queries, &present_names(&answer))),
-                Err(error) => QueryResult::Error(query_failure(&error, target)),
-            },
+        let present = match instant(&reach, &client, &text).await {
+            Ok(answer) => present_names(&answer),
+            Err(error) => return QueryResult::Error(query_failure(&error, target)),
+        };
+        // The second probe (n08 vs n09): only when a labelled series is missing.
+        let verdict = probe_verdict(&queries, &present);
+        let Some(second) = second_probe(&queries, &verdict) else {
+            return value(verdict);
+        };
+        match instant(&reach, &client, &second).await {
+            Ok(answer) => value(probe_verdict_counted(
+                &queries,
+                &present,
+                &present_counts(&answer),
+            )),
             Err(error) => QueryResult::Error(query_failure(&error, target)),
         }
     })
+}
+
+/// One instant query through `reach`.
+async fn instant(
+    reach: &Reach,
+    client: &Client,
+    text: &str,
+) -> Result<prom::InstantAnswer, PrometheusError> {
+    let suffix = prom::instant_query_suffix(text);
+    let (body, _) = reach.fetch(client, &suffix).await?;
+    prom::parse_instant(&body)
 }
 
 /// What one range query asks for.

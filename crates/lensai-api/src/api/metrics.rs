@@ -24,12 +24,43 @@ pub const POD_CHARTS: [MetricQuery; 3] = [
     MetricQuery::Restarts,
 ];
 
+/// The pod Metrics tab's network and filesystem I/O charts (Wave 17): rx and tx per interface
+/// are one chart, read and write another.
+pub const POD_IO_CHARTS: [MetricQuery; 4] = [
+    MetricQuery::NetRx,
+    MetricQuery::NetTx,
+    MetricQuery::PodFsRead,
+    MetricQuery::PodFsWrite,
+];
+
+/// Every query any Metrics tab asks, probed together so the exporter rows and refusals cover
+/// every tab.
+pub const TAB_QUERIES: [MetricQuery; 13] = [
+    MetricQuery::CpuUsage,
+    MetricQuery::MemoryWorkingSet,
+    MetricQuery::Restarts,
+    MetricQuery::NetRx,
+    MetricQuery::NetTx,
+    MetricQuery::PodFsRead,
+    MetricQuery::PodFsWrite,
+    MetricQuery::CpuUsed,
+    MetricQuery::MemAvailable,
+    MetricQuery::FsFree,
+    MetricQuery::PodCount,
+    MetricQuery::VolumeUsedBytes,
+    MetricQuery::PodOwners,
+];
+
+/// The words for a pod cAdvisor reports no filesystem I/O for (p02): not zero I/O.
+pub const NO_POD_FS: &str = "cAdvisor reports no filesystem I/O for this pod: \
+     container_fs_reads_bytes_total and container_fs_writes_bytes_total have no series for it.";
+
 /// One context's state: a generation (a newer check wins), the view, and the probe's verdict.
 #[derive(Debug, Clone)]
 pub(crate) struct Entry {
     generation: u64,
-    view: MetricsSourceView,
-    verdict: Option<ProbeVerdict>,
+    pub(super) view: MetricsSourceView,
+    pub(super) verdict: Option<ProbeVerdict>,
 }
 
 /// Every context's metrics source, shared with the check tasks.
@@ -42,12 +73,17 @@ pub struct PodHistory {
     pub endpoint: PrometheusEndpoint,
     /// The range asked.
     pub range: MetricRange,
-    /// One answer per chart of [`POD_CHARTS`], in that order. A chart whose series the probe
-    /// found missing is `Unsupported` naming the exporter, never an empty chart.
+    /// One answer per chart of [`POD_CHARTS`] then [`POD_IO_CHARTS`], in that order. A chart
+    /// whose series the probe found missing is `Unsupported` naming the exporter, never an empty
+    /// chart; filesystem I/O with no series at all is `Unsupported` ([`NO_POD_FS`]).
     pub charts: Vec<(MetricQuery, QueryResult<RangeReply>)>,
+    /// When the source was read (the oldest read among the charts), when it was.
+    pub read_at: Option<std::time::SystemTime>,
+    /// Whether every chart came from the cache.
+    pub cached: bool,
 }
 
-fn lock(sources: &MetricsSources) -> std::sync::MutexGuard<'_, BTreeMap<String, Entry>> {
+pub(super) fn lock(sources: &MetricsSources) -> std::sync::MutexGuard<'_, BTreeMap<String, Entry>> {
     sources.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -67,19 +103,26 @@ fn flavour_for(setting: &MetricsSource, candidates: &[PrometheusCandidate]) -> P
     }
 }
 
-/// What the probe found, one row per required series, in `POD_CHARTS` order without repeats.
+/// What the probe found, one row per exporter (cAdvisor, kube-state-metrics, node-exporter,
+/// kubelet): the first of its metrics with no series, else the first it was probed for.
 fn exporter_rows(verdict: &ProbeVerdict) -> Vec<ExporterCheck> {
     let mut rows: Vec<ExporterCheck> = Vec::new();
-    for query in POD_CHARTS {
+    for query in TAB_QUERIES {
         let required = required_series(query);
-        if rows.iter().any(|r| r.metric == required.metric) {
-            continue;
+        let scraped = !verdict.missing.contains(&required);
+        match rows.iter_mut().find(|r| r.exporter == required.exporter) {
+            Some(row) => {
+                if row.scraped && !scraped {
+                    required.metric.clone_into(&mut row.metric);
+                    row.scraped = false;
+                }
+            }
+            None => rows.push(ExporterCheck {
+                exporter: required.exporter,
+                metric: required.metric.to_owned(),
+                scraped,
+            }),
         }
-        rows.push(ExporterCheck {
-            exporter: required.exporter,
-            metric: required.metric.to_owned(),
-            scraped: !verdict.missing.contains(&required),
-        });
     }
     rows
 }
@@ -315,49 +358,26 @@ impl Api {
         pod: &ObjectRef,
         range: MetricRange,
     ) -> Option<Ticket<PodHistory>> {
-        let (view, verdict) = {
-            let sources = lock(&self.metrics_sources);
-            let entry = sources.get(pod.context.as_str())?;
-            (entry.view.clone(), entry.verdict.clone())
-        };
-        if !view.can_query() {
-            return None;
-        }
-        let endpoint = view.endpoint?;
-        let backend = Arc::clone(&self.backend);
-        let sources = Arc::clone(&self.metrics_sources);
+        let asker = self.asker(&pod.context)?;
         let pod = pod.clone();
         let span = tracing::info_span!("pod_metrics_history", pod = %pod.name);
         Some(self.spawn_ticket(span, async move {
-            let mut charts = Vec::with_capacity(POD_CHARTS.len());
-            for query in POD_CHARTS {
-                let refusal = verdict.as_ref().and_then(|v| v.refusal(query));
-                let answer = match refusal {
-                    Some(reason) => QueryResult::Unsupported { reason },
-                    None => {
-                        backend
-                            .prometheus_query_range(
-                                &pod.context,
-                                endpoint.clone(),
-                                query,
-                                MetricTarget::Pod(pod.clone()),
-                                range,
-                            )
-                            .await
-                    }
-                };
-                if let QueryResult::Value(reply) = &answer
-                    && let Some(forwarded) = &reply.value.forwarded
-                    && let Some(entry) = lock(&sources).get_mut(pod.context.as_str())
-                {
-                    entry.view.forwarded = Some(forwarded.clone());
-                }
-                charts.push((query, answer));
+            let (mut read_at, mut cached) = (None, true);
+            let mut charts = Vec::with_capacity(POD_CHARTS.len() + POD_IO_CHARTS.len());
+            for query in POD_CHARTS.into_iter().chain(POD_IO_CHARTS) {
+                let fetched = asker
+                    .ask(query, MetricTarget::Pod(pod.clone()), range)
+                    .await;
+                super::metrics_objects::note_read(&mut read_at, &mut cached, &fetched);
+                charts.push((query, fetched.result));
             }
+            no_pod_fs(&mut charts);
             PodHistory {
-                endpoint,
+                endpoint: asker.endpoint.clone(),
                 range,
                 charts,
+                cached: cached && read_at.is_some(),
+                read_at,
             }
         }))
     }
@@ -370,6 +390,26 @@ impl Api {
         self.spawn_ticket(span, async move {
             super::reads::stamp_snapshot(fut.await, clock.as_ref())
         })
+    }
+}
+
+/// Filesystem I/O with no series for either direction is not zero I/O: both become
+/// `Unsupported` with [`NO_POD_FS`] (p02).
+fn no_pod_fs(charts: &mut [(MetricQuery, QueryResult<RangeReply>)]) {
+    let empty = |q: MetricQuery, charts: &[(MetricQuery, QueryResult<RangeReply>)]| {
+        charts.iter().any(|(query, answer)| {
+            *query == q
+                && matches!(answer, QueryResult::Value(reply) if reply.value.answer.series.is_empty())
+        })
+    };
+    if empty(MetricQuery::PodFsRead, charts) && empty(MetricQuery::PodFsWrite, charts) {
+        for (query, answer) in charts.iter_mut() {
+            if matches!(query, MetricQuery::PodFsRead | MetricQuery::PodFsWrite) {
+                *answer = QueryResult::Unsupported {
+                    reason: NO_POD_FS.to_owned(),
+                };
+            }
+        }
     }
 }
 
@@ -404,7 +444,7 @@ async fn check_endpoint(
         return None;
     }
     match backend
-        .prometheus_probe(context, endpoint, POD_CHARTS.to_vec())
+        .prometheus_probe(context, endpoint, TAB_QUERIES.to_vec())
         .await
     {
         QueryResult::Value(found) => {

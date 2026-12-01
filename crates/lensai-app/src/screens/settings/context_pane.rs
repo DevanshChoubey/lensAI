@@ -53,18 +53,34 @@ pub(crate) fn flavour_name(flavour: PrometheusFlavour) -> &'static str {
     }
 }
 
-/// What each missing exporter turns off, in words.
+/// What each missing exporter turns off, in words (Wave 17 copy, mock s01).
 fn exporter_effect(exporter: Exporter) -> &'static str {
     match exporter {
         Exporter::Cadvisor => {
-            "CPU and memory history are drawn as Unsupported (they come from cAdvisor)."
+            "Pod CPU, memory, network and filesystem I/O history are drawn as Unsupported (they \
+             come from cAdvisor)."
         }
         Exporter::KubeStateMetrics => {
-            "Pod restarts are drawn as Unsupported (they come from kube-state-metrics)."
+            "Pod restarts, workload charts and the node pod count are drawn as Unsupported (they \
+             come from kube-state-metrics)."
         }
-        Exporter::NodeExporter => "Node charts, a later step, need node-exporter.",
-        Exporter::Kubelet => "Volume charts, a later step, need the kubelet's own metrics.",
+        Exporter::NodeExporter => {
+            "Node CPU, memory and filesystem charts are drawn as Unsupported (they need \
+             node-exporter)."
+        }
+        Exporter::Kubelet => {
+            "Volume charts are drawn as Unsupported (they need the kubelet's volume stats)."
+        }
     }
+}
+
+/// The effects of the missing exporters, then what still works when cAdvisor is scraped.
+fn exporters_body(which: &[Exporter]) -> String {
+    let mut words: Vec<&str> = which.iter().map(|e| exporter_effect(*e)).collect();
+    if !which.contains(&Exporter::Cadvisor) {
+        words.push("Pod CPU, memory, network and filesystem I/O history still work.");
+    }
+    words.join(" ")
 }
 
 /// Draws the pane.
@@ -707,9 +723,8 @@ fn build(context: &str, view: &MetricsSourceView, zone: ClockZone) -> Card {
                 ("Transport".to_owned(), transport_words(view, zone)),
             ];
             facts.extend(exporter_rows(view));
-            let effects: Vec<&str> = which.iter().map(|e| exporter_effect(*e)).collect();
             Card {
-                body: effects.join(" "),
+                body: exporters_body(which),
                 facts,
                 buttons: vec![Button::Check("Check again")],
                 ..base(

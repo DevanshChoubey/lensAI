@@ -59,6 +59,8 @@ pub struct Api {
     production_repos: crate::production::LinkedRepos,
     /// Each context's metrics source (Wave 16).
     metrics_sources: metrics::MetricsSources,
+    /// The history cache (Wave 17).
+    metrics_cache: Arc<metrics_cache::RangeCache>,
 }
 
 impl Api {
@@ -97,6 +99,7 @@ impl Api {
             ai_cli_tools: Mutex::default(),
             production_repos: crate::production::LinkedRepos::default(),
             metrics_sources: metrics::MetricsSources::default(),
+            metrics_cache: Arc::default(),
         })
     }
 
@@ -330,7 +333,14 @@ mod mcp_reads;
 mod merge;
 mod merge_patch;
 mod metrics;
-pub use metrics::{POD_CHARTS, PodHistory};
+mod metrics_cache;
+mod metrics_objects;
+pub use metrics::{NO_POD_FS, POD_CHARTS, POD_IO_CHARTS, PodHistory, TAB_QUERIES};
+pub use metrics_cache::{Fetched, MAX_IN_FLIGHT};
+pub use metrics_objects::{
+    NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, PVC_CHARTS, WORKLOAD_CHARTS,
+    no_pod_owner_reason,
+};
 mod overview;
 mod overview_capacity;
 mod overview_counts;
@@ -364,6 +374,8 @@ mod tests_kinds;
 mod tests_mcp;
 #[cfg(test)]
 mod tests_metrics;
+#[cfg(all(test, feature = "fixtures"))]
+mod tests_metrics_objects;
 #[cfg(test)]
 mod tests_net;
 #[cfg(test)]

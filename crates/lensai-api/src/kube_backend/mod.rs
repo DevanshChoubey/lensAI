@@ -59,6 +59,7 @@ mod test_support;
 mod tests_offline;
 mod topology;
 mod watches;
+mod workload_owners;
 mod write_error;
 
 use crate::apply::{ReplaceOutcome, ReplacePreview};
@@ -544,6 +545,17 @@ impl ClusterBackend for KubeBackend {
 
     fn pod_usage_now(&self, pod: &ObjectRef) -> BoxFuture<QueryResult<PodUsage>> {
         prometheus::pod_usage_now(Arc::clone(&self.cache), pod)
+    }
+
+    fn workload_pods(
+        &self,
+        workload: &ObjectRef,
+    ) -> BoxFuture<QueryResult<lensai_core::WorkloadResolution>> {
+        workload_owners::workload_pods(Arc::clone(&self.cache), workload)
+    }
+
+    fn pvc_facts(&self, claim: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::PvcFacts>> {
+        workload_owners::pvc_facts(Arc::clone(&self.cache), claim)
     }
 
     fn pod_controllers(
