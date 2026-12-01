@@ -286,14 +286,10 @@ fn one_refusal_does_not_stop_the_others_and_the_dialog_reports_each_end() {
     assert_eq!(h.state().ops_bulk(), None, "Esc closes the report");
 }
 
-#[test]
-fn on_a_protected_context_each_application_is_named_and_synced_on_its_own() {
-    // derived: rule A11 keeps an Argo CD sync confirmed as usual on production, with the name
-    // typed (`tests_wave11::argo_sync_stays_offered_on_a_protected_context`). A typed name is the
-    // object's own; the bulk dialog has no single name to type, so it sends nothing and says to
-    // sync each one on its own (left open: the mock types "N applications").
+/// staging-eu's Argo CD applications with staging-eu marked protected, every row listed.
+fn argo_protected(backend: FixtureBackend) -> H {
     let clock = Arc::new(super::tests::TestClock::default());
-    let app = App::new(Arc::new(demo()), clock, Arc::new(|| {}))
+    let app = App::new(Arc::new(backend), clock, Arc::new(|| {}))
         .with_zone(ClockZone::Utc)
         .with_protected([lensai_core::ContextId("staging-eu".to_owned())]);
     let mut h = super::tests::harness_over(app, WIDE);
@@ -311,9 +307,93 @@ fn on_a_protected_context_each_application_is_named_and_synced_on_its_own() {
     h.run_steps(3);
     h.key_press(egui::Key::Enter);
     wait_until(&mut h, "the applications", |h| shown(h, "preview-7"));
+    h
+}
+
+/// Whether the toolbar's bulk sync button is drawn: a label that ends with "Sync applications",
+/// "Sync 1 application" or "Sync N applications" (the row's and the pane's Sync end in " Sync").
+fn bulk_button_drawn(h: &H) -> bool {
+    h.query_all_by_label_contains("Sync ").any(|n| {
+        n.accesskit_node().label().is_some_and(|l| {
+            l.ends_with(" Sync applications")
+                || l.ends_with(" Sync 1 application")
+                || (l.ends_with(" applications")
+                    && l.split(" Sync ").nth(1).is_some_and(|rest| {
+                        rest.split(' ')
+                            .next()
+                            .is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()))
+                    }))
+        })
+    })
+}
+
+#[test]
+fn on_an_unprotected_context_the_bulk_sync_is_offered() {
+    // derived: owner decision 2026-12-01 changes only protected contexts; the mock at W17
+    // (`SCREENS["argo-apps"]`, `prod` false; shot design/mock-shots-w17/b02) keeps the tick column
+    // and the toolbar on staging-eu.
+    let mut h = argo(demo());
+    assert!(bulk_button_drawn(&h), "the toolbar's Sync applications");
+    assert!(shown(&h, "Tick applications to sync several at once"));
     tick(&mut h, "catalog");
-    tick(&mut h, "search");
-    bar_button(&h, "Sync 2 applications").click();
+    assert!(bulk_button_drawn(&h), "Sync 1 application");
+    assert!(!shown(
+        &h,
+        "Sync several at once: not offered on production"
+    ));
+}
+
+#[test]
+fn on_a_protected_context_there_is_no_bulk_sync() {
+    // derived: owner decision 2026-12-01 ("on protected contexts, the Argo CD bulk sync button is
+    // hidden"); the mock at W17 (`SCREENS["argo-apps"]` with `isProd(ctx())`: no tick column, no
+    // toolbar, the muted line; shot design/mock-shots-w17/b01; design/mock/NOTES.md, "Wave 17").
+    let mut h = argo_protected(demo());
+    assert!(!bulk_button_drawn(&h), "no bulk sync button");
+    assert!(
+        h.query_by_label("Select catalog").is_none(),
+        "no tick column: the ticks fed only the bulk sync"
+    );
+    assert!(!shown(&h, "Tick applications to sync several at once"));
+    assert!(h.query_by_label("Clear").is_none());
+    assert!(shown(
+        &h,
+        "Sync several at once: not offered on production. Sync each application on its own; each \
+         asks for its name typed."
+    ));
+    // Single-application sync stays (rule A11: an Argo CD sync applies only what Git holds).
+    h.get_all_by_label("catalog")
+        .next_back()
+        .expect("the row")
+        .click();
+    h.run_steps(4);
+    wait_until(&mut h, "the pane", |h| shown(h, "Application in"));
+    let sync = h
+        .query_all_by_label_contains(" Sync")
+        .rfind(|n| {
+            n.accesskit_node()
+                .label()
+                .is_some_and(|l| l.ends_with(" Sync"))
+        })
+        .expect("the pane's Sync");
+    assert!(!sync.accesskit_node().is_disabled());
+}
+
+#[test]
+fn a_bulk_confirmation_on_a_protected_context_still_sends_nothing() {
+    // derived: rule A11 keeps an Argo CD sync confirmed as usual on production, with the name
+    // typed (`tests_wave11::argo_sync_stays_offered_on_a_protected_context`). A typed name is the
+    // object's own; the bulk dialog has no single name to type, so it sends nothing and says to
+    // sync each one on its own. Since the owner decision of 2026-12-01 the list draws no bulk sync
+    // on a protected context, so this asks for the dialog directly: it stays as the backstop.
+    let backend = demo();
+    let mut h = argo_protected(backend.clone());
+    h.state_mut()
+        .request_ops(crate::screens::ops::OpsRequest::SyncMany(vec![
+            ("argocd".to_owned(), "catalog".to_owned()),
+            ("argocd".to_owned(), "search".to_owned()),
+        ]));
+    h.run_steps(3);
     wait_until(&mut h, "both dry runs", |h| {
         shown(h, "Server dry run: accepted for 2 of 2.")
     });
@@ -330,4 +410,5 @@ fn on_a_protected_context_each_application_is_named_and_synced_on_its_own() {
         .next_back()
         .expect("the dialog's button");
     assert!(go.accesskit_node().is_disabled());
+    assert!(backend.applied_patches().is_empty(), "nothing was sent");
 }

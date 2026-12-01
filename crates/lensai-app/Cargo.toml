@@ -37,6 +37,8 @@ tracing-subscriber.workspace = true
 # `wgpu` renders frames to PNG for the `screens` example; no test depends on a GPU.
 egui_kittest = { workspace = true, features = ["wgpu"] }
 lensai-api = { workspace = true, features = ["fixtures"] }
+# Builds the External Secrets objects of the Wave 17 filter tests (`CustomObject::fields`).
+serde_json.workspace = true
 
 [lints]
 workspace = true

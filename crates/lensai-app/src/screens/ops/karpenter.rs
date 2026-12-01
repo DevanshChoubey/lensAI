@@ -6,9 +6,14 @@
 //! Left out (listed in the report): the usage bars (limits and usage are text), the pending pods
 //! sitting over the pools rather than under them (the list fills the space left), zones and the
 //! disruption budget (the engine does not read them), and `NodePool` Edit.
+//!
+//! The header filter (Wave 17) narrows the pending pods, the `NodeClaims` and the `NodePools`, each
+//! table on its own; the limit notices stay. A pending pod's `NodeClaim` is not matched: no field
+//! gives it (`docs/interface-requests.md`).
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
+use super::filter::{self, Field};
 use super::scaling_lists::conditions;
 use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub};
 use crate::screens::pill::{PillTone, pill};
@@ -34,7 +39,35 @@ pub(super) fn show(
     let Some(karp) = common::tool_read(ui, &ctx.theme, &inputs.karpenter, "Karpenter", out) else {
         return;
     };
-    let rows: Vec<Row> = karp.pools.iter().map(|p| pool_row(karp, p)).collect();
+    let filter = ctx.filter().to_owned();
+    let shown = Shown {
+        pools: karp
+            .pools
+            .iter()
+            .filter(|p| filter::pool(p, &filter))
+            .collect(),
+        pending: inputs
+            .pending
+            .iter()
+            .filter(|p| filter::pending(p, &filter))
+            .collect(),
+        claims: karp
+            .claims
+            .iter()
+            .filter(|c| filter::claim(c, &filter))
+            .collect(),
+    };
+    let total = karp.pools.len() + inputs.pending.len() + karp.claims.len();
+    let count = shown.pools.len() + shown.pending.len() + shown.claims.len();
+    let field = Field {
+        noun: "Karpenter objects",
+        hint: "Filter by name, namespace, NodePool or node",
+        // The scaling read takes no namespace scope: the lists always span namespaces.
+        by_namespace: true,
+    };
+    filter::field(ui, ctx, sub, &field, (count, total));
+    let all: Vec<Row> = karp.pools.iter().map(|p| pool_row(karp, p)).collect();
+    let rows: Vec<Row> = shown.pools.iter().map(|p| pool_row(karp, p)).collect();
     let list = ListPane {
         id: "karpenter-pools",
         columns: vec![
@@ -47,12 +80,26 @@ pub(super) fn show(
         labels: ("NodePool", "Close details"),
     };
     let mut asks = Vec::new();
-    common::list_with_pane(
+    common::filtered_list_with_pane(
         ui,
         ctx,
         sub,
-        &list,
-        |ui, ctx| above(ui, ctx, karp, &inputs.pending),
+        (&list, &all),
+        |ui, ctx| {
+            notices(ui, ctx, karp);
+            if total > 0 && count == 0 {
+                let nouns = (
+                    "NodePool, pending pod or NodeClaim",
+                    "NodePools, pending pods or NodeClaims",
+                );
+                filter::no_match_unscoped(ui, ctx, nouns, total);
+                return;
+            }
+            above(ui, ctx, (karp, &inputs.pending), &shown);
+            if rows.is_empty() && !all.is_empty() {
+                filter::none_line(ui, ctx, "NodePools");
+            }
+        },
         |ui, ctx, key, _expanded, _tab| {
             if let Some(pool) = karp.pools.iter().find(|p| p.name == key) {
                 pane(ui, ctx, (karp, pool), feed, &mut asks);
@@ -109,7 +156,15 @@ fn pool_row(karp: &KarpenterInputs, pool: &NodePool) -> Row {
     }
 }
 
-fn above(ui: &mut Ui, ctx: &mut ContentCtx<'_>, karp: &KarpenterInputs, pending: &[PendingPod]) {
+/// The rows the header filter lets through, per table.
+struct Shown<'a> {
+    pools: Vec<&'a NodePool>,
+    pending: Vec<&'a PendingPod>,
+    claims: Vec<&'a NodeClaim>,
+}
+
+/// The pools at a limit: never filtered (the mock's limit notice stays).
+fn notices(ui: &mut Ui, ctx: &ContentCtx<'_>, karp: &KarpenterInputs) {
     let theme = ctx.theme;
     for pool in &karp.pools {
         let at = pool.at_limit();
@@ -134,28 +189,80 @@ fn above(ui: &mut Ui, ctx: &mut ContentCtx<'_>, karp: &KarpenterInputs, pending:
         );
         ui.add_space(8.0);
     }
-    if !pending.is_empty() {
-        common::heading(ui, &theme, "Pending pods");
-        let rows: Vec<Row> = pending
-            .iter()
-            .map(|p| Row {
-                key: format!("{}/{}", p.namespace, p.name),
-                cells: vec![
-                    Cell::Name(p.name.clone()),
-                    Cell::Muted(p.namespace.clone()),
-                    Cell::Text(format!("{}: {}", p.scheduled_reason, p.scheduled_message)),
-                ],
-            })
-            .collect();
-        let columns = vec![
-            common::column("Pod", Some(260.0), false),
-            common::column("Namespace", Some(120.0), false),
-            common::column("Scheduler says", None, false),
-        ];
-        common::table_fit(ui, ctx, ("karpenter-pending", &columns), &rows, None);
-        ui.add_space(12.0);
-    }
+}
+
+/// The pending pods and the `NodeClaims` the filter lets through, each table with its "none
+/// match" line, then the `NodePools` heading.
+fn above(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    (karp, pending): (&KarpenterInputs, &[PendingPod]),
+    shown: &Shown<'_>,
+) {
+    let theme = ctx.theme;
+    let rows: Vec<Row> = shown
+        .pending
+        .iter()
+        .map(|p| Row {
+            key: format!("{}/{}", p.namespace, p.name),
+            cells: vec![
+                Cell::Name(p.name.clone()),
+                Cell::Muted(p.namespace.clone()),
+                Cell::Text(format!("{}: {}", p.scheduled_reason, p.scheduled_message)),
+            ],
+        })
+        .collect();
+    let columns = vec![
+        common::column("Pod", Some(260.0), false),
+        common::column("Namespace", Some(120.0), false),
+        common::column("Scheduler says", None, false),
+    ];
+    filter::sub_table(
+        ui,
+        ctx,
+        ("Pending pods", "pending pods"),
+        ("karpenter-pending", &columns),
+        (&rows, pending.len()),
+    );
+    claims_table(ui, ctx, karp, &shown.claims);
     common::heading(ui, &theme, "NodePools, limits against usage");
+}
+
+/// The `NodeClaims` (the mock's table under the pools; here over them, as the list fills the
+/// space left): name, pool label, node and stage. A claim's actions stay in its pool's pane.
+fn claims_table(ui: &mut Ui, ctx: &ContentCtx<'_>, karp: &KarpenterInputs, shown: &[&NodeClaim]) {
+    let rows: Vec<Row> = shown
+        .iter()
+        .map(|c| {
+            let (tone, label) = stage(c);
+            Row {
+                key: c.name.clone(),
+                cells: vec![
+                    Cell::Name(c.name.clone()),
+                    Cell::Text(
+                        c.nodepool_label
+                            .clone()
+                            .unwrap_or_else(|| "no label".to_owned()),
+                    ),
+                    Cell::Text(c.node_name.clone().unwrap_or_else(|| "none yet".to_owned())),
+                    Cell::Pill(tone, label),
+                ],
+            }
+        })
+        .collect();
+    let columns = vec![
+        common::column("NodeClaim", Some(220.0), false),
+        common::column("NodePool", Some(160.0), false),
+        common::column("Node", None, false),
+        common::column("State", Some(140.0), false),
+    ];
+    filter::sub_table(
+        ui,
+        ctx,
+        ("NodeClaims", "NodeClaims"),
+        ("karpenter-claims", &columns),
+        (&rows, karp.claims.len()),
+    );
 }
 
 fn stage(c: &NodeClaim) -> (PillTone, String) {

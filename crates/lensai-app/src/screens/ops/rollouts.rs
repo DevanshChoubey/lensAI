@@ -7,7 +7,7 @@
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
-use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
+use super::{DetailKey, Keys, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec};
@@ -61,6 +61,8 @@ pub(super) fn show(
         states::Body::Rows { rows, .. } => rows,
     };
     let Some(shown) = filtered(ui, ctx, items) else {
+        // No rows to move over: a key pressed now is dropped, never kept for a later list.
+        sub.keys = Keys::default();
         return;
     };
     let rows: Vec<Row> = shown.iter().map(|r| row(r)).collect();
