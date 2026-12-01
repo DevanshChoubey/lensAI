@@ -75,6 +75,28 @@ Decided with the phase 1 mock (owner, 2026-12-01):
 18. **`Configured`** (set by the user, not checked yet) keeps its variant and gets its own card in
     the UI later.
 
+Decided for phase 2 (owner, 2026-12-01, with the Wave 17 mock):
+
+19. **Metrics is a tab** (Overview | Metrics) on the node, workload (Deployment, StatefulSet,
+    DaemonSet) and PVC details, like the pod detail.
+20. **Node pod count comes from kube-state-metrics.** The exact metric is `pending` until observed
+    on a real cluster (the table uses `kube_pod_info` with its `node` label).
+21. **Workload history pods** are the pods Prometheus attributes to the workload through
+    `kube_pod_owner`, with the owner chain (Deployment to ReplicaSet) resolved through the API's
+    owner references, never by name. Replaced pods are included (every ReplicaSet the Deployment
+    controls, scaled to zero or not). Without kube-state-metrics the charts are `Unsupported`
+    with the reason. Pods of ReplicaSets that no longer exist are not counted, and the UI says so.
+    The chart header's "workload total" is the workload's own query, never a sum of the drawn
+    lines. This closes open item 3.
+22. **With no metrics-server, "now" stays unknown.** No Prometheus value stands in for it. This
+    supersedes the last sentence of decision 7 ("Without metrics-server, 'now' cells may come
+    from Prometheus").
+23. **No PVC near-full notice yet**; it comes later with `PvcNearFull` (decision 9).
+24. **(The VPA filter question is handled in another change.)**
+25. **GiB is shown with tenths.** Used is rounded up; free, available and capacity are rounded
+    down, so a figure never shows more room than there is. lensAI applies the same direction to
+    the node's "memory available" in MiB (a room figure); listed for the owner to confirm.
+
 ## Networking failures this handles, and how each is diagnosed
 
 The service proxy is two hops: lensAI to the API server (the connection every other screen uses),
@@ -222,7 +244,8 @@ kube-state-metrics missing, several candidates, both sources present and disagre
 1. ~~Port-forward after `ProxyForbidden`~~: decided (decision 12).
 2. **Fuzzing.** The repo has no `cargo-fuzz` setup; the parser gets a deterministic never-panics test
    and proptest in phase 0. A fuzz target is open.
-3. **Workload targets** are `Unsupported` until IR-3 (`pod_controllers`) is wired.
+3. ~~Workload targets~~: decided (decision 21). Owners are resolved through the API's owner
+   references and matched in Prometheus by `kube_pod_owner`.
 4. **Proxy error wording** (503 bodies) is `pending` until observed on a cluster where the control
    plane cannot reach the pod network.
 5. **Exporter metric names** in the query table are `pending` (see Tests).
