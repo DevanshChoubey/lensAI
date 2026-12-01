@@ -44,6 +44,8 @@ pub(super) struct Results<'a> {
 pub(super) struct Started {
     pub(super) namespaces: Option<SystemTime>,
     pub(super) pods: Option<SystemTime>,
+    /// When the pods on screen were read, while a refresh reads them again.
+    pub(super) pods_again: Option<SystemTime>,
 }
 
 /// What the content slot needs to show a pod's detail instead of the Pods list.
@@ -120,6 +122,9 @@ fn screen(
                 return;
             }
             let edge = header_row(ui, ctx);
+            if ctx.nav.screen() == Screen::Pods {
+                ctx.set_reading_again(started.pods_again);
+            }
             match ctx.nav.screen() {
                 Screen::Namespaces => {
                     screens.show_namespaces(ui, ctx, results.namespaces, started.namespaces);
@@ -175,6 +180,12 @@ impl Edge {
             self.y,
         );
         ui.painter().set(self.shape, line);
+        if matches!(
+            ctx.header_kind(),
+            Some(crate::shell::LineKind::Connecting | crate::shell::LineKind::Rereading)
+        ) {
+            crate::skeleton::edge_sweep(ui, self.left, self.right, self.y);
+        }
         crate::shell::forget_filter_focus(ui.ctx());
     }
 }

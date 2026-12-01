@@ -6,12 +6,21 @@
 //! screen stay.
 
 use super::Running;
+use super::rereading::Stash;
+use lensai_api::Watch;
 
 impl Running {
     /// Restarts the open context's namespace, pod, deployment, node and event watches.
     pub(super) fn reconnect(&mut self) {
         let Some(id) = self.current.clone() else {
             return;
+        };
+        let now = self.clock.now();
+        self.rereading = super::rereading::Rereading {
+            pods: Stash::of(self.pods.as_ref().and_then(Watch::latest), now),
+            deployments: Stash::of(self.deployments.as_ref().and_then(Watch::latest), now),
+            nodes: Stash::of(self.nodes.as_ref().and_then(Watch::latest), now),
+            events: Stash::of(self.events.as_ref().and_then(Watch::latest), now),
         };
         self.namespaces = Some(self.api.watch_namespaces(&id));
         self.namespaces_started = Some(self.clock.now());

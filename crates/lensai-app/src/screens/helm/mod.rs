@@ -244,6 +244,7 @@ fn top(
         reduce_motion: ctx.reduce_motion,
         // The partial banner below says it.
         partial_note: false,
+        reading_again: None,
     };
     ctx.freshness_with(ui, result, &opts);
     ui.add_space(6.0);

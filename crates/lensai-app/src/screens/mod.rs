@@ -71,6 +71,9 @@ pub(crate) struct Feed<'a, T> {
     pub result: Option<&'a QueryResult<Vec<T>>>,
     /// When the app started the watch, for "Connecting for 42s".
     pub started: Option<SystemTime>,
+    /// Set while `result` is the last read kept on screen because a refresh has not answered
+    /// yet: when those rows were read (Wave 18, "Reading again").
+    pub reading_again: Option<SystemTime>,
 }
 
 /// The Helm releases read as the Helm releases screen sees it: Helm storage has no watch, so
@@ -481,11 +484,13 @@ impl Screens {
         ctx: &mut ContentCtx<'_>,
         feeds: &Feeds<'_>,
     ) {
+        ctx.set_reading_again(feeds.deployments.reading_again);
         deployments::show(ui, ctx, &mut self.deployments, feeds, &mut self.requests);
     }
 
     /// Draws the Nodes screen's body.
     pub(crate) fn show_nodes(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        ctx.set_reading_again(feeds.nodes.reading_again);
         nodes::show(ui, ctx, &mut self.nodes, feeds, &mut self.requests);
     }
 
@@ -527,6 +532,7 @@ impl Screens {
 
     /// Draws the Events screen's body.
     pub(crate) fn show_events(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        ctx.set_reading_again(feeds.events.reading_again);
         events::show(ui, ctx, &mut self.events, feeds, &mut self.requests);
     }
 
@@ -709,3 +715,5 @@ fn search_box(ui: &mut Ui, theme: &Theme, text: &mut String, hint: &str) -> Resp
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_w18;

@@ -26,6 +26,7 @@ mod hints;
 mod keys;
 mod overlays;
 mod problems;
+mod rereading;
 mod services;
 mod subject;
 mod terminals;
@@ -83,6 +84,8 @@ struct Running {
     pods: Option<Watch<PodRow>>,
     /// When the pods watch was started, for "Connecting for 42s".
     pods_started: Option<SystemTime>,
+    /// The lists a refresh is reading again, with the rows they had.
+    rereading: rereading::Rereading,
     /// The deployments of the open context in the current scope; restarted with the scope.
     deployments: Option<Watch<DeploymentRow>>,
     deployments_started: Option<SystemTime>,
@@ -162,6 +165,7 @@ impl App {
                     namespaces_started: None,
                     pods: None,
                     pods_started: None,
+                    rereading: rereading::Rereading::default(),
                     deployments: None,
                     deployments_started: None,
                     nodes: None,
@@ -353,6 +357,7 @@ impl Running {
         Started {
             namespaces: self.namespaces_started,
             pods: self.pods_started,
+            pods_again: self.rereading.pods.at(),
         }
     }
 
@@ -364,6 +369,11 @@ impl Running {
         }
         let views = self.context_views();
         let (namespaces, pods, deployments, nodes, events) = self.latest_lists();
+        // A list read again after a refresh keeps the rows it had until the new answer arrives.
+        let (pods, pods_again) = self.rereading.pods.keep(pods);
+        let (deployments, deployments_again) = self.rereading.deployments.keep(deployments);
+        let (nodes, nodes_again) = self.rereading.nodes.keep(nodes);
+        let (events, events_again) = self.rereading.events.keep(events);
         let started = self.started();
         let screen_now = self.shell.current().screen();
         let (latest4, latest6) = (self.w4.latest(screen_now), self.w6.latest());
@@ -387,14 +397,26 @@ impl Running {
         };
         let feeds = Feeds {
             api,
-            pods: feed_of(self.pods.as_ref(), pods.as_deref(), self.pods_started),
+            pods: feed_of(
+                self.pods.as_ref(),
+                pods.as_deref(),
+                (self.pods_started, pods_again),
+            ),
             deployments: feed_of(
                 self.deployments.as_ref(),
                 deployments.as_deref(),
-                self.deployments_started,
+                (self.deployments_started, deployments_again),
             ),
-            nodes: feed_of(self.nodes.as_ref(), nodes.as_deref(), self.nodes_started),
-            events: feed_of(self.events.as_ref(), events.as_deref(), self.events_started),
+            nodes: feed_of(
+                self.nodes.as_ref(),
+                nodes.as_deref(),
+                (self.nodes_started, nodes_again),
+            ),
+            events: feed_of(
+                self.events.as_ref(),
+                events.as_deref(),
+                (self.events_started, events_again),
+            ),
             problems: self.problems.as_ref().and_then(|(_, p)| p.as_ref()),
             kind: w4.kind,
             kind_detail: w4.kind_detail,
@@ -698,12 +720,13 @@ impl Running {
 fn feed_of<'a, T>(
     watch: Option<&'a Watch<T>>,
     result: Option<&'a QueryResult<Vec<T>>>,
-    started: Option<SystemTime>,
+    (started, reading_again): (Option<SystemTime>, Option<SystemTime>),
 ) -> Feed<'a, T> {
     Feed {
         watch,
         result,
         started,
+        reading_again,
     }
 }
 
