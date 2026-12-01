@@ -171,6 +171,11 @@ pub(crate) fn crest_color(t: f32, tokens: &Tokens) -> Color32 {
     )
 }
 
+/// The header's freshness edge in the reduced pulse: the edge colour at the pulse's opacity.
+pub(crate) fn edge_pulse(now: SystemTime, tokens: &Tokens) -> Color32 {
+    tokens.edge.gamma_multiply(pulse_opacity(now))
+}
+
 /// The crest on the header's freshness edge: `transparent 47%, edge 49.7%, edge 50.3%,
 /// transparent 52%` (a quiet line that carries the same crest).
 pub(crate) fn edge_color(t: f32, tokens: &Tokens) -> Color32 {

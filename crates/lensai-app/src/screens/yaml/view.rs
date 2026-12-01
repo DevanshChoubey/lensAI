@@ -199,7 +199,7 @@ fn left_pane(ui: &mut Ui, theme: &Theme, editor: &mut Editor) {
             let region = crate::skeleton::Region {
                 what: "the object",
                 from: &editor.target.context.0,
-                since: None,
+                since: Some(editor.asked),
             };
             crate::skeleton::block(ui, theme, &region, (12, true));
         }

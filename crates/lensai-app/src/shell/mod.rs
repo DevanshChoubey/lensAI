@@ -334,7 +334,7 @@ impl ContentCtx<'_> {
             connecting_since,
             reduce_motion: self.reduce_motion,
             partial_note: true,
-            reading_again: None,
+            reading_again: self.reading_again.take(),
         };
         self.freshness_with(ui, result, &opts);
     }

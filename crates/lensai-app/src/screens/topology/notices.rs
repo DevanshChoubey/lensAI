@@ -106,7 +106,12 @@ fn button(ui: &mut Ui, theme: &Theme, label: &str) -> bool {
 /// Some of the six watches have not answered: nothing is drawn as current, and the card names
 /// the kinds still waited for (the mock's "connecting" state). Not an empty cluster, not a
 /// refusal (rule A1).
-pub(super) fn connecting(ui: &mut Ui, theme: &Theme, context: &str, waiting: &[String]) {
+pub(super) fn connecting(
+    ui: &mut Ui,
+    theme: &Theme,
+    context: &str,
+    (waiting, since): (&[String], Option<std::time::SystemTime>),
+) {
     let names: Vec<String> = waiting.iter().map(|k| words::plural(k)).collect();
     let still = if names.is_empty() {
         String::new()
@@ -118,7 +123,7 @@ pub(super) fn connecting(ui: &mut Ui, theme: &Theme, context: &str, waiting: &[S
     let region = crate::skeleton::Region {
         what: "the topology",
         from: context,
-        since: None,
+        since,
     };
     crate::skeleton::block(ui, theme, &region, (6, false));
     ui.add_space(8.0);

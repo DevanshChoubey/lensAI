@@ -267,18 +267,26 @@ pub(crate) fn caption(ui: &mut Ui, theme: &Theme, words: &str) {
 
 /// The crest on the header's freshness edge while it is connecting or reading again (owner
 /// decision 2): a quiet line segment drawn over the dashed edge from `left` to `right` at `y`,
-/// from the same screen-space function as every bar. Nothing moves in the reduced mode, so
-/// nothing is drawn and no repaint is asked for.
+/// from the same screen-space function as every bar. In the reduced mode the whole line breathes
+/// with the slow pulse instead (owner decision 3), and asks for the pulse's repaints.
 #[expect(
     clippy::float_arithmetic,
     reason = "points on the screen for the crest (rule A8)"
 )]
 pub(crate) fn edge_sweep(ui: &Ui, left: f32, right: f32, y: f32) {
     let environment = env(ui.ctx());
-    if environment.motion != Motion::Full {
+    let tokens = crest::Tokens::of(ui.visuals().dark_mode);
+    if environment.motion == Motion::Pulse {
+        // Reduced motion: the whole edge breathes with the placeholders (owner decision 3),
+        // drawn as one line, no crest travels along it.
+        ui.painter().rect_filled(
+            Rect::from_min_max(egui::pos2(left, y - 1.0), egui::pos2(right, y + 1.0)),
+            0.0,
+            crest::edge_pulse(environment.now, &tokens),
+        );
+        note_visible(ui.ctx());
         return;
     }
-    let tokens = crest::Tokens::of(ui.visuals().dark_mode);
     let screen = ui.ctx().content_rect();
     let phase = crest::phase(environment.now);
     let step = 3.0_f32;

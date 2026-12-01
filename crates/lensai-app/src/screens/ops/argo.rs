@@ -24,6 +24,7 @@ use lensai_core::{
     ArgoAppDetail, ArgoAppRow, AutoSync, Initiator, OperatorFamily, QueryResult, Reported,
 };
 use std::collections::BTreeSet;
+use std::time::SystemTime;
 
 const ICON: &str = egui_phosphor::regular::GIT_BRANCH;
 
@@ -40,6 +41,7 @@ pub(super) fn show(
     }
     let listing = feed.argo.as_ref();
     let result = listing.and_then(|l| l.result);
+    ctx.set_reading_again(listing.and_then(|l| l.reading_again));
     ctx.list_freshness_line(
         ui,
         result,
@@ -48,21 +50,9 @@ pub(super) fn show(
     );
     ui.add_space(12.0);
     let theme = ctx.theme;
-    let name = ctx
-        .context()
-        .map_or("this context", |c| c.name.as_str())
-        .to_owned();
-    let apps = match states::classify(result) {
-        states::Body::Connecting => {
-            return states::connecting(ui, &theme, "Argo CD applications", &name);
-        }
-        states::Body::Forbidden(error) | states::Body::Failed(error) => {
-            return states::failed(ui, &theme, "Argo CD applications", &name, error);
-        }
-        states::Body::Unsupported(reason) => {
-            return states::unsupported(ui, &theme, "Argo CD applications", reason);
-        }
-        states::Body::Rows { rows, .. } => rows,
+    let started = listing.and_then(|l| l.started);
+    let Some(apps) = apps_or_state(ui, ctx, feed, (result, started)) else {
+        return;
     };
     if apps.is_empty() {
         states::empty(ui, &theme, "Argo CD applications", "this scope", true);
@@ -112,6 +102,33 @@ pub(super) fn show(
          controller. lensAI shows them as reported. Click a row for its details; double click \
          for the full page.",
     );
+}
+
+/// The applications to draw, or `None` after drawing the loading, failed or unsupported state.
+fn apps_or_state<'a>(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    feed: &OpsFeed<'_>,
+    (result, since): (Option<&'a QueryResult<Vec<ArgoAppRow>>>, Option<SystemTime>),
+) -> Option<&'a [ArgoAppRow]> {
+    let theme = ctx.theme;
+    let name = ctx.context().map_or("this context", |c| c.name.as_str());
+    match states::classify(result) {
+        states::Body::Connecting => {
+            let title = ("Argo CD applications", name);
+            states::loading(ui, &theme, title, &columns(!protected(feed)), since);
+            None
+        }
+        states::Body::Forbidden(error) | states::Body::Failed(error) => {
+            states::failed(ui, &theme, "Argo CD applications", name, error);
+            None
+        }
+        states::Body::Unsupported(reason) => {
+            states::unsupported(ui, &theme, "Argo CD applications", reason);
+            None
+        }
+        states::Body::Rows { rows, .. } => Some(rows),
+    }
 }
 
 /// The line in place of the bulk toolbar on a protected context (the mock's `prod-bulk` line).

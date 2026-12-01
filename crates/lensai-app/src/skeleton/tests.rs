@@ -78,3 +78,34 @@ fn two_skeletons_at_the_same_clock_show_the_same_phase_at_the_same_screen_point(
     );
     assert_ne!(first, crest::crest_at(point, screen, at(0), &tokens));
 }
+
+#[test]
+fn the_header_edge_pulses_in_reduced_motion_instead_of_standing_still() {
+    // provenance: derived from owner decision 3 (docs/plans/wave-18.md): reduced motion is the
+    // slow pulse, not still, on every moving thing, the header edge included. A frame whose only
+    // moving thing is the edge asks for 33 ms in full motion and 100 ms in the pulse.
+    for (reduced, expected) in [(false, FULL_REPAINT), (true, PULSE_REPAINT)] {
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(400.0, 100.0))
+            .build_ui(move |ui| {
+                begin_frame(ui.ctx(), UNIX_EPOCH, reduced);
+                edge_sweep(ui, 0.0, 300.0, 50.0);
+                assert_eq!(requested_repaint(ui.ctx()), Some(expected));
+            });
+        harness.run_steps(2);
+    }
+}
+
+#[test]
+fn the_edge_pulse_is_the_edge_colour_at_the_pulses_opacity() {
+    // provenance: derived from the mock's `--skop` (0.74 + 0.2 cos over 2.8 s): the edge colour's
+    // alpha scales between 0.54 and 0.94 of the token's, crest of the cosine at 0 ms and its
+    // trough at 1400 ms.
+    let tokens = crest::Tokens::of(false);
+    let at = |ms: u64| UNIX_EPOCH + Duration::from_millis(ms);
+    let high = crest::edge_pulse(at(0), &tokens);
+    let low = crest::edge_pulse(at(1400), &tokens);
+    assert!(high.a() > low.a(), "{high:?} against {low:?}");
+    assert_eq!(high, crest::edge_pulse(at(2800), &tokens), "one period");
+    assert!(high.a() < tokens.edge.a(), "never above the token");
+}

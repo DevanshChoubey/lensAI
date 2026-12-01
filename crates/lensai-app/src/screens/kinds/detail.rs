@@ -188,7 +188,7 @@ fn body(ui: &mut Ui, ctx: &ContentCtx<'_>, read: Option<&DetailRead>, event: &mu
     let theme = &ctx.theme;
     let context = ctx.context().map_or("this context", |c| c.name.as_str());
     let Some(read) = read else {
-        reading(ui, theme, context);
+        reading(ui, theme, context, None);
         return;
     };
     ctx.freshness_line(ui, read.result.as_ref(), "this object", None);
@@ -200,7 +200,7 @@ fn body(ui: &mut Ui, ctx: &ContentCtx<'_>, read: Option<&DetailRead>, event: &mu
             "The read stopped before it answered",
             "Nothing is shown, because nothing was read. Select the row again to read it.",
         ),
-        None => reading(ui, theme, context),
+        None => reading(ui, theme, context, Some(read.asked)),
         Some(QueryResult::Value(snapshot)) => {
             if let ResultScope::Partial { missing } = &snapshot.scope {
                 states::partial_notice(ui, theme, "details", missing);
@@ -234,7 +234,7 @@ fn card(ui: &mut Ui, theme: &Theme, tone: CardTone, title: &str, line: &str) {
         });
 }
 
-fn reading(ui: &mut Ui, theme: &Theme, context: &str) {
+fn reading(ui: &mut Ui, theme: &Theme, context: &str, asked: Option<std::time::SystemTime>) {
     ui.add_space(12.0);
     Frame::new()
         .inner_margin(Margin::symmetric(16, 0))
@@ -242,7 +242,7 @@ fn reading(ui: &mut Ui, theme: &Theme, context: &str) {
             let region = crate::skeleton::Region {
                 what: "the details",
                 from: context,
-                since: None,
+                since: asked,
             };
             crate::skeleton::block(ui, theme, &region, (8, false));
         });

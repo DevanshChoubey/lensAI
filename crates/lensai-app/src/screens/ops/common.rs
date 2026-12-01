@@ -743,12 +743,13 @@ pub(super) fn scaling_inputs<'a>(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
     feed: &super::OpsFeed<'a>,
-    what: &str,
+    (what, columns): (&str, &[crate::screens::table::Column]),
 ) -> Option<&'a lensai_core::ScalingInputs> {
     use crate::screens::states;
     use lensai_core::QueryResult;
     let snap = feed.scaling.as_ref();
     let result = snap.and_then(|s| s.result);
+    ctx.set_reading_again(snap.and_then(|s| s.reading_again));
     ctx.freshness_line(ui, result, what, snap.and_then(|s| s.started));
     ui.add_space(6.0);
     snapshot_bar(ui, &ctx.theme, "Scaling");
@@ -759,7 +760,13 @@ pub(super) fn scaling_inputs<'a>(
         .to_owned();
     match result {
         None => {
-            states::connecting(ui, &theme, what, &name);
+            states::loading(
+                ui,
+                &theme,
+                (what, &name),
+                columns,
+                snap.and_then(|s| s.started),
+            );
             None
         }
         Some(QueryResult::Unsupported { reason }) => {

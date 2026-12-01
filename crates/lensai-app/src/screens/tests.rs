@@ -30,7 +30,7 @@ pub(super) fn info(name: &str) -> ContextInfo {
     }
 }
 
-pub(super) fn pod(ns: &str, name: &str, status: &str, restarts: u32) -> PodRow {
+pub(crate) fn pod(ns: &str, name: &str, status: &str, restarts: u32) -> PodRow {
     PodRow {
         namespace: ns.to_owned(),
         name: name.to_owned(),
@@ -65,7 +65,7 @@ pub(crate) fn lab(pods: Vec<Step<PodRow>>) -> FixtureBackend {
     FixtureBackend::new(vec![(info("lab"), scenario)])
 }
 
-pub(super) fn rows(rows: Vec<PodRow>) -> Step<PodRow> {
+pub(crate) fn rows(rows: Vec<PodRow>) -> Step<PodRow> {
     Step::Rows(rows, ResultScope::Complete)
 }
 

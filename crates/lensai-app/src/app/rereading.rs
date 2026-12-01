@@ -5,7 +5,9 @@
 
 use crate::screens::Feed;
 use lensai_api::Watch;
-use lensai_core::{DeploymentRow, EventRow, Freshness, NodeRow, PodRow, QueryResult};
+use lensai_core::{
+    DeploymentRow, EventRow, Freshness, NamespaceRow, NodeRow, PodRow, Problem, QueryResult,
+};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -20,23 +22,29 @@ impl<T> Default for Stash<T> {
     }
 }
 
+/// When a held result's rows were read: `now` for a live one, the time it carries otherwise.
+/// `None` for a result with no rows to show (a failure, an unsupported answer).
+pub(super) fn read_at<T>(result: &QueryResult<T>, now: SystemTime) -> Option<SystemTime> {
+    match result {
+        QueryResult::Value(snapshot) => Some(match snapshot.freshness {
+            Freshness::Live => now,
+            Freshness::Stale { since } => since,
+            Freshness::Snapshot { at } => at,
+        }),
+        QueryResult::Unsupported { .. } | QueryResult::Error(_) => None,
+    }
+}
+
 impl<T> Stash<T> {
     /// Holds `latest` when it holds rows. A failure or an unsupported answer is not kept: a
-    /// refresh after one of those has nothing to show, so it reads as a first read again.
+    /// refresh after one of those has nothing to show, so it reads as a first read again. With
+    /// no new answer (a second refresh before the first one answered) the rows held before stay.
     /// `now` is when the rows were last known to be current, if they were live.
-    pub(super) fn of(latest: Latest<T>, now: SystemTime) -> Self {
-        let kept = latest.and_then(|result| {
-            let at = match &*result {
-                QueryResult::Value(snapshot) => match snapshot.freshness {
-                    Freshness::Live => now,
-                    Freshness::Stale { since } => since,
-                    Freshness::Snapshot { at } => at,
-                },
-                QueryResult::Unsupported { .. } | QueryResult::Error(_) => return None,
-            };
-            Some((result, at))
-        });
-        Self(kept)
+    pub(super) fn hold(&mut self, latest: Latest<T>, now: SystemTime) {
+        let Some(result) = latest else {
+            return;
+        };
+        self.0 = read_at(&*result, now).map(|at| (result, at));
     }
 
     /// The result to show this frame and, when it is the kept one, when its rows were read. A
@@ -52,26 +60,57 @@ impl<T> Stash<T> {
         }
     }
 
+    /// The kept rows and when they were read, if any are kept.
+    pub(super) fn kept(&self) -> Option<(Arc<QueryResult<Vec<T>>>, SystemTime)> {
+        self.0
+            .as_ref()
+            .map(|(result, at)| (Arc::clone(result), *at))
+    }
+
     /// When the kept rows were read, if any are kept.
     pub(super) fn at(&self) -> Option<SystemTime> {
         self.0.as_ref().map(|(_, at)| *at)
+    }
+
+    /// Forgets the kept rows: they belong to a context or scope that is gone.
+    pub(super) fn clear(&mut self) {
+        self.0 = None;
     }
 }
 
 /// The lists a refresh reads again.
 #[derive(Default)]
 pub(super) struct Rereading {
+    pub(super) namespaces: Stash<NamespaceRow>,
+    pub(super) problems: Stash<Problem>,
     pub(super) pods: Stash<PodRow>,
     pub(super) deployments: Stash<DeploymentRow>,
     pub(super) nodes: Stash<NodeRow>,
     pub(super) events: Stash<EventRow>,
 }
 
+impl Rereading {
+    /// Forgets every kept list: the context changed, so none of the rows are this context's.
+    pub(super) fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Forgets the lists the namespace scope restarts: their kept rows are of the old scope.
+    pub(super) fn clear_scoped(&mut self) {
+        self.problems.clear();
+        self.pods.clear();
+        self.deployments.clear();
+        self.events.clear();
+    }
+}
+
 impl super::Running {
     /// The latest result of each list watch, and for each of the four lists a refresh reads again,
-    /// when the rows shown were read: those rows stay until the new answer arrives.
+    /// when the rows shown were read: those rows stay until the new answer arrives. The
+    /// namespaces stay the same way ([`Started::namespaces_again`]).
     pub(super) fn kept_lists(&mut self) -> (super::Lists, [Option<SystemTime>; 4]) {
         let (namespaces, pods, deployments, nodes, events) = self.latest_lists();
+        let (namespaces, _) = self.rereading.namespaces.keep(namespaces);
         let (pods, pods_again) = self.rereading.pods.keep(pods);
         let (deployments, deployments_again) = self.rereading.deployments.keep(deployments);
         let (nodes, nodes_again) = self.rereading.nodes.keep(nodes);

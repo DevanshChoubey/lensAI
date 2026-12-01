@@ -117,6 +117,7 @@ impl Rig {
                 reading_again: None,
             },
             problems: self.problem_result.as_ref(),
+            problems_again: None,
             kind: None,
             kind_detail: None,
             secrets: None,

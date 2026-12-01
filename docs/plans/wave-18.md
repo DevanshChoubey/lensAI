@@ -12,8 +12,8 @@ is kept, what waits, and the checks the build made.
    shared clock, so every skeleton shows the same continuous sweep.
 2. **The header's freshness edge sweeps while connecting.**
 3. **Reduce motion.** Settings > Appearance > "Reduce motion": Follow system, Reduce, Full motion.
-   Reduced means no sweep and a slow opacity pulse at 10 fps; it also stops the live dot and
-   spinners. "Follow system" is claimed only on platforms where egui/winit report the OS setting;
+   Reduced means no sweep and a slow opacity pulse at 10 fps; it also stops the live dot (the app
+   has no spinners). "Follow system" is claimed only on platforms where egui/winit report the OS setting;
    where they do not, it behaves as Full motion and the hint says the OS setting is not reported
    (see "Follow system, per platform"). Persisted like the other Appearance settings
    (`appearance.reduce_motion` in `settings.toml`).

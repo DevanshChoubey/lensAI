@@ -122,3 +122,54 @@ fn no_skeleton_visible_means_no_animation_repaint() {
     h.run_steps(3);
     assert_eq!(skeleton::requested_repaint(&h.ctx), None);
 }
+
+/// Opens the first context's Pods screen, reads one pod, then refreshes with the new read held
+/// back: the rows stay and the freshness edge is the only thing that moves ("Reading again").
+fn reading_again_on_pods(settings: Settings) -> H {
+    let gate = lensai_api::Gate::new();
+    let script = vec![
+        Step::Until(gate.clone()),
+        crate::screens::tests::rows(vec![crate::screens::tests::pod(
+            "web", "web-1", "Running", 0,
+        )]),
+    ];
+    let (mut h, _store, _clock) = with(settings, crate::screens::tests::lab(script));
+    gate.open();
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num1);
+    wait_until(&mut h, "the namespaces answer", |h| {
+        has_label(h, "Live, watching")
+    });
+    h.get_all_by_label("Pods")
+        .next()
+        .expect("a Pods entry")
+        .click();
+    wait_until(&mut h, "the pod", |h| {
+        h.query_all_by_label_contains("web-1").next().is_some()
+    });
+    gate.close();
+    h.key_press(egui::Key::F5);
+    h.run_steps(3);
+    h.get_by_label_contains("Reading again");
+    h
+}
+
+#[test]
+fn reading_again_moves_the_header_edge_and_asks_for_repaints_in_both_modes() {
+    // provenance: derived from owner decision 3 (reduced motion is the slow pulse, not still) and
+    // decision 2 (the header edge moves while connecting or reading again). With rows kept there
+    // is no skeleton on screen, so the edge is the only thing asking for frames.
+    let h = reading_again_on_pods(Settings::default());
+    assert_eq!(
+        skeleton::requested_repaint(&h.ctx),
+        Some(Duration::from_millis(33))
+    );
+    let h = reading_again_on_pods(Settings {
+        reduce_motion: ReduceMotion::Reduce,
+        ..Settings::default()
+    });
+    assert_eq!(
+        skeleton::requested_repaint(&h.ctx),
+        Some(Duration::from_millis(100)),
+        "the pulse on the edge asks for 10 frames a second"
+    );
+}

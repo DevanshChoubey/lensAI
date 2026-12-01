@@ -46,6 +46,8 @@ pub(super) struct Started {
     pub(super) pods: Option<SystemTime>,
     /// When the pods on screen were read, while a refresh reads them again.
     pub(super) pods_again: Option<SystemTime>,
+    /// When the namespaces on screen were read, while a refresh reads them again.
+    pub(super) namespaces_again: Option<SystemTime>,
 }
 
 /// What the content slot needs to show a pod's detail instead of the Pods list.
@@ -127,6 +129,7 @@ fn screen(
             }
             match ctx.nav.screen() {
                 Screen::Namespaces => {
+                    ctx.set_reading_again(started.namespaces_again);
                     screens.show_namespaces(ui, ctx, results.namespaces, started.namespaces);
                 }
                 Screen::Pods => match beside {

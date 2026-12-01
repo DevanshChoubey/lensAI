@@ -358,6 +358,7 @@ impl Running {
             namespaces: self.namespaces_started,
             pods: self.pods_started,
             pods_again: self.rereading.pods.at(),
+            namespaces_again: self.rereading.namespaces.at(),
         }
     }
 
@@ -373,6 +374,7 @@ impl Running {
         }
         let views = self.context_views();
         let (lists, again) = self.kept_lists();
+        let kept_problems = self.kept_problems();
         let started = self.started();
         let screen_now = self.shell.current().screen();
         let (latest4, latest6) = (self.w4.latest(screen_now), self.w6.latest());
@@ -407,7 +409,12 @@ impl Running {
             deployments: list_feeds.deployments,
             nodes: list_feeds.nodes,
             events: list_feeds.events,
-            problems: self.problems.as_ref().and_then(|(_, p)| p.as_ref()),
+            problems: self
+                .problems
+                .as_ref()
+                .and_then(|(_, p)| p.as_ref())
+                .or(kept_problems.as_ref().map(|(result, _)| &**result)),
+            problems_again: kept_problems.as_ref().map(|(_, at)| *at),
             kind: w4.kind,
             kind_detail: w4.kind_detail,
             secrets: w4.secrets,
@@ -597,6 +604,8 @@ impl Running {
                     self.detail = None;
                 }
                 self.scope = scope;
+                // Rows kept for a refresh were read in the old scope (rule A1).
+                self.rereading.clear_scoped();
                 self.start_pods();
                 self.start_deployments();
                 self.start_events();
@@ -644,6 +653,8 @@ impl Running {
         self.nodes = None;
         self.events = None;
         self.problems = None;
+        // Rows kept for a refresh were the old context's (rule A1).
+        self.rereading.clear();
         self.detail = None;
         self.w5.context_changed();
         // Everything the Wave 4 screens had open was the old context's; discovery is asked again.

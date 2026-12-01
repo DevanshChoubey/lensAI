@@ -24,6 +24,27 @@ use lensai_core::{
     TriggerAuth, VpaDetail, VpaRange,
 };
 
+/// The `ScaledObjects` list's columns.
+fn keda_columns() -> Vec<crate::screens::table::Column> {
+    vec![
+        common::column("ScaledObject", None, false),
+        common::column("Target", Some(220.0), true),
+        common::column("Triggers", Some(200.0), false),
+        common::column("Replicas", Some(90.0), true),
+        common::column("State", Some(170.0), false),
+    ]
+}
+
+/// The VPA list's columns.
+fn vpa_columns() -> Vec<crate::screens::table::Column> {
+    vec![
+        common::column("VPA", None, false),
+        common::column("Target", Some(220.0), true),
+        common::column("Update mode", Some(130.0), false),
+        common::column("Recommendation", Some(200.0), false),
+    ]
+}
+
 /// KEDA: the trigger authentications, then the `ScaledObjects` with a pane each.
 pub(super) fn keda(
     ui: &mut Ui,
@@ -32,7 +53,8 @@ pub(super) fn keda(
     feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
-    let Some(inputs) = common::scaling_inputs(ui, ctx, feed, "KEDA scalers") else {
+    let Some(inputs) = common::scaling_inputs(ui, ctx, feed, ("KEDA scalers", &keda_columns()))
+    else {
         return;
     };
     let Some(keda) = common::tool_read(ui, &ctx.theme, &inputs.keda, "KEDA", out) else {
@@ -62,13 +84,7 @@ pub(super) fn keda(
     let rows: Vec<Row> = objects.iter().map(|o| object_row(o)).collect();
     let list = ListPane {
         id: "keda-objects",
-        columns: vec![
-            common::column("ScaledObject", None, false),
-            common::column("Target", Some(220.0), true),
-            common::column("Triggers", Some(200.0), false),
-            common::column("Replicas", Some(90.0), true),
-            common::column("State", Some(170.0), false),
-        ],
+        columns: keda_columns(),
         rows: &rows,
         labels: ("ScaledObject", "Close details"),
     };
@@ -430,7 +446,9 @@ pub(super) fn vpa(
     feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
-    let Some(inputs) = common::scaling_inputs(ui, ctx, feed, "vertical recommendations") else {
+    let Some(inputs) =
+        common::scaling_inputs(ui, ctx, feed, ("vertical recommendations", &vpa_columns()))
+    else {
         return;
     };
     let Some(vpas) = common::tool_read(ui, &ctx.theme, &inputs.vpas, "VPA", out) else {
@@ -449,12 +467,7 @@ pub(super) fn vpa(
     let rows: Vec<Row> = shown.iter().map(|v| vpa_row(v)).collect();
     let list = ListPane {
         id: "vpa-list",
-        columns: vec![
-            common::column("VPA", None, false),
-            common::column("Target", Some(220.0), true),
-            common::column("Update mode", Some(130.0), false),
-            common::column("Recommendation", Some(200.0), false),
-        ],
+        columns: vpa_columns(),
         rows: &rows,
         labels: ("VerticalPodAutoscaler", "Close details"),
     };

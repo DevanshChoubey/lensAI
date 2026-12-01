@@ -7,6 +7,7 @@ use crate::screens::states::{self, Tone};
 use crate::theme::{self, Theme};
 use egui::Ui;
 use lensai_core::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot};
+use std::time::SystemTime;
 
 /// The value of `read` when there is one; otherwise draws the state it is in and returns `None`.
 /// A partial value is returned after its banner (`what` names it in the banner's words).
@@ -15,11 +16,11 @@ pub(super) fn value_or_notice<'a, T>(
     theme: &Theme,
     read: &'a Read<T>,
     what: &str,
-    context: &str,
+    (context, asked): (&str, SystemTime),
 ) -> Option<&'a Snapshot<T>> {
     match &read.state {
         ReadState::Pending => {
-            reading(ui, theme, what, context);
+            reading(ui, theme, (what, context), asked);
             None
         }
         ReadState::Lost => {
@@ -47,13 +48,13 @@ pub(super) fn value_or_notice<'a, T>(
 }
 
 /// Waiting for the first answer (Wave 18): bars where the text will be, and the label "Reading
-/// <what> from <context>... N s" (hidden for 2 s, amber from 15 s). The pane has no start time of
-/// its own, so the first frame it was drawn counts.
-fn reading(ui: &mut Ui, theme: &Theme, what: &str, context: &str) {
+/// <what> from <context>... N s" (hidden for 2 s, amber from 15 s). `asked` is when the read was
+/// sent: the seconds are the wait for the answer.
+fn reading(ui: &mut Ui, theme: &Theme, (what, context): (&str, &str), asked: SystemTime) {
     let region = crate::skeleton::Region {
         what,
         from: context,
-        since: None,
+        since: Some(asked),
     };
     crate::skeleton::block(ui, theme, &region, (8, what.contains("YAML")));
 }

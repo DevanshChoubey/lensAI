@@ -191,6 +191,10 @@ pub struct PodDetailScreen {
     target: ObjectRef,
     pod: Read<PodDetail>,
     yaml: Read<String>,
+    /// When the pod and its YAML were asked for, for the loading labels' "N s" (the wait for the
+    /// answer, not the first frame the pane was drawn).
+    pod_asked: SystemTime,
+    yaml_asked: SystemTime,
     /// Where the YAML's lines are, worked out once when it arrives.
     yaml_lines: yaml::Lines,
     events: Watch<EventRow>,
@@ -230,6 +234,8 @@ impl PodDetailScreen {
         Self {
             pod: Read::start(api.get_pod(context, namespace, name)),
             yaml: Read::start(api.get_yaml(&target)),
+            pod_asked: now,
+            yaml_asked: now,
             yaml_lines: yaml::Lines::default(),
             events,
             events_since: now,
@@ -261,13 +267,15 @@ impl PodDetailScreen {
     /// Reads the pod and its YAML again. What was shown stays, marked "reading again", until the
     /// new answer replaces it (Wave 18, owner decision 5): the line says when it was read, so it
     /// is not taken for current (rule A2). The events watch keeps running.
-    pub fn refresh(&mut self, api: &Api) {
+    pub fn refresh(&mut self, api: &Api, now: SystemTime) {
         let context = &self.target.context;
         if let Some(namespace) = &self.target.namespace {
             self.pod
                 .restart(api.get_pod(context, namespace, &self.target.name));
         }
         self.yaml.restart(api.get_yaml(&self.target));
+        self.pod_asked = now;
+        self.yaml_asked = now;
     }
 
     fn poll(&mut self) {
@@ -869,3 +877,5 @@ pub(super) fn card_frame(theme: &Theme) -> Frame {
 mod tests;
 #[cfg(test)]
 mod tests_metrics;
+#[cfg(test)]
+mod tests_w18;

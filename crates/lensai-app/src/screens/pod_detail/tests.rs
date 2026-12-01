@@ -442,7 +442,7 @@ fn a_refresh_keeps_the_pod_on_screen_and_says_it_is_reading_again() {
         h.query_by_label("Containers").is_some()
     });
     let bare = h.state_mut();
-    bare.screen.refresh(&bare.api);
+    bare.screen.refresh(&bare.api, lensai_api::fixture_epoch());
     assert!(
         matches!(
             bare.screen.pod.state,
@@ -463,7 +463,7 @@ fn the_line_of_a_pod_read_again_names_when_the_shown_pod_was_read() {
         h.query_by_label("Containers").is_some()
     });
     let bare = h.state_mut();
-    bare.screen.refresh(&bare.api);
+    bare.screen.refresh(&bare.api, lensai_api::fixture_epoch());
     bare.clock.0.store(12, Ordering::SeqCst);
     let view = DetailView {
         theme: Theme::light(),
