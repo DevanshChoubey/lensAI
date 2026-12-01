@@ -15,11 +15,11 @@ pub use chart::{
 };
 pub use convert::{
     FailureVerdict, MetricAnswer, classify_failure, convert_range, convert_range_with_dropped,
-    present_names,
+    present_counts, present_names,
 };
 pub use queries::{
-    ProbeVerdict, QueryRefusal, RequiredSeries, probe_promql, probe_verdict, promql,
-    rate_window_seconds, required_series,
+    ProbeVerdict, QueryRefusal, RequiredSeries, probe_promql, probe_unlabelled_promql,
+    probe_verdict, probe_verdict_counted, promql, rate_window_seconds, required_series,
 };
 pub(crate) use source::candidate;
 pub use source::{SourceCheck, check_failure, query_failure, wants_port_forward_review};

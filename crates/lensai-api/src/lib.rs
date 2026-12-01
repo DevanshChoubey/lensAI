@@ -85,8 +85,9 @@ pub use metrics::{
     ChartHeader, ChartLine, ChartModel, FailureVerdict, GapKind, GapSpan, Hover, HoverRow,
     MetricAnswer, ProbeVerdict, QueryRefusal, RangeReply, RequiredSeries, SourceCheck, StartReason,
     build_chart, check_failure, classify_failure, convert_range, convert_range_with_dropped,
-    present_names, probe_promql, probe_verdict, promql, query_failure, rate_window_seconds,
-    required_series, wants_port_forward_review,
+    present_counts, present_names, probe_promql, probe_unlabelled_promql, probe_verdict,
+    probe_verdict_counted, promql, query_failure, rate_window_seconds, required_series,
+    wants_port_forward_review,
 };
 pub use node_shell::{
     DEFAULT_NODE_SHELL_IMAGE, MANAGED_BY_LABEL, MANAGED_BY_VALUE, NODE_SHELL_LABEL,
