@@ -1085,10 +1085,10 @@ two styles can be compared:
 2. **No fake values (A1).** Bars only, no status colours, no ring arc, no chart line, no histogram bars. Rows fade.
 3. **A stuck load is never silent.** The label after 2 s, amber after 15 s. After the timeouts the normal error state
    replaces the skeleton: one-shot reads (a pane, YAML, Helm values) end at the request timeout, 8 s by default
-   (`lensai-kube` `DEFAULT_TIMEOUT_SECS`, Settings > Clusters, 1 to 120 s), with "Couldn't read the pod" and Read
-   again; watches keep connecting with the slow note, and a dropped connection becomes "Disconnected" with the app's
-   existing failure card ("Cannot reach staging-eu" / "No pods are shown, because none of them would be current.") and
-   Reconnect. No new failure wording is added.
+   (`lensai-kube` `DEFAULT_TIMEOUT_SECS`, Settings > Clusters, 1 to 120 s), with "Cannot reach staging-eu" / "Nothing is
+   shown for the pod, because none of it would be current." and Read again; watches keep connecting with the slow
+   note, and a dropped connection becomes "Disconnected" with the app's existing failure card ("Cannot reach
+   staging-eu" / "No pods are shown, because none of them would be current.") and Reconnect. No new failure wording is added.
 4. **Error, forbidden, empty and not-installed states are unchanged.** They are answers, not loading.
 5. **Reduce motion.** Settings > Appearance > Reduce motion: Follow system, Reduce, Full motion. Reduced, the crest
    stops and placeholders fade slowly (opacity 0.54 to 0.94 over 2.8 s); `rmstyle=static` shows the no-motion option
