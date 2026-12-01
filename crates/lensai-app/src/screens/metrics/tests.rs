@@ -1,8 +1,8 @@
 //! The rig the Wave 17 Metrics tab tests share (node, workload and claim; `tests_node.rs`,
 //! `tests_workload.rs`, `tests_claim.rs`): the app on `staging-eu` over `FixtureBackend` with a
 //! Prometheus scenario, a screen opened from the sidebar, a row opened with Enter, its Metrics
-//! tab, and a backend that holds Prometheus range queries for the loading states. Rows are
-//! fictional (rule E7).
+//! tab, and a backend that holds, loses or refuses one kind of call (loading, lost, not read).
+//! Rows are fictional (rule E7).
 
 use crate::app::App;
 use crate::app::Services;
@@ -16,7 +16,8 @@ use lensai_api::{
 use lensai_core::{
     Action, ActionOutcome, ContextId, DeploymentRow, DryRun, EventRow, MetricQuery, MetricRange,
     MetricTarget, MetricsSource, NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail,
-    PodRow, PrometheusCandidate, PrometheusEndpoint, QueryError, QueryResult, Settings,
+    PodRow, PrometheusCandidate, PrometheusEndpoint, QueryError, QueryErrorKind, QueryResult,
+    Settings, Target,
 };
 use std::sync::Arc;
 
@@ -145,20 +146,54 @@ pub(super) fn pick(h: &mut H, label: &str) {
     h.run_steps(2);
 }
 
-/// The fixture with every Prometheus range query held open (the loading states); everything
-/// else, the "now" reads included, is the fixture's.
-pub(super) struct HoldRanges {
+/// What [`Rigged`] changes in the fixture's answers.
+#[derive(Clone, Copy)]
+pub(super) enum Rig {
+    /// Every Prometheus range query is held open (the loading states).
+    HoldRanges,
+    /// Every range task dies before it answers, so its ticket is lost (o01).
+    LoseRanges,
+    /// The API refuses the workload's owners and pods, and the claim's facts (o02, o04).
+    RefuseObjects,
+}
+
+/// The fixture with one kind of call held, lost or refused; everything else is the fixture's.
+pub(super) struct Rigged {
     inner: FixtureBackend,
+    rig: Rig,
 }
 
 /// The demo with `prom`, its range queries held.
 pub(super) fn holding_ranges(prom: &PromScenario) -> Arc<dyn ClusterBackend> {
-    Arc::new(HoldRanges {
+    rigged(prom, Rig::HoldRanges)
+}
+
+/// The demo with `prom` and `rig`.
+pub(super) fn rigged(prom: &PromScenario, rig: Rig) -> Arc<dyn ClusterBackend> {
+    Arc::new(Rigged {
         inner: FixtureBackend::demo_with_prometheus(Some(prom), true),
+        rig,
     })
 }
 
-impl ClusterBackend for HoldRanges {
+fn refused<T>(object: &ObjectRef, what: &str) -> BoxFuture<QueryResult<T>>
+where
+    T: Send + 'static,
+{
+    let error = QueryError {
+        kind: QueryErrorKind::Forbidden,
+        target: Target {
+            context: object.context.clone(),
+            namespace: object.namespace.clone(),
+            kind: what.to_owned(),
+            name: None,
+        },
+        message: format!("{what} is forbidden: the API server answered 403"),
+    };
+    Box::pin(std::future::ready(QueryResult::Error(error)))
+}
+
+impl ClusterBackend for Rigged {
     lensai_api::delegate_wave4_reads!(self, inner);
     lensai_api::delegate_reveal!(self, inner);
     lensai_api::delegate_wave5!(self, inner);
@@ -250,13 +285,20 @@ impl ClusterBackend for HoldRanges {
     }
     fn prometheus_query_range(
         &self,
-        _context: &ContextId,
-        _endpoint: PrometheusEndpoint,
-        _query: MetricQuery,
-        _target: MetricTarget,
-        _range: MetricRange,
+        context: &ContextId,
+        endpoint: PrometheusEndpoint,
+        query: MetricQuery,
+        target: MetricTarget,
+        range: MetricRange,
     ) -> BoxFuture<QueryResult<RangeReply>> {
-        Box::pin(std::future::pending())
+        match self.rig {
+            Rig::HoldRanges => Box::pin(std::future::pending()),
+            // The task dies before it answers, so the ticket's sender is dropped.
+            Rig::LoseRanges => Box::pin(async { panic!("fixture: the range task dies") }),
+            Rig::RefuseObjects => self
+                .inner
+                .prometheus_query_range(context, endpoint, query, target, range),
+        }
     }
     fn pod_usage_now(&self, pod: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::PodUsage>> {
         self.inner.pod_usage_now(pod)
@@ -265,9 +307,15 @@ impl ClusterBackend for HoldRanges {
         &self,
         workload: &ObjectRef,
     ) -> BoxFuture<QueryResult<lensai_core::WorkloadResolution>> {
-        self.inner.workload_pods(workload)
+        match self.rig {
+            Rig::RefuseObjects => refused(workload, "replicasets"),
+            Rig::HoldRanges | Rig::LoseRanges => self.inner.workload_pods(workload),
+        }
     }
     fn pvc_facts(&self, claim: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::PvcFacts>> {
-        self.inner.pvc_facts(claim)
+        match self.rig {
+            Rig::RefuseObjects => refused(claim, "persistentvolumeclaims"),
+            Rig::HoldRanges | Rig::LoseRanges => self.inner.pvc_facts(claim),
+        }
     }
 }

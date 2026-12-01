@@ -966,24 +966,31 @@ fn not_zero(subject: Subject, query: MetricQuery, why: &Unanswered) -> &'static 
     }
 }
 
-/// "No volume yet": the claim is not bound, so the kubelet has nothing to report (v09).
+/// "No volume yet": the claim is not bound, so the kubelet has nothing to report (v09); "No
+/// volume" when it is Lost (o06).
 fn no_volume(ui: &mut Ui, theme: &Theme, name: &str, phase: &ClaimPhase) {
     let p = &theme.palette;
-    let why = match phase {
-        ClaimPhase::Lost => format!(
-            "{name} is Lost: its volume is gone, so the kubelet has nothing to report. This is \
+    let (title, why) = match phase {
+        ClaimPhase::Lost => (
+            "No volume",
+            format!(
+                "{name} is Lost: its volume is gone, so the kubelet has nothing to report. This is \
              not zero use."
+            ),
         ),
-        ClaimPhase::Pending | ClaimPhase::Bound | ClaimPhase::Other(_) => format!(
-            "{name} is {}: no volume is bound, so the kubelet has nothing to report. This is \
-             not zero use.",
-            phase.as_str()
+        ClaimPhase::Pending | ClaimPhase::Bound | ClaimPhase::Other(_) => (
+            "No volume yet",
+            format!(
+                "{name} is {}: no volume is bound, so the kubelet has nothing to report. This is \
+                 not zero use.",
+                phase.as_str()
+            ),
         ),
     };
     ui.vertical_centered(|ui| {
         ui.add_space(24.0);
         ui.label(
-            RichText::new("No volume yet")
+            RichText::new(title)
                 .font(theme::semibold_font(16.0))
                 .color(p.ink),
         );

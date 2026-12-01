@@ -30,6 +30,8 @@ mod tests;
 #[cfg(test)]
 mod tests_claim;
 #[cfg(test)]
+mod tests_extra;
+#[cfg(test)]
 mod tests_node;
 #[cfg(test)]
 mod tests_pod;
