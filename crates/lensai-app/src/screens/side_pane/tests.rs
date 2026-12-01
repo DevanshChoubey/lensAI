@@ -327,15 +327,12 @@ fn ticked(h: &H, name: &str) -> bool {
 }
 
 // derived: design/mock/NOTES.md, Pods checkboxes: ticking a box neither selects the row nor opens
-// the pane; Delete selected is off until a pod is ticked.
+// the pane; Delete selected appears once a pod is ticked (Wave 19, U10).
 #[test]
 fn ticking_a_pod_does_not_open_the_pane_and_enables_delete_selected() {
     let mut h = pods();
-    assert!(
-        h.get_by_label("Delete selected")
-            .accesskit_node()
-            .is_disabled()
-    );
+    // Wave 19, U10: Delete selected is not drawn until a pod is ticked (was: drawn off).
+    assert!(h.query_by_label("Delete selected").is_none());
     h.get_by_label(&format!("Select {GATEWAY}")).click();
     h.run_steps(4);
     assert!(ticked(&h, GATEWAY));
