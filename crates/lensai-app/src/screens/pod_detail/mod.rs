@@ -153,6 +153,20 @@ impl<T> Read<T> {
         }
     }
 
+    /// Reads again. A value on screen stays until the new answer replaces it (Wave 18, a view
+    /// that has data keeps it); anything else (nothing yet, a failure) starts over as pending.
+    fn restart(&mut self, ticket: Ticket<QueryResult<T>>) {
+        if !matches!(self.state, ReadState::Done(QueryResult::Value(_))) {
+            self.state = ReadState::Pending;
+        }
+        self.ticket = Some(ticket);
+    }
+
+    /// Whether a value is shown while the next read is out.
+    fn is_again(&self) -> bool {
+        self.ticket.is_some() && matches!(self.state, ReadState::Done(QueryResult::Value(_)))
+    }
+
     /// Checks the ticket once per frame. A ticket answers once, so it is dropped when it does.
     fn poll(&mut self) {
         let Some(ticket) = &mut self.ticket else {
@@ -244,20 +258,26 @@ impl PodDetailScreen {
         self.drop_logs_unless_shown();
     }
 
-    /// Reads the pod and its YAML again. What was shown is replaced by "reading", not kept: it
-    /// would be a snapshot that is about to be older (rule A2). The events watch keeps running.
+    /// Reads the pod and its YAML again. What was shown stays, marked "reading again", until the
+    /// new answer replaces it (Wave 18, owner decision 5): the line says when it was read, so it
+    /// is not taken for current (rule A2). The events watch keeps running.
     pub fn refresh(&mut self, api: &Api) {
         let context = &self.target.context;
         if let Some(namespace) = &self.target.namespace {
-            self.pod = Read::start(api.get_pod(context, namespace, &self.target.name));
+            self.pod
+                .restart(api.get_pod(context, namespace, &self.target.name));
         }
-        self.yaml = Read::start(api.get_yaml(&self.target));
-        self.yaml_lines = yaml::Lines::default();
+        self.yaml.restart(api.get_yaml(&self.target));
     }
 
     fn poll(&mut self) {
         self.pod.poll();
+        let yaml_was_out = self.yaml.ticket.is_some();
         self.yaml.poll();
+        if yaml_was_out && self.yaml.ticket.is_none() {
+            // A new answer: the lines are worked out again from it.
+            self.yaml_lines = yaml::Lines::default();
+        }
         if self.yaml_lines.is_empty()
             && let ReadState::Done(QueryResult::Value(snapshot)) = &self.yaml.state
         {
@@ -297,20 +317,35 @@ impl PodDetailScreen {
         }
     }
 
-    /// The freshness line (`.tide`): a rule across, "Pod: snapshot, read 12s ago" at its right end in
-    /// the snapshot tone, and a small Refresh button after it. True when Refresh was clicked.
-    fn snapshot_line(&self, ui: &mut Ui, view: &DetailView<'_>) -> bool {
-        let p = view.theme.palette;
-        let line = match &self.pod.state {
+    /// The words of the freshness line for the pod read as it stands.
+    fn pod_line(&self, view: &DetailView<'_>) -> Line {
+        match &self.pod.state {
             ReadState::Pending => Line::quiet("Reading the pod", ""),
             ReadState::Lost
             | ReadState::Done(QueryResult::Unsupported { .. } | QueryResult::Error(_)) => {
                 Line::quiet("Not read", "")
             }
+            ReadState::Done(QueryResult::Value(snapshot)) if self.pod.is_again() => {
+                let read = match snapshot.freshness {
+                    Freshness::Snapshot { at } => Some(at),
+                    Freshness::Live | Freshness::Stale { .. } => None,
+                };
+                let rest = read.map_or_else(String::new, |at| {
+                    format!(", as read {} ago", age_since(at, view.now))
+                });
+                Line::quiet("Pod: reading again", &rest)
+            }
             ReadState::Done(QueryResult::Value(snapshot)) => {
                 freshness_line(snapshot.freshness, view)
             }
-        };
+        }
+    }
+
+    /// The freshness line (`.tide`): a rule across, "Pod: snapshot, read 12s ago" at its right end in
+    /// the snapshot tone, and a small Refresh button after it. True when Refresh was clicked.
+    fn snapshot_line(&self, ui: &mut Ui, view: &DetailView<'_>) -> bool {
+        let p = view.theme.palette;
+        let line = self.pod_line(view);
         let mut refresh = false;
         ui.allocate_ui_with_layout(
             Vec2::new(ui.available_width(), 24.0),
