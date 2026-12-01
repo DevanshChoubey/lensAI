@@ -29,7 +29,8 @@ pub(super) struct Field<'a> {
 }
 
 /// Draws the header field for `shown` of `total` rows. `↓` or `Enter` in it steps to the first
-/// row shown, as on the Wave 15 lists.
+/// row shown, as on the Wave 15 lists. An empty
+/// list keeps its own state and has no field (Wave 15 rule).
 pub(super) fn field(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -37,6 +38,9 @@ pub(super) fn field(
     f: &Field<'_>,
     (shown, total): (usize, usize),
 ) {
+    if total == 0 {
+        return;
+    }
     let spec = FilterSpec {
         noun: f.noun,
         shown,
