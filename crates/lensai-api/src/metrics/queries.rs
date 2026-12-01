@@ -87,10 +87,8 @@ pub fn required_series(query: MetricQuery) -> RequiredSeries {
         }
         MetricQuery::NetRx => ("container_network_receive_bytes_total", &[]),
         MetricQuery::NetTx => ("container_network_transmit_bytes_total", &[]),
-        MetricQuery::FsRead => ("container_fs_reads_bytes_total", &[]),
-        MetricQuery::FsWrite => ("container_fs_writes_bytes_total", &[]),
-        MetricQuery::PodFsRead => ("container_fs_reads_bytes_total", &[]),
-        MetricQuery::PodFsWrite => ("container_fs_writes_bytes_total", &[]),
+        MetricQuery::FsRead | MetricQuery::PodFsRead => ("container_fs_reads_bytes_total", &[]),
+        MetricQuery::FsWrite | MetricQuery::PodFsWrite => ("container_fs_writes_bytes_total", &[]),
         MetricQuery::PodOwners => ("kube_pod_owner", &[]),
         MetricQuery::CpuUsed => ("node_cpu_seconds_total", &["node"]),
         MetricQuery::MemAvailable => ("node_memory_MemAvailable_bytes", &["node"]),
@@ -114,10 +112,20 @@ pub fn rate_window_seconds(range: MetricRange) -> u64 {
 
 /// The target's escaped label values.
 enum Subject {
-    Pod { namespace: String, pod: String },
-    Workload { namespace: String, owners: String, total: bool },
+    Pod {
+        namespace: String,
+        pod: String,
+    },
+    Workload {
+        namespace: String,
+        owners: String,
+        total: bool,
+    },
     Node(String),
-    Pvc { namespace: String, claim: String },
+    Pvc {
+        namespace: String,
+        claim: String,
+    },
 }
 
 fn escaped(value: &str) -> Result<String, QueryRefusal> {
@@ -446,7 +454,8 @@ impl ProbeVerdict {
                 required.metric
             ));
         }
-        if self.counted && self.missing.contains(&required) {
+        // Only a labelled series was counted twice; an unlabelled one keeps its words.
+        if self.counted && !required.labels.is_empty() && self.missing.contains(&required) {
             return Some(format!(
                 "{} not scraped: {} has no series.",
                 required.exporter.label(),
