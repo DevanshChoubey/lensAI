@@ -138,7 +138,7 @@ fn arrowhead(painter: &egui::Painter, tip: egui::Pos2, dir: egui::Vec2, color: C
 }
 
 /// The border of a card: the engine's tone, then the selection, as the mock's `.node` rules.
-fn border(p: &Palette, tone: Tone, selected: bool) -> (Color32, f32) {
+pub(super) fn border(p: &Palette, tone: Tone, selected: bool) -> (Color32, f32) {
     if selected {
         return (p.accent, 2.2);
     }
@@ -197,9 +197,14 @@ fn card(
     response.clicked()
 }
 
+/// The size of a card's name on screen, whatever the zoom (U16).
+pub(super) const NAME_PX: f32 = 11.5;
+/// The size of a card's kind line on screen, whatever the zoom (U16).
+pub(super) const KIND_PX: f32 = 10.0;
+
 /// A dashed outline of a rounded rectangle.
 #[expect(clippy::float_arithmetic, reason = "geometry in points (rule A8)")]
-fn dashed_rect(
+pub(super) fn dashed_rect(
     painter: &egui::Painter,
     rect: Rect,
     radius: f32,
@@ -243,8 +248,9 @@ fn text_lines(painter: &egui::Painter, p: &Palette, scale: Scale, node: &Topolog
     let port = node
         .port
         .map_or_else(String::new, |p| format!(" \u{b7} port {p}"));
-    let small = FontId::proportional(scale.len(11.0).max(9.0));
-    let bold = theme::semibold_font(scale.len(12.0).max(9.5));
+    // Text is the same size on screen whatever the zoom (U16): names at 11.5 px, kinds at 10 px.
+    let small = FontId::proportional(KIND_PX);
+    let bold = theme::semibold_font(NAME_PX);
     let (kind, name, ready) = node.lines.as_ref().map_or_else(
         || {
             let (name, ready) = name_and_ready(painter, node, &bold, width);
@@ -271,11 +277,8 @@ fn text_lines(painter: &egui::Painter, p: &Palette, scale: Scale, node: &Topolog
             Tone::Idle => p.ink_3,
         };
         let galley = painter.layout_no_wrap(ready, small, tone);
-        let size = galley.size() + vec2(scale.len(10.0), scale.len(4.0));
-        let pill = Rect::from_min_size(
-            pos2(rect.right() - inset - size.x, name_at.y - scale.len(1.0)),
-            size,
-        );
+        let size = galley.size() + vec2(10.0, 4.0);
+        let pill = Rect::from_min_size(pos2(rect.right() - inset - size.x, name_at.y - 1.0), size);
         painter.rect_filled(pill, CornerRadius::same(255), tone.gamma_multiply(0.14));
         painter.galley(pill.center() - galley.size() / 2.0, galley, tone);
     }
