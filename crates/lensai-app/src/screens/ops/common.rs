@@ -21,6 +21,8 @@ pub(super) enum Cell {
     Name(String),
     /// Plain text.
     Text(String),
+    /// The name with the mock's muted `.sub` words after it (kind, namespace).
+    NameSub(String, String),
     /// Muted text (a time, "not set").
     Muted(String),
     /// A status pill.
@@ -103,6 +105,7 @@ fn table_ticks(
                     )
                     .on_hover_text(name);
                 }
+                Cell::NameSub(name, sub) => super::filter::draw_name_sub(ui, &ctx.theme, name, sub),
                 Cell::Text(text) => {
                     text_cell_response(ui, RichText::new(text).color(p.ink)).on_hover_text(text);
                 }

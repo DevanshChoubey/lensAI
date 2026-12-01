@@ -7,9 +7,13 @@
 //! `ScaledObjects` list rather than under it (the list fills the space left), the VPA range bars
 //! (the ranges are text), polling, cooldown and last active time (the engine does not read
 //! them), and VPA Edit.
+//!
+//! The header filter (Wave 17) narrows both KEDA tables, each on its own, and the VPA list; what
+//! each row is matched on is in [`super::filter`].
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
+use super::filter::{self, Field};
 use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::ContentCtx;
@@ -34,7 +38,28 @@ pub(super) fn keda(
     let Some(keda) = common::tool_read(ui, &ctx.theme, &inputs.keda, "KEDA", out) else {
         return;
     };
-    let rows: Vec<Row> = keda.scaled_objects.iter().map(object_row).collect();
+    let filter = ctx.filter().to_owned();
+    let objects: Vec<&ScaledObject> = keda
+        .scaled_objects
+        .iter()
+        .filter(|o| filter::scaled_object(o, &filter))
+        .collect();
+    let shown_auths: Vec<&TriggerAuth> = keda
+        .auths
+        .iter()
+        .filter(|a| filter::trigger_auth(a, &filter))
+        .collect();
+    let total = keda.scaled_objects.len() + keda.auths.len();
+    let field = Field {
+        noun: "KEDA objects",
+        hint: "Filter by name, namespace, target or trigger",
+        // The scaling read takes no namespace scope: the lists always span namespaces.
+        by_namespace: true,
+    };
+    let shown = objects.len() + shown_auths.len();
+    filter::field(ui, ctx, sub, &field, (shown, total));
+    let all: Vec<Row> = keda.scaled_objects.iter().map(object_row).collect();
+    let rows: Vec<Row> = objects.iter().map(|o| object_row(o)).collect();
     let list = ListPane {
         id: "keda-objects",
         columns: vec![
@@ -48,12 +73,25 @@ pub(super) fn keda(
         labels: ("ScaledObject", "Close details"),
     };
     let mut asks = Vec::new();
-    common::list_with_pane(
+    common::filtered_list_with_pane(
         ui,
         ctx,
         sub,
-        &list,
-        |ui, ctx| auths(ui, ctx, keda),
+        (&list, &all),
+        |ui, ctx| {
+            if total > 0 && shown == 0 {
+                let nouns = (
+                    "ScaledObject or trigger authentication",
+                    "ScaledObjects or trigger authentications",
+                );
+                filter::no_match_unscoped(ui, ctx, nouns, total);
+                return;
+            }
+            auths(ui, ctx, keda, &shown_auths);
+            if rows.is_empty() && !all.is_empty() {
+                filter::none_line(ui, ctx, "ScaledObjects");
+            }
+        },
         |ui, ctx, key, _expanded, _tab| {
             if let Some(o) = keda.scaled_objects.iter().find(|o| object_key(o) == key) {
                 object_pane(ui, ctx, o, feed, &mut asks);
@@ -73,8 +111,8 @@ fn object_row(o: &ScaledObject) -> Row {
     Row {
         key: object_key(o),
         cells: vec![
-            Cell::Name(o.name.clone()),
-            Cell::Text(format!("{} {}", o.target.kind, o.target.name)),
+            filter::name_sub(&o.name, o.namespace.clone()),
+            Cell::Text(filter::target(&o.target.kind, &o.target.name)),
             Cell::Text(triggers.join(", ")),
             Cell::Text(format!(
                 "{} to {}",
@@ -86,10 +124,15 @@ fn object_row(o: &ScaledObject) -> Row {
     }
 }
 
-fn auths(ui: &mut Ui, ctx: &mut ContentCtx<'_>, keda: &KedaInputs) {
+/// The trigger authentications the filter lets through (`shown`), or the line that none does,
+/// then the `ScaledObjects` heading.
+fn auths(ui: &mut Ui, ctx: &mut ContentCtx<'_>, keda: &KedaInputs, shown: &[&TriggerAuth]) {
     let theme = ctx.theme;
-    if !keda.auths.is_empty() {
-        let rows: Vec<Row> = keda.auths.iter().map(|a| auth_row(keda, a)).collect();
+    if !keda.auths.is_empty() && shown.is_empty() {
+        common::heading(ui, &theme, "Trigger authentications");
+        filter::none_line(ui, ctx, "trigger authentications");
+    } else if !keda.auths.is_empty() {
+        let rows: Vec<Row> = shown.iter().map(|a| auth_row(keda, a)).collect();
         let columns = vec![
             common::column("Trigger authentication", Some(220.0), false),
             common::column("Kind", Some(200.0), false),
@@ -113,7 +156,7 @@ fn auth_row(keda: &KedaInputs, a: &TriggerAuth) -> Row {
     Row {
         key: format!("{}/{}", a.namespace.as_deref().unwrap_or(""), a.name),
         cells: vec![
-            Cell::Name(a.name.clone()),
+            filter::name_sub(&a.name, filter::auth_place(a).to_owned()),
             Cell::Text(a.kind.wire().to_owned()),
             Cell::Text(format!("{}; used by {used} triggers", reads.join("; "))),
         ],
@@ -393,7 +436,17 @@ pub(super) fn vpa(
     let Some(vpas) = common::tool_read(ui, &ctx.theme, &inputs.vpas, "VPA", out) else {
         return;
     };
-    let rows: Vec<Row> = vpas.iter().map(vpa_row).collect();
+    let filter = ctx.filter().to_owned();
+    let shown: Vec<&VpaDetail> = vpas.iter().filter(|v| filter::vpa(v, &filter)).collect();
+    let field = Field {
+        noun: "VPAs",
+        hint: "Filter by name, namespace or target",
+        // The scaling read takes no namespace scope: the list always spans namespaces.
+        by_namespace: true,
+    };
+    filter::field(ui, ctx, sub, &field, (shown.len(), vpas.len()));
+    let all: Vec<Row> = vpas.iter().map(vpa_row).collect();
+    let rows: Vec<Row> = shown.iter().map(|v| vpa_row(v)).collect();
     let list = ListPane {
         id: "vpa-list",
         columns: vec![
@@ -405,12 +458,16 @@ pub(super) fn vpa(
         rows: &rows,
         labels: ("VerticalPodAutoscaler", "Close details"),
     };
-    common::list_with_pane(
+    common::filtered_list_with_pane(
         ui,
         ctx,
         sub,
-        &list,
-        |_, _| {},
+        (&list, &all),
+        |ui, ctx| {
+            if rows.is_empty() && !all.is_empty() {
+                filter::no_match_unscoped(ui, ctx, ("VPA", "VPAs"), all.len());
+            }
+        },
         |ui, ctx, key, _expanded, _tab| {
             if let Some(v) = vpas.iter().find(|v| vpa_key(v) == key) {
                 vpa_pane(ui, ctx, v);
@@ -452,8 +509,8 @@ fn vpa_row(v: &VpaDetail) -> Row {
     Row {
         key: vpa_key(v),
         cells: vec![
-            Cell::Name(v.name.clone()),
-            Cell::Text(format!("{} {}", v.target.kind, v.target.name)),
+            filter::name_sub(&v.name, v.namespace.clone()),
+            Cell::Text(filter::target(&v.target.kind, &v.target.name)),
             Cell::Pill(PillTone::Idle, mode(v)),
             rec,
         ],
