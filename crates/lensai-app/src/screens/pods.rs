@@ -1,6 +1,11 @@
 //! The Pods screen (`SCREENS.pods` in `design/mock/index.html`): name, namespace (when the scope
 //! is All), status pill, ready, restarts, node, age. The status word is the backend's
 //! (`PodRow.status`); the screen only colours it (rule C5).
+//!
+//! Wave 19: whole columns drop in a fixed order when the table is too wide for its box (U1), a
+//! list whose watch dropped is drawn muted (U5), a protected context has no tick column (U10),
+//! the empty state names the scope (U23) and a delete that was sent stays struck through until
+//! the watch removes the row (U31).
 
 use super::pill::{pill, pod_tone};
 use super::side_pane::{self, Mode};
@@ -33,6 +38,11 @@ const CHECK_WIDTH: f32 = 38.0;
 
 /// More restarts than this are drawn in the failing colour (the mock's `p.rs>5`).
 const MANY_RESTARTS: u32 = 5;
+
+/// The order whole columns drop in when the table is wider than its box (U1: Age, Node, usage
+/// bar, Namespace, Memory, CPU, Restarts, Ready, Status). The list has no usage bar, Memory or
+/// CPU column, so those steps are not here; Name never drops.
+const DROP_ORDER: [usize; 6] = [AGE, NODE, NAMESPACE, RESTARTS, READY, STATUS];
 
 const fn column(title: &'static str, width: Option<f32>, right: bool, optional: bool) -> Column {
     Column {
@@ -143,6 +153,10 @@ fn visible<'a>(
     shown
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one screen function: the states, the toolbar and the table, in the order they are drawn"
+)]
 pub(super) fn show(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -177,7 +191,14 @@ pub(super) fn show(
         Body::Forbidden(error) => {
             states::forbidden(ui, theme, "pods", context_name(ctx), scope, error);
         }
-        Body::Failed(error) => states::failed(ui, theme, "pods", context_name(ctx), error),
+        Body::Failed(error) => {
+            let trust = if state.bulk.read_once() {
+                states::Trust::Dropped
+            } else {
+                states::Trust::NeverAnswered
+            };
+            states::failed_with(ui, theme, ("pods", context_name(ctx)), error, trust);
+        }
         Body::Unsupported(reason) => states::unsupported(ui, theme, "pods", reason),
         Body::Rows {
             rows,
@@ -185,6 +206,15 @@ pub(super) fn show(
             missing,
         } => {
             let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+            state.bulk.mark_read();
+            state.bulk.settle_sent(
+                ctx.view.now,
+                rows.iter()
+                    .map(|r| (r.namespace.clone(), r.name.clone()))
+                    .collect::<Vec<_>>()
+                    .iter(),
+            );
+            offer_counts(ui.ctx(), rows, by_namespace && missing.is_none());
             let shown = visible(rows, (ctx.filter(), by_namespace), state.sort).len();
             ctx.filter_field(
                 ui,
@@ -200,12 +230,14 @@ pub(super) fn show(
             if !rows.is_empty() {
                 // Beside an open pane the list is narrow: the buttons go to the left.
                 let wide = ui.available_width() > TOOLBAR_ROOM;
-                ui.horizontal(|ui| bulk::toolbar(ui, theme, &mut state.bulk, wide));
+                let plan = column_plan(ui.available_width(), ctx.view.scope, &state.bulk, narrowed);
+                let hidden: Vec<&str> = plan.hidden.iter().map(|i| title_of(*i)).collect();
+                ui.horizontal(|ui| bulk::toolbar(ui, theme, &mut state.bulk, wide, &hidden));
                 if let Some(reason) = state.bulk.refused() {
                     ui.add_space(6.0);
                     ui.add(
                         egui::Label::new(
-                            RichText::new(format!("Delete selected: {reason}"))
+                            RichText::new(refused_words(reason))
                                 .size(12.0)
                                 .color(theme.palette.ink_3),
                         )
@@ -221,10 +253,16 @@ pub(super) fn show(
                 if missing.is_some() {
                     states::empty_but_partial(ui, theme, "pods");
                 } else {
-                    states::empty(ui, theme, "pods", scope, live);
+                    let place = match ctx.view.scope {
+                        NamespaceScope::All => states::EmptyScope::AllNamespaces {
+                            context: context_name(ctx),
+                        },
+                        NamespaceScope::One(name) => states::EmptyScope::Namespace(name),
+                    };
+                    states::empty_scoped(ui, theme, "pods", place, live);
                 }
             } else {
-                list(ui, ctx, state, rows, narrowed);
+                list(ui, ctx, state, rows, (narrowed, live));
             }
         }
     }
@@ -249,7 +287,7 @@ fn list(
     ctx: &mut ContentCtx<'_>,
     state: &mut PodsState,
     rows: &[PodRow],
-    narrowed: bool,
+    (narrowed, live): (bool, bool),
 ) {
     let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
     let shown = visible(rows, (ctx.filter(), by_namespace), state.sort);
@@ -257,18 +295,9 @@ fn list(
         no_match(ui, ctx, rows.len());
         return;
     }
-    let mut columns = COLUMNS;
-    if let Some(namespace) = columns.get_mut(NAMESPACE) {
-        namespace.enabled = matches!(ctx.view.scope, NamespaceScope::All);
-    }
-    for index in &state.bulk.hidden {
-        if let Some(column) = columns.get_mut(*index) {
-            column.enabled = false;
-        }
-    }
-    if narrowed {
-        table::drop_optional(&mut columns);
-    }
+    let columns = column_plan(ui.available_width(), ctx.view.scope, &state.bulk, narrowed).columns;
+    let protected = state.bulk.refused().is_some();
+    let dim = !live;
     state.bulk.retain_existing(
         rows.iter()
             .map(|r| (r.namespace.clone(), r.name.clone()))
@@ -311,12 +340,17 @@ fn list(
                 if col == CHECK {
                     check_cell(ui, &mut state.bulk, pod);
                 } else {
-                    cell(ui, ctx, pod, col, &mut scope_pick);
+                    let sent = state
+                        .bulk
+                        .sent_at(&(pod.namespace.clone(), pod.name.clone()));
+                    cell(ui, ctx, pod, (col, dim, sent), &mut scope_pick);
                 }
             }
         },
     );
-    select_all(ui, header_cell, &mut state.bulk, &keys);
+    if !protected {
+        select_all(ui, header_cell, &mut state.bulk, &keys);
+    }
     if let Some(namespace) = scope_pick {
         ctx.set_scope(NamespaceScope::One(namespace));
     }
@@ -421,34 +455,169 @@ fn select_all(ui: &mut Ui, rect: egui::Rect, bulk: &mut bulk::Bulk, shown: &[bul
     }
 }
 
+/// The status pill of a list that is not live: an outline in the muted ink, with no colour that
+/// says the pod is fine or failing now (U5).
+fn outlined_pill(ui: &mut Ui, p: &theme::Palette, text: &str) {
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, p.line_2))
+        .corner_radius(egui::CornerRadius::same(10))
+        .inner_margin(egui::Margin {
+            left: 7,
+            right: 8,
+            top: 1,
+            bottom: 1,
+        })
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.spacing_mut().interact_size.y = 19.0;
+            ui.horizontal(|ui| {
+                let (dot, _) = ui.allocate_exact_size(egui::Vec2::splat(6.0), egui::Sense::hover());
+                ui.painter()
+                    .circle_stroke(dot.center(), 2.5, egui::Stroke::new(1.5, p.ink_3));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(text)
+                            .font(theme::semibold_font(12.0))
+                            .color(p.ink_3),
+                    )
+                    .selectable(false)
+                    .truncate(),
+                );
+            });
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+}
+
+/// What the table draws: the columns that fit, and what the window was too narrow for.
+struct ColumnPlan {
+    columns: [Column; 8],
+    /// Columns that are on (the scope and the Columns menu) but dropped for width, in the order
+    /// they went.
+    hidden: Vec<usize>,
+}
+
+/// Works out the columns for `width` (U1): the namespace column only when the scope is all,
+/// the ones the user turned off, a list beside a pane, and then whole columns in [`DROP_ORDER`]
+/// until the rest fit, so no figure is cut.
+fn column_plan(
+    width: f32,
+    scope: &NamespaceScope,
+    bulk: &bulk::Bulk,
+    narrowed: bool,
+) -> ColumnPlan {
+    let mut columns = COLUMNS;
+    if let Some(namespace) = columns.get_mut(NAMESPACE) {
+        namespace.enabled = matches!(scope, NamespaceScope::All);
+    }
+    if let Some(check) = columns.get_mut(CHECK) {
+        // U10: a context that does not offer a delete has no tick column.
+        check.enabled = bulk.refused().is_none();
+    }
+    for index in &bulk.hidden {
+        if let Some(column) = columns.get_mut(*index) {
+            column.enabled = false;
+        }
+    }
+    if narrowed {
+        table::drop_optional(&mut columns);
+    }
+    let hidden = table::drop_by_priority(&mut columns, &DROP_ORDER, width);
+    ColumnPlan { columns, hidden }
+}
+
+/// A column's header words.
+fn title_of(index: usize) -> &'static str {
+    COLUMNS.get(index).map_or("", |c| c.title)
+}
+
+/// The line under the toolbar when the context offers no delete: decision 2's words for a
+/// production context (changes go through a pull request), the gate's own words otherwise.
+fn refused_words(reason: &str) -> String {
+    if reason.contains("pull request") {
+        "No bulk delete on production: changes go through a pull request.".to_owned()
+    } else {
+        format!("No bulk delete: {reason}")
+    }
+}
+
+/// Offers the pod counts the namespace list shows beside each namespace. Only counts the rows
+/// really hold: a namespace with no row is "0" only when the rows cover every namespace
+/// (`complete`: scope All, and a list that is not partial), otherwise it has no count (rule A1).
+/// The shell's field reads them from the egui context under the key it documents (it
+/// re-exports nothing for this), with this tuple type.
+fn offer_counts(ctx: &egui::Context, rows: &[PodRow], complete: bool) {
+    let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for row in rows {
+        let n = counts.entry(row.namespace.as_str()).or_insert(0);
+        *n = n.saturating_add(1);
+    }
+    let counts: Vec<(String, usize)> = counts
+        .into_iter()
+        .map(|(name, n)| (name.to_owned(), n))
+        .collect();
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| {
+        d.insert_temp(egui::Id::new("ns-field-counts"), (pass, complete, counts));
+    });
+}
+
 /// One cell of a visible row.
 fn cell(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     pod: &PodRow,
-    col: usize,
+    (col, dim, sent): (usize, bool, Option<SystemTime>),
     scope_pick: &mut Option<String>,
 ) {
     let p = ctx.theme.palette;
+    // U5: what the row says about the cluster now (status, ready, restarts) is the last state
+    // seen while the watch is down, so it goes to the muted ink.
+    let point_in_time = if dim { p.ink_3 } else { p.ink };
     match col {
-        NAME => text_cell(ui, RichText::new(&pod.name).color(p.ink)),
+        NAME => match sent {
+            None => text_cell(ui, RichText::new(&pod.name).color(p.ink)),
+            Some(at) => {
+                // U31: the delete was sent; the row stays until the watch confirms it.
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::Label::new(RichText::new(&pod.name).color(p.ink_3).strikethrough())
+                            .truncate(),
+                    );
+                    ui.label(
+                        RichText::new(format!(
+                            "Delete sent {} \u{b7} waiting for the watch to confirm",
+                            crate::shell::format_hms(at, ctx.view.zone)
+                        ))
+                        .size(12.0)
+                        .color(p.ink_3),
+                    );
+                });
+            }
+        },
         NAMESPACE => {
             if link_cell(ui, &ctx.theme, &pod.namespace) {
                 *scope_pick = Some(pod.namespace.clone());
             }
         }
         STATUS => {
-            pill(ui, &p, pod_tone(&pod.phase, &pod.status), &pod.status);
+            if dim {
+                outlined_pill(ui, &p, &pod.status);
+            } else {
+                pill(ui, &p, pod_tone(&pod.phase, &pod.status), &pod.status);
+            }
         }
         READY => text_cell(
             ui,
-            RichText::new(format!("{}/{}", pod.ready.ready, pod.ready.total)).color(p.ink),
+            RichText::new(format!("{}/{}", pod.ready.ready, pod.ready.total)).color(point_in_time),
         ),
         RESTARTS => {
             let text = RichText::new(pod.restarts.to_string());
             text_cell(
                 ui,
-                if pod.restarts > MANY_RESTARTS {
+                if dim {
+                    text.color(p.ink_3)
+                } else if pod.restarts > MANY_RESTARTS {
                     text.font(theme::semibold_font(13.0)).color(p.bad)
                 } else {
                     text.color(p.ink_3)
@@ -478,7 +647,11 @@ fn cell(
 
 #[cfg(test)]
 mod tests {
-    use super::short_node;
+    use super::{
+        AGE, CHECK, NAME, NAMESPACE, NODE, READY, RESTARTS, STATUS, bulk, column_plan,
+        refused_words, short_node, title_of,
+    };
+    use lensai_core::NamespaceScope;
 
     // provenance: derived from the mock's nodeName (first label of the node's DNS name); an IP
     // address has no labels to drop.
@@ -487,5 +660,60 @@ mod tests {
         assert_eq!(short_node("ip-10-4-1-21.example.internal"), "ip-10-4-1-21");
         assert_eq!(short_node("kind-control-plane"), "kind-control-plane");
         assert_eq!(short_node("10.0.0.7"), "10.0.0.7");
+    }
+
+    // provenance: derived from U1 (design/mock/NOTES.md, Wave 19): wide enough shows every column;
+    // too narrow drops whole columns in the order Age, Node, Namespace, Restarts, Ready, Status
+    // (the name and the tick stay), and says which went, in that order.
+    #[test]
+    fn narrow_windows_drop_whole_columns_in_the_approved_order() {
+        let bulk = bulk::Bulk::default();
+        let wide = column_plan(4000.0, &NamespaceScope::All, &bulk, false);
+        assert_eq!(wide.hidden, Vec::<usize>::new());
+        assert!(wide.columns.iter().all(|c| c.enabled));
+        let narrow = column_plan(1.0, &NamespaceScope::All, &bulk, false);
+        assert_eq!(
+            narrow.hidden,
+            vec![AGE, NODE, NAMESPACE, RESTARTS, READY, STATUS]
+        );
+        assert!(narrow.columns.get(NAME).is_some_and(|c| c.enabled));
+        assert!(narrow.columns.get(CHECK).is_some_and(|c| c.enabled));
+    }
+
+    // provenance: derived from U1: a column that is off by scope (Namespace on one namespace) is
+    // not "hidden for width"; the count only names columns the window dropped.
+    #[test]
+    fn a_column_off_by_scope_is_not_counted_as_dropped() {
+        let bulk = bulk::Bulk::default();
+        let one = NamespaceScope::One("web".to_owned());
+        let plan = column_plan(1.0, &one, &bulk, false);
+        assert!(!plan.hidden.contains(&NAMESPACE));
+        assert!(plan.columns.get(NAMESPACE).is_some_and(|c| !c.enabled));
+    }
+
+    // provenance: derived from U10 and decision 2: a context that offers no delete has no tick
+    // column, and the line says why in the approved words for production.
+    #[test]
+    fn a_refused_context_has_no_tick_column_and_says_why() {
+        let mut bulk = bulk::Bulk::default();
+        bulk.set_refused(Some("pull request".to_owned()));
+        let plan = column_plan(4000.0, &NamespaceScope::All, &bulk, false);
+        assert!(plan.columns.get(CHECK).is_some_and(|c| !c.enabled));
+        assert_eq!(
+            refused_words("changes go through a pull request"),
+            "No bulk delete on production: changes go through a pull request."
+        );
+        assert_eq!(
+            refused_words("read-only credentials"),
+            "No bulk delete: read-only credentials"
+        );
+    }
+
+    // provenance: derived from U1: the hidden-columns chip names columns by their header words.
+    #[test]
+    fn a_column_is_named_by_its_header() {
+        assert_eq!(title_of(STATUS), "Status");
+        assert_eq!(title_of(READY), "Ready");
+        assert_eq!(title_of(99), "");
     }
 }

@@ -14,7 +14,10 @@ use crate::app::tests::wait_until;
 use crate::screens::kinds::rig::{self, H, WIDE, see, shown};
 use crate::theme::Theme;
 use egui::accesskit::Role;
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use lensai_api::{FixtureBackend, Scenario, Step};
 use lensai_core::{
     Access, ApiGroupKinds, Cell, ContextId, ContextInfo, CrdKind, CustomList, KindRow,
@@ -76,12 +79,20 @@ fn staging_lists_six_groups_and_twelve_kinds_with_constraint_forbidden() {
     assert!(!shown(&h, "14"));
 }
 
+/// The kind filter: the screen's own text field. Wave 20 adds the header's namespace field on a
+/// screen that has no shell list filter, so the role alone names two.
+fn kind_filter(h: &H) -> egui_kittest::Node<'_> {
+    h.get_all_by_role(Role::TextInput)
+        .find(|n| n.accesskit_node().label().as_deref() != Some("Filter the namespace list"))
+        .expect("the kind filter")
+}
+
 #[test]
 fn the_filter_narrows_the_kinds_by_kind_or_group_name() {
     let mut h = staging();
-    h.get_by_role(Role::TextInput).click();
+    kind_filter(&h).click();
     h.run_steps(2);
-    h.get_by_role(Role::TextInput).type_text("issuer");
+    kind_filter(&h).type_text("issuer");
     h.run_steps(3);
     // Issuer and ClusterIssuer match by kind; their group is shown with them, no other.
     kind_button(&h, "Issuer");
@@ -534,10 +545,10 @@ fn the_slash_key_puts_the_cursor_in_the_kind_filter() {
     let mut h = rig::open(lab(), egui::Key::Num1);
     rig::go(&mut h, "Custom resources");
     see(&mut h, "2 kinds in 1 API group");
-    assert!(!h.get_by_role(Role::TextInput).is_focused());
+    assert!(!kind_filter(&h).is_focused());
     h.key_press(egui::Key::Slash);
     h.run_steps(3);
-    assert!(h.get_by_role(Role::TextInput).is_focused());
+    assert!(kind_filter(&h).is_focused());
 }
 
 #[test]
