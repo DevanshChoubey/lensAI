@@ -6262,6 +6262,122 @@ renderMockbar = function(){
   $("#mockbar").insertAdjacentHTML("beforeend", `<select data-mock="nsone" aria-label="nsone">${[["on","Namespace: one control (W20)"],["off","Namespace: chip and filter (before)"]].map(([v,l])=>`<option value="${v}" ${S.nsone===v?"selected":""}>${l}</option>`).join("")}</select>`);
 };
 
+/* =====================================================================
+   Wave 21 (2026-12-01): tabs from several clusters at once. Owner: "should we allow people to open different tabs from
+   different clusters at the same time?" Recommendation drawn: one strip, tabs grouped by cluster. Each tab belongs to
+   the cluster it was opened on. Clicking a tab shows that cluster (sidebar, switcher, protected strip follow it).
+   Clicking a cluster in the rail jumps to its group (its last used tab, or opens its Overview); nothing closes.
+   A cluster not viewed for 10 minutes pauses its watches and says so on its group; opening one of its tabs resumes.
+   Mock-only state (string keys, so the deep-link parser reads them):
+     xtabs    on | off           grouped multi-cluster strip (default) or one cluster's tabs as before
+     xpaused  "" | 1             the prod-payments group has paused its watches
+     xgmenu   "" | <context id>  the group's menu open (Close this cluster's tabs)
+   ===================================================================== */
+Object.assign(S, {xtabs:"on", xpaused:"", xgmenu:""});
+const xOn = () => S.xtabs !== "off";
+const W21_LAST = {};   /* context id -> the tab id last shown there */
+document.head.insertAdjacentHTML("beforeend", `<style id="w21css">
+.tabs .tgrp{display:flex;align-items:center;gap:2px;flex:none;position:relative}
+.tabs .tgrp + .tgrp{margin-left:6px;padding-left:6px;border-left:1px solid var(--line-2)}
+.tglab{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 8px 0 7px;border-radius:var(--r-s);font-size:11.5px;color:var(--ink-3);white-space:nowrap;cursor:pointer;border:0;background:none}
+.tglab:hover{background:var(--sheet-2);color:var(--ink-2)}
+.tglab .sw{width:3px;height:14px;border-radius:2px}
+.tgrp.cur .tglab{color:var(--ink);font-weight:600}
+.tglab .ph{font-size:12px}
+.tabs .tgrp .tab{min-width:78px;max-width:170px}
+.tgrp .tab .ctxmark{display:none}
+.tgrp.paused .tab .tlab{color:var(--ink-3)}
+.tgrp.paused .tglab .pz{display:inline-flex;align-items:center;gap:3px;font-weight:400;color:var(--warn)}
+.tgmenu{position:fixed;top:0;left:0;z-index:40;min-width:250px;background:var(--sheet);border:1px solid var(--line-2);border-radius:var(--r-m);box-shadow:var(--shadow);padding:4px;font-size:13px}
+.tgmenu button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 10px;border:0;background:none;border-radius:var(--r-s);color:var(--ink);cursor:pointer}
+.tgmenu button:hover{background:var(--sheet-2)}
+.tgmenu .mh{font-size:11.5px;color:var(--ink-3);padding:6px 10px 4px}
+</style>`);
+function w21Seed(){
+  if (S._w21seeded) return; S._w21seeded = true;
+  S.tabs.forEach(t => { if (!t.ctx) t.ctx = "staging-eu"; });
+  if (!S.tabs.some(t => t.ctx==="prod-payments")) S.tabs.push({id:"pods", label:"Pods", ctx:"prod-payments"}, {id:"events", label:"Events", ctx:"prod-payments"});
+  W21_LAST["prod-payments"] = "pods";
+}
+const w21Cur = () => S.screen==="detail" ? "detail" : S.screen;
+const w21Is = (t, id, c) => t.id===id && (t.ctx||S.ctx)===c;
+const _renderTabsW21 = renderTabs;
+renderTabs = function(){
+  if (!xOn()) return _renderTabsW21();
+  w21Seed();
+  const cur = w21Cur();
+  if (cur!=="notabs" && !S.tabs.some(t => w21Is(t, cur, S.ctx))){
+    const nt = {id:cur, ctx:S.ctx, label:cur==="detail"?`Pod: ${S.sel||"Pod"}`:(TITLES[cur]||cur), preview:!S.keepNext};
+    const pi = S.tabs.findIndex(t => t.preview && t.ctx===S.ctx);
+    if (pi>=0 && !S.keepNext) S.tabs[pi] = nt; else {
+      const last = S.tabs.map(t=>t.ctx).lastIndexOf(S.ctx);   /* new tabs join their cluster's group */
+      if (last>=0) S.tabs.splice(last+1, 0, nt); else S.tabs.push(nt);
+    }
+  }
+  S.keepNext = false; W21_LAST[S.ctx] = cur;
+  const order = [...new Set(S.tabs.map(t => t.ctx))]; W21_MENU = "";
+  const groups = order.map(cid => {
+    const c = CONTEXTS.find(x => x.id===cid) || ctx(), tabs = S.tabs.filter(t => t.ctx===cid);
+    const paused = S.xpaused==="1" && cid==="prod-payments" && cid!==S.ctx;
+    const lab = `<button class="tglab" data-xgrp="${cid}" title="${c.full}${paused?"&#10;Watches paused: not viewed for 10 min. They resume when you open one of these tabs.":""}&#10;Click to show this cluster; right-click for its tabs" aria-label="Cluster ${c.name}, ${tabs.length} ${tabs.length===1?"tab":"tabs"}${paused?", watches paused":""}"><span class="sw" style="background:${c.color}"></span>${mid(c.name,20)}${c.protected?ic("lock-simple"):""}${paused?`<span class="pz">${ic("pause")}paused</span>`:""}</button>`;
+    const menu = S.xgmenu===cid ? `<div class="tgmenu" role="menu"><div class="mh">${c.name} · ${tabs.length} ${tabs.length===1?"tab":"tabs"}</div><button data-xgshow="${cid}">${ic("arrow-square-in")}Show ${mid(c.name,22)}</button><button data-xgclose="${cid}">${ic("x")}Close all ${mid(c.name,22)} tabs</button></div>` : "";
+    const tabsH = tabs.map(t => { const on = t.id===cur && cid===S.ctx;
+      return `<div class="tab ${t.pinned?"pinned":""} ${t.preview?"preview":""}" role="tab" aria-selected="${on}" data-xtab="${t.id}" data-xctx="${cid}" title="${t.label}${t.preview?" (preview: replaced by the next screen you open; double-click to keep)":""}&#10;${c.full}"><span class="ctxmark" style="background:${c.color}"></span><span class="tlab">${/^(Pod|Logs): /.test(t.label)?mid(t.label,30):t.label}</span>${t.pinned?`<span class="pin" aria-label="Pinned">${ic("push-pin")}</span>`:`<span class="x" data-xclose="${t.id}" data-xctx="${cid}" role="button" aria-label="Close tab ${t.label} on ${c.name}" title="Close tab (Ctrl+W, middle click)">${ic("x")}</span>`}</div>`; }).join("");
+    W21_MENU += menu;
+    return `<div class="tgrp ${cid===S.ctx?"cur":""} ${paused?"paused":""}" role="group" aria-label="${c.name}">${lab}${tabsH}</div>`;
+  }).join("");
+  return _renderTabsW21().replace(/<div class="tabs" role="tablist" id="tabs-strip">[\s\S]*?<\/div>\s*<button class="tab-nav" data-act="tabscroll" data-k="1"/,
+    `<div class="tabs" role="tablist" id="tabs-strip">${groups}</div>\n    <button class="tab-nav" data-act="tabscroll" data-k="1"`).replace(/<\/div>\s*$/, W21_MENU+"</div>");
+};
+let W21_MENU = "";
+const _renderW21 = render;
+render = function(){ _renderW21();
+  const m = document.querySelector(".tgmenu"), l = S.xgmenu && document.querySelector(`[data-xgrp="${S.xgmenu}"]`);
+  if (m && l){ const r = l.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left, innerWidth-260))+"px"; m.style.top = (r.bottom+4)+"px"; }
+  const g = document.querySelector(".tgrp.cur [aria-selected=true]"); if (g) g.scrollIntoView({block:"nearest", inline:"nearest"});
+};
+/* the original renderTabs adds the current screen to S.tabs; with xtabs that is done above, so it must not add again */
+const _goW21 = go;
+const _switchCtxW21 = switchCtx;
+switchCtx = function(id){
+  if (!xOn()) return _switchCtxW21(id);
+  if (S.pending){ toast("Cluster changed: the pending confirmation was cancelled."); closeOverlay(); }
+  S.hv=null; S.revealed=null; S.revealGone=null; S.ns=[]; S.xgmenu="";
+  const has = S.tabs.filter(t => t.ctx===id), last = W21_LAST[id];
+  S.ctx = id;
+  if (has.length){ const t = has.find(x => x.id===last) || has[has.length-1]; S.screen = t.id; S.keepNext = true; }
+  else { S.screen = "overview"; S.keepNext = true; }
+  if (S.xpaused==="1" && id==="prod-payments") S.xpaused = "";
+  render();
+};
+window.addEventListener("click", e => {
+  if (!xOn()) return;
+  const x = e.target.closest("[data-xclose],[data-xtab],[data-xgrp],[data-xgclose],[data-xgshow]");
+  if (!x){ if (S.xgmenu && !e.target.closest(".tgmenu")){ S.xgmenu=""; render(); } return; }
+  e.preventDefault(); e.stopPropagation();
+  if (x.dataset.xclose){ const cid = x.dataset.xctx, id = x.dataset.xclose;
+    const i = S.tabs.findIndex(t => w21Is(t, id, cid)); if (i<0) return;
+    S.tabs.splice(i, 1);
+    if (cid===S.ctx && w21Cur()===id){ const n = S.tabs.filter(t => t.ctx===cid)[0] || S.tabs[0];
+      if (n){ S.ctx = n.ctx; S.screen = n.id; } else S.screen = "notabs"; }
+    return render(); }
+  if (x.dataset.xgclose){ const cid = x.dataset.xgclose; S.tabs = S.tabs.filter(t => t.ctx!==cid || t.pinned); S.xgmenu="";
+    if (cid===S.ctx){ const n = S.tabs[0]; if (n){ S.ctx = n.ctx; S.screen = n.id; } else S.screen = "notabs"; }
+    toast(`Closed all ${cid} tabs`); return render(); }
+  if (x.dataset.xgshow){ return switchCtx(x.dataset.xgshow); }
+  if (x.dataset.xgrp){ return switchCtx(x.dataset.xgrp); }
+  if (x.dataset.xtab){ const cid = x.dataset.xctx; S.xgmenu="";
+    if (cid!==S.ctx){ S.hv=null; S.ns=[]; if (S.xpaused==="1" && cid==="prod-payments") S.xpaused=""; S.ctx = cid; }
+    S.keepNext = true; return _goW21(x.dataset.xtab); }
+}, true);
+window.addEventListener("contextmenu", e => { if (!xOn()) return; const g = e.target.closest("[data-xgrp]"); if (!g) return; e.preventDefault(); S.xgmenu = g.dataset.xgrp; render(); }, true);
+const _mockbarW21 = renderMockbar;
+renderMockbar = function(){
+  _mockbarW21();
+  const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("xtabs",[["on","Tabs: several clusters, grouped (W21)"],["off","Tabs: one cluster (before)"]]) + sel("xpaused",[["","W21: prod-payments live"],["1","W21: prod-payments watches paused"]]));
+};
+
 /* ---------- deep links read here (before the first render) ---------- */
 try{ const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("tabs")==="many"){ S.tabs = [{id:"overview",label:"Overview",pinned:true},{id:"namespaces",label:"Namespaces"},{id:"pods",label:"Pods"},{id:"services",label:"Services"},{id:"ingresses",label:"Ingresses"},{id:"hpa",label:"Autoscalers"},{id:"nodes",label:"Nodes"},{id:"jobs",label:"Jobs"},{id:"pvc",label:"Volume claims"},{id:"helm",label:"Helm releases"},{id:"logs",label:"Logs: payments-gateway-66b4d7c8f-lm5sd"},{id:"topology",label:"Topology"},{id:"problems",label:"Problems"},{id:"events",label:"Events",preview:true}];
