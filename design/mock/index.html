@@ -6278,6 +6278,7 @@ const xOn = () => S.xtabs !== "off";
 const W21_LAST = {};   /* context id -> the tab id last shown there */
 document.head.insertAdjacentHTML("beforeend", `<style id="w21css">
 .tabs .tgrp{display:flex;align-items:center;gap:2px;flex:none;position:relative}
+.tglab{flex:none}
 .tabs .tgrp + .tgrp{margin-left:6px;padding-left:6px;border-left:1px solid var(--line-2)}
 .tglab{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 8px 0 7px;border-radius:var(--r-s);font-size:11.5px;color:var(--ink-3);white-space:nowrap;cursor:pointer;border:0;background:none}
 .tglab:hover{background:var(--sheet-2);color:var(--ink-2)}
@@ -6376,6 +6377,241 @@ renderMockbar = function(){
   _mockbarW21();
   const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
   $("#mockbar").insertAdjacentHTML("beforeend", sel("xtabs",[["on","Tabs: several clusters, grouped (W21)"],["off","Tabs: one cluster (before)"]]) + sel("xpaused",[["","W21: prod-payments live"],["1","W21: prod-payments watches paused"]]));
+};
+
+/* =====================================================================
+   Wave 22 (2026-12-01): one top bar, the app's own window controls, a calmer look, "Open in new tab" everywhere,
+   a hand pointer on everything clickable. Owner: "move the overview/namespace into the top bar, let's not have two
+   bars"; "fix the top minimize etc, redesign to look more like Apple's latest design"; "when we hover over something we
+   can click it should change into a hand"; "give option to open in a new tab for each of the things; right click".
+   - One bar: tabs, then the namespace field and the freshness pill, then search, terminal and Assistant. The page
+     title row is gone (the tab names the screen). A screen with breadcrumbs or its own buttons keeps one slim row for
+     them; a stale or disconnected note stays as a banner under the bar.
+   - The window's own title bar is gone. Window buttons sit at the top of the rail (macOS: the system's own; Linux and
+     Windows: drawn by the app), or at the right end of the bar. Empty space in the bar moves the window; a double
+     click maximises.
+   - Look: the bar and sidebar sit on the window colour; the content is one rounded sheet below the bar; tabs are
+     rounded, the selected one raised; toolbar buttons are round.
+   - Right-click on a tab, a sidebar item, a cluster, a row or a link opens a menu with "Open in new tab"; Ctrl+click
+     (Cmd+click on macOS) and middle click do the same without the menu.
+   Mock-only state (string keys, so the deep-link parser reads them):
+     w22      on | off           one bar (default) or the tab bar plus the title row as before
+     w22look  on | off           the rounded, raised look (default) or the current look
+     wctl     left | right       window buttons at the top of the rail (default) or the right end of the bar
+     cm       "" | pod | ns | nav | tab | rail | link   open that right-click menu (for screenshots)
+   ===================================================================== */
+Object.assign(S, {w22:"on", w22look:"on", wctl:"left", cm:""});
+const w22On = () => S.w22 !== "off";
+let W22_H = null;     /* what the header handed to the bar: the namespace field and the freshness pill */
+document.head.insertAdjacentHTML("beforeend", `<style id="w22css">
+/* pointer: a hand on everything that acts, the arrow on what does not */
+body.w22 :is(button,a,[role=tab],[role=menuitem],tr[data-open],tr[data-gsel],tr[data-nsclick],[data-go],[data-act],[data-ctx],[data-xtab],[data-xgrp],[data-open],[data-nsclick],select,summary,label,.cb,.ri,.dt){cursor:pointer}
+body.w22 :is(button,select):disabled, body.w22 [aria-disabled="true"]{cursor:default}
+body.w22 :is(input,textarea){cursor:text}
+
+/* one bar */
+body.w22 .topbar{min-height:46px;gap:10px}
+body.w22 .tb22{display:flex;align-items:center;gap:8px;flex:none}
+body.w22 .topbar .nsf{min-width:190px;flex:0 1 240px;max-width:340px;min-height:28px;transition:flex-basis .15s}
+body.w22 .topbar .nsf:focus-within, body.w22 .topbar .nsf.open{flex-basis:380px;max-width:420px}
+body.w22 .topbar .fresh{white-space:nowrap;font-size:12px}
+body.w22 .topbar .tide-act{height:26px;padding:0 9px;font-size:12px}
+body.w22 .find-btn{min-width:0;padding:4px 8px}
+body.w22 .find-btn .lbl{display:none}
+body.w22 .vh22{display:flex;align-items:center;gap:10px;padding:10px 20px 0;flex:none;min-height:38px}
+body.w22 .vh22 h1{font-size:15px;margin:0}
+body.w22 .vh22 .sp{flex:1}
+body.w22 .vh22 + .vb, body.w22 .body-wrap .vb:first-child{padding-top:14px}
+body.w22 .fresh-note{margin:8px 20px 0}
+@media (max-width:1239px){
+  body.w22 .topbar .nsf{min-width:0;flex:none}
+  body.w22 .topbar .nsf:not(:focus-within):not(.open) input{width:0;min-width:0;padding:0;flex:0 0 0}
+  body.w22 .topbar .nsf:not(:focus-within):not(.open) kbd:not(:last-of-type){display:none}
+  body.w22 .topbar .fresh .cnt{display:none}
+}
+
+/* window buttons */
+.wctl{display:flex;gap:8px;align-items:center;height:34px;padding:0 0 4px;flex:none}
+.wctl button{width:12px;height:12px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18);color:transparent;font-size:8px}
+.wctl .c{background:#FF5F57} .wctl .m{background:#FEBC2E} .wctl .z{background:#28C840}
+.wctl:hover button{color:rgba(0,0,0,.55)}
+.wctl button .ph{font-size:8px;font-weight:700}
+.wctl-r{display:flex;gap:2px;margin-left:4px}
+.wctl-r button{width:30px;height:30px;border-radius:999px;display:grid;place-items:center;color:var(--ink-2)}
+.wctl-r button:hover{background:var(--sheet-3);color:var(--ink)}
+.wctl-r button.c:hover{background:var(--bad);color:var(--on-bad)}
+
+/* the look: chrome around one rounded sheet */
+body.look22{--r-s:6px;--r-m:8px;--r-l:12px;--r-xl:16px}
+body.look22 .main{background:transparent;border:0;box-shadow:none;border-radius:0;margin-top:0}
+body.look22 .topbar{background:transparent;border-bottom:0;padding:6px 10px 6px 4px}
+body.look22 .body-wrap{background:var(--sheet);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh-2);margin:0 8px 6px 0;overflow:hidden}
+body.look22 .dock{margin:0 8px 6px 0;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+body.look22 .protected{margin:6px 8px 0 0;border:1px solid var(--line-2);border-radius:10px}
+body.look22 .tab{border-radius:8px;padding:5px 8px 5px 10px}
+body.look22 .tab:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+body.look22 .tab[aria-selected="true"]{background:var(--sheet);box-shadow:var(--sh-1),inset 0 0 0 .5px var(--line-2)}
+body.look22 .tglab:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+body.look22 .find-btn{border-radius:999px;height:30px;padding:0 10px;box-shadow:var(--sh-1)}
+body.look22 .tb-tools .icon-btn{border-radius:999px;background:var(--sheet);box-shadow:var(--sh-1),inset 0 0 0 .5px var(--line-2)}
+body.look22 .tb-tools .icon-btn[aria-pressed="true"]{background:var(--accent-soft)}
+body.look22 .topbar .nsf{border-radius:999px;padding-left:11px;box-shadow:var(--sh-1)}
+body.look22 .topbar .nsf .nst{border-radius:999px}
+body.look22 .nav a{border-radius:8px}
+body.look22 .nav-ctx{border-radius:12px}
+body.look22 .status{border-top:0}
+body.look22 .btn{border-radius:8px}
+
+/* right-click menu */
+.cm22{position:fixed;z-index:60;min-width:230px;max-width:320px;background:var(--sheet);border:.5px solid var(--line-2);border-radius:10px;box-shadow:var(--shadow);padding:5px;font-size:13px;color:var(--ink)}
+.cm22:focus{outline:none}
+.cm22 .mh{font-size:11.5px;color:var(--ink-3);padding:4px 9px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm22 button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;height:28px;padding:0 9px;border-radius:6px;color:var(--ink);cursor:pointer}
+.cm22 button:hover,.cm22 button:focus-visible{background:var(--accent);color:var(--accent-ink);outline:none}
+.cm22 button:hover .ph,.cm22 button:hover kbd{color:inherit}
+.cm22 button .ph{color:var(--ink-3)}
+.cm22 button kbd{margin-left:auto;background:none;border:0;box-shadow:none;color:var(--ink-3)}
+.cm22 button.bad{color:var(--bad)}
+.cm22 hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+</style>`);
+function w22Body(){ document.body.classList.toggle("w22", w22On()); document.body.classList.toggle("look22", S.w22look!=="off"); }
+
+/* The header hands its namespace field and freshness to the bar; what is left (breadcrumb links, the screen's own
+   buttons, a stale note) stays as one slim row. */
+const _headerW22 = header;
+header = function(title, crumbs, what, extra="", filter=null){
+  const h = _headerW22(title, crumbs, what, extra, filter);
+  if (!w22On()) return h;
+  const d = document.createElement("div"); d.innerHTML = h;
+  const top = d.querySelector(".vh-top"); if (!top) return h;
+  const nsf = top.querySelector(".nsf"), fresh = top.querySelector(".fresh"), acts = [...top.querySelectorAll('[data-act="tiderefresh"],[data-act="tidereconnect"]')];
+  if (fresh){ const t = fresh.querySelector("span:last-child"); if (t){ const b = t.querySelector("b"), rest = t.textContent.replace(b?.textContent||"", "").replace(/^\s*·\s*/, "");
+      fresh.title = fresh.getAttribute("aria-label")||""; t.innerHTML = `${b?b.outerHTML:""}${rest && S.fresh==="live" && filter ? `<span class="cnt"> · ${rest}</span>` : ""}`; } }
+  if (nsf){ const i = nsf.querySelector("input"); if (i){ i.setAttribute("title", i.getAttribute("placeholder")||""); i.setAttribute("placeholder", filter ? "Filter" : "Namespaces"); } }
+  W22_H = {scope: nsf ? nsf.outerHTML : "", fresh: (fresh ? fresh.outerHTML : "") + acts.map(a => a.outerHTML).join("")};
+  [nsf, fresh, ...acts].forEach(x => x && x.remove());
+  const crumb = top.querySelector(".crumb-in"), h1 = top.querySelector("h1"); top.querySelector(".sp")?.remove();
+  const linked = crumb && crumb.querySelector("a"); if (crumb) crumb.remove(); if (h1) h1.remove();
+  const left = top.innerHTML.trim(), note = d.querySelector(".fresh-note");
+  const row = linked || left ? `<div class="vh22">${linked ? crumb.outerHTML + (h1 ? h1.outerHTML : "") : ""}<span class="sp"></span>${left}</div>` : "";
+  return row + (note ? note.outerHTML : "");
+};
+const _renderTabsW22 = renderTabs;
+renderTabs = function(){
+  const h = _renderTabsW22();
+  if (!w22On()) return h;
+  const mid22 = W22_H ? `<div class="tb22">${W22_H.scope}${W22_H.fresh}</div>` : "";
+  const right = S.wctl==="right" ? `<div class="wctl-r" aria-label="Window">${["minus:m:Minimise","square:z:Maximise","x:c:Close"].map(s => { const [i,c,l] = s.split(":"); return `<button class="${c}" data-act="w22win" title="${l}" aria-label="${l}">${ic(i)}</button>`; }).join("")}</div>` : "";
+  return h.replace('<div class="tb-tools">', `${mid22}<div class="tb-tools">`).replace(/<\/div>(\s*)$/, `${right}</div>$1`);
+};
+const _renderRailW22 = renderRail;
+renderRail = function(){
+  _renderRailW22();
+  if (w22On() && S.wctl!=="right") $("#rail").insertAdjacentHTML("afterbegin", `<div class="wctl" aria-label="Window"><button class="c" data-act="w22win" title="Close" aria-label="Close">${ic("x")}</button><button class="m" data-act="w22win" title="Minimise" aria-label="Minimise">${ic("minus")}</button><button class="z" data-act="w22win" title="Full screen" aria-label="Full screen">${ic("arrows-out-simple")}</button></div>`);
+};
+
+/* ---------- right-click menus ---------- */
+let W22_ITEMS = [];
+function cmClose(){ const m = document.getElementById("cm22"); if (m) m.remove(); W22_ITEMS = []; }
+function cmOpen(x, y, head, items){
+  cmClose(); W22_ITEMS = items;
+  const html = items.map((it, i) => it === "-" ? "<hr>" : `<button role="menuitem" class="${it.bad?"bad":""}" data-cm22="${i}">${ic(it.icon||"dot-outline")}${it.label}${it.kbd?`<kbd>${it.kbd}</kbd>`:""}</button>`).join("");
+  document.body.insertAdjacentHTML("beforeend", `<div class="cm22" id="cm22" role="menu" aria-label="${head}"><div class="mh">${head}</div>${html}</div>`);
+  const m = document.getElementById("cm22"), r = m.getBoundingClientRect();
+  m.style.left = Math.max(6, Math.min(x, innerWidth - r.width - 6)) + "px"; m.style.top = Math.max(6, Math.min(y, innerHeight - r.height - 6)) + "px";
+  m.tabIndex = -1; m.focus({preventScroll:true});
+}
+const W22_NT = "Ctrl+click";
+function w22NewTab(screen, setup){ S.keepNext = true; if (setup) setup(); go(screen); }
+function w22Copy(text){ toast(`Copied ${text}`); }
+function w22TabsClose(keep){ const cur = curTabId ? curTabId() : S.screen; S.tabs = S.tabs.filter(keep); if (!S.tabs.length){ S.screen = "notabs"; } else if (!S.tabs.some(t => t.id===cur && (t.ctx||S.ctx)===S.ctx)){ const n = S.tabs[0]; if (n.ctx) S.ctx = n.ctx; S.screen = n.id; } render(); }
+function w22Menu(el){
+  const r = el.getBoundingClientRect();
+  const pod = el.closest("tr[data-open],a[data-open]");
+  if (pod){ const n = pod.dataset.open, p = PODS.find(x => x.name===n);
+    return ["Pod " + n, [
+      {label:"Open", icon:"sidebar-simple", act:() => openPod(n)},
+      {label:"Open in new tab", icon:"plus-square", kbd:W22_NT, act:() => w22NewTab("detail", () => { S.sel = n; })},
+      {label:"Open logs in new tab", icon:"scroll", act:() => w22NewTab("logs", () => { S.sel = n; })},
+      "-",
+      {label:"Copy name", icon:"copy", act:() => w22Copy(n)},
+      ...(p ? [{label:"Copy as kubectl", icon:"terminal", act:() => w22Copy(`kubectl -n ${p.ns} get pod ${n}`)}] : [])]]; }
+  const ns = el.closest("[data-nsclick]");
+  if (ns){ const n = ns.dataset.nsclick;
+    return ["Namespace " + n, [
+      {label:`Scope to ${n}`, icon:"funnel-simple", act:() => { S.ns = [n]; render(); }},
+      {label:"Open in new tab", icon:"plus-square", kbd:W22_NT, act:() => w22NewTab("namespaces", () => { S.nssel = n; })},
+      "-",
+      {label:"Copy name", icon:"copy", act:() => w22Copy(n)}]]; }
+  const tab = el.closest(".tab[data-xtab],.tab[data-tab]");
+  if (tab){ const id = tab.dataset.xtab || tab.dataset.tab, cid = tab.dataset.xctx || S.ctx, t = S.tabs.find(x => x.id===id && (x.ctx||S.ctx)===cid) || {}, i = S.tabs.indexOf(t), c = CONTEXTS.find(x => x.id===cid) || ctx();
+    return [`${t.label||id} on ${c.name}`, [
+      ...(t.preview ? [{label:"Keep tab", icon:"push-pin-simple", act:() => { t.preview = false; render(); }}] : []),
+      {label:t.pinned ? "Unpin tab" : "Pin tab", icon:"push-pin", act:() => { t.pinned = !t.pinned; t.preview = false; render(); }},
+      "-",
+      {label:"Close tab", icon:"x", kbd:"Ctrl+W", act:() => w22TabsClose(x => x!==t || x.pinned)},
+      {label:"Close other tabs", icon:"x-square", act:() => w22TabsClose(x => x===t || x.pinned)},
+      {label:"Close tabs to the right", icon:"arrow-line-right", act:() => w22TabsClose(x => S.tabs.indexOf(x) <= i || x.pinned)},
+      {label:`Close all ${mid(c.name,22)} tabs`, icon:"stack", act:() => w22TabsClose(x => (x.ctx||S.ctx)!==cid || x.pinned)}]]; }
+  const rc = el.closest("#rail [data-ctx]");
+  if (rc){ const id = rc.dataset.ctx, c = CONTEXTS.find(x => x.id===id), n = S.tabs.filter(t => (t.ctx||S.ctx)===id).length;
+    return [`${c.name} · ${n} ${n===1?"tab":"tabs"}`, [
+      {label:`Show ${mid(c.name,22)}`, icon:"arrow-square-in", act:() => switchCtx(id)},
+      {label:"Open Overview in new tab", icon:"plus-square", kbd:W22_NT, act:() => { switchCtx(id); w22NewTab("overview"); }},
+      ...(n ? ["-", {label:`Close all ${mid(c.name,22)} tabs`, icon:"x", act:() => w22TabsClose(t => (t.ctx||S.ctx)!==id || t.pinned)}] : [])]]; }
+  const nav = el.closest("#nav a[data-go],[data-go]");
+  if (nav && !nav.closest(".cm22,.cmenu")){ const id = nav.dataset.go, l = TITLES[id] || nav.textContent.trim() || id;
+    return [l, [
+      {label:"Open", icon:"arrow-right", act:() => go(id)},
+      {label:"Open in new tab", icon:"plus-square", kbd:W22_NT, act:() => w22NewTab(id)}]]; }
+  return null;
+}
+function w22MenuAt(el, x, y){ const m = w22Menu(el); if (!m) return false; cmOpen(x, y, m[0], m[1]); return true; }
+const W22_SEL = "tr[data-open],a[data-open],[data-nsclick],.tab[data-xtab],.tab[data-tab],#rail [data-ctx],#nav a[data-go],.main [data-go]";
+window.addEventListener("contextmenu", e => {
+  if (!w22On()) return;
+  if (e.target.closest("[data-xgrp],.dt,input,textarea,.cm22")) return;     /* the group label and dock tabs keep their own menus; fields keep the system's */
+  const el = e.target.closest(W22_SEL); if (!el) return;
+  e.preventDefault(); e.stopPropagation(); closeMenus && closeMenus(); S.xgmenu = "";
+  w22MenuAt(el, e.clientX, e.clientY);
+}, true);
+window.addEventListener("click", e => {
+  if (!w22On()) return;
+  const b = e.target.closest("[data-cm22]");
+  if (b){ e.preventDefault(); e.stopPropagation(); const it = W22_ITEMS[+b.dataset.cm22]; cmClose(); if (it && it.act) it.act(); return; }
+  if (document.getElementById("cm22")) cmClose();
+  if (e.target.closest('[data-act="w22win"]')){ e.preventDefault(); e.stopPropagation(); toast("Window button (the app asks the system to close, minimise or maximise)"); return; }
+  /* Ctrl or Cmd+click on a row or link opens it in a new tab, without the menu */
+  if ((e.ctrlKey || e.metaKey) && !e.target.closest(".tab,#nav")){
+    const pod = e.target.closest("tr[data-open],a[data-open]"); if (pod){ e.preventDefault(); e.stopPropagation(); const n = pod.dataset.open; return w22NewTab("detail", () => { S.sel = n; }); }
+    const ns = e.target.closest("[data-nsclick]"); if (ns){ e.preventDefault(); e.stopPropagation(); const n = ns.dataset.nsclick; return w22NewTab("namespaces", () => { S.nssel = n; }); }
+  }
+}, true);
+window.addEventListener("auxclick", e => {
+  if (!w22On() || e.button!==1) return;
+  const pod = e.target.closest("tr[data-open],a[data-open]"); if (pod){ e.preventDefault(); const n = pod.dataset.open; w22NewTab("detail", () => { S.sel = n; }); }
+});
+window.addEventListener("keydown", e => {
+  const m = document.getElementById("cm22"); if (!m) return;
+  if (e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); cmClose(); return; }
+  if (e.key==="ArrowDown" || e.key==="ArrowUp"){ e.preventDefault(); e.stopPropagation(); const bs = [...m.querySelectorAll("button")], i = bs.indexOf(document.activeElement);
+    bs[(i + (e.key==="ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
+}, true);
+
+const _renderW22 = render;
+render = function(){
+  w22Body(); W22_H = null; cmClose();
+  _renderW22();
+  if (S.cm && !S._cmDone){ S._cmDone = true;
+    const pick = {pod:'tr[data-open]', ns:'a[data-nsclick],tr[data-nsclick]', nav:'#nav a[data-go="deployments"]', tab:'.tab[data-xtab][aria-selected="true"],.tab[data-tab][aria-selected="true"]', rail:'#rail [data-ctx="prod-payments"]', link:'a[data-open]'}[S.cm];
+    const el = pick && document.querySelector(pick);
+    if (el){ const r = el.getBoundingClientRect(); setTimeout(() => w22MenuAt(el, Math.round(r.left + Math.min(r.width/2, 160)), Math.round(r.top + r.height/2)), 0); } }
+};
+const _mockbarW22 = renderMockbar;
+renderMockbar = function(){
+  _mockbarW22();
+  const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("w22",[["on","W22: one top bar"],["off","W22: tab bar + title row (before)"]]) + sel("w22look",[["on","W22: rounded look"],["off","W22: current look"]]) + sel("wctl",[["left","W22: window buttons in the rail"],["right","W22: window buttons at the right"]]));
 };
 
 /* ---------- deep links read here (before the first render) ---------- */

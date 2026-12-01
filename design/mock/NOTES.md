@@ -1326,7 +1326,7 @@ chip and the list filter become one field in the header row. Block "Wave 20 (202
 | N4 | Keys: N opens the field with the list; / focuses the text; Backspace in an empty field removes the last token; Esc clears the text, then closes the list, then leaves the field | none |
 | N5 | Screens without a list filter (Overview) get the same field without row filtering: "Add a namespace", N key hint | 07 |
 | N6 | Narrow header (under 860 px): only the first token shows, the field keeps at least 200 px | 09 |
-| N7 | The header no longer shows the context chip ("staging-eu") left of the field: the sidebar's context switcher, the tab strip's context colour, the status bar and (protected) the strip already name it. Owner request, 2026-12-01; waiting for owner review | 02, 10 |
+| N7 | The header no longer shows the context chip ("staging-eu") left of the field: the sidebar's context switcher, the tab strip's context colour, the status bar and (protected) the strip already name it. Owner request, 2026-12-01; approved by the owner, 2026-12-01 | 02, 10 |
 
 Owner decision (recommendation first): ticking applies at once, as drawn, because the list is the control and an Apply
 step was the reason for a separate dialog. Alternative: keep an Apply button in the list's footer.
@@ -1339,7 +1339,8 @@ adds the token.
 Owner: "should we allow people to open different tabs from different clusters at the same time? When they click on
 that it doesn't switch?" Recommendation drawn: one tab strip, grouped by cluster. Block "Wave 21 (2026-12-01)" in
 `index.html`, keyed on `xtabs` (on by default; `xtabs=off` is today's one-cluster strip). Shots in
-`design/mock-shots-w21/`. Waiting for owner review.
+`design/mock-shots-w21/`. Approved by the owner, 2026-12-01, both decisions as recommended (grouped strip; pause after
+10 minutes unviewed). The owner added: every object gets "Open in new tab" on right-click (Wave 22).
 
 | Id | What | Shots |
 | --- | --- | --- |
@@ -1356,6 +1357,38 @@ Owner decisions (recommendation first):
 
 Engine: tabs are stored per context today (`shell/tab_set.rs`), and only the active context is watched. The build
 moves the context into each tab and keeps watches for every cluster with open tabs, bounded by X5.
+
+## Wave 22: one top bar, window buttons, look, new tabs, pointer (2026-12-01)
+
+Owner: "move the overview/namespace into the top bar, let's not have two bars"; "fix the top minimize etc, redesign to
+look more like Apple's latest design"; "when we hover over something we can click it should change into a hand"; "give
+an option to open in a new tab for each of the things, like MongoDB Compass; right click overall". Block "Wave 22
+(2026-12-01)" in `index.html`, keyed on `w22`, `w22look` and `wctl` (`cm=pod|ns|nav|tab|rail|link` opens a menu for
+screenshots). Shots in `design/mock-shots-w22/`. Waiting for owner review.
+
+| Id | What | Shots |
+| --- | --- | --- |
+| Y1 | One bar: tabs, then the namespace field and the freshness pill ("Live · 15 pods"; Overview shows "Live" alone), then search (icon and Ctrl K), terminal, Assistant. The title row is gone: the tab names the screen. About 45 px more for content | 01, 02 |
+| Y2 | A screen with breadcrumb links or its own buttons keeps one slim row for them (Logs: "Deployments / checkout / checkout-api", Follow, Export); a stale or disconnected note stays as a banner under the bar, and Reconnect sits in the pill | 07, 12 |
+| Y3 | The field grows when focused; under 1240 px it shrinks to its namespace token and the pill to "Live"; tabs scroll before anything is cut | 10, 13 |
+| Y4 | The window's own title bar is gone. Window buttons at the top of the rail (three dots; macOS draws its own there), or at the right end of the bar (minimise, maximise, close). Empty space in the bar moves the window; double click maximises; the edges resize it | 02, 09 |
+| Y5 | Look: the bar and sidebar sit on the window colour, content is one rounded sheet (16 px) below the bar, the selected tab is raised, toolbar buttons and the field are round, corners larger throughout. Light and dark | 01, 08, 11 (before) |
+| Y6 | Right-click menus. Pod row or link: Open, Open in new tab, Open logs in new tab, Copy name, Copy as kubectl. Namespace: Scope to it, Open in new tab, Copy name. Sidebar item or link to a screen: Open, Open in new tab. Tab: Keep, Pin, Close, Close others, Close to the right, Close all of this cluster's tabs. Cluster in the rail: Show, Open Overview in new tab, Close all its tabs. Ctrl+click (Cmd+click) and middle click open in a new tab without the menu. Arrow keys and Esc work in the menu | 03 to 06 |
+| Y7 | A hand pointer on everything that acts (buttons, links, tabs, rows, chips, menu items), the arrow on disabled controls and plain text, the text cursor in fields | all |
+
+Owner decisions (recommendation first):
+1. One bar (drawn), or keep the title row. Cost of one bar: at 1024 px with the sidebar open about two tabs show before the
+   strip scrolls (Ctrl+B gives the room back).
+2. Window buttons: at the top of the rail on Linux and macOS and at the right on Windows (drawn: rail), with a setting
+   to move them; or always at the right.
+3. The rounded look as drawn, or only the bar change without the new look.
+
+Engine: `main.rs` builds the viewport with the system's decorations today. The build turns them off on Linux and
+Windows (`with_decorations(false)`, the app draws the buttons, drag through `ViewportCommand::StartDrag`, edge resize
+through `BeginResize`), and on macOS keeps the system's buttons in a full-size content view with a hidden title. egui
+has no background blur, so "glass" is drawn as flat surfaces. Rounded window corners need a transparent window; where
+the platform can't, the corners stay square. The pointer is one setting (`Visuals::interact_cursor`) plus checks that
+disabled widgets keep the arrow.
 
 ## Limitations of the mock
 
