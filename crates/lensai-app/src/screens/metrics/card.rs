@@ -97,3 +97,28 @@ pub(crate) fn unanswered(
         }
     });
 }
+
+/// "Cached result" with Read again (`w17CachedNote`). True when Read again was pressed.
+pub(crate) fn cached_notice(ui: &mut Ui, theme: &Theme, age: u64, step_seconds: u64) -> bool {
+    let mut again = false;
+    crate::screens::assistant::notice(
+        ui,
+        theme,
+        crate::screens::assistant::NoticeTone::Info,
+        "Cached result",
+        &super::words::cached_words(age, step_seconds),
+        |ui| {
+            again = crate::screens::settings::widgets::button(
+                ui,
+                theme,
+                "Read again",
+                None,
+                crate::screens::settings::widgets::Tone::Plain,
+                None,
+            )
+            .clicked();
+        },
+    );
+    ui.add_space(8.0);
+    again
+}

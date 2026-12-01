@@ -1,8 +1,8 @@
 //! The node detail panel (`kindDetail` for nodes in `design/mock/index.html`): head with Cordon
 //! or Uncordon and Drain, the facts, the conditions and the taints. Everything shown is on the
-//! row or from the engine (rule C5). Left out, not faked: CPU and memory requests and use (no
-//! metrics in this wave), labels (the row does not carry them), Node shell and Kubelet log (not
-//! in the action set).
+//! row or from the engine (rule C5). Use and history are on the Metrics tab (Wave 17). Left out,
+//! not faked: CPU and memory requests, labels (the row does not carry them), Kubelet log (not in
+//! the action set).
 
 use super::words::{
     PodCounts, condition_status_word, condition_tone, pods_text, roles_text, status_detail,
@@ -305,8 +305,8 @@ fn not_shown(ui: &mut Ui, theme: &Theme) {
         ui.add(
             egui::Label::new(
                 RichText::new(
-                    "CPU and memory use and requests are not shown: they need metrics, which \
-                     this build does not read. Labels are not read yet either.",
+                    "CPU and memory use are on the Metrics tab. Requests are not shown, and \
+                     labels are not read yet.",
                 )
                 .size(12.0)
                 .color(theme.palette.ink_3),

@@ -8,14 +8,14 @@ use super::{DetailView, PodDetailEvent, Read, ReadState};
 use crate::screens::assistant::{NoticeTone, notice};
 use crate::screens::charts::{self, ChartBody, ChartSpec};
 use crate::screens::metrics::MetricsEvent;
-use crate::screens::metrics::card::{CardInput, unanswered};
+use crate::screens::metrics::card::{CardInput, cached_notice, unanswered};
 use crate::screens::metrics::object_charts::{
-    Drawn, PairAsk, answer_for, cached_line, one_model, pair_model,
+    Drawn, PairAsk, answer_for, cached_age, one_model, pair_model,
 };
 use crate::screens::metrics::source::{SourceInput, source_state};
 use crate::screens::metrics::words::{
     chart_rows, chart_words, exporter_word, figure, gaps_notice, millis_of, partial_notes,
-    range_label, sampled_line_from, section, step_text, ticks_for, via_words,
+    range_label, sampled_line_cached, section, step_text, ticks_for, via_words,
 };
 
 /// The charts the pod tab draws, in order; the last two are pairs (rx/tx, read/write).
@@ -313,7 +313,10 @@ impl MetricsTab {
             }
             Some(History::Done(history)) => {
                 let history = history.clone();
-                self.answered(ui, input, source, &history, events);
+                if self.answered(ui, input, source, &history, events) {
+                    input.api.metrics_read_again(&input.target.context);
+                    self.asked = None;
+                }
             }
         }
     }
@@ -344,7 +347,7 @@ impl MetricsTab {
         source: &MetricsSourceView,
         history: &PodHistory,
         events: &mut Vec<PodDetailEvent>,
-    ) {
+    ) -> bool {
         let theme = &input.view.theme;
         let (started, restarts) = match &input.pod.state {
             ReadState::Done(QueryResult::Value(snapshot)) => (
@@ -358,6 +361,9 @@ impl MetricsTab {
             reason: StartReason::PodStarted,
         });
         let models = pod_models(history, started);
+        let age = cached_age(history.read_at, history.cached, input.view.now);
+        let again =
+            age.is_some_and(|age| cached_notice(ui, theme, age, history.range.step_seconds()));
         if let Some(words) = models
             .iter()
             .find_map(|(_, m)| m.as_ref().ok())
@@ -380,18 +386,14 @@ impl MetricsTab {
             let (title, unit_note) = chart_words(*query);
             match model {
                 Ok(model) => {
-                    let mut notes = partial_notes(model, ticks_for(self.range), input.view.zone);
-                    if let Some(line) = cached_line(history.read_at, history.cached, input.view.now)
-                    {
-                        notes.push(line);
-                    }
-                    let spec = self.spec(
-                        input,
-                        title,
-                        unit_note,
-                        sampled_line_from(model, input.view.zone, Some(exporter_word(*query))),
-                        notes,
+                    let notes = partial_notes(model, ticks_for(self.range), input.view.zone);
+                    let line = sampled_line_cached(
+                        model,
+                        input.view.zone,
+                        Some(exporter_word(*query)),
+                        age,
                     );
+                    let spec = self.spec(input, title, unit_note, line, notes);
                     charts::chart(ui, theme, &spec, &ChartBody::Model(model));
                 }
                 Err(why) => {
@@ -419,6 +421,7 @@ impl MetricsTab {
                 }
             }
         });
+        again
     }
 }
 
