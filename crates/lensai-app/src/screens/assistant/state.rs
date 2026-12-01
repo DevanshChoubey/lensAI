@@ -120,6 +120,22 @@ impl AssistantState {
         self.conversations.iter().any(Conversation::running)
     }
 
+    /// Whether the full contract is still owed: nothing is selected, or the session has one
+    /// conversation with at most its first question (U6). After that the contract is one line.
+    pub(super) fn first_question(&self) -> bool {
+        match self.current() {
+            None => true,
+            Some(c) => {
+                let asked = c
+                    .entries
+                    .iter()
+                    .filter(|e| matches!(e, Entry::Me(_)))
+                    .count();
+                self.conversations.len() == 1 && asked <= 1
+            }
+        }
+    }
+
     /// The selected conversation.
     pub(super) fn current(&self) -> Option<&Conversation> {
         self.selected.and_then(|i| self.conversations.get(i))
