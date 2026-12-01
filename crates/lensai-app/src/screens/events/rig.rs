@@ -114,8 +114,10 @@ impl Rig {
                 watch: self.watch.as_ref(),
                 result: latest.as_deref(),
                 started: None,
+                reading_again: None,
             },
             problems: self.problem_result.as_ref(),
+            problems_again: None,
             kind: None,
             kind_detail: None,
             secrets: None,
@@ -161,6 +163,7 @@ fn none<'a, T>() -> Feed<'a, T> {
         watch: None,
         result: None,
         started: None,
+        reading_again: None,
     }
 }
 

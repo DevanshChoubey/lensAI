@@ -153,6 +153,20 @@ impl<T> Read<T> {
         }
     }
 
+    /// Reads again. A value on screen stays until the new answer replaces it (Wave 18, a view
+    /// that has data keeps it); anything else (nothing yet, a failure) starts over as pending.
+    fn restart(&mut self, ticket: Ticket<QueryResult<T>>) {
+        if !matches!(self.state, ReadState::Done(QueryResult::Value(_))) {
+            self.state = ReadState::Pending;
+        }
+        self.ticket = Some(ticket);
+    }
+
+    /// Whether a value is shown while the next read is out.
+    fn is_again(&self) -> bool {
+        self.ticket.is_some() && matches!(self.state, ReadState::Done(QueryResult::Value(_)))
+    }
+
     /// Checks the ticket once per frame. A ticket answers once, so it is dropped when it does.
     fn poll(&mut self) {
         let Some(ticket) = &mut self.ticket else {
@@ -177,6 +191,10 @@ pub struct PodDetailScreen {
     target: ObjectRef,
     pod: Read<PodDetail>,
     yaml: Read<String>,
+    /// When the pod and its YAML were asked for, for the loading labels' "N s" (the wait for the
+    /// answer, not the first frame the pane was drawn).
+    pod_asked: SystemTime,
+    yaml_asked: SystemTime,
     /// Where the YAML's lines are, worked out once when it arrives.
     yaml_lines: yaml::Lines,
     events: Watch<EventRow>,
@@ -216,6 +234,8 @@ impl PodDetailScreen {
         Self {
             pod: Read::start(api.get_pod(context, namespace, name)),
             yaml: Read::start(api.get_yaml(&target)),
+            pod_asked: now,
+            yaml_asked: now,
             yaml_lines: yaml::Lines::default(),
             events,
             events_since: now,
@@ -244,20 +264,28 @@ impl PodDetailScreen {
         self.drop_logs_unless_shown();
     }
 
-    /// Reads the pod and its YAML again. What was shown is replaced by "reading", not kept: it
-    /// would be a snapshot that is about to be older (rule A2). The events watch keeps running.
-    pub fn refresh(&mut self, api: &Api) {
+    /// Reads the pod and its YAML again. What was shown stays, marked "reading again", until the
+    /// new answer replaces it (Wave 18, owner decision 5): the line says when it was read, so it
+    /// is not taken for current (rule A2). The events watch keeps running.
+    pub fn refresh(&mut self, api: &Api, now: SystemTime) {
         let context = &self.target.context;
         if let Some(namespace) = &self.target.namespace {
-            self.pod = Read::start(api.get_pod(context, namespace, &self.target.name));
+            self.pod
+                .restart(api.get_pod(context, namespace, &self.target.name));
         }
-        self.yaml = Read::start(api.get_yaml(&self.target));
-        self.yaml_lines = yaml::Lines::default();
+        self.yaml.restart(api.get_yaml(&self.target));
+        self.pod_asked = now;
+        self.yaml_asked = now;
     }
 
     fn poll(&mut self) {
         self.pod.poll();
+        let yaml_was_out = self.yaml.ticket.is_some();
         self.yaml.poll();
+        if yaml_was_out && self.yaml.ticket.is_none() {
+            // A new answer: the lines are worked out again from it.
+            self.yaml_lines = yaml::Lines::default();
+        }
         if self.yaml_lines.is_empty()
             && let ReadState::Done(QueryResult::Value(snapshot)) = &self.yaml.state
         {
@@ -297,20 +325,35 @@ impl PodDetailScreen {
         }
     }
 
-    /// The freshness line (`.tide`): a rule across, "Pod: snapshot, read 12s ago" at its right end in
-    /// the snapshot tone, and a small Refresh button after it. True when Refresh was clicked.
-    fn snapshot_line(&self, ui: &mut Ui, view: &DetailView<'_>) -> bool {
-        let p = view.theme.palette;
-        let line = match &self.pod.state {
+    /// The words of the freshness line for the pod read as it stands.
+    fn pod_line(&self, view: &DetailView<'_>) -> Line {
+        match &self.pod.state {
             ReadState::Pending => Line::quiet("Reading the pod", ""),
             ReadState::Lost
             | ReadState::Done(QueryResult::Unsupported { .. } | QueryResult::Error(_)) => {
                 Line::quiet("Not read", "")
             }
+            ReadState::Done(QueryResult::Value(snapshot)) if self.pod.is_again() => {
+                let read = match snapshot.freshness {
+                    Freshness::Snapshot { at } => Some(at),
+                    Freshness::Live | Freshness::Stale { .. } => None,
+                };
+                let rest = read.map_or_else(String::new, |at| {
+                    format!(", as read {} ago", age_since(at, view.now))
+                });
+                Line::quiet("Pod: reading again", &rest)
+            }
             ReadState::Done(QueryResult::Value(snapshot)) => {
                 freshness_line(snapshot.freshness, view)
             }
-        };
+        }
+    }
+
+    /// The freshness line (`.tide`): a rule across, "Pod: snapshot, read 12s ago" at its right end in
+    /// the snapshot tone, and a small Refresh button after it. True when Refresh was clicked.
+    fn snapshot_line(&self, ui: &mut Ui, view: &DetailView<'_>) -> bool {
+        let p = view.theme.palette;
+        let line = self.pod_line(view);
         let mut refresh = false;
         ui.allocate_ui_with_layout(
             Vec2::new(ui.available_width(), 24.0),
@@ -427,7 +470,13 @@ impl PodDetailScreen {
                 });
             }
             ReadState::Pending => {
-                ui.label(RichText::new("Status not read yet").color(p.ink_3));
+                // Nothing is read: the status is a pill-shaped bar with no status colour, and
+                // the counts a short bar (Wave 18, rule A1).
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    crate::skeleton::pill(ui, 64.0);
+                    crate::skeleton::number(ui, 120.0);
+                });
             }
             ReadState::Lost
             | ReadState::Done(QueryResult::Unsupported { .. } | QueryResult::Error(_)) => {
@@ -447,17 +496,44 @@ impl PodDetailScreen {
         events: &mut Vec<PodDetailEvent>,
     ) {
         let p = view.theme.palette;
-        let shell_off = refusal_for(api, &self.target.context, ChangeKind::PodExec);
-        let delete_off = refusal_for(api, &self.target.context, ChangeKind::DeletePod);
+        // While the pod is being read for the first time the buttons are real and disabled (Wave
+        // 18, owner decision 4): nothing shifts when the read lands.
+        let reading = matches!(self.pod.state, ReadState::Pending);
+        let wait = Some(AVAILABLE_ONCE_READ.to_owned());
+        let shell_off = if reading {
+            wait.clone()
+        } else {
+            refusal_for(api, &self.target.context, ChangeKind::PodExec)
+        };
+        let delete_off = if reading {
+            wait.clone()
+        } else {
+            refusal_for(api, &self.target.context, ChangeKind::DeletePod)
+        };
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            if action(ui, &p, theme::icons::SCROLL, "Logs", Some("L"), false, true).clicked() {
+            let logs = action(
+                ui,
+                &p,
+                theme::icons::SCROLL,
+                "Logs",
+                Some("L"),
+                false,
+                !reading,
+            );
+            if reading {
+                logs.on_hover_text(AVAILABLE_ONCE_READ);
+            } else if logs.clicked() {
                 self.open_logs(events);
             }
             self.shell_button(ui, &p, events, shell_off.as_deref());
             let (icon, label) = (theme::icons::PLUGS_CONNECTED, "Forward");
-            if action(ui, &p, icon, label, Some("F"), false, true)
-                .on_hover_text("Forward a local port to this pod")
+            if action(ui, &p, icon, label, Some("F"), false, !reading)
+                .on_hover_text(if reading {
+                    AVAILABLE_ONCE_READ
+                } else {
+                    "Forward a local port to this pod"
+                })
                 .clicked()
             {
                 events.push(PodDetailEvent::Forward(self.target.clone()));
@@ -469,40 +545,59 @@ impl PodDetailScreen {
                 "Edit",
                 Some("Y"),
                 false,
-                true,
+                !reading,
             )
-            .on_hover_text("Edit this pod's YAML")
+            .on_hover_text(if reading {
+                AVAILABLE_ONCE_READ
+            } else {
+                "Edit this pod's YAML"
+            })
             .clicked()
             {
                 events.push(PodDetailEvent::Edit(self.target.clone()));
             }
-            // Evict has no `ResourceKind` action yet; Delete is the one destructive action built.
-            action(
-                ui,
-                &p,
-                theme::icons::ARROW_SQUARE_OUT,
-                "Evict",
-                None,
-                true,
-                false,
-            )
-            .on_hover_text(NOT_BUILT);
-            let delete = action(
-                ui,
-                &p,
-                theme::icons::TRASH,
-                "Delete",
-                None,
-                true,
-                delete_off.is_none(),
-            );
-            if delete
-                .on_hover_text(delete_off.as_deref().unwrap_or("Delete this pod"))
-                .clicked()
-            {
-                events.push(PodDetailEvent::Delete(self.target.clone()));
-            }
+            self.destructive_actions(ui, &p, (reading, delete_off.as_deref()), events);
         });
+    }
+
+    /// Evict (not built) and Delete, the two destructive buttons after the others.
+    fn destructive_actions(
+        &self,
+        ui: &mut Ui,
+        p: &theme::Palette,
+        (reading, delete_off): (bool, Option<&str>),
+        events: &mut Vec<PodDetailEvent>,
+    ) {
+        // Evict has no `ResourceKind` action yet; Delete is the one destructive action built.
+        action(
+            ui,
+            p,
+            theme::icons::ARROW_SQUARE_OUT,
+            "Evict",
+            None,
+            true,
+            false,
+        )
+        .on_hover_text(if reading {
+            AVAILABLE_ONCE_READ
+        } else {
+            NOT_BUILT
+        });
+        let delete = action(
+            ui,
+            p,
+            theme::icons::TRASH,
+            "Delete",
+            None,
+            true,
+            delete_off.is_none(),
+        );
+        if delete
+            .on_hover_text(delete_off.unwrap_or("Delete this pod"))
+            .clicked()
+        {
+            events.push(PodDetailEvent::Delete(self.target.clone()));
+        }
     }
 
     /// `.subtabs`: the four tabs, the selected one underlined.
@@ -670,6 +765,9 @@ fn refusal_for(api: &Api, context: &ContextId, kind: ChangeKind) -> Option<Strin
     }
 }
 
+/// The hover text of a pane button while the pod is first read (Wave 18, owner decision 4).
+const AVAILABLE_ONCE_READ: &str = "Available once the pod has been read";
+
 /// One header button (`.btn`) with an optional key hint chip (`kbd`). `danger` gives the red
 /// text and outline. A disabled button keeps its style at half opacity.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
@@ -779,3 +877,5 @@ pub(super) fn card_frame(theme: &Theme) -> Frame {
 mod tests;
 #[cfg(test)]
 mod tests_metrics;
+#[cfg(test)]
+mod tests_w18;

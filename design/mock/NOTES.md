@@ -151,7 +151,9 @@ hides the state bar for screenshots.
 - **Signature: the freshness edge.** Every list and detail view shows its freshness in the header row (a dot,
   the state with its time, the count) and on the header's bottom edge: solid green when the watch is live,
   dashed amber when stale, dotted grey for a snapshot, dashed red when disconnected. This is rule A2 made
-  visible; it is the one decorative element, so everything else stays quiet. (Until Wave 14 this was a
+  visible; it is the one decorative element, so everything else stays quiet. Since Wave 18 the edge also carries the
+  loading crest while a view has had no answer yet (see "Wave 18: loading"); the crest is the same element in motion, not a
+  second decoration. (Until Wave 14 this was a
   full-width line under the header; see "Compact list header" below.)
 - **The cluster rail is labelled.** Each item is a badge or icon with a short name under it. A
   cluster's badge sits in a health ring showing only what the app last saw: green live or healthy,
@@ -244,6 +246,9 @@ hides the state bar for screenshots.
 - Nothing needs blur or translucency. Shadows are one or two soft layers (egui `Shadow`); the
   protected strip's fade is a two-stop gradient mesh or a flat tint; ring gauges are painter arcs;
   the freshness line's dot is one animated circle (respect reduced motion).
+- Loading skeletons (Wave 18): one screen-space gradient for every skeleton shape, its position one shared phase per
+  frame; repaint at most about 30 fps while a skeleton is on screen and request no repaint when none is (10 fps for the
+  reduced-motion pulse, none for static). See "Wave 18: loading".
 - Hard widgets, each worth its own task: the YAML editor with diff and parse errors
   (`egui_code_editor` or a custom `TextEdit` layouter), the terminal (a VT parser such as `vte`
   plus a grid widget), the topology graph (a layered layout computed in `lensai-api`, drawn with the
@@ -1009,6 +1014,146 @@ namespaces and the namespace is always matched (Wave 14 rule). Not installed (th
 | Vpa mode not matched | VPA: the update mode is not matched (approved in principle, shot needs owner look) | `#screen=vpas&q=initial` | `f18-vpa-mode-not-matched.png` |
 | Vpa no match | VPA: no rows match (approved in principle, shot needs owner look) | `#screen=vpas&q=zz-nothing` | `f19-vpa-no-match.png` |
 | Vpa not installed no field | VPA CRD absent: no filter field (approved in principle, shot needs owner look) | `#screen=vpas&scl=novpa` | `f20-vpa-not-installed-no-field.png` |
+
+## Wave 18: loading (skeleton shimmer, 2026-12-01)
+
+The owner asked for a skeleton shimmer for loading across the whole app. This section is the design. It waits for the
+owner's approval before any code (mock first). Shots are in `design/mock-shots-w18/`.
+
+### Inventory: every loading state before Wave 18
+
+States the mock already drew:
+
+| Where | What it showed | Wave 18 |
+| --- | --- | --- |
+| Pod detail > Metrics, "Pod metrics: loading" | Axis frame with time ticks, no y labels, the text "Reading from Prometheus…", head "reading", the line "Nothing is drawn until Prometheus answers. An empty chart here is not zero." | Skeleton chart: axis frame and time ticks stay, a faint shimmer area in the plot, no line; the head gets a pill; the top line becomes the label |
+| Node, workload and PVC > Metrics, "loading" (W17) | Same as the pod charts | Same skeleton chart |
+| Pod metrics, "first detection" | Notice "Looking for Prometheus in staging-eu" | Kept: it asks a different question (is there a source at all?); a skeleton would promise charts that may never come |
+| Topology, "connecting" | Freshness "Connecting for 3s" and an empty-state card naming the kinds still waited for | Skeleton layer frame, no edges, the label names the kinds still waited for and keeps the "nothing is drawn until all six answer" reason |
+| Assistant, "reading" | Done reads with ticks, the read in progress with a spinning circle-notch | Done reads stay as they are; the read in progress becomes the label with its time; three text bars stand for the answer |
+| Web sign-in, "signing in" | Spinner icon, "Waiting for id.example.com" | Kept: waiting on a person, not a read with a shape |
+| Lock, sign-in in progress | Spinner | Kept, same reason |
+| Twin incident, "investigating" | Progress text (tool calls used, time) | Kept: progress of work, not a read |
+| Port forward "reconnecting", freshness "stale, reconnecting" | Data with a marker | Kept: data stays, rule below |
+| Terminal "Connecting…", AI CLI "Reading pods and events…" | Terminal text | Kept: terminal output has no layout to stand in for |
+
+States only the app draws (the mock showed the end state). The "old" loading style in the mock now draws them, so the
+two styles can be compared:
+
+| Where (app source) | What the app shows today | Wave 18 |
+| --- | --- | --- |
+| Every list's first read (`screens/states.rs` `connecting`): Pods, Nodes, Deployments, Events, Helm, all kinds | Info card "Connecting to staging-eu. Nothing is shown until the API server answers. The pods list is not empty; it is not here yet." Freshness "Connecting for 42s", after 15 s "No answer from the API server yet" | Skeleton table with the list's own columns |
+| Pod detail (`pod_detail/notice.rs`), kind detail (`kinds/detail.rs`) | "Reading the pod from staging-eu" card | Skeleton pane: identity known, the rest bars |
+| Overview capacity (`overview/capacity.rs`) | "Reading node metrics. Nothing is shown until they answer; this is not 0%." | Skeleton rings (track only, no arc) |
+| Logs (`logs/mod.rs`) | Card "Connecting to the log. No line has arrived yet." | Skeleton histogram band and log lines |
+| YAML (`yaml/view.rs`) | "  Reading the object..." | Skeleton code lines; Dry run and Apply off until read |
+| Helm tabs (`helm/tabs.rs`) | "Reading values from Helm storage..." | Skeleton code lines or history rows |
+| Connections (`app/content.rs`) | "Reading kubeconfig contexts..." | Kept as text: local and near instant, a skeleton would only flash |
+| Confirmations, node shell (`confirm/*`) | "Reading the object and asking the server for a dry run.", "Reading the node…" | Kept as text for now: owner decision 6 |
+| Sidebar counts | Blank until read | Small shimmer pill, never 0 |
+
+### The component family
+
+- **Bars only.** A bar (`.sk`), a pill (status shape, no status colour), a short number bar, a square (stat icon), a
+  ring (track only), a button shape, text lines and code lines (indented, so they read as YAML without saying anything),
+  log lines (time, pod, level, message bars), a histogram band, a chart plot area. Labels that are the screen's own
+  words stay as text: column headers, card labels ("Nodes ready"), panel titles, tab names, fact names ("Restarts").
+  Names, numbers, statuses and lines never appear.
+- **Shapes follow the real content.** A table skeleton takes the real table's header cells, and each column gets the
+  shape of what it holds: the name a long bar, the namespace a medium one, status a pill, numbers short bars aligned
+  right, CPU a thin bar and a number. Widths vary from row to row, so the bars read as text. Rows fade out towards
+  the bottom, so the number of bars is never read as a count.
+- **The pane knows its target.** A pane opened by a click names what was clicked (kind, namespace, context, name),
+  because that is the request, not a read. Everything read about it is a bar.
+- **The crest ("the tide").** A soft diagonal crest (105°) sweeps left to right: a faint raspberry lead, a white crest
+  (dark: a pale crest on `#1D2128` bars), then nothing. Period 1.4 s: about 0.7 s crossing the window, about 0.7 s
+  off screen. **Phase locked:** every skeleton paints the same screen-space gradient, and its position is one value per
+  frame, so the crest is one continuous line through the sidebar pills, the table, cards and charts. The header's
+  freshness edge carries the same crest while the view is connecting, which ties loading to the app's one signature.
+- **The label.** Each skeleton region carries "Reading pods from staging-eu… 4 s". Its line is reserved from the first
+  frame but hidden for the first 2 s, so nothing jumps when it appears. Past 15 s (the app's `SLOW_CONNECT`) it turns
+  amber and adds "No answer from the API server yet", the wording the freshness line already uses.
+- **Chrome stays honest.** During a first read the header says "Connecting for N s" with no count, the status bar
+  says the same, the context's rail ring goes grey (not opened) instead of showing health, and sidebar counts are
+  pills.
+
+### Rules
+
+1. **Skeletons only where nothing has been read.** A view that has data and is read again keeps its rows with the
+   freshness marker ("Reading again · 15 pods as read at 14:05:22", dotted edge); nothing is cleared for a refresh.
+   Mock state "Loading: refreshing (data kept)".
+2. **No fake values (A1).** Bars only, no status colours, no ring arc, no chart line, no histogram bars. Rows fade.
+3. **A stuck load is never silent.** The label after 2 s, amber after 15 s. After the timeouts the normal error state
+   replaces the skeleton: one-shot reads (a pane, YAML, Helm values) end at the request timeout, 8 s by default
+   (`lensai-kube` `DEFAULT_TIMEOUT_SECS`, Settings > Clusters, 1 to 120 s), with "Cannot reach staging-eu" / "Nothing is
+   shown for the pod, because none of it would be current." and Read again; watches keep connecting with the slow
+   note, and a dropped connection becomes "Disconnected" with the app's existing failure card ("Cannot reach
+   staging-eu" / "No pods are shown, because none of them would be current.") and Reconnect. No new failure wording is added.
+4. **Error, forbidden, empty and not-installed states are unchanged.** They are answers, not loading.
+5. **Reduce motion.** Settings > Appearance > Reduce motion: Follow system, Reduce, Full motion. Reduced, the crest
+   stops and placeholders fade slowly (opacity 0.54 to 0.94 over 2.8 s); `rmstyle=static` shows the no-motion option
+   (owner decision 3). The setting also stops the live dot (freshness) and spinners. "Follow system" uses the
+   platform's setting where egui and winit report it. They do not report it everywhere: on Linux it is usually not
+   available, so the app may not know, and the hint says to pick here. This needs a check per platform before the
+   build claims it.
+6. **Repaints.** egui must repaint continuously while a skeleton is on screen. Cap it at about 30 fps
+   (`request_repaint_after(33 ms)`), 10 fps for the reduced pulse, and request no repaint when no skeleton is on screen
+   (and none when static). The mock's clock does the same: it stops asking for frames when no `.sk` is in the page, and
+   the Mock states panel shows "Shimmer clock: 30 fps / idle".
+
+### Mock states and deep links
+
+- "Loading: …" (`load=`): none (default); `first` (under 2 s, label hidden); `label` (4 s); `slow` (17 s: lists show the
+  amber note, panes have timed out); `timeout` (the error state); `partial` (Overview with nodes, pods, control plane and
+  warnings read; deployments, needs attention, capacity and object counts still reading); `refresh` (data kept).
+- "Loading style" (`loadstyle=skel|old`): old draws the app's current cards and text, for comparison.
+- `motion=system|reduce|full`, `rmstyle=pulse|static`, `shimmerAt=0..1` (pins the crest, for screenshots).
+- Where it applies: Overview; the lists Pods, Nodes, Deployments, StatefulSets, DaemonSets, Jobs, CronJobs, Services,
+  Ingresses, Network policies, ConfigMaps, Secrets, Autoscalers, PersistentVolumeClaims, PersistentVolumes, Storage
+  classes, Service accounts, Roles, Events, Problems, Namespaces and Helm (Port forwards, Custom resources and Secret
+  sync are not drawn in the mock; they take the same table skeleton in the build); Logs (the toolbar keeps Since and
+  Tail and drops the pod chips, which would name pods not yet read), Edit YAML, the object pane (pods, nodes, deployments, kinds, Helm), charts in
+  the "loading" chart states, Topology "connecting", Assistant "reading", and the sidebar counts. A list with a pane
+  open shows the list (a row was picked, so it was read) and a skeleton in the pane. Screens not listed (Argo CD,
+  Flux, Scaling and the other Wave 10 to 11 screens, Twin) use the same parts in the build; the mock does not draw each.
+- Examples: `#screen=pods&load=label`, `#screen=pods&sel=5&load=label`, `#screen=overview&load=partial`,
+  `#screen=pods&sel=5&detailTab=metrics&podmet=loading&pane=expanded`, `#screen=pods&load=label&loadstyle=old`,
+  `#screen=settings&setPane=appearance&motion=reduce`, `#screen=pods&load=label&shimmerAt=0.42`.
+
+### Shots (`design/mock-shots-w18/`, 1440x900, crest pinned at 0.45)
+
+01 pods first read (light, dark); 02 under 2 s, label hidden; 03 17 s, no answer yet; 04 timed out, error state;
+05 refreshing, data kept; 06 old style; 07 pod pane reading (light, dark); 08 Overview first read (light, dark);
+09 Overview partly read; 10 pod metrics charts loading (light, dark); 11 node metrics loading; 12 logs (light, dark);
+13 Helm release pane (light, dark); 14 YAML; 15 Topology connecting; 16 Assistant reading; 17 Settings, Reduce motion
+(light, dark); 18 Services list; 19 Overview old style; 20 pod pane at 17 s, timed out; 21 the Mock states panel; 22 pods first read
+with Reduce motion (light, dark).
+Frame strip: `f1` to `f4` are the pods list at phases 0.30, 0.42, 0.54 and 0.66, and `f0` stacks them.
+
+### Owner decisions (recommendation first)
+
+1. **Crest colour.** A faint raspberry lead in front of a neutral crest (recommended: it ties loading to the accent
+   and the freshness edge without colouring any value), or a neutral grey crest only.
+2. **The freshness edge shimmers while connecting.** Recommended yes: it is the app's one signature. The other option
+   is a plain grey edge.
+3. **Reduced motion.** A slow opacity pulse at 10 fps (recommended: loading stays visible and is not motion), or fully
+   static (`rmstyle=static`).
+4. **Pane actions while the object is read.** Button-shaped bars (drawn), or real buttons drawn disabled with "Available
+   once the pod has been read". Recommended: disabled real buttons in the build, because they keep the keys visible and
+   the pane does not shift when the read lands. The mock shows bars so the two can be compared.
+5. **Refresh in the pod pane.** `pod_detail/mod.rs` `refresh` replaces what was shown with "reading" on purpose (the old
+   copy would be an older snapshot). The rule here says to keep data with a marker. Recommended: keep it, marked
+   "Reading again", as every list does. A chart range change or a namespace scope change is a new question, not a
+   refresh, so a skeleton there is right.
+6. **Confirmation dry-run wait.** Keep the text ("Reading the object and asking the server for a dry run.",
+   recommended, because the wait is short and the text says what is being checked), or give the dry-run box a
+   skeleton too.
+7. **Row count in table skeletons.** Ten rows fading out (recommended), or as many rows as fit the window.
+8. **Refresh marker wording.** "Reading again · 15 pods as read at 14:05:22" on the dotted snapshot edge (recommended:
+   it says what is happening and how old the rows are), or the existing stale or snapshot wording unchanged.
+9. **States left without a skeleton.** First detection (Welcome), sign-in, lock, Twin investigating, the terminal,
+   Connections and confirmations keep their current text or progress. Recommended: keep them, because each already
+   says what it is waiting for and none of them is a grid of values being read.
 
 ## Limitations of the mock
 

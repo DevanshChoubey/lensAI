@@ -61,7 +61,7 @@ impl Lines {
 pub(super) fn show(
     ui: &mut Ui,
     view: &DetailView<'_>,
-    context: &str,
+    context: (&str, std::time::SystemTime),
     yaml: &Read<String>,
     lines: &Lines,
 ) -> bool {

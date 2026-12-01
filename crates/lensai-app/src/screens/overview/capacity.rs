@@ -29,11 +29,8 @@ pub(super) fn body(
         return;
     };
     match &overview.capacity {
-        None => quiet(
-            ui,
-            p,
-            "Reading node metrics. Nothing is shown until they answer; this is not 0%.",
-        ),
+        // Nothing is read: ring tracks with no arc and bars, never a 0% (rule A1).
+        None => reading(ui, theme),
         Some(QueryResult::Value(snapshot)) => figures(ui, theme, zone, snapshot),
         Some(QueryResult::Unsupported { reason }) => {
             if matches!(metrics, Some(QueryResult::Unsupported { .. }))
@@ -137,6 +134,32 @@ fn figures(ui: &mut Ui, theme: &Theme, zone: ClockZone, snapshot: &Snapshot<Capa
 
 fn note(ui: &mut Ui, p: &Palette, text: &str) {
     ui.label(RichText::new(text).size(12.0).color(p.ink_3));
+}
+
+/// The panel while the node metrics are not read: two ring tracks and bars, and the label.
+fn reading(ui: &mut Ui, theme: &Theme) {
+    let region = crate::skeleton::Region {
+        what: "node metrics",
+        from: "the metrics API",
+        since: None,
+    };
+    let top = ui.cursor().min;
+    crate::skeleton::label(ui, theme, &region);
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 14.0;
+        for _ in 0..2 {
+            crate::skeleton::ring(ui, RING);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 8.0;
+                crate::skeleton::bar(ui, 80.0, 10.0, crate::skeleton::BarTone::One);
+                crate::skeleton::number(ui, 120.0);
+            });
+            ui.add_space(24.0);
+        }
+    });
+    let rect = egui::Rect::from_min_max(top, ui.cursor().min.max(top + vec2(1.0, 1.0)));
+    crate::skeleton::name_region(ui, rect, &region);
 }
 
 fn quiet(ui: &mut Ui, p: &Palette, text: &str) {

@@ -238,7 +238,8 @@ fn an_empty_live_list_says_so_and_a_hanging_one_says_connecting() {
     );
     h.get_by_label_contains("No nodes in this cluster");
     let h = open_nodes(lab(vec![Step::Hang]), egui::Key::Num1);
-    h.get_by_label_contains("Connecting to");
+    // Wave 18: the first read is a skeleton, named for what is read.
+    h.get_by_label_contains("Loading nodes from");
 }
 
 #[test]

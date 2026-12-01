@@ -413,3 +413,23 @@ fn cancelling_the_turn_off_sends_nothing_and_ticking_on_is_free() {
         vec![Action::Set(Change::Protect("staging-eu".to_owned()))]
     );
 }
+
+#[test]
+fn reduce_motion_is_a_three_way_choice_and_follow_system_says_the_platform_reports_nothing() {
+    // provenance: derived from owner decision 3 (docs/plans/wave-18.md): Follow system / Reduce /
+    // Full motion, enabled buttons that send the change; on a platform that reports nothing the
+    // hint says so (egui 0.36 and winit 0.30 report no motion setting, checked 2026-12-01).
+    let mut h = open(Pane::Appearance, data());
+    for label in ["Follow system", "Reduce", "Full motion"] {
+        assert!(!disabled(&h, label), "{label}");
+    }
+    assert!(shown(&h, "is not reported to this app on this platform"));
+    h.get_by_label("Reduce").click();
+    h.run_steps(2);
+    assert_eq!(
+        h.state().actions,
+        vec![Action::Set(Change::ReduceMotion(
+            lensai_core::ReduceMotion::Reduce
+        ))]
+    );
+}

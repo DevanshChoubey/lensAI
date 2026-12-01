@@ -27,6 +27,12 @@ impl Gate {
         self.0.changed.notify_waiters();
     }
 
+    /// Closes the gate again, so a watch started later waits on it again (a test that needs a
+    /// restarted watch to stay pending while the first one's answer is still shown).
+    pub fn close(&self) {
+        self.0.open.store(false, Ordering::SeqCst);
+    }
+
     /// Returns once the gate is open.
     pub(super) async fn opened(&self) {
         loop {

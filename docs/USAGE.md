@@ -187,6 +187,27 @@ shown disabled. The card under it shows what lensAI found or why it could not us
 it last checked, and the Role rule to give an admin when the proxy is not allowed. **Check now**
 looks again.
 
+## Loading and Reduce motion
+
+A screen that has not had its first answer shows grey bars where the text will be, under the
+list's real column headers. The bars are never a count, a name or a status: nothing is shown as
+read until it is read. A line says what is being read and from where ("Reading pods from lab... 4
+s"); it appears after 2 seconds and turns amber after 15 seconds with "No answer from the API
+server yet". A request that fails shows the usual failure card, not a skeleton.
+
+A view that already has data keeps it while it is read again (F5 or Reconnect): the rows stay and
+the header says "Reading again, 12 pods as read at 14:02:10" until the new answer arrives. In a
+pod's pane, the buttons are drawn disabled with "Available once the pod has been read" until the
+pod is read; a refresh keeps the pod on screen marked "Reading again".
+
+One soft crest sweeps across every loading bar at once. Settings > Appearance > Reduce motion
+has three choices: Follow system, Reduce and Full motion. Reduce stops the sweep (the bars pulse
+slowly instead, at about 10 frames a second) and also stops the live dot. Follow system follows
+the operating system only where the platform tells the app; today egui and winit report no such
+setting on Linux, Windows or macOS, so Follow system behaves as Full motion and the setting says
+so. Pick Reduce to turn motion down. The choice is saved with the other Appearance settings
+(`appearance.reduce_motion` in `settings.toml`).
+
 ## Protected contexts
 
 A context marked as protected (the Settings row "Protected contexts") changes only through a pull

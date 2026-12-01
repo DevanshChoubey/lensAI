@@ -19,6 +19,18 @@ use lensai_core::{
 
 const ICON: &str = egui_phosphor::regular::STAIRS;
 
+/// The list's columns.
+fn columns() -> Vec<crate::screens::table::Column> {
+    vec![
+        common::column("Rollout", None, false),
+        common::column("Strategy", Some(100.0), false),
+        common::column("Phase", Some(120.0), false),
+        common::column("Step", Some(90.0), false),
+        common::column("Weight", Some(70.0), true),
+        common::column("Analysis", Some(120.0), true),
+    ]
+}
+
 /// Draws the screen.
 pub(super) fn show(
     ui: &mut Ui,
@@ -38,6 +50,7 @@ pub(super) fn show(
     }
     let listing = feed.rollouts.as_ref();
     let result = listing.and_then(|l| l.result);
+    ctx.set_reading_again(listing.and_then(|l| l.reading_again));
     ctx.list_freshness_line(
         ui,
         result,
@@ -51,7 +64,10 @@ pub(super) fn show(
         .map_or("this context", |c| c.name.as_str())
         .to_owned();
     let items = match states::classify(result) {
-        states::Body::Connecting => return states::connecting(ui, &theme, "rollouts", &name),
+        states::Body::Connecting => {
+            let since = listing.and_then(|l| l.started);
+            return states::loading(ui, &theme, ("rollouts", &name), &columns(), since);
+        }
         states::Body::Forbidden(error) | states::Body::Failed(error) => {
             return states::failed(ui, &theme, "rollouts", &name, error);
         }
@@ -68,14 +84,7 @@ pub(super) fn show(
     let rows: Vec<Row> = shown.iter().map(|r| row(r)).collect();
     let list = ListPane {
         id: "rollouts",
-        columns: vec![
-            common::column("Rollout", None, false),
-            common::column("Strategy", Some(100.0), false),
-            common::column("Phase", Some(120.0), false),
-            common::column("Step", Some(90.0), false),
-            common::column("Weight", Some(70.0), true),
-            common::column("Analysis", Some(120.0), true),
-        ],
+        columns: columns(),
         rows: &rows,
         labels: ("Rollout", "Close details"),
     };

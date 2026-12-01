@@ -35,7 +35,7 @@ const fn column(title: &'static str, width: Option<f32>, right: bool, optional: 
     }
 }
 
-const COLUMNS: [Column; 10] = [
+pub(super) const COLUMNS: [Column; 10] = [
     column("Name", None, false, false),
     column("Namespace", Some(110.0), false, false),
     column("Ready", Some(70.0), false, false),

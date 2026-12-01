@@ -138,7 +138,13 @@ pub(super) fn show(
     let theme = ctx.theme;
     let theme = &theme;
     match states::classify(result) {
-        Body::Connecting => states::connecting(ui, theme, "namespaces", context_name(ctx)),
+        Body::Connecting => states::loading(
+            ui,
+            theme,
+            ("namespaces", context_name(ctx)),
+            &COLUMNS,
+            connecting_since,
+        ),
         Body::Forbidden(error) => {
             states::forbidden(
                 ui,

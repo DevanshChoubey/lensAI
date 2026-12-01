@@ -71,6 +71,9 @@ pub(crate) struct Feed<'a, T> {
     pub result: Option<&'a QueryResult<Vec<T>>>,
     /// When the app started the watch, for "Connecting for 42s".
     pub started: Option<SystemTime>,
+    /// Set while `result` is the last read kept on screen because a refresh has not answered
+    /// yet: when those rows were read (Wave 18, "Reading again").
+    pub reading_again: Option<SystemTime>,
 }
 
 /// The Helm releases read as the Helm releases screen sees it: Helm storage has no watch, so
@@ -86,6 +89,8 @@ pub(crate) struct ReleasesFeed<'a> {
     pub started: Option<SystemTime>,
     /// When the next read is due, for the snapshot line.
     pub next_read: Option<SystemTime>,
+    /// Set from a refresh until its read answers: when the releases on screen were read.
+    pub reading_again: Option<SystemTime>,
 }
 
 /// The topology as the Topology screen sees it: the inputs watch, and the graph `lensai-api` made
@@ -116,6 +121,9 @@ pub(crate) struct Feeds<'a> {
     pub events: Feed<'a, EventRow>,
     /// What `Api::problems` made of the watches above; `None` until the first lists arrive.
     pub problems: Option<&'a QueryResult<Vec<Problem>>>,
+    /// Set while `problems` is the last answer kept on screen because a refresh has not answered
+    /// yet: when it was read (Wave 18, "Reading again").
+    pub problems_again: Option<SystemTime>,
     /// The generic list on screen (`StatefulSets` to Roles), with the list the watch is for.
     /// `None` when no such screen is shown: the app opens the watch when the screen is shown
     /// and drops it when it is left or the context changes.
@@ -481,11 +489,13 @@ impl Screens {
         ctx: &mut ContentCtx<'_>,
         feeds: &Feeds<'_>,
     ) {
+        ctx.set_reading_again(feeds.deployments.reading_again);
         deployments::show(ui, ctx, &mut self.deployments, feeds, &mut self.requests);
     }
 
     /// Draws the Nodes screen's body.
     pub(crate) fn show_nodes(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        ctx.set_reading_again(feeds.nodes.reading_again);
         nodes::show(ui, ctx, &mut self.nodes, feeds, &mut self.requests);
     }
 
@@ -527,6 +537,7 @@ impl Screens {
 
     /// Draws the Events screen's body.
     pub(crate) fn show_events(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        ctx.set_reading_again(feeds.events.reading_again);
         events::show(ui, ctx, &mut self.events, feeds, &mut self.requests);
     }
 
@@ -708,4 +719,8 @@ fn search_box(ui: &mut Ui, theme: &Theme, text: &mut String, hint: &str) -> Resp
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
+#[cfg(test)]
+mod tests_w18;
+#[cfg(test)]
+mod tests_w18_more;

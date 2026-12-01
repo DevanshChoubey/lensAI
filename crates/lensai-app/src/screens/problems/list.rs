@@ -29,7 +29,7 @@ const fn column(title: &'static str, width: Option<f32>, min_width: f32, optiona
     }
 }
 
-const COLUMNS: [Column; 6] = [
+pub(super) const COLUMNS: [Column; 6] = [
     column("Severity", Some(104.0), 104.0, false),
     column("Kind", Some(150.0), 150.0, false),
     column("Object", Some(270.0), 270.0, false),

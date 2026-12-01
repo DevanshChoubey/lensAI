@@ -227,7 +227,8 @@ fn text_from_the_cluster_is_drawn_without_control_characters() {
 fn connecting_forbidden_and_empty_are_their_own_states() {
     let mut h = rig(Which::Events, vec![Step::Hang], None);
     h.run_steps(3);
-    h.get_by_label("Connecting to lab");
+    // Wave 18: the first read is a skeleton named for what is read, not the old card.
+    h.get_by_label("Loading events from lab");
     assert!(h.query_by_label("Reasons").is_none());
     assert!(h.query_by_label_contains("No events").is_none());
 

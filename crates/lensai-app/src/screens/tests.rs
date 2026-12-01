@@ -14,11 +14,11 @@ use lensai_core::{
 };
 use std::time::Duration;
 
-type H = Harness<'static, App>;
+pub(super) type H = Harness<'static, App>;
 
-const WIDE: egui::Vec2 = egui::vec2(1440.0, 900.0);
+pub(super) const WIDE: egui::Vec2 = egui::vec2(1440.0, 900.0);
 
-fn info(name: &str) -> ContextInfo {
+pub(super) fn info(name: &str) -> ContextInfo {
     ContextInfo {
         id: ContextId(name.to_owned()),
         cluster: name.to_owned(),
@@ -30,7 +30,7 @@ fn info(name: &str) -> ContextInfo {
     }
 }
 
-fn pod(ns: &str, name: &str, status: &str, restarts: u32) -> PodRow {
+pub(crate) fn pod(ns: &str, name: &str, status: &str, restarts: u32) -> PodRow {
     PodRow {
         namespace: ns.to_owned(),
         name: name.to_owned(),
@@ -48,7 +48,7 @@ fn pod(ns: &str, name: &str, status: &str, restarts: u32) -> PodRow {
 }
 
 /// One context named `lab` whose pods follow `pods`.
-fn lab(pods: Vec<Step<PodRow>>) -> FixtureBackend {
+pub(crate) fn lab(pods: Vec<Step<PodRow>>) -> FixtureBackend {
     let namespaces = vec![Step::Rows(
         vec![NamespaceRow {
             name: "web".to_owned(),
@@ -65,7 +65,7 @@ fn lab(pods: Vec<Step<PodRow>>) -> FixtureBackend {
     FixtureBackend::new(vec![(info("lab"), scenario)])
 }
 
-fn rows(rows: Vec<PodRow>) -> Step<PodRow> {
+pub(crate) fn rows(rows: Vec<PodRow>) -> Step<PodRow> {
     Step::Rows(rows, ResultScope::Complete)
 }
 
@@ -168,9 +168,10 @@ fn an_empty_list_says_none_in_scope_and_draws_no_table() {
 #[test]
 fn a_watch_that_has_not_answered_is_connecting_not_an_empty_table() {
     let h = open_pods(lab(vec![Step::Hang]), egui::Key::Num1);
-    h.get_by_label("Connecting to lab");
+    // Wave 18: a skeleton under the list's real headers (so "Restarts" is a header now); the
+    // header line still counts the wait.
+    h.get_by_label("Loading pods from lab");
     h.get_by_label_contains("Connecting for 0s");
-    assert!(h.query_by_label("Restarts").is_none());
     assert!(h.query_by_label_contains("No pods in").is_none());
 }
 

@@ -46,6 +46,7 @@ pub(crate) fn show(
 ) {
     // The line names the watches the list is worked out from (the mock: "watching pods, nodes
     // and releases"), not a count of rows: the count is the list's, the freshness is the inputs'.
+    ctx.set_reading_again(feeds.problems_again);
     ctx.named_list_freshness_line(ui, feeds.problems, PROBLEM_SOURCES, None);
     ui.add_space(12.0);
     let theme = ctx.theme;
@@ -53,7 +54,9 @@ pub(crate) fn show(
     let context = context_name(ctx).to_owned();
     let scope = scope_words(ctx.view.scope).to_owned();
     match states::classify(feeds.problems) {
-        Body::Connecting => states::connecting(ui, theme, "problems", &context),
+        Body::Connecting => {
+            states::loading(ui, theme, ("problems", &context), &list::COLUMNS, None);
+        }
         Body::Forbidden(error) => states::forbidden(ui, theme, "problems", &context, &scope, error),
         Body::Failed(error) => states::failed(ui, theme, "problems", &context, error),
         Body::Unsupported(reason) => states::unsupported(ui, theme, "problems", reason),

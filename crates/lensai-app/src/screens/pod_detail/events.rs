@@ -87,6 +87,7 @@ pub(super) fn show(
             connecting_since: Some(since),
             reduce_motion: view.reduce_motion,
             partial_note: false,
+            reading_again: None,
         },
     );
     ui.add_space(8.0);
