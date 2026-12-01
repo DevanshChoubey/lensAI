@@ -78,8 +78,18 @@ All data in the mock and in the fixtures is fictional.
 
 ## Install and build
 
-There are no binary releases yet (see [CHANGELOG.md](CHANGELOG.md) for v0.1.0), so build from source. The Rust toolchain is pinned to 1.100 in
-`rust-toolchain.toml`; `rustup` installs it on the first build.
+Installers and archives for each release are on the
+[releases page](https://github.com/DevanshChoubey/lensAI/releases): a Windows installer and zip,
+macOS disk images, Debian packages and Linux tarballs. Each file comes with `SHA256SUMS` and a build
+attestation you can check with
+`gh attestation verify <file> --repo DevanshChoubey/lensAI`.
+
+**Code signing policy:** Windows builds are not code-signed yet, so SmartScreen warns on the first
+run, and macOS builds are only ad-hoc signed. See [CODE_SIGNING.md](CODE_SIGNING.md) for the
+policy and its status, and [PRIVACY.md](PRIVACY.md) for what lensAI sends over the network.
+
+To build from source: the Rust toolchain is pinned to 1.100 in `rust-toolchain.toml`; `rustup`
+installs it on the first build.
 
 ```bash
 git clone https://github.com/DevanshChoubey/lensAI
