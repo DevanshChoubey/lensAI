@@ -2,7 +2,7 @@
 name = "lensai-kube"
 description = "Kubernetes client layer: connect, list, watch, logs, exec, port-forward, Helm."
 # MIT licensed: see LICENSE-MIT in this crate.
-version = "0.1.3"
+version = "0.1.4"
 edition = "2021"
 license = "MIT"
 repository.workspace = true
