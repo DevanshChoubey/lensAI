@@ -22,6 +22,7 @@ pub(super) fn show(
     cx: &Ctx<'_>,
     conversation: Option<&mut Conversation>,
     empty: &str,
+    full_contract: bool,
     events: &mut Vec<PanelEvent>,
 ) {
     ScrollArea::vertical()
@@ -31,7 +32,7 @@ pub(super) fn show(
         .show_viewport(ui, |ui, viewport| {
             ui.set_width(ui.available_width());
             let content_top = ui.cursor().min.y;
-            super::frame::contract(ui, cx.theme);
+            super::frame::contract(ui, cx.theme, cx.host, full_contract);
             let Some(conversation) = conversation else {
                 ui.vertical_centered(|ui| {
                     ui.add_space(26.0);

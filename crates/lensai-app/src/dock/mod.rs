@@ -10,6 +10,7 @@
 
 mod body;
 mod close;
+mod context;
 mod keys;
 mod menu;
 mod no_shell;
@@ -19,6 +20,9 @@ mod picker;
 mod size;
 mod strip;
 mod tab;
+
+#[cfg(test)]
+mod tests;
 
 pub(crate) use picker::{Picked, Picker};
 pub(crate) use tab::{Tab, TabId};
@@ -118,6 +122,8 @@ pub(crate) struct Dock {
     maximised: bool,
     /// The tabs a close is waiting to be confirmed for (UXR-K1).
     asking: Option<Vec<TabId>>,
+    /// The context the screen showed in the last frame, for `Ctrl+J` and the mismatch notice.
+    screen: Option<ContextId>,
 }
 
 impl Default for Dock {
@@ -136,6 +142,7 @@ impl Default for Dock {
             height: OPEN_HEIGHT,
             maximised: false,
             asking: None,
+            screen: None,
         }
     }
 }
@@ -154,6 +161,11 @@ impl Dock {
     /// `Ctrl+J`.
     pub(crate) fn toggle(&mut self) {
         self.open = !self.open;
+        if self.open
+            && let Some(id) = self.latest_on_screen()
+        {
+            self.selected = Some(id);
+        }
         self.focus_wanted = self.open;
     }
 
@@ -294,6 +306,7 @@ impl Dock {
 
     /// Draws the dock at the bottom of the main sheet, and the close confirmation over it.
     pub(crate) fn show(&mut self, ui: &mut Ui, ctx: &ContentCtx<'_>) {
+        self.note_screen(ctx.context().map(|c| c.id.clone()));
         let window = ui.ctx().content_rect().height();
         let height = if self.open {
             self.open_height(window)
@@ -309,6 +322,7 @@ impl Dock {
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                 strip::show(ui, self, ctx);
                 if self.open {
+                    context::body_notice_if_any(ui, self, ctx);
                     body::show(ui, self, ctx);
                 }
             });
