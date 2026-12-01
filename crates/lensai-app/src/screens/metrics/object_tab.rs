@@ -6,13 +6,15 @@
 
 use super::MetricsEvent;
 use super::card::{CardInput, Unanswered, cached_notice, unanswered};
+use super::loading::{self, Loading};
 use super::object_charts::{
     Drawn, PairAsk, answer_for, cached_age, node_model, pair_model, workload_model,
 };
+use super::reread::{self, Rereading};
 use super::source::{SourceInput, source_state};
 use super::words::{
     chart_rows, chart_words, exporter_word, figure, gaps_notice_for, partial_notes, range_label,
-    sampled_line_cached, section, step_text, ticks_for, via_words,
+    sampled_line_cached, section, ticks_for, via_words,
 };
 use crate::screens::assistant::{NoticeTone, notice};
 use crate::screens::charts::{self, ChartBody, ChartSpec};
@@ -29,7 +31,7 @@ use lensai_core::{
     PodOwnerKind, PodPhase, PrometheusEndpoint, PvcFacts, QueryResult, ResourceKind, WorkloadNow,
     WorkloadOwners, WorkloadPod,
 };
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 /// The two tabs of an object detail with metrics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -149,8 +151,21 @@ enum Now {
 
 /// The history of one range from one source, as far as it got.
 enum History {
-    Pending(Ticket<ObjectHistory>),
-    Lost,
+    /// Asked, not answered.
+    Pending {
+        ticket: Ticket<ObjectHistory>,
+        /// When the range query was sent, by the injected clock (the label counts from it).
+        since: SystemTime,
+        /// What the same question had drawn before it was asked again, kept on screen until the
+        /// new answer lands (a read again of the same range, never a new range or source).
+        kept: Option<Box<ObjectHistory>>,
+    },
+    /// The request stopped before it answered. A re-read of the same range keeps what was drawn
+    /// before it (`kept`); a first read has nothing to keep.
+    Lost {
+        /// The answer that was on screen when the re-read was asked.
+        kept: Option<Box<ObjectHistory>>,
+    },
     Done(Box<ObjectHistory>),
 }
 
@@ -160,6 +175,8 @@ pub(crate) struct ObjectMetricsTab {
     range: MetricRange,
     now: Option<Now>,
     asked: Option<(PrometheusEndpoint, MetricRange)>,
+    /// Read again was pressed: ask the same question again, keeping what it drew.
+    reread: bool,
     history: Option<History>,
 }
 
@@ -170,6 +187,7 @@ impl Default for ObjectMetricsTab {
             range: MetricRange::Hour1,
             now: None,
             asked: None,
+            reread: false,
             history: None,
         }
     }
@@ -192,6 +210,7 @@ impl Clone for ObjectMetricsTab {
             range: self.range,
             now: None,
             asked: None,
+            reread: false,
             history: None,
         }
     }
@@ -246,7 +265,7 @@ impl ObjectMetricsTab {
         self.ask_history(api, subject, input.target, &source);
         self.poll_history();
         if source.checking
-            || matches!(self.history, Some(History::Pending(_)))
+            || matches!(self.history, Some(History::Pending { .. }))
             || matches!(
                 self.now,
                 Some(Now::Node(_) | Now::Workload(_) | Now::Claim(_))
@@ -335,26 +354,54 @@ impl ObjectMetricsTab {
             return;
         };
         let key = (endpoint, self.range);
-        if self.asked.as_ref() == Some(&key) {
+        let same = self.asked.as_ref() == Some(&key);
+        if same && !self.reread {
             return;
         }
+        // Only the same question asked again keeps what it drew; a new range or source is a new
+        // question and shows the skeleton (Wave 18).
+        // Only an answer that says when it was read can be kept: the marker names that time.
+        let kept = if same {
+            self.take_drawn().filter(|h| h.read_at.is_some())
+        } else {
+            None
+        };
+        self.reread = false;
         let ticket = match subject {
             Subject::Node => api.node_metrics_history(&target.context, &target.name, self.range),
             Subject::Workload => api.workload_metrics_history(target, self.range),
             Subject::Claim => api.pvc_metrics_history(target, self.range),
         };
-        self.history = ticket.map(History::Pending);
+        // The label counts from here, where the query is sent.
+        let since = api.now();
+        self.history = ticket.map(|ticket| History::Pending {
+            ticket,
+            since,
+            kept,
+        });
         self.asked = Some(key);
     }
 
+    /// The answer on screen, when there is one (an answer, or one kept through a read again).
+    fn take_drawn(&mut self) -> Option<Box<ObjectHistory>> {
+        match self.history.take() {
+            Some(History::Done(history)) => Some(history),
+            Some(History::Pending { kept, .. } | History::Lost { kept }) => kept,
+            None => None,
+        }
+    }
+
     fn poll_history(&mut self) {
-        if let Some(History::Pending(ticket)) = &mut self.history {
+        if let Some(History::Pending { ticket, .. }) = &mut self.history {
             match ticket.poll() {
                 TicketPoll::Pending => {}
                 TicketPoll::Ready(history) => {
                     self.history = Some(History::Done(Box::new(history)));
                 }
-                TicketPoll::Lost => self.history = Some(History::Lost),
+                TicketPoll::Lost => {
+                    let kept = self.take_drawn();
+                    self.history = Some(History::Lost { kept });
+                }
             }
         }
     }
@@ -403,8 +450,45 @@ impl ObjectMetricsTab {
     ) {
         let theme = input.theme;
         match &self.history {
-            None | Some(History::Pending(_)) => loading(ui, input, subject, self.range),
-            Some(History::Lost) => {
+            None => self.loading(ui, input, subject, None),
+            Some(History::Pending {
+                since, kept: None, ..
+            }) => self.loading(ui, input, subject, Some(*since)),
+            Some(History::Pending {
+                since,
+                kept: Some(drawn),
+                ..
+            }) => {
+                // The same range read again: what was drawn stays until the new answer lands,
+                // under one marker that says a read is in flight (decision 10).
+                let (since, drawn) = (*since, drawn.clone());
+                if let Some(read_at) = drawn.read_at {
+                    reread::marker(
+                        ui,
+                        &Rereading {
+                            theme,
+                            zone: input.zone,
+                            now: input.now,
+                            read_at,
+                            since,
+                        },
+                    );
+                }
+                self.draw_kept(ui, input, subject, source, &drawn, events);
+            }
+            Some(History::Lost { kept: Some(drawn) }) => {
+                // A lost re-read keeps the charts, which are still true for their time
+                // (decision 11).
+                let drawn = drawn.clone();
+                if let Some(read_at) = drawn.read_at
+                    && reread::lost(ui, theme, input.zone, read_at)
+                {
+                    input.api.metrics_read_again(&input.target.context);
+                    self.reread = true;
+                }
+                self.draw_kept(ui, input, subject, source, &drawn, events);
+            }
+            Some(History::Lost { kept: None }) => {
                 let mut again = false;
                 notice(
                     ui,
@@ -418,7 +502,7 @@ impl ObjectMetricsTab {
                     },
                 );
                 if again {
-                    self.asked = None;
+                    self.reread = true;
                 }
             }
             Some(History::Done(history)) => {
@@ -429,12 +513,55 @@ impl ObjectMetricsTab {
                     source,
                     range: self.range,
                 };
-                if draw.body(ui, &history, events) {
+                if draw.body(ui, &history, false, events) {
                     input.api.metrics_read_again(&input.target.context);
-                    self.asked = None;
+                    self.reread = true;
                 }
             }
         }
+    }
+
+    /// The charts as they were last read, without the cached notice (the marker or the lost
+    /// notice above them says what is going on).
+    fn draw_kept(
+        &self,
+        ui: &mut Ui,
+        input: &ObjectInput<'_>,
+        subject: Subject,
+        source: &MetricsSourceView,
+        drawn: &ObjectHistory,
+        events: &mut Vec<MetricsEvent>,
+    ) {
+        let draw = Answered {
+            input,
+            subject,
+            source,
+            range: self.range,
+        };
+        draw.body(ui, drawn, true, events);
+    }
+
+    /// The charts as skeletons: asked, not answered (Wave 18).
+    fn loading(
+        &self,
+        ui: &mut Ui,
+        input: &ObjectInput<'_>,
+        subject: Subject,
+        since: Option<SystemTime>,
+    ) {
+        let queries = drawn_queries(subject);
+        loading::show(
+            ui,
+            &Loading {
+                theme: input.theme,
+                zone: input.zone,
+                now: input.now,
+                since,
+                range: self.range,
+                queries,
+                per_row: if queries.len() == 4 { 2 } else { queries.len() },
+            },
+        );
     }
 }
 
@@ -736,46 +863,6 @@ fn spec<'a>(
     }
 }
 
-/// Nothing is drawn until Prometheus answers: axes and times only.
-fn loading(ui: &mut Ui, input: &ObjectInput<'_>, subject: Subject, range: MetricRange) {
-    let theme = input.theme;
-    ui.label(
-        RichText::new(
-            "Nothing is drawn until Prometheus answers. An empty chart here is not zero.",
-        )
-        .color(theme.palette.ink_3),
-    );
-    ui.add_space(6.0);
-    let now = input
-        .now
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let end = range.aligned_end(now);
-    let start = end.saturating_sub(range.seconds());
-    let millis = |s: u64| i64::try_from(s).unwrap_or(0).saturating_mul(1000);
-    let source_line = format!(
-        "asking Prometheus · step {}",
-        step_text(range.step_seconds())
-    );
-    let queries = drawn_queries(subject);
-    let per_row = if queries.len() == 4 { 2 } else { queries.len() };
-    chart_rows(ui, queries.len(), per_row, |ui, index| {
-        let Some(query) = queries.get(index) else {
-            return;
-        };
-        let spec = spec(input, range, *query, source_line.clone(), Vec::new());
-        charts::chart(
-            ui,
-            theme,
-            &spec,
-            &ChartBody::Loading {
-                start_millis: millis(start),
-                end_millis: millis(end),
-            },
-        );
-    });
-}
-
 /// Draws an answered history.
 struct Answered<'a> {
     input: &'a ObjectInput<'a>,
@@ -785,8 +872,15 @@ struct Answered<'a> {
 }
 
 impl Answered<'_> {
-    /// Draws the answer. True when Read again was pressed on a cached result.
-    fn body(&self, ui: &mut Ui, history: &ObjectHistory, events: &mut Vec<MetricsEvent>) -> bool {
+    /// Draws the answer. True when Read again was pressed on a cached result; `quiet` leaves the
+    /// cached notice out, because a marker or a notice above says what the read is doing.
+    fn body(
+        &self,
+        ui: &mut Ui,
+        history: &ObjectHistory,
+        quiet: bool,
+        events: &mut Vec<MetricsEvent>,
+    ) -> bool {
         let theme = self.input.theme;
         match &history.body {
             ObjectBody::Charts {
@@ -795,8 +889,10 @@ impl Answered<'_> {
                 owners,
             } => {
                 let age = cached_age(history.read_at, history.cached, self.input.now);
-                let again = age
-                    .is_some_and(|age| cached_notice(ui, theme, age, history.range.step_seconds()));
+                let again = !quiet
+                    && age.is_some_and(|age| {
+                        cached_notice(ui, theme, age, history.range.step_seconds())
+                    });
                 let models = self.models(charts, totals);
                 self.gaps(ui, &models);
                 if let Some((owners, pods)) = owners {

@@ -636,11 +636,9 @@ fn the_first_metrics_screen_says_it_is_looking() {
 #[test]
 fn loading_draws_axes_and_no_values() {
     let mut h = gated(Hold::Range, kube_prom_set());
+    // Wave 18: the region is named from the first frame; its label shows from 2 s.
     wait_until(&mut h, "loading", |h| {
-        any(
-            h,
-            "Nothing is drawn until Prometheus answers. An empty chart here is not zero.",
-        )
+        any(h, "Loading history from Prometheus")
     });
     // Wave 17: CPU, memory, restarts, network and filesystem I/O.
     assert_eq!(h.get_all_by_label("reading").count(), 5);

@@ -200,10 +200,6 @@ pub(crate) fn ring(ui: &mut Ui, size: f32) -> Rect {
 }
 
 /// A faint shimmer area (a chart's plot area): the crest over a quarter-dim base.
-#[expect(
-    dead_code,
-    reason = "chart skeletons come after Prometheus phase 2 (docs/plans/wave-18.md)"
-)]
 pub(crate) fn area(ui: &mut Ui, rect: Rect) {
     paint(ui, rect, 4.0, Tone::One, 0.45);
 }
