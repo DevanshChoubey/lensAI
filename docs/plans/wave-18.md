@@ -124,3 +124,12 @@ Existing tests changed, each because of an approved decision (never to get green
 
 Not built (needs owner approval or waits): the YAML and Helm-tab regions use the shared block
 skeleton only where listed in the report; chart skeletons wait for Prometheus phase 2.
+
+Second pass (follow-up): a refresh keeps the rows of secrets, generic kinds, namespaces, problems,
+CRDs, the ops screens and Helm, marked "Reading again" with the time they were read. Every list's
+skeleton wears its own headers. The pod pane label counts from when the read was asked (injected
+`Api::now`). Reduce motion pulses the header edge slowly. Changed existing test:
+`screens::problems::tests::no_answer_yet_is_connecting_not_no_problems` asserted no `Severity`
+header while loading, which decision 7 reverses; it now asserts the header shows and no row does.
+Known gaps: `Running::show` keeps its `#[expect(clippy::too_many_lines)]`; ops rig, Wave11
+bookkeeping and YAML, logs and kinds-detail request-time tests are not written.
