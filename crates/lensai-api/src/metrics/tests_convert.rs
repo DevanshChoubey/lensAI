@@ -318,20 +318,18 @@ async fn the_fixture_backend_answers_node_queries_now_they_are_wired() {
             MetricRange::Hour1,
         )
         .await;
-    match range {
-        QueryResult::Value(reply) => {
-            assert!(reply.value.answer.series.is_empty(), "{reply:?}");
-            assert_eq!(reply.value.step_seconds, 15);
-        }
-        other => panic!("{other:?}"),
-    }
+    let QueryResult::Value(reply) = range else {
+        panic!("{range:?}");
+    };
+    assert!(reply.value.answer.series.is_empty(), "{reply:?}");
+    assert_eq!(reply.value.step_seconds, 15);
     let probe = backend
         .prometheus_probe(&context, endpoint, vec![MetricQuery::CpuUsed])
         .await;
-    match probe {
-        QueryResult::Value(verdict) => assert!(verdict.value.missing.is_empty(), "{verdict:?}"),
-        other => panic!("{other:?}"),
-    }
+    let QueryResult::Value(verdict) = probe else {
+        panic!("{probe:?}");
+    };
+    assert!(verdict.value.missing.is_empty(), "{verdict:?}");
 }
 
 #[test]
