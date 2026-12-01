@@ -21,6 +21,7 @@ use lensai_core::{
     SecretRow, Settings, Target,
 };
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(super) type H = Harness<'static, App>;
 
@@ -160,12 +161,29 @@ pub(super) enum Rig {
     RefuseObjects,
     /// metrics-server's node read fails (o03).
     RefuseNodeMetrics,
+    /// Nothing is changed; only [`Rigged`]'s `hold` switch can hold the range queries.
+    RefuseNone,
 }
 
 /// The fixture with one kind of call held, lost or refused; everything else is the fixture's.
 pub(super) struct Rigged {
     inner: FixtureBackend,
     rig: Rig,
+    /// While set, every Prometheus range query waits to answer (a switch the test flips, so one
+    /// range can answer and the next be left waiting, then be let go).
+    hold: Arc<AtomicBool>,
+}
+
+/// The demo with `prom`, whose range queries answer until the returned switch is set, and are
+/// held open while it is.
+pub(super) fn switched(prom: &PromScenario) -> (Arc<dyn ClusterBackend>, Arc<AtomicBool>) {
+    let hold = Arc::new(AtomicBool::new(false));
+    let backend = Arc::new(Rigged {
+        inner: FixtureBackend::demo_with_prometheus(Some(prom), true),
+        rig: Rig::RefuseNone,
+        hold: hold.clone(),
+    });
+    (backend, hold)
 }
 
 /// The demo with `prom`, its range queries held.
@@ -178,6 +196,7 @@ pub(super) fn rigged(prom: &PromScenario, rig: Rig) -> Arc<dyn ClusterBackend> {
     Arc::new(Rigged {
         inner: FixtureBackend::demo_with_prometheus(Some(prom), true),
         rig,
+        hold: Arc::default(),
     })
 }
 
@@ -250,7 +269,7 @@ impl ClusterBackend for Rigged {
                 };
                 Box::pin(std::future::ready(QueryResult::Error(error)))
             }
-            Rig::HoldRanges | Rig::LoseRanges | Rig::RefuseObjects => {
+            Rig::HoldRanges | Rig::LoseRanges | Rig::RefuseObjects | Rig::RefuseNone => {
                 self.inner.node_metrics(context)
             }
         }
@@ -354,11 +373,30 @@ impl ClusterBackend for Rigged {
         target: MetricTarget,
         range: MetricRange,
     ) -> BoxFuture<QueryResult<RangeReply>> {
+        if self.hold.load(Ordering::SeqCst) {
+            // Held while the switch is set; the answer is the fixture's once it is cleared.
+            let hold = self.hold.clone();
+            let answer = self
+                .inner
+                .prometheus_query_range(context, endpoint, query, target, range);
+            return Box::pin(async move {
+                std::future::poll_fn(|cx| {
+                    if hold.load(Ordering::SeqCst) {
+                        cx.waker().wake_by_ref();
+                        std::task::Poll::Pending
+                    } else {
+                        std::task::Poll::Ready(())
+                    }
+                })
+                .await;
+                answer.await
+            });
+        }
         match self.rig {
             Rig::HoldRanges => Box::pin(std::future::pending()),
             // The task dies before it answers, so the ticket's sender is dropped.
             Rig::LoseRanges => Box::pin(async { panic!("fixture: the range task dies") }),
-            Rig::RefuseObjects | Rig::RefuseNodeMetrics => self
+            Rig::RefuseObjects | Rig::RefuseNodeMetrics | Rig::RefuseNone => self
                 .inner
                 .prometheus_query_range(context, endpoint, query, target, range),
         }
@@ -372,7 +410,7 @@ impl ClusterBackend for Rigged {
     ) -> BoxFuture<QueryResult<lensai_core::WorkloadResolution>> {
         match self.rig {
             Rig::RefuseObjects => refused(workload, "replicasets"),
-            Rig::HoldRanges | Rig::LoseRanges | Rig::RefuseNodeMetrics => {
+            Rig::HoldRanges | Rig::LoseRanges | Rig::RefuseNodeMetrics | Rig::RefuseNone => {
                 self.inner.workload_pods(workload)
             }
         }
@@ -380,7 +418,7 @@ impl ClusterBackend for Rigged {
     fn pvc_facts(&self, claim: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::PvcFacts>> {
         match self.rig {
             Rig::RefuseObjects => refused(claim, "persistentvolumeclaims"),
-            Rig::HoldRanges | Rig::LoseRanges | Rig::RefuseNodeMetrics => {
+            Rig::HoldRanges | Rig::LoseRanges | Rig::RefuseNodeMetrics | Rig::RefuseNone => {
                 self.inner.pvc_facts(claim)
             }
         }
