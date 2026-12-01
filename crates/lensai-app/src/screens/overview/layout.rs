@@ -7,42 +7,34 @@ use egui::{
     UiBuilder, pos2, vec2,
 };
 
-/// The gap between grid cells (`.grid{gap:14px}`).
-const GAP: f32 = 14.0;
+/// The gap between the panels (`.grid{gap:14px}`).
+pub(super) const GAP: f32 = 14.0;
 /// A panel's padding (`.panel{padding:16px}`).
 const PANEL_PAD: i8 = 16;
 
-/// How many columns of at least `min` points fit `width`, never more than `cells` (the mock's
-/// `repeat(auto-fit, minmax(min, 1fr))`).
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn columns_for(width: f32, min: f32, cells: usize) -> usize {
-    let mut columns = cells.max(1);
-    while columns > 1 {
-        let each = (width - GAP * f32::from(u8::try_from(columns - 1).unwrap_or(u8::MAX)))
-            / f32::from(u8::try_from(columns).unwrap_or(u8::MAX));
-        if each >= min {
-            break;
-        }
-        columns -= 1;
-    }
-    columns
-}
+/// The width below which the page narrows (`@container ov19 (max-width:880px)`): tiles go two by
+/// two and the panels stack.
+pub(super) const NARROW: f32 = 880.0;
+/// The gap between the four tiles (`.ov19 .grid.g4{gap:10px}`).
+pub(super) const TILE_GAP: f32 = 10.0;
 
-/// Lays `cells` out in a grid of equal columns, each at least `min` wide, and calls `draw` for
-/// each with its width. Cells of one row are as tall as the tallest: the height is measured one
-/// frame and applied the next, so a row settles after one repaint.
+/// Lays `cells` out in rows of `weights.len()` columns whose widths follow `weights` (the mock's
+/// `fr` units), `gap` apart, and calls `draw` for each with its width and the row's height so far.
+/// Cells of one row are as tall as the tallest: the height is measured one frame and applied the
+/// next, so a row settles after one repaint.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn grid(
     ui: &mut Ui,
     id: &str,
-    min: f32,
+    (gap, weights): (f32, &[f32]),
     cells: usize,
     mut draw: impl FnMut(&mut Ui, usize, f32, f32),
 ) {
     let width = ui.available_width();
-    let columns = columns_for(width, min, cells);
+    let columns = weights.len().max(1);
+    let total: f32 = weights.iter().sum::<f32>().max(f32::EPSILON);
     let span = f32::from(u8::try_from(columns).unwrap_or(u8::MAX));
-    let each = (width - GAP * (span - 1.0)) / span;
+    let room = (width - gap * (span - 1.0)).max(0.0);
     let mut index = 0;
     let mut row = 0_u8;
     while index < cells {
@@ -50,11 +42,12 @@ pub(super) fn grid(
         let known = ui.data(|d| d.get_temp::<f32>(key)).unwrap_or(0.0);
         let top = ui.cursor().min;
         let mut tallest = 0.0_f32;
+        let mut x = 0.0_f32;
         for column in 0..columns {
             if index >= cells {
                 break;
             }
-            let x = f32::from(u8::try_from(column).unwrap_or(0)) * (each + GAP);
+            let each = room * weights.get(column).copied().unwrap_or(1.0) / total;
             let rect = Rect::from_min_size(pos2(top.x + x, top.y), vec2(each, 0.0));
             let mut child = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_max(
                 rect.min,
@@ -62,6 +55,7 @@ pub(super) fn grid(
             )));
             draw(&mut child, index, each, known);
             tallest = tallest.max(child.min_rect().height());
+            x += each + gap;
             index += 1;
         }
         ui.data_mut(|d| d.insert_temp(key, tallest));
@@ -72,13 +66,23 @@ pub(super) fn grid(
             Rect::from_min_size(top, vec2(width, tallest)),
             Sense::hover(),
         );
-        ui.add_space(GAP);
+        ui.add_space(gap);
         row = row.saturating_add(1);
     }
 }
 
+/// The column weights of the four tiles and of the panels for a page `width` wide: four tiles in
+/// a row and Needs attention (two thirds) beside Capacity, or tiles two by two and panels stacked
+/// under [`NARROW`] (U8).
+pub(super) fn weights(width: f32) -> (&'static [f32], &'static [f32]) {
+    if width < NARROW {
+        (&[1.0, 1.0], &[1.0])
+    } else {
+        (&[1.0, 1.0, 1.0, 1.0], &[2.0, 1.0])
+    }
+}
+
 /// The raised sheet of a card (`.panel`), `width` wide and at least `min_height` tall.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn sheet(
     ui: &mut Ui,
     theme: &Theme,
@@ -86,17 +90,29 @@ pub(super) fn sheet(
     min_height: f32,
     body: impl FnOnce(&mut Ui),
 ) {
+    sheet_padded(ui, theme, (width, min_height), (PANEL_PAD, PANEL_PAD), body);
+}
+
+/// A sheet with its own padding `(x, y)`: the short tiles use 14 and 11 (`.ov19 .panel.stat`).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn sheet_padded(
+    ui: &mut Ui,
+    theme: &Theme,
+    (width, min_height): (f32, f32),
+    (pad_x, pad_y): (i8, i8),
+    body: impl FnOnce(&mut Ui),
+) {
     let p = &theme.palette;
-    let pad = f32::from(PANEL_PAD);
+    let (px, py) = (f32::from(pad_x), f32::from(pad_y));
     Frame::new()
         .fill(p.sheet)
         .stroke(Stroke::new(1.0, p.line))
         .corner_radius(CornerRadius::same(theme.radii.xl))
-        .inner_margin(Margin::same(PANEL_PAD))
+        .inner_margin(Margin::symmetric(pad_x, pad_y))
         .shadow(theme.shadows.sh_1)
         .show(ui, |ui| {
-            ui.set_width(width - 2.0 * pad - 2.0);
-            ui.set_min_height((min_height - 2.0 * pad - 2.0).max(0.0));
+            ui.set_width(width - 2.0 * px - 2.0);
+            ui.set_min_height((min_height - 2.0 * py - 2.0).max(0.0));
             body(ui);
         });
 }
