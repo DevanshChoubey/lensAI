@@ -59,6 +59,20 @@ impl CacheKey {
     }
 }
 
+/// Removes a flight from the registry when the task waiting on it unwinds from a panic.
+struct DeadFlight<'a> {
+    cache: &'a RangeCache,
+    key: String,
+}
+
+impl Drop for DeadFlight<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.cache.lock().flying.remove(&self.key);
+        }
+    }
+}
+
 /// The history cache, shared by every metrics screen of one `Api`.
 #[derive(Default)]
 pub(crate) struct RangeCache {
@@ -128,6 +142,12 @@ impl RangeCache {
                 inner.flying.insert(full.clone(), flight.clone());
                 flight
             }
+        };
+        // If the task dies while waiting (the flight panicked), the dead flight must not stay
+        // registered for the next ask of this key to join.
+        let _guard = DeadFlight {
+            cache: self.as_ref(),
+            key: full.clone(),
         };
         let result = flight.await;
         let read_at = clock.now();
@@ -261,6 +281,36 @@ mod tests {
         let again = cache.get(&clock, &k, step, counted(&calls)).await;
         assert!(!again.cached);
         assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn an_ask_that_panics_does_not_poison_the_next_one() {
+        // The task that asked dies mid-flight. The next ask for the same key must run its own
+        // fetch, not join the dead flight and die with it.
+        let clock = Arc::new(Manual(Mutex::new(UNIX_EPOCH)));
+        let cache = Arc::new(RangeCache::default());
+        let step = Duration::from_secs(15);
+        let k = key("staging-eu/prom", "cpu");
+        let dying = {
+            let (cache, clock, k) = (Arc::clone(&cache), Arc::clone(&clock), k.clone());
+            tokio::spawn(async move {
+                cache
+                    .get(clock.as_ref(), &k, step, || {
+                        async { panic!("the task dies") }.boxed()
+                    })
+                    .await
+            })
+        };
+        assert!(dying.await.is_err(), "the first ask died");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let again = tokio::spawn({
+            let (cache, clock, calls) =
+                (Arc::clone(&cache), Arc::clone(&clock), Arc::clone(&calls));
+            async move { cache.get(clock.as_ref(), &k, step, counted(&calls)).await }
+        });
+        let fetched = again.await;
+        assert!(fetched.is_ok(), "the next ask did not die with the first");
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "it asked afresh");
     }
 
     #[tokio::test]
