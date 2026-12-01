@@ -6,6 +6,9 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+- **Smaller Linux downloads.** The Linux binaries in the `.deb` and `.tar.gz` (x86_64 and aarch64) are
+  stripped of debug info. Panic backtraces still name functions; they no longer show file and line.
+
 ## 0.1.3 — 2026-11-30
 
 - **List header.** List screens have one header row: a linked crumb where the group has a home
