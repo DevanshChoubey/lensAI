@@ -350,6 +350,23 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// Wave 17 (interface request 2026-12-01): a `Deployment`'s, `StatefulSet`'s or `DaemonSet`'s
+    /// owners and current pods, resolved through owner references by controller uid (a
+    /// `Deployment`'s `ReplicaSet`s, including ones scaled to zero), never by name. Default:
+    /// `Unsupported`.
+    fn workload_pods(
+        &self,
+        _workload: &ObjectRef,
+    ) -> BoxFuture<QueryResult<lensai_core::WorkloadResolution>> {
+        not_wired()
+    }
+
+    /// Wave 17 (interface request 2026-12-01): a `PersistentVolumeClaim`'s phase, requested
+    /// size and bound volume, for its Metrics tab. Default: `Unsupported`.
+    fn pvc_facts(&self, _claim: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::PvcFacts>> {
+        not_wired()
+    }
+
     delivery_trait_methods!();
 
     /// Wave 10: whether each operator family (Argo CD, Flux, Argo Rollouts) is installed and

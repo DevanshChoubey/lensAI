@@ -24,6 +24,7 @@ pub use object_chart::{
 pub use queries::{
     ProbeVerdict, QueryRefusal, RequiredSeries, probe_promql, probe_unlabelled_promql,
     probe_verdict, probe_verdict_counted, promql, rate_window_seconds, required_series,
+    second_probe,
 };
 pub(crate) use source::candidate;
 pub use source::{SourceCheck, check_failure, query_failure, wants_port_forward_review};
@@ -32,6 +33,8 @@ pub use source::{SourceCheck, check_failure, query_failure, wants_port_forward_r
 mod tests_chart;
 #[cfg(test)]
 mod tests_convert;
+#[cfg(all(test, feature = "fixtures"))]
+mod tests_fixture_objects;
 #[cfg(test)]
 mod tests_object_chart;
 #[cfg(test)]

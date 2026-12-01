@@ -505,6 +505,18 @@ pub fn probe_verdict(queries: &[MetricQuery], present: &BTreeSet<String>) -> Pro
     }
 }
 
+/// The second probe's query, when `first` (the verdict of the first) leaves a series that needs
+/// labels missing; `None` otherwise. Both backends decide through this, so the fixture walks the
+/// same two steps as a cluster.
+#[must_use]
+pub fn second_probe(queries: &[MetricQuery], first: &ProbeVerdict) -> Option<String> {
+    if first.missing.iter().any(|r| !r.labels.is_empty()) {
+        probe_unlabelled_promql(queries)
+    } else {
+        None
+    }
+}
+
 /// The verdict with the second probe's counts (`unlabelled`: series per metric name with no
 /// label filter): a missing labelled series with series there is scraped without its labels.
 #[must_use]

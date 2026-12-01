@@ -17,9 +17,8 @@ use super::reads::{read_scoped, read_value};
 use crate::backend::BoxFuture;
 use crate::metrics::{
     FailureVerdict, ProbeVerdict, RangeReply, SourceCheck, candidate, check_failure,
-    convert_range_with_dropped, present_counts, present_names, probe_promql,
-    probe_unlabelled_promql, probe_verdict, probe_verdict_counted, promql, query_failure,
-    wants_port_forward_review,
+    convert_range_with_dropped, present_counts, present_names, probe_promql, probe_verdict,
+    probe_verdict_counted, promql, query_failure, second_probe, wants_port_forward_review,
 };
 use lensai_core::{
     Clock, ContextId, ForwardedPod, MetricQuery, MetricRange, MetricTarget, MetricsSourceStatus,
@@ -337,8 +336,7 @@ pub(super) fn probe(
         };
         // The second probe (n08 vs n09): only when a labelled series is missing.
         let verdict = probe_verdict(&queries, &present);
-        let labelled_missing = verdict.missing.iter().any(|r| !r.labels.is_empty());
-        let Some(second) = probe_unlabelled_promql(&queries).filter(|_| labelled_missing) else {
+        let Some(second) = second_probe(&queries, &verdict) else {
             return value(verdict);
         };
         match instant(&reach, &client, &second).await {
