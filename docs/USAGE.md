@@ -108,7 +108,7 @@ Press **?** in the app to see the full list for your build. The main keys are:
 | **P**, **D**, **E**, **X** | Pods, Deployments, Events, Problems |
 | **H**, **T**, **F** | Helm, Topology, Port forwards |
 | **F5** | Refresh a snapshot, or reconnect now |
-| **↑** **↓**, **Enter** | Move through rows; open or expand |
+| **↑** **↓**, **Enter** | Move through rows; open or expand. On Namespaces, **Enter** scopes to the selected namespace |
 | **/** | Filter the list. In the filter, **Esc** clears it, and a second **Esc** leaves it. On Argo CD, Flux, Secrets and Helm, **↓** or **Enter** moves to the rows |
 | **L**, **S**, **Y**, **Del** | On a selected pod: logs, shell, YAML, delete |
 | **Esc** | Close one thing per press |

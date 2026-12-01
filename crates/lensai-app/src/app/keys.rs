@@ -116,7 +116,7 @@ impl Running {
             }
             Screen::Deployments => Some(Scope::Deployments),
             Screen::Nodes => Some(Scope::Nodes),
-            // Namespaces has no row keys yet; it takes the generic lists' scope for `/`.
+            // Namespaces takes the generic lists' keys: rows, Enter (scope to it) and `/`.
             Screen::Kind(_)
             | Screen::Namespaces
             | Screen::Secrets
