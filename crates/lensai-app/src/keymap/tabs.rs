@@ -130,6 +130,14 @@ pub const SECTIONS: &[Section] = &[
         ],
     },
     Section {
+        title: "Sidebar",
+        rows: &[row(
+            "Ctrl+B",
+            "Collapse the sidebar to icons, or show its labels",
+            &[tab(CTRL, Key::B, TabKey::ToggleSidebar)],
+        )],
+    },
+    Section {
         title: "Terminal dock",
         rows: &[
             row(

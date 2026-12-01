@@ -812,7 +812,8 @@ fn the_pods_bar_offers_esc_close_beside_the_pane_and_esc_back_when_expanded() {
     // NOTES.md, Object side pane) and the owner's expand rule.
     let (mut h, _clock) = staging_pods();
     h.run_steps(3);
-    h.get_by_label("Esc: Close");
+    // Wave 19 U24: with no row selected there is nothing for Esc to close.
+    assert!(h.query_by_label("Esc: Close").is_none());
     open_gateway(&mut h);
     h.get_by_label("Esc: Back");
     assert!(h.query_by_label("Esc: Close").is_none());
