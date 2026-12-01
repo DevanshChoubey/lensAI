@@ -148,7 +148,13 @@ pub(crate) fn show(
     let scope = scope_words(ctx.view.scope).to_owned();
     let scope = scope.as_str();
     match states::classify(feeds.deployments.result) {
-        Body::Connecting => states::connecting(ui, theme, "deployments", context_name(ctx)),
+        Body::Connecting => states::loading(
+            ui,
+            theme,
+            ("deployments", context_name(ctx)),
+            &list::COLUMNS,
+            feeds.deployments.started,
+        ),
         Body::Forbidden(error) => {
             states::forbidden(ui, theme, "deployments", context_name(ctx), scope, error);
         }

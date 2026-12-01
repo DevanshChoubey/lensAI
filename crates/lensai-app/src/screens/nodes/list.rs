@@ -42,7 +42,7 @@ const fn column(title: &'static str, width: Option<f32>, right: bool, optional: 
 
 /// The mock's order, with Roles after Status: CPU is always shown, Memory and Pods go first when
 /// the window is narrow (`narrow-hide`). Widths leave room for `3720m (93%)` and `14.6 GiB (91%)`.
-const COLUMNS: [Column; 10] = [
+pub(super) const COLUMNS: [Column; 10] = [
     column("Name", None, false, false),
     column("Status", Some(170.0), false, false),
     column("Roles", Some(80.0), false, true),

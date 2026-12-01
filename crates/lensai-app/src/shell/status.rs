@@ -105,9 +105,11 @@ impl StatusWord {
     pub fn offers_reconnect(&self) -> bool {
         match self.kind {
             LineKind::Stale | LineKind::Down | LineKind::ConnectingSlow => true,
-            LineKind::Live | LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting => {
-                false
-            }
+            LineKind::Live
+            | LineKind::Snapshot
+            | LineKind::Unsupported
+            | LineKind::Connecting
+            | LineKind::Rereading => false,
         }
     }
 }
@@ -196,7 +198,9 @@ fn dot_color(p: &Palette, kind: LineKind) -> egui::Color32 {
         LineKind::Live => p.ok,
         LineKind::Stale | LineKind::ConnectingSlow => p.warn,
         LineKind::Down => p.bad,
-        LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting => p.ink_3,
+        LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting | LineKind::Rereading => {
+            p.ink_3
+        }
     }
 }
 

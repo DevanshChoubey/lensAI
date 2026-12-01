@@ -178,7 +178,8 @@ fn a_topology_still_connecting_is_drawn_as_connecting_and_not_as_live_or_empty()
     wait_until(&mut h, "the connecting card", |h| {
         shown(h, "Still waiting for Ingresses and EndpointSlices.")
     });
-    assert!(shown(&h, "Connecting to staging-eu"));
+    // Wave 18: the region is a skeleton named for what is read; the kinds still waited for stay.
+    assert!(shown(&h, "Loading the topology from staging-eu"));
     assert!(shown(&h, "Connecting for"));
     assert!(!shown(&h, "Live, watching the topology"));
     assert!(!shown(&h, "No workloads"));

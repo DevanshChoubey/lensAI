@@ -19,6 +19,7 @@ mod lock;
 pub mod palette;
 pub mod screens;
 pub mod shell;
+mod skeleton;
 pub mod theme;
 pub mod tls;
 

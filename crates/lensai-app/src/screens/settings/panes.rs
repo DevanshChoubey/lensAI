@@ -8,7 +8,7 @@ use crate::screens::pill::{PillTone, pill};
 use crate::theme::Theme;
 use egui::{Color32, RichText, Ui};
 use lensai_core::{
-    ActionRisk, Density, LockState, TextSize, Theme as ThemeChoice, WatchReconnect,
+    ActionRisk, Density, LockState, ReduceMotion, TextSize, Theme as ThemeChoice, WatchReconnect,
     WatchReconnectEffect,
 };
 
@@ -70,6 +70,65 @@ pub(super) fn appearance(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec
             actions.push(Action::Set(Change::Density(choice)));
         }
     });
+    reduce_motion(ui, view, actions);
+}
+
+/// "Reduce motion" (Wave 18, owner decision 3): Follow system, Reduce, Full motion, the words
+/// under it that say what Follow system does on this platform, and a sample placeholder drawn
+/// with the choice in force.
+fn reduce_motion(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<Action>) {
+    let s = view.settings;
+    let theme = view.theme;
+    row(
+        ui,
+        theme,
+        "Reduce motion",
+        "Slows the loading shimmer, the header's moving line included, to a gentle pulse and stops \
+         the live dot. \"Follow system\" uses the system setting where the platform reports it.",
+        |ui| {
+            if let Some(choice) =
+                widgets::seg::<ReduceMotion>(ui, theme, Some(s.reduce_motion), &[], None)
+                && choice != s.reduce_motion
+            {
+                actions.push(Action::Set(Change::ReduceMotion(choice)));
+            }
+            muted(
+                ui,
+                theme,
+                &reduce_motion_hint(s.reduce_motion, crate::skeleton::system_reduce_motion()),
+            );
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                crate::skeleton::bar(ui, 180.0, 9.0, crate::skeleton::BarTone::One);
+                crate::skeleton::pill(ui, 68.0);
+                crate::skeleton::number(ui, 28.0);
+            });
+            muted(ui, theme, "How loading placeholders look with this choice.");
+        },
+    );
+}
+
+/// What the choice does here: for Follow system it says what the platform reports (`system` is
+/// `None` when it does not report the setting, which today is every platform).
+fn reduce_motion_hint(choice: ReduceMotion, system: Option<bool>) -> String {
+    match (choice, system) {
+        (ReduceMotion::Reduce, _) => {
+            "Reduced: loading placeholders keep still and fade slowly.".to_owned()
+        }
+        (ReduceMotion::Full, _) => "Full motion, whatever the system says.".to_owned(),
+        (ReduceMotion::FollowSystem, None) => {
+            "The operating system's setting is not reported to this app on this platform, so \
+             Follow system behaves as Full motion. Pick Reduce here to turn motion down."
+                .to_owned()
+        }
+        (ReduceMotion::FollowSystem, Some(true)) => {
+            "The system asks for reduced motion, so it is reduced.".to_owned()
+        }
+        (ReduceMotion::FollowSystem, Some(false)) => {
+            "The system does not ask for reduced motion, so motion is on.".to_owned()
+        }
+    }
 }
 
 pub(super) fn clusters(ui: &mut Ui, view: &SettingsView<'_>) {

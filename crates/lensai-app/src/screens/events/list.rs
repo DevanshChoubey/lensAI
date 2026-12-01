@@ -28,7 +28,7 @@ const fn column(title: &'static str, width: Option<f32>, min_width: f32, right: 
     }
 }
 
-const COLUMNS: [Column; 6] = [
+pub(super) const COLUMNS: [Column; 6] = [
     column("Last seen", Some(84.0), 84.0, false),
     column("Type", Some(100.0), 100.0, false),
     column("Reason", Some(150.0), 150.0, false),

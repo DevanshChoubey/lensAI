@@ -28,6 +28,17 @@ use lensai_core::esync::{
 use lensai_core::{NamespaceScope, QueryResult, ToolRead};
 use std::fmt::Write as _;
 
+/// The `ExternalSecrets` list's columns.
+fn columns() -> Vec<crate::screens::table::Column> {
+    vec![
+        common::column("ExternalSecret", None, false),
+        common::column("Store", Some(160.0), true),
+        common::column("Refresh", Some(80.0), true),
+        common::column("Last refresh", Some(110.0), false),
+        common::column("State", Some(150.0), false),
+    ]
+}
+
 /// Draws the screen.
 pub(super) fn show(
     ui: &mut Ui,
@@ -72,13 +83,7 @@ pub(super) fn show(
     let rows: Vec<Row> = shown.iter().map(|r| es_row(r, ctx)).collect();
     let list = ListPane {
         id: "esync-list",
-        columns: vec![
-            common::column("ExternalSecret", None, false),
-            common::column("Store", Some(160.0), true),
-            common::column("Refresh", Some(80.0), true),
-            common::column("Last refresh", Some(110.0), false),
-            common::column("State", Some(150.0), false),
-        ],
+        columns: columns(),
         rows: &rows,
         labels: ("ExternalSecret", "Close details"),
     };
@@ -121,6 +126,7 @@ fn read_view<'f>(
     let theme = ctx.theme;
     let snap = feed.esync.as_ref();
     let result = snap.and_then(|s| s.result);
+    ctx.set_reading_again(snap.and_then(|s| s.reading_again));
     ctx.freshness_line(ui, result, "External Secrets", snap.and_then(|s| s.started));
     ui.add_space(6.0);
     common::snapshot_bar(ui, &theme, "External Secrets");
@@ -130,7 +136,13 @@ fn read_view<'f>(
         .to_owned();
     let state = match result {
         None => {
-            crate::screens::states::connecting(ui, &theme, "External Secrets", &name);
+            crate::screens::states::loading(
+                ui,
+                &theme,
+                ("External Secrets", &name),
+                &columns(),
+                snap.and_then(|s| s.started),
+            );
             return None;
         }
         Some(QueryResult::Unsupported { reason }) => {

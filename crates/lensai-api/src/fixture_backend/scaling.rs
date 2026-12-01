@@ -25,7 +25,14 @@ macro_rules! scaling_fixture_methods {
             &self,
             context: &lensai_core::ContextId,
         ) -> $crate::backend::BoxFuture<lensai_core::QueryResult<lensai_core::ScalingInputs>> {
-            scaling::answer(self.scenario(context), context)
+            let read = scaling::answer(self.scenario(context), context);
+            let hold = self.held();
+            Box::pin(async move {
+                if let Some(gate) = hold {
+                    gate.opened().await;
+                }
+                read.await
+            })
         }
     };
 }

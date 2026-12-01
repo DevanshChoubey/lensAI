@@ -26,6 +26,7 @@ mod hints;
 mod keys;
 mod overlays;
 mod problems;
+mod rereading;
 mod services;
 mod subject;
 mod terminals;
@@ -83,6 +84,8 @@ struct Running {
     pods: Option<Watch<PodRow>>,
     /// When the pods watch was started, for "Connecting for 42s".
     pods_started: Option<SystemTime>,
+    /// The lists a refresh is reading again, with the rows they had.
+    rereading: rereading::Rereading,
     /// The deployments of the open context in the current scope; restarted with the scope.
     deployments: Option<Watch<DeploymentRow>>,
     deployments_started: Option<SystemTime>,
@@ -162,6 +165,7 @@ impl App {
                     namespaces_started: None,
                     pods: None,
                     pods_started: None,
+                    rereading: rereading::Rereading::default(),
                     deployments: None,
                     deployments_started: None,
                     nodes: None,
@@ -353,9 +357,15 @@ impl Running {
         Started {
             namespaces: self.namespaces_started,
             pods: self.pods_started,
+            pods_again: self.rereading.pods.at(),
+            namespaces_again: self.rereading.namespaces.at(),
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the frame's one place that borrows each watch field by field for the screens"
+    )]
     fn show(&mut self, ui: &mut Ui) {
         let now = self.clock.now();
         let (session_rows, terminal_notes) = self.begin_frame(ui, now);
@@ -363,7 +373,8 @@ impl Running {
             return;
         }
         let views = self.context_views();
-        let (namespaces, pods, deployments, nodes, events) = self.latest_lists();
+        let (lists, again) = self.kept_lists();
+        let kept_problems = self.kept_problems();
         let started = self.started();
         let screen_now = self.shell.current().screen();
         let (latest4, latest6) = (self.w4.latest(screen_now), self.w6.latest());
@@ -381,21 +392,29 @@ impl Running {
             contexts: &views,
             current: self.current.as_ref(),
             scope: &self.scope,
-            namespaces: namespaces.as_deref(),
+            namespaces: lists.0.as_deref(),
             now,
             zone: self.zone,
         };
+        let watches = rereading::ListWatches {
+            pods: (self.pods.as_ref(), self.pods_started),
+            deployments: (self.deployments.as_ref(), self.deployments_started),
+            nodes: (self.nodes.as_ref(), self.nodes_started),
+            events: (self.events.as_ref(), self.events_started),
+        };
+        let list_feeds = rereading::list_feeds(&watches, &lists, again);
         let feeds = Feeds {
             api,
-            pods: feed_of(self.pods.as_ref(), pods.as_deref(), self.pods_started),
-            deployments: feed_of(
-                self.deployments.as_ref(),
-                deployments.as_deref(),
-                self.deployments_started,
-            ),
-            nodes: feed_of(self.nodes.as_ref(), nodes.as_deref(), self.nodes_started),
-            events: feed_of(self.events.as_ref(), events.as_deref(), self.events_started),
-            problems: self.problems.as_ref().and_then(|(_, p)| p.as_ref()),
+            pods: list_feeds.pods,
+            deployments: list_feeds.deployments,
+            nodes: list_feeds.nodes,
+            events: list_feeds.events,
+            problems: self
+                .problems
+                .as_ref()
+                .and_then(|(_, p)| p.as_ref())
+                .or(kept_problems.as_ref().map(|(result, _)| &**result)),
+            problems_again: kept_problems.as_ref().map(|(_, at)| *at),
             kind: w4.kind,
             kind_detail: w4.kind_detail,
             secrets: w4.secrets,
@@ -420,8 +439,8 @@ impl Running {
         let w7 = &mut self.w7;
         let events = self.shell.show(ui, &view, |ui, ctx| {
             let results = Results {
-                namespaces: namespaces.as_deref(),
-                pods: pods.as_deref(),
+                namespaces: lists.0.as_deref(),
+                pods: lists.1.as_deref(),
                 feeds: &feeds,
             };
             let open = Open {
@@ -589,6 +608,8 @@ impl Running {
                     self.detail = None;
                 }
                 self.scope = scope;
+                // Rows kept for a refresh were read in the old scope (rule A1).
+                self.rereading.clear_scoped();
                 self.start_pods();
                 self.start_deployments();
                 self.start_events();
@@ -636,6 +657,8 @@ impl Running {
         self.nodes = None;
         self.events = None;
         self.problems = None;
+        // Rows kept for a refresh were the old context's (rule A1).
+        self.rereading.clear();
         self.detail = None;
         self.w5.context_changed();
         // Everything the Wave 4 screens had open was the old context's; discovery is asked again.
@@ -702,12 +725,13 @@ impl Running {
 fn feed_of<'a, T>(
     watch: Option<&'a Watch<T>>,
     result: Option<&'a QueryResult<Vec<T>>>,
-    started: Option<SystemTime>,
+    [started, reading_again]: [Option<SystemTime>; 2],
 ) -> Feed<'a, T> {
     Feed {
         watch,
         result,
         started,
+        reading_again,
     }
 }
 
@@ -743,6 +767,10 @@ mod tests_w17_filter;
 mod tests_w17_filter_ops;
 #[cfg(test)]
 mod tests_w17_keys;
+#[cfg(test)]
+mod tests_w18_motion;
+#[cfg(test)]
+mod tests_w18_third;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

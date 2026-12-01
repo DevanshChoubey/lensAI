@@ -39,11 +39,13 @@ pub(super) fn show(
     let (items, refusals, waiting) = merged(feed);
     let started = feed.flux.iter().find_map(|(_, l)| l.started);
     let first = feed.flux.first().and_then(|(_, l)| l.result);
+    // The oldest rows kept for a refresh: the line says when the list was last read in full.
+    ctx.set_reading_again(feed.flux.iter().filter_map(|(_, l)| l.reading_again).min());
     ctx.list_freshness_line(ui, first, ("Flux resource", "Flux resources"), started);
     ui.add_space(12.0);
     if items.is_empty() {
         if waiting {
-            return states::connecting(ui, &theme, "Flux resources", &name);
+            return states::loading(ui, &theme, ("Flux resources", &name), &columns(), started);
         }
         if !refusals.is_empty() {
             common::notice(

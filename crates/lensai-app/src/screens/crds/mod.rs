@@ -26,6 +26,8 @@ mod groups;
 mod panel;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_w18;
 
 use super::side_pane::{self, Pane};
 use super::table::Sort;

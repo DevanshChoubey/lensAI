@@ -344,6 +344,7 @@ fn line_harness(
                 connecting_since: since,
                 reduce_motion: true,
                 partial_note: true,
+                reading_again: None,
             };
             freshness_line(ui, &theme::Palette::light(), result.as_ref(), &opts);
         })

@@ -59,7 +59,7 @@ mod wave5;
 mod wave6;
 mod wave6_data;
 
-pub use delivery::{AppliedPatch, DeliveryScenario, crd_kind};
+pub use delivery::{AppliedPatch, DeliveryScenario, crd_kind, demo_delivery};
 pub use esync::{CreatedExternalSecret, CreatedLog, EsyncScenario};
 pub(crate) use helpers::context_info;
 use helpers::{no_script, run, target, unknown_context, unknown_context_error};
@@ -244,6 +244,19 @@ pub struct FixtureBackend {
 }
 
 impl FixtureBackend {
+    /// Makes the snapshot reads (scaling inputs, Secret sync, Helm releases, an object's YAML
+    /// and a generic row's detail) wait on `gate`
+    /// until it is open, so a test can look at a screen that has not been answered yet. `None`
+    /// lets them answer at once again. Clones of the backend share it.
+    pub fn hold_snapshots(&self, gate: Option<Gate>) {
+        self.w6.set_hold(gate);
+    }
+
+    /// The gate the snapshot reads wait on, if any.
+    pub(super) fn held(&self) -> Option<Gate> {
+        self.w6.held()
+    }
+
     /// A backend serving exactly these contexts, in this order. Any other context fails with
     /// [`QueryErrorKind::BadKubeconfig`].
     pub fn new(contexts: Vec<(ContextInfo, Scenario)>) -> Self {
@@ -588,7 +601,13 @@ impl ClusterBackend for FixtureBackend {
             Some(scenario) => io::get_yaml(scenario, target),
             None => QueryResult::Error(unknown_context_error(target_of(target))),
         };
-        Box::pin(async move { result })
+        let hold = self.held();
+        Box::pin(async move {
+            if let Some(gate) = hold {
+                gate.opened().await;
+            }
+            result
+        })
     }
 
     fn watch_events(
@@ -640,7 +659,13 @@ impl ClusterBackend for FixtureBackend {
             Ok(scenario) => io_wave4::kind_detail(scenario, target),
             Err(error) => QueryResult::Error(*error),
         };
-        Box::pin(async move { result })
+        let hold = self.held();
+        Box::pin(async move {
+            if let Some(gate) = hold {
+                gate.opened().await;
+            }
+            result
+        })
     }
 
     fn watch_secrets(

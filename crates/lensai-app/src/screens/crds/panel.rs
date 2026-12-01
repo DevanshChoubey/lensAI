@@ -228,10 +228,12 @@ fn instances(
         ),
         Some(QueryResult::Unsupported { .. } | QueryResult::Error(_)) | None => plural.to_owned(),
     };
+    ctx.set_reading_again(feed.and_then(|f| f.reading_again));
     ctx.named_list_freshness_line(ui, result, &what, feed.and_then(|f| f.started));
     ui.add_space(12.0);
+    let since = feed.and_then(|f| f.started);
     match states::classify(result) {
-        Body::Connecting => states::connecting(ui, theme, plural, context),
+        Body::Connecting => states::loading_names(ui, theme, (plural, context), since),
         Body::Forbidden(error) => states::forbidden(ui, theme, plural, context, scope, error),
         Body::Failed(error) => states::failed(ui, theme, plural, context, error),
         Body::Unsupported(reason) => states::unsupported(ui, theme, plural, reason),
@@ -242,7 +244,7 @@ fn instances(
         } => {
             // One list travels in the snapshot; none means nothing has been delivered yet.
             let Some(list) = rows.first() else {
-                states::connecting(ui, theme, plural, context);
+                states::loading_names(ui, theme, (plural, context), since);
                 return;
             };
             if let Some(missing) = missing {

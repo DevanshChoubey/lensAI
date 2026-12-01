@@ -171,9 +171,12 @@ fn a_partial_result_that_names_nothing_still_says_so() {
 #[test]
 fn no_answer_yet_is_connecting_not_no_problems() {
     let h = show(None);
-    h.get_by_label("Connecting to lab");
+    // Wave 18: the first read is a skeleton, named for what is read.
+    h.get_by_label("Loading problems from lab");
     assert!(h.query_by_label_contains("No problems").is_none());
-    assert!(h.query_by_label("Severity").is_none());
+    // Wave 18 (owner decision 7): the skeleton wears the list's real headers, never rows.
+    h.get_by_label("Severity");
+    assert!(h.query_by_label("Pod/gw-1").is_none());
 }
 
 #[test]

@@ -147,7 +147,13 @@ pub(crate) fn show(
     let theme = ctx.theme;
     let theme = &theme;
     match states::classify(feeds.nodes.result) {
-        Body::Connecting => states::connecting(ui, theme, "nodes", context_name(ctx)),
+        Body::Connecting => states::loading(
+            ui,
+            theme,
+            ("nodes", context_name(ctx)),
+            &list::COLUMNS,
+            feeds.nodes.started,
+        ),
         Body::Forbidden(error) => {
             states::forbidden(ui, theme, "nodes", context_name(ctx), "this cluster", error);
         }

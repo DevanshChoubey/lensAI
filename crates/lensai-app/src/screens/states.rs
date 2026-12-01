@@ -4,9 +4,12 @@
 //!
 //! Copy and look follow `.notice` and `.empty` in `design/mock/index.html`.
 
+use super::table::{self, Column};
+use crate::skeleton;
 use crate::theme::{self, Palette, Theme};
 use egui::{Color32, CornerRadius, Frame, Margin, RichText, Stroke, Ui, vec2};
 use lensai_core::{QueryError, QueryErrorKind, QueryResult, ResultScope};
+use std::time::SystemTime;
 
 /// What a watch's latest result means for the body of a list screen.
 #[derive(Debug)]
@@ -325,18 +328,82 @@ pub(super) fn list_no_match(ui: &mut Ui, theme: &Theme, miss: &Miss<'_>) -> bool
     clear
 }
 
-/// Waiting for the first answer.
+/// The columns a list that has no column set of its own shows while it loads.
+const GENERIC_COLUMNS: [Column; 3] = [
+    Column {
+        title: "Name",
+        width: None,
+        min_width: 220.0,
+        right: false,
+        enabled: true,
+        optional: false,
+    },
+    Column {
+        title: "Status",
+        width: Some(170.0),
+        min_width: 170.0,
+        right: false,
+        enabled: true,
+        optional: false,
+    },
+    Column {
+        title: "Age",
+        width: Some(76.0),
+        min_width: 76.0,
+        right: true,
+        enabled: true,
+        optional: true,
+    },
+];
+
+/// Waiting for the first answer, for a list with no column set of its own: the skeleton over
+/// generic columns. Lists with real columns call [`loading`].
 pub(super) fn connecting(ui: &mut Ui, theme: &Theme, kind: &str, context: &str) {
-    card(
-        ui,
-        theme,
-        Tone::Info,
-        theme::icons::PLUGS_CONNECTED,
-        &format!("Connecting to {context}"),
-        &[format!(
-            "Nothing is shown until the API server answers. The {kind} list is not empty; it is not here yet."
-        )],
-    );
+    loading(ui, theme, (kind, context), &GENERIC_COLUMNS, None);
+}
+
+/// Waiting for the first answer of a list whose columns come with its rows (a custom kind's are
+/// the CRD's printer columns, known only from the answer): the one header every kind has. No
+/// other header is invented (rule A1).
+pub(super) fn loading_names(
+    ui: &mut Ui,
+    theme: &Theme,
+    (kind, context): (&str, &str),
+    since: Option<SystemTime>,
+) {
+    let name = Column {
+        title: "Name",
+        width: None,
+        min_width: 220.0,
+        right: false,
+        enabled: true,
+        optional: false,
+    };
+    loading(ui, theme, (kind, context), &[name], since);
+}
+
+/// Waiting for the first answer (Wave 18): the list's real headers over ten fading rows of bars,
+/// and a label "Reading <kind> from <context>... N s" (hidden for 2 s, amber from 15 s). Nothing
+/// has been read, so no row text, count or status colour is drawn (rule A1). `since` is when the
+/// request started, if the screen knows.
+pub(super) fn loading(
+    ui: &mut Ui,
+    theme: &Theme,
+    (kind, context): (&str, &str),
+    columns: &[Column],
+    since: Option<SystemTime>,
+) {
+    let region = skeleton::Region {
+        what: kind,
+        from: context,
+        since,
+    };
+    let top = ui.cursor().min;
+    skeleton::label(ui, theme, &region);
+    ui.add_space(4.0);
+    table::show_skeleton(ui, theme, columns);
+    let rect = egui::Rect::from_min_max(top, ui.cursor().min.max(top + vec2(1.0, 1.0)));
+    skeleton::name_region(ui, rect, &region);
 }
 
 /// RBAC refused: not an empty list (the mock's secrets screen, adapted).

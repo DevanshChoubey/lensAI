@@ -81,6 +81,8 @@ pub(crate) struct Editor {
     pub(super) warned: bool,
     /// Read the object again at the next frame (after an apply).
     reload: bool,
+    /// When the read in flight was asked, for the loading label's "N s".
+    pub(super) asked: std::time::SystemTime,
 }
 
 impl fmt::Debug for Editor {
@@ -99,7 +101,9 @@ impl Editor {
     /// cluster except the read.
     pub(crate) fn open(api: &Api, target: ObjectRef) -> Self {
         let load = Load::Loading(api.get_yaml(&target));
-        Self::with(target, load)
+        let mut editor = Self::with(target, load);
+        editor.asked = api.now();
+        editor
     }
 
     fn with(target: ObjectRef, load: Load) -> Self {
@@ -118,6 +122,7 @@ impl Editor {
             banner: None,
             warned: false,
             reload: false,
+            asked: std::time::SystemTime::UNIX_EPOCH,
         }
     }
 
@@ -159,6 +164,7 @@ impl Editor {
         if self.reload {
             self.reload = false;
             self.load = Load::Loading(api.get_yaml(&self.target));
+            self.asked = api.now();
         }
         if let Load::Loading(ticket) = &mut self.load {
             match ticket.poll() {

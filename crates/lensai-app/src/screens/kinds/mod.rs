@@ -87,6 +87,8 @@ pub(crate) struct DetailRead {
     pub result: Option<QueryResult<KindDetail>>,
     /// The ticket was lost: the runtime stopped before it answered.
     pub lost: bool,
+    /// When the read was asked, for the loading label's "N s".
+    pub asked: std::time::SystemTime,
 }
 
 /// What the screen remembers between frames.
@@ -207,6 +209,7 @@ pub(crate) fn show(
     let feed = feeds.kind.as_ref().filter(|(of, _)| *of == list);
     let result = feed.and_then(|(_, feed)| feed.result);
     let (singular, plural) = words::nouns(list);
+    ctx.set_reading_again(feed.and_then(|(_, feed)| feed.reading_again));
     ctx.list_freshness_line(
         ui,
         result,
@@ -224,7 +227,13 @@ pub(crate) fn show(
     };
     let (name, scope) = (name.as_str(), scope.as_str());
     match states::classify(result) {
-        Body::Connecting => states::connecting(ui, theme, plural, name),
+        Body::Connecting => states::loading(
+            ui,
+            theme,
+            (plural, name),
+            &list::columns(list),
+            feed.and_then(|(_, feed)| feed.started),
+        ),
         Body::Forbidden(error) => states::forbidden(ui, theme, plural, name, scope, error),
         Body::Failed(error) => states::failed(ui, theme, plural, name, error),
         Body::Unsupported(reason) => states::unsupported(ui, theme, plural, reason),
