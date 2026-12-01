@@ -185,7 +185,7 @@ and a `MetricTarget`, never a PromQL string, answering `not wired yet` by defaul
 - **Pod detail charts:** loading; values with source and sample time; gaps; partial (series capped,
   or retention); Unsupported with its reason ("kube-state-metrics not scraped ..."); "metrics-server
   only: now, no history"; Off; proxy forbidden; control plane cannot reach (with the button).
-- Range picker: 15 m, 1 h, 6 h, 24 h, 7 d (phase 1 may ship 1 h only; the mock shows the picker).
+- Range picker: 15 m, 1 h, 6 h, 24 h, 7 d (phase 1 may ship 1 h only; phase 2 makes all five live; the mock shows the picker).
 
 ## Tests (E, A6)
 
@@ -303,8 +303,13 @@ kube-state-metrics missing, several candidates, both sources present and disagre
   - Notes and gap tags name the day on the 24 h and 7 d ranges ("no data before 12 Jan 08:00").
   - A failed save of the source is written to the Settings note, shown on the Context pane; when
     it came from the pod tab, the tab itself shows nothing.
-- **Mock states added while building:** couldn't look, can't reach without port-forward, Service
-  not found and other failures (card and pod tab), a lost history request, one chart not read.
+- **Mock states added while building, approved by the owner on 2026-12-01:** couldn't look, can't
+  reach without port-forward, Service not found and other failures (card: `couldntlook`,
+  `netunreachnopf`, `nosvc`, `otherfail`; pod tab: the same four plus `lost`, a lost history
+  request, and `charterr`, one chart not read). Ten states in all; shots in `design/mock-shots-w17/`.
+- **Phase 2 mock (Wave 17, 2026-12-01, waiting for owner review):** Metrics tabs on node, Deployment,
+  StatefulSet, DaemonSet and PVC details, plus network and filesystem I/O charts on the pod tab. States,
+  deep links and shots: `design/mock/NOTES.md` (Wave 17) and `design/mock-shots-w17/`.
 - **Open:** the SelfSubjectAccessReview verb for `pods/portforward` is `pending` until observed;
   a 404 from metrics-server is ambiguous (not installed, or the pod has no sample yet) and both
-  read as "no metrics server" for "Now" (interface-requests row); screenshots of the new mock states are not taken.
+  read as "no metrics server" for "Now" (interface-requests row).
