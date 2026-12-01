@@ -309,8 +309,8 @@ impl Screens {
             crate::shell::Screen::CustomResources => self.crds.key(key),
             crate::shell::Screen::Helm => self.helm.key(key),
             crate::shell::Screen::Ops(screen) => self.ops.key(screen, key),
-            crate::shell::Screen::Namespaces
-            | crate::shell::Screen::Events
+            crate::shell::Screen::Namespaces => self.namespaces.key(key),
+            crate::shell::Screen::Events
             | crate::shell::Screen::Problems
             | crate::shell::Screen::Overview
             | crate::shell::Screen::PortForwards

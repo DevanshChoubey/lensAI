@@ -158,6 +158,23 @@ fn widths(columns: &[Column], shown: &[usize], total: f32) -> Vec<f32> {
         .collect()
 }
 
+/// Scrolls the table whose [`TableSpec::id`] is `id`, drawn under `ui`, so row `index` is in view
+/// (the arrow keys moved the selection there).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn scroll_row_into_view(ui: &Ui, id: &str, index: usize) {
+    let id = ui.make_persistent_id(egui::Id::new(id));
+    let mut scroll = egui::scroll_area::State::load(ui.ctx(), id).unwrap_or_default();
+    let height = row_height(ui.ctx());
+    let top = height * f32::from(u16::try_from(index).unwrap_or(u16::MAX));
+    let view = (ui.available_height() - HEADER_HEIGHT).max(height);
+    if top < scroll.offset.y {
+        scroll.offset.y = top;
+    } else if top + height > scroll.offset.y + view {
+        scroll.offset.y = top + height - view;
+    }
+    scroll.store(ui.ctx(), id);
+}
+
 /// What a table needs besides its columns.
 pub(super) struct TableSpec<'a> {
     /// Distinguishes this table's scroll state from others.

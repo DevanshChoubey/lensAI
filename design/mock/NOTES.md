@@ -475,8 +475,46 @@ browser pane refused `file://` paths):
   name, which is never matched), `after-helm-nomatch.png`.
 
 For the egui build: the field comes through the shared header, as in Wave 14; each of these screens supplies its
-own match fields. The Wave 11 screens (Scaling, KEDA, Karpenter, Secret sync) got the field in Wave 17; VPA has
-none yet (owner question).
+own match fields. The Wave 11 screens (Scaling, KEDA, Karpenter, Secret sync) got the field in Wave 17, and VPA
+after it (owner approval 2026-12-01, next section).
+
+## Wave 17: bulk sync on protected contexts, list keys on Namespaces (2026-12-01)
+
+**No bulk sync on a protected context** (owner decision 2026-12-01). Until now "Sync N applications" on a protected
+context opened the bulk confirmation, which sent nothing and told the user to sync each application on its own. Now the
+Argo CD applications list on a protected context has no bulk sync at all: no tick column, no "N selected" toolbar,
+no "Sync N applications" and no Clear (the ticks fed only the bulk sync, so they would be dead controls). One muted
+line takes the toolbar's place: "Sync several at once: not offered on production. Sync each application on its own;
+each asks for its name typed." Each row's Sync and the pane's Sync stay, and go the protected route (A11: an Argo CD
+sync applies only what Git holds, confirmed with the name typed). `#confirm=argo-sync-bulk` does not open on a
+protected context. Unprotected contexts are unchanged.
+
+**List keys on Namespaces.** `↑`/`↓` move a row selection over the rows as shown (sorted and filtered), stopping at
+the first and the last; with nothing selected `↓` picks the first. Namespaces has no pane, so `Enter` does what a click
+on the row does: scope to the selected namespace. The arrows never change the scope. Hint bar: `↑↓ Rows`,
+`Enter Scope to it`, `/ Filter`. Rollouts already had the list keys in the app (the generic lists' bar: `↑↓ Rows`,
+`Enter Open`, `Esc Close`, `/ Search`); the mock's Rollouts bar now shows them too instead of the overview's. Its
+`/ Search` copies the app's shared generic-list word, beside a field named "Filter rollouts": left open.
+
+Open difference, filter field: in the mock, `↓` or `Enter` in any list's filter field leaves it and selects the first
+row (the field's keydown handler), so it reaches Namespaces too. In the app the Wave 14 lists (Pods, Deployments,
+Nodes, Namespaces, Rollouts, the generic lists) keep the field's `↓`/`Enter` to the field, as built; only the Wave 15
+lists (Argo CD, Flux, Secrets, Helm) move to the rows. Wave 17 keeps Namespaces and Rollouts with the other Wave 14
+lists.
+
+Deep links (add `&theme=dark&mockmin=1`): `#screen=argo-apps&ctx=prod-payments`,
+`#screen=argo-apps&ctx=prod-payments&confirm=argo-sync-bulk` (stays closed),
+`#screen=argo-apps&asel=payments-gateway,cart-worker` (unprotected, unchanged), `#screen=namespaces&nssel=payments`,
+`#screen=rollout&gsel=rollout:checkout-web`.
+
+Shots in `design/mock-shots-w17/`, 1440x900, dark, taken with local headless Chrome from the `file://` path (command
+as in the Wave 16 section):
+
+- `b01-argo-bulk-protected-hidden.png`: prod-payments, no tick column, no bulk toolbar, the one-line reason.
+- `b02-argo-bulk-unprotected-shown.png`: staging-eu, two ticked, "Sync 2 applications" and Clear as before.
+- `b03-argo-bulk-protected-deeplink-closed.png`: the bulk confirmation deep link on prod-payments opens nothing.
+- `k01-namespaces-row-keys.png`: Namespaces with payments selected and the new hint bar.
+- `k02-rollouts-row-keys.png`: Rollouts with a row selected and the list keys in the hint bar.
 
 ## UX review, Wave 12 (2026-11-30)
 
@@ -931,8 +969,8 @@ values) are never matched.
 | Secret sync | Filter by name, namespace, store or Secret | ExternalSecrets: name, namespace, store, target Secret. Stores: name, namespace, kind, provider |
 
 The Secret sync fixture grew from 5 ExternalSecrets plus a "17 more" row to 22 rows (17 fictional ExternalSecrets in
-`checkout` on `vault-checkout`), so the count "N of 22" is real. The VPA screen has no filter yet (owner
-question).
+`checkout` on `vault-checkout`), so the count "N of 22" is real. The VPA screen got the same field after the owner
+approved it on 2026-12-01 ("same pattern"); see "List filter on VPA" below.
 
 | State | What it shows | Deep link | Shot |
 |---|---|---|---|
@@ -951,6 +989,26 @@ question).
 | Esync stores empty | Secret sync: one ExternalSecret, the stores table says none match | `#screen=esync&q=webhook` | `f13-esync-stores-empty.png` |
 | Esync no match | Secret sync: no rows match | `#screen=esync&q=zz-nothing` | `f14-esync-no-match.png` |
 | Esync not installed no field | External Secrets not installed: no filter field | `#screen=esync&eso=notinst` | `f15-esync-not-installed-no-field.png` |
+
+### List filter on VPA (approved in principle 2026-12-01, shots need owner look)
+
+The owner approved a filter on Vertical recommendations on 2026-12-01 with "same pattern". The fields below are the
+proposal that follows the KEDA ScaledObjects row (name, namespace, target); they and the shots still need the owner's
+look. The update mode and the recommendation are not matched: they are states, not names, and "off" or "initial"
+would match by accident inside names. The VPA list reads the cluster-wide scaling snapshot, so it always spans
+namespaces and the namespace is always matched (Wave 14 rule). Not installed (the gate state) has no field.
+
+| Screen | Placeholder | Matches |
+|---|---|---|
+| Vertical recommendations | Filter by name, namespace or target | VPA name, namespace, target kind and name (`spec.targetRef`); never the update mode or the recommendation |
+
+| State | What it shows | Deep link | Shot |
+|---|---|---|---|
+| Vpa filter name | VPA: filter by name (approved in principle, shot needs owner look) | `#screen=vpas&q=ledger` | `f16-vpa-filter-name.png` |
+| Vpa filter target kind | VPA: filter by the target's kind (approved in principle, shot needs owner look) | `#screen=vpas&q=statefulset` | `f17-vpa-filter-target-kind.png` |
+| Vpa mode not matched | VPA: the update mode is not matched (approved in principle, shot needs owner look) | `#screen=vpas&q=initial` | `f18-vpa-mode-not-matched.png` |
+| Vpa no match | VPA: no rows match (approved in principle, shot needs owner look) | `#screen=vpas&q=zz-nothing` | `f19-vpa-no-match.png` |
+| Vpa not installed no field | VPA CRD absent: no filter field (approved in principle, shot needs owner look) | `#screen=vpas&scl=novpa` | `f20-vpa-not-installed-no-field.png` |
 
 ## Limitations of the mock
 

@@ -896,7 +896,7 @@ const S = {
   tabs:[{id:"overview",label:"Overview"},{id:"pods",label:"Pods"},{id:"logs",label:"Logs: checkout-api"}],
   fresh:"live", yaml:"ok", term:"open", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
   pending:null, gsel:null, run:0,
-  asst:"ok", kc:"ok", lockst:"idle", propGone:false, locked:false, helm:"ok", hsub:"diff", hsel:null, chk:[], colsOpen:false, hideCols:{}, hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, dv:"all", argosync:"ok", app:"payments-gateway", asub:"resources", asel:"", fsel:"payments", topo:"ok", tsel:"svc-pg",
+  asst:"ok", kc:"ok", lockst:"idle", propGone:false, locked:false, helm:"ok", hsub:"diff", hsel:null, chk:[], colsOpen:false, hideCols:{}, hv:null, hGone:false, hres:"", hinfo:null, hdone:{}, dv:"all", argosync:"ok", app:"payments-gateway", asub:"resources", asel:"", nssel:"", fsel:"payments", topo:"ok", tsel:"svc-pg",
   web:"in", apst:"ok", aprsel:"a1", declWhy:{}, twin:"running", rules:"now", invrun:"0", propst:"ok", gitst:"none", gitOver:false, invd:{}, mode:"desktop", inc:"i1", appr:{}, decl:{}, forgot:{}, alone:{}, nsw:{}, watch:{"kind-dev":true,"staging-eu":true,"prod-payments":true,"edge-lab":false}, fSeg:"all", fCtx:"", aSeg:"all", polCtx:"staging-eu",
 };
 const $ = s => document.querySelector(s);
@@ -966,6 +966,10 @@ function renderNav(){
 const KEYS = {
   overview:[["Ctrl+K","Go to"],["P","Pods"],["E","Events"],["?","Keys"]],
   pods:[["↑↓","Rows"],["Enter","Expand"],["Esc","Close"],["L","Logs"],["S","Shell"],["Del","Delete"],["/","Filter"]],
+  /* W17: Namespaces gets the list keys. It has no pane: Enter does what a click does, scope to the selected namespace. */
+  namespaces:[["↑↓","Rows"],["Enter","Scope to it"],["/","Filter"]],
+  /* W17: Rollouts already took the list keys in the app (the generic lists' bar); the mock bar now says so. */
+  rollout:[["↑↓","Rows"],["Enter","Open"],["Esc","Close"],["/","Search"]],
   detail:[["L","Logs"],["S","Shell"],["Y","YAML"],["F","Forward"],["Esc","Back"]],
   logs:[["Space","Pause"],["/","Filter"],["W","Wrap"],["T","Timestamps"],["End","Follow"]],
   yaml:[["Ctrl+Enter","Dry run"],["Ctrl+Shift+Enter","Apply"],["Ctrl+F","Find"],["Esc","Close"]],
@@ -1699,7 +1703,7 @@ SCREENS.applog = () => header("App log", "Tools", "") + `<div class="vb"><div cl
   </div><div class="muted" style="margin-top:10px">The log never records tokens, keys, secret values or object contents.</div></div></div>`;
 
 SCREENS.namespaces = () => { const shown = NAMESPACES.filter(n=>lfMatch(n)); return header("Namespaces", "Cluster", "6 namespaces", "", {noun:"namespaces", total:NAMESPACES.length, shown:shown.length}) + `<div class="vb"><div class="vb-main">${!shown.length ? noMatch("namespaces", NAMESPACES.length) : `<table class="t"><thead><tr><th>Name</th><th>Status</th><th class="num">Pods</th><th class="num">Failing</th><th class="num">Age</th></tr></thead><tbody>
-  ${shown.map(n=>`<tr data-nsclick="${n}"><td class="nm">${n}</td><td><span class="st ok">Active</span></td><td class="num">${PODS.filter(p=>p.ns===n).length}</td><td class="num">${PODS.filter(p=>p.ns===n&&p.bad).length||'<span class="muted">0</span>'}</td><td class="num muted">${n==="kube-system"?"300d":"120d"}</td></tr>`).join("")}
+  ${shown.map(n=>`<tr data-nsclick="${n}" data-nsrow="${n}" aria-selected="${S.nssel===n}"><td class="nm">${n}</td><td><span class="st ok">Active</span></td><td class="num">${PODS.filter(p=>p.ns===n).length}</td><td class="num">${PODS.filter(p=>p.ns===n&&p.bad).length||'<span class="muted">0</span>'}</td><td class="num muted">${n==="kube-system"?"300d":"120d"}</td></tr>`).join("")}
   </tbody></table>`}</div></div>`; };
 
 /* ---------- every other kind: same list + detail pattern, data-driven ---------- */
@@ -3395,12 +3399,15 @@ SCREENS["argo-apps"] = () => {
   const sel = argoSel(), n = ARGO.length;
   const shown = ARGO.filter(a=>lfAny(a.n, a.proj, a.dest)), hiddenSel = sel.filter(k=>!shown.some(a=>a.n===k)).length;
   const unk = ARGO.filter(a=>!HEALTH[a.h]||!SYNC[a.s]);
-  const bar = `<div class="toolbar"><span class="muted">${sel.length?`${sel.length} selected${hiddenSel?`, ${hiddenSel} hidden by the filter`:""}`:"Tick applications to sync several at once"}</span>
+  /* W17 (owner decision 2026-12-01): no bulk sync on a protected context. The tick column, the toolbar and Clear go with
+     it (ticks only feed the bulk sync); each row's Sync stays and asks for its name typed. */
+  const prod = isProd(ctx());
+  const bar = prod ? `<div class="muted prod-bulk" style="margin:0 0 10px">Sync several at once: not offered on production. Sync each application on its own; each asks for its name typed.</div>` : `<div class="toolbar"><span class="muted">${sel.length?`${sel.length} selected${hiddenSel?`, ${hiddenSel} hidden by the filter`:""}`:"Tick applications to sync several at once"}</span>
     <button class="btn" data-confirm="argo-sync-bulk" data-name="${sel.length} applications" data-ns="argocd" data-kind="Application" ${sel.length?"":"disabled"}>${ic("arrows-clockwise")}Sync ${sel.length||""} ${sel.length===1?"application":"applications"}</button>${sel.length?`<button class="btn ghost" data-act="argoclear">Clear</button>`:""}</div>`;
   return header("Argo CD applications", `<a data-go="delivery">Delivery</a>`, `${n} applications in argocd`, "", {noun:"applications", total:n, shown:shown.length, ph:"Filter by name, project or namespace"}) + wrap(`${bar}
   ${unk.length?`<div class="notice warn"><div><div class="tt">${unk.length} application reports a value this version does not know</div><span class="mono">${unk[0].n}</span> reports health <code>${unk[0].h}</code>. It is shown as reported and never mapped to a colour or counted as healthy.</div></div>`:""}
-  ${!shown.length ? noMatch("applications", n, false) : `<table class="t"><thead><tr><th style="width:28px"></th><th>Application</th><th>Health</th><th>Sync</th><th class="opt">Destination</th><th class="opt">Git revision</th><th class="num">Last sync</th><th></th></tr></thead><tbody>
-  ${shown.map(a=>`<tr data-gsel="argo-apps:${a.n}" aria-selected="${isSel("argo-apps",a.n)}"><td><input type="checkbox" aria-label="Select ${a.n}" data-act="argotick" data-k="${a.n}" ${sel.includes(a.n)?"checked":""}></td>
+  ${!shown.length ? noMatch("applications", n, false) : `<table class="t"><thead><tr>${prod?"":`<th style="width:28px"></th>`}<th>Application</th><th>Health</th><th>Sync</th><th class="opt">Destination</th><th class="opt">Git revision</th><th class="num">Last sync</th><th></th></tr></thead><tbody>
+  ${shown.map(a=>`<tr data-gsel="argo-apps:${a.n}" aria-selected="${isSel("argo-apps",a.n)}">${prod?"":`<td><input type="checkbox" aria-label="Select ${a.n}" data-act="argotick" data-k="${a.n}" ${sel.includes(a.n)?"checked":""}></td>`}
    <td><div class="nm">${a.n}</div><div class="sub">project ${a.proj}</div></td><td>${healthChip(a.h)}</td><td>${syncChip(a.s)}</td><td class="opt">${S.ctx}, ${a.dest}</td><td class="mono opt">${a.git}</td><td class="num muted">${a.last}</td>
    <td class="num"><span class="rowacts"><button title="Sync" aria-label="Sync ${a.n}" data-confirm="argo-sync" data-name="${a.n}" data-ns="argocd" data-kind="Application">${ic("arrows-clockwise")}</button></span></td></tr>`).join("")}</tbody></table>`}
   <div class="muted" style="margin-top:10px">Health and sync come from each Application's status, written by the Argo CD controller. lensAI shows them as reported. Click a row for its details; double click for the full page.</div>`);
@@ -3774,8 +3781,11 @@ PANE_DETAIL.hpa = (key, mode) => {
 /* ---------- VPA ---------- */
 SCREENS.vpas = () => {
   if (sclGate("vpa")!=="ok") return sclGateScreen("vpa","Vertical recommendations");
-  return header("Vertical recommendations", `<a data-go="scaling">Scaling</a>`, `${VPAS.length} VerticalPodAutoscalers in all namespaces`) + wrap(`<table class="t"><thead><tr><th>VPA</th><th>Target</th><th>Update mode</th><th>Recommendation</th></tr></thead><tbody>
-    ${VPAS.map(v=>`<tr data-gsel="vpas:${v.n}" aria-selected="${isSel("vpas",v.n)}"><td><div class="nm">${v.n}</div><div class="sub">${v.ns}</div></td><td>${v.tgt}</td><td><span class="badge">${v.mode}</span></td><td>${cond(v.cnd[0][1])} <span class="muted">${v.ctrs.filter(c=>!c.off).length} of ${v.ctrs.length} containers</span></td></tr>`).join("")}</tbody></table>
+  /* W17 filter (owner approved 2026-12-01, same pattern as KEDA): VPAs by name, namespace and target (kind and name); never
+     the update mode or the recommendation */
+  const shown = VPAS.filter(v=>lfAny(v.n, v.ns, v.tgt));
+  return header("Vertical recommendations", `<a data-go="scaling">Scaling</a>`, `${VPAS.length} VerticalPodAutoscalers in all namespaces`, "", {noun:"VPAs", total:VPAS.length, shown:shown.length, ph:"Filter by name, namespace or target"}) + wrap(`${!shown.length ? noMatch("VPAs", VPAS.length, false) : `<table class="t"><thead><tr><th>VPA</th><th>Target</th><th>Update mode</th><th>Recommendation</th></tr></thead><tbody>
+    ${shown.map(v=>`<tr data-gsel="vpas:${v.n}" aria-selected="${isSel("vpas",v.n)}"><td><div class="nm">${v.n}</div><div class="sub">${v.ns}</div></td><td>${v.tgt}</td><td><span class="badge">${v.mode}</span></td><td>${cond(v.cnd[0][1])} <span class="muted">${v.ctrs.filter(c=>!c.off).length} of ${v.ctrs.length} containers</span></td></tr>`).join("")}</tbody></table>`}
     <div class="muted" style="margin-top:10px">Recommendations come from each VPA's status, written by the VPA recommender. lensAI shows them as reported and does not apply them.</div>`);
 };
 function sclGateScreen(id, title){
@@ -4128,6 +4138,7 @@ function rowDouble(id, e){ const n=Date.now(), l=S.lastRow; S.lastRow={id,t:n,x:
 function rowPickedInPane(e){ const l=S.lastRow; return l && Date.now()-l.t<400 && Math.hypot(e.clientX-l.x,e.clientY-l.y)<6 && e.target.closest(".split.obj > .pane + .pane"); }
 function moveSel(d){
   if(S.screen==="pods"){ const l=podList(); if(!l.length) return; let i=l.findIndex(p=>p.name===S.sel); i=d>0?Math.min(l.length-1,i+1):Math.max(0,i-1); S.sel=l[i].name; return render(); }
+  if(S.screen==="namespaces"){ const nr=[...document.querySelectorAll("tr[data-nsrow]")].map(r=>r.dataset.nsrow); if(!nr.length) return; let i=nr.indexOf(S.nssel); i=d>0?Math.min(nr.length-1,i+1):Math.max(0,i-1); S.nssel=nr[i]; return render(); }
   if(S.screen==="helm"){ const hr=[...document.querySelectorAll("tr[data-act=helmsel]")].map(r=>r.dataset.k); if(!hr.length) return; let i=hr.indexOf(S.hsel); i=d>0?Math.min(hr.length-1,i+1):Math.max(0,i-1); S.hsel=hr[i]; S.hGone=false; S.hv=null; return render(); }
   const rows=[...document.querySelectorAll("tr[data-gsel]")].map(r=>r.dataset.gsel); if(!rows.length) return;
   let i=rows.indexOf(S.gsel?S.gsel.kind+":"+S.gsel.key:""); i=d>0?Math.min(rows.length-1,i+1):Math.max(0,i-1); const [k,v]=rows[i].split(":"); S.gsel={kind:k,key:v}; render(); }
@@ -4252,7 +4263,7 @@ document.addEventListener("click", e=>{
   if(t.dataset.close){ e.stopPropagation(); S.tabs=S.tabs.filter(x=>x.id!==t.dataset.close); if(S.screen===t.dataset.close) S.screen=S.tabs[0]?.id||"overview"; render(); return; }
   if(t.dataset.pi){ runPal(palMatches($("#pal").value)[+t.dataset.pi]); return; }
   if(t.dataset.confirm){ e.stopPropagation(); openConfirm(t.dataset.confirm, t); return; }
-  if(t.dataset.nsclick){ e.stopPropagation(); S.ns=[t.dataset.nsclick]; render(); return; }
+  if(t.dataset.nsclick){ e.stopPropagation(); if(t.dataset.nsrow) S.nssel=t.dataset.nsrow; S.ns=[t.dataset.nsclick]; render(); return; }
   if(t.dataset.go) return go(t.dataset.go);
   if(t.dataset.ctx) return switchCtx(t.dataset.ctx);
   if(t.dataset.act) return act(t.dataset.act, t);
@@ -4284,7 +4295,8 @@ document.addEventListener("keydown", e=>{
     if(e.key==="Enter" && m[palIdx]){ e.preventDefault(); runPal(m[palIdx]); } return; }
   if(inField || open) return;
   if(e.key==="?"){ openKeymap(); return; }
-  if((e.key==="ArrowDown"||e.key==="ArrowUp") && (S.screen==="pods" || document.querySelector("tr[data-gsel],tr[data-act=helmsel]"))){ e.preventDefault(); moveSel(e.key==="ArrowDown"?1:-1); return; }
+  if((e.key==="ArrowDown"||e.key==="ArrowUp") && (S.screen==="pods" || document.querySelector("tr[data-gsel],tr[data-act=helmsel],tr[data-nsrow]"))){ e.preventDefault(); moveSel(e.key==="ArrowDown"?1:-1); return; }
+  if(e.key==="Enter" && S.nssel && S.screen==="namespaces" && document.querySelector(`tr[data-nsrow="${S.nssel}"]`)){ e.preventDefault(); S.ns=[S.nssel]; render(); return; }
   if(e.key==="Enter" && ((S.sel&&S.screen==="pods")||(S.gsel&&S.gsel.kind===S.screen)||(S.hsel&&S.screen==="helm"))){ e.preventDefault(); S.pane="expanded"; render(); return; }
   if(S.sel && S.screen==="pods"){ if(e.key==="l") return go("logs"); if(e.key==="s") return act("shell"); if(e.key==="y") return go("yaml"); if(e.key==="Delete") return openConfirm("delete"); }
   const m = {o:"overview",p:"pods",d:"deployments",e:"events",h:"helm",t:"topology",f:"forwards",x:"problems",n:null};
@@ -5180,7 +5192,7 @@ try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(cf)
 try{ const h=new URLSearchParams(location.hash.slice(1)), fs=h.get("fsel"), cf=h.get("confirm"); if(fs&&S.screen==="flux"&&!S.gsel) S.gsel={kind:"flux",key:fs}; if(W11_KEYS.includes(cf)&&!h.get("screen")){ const [sc,k]=W11_SCREEN[cf]; S.screen=sc; S.gsel=k?{kind:sc,key:k}:null; } }catch(e){}
 try{ aiDeepLinksBeforeRender(); }catch(e){}
 render();
-try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(DELIV_KEYS.includes(cf)) openConfirm(cf, delivEl(cf)); }catch(e){}
+try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(DELIV_KEYS.includes(cf) && !(cf==="argo-sync-bulk" && isProd(ctx()))) openConfirm(cf, delivEl(cf)); }catch(e){}
 try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(W11_KEYS.includes(cf)) openConfirm(cf, w11El(cf)); }catch(e){}
 try{ if(new URLSearchParams(location.hash.slice(1)).get("lock")) openLock(); }catch(e){}
 /* W17 screenshots: &mscroll=<chart key> scrolls that chart into view (for example net, fs, pods) */
