@@ -374,7 +374,46 @@ fn missing_exporters_name_the_metric_and_what_it_turns_off() {
     ));
     assert!(shown(
         &h,
-        "Pod restarts are drawn as Unsupported (they come from kube-state-metrics)."
+        "Pod restarts, workload charts and the node pod count are drawn as Unsupported (they \
+         come from kube-state-metrics)."
+    ));
+}
+
+/// s01 (Wave 17 mock, `promsrc=exporters`): kube-state-metrics and node-exporter missing, each
+/// named with its metric and the phase 2 charts it turns off; pod history from cAdvisor still
+/// works.
+#[test]
+fn s01_missing_exporters_say_which_phase_two_charts_they_turn_off() {
+    let mut view = on_service(
+        MetricsTransport::ServiceProxy,
+        MetricsSourceStatus::ExportersMissing {
+            which: vec![Exporter::KubeStateMetrics, Exporter::NodeExporter],
+        },
+    );
+    view.exporters = vec![
+        ExporterCheck {
+            exporter: Exporter::KubeStateMetrics,
+            metric: "kube_pod_owner".to_owned(),
+            scraped: false,
+        },
+        ExporterCheck {
+            exporter: Exporter::NodeExporter,
+            metric: "node_cpu_seconds_total".to_owned(),
+            scraped: false,
+        },
+    ];
+    let h = pane(view);
+    assert!(shown(
+        &h,
+        "Pod restarts, workload charts and the node pod count are drawn as Unsupported (they \
+         come from kube-state-metrics). Node CPU, memory and filesystem charts are drawn as \
+         Unsupported (they need node-exporter). Pod CPU, memory, network and filesystem I/O \
+         history still work."
+    ));
+    assert!(shown(&h, "Not scraped: kube_pod_owner has no series"));
+    assert!(shown(
+        &h,
+        "Not scraped: node_cpu_seconds_total has no series"
     ));
 }
 
