@@ -631,6 +631,16 @@ pub enum MetricsSourceStatus {
         /// Whether the account may use `pods/portforward` there (a `SelfSubjectAccessReview`).
         port_forward: PortForwardAccess,
     },
+    /// Nothing came back through the API server's service proxy within lensAI's own limit, so the
+    /// API server had not said why yet (on EKS with Calico its dial error comes after about 30 s).
+    /// A control plane that cannot reach the pod and a slow Prometheus look the same here; the
+    /// state claims neither. A port-forward can work when the control plane is the problem.
+    NoAnswerThroughProxy {
+        /// How long lensAI waited, in seconds (the query limit).
+        seconds: u64,
+        /// Whether the account may use `pods/portforward` there (a `SelfSubjectAccessReview`).
+        port_forward: PortForwardAccess,
+    },
     /// Not reachable for another reason (no ready endpoints, connection to the API server failed).
     Unreachable {
         /// Which of the causes the UI draws apart (phase 1).
@@ -661,12 +671,13 @@ impl MetricsSourceStatus {
     }
 
     /// Whether the one-click "Use port-forward instead" is offered (owner decisions 2026-12-01:
-    /// asked, never automatic): when the control plane cannot reach the pod or the proxy is
-    /// forbidden, and only when a `SelfSubjectAccessReview` said `pods/portforward` is allowed.
+    /// asked, never automatic): when the control plane cannot reach the pod, the proxy gave no
+    /// answer in time, or the proxy is forbidden, and only when a `SelfSubjectAccessReview` said `pods/portforward` is allowed.
     #[must_use]
     pub fn offers_port_forward(&self) -> bool {
         match self {
             Self::ControlPlaneCannotReach { port_forward, .. }
+            | Self::NoAnswerThroughProxy { port_forward, .. }
             | Self::ProxyForbidden { port_forward, .. } => match port_forward {
                 PortForwardAccess::Allowed => true,
                 PortForwardAccess::Denied | PortForwardAccess::NotChecked => false,

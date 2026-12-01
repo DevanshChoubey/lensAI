@@ -122,6 +122,7 @@ impl MetricsSourceView {
             | MetricsSourceStatus::ProxyForbidden { .. }
             | MetricsSourceStatus::BackendAuthRefused { .. }
             | MetricsSourceStatus::ControlPlaneCannotReach { .. }
+            | MetricsSourceStatus::NoAnswerThroughProxy { .. }
             | MetricsSourceStatus::Unreachable { .. }
             | MetricsSourceStatus::Off => false,
         }

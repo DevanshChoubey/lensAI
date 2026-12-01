@@ -177,8 +177,10 @@ Mimir Query.
   never chooses for you.
 - History is read through the API server's service proxy. If the API server cannot reach the
   Prometheus pod, or your account may not use `services/proxy`, the tab and Settings say which it
-  is. If your account may use `pods/portforward`, they offer **Use port-forward instead**. That is
-  one click, and the context remembers the choice. If the forwarded pod restarts, lensAI moves to
+  is. If the proxy gives no answer within lensAI's 10 s limit for one query, before the API server
+  says why (common when the control plane cannot reach the pod, as with Calico on EKS, but a slow
+  Prometheus looks the same), they say "No answer" and name both causes. If your account may use
+  `pods/portforward`, they offer **Use port-forward instead**. That is one click, and the context remembers the choice. If the forwarded pod restarts, lensAI moves to
   another ready pod behind the same Service on its own and says so.
 
 **Settings > Context** holds the settings for one context. Pick the context at the top. Under

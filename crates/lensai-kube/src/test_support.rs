@@ -23,6 +23,25 @@ pub fn fake_api_raw<F>(respond: F) -> (Client, Arc<Mutex<Vec<Seen>>>)
 where
     F: Fn(&Seen) -> (u16, Value) + Send + Sync + 'static,
 {
+    fake_api_stalling(move |seen| Some(respond(seen)))
+}
+
+/// A client whose API server answers every request with `respond(request)` as a 200,
+/// and records each request it answered.
+pub fn fake_api<F>(respond: F) -> (Client, Arc<Mutex<Vec<Seen>>>)
+where
+    F: Fn(&Seen) -> Value + Send + Sync + 'static,
+{
+    fake_api_raw(move |seen| (200, respond(seen)))
+}
+
+/// A client whose API server answers `respond(request)`, or, when that is `None`, never answers
+/// (a control plane that cannot reach the pod: the request just hangs). Pair it with a paused
+/// tokio clock to run out a timeout without waiting for it.
+pub fn fake_api_stalling<F>(respond: F) -> (Client, Arc<Mutex<Vec<Seen>>>)
+where
+    F: Fn(&Seen) -> Option<(u16, Value)> + Send + Sync + 'static,
+{
     let respond = Arc::new(respond);
     let requests = Arc::new(Mutex::new(Vec::new()));
     let recorded = requests.clone();
@@ -37,9 +56,12 @@ where
                 .unwrap_or("")
                 .to_owned(),
         };
-        let (status, body) = respond(&seen);
+        let answer = respond(&seen);
         recorded.lock().unwrap().push(seen);
         async move {
+            let Some((status, body)) = answer else {
+                return std::future::pending().await;
+            };
             Ok::<_, std::convert::Infallible>(
                 http::Response::builder()
                     .status(status)
@@ -50,13 +72,4 @@ where
         }
     });
     (Client::new(service, "default"), requests)
-}
-
-/// A client whose API server answers every request with `respond(request)` as a 200,
-/// and records each request it answered.
-pub fn fake_api<F>(respond: F) -> (Client, Arc<Mutex<Vec<Seen>>>)
-where
-    F: Fn(&Seen) -> Value + Send + Sync + 'static,
-{
-    fake_api_raw(move |seen| (200, respond(seen)))
 }

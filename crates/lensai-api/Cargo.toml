@@ -39,6 +39,10 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+# `test-support`: the fake API server the source-check tests drive; `test-util`: a paused clock
+# runs out the 10 s query limit without waiting for it. Both are already in the lockfile.
+lensai-kube = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true
