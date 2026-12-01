@@ -683,7 +683,7 @@ metrics: ..." (`podmet`) and "Range: ..." (`metrange=15m|1h|6h|24h|7d`) in the M
 | BackendAuthRefused | The request reached the Service, but kube-rbac-proxy in front of Prometheus answered 401: the API server proxy does not pass your credentials on. Pick the plain port | `…&promsrc=authrefused` | `s08-source-auth-proxy-refused.png` |
 | Wrong Service or port | Something answered `buildinfo` with 404 and an HTML page: not Prometheus. Change Service or port | `…&promsrc=wrongport` | `s09-source-wrong-service-or-port.png` |
 | Unreachable (no endpoints) | 503 "no endpoints available", the Prometheus pod is Pending; not a network or permission problem | `…&promsrc=unreachable` | `s10-source-no-endpoints.png` |
-| ExportersMissing | Reachable, but kube-state-metrics and node-exporter are not scraped, each with the metric that has no series, and what that disables (pod restarts, workload charts and the node pod count need kube-state-metrics; node CPU, memory and filesystem need node-exporter) | `…&promsrc=exporters` | `s11-source-exporters-missing.png` |
+| ExportersMissing | Reachable, but kube-state-metrics and node-exporter are not scraped, each with the metric that has no series, and what that disables (pod restarts, workload charts and the node pod count need kube-state-metrics; node CPU, memory and filesystem need node-exporter) | `…&promsrc=exporters` | `../mock-shots-w17/s01-settings-exporters-missing.png` (Wave 17 copy; the Wave 16 `s11-source-exporters-missing.png` has the old copy) |
 | Off | No Prometheus is looked for or queried on this context; metrics-server figures are not affected | `…&promsrc=off` | `s12-source-off.png` |
 | Looked, none found | Detection ran and no Service matched (what it looked for, that unlisted namespaces were not seen); Check again / Choose a Service. The pod tab's "metrics-server only" and "no source" states link here | `…&promsrc=nonefound` | `s13-source-none-found.png` |
 | Configured (phase 1) | "Set by you, not checked yet": the Service and transport the user chose, when; checked the first time a metrics screen opens, or now. Check now / Change | `…&promsrc=configured` | `s14-source-configured.png` |
@@ -824,23 +824,31 @@ shots:
 - **Workloads.** Pods are resolved through owner references: the Deployment's ReplicaSets from the API, then
   `kube_pod_owner` in Prometheus, never by name match. Each chart draws one line per pod (CPU, memory working set,
   restarts), the 8 with the highest peak, and names the hidden ones. The header value is "workload total", which is
-  the workload's own query (`sum by` over the owner join), labelled as such in a tooltip, never a sum of the drawn
+  the workload's own query (intended shape: a sum over the owner join; the mock only labels it), with a tooltip, never a sum of the drawn
   lines. Pods with no series (Pending, or on a node that stopped reporting) are named under the source line. Now
   is the sum over all current pods from metrics-server; if any pod has no sample, there is no total ("No workload
   total now") and each pod's value is listed instead (w11, w12). Pods of ReplicaSets that no longer exist are not
   counted (Deployments only).
 - **PVC.** Now: requested size from the claim's spec (metrics-server has no volume figures). History: used and
-  capacity (`kubelet_volume_stats_used_bytes`, `kubelet_volume_stats_capacity_bytes`), capacity dashed, header
+  capacity from kubelet volume stats (the mock names the source, not the metric), capacity dashed, header
   "latest used X of Y". A Pending claim says "No volume yet": not zero use (v09). A PVC has two series, so capped is
   not one of its states; picking it shows "Not a state of this screen". The same notice shows for nonodelabel on
   workloads and PVCs.
-- **Pod tab additions.** Network (KiB/s, one rx and one tx line per interface, `container_network_*_bytes_total`)
+- **Pod tab additions.** Network (KiB/s, one rx and one tx line per interface, from cAdvisor; the mock does not name the metric)
   and Filesystem I/O (KiB/s, read and write, pod query). Their headers give the latest of each line ("latest rx 419
   tx 275"), never a sum. New pod states: `podmet=cached` and `podmet=fsunsup` (filesystem I/O Unsupported). The
-  Wave 16 pod shots (`design/mock-shots-w16/p*.png`) predate these two charts; they were not retaken.
+  Wave 16 pod shots (`design/mock-shots-w16/p*.png`) predate these two charts and were not retaken; p04 to p07 show the new charts under the old gaps, partial,
+  capped and restarts Unsupported states. The Wave 16 `s11-source-exporters-missing.png` has the old card copy;
+  `s01-settings-exporters-missing.png` replaces it.
 - **Source labels.** Every chart names its source: "from Prometheus (cAdvisor | node-exporter | kube-state-metrics |
   kubelet), sampled T · step S, N points". Cached adds "read N s ago, cached (kept for one step)"; it is drawn only
   at 6 h and above, where a step is longer than the age. Off and forbidden point to Settings > Context.
+- **StatefulSets and DaemonSets** use the same states as Deployments: swap `screen` and `gsel` in any workload
+  link (for example `#screen=statefulsets&gsel=statefulsets:0&pane=expanded&detailTab=metrics&objmet=gaps`).
+  capped synthesizes old pods only for a Deployment (a rollout leaves a previous ReplicaSet); on a StatefulSet or
+  DaemonSet it draws the values state, since their few pods never pass 8.
+- **24 h axis.** Ticks show the day only on the first tick and where the day changes, so labels no longer
+  collide (this also fixes the Wave 16 pod charts at 24 h).
 - **GiB rounding.** Figures in GiB show tenths. Used is rounded up; free, available and capacity are rounded down,
   so a figure never shows more room than there is.
 - The Exporters missing card now says which phase 2 charts each exporter disables.
@@ -901,6 +909,10 @@ shots:
 | Pod network filesystem | Pod tab: network rx/tx by interface and filesystem read/write (pod query), latest of each, no sum | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=values&mscroll=net` | `p01-pod-network-filesystem.png` |
 | Pod filesystem unsupported | Pod tab: filesystem I/O Unsupported (cAdvisor has no series for it), other charts drawn | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=fsunsup&mscroll=fs` | `p02-pod-filesystem-unsupported.png` |
 | Pod cached | Pod tab: cached result with its age | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=cached&metrange=6h` | `p03-pod-cached.png` |
+| Pod gaps, network | The gap hatches run through the network and filesystem charts too | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=gaps&mscroll=net` | `p04-pod-gaps-network.png` |
+| Pod partial, network | Pod at 7 d: the network and filesystem charts carry the same "no data before" note and hatch | `#screen=pods&sel=7&pane=expanded&detailTab=metrics&podmet=partial&metrange=7d&mscroll=net` | `p05-pod-partial-network.png` |
+| Pod capped, network | Ten containers: CPU, memory and restarts are capped; network and filesystem are pod queries with two series, so never capped | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=capped&mscroll=net` | `p06-pod-capped-network.png` |
+| Pod restarts Unsupported, network | kube-state-metrics missing: only restarts is Unsupported; network and filesystem (cAdvisor) are drawn | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=unsupported&mscroll=net` | `p07-pod-restarts-unsupported-network.png` |
 
 ### List filter on Scaling, KEDA, Karpenter and Secret sync
 
