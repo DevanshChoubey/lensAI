@@ -511,6 +511,12 @@ fn objects_for_staging() -> BTreeMap<(String, String), Vec<Step<CustomObject>>> 
     map
 }
 
+/// The delivery states of the demo context named `context` (see [`demo_for`]), for tests that
+/// script a context of their own with the demo's objects.
+pub fn demo_delivery(context: &str) -> DeliveryScenario {
+    demo_for(context)
+}
+
 /// The delivery states of the demo contexts. `staging-eu`: all three tools installed with data.
 /// `kind-dev`: Argo CD and Flux installed, Argo Rollouts not (one tool not installed).
 /// `prod-payments`: Argo CD installed but the list is forbidden, Flux installed, Argo Rollouts

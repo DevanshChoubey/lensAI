@@ -34,6 +34,9 @@ use std::time::{Duration, SystemTime};
 
 type Rows<T> = MappedWatch<CustomObject, T>;
 
+#[cfg(test)]
+mod tests;
+
 /// A snapshot read with when it started and when it is next due.
 struct Snapshot<T> {
     read: Read<QueryResult<T>>,
