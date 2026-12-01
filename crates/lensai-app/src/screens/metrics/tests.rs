@@ -14,10 +14,11 @@ use lensai_api::{
     RangeReply, SettingsStore, WatchSink, mock_kube_prom,
 };
 use lensai_core::{
-    Action, ActionOutcome, ContextId, DeploymentRow, DryRun, EventRow, MetricQuery, MetricRange,
-    MetricTarget, MetricsSource, NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail,
-    PodRow, PrometheusCandidate, PrometheusEndpoint, QueryError, QueryErrorKind, QueryResult,
-    Settings, Target,
+    Action, ActionOutcome, ApiGroupKinds, ContextId, CrdKind, CustomList, DeploymentRow, DryRun,
+    EventRow, KindDetail, KindRow, MetricQuery, MetricRange, MetricTarget, MetricsSource,
+    NamespaceRow, NamespaceScope, NodeRow, NodeUsage, ObjectRef, PodDetail, PodRow,
+    PrometheusCandidate, PrometheusEndpoint, QueryError, QueryErrorKind, QueryResult, ResourceKind,
+    SecretRow, Settings, Target,
 };
 use std::sync::Arc;
 
@@ -140,8 +141,10 @@ pub(super) fn open_metrics(h: &mut H, screen: &str, row: &str) {
     h.run_steps(2);
 }
 
-/// Presses the range `label` on the picker (`15 m`, `1 h`, `6 h`, `24 h`, `7 d`).
+/// Presses the range `label` on the picker (`15 m`, `1 h`, `6 h`, `24 h`, `7 d`), once the tab
+/// has drawn it (on a loaded machine the tab can take more than the steps `open_metrics` runs).
 pub(super) fn pick(h: &mut H, label: &str) {
+    wait_until(h, label, |h| h.query_by_label(label).is_some());
     h.get_by_label(label).click();
     h.run_steps(2);
 }
@@ -155,6 +158,8 @@ pub(super) enum Rig {
     LoseRanges,
     /// The API refuses the workload's owners and pods, and the claim's facts (o02, o04).
     RefuseObjects,
+    /// metrics-server's node read fails (o03).
+    RefuseNodeMetrics,
 }
 
 /// The fixture with one kind of call held, lost or refused; everything else is the fixture's.
@@ -194,7 +199,65 @@ where
 }
 
 impl ClusterBackend for Rigged {
-    lensai_api::delegate_wave4_reads!(self, inner);
+    // The wave 4 reads by hand, not `delegate_wave4_reads!`, so `node_metrics` can be refused.
+    fn watch_kind(
+        &self,
+        context: ContextId,
+        kind: ResourceKind,
+        scope: NamespaceScope,
+        sink: WatchSink<KindRow>,
+    ) -> BoxFuture {
+        self.inner.watch_kind(context, kind, scope, sink)
+    }
+    fn get_kind_detail(&self, target: &ObjectRef) -> BoxFuture<QueryResult<KindDetail>> {
+        self.inner.get_kind_detail(target)
+    }
+    fn watch_secrets(
+        &self,
+        context: ContextId,
+        scope: NamespaceScope,
+        sink: WatchSink<SecretRow>,
+    ) -> BoxFuture {
+        self.inner.watch_secrets(context, scope, sink)
+    }
+    fn get_secret(&self, target: &ObjectRef) -> BoxFuture<QueryResult<SecretRow>> {
+        self.inner.get_secret(target)
+    }
+    fn discover(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<ApiGroupKinds>>> {
+        self.inner.discover(context)
+    }
+    fn watch_custom(
+        &self,
+        context: ContextId,
+        crd: CrdKind,
+        scope: NamespaceScope,
+        sink: WatchSink<CustomList>,
+    ) -> BoxFuture {
+        self.inner.watch_custom(context, crd, scope, sink)
+    }
+    fn node_metrics(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>> {
+        match self.rig {
+            Rig::RefuseNodeMetrics => {
+                let error = QueryError {
+                    kind: QueryErrorKind::Other,
+                    target: Target {
+                        context: context.clone(),
+                        namespace: None,
+                        kind: "nodes.metrics.k8s.io".to_owned(),
+                        name: None,
+                    },
+                    message: "the metrics API answered 503: service unavailable".to_owned(),
+                };
+                Box::pin(std::future::ready(QueryResult::Error(error)))
+            }
+            Rig::HoldRanges | Rig::LoseRanges | Rig::RefuseObjects => {
+                self.inner.node_metrics(context)
+            }
+        }
+    }
+    fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>> {
+        self.inner.server_version(context)
+    }
     lensai_api::delegate_reveal!(self, inner);
     lensai_api::delegate_wave5!(self, inner);
     lensai_api::delegate_wave6!(self, inner);
@@ -295,7 +358,7 @@ impl ClusterBackend for Rigged {
             Rig::HoldRanges => Box::pin(std::future::pending()),
             // The task dies before it answers, so the ticket's sender is dropped.
             Rig::LoseRanges => Box::pin(async { panic!("fixture: the range task dies") }),
-            Rig::RefuseObjects => self
+            Rig::RefuseObjects | Rig::RefuseNodeMetrics => self
                 .inner
                 .prometheus_query_range(context, endpoint, query, target, range),
         }
@@ -309,13 +372,17 @@ impl ClusterBackend for Rigged {
     ) -> BoxFuture<QueryResult<lensai_core::WorkloadResolution>> {
         match self.rig {
             Rig::RefuseObjects => refused(workload, "replicasets"),
-            Rig::HoldRanges | Rig::LoseRanges => self.inner.workload_pods(workload),
+            Rig::HoldRanges | Rig::LoseRanges | Rig::RefuseNodeMetrics => {
+                self.inner.workload_pods(workload)
+            }
         }
     }
     fn pvc_facts(&self, claim: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::PvcFacts>> {
         match self.rig {
             Rig::RefuseObjects => refused(claim, "persistentvolumeclaims"),
-            Rig::HoldRanges | Rig::LoseRanges => self.inner.pvc_facts(claim),
+            Rig::HoldRanges | Rig::LoseRanges | Rig::RefuseNodeMetrics => {
+                self.inner.pvc_facts(claim)
+            }
         }
     }
 }

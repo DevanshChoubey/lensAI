@@ -10,8 +10,8 @@
 //!   written.
 //! - o05: checkout-api's resolution is given no pods (`PromScenario::workloads`).
 //! - o06: data-fraud-score-0's facts say Lost with no volume (`PromScenario::claims`).
-//! - o03 (a node's "now" not read) is not reachable here: the fixture's `node_metrics` comes from
-//!   a delegation macro the rig cannot override. It stays pending.
+//! - o03: metrics-server's node read fails (`Rig::RefuseNodeMetrics`) with "the metrics API
+//!   answered 503: service unavailable", repeated as written; history is still drawn.
 
 use super::tests::{Rig, any, app_over, demo, open_metrics, rigged, used, wait_for};
 use egui_kittest::kittest::Queryable;
@@ -46,6 +46,24 @@ fn o02_workload_history_not_read_when_the_api_refuses_its_owners() {
 }
 
 #[test]
+fn o03_node_now_not_read_names_the_error_and_keeps_the_history() {
+    let (mut h, _clock) = app_over(
+        rigged(&PromScenario::demo(), Rig::RefuseNodeMetrics),
+        used(),
+    );
+    open_metrics(&mut h, "Nodes", NODE);
+    wait_for(
+        &mut h,
+        "CPU and memory now: not read (the metrics API answered 503: service unavailable).",
+    );
+    assert!(!any(&h, "CPU now"), "no figure is made up");
+    wait_for(
+        &mut h,
+        "from Prometheus (node-exporter), sampled 08:00 · step 15 s, 241 points",
+    );
+}
+
+#[test]
 fn o04_claim_requested_not_read_when_the_api_refuses_the_claim() {
     let (mut h, _clock) = app_over(rigged(&PromScenario::demo(), Rig::RefuseObjects), used());
     open_metrics(&mut h, "Volume claims", BOUND);
@@ -69,6 +87,11 @@ fn o05_workload_with_no_pods_now_says_so_not_zero() {
     let (mut h, _clock) = app_over(demo(&prom), used());
     open_metrics(&mut h, "Deployments", CHECKOUT);
     wait_for(&mut h, "CPU and memory now: the workload has no pods now.");
+    // The owners still resolve; they have no pods (history of earlier pods is still drawn).
+    wait_for(
+        &mut h,
+        "Deployment → ReplicaSets checkout-api-6c8d4b7f2, checkout-api-7d9f8c6b5 → 0 pods",
+    );
     assert!(!any(&h, "403m"), "no figure is made up");
 }
 
