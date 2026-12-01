@@ -6412,8 +6412,10 @@ body.w22 :is(input,textarea){cursor:text}
 /* one bar */
 body.w22 .topbar{min-height:46px;gap:10px}
 body.w22 .tb22{display:flex;align-items:center;gap:8px;flex:none}
-body.w22 .topbar .nsf{min-width:190px;flex:0 1 240px;max-width:340px;min-height:28px;transition:flex-basis .15s}
-body.w22 .topbar .nsf:focus-within, body.w22 .topbar .nsf.open{flex-basis:380px;max-width:420px}
+body.w22 .topbar .nsf{min-width:0;max-width:none;flex:none;width:auto;min-height:28px;overflow:hidden}
+body.w22 .topbar .nsf input{flex:none;width:84px;min-width:0;transition:width .15s}
+body.w22 .topbar .nsf:focus-within input, body.w22 .topbar .nsf.open input{width:200px}
+body.w22 .topbar .nsf.open{overflow:visible}
 body.w22 .topbar .fresh{white-space:nowrap;font-size:12px}
 body.w22 .topbar .tide-act{height:26px;padding:0 9px;font-size:12px}
 body.w22 .find-btn{min-width:0;padding:4px 8px}
@@ -6487,7 +6489,7 @@ header = function(title, crumbs, what, extra="", filter=null){
   const nsf = top.querySelector(".nsf"), fresh = top.querySelector(".fresh"), acts = [...top.querySelectorAll('[data-act="tiderefresh"],[data-act="tidereconnect"]')];
   if (fresh){ const t = fresh.querySelector("span:last-child"); if (t){ const b = t.querySelector("b"), rest = t.textContent.replace(b?.textContent||"", "").replace(/^\s*·\s*/, "");
       fresh.title = fresh.getAttribute("aria-label")||""; t.innerHTML = `${b?b.outerHTML:""}${rest && S.fresh==="live" && filter ? `<span class="cnt"> · ${rest}</span>` : ""}`; } }
-  if (nsf){ const i = nsf.querySelector("input"); if (i){ i.setAttribute("title", i.getAttribute("placeholder")||""); i.setAttribute("placeholder", filter ? "Filter" : "Namespaces"); } }
+  if (nsf){ const i = nsf.querySelector("input"); if (i){ i.setAttribute("title", i.getAttribute("placeholder")||""); i.setAttribute("placeholder", filter ? "Filter" : "Namespace"); } }
   W22_H = {scope: nsf ? nsf.outerHTML : "", fresh: (fresh ? fresh.outerHTML : "") + acts.map(a => a.outerHTML).join("")};
   [nsf, fresh, ...acts].forEach(x => x && x.remove());
   const crumb = top.querySelector(".crumb-in"), h1 = top.querySelector("h1"); top.querySelector(".sp")?.remove();
