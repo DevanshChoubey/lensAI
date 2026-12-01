@@ -86,3 +86,41 @@ confirmations (including the dry-run waits, decision 6), port forward reconnecti
 
 Provenance for every expected value is `derived` from the approved design (NOTES section above and
 the mock's CSS stops) and the rules named in each test.
+
+Kittests (all `derived` from the decisions above and rule A1):
+
+- `screens/tests_w18.rs`: a first read is a skeleton under the real headers with no row text;
+  the label is hidden under 2 s, shown at 2 s and amber at 15 s (injected `TestClock`); a failure
+  is the existing card, not a skeleton; a refresh keeps the rows with "Reading again, N things as
+  read at ..."; the sidebar count is a shimmer pill, never 0.
+- `screens/pod_detail/tests.rs`: a refresh keeps the shown pod and the line says "reading again";
+  while the pod is first read the pane buttons are disabled with the hover text and bars stand in
+  for the status.
+- `app/tests_w18_motion.rs`: the setting picks the motion (Follow system is Full where nothing is
+  reported); choosing Reduce in Settings is saved and switches to the pulse; 33 ms repaint (100 ms
+  in the pulse) while a skeleton is visible, none when none is.
+- `screens/settings/tests.rs`, `lensai-core` and `lensai-api` settings tests: the three-way choice,
+  its file spelling, read back, and an unknown value reported.
+- `skeleton/tests.rs`, `skeleton/crest.rs`: label state and words, the repaint decision, the
+  gradient numbers worked by hand, and one phase at one clock and one screen point.
+
+Existing tests changed, each because of an approved decision (never to get green):
+
+- `screens::tests::a_watch_that_has_not_answered_is_connecting_not_an_empty_table`: the old
+  "Connecting to lab" card is replaced by the skeleton (decision 7); "Restarts" is now a real
+  header (kept on purpose), so the "no Restarts" assertion was dropped and the no-rows and
+  "No pods in" assertions stay.
+- `screens::events::tests::connecting_forbidden_and_empty_are_their_own_states`,
+  `screens::nodes::tests::an_empty_live_list_says_so_and_a_hanging_one_says_connecting`,
+  `screens::problems::tests::no_answer_yet_is_connecting_not_no_problems`: the card's title is now
+  the region's name "Loading <kind> from <context>" (decision 7).
+- `app::tests_wave6::a_topology_still_connecting_...`, `screens::topology::tests::a_connecting_outcome_...`:
+  the topology card is a skeleton named "Loading the topology from <context>"; the awaited kinds and
+  "This is not an empty cluster." stay as the caption.
+- `screens::logs::tests::a_stream_that_never_answers_stays_connecting`: the card is log-line bars
+  named "Loading the log from <context>"; "Log stream: connecting" is unchanged.
+- The pod refresh test `the_read_is_a_snapshot_that_says_how_old_it_is_and_refresh_reads_again`
+  is unchanged and still passes (decision 5 keeps the data and then replaces it).
+
+Not built (needs owner approval or waits): the YAML and Helm-tab regions use the shared block
+skeleton only where listed in the report; chart skeletons wait for Prometheus phase 2.
