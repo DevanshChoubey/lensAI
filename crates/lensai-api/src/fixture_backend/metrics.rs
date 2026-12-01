@@ -7,17 +7,18 @@
 use super::io::snapshot;
 use super::{Scenario, fixture_epoch};
 use crate::metrics::{
-    ProbeVerdict, RangeReply, SourceCheck, convert_range_with_dropped, probe_verdict,
+    ProbeVerdict, SourceCheck, present_counts, present_names, probe_promql, probe_verdict,
+    probe_verdict_counted, required_series, second_probe,
 };
 use lensai_core::{
-    ContextId, ForwardedPod, MetricQuery, MetricRange, MetricScope, MetricTarget, MetricUnit,
-    MetricsSourceStatus, MetricsTransport, ObjectRef, PodUsage, PortForwardAccess,
-    PrometheusCandidate, PrometheusEndpoint, QueryError, QueryErrorKind, QueryResult, Target,
-    UnreachableCause,
+    ContextId, ForwardedPod, MetricQuery, MetricUnit, MetricsSourceStatus, MetricsTransport,
+    ObjectRef, PodOwnerKind, PodUsage, PortForwardAccess, PrometheusCandidate, PrometheusEndpoint,
+    PvcFacts, QueryError, QueryErrorKind, QueryResult, Target, UnreachableCause,
+    WorkloadResolution,
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 
 /// How one transport to the fixture's Prometheus answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,8 +52,11 @@ pub enum PromAnswer {
 pub struct FixtureSeries {
     /// The query it answers.
     pub query: MetricQuery,
-    /// The `container` label.
+    /// The value of its naming label (`key`).
     pub container: String,
+    /// The naming label: `container` (the default), `interface`, `mountpoint`, or empty for a
+    /// whole-object series with no label.
+    pub key: &'static str,
     /// The level, in the query's lensAI unit (for counts: the count now).
     pub base: i64,
     /// The most a value rises above the level (not used for counts).
@@ -71,6 +75,7 @@ impl FixtureSeries {
         Self {
             query,
             container: container.to_owned(),
+            key: "container",
             base,
             swing,
             since_ago: None,
@@ -79,8 +84,23 @@ impl FixtureSeries {
         }
     }
 
+    /// A series named by `key` (`interface`, `mountpoint`), or a whole-object series when
+    /// `key` is empty, present for the whole of any range.
+    pub fn keyed(
+        query: MetricQuery,
+        key: &'static str,
+        value: &str,
+        base: i64,
+        swing: i64,
+    ) -> Self {
+        Self {
+            key,
+            ..Self::level(query, value, base, swing)
+        }
+    }
+
     /// The value at `ago` seconds before now, or `None` when there is no sample.
-    fn at(&self, ago: u64, at: u64) -> Option<i64> {
+    pub(super) fn at(&self, ago: u64, at: u64) -> Option<i64> {
         if self.since_ago.is_some_and(|since| ago > since) {
             return None;
         }
@@ -125,9 +145,23 @@ pub struct PromScenario {
     /// metrics-server "now" per pod, by `(namespace, pod)`; the scenario's `metrics` being
     /// `None` means there is no metrics server at all.
     pub usage: BTreeMap<(String, String), (u64, u64)>,
+    /// Queries whose series exist without their required labels, with how many (n09: node-exporter
+    /// scraped without a `node` label). Their query must also be in `missing`.
+    pub unlabelled: Vec<(MetricQuery, u64)>,
+    /// The series per node, by node name.
+    pub node_series: BTreeMap<String, Vec<FixtureSeries>>,
+    /// The series per claim, by `(namespace, claim)`.
+    pub pvc_series: BTreeMap<(String, String), Vec<FixtureSeries>>,
+    /// What `kube_pod_owner` says owns each pod, by `(namespace, pod)`. Workload queries
+    /// attribute pods by this alone, never by name.
+    pub pod_owner: BTreeMap<(String, String), (PodOwnerKind, String)>,
+    /// Each workload's owners and pods as the API resolves them, by `(namespace, name)`.
+    pub workloads: BTreeMap<(String, String), WorkloadResolution>,
+    /// Each claim's facts from the API, by `(namespace, claim)`.
+    pub claims: BTreeMap<(String, String), PvcFacts>,
 }
 
-fn target(context: &ContextId, namespace: Option<&str>, kind: &str) -> Target {
+pub(super) fn target(context: &ContextId, namespace: Option<&str>, kind: &str) -> Target {
     Target {
         context: context.clone(),
         namespace: namespace.map(str::to_owned),
@@ -136,15 +170,9 @@ fn target(context: &ContextId, namespace: Option<&str>, kind: &str) -> Target {
     }
 }
 
-fn not_scripted<T>() -> QueryResult<T> {
+pub(super) fn not_scripted<T>() -> QueryResult<T> {
     QueryResult::Unsupported {
         reason: "no Prometheus in this fixture context".to_owned(),
-    }
-}
-
-fn pod_only<T>() -> QueryResult<T> {
-    QueryResult::Unsupported {
-        reason: "phase 1 draws pod charts only; node and volume charts are a later step".to_owned(),
     }
 }
 
@@ -155,7 +183,7 @@ fn answer_for(prom: &PromScenario, transport: MetricsTransport) -> &PromAnswer {
     }
 }
 
-fn forwarded(prom: &PromScenario, transport: MetricsTransport) -> Option<ForwardedPod> {
+pub(super) fn forwarded(prom: &PromScenario, transport: MetricsTransport) -> Option<ForwardedPod> {
     match transport {
         MetricsTransport::ServiceProxy => None,
         MetricsTransport::PortForward => Some(prom.forwarded.clone()),
@@ -237,7 +265,7 @@ pub(super) fn check(
 }
 
 /// A query through a transport that does not answer fails as the check said.
-fn refused<T>(
+pub(super) fn refused<T>(
     prom: &PromScenario,
     context: &ContextId,
     endpoint: &PrometheusEndpoint,
@@ -263,7 +291,32 @@ fn refused<T>(
     }))
 }
 
-/// The probe.
+/// An instant answer as Prometheus writes it: one `{__name__}` sample per counted metric.
+fn counted_body(counts: &BTreeMap<&'static str, u64>) -> Value {
+    let result: Vec<Value> = counts
+        .iter()
+        .map(|(name, n)| json!({"metric": {"__name__": name}, "value": [0, n.to_string()]}))
+        .collect();
+    json!({"status": "success", "data": {"resultType": "vector", "result": result}})
+}
+
+fn parse_counted(
+    counts: &BTreeMap<&'static str, u64>,
+    context: &ContextId,
+    endpoint: &PrometheusEndpoint,
+) -> Result<lensai_kube::prometheus::InstantAnswer, Box<QueryError>> {
+    lensai_kube::prometheus::parse_instant(&counted_body(counts)).map_err(|e| {
+        Box::new(QueryError {
+            kind: QueryErrorKind::Other,
+            target: target(context, Some(&endpoint.namespace), "Prometheus"),
+            message: e.to_string(),
+        })
+    })
+}
+
+/// The probe, in the same two steps as the kube backend: the count by name with the required
+/// labels, then, when a labelled series is missing, the count without them. Both answers go
+/// through the real instant parser.
 pub(super) fn probe(
     scenario: &Scenario,
     context: &ContextId,
@@ -273,22 +326,43 @@ pub(super) fn probe(
     let Some(prom) = &scenario.prometheus else {
         return not_scripted();
     };
-    if queries.iter().any(|q| q.scope() != MetricScope::Pod) {
-        return pod_only();
-    }
     if let Some(refusal) = refused(prom, context, endpoint) {
         return refusal;
     }
-    let present: BTreeSet<String> = queries
+    if probe_promql(queries).is_none() {
+        return snapshot(probe_verdict(queries, &BTreeSet::new()));
+    }
+    let first: BTreeMap<&'static str, u64> = queries
         .iter()
         .filter(|q| !prom.missing.contains(q))
-        .map(|q| crate::metrics::required_series(*q).metric.to_owned())
+        .map(|q| (required_series(*q).metric, 1))
         .collect();
-    snapshot(probe_verdict(queries, &present))
+    let present = match parse_counted(&first, context, endpoint) {
+        Ok(answer) => present_names(&answer),
+        Err(error) => return QueryResult::Error(*error),
+    };
+    let verdict = probe_verdict(queries, &present);
+    if second_probe(queries, &verdict).is_none() {
+        return snapshot(verdict);
+    }
+    let second: BTreeMap<&'static str, u64> = prom
+        .unlabelled
+        .iter()
+        .filter(|(q, _)| queries.contains(q))
+        .map(|(q, n)| (required_series(*q).metric, *n))
+        .collect();
+    match parse_counted(&second, context, endpoint) {
+        Ok(answer) => snapshot(probe_verdict_counted(
+            queries,
+            &present,
+            &present_counts(&answer),
+        )),
+        Err(error) => QueryResult::Error(*error),
+    }
 }
 
 /// A value in the query's unit as Prometheus writes it (cores for millicores).
-fn prom_text(unit: MetricUnit, value: i64) -> String {
+pub(super) fn prom_text(unit: MetricUnit, value: i64) -> String {
     match unit {
         MetricUnit::Millicores => {
             let sign = if value < 0 { "-" } else { "" };
@@ -296,73 +370,6 @@ fn prom_text(unit: MetricUnit, value: i64) -> String {
             format!("{sign}{}.{:03}", abs / 1000, abs % 1000)
         }
         MetricUnit::Bytes | MetricUnit::BytesPerSecond | MetricUnit::Count => value.to_string(),
-    }
-}
-
-/// The range answer for one pod.
-pub(super) fn query_range(
-    scenario: &Scenario,
-    context: &ContextId,
-    endpoint: &PrometheusEndpoint,
-    query: MetricQuery,
-    metric_target: &MetricTarget,
-    range: MetricRange,
-) -> QueryResult<RangeReply> {
-    let Some(prom) = &scenario.prometheus else {
-        return not_scripted();
-    };
-    let MetricTarget::Pod(pod) = metric_target else {
-        return pod_only();
-    };
-    if let Some(refusal) = refused(prom, context, endpoint) {
-        return refusal;
-    }
-    let step = range.step_seconds();
-    let now = fixture_epoch()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let end = range.aligned_end(now);
-    let start = end.saturating_sub(range.seconds());
-    let count = range.seconds() / step + 1;
-    let key = (pod.namespace.clone().unwrap_or_default(), pod.name.clone());
-    let wanted = if prom.missing.contains(&query) {
-        Vec::new()
-    } else {
-        prom.series.get(&key).map_or_else(Vec::new, |all| {
-            all.iter().filter(|s| s.query == query).collect::<Vec<_>>()
-        })
-    };
-    let result: Vec<Value> = wanted
-        .iter()
-        .map(|s| {
-            let values: Vec<Value> = (0..count)
-                .filter_map(|i| {
-                    let at = start + i * step;
-                    s.at(end - at, at)
-                        .map(|v| json!([at, prom_text(query.unit(), v)]))
-                })
-                .collect();
-            json!({"metric": {"container": s.container, "namespace": key.0, "pod": key.1}, "values": values})
-        })
-        .collect();
-    let body = json!({"status": "success", "data": {"resultType": "matrix", "result": result}});
-    match lensai_kube::prometheus::parse_range(&body) {
-        Ok(parsed) => {
-            let (answer, dropped) = convert_range_with_dropped(query, &parsed);
-            snapshot(RangeReply {
-                start_seconds: start,
-                end_seconds: end,
-                step_seconds: step,
-                answer,
-                dropped,
-                forwarded: forwarded(prom, endpoint.transport),
-            })
-        }
-        Err(error) => QueryResult::Error(QueryError {
-            kind: QueryErrorKind::Other,
-            target: target(context, Some(&endpoint.namespace), "Prometheus"),
-            message: error.to_string(),
-        }),
     }
 }
 

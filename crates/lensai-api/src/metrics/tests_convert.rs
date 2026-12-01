@@ -161,6 +161,37 @@ fn equal_peaks_are_ranked_by_labels_and_empty_series_last() {
 }
 
 #[test]
+fn on_equal_peaks_the_series_still_reporting_is_kept_before_the_name_decides() {
+    // Owner decision 2026-12-01 (w05): restarts often tie at 0, and a tie must not hide the pods
+    // still running behind pods that ended. Eight old pods "a0".."a7" (they sort first) last
+    // reported at t = 100 s; two current pods "z0" and "z1" last reported at t = 200 s. All ten
+    // peak at 0. Ranking: peak (all 0), then latest last sample first, so z0 and z1 come first;
+    // then labels among the old pods: a0..a5 fill the other six places, a6 and a7 are dropped.
+    let mut result = Vec::new();
+    for i in 0..8 {
+        result.push(json!({ "metric": { "pod": format!("a{i}") },
+            "values": [[50, "0"], [100, "0"]] }));
+    }
+    for i in 0..2 {
+        result.push(json!({ "metric": { "pod": format!("z{i}") },
+            "values": [[150, "0"], [200, "0"]] }));
+    }
+    let converted = convert_range(MetricQuery::Restarts, &range(&json!(result)));
+    let drawn: Vec<&str> = converted
+        .series
+        .iter()
+        .map(|s| s.labels["pod"].as_str())
+        .collect();
+    assert_eq!(drawn, vec!["a0", "a1", "a2", "a3", "a4", "a5", "z0", "z1"]);
+    assert_eq!(
+        converted.gaps,
+        vec![MetricGap::SeriesDropped {
+            series: vec![r#"{pod="a6"}"#.into(), r#"{pod="a7"}"#.into()]
+        }]
+    );
+}
+
+#[test]
 fn negative_peaks_rank_below_zero() {
     // A gauge can be negative: -1 is a lower peak than 0.
     let mut result = vec![json!({ "metric": { "pod": "neg" }, "values": [[1, "-1"]] })];
@@ -291,7 +322,10 @@ fn a_forbidden_proxy_offers_port_forward_only_when_the_review_allowed_it() {
 
 #[cfg(feature = "fixtures")]
 #[tokio::test]
-async fn the_fixture_backend_answers_unsupported_until_wired() {
+async fn the_fixture_backend_answers_node_queries_now_they_are_wired() {
+    // Wave 17 changed this test: phase 1 pinned node queries as Unsupported "until wired";
+    // phase 2 wires them. A node the scenario has no series for answers with no series (never
+    // a zero line), and the probe answers for node-exporter's CPU metric.
     use crate::{ClusterBackend, FixtureBackend};
     use lensai_core::{
         ContextId, MetricRange, MetricTarget, MetricsTransport, PrometheusEndpoint,
@@ -315,17 +349,18 @@ async fn the_fixture_backend_answers_unsupported_until_wired() {
             MetricRange::Hour1,
         )
         .await;
-    assert!(
-        matches!(range, QueryResult::Unsupported { .. }),
-        "{range:?}"
-    );
+    let QueryResult::Value(reply) = range else {
+        panic!("{range:?}");
+    };
+    assert!(reply.value.answer.series.is_empty(), "{reply:?}");
+    assert_eq!(reply.value.step_seconds, 15);
     let probe = backend
         .prometheus_probe(&context, endpoint, vec![MetricQuery::CpuUsed])
         .await;
-    assert!(
-        matches!(probe, QueryResult::Unsupported { .. }),
-        "{probe:?}"
-    );
+    let QueryResult::Value(verdict) = probe else {
+        panic!("{probe:?}");
+    };
+    assert!(verdict.value.missing.is_empty(), "{verdict:?}");
 }
 
 #[test]

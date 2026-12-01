@@ -5,6 +5,7 @@
 
 use super::words::{rollout_detail, rollout_label, rollout_tone, strategy_long};
 use super::{RowKey, list};
+use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
 use crate::screens::pill::pill;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
@@ -33,19 +34,27 @@ pub(super) fn show(
     ctx: &ContentCtx<'_>,
     key: &RowKey,
     row: Option<&DeploymentRow>,
+    (tab, metrics): (&mut ObjectTab, impl FnOnce(&mut Ui)),
 ) -> Option<Event> {
     let mut event = None;
     egui::ScrollArea::vertical()
         .id_salt("deployment-detail")
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            let spacing = ui.spacing().item_spacing;
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             match row {
                 Some(row) => {
                     head(ui, ctx, row, &mut event);
-                    facts(ui, ctx, row);
-                    notice(ui, &ctx.theme, row);
-                    conditions(ui, ctx, row);
+                    pane_tabs(ui, &ctx.theme, tab);
+                    match tab {
+                        ObjectTab::Overview => {
+                            facts(ui, ctx, row);
+                            notice(ui, &ctx.theme, row);
+                            conditions(ui, ctx, row);
+                        }
+                        ObjectTab::Metrics => pane_body(ui, spacing, metrics),
+                    }
                 }
                 None => gone(ui, &ctx.theme, key, &mut event),
             }

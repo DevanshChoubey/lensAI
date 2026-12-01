@@ -75,6 +75,28 @@ Decided with the phase 1 mock (owner, 2026-12-01):
 18. **`Configured`** (set by the user, not checked yet) keeps its variant and gets its own card in
     the UI later.
 
+Decided for phase 2 (owner, 2026-12-01, with the Wave 17 mock):
+
+19. **Metrics is a tab** (Overview | Metrics) on the node, workload (Deployment, StatefulSet,
+    DaemonSet) and PVC details, like the pod detail.
+20. **Node pod count comes from kube-state-metrics.** The exact metric is `pending` until observed
+    on a real cluster (the table uses `kube_pod_info` with its `node` label).
+21. **Workload history pods** are the pods Prometheus attributes to the workload through
+    `kube_pod_owner`, with the owner chain (Deployment to ReplicaSet) resolved through the API's
+    owner references, never by name. Replaced pods are included (every ReplicaSet the Deployment
+    controls, scaled to zero or not). Without kube-state-metrics the charts are `Unsupported`
+    with the reason. Pods of ReplicaSets that no longer exist are not counted, and the UI says so.
+    The chart header's "workload total" is the workload's own query, never a sum of the drawn
+    lines. This closes open item 3.
+22. **With no metrics-server, "now" stays unknown.** No Prometheus value stands in for it. This
+    supersedes the last sentence of decision 7 ("Without metrics-server, 'now' cells may come
+    from Prometheus").
+23. **No PVC near-full notice yet**; it comes later with `PvcNearFull` (decision 9).
+24. **(The VPA filter question is handled in another change.)**
+25. **GiB is shown with tenths.** Used is rounded up; free, available and capacity are rounded
+    down, so a figure never shows more room than there is. lensAI applies the same direction to
+    the node's "memory available" in MiB (a room figure); listed for the owner to confirm.
+
 ## Networking failures this handles, and how each is diagnosed
 
 The service proxy is two hops: lensAI to the API server (the connection every other screen uses),
@@ -222,7 +244,8 @@ kube-state-metrics missing, several candidates, both sources present and disagre
 1. ~~Port-forward after `ProxyForbidden`~~: decided (decision 12).
 2. **Fuzzing.** The repo has no `cargo-fuzz` setup; the parser gets a deterministic never-panics test
    and proptest in phase 0. A fuzz target is open.
-3. **Workload targets** are `Unsupported` until IR-3 (`pod_controllers`) is wired.
+3. ~~Workload targets~~: decided (decision 21). Owners are resolved through the API's owner
+   references and matched in Prometheus by `kube_pod_owner`.
 4. **Proxy error wording** (503 bodies) is `pending` until observed on a cluster where the control
    plane cannot reach the pod network.
 5. **Exporter metric names** in the query table are `pending` (see Tests).
@@ -307,9 +330,67 @@ kube-state-metrics missing, several candidates, both sources present and disagre
   reach without port-forward, Service not found and other failures (card: `couldntlook`,
   `netunreachnopf`, `nosvc`, `otherfail`; pod tab: the same four plus `lost`, a lost history
   request, and `charterr`, one chart not read). Ten states in all; shots in `design/mock-shots-w17/`.
-- **Phase 2 mock (Wave 17, 2026-12-01, waiting for owner review):** Metrics tabs on node, Deployment,
+- **Phase 2 mock (Wave 17, 2026-12-01, approved by the owner):** Metrics tabs on node, Deployment,
   StatefulSet, DaemonSet and PVC details, plus network and filesystem I/O charts on the pod tab. States,
   deep links and shots: `design/mock/NOTES.md` (Wave 17) and `design/mock-shots-w17/`.
 - **Open:** the SelfSubjectAccessReview verb for `pods/portforward` is `pending` until observed;
   a 404 from metrics-server is ambiguous (not installed, or the pod has no sample yet) and both
   read as "no metrics server" for "Now" (interface-requests row).
+
+## Phase 2 as built
+
+Branch `wave17/prometheus-p2`. Each mock state (`design/mock/NOTES.md`, Wave 17) and the kittest
+that reaches it over `FixtureBackend`. Tests live in `crates/lensai-app/src/screens/metrics/`
+(`tests_node.rs`, `tests_workload.rs`, `tests_claim.rs`, `tests_pod.rs`, `tests_extra.rs` for the o-states
+added while building, approved by the owner 2026-12-01); s01 is in `screens/settings/tests_context.rs`.
+
+| State | Scenario | Test |
+|---|---|---|
+| n01 node values | `PromScenario::demo()` | `n01_node_values_now_and_history_with_a_hover_read_out` |
+| n02 node pods chart | `demo()` | `n02_node_pod_count_chart_comes_from_kube_state_metrics_on_the_second_row` |
+| n03 node loading | range queries held (`HoldRanges`) | `n03_node_loading_draws_nothing_until_prometheus_answers` |
+| n04 node gaps | `with_object_gaps()` | `n04_node_gaps_are_named_and_never_joined` |
+| n05 node partial | `with_short_retention()`, 7 d | `n05_node_at_seven_days_has_no_data_before_the_source_retention` |
+| n06 node joined 2 d ago | `demo()`, ip-10-4-1-90, 7 d | `n06_node_that_joined_two_days_ago_has_no_data_before_it_joined_and_no_sample_now` |
+| n07 node capped mountpoints | `with_many_mountpoints()`, 24 h | `n07_node_with_eleven_mountpoints_draws_the_eight_highest_and_names_the_rest` |
+| n08 node exporter missing | `without_node_exporter()` | `n08_node_exporter_missing_makes_its_three_charts_unsupported_and_keeps_the_pod_count` |
+| n09 no node label | `without_node_label()` | `n09_node_exporter_without_a_node_label_is_unsupported_never_inferred_from_instance` |
+| n10 node cached | `demo()`, 6 h, away and back within a step | `n10_node_cached_result_says_its_age_and_the_step_it_is_kept_for` |
+| n11 node source off | setting `Off` | `n11_node_source_off_links_to_settings_and_keeps_now` |
+| n12 node proxy forbidden | proxy answers 403 | `n12_node_proxy_forbidden_offers_port_forward_and_the_rule` |
+| n13 node range 7 d | `demo()`, 7 d | `n13_node_at_seven_days_steps_one_hour` |
+| w01 Deployment values | `demo()`, checkout-api | `w01_deployment_values_total_is_its_own_query_and_pods_come_from_owner_references` |
+| w02 Deployment loading | `HoldRanges` | `w02_deployment_loading_draws_nothing_and_keeps_now` |
+| w03 Deployment gaps | `with_object_gaps()` | `w03_deployment_gaps_are_named_for_the_workload` |
+| w04 Deployment partial | `with_short_retention()`, 7 d | `w04_deployment_at_seven_days_has_no_data_before_its_pods_first_sample` |
+| w05 Deployment capped | `with_old_replica_set()`, 24 h | `w05_deployment_capped_draws_eight_pods_names_the_rest_and_keeps_the_total` |
+| w06 kube-state-metrics missing | `without_kube_state_metrics()` | `w06_deployment_without_kube_state_metrics_is_unsupported_never_matched_by_name` |
+| w07 Deployment cached | `demo()`, 6 h, away and back | `w07_deployment_cached_result_says_its_age` |
+| w08 Deployment source off | setting `Off` | `w08_deployment_source_off` |
+| w09 Deployment proxy forbidden | proxy answers 403 | `w09_deployment_proxy_forbidden` |
+| w10 Deployment crashloop | `demo()`, payments-gateway | `w10_deployment_crashlooping_pods_count_restarts_and_start_inside_the_hour` |
+| w11 StatefulSet pending pod | `demo()`, fraud-score | `w11_statefulset_pending_pod_has_no_series_and_no_total_now` |
+| w12 DaemonSet pod on NotReady node | `demo()`, node-exporter | `w12_daemonset_pod_on_the_notready_node_has_no_sample_now_and_no_total_share` |
+| v01 PVC values | `demo()`, data-fraud-score-0 | `v01_claim_values_requested_from_the_api_and_used_against_capacity` |
+| v02 PVC loading | `HoldRanges` | `v02_claim_loading_draws_nothing_and_keeps_the_spec` |
+| v03 PVC gaps | `with_object_gaps()` | `v03_claim_gaps_are_named_for_the_volume_claim` |
+| v04 PVC partial | `with_short_retention()`, 7 d | `v04_claim_at_seven_days_has_no_data_before_the_source_retention` |
+| v05 volume stats missing | `without_volume_stats()` | `v05_claim_without_volume_stats_is_unsupported_not_zero_use` |
+| v06 PVC cached | `demo()`, 6 h, away and back | `v06_claim_cached_result_says_its_age` |
+| v07 PVC source off | setting `Off` | `v07_claim_source_off_keeps_the_spec` |
+| v08 PVC proxy forbidden | proxy answers 403 | `v08_claim_proxy_forbidden` |
+| v09 PVC pending, no volume | `demo()`, data-fraud-score-1 | `v09_pending_claim_has_no_volume_yet_not_zero_use` |
+| p01 pod network, filesystem | `demo()`, payments-gateway pod | `p01_pod_network_and_filesystem_show_each_line_latest_never_a_sum` |
+| p02 pod filesystem Unsupported | `without_pod_fs()` | `p02_pod_filesystem_unsupported_keeps_the_other_charts` |
+| p03 pod cached | `demo()`, 6 h, away and back | `p03_pod_cached_result_says_its_age_on_every_chart` |
+| p04 pod gaps, network | `with_gaps()` | `p04_pod_gaps_run_through_the_network_and_filesystem_charts` |
+| p05 pod partial, network | `demo()`, checkout pod, 7 d | `p05_pod_at_seven_days_network_and_filesystem_carry_the_same_no_data_before` |
+| p06 pod capped, network | `with_debug_containers()` | `p06_pod_capped_containers_never_cap_network_and_filesystem` |
+| p07 pod restarts Unsupported | `without_kube_state_metrics()` | `p07_pod_without_kube_state_metrics_makes_only_restarts_unsupported` |
+| s01 exporters missing | Settings > Context | `s01_missing_exporters_say_which_phase_two_charts_they_turn_off` |
+| o01 history request lost | `Rig::LoseRanges` (range task dies) | `o01_history_lost_names_it_and_draws_nothing` |
+| o02 workload history not read | `Rig::RefuseObjects` | `o02_workload_history_not_read_when_the_api_refuses_its_owners` |
+| o03 node now not read | `Rig::RefuseNodeMetrics` (metrics-server answers an error) | `o03_node_now_not_read_names_the_error_and_keeps_the_history` |
+| o04 claim not read | `Rig::RefuseObjects` | `o04_claim_requested_not_read_when_the_api_refuses_the_claim` |
+| o05 workload with no pods | `workloads` entry with no pods | `o05_workload_with_no_pods_now_says_so_not_zero` |
+| o06 claim Lost | `claims` entry phase Lost | `o06_lost_claim_has_no_volume_not_zero_use` |

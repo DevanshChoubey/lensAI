@@ -22,6 +22,7 @@ mod words;
 
 #[cfg(test)]
 mod tests;
+use super::metrics::object_tab::{ObjectMetricsTab, ObjectTab, Open, Subject};
 use super::side_pane::{self, Pane};
 use super::states::{self, Body};
 use super::table::{self, Sort};
@@ -52,6 +53,10 @@ pub(crate) struct State {
     open: bool,
     /// Esc was pressed: close the detail.
     close_detail: bool,
+    /// Overview or Metrics in the detail (Wave 17).
+    tab: ObjectTab,
+    /// The detail's Metrics tab.
+    metrics: ObjectMetricsTab,
 }
 
 impl State {
@@ -116,6 +121,8 @@ impl Default for State {
             step: 0,
             open: false,
             close_detail: false,
+            tab: ObjectTab::Overview,
+            metrics: ObjectMetricsTab::default(),
         }
     }
 }
@@ -168,7 +175,7 @@ pub(crate) fn show(
                     states::empty(ui, theme, "deployments", scope, live);
                 }
             } else {
-                body(ui, ctx, state, rows, out);
+                body(ui, ctx, state, rows, feeds.api, out);
             }
         }
     }
@@ -194,6 +201,7 @@ fn body(
     ctx: &mut ContentCtx<'_>,
     state: &mut State,
     rows: &[DeploymentRow],
+    api: &lensai_api::Api,
     out: &mut Vec<Request>,
 ) {
     // Esc steps the pane back whatever else is on screen, including a list narrowed to nothing.
@@ -213,7 +221,22 @@ fn body(
         let row = rows
             .iter()
             .find(|r| r.namespace == key.namespace && r.name == key.name);
-        match detail::show(ui, ctx, &key, row) {
+        let metrics = |ui: &mut Ui| {
+            let open = Open {
+                api,
+                target: ObjectRef {
+                    context: key.context.clone(),
+                    namespace: Some(key.namespace.clone()),
+                    kind: ResourceKind::Deployment,
+                    name: key.name.clone(),
+                },
+                subject: Subject::Workload,
+                started: Subject::Workload.started(row.and_then(|r| r.created)),
+                pods_now: None,
+            };
+            state.metrics.show_in(ui, ctx, open, out);
+        };
+        match detail::show(ui, ctx, &key, row, (&mut state.tab, metrics)) {
             Some(detail::Event::Close) => state.pane.close(),
             Some(detail::Event::Confirm(action, target)) => {
                 out.push(Request::Confirm { action, target });

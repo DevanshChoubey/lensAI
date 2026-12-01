@@ -22,6 +22,7 @@ pub(crate) use helm::{HelmDetailFeed, HelmRequest, RELEASES_EVERY};
 mod kinds;
 pub(crate) use kinds::DetailRead;
 mod logs;
+pub(crate) mod metrics;
 mod namespaces;
 mod nodes;
 pub(crate) mod ops;
@@ -220,6 +221,8 @@ pub(crate) enum Request {
     Helm(helm::HelmRequest),
     /// Something an operator screen (Waves 10 and 11) asks of the app.
     Ops(ops::OpsRequest),
+    /// Something a node, workload or claim Metrics tab asks of the app (Wave 17).
+    Metrics(metrics::MetricsEvent),
 }
 
 /// What the list screens remember between frames: sort order, filter text and the selected row.

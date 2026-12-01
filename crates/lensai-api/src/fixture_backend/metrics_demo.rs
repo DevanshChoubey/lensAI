@@ -2,6 +2,9 @@
 //! port 9090, the pods' history and their metrics-server "now". Fictional (rule E7).
 
 use super::metrics::{FixtureSeries, PromAnswer, PromScenario};
+use super::metrics_demo_objects::{
+    claims, extra_pod_series, extra_usage, node_series, pod_io, pod_owner, pvc_series, workloads,
+};
 use lensai_core::{
     ForwardedPod, MetricQuery, PortForwardAccess, PrometheusCandidate, PrometheusFlavour,
 };
@@ -110,59 +113,86 @@ fn demo_usage() -> BTreeMap<(String, String), (u64, u64)> {
 /// The pod the mock's port-forward goes to.
 pub const FORWARDED_POD: &str = "prometheus-kube-prom-prometheus-0";
 
+/// The pods' history: phase 1's containers plus phase 2's network and filesystem I/O.
+fn demo_series() -> BTreeMap<(String, String), Vec<FixtureSeries>> {
+    let checkout_age = Some(3 * HOUR + 12 * MIN);
+    let gateway_age = Some(52 * MIN);
+    let cart_age = Some(6 * DAY);
+    let checkout = |pod: &str| {
+        (
+            key("checkout", pod),
+            vec![
+                cpu("api", 180, 30, checkout_age),
+                cpu("mesh-proxy", 22, 6, checkout_age),
+                mem("api", 270, 30, checkout_age),
+                mem("mesh-proxy", 41, 2, checkout_age),
+                restarts("api", &[], checkout_age),
+                restarts("mesh-proxy", &[], checkout_age),
+            ]
+            .into_iter()
+            .chain(pod_io(
+                96 * 1024,
+                64 * 1024,
+                2 * 1024,
+                8 * 1024,
+                checkout_age,
+            ))
+            .collect(),
+        )
+    };
+    let gateway = |pod: &str, count: u64| {
+        let bumps: Vec<u64> = (0..count).map(|k| 2 * MIN + k * 170).collect();
+        (
+            key("payments", pod),
+            vec![
+                cpu("gateway", 80, 50, gateway_age),
+                mem("gateway", 150, 90, gateway_age),
+                restarts("gateway", &bumps, gateway_age),
+            ]
+            .into_iter()
+            // 419 KiB/s rx, 275 KiB/s tx, 11 KiB/s read, 50 KiB/s write (p01).
+            .chain(pod_io(
+                419 * 1024,
+                275 * 1024,
+                11 * 1024,
+                50 * 1024,
+                gateway_age,
+            ))
+            .collect(),
+        )
+    };
+    let mut series = BTreeMap::from([
+        checkout("checkout-api-7d9f8c6b5-2xkqp"),
+        checkout("checkout-api-7d9f8c6b5-9wq4m"),
+        gateway("payments-gateway-66b4d7c8f-lm5sd", 17),
+        gateway("payments-gateway-66b4d7c8f-x2v9p", 16),
+        (
+            key("checkout", "cart-worker-5c8b7f9d4-hh2lz"),
+            vec![
+                cpu("worker", 60, 15, cart_age),
+                mem("worker", 150, 10, cart_age),
+                restarts("worker", &[], cart_age),
+            ],
+        ),
+        (
+            key("ingress", "edge-proxy-6c9d8f7b4-4m2wx"),
+            vec![
+                cpu("proxy", 40, 20, None),
+                mem("proxy", 96, 8, None),
+                restarts("proxy", &[], None),
+            ],
+        ),
+    ]);
+    series.extend(extra_pod_series());
+    series
+}
+
 impl PromScenario {
     /// The mock's reachable Prometheus on `staging-eu`, with the pods' history.
     pub fn demo() -> Self {
-        let checkout_age = Some(3 * HOUR + 12 * MIN);
-        let gateway_age = Some(52 * MIN);
-        let cart_age = Some(6 * DAY);
-        let checkout = |pod: &str| {
-            (
-                key("checkout", pod),
-                vec![
-                    cpu("api", 180, 30, checkout_age),
-                    cpu("mesh-proxy", 22, 6, checkout_age),
-                    mem("api", 270, 30, checkout_age),
-                    mem("mesh-proxy", 41, 2, checkout_age),
-                    restarts("api", &[], checkout_age),
-                    restarts("mesh-proxy", &[], checkout_age),
-                ],
-            )
-        };
-        let gateway = |pod: &str, count: u64| {
-            let bumps: Vec<u64> = (0..count).map(|k| 2 * MIN + k * 170).collect();
-            (
-                key("payments", pod),
-                vec![
-                    cpu("gateway", 80, 50, gateway_age),
-                    mem("gateway", 150, 90, gateway_age),
-                    restarts("gateway", &bumps, gateway_age),
-                ],
-            )
-        };
-        let series = BTreeMap::from([
-            checkout("checkout-api-7d9f8c6b5-2xkqp"),
-            checkout("checkout-api-7d9f8c6b5-9wq4m"),
-            gateway("payments-gateway-66b4d7c8f-lm5sd", 17),
-            gateway("payments-gateway-66b4d7c8f-x2v9p", 16),
-            (
-                key("checkout", "cart-worker-5c8b7f9d4-hh2lz"),
-                vec![
-                    cpu("worker", 60, 15, cart_age),
-                    mem("worker", 150, 10, cart_age),
-                    restarts("worker", &[], cart_age),
-                ],
-            ),
-            (
-                key("ingress", "edge-proxy-6c9d8f7b4-4m2wx"),
-                vec![
-                    cpu("proxy", 40, 20, None),
-                    mem("proxy", 96, 8, None),
-                    restarts("proxy", &[], None),
-                ],
-            ),
-        ]);
-        let usage = demo_usage();
+        let series = demo_series();
+        let mut usage = demo_usage();
+        usage.extend(extra_usage());
         Self {
             candidates: Ok(vec![kube_prom()]),
             proxy: PromAnswer::Reachable {
@@ -179,6 +209,12 @@ impl PromScenario {
             missing: Vec::new(),
             series,
             usage,
+            unlabelled: Vec::new(),
+            node_series: node_series(),
+            pvc_series: pvc_series(),
+            pod_owner: pod_owner(),
+            workloads: workloads(),
+            claims: claims(),
         }
     }
 

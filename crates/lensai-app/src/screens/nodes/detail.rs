@@ -1,14 +1,15 @@
 //! The node detail panel (`kindDetail` for nodes in `design/mock/index.html`): head with Cordon
 //! or Uncordon and Drain, the facts, the conditions and the taints. Everything shown is on the
-//! row or from the engine (rule C5). Left out, not faked: CPU and memory requests and use (no
-//! metrics in this wave), labels (the row does not carry them), Node shell and Kubelet log (not
-//! in the action set).
+//! row or from the engine (rule C5). Use and history are on the Metrics tab (Wave 17). Left out,
+//! not faked: CPU and memory requests, labels (the row does not carry them), Kubelet log (not in
+//! the action set).
 
 use super::words::{
     PodCounts, condition_status_word, condition_tone, pods_text, roles_text, status_detail,
     status_label, status_tone, taint_text, taint_tone, version_text,
 };
 use super::{RowKey, list};
+use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
 use crate::screens::pill::pill;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
@@ -38,20 +39,28 @@ pub(super) fn show(
     key: &RowKey,
     row: Option<&NodeRow>,
     counts: &PodCounts,
+    (tab, metrics): (&mut ObjectTab, impl FnOnce(&mut Ui)),
 ) -> Option<Event> {
     let mut event = None;
     egui::ScrollArea::vertical()
         .id_salt("node-detail")
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            let spacing = ui.spacing().item_spacing;
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             match row {
                 Some(row) => {
                     head(ui, ctx, row, &mut event);
-                    facts(ui, ctx, row, counts);
-                    conditions(ui, ctx, row);
-                    taints(ui, ctx, row);
-                    not_shown(ui, &ctx.theme);
+                    pane_tabs(ui, &ctx.theme, tab);
+                    match tab {
+                        ObjectTab::Overview => {
+                            facts(ui, ctx, row, counts);
+                            conditions(ui, ctx, row);
+                            taints(ui, ctx, row);
+                            not_shown(ui, &ctx.theme);
+                        }
+                        ObjectTab::Metrics => pane_body(ui, spacing, metrics),
+                    }
                 }
                 None => gone(ui, &ctx.theme, key, &mut event),
             }
@@ -296,8 +305,8 @@ fn not_shown(ui: &mut Ui, theme: &Theme) {
         ui.add(
             egui::Label::new(
                 RichText::new(
-                    "CPU and memory use and requests are not shown: they need metrics, which \
-                     this build does not read. Labels are not read yet either.",
+                    "CPU and memory use are on the Metrics tab. Requests are not shown, and \
+                     labels are not read yet.",
                 )
                 .size(12.0)
                 .color(theme.palette.ink_3),

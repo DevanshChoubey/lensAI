@@ -32,6 +32,7 @@ mod tests_detail;
 #[cfg(test)]
 mod tests_wiring;
 
+use super::metrics::object_tab::{ObjectMetricsTab, ObjectTab, Open, Subject};
 use super::side_pane::{self, Pane};
 use super::states::{self, Body};
 use super::table::{self, Sort};
@@ -105,6 +106,10 @@ pub(crate) struct State {
     open: bool,
     /// Esc was pressed: close the detail.
     close_detail: bool,
+    /// Overview or Metrics in a workload's or claim's detail (Wave 17).
+    tab: ObjectTab,
+    /// That detail's Metrics tab.
+    metrics: ObjectMetricsTab,
 }
 
 impl State {
@@ -184,6 +189,8 @@ impl Default for State {
             step: 0,
             open: false,
             close_detail: false,
+            tab: ObjectTab::Overview,
+            metrics: ObjectMetricsTab::default(),
         }
     }
 }
@@ -282,7 +289,25 @@ fn body(
         let read = feeds
             .kind_detail
             .filter(|read| key.object().as_ref() == Some(&read.target));
-        match detail::show(ui, ctx, list, &key, row, read) {
+        let shared: &ContentCtx<'_> = ctx;
+        let (tab, tab_state, asks) = (&mut state.tab, &mut state.metrics, &mut *out);
+        let created = row.and_then(|r| r.created);
+        let metrics = metrics_subject(list)
+            .zip(key.object())
+            .map(move |(subject, target)| {
+                let draw = move |ui: &mut Ui| {
+                    let open = Open {
+                        api: feeds.api,
+                        target,
+                        subject,
+                        started: subject.started(created),
+                        pods_now: None,
+                    };
+                    tab_state.show_in(ui, shared, open, asks);
+                };
+                (tab, draw)
+            });
+        match detail::show(ui, shared, list, &key, row, read, metrics) {
             Some(detail::Event::Open(target)) => out.push(Request::Open(target)),
             Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
             Some(detail::Event::Forward(target)) => out.push(Request::Forward(target)),
@@ -291,6 +316,25 @@ fn body(
     });
     if let Some(event) = event {
         state.pane.apply(event);
+    }
+}
+
+/// The lists whose detail has a Metrics tab (Wave 17): workloads and claims.
+fn metrics_subject(list: KindList) -> Option<Subject> {
+    match list {
+        KindList::StatefulSets | KindList::DaemonSets => Some(Subject::Workload),
+        KindList::VolumeClaims => Some(Subject::Claim),
+        KindList::Jobs
+        | KindList::CronJobs
+        | KindList::Services
+        | KindList::Ingresses
+        | KindList::NetworkPolicies
+        | KindList::ConfigMaps
+        | KindList::Autoscalers
+        | KindList::Volumes
+        | KindList::StorageClasses
+        | KindList::ServiceAccounts
+        | KindList::Roles => None,
     }
 }
 

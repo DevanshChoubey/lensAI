@@ -40,6 +40,9 @@ use io::scope_namespace;
 mod io_wave4;
 mod metrics;
 mod metrics_demo;
+mod metrics_demo_objects;
+mod metrics_range;
+mod metrics_scenarios;
 #[cfg(test)]
 mod test_hooks;
 #[cfg(test)]
@@ -433,9 +436,14 @@ impl ClusterBackend for FixtureBackend {
         range: lensai_core::MetricRange,
     ) -> BoxFuture<QueryResult<crate::metrics::RangeReply>> {
         let result = match self.scenario(context) {
-            Some(scenario) => {
-                metrics::query_range(scenario, context, &endpoint, query, &metric_target, range)
-            }
+            Some(scenario) => metrics_range::query_range(
+                scenario,
+                context,
+                &endpoint,
+                query,
+                &metric_target,
+                range,
+            ),
             None => QueryResult::Error(unknown_context_error(target(context, None, "Prometheus"))),
         };
         Box::pin(async move { result })
@@ -444,6 +452,25 @@ impl ClusterBackend for FixtureBackend {
     fn pod_usage_now(&self, pod: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::PodUsage>> {
         let result = match self.scenario_for(pod) {
             Ok(scenario) => metrics::usage_now(scenario, pod),
+            Err(error) => QueryResult::Error(*error),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn workload_pods(
+        &self,
+        workload: &ObjectRef,
+    ) -> BoxFuture<QueryResult<lensai_core::WorkloadResolution>> {
+        let result = match self.scenario_for(workload) {
+            Ok(scenario) => metrics_range::workload_pods(scenario, workload),
+            Err(error) => QueryResult::Error(*error),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn pvc_facts(&self, claim: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::PvcFacts>> {
+        let result = match self.scenario_for(claim) {
+            Ok(scenario) => metrics_range::pvc_facts(scenario, claim),
             Err(error) => QueryResult::Error(*error),
         };
         Box::pin(async move { result })
