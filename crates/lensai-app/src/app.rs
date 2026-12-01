@@ -279,6 +279,18 @@ impl App {
         }
     }
 
+    /// Hands `request` over as an operator screen would (tests only: the backstops behind controls
+    /// a screen no longer draws).
+    #[cfg(test)]
+    pub(crate) fn request_ops(&mut self, request: crate::screens::ops::OpsRequest) {
+        match &mut self.mode {
+            Mode::Unavailable(_) => {}
+            Mode::Running(r) => {
+                r.ops_request(request);
+            }
+        }
+    }
+
     /// The screen on show (tests only).
     #[cfg(test)]
     pub(crate) fn current_nav(&self) -> Option<crate::shell::NavItem> {
@@ -725,6 +737,8 @@ mod tests_w15_filter;
 mod tests_w17_filter;
 #[cfg(test)]
 mod tests_w17_filter_ops;
+#[cfg(test)]
+mod tests_w17_keys;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

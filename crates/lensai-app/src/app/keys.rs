@@ -116,14 +116,16 @@ impl Running {
             }
             Screen::Deployments => Some(Scope::Deployments),
             Screen::Nodes => Some(Scope::Nodes),
-            // Namespaces has no row keys yet; it takes the generic lists' scope for `/`.
+            // Namespaces takes the generic lists' keys: rows, Enter (scope to it) and `/`. With no
+            // context open the tab shows only the context picker: no list to take them.
+            Screen::Namespaces if self.current.is_some() => Some(Scope::Kinds),
             Screen::Kind(_)
-            | Screen::Namespaces
             | Screen::Secrets
             | Screen::CustomResources
             | Screen::Helm
             | Screen::Ops(_) => Some(Scope::Kinds),
             Screen::Pods
+            | Screen::Namespaces
             | Screen::Events
             | Screen::Problems
             | Screen::Overview
