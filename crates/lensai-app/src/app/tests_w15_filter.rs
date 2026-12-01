@@ -104,7 +104,8 @@ fn argo_matches_the_name() {
     let mut h = argo();
     filter(&mut h, "Filter applications", "check");
     h.get_by_label("1 of 7");
-    h.get_by_label("checkout");
+    // Wave 20: the text also names the namespace `checkout`, which the list offers; the row too.
+    assert!(h.query_all_by_label("checkout").count() >= 1);
     assert!(!shown(&h, "catalog"));
 }
 

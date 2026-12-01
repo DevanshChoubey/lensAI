@@ -1,13 +1,18 @@
 //! The Pods list's checkbox column, "Delete selected" and Columns button (the mock's `podChk`,
 //! `podChkAll`, `colToggle` and the `bulk-delete` confirmation).
 //!
+//! Wave 19: the bulk bar ("N selected · Delete N pods… · Clear") appears only once a row is ticked
+//! (U10), a protected context has no tick column and no bulk button, and "N columns hidden"
+//! sits by Columns (U1).
+//!
 //! Ticking a box never opens the pane and never selects the row. "Delete selected" asks once per
 //! ticked pod, each time through the normal confirmation bound to that pod; Cancel stops the
 //! rest and leaves the pods not yet confirmed ticked (rule A4: one confirmation per object).
 
 use crate::theme::{self, Theme};
 use egui::{Align, Layout, RichText, Ui, WidgetInfo, WidgetType};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::time::SystemTime;
 
 /// A pod as (namespace, name).
 pub(super) type PodKey = (String, String);
@@ -33,6 +38,12 @@ pub(in crate::screens) struct Bulk {
     /// Why the open context does not offer a pod delete (the production gate's words, rule
     /// A11), set by the app each frame; `None` when it does.
     refused: Option<String>,
+    /// Pods whose delete was confirmed, and when the list first saw it: they stay in the list,
+    /// struck through, until the watch removes them (U31). `None` until the next draw stamps it
+    /// with the injected clock.
+    sent: BTreeMap<PodKey, Option<SystemTime>>,
+    /// Whether the open context ever answered a read; says which words a failed read gets (U14).
+    read_once: bool,
 }
 
 impl Bulk {
@@ -59,6 +70,10 @@ impl Bulk {
     /// The confirmation for `pod` closed. If it was the one asked for: confirmed pods are
     /// unticked; a cancel stops the rest, which stay ticked.
     pub(in crate::screens) fn ended(&mut self, pod: &PodKey, done: bool) {
+        if done {
+            // A delete confirmed from here or from the pod's own pane is sent now (U31).
+            self.sent.entry(pod.clone()).or_insert(None);
+        }
         if self.asked.as_ref() != Some(pod) {
             return;
         }
@@ -80,8 +95,39 @@ impl Bulk {
         self.refused.as_deref()
     }
 
+    /// Notes that a read was answered in this context.
+    pub(super) fn mark_read(&mut self) {
+        self.read_once = true;
+    }
+
+    /// Whether this context ever answered a read.
+    pub(super) fn read_once(&self) -> bool {
+        self.read_once
+    }
+
+    /// Stamps the deletes sent since the last draw with `now`, and forgets those the watch has
+    /// removed (their pod is not among `rows`).
+    pub(super) fn settle_sent<'a>(
+        &mut self,
+        now: SystemTime,
+        rows: impl Iterator<Item = &'a PodKey>,
+    ) {
+        let present: BTreeSet<&PodKey> = rows.collect();
+        self.sent.retain(|key, _| present.contains(key));
+        for at in self.sent.values_mut() {
+            at.get_or_insert(now);
+        }
+    }
+
+    /// When the delete of `pod` was sent, if it was and the watch has not removed the pod yet.
+    pub(super) fn sent_at(&self, pod: &PodKey) -> Option<SystemTime> {
+        self.sent.get(pod).copied().flatten()
+    }
+
     /// Forgets everything about ticks and the queue (another context is open).
     pub(in crate::screens) fn clear(&mut self) {
+        self.sent.clear();
+        self.read_once = false;
         self.ticked.clear();
         self.queue.clear();
         self.asked = None;
@@ -106,56 +152,93 @@ impl Bulk {
     }
 }
 
-/// The Columns and Delete selected buttons. Pressing "Delete selected" is recorded in `bulk`; the
-/// app asks the confirmations. `wide`: right-aligned on the filter's row (the mock's order,
-/// Columns then Delete); otherwise left-aligned on a row of their own.
-pub(super) fn toolbar(ui: &mut Ui, theme: &Theme, bulk: &mut Bulk, wide: bool) {
+/// The toolbar: Columns, "N columns hidden" and, once a pod is ticked, the bulk bar. Pressing
+/// "Delete N pods…" is recorded in `bulk`; the app asks the confirmations. `wide`: right-aligned
+/// on the filter's row (Columns rightmost); otherwise left-aligned on a row of their own.
+/// `hidden_for_width` names the columns the window is too narrow for.
+pub(super) fn toolbar(
+    ui: &mut Ui,
+    theme: &Theme,
+    bulk: &mut Bulk,
+    wide: bool,
+    hidden_for_width: &[&str],
+) {
     let layout = if wide {
         Layout::right_to_left(Align::Center)
     } else {
         Layout::left_to_right(Align::Center)
     };
     ui.with_layout(layout, |ui| {
-        let columns = if wide {
-            delete_button(ui, theme, bulk);
-            columns_button(ui, bulk)
-        } else {
-            let columns = columns_button(ui, bulk);
-            delete_button(ui, theme, bulk);
-            columns
-        };
+        let columns = columns_button(ui, bulk);
+        hidden_chip(ui, theme, bulk, hidden_for_width);
+        if bulk.refused.is_none() && !bulk.ticked.is_empty() {
+            bulk_bar(ui, theme, bulk);
+        }
         if bulk.cols_open {
-            popover(ui, theme, bulk, &columns, wide);
+            popover(ui, theme, bulk, &columns, wide, hidden_for_width);
         }
     });
 }
 
-fn delete_button(ui: &mut Ui, theme: &Theme, bulk: &mut Bulk) {
+/// "N columns hidden": opens Columns, which says which (U1).
+fn hidden_chip(ui: &mut Ui, theme: &Theme, bulk: &mut Bulk, hidden: &[&str]) {
+    if hidden.is_empty() {
+        return;
+    }
+    let p = theme.palette;
+    let words = match hidden.len() {
+        1 => "1 column hidden".to_owned(),
+        n => format!("{n} columns hidden"),
+    };
+    let chip = ui
+        .add(egui::Button::new(RichText::new(words.clone()).size(12.0).color(p.ink_2)).frame(false))
+        .on_hover_text("Hidden because the window is too narrow. Opens Columns.");
+    chip.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, words.clone()));
+    if chip.clicked() {
+        bulk.cols_open = true;
+    }
+}
+
+/// "N selected · Delete N pods… · Clear" (U10), drawn only while something is ticked and the
+/// context allows a delete.
+fn bulk_bar(ui: &mut Ui, theme: &Theme, bulk: &mut Bulk) {
     let p = theme.palette;
     let count = bulk.ticked.len();
-    let refused = bulk.refused.clone();
-    let enabled = count > 0 && refused.is_none();
-    let word = if count > 0 {
-        format!("{}  Delete selected ({count})", theme::icons::TRASH)
+    let pods = if count == 1 { "pod" } else { "pods" };
+    // Right to left in the wide row: Clear is drawn first so the bar reads in order.
+    let right_to_left = ui.layout().main_dir() == egui::Direction::RightToLeft;
+    let clear = |ui: &mut Ui, bulk: &mut Bulk| {
+        let r = ui.add(egui::Button::new(RichText::new("Clear").color(p.ink_2)).frame(false));
+        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Clear selection"));
+        if r.clicked() {
+            bulk.ticked.clear();
+        }
+    };
+    let delete = |ui: &mut Ui, bulk: &mut Bulk| {
+        let word = format!("{}  Delete {count} {pods}\u{2026}", theme::icons::TRASH);
+        let r = ui
+            .add(egui::Button::new(RichText::new(word).color(p.bad)))
+            .on_hover_text("Each selected pod asks for its own confirmation");
+        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Delete selected"));
+        if r.clicked() {
+            bulk.requested = true;
+        }
+    };
+    let said = |ui: &mut Ui| {
+        ui.label(
+            RichText::new(format!("{count} selected"))
+                .size(12.0)
+                .color(p.ink_2),
+        );
+    };
+    if right_to_left {
+        clear(ui, bulk);
+        delete(ui, bulk);
+        said(ui);
     } else {
-        format!("{}  Delete selected", theme::icons::TRASH)
-    };
-    let colour = if enabled { p.bad } else { p.ink_3 };
-    let hover = match &refused {
-        Some(reason) => reason.as_str(),
-        None if enabled => "Each selected pod asks for its own confirmation",
-        None => "Tick pods to delete them",
-    };
-    let response = ui
-        .add_enabled(
-            enabled,
-            egui::Button::new(RichText::new(word).color(colour)),
-        )
-        .on_hover_text(hover)
-        .on_disabled_hover_text(hover);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, "Delete selected"));
-    if response.clicked() {
-        bulk.requested = true;
+        said(ui);
+        delete(ui, bulk);
+        clear(ui, bulk);
     }
 }
 
@@ -172,7 +255,14 @@ fn columns_button(ui: &mut Ui, bulk: &mut Bulk) -> egui::Response {
 }
 
 /// The "Show columns" popover under the Columns button; a click elsewhere closes it.
-fn popover(ui: &Ui, theme: &Theme, bulk: &mut Bulk, anchor: &egui::Response, wide: bool) {
+fn popover(
+    ui: &Ui,
+    theme: &Theme,
+    bulk: &mut Bulk,
+    anchor: &egui::Response,
+    wide: bool,
+    hidden_for_width: &[&str],
+) {
     let p = theme.palette;
     let area = egui::Area::new(egui::Id::new("pods-columns-popover"))
         .order(egui::Order::Foreground)
@@ -197,6 +287,16 @@ fn popover(ui: &Ui, theme: &Theme, bulk: &mut Bulk, anchor: &egui::Response, wid
                 .show(ui, |ui| {
                     ui.set_min_width(164.0);
                     ui.label(RichText::new("Show columns").size(11.0).color(p.ink_3));
+                    if !hidden_for_width.is_empty() {
+                        ui.label(
+                            RichText::new(format!(
+                                "Hidden for width: {}",
+                                hidden_for_width.join(", ")
+                            ))
+                            .size(11.0)
+                            .color(p.warn),
+                        );
+                    }
                     for (index, label) in OPTIONAL {
                         let mut shown = !bulk.hidden.contains(&index);
                         if ui.checkbox(&mut shown, label).changed() {

@@ -1,7 +1,7 @@
 //! A virtualised table (rule D10): only the rows in view are laid out, however many there are.
 //! It follows `.t` in `design/mock/index.html`: sticky header in `ink-3` 12 px, 10 px cell
-//! padding, a 1 px rule under each row, hover on `sheet-2`, selection on `accent-soft` with a
-//! 2 px accent bar on the left.
+//! padding, a 1 px rule under each row, hover on `sheet-2`, selection on a neutral fill (`sheet-3`)
+//! with a 3 px accent bar on the left (Wave 19, U4).
 //!
 //! The table knows nothing about pods. It lays out columns, draws the header and the row
 //! chrome, and calls back for each visible cell. Sorting is the caller's: the table reports a
@@ -18,8 +18,27 @@ const COMPACT_ROW_HEIGHT: f32 = 38.0;
 /// `html[data-density="comfortable"] .t td`), 8 px more than compact.
 const COMFORTABLE_ROW_HEIGHT: f32 = 46.0;
 
+/// Height of one row in the Compact row setting (Wave 19, U19: the mock's `rowh=28`).
+const DENSE_ROW_HEIGHT: f32 = 28.0;
+
 fn density_id() -> egui::Id {
     egui::Id::new("lens-table-density")
+}
+
+fn dense_id() -> egui::Id {
+    egui::Id::new("lens-table-dense")
+}
+
+/// Turns the Compact row setting (28 px rows) on or off for every table in this egui context
+/// (Wave 19, U19). Off is today's height, whatever [`set_density`] says. It is named for the
+/// mock's "Compact" setting; [`Density::Compact`] is the 38 px height that was already the
+/// default, which is why this is its own flag. The Settings toggle for it is not built yet.
+#[allow(
+    dead_code,
+    reason = "Settings > Appearance (area E) turns the Compact row on; the flag is the model"
+)]
+pub(crate) fn set_dense(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(dense_id(), on));
 }
 
 /// Sets the row density every table in this egui context draws with (Settings > Appearance).
@@ -29,6 +48,12 @@ pub(crate) fn set_density(ctx: &egui::Context, density: Density) {
 
 /// Height of one body row at the density in force; compact until [`set_density`] says otherwise.
 pub(crate) fn row_height(ctx: &egui::Context) -> f32 {
+    if ctx
+        .data(|d| d.get_temp::<bool>(dense_id()))
+        .unwrap_or(false)
+    {
+        return DENSE_ROW_HEIGHT;
+    }
     match ctx
         .data(|d| d.get_temp::<Density>(density_id()))
         .unwrap_or(Density::Compact)
@@ -74,6 +99,34 @@ pub(super) fn drop_optional(columns: &mut [Column]) {
             *width *= NARROWED_KEEP;
         }
     }
+}
+
+/// Drops whole columns, in the order `order` names them, until the enabled ones fit `width`
+/// (Wave 19, U1). A column is never narrowed or cut, so no figure is ever clipped; the flexible
+/// column counts at its minimum. Returns the columns it turned off, in the order they went, for
+/// "N columns hidden". Columns not named in `order` (the name) are never dropped. Re-runs every
+/// frame, so a resize brings them back in the reverse order.
+pub(super) fn drop_by_priority(columns: &mut [Column], order: &[usize], width: f32) -> Vec<usize> {
+    let needed = |columns: &[Column]| -> f32 {
+        columns
+            .iter()
+            .filter(|c| c.enabled)
+            .map(|c| c.width.unwrap_or(c.min_width))
+            .sum()
+    };
+    let mut hidden = Vec::new();
+    for index in order {
+        if needed(columns) <= width {
+            break;
+        }
+        if let Some(column) = columns.get_mut(*index)
+            && column.enabled
+        {
+            column.enabled = false;
+            hidden.push(*index);
+        }
+    }
+    hidden
 }
 
 /// What a column sort is set to.
@@ -325,8 +378,10 @@ fn paint_row(ui: &Ui, theme: &Theme, rect: Rect, selected: bool, hovered: bool) 
     let p = &theme.palette;
     let painter = ui.painter();
     if selected {
-        painter.rect_filled(rect, 0.0, p.accent_soft);
-        let bar = Rect::from_min_size(rect.min, vec2(2.0, rect.height()));
+        // U4: a neutral fill and a 3 px accent bar, so a selection does not read as an error
+        // (`--sheet-3` is `p.sheet_3`; area A's new theme token will replace this local choice).
+        painter.rect_filled(rect, 0.0, p.sheet_3);
+        let bar = Rect::from_min_size(rect.min, vec2(3.0, rect.height()));
         painter.rect_filled(bar, 0.0, p.accent);
     } else if hovered {
         painter.rect_filled(rect, 0.0, p.sheet_2);
@@ -441,6 +496,51 @@ mod tests {
         assert_eq!(visible_columns(&columns, 299.0), vec![0, 1]);
         // Nothing optional left to drop: the rest stay, the window just clips.
         assert_eq!(visible_columns(&columns, 10.0), vec![0, 1]);
+    }
+
+    // provenance: derived from U1 (design/mock/NOTES.md, Wave 19): whole columns drop in a fixed
+    // order until the rest fit, never cut; arithmetic on the widths below (min of the flexible
+    // column 100, fixed 100 each).
+    #[test]
+    fn columns_drop_whole_in_priority_order_and_return_when_there_is_room() {
+        let mut columns = [
+            col(None, false),
+            col(Some(100.0), false),
+            col(Some(100.0), false),
+            col(Some(100.0), false),
+        ];
+        // Drop 3 first, then 2.
+        let order = [3, 2];
+        assert_eq!(
+            drop_by_priority(&mut columns, &order, 400.0),
+            Vec::<usize>::new()
+        );
+        assert_eq!(drop_by_priority(&mut columns, &order, 399.0), vec![3]);
+        assert!(!columns[3].enabled && columns[2].enabled);
+        let mut again = [
+            col(None, false),
+            col(Some(100.0), false),
+            col(Some(100.0), false),
+            col(Some(100.0), false),
+        ];
+        assert_eq!(drop_by_priority(&mut again, &order, 250.0), vec![3, 2]);
+        // The name column is not in the order and stays.
+        assert_eq!(
+            drop_by_priority(&mut again, &order, 10.0),
+            Vec::<usize>::new()
+        );
+        assert!(again[0].enabled && again[1].enabled);
+    }
+
+    // provenance: derived from U19 (rowh=28) and U4 (the dense flag is local; off is today's).
+    #[test]
+    fn the_compact_setting_is_28_px_and_off_keeps_todays_height() {
+        let ctx = egui::Context::default();
+        assert!((row_height(&ctx) - 38.0).abs() < f32::EPSILON);
+        set_dense(&ctx, true);
+        assert!((row_height(&ctx) - 28.0).abs() < f32::EPSILON);
+        set_dense(&ctx, false);
+        assert!((row_height(&ctx) - 38.0).abs() < f32::EPSILON);
     }
 
     #[test]
