@@ -1286,6 +1286,9 @@ The `-off` shots match the pre-wave mock pixel for pixel except the Overview pod
 
 ### Owner decisions (recommendation first)
 
+All eight approved by the owner as recommended, 2026-12-01, together with every row U1 to U32. For decision 5 the
+build uses the recommended two lines (dropped watch, first read), not the single line the mock draws.
+
 1. **Crest colour (U25).** The owner approved the raspberry lead in Wave 18 and it stays the default. The review
    recommends a neutral crest, because a raspberry shimmer next to the raspberry selection and pink-ish error colour
    adds to finding 4. Now that U4 takes raspberry off the selected row and off dark `--bad`, the collision is smaller.
