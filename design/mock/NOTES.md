@@ -1155,6 +1155,8 @@ two styles can be compared:
 - Examples: `#screen=pods&load=label`, `#screen=pods&sel=5&load=label`, `#screen=overview&load=partial`,
   `#screen=pods&sel=5&detailTab=metrics&podmet=loading&pane=expanded`, `#screen=pods&load=label&loadstyle=old`,
   `#screen=settings&setPane=appearance&motion=reduce`, `#screen=pods&load=label&shimmerAt=0.42`.
+- Charts reading again (decisions 10 and 11): `podmet=` or `objmet=` `reread` (4 s), `rereadslow` (17 s) and
+  `rereadlost`, for example `#screen=pods&sel=5&detailTab=metrics&pane=expanded&podmet=rereadslow`.
 
 ### Shots (`design/mock-shots-w18/`, 1440x900, crest pinned at 0.45)
 
@@ -1163,7 +1165,8 @@ two styles can be compared:
 09 Overview partly read; 10 pod metrics charts loading (light, dark); 11 node metrics loading; 12 logs (light, dark);
 13 Helm release pane (light, dark); 14 YAML; 15 Topology connecting; 16 Assistant reading; 17 Settings, Reduce motion
 (light, dark); 18 Services list; 19 Overview old style; 20 pod pane at 17 s, timed out; 21 the Mock states panel; 22 pods first read
-with Reduce motion (light, dark).
+with Reduce motion (light, dark). 23 pod metrics reading again (light, dark); 24 the same at 17 s, no answer yet; 25 read again
+lost, charts kept; 26 deployment metrics reading again.
 Frame strip: `f1` to `f4` are the pods list at phases 0.30, 0.42, 0.54 and 0.66, and `f0` stacks them.
 
 ### Owner decisions (recommendation first)
@@ -1190,6 +1193,18 @@ Frame strip: `f1` to `f4` are the pods list at phases 0.30, 0.42, 0.54 and 0.66,
 9. **States left without a skeleton.** First detection (Welcome), sign-in, lock, Twin investigating, the terminal,
    Connections and confirmations keep their current text or progress. Recommended: keep them, because each already
    says what it is waiting for and none of them is a grid of values being read.
+10. **Charts reading again (same range), waiting for owner review (2026-12-01).** Found while building the chart
+    skeletons: on Read again or a step refresh with the same range, the drawn charts stay and nothing said a read was in
+    flight, so a hung re-read was silent. Proposed: the charts stay exactly as drawn (source lines keep their own
+    "sampled" time) and one marker sits under the History header: "Reading again · history as read at 14:04:10 · 4 s",
+    with "Charts stay as last read until the new answer arrives." It counts from the request and from 15 s turns amber
+    with ". No answer from the API server yet", as the first-read label does. The cached notice is not shown while
+    reading. A range change is still a new question and gets the skeleton. Recommended: this marker, because it is the
+    list rule applied to charts. The other option is to replace the charts with the skeleton on every re-read.
+11. **A lost re-read.** Recommended: keep the charts and put "History was not read again. The request stopped before
+    Prometheus answered. The charts below are as read at 14:04:10, not now." with Read again above them, since the
+    charts are still true for their time. The other option is the current build behaviour: replace them with the
+    "History was not read" card and draw nothing.
 
 ## Limitations of the mock
 
