@@ -99,11 +99,12 @@ pub use mcp::{
     PullRequestDraft,
 };
 pub use metrics::{
-    Exporter, ExporterCheck, ForwardedPod, MAX_POINTS, MAX_SERIES, MIN_STEP_SECONDS, MetricGap,
-    MetricPoint, MetricQuery, MetricRange, MetricScope, MetricSeries, MetricSource, MetricTarget,
-    MetricUnit, MetricsSource, MetricsSourceStatus, MetricsSourceView, MetricsTransport,
-    PortForwardAccess, PrometheusCandidate, PrometheusEndpoint, PrometheusFlavour, ReplacedPod,
-    STEP_LADDER, UnreachableCause,
+    ClaimPhase, Exporter, ExporterCheck, ForwardedPod, MAX_POINTS, MAX_SERIES, MIN_STEP_SECONDS,
+    MetricGap, MetricPoint, MetricQuery, MetricRange, MetricScope, MetricSeries, MetricSource,
+    MetricTarget, MetricUnit, MetricsSource, MetricsSourceStatus, MetricsSourceView,
+    MetricsTransport, NodeNow, PodNow, PodOwnerKind, PortForwardAccess, PrometheusCandidate,
+    PrometheusEndpoint, PrometheusFlavour, PvcFacts, ReplacedPod, STEP_LADDER, ShownUnit,
+    UnreachableCause, WorkloadNow, WorkloadOwners, WorkloadPod, WorkloadResolution,
 };
 pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,

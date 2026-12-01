@@ -10,7 +10,13 @@ use crate::ObjectRef;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod objects;
+mod shown;
 mod view;
+pub use objects::{
+    ClaimPhase, NodeNow, PodNow, PvcFacts, WorkloadNow, WorkloadPod, WorkloadResolution,
+};
+pub use shown::ShownUnit;
 pub use view::{ExporterCheck, ForwardedPod, MetricsSourceView, ReplacedPod, UnreachableCause};
 
 /// The unit a metric's integers are in.
@@ -121,6 +127,15 @@ pub enum MetricQuery {
     FsRead,
     /// Container file system writes (cAdvisor), bytes per second.
     FsWrite,
+    /// Pod file system reads (cAdvisor), bytes per second, summed over the pod's containers by
+    /// the query itself (the pod tab's "Filesystem I/O", Wave 17).
+    PodFsRead,
+    /// Pod file system writes (cAdvisor), bytes per second, summed over the pod's containers by
+    /// the query itself.
+    PodFsWrite,
+    /// The owner kube-state-metrics records for each pod (`kube_pod_owner`), a 0/1 gauge with
+    /// the owner in its labels. Workload charts join on it (owner decision 21); probed, not drawn.
+    PodOwners,
     /// Node CPU in use (node-exporter), millicores.
     CpuUsed,
     /// Node memory available (node-exporter), bytes.
@@ -137,7 +152,7 @@ pub enum MetricQuery {
 
 impl MetricQuery {
     /// Every query, in declaration order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::CpuUsage,
         Self::MemoryWorkingSet,
         Self::Restarts,
@@ -153,6 +168,9 @@ impl MetricQuery {
         Self::PodCount,
         Self::VolumeUsedBytes,
         Self::VolumeCapacityBytes,
+        Self::PodFsRead,
+        Self::PodFsWrite,
+        Self::PodOwners,
     ];
 
     /// The stable name used by tools and settings.
@@ -168,6 +186,9 @@ impl MetricQuery {
             Self::NetTx => "net_tx",
             Self::FsRead => "fs_read",
             Self::FsWrite => "fs_write",
+            Self::PodFsRead => "pod_fs_read",
+            Self::PodFsWrite => "pod_fs_write",
+            Self::PodOwners => "pod_owners",
             Self::CpuUsed => "node_cpu_used",
             Self::MemAvailable => "node_mem_available",
             Self::FsFree => "node_fs_free",
@@ -193,10 +214,41 @@ impl MetricQuery {
             | Self::FsFree
             | Self::VolumeUsedBytes
             | Self::VolumeCapacityBytes => MetricUnit::Bytes,
-            Self::NetRx | Self::NetTx | Self::FsRead | Self::FsWrite => MetricUnit::BytesPerSecond,
-            Self::Restarts | Self::OomKills | Self::LastTerminatedReason | Self::PodCount => {
-                MetricUnit::Count
-            }
+            Self::NetRx
+            | Self::NetTx
+            | Self::FsRead
+            | Self::FsWrite
+            | Self::PodFsRead
+            | Self::PodFsWrite => MetricUnit::BytesPerSecond,
+            Self::Restarts
+            | Self::OomKills
+            | Self::LastTerminatedReason
+            | Self::PodCount
+            | Self::PodOwners => MetricUnit::Count,
+        }
+    }
+
+    /// How its values are shown (Wave 17): MiB and GiB in the direction that never shows more
+    /// room than there is (owner decision 25), bytes per second as KiB/s.
+    #[must_use]
+    pub fn shown(self) -> ShownUnit {
+        match self {
+            Self::CpuUsage | Self::CpuUsed => ShownUnit::Millicores,
+            Self::MemoryWorkingSet => ShownUnit::MibUp,
+            Self::MemAvailable => ShownUnit::MibDown,
+            Self::FsFree | Self::VolumeCapacityBytes => ShownUnit::GibTenthsDown,
+            Self::VolumeUsedBytes => ShownUnit::GibTenthsUp,
+            Self::NetRx
+            | Self::NetTx
+            | Self::FsRead
+            | Self::FsWrite
+            | Self::PodFsRead
+            | Self::PodFsWrite => ShownUnit::KibPerSecond,
+            Self::Restarts
+            | Self::OomKills
+            | Self::LastTerminatedReason
+            | Self::PodCount
+            | Self::PodOwners => ShownUnit::Count,
         }
     }
 
@@ -212,7 +264,10 @@ impl MetricQuery {
             | Self::NetRx
             | Self::NetTx
             | Self::FsRead
-            | Self::FsWrite => MetricScope::Pod,
+            | Self::FsWrite
+            | Self::PodFsRead
+            | Self::PodFsWrite
+            | Self::PodOwners => MetricScope::Pod,
             Self::CpuUsed | Self::MemAvailable | Self::FsFree | Self::PodCount => MetricScope::Node,
             Self::VolumeUsedBytes | Self::VolumeCapacityBytes => MetricScope::Pvc,
         }
@@ -227,14 +282,55 @@ impl MetricQuery {
             | Self::NetRx
             | Self::NetTx
             | Self::FsRead
-            | Self::FsWrite => Exporter::Cadvisor,
-            Self::Restarts | Self::OomKills | Self::LastTerminatedReason | Self::PodCount => {
-                Exporter::KubeStateMetrics
-            }
+            | Self::FsWrite
+            | Self::PodFsRead
+            | Self::PodFsWrite => Exporter::Cadvisor,
+            Self::Restarts
+            | Self::OomKills
+            | Self::LastTerminatedReason
+            | Self::PodCount
+            | Self::PodOwners => Exporter::KubeStateMetrics,
             Self::CpuUsed | Self::MemAvailable | Self::FsFree => Exporter::NodeExporter,
             Self::VolumeUsedBytes | Self::VolumeCapacityBytes => Exporter::Kubelet,
         }
     }
+}
+
+/// The kind of object kube-state-metrics names as a pod's owner (`owner_kind` of
+/// `kube_pod_owner`) for a workload's pods.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum PodOwnerKind {
+    /// A Deployment's pods are owned by its `ReplicaSet`s.
+    ReplicaSet,
+    /// A `StatefulSet` owns its pods.
+    StatefulSet,
+    /// A `DaemonSet` owns its pods.
+    DaemonSet,
+}
+
+impl PodOwnerKind {
+    /// The kind as Kubernetes writes it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ReplicaSet => "ReplicaSet",
+            Self::StatefulSet => "StatefulSet",
+            Self::DaemonSet => "DaemonSet",
+        }
+    }
+}
+
+/// A workload with its pods' owners resolved through the API's owner references (owner decision
+/// 21): for a Deployment, every `ReplicaSet` it controls; for a `StatefulSet` or `DaemonSet`, the
+/// workload itself. Never resolved by matching names.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct WorkloadOwners {
+    /// The workload.
+    pub workload: ObjectRef,
+    /// What owns its pods.
+    pub owner_kind: PodOwnerKind,
+    /// The owners' names, sorted. Never empty in a query (an empty set is refused, not sent).
+    pub owners: Vec<String>,
 }
 
 /// What a metric is asked about.
@@ -242,9 +338,14 @@ impl MetricQuery {
 pub enum MetricTarget {
     /// One pod.
     Pod(ObjectRef),
-    /// A workload: the pod query summed over the pods the engine resolves through owners (IR-3),
-    /// never by name match.
+    /// A workload whose owners are not resolved yet: refused by the query table (pods are never
+    /// matched by name). Resolve it into [`MetricTarget::WorkloadPods`] first.
     Workload(ObjectRef),
+    /// A workload's pods, one series per pod, joined through `kube_pod_owner`.
+    WorkloadPods(WorkloadOwners),
+    /// A workload's own total over every pod `kube_pod_owner` attributes to it, drawn or not:
+    /// the chart header's "workload total", never a sum of drawn lines (owner decision 21).
+    WorkloadTotal(WorkloadOwners),
     /// One node, by name.
     Node(String),
     /// One `PersistentVolumeClaim`.
@@ -256,7 +357,9 @@ impl MetricTarget {
     #[must_use]
     pub fn scope(&self) -> MetricScope {
         match self {
-            Self::Pod(_) | Self::Workload(_) => MetricScope::Pod,
+            Self::Pod(_) | Self::Workload(_) | Self::WorkloadPods(_) | Self::WorkloadTotal(_) => {
+                MetricScope::Pod
+            }
             Self::Node(_) => MetricScope::Node,
             Self::Pvc(_) => MetricScope::Pvc,
         }
