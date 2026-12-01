@@ -6,8 +6,8 @@
 //! and applies both themes to an egui context, and [`apply`] applies one.
 
 use egui::{
-    Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Shadow,
-    Stroke, Style, TextStyle, Vec2, Visuals,
+    Color32, Context, CornerRadius, CursorIcon, FontData, FontDefinitions, FontFamily, FontId,
+    Margin, Shadow, Stroke, Style, TextStyle, Vec2, Visuals,
 };
 use egui_phosphor::Variant;
 use std::collections::BTreeMap;
@@ -45,6 +45,7 @@ pub mod icons {
         SPARKLE, SQUARES_FOUR, STACK, STACK_SIMPLE, SUN, TERMINAL_WINDOW, TOOLBOX, TRASH, USERS,
         WARNING, X,
     };
+    pub use egui_phosphor::regular::{ARROWS_IN_SIMPLE, ARROWS_OUT_SIMPLE, MINUS, SQUARE};
 }
 
 /// A colour from `0xRRGGBB`.
@@ -251,27 +252,31 @@ pub const CONTEXT_COLORS: [Color32; lensai_core::COLOR_SLOTS] = [
 /// Text on a context's coloured badge (`.ring-av .av{color:#fff}`), the same in both themes.
 pub const CONTEXT_INK: Color32 = rgb(0x00FF_FFFF);
 
-/// Corner radii in points (`--r-s`, `--r-m`, `--r-l`, `--r-xl`).
+/// Corner radii in points (`--r-s`, `--r-m`, `--r-l`, `--r-xl`, and the pill).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Radii {
-    /// `--r-s`: 5.
+    /// `--r-s`: 6 (Wave 22, Y5).
     pub s: u8,
-    /// `--r-m`: 7.
+    /// `--r-m`: 8.
     pub m: u8,
-    /// `--r-l`: 10.
+    /// `--r-l`: 12.
     pub l: u8,
-    /// `--r-xl`: 14, the sheet's top-left corner.
+    /// `--r-xl`: 16, the sheet's top-left corner.
     pub xl: u8,
+    /// The pill (`border-radius:999px`): fully round buttons and fields. egui's corner radius is
+    /// a `u8`, and it clamps a radius to half the shorter side, so the largest value is "999".
+    pub pill: u8,
 }
 
 impl Radii {
     /// The mock's radii.
     pub const fn mock() -> Self {
         Self {
-            s: 5,
-            m: 7,
-            l: 10,
-            xl: 14,
+            s: 6,
+            m: 8,
+            l: 12,
+            xl: 16,
+            pill: u8::MAX,
         }
     }
 }
@@ -454,6 +459,9 @@ fn style_for(theme: &Theme) -> Style {
     visuals.window_corner_radius = CornerRadius::same(r.l);
     visuals.menu_corner_radius = CornerRadius::same(r.m);
     visuals.hyperlink_color = p.accent;
+    // Wave 22, Y7: a hand over buttons, checkboxes and selectable labels; egui leaves disabled ones
+    // and plain text on the arrow. Custom widgets: see `hand_over_clickables`.
+    visuals.interact_cursor = Some(CursorIcon::PointingHand);
     visuals.warn_fg_color = p.warn;
     visuals.error_fg_color = p.bad;
     visuals.override_text_color = None;
@@ -503,6 +511,87 @@ fn style_for(theme: &Theme) -> Style {
     style.spacing.indent = s.indent;
     style.spacing.window_margin = Margin::same(s.window_margin);
     style
+}
+
+/// Id of the list of widgets that act but keep the arrow (see [`keep_arrow`]).
+const KEEP_ARROW: &str = "keep-arrow-ids";
+
+/// Marks a widget as one that senses clicks or drags but is not a control (the bar's empty
+/// space that moves the window), so [`hand_over_clickables`] leaves the arrow over it. Call it
+/// each frame the widget is drawn.
+pub fn keep_arrow(ctx: &Context, id: egui::Id) {
+    ctx.data_mut(|d| {
+        let ids = d.get_temp_mut_or_default::<Vec<egui::Id>>(egui::Id::new(KEEP_ARROW));
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    });
+}
+
+/// The hand pointer for custom widgets (Wave 22, Y7). egui's `interact_cursor` only reaches its
+/// own `Button`; a row or tile drawn by hand with `Sense::click()` gets no hand from it. Call
+/// this once at the end of every frame: when the pointer is over an enabled widget that senses
+/// clicks, and nothing has chosen a cursor (a text field says text, a resize handle says
+/// resize, a link says hand), the hand is set. Disabled widgets and plain text keep the arrow.
+pub fn hand_over_clickables(ctx: &Context) {
+    let keep: Vec<egui::Id> = ctx
+        .data_mut(|d| d.remove_temp::<Vec<egui::Id>>(egui::Id::new(KEEP_ARROW)))
+        .unwrap_or_default();
+    if ctx.output(|o| o.cursor_icon) != CursorIcon::Default {
+        return;
+    }
+    let hovered: Vec<egui::Id> =
+        ctx.viewport(|v| v.interact_widgets.hovered.iter().copied().collect());
+    let acts = hovered.into_iter().any(|id| {
+        !keep.contains(&id)
+            && ctx
+                .read_response(id)
+                .is_some_and(|r| r.enabled() && r.sense.senses_click())
+    });
+    if acts {
+        ctx.set_cursor_icon(CursorIcon::PointingHand);
+    }
+}
+
+/// A round icon button (Wave 22, Y5): a sheet fill, a hairline edge and the 1 px soft shadow, a
+/// full pill. `glyph` is a Phosphor icon, `label` the tooltip and accessible name. The bar reuses
+/// it for its toolbar buttons.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub fn round_icon_button(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    glyph: &str,
+    label: &str,
+    size: f32,
+) -> egui::Response {
+    let p = &theme.palette;
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    if ui.is_rect_visible(rect) {
+        let radius = CornerRadius::same(theme.radii.pill);
+        let painter = ui.painter();
+        painter.add(theme.shadows.sh_1.as_shape(rect, radius));
+        let fill = if response.hovered() {
+            p.sheet_3
+        } else {
+            p.sheet
+        };
+        painter.rect_filled(rect, radius, fill);
+        painter.rect_stroke(
+            rect,
+            radius,
+            Stroke::new(1.0, p.line),
+            egui::StrokeKind::Inside,
+        );
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            glyph,
+            FontId::proportional(size * 0.5),
+            p.ink_2,
+        );
+    }
+    response.on_hover_text(label)
 }
 
 /// Apply `theme` to the egui theme slot it belongs to (dark or light). If that slot is the one in
@@ -656,15 +745,122 @@ mod tests {
         assert_eq!(
             Radii::mock(),
             Radii {
-                s: 5,
-                m: 7,
-                l: 10,
-                xl: 14
+                s: 6,
+                m: 8,
+                l: 12,
+                xl: 16,
+                pill: 255
             }
         );
         // --sh-1 light: rgba(15,20,25,.05) -> alpha 0.05 * 255 = 12.75 -> 13
         let sh = Shadows::light().sh_1;
         assert_eq!((sh.offset, sh.blur, sh.color.a()), ([0, 1], 2, 13));
+    }
+
+    fn pointer_harness(
+        add: impl FnMut(&mut egui::Ui) + 'static,
+    ) -> egui_kittest::Harness<'static, ()> {
+        let mut add = add;
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(Vec2::new(300.0, 120.0))
+            .build_ui(move |ui| {
+                add(ui);
+                hand_over_clickables(ui.ctx());
+            });
+        install(&harness.ctx);
+        harness.run();
+        harness
+    }
+
+    fn cursor_over(harness: &mut egui_kittest::Harness<'_, ()>, at: egui::Pos2) -> CursorIcon {
+        harness.hover_at(at);
+        harness.run();
+        harness.output().platform_output.cursor_icon
+    }
+
+    // provenance: derived from Wave 22 Y7 (design/mock/NOTES.md): "a hand pointer on everything
+    // that acts, the arrow on disabled controls and plain text, the text cursor in fields".
+    #[test]
+    fn the_pointer_is_a_hand_on_a_button_and_an_arrow_on_text_and_disabled_controls() {
+        let mut text = String::new();
+        let mut harness = pointer_harness(move |ui| {
+            ui.horizontal(|ui| {
+                let _ = ui.button("Act");
+                ui.add_enabled(false, egui::Button::new("Off"));
+                ui.add(egui::Label::new("Plain words").selectable(false));
+                ui.label("Copy me");
+                ui.text_edit_singleline(&mut text);
+            });
+        });
+        use egui_kittest::kittest::{NodeT, Queryable};
+        let centre = |harness: &egui_kittest::Harness<'_, ()>, label: &str| {
+            let b = harness
+                .get_by_label(label)
+                .accesskit_node()
+                .raw_bounds()
+                .expect("bounds");
+            #[expect(clippy::cast_possible_truncation, reason = "test geometry")]
+            egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32)
+        };
+        let act = centre(&harness, "Act");
+        let off = centre(&harness, "Off");
+        let plain = centre(&harness, "Plain words");
+        assert_eq!(cursor_over(&mut harness, act), CursorIcon::PointingHand);
+        assert_eq!(cursor_over(&mut harness, off), CursorIcon::Default);
+        assert_eq!(cursor_over(&mut harness, plain), CursorIcon::Default);
+        // A selectable label (egui's default, so a pod name can be copied) shows the text cursor.
+        let copy = centre(&harness, "Copy me");
+        assert_eq!(cursor_over(&mut harness, copy), CursorIcon::Text);
+        let field = harness
+            .get_by_role(egui::accesskit::Role::TextInput)
+            .accesskit_node()
+            .raw_bounds()
+            .expect("bounds");
+        #[expect(clippy::cast_possible_truncation, reason = "test geometry")]
+        let in_field = egui::pos2(
+            ((field.x0 + field.x1) / 2.0) as f32,
+            ((field.y0 + field.y1) / 2.0) as f32,
+        );
+        assert_eq!(cursor_over(&mut harness, in_field), CursorIcon::Text);
+    }
+
+    // provenance: derived from Wave 22 Y7: a row drawn by hand with `Sense::click()` acts, so it
+    // gets the hand (egui's own interact_cursor reaches only its Button); a handle that only
+    // drags, or a region marked `keep_arrow`, keeps the arrow.
+    #[test]
+    fn a_hand_drawn_clickable_gets_the_hand_and_a_marked_region_keeps_the_arrow() {
+        let mut harness = pointer_harness(|ui| {
+            let (_, row) = ui.allocate_exact_size(Vec2::new(100.0, 30.0), egui::Sense::click());
+            let _ = row;
+            let (_, bar) =
+                ui.allocate_exact_size(Vec2::new(100.0, 30.0), egui::Sense::click_and_drag());
+            keep_arrow(ui.ctx(), bar.id);
+            ui.allocate_exact_size(Vec2::new(100.0, 30.0), egui::Sense::drag());
+        });
+        let row = egui::pos2(20.0, 15.0);
+        let bar = egui::pos2(20.0, 15.0 + 30.0 + 8.0 + 15.0);
+        let handle = egui::pos2(20.0, 15.0 + 2.0 * 38.0 + 8.0);
+        assert_eq!(cursor_over(&mut harness, row), CursorIcon::PointingHand);
+        assert_eq!(cursor_over(&mut harness, bar), CursorIcon::Default);
+        assert_eq!(cursor_over(&mut harness, handle), CursorIcon::Default);
+    }
+
+    // provenance: derived from Wave 22 Y5 (design/mock/NOTES.md, "corners larger throughout"):
+    // the mock's small, medium, large and extra-large radii, and a pill that clamps to half the side.
+    #[test]
+    fn the_pill_is_the_largest_radius_and_applies_to_the_widget_corners() {
+        let r = Radii::mock();
+        assert_eq!((r.s, r.m, r.l, r.xl), (6, 8, 12, 16));
+        assert!(r.pill > r.xl);
+        let ctx = Context::default();
+        install(&ctx);
+        let style = ctx.style_of(egui::Theme::Dark);
+        assert_eq!(style.visuals.window_corner_radius, CornerRadius::same(12));
+        assert_eq!(style.visuals.menu_corner_radius, CornerRadius::same(8));
+        assert_eq!(
+            style.visuals.interact_cursor,
+            Some(CursorIcon::PointingHand)
+        );
     }
 
     #[test]

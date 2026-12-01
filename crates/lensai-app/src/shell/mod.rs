@@ -31,6 +31,7 @@ mod tab_set;
 mod tabs;
 mod time;
 mod views;
+pub mod window_frame;
 
 pub use fit::{CONTEXT_CHIP_CHARS, mid_fit, mid_label};
 pub use freshness::{

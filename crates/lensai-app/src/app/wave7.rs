@@ -600,6 +600,7 @@ impl Running {
             Change::Density(v) => self.write(|s| s.density = *v),
             Change::CompactRows(v) => self.write(|s| s.compact_rows = *v),
             Change::ReduceMotion(v) => self.write(|s| s.reduce_motion = *v),
+            Change::WindowButtons(v) => self.write(|s| s.window_buttons = *v),
             Change::LockAfter(v) => self.write(|s| s.lock_after = *v),
             Change::Provider(v) => self.write(|s| s.assistant.provider = Some(*v)),
             Change::Logs(v) => self.write(|s| s.assistant.logs = *v),

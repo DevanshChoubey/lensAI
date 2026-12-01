@@ -32,6 +32,8 @@ pub(super) fn show(
     let mut events = Vec::new();
     ui.spacing_mut().item_spacing.y = 2.0;
     ui.with_layout(Layout::top_down(Align::Center), |ui| {
+        // Wave 22, Y4: the window's dots (or the room for the system's), above Home.
+        super::window_frame::rail_dots(ui);
         icon_item(
             ui,
             theme,

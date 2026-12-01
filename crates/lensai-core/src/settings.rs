@@ -100,6 +100,28 @@ impl ReduceMotion {
 }
 
 setting! {
+    /// Where the window buttons (close, minimise, maximise) sit (Wave 22, Y4).
+    WindowButtons {
+        /// Three dots at the top of the rail.
+        Left => ("left", "Left (in the rail)"),
+        /// Three round buttons at the end of the top bar.
+        Right => ("right", "Right (end of the top bar)"),
+    }
+}
+
+impl WindowButtons {
+    /// The default for a platform: Right on Windows, Left on Linux and macOS (Wave 22, Y4).
+    pub const fn for_platform(windows: bool) -> Self {
+        if windows { Self::Right } else { Self::Left }
+    }
+
+    /// The default for the platform this build runs on.
+    pub const fn platform_default() -> Self {
+        Self::for_platform(cfg!(target_os = "windows"))
+    }
+}
+
+setting! {
     /// After this long a dropped watch turns the view stale.
     WatchReconnect {
         /// 5 seconds.
@@ -228,6 +250,9 @@ pub struct Settings {
     /// Whether the loading shimmer, the live dot and spinners move (Wave 18).
     #[serde(default = "default_reduce_motion")]
     pub reduce_motion: ReduceMotion,
+    /// Where the window buttons sit (Wave 22, Y4). Missing means the platform's default.
+    #[serde(default = "WindowButtons::platform_default")]
+    pub window_buttons: WindowButtons,
     /// Names of protected contexts.
     pub protected: BTreeSet<String>,
     /// Watch reconnect delay.
@@ -253,6 +278,7 @@ impl Default for Settings {
             density: Density::Compact,
             compact_rows: false,
             reduce_motion: ReduceMotion::FollowSystem,
+            window_buttons: WindowButtons::platform_default(),
             protected: BTreeSet::new(),
             watch_reconnect: WatchReconnect::Secs15,
             assistant: AssistantSettings::default(),
@@ -353,6 +379,18 @@ mod tests {
     }
 
     #[test]
+    fn window_buttons_default_to_the_right_on_windows_and_the_left_elsewhere() {
+        // provenance: derived from Wave 22 Y4 (design/mock/NOTES.md): "The default is Left on
+        // Linux and macOS and Right on Windows."
+        assert_eq!(WindowButtons::for_platform(true), WindowButtons::Right);
+        assert_eq!(WindowButtons::for_platform(false), WindowButtons::Left);
+        assert_eq!(
+            Settings::default().window_buttons,
+            WindowButtons::platform_default()
+        );
+    }
+
+    #[test]
     fn file_spellings_are_unique_and_round_trip() {
         // provenance: derived from the format rule in the module doc: `from_key(key(v)) == v`
         // for every choice, and two choices of one setting never share a spelling.
@@ -370,6 +408,7 @@ mod tests {
         check::<TextSize>();
         check::<Density>();
         check::<ReduceMotion>();
+        check::<WindowButtons>();
         check::<WatchReconnect>();
         check::<LockAfter>();
         check::<LogsToModel>();
