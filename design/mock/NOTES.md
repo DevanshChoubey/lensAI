@@ -1364,7 +1364,8 @@ Owner: "move the overview/namespace into the top bar, let's not have two bars"; 
 look more like Apple's latest design"; "when we hover over something we can click it should change into a hand"; "give
 an option to open in a new tab for each of the things, like MongoDB Compass; right click overall". Block "Wave 22
 (2026-12-01)" in `index.html`, keyed on `w22`, `w22look` and `wctl` (`cm=pod|ns|nav|tab|rail|link` opens a menu for
-screenshots). Shots in `design/mock-shots-w22/`. Waiting for owner review.
+screenshots). Shots in `design/mock-shots-w22/`. Approved by the owner, 2026-12-01, all three decisions as recommended
+(one bar; window buttons in the rail on Linux and macOS, at the right on Windows, with a setting; the rounded look).
 
 | Id | What | Shots |
 | --- | --- | --- |
