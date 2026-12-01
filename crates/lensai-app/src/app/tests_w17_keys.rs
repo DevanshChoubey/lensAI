@@ -10,9 +10,10 @@
 //! `design/mock/NOTES.md`, "Wave 17"): the arrows move a selection over the rows as shown and stop
 //! at the first and the last; with nothing selected `↓` picks the first; on Namespaces, which has no
 //! pane, `Enter` scopes to the selected namespace (what a click does) and the arrows never change
-//! the scope; on Rollouts the pane follows the selection and `Enter` expands it. As on the main
-//! lists, the keys do not fire while the filter field has the keyboard (`keymap.rs`: list keys are
-//! not `in_text`). Rows are hand-derived from the demo's `staging-eu` (`lensai-api`
+//! the scope; on Rollouts the pane follows the selection and `Enter` expands it. The keys do not
+//! fire while the filter field has the keyboard: the task's constraint for Wave 17 ("not beyond what
+//! the main lists already do"; the W14 lists keep the field's keys to the field), which differs from
+//! the mock's field handler (NOTES, "Wave 17", open difference). Rows are hand-derived from the demo's `staging-eu` (`lensai-api`
 //! `fixture_backend/demo.rs`, `staging_namespaces`: checkout, ingress, kube-system, ledger-sync,
 //! monitoring, payments, sorted by name; `fixture_backend/delivery.rs`, `rollouts`: one Rollout,
 //! shop/checkout-api).
@@ -234,5 +235,31 @@ fn rollouts_a_key_pressed_while_the_filter_hides_every_row_is_dropped() {
     assert!(
         h.query_by_label("Expand").is_none() && h.query_by_label("Collapse").is_none(),
         "the keys pressed over no rows opened nothing later"
+    );
+}
+
+#[test]
+fn namespaces_keys_pressed_before_a_context_is_open_are_dropped() {
+    // derived: the mock's `moveSel` returns at once when no row is drawn; with no context open
+    // the Namespaces tab shows only the context picker, so `↓` there selects nothing for later.
+    let backend = FixtureBackend::demo_dropping_after(Duration::from_hours(1));
+    let (mut h, _clock) = harness_sized(backend, WIDE);
+    wait_until(&mut h, "the context list", |h| {
+        has_label(h, "Pick a context")
+    });
+    key(&mut h, egui::Key::ArrowDown);
+    key(&mut h, egui::Key::ArrowDown);
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
+    wait_until(&mut h, "the context", |h| has_label(h, "Live, watching"));
+    h.get_all_by_label("Namespaces")
+        .next()
+        .expect("the sidebar entry")
+        .click();
+    h.run_steps(3);
+    wait_until(&mut h, "the namespaces", |h| shown(h, "ledger-sync"));
+    key(&mut h, egui::Key::Enter);
+    assert!(
+        scope_is(&h, "All namespaces"),
+        "nothing was selected on this list, so Enter scopes nothing"
     );
 }
