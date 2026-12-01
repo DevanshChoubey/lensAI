@@ -57,6 +57,8 @@ mod terminal_exec;
 mod test_support;
 #[cfg(test)]
 mod tests_offline;
+#[cfg(test)]
+mod tests_prometheus;
 mod topology;
 mod watches;
 mod workload_owners;

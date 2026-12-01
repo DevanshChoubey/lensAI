@@ -619,6 +619,58 @@ fn build(context: &str, view: &MetricsSourceView, zone: ClockZone) -> Card {
                 )
             }
         }
+        MetricsSourceStatus::NoAnswerThroughProxy {
+            seconds,
+            port_forward,
+        } => {
+            let mut facts = vec![
+                service_fact(),
+                (
+                    "Waited".to_owned(),
+                    format!("{seconds} s, no reply from the API server or from Prometheus"),
+                ),
+            ];
+            facts.push((
+                "Port-forward".to_owned(),
+                match port_forward {
+                    PortForwardAccess::Allowed => format!(
+                        "Connects through the node's kubelet instead of the control plane, so it \
+                         works when the control plane is the problem. Needs pods/portforward in \
+                         {namespace}: you have it (SelfSubjectAccessReview)."
+                    ),
+                    PortForwardAccess::Denied => format!(
+                        "Would connect through the node's kubelet instead, but needs \
+                         pods/portforward in {namespace}, which your account does not have \
+                         (SelfSubjectAccessReview)."
+                    ),
+                    PortForwardAccess::NotChecked => format!(
+                        "Needs pods/portforward in {namespace}; whether you have it was not \
+                         checked."
+                    ),
+                },
+            ));
+            let mut buttons = Vec::new();
+            if *port_forward == PortForwardAccess::Allowed {
+                buttons.push(Button::PortForward);
+            }
+            buttons.push(Button::Check("Check again"));
+            Card {
+                body: format!(
+                    "lensAI asked {svc} through the API server's service proxy and had no answer \
+                     within {seconds} s, lensAI's limit for one query. The API server had not \
+                     said why by then. Two causes are common: the control plane can't reach the \
+                     Prometheus pod (Calico or custom networking on EKS, or a security group \
+                     that blocks the port), or Prometheus is slow to answer."
+                ),
+                facts,
+                buttons,
+                ..base(
+                    PillTone::Bad,
+                    "No answer",
+                    format!("No answer through the API server proxy in {seconds} s"),
+                )
+            }
+        }
         MetricsSourceStatus::ProxyForbidden {
             detail,
             port_forward,

@@ -3,8 +3,8 @@
 //! the error meanings documented on `lensai_kube::prometheus::PrometheusError`.
 
 use lensai_core::{
-    MetricsSourceStatus, PortForwardAccess, PrometheusFlavour, QueryErrorKind, Target,
-    UnreachableCause,
+    MetricsSourceStatus, MetricsTransport, PortForwardAccess, PrometheusFlavour, QueryErrorKind,
+    Target, UnreachableCause,
 };
 use lensai_kube::prometheus::{self as prom, PrometheusError, ProxyFailure};
 
@@ -29,18 +29,32 @@ fn only_a_forbidden_proxy_and_an_unreachable_pod_ask_the_access_review() {
         detail: "dial tcp 10.0.0.9:9090: i/o timeout".to_owned(),
     });
     let refused = PrometheusError::Proxy(ProxyFailure::BackendAuthRefused { status: 403 });
-    assert!(wants_port_forward_review(&forbidden));
-    assert!(wants_port_forward_review(&cannot));
-    assert!(!wants_port_forward_review(&refused));
-    assert!(!wants_port_forward_review(&PrometheusError::NotPrometheus));
+    assert!(wants_port_forward_review(
+        &forbidden,
+        MetricsTransport::ServiceProxy
+    ));
+    assert!(wants_port_forward_review(
+        &cannot,
+        MetricsTransport::ServiceProxy
+    ));
+    assert!(!wants_port_forward_review(
+        &refused,
+        MetricsTransport::ServiceProxy
+    ));
+    assert!(!wants_port_forward_review(
+        &PrometheusError::NotPrometheus,
+        MetricsTransport::ServiceProxy
+    ));
 }
 
 #[test]
 fn a_port_that_is_not_prometheus_is_the_wrong_port_state() {
     for error in [PrometheusError::NotJson, PrometheusError::NotPrometheus] {
-        let FailureVerdict::Source(MetricsSourceStatus::Unreachable { cause, .. }) =
-            check_failure(&error, PortForwardAccess::NotChecked)
-        else {
+        let FailureVerdict::Source(MetricsSourceStatus::Unreachable { cause, .. }) = check_failure(
+            &error,
+            PortForwardAccess::NotChecked,
+            MetricsTransport::ServiceProxy,
+        ) else {
             panic!("{error:?} is unreachable");
         };
         assert_eq!(cause, UnreachableCause::NotPrometheus);
@@ -57,7 +71,11 @@ fn a_plain_404_through_the_proxy_is_the_wrong_port_state() {
         detail: "404 page not found".to_owned(),
     });
     assert_eq!(
-        check_failure(&not_found, PortForwardAccess::NotChecked),
+        check_failure(
+            &not_found,
+            PortForwardAccess::NotChecked,
+            MetricsTransport::ServiceProxy
+        ),
         FailureVerdict::Source(MetricsSourceStatus::Unreachable {
             cause: UnreachableCause::NotPrometheus,
             detail: "HTTP 404: 404 page not found".to_owned(),
@@ -70,7 +88,11 @@ fn a_forbidden_proxy_carries_the_review_answer() {
     let error = PrometheusError::Proxy(ProxyFailure::Forbidden {
         message: "no services/proxy".to_owned(),
     });
-    let FailureVerdict::Source(status) = check_failure(&error, PortForwardAccess::Allowed) else {
+    let FailureVerdict::Source(status) = check_failure(
+        &error,
+        PortForwardAccess::Allowed,
+        MetricsTransport::ServiceProxy,
+    ) else {
         panic!("a forbidden proxy is a source state");
     };
     assert_eq!(
@@ -89,7 +111,11 @@ fn refused_credentials_are_the_context_sign_in_not_the_source() {
         message: "Unauthorized".to_owned(),
     });
     assert!(matches!(
-        check_failure(&error, PortForwardAccess::NotChecked),
+        check_failure(
+            &error,
+            PortForwardAccess::NotChecked,
+            MetricsTransport::ServiceProxy
+        ),
         FailureVerdict::ContextAuthExpired { .. }
     ));
     assert_eq!(
@@ -101,9 +127,11 @@ fn refused_credentials_are_the_context_sign_in_not_the_source() {
 #[test]
 fn a_broken_port_forward_is_unreachable_other_naming_it() {
     let error = PrometheusError::Forward("pod prometheus-k8s-0 is gone".to_owned());
-    let FailureVerdict::Source(MetricsSourceStatus::Unreachable { cause, detail }) =
-        check_failure(&error, PortForwardAccess::Allowed)
-    else {
+    let FailureVerdict::Source(MetricsSourceStatus::Unreachable { cause, detail }) = check_failure(
+        &error,
+        PortForwardAccess::Allowed,
+        MetricsTransport::ServiceProxy,
+    ) else {
         panic!("unreachable");
     };
     assert_eq!(cause, UnreachableCause::Other);
@@ -148,4 +176,65 @@ fn candidates_keep_their_service_and_flavour() {
         ..found
     };
     assert_eq!(candidate(&bad), None);
+}
+
+/// derived: owner report 2026-12-01 (EKS with Calico). lensAI's own 10 s limit ends a proxy check
+/// before the API server's ~30 s dial error, so the timeout is the control-plane-cannot-reach
+/// case as far as the review and the offer go.
+#[test]
+fn a_timeout_through_the_proxy_asks_the_review_and_is_no_answer() {
+    let error = PrometheusError::Timeout { seconds: 10 };
+    assert!(wants_port_forward_review(
+        &error,
+        MetricsTransport::ServiceProxy
+    ));
+    for access in [
+        PortForwardAccess::Allowed,
+        PortForwardAccess::Denied,
+        PortForwardAccess::NotChecked,
+    ] {
+        assert_eq!(
+            check_failure(&error, access, MetricsTransport::ServiceProxy),
+            FailureVerdict::Source(MetricsSourceStatus::NoAnswerThroughProxy {
+                seconds: 10,
+                port_forward: access,
+            })
+        );
+    }
+}
+
+/// A port-forward that times out is not the proxy's problem: it stays `Unreachable` naming the
+/// timeout, and no review is asked (today's behaviour, kept).
+#[test]
+fn a_timeout_through_a_port_forward_stays_unreachable_other() {
+    let error = PrometheusError::Timeout { seconds: 10 };
+    assert!(!wants_port_forward_review(
+        &error,
+        MetricsTransport::PortForward
+    ));
+    let FailureVerdict::Source(MetricsSourceStatus::Unreachable { cause, detail }) = check_failure(
+        &error,
+        PortForwardAccess::NotChecked,
+        MetricsTransport::PortForward,
+    ) else {
+        panic!("a port-forward timeout is unreachable");
+    };
+    assert_eq!(cause, UnreachableCause::Other);
+    assert!(detail.contains("10 s"), "{detail}");
+}
+
+/// The proxy failures keep asking the review whatever the transport says about a timeout.
+#[test]
+fn only_the_timeout_depends_on_the_transport() {
+    let forbidden = PrometheusError::Proxy(ProxyFailure::Forbidden {
+        message: "no".to_owned(),
+    });
+    assert!(wants_port_forward_review(
+        &forbidden,
+        MetricsTransport::ServiceProxy
+    ));
+    assert!(!wants_port_forward_review(
+        &PrometheusError::NotPrometheus,
+        MetricsTransport::ServiceProxy
+    ));
 }

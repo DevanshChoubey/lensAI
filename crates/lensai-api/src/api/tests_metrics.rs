@@ -187,6 +187,46 @@ fn port_forward_is_offered_only_when_allowed_and_the_choice_is_kept() {
 }
 
 #[test]
+fn no_answer_through_the_proxy_offers_port_forward_only_when_allowed_and_keeps_the_choice() {
+    let silent = PromScenario {
+        proxy: PromAnswer::NoAnswer,
+        ..PromScenario::demo()
+    };
+    let api = api_with(&silent, true);
+    api.metrics_use_candidate(&staging(), &mock_kube_prom())
+        .expect("saved");
+    let view = settled(&api);
+    assert_eq!(
+        view.status,
+        MetricsSourceStatus::NoAnswerThroughProxy {
+            seconds: lensai_kube::prometheus::QUERY_TIMEOUT.as_secs(),
+            port_forward: PortForwardAccess::Allowed,
+        }
+    );
+    assert!(api.metrics_use_port_forward(&staging()).expect("saved"));
+    let view = settled(&api);
+    assert!(matches!(view.status, MetricsSourceStatus::Reachable { .. }));
+    assert_eq!(
+        view.endpoint.map(|e| e.transport),
+        Some(MetricsTransport::PortForward)
+    );
+    assert!(
+        view.port_forward_why
+            .is_some_and(|w| w.contains("no answer in 10 s"))
+    );
+
+    let denied = PromScenario {
+        port_forward: PortForwardAccess::Denied,
+        ..silent
+    };
+    let api = api_with(&denied, true);
+    api.metrics_use_candidate(&staging(), &mock_kube_prom())
+        .expect("saved");
+    assert!(!settled(&api).status.offers_port_forward());
+    assert!(!api.metrics_use_port_forward(&staging()).expect("no write"));
+}
+
+#[test]
 fn each_proxy_failure_is_its_own_state() {
     let cases = [
         (PromAnswer::AuthRefused(401), "auth"),
