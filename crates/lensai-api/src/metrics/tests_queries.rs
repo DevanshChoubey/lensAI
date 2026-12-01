@@ -446,7 +446,10 @@ fn pod_filesystem_io_is_the_pod_total_and_owners_name_the_owner() {
     );
     assert_eq!(
         promql(MetricQuery::PodOwners, &pod("web-0"), MetricRange::Hour1),
-        Ok(r#"max by (owner_kind, owner_name) (kube_pod_owner{namespace="shop",pod="web-0"})"#.to_owned())
+        Ok(
+            r#"max by (owner_kind, owner_name) (kube_pod_owner{namespace="shop",pod="web-0"})"#
+                .to_owned()
+        )
     );
 }
 
@@ -469,7 +472,11 @@ fn the_second_probe_counts_labelled_metrics_without_their_labels() {
 
 #[test]
 fn node_exporter_without_a_node_label_is_told_apart_from_not_scraped() {
-    let queries = [MetricQuery::CpuUsed, MetricQuery::MemAvailable];
+    let queries = [
+        MetricQuery::CpuUsed,
+        MetricQuery::MemAvailable,
+        MetricQuery::Restarts,
+    ];
     let present = BTreeSet::new();
     // n09: 4 series of node_cpu_seconds_total, none with `node`; MemAvailable has none at all.
     let counts: BTreeMap<String, u64> = [("node_cpu_seconds_total".to_owned(), 4)].into();
@@ -486,10 +493,17 @@ fn node_exporter_without_a_node_label_is_told_apart_from_not_scraped() {
         verdict.refusal(MetricQuery::MemAvailable).as_deref(),
         Some("node-exporter not scraped: node_memory_MemAvailable_bytes has no series.")
     );
+    // A series that needs no label keeps the phase 1 words, whatever the second probe found.
+    assert_eq!(
+        verdict.refusal(MetricQuery::Restarts).as_deref(),
+        Some(
+            "kube-state-metrics not scraped: kube_pod_container_status_restarts_total has no series"
+        )
+    );
     assert_eq!(
         verdict.status(),
         Some(MetricsSourceStatus::ExportersMissing {
-            which: vec![Exporter::NodeExporter],
+            which: vec![Exporter::KubeStateMetrics, Exporter::NodeExporter],
         })
     );
 }
