@@ -6146,6 +6146,122 @@ renderMockbar = function(){
     + sel("crest",[["raspberry","Crest: raspberry lead (approved)"],["neutral","Crest: neutral (review)"]]));
 };
 
+/* =====================================================================
+   Wave 20 (2026-12-01): one namespace control. Owner: "why do we have two different things for namespace, for search
+   and selecting; have one only". The namespace chip and the list filter become one field in the header row:
+   namespace tokens on the left (the scope: what lensAI watches), then the text (hides rows, display only, rule C5).
+   Typing that matches namespaces offers them under the field; ticking one scopes to it at once (no Apply). N opens the
+   field with the namespaces listed; Backspace in an empty field removes the last token; Esc clears the text, then
+   closes the list, then leaves. Screens without a list filter (Overview) get the same field without row filtering.
+   Mock-only state (string keys, so the deep-link parser reads them):
+     nsone  on | off   the single control (default) or the chip and filter as before
+     nsdd   "" | 1     the namespace list under the field open
+   ===================================================================== */
+Object.assign(S, {nsone:"on", nsdd:""});
+const nsOne = () => S.nsone !== "off";
+let W20_F;            /* the filter spec of the header being drawn; null when the screen has no list filter */
+document.head.insertAdjacentHTML("beforeend", `<style id="w20css">
+.nsf{position:relative;display:flex;align-items:center;gap:6px;min-width:300px;max-width:480px;flex:0 1 480px;min-height:30px;padding:2px 4px 2px 9px;border:1px solid var(--line-2);border-radius:var(--r-m);background:var(--sheet);color:var(--ink-3);font-size:13px}
+.nsf:focus-within,.nsf.open{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft)}
+.nsf .nsts{display:flex;gap:4px;flex:none;max-width:60%;overflow:hidden}
+.nsf .nst{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 4px 0 7px;border-radius:var(--r-s);background:var(--sheet-3);color:var(--ink);font-size:12px;white-space:nowrap}
+.nsf .nst .ph{font-size:12px;color:var(--ink-3)}
+.nsf .nst button{border:0;background:none;color:var(--ink-3);cursor:pointer;display:inline-flex;padding:2px;border-radius:3px}
+.nsf .nst button:hover{color:var(--ink);background:var(--line)}
+.nsf .nst.all{padding:0 7px;background:transparent;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--ink-2);cursor:pointer}
+.nsf input{flex:1;min-width:60px;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;padding:3px 0}
+.nsf input::placeholder{color:var(--ink-3)}
+.nsf .n{font-size:11px;white-space:nowrap}
+.nsf .x,.nsf .dd{border:0;background:none;color:var(--ink-3);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:var(--r-s)}
+.nsf .x:hover,.nsf .dd:hover{color:var(--ink);background:var(--sheet-2)}
+.nsf .dd{border-left:1px solid var(--line);border-radius:0 var(--r-s) var(--r-s) 0;padding-left:2px}
+.nsf kbd{flex:none}
+.nsf-menu{position:absolute;left:-1px;top:calc(100% + 4px);z-index:40;width:340px;background:var(--sheet);border:1px solid var(--line-2);border-radius:var(--r-m);box-shadow:var(--shadow);padding:6px;color:var(--ink);font-size:13px}
+.nsf-menu .h{display:flex;justify-content:space-between;align-items:baseline;padding:4px 8px 6px;font-size:11.5px;color:var(--ink-3)}
+.nsf-menu .h b{font-weight:600;color:var(--ink-2)}
+.nsf-menu .row{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:9px;margin:0;padding:6px 8px;border-radius:var(--r-s);cursor:pointer}
+.nsf-menu .row:hover,.nsf-menu .row.hi{background:var(--sheet-2)}
+.nsf-menu .row .c{margin-left:auto;font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.nsf-menu .row .cb{flex:none;width:16px;height:16px;border:1.5px solid var(--line-2);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;color:var(--accent-ink);background:var(--sheet)}
+.nsf-menu .row .cb.on{background:var(--accent);border-color:var(--accent)}
+.nsf-menu .row .cb .ph{font-size:11px}
+.nsf-menu .row .nm{white-space:nowrap}
+.nsf-menu .row mark{background:none;color:var(--ink);font-weight:600}
+.nsf-menu .filt{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;margin-bottom:4px;border-bottom:1px solid var(--line);color:var(--ink-2);font-size:12.5px}
+.nsf-menu .filt .ph{color:var(--ink-3);margin-top:1px}
+.nsf-menu .none{padding:6px 8px;color:var(--ink-3);font-size:12.5px}
+.nsf-menu .f{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;padding:6px 4px 2px 8px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-3)}
+@container vh19 (max-width:860px){ .nsf{min-width:200px} .nsf .nsts .tok:not(:first-child){display:none} }
+</style>`);
+const w20Hl = (n, q) => { const i = q ? n.toLowerCase().indexOf(q.toLowerCase()) : -1; return i<0 ? n : `${n.slice(0,i)}<mark>${n.slice(i,i+q.length)}</mark>${n.slice(i+q.length)}`; };
+function w20Menu(f){
+  const q = f ? lfText().trim() : (S._w20q||"").trim();
+  const list = NAMESPACES.filter(n => !q || n.toLowerCase().includes(q.toLowerCase()));
+  const pods = n => PODS.filter(p => p.ns===n).length;
+  const filt = f && q ? `<div class="filt">${ic("funnel-simple")}<span>Rows whose name${lfSpans()?" or namespace":""} contains “${escH(q)}” are shown: ${f.shown} of ${f.total} ${f.noun}. This hides rows; it does not change what lensAI watches.</span></div>` : "";
+  return `<div class="nsf-menu" role="listbox" aria-label="Namespaces" aria-multiselectable="true">${filt}
+    <div class="h"><b>Namespaces</b><span>${S.ns.length ? `${S.ns.length} of ${NAMESPACES.length} in scope` : `all ${NAMESPACES.length} in scope`}</span></div>
+    ${list.length ? list.map((n,i)=>`<div class="row ${q&&i===0?"hi":""}" role="option" aria-selected="${S.ns.includes(n)}" data-w20ns="${n}"><span class="cb ${S.ns.includes(n)?"on":""}">${S.ns.includes(n)?ic("check"):""}</span><span class="nm">${w20Hl(n,q)}</span>${S.data==="partial"&&(n==="kube-system"||n==="monitoring")?' <span class="badge warn">forbidden</span>':""}<span class="c">${pods(n)} ${pods(n)===1?"pod":"pods"}</span></div>`).join("")
+      : `<div class="none">No namespace matches “${escH(q)}”.</div>`}
+    <div class="f"><span>${q&&list.length?"Enter scopes to the first match · ":""}Ticking changes what lensAI watches</span><button class="btn ghost" data-w20all ${S.ns.length?"":"disabled"}>All namespaces</button></div></div>`;
+}
+function w20Field(f){
+  const q = f ? lfText() : (S._w20q||""), on = q.trim()!=="";
+  const qn = q.trim().toLowerCase(), nsHit = qn && NAMESPACES.some(n => n.toLowerCase().includes(qn));
+  const open = S.nsdd==="1" || (on && nsHit && S.nsdd!=="0");
+  const toks = S.ns.length
+    ? S.ns.map(n=>`<span class="nst">${ic("folder-simple")}${n}<button data-w20rm="${n}" aria-label="Remove ${n} from the scope" title="Remove from the scope">${ic("x")}</button></span>`).join("")
+    : `<button class="nst all" data-w20open title="Namespace scope (N)">All namespaces</button>`;
+  const ph = f ? (S.ns.length ? `Filter ${f.noun}` : `Filter ${f.noun}, or pick namespaces`) : (S.ns.length ? "Add a namespace" : "Pick namespaces");
+  return `<div class="nsf ${open?"open":""} ${on?"on":""}" role="combobox" aria-expanded="${open}" aria-haspopup="listbox" title="Namespaces and filter (N, /)">
+    ${ic("magnifying-glass")}<span class="nsts">${toks}</span>
+    <input id="${f?"lf":"w20q"}" aria-label="${f?`Filter ${f.noun}, or type a namespace`:"Type a namespace"}" placeholder="${ph}" value="${escH(q)}" autocomplete="off" spellcheck="false">
+    ${on && f ? `<span class="n" aria-live="polite">${f.shown} of ${f.total}</span><button class="x" data-act="lfclear" aria-label="Clear filter" title="Clear filter (Esc)">${ic("x")}</button>` : `<kbd>${f?"/":"N"}</kbd>`}
+    <button class="dd" data-w20open aria-label="Namespaces (N)" title="Namespaces (N)">${ic("caret-down")}</button>
+    ${open ? w20Menu(f) : ""}</div>`;
+}
+const _headerW20 = header;
+header = function(title, crumbs, what, extra="", filter=null){ W20_F = filter; try { return _headerW20(title, crumbs, what, extra, filter); } finally { W20_F = undefined; } };
+const _scopeHtmlW20 = scopeHtml;
+scopeHtml = function(){
+  if (!nsOne()) return _scopeHtmlW20();
+  const c = ctx();
+  return `<div class="scope"><span class="chip" title="Active context: ${c.full}" aria-label="Context: ${c.name}"><span class="sw" style="background:${c.color}"></span>${mid(c.name,32)}</span></div>${W20_F ? "" : w20Field(null)}`;
+};
+const _lfFieldW20 = lfField;
+lfField = function(f){ return nsOne() ? w20Field(f) : _lfFieldW20(f); };
+const _openNsW20 = openNs;
+openNs = function(){
+  if (!nsOne() || !document.querySelector(".nsf")) return _openNsW20();
+  S.nsdd = "1"; render(); const i = $("#lf") || $("#w20q"); if (i) i.focus();
+};
+function w20Refocus(){ const i = $("#lf") || $("#w20q"); if (i){ i.focus(); const p = i.value.length; i.setSelectionRange(p,p); } }
+document.addEventListener("click", e => {
+  if (!nsOne()) return;
+  const t = e.target.closest("[data-w20ns],[data-w20rm],[data-w20open],[data-w20all]");
+  if (t){ e.preventDefault(); e.stopPropagation();
+    if (t.dataset.w20ns){ const n = t.dataset.w20ns; S.ns = S.ns.includes(n) ? S.ns.filter(x=>x!==n) : [...S.ns, n]; S.lq[lfKey()] = ""; S._w20q = ""; S.nsdd = "1"; }
+    else if (t.dataset.w20rm){ S.ns = S.ns.filter(x=>x!==t.dataset.w20rm); }
+    else if ("w20all" in t.dataset){ S.ns = []; S.nsdd = ""; }
+    else S.nsdd = S.nsdd==="1" ? "0" : "1";
+    render(); w20Refocus(); return; }
+  if (S.nsdd==="1" && !e.target.closest(".nsf")){ S.nsdd = ""; render(); }
+}, true);
+document.addEventListener("input", e => { if (e.target.id!=="w20q") return; S._w20q = e.target.value; if (S.nsdd==="0") S.nsdd = ""; render(); w20Refocus(); });
+window.addEventListener("keydown", e => {
+  if (!nsOne() || !(e.target.id==="lf" || e.target.id==="w20q")) return;
+  const v = e.target.value.trim().toLowerCase();
+  if (e.key==="Backspace" && !e.target.value && S.ns.length){ e.preventDefault(); e.stopPropagation(); S.ns = S.ns.slice(0,-1); render(); w20Refocus(); return; }
+  if (e.key==="Enter" && v){ const m = NAMESPACES.find(n => n.toLowerCase().includes(v));
+    if (m && document.querySelector(".nsf-menu")){ e.preventDefault(); e.stopPropagation(); if (!S.ns.includes(m)) S.ns = [...S.ns, m]; S.lq[lfKey()] = ""; S._w20q = ""; S.nsdd = ""; render(); w20Refocus(); } return; }
+  if (e.key==="Escape" && !e.target.value && S.nsdd==="1"){ e.preventDefault(); e.stopPropagation(); S.nsdd = ""; render(); w20Refocus(); }
+}, true);
+const _mockbarW20 = renderMockbar;
+renderMockbar = function(){
+  _mockbarW20();
+  $("#mockbar").insertAdjacentHTML("beforeend", `<select data-mock="nsone" aria-label="nsone">${[["on","Namespace: one control (W20)"],["off","Namespace: chip and filter (before)"]].map(([v,l])=>`<option value="${v}" ${S.nsone===v?"selected":""}>${l}</option>`).join("")}</select>`);
+};
+
 /* ---------- deep links read here (before the first render) ---------- */
 try{ const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("tabs")==="many"){ S.tabs = [{id:"overview",label:"Overview",pinned:true},{id:"namespaces",label:"Namespaces"},{id:"pods",label:"Pods"},{id:"services",label:"Services"},{id:"ingresses",label:"Ingresses"},{id:"hpa",label:"Autoscalers"},{id:"nodes",label:"Nodes"},{id:"jobs",label:"Jobs"},{id:"pvc",label:"Volume claims"},{id:"helm",label:"Helm releases"},{id:"logs",label:"Logs: payments-gateway-66b4d7c8f-lm5sd"},{id:"topology",label:"Topology"},{id:"problems",label:"Problems"},{id:"events",label:"Events",preview:true}];
