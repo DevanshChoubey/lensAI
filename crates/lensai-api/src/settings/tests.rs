@@ -46,6 +46,23 @@ fn a_change_round_trips_through_the_file() {
 }
 
 #[test]
+fn compact_rows_is_off_by_default_saved_in_appearance_and_read_back() {
+    // provenance: derived from Wave 19 U19 (design/mock/NOTES.md): "Compact rows (28 px)" is off
+    // by default, and a saved choice comes back on the next open from `appearance.compact_rows`.
+    let path = scratch("compact-rows");
+    let store = SettingsStore::open(&path);
+    assert!(!store.settings().compact_rows, "off by default");
+    store.update(|s| s.compact_rows = true).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("compact_rows = true"), "{text}");
+    let again = SettingsStore::open(&path);
+    assert!(again.settings().compact_rows);
+    assert_eq!(again.issues(), Vec::new());
+    again.update(|s| s.compact_rows = false).unwrap();
+    assert!(!SettingsStore::open(&path).settings().compact_rows);
+}
+
+#[test]
 fn reduce_motion_is_saved_in_appearance_and_read_back() {
     // provenance: derived from Wave 18 owner decision 3 (docs/plans/wave-18.md): the choice is
     // persisted like the other Appearance settings, under `appearance.reduce_motion`, spelled

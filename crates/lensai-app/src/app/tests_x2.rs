@@ -82,3 +82,16 @@ fn density_sets_the_table_row_height() {
         assert_eq!(table::row_height(&h.ctx).to_bits(), height.to_bits());
     }
 }
+
+#[test]
+fn the_compact_rows_setting_draws_28_px_rows_and_off_keeps_the_density_height() {
+    // provenance: derived from design/mock/NOTES.md U19 and the mock's `rowh=28` (28 px rows);
+    // off, the row height is what the density says (38 px, the mock's compact default).
+    let on = with_settings(Settings {
+        compact_rows: true,
+        ..Settings::default()
+    });
+    assert_eq!(table::row_height(&on.ctx).to_bits(), 28.0_f32.to_bits());
+    let off = with_settings(Settings::default());
+    assert_eq!(table::row_height(&off.ctx).to_bits(), 38.0_f32.to_bits());
+}

@@ -5,7 +5,7 @@
 //! `design/mock/index.html`.
 
 use super::rig::{self, H, go, lab, node, open, see, shown, usage, wait_until};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use lensai_api::FixtureBackend;
 use lensai_core::NodeReady;
 
@@ -115,4 +115,145 @@ fn a_not_ready_node_is_left_out_of_capacity_and_named() {
     go(&mut h, "Overview");
     see(&mut h, "1 of 4 cores");
     see(&mut h, "Left out of the totals and named here: b");
+}
+
+/// The words a node carries: its label, or its value (a plain label's text).
+fn text_of(node: &egui_kittest::Node<'_>) -> Option<String> {
+    let n = node.accesskit_node();
+    n.label().or_else(|| n.value())
+}
+
+/// The numbers in `text` that are followed by a word, such as "2 `CrashLoopBackOff`, 1 Pending".
+fn leading_numbers(text: &str) -> Vec<usize> {
+    text.split(", ")
+        .filter_map(|part| part.split_whitespace().next()?.parse().ok())
+        .collect()
+}
+
+#[test]
+fn the_pods_tile_and_its_breakdown_sum_to_the_total_and_agree_with_objects_by_kind() {
+    // derived: U2 (the mock showed 11 / 15 beside "10 running"). Every pod is either running and
+    // ready or in exactly one "not running" status word, so running + the words' counts is the
+    // total. The demo fixture has 8 pods, so the tile reads "n / 8", and Objects by kind counts
+    // the same 8 pods.
+    let mut h = staging();
+    see(&mut h, "Not running: ");
+    let figures: Vec<String> = h
+        .query_all_by_label_contains(" / ")
+        .filter_map(|n| text_of(&n))
+        .collect();
+    let pods = figures
+        .iter()
+        .find(|l| l.ends_with(" / 8"))
+        .expect("the pods tile says n / 8");
+    let running: usize = pods
+        .split(" / ")
+        .next()
+        .and_then(|n| n.parse().ok())
+        .expect("a running count");
+    let detail = text_of(&h.get_by_label_contains("Not running: ")).expect("the tile's small line");
+    let words = detail.trim_start_matches("Not running: ");
+    let not_running: usize = leading_numbers(words).iter().sum();
+    assert_eq!(
+        running + not_running,
+        8,
+        "{pods} and {detail} must sum to 8"
+    );
+    see(&mut h, "Open Pods. Count 8.");
+}
+
+#[test]
+fn the_pods_figure_never_exceeds_its_total_whatever_the_cluster_holds() {
+    // derived: with two nodes and no pods listed the pods tile is 0 / 0 only once counted; a
+    // running count above its total would be a wrong number (U2). Checked on both fixtures.
+    let mut checked = 0;
+    for key in [egui::Key::Num2, egui::Key::Num3] {
+        let mut h = open(FixtureBackend::demo(), key);
+        go(&mut h, "Overview");
+        see(&mut h, "Pods running");
+        see(&mut h, "Control plane");
+        for label in h
+            .query_all_by_label_contains(" / ")
+            .filter_map(|n| text_of(&n))
+        {
+            let numbers: Vec<usize> = label
+                .split(" / ")
+                .filter_map(|part| part.trim_end_matches('+').parse().ok())
+                .collect();
+            if let [have, of] = numbers.as_slice() {
+                assert!(have <= of, "{label}: have is more than of");
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked >= 3, "the figures were found: {checked}");
+}
+
+fn centre_of(h: &H, label: &str) -> egui::Pos2 {
+    h.get_by_label(label).rect().center()
+}
+
+#[test]
+fn wide_the_tiles_are_one_short_row_and_needs_attention_sits_beside_capacity() {
+    // derived: U8 from the mock (`.ov19`): four tiles in one row of about 72 px, then Needs
+    // attention (two thirds) beside Capacity (one third), at 880 px and wider.
+    let mut h = staging();
+    see(&mut h, "Nodes ready");
+    h.run_steps(4);
+    let ys: Vec<f32> = [
+        "Nodes ready",
+        "Pods running",
+        "Deployments available",
+        "Control plane",
+    ]
+    .iter()
+    .map(|l| centre_of(&h, l).y)
+    .collect();
+    assert!(
+        ys.windows(2).all(|w| (w[0] - w[1]).abs() < 1.0),
+        "the four tiles share a row: {ys:?}"
+    );
+    let xs: Vec<f32> = [
+        "Nodes ready",
+        "Pods running",
+        "Deployments available",
+        "Control plane",
+    ]
+    .iter()
+    .map(|l| centre_of(&h, l).x)
+    .collect();
+    assert!(xs.windows(2).all(|w| w[0] < w[1]), "left to right: {xs:?}");
+    let attention = centre_of(&h, "Needs attention");
+    let capacity = centre_of(&h, "Capacity");
+    assert!(
+        (attention.y - capacity.y).abs() < 1.0 && attention.x < capacity.x,
+        "Needs attention is beside Capacity"
+    );
+    // Capacity starts a third from the right: its title is further right than half the window.
+    assert!(
+        capacity.x > 720.0,
+        "Capacity is the narrow panel: {capacity:?}"
+    );
+}
+
+#[test]
+fn narrow_the_tiles_go_two_by_two_and_the_panels_stack() {
+    // derived: U8 from the mock: under 880 px of page the tiles are 2x2 and the panels stack.
+    let (mut h, _clock) =
+        crate::app::tests::harness_sized(FixtureBackend::demo(), egui::vec2(900.0, 900.0));
+    crate::screens::kinds::rig::open_context(&mut h, egui::Key::Num2);
+    go(&mut h, "Overview");
+    see(&mut h, "Nodes ready");
+    h.run_steps(4);
+    let nodes = centre_of(&h, "Nodes ready");
+    let pods = centre_of(&h, "Pods running");
+    let deployments = centre_of(&h, "Deployments available");
+    assert!((nodes.y - pods.y).abs() < 1.0, "two tiles in the first row");
+    assert!(
+        deployments.y > nodes.y + 20.0,
+        "the third tile is on the next row"
+    );
+    let attention = centre_of(&h, "Needs attention");
+    let capacity = centre_of(&h, "Capacity");
+    assert!(capacity.y > attention.y + 20.0, "the panels stack");
 }

@@ -108,6 +108,7 @@ fn screen(
     let mut beside = None;
     if let Some(detail) = detail {
         if screens.pods_expanded() {
+            detail.set_list_count(screens.pods_visible_count(ctx, results.pods));
             expanded_pod(ui, ctx, screens, detail, (open.api, open.events));
             return;
         }
@@ -283,6 +284,7 @@ fn pods_beside_pane(
     (rows, since): (Option<&QueryResult<Vec<PodRow>>>, Option<SystemTime>),
     (detail, api, events): (&mut PodDetailScreen, &Api, &mut Vec<PodDetailEvent>),
 ) {
+    detail.set_list_count(screens.pods_visible_count(ctx, rows));
     let split = side_pane::begin(ui, Mode::Open);
     split.list_ui(ui, |ui| {
         screens.show_pods_beside_pane(ui, ctx, rows, since);

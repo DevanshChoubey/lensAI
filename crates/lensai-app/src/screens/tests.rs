@@ -160,8 +160,10 @@ fn a_partial_list_has_a_banner_naming_what_is_missing_and_still_shows_rows() {
 #[test]
 fn an_empty_list_says_none_in_scope_and_draws_no_table() {
     let h = open_pods(lab(vec![rows(Vec::new())]), egui::Key::Num1);
-    h.get_by_label("No pods in this cluster");
-    h.get_by_label_contains("The watch is connected and found none.");
+    // Wave 19, U23: the empty state agrees with the scope chip (was: "No pods in this cluster").
+    h.get_by_label("No pods in lab");
+    h.get_by_label_contains("This is all namespaces, not a filter.");
+    h.get_by_label_contains("The watch is connected and");
     assert!(h.query_by_label("Restarts").is_none());
 }
 

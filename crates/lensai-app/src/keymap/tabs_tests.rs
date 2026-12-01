@@ -46,8 +46,17 @@ fn the_sections_are_the_mocks() {
             ("Right click", "Tab menu"),
         ]
     );
+    // Wave 19 U21 adds the Sidebar section between the tabs and the dock.
+    assert_eq!(SECTIONS[1].title, "Sidebar");
     assert_eq!(
         words[1],
+        [(
+            "Ctrl+B",
+            "Collapse the sidebar to icons, or show its labels"
+        )]
+    );
+    assert_eq!(
+        words[2],
         [
             ("Ctrl+Shift+W", "Close terminal tab (dock focused)"),
             ("Middle click", "Close terminal tab"),

@@ -1219,13 +1219,22 @@ SCREENS.welcome = () => `<div class="vb"><div class="vb-main"><div class="welcom
   </div>
 </div></div></div>`;
 
+/* W19 (UX review finding 2): the Pods card is derived from PODS, never typed. The breakdown must sum to the total;
+   a mismatch is logged as an error (the app carries the same check as a test). */
+function podCounts(){
+  const n = f => PODS.filter(f).length;
+  const c = {total:PODS.length, running:n(p=>p.st==="Running"), failing:n(p=>p.bad), pending:n(p=>p.st==="Pending"), completed:n(p=>p.st==="Completed")};
+  c.notReady = c.failing + c.pending;     /* not ready and not finished: what "Objects by kind" and the sidebar count call bad */
+  if (c.running + c.failing + c.pending + c.completed !== c.total) console.error(`Pods breakdown ${c.running}+${c.failing}+${c.pending}+${c.completed} does not sum to ${c.total}`);
+  return c;
+}
 SCREENS.overview = () => {
-  const cpuUsed = 6780, cpuCap = 12000, memUsed = 28.9, memCap = 48;
+  const cpuUsed = 6780, cpuCap = 12000, memUsed = 28.9, memCap = 48, pc = podCounts();
   return header("Overview", null, "4 nodes, 15 pods and 8 event types") + `<div class="vb"><div class="vb-main">
   ${metricsNotice()}
   <div class="grid g4" style="margin-bottom:12px">
     <div class="panel stat"><span class="sic bad">${ic("hard-drives")}</span><span class="v">3 / 4</span><span class="k">Nodes ready</span><span class="d">ip-10-4-1-90 not ready for 2 min</span></div>
-    <div class="panel stat"><span class="sic bad">${ic("cube")}</span><span class="v">11 / 15</span><span class="k">Pods running</span><span class="d">3 failing, 1 pending, 1 completed</span></div>
+    <div class="panel stat"><span class="sic bad">${ic("cube")}</span><span class="v">${pc.running} / ${pc.total}</span><span class="k">Pods running</span><span class="d">${pc.failing} failing, ${pc.pending} pending, ${pc.completed} completed</span></div>
     <div class="panel stat"><span class="sic warn">${ic("stack")}</span><span class="v">4 / 6</span><span class="k">Deployments available</span><span class="d">payments-gateway, ledger-sync-api degraded</span></div>
     <div class="panel stat"><span class="sic">${ic("cpu")}</span><span class="v">v1.34.2</span><span class="k">Control plane</span><span class="d">k3s, 2 node versions in use</span></div>
   </div>
@@ -1248,7 +1257,7 @@ SCREENS.overview = () => {
     </div>
     <div class="panel"><h2>${ic("stack-simple")}Objects by kind</h2>
       <table class="t"><thead><tr><th>Kind</th><th class="num">Count</th><th class="num">Not ready</th></tr></thead><tbody>
-      ${[["Pods",15,4],["Deployments",6,2],["StatefulSets",1,1],["DaemonSets",1,0],["Jobs",4,0],["Services",9,0],["Ingresses",3,0],["ConfigMaps",22,""],["Secrets",S.rbac==="ok"?14:"forbidden",""]].map(([k,n,b])=>`<tr><td>${k}</td><td class="num">${n==="forbidden"?'<span class="badge warn">forbidden</span>':n}</td><td class="num">${b?`<span class="st bad">${b}</span>`:'<span class="muted">0</span>'}</td></tr>`).join("")}
+      ${[["Pods",pc.total,pc.notReady],["Deployments",6,2],["StatefulSets",1,1],["DaemonSets",1,0],["Jobs",4,0],["Services",9,0],["Ingresses",3,0],["ConfigMaps",22,""],["Secrets",S.rbac==="ok"?14:"forbidden",""]].map(([k,n,b])=>`<tr><td>${k}</td><td class="num">${n==="forbidden"?'<span class="badge warn">forbidden</span>':n}</td><td class="num">${b?`<span class="st bad">${b}</span>`:'<span class="muted">0</span>'}</td></tr>`).join("")}
       </tbody></table></div>
     <div class="panel"><h2>${ic("bell")}Recent warnings<span class="sp"></span><a class="cite" data-go="events">Events</a></h2>
       <table class="t"><tbody>${EVENTS.filter(e=>e.type==="Warning").map(e=>`<tr><td class="muted">${e.t}</td><td><div class="nm">${e.reason}</div><div class="sub">${e.obj.split("/")[1]}</div></td><td class="num muted">×${e.n}</td></tr>`).join("")}</tbody></table></div>
@@ -5567,6 +5576,691 @@ renderMockbar = function(){
     + `<span id="w18clock" class="muted" style="font-size:11px">${w18ClockTxt()}</span>`);
 };
 document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (k==="load" && e.target.value==="partial"){ S.screen = "overview"; render(); } });
+
+/* =====================================================================
+   Wave 19 (2026-12-01): UX review. See NOTES "Wave 19: UX review" and docs/plans/ux-review-w19.md.
+   Every change below is an override keyed on `ux19`, so the owner can flip the whole wave off and compare.
+   Mock-only state, each a string key so the deep-link parser reads it (`#ux19=off`):
+     ux19      on | off        Wave 19 on (default) or off (the mock as it was before the review; the Overview pod
+                               count fix is not keyed, it was a wrong number)
+     podmore   "" | 1          pod pane: the More menu open
+     convmenu  "" | 1          Assistant: the Conversations menu open
+     asstfirst "" | 1          Assistant: the first question of the session (full contract shown)
+     sbar      full | icons    sidebar collapsed to icons (Ctrl+B)
+     ctxdd     "" | 1          Settings > This context: the context dropdown open
+     deleted   "" | <pod index> a pod delete sent and not yet confirmed by the watch
+     rowh      37 | 28         list row height: today (about 37 px) or the Compact setting (28 px)
+     crest     raspberry | neutral  Wave 18 crest colour (owner decision; raspberry stays the default)
+     tfit      1 | ""         Topology at Fit (default; never above 100%) or at the zoom level
+     chk19     "" | <pod indexes, comma separated>  rows ticked on first render (S.chk is a list, so it needs a string key)
+     ns19      "" | <namespaces, comma separated>   namespace scope on first render (S.ns is a list too)
+   Rules kept: never a wrong or cut number (a column drops whole), AI proposes and you confirm, destructive actions
+   are confirmed and set apart, protected contexts show no dead controls.
+   ===================================================================== */
+Object.assign(S, {ux19:"on", podmore:"", convmenu:"", asstfirst:"", sbar:"full", ctxdd:"", deleted:"", rowh:"37", crest:"raspberry", tfit:"1", chk19:"", ns19:""});
+const ux = () => S.ux19 !== "off";
+const W19_STALE_AT = () => S.fresh==="stale" ? "14:02:10" : S.fresh==="down" ? "14:06:02" : "";
+
+document.head.insertAdjacentHTML("beforeend", `<style id="w19css">
+/* U4: categorical series colours (no red, no pink), and a --bad that no longer matches the accent in dark */
+html.ux19{--c19-0:#2563A6;--c19-1:#0F7A6E;--c19-2:#6B4FC8;--c19-3:#6E7A1F;--c19-4:#56636F;--c19-5:#8A5A00;--c19-6:#2F7FA8;--c19-7:#7A6A55}
+html.ux19[data-theme="dark"]{--bad:#EF8A6B;--bad-soft:#341A10;--c19-0:#7DB2EC;--c19-1:#4FC1B0;--c19-2:#A994F0;--c19-3:#B5C060;--c19-4:#9AA8B8;--c19-5:#D9A54A;--c19-6:#6CC4E8;--c19-7:#C2B39C}
+@media (prefers-color-scheme:dark){html.ux19:not([data-theme="light"]){--bad:#EF8A6B;--bad-soft:#341A10;--c19-0:#7DB2EC;--c19-1:#4FC1B0;--c19-2:#A994F0;--c19-3:#B5C060;--c19-4:#9AA8B8;--c19-5:#D9A54A;--c19-6:#6CC4E8;--c19-7:#C2B39C}}
+/* U4: the selected row is a neutral fill and a 3 px accent bar */
+html.ux19 .t tbody tr[aria-selected="true"] td{background:var(--sheet-3)}
+html.ux19 .t tbody tr[aria-selected="true"] td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+/* U4: the protected strip is not an error colour; it carries the lock and the context's own colour */
+html.ux19 .protected{color:var(--ink);background:var(--sheet-2);border-bottom:1px solid var(--line);box-shadow:inset 3px 0 0 var(--pc,var(--ink-3))}
+html.ux19 .protected .ph{color:var(--ink-2)}
+/* U28: 24 px hit areas for the tab and dock-tab crosses (pane Expand and Close are 28 px already) */
+html.ux19 .tab .x{width:24px;height:24px;margin-right:-5px}
+html.ux19 .dock-tabs .dt .x{width:24px;height:24px;margin:-4px -7px -4px -2px}
+/* U9: sidebar counts, a neutral total and a red count of what is bad */
+html.ux19 .nav a .count.c19{display:inline-flex;align-items:center;gap:7px;color:var(--ink-3);background:none;padding:0;font-weight:400}
+html.ux19 .nav a .count .c19b{color:var(--bad);font-weight:600;display:inline-flex;align-items:center;gap:3px}
+html.ux19 .nav a .count .c19b::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+/* U11: Home and Settings drop the cluster sidebar */
+html.ux19.w19-nosb .win{grid-template-columns:72px 0 1fr}
+html.ux19.w19-nosb #nav{visibility:hidden;overflow:hidden;padding:0}
+/* U21: the sidebar collapses to icons (Ctrl+B) */
+html.ux19.w19-sbi .win{grid-template-columns:72px 52px 1fr}
+html.ux19.w19-sbi #nav{padding:10px 6px 16px 4px}
+html.ux19.w19-sbi #nav .nav-group{font-size:0;height:1px;background:var(--line);margin:10px 6px;padding:0}
+html.ux19.w19-sbi #nav .nav-group .ph{display:none}
+html.ux19.w19-sbi #nav a{position:relative;justify-content:center;padding:7px 0}
+html.ux19.w19-sbi #nav a .lbl,html.ux19.w19-sbi #nav a .count > span:not(.c19b),html.ux19.w19-sbi #nav a .count:not(.c19){display:none}
+html.ux19.w19-sbi #nav a .count .c19b{position:absolute;top:1px;right:0;font-size:10px;line-height:14px;padding:0 4px;border-radius:7px;background:var(--bad-soft)}
+html.ux19.w19-sbi #nav a .count .c19b::before{display:none}
+html.ux19.w19-sbi #nav .nav-ctx{padding:9px 0;justify-content:center;gap:0}
+html.ux19.w19-sbi #nav .nav-ctx > div,html.ux19.w19-sbi #nav .nav-ctx > .ph{display:none}
+html.ux19.w19-sbi #nav .nav-ctx::before{content:"";width:12px;height:12px;border-radius:3px;background:var(--cc)}
+html.ux19.w19-sbi #nav .nav-find{justify-content:center;padding:6px 0;font-size:0}
+html.ux19.w19-sbi #nav .nav-find kbd{display:none}
+.sb19{display:flex;align-items:center;gap:8px;width:100%;margin-top:14px;padding:6px 10px;border-radius:var(--r-m);color:var(--ink-3);font-size:12px}
+.sb19:hover{background:var(--sheet-3);color:var(--ink)}
+.sb19 kbd{margin-left:auto}
+html.ux19.w19-sbi .sb19{justify-content:center;padding:6px 0;font-size:0}
+html.ux19.w19-sbi .sb19 kbd{display:none}
+/* U8: Overview, a strip of four tiles, then Needs attention (two thirds) beside Capacity */
+html.ux19 .ov19{container:ov19/inline-size}
+html.ux19 .ov19 .grid.g4{gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}
+html.ux19 .ov19 .panel.stat{display:grid;grid-template-columns:28px auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:10px;row-gap:1px;align-items:center;padding:11px 14px;min-height:72px}
+html.ux19 .ov19 .panel.stat .sic,html.ux19 .ov19 .panel.stat .sk.sq{grid-row:1/3;grid-column:1;width:28px;height:28px;margin:0;border-radius:8px}
+html.ux19 .ov19 .panel.stat .v,html.ux19 .ov19 .panel.stat .sk.big{grid-column:2;grid-row:1;font-size:20px;line-height:1.2;margin:0!important}
+html.ux19 .ov19 .panel.stat .k{grid-column:3;grid-row:1;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.ux19 .ov19 .panel.stat .d,html.ux19 .ov19 .panel.stat .k + .sk{grid-column:2/4;grid-row:2;white-space:normal}
+html.ux19 .ov19 .panel.stat .sk-cap{grid-column:1/-1;grid-row:3}
+html.ux19 .ov19 > .grid.g2{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+@container ov19 (max-width:880px){
+  .grid.g4{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .grid.g2{grid-template-columns:minmax(0,1fr)!important}
+}
+/* U1: one column-priority model; columns drop whole, never cut */
+html.ux19 .t.w19pods .narrow-hide,html.ux19 .split .t.w19pods .opt{display:table-cell}
+html.ux19 .t.w19pods .bar,html.ux19 .split .t.w19pods .bar{display:inline-block}
+html.ux19 .t.w19pods .c19-off{display:none!important}
+html.ux19 .t.w19pods.c19-nobar .bar{display:none!important}
+html.ux19 .t.w19pods.hide-mem .mem,html.ux19 .t.w19pods.hide-node .node,html.ux19 .t.w19pods.hide-age .age{display:none!important}
+.chip.c19chip{cursor:pointer;color:var(--ink-2)}
+.cols-pop .c19why{font-size:12px;color:var(--ink-3);margin:8px 6px 2px;max-width:220px;white-space:normal}
+@media (max-width:1240px){ html.ux19 .drawer{width:100%!important;max-width:none;left:0} }
+/* U29: the list filter collapses to an icon when the header row is narrow; / or a click opens it */
+html.ux19 .vh.cmp{container:vh19/inline-size}
+@container vh19 (max-width:860px){
+  .search.lf:not(.on):not(:focus-within){width:32px;min-width:32px!important;padding:0;justify-content:center;flex:none}
+  .search.lf:not(.on):not(:focus-within) input,.search.lf:not(.on):not(:focus-within) kbd{width:0;min-width:0;padding:0;border:0;opacity:0;position:absolute;pointer-events:none}
+}
+/* U5: stale or disconnected rows: point-in-time cells go quiet, pills become outlines */
+html.ux19.w19-stale .t.w19pods td.pit{color:var(--ink-3)!important;font-weight:400!important}
+html.ux19.w19-stale .t.w19pods td.pit .st{background:transparent;box-shadow:inset 0 0 0 1px currentColor;opacity:.8}
+html.ux19.w19-stale .t.w19pods td.pit .bar i{background:var(--ink-3)!important}
+.t th .asof{font-weight:400;color:var(--warn);margin-left:4px}
+/* U19: the Compact row setting, 28 px rows */
+html.ux19[data-rowh="28"] .t td{padding-top:3px;padding-bottom:3px}
+html.ux19[data-rowh="28"] .t .st{line-height:17px}
+/* U10: the bulk bar appears only when a row is ticked */
+.bulk19{display:inline-flex;align-items:center;gap:8px;padding-left:12px;margin-left:4px;border-left:1px solid var(--line)}
+.bulk19 .n{font-weight:500}
+/* U31: a delete sent, waiting for the watch */
+.t tr.del19 td .nm{color:var(--ink-3);text-decoration:line-through;text-decoration-color:var(--line-2)}
+.del19n{display:block;font-size:11.5px;color:var(--ink-3);margin-top:1px;text-decoration:none}
+/* U7: pod action bar, More menu, and destructive actions set apart */
+.acts19{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;align-items:center;position:relative}
+.acts19 .sp{flex:1}
+.acts19 .dz{display:inline-flex;gap:6px;padding-left:10px;border-left:1px solid var(--line)}
+.more19{position:absolute;top:calc(100% + 4px);z-index:25;min-width:240px;background:var(--sheet);border:1px solid var(--line-2);border-radius:var(--r-m);box-shadow:var(--shadow);padding:4px}
+.more19 button,.more19 .mi{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 10px;border-radius:var(--r-s);color:var(--ink)}
+.more19 button:hover{background:var(--sheet-2)}
+.more19 button.danger{color:var(--bad)}
+.more19 button.danger .ph{color:var(--bad)}
+.more19 button[disabled]{color:var(--ink-3);cursor:not-allowed}
+.more19 .sepm{height:1px;background:var(--line);margin:4px 2px}
+.more19 .mh{font-size:11.5px;color:var(--ink-3);padding:4px 10px 2px}
+/* U20: back to the list when the pane covers it */
+.back19{display:none;align-items:center;gap:6px;color:var(--ink-2);font-size:12.5px;font-weight:500;padding:4px 8px 4px 4px;border-radius:var(--r-s);margin-left:-8px}
+.back19:hover{background:var(--sheet-2);color:var(--ink)}
+@media (max-width:1240px){ html.ux19 .back19{display:inline-flex} }
+/* U32: Copy as kubectl on fact rows */
+.facts dd .kc19{opacity:.0;margin-left:6px;width:24px;height:24px;display:inline-grid;place-items:center;border-radius:var(--r-s);color:var(--ink-3);vertical-align:middle}
+.facts dt:hover + dd .kc19,.facts dd:hover .kc19,.facts dd .kc19:focus-visible{opacity:1}
+.facts dd .kc19:hover{background:var(--sheet-2);color:var(--ink)}
+/* U13: Now on one row; the sample line said once */
+html.ux19 .now19{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+html.ux19 .now19 h3{margin:0}
+html.ux19 .now19 .mnow{gap:18px;align-items:baseline}
+html.ux19 .now19 .mnow > div{flex-direction:row;gap:6px;align-items:baseline}
+html.ux19 .now19 .mnow b{font-size:15px}
+.msrc19{font-size:12px;color:var(--ink-3);margin:-2px 0 10px}
+/* U16, U27: chart text in screen pixels (set in JS), dashed series and legend swatches */
+html.ux19 svg.mc{overflow:visible}
+html.ux19 .mleg i.dash{background:none!important;border-top:2px dashed var(--lc);height:0;width:14px}
+/* U6: Assistant chrome */
+.convb19{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-2);padding:3px 8px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--sheet)}
+.convb19:hover{border-color:var(--line-2);color:var(--ink)}
+.convm19{position:absolute;right:12px;top:48px;z-index:30;width:min(330px,calc(100% - 24px));background:var(--sheet);border:1px solid var(--line-2);border-radius:var(--r-m);box-shadow:var(--shadow);padding:4px}
+.convm19 a{display:block;padding:6px 10px;border-radius:var(--r-s);cursor:pointer}
+.convm19 a:hover{background:var(--sheet-2)}
+.convm19 a[aria-current="true"]{background:var(--sheet-3);box-shadow:inset 3px 0 0 var(--accent)}
+.convm19 .sub{font-size:12px;color:var(--ink-3)}
+.contract19{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2);padding:6px 0 10px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.contract19 .ph{font-size:14px;color:var(--ink-3)}
+.contract19 b{font-weight:500;color:var(--ink)}
+/* U3, U30: dock tabs carry their context; a terminal on another context says so */
+html.ux19 .dock-tabs .dt .dl{min-width:44px}
+.dctx19{flex:none;font-size:11px;padding:0 6px;border-radius:999px;line-height:16px;color:var(--ink-2);background:var(--sheet-3);box-shadow:inset 0 0 0 1px var(--line-2);white-space:nowrap}
+.dmis19{flex:none;display:inline-flex;align-items:center;gap:8px;padding:2px 4px 2px 10px;border-radius:var(--r-s);font-size:12px;color:var(--ink);background:var(--sheet-2);box-shadow:inset 3px 0 0 var(--tc);white-space:nowrap;min-width:0}
+.dmis19 .ph{color:var(--warn)}
+.dmis19 .btn{min-height:22px;padding:0 8px;font-size:12px}
+.dmisb19{display:flex;align-items:center;gap:10px;padding:8px 12px;margin:0 0 8px;border-radius:var(--r-s);background:var(--sheet-2);box-shadow:inset 3px 0 0 var(--tc);font-family:var(--sans);color:var(--ink);white-space:normal}
+.dmisb19 .ph{color:var(--warn)}
+/* U15, U27: Logs toolbar and histogram legend and axis */
+.chip.pod19{color:var(--ink-2);background:var(--sheet);border-color:var(--line-2)}
+.chip.pod19::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--pc)}
+.hax19{display:flex;justify-content:space-between;padding:0 24px;margin:-6px 0 2px;font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.hleg19{display:flex;gap:14px;align-items:center;padding:0 24px 8px;font-size:11.5px;color:var(--ink-3)}
+.hleg19 i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.toolbar .tsep19{width:1px;height:20px;background:var(--line);margin:0 2px}
+/* U17: Topology at Fit, legend, screen-pixel text */
+html.ux19 .topo-canvas.fit19{display:flex;align-items:center;justify-content:center;height:auto;min-height:240px;padding:28px 16px}
+html.ux19 .topo-canvas.fit19 svg.topo{width:100%!important;max-width:1030px}
+.tleg19{display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--ink-2);padding:2px 16px 12px}
+.tleg19 span{display:inline-flex;align-items:center;gap:6px}
+.tleg19 i{display:inline-block;width:18px;height:11px;border-radius:3px;border:1.6px solid var(--ink-3);background:var(--sheet)}
+.tleg19 i.l{height:0;border-width:1.6px 0 0;border-radius:0;width:20px}
+/* U22: the app's own dropdown, and the "later" tag on a disabled choice */
+.dd19{position:relative;display:inline-block}
+.dd19-b{gap:8px}
+.dd19-b .sw{width:9px;height:9px;border-radius:2px}
+.dd19-m{position:absolute;left:0;top:calc(100% + 4px);z-index:20;min-width:260px;background:var(--sheet);border:1px solid var(--line-2);border-radius:var(--r-m);box-shadow:var(--shadow);padding:4px}
+.dd19-m button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border-radius:var(--r-s);text-align:left}
+.dd19-m button:hover{background:var(--sheet-2)}
+.dd19-m button[aria-selected="true"]{background:var(--sheet-3);box-shadow:inset 3px 0 0 var(--accent)}
+.dd19-m .sw{width:9px;height:9px;border-radius:2px;flex:none}
+.dd19-m .muted{margin-left:auto;font-size:12px}
+.tag19{font-size:10.5px;font-weight:500;padding:0 5px;border-radius:4px;background:var(--sheet-3);color:var(--ink-3);margin-left:4px;line-height:15px}
+/* U25: the neutral crest, for comparison (owner decision; the default stays raspberry) */
+html[data-crest="neutral"]{--sk-tint:rgba(15,20,25,.05);--sk-edge:rgba(95,107,122,.55)}
+html[data-crest="neutral"][data-theme="dark"]{--sk-tint:rgba(255,255,255,.05);--sk-edge:rgba(174,182,193,.5)}
+</style>`);
+
+/* ---------- small helpers ---------- */
+const w19Doc = html => new DOMParser().parseFromString(`<div id="w19r">${html}</div>`, "text/html");
+const w19Out = d => d.getElementById("w19r").innerHTML;
+const plural = (n, one, many) => `${n} ${n===1?one:(many||one+"s")}`;
+const w19Kc = (ns, name, path) => `<button class="kc19" data-act="w19kc" title="Copy as kubectl: kubectl --context ${ctx().name} -n ${ns} get pod ${name} -o jsonpath='{${path}}'" aria-label="Copy as kubectl">${ic("copy")}</button>`;
+
+/* ---------- U9: sidebar counts. A neutral total and a red count of what is bad, derived from the same data ---------- */
+const W19_BAD = {
+  nodes: () => [NODES.length, NODES.filter(n=>n.status==="NotReady").length, "not ready"],
+  pods: () => { if (S.data==="empty") return [0, 0, "not ready"];  /* the sidebar agrees with the list (it said 15 over an empty list) */
+    const c = podCounts(); return [c.total, c.notReady, `not ready (${c.failing} failing, ${c.pending} pending)`]; },
+  events: () => [EVENTS.length, EVENTS.filter(e=>e.type==="Warning").length, "warnings"],
+  problems: () => [null, 5, "problems"],
+  "argo-apps": () => [ARGO.length, ARGO.filter(a=>a.h==="Degraded").length, "degraded"],
+  flux: () => [FLUX.length, FLUX.filter(f=>!f.susp&&f.ready==="False").length, "failing"],
+};
+function w19Nav(){
+  document.querySelectorAll("#nav a[data-go] .count.bad").forEach(n => {
+    const id = n.closest("a").dataset.go, t = n.textContent.trim();
+    if (!/^\d+$/.test(t)) return;                                  /* "no access", "none": words stay as they were */
+    const f = W19_BAD[id];
+    if (!f){ n.className = "count c19"; n.innerHTML = `<span>${t}</span><span class="c19b" title="Something here needs attention">!</span>`; return; }
+    const [total, bad, what] = f();
+    n.className = "count c19";
+    n.innerHTML = `${total!=null?`<span>${total}</span>`:""}${bad?`<span class="c19b" title="${bad} ${what}" aria-label="${bad} ${what}">${bad}</span>`:""}`;
+  });
+  const nav = document.getElementById("nav");
+  if (nav && !TWIN.includes(S.screen)){
+    const c = ctx(); nav.querySelector(".nav-ctx")?.style.setProperty("--cc", c.color);
+    nav.insertAdjacentHTML("beforeend", `<button class="sb19" data-act="w19sbar" title="${S.sbar==="icons"?"Show the sidebar labels":"Collapse the sidebar to icons"} (Ctrl+B)" aria-label="${S.sbar==="icons"?"Expand sidebar":"Collapse sidebar"}">${ic(S.sbar==="icons"?"sidebar":"sidebar-simple")}${S.sbar==="icons"?"Expand":"Collapse"}<kbd>Ctrl B</kbd></button>`);
+    if (S.sbar==="icons") nav.querySelectorAll("a[data-go]").forEach(a => { const l = a.querySelector(".lbl")?.textContent || ""; a.title = l; a.setAttribute("aria-label", l); });
+  }
+}
+
+/* ---------- U10, U24: the hint bar lists only keys that act right now ---------- */
+const _renderStatusW19 = renderStatus;
+renderStatus = function(){
+  _renderStatusW19();
+  if (!ux() || S.screen!=="pods") return;
+  const prod = isProd(ctx()), loading = ["first","label","slow"].includes(S.load), timedOut = S.load==="timeout";
+  let k;
+  if (loading) k = [["Ctrl+K","Go to"],["?","Keys"]];
+  else if (timedOut) k = [["F5","Reconnect"],["Ctrl+K","Go to"],["?","Keys"]];
+  else if (S.data==="empty") k = [["N","Namespaces"],["Ctrl+K","Go to"],["?","Keys"]];
+  else if (S.fresh==="down") k = [["↑↓","Rows"],["F5","Reconnect"],["/","Filter"]];
+  else if (!S.sel) k = [["↑↓","Rows"],["/","Filter"],["N","Namespaces"],["?","Keys"]];
+  else k = [["↑↓","Rows"],["Enter","Expand"],["Esc","Close"],["L","Logs"],...(prod?[]:[["S","Shell"],["Del","Delete"]]),["/","Filter"]];
+  const el = document.querySelector("#status .keys"); if (el) el.innerHTML = k.map(([a,b])=>`<span><kbd>${a}</kbd> ${b}</span>`).join("");
+};
+
+/* ---------- U7, U12, U20, U32: pod pane ---------- */
+const _paneBarW19 = paneBar;
+paneBar = function(mode, label){
+  if (!ux()) return _paneBarW19(mode, label);
+  const id = S.screen==="detail" ? "pods" : S.screen, nav = NAV.flatMap(g=>g[1]).find(x=>x[0]===id), n = nav && nav[2] ? nav[2]() : "";
+  const back = `<button class="back19" data-act="closedetail" title="Back to the list (Esc)">${ic("arrow-left")}${TITLES[id]||"List"}${/^\d+$/.test(String(n))?` (${n})`:""}</button>`;
+  return _paneBarW19(mode, label).replace(/<span>[^<]*<\/span><span class="sp"><\/span>/, `${back}<span class="sp"></span>`);
+};
+function w19PodActs(p, mode){
+  const prod = isProd(ctx()), wide = mode==="expanded" || mode===null;
+  const base = `<button class="btn" data-go="logs">${ic("scroll")}Logs <kbd>L</kbd></button>${P(`<button class="btn" data-act="shell">${ic("terminal-window")}Shell <kbd>S</kbd></button>`,"Shell","terminal-window")}
+    <button class="btn" data-act="forward">${ic("plugs-connected")}Forward <kbd>F</kbd></button><button class="btn" data-go="yaml">${ic("pencil-simple")}Edit <kbd>Y</kbd></button>`;
+  const evict = `<button class="btn danger" data-confirm="evict" title="Evict: the pod is removed from its node through the eviction API; its controller recreates it elsewhere">${ic("eject")}Evict…</button>`;
+  const del = `<button class="btn danger" data-confirm="delete">${ic("trash")}Delete…</button>`;
+  if (wide) return `<div class="acts acts19">${base}${handoffBtn("pod")}${prod?"":`<span class="sp"></span><span class="dz">${evict}${del}</span>`}</div>`;
+  if (prod) return `<div class="acts acts19">${base}</div>`;             /* protected: no More menu, the pane's note says why */
+  const ho = S.mode==="eks" ? "" : `<button role="menuitem" data-act="handoff" data-src="pod" title="Start your own command-line AI tool in a terminal tab, with a kubeconfig for this context only">${ic("robot")}Ask in your AI CLI</button><div class="sepm" role="separator"></div>`;
+  const menu = S.podmore==="1" ? `<div class="more19" role="menu" aria-label="More actions" style="left:0">${ho}<div class="mh">Changes the cluster, asks first</div>${evict.replace('class="btn danger"','class="danger" role="menuitem"')}${del.replace('class="btn danger"','class="danger" role="menuitem"')}</div>` : "";
+  return `<div class="acts acts19">${base}<span style="position:relative"><button class="btn" data-act="w19more" aria-haspopup="menu" aria-expanded="${S.podmore==="1"}" title="More actions">${ic("dots-three")}More${ic("caret-down")}</button>${menu}</span></div>`;
+}
+const _detailPaneW19 = detailPane;
+detailPane = function(mode){
+  const html = _detailPaneW19(mode);
+  if (!ux() || w18On()) return html;
+  const p = PODS.find(x=>x.name===S.sel) || PODS[5], d = w19Doc(html);
+  d.querySelector(".dhead .acts")?.replaceWith(w19Doc(w19PodActs(p, mode)).querySelector(".acts19"));
+  const meta = d.querySelector(".dhead .ttl .muted"); if (meta) meta.textContent = `${p.ready} ready, ${plural(p.rs,"restart")}, ${p.age}`;
+  const paths = {Phase:".status.phase", Ready:".status.containerStatuses[*].ready", Restarts:".status.containerStatuses[*].restartCount", Node:".spec.nodeName", "Pod IP":".status.podIP", "QoS class":".status.qosClass", "Controlled by":".metadata.ownerReferences[0].name", "Service account":".spec.serviceAccountName"};
+  d.querySelectorAll(".dsec dl.facts dt").forEach(dt => { const pth = paths[dt.textContent.trim()], dd = dt.nextElementSibling; if (pth && dd) dd.insertAdjacentHTML("beforeend", w19Kc(p.ns, p.name, pth)); });
+  return w19Out(d);
+};
+
+/* ---------- U1, U4, U5, U10, U23, U26, U31, U14: Pods and the other lists ---------- */
+function w19ErrCard(d, noun){
+  const n = [...d.querySelectorAll(".notice.bad")].find(x => /^Cannot reach/.test(x.querySelector(".tt")?.textContent||""));
+  if (!n) return;
+  const body = n.querySelector(".tt").parentElement;
+  body.innerHTML = body.innerHTML.replace(/No ([a-zA-Z ]+?) are shown, because none of them would be current\. The API server stopped answering \(TLS handshake timeout\) before the first answer\. Reconnect tries again\./,
+    (m, nn) => `${nn[0].toUpperCase()+nn.slice(1)} are hidden because the last read can't be trusted as current. The API server stopped answering (TLS handshake timeout).`);
+  body.insertAdjacentHTML("beforeend", `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" data-act="tidereconnect">${ic("plugs")}Reconnect <kbd>F5</kbd></button><button class="btn" data-act="connstatus">${ic("info")}Connection details</button><button class="btn" data-act="w19copyerr">${ic("copy")}Copy error</button></div>`);
+  d.querySelectorAll(".vh .tide-act").forEach(b => b.remove());       /* the card holds Reconnect now */
+}
+function w19Pods(html){
+  const d = w19Doc(html), prod = isProd(ctx());
+  const t = d.querySelector("table.t:not(.skr table)") || null;
+  const real = d.querySelector(".vb-main > table.t, .pane > .vb-main > table.t");
+  if (real){ real.classList.add("w19pods");
+    const at = W19_STALE_AT();
+    real.querySelectorAll("thead th").forEach(th => { const l = th.textContent.trim();
+      if (at && (/^CPU/.test(l) || /^Memory/.test(l))) th.insertAdjacentHTML("beforeend", `<span class="asof">as of ${at}</span>`); });
+    real.querySelectorAll("tbody tr").forEach(tr => [...tr.children].forEach((td,i) => { if (i>=3 && i<=7) td.classList.add("pit"); }));   /* status, ready, restarts, CPU, memory */
+    if (S.deleted!==""){ const p = PODS[+S.deleted]; const tr = p && real.querySelector(`tr[data-open="${p.name}"]`);
+      if (tr){ tr.classList.add("del19"); tr.querySelector(".nm")?.insertAdjacentHTML("afterend", `<span class="del19n">Delete sent 14:07:12 · waiting for the watch to confirm</span>`); } }
+  }
+  /* U10: no ticks and no bulk delete on a protected context (W17 Argo CD precedent); elsewhere the bulk bar only once something is ticked */
+  if (prod){
+    d.querySelectorAll("table.t").forEach(tb => { const first = tb.querySelector("thead th:first-child");
+      if (first && (first.querySelector('input[type="checkbox"]') || !first.textContent.trim() && tb.querySelector("tbody td:first-child .sk.chk")))
+        tb.querySelectorAll("tr").forEach(tr => tr.firstElementChild?.remove()); });
+    d.querySelectorAll('.toolbar .btn.danger').forEach(b => b.remove());
+    const pb = d.querySelector(".prod-bulk"); if (pb) pb.textContent = "No bulk delete on production: changes go through a pull request.";
+  } else {
+    const b = d.querySelector('.toolbar button[data-confirm="bulk-delete"]');
+    if (b && !S.chk.length) b.remove();
+    else if (b){ b.outerHTML = `<span class="bulk19"><span class="n">${S.chk.length} selected</span><button class="btn danger" data-confirm="bulk-delete" title="Each selected pod asks for its own confirmation">${ic("trash")}Delete ${plural(S.chk.length,"pod")}…</button><button class="btn ghost" data-act="w19clearchk">Clear</button></span>`; }
+  }
+  /* U23: the empty state agrees with the scope chip */
+  const em = d.querySelector(".empty h2");
+  if (em && /^No pods in/.test(em.textContent)){
+    const scoped = S.ns.length, where = scoped ? S.ns.join(", ") : ctx().name;
+    em.textContent = `No pods in ${where}`;
+    const box = em.parentElement;
+    box.innerHTML = box.innerHTML.replace(/The watch is connected and the namespace has no pods\. Create one from YAML, or pick another namespace\./,
+      scoped ? `The watch is connected and ${plural(S.ns.length,"namespace")} in scope (${S.ns.join(", ")}) ${S.ns.length===1?"has":"have"} no pods. Pick another namespace, or create one from YAML.`
+             : `The watch is connected and no namespace you can list has pods. This is all namespaces, not a filter. Create one from YAML, or switch context.`);
+    if (!scoped) box.querySelector('[data-act="ns"]')?.replaceWith(w19Doc(`<button class="btn" data-act="ctxsw">Switch context</button>`).querySelector("button"));
+  }
+  w19ErrCard(d, "pods");
+  return w19Out(d);
+}
+const _podsW19 = SCREENS.pods;
+SCREENS.pods = () => { const h = _podsW19(); return ux() ? w19Pods(h) : h; };
+W18_LISTS.filter(id => id!=="pods").forEach(id => { const base = SCREENS[id]; if (!base) return;
+  SCREENS[id] = () => { const h = base(); if (!ux() || S.load!=="timeout") return h; const d = w19Doc(h); w19ErrCard(d); return w19Out(d); }; });
+
+/* U1: drop whole columns, lowest priority first, until the table fits. Priority (kept longest first): Name, Status,
+   Ready, Restarts, CPU figure, Memory, Namespace, usage bar, Node, Age. The chip says how many and opens Columns. */
+const W19_DROP = ["Age","Node","bar","Namespace","Memory","CPU","Restarts","Ready","Status"];
+function w19Cols(){
+  const t = document.querySelector("#main table.t.w19pods"); if (!t) return;
+  const box = t.parentElement, cs = getComputedStyle(box), avail = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  t.querySelectorAll(".c19-off").forEach(x => x.classList.remove("c19-off")); t.classList.remove("c19-nobar");
+  const heads = [...t.querySelectorAll("thead th")], col = l => heads.findIndex(h => h.textContent.trim().startsWith(l));
+  const hidden = [];
+  for (const k of W19_DROP){
+    if (t.offsetWidth <= avail + 1) break;
+    if (k==="bar"){ if (t.querySelector(".bar")){ t.classList.add("c19-nobar"); hidden.push("usage bars"); } continue; }
+    const i = col(k); if (i<0 || getComputedStyle(heads[i]).display==="none") continue;
+    t.querySelectorAll("tr").forEach(tr => tr.children[i]?.classList.add("c19-off")); hidden.push(k);
+  }
+  const cols = hidden.filter(h => h!=="usage bars");
+  const tb = document.querySelector("#main .toolbar .cols-wrap");
+  if (tb && cols.length) tb.insertAdjacentHTML("beforebegin", `<button class="chip c19chip" data-act="colspop" title="Hidden to fit the width: ${cols.join(", ")}. Open Columns">${ic("eye-slash")}${plural(cols.length,"column")} hidden</button>`);
+  const pop = document.querySelector("#main .cols-pop");
+  if (pop && hidden.length) pop.insertAdjacentHTML("beforeend", `<div class="c19why">Hidden to fit the width: ${hidden.join(", ")}. Widen the window or close a panel to bring them back; a figure is never cut.</div>`);
+}
+addEventListener("resize", () => { if (ux() && S.screen==="pods"){ document.querySelectorAll("#main .c19chip,#main .c19why").forEach(x=>x.remove()); w19Cols(); } });
+
+/* ---------- U8: Overview ---------- */
+const _overviewW19 = SCREENS.overview;
+SCREENS.overview = () => { const h = _overviewW19(); return ux() ? h.replace('<div class="vb-main">', '<div class="vb-main ov19">') : h; };
+
+/* ---------- U6: Assistant. Conversations move into a header menu; the contract is one line after the first time ---------- */
+const _drawerW19 = drawerHtml;
+drawerHtml = function(){
+  const html = _drawerW19();
+  if (!ux()) return html;
+  const d = w19Doc(html), list = d.querySelector('[aria-label="Conversations"]'), a = S.asst;
+  const items = list ? [...list.querySelectorAll("a[data-run]")] : [];
+  list?.remove();
+  const h = d.querySelector(".drawer-h"), x = h?.querySelector(".xbtn") || h?.querySelector('[data-act="drawer"]');
+  if (items.length && x) x.insertAdjacentHTML("beforebegin", `<button class="convb19" data-act="w19conv" aria-haspopup="menu" aria-expanded="${S.convmenu==="1"}" title="Conversations, kept in memory until you quit">${ic("chats")}${items.length}${ic("caret-down")}</button>`);
+  if (S.convmenu==="1" && items.length) d.querySelector(".drawer")?.insertAdjacentHTML("beforeend", `<div class="convm19" role="menu" aria-label="Conversations">${items.map(it => `<a data-run="${it.dataset.run}" role="menuitem" aria-current="${S.run===+it.dataset.run}">${it.innerHTML.replace(/ style="[^"]*"/g,"")}</a>`).join("")}<div class="muted" style="font-size:12px;padding:6px 10px 4px">Kept in memory until you quit. <a data-act="w19newconv" style="display:inline;padding:0;color:var(--accent)">New conversation</a></div></div>`);
+  const c = d.querySelector(".contract");
+  const full = ["empty","nokey"].includes(a) || S.asstfirst==="1";
+  if (c && !full) c.outerHTML = `<div class="contract19" role="note"><span style="flex:1;min-width:0"><b>Reads only</b> · proposes, you confirm · sends to ${AI_HOST}</span><button class="icon-btn" style="width:24px;height:24px" title="${c.textContent.trim()}" aria-label="What the assistant may do">${ic("info")}</button></div>`;
+  return w19Out(d);
+};
+
+/* ---------- U3, U30: dock. Each tab shows its context; a terminal on another context says so ---------- */
+const _dockW19 = dockHtml;
+dockHtml = function(){
+  const html = _dockW19();
+  if (!ux() || S.mode==="eks") return html;
+  const d = w19Doc(html), cur = ctx(), stg = CONTEXTS[1];
+  d.querySelectorAll(".dock-tabs .dt[data-dock]").forEach(t => {
+    const i = +t.dataset.dock, tc = i===3 ? byCtx(S.aictx||S.ctx) : stg, l = t.querySelector(".dl"); if (!l) return;
+    let txt = l.textContent;
+    if (txt.endsWith(": "+tc.name)) txt = txt.slice(0, -(tc.name.length+2));      /* "kubectl: staging-eu": the chip says the context */
+    l.textContent = mid(txt, 24); l.title = l.textContent===txt ? "" : txt;
+    l.insertAdjacentHTML("afterend", `<span class="dctx19" title="Runs against ${tc.name}">${mid(tc.name,18)}</span>`);
+  });
+  const act = d.querySelector(`.dock-tabs .dt[data-dock="${S.dockTab}"]`), tc = S.dockTab===3 ? byCtx(S.aictx||S.ctx) : stg;
+  if (act && tc.id!==cur.id){
+    const sp = d.querySelector(".dock-tabs .sp");
+    const msg = `This terminal is on <b>${tc.name}</b>. You are viewing <b>${cur.name}</b>.`;
+    if (!S.dock) sp?.insertAdjacentHTML("beforebegin", `<span class="dmis19" style="--tc:${tc.color}" role="status">${ic("warning")}<span>Terminal on <b>${tc.name}</b>, not ${cur.name}</span><button class="btn" data-act="w19dockswitch">Switch</button></span>`);
+    else d.querySelector(".term")?.insertAdjacentHTML("afterbegin", `<div class="dmisb19" style="--tc:${tc.color}" role="status">${ic("warning")}<span style="flex:1">${msg} Commands typed here run against ${tc.name}.</span><button class="btn" data-act="w19dockswitch">Switch to a ${cur.name} terminal</button></div>`);
+  }
+  return w19Out(d);
+};
+
+/* ---------- U15, U27, U4, U26: Logs ---------- */
+const _logsW19 = SCREENS.logs;
+SCREENS.logs = () => {
+  const h = _logsW19();
+  if (!ux()) return h;
+  const d = w19Doc(h), top = d.querySelector(".vh-top"), tb = d.querySelector(".toolbar");
+  if (top && tb){
+    const seg = [...top.querySelectorAll(".seg")].find(s => /Follow/.test(s.textContent));
+    const btns = [...top.querySelectorAll("button.btn")].filter(b => /^(Previous instance|Export)$/.test(b.textContent.trim()));
+    if (seg || btns.length){ tb.insertAdjacentHTML("beforeend", `<span style="flex:1"></span>`); if (seg) tb.append(seg); tb.insertAdjacentHTML("beforeend", `<span class="tsep19"></span>`); btns.forEach(b => tb.append(b)); }
+    const cols = {"api-2xkqp":"var(--c19-0)","api-9wq4m":"var(--c19-1)","api-k7c2n":"var(--c19-2)"};
+    tb.querySelectorAll(".chip").forEach(c => { const t = c.textContent.trim();
+      if (cols[t]){ c.className = "chip pod19"; c.style.setProperty("--pc", cols[t]); c.setAttribute("aria-pressed","true"); }
+      if (t==="+ gateway pods"){ c.innerHTML = `${ic("plus")}Add payments-gateway pods`; } });
+  }
+  const hist = d.querySelector(".hist");
+  if (hist){ hist.setAttribute("aria-label", "Lines per 10 seconds over the last 15 minutes; bars with an error line are red");
+    hist.insertAdjacentHTML("afterend", `<div class="hax19" aria-hidden="true"><span>13:51:40</span><span>13:56:40</span><span>14:01:40</span><span>14:06:40</span></div><div class="hleg19"><span><i style="background:var(--info);opacity:.45"></i>Lines per 10 s</span><span><i style="background:var(--bad);opacity:.85"></i>Has an error line</span><span>Tallest bar: 212 lines</span></div>`); }
+  return w19Out(d).replace(/style="color:var\(--info\)">api-/g, 'style="color:var(--c19-0)">api-').replace(/style="color:var\(--accent\)">api-/g, 'style="color:var(--c19-1)">api-').replace(/style="color:var\(--ok\)">api-/g, 'style="color:var(--c19-2)">api-');
+};
+
+/* ---------- U4, U13, U16, U27: charts ---------- */
+const W19_COL = ["var(--c19-0)","var(--c19-1)","var(--c19-2)","var(--c19-3)","var(--c19-4)","var(--c19-5)","var(--c19-6)","var(--c19-7)"];
+const _w16ChartW19 = w16Chart;
+w16Chart = function(o){
+  if (!ux()) return _w16ChartW19(o);
+  const series = o.series.map((s,si) => ({...s, col: s.col && !/accent/.test(s.col) ? s.col : W19_COL[si%8], dash: s.dash || si%2===1}));
+  const tfmt = o.tfmt || (o.key==="mem" ? v=>`${Math.ceil(v)}` : null);    /* the unit is in the chart's header; ticks stay short */
+  let h = _w16ChartW19({...o, series, ...(tfmt?{tfmt}:{})});
+  h = h.replace(/<div class="mleg">([^]*?)<\/div>/, (m, inner) => `<div class="mleg">${inner.replace(/<span><i style="background:([^"]+)"><\/i>/g, (mm, col) => { const s = series.find(x=>x.col===col); return s&&s.dash ? `<span><i class="dash" style="--lc:${col}"></i>` : mm; })}</div>`);
+  return h;
+};
+function w19Charts(html){
+  if (!ux() || !/class="mchart"/.test(html)) return html;
+  const d = w19Doc(html), lines = [...d.querySelectorAll(".mchart > .msrcl")];
+  const freq = {}; lines.forEach(l => freq[l.textContent] = (freq[l.textContent]||0)+1);
+  const top = Object.entries(freq).sort((a,b)=>b[1]-a[1])[0];
+  if (top && top[1] > 1){
+    lines.filter(l => l.textContent===top[0]).forEach(l => l.remove());
+    const grid = d.querySelector(".mgrid");
+    grid?.insertAdjacentHTML("beforebegin", `<div class="msrc19">Every chart below: ${lines.find(l=>l.textContent===top[0]).innerHTML}. A chart from another source says so.</div>`);
+  }
+  const nowSec = [...d.querySelectorAll(".dsec")].find(s => s.querySelector(":scope > h3")?.textContent==="Now" && s.querySelector(".mnow"));
+  if (nowSec) nowSec.classList.add("now19");
+  return w19Out(d);
+}
+const _podMetW19 = w16PodMetrics; w16PodMetrics = p => w19Charts(_podMetW19(p));
+const _objMetW19 = w17ObjMetrics; w17ObjMetrics = (k, key) => w19Charts(_objMetW19(k, key));
+
+/* text in screen pixels: SVG text is laid out so it renders at 11 px (chart ticks) and 12 px (Topology names) whatever the scale */
+function w19ScreenText(){
+  document.querySelectorAll("#main svg.mc").forEach(svg => { const s = svg.clientWidth / W16_W; if (!s) return;
+    svg.querySelectorAll("text.mt:not(.gapt):not(.mth)").forEach(t => { const tick = t.getAttribute("x")===String(W16_L-6) || t.getAttribute("y")===String(W16_H-6); if (tick) t.style.fontSize = (11/s).toFixed(2)+"px"; });
+    svg.querySelectorAll("text.gapt").forEach(t => { t.style.fontSize = (11/s).toFixed(2)+"px";          /* a gap label that no longer fits its gap shortens, then hides */
+      const gx = +t.getAttribute("x"), r = [...svg.querySelectorAll("rect")].find(r => Math.abs(+r.getAttribute("x") + +r.getAttribute("width")/2 - gx) < 1), room = r ? +r.getAttribute("width") - 6 : 60;
+      if (t.getComputedTextLength() > room) t.textContent = "no data";
+      if (t.getComputedTextLength() > room) t.style.display = "none"; }); });
+  document.querySelectorAll("#main svg.topo").forEach(svg => { const s = Math.min(1, svg.clientWidth / 1030); if (!s) return;
+    if (S.tfit==="1"){ const zb = document.querySelector('#main .topo-zoom button[data-k="=100"]'); if (zb) zb.textContent = `Fit · ${Math.round(s*100)}%`; }   /* the level says the scale Fit chose */
+    svg.querySelectorAll("text[data-full]").forEach(t => { const k = t.classList.contains("k"), fs = (k?10:11.5)/s, w = TOPO_W - 20 - (t.dataset.rd ? 34/s : 0);
+      t.style.fontSize = fs.toFixed(2)+"px"; t.textContent = mid(t.dataset.full, Math.max(6, Math.floor(w / (fs*0.55)))); });
+    svg.querySelectorAll("text.rdp").forEach(t => t.style.fontSize = (11/s).toFixed(2)+"px"); });
+}
+addEventListener("resize", () => { if (ux()) w19ScreenText(); });
+
+/* ---------- U17, U16, U26: Topology. Opens at Fit (never above 100%), a swatch legend, text in screen pixels ---------- */
+const _topoSvgW19 = topoSvg;
+topoSvg = function(nodes, edges, extra=""){
+  const h = _topoSvgW19(nodes, edges, extra);
+  if (!ux()) return h;
+  const d = w19Doc(h);
+  d.querySelectorAll("g.node").forEach(g => { const id = g.getAttribute("data-k"), n = nodes.find(x=>x.id===id); const ts = g.querySelectorAll("text"); if (!n || ts.length<2) return;
+    ts[0].setAttribute("data-full", `${n.k}${n.ns?" · "+n.ns:""}${n.port?" · port "+n.port:""}`);
+    ts[1].setAttribute("data-full", n.n); if (n.rd) ts[1].setAttribute("data-rd", "1"); });
+  return w19Out(d);
+};
+const _topoSideW19 = topoSide;
+topoSide = function(){
+  const h = _topoSideW19();
+  if (!ux()) return h;
+  return h.replace(/Not fully ready: ([^.]+)\. Red edges lead to something that is not fully ready\. This shows where readiness is short, not why\. <a data-go="events">Events<\/a> and <a data-go="logs">Logs<\/a> hold the reasons\./,
+    `Not fully ready: $1. The reasons are in <a data-go="events">Events</a> and <a data-go="logs">Logs</a>.`);
+};
+const _topologyW19 = SCREENS.topology;
+SCREENS.topology = () => {
+  const h = _topologyW19();
+  if (!ux() || !/data-topocanvas/.test(h)) return h;
+  const fit = S.tfit==="1";
+  let out = h;
+  if (fit) out = out.replace('class="topo-canvas"', 'class="topo-canvas fit19"').replace(/<button data-act="tzoom" data-k="=100" title="Back to 100%" aria-label="Zoom level \d+%, reset">\d+%<\/button>/, `<button data-act="tzoom" data-k="=100" title="Show at 100%" aria-label="Zoom: fit to the panel, at most 100%; show at 100%">Fit</button>`);
+  out = out.replace(/<button data-act="tzoom" data-k="=100" title="Fit the graph to the panel \(Ctrl\+0\)" aria-label="Fit">/, `<button data-act="w19fit" title="Fit the graph to the panel, never above 100% (Ctrl+0)" aria-label="Fit" aria-pressed="${fit}">`);
+  out = out.replace(/<div class="muted" style="font-size:12px;padding:0 16px 12px">Red: leads to something not fully ready\. Amber: partly ready\. Dashed: outside the cluster or not readable; reachability is not checked\.<\/div>/,
+    `<div class="tleg19" role="list" aria-label="Legend"><span role="listitem"><i style="border-color:var(--bad)"></i>Under half ready</span><span role="listitem"><i style="border-color:var(--warn)"></i>Partly ready</span><span role="listitem"><i style="border-style:dashed"></i>Outside the cluster or not readable</span><span role="listitem"><i class="l" style="border-color:var(--bad);border-top-style:dashed"></i>Leads to something not fully ready</span><span role="listitem"><i class="l" style="border-top-style:dotted"></i>Not checked</span></div>`);
+  return out;
+};
+
+/* ---------- U22, U26: Settings > This context ---------- */
+const _w16CtxW19 = w16ContextPane;
+w16ContextPane = function(){
+  let h = _w16CtxW19();
+  if (!ux()) return h;
+  const c = ctx(), s = S.promsrc, off = s==="off", auto = ["notchecked","detected","several","nonefound","couldntlook"].includes(s);
+  const dd = `<div class="dd19"><button class="btn dd19-b" data-act="w19ctxdd" aria-haspopup="listbox" aria-expanded="${S.ctxdd==="1"}" aria-label="Context: ${c.name}"><span class="sw" style="background:${c.color}"></span>${c.name}${c.protected?ic("lock-simple","muted"):""}${ic("caret-down")}</button>${S.ctxdd==="1"?`<div class="dd19-m" role="listbox" aria-label="Context">${CONTEXTS.map(x=>`<button role="option" aria-selected="${x.id===c.id}" data-ctx="${x.id}"><span class="sw" style="background:${x.color}"></span>${x.name}${x.protected?ic("lock-simple","muted"):""}<span class="muted">${x.dist}</span></button>`).join("")}</div>`:""}</div>`;
+  h = h.replace(/<div>Context<div class="hint">These settings belong to one context\.<\/div><\/div><div><select[^]*?<\/select><\/div>/, `<div>This context<div class="hint">The settings on this page apply to the context picked here only.</div></div><div>${dd}</div>`);
+  const help = off ? `Off: no Prometheus is looked for or queried on ${c.name}. "Now" figures from metrics-server are not affected.`
+    : auto ? `Auto: lensAI looks for a Prometheus Service in ${c.name} and asks you to confirm it before any chart is drawn.`
+    : `In-cluster Service: history comes from <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span>, the Service you confirmed.`;
+  h = h.replace('<div class="hint" style="margin-top:6px">Auto finds a Service and asks you to confirm it. External URL is a later step.</div>',
+    `<div class="hint" style="margin-top:6px">${help}</div><div class="hint" style="margin-top:2px">External URL <span class="tag19">later</span>: a URL you type for this context (Thanos, Mimir, a hosted Prometheus). The Offline switch will block it.</div>`);
+  h = h.replace(/(<button aria-pressed="false" disabled title="A later step[^"]*">External URL)<\/button>/, `$1<span class="tag19">later</span></button>`);
+  return h;
+};
+
+/* ---------- U26: one string for the AI CLI entry ---------- */
+const _handoffW19 = handoffBtn;
+handoffBtn = function(src, key="", small=false){ const h = _handoffW19(src, key, small); return ux() && !small ? h.replace(/Ask in AI CLI/g, "Ask in your AI CLI") : h; };
+
+/* ---------- actions ---------- */
+const _actW19 = act;
+act = function(a, el){
+  const A = {
+    w19more: () => { S.podmore = S.podmore==="1" ? "" : "1"; render(); },
+    w19conv: () => { S.convmenu = S.convmenu==="1" ? "" : "1"; render(); },
+    w19newconv: () => { S.convmenu = ""; S.asst = "empty"; render(); },
+    w19sbar: () => { S.sbar = S.sbar==="icons" ? "full" : "icons"; render(); },
+    w19ctxdd: () => { S.ctxdd = S.ctxdd==="1" ? "" : "1"; render(); },
+    w19clearchk: () => { S.chk = []; render(); },
+    w19copyerr: () => toast("Copied: Get \"https://10.0.12.4:6443/api/v1/pods?watch=1\": net/http: TLS handshake timeout"),
+    w19kc: el => toast("Copied: " + (el.title||"").replace(/^Copy as kubectl: /,"")),
+    w19fit: () => { S.tfit = "1"; S.tzoom = "100"; render(); },
+    w19dockswitch: () => toast(`New kubectl tab on ${ctx().name}. The staging-eu tab stays open.`),
+  };
+  if (A[a]) return A[a](el);
+  if (a==="tzoom" && ux()) S.tfit = "";                       /* zooming leaves Fit; it starts from 100% */
+  return _actW19(a, el);
+};
+document.addEventListener("keydown", e => {
+  if (!ux() || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="b"){ e.preventDefault(); e.stopPropagation(); act("w19sbar"); }
+}, true);
+document.addEventListener("click", e => {                         /* menus close on an outside click */
+  if (S.podmore==="1" && !e.target.closest?.('.more19,[data-act="w19more"]')){ S.podmore = ""; render(); }
+  if (S.convmenu==="1" && !e.target.closest?.('.convm19,[data-act="w19conv"]')){ S.convmenu = ""; render(); }
+  if (S.ctxdd==="1" && !e.target.closest?.('.dd19')){ S.ctxdd = ""; render(); }
+}, true);
+
+/* ---------- after every render ---------- */
+function w19After(){
+  const root = document.documentElement, on = ux();
+  root.classList.toggle("ux19", on);
+  root.classList.toggle("w19-nosb", on && ["home","settings"].includes(S.screen));
+  root.classList.toggle("w19-sbi", on && S.sbar==="icons" && !["home","settings"].includes(S.screen));
+  root.classList.toggle("w19-stale", on && (S.fresh==="stale" || S.fresh==="down"));
+  root.dataset.rowh = S.rowh; root.dataset.crest = S.crest;
+  if (!on) return;
+  const pr = document.querySelector("#main .protected"); if (pr) pr.style.setProperty("--pc", ctx().color);
+  w19Nav();
+  /* U18: the status bar shows freshness only when the header does not already say it */
+  const st = document.querySelector("#status .live"); if (st) st.style.display = document.querySelector("#main .vh .fresh") ? "none" : "";
+  if (S.screen==="settings"){ const a = document.querySelector('.set-nav a[data-pane="context"]'); if (a) a.lastChild.textContent = "This context";
+    if (S.setPane==="context"){ const h2 = document.querySelector(".set-body > h2"); if (h2) h2.textContent = "This context"; } }
+  if (S.screen==="pods") w19Cols();
+  w19ScreenText();
+}
+const _renderW19 = render;
+render = function(){
+  if (S.chk19){ S.chk = S.chk19.split(",").map(i => PODS[+i]?.name).filter(Boolean); S.chk19 = ""; }
+  if (S.ns19){ S.ns = S.ns19.split(",").filter(Boolean); S.ns19 = ""; }
+  _renderW19(); w19After();
+};
+
+/* ---------- Mock states: Wave 19 ---------- */
+const _mockbarW19 = renderMockbar;
+renderMockbar = function(){
+  _mockbarW19();
+  const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("ux19",[["on","Wave 19 UX review: on"],["off","Wave 19 UX review: off (before)"]])
+    + sel("rowh",[["37","Rows: today (37 px)"],["28","Rows: Compact (28 px)"]])
+    + sel("crest",[["raspberry","Crest: raspberry lead (approved)"],["neutral","Crest: neutral (review)"]]));
+};
+
+/* =====================================================================
+   Wave 20 (2026-12-01): one namespace control. Owner: "why do we have two different things for namespace, for search
+   and selecting; have one only". The namespace chip and the list filter become one field in the header row:
+   namespace tokens on the left (the scope: what lensAI watches), then the text (hides rows, display only, rule C5).
+   Typing that matches namespaces offers them under the field; ticking one scopes to it at once (no Apply). N opens the
+   field with the namespaces listed; Backspace in an empty field removes the last token; Esc clears the text, then
+   closes the list, then leaves. Screens without a list filter (Overview) get the same field without row filtering.
+   Mock-only state (string keys, so the deep-link parser reads them):
+     nsone  on | off   the single control (default) or the chip and filter as before
+     nsdd   "" | 1     the namespace list under the field open
+   ===================================================================== */
+Object.assign(S, {nsone:"on", nsdd:""});
+const nsOne = () => S.nsone !== "off";
+let W20_F;            /* the filter spec of the header being drawn; null when the screen has no list filter */
+document.head.insertAdjacentHTML("beforeend", `<style id="w20css">
+.nsf{position:relative;display:flex;align-items:center;gap:6px;min-width:300px;max-width:480px;flex:0 1 480px;min-height:30px;padding:2px 4px 2px 9px;border:1px solid var(--line-2);border-radius:var(--r-m);background:var(--sheet);color:var(--ink-3);font-size:13px}
+.nsf:focus-within,.nsf.open{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft)}
+.nsf .nsts{display:flex;gap:4px;flex:none;max-width:60%;overflow:hidden}
+.nsf .nst{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 4px 0 7px;border-radius:var(--r-s);background:var(--sheet-3);color:var(--ink);font-size:12px;white-space:nowrap}
+.nsf .nst .ph{font-size:12px;color:var(--ink-3)}
+.nsf .nst button{border:0;background:none;color:var(--ink-3);cursor:pointer;display:inline-flex;padding:2px;border-radius:3px}
+.nsf .nst button:hover{color:var(--ink);background:var(--line)}
+.nsf .nst.all{padding:0 7px;background:transparent;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--ink-2);cursor:pointer}
+.nsf input{flex:1;min-width:60px;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;padding:3px 0}
+.nsf input::placeholder{color:var(--ink-3)}
+.nsf .n{font-size:11px;white-space:nowrap}
+.nsf .x,.nsf .dd{border:0;background:none;color:var(--ink-3);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:var(--r-s)}
+.nsf .x:hover,.nsf .dd:hover{color:var(--ink);background:var(--sheet-2)}
+.nsf .dd{border-left:1px solid var(--line);border-radius:0 var(--r-s) var(--r-s) 0;padding-left:2px}
+.nsf kbd{flex:none}
+.nsf-menu{position:absolute;left:-1px;top:calc(100% + 4px);z-index:40;width:340px;background:var(--sheet);border:1px solid var(--line-2);border-radius:var(--r-m);box-shadow:var(--shadow);padding:6px;color:var(--ink);font-size:13px}
+.nsf-menu .h{display:flex;justify-content:space-between;align-items:baseline;padding:4px 8px 6px;font-size:11.5px;color:var(--ink-3)}
+.nsf-menu .h b{font-weight:600;color:var(--ink-2)}
+.nsf-menu .row{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:9px;margin:0;padding:6px 8px;border-radius:var(--r-s);cursor:pointer}
+.nsf-menu .row:hover,.nsf-menu .row.hi{background:var(--sheet-2)}
+.nsf-menu .row .c{margin-left:auto;font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.nsf-menu .row .cb{flex:none;width:16px;height:16px;border:1.5px solid var(--line-2);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;color:var(--accent-ink);background:var(--sheet)}
+.nsf-menu .row .cb.on{background:var(--accent);border-color:var(--accent)}
+.nsf-menu .row .cb .ph{font-size:11px}
+.nsf-menu .row .nm{white-space:nowrap}
+.nsf-menu .row mark{background:none;color:var(--ink);font-weight:600}
+.nsf-menu .filt{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;margin-bottom:4px;border-bottom:1px solid var(--line);color:var(--ink-2);font-size:12.5px}
+.nsf-menu .filt .ph{color:var(--ink-3);margin-top:1px}
+.nsf-menu .none{padding:6px 8px;color:var(--ink-3);font-size:12.5px}
+.nsf-menu .f{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;padding:6px 4px 2px 8px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-3)}
+@container vh19 (max-width:860px){ .nsf{min-width:200px} .nsf .nsts .tok:not(:first-child){display:none} }
+</style>`);
+const w20Hl = (n, q) => { const i = q ? n.toLowerCase().indexOf(q.toLowerCase()) : -1; return i<0 ? n : `${n.slice(0,i)}<mark>${n.slice(i,i+q.length)}</mark>${n.slice(i+q.length)}`; };
+function w20Menu(f){
+  const q = f ? lfText().trim() : (S._w20q||"").trim();
+  const list = NAMESPACES.filter(n => !q || n.toLowerCase().includes(q.toLowerCase()));
+  const pods = n => PODS.filter(p => p.ns===n).length;
+  const filt = f && q ? `<div class="filt">${ic("funnel-simple")}<span>Rows whose name${lfSpans()?" or namespace":""} contains “${escH(q)}” are shown: ${f.shown} of ${f.total} ${f.noun}. This hides rows; it does not change what lensAI watches.</span></div>` : "";
+  return `<div class="nsf-menu" role="listbox" aria-label="Namespaces" aria-multiselectable="true">${filt}
+    <div class="h"><b>Namespaces</b><span>${S.ns.length ? `${S.ns.length} of ${NAMESPACES.length} in scope` : `all ${NAMESPACES.length} in scope`}</span></div>
+    ${list.length ? list.map((n,i)=>`<div class="row ${q&&i===0?"hi":""}" role="option" aria-selected="${S.ns.includes(n)}" data-w20ns="${n}"><span class="cb ${S.ns.includes(n)?"on":""}">${S.ns.includes(n)?ic("check"):""}</span><span class="nm">${w20Hl(n,q)}</span>${S.data==="partial"&&(n==="kube-system"||n==="monitoring")?' <span class="badge warn">forbidden</span>':""}<span class="c">${pods(n)} ${pods(n)===1?"pod":"pods"}</span></div>`).join("")
+      : `<div class="none">No namespace matches “${escH(q)}”.</div>`}
+    <div class="f"><span>${q&&list.length?"Enter scopes to the first match · ":""}Ticking changes what lensAI watches</span><button class="btn ghost" data-w20all ${S.ns.length?"":"disabled"}>All namespaces</button></div></div>`;
+}
+function w20Field(f){
+  const q = f ? lfText() : (S._w20q||""), on = q.trim()!=="";
+  const qn = q.trim().toLowerCase(), nsHit = qn && NAMESPACES.some(n => n.toLowerCase().includes(qn));
+  const open = S.nsdd==="1" || (on && nsHit && S.nsdd!=="0");
+  const toks = S.ns.length
+    ? S.ns.map(n=>`<span class="nst">${ic("folder-simple")}${n}<button data-w20rm="${n}" aria-label="Remove ${n} from the scope" title="Remove from the scope">${ic("x")}</button></span>`).join("")
+    : `<button class="nst all" data-w20open title="Namespace scope (N)">All namespaces</button>`;
+  const ph = f ? (S.ns.length ? `Filter ${f.noun}` : `Filter ${f.noun}, or pick namespaces`) : (S.ns.length ? "Add a namespace" : "Pick namespaces");
+  return `<div class="nsf ${open?"open":""} ${on?"on":""}" role="combobox" aria-expanded="${open}" aria-haspopup="listbox" title="Namespaces and filter (N, /)">
+    ${ic("magnifying-glass")}<span class="nsts">${toks}</span>
+    <input id="${f?"lf":"w20q"}" aria-label="${f?`Filter ${f.noun}, or type a namespace`:"Type a namespace"}" placeholder="${ph}" value="${escH(q)}" autocomplete="off" spellcheck="false">
+    ${on && f ? `<span class="n" aria-live="polite">${f.shown} of ${f.total}</span><button class="x" data-act="lfclear" aria-label="Clear filter" title="Clear filter (Esc)">${ic("x")}</button>` : `<kbd>${f?"/":"N"}</kbd>`}
+    <button class="dd" data-w20open aria-label="Namespaces (N)" title="Namespaces (N)">${ic("caret-down")}</button>
+    ${open ? w20Menu(f) : ""}</div>`;
+}
+const _headerW20 = header;
+header = function(title, crumbs, what, extra="", filter=null){ W20_F = filter; try { return _headerW20(title, crumbs, what, extra, filter); } finally { W20_F = undefined; } };
+const _scopeHtmlW20 = scopeHtml;
+scopeHtml = function(){
+  if (!nsOne()) return _scopeHtmlW20();
+  const c = ctx();
+  return `<div class="scope"><span class="chip" title="Active context: ${c.full}" aria-label="Context: ${c.name}"><span class="sw" style="background:${c.color}"></span>${mid(c.name,32)}</span></div>${W20_F ? "" : w20Field(null)}`;
+};
+const _lfFieldW20 = lfField;
+lfField = function(f){ return nsOne() ? w20Field(f) : _lfFieldW20(f); };
+const _openNsW20 = openNs;
+openNs = function(){
+  if (!nsOne() || !document.querySelector(".nsf")) return _openNsW20();
+  S.nsdd = "1"; render(); const i = $("#lf") || $("#w20q"); if (i) i.focus();
+};
+function w20Refocus(){ const i = $("#lf") || $("#w20q"); if (i){ i.focus(); const p = i.value.length; i.setSelectionRange(p,p); } }
+document.addEventListener("click", e => {
+  if (!nsOne()) return;
+  const t = e.target.closest("[data-w20ns],[data-w20rm],[data-w20open],[data-w20all]");
+  if (t){ e.preventDefault(); e.stopPropagation();
+    if (t.dataset.w20ns){ const n = t.dataset.w20ns; S.ns = S.ns.includes(n) ? S.ns.filter(x=>x!==n) : [...S.ns, n]; S.lq[lfKey()] = ""; S._w20q = ""; S.nsdd = "1"; }
+    else if (t.dataset.w20rm){ S.ns = S.ns.filter(x=>x!==t.dataset.w20rm); }
+    else if ("w20all" in t.dataset){ S.ns = []; S.nsdd = ""; }
+    else S.nsdd = S.nsdd==="1" ? "0" : "1";
+    render(); w20Refocus(); return; }
+  if (S.nsdd==="1" && !e.target.closest(".nsf")){ S.nsdd = ""; render(); }
+}, true);
+document.addEventListener("input", e => { if (e.target.id!=="w20q") return; S._w20q = e.target.value; if (S.nsdd==="0") S.nsdd = ""; render(); w20Refocus(); });
+window.addEventListener("keydown", e => {
+  if (!nsOne() || !(e.target.id==="lf" || e.target.id==="w20q")) return;
+  const v = e.target.value.trim().toLowerCase();
+  if (e.key==="Backspace" && !e.target.value && S.ns.length){ e.preventDefault(); e.stopPropagation(); S.ns = S.ns.slice(0,-1); render(); w20Refocus(); return; }
+  if (e.key==="Enter" && v){ const m = NAMESPACES.find(n => n.toLowerCase().includes(v));
+    if (m && document.querySelector(".nsf-menu")){ e.preventDefault(); e.stopPropagation(); if (!S.ns.includes(m)) S.ns = [...S.ns, m]; S.lq[lfKey()] = ""; S._w20q = ""; S.nsdd = ""; render(); w20Refocus(); } return; }
+  if (e.key==="Escape" && !e.target.value && S.nsdd==="1"){ e.preventDefault(); e.stopPropagation(); S.nsdd = ""; render(); w20Refocus(); }
+}, true);
+const _mockbarW20 = renderMockbar;
+renderMockbar = function(){
+  _mockbarW20();
+  $("#mockbar").insertAdjacentHTML("beforeend", `<select data-mock="nsone" aria-label="nsone">${[["on","Namespace: one control (W20)"],["off","Namespace: chip and filter (before)"]].map(([v,l])=>`<option value="${v}" ${S.nsone===v?"selected":""}>${l}</option>`).join("")}</select>`);
+};
 
 /* ---------- deep links read here (before the first render) ---------- */
 try{ const h = new URLSearchParams(location.hash.slice(1));

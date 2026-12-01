@@ -49,7 +49,9 @@ impl TermPalette {
         let dark = Palette::dark();
         let normal = [
             dark.sheet_3,
-            dark.bad,
+            // The mock's `.term .r{color:#F08479}` is a literal, not `--bad`: Wave 19 U4 moves the
+            // dark `--bad` off it, and the terminal's red stays as drawn.
+            Color32::from_rgb(0xF0, 0x84, 0x79),
             dark.ok,
             dark.warn,
             dark.info,

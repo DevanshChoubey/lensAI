@@ -1,12 +1,16 @@
 //! The scope chips under a view's title (the mock's `scopeHtml`): the active context's name in its
-//! colour, and the namespace scope chip that opens a list of namespaces.
+//! colour, and, on a screen with no list filter, the one namespace field (Wave 20, [`ns_field`]).
+//! On a list screen the same field is drawn by the list filter, so the namespace chip and the
+//! filter are one control.
 //!
-//! The chip only reports a choice; the app owns the scope and the watches that depend on it
+//! The field only reports a choice; the app owns the scope and the watches that depend on it
 //! (rule D4).
 
 use super::ContextView;
-use crate::theme::{Palette, icons};
-use egui::{Id, Popup, PopupCloseBehavior, RichText, Sense, Stroke, Ui, Vec2};
+
+pub(super) mod ns_field;
+use crate::theme::Palette;
+use egui::{RichText, Sense, Stroke, Ui, Vec2};
 use lensai_core::{NamespaceRow, NamespaceScope, QueryResult, ResultScope};
 
 /// The chip's text: "All namespaces" or the namespace's name.
@@ -17,17 +21,11 @@ pub fn scope_label(scope: &NamespaceScope) -> &str {
     }
 }
 
-/// The popup's id: the chip toggles it, and a screen's "Choose namespaces" button opens it.
-const POPUP_ID: &str = "scope-chip";
-
-/// Where the popup's filter keeps its text while the popup is open.
-const FILTER_TEXT: &str = "scope-chip-filter";
-
-/// Opens the namespace list the scope chip opens (the mock's `data-act="ns"` buttons). The
-/// chip draws the popup and reports the pick as it does for a click on the chip; a screen only
+/// Opens the namespace list (the mock's `data-act="ns"` buttons) and puts the keyboard in the
+/// field. The field draws the list and reports the pick as the shell's scope event; a screen only
 /// asks, and owns no scope (rule D4).
 pub(crate) fn open_picker(ctx: &egui::Context) {
-    Popup::open_id(ctx, Id::new(POPUP_ID));
+    ns_field::open_and_focus(ctx);
 }
 
 /// What the popup lists, as data (pure, so it is tested without a UI).
@@ -75,7 +73,10 @@ pub fn namespace_choices(result: Option<&QueryResult<Vec<NamespaceRow>>>) -> Nam
     }
 }
 
-/// Draws the context chip and the namespace chip. Returns the scope the user picked, if any.
+/// Draws the context chip and, on a screen with no list filter, the namespace field. Returns the
+/// scope the user picked since the last frame, if any (a pick made in the field, wherever it was
+/// drawn, reaches the shell here).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn scope_chips(
     ui: &mut Ui,
     palette: &Palette,
@@ -83,11 +84,16 @@ pub(super) fn scope_chips(
     scope: &NamespaceScope,
     namespaces: Option<&QueryResult<Vec<NamespaceRow>>>,
 ) -> Option<NamespaceScope> {
-    let mut picked = None;
+    let ctx = ui.ctx().clone();
+    let picked = ns_field::take_pick(&ctx);
+    let choices = namespace_choices(namespaces);
+    ns_field::offer_view(&ctx, scope, &choices);
+    // The screen drawn under the last header had a list filter: it draws the field this time too.
+    let has_filter = ns_field::take_filter_seen(&ctx);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         if let Some(c) = context {
-            chip_frame(ui, palette, false, |ui| {
+            chip_frame(ui, palette, |ui| {
                 let (sw, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
                 ui.painter().rect_filled(sw, 2, c.color);
                 let name = c.name_cut(super::CONTEXT_CHIP_CHARS);
@@ -95,61 +101,33 @@ pub(super) fn scope_chips(
             })
             .on_hover_text(format!("Active context: {}", c.full));
         }
-        let on = match scope {
-            NamespaceScope::All => false,
-            NamespaceScope::One(_) => true,
-        };
-        let id = Id::new(POPUP_ID);
-        let button = chip_frame(ui, palette, on, |ui| {
-            let ink = if on { palette.accent } else { palette.ink_2 };
-            let icon = if on { palette.accent } else { palette.ink_3 };
-            ui.label(RichText::new(icons::FOLDERS).size(13.0).color(icon));
-            ui.label(RichText::new(scope_label(scope)).size(12.0).color(ink));
-            ui.label(RichText::new(icons::CARET_DOWN).size(13.0).color(icon));
-        });
-        let button = button.interact(Sense::click());
-        button.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
-                true,
-                format!("Namespace scope: {}", scope_label(scope)),
-            )
-        });
-        let button = button.on_hover_text("Namespace scope");
-        // A click in the filter field must not close the list: only a pick or a click outside.
-        Popup::from_toggle_button_response(&button)
-            .id(id)
-            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| {
-                ui.set_min_width(220.0);
-                picked = popup_body(ui, palette, scope, &namespace_choices(namespaces));
-            });
-        if picked.is_some() {
-            Popup::close_id(ui.ctx(), id);
-        }
-        if !Popup::is_id_open(ui.ctx(), id) {
-            // The next opening starts with an empty filter.
-            ui.ctx()
-                .data_mut(|d| d.remove_temp::<String>(Id::new(FILTER_TEXT)));
+        if !has_filter {
+            ns_field::mark_standalone(&ctx);
+            let width =
+                (ui.available_width() - 320.0).clamp(ns_field::MIN_WIDTH, ns_field::MAX_WIDTH);
+            let mut text = ns_field::standalone_text(&ctx);
+            ns_field::show(
+                ui,
+                &ns_field::Look {
+                    palette,
+                    radius: 7,
+                    width,
+                    focus_text: false,
+                    plain: false,
+                },
+                (egui::Id::new("ns-field-text-edit"), &mut text),
+                None,
+            );
+            ns_field::store_standalone_text(&ctx, &text);
         }
     });
     picked
 }
 
-fn chip_frame<R>(
-    ui: &mut Ui,
-    p: &Palette,
-    on: bool,
-    add: impl FnOnce(&mut Ui) -> R,
-) -> egui::Response {
-    let (fill, stroke) = if on {
-        (p.accent_soft, p.accent_line)
-    } else {
-        (p.sheet, p.line)
-    };
+fn chip_frame<R>(ui: &mut Ui, p: &Palette, add: impl FnOnce(&mut Ui) -> R) -> egui::Response {
     egui::Frame::new()
-        .fill(fill)
-        .stroke(Stroke::new(1.0, stroke))
+        .fill(p.sheet)
+        .stroke(Stroke::new(1.0, p.line))
         .corner_radius(255)
         .inner_margin(egui::Margin::symmetric(10, 4))
         .show(ui, |ui| {
@@ -157,92 +135,6 @@ fn chip_frame<R>(
             ui.horizontal(|ui| add(ui));
         })
         .response
-}
-
-/// The popup's filter field (the mock's `#nsq`); returns its text. It takes the keyboard when the
-/// popup opens, so typing narrows the list at once.
-fn filter_field(ui: &mut Ui, p: &Palette) -> String {
-    let key = Id::new(FILTER_TEXT);
-    let opened = ui.ctx().data(|d| d.get_temp::<String>(key)).is_none();
-    let mut text = ui
-        .ctx()
-        .data(|d| d.get_temp::<String>(key))
-        .unwrap_or_default();
-    let response = ui.add(
-        egui::TextEdit::singleline(&mut text)
-            .id(key.with("field"))
-            .hint_text(RichText::new("Filter namespaces").color(p.ink_3))
-            .desired_width(f32::INFINITY),
-    );
-    ui.ctx().accesskit_node_builder(response.id, |node| {
-        node.set_label("Filter the namespace list");
-    });
-    if opened {
-        response.request_focus();
-    }
-    ui.ctx().data_mut(|d| d.insert_temp(key, text.clone()));
-    text
-}
-
-fn popup_body(
-    ui: &mut Ui,
-    p: &Palette,
-    scope: &NamespaceScope,
-    choices: &NamespaceChoices,
-) -> Option<NamespaceScope> {
-    let mut picked = None;
-    ui.label(RichText::new("Namespace scope").size(12.0).color(p.ink_3));
-    if ui
-        .selectable_label(
-            match scope {
-                NamespaceScope::All => true,
-                NamespaceScope::One(_) => false,
-            },
-            "All namespaces",
-        )
-        .clicked()
-    {
-        picked = Some(NamespaceScope::All);
-    }
-    match choices {
-        NamespaceChoices::Loading => {
-            ui.label(RichText::new("Loading namespaces...").color(p.ink_3));
-        }
-        NamespaceChoices::Unavailable(why) => {
-            ui.label(RichText::new(why).color(p.warn));
-        }
-        NamespaceChoices::Names { names, caveat } => {
-            if let Some(caveat) = caveat {
-                ui.label(RichText::new(caveat).size(12.0).color(p.warn));
-            }
-            let needle = filter_field(ui, p).trim().to_lowercase();
-            let names: Vec<&String> = names
-                .iter()
-                .filter(|n| needle.is_empty() || n.to_lowercase().contains(&needle))
-                .collect();
-            if names.is_empty() {
-                ui.label(
-                    RichText::new("No namespaces match")
-                        .size(12.0)
-                        .color(p.ink_3),
-                );
-            }
-            egui::ScrollArea::vertical()
-                .max_height(260.0)
-                .show(ui, |ui| {
-                    for name in names {
-                        let selected = match scope {
-                            NamespaceScope::All => false,
-                            NamespaceScope::One(n) => n == name,
-                        };
-                        if ui.selectable_label(selected, name.as_str()).clicked() {
-                            picked = Some(NamespaceScope::One(name.clone()));
-                        }
-                    }
-                });
-        }
-    }
-    picked
 }
 
 #[cfg(test)]

@@ -455,6 +455,16 @@ impl Screens {
         pods::show(ui, ctx, &mut self.pods, result, connecting_since, true);
     }
 
+    /// The number of pods the Pods list shows (filter and scope applied), or `None` when the
+    /// list is not a complete answer. The pod pane's back link names it.
+    pub(crate) fn pods_visible_count(
+        &self,
+        ctx: &ContentCtx<'_>,
+        result: Option<&QueryResult<Vec<PodRow>>>,
+    ) -> Option<usize> {
+        pods::visible_count(result, (ctx.filter(), ctx.view.scope), self.pods.sort)
+    }
+
     /// No pod detail is open: the next one opens beside the list.
     pub(crate) fn pods_pane_closed(&mut self) {
         self.pods.mode = side_pane::Mode::Open;

@@ -78,60 +78,73 @@ fn page(
 ) {
     let overview = result.map(|(o, _)| o);
     metrics_notice(ui, theme, metrics);
-    layout::grid(ui, "overview-stats", 170.0, 4, |ui, i, width, height| {
-        cards::draw(ui, theme, overview, i, (width, height));
-    });
-    layout::grid(ui, "overview-panels", 420.0, 4, |ui, i, width, height| {
-        let size = (width, height);
-        match i {
-            0 => {
-                let all = layout::panel(
-                    ui,
-                    theme,
-                    size,
-                    (
-                        theme::icons::WARNING,
-                        "Needs attention",
-                        Some("All problems"),
-                    ),
-                    |ui| panels::attention(ui, theme, result, out),
-                );
-                if all {
-                    out.push(Request::Open(Target::Screen(NavItem::Problems)));
+    let (tile_weights, panel_weights) = layout::weights(ui.available_width());
+    layout::grid(
+        ui,
+        "overview-stats",
+        (layout::TILE_GAP, tile_weights),
+        4,
+        |ui, i, width, height| {
+            cards::draw(ui, theme, overview, i, (width, height));
+        },
+    );
+    layout::grid(
+        ui,
+        "overview-panels",
+        (layout::GAP, panel_weights),
+        4,
+        |ui, i, width, height| {
+            let size = (width, height);
+            match i {
+                0 => {
+                    let all = layout::panel(
+                        ui,
+                        theme,
+                        size,
+                        (
+                            theme::icons::WARNING,
+                            "Needs attention",
+                            Some("All problems"),
+                        ),
+                        |ui| panels::attention(ui, theme, result, out),
+                    );
+                    if all {
+                        out.push(Request::Open(Target::Screen(NavItem::Problems)));
+                    }
+                }
+                1 => {
+                    layout::panel(
+                        ui,
+                        theme,
+                        size,
+                        (theme::icons::GAUGE, "Capacity", None),
+                        |ui| capacity::body(ui, theme, zone, overview, metrics),
+                    );
+                }
+                2 => {
+                    layout::panel(
+                        ui,
+                        theme,
+                        size,
+                        (theme::icons::STACK_SIMPLE, "Objects by kind", None),
+                        |ui| panels::by_kind(ui, theme, overview, out),
+                    );
+                }
+                _ => {
+                    let all = layout::panel(
+                        ui,
+                        theme,
+                        size,
+                        (theme::icons::BELL, "Recent warnings", Some("Events")),
+                        |ui| panels::warnings(ui, theme, zone, result, out),
+                    );
+                    if all {
+                        out.push(Request::Open(Target::Screen(NavItem::Events)));
+                    }
                 }
             }
-            1 => {
-                layout::panel(
-                    ui,
-                    theme,
-                    size,
-                    (theme::icons::GAUGE, "Capacity", None),
-                    |ui| capacity::body(ui, theme, zone, overview, metrics),
-                );
-            }
-            2 => {
-                layout::panel(
-                    ui,
-                    theme,
-                    size,
-                    (theme::icons::STACK_SIMPLE, "Objects by kind", None),
-                    |ui| panels::by_kind(ui, theme, overview, out),
-                );
-            }
-            _ => {
-                let all = layout::panel(
-                    ui,
-                    theme,
-                    size,
-                    (theme::icons::BELL, "Recent warnings", Some("Events")),
-                    |ui| panels::warnings(ui, theme, zone, result, out),
-                );
-                if all {
-                    out.push(Request::Open(Target::Screen(NavItem::Events)));
-                }
-            }
-        }
-    });
+        },
+    );
 }
 
 /// The banner above the cards when node metrics are not available (`metricsNotice` in the mock):

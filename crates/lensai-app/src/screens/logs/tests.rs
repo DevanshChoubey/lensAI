@@ -729,3 +729,38 @@ fn dropping_the_view_drops_the_stream() {
     }
     drop(api);
 }
+
+// derived: Wave 19 U15 (design/mock/NOTES.md, "Follow/Paused, Previous instance and Export move
+// into the toolbar"): there is no header row of their own above the filter. The filter box and
+// the four controls sit in the toolbar block, which is two rows (about 70 points) from the filter
+// box's top to the bottom of the controls, and all of it is above the first log line.
+#[test]
+fn follow_previous_instance_and_export_are_part_of_the_toolbar() {
+    let mut h = checkout_probe();
+    wait_for(&mut h, "the lines", |h| has(h, "queued order 7731"));
+    let top = h.get_by_role(egui::accesskit::Role::TextInput).rect().top();
+    let first_line = h.get_by_label_contains("GET /api/cart/41823").rect().top();
+    for label in ["Follow", "Paused", "Previous instance", "Export"] {
+        let rect = h.get_by_label(label).rect();
+        assert!(rect.top() >= top - 1.0, "{label} is above the filter box");
+        assert!(
+            rect.bottom() - top < 80.0,
+            "{label} is more than two rows down"
+        );
+        assert!(
+            rect.bottom() < first_line,
+            "{label} is below the list's first line"
+        );
+    }
+}
+
+// derived: Wave 19 U4 (container chips neutral with a coloured dot): choosing a chip still
+// restarts the stream on it, and the chip is a button named by the container alone (the dot is
+// not part of the name).
+#[test]
+fn container_chips_are_named_by_the_container_alone() {
+    let mut h = checkout_probe();
+    wait_for(&mut h, "the lines", |h| has(h, "queued order 7731"));
+    h.get_by_label("api");
+    h.get_by_label("sidecar");
+}

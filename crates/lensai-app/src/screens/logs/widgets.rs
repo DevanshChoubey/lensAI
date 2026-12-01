@@ -147,6 +147,40 @@ pub(super) fn chip(ui: &mut Ui, p: &Palette, label: &str, on: bool) -> Response 
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// A chip with a coloured dot (U4): the chip itself is neutral (a selected one has the sheet's
+/// neutral fill and a darker border, never the accent), and the dot carries the identity.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn dot_chip(ui: &mut Ui, p: &Palette, label: &str, on: bool, dot: Color32) -> Response {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), FontId::proportional(12.0), p.ink);
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(galley.size().x + 20.0 + 14.0, 24.0), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, label));
+    let (fill, border) = if on {
+        (p.sheet_3, p.line_2)
+    } else if response.hovered() {
+        (p.sheet_2, p.line_2)
+    } else {
+        (p.sheet, p.line)
+    };
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(12),
+        fill,
+        Stroke::new(1.0, border),
+        StrokeKind::Inside,
+    );
+    ui.painter()
+        .circle_filled(egui::pos2(rect.left() + 12.0, rect.center().y), 3.0, dot);
+    ui.painter().galley(
+        egui::pos2(rect.left() + 20.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        p.ink,
+    );
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// The filter box (`.search`, 320 px wide as in the logs toolbar): a magnifier and a text field.
 /// True when the text changed.
 pub(super) fn search(ui: &mut Ui, theme: &Theme, text: &mut String, hint: &str) -> bool {

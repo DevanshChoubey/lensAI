@@ -214,7 +214,8 @@ fn a_read_again_of_the_same_range_keeps_the_drawn_series_until_the_new_answer() 
             &h,
             "read 40 s ago, cached (kept for one step, 90 s) \u{b7} step 90 s, 241 points"
         ),
-        4
+        2,
+        "Wave 19 (U13): the shared line once, the Pods chart's own line once"
     );
     // The answer lands: the new series replaces them, no longer cached.
     hold.store(false, Ordering::SeqCst);
@@ -244,8 +245,8 @@ fn a_read_again_of_the_same_range_keeps_the_drawn_pod_charts() {
             &h,
             "cached (kept for one step, 90 s) \u{b7} step 90 s, 241 points"
         ),
-        5,
-        "CPU, memory, restarts, network and filesystem I/O stay drawn"
+        2,
+        "Wave 19 (U13): the four cAdvisor charts' shared line and restarts' own line stay drawn"
     );
 }
 
