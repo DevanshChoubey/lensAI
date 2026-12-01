@@ -47,8 +47,10 @@ pub use ai_cli::{
 };
 pub use api::{
     ATTENTION_AFTER, AiCliMcp, AiCliRequest, Api, ApiError, DeliveryPlan, DeliveryPrepareError,
-    KindSource, MappedWatch, McpPlan, McpPlanKind, McpReview, OverviewSources, POD_CHARTS,
-    PodHistory, ProblemSources, ProposalReview, Ticket, TicketPoll, Watch,
+    Fetched, KindSource, MAX_IN_FLIGHT, MappedWatch, McpPlan, McpPlanKind, McpReview, NO_POD_FS,
+    NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, OverviewSources, POD_CHARTS,
+    POD_IO_CHARTS, PVC_CHARTS, PodHistory, ProblemSources, ProposalReview, TAB_QUERIES, Ticket,
+    TicketPoll, WORKLOAD_CHARTS, Watch, no_pod_owner_reason,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use assistant::{
