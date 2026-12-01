@@ -165,6 +165,20 @@ fn karpenter_not_installed_has_no_filter() {
     assert!(h.query_by_label(KARP).is_none());
 }
 
+#[test]
+fn karpenter_with_no_objects_has_no_filter() {
+    let mut inputs = mock_scaling_inputs();
+    inputs.pending.clear();
+    if let ToolRead::Read(karp) = &mut inputs.karpenter {
+        karp.pools.clear();
+        karp.claims.clear();
+    }
+    let mut h = karpenter_over(inputs);
+    wait_until(&mut h, "the empty list", |h| shown(h, "NodePool"));
+    h.run_steps(3);
+    assert!(h.query_by_label(KARP).is_none());
+}
+
 // ---------------------------------------------------------------- Secret sync
 
 const ESYNC: &str = "Filter Secret sync objects";
@@ -387,5 +401,33 @@ fn esync_not_installed_has_no_filter() {
     wait_until(&mut h, "the state", |h| {
         shown(h, "External Secrets is not installed on this cluster")
     });
+    assert!(h.query_by_label(ESYNC).is_none());
+}
+
+#[test]
+fn esync_with_no_objects_has_no_filter() {
+    let live = || vec![Step::Rows(Vec::new(), ResultScope::Complete)];
+    let mut objects = BTreeMap::new();
+    for plural in ["secretstores", "clustersecretstores", "externalsecrets"] {
+        objects.insert(
+            ("external-secrets.io".to_owned(), plural.to_owned()),
+            live(),
+        );
+    }
+    let backend = lab(Scenario {
+        delivery: DeliveryScenario {
+            presence: Some(vec![OperatorStatus {
+                family: OperatorFamily::ExternalSecrets,
+                presence: installed(),
+            }]),
+            objects,
+            ..DeliveryScenario::default()
+        },
+        ..Scenario::default()
+    });
+    let mut h = open(backend, None);
+    go(&mut h, "Secret sync");
+    wait_until(&mut h, "the empty list", |h| shown(h, "ExternalSecrets"));
+    h.run_steps(3);
     assert!(h.query_by_label(ESYNC).is_none());
 }

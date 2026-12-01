@@ -289,6 +289,18 @@ fn scaling_that_could_not_be_read_has_no_filter() {
     assert!(h.query_by_label(WORKLOADS).is_none());
 }
 
+#[test]
+fn scaling_with_no_workloads_has_no_filter() {
+    // An empty list keeps its own state and has no field (Wave 15 rule, NOTES).
+    let mut inputs = mock_scaling_inputs();
+    inputs.workloads.clear();
+    let mut h = open(scaling(inputs), None);
+    go(&mut h, "Scaling");
+    wait_until(&mut h, "the empty home", |h| shown(h, "Needs attention"));
+    h.run_steps(3);
+    assert!(h.query_by_label(WORKLOADS).is_none());
+}
+
 // ---------------------------------------------------------------- KEDA
 
 const KEDA: &str = "Filter KEDA objects";
@@ -427,6 +439,38 @@ fn keda_not_installed_has_no_filter() {
     assert!(h.query_by_label(KEDA).is_none());
 }
 
+#[test]
+fn keda_with_no_objects_has_no_filter() {
+    let mut inputs = mock_scaling_inputs();
+    if let ToolRead::Read(keda) = &mut inputs.keda {
+        keda.scaled_objects.clear();
+        keda.auths.clear();
+    }
+    let mut h = open(scaling(inputs), None);
+    go(&mut h, "KEDA scalers");
+    wait_until(&mut h, "the empty list", |h| shown(h, "ScaledObject"));
+    h.run_steps(3);
+    assert!(h.query_by_label(KEDA).is_none());
+}
+
+#[test]
+fn keda_without_authentications_never_says_none_match() {
+    // A table with no rows at all is not a table the filter emptied.
+    let mut inputs = mock_scaling_inputs();
+    if let ToolRead::Read(keda) = &mut inputs.keda {
+        keda.auths.clear();
+    }
+    let mut h = open(scaling(inputs), None);
+    go(&mut h, "KEDA scalers");
+    wait_until(&mut h, "the ScaledObjects", |h| {
+        has_label(h, KEDA) && row(h, "orders-worker")
+    });
+    filter(&mut h, KEDA, "cron");
+    h.get_by_label("1 of 1");
+    assert!(row(&h, "orders-worker"));
+    assert!(!shown(&h, "No trigger authentications match"));
+}
+
 // ---------------------------------------------------------------- VPA
 
 const VPAS: &str = "Filter VPAs";
@@ -523,5 +567,16 @@ fn vpa_not_installed_has_no_filter() {
     wait_until(&mut h, "the state", |h| {
         shown(h, "VPA is not installed on this cluster")
     });
+    assert!(h.query_by_label(VPAS).is_none());
+}
+
+#[test]
+fn vpa_with_no_objects_has_no_filter() {
+    let mut inputs = mock_scaling_inputs();
+    inputs.vpas = ToolRead::Read(Vec::new());
+    let mut h = open(scaling(inputs), None);
+    go(&mut h, "Vertical recommendations");
+    wait_until(&mut h, "the empty list", |h| shown(h, "Update mode"));
+    h.run_steps(3);
     assert!(h.query_by_label(VPAS).is_none());
 }
