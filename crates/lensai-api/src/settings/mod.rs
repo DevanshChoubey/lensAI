@@ -12,8 +12,8 @@ mod migrate;
 pub use migrate::{CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME, settings_path};
 
 use lensai_core::{
-    AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind, SettingValue, Settings,
-    SettingsIssue, TextSize, Theme, WatchReconnect,
+    AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind, ReduceMotion, SettingValue,
+    Settings, SettingsIssue, TextSize, Theme, WatchReconnect,
 };
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -311,6 +311,13 @@ fn parse(text: &str) -> State {
         theme: read_enum(&doc, "appearance", "theme", d.theme, &mut issues),
         text_size: read_enum(&doc, "appearance", "text_size", d.text_size, &mut issues),
         density: read_enum(&doc, "appearance", "density", d.density, &mut issues),
+        reduce_motion: read_enum(
+            &doc,
+            "appearance",
+            "reduce_motion",
+            d.reduce_motion,
+            &mut issues,
+        ),
         protected: read_protected(&doc, &mut issues),
         watch_reconnect: read_enum(
             &doc,
@@ -481,6 +488,12 @@ fn write_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Resul
         ("appearance", "density"),
         (&old.density, &new.density),
         key_item::<Density>,
+    )?;
+    set(
+        doc,
+        ("appearance", "reduce_motion"),
+        (&old.reduce_motion, &new.reduce_motion),
+        key_item::<ReduceMotion>,
     )?;
     set(
         doc,
