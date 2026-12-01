@@ -1334,6 +1334,29 @@ step was the reason for a separate dialog. Alternative: keep an Apply button in 
 The namespace dialog (`openNs`) stays for `nsone=off`. The Namespaces screen's "Enter: Scope to it" is unchanged and
 adds the token.
 
+## Wave 21: tabs from several clusters at once (2026-12-01)
+
+Owner: "should we allow people to open different tabs from different clusters at the same time? When they click on
+that it doesn't switch?" Recommendation drawn: one tab strip, grouped by cluster. Block "Wave 21 (2026-12-01)" in
+`index.html`, keyed on `xtabs` (on by default; `xtabs=off` is today's one-cluster strip). Shots in
+`design/mock-shots-w21/`. Waiting for owner review.
+
+| Id | What | Shots |
+| --- | --- | --- |
+| X1 | Each tab belongs to the cluster it was opened on. Tabs sit in groups, each led by a label with the cluster's colour bar and name (a lock when protected); the active cluster's label is bold | 02, 03, 06 |
+| X2 | Clicking a tab shows that cluster: the sidebar, the context switcher, the protected strip and the status bar follow the tab. Nothing closes | 03 |
+| X3 | Clicking a cluster in the rail, or its group label, jumps to its last used tab; a cluster with no tabs opens its Overview in a new group. New tabs join their cluster's group; the same screen on two clusters is two tabs | 02, 03 |
+| X4 | Right-click a group label: "Show prod-payments", "Close all prod-payments tabs" | 05 |
+| X5 | A cluster not viewed for 10 minutes pauses its watches; its label says "paused" and its tabs go quiet; opening one of its tabs resumes them. Nothing on a paused tab reads as live | 04 |
+| X6 | Inside a group the per-tab colour square is dropped (the group label carries it); tabs shrink to 78 px before the strip scrolls | 07 |
+
+Owner decisions (recommendation first):
+1. Grouped strip (drawn), or separate strips per cluster plus a split view to compare two clusters.
+2. Pause after 10 minutes unviewed (drawn), or keep every open cluster's watches live (more API load and memory).
+
+Engine: tabs are stored per context today (`shell/tab_set.rs`), and only the active context is watched. The build
+moves the context into each tab and keeps watches for every cluster with open tabs, bounded by X5.
+
 ## Limitations of the mock
 
 - Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"
