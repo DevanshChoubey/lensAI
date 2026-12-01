@@ -42,6 +42,7 @@ mod metrics;
 mod metrics_demo;
 mod metrics_demo_objects;
 mod metrics_range;
+mod metrics_scenarios;
 #[cfg(test)]
 mod test_hooks;
 #[cfg(test)]

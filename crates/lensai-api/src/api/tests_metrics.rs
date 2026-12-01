@@ -287,7 +287,13 @@ fn missing_exporters_make_only_their_chart_unsupported() {
         [
             (MetricQuery::CpuUsage, false),
             (MetricQuery::MemoryWorkingSet, false),
-            (MetricQuery::Restarts, true)
+            (MetricQuery::Restarts, true),
+            // Wave 17 added the network and filesystem I/O charts (cAdvisor): still drawn
+            // when kube-state-metrics is missing (p07).
+            (MetricQuery::NetRx, false),
+            (MetricQuery::NetTx, false),
+            (MetricQuery::PodFsRead, false),
+            (MetricQuery::PodFsWrite, false),
         ]
     );
 }
