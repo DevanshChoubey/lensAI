@@ -716,3 +716,5 @@ fn empty_card(
 mod tests;
 #[cfg(test)]
 mod tests_detail;
+#[cfg(test)]
+mod tests_w18;

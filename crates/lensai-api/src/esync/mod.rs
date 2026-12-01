@@ -97,7 +97,13 @@ macro_rules! esync_fixture_methods {
             scope: lensai_core::NamespaceScope,
         ) -> $crate::backend::BoxFuture<lensai_core::QueryResult<lensai_core::esync::EsyncRead>> {
             let result = self.esync_read_fixture(context, &scope);
-            Box::pin(async move { result })
+            let hold = self.held();
+            Box::pin(async move {
+                if let Some(gate) = hold {
+                    gate.opened().await;
+                }
+                result
+            })
         }
 
         fn esync_create_dry_run(

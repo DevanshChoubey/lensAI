@@ -157,6 +157,8 @@ pub(super) struct Wave6 {
     scenarios: Vec<(ContextId, HelmScenario)>,
     state: Arc<Mutex<State>>,
     helm: Arc<Mutex<HelmAvailability>>,
+    /// While closed, the snapshot reads wait (`FixtureBackend::hold_snapshots`).
+    hold: Arc<Mutex<Option<super::Gate>>>,
 }
 
 fn target(context: &ContextId, namespace: Option<String>, name: Option<String>) -> Target {
@@ -300,7 +302,20 @@ impl Wave6 {
             scenarios,
             state: Arc::default(),
             helm: Arc::new(Mutex::new(helm)),
+            hold: Arc::default(),
         }
+    }
+
+    /// Makes the snapshot reads wait on `gate`, or not.
+    pub(super) fn set_hold(&self, gate: Option<super::Gate>) {
+        if let Ok(mut held) = self.hold.lock() {
+            *held = gate;
+        }
+    }
+
+    /// The gate the snapshot reads wait on, if any.
+    pub(super) fn held(&self) -> Option<super::Gate> {
+        self.hold.lock().ok().and_then(|held| held.clone())
     }
 
     fn scenario(&self, context: &ContextId) -> Option<&HelmScenario> {
@@ -364,7 +379,13 @@ impl Wave6 {
         scope: NamespaceScope,
     ) -> BoxFuture<QueryResult<ReleaseList>> {
         let result = self.list(context, &scope);
-        Box::pin(async move { result })
+        let hold = self.held();
+        Box::pin(async move {
+            if let Some(gate) = hold {
+                gate.opened().await;
+            }
+            result
+        })
     }
 
     fn list(&self, context: &ContextId, scope: &NamespaceScope) -> QueryResult<ReleaseList> {
