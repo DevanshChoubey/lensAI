@@ -1,11 +1,13 @@
-//! The tab bar (the mock's `renderTabs`): one tab per open screen, each marked with the active
-//! context's colour, and the search and tool buttons on the right.
+//! The tab bar (the mock's `renderTabs`): one tab per open screen, grouped by the context each was
+//! opened on (Wave 21), and the search and tool buttons on the right. A group is led by a label
+//! ([`super::group_strip`]) that carries the context's colour, so a tab has no colour square of
+//! its own (X6).
 //!
 //! UX recheck (`docs/plans/ux-recheck.md`):
 //! - T1: every tab has a close cross, faint at rest and full ink on hover or when selected, drawn
 //!   over the tab's fill. Middle click closes a tab.
-//! - T2: tabs shrink to 112 points ([`super::tab_fit`]); past that the strip scrolls, with
-//!   chevrons and an "All tabs (N)" list. The wheel scrolls the strip, and the selected tab is
+//! - T2: tabs shrink to 112 points (78 inside a group, X6; [`super::tab_fit`]); past that the strip
+//!   scrolls, with chevrons and an "All tabs (N)" list. The wheel scrolls the strip, and the selected tab is
 //!   scrolled into view when it changes.
 //! - T4: right click opens the tab menu ([`super::tab_menu`]). T5: a preview tab's label is
 //!   italic, and a double click keeps it. T6: a pinned tab shows a pin instead of the cross.
@@ -15,11 +17,15 @@
 //! The terminal icon shows and hides the dock (task W). The assistant icon shows and hides the
 //! assistant panel (Wave 7).
 
+use super::group_strip;
 use super::sidebar::NavItem;
-use super::tab_fit::{self, MIN_TAB};
+use super::tab_fit::{self, GROUP_MAX_TAB, GROUP_MIN_TAB, MAX_TAB, MIN_TAB};
 use super::tab_menu;
 use super::tab_set::OpenTab;
+use super::ClockZone;
 use crate::theme::{self, Theme, icons};
+use lensai_core::ContextId;
+use std::time::SystemTime;
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
     Color32, Margin, PointerButton, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2,
@@ -40,6 +46,9 @@ const CONTROLS: f32 = 24.0 + 24.0 + 52.0 + 3.0 * GAP;
 const CHEVRON_STEP: f32 = 1.5 * MIN_TAB;
 /// The left of a tab to the start of its label: padding, the 7-point mark and its gap.
 const LABEL_LEFT: f32 = 25.0;
+/// The same inside a context's group, where the group label carries the colour and the tab has
+/// no mark (X6).
+const GROUP_LABEL_LEFT: f32 = 12.0;
 /// The right of an unpinned tab: the cross and its padding.
 const CROSS_RIGHT: f32 = 26.0;
 /// The right of a pinned tab: the pin and its padding (`.tab.pinned{padding-right:10px}`).
@@ -80,6 +89,35 @@ pub(super) enum TabAction {
     /// A link in the content opened a screen (the header's linked crumb), as its sidebar entry
     /// does.
     Go(NavItem),
+    /// A group's label was clicked, or "Show <ctx>" in its menu: show that context at its last
+    /// used tab (X3).
+    ShowGroup,
+    /// "Close all <ctx> tabs" in a group's menu (X4).
+    CloseGroup,
+}
+
+/// A [`TabAction`] and the context group it was made in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Routed {
+    /// The group's context (`None` before any context is open).
+    pub(super) ctx: Option<ContextId>,
+    /// What was asked.
+    pub(super) action: TabAction,
+}
+
+impl Routed {
+    /// `action` that belongs to no group (the search box, the tool icons, the empty sheet).
+    pub(super) const fn bare(action: TabAction) -> Self {
+        Self { ctx: None, action }
+    }
+
+    /// `action` made in `group`.
+    pub(super) fn of(group: &GroupBar<'_>, action: TabAction) -> Self {
+        Self {
+            ctx: group.ctx.clone(),
+            action,
+        }
+    }
 }
 
 /// What the strip remembers between frames: where it is scrolled, which tab it last scrolled
@@ -88,32 +126,89 @@ pub(super) enum TabAction {
 pub(super) struct Strip {
     jump: Option<f32>,
     offset: f32,
-    shown: Option<NavItem>,
-    drag: Option<usize>,
+    shown: Option<(Option<ContextId>, NavItem)>,
+    /// The tab being dragged: its group and its place in the group.
+    drag: Option<(usize, usize)>,
     pub(super) filter: String,
 }
 
-/// What the bar draws.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Bar<'a> {
+/// A context's label: the colour bar, the name and the lock.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct GroupLabel {
+    /// The display name.
+    pub(super) name: String,
+    /// The kubeconfig name as written, for the tooltips.
+    pub(super) full: String,
+    /// The context's colour.
+    pub(super) color: Color32,
+    /// Whether the context is protected (a lock).
+    pub(super) protected: bool,
+}
+
+/// One context's tabs in the strip.
+#[derive(Debug, Clone)]
+pub(super) struct GroupBar<'a> {
+    /// The context (`None` before any context is open: the tabs then have no label).
+    pub(super) ctx: Option<ContextId>,
+    /// The label that leads the group; none before any context is open.
+    pub(super) label: Option<GroupLabel>,
+    /// Whether this is the context on show (bold label, a selected tab).
+    pub(super) active: bool,
+    /// Whether the context's watches are paused (X5).
+    pub(super) paused: bool,
+    /// When they were paused, if the app said.
+    pub(super) paused_since: Option<SystemTime>,
     /// The open tabs, in order.
     pub(super) tabs: &'a [OpenTab],
-    /// The selected tab.
-    pub(super) active: Option<NavItem>,
-    /// The active context's colour (the mock's `.ctxmark`).
-    pub(super) mark: Option<Color32>,
-    /// The active context's full name, for the tooltips.
-    pub(super) context: Option<&'a str>,
-    /// Whether a closed tab can be reopened.
+    /// The selected tab: only the context on show has one.
+    pub(super) selected: Option<NavItem>,
+    /// Whether a closed tab of this group can be reopened.
     pub(super) can_reopen: bool,
+}
+
+impl GroupBar<'_> {
+    /// The words that tell a tab of a background group from the same screen's tab in the active
+    /// one: " on prod-payments" (the mock's `aria-label`); empty for the active group.
+    fn on(&self) -> String {
+        match (&self.label, self.active) {
+            (Some(label), false) => format!(" on {}", label.name),
+            (Some(_) | None, _) => String::new(),
+        }
+    }
+}
+
+/// What the bar draws.
+#[derive(Debug, Clone)]
+pub(super) struct Bar<'a> {
+    /// The groups, in strip order.
+    pub(super) groups: Vec<GroupBar<'a>>,
+    /// The zone times are shown in.
+    pub(super) zone: ClockZone,
     /// Whether the dock is shown (the terminal icon is drawn pressed).
     pub(super) dock_open: bool,
     /// Whether the assistant panel is shown.
     pub(super) assistant_open: bool,
 }
 
+impl Bar<'_> {
+    /// How many tabs are open in all.
+    pub(super) fn tab_count(&self) -> usize {
+        self.groups.iter().map(|g| g.tabs.len()).sum()
+    }
+
+    /// Whether any group has a label: then the tabs are the narrower, markless ones (X6).
+    fn grouped(&self) -> bool {
+        self.groups.iter().any(|g| g.label.is_some())
+    }
+
+    /// Whether any group can reopen a closed tab.
+    pub(super) fn can_reopen(&self) -> bool {
+        self.groups.iter().any(|g| g.active && g.can_reopen)
+    }
+}
+
 /// Draws the bar.
-pub(super) fn show(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, strip: &mut Strip) -> Vec<TabAction> {
+pub(super) fn show(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, strip: &mut Strip) -> Vec<Routed> {
     let p = &theme.palette;
     let mut actions = Vec::new();
     egui::Frame::new()
@@ -177,14 +272,30 @@ pub(super) fn notice(
 
 /// The width a tab's label and its parts need.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn natural_width(ui: &Ui, tab: &OpenTab) -> (f32, bool) {
+fn natural_width(ui: &Ui, tab: &OpenTab, left: f32) -> (f32, bool) {
     let galley = ui.painter().layout_no_wrap(
         tab.item.title().to_owned(),
         theme::semibold_font(13.0),
         Color32::WHITE,
     );
     let right = if tab.pinned { PIN_RIGHT } else { CROSS_RIGHT };
-    (LABEL_LEFT + galley.size().x + right, tab.pinned)
+    (left + galley.size().x + right, tab.pinned)
+}
+
+/// The groups' labels measured, and the width everything but the tabs takes: the labels, the
+/// gap after each, and the wider gap between two groups (the fit counts a plain gap there).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn fixed_width(labels: &[Option<group_strip::Measured>]) -> f32 {
+    let mut fixed = 0.0;
+    for (index, label) in labels.iter().enumerate() {
+        if let Some(label) = label {
+            fixed += label.width + GAP;
+        }
+        if index > 0 {
+            fixed += group_strip::SEPARATOR - GAP;
+        }
+    }
+    fixed
 }
 
 /// The tabs, the chevrons and the All tabs button when they overflow.
@@ -194,15 +305,36 @@ fn tab_strip(
     theme: &Theme,
     bar: &Bar<'_>,
     strip: &mut Strip,
-    actions: &mut Vec<TabAction>,
+    actions: &mut Vec<Routed>,
 ) {
     ui.spacing_mut().item_spacing.x = GAP;
     let room = ui.available_width();
-    let natural: Vec<(f32, bool)> = bar.tabs.iter().map(|t| natural_width(ui, t)).collect();
-    let mut fit = tab_fit::fit(&natural, room, GAP);
+    let left = if bar.grouped() {
+        GROUP_LABEL_LEFT
+    } else {
+        LABEL_LEFT
+    };
+    let range = if bar.grouped() {
+        (GROUP_MIN_TAB, GROUP_MAX_TAB)
+    } else {
+        (MIN_TAB, MAX_TAB)
+    };
+    let labels: Vec<Option<group_strip::Measured>> = bar
+        .groups
+        .iter()
+        .map(|g| group_strip::measure(ui, g))
+        .collect();
+    let fixed = fixed_width(&labels);
+    let natural: Vec<(f32, bool)> = bar
+        .groups
+        .iter()
+        .flat_map(|g| g.tabs.iter())
+        .map(|t| natural_width(ui, t, left))
+        .collect();
+    let mut fit = tab_fit::fit_between(&natural, room - fixed, GAP, range);
     let overflow = fit.overflow;
     if overflow {
-        fit = tab_fit::fit(&natural, room - CONTROLS, GAP);
+        fit = tab_fit::fit_between(&natural, room - fixed - CONTROLS, GAP, range);
         if chevron(ui, theme, CARET_LEFT, "Scroll tabs left").clicked() {
             strip.jump = Some((strip.offset - CHEVRON_STEP).max(0.0));
         }
@@ -221,7 +353,7 @@ fn tab_strip(
         let out = area.show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = GAP;
-                tabs_row(ui, theme, bar, strip, &fit.widths, actions);
+                groups_row(ui, theme, bar, strip, (&labels, &fit.widths), actions);
             });
         });
         strip.offset = out.state.offset.x;
@@ -234,45 +366,88 @@ fn tab_strip(
     }
 }
 
-/// Every tab, then what a drag dropped.
-fn tabs_row(
+/// Every group: a divider, its label, its tabs; then what a drag dropped.
+fn groups_row(
     ui: &mut Ui,
     theme: &Theme,
     bar: &Bar<'_>,
     strip: &mut Strip,
-    widths: &[f32],
-    actions: &mut Vec<TabAction>,
+    (labels, widths): (&[Option<group_strip::Measured>], &[f32]),
+    actions: &mut Vec<Routed>,
 ) {
-    let mut rects = Vec::with_capacity(bar.tabs.len());
+    let mut widths = widths.iter();
+    for (at, group) in bar.groups.iter().enumerate() {
+        if at > 0 {
+            divider(ui, theme);
+        }
+        if let Some(Some(label)) = labels.get(at) {
+            group_strip::draw(ui, theme, group, label, bar.zone, actions);
+        }
+        let own: Vec<f32> = widths.by_ref().take(group.tabs.len()).copied().collect();
+        tabs_row(ui, theme, (bar, at), strip, &own, actions);
+    }
+}
+
+/// The line between two groups (`.tgrp + .tgrp{border-left}`), with the gaps either side.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn divider(ui: &mut Ui, theme: &Theme) {
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(group_strip::SEPARATOR - 2.0 * GAP, TAB_HEIGHT),
+        Sense::hover(),
+    );
+    ui.painter().vline(
+        rect.center().x,
+        rect.shrink2(Vec2::new(0.0, 6.0)).y_range(),
+        Stroke::new(1.0, theme.palette.line_2),
+    );
+}
+
+/// The tabs of one group, then what a drag dropped.
+fn tabs_row(
+    ui: &mut Ui,
+    theme: &Theme,
+    (bar, at): (&Bar<'_>, usize),
+    strip: &mut Strip,
+    widths: &[f32],
+    actions: &mut Vec<Routed>,
+) {
+    let Some(group) = bar.groups.get(at) else {
+        return;
+    };
+    let mut rects = Vec::with_capacity(group.tabs.len());
     let mut dropped = None;
-    for (index, (tab, width)) in bar.tabs.iter().zip(widths).enumerate() {
-        let selected = bar.active == Some(tab.item);
-        let drawn = tab_button(ui, theme, bar, tab, *width, selected);
-        if selected && strip.shown != bar.active {
+    for (index, (tab, width)) in group.tabs.iter().zip(widths).enumerate() {
+        let selected = group.selected == Some(tab.item);
+        let drawn = tab_button(ui, theme, group, tab, (*width, selected));
+        let key = (group.ctx.clone(), tab.item);
+        if selected && strip.shown.as_ref() != Some(&key) {
             ui.scroll_to_rect(drawn.rect, None);
-            strip.shown = bar.active;
+            strip.shown = Some(key);
         }
         if drawn.response.drag_started() {
-            strip.drag = Some(index);
+            strip.drag = Some((at, index));
         }
         if drawn.response.drag_stopped()
-            && let Some(from) = strip.drag.take()
+            && let Some((from_group, from)) = strip.drag.take()
+            && from_group == at
         {
             dropped = ui.ctx().pointer_latest_pos().map(|at| (from, at.x));
         }
-        actions.extend(drawn.action);
+        actions.extend(drawn.action.map(|a| Routed::of(group, a)));
         rects.push(drawn.rect);
     }
-    if bar.active.is_none() {
+    if group.active && group.selected.is_none() {
         strip.shown = None;
     }
-    if let Some(from) = strip.drag {
+    if let Some((from_group, from)) = strip.drag
+        && from_group == at
+    {
         drag_marker(ui, theme, &rects, from);
     }
     if let Some((from, x)) = dropped {
         let to = drop_index(&rects, x, from);
         if to != from {
-            actions.push(TabAction::Move { from, to });
+            actions.push(Routed::of(group, TabAction::Move { from, to }));
         }
     }
 }
@@ -335,7 +510,7 @@ fn chevron(ui: &mut Ui, theme: &Theme, glyph: &str, label: &str) -> egui::Respon
 
 /// The assistant and terminal icons and the search box, drawn right to left: the assistant first,
 /// so the terminal sits at its left (the mock's order).
-fn right_tools(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, actions: &mut Vec<TabAction>) {
+fn right_tools(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, actions: &mut Vec<Routed>) {
     let p = &theme.palette;
     ui.spacing_mut().item_spacing.x = 4.0;
     let assistant = tool(
@@ -347,7 +522,7 @@ fn right_tools(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, actions: &mut Vec<TabA
         bar.assistant_open,
     );
     if assistant.clicked() {
-        actions.push(TabAction::Assistant);
+        actions.push(Routed::bare(TabAction::Assistant));
     }
     let terminal = tool(
         ui,
@@ -358,7 +533,7 @@ fn right_tools(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, actions: &mut Vec<TabA
         bar.dock_open,
     );
     if terminal.clicked() {
-        actions.push(TabAction::Dock);
+        actions.push(Routed::bare(TabAction::Dock));
     }
     let (rect, search) = ui.allocate_exact_size(Vec2::new(290.0, 28.0), egui::Sense::click());
     let fill = if search.hovered() { p.sheet_2 } else { p.sheet };
@@ -385,7 +560,7 @@ fn right_tools(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, actions: &mut Vec<TabA
     });
     crate::keymap::view::paint_kbd_trailing(ui, p, rect, "Ctrl K");
     if search.clicked() {
-        actions.push(TabAction::OpenPalette);
+        actions.push(Routed::bare(TabAction::OpenPalette));
     }
 }
 
@@ -447,9 +622,16 @@ fn label_galley(
     ui.painter().layout_job(job)
 }
 
-/// Paints a tab's fill, mark and label.
+/// Paints a tab's fill, mark and label. A tab in a group has no mark (X6: the label carries the
+/// colour); a tab of a paused group is quieter, so nothing on it reads as live (X5).
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn paint_tab(ui: &Ui, theme: &Theme, bar: &Bar<'_>, tab: &OpenTab, rect: Rect, look: (bool, bool)) {
+fn paint_tab(
+    ui: &Ui,
+    theme: &Theme,
+    group: &GroupBar<'_>,
+    tab: &OpenTab,
+    (rect, look): (Rect, (bool, bool)),
+) {
     let (selected, hovered) = look;
     let p = &theme.palette;
     let painter = ui.painter();
@@ -459,24 +641,28 @@ fn paint_tab(ui: &Ui, theme: &Theme, bar: &Bar<'_>, tab: &OpenTab, rect: Rect, l
     } else if hovered {
         painter.rect_filled(rect, 7, p.sheet_2);
     }
-    if let Some(color) = bar.mark {
-        let m = Rect::from_center_size(
-            Pos2::new(rect.left() + 13.5, rect.center().y),
-            Vec2::splat(7.0),
-        );
-        painter.rect_filled(m, 2, color);
-    }
-    let ink = if selected { p.ink } else { p.ink_3 };
+    let left = if group.label.is_some() {
+        GROUP_LABEL_LEFT
+    } else {
+        LABEL_LEFT
+    };
+    let ink = if selected {
+        p.ink
+    } else if group.paused {
+        p.ink_3.gamma_multiply(0.8)
+    } else {
+        p.ink_3
+    };
     let font = if selected {
         theme::semibold_font(13.0)
     } else {
         egui::FontId::proportional(13.0)
     };
     let right = if tab.pinned { PIN_RIGHT } else { CROSS_RIGHT };
-    let room = rect.width() - LABEL_LEFT - right;
+    let room = rect.width() - left - right;
     let galley = label_galley(ui, tab.item.title(), font, ink, tab.preview, room);
     let at = Pos2::new(
-        rect.left() + LABEL_LEFT,
+        rect.left() + left,
         rect.center().y - galley.size().y / 2.0,
     );
     painter.galley(at, galley, ink);
@@ -491,35 +677,39 @@ fn paint_tab(ui: &Ui, theme: &Theme, bar: &Bar<'_>, tab: &OpenTab, rect: Rect, l
     }
 }
 
-/// One tab: fill, mark, label, then the cross (or the pin) over the fill.
+/// One tab: fill, label, then the cross (or the pin) over the fill. The active group's tabs are
+/// named "Pods tab"; a background group's "Pods tab on prod-payments", so two groups with the
+/// same screen can be told apart.
 fn tab_button(
     ui: &mut Ui,
     theme: &Theme,
-    bar: &Bar<'_>,
+    group: &GroupBar<'_>,
     tab: &OpenTab,
-    width: f32,
-    selected: bool,
+    (width, selected): (f32, bool),
 ) -> Drawn {
     let title = tab.item.title();
+    let on = group.on();
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(width, TAB_HEIGHT), Sense::click_and_drag());
     response.widget_info(|| {
-        WidgetInfo::selected(WidgetType::Button, true, selected, format!("{title} tab"))
+        WidgetInfo::selected(WidgetType::Button, true, selected, format!("{title} tab{on}"))
     });
     let hovered = response.hovered();
     if ui.is_rect_visible(rect) {
-        paint_tab(ui, theme, bar, tab, rect, (selected, hovered));
+        paint_tab(ui, theme, group, tab, (rect, (selected, hovered)));
     }
     let mut action = None;
-    if !tab.pinned && cross(ui, theme, rect, &response, title, selected || hovered).clicked() {
+    let name = format!("{title}{on}");
+    if !tab.pinned && cross(ui, theme, rect, &response, &name, selected || hovered).clicked() {
         action = Some(TabAction::Close(tab.item));
     }
-    let response = response.on_hover_text(tooltip(tab, bar.context));
+    let context = group.label.as_ref().map(|l| l.full.as_str());
+    let response = response.on_hover_text(tooltip(tab, context));
     if action.is_none() {
         action = tab_click(&response, tab);
     }
     response.context_menu(|ui| {
-        if let Some(chosen) = tab_menu::tab_menu(ui, bar, tab) {
+        if let Some(chosen) = tab_menu::tab_menu(ui, group, tab) {
             action = Some(chosen);
             ui.close();
         }
