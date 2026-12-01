@@ -5,7 +5,9 @@
 //!
 //! The tick column and the toolbar's "Sync N applications" (Wave 15): ticks are kept while the
 //! filter hides their rows and counted ("N selected, M hidden by the filter"), and the sync
-//! covers every ticked application ([`OpsRequest::SyncMany`]).
+//! covers every ticked application ([`OpsRequest::SyncMany`]). On a protected context (rule A11)
+//! there is no bulk sync at all (owner decision 2026-12-01): no tick column, no toolbar, one
+//! muted line instead; each application's own Sync stays.
 //!
 //! Left out (listed in the report): Refresh and Hard refresh (the mock draws none of them on this
 //! screen's rows).
@@ -67,13 +69,12 @@ pub(super) fn show(
         return;
     }
     let shown = filter_field(ui, ctx, sub, apps);
-    let ticks = Ticks::of(&mut sub.ticks, apps, &shown);
-    let all: Vec<Row> = apps.iter().map(|a| row(ctx, a, &sub.ticks)).collect();
-    let rows: Vec<Row> = shown.iter().map(|a| row(ctx, a, &sub.ticks)).collect();
+    let bulk = !protected(feed);
+    let (ticks, all, rows) = table_rows(ctx, &mut sub.ticks, (apps, &shown), bulk);
     let mut bar = None;
     let list = ListPane {
         id: "argo-apps",
-        columns: columns(),
+        columns: columns(bulk),
         rows: &rows,
         labels: ("Application", "Close details"),
     };
@@ -83,7 +84,7 @@ pub(super) fn show(
         sub,
         (&list, &all),
         |ui, ctx| {
-            bar = toolbar(ui, ctx, feed, &ticks);
+            bar = bulk_bar(ui, ctx, feed, (&ticks, bulk));
             // The notice names every application it is about, shown or hidden by the filter.
             unknown_banner(ui, ctx, apps);
             if shown.is_empty() {
@@ -111,6 +112,49 @@ pub(super) fn show(
          controller. lensAI shows them as reported. Click a row for its details; double click \
          for the full page.",
     );
+}
+
+/// The line in place of the bulk toolbar on a protected context (the mock's `prod-bulk` line).
+const NO_BULK: &str = "Sync several at once: not offered on production. Sync each application on \
+                       its own; each asks for its name typed.";
+
+/// The ticks read against the list, then every row and the rows shown. On a protected context
+/// (`bulk` false) there are no ticks, since nothing could use them, and no tick column.
+fn table_rows(
+    ctx: &ContentCtx<'_>,
+    ticks: &mut BTreeSet<String>,
+    (apps, shown): (&[ArgoAppRow], &[&ArgoAppRow]),
+    bulk: bool,
+) -> (Ticks, Vec<Row>, Vec<Row>) {
+    if !bulk {
+        ticks.clear();
+    }
+    let read = Ticks::of(ticks, apps, shown);
+    let all = apps.iter().map(|a| row(ctx, a, ticks, bulk)).collect();
+    let rows = shown.iter().map(|a| row(ctx, a, ticks, bulk)).collect();
+    (read, all, rows)
+}
+
+/// The bulk toolbar, or on a protected context the line in its place (no toolbar at all).
+fn bulk_bar(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    feed: &OpsFeed<'_>,
+    (ticks, bulk): (&Ticks, bool),
+) -> Option<Bar> {
+    if bulk {
+        return toolbar(ui, ctx, feed, ticks);
+    }
+    common::muted(ui, &ctx.theme, NO_BULK);
+    ui.add_space(8.0);
+    None
+}
+
+/// Whether the open context is protected (rule A11), read as the banner reads it. With no Api
+/// handed over (tests of the drawing alone) it is not.
+fn protected(feed: &OpsFeed<'_>) -> bool {
+    feed.api
+        .is_some_and(|(api, context)| api.is_production(context))
 }
 
 /// The ticked applications, in the list's order, and how many of them the filter hides.
@@ -232,17 +276,19 @@ fn filter_field<'a>(
     shown
 }
 
-/// The list's columns, in the mock's order.
-fn columns() -> Vec<crate::screens::table::Column> {
-    vec![
-        common::column("", Some(28.0), false),
-        common::column("Application", None, false),
-        common::column("Health", Some(150.0), false),
-        common::column("Sync", Some(120.0), false),
-        common::column("Destination", Some(170.0), true),
-        common::column("Git revision", Some(120.0), true),
-        common::column("Last sync", Some(90.0), false),
-    ]
+/// The list's columns, in the mock's order; the tick column only with the bulk sync.
+fn columns(bulk: bool) -> Vec<crate::screens::table::Column> {
+    let tick = bulk.then(|| common::column("", Some(28.0), false));
+    tick.into_iter()
+        .chain([
+            common::column("Application", None, false),
+            common::column("Health", Some(150.0), false),
+            common::column("Sync", Some(120.0), false),
+            common::column("Destination", Some(170.0), true),
+            common::column("Git revision", Some(120.0), true),
+            common::column("Last sync", Some(90.0), false),
+        ])
+        .collect()
 }
 
 /// Whether the header filter lets `app` through: its name, its project or the namespace it
@@ -270,24 +316,27 @@ fn detail_key(app: &ArgoAppRow) -> DetailKey {
     }
 }
 
-fn row(ctx: &ContentCtx<'_>, a: &ArgoAppRow, ticks: &BTreeSet<String>) -> Row {
+fn row(ctx: &ContentCtx<'_>, a: &ArgoAppRow, ticks: &BTreeSet<String>, bulk: bool) -> Row {
     let (ht, hl) = words::health(&a.health);
     let (st, sl) = words::sync(&a.sync);
     let key = key_of(a);
+    let tick = bulk.then(|| Cell::Tick(ticks.contains(&key), format!("Select {}", a.name)));
     Row {
-        cells: vec![
-            Cell::Tick(ticks.contains(&key), format!("Select {}", a.name)),
-            Cell::Name(a.name.clone()),
-            Cell::Pill(ht, hl),
-            Cell::Pill(st, sl),
-            Cell::Text(destination(a)),
-            Cell::Text(
-                a.git_revision
-                    .clone()
-                    .unwrap_or_else(|| "not set".to_owned()),
-            ),
-            Cell::Muted(common::ago(a.last_sync, ctx.view.now, "never")),
-        ],
+        cells: tick
+            .into_iter()
+            .chain([
+                Cell::Name(a.name.clone()),
+                Cell::Pill(ht, hl),
+                Cell::Pill(st, sl),
+                Cell::Text(destination(a)),
+                Cell::Text(
+                    a.git_revision
+                        .clone()
+                        .unwrap_or_else(|| "not set".to_owned()),
+                ),
+                Cell::Muted(common::ago(a.last_sync, ctx.view.now, "never")),
+            ])
+            .collect(),
         key,
     }
 }

@@ -1,9 +1,14 @@
 //! The Namespaces screen (`SCREENS.namespaces` in `design/mock/index.html`): name, phase pill, age.
+//!
+//! The list keys (W17, `moveSel` and `KEYS.namespaces` in the mock): `↑`/`↓` move the selection
+//! over the rows as shown, never the scope; there is no pane, so `Enter` does what a click does and
+//! scopes to the selected namespace.
 
 use super::pill::{namespace_label, namespace_tone, pill};
 use super::states::{self, Body};
 use super::table::{self, Column, Sort, TableSpec};
 use super::{context_name, text_cell};
+use crate::keymap::Action;
 use crate::shell::{ContentCtx, FilterSpec};
 use egui::{RichText, Ui};
 use lensai_core::{NamespaceRow, NamespaceScope, QueryResult, age_since};
@@ -13,6 +18,9 @@ use std::time::SystemTime;
 const NAME: usize = 0;
 const PHASE: usize = 1;
 const AGE: usize = 2;
+
+/// The table's id, for its scroll state.
+const TABLE: &str = "namespaces-table";
 
 const COLUMNS: [Column; 3] = [
     Column {
@@ -46,6 +54,10 @@ const COLUMNS: [Column; 3] = [
 pub(super) struct NamespacesState {
     pub(super) sort: Sort,
     pub(super) selected: Option<String>,
+    /// The arrow keys' net steps since the last frame, applied to the rows as shown.
+    step: i32,
+    /// `Enter` was pressed: scope to the selected namespace.
+    open: bool,
 }
 
 impl Default for NamespacesState {
@@ -56,6 +68,43 @@ impl Default for NamespacesState {
                 descending: false,
             },
             selected: None,
+            step: 0,
+            open: false,
+        }
+    }
+}
+
+impl NamespacesState {
+    /// Takes a key of the keymap's `Scope::Kinds` (the list keys).
+    pub(super) fn key(&mut self, key: Action) {
+        match key {
+            Action::Up => self.step -= 1,
+            Action::Down => self.step += 1,
+            Action::Open => self.open = true,
+            // `/` goes to the header's filter (`crate::shell::request_filter_focus`); there is no
+            // pane for Esc to close.
+            Action::FocusFilter
+            | Action::CloseDetail
+            | Action::OpenPalette
+            | Action::OpenKeymap
+            | Action::ToggleTheme
+            | Action::SwitchContext(_)
+            | Action::Go(_)
+            | Action::OpenLogs
+            | Action::ShowYaml
+            | Action::EditYaml
+            | Action::ToggleDock
+            | Action::ToggleAssistant
+            | Action::Lock
+            | Action::OpenSettings
+            | Action::Ux(_)
+            | Action::CloseEditor
+            | Action::OpenShell
+            | Action::DryRun
+            | Action::ApplyEdit
+            | Action::DeleteSelected
+            | Action::Back
+            | Action::Close => {}
         }
     }
 }
@@ -135,6 +184,9 @@ pub(super) fn show(
             }
         }
     }
+    // Keys pressed while no list was drawn are dropped, never kept for a later list.
+    state.step = 0;
+    state.open = false;
 }
 
 /// The rows whose name contains `filter`, ignoring case.
@@ -145,6 +197,32 @@ fn matching<'a>(
     let needle = filter.trim().to_lowercase();
     rows.iter()
         .filter(move |r| needle.is_empty() || r.name.to_lowercase().contains(&needle))
+}
+
+/// Applies the keys the keymap handed over ([`NamespacesState::key`]) to the rows as shown.
+fn keys(ui: &Ui, ctx: &mut ContentCtx<'_>, state: &mut NamespacesState, shown: &[&NamespaceRow]) {
+    let step = std::mem::take(&mut state.step);
+    let open = std::mem::take(&mut state.open);
+    let at = state
+        .selected
+        .as_deref()
+        .and_then(|s| shown.iter().position(|r| r.name == s));
+    if step != 0
+        && let Some(target) = super::crds::step_index(at, step, shown.len())
+        && let Some(row) = shown.get(target)
+    {
+        state.selected = Some(row.name.clone());
+        table::scroll_row_into_view(ui, TABLE, target);
+    }
+    // Only a selected row that is shown: the filter may have hidden it.
+    if open
+        && let Some(name) = state
+            .selected
+            .as_deref()
+            .filter(|s| shown.iter().any(|r| r.name == *s))
+    {
+        ctx.set_scope(NamespaceScope::One(name.to_owned()));
+    }
 }
 
 fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut NamespacesState, rows: &[NamespaceRow]) {
@@ -163,10 +241,11 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut NamespacesState, rows
         return;
     }
     sorted.sort_by(|a, b| compare(a, b, state.sort));
+    keys(ui, ctx, state, &sorted);
     let p = ctx.theme.palette;
     let now = ctx.view.now;
     let spec = TableSpec {
-        id: "namespaces-table",
+        id: TABLE,
         columns: &COLUMNS,
         sort: state.sort,
         row_count: sorted.len(),

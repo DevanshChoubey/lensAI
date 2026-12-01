@@ -8,6 +8,9 @@
 //! together: the button is enabled when every dry run passed, Confirm sends each plan, and the
 //! dialog closes with the mock's note only when every one went through. Otherwise it stays as a
 //! report naming each application's end. Nothing is worked out here (rule C5).
+//!
+//! A protected context draws no bulk sync (owner decision 2026-12-01), so the protected path
+//! below is a backstop: should a bulk request reach it there, nothing can be confirmed.
 
 use super::ContextChip;
 use super::ops::{OpsDialog, OpsOpen, OpsStart, Stage};
@@ -149,7 +152,7 @@ impl BulkDialog {
     }
 
     /// Whether Confirm is enabled: every application is ready and could be confirmed on its own.
-    /// One that needs its name typed (a protected context) is synced on its own instead.
+    /// One that needs its name typed (a protected context, which draws no bulk sync) keeps it off.
     pub(super) fn can_confirm(&self) -> bool {
         !self.confirmed
             && !self.entries.is_empty()
