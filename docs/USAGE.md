@@ -79,9 +79,9 @@ On Argo CD applications, tick rows to sync several at once. A ticked row the fil
 ticked, and the toolbar counts it ("3 selected, 1 hidden by the filter"). **Sync N applications**
 covers every ticked application, shown or hidden. Its confirmation lists each one with its own dry
 run, and each sync is a separate request, so one refusal does not stop the others. If some went
-through and others did not, the confirmation stays open and says how each one ended. On a protected
-context, where each sync needs its name typed, the confirmation sends nothing and asks you to sync
-each application on its own. **Clear** drops the ticks.
+through and others did not, the confirmation stays open and says how each one ended. **Clear** drops
+the ticks. A protected context has no bulk sync: no tick boxes and no toolbar, since each sync there
+needs its own name typed. Sync each application from its side pane.
 
 The side pane shows the selected object. A single click on a row opens it in the pane. A double
 click, or **Enter**, expands it to the full page. **Esc** closes one thing at a time: first an
