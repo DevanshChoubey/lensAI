@@ -54,3 +54,27 @@ fn a_visible_skeleton_asks_33_ms_in_full_motion_and_100_ms_in_the_pulse() {
     note_visible(&ctx);
     assert_eq!(requested_repaint(&ctx), Some(Duration::from_millis(100)));
 }
+
+#[test]
+fn two_skeletons_at_the_same_clock_show_the_same_phase_at_the_same_screen_point() {
+    // provenance: owner decision 1 (docs/plans/wave-18.md): phase-locked across the window; the
+    // gradient is a function of one clock and the screen point, so two bars (different widgets,
+    // different frames) at one clock and one point get one colour, and moving the clock moves it.
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 500.0));
+    let tokens = crest::Tokens::of(false);
+    let at = |ms: u64| UNIX_EPOCH + Duration::from_millis(ms);
+    let point = egui::pos2(480.0, 250.0);
+    let first = crest::crest_at(point, screen, at(700), &tokens);
+    let second = crest::crest_at(point, screen, at(700), &tokens);
+    assert_eq!(first, second);
+    assert_eq!(
+        crest::phase(at(700)).to_bits(),
+        crest::phase(at(700)).to_bits()
+    );
+    // One period later is the same place; another moment is not.
+    assert_eq!(
+        first,
+        crest::crest_at(point, screen, at(700 + 1400), &tokens)
+    );
+    assert_ne!(first, crest::crest_at(point, screen, at(0), &tokens));
+}

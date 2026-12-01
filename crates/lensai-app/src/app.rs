@@ -763,6 +763,8 @@ mod tests_w17_filter_ops;
 #[cfg(test)]
 mod tests_w17_keys;
 #[cfg(test)]
+mod tests_w18_motion;
+#[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]
 mod tests_wave5;
