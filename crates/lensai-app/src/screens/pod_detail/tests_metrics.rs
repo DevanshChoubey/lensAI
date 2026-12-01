@@ -133,10 +133,20 @@ fn values_after_the_one_found_source_is_confirmed() {
     wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));
     h.get_by_label(PROXY_SOURCE);
     // Wave 17: every chart names its exporter; network and filesystem I/O join CPU and memory.
+    // Wave 19 (U13): the four cAdvisor charts share one line, said once under History; the
+    // kube-state-metrics chart is from another source and keeps its own line.
     assert_eq!(
-        h.get_all_by_label(SAMPLED_1H).count(),
-        4,
-        "CPU, memory, network, filesystem I/O (cAdvisor)"
+        h.query_all_by_label(SAMPLED_1H).count(),
+        0,
+        "no chart repeats the shared line"
+    );
+    assert_eq!(
+        h.query_all_by_label(&format!(
+            "Every chart below: {SAMPLED_1H}. A chart from another source says so."
+        ))
+        .count(),
+        1,
+        "the shared line is said once"
     );
     h.get_by_label("from Prometheus (kube-state-metrics), sampled 08:00 · step 15 s, 241 points");
     h.get_by_label("CPU, 1 h");

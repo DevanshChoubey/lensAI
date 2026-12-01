@@ -118,7 +118,6 @@ pub fn chip_and_label(ui: &mut Ui, p: &Palette, keys: &str, words: &str) {
 /// Draws the bottom bar for the screen `on`: its keys on the left, without the `hidden` actions,
 /// and `right` (the scope, the context and the connection button, `shell::status_right`) drawn
 /// right to left at the right.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub fn hint_bar(
     ui: &mut Ui,
     theme: &Theme,
@@ -126,6 +125,17 @@ pub fn hint_bar(
     hidden: &[Action],
     right: impl FnOnce(&mut Ui),
 ) {
+    let chips: Vec<(&str, &str)> = hints(on)
+        .filter(|b| !hidden.contains(&b.action))
+        .map(|b| (b.display, b.word(on)))
+        .collect();
+    chip_bar(ui, theme, &chips, right);
+}
+
+/// Draws the bottom bar with exactly these `(keys, words)` chips, left to right, then `right`
+/// right to left at the right. For a screen whose keys depend on its state (Wave 19 U24).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub fn chip_bar(ui: &mut Ui, theme: &Theme, chips: &[(&str, &str)], right: impl FnOnce(&mut Ui)) {
     let p = theme.palette;
     egui::Panel::bottom("keymap-hint-bar")
         .exact_size(HINT_BAR_HEIGHT)
@@ -144,8 +154,8 @@ pub fn hint_bar(
                 .hline(rect.x_range().expand(14.0), top, Stroke::new(1.0, p.line));
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 14.0;
-                for binding in hints(on).filter(|b| !hidden.contains(&b.action)) {
-                    chip_and_label(ui, &p, binding.display, binding.word(on));
+                for (keys, words) in chips {
+                    chip_and_label(ui, &p, keys, words);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 16.0;

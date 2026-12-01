@@ -13,8 +13,8 @@ use super::object_charts::{
 use super::reread::{self, Rereading};
 use super::source::{SourceInput, source_state};
 use super::words::{
-    chart_rows, chart_words, exporter_word, figure, gaps_notice_for, partial_notes, range_label,
-    sampled_line_cached, section, ticks_for, via_words,
+    chart_rows, chart_words, exporter_word, figure, gaps_notice_for, now_title, partial_notes,
+    range_label, sampled_line_cached, share_source_lines, shared_source_note, ticks_for, via_words,
 };
 use crate::screens::assistant::{NoticeTone, notice};
 use crate::screens::charts::{self, ChartBody, ChartSpec};
@@ -274,7 +274,6 @@ impl ObjectMetricsTab {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
         let theme = input.theme;
-        section(ui, theme, "Now");
         self.now_line(ui, input);
         ui.add_space(14.0);
         let charts = source.can_query();
@@ -408,9 +407,7 @@ impl ObjectMetricsTab {
 
     fn now_line(&self, ui: &mut Ui, input: &ObjectInput<'_>) {
         let theme = input.theme;
-        let muted = |ui: &mut Ui, text: &str| {
-            ui.label(RichText::new(text).color(theme.palette.ink_3));
-        };
+        let muted = |ui: &mut Ui, text: &str| now_muted(ui, theme, text);
         match &self.now {
             None | Some(Now::Node(_) | Now::Workload(_)) => muted(ui, "Reading metrics-server"),
             Some(Now::Claim(_)) => muted(ui, "Reading the claim"),
@@ -674,6 +671,14 @@ const NO_METRICS_SERVER: &str = "CPU and memory now: unknown. This cluster has n
      (metrics.k8s.io is not served). History below comes from Prometheus and is not used as a \
      \"now\" figure.";
 
+/// A "Now" row that holds only words (nothing read, unknown, not read).
+fn now_muted(ui: &mut Ui, theme: &Theme, text: &str) {
+    ui.horizontal_wrapped(|ui| {
+        now_title(ui, theme);
+        ui.label(RichText::new(text).color(theme.palette.ink_3));
+    });
+}
+
 fn source_note(ui: &mut Ui, theme: &Theme, text: &str) {
     ui.label(RichText::new(text).size(11.5).color(theme.palette.ink_3));
 }
@@ -681,7 +686,6 @@ fn source_note(ui: &mut Ui, theme: &Theme, text: &str) {
 /// A node's "now": metrics-server's CPU and memory, then the pods from the API watch.
 fn node_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &NodeNow) {
     let theme = input.theme;
-    let p = &theme.palette;
     match now {
         NodeNow::Sample {
             cpu_millis,
@@ -690,6 +694,7 @@ fn node_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &NodeNow) {
         } => {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
+                now_title(ui, theme);
                 figure(ui, theme, "CPU now", &millicores(*cpu_millis));
                 ui.add_space(16.0);
                 figure(ui, theme, "Memory used now", &mebibytes_up(*memory_bytes));
@@ -707,19 +712,18 @@ fn node_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &NodeNow) {
         NodeNow::NoSample => {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
+                now_title(ui, theme);
                 figure(ui, theme, "CPU and memory now", "no sample");
                 ui.add_space(16.0);
                 source_note(ui, theme, "metrics-server has no sample for this node");
             });
         }
-        NodeNow::NoMetricsServer => {
-            ui.label(RichText::new(NO_METRICS_SERVER).color(p.ink_3));
-        }
-        NodeNow::Unread(message) => {
-            ui.label(
-                RichText::new(format!("CPU and memory now: not read ({message}).")).color(p.ink_3),
-            );
-        }
+        NodeNow::NoMetricsServer => now_muted(ui, theme, NO_METRICS_SERVER),
+        NodeNow::Unread(message) => now_muted(
+            ui,
+            theme,
+            &format!("CPU and memory now: not read ({message})."),
+        ),
     }
     if let Some(pods) = &input.pods_now {
         ui.add_space(10.0);
@@ -742,9 +746,7 @@ fn mebibytes_up(bytes: u64) -> String {
 fn workload_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &WorkloadNow) {
     let theme = input.theme;
     let p = &theme.palette;
-    let muted = |ui: &mut Ui, text: &str| {
-        ui.label(RichText::new(text).color(p.ink_3));
-    };
+    let muted = |ui: &mut Ui, text: &str| now_muted(ui, theme, text);
     match now {
         WorkloadNow::Total {
             cpu_millis,
@@ -754,6 +756,7 @@ fn workload_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &WorkloadNow) {
         } => {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
+                now_title(ui, theme);
                 figure(ui, theme, "CPU now", &millicores(*cpu_millis));
                 ui.add_space(16.0);
                 figure(ui, theme, "Memory now", &mebibytes_up(*memory_bytes));
@@ -785,15 +788,18 @@ fn workload_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &WorkloadNow) {
                     )
                 })
                 .collect();
-            ui.label(
-                RichText::new(format!(
-                    "No workload total now: {missing} has no metrics-server sample ({}). Per \
-                     pod: {}.",
-                    phase_word(missing_phase),
-                    each.join("; ")
-                ))
-                .color(p.ink),
-            );
+            ui.horizontal_wrapped(|ui| {
+                now_title(ui, theme);
+                ui.label(
+                    RichText::new(format!(
+                        "No workload total now: {missing} has no metrics-server sample ({}). Per \
+                         pod: {}.",
+                        phase_word(missing_phase),
+                        each.join("; ")
+                    ))
+                    .color(p.ink),
+                );
+            });
             source_note(ui, theme, "from metrics-server");
         }
         WorkloadNow::NoPods => muted(ui, "CPU and memory now: the workload has no pods now."),
@@ -807,11 +813,11 @@ fn workload_now(ui: &mut Ui, input: &ObjectInput<'_>, now: &WorkloadNow) {
 /// A claim's "now": the requested size from its spec.
 fn claim_now(ui: &mut Ui, input: &ObjectInput<'_>, facts: &QueryResult<PvcFacts>) {
     let theme = input.theme;
-    let p = &theme.palette;
     match facts {
         QueryResult::Value(snapshot) => {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
+                now_title(ui, theme);
                 let requested = snapshot.value.requested.as_deref().unwrap_or("none");
                 figure(ui, theme, "Requested", requested);
                 ui.add_space(16.0);
@@ -824,11 +830,13 @@ fn claim_now(ui: &mut Ui, input: &ObjectInput<'_>, facts: &QueryResult<PvcFacts>
             });
         }
         QueryResult::Unsupported { reason } => {
-            ui.label(RichText::new(format!("Requested: unknown ({reason}).")).color(p.ink_3));
+            now_muted(ui, theme, &format!("Requested: unknown ({reason})."));
         }
         QueryResult::Error(error) => {
-            ui.label(
-                RichText::new(format!("Requested: not read ({}).", error.message)).color(p.ink_3),
+            now_muted(
+                ui,
+                theme,
+                &format!("Requested: not read ({}).", error.message),
             );
         }
     }
@@ -1001,6 +1009,21 @@ impl Answered<'_> {
         let ticks = ticks_for(self.range);
         // Two per row on the node (four charts), as the mock lays them out.
         let per_row = if models.len() == 4 { 2 } else { models.len() };
+        // The sample line is said once under History; a chart from another source keeps its own
+        // (Wave 19, U13).
+        let lines: Vec<Option<String>> = models
+            .iter()
+            .map(|(query, model)| {
+                model
+                    .as_ref()
+                    .ok()
+                    .map(|m| sampled_line_cached(m, input.zone, Some(exporter_word(*query)), age))
+            })
+            .collect();
+        let (shared, own) = share_source_lines(&lines);
+        if let Some(shared) = &shared {
+            shared_source_note(ui, theme, shared);
+        }
         chart_rows(ui, models.len(), per_row, |ui, index| {
             let Some((query, model)) = models.get(index) else {
                 return;
@@ -1008,8 +1031,7 @@ impl Answered<'_> {
             match model {
                 Ok(model) => {
                     let notes = partial_notes(model, ticks, input.zone);
-                    let line =
-                        sampled_line_cached(model, input.zone, Some(exporter_word(*query)), age);
+                    let line = own.get(index).cloned().unwrap_or_default();
                     let spec = spec(input, self.range, *query, line, notes);
                     charts::chart(ui, theme, &spec, &ChartBody::Model(model));
                 }

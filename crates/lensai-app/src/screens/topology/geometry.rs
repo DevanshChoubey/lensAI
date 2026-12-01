@@ -19,8 +19,9 @@ const ROW: f32 = 92.0;
 const TOP: f32 = 24.0;
 /// The smallest scale: below it the canvas scrolls instead of shrinking the text further.
 const MIN_SCALE: f32 = 0.6;
-/// The largest scale: a wide pane does not blow the nodes up.
-const MAX_SCALE: f32 = 1.2;
+/// The largest scale Fit chooses: never above 100% (U17), so a wide pane does not blow the nodes
+/// up.
+const MAX_SCALE: f32 = 1.0;
 
 /// Drawing units to points for one frame.
 #[derive(Debug, Clone, Copy)]
@@ -104,4 +105,15 @@ pub(super) fn sample(p: [Pos2; 4]) -> Vec<Pos2> {
             pos2(at(|q| q.x), at(|q| q.y))
         })
         .collect()
+}
+
+/// A scale as a whole percentage, for the zoom level ("Fit · 76%").
+#[expect(
+    clippy::float_arithmetic,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "display of a layout scale (rule A8); the value is clamped to 0..=1000 first"
+)]
+pub(super) fn percent(k: f32) -> u16 {
+    (k * 100.0).round().clamp(0.0, 1000.0) as u16
 }

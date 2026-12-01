@@ -8,7 +8,7 @@
 //! 00:00, 00:15, 00:30, 00:45 and 01:00. The pulse is the mock's `--skop`: opaque 0.94 at 0 s of
 //! its 2.8 s cycle and 0.54 at 1.4 s (`0.74 + 0.2 cos`).
 
-use super::{ChartBody, ChartSpec, TickStyle, chart, colours};
+use super::{ChartBody, ChartSpec, TickStyle, chart};
 use crate::shell::ClockZone;
 use crate::skeleton;
 use crate::theme::Theme;
@@ -130,7 +130,7 @@ fn a_loading_chart_shows_title_unit_and_the_time_frame_and_nothing_that_looks_li
 #[test]
 fn a_loading_chart_strokes_the_frame_and_no_series_line() {
     let theme = Theme::light();
-    let series = colours(&theme);
+    let series = theme.palette.series();
     let frame = [theme.palette.line, theme.palette.line_2];
     let mut axis_segments = 0;
     for shape in loading_shapes(false, 0) {

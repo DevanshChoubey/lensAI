@@ -180,3 +180,82 @@ fn freshness_and_size_words() {
     assert_eq!(kilobytes(1024), "1.0");
     assert_eq!(kilobytes(3174), "3.1");
 }
+
+#[test]
+fn conversations_are_in_a_header_menu_not_a_list_under_the_header() {
+    // derived: NOTES U6: conversations move into a header menu; the button says how many there
+    // are. The Answer preview holds two conversations.
+    let h = harness(PreviewState::Answer);
+    h.get_by_label("Conversations, 2");
+    assert!(
+        !shown(&h, "Kept in memory until you quit."),
+        "the list is not drawn until the menu is open"
+    );
+    let mut h = harness(PreviewState::Answer);
+    h.get_by_label("Conversations, 2").click();
+    h.run_steps(4);
+    assert!(shown(&h, "Kept in memory until you quit."));
+}
+
+#[test]
+fn with_no_conversation_there_is_no_menu_button() {
+    // derived: NOTES U6 and the mock: the button is drawn only when there is a conversation.
+    let h = harness(PreviewState::Empty);
+    assert!(!shown(&h, "Conversations,"));
+}
+
+#[test]
+fn the_contract_is_one_line_once_the_session_has_asked_more_than_one_question() {
+    // derived: NOTES U6: "Reads only · proposes, you confirm · sends to api.example.com", the whole
+    // text behind an info button.
+    let h = harness(PreviewState::Answer);
+    assert!(shown(
+        &h,
+        "Reads only · proposes, you confirm · sends to api.example.com"
+    ));
+    h.get_by_label("What the assistant may do");
+    assert!(!shown(
+        &h,
+        "Nothing goes to the model until you press Send or Ask why"
+    ));
+}
+
+#[test]
+fn the_full_contract_shows_when_empty_unset_and_on_the_first_question() {
+    // derived: NOTES U6: the full contract still shows in the empty and no-key states and on the
+    // first question of a session (one conversation with one question).
+    for state in [PreviewState::Empty, PreviewState::Setup, PreviewState::Node] {
+        let h = harness(state);
+        assert!(
+            shown(
+                &h,
+                "Nothing goes to the model until you press Send or Ask why"
+            ),
+            "{state:?}"
+        );
+        assert!(!shown(&h, "What the assistant may do"), "{state:?}");
+    }
+}
+
+#[test]
+fn first_question_is_read_from_the_conversations() {
+    // derived: no conversation, or one conversation with one question, owes the full contract;
+    // two conversations do not.
+    assert!(super::preview::built(PreviewState::Empty).first_question());
+    assert!(super::preview::built(PreviewState::Node).first_question());
+    assert!(!super::preview::built(PreviewState::Answer).first_question());
+}
+
+#[test]
+fn the_contract_line_names_the_host_or_omits_the_clause() {
+    // derived: the line has the host when a model is set up; without one nothing is sent anywhere,
+    // so the clause is left out.
+    assert_eq!(
+        super::frame::contract_line("api.example.com"),
+        "Reads only · proposes, you confirm · sends to api.example.com"
+    );
+    assert_eq!(
+        super::frame::contract_line(""),
+        "Reads only · proposes, you confirm"
+    );
+}

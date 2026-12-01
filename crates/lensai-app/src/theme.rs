@@ -159,14 +159,79 @@ impl Palette {
             ok_soft: rgb(0x0012_291F),
             warn: rgb(0x00E9_AE57),
             warn_soft: rgb(0x002E_2312),
-            bad: rgb(0x00F0_8479),
-            bad_soft: rgb(0x0033_1816),
+            // Wave 19 U4: no longer pink-red, so it does not read as the accent.
+            bad: rgb(0x00EF_8A6B),
+            bad_soft: rgb(0x0034_1A10),
             info: rgb(0x007D_B2EC),
             info_soft: rgb(0x0013_2538),
             on_bad: rgb(0x001A_0E0D),
             none: rgb(0x002E_343D),
         }
     }
+}
+
+/// How many colours the categorical chart palette has (`--c19-0` to `--c19-7`).
+pub const SERIES_COLORS: usize = 8;
+
+/// Width of the accent bar on a selected row, conversation or dropdown choice (Wave 19 U4: the
+/// mock's `inset 3px 0 0 var(--accent)`).
+pub const SELECTED_BAR_WIDTH: f32 = 3.0;
+
+impl Palette {
+    /// The fill of a selected row, conversation or dropdown choice (Wave 19 U4: `--sheet-3`, not
+    /// the raspberry `accent_soft`). Draw [`Palette::selected_bar`] down its left edge,
+    /// [`SELECTED_BAR_WIDTH`] wide.
+    pub const fn selected_fill(&self) -> Color32 {
+        self.sheet_3
+    }
+
+    /// The bar on the left edge of a selected row (`--accent`), [`SELECTED_BAR_WIDTH`] wide.
+    pub const fn selected_bar(&self) -> Color32 {
+        self.accent
+    }
+
+    /// The categorical chart palette (`--c19-0` to `--c19-7`, Wave 19 U4): eight colours with no
+    /// red or pink, so a series is never mistaken for a failure or for the selection.
+    pub const fn series(&self) -> [Color32; SERIES_COLORS] {
+        if self.dark {
+            [
+                rgb(0x007D_B2EC),
+                rgb(0x004F_C1B0),
+                rgb(0x00A9_94F0),
+                rgb(0x00B5_C060),
+                rgb(0x009A_A8B8),
+                rgb(0x00D9_A54A),
+                rgb(0x006C_C4E8),
+                rgb(0x00C2_B39C),
+            ]
+        } else {
+            [
+                rgb(0x0025_63A6),
+                rgb(0x000F_7A6E),
+                rgb(0x006B_4FC8),
+                rgb(0x006E_7A1F),
+                rgb(0x0056_636F),
+                rgb(0x008A_5A00),
+                rgb(0x002F_7FA8),
+                rgb(0x007A_6A55),
+            ]
+        }
+    }
+
+    /// The colour of chart series `index`; series past the eighth start the palette again.
+    pub fn series_color(&self, index: usize) -> Color32 {
+        // `index % SERIES_COLORS` is always in range; the fallback only keeps the lookup total.
+        self.series()
+            .get(index % SERIES_COLORS)
+            .copied()
+            .unwrap_or(self.ink_3)
+    }
+}
+
+/// Whether chart series `index` is drawn dashed: every second one, so colour is never the only
+/// way to tell two series apart (Wave 19 U4 and U27).
+pub const fn series_dashed(index: usize) -> bool {
+    index % 2 == 1
 }
 
 /// The colours of the mock's `CONTEXTS` array, in order (`kind-dev`, `staging-eu`,
@@ -536,6 +601,52 @@ mod tests {
         assert_eq!(p.accent, Color32::from_rgb(0xF2, 0x7A, 0xB9));
         assert_eq!(p.accent_line, Color32::from_rgb(0x5A, 0x2A, 0x45));
         assert_eq!(p.info, Color32::from_rgb(0x7D, 0xB2, 0xEC));
+    }
+
+    // provenance: derived from design/mock/index.html, Wave 19 block (U4): the dark `--bad` is
+    // #EF8A6B with `--bad-soft` #341A10; the light ones are unchanged.
+    #[test]
+    fn dark_bad_moves_off_the_accent_and_light_bad_stays() {
+        assert_eq!(Palette::dark().bad, Color32::from_rgb(0xEF, 0x8A, 0x6B));
+        assert_eq!(
+            Palette::dark().bad_soft,
+            Color32::from_rgb(0x34, 0x1A, 0x10)
+        );
+        assert_eq!(Palette::light().bad, Color32::from_rgb(0xC0, 0x35, 0x2B));
+    }
+
+    // provenance: derived from the mock's `--c19-0..7` (light, then dark) and the selected row rule
+    // `background:var(--sheet-3)` with `inset 3px 0 0 var(--accent)`.
+    #[test]
+    fn selection_and_series_tokens_match_the_mock() {
+        let (l, d) = (Palette::light(), Palette::dark());
+        assert_eq!(l.selected_fill(), l.sheet_3);
+        assert_eq!(d.selected_bar(), d.accent);
+        assert!((SELECTED_BAR_WIDTH - 3.0).abs() < f32::EPSILON);
+        assert_eq!(l.series_color(0), Color32::from_rgb(0x25, 0x63, 0xA6));
+        assert_eq!(l.series_color(7), Color32::from_rgb(0x7A, 0x6A, 0x55));
+        assert_eq!(d.series_color(2), Color32::from_rgb(0xA9, 0x94, 0xF0));
+        assert_eq!(d.series_color(7), Color32::from_rgb(0xC2, 0xB3, 0x9C));
+        assert_eq!(
+            l.series_color(8),
+            l.series_color(0),
+            "the ninth series starts again"
+        );
+        assert!(!series_dashed(0) && series_dashed(1) && !series_dashed(2));
+    }
+
+    // provenance: derived from the brief for U4: a categorical palette with no red or pink. A hue
+    // is red or pink when red clearly leads both other channels (r > g + 60 and r > b + 60; the brown #8A5A00 leads by 48) or
+    // red and blue both lead green by 60 (magenta); each mock colour is checked by that hand rule.
+    #[test]
+    fn no_series_colour_is_red_or_pink() {
+        for p in [Palette::light(), Palette::dark()] {
+            for c in p.series() {
+                let (r, g, b) = (i32::from(c.r()), i32::from(c.g()), i32::from(c.b()));
+                assert!(!(r > g + 60 && r > b + 60), "{c:?} is red");
+                assert!(!(r > g + 60 && b > g + 60), "{c:?} is pink");
+            }
+        }
     }
 
     // provenance: derived from the CONTEXTS array and :root radii/shadows in design/mock/index.html

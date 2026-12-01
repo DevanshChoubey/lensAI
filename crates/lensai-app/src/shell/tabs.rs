@@ -31,6 +31,9 @@ use egui_phosphor::regular::{CARET_LEFT, CARET_RIGHT, PUSH_PIN};
 const GAP: f32 = 2.0;
 /// A tab's height.
 const TAB_HEIGHT: f32 = 28.0;
+/// The hit area of a tab's close cross, a square (Wave 19 U28: `.tab .x{width:24px;height:24px}`;
+/// it was 18).
+pub(super) const CROSS_HIT: f32 = 24.0;
 /// The chevrons and the All tabs button, with their gaps, when the strip overflows.
 const CONTROLS: f32 = 24.0 + 24.0 + 52.0 + 3.0 * GAP;
 /// The points a chevron scrolls by: about one and a half tabs at the minimum width.
@@ -556,7 +559,7 @@ fn cross(
     let p = &theme.palette;
     let at = Rect::from_center_size(
         Pos2::new(rect.right() - 15.0, rect.center().y),
-        Vec2::splat(18.0),
+        Vec2::splat(CROSS_HIT),
     );
     let close = ui.interact(at, tab.id.with("close"), Sense::click());
     close.widget_info(|| {

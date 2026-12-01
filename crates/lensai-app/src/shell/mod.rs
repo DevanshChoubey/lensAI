@@ -10,12 +10,15 @@
 //! context and helpers for the two shared header widgets: [`ContentCtx::scope_chips`] and
 //! [`ContentCtx::freshness_line`].
 
+pub mod chrome;
 mod empty_tabs;
 mod fit;
 mod freshness;
 mod header;
 mod list_filter;
+mod nav_rows;
 mod ops_nav;
+mod protected_strip;
 mod rail;
 mod scope;
 mod sidebar;
@@ -414,6 +417,8 @@ pub struct Shell {
     /// Whether the terminal dock is shown, for the pressed look of the tab bar's icon.
     dock_open: bool,
     assistant_open: bool,
+    /// The sidebar is collapsed to icons (Ctrl+B, Wave 19 U21).
+    sidebar: chrome::SidebarLayout,
     /// The list filters' text, per context and screen (the mock's `lfKey`): a filter never shows
     /// on another tab or in another context.
     filters: BTreeMap<(ContextId, NavItem), String>,
@@ -429,17 +434,6 @@ enum ProblemsBadge {
     Reading,
     /// The engine's count.
     Count(usize),
-}
-
-impl ProblemsBadge {
-    /// The count to draw, and whether the pill is the shimmer.
-    fn parts(self) -> (Option<usize>, bool) {
-        match self {
-            Self::Nothing => (None, false),
-            Self::Reading => (None, true),
-            Self::Count(n) => (Some(n), false),
-        }
-    }
 }
 
 impl Default for Shell {
@@ -463,6 +457,7 @@ impl Shell {
             problems: ProblemsBadge::Nothing,
             dock_open: false,
             assistant_open: false,
+            sidebar: chrome::SidebarLayout::Full,
             filters: BTreeMap::new(),
         }
     }
@@ -487,6 +482,11 @@ impl Shell {
     /// there is no complete answer to count (rule C5: the shell never counts anything).
     pub fn set_problem_count(&mut self, count: Option<usize>) {
         self.problems = count.map_or(ProblemsBadge::Nothing, ProblemsBadge::Count);
+    }
+
+    /// Whether the sidebar is collapsed to icons (Ctrl+B or its Collapse button).
+    pub fn sidebar_icons(&self) -> bool {
+        self.sidebar == chrome::SidebarLayout::Icons
     }
 
     /// Tells the tab bar whether the terminal dock is shown: its icon is drawn pressed.
@@ -544,7 +544,6 @@ impl Shell {
         };
         let mut events = context_key_events(ui, view.contexts);
         self.sync_context(view.current, &mut events);
-        let keep = ui.input(|i| i.modifiers.command);
         let current_view = view
             .current
             .and_then(|id| view.contexts.iter().find(|c| &c.id == id));
@@ -566,8 +565,57 @@ impl Shell {
                 events.extend(rail::show(ui, &theme, view.contexts, view.current));
             });
 
+        let frame = chrome::current(ui.ctx());
+        if !frame.hide_sidebar {
+            self.sidebar_panel(ui, &theme, view, current_view, &frame, &mut events);
+        }
+
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(theme.palette.chrome))
+            .show(ui, |ui| {
+                self.main_sheet(ui, &theme, view, current_view, &mut events, content);
+            });
+        events
+    }
+
+    /// Draws the sidebar: full width, or icons only when collapsed (Ctrl+B, U21). Home and
+    /// Settings do not draw it at all (U11).
+    fn sidebar_panel(
+        &mut self,
+        ui: &mut Ui,
+        theme: &Theme,
+        view: &ShellView<'_>,
+        current_view: Option<&ContextView>,
+        frame: &chrome::Frame,
+        events: &mut Vec<ShellEvent>,
+    ) {
+        let keep = ui.input(|i| i.modifiers.command);
+        let icons = self.sidebar == chrome::SidebarLayout::Icons;
+        let width = if icons {
+            nav_rows::ICON_PANEL_WIDTH
+        } else {
+            nav_rows::FULL_PANEL_WIDTH
+        };
+        let mut counts: BTreeMap<NavItem, chrome::NavCount> =
+            frame.counts.iter().cloned().collect();
+        if let ProblemsBadge::Count(n) = self.problems {
+            counts.insert(
+                NavItem::Problems,
+                chrome::NavCount {
+                    total: None,
+                    bad: n,
+                    total_of: String::new(),
+                    bad_of: "problems".to_owned(),
+                },
+            );
+        }
+        let state = sidebar::SidebarState {
+            compact: icons,
+            counts: &counts,
+            problems_reading: matches!(self.problems, ProblemsBadge::Reading),
+        };
         egui::Panel::left("shell-sidebar")
-            .exact_size(232.0)
+            .exact_size(width)
             .resizable(false)
             .show_separator_line(false)
             .frame(
@@ -577,30 +625,23 @@ impl Shell {
                         top: 10,
                         bottom: 16,
                         left: 4,
-                        right: 10,
+                        right: if icons { 6 } else { 10 },
                     }),
             )
             .show(ui, |ui| {
                 let actions = sidebar::show(
                     ui,
-                    &theme,
+                    theme,
                     view.contexts,
                     current_view,
                     self.current,
                     &self.collapsed,
-                    self.problems.parts(),
+                    &state,
                 );
                 for action in actions {
-                    self.apply_sidebar(action, keep, &mut events);
+                    self.apply_sidebar(action, keep, events);
                 }
             });
-
-        egui::CentralPanel::default()
-            .frame(Frame::new().fill(theme.palette.chrome))
-            .show(ui, |ui| {
-                self.main_sheet(ui, &theme, view, current_view, &mut events, content);
-            });
-        events
     }
 
     fn main_sheet(
@@ -645,6 +686,9 @@ impl Shell {
             for action in actions {
                 self.apply_tab(action, events, now);
             }
+            if let Some(context) = current_view {
+                protected_strip::show(ui, p, context);
+            }
             ui.spacing_mut().item_spacing.y = theme.spacing.item_y;
             let slot = ui.available_rect_before_wrap();
             let key = self.context.clone().map(|c| (c, self.current));
@@ -666,6 +710,7 @@ impl Shell {
                 filter,
             };
             content(ui, &mut ctx);
+            chrome::set_header_state(ui.ctx(), ctx.header_kind().is_some());
             let filter = std::mem::take(&mut ctx.filter);
             if let Some(key) = key
                 && !filter.is_empty()
@@ -705,6 +750,7 @@ impl Shell {
             sidebar::SidebarAction::Switch(switcher::SwitcherPick::Manage) => {
                 events.push(ShellEvent::SettingsRequested);
             }
+            sidebar::SidebarAction::ToggleIcons => self.sidebar = self.sidebar.toggled(),
             sidebar::SidebarAction::ToggleGroup(group) => {
                 if !self.collapsed.remove(group) {
                     self.collapsed.insert(group);
@@ -733,3 +779,5 @@ fn context_key_events(ui: &Ui, contexts: &[ContextView]) -> Vec<ShellEvent> {
 mod tests;
 #[cfg(test)]
 mod tests_tabs;
+#[cfg(test)]
+mod tests_w19;

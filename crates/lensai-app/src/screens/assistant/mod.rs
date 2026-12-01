@@ -108,7 +108,7 @@ pub(crate) fn show(
         host,
         current: view.context.map(|c| c.id),
     };
-    frame::header(ui, view.theme, view.status, &mut events);
+    frame::header(ui, &cx, view.status, state, &mut events);
     ui.add_space(8.0);
     let name = view.context.map_or("this context", |c| c.name);
     let mode = match view.status {
@@ -122,10 +122,9 @@ pub(crate) fn show(
         .frame(egui::Frame::new())
         .show_separator_line(true)
         .show(ui, |ui| composer::show(ui, &cx, state, &mode, &mut events));
-    frame::conversations(ui, &cx, state);
     match view.status {
         AssistantStatus::NotConfigured { missing } => {
-            frame::contract(ui, view.theme);
+            frame::contract(ui, view.theme, host, true);
             frame::setup(ui, view.theme, missing, &mut events);
         }
         AssistantStatus::Ready { .. } => thread_area(ui, &cx, state, name, &mut events),
@@ -142,6 +141,7 @@ fn thread_area(
     events: &mut Vec<PanelEvent>,
 ) {
     let selected = state.selected;
+    let full_contract = state.first_question();
     let empty =
         format!("Nothing yet. Ask about {name} below; nothing is sent until you press Send.");
     thread::show(
@@ -149,6 +149,7 @@ fn thread_area(
         cx,
         selected.and_then(|i| state.conversations.get_mut(i)),
         &empty,
+        full_contract,
         events,
     );
 }

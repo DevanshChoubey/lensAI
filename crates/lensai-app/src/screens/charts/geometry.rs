@@ -6,8 +6,8 @@
 use egui::{Pos2, Rect, pos2};
 use lensai_api::{ChartModel, GapKind, GapSpan};
 
-/// A gap narrower than this (points) gets the short tag "gap" instead of its times.
-pub(crate) const NARROW_GAP: f32 = 50.0;
+/// The short tag a gap shows when its full tag does not fit (Wave 19, U16).
+pub(crate) const SHORT_GAP: &str = "no data";
 
 /// The plot area and the window it maps.
 #[derive(Debug, Clone, Copy)]
@@ -81,7 +81,9 @@ impl Plot {
 pub(crate) struct GapMark {
     /// The hatched area (full plot height).
     pub rect: Rect,
-    /// "no data before 13:07", "no samples 13:21–13:27", or "gap" when narrow.
+    /// "no data before 13:07" or "no samples 13:21–13:27": the full tag. Whether it fits, or is
+    /// shortened to [`SHORT_GAP`] or hidden, is decided where text can be measured
+    /// ([`fit_gap_label`]).
     pub label: String,
 }
 
@@ -99,34 +101,39 @@ pub(crate) struct Geometry {
     pub x_ticks: Vec<(f32, i64)>,
 }
 
-/// The tag of a missing run `width` points wide. `hm` formats a time as the axis does.
-pub(crate) fn gap_label(
-    gap: &GapSpan,
-    step_millis: i64,
-    width: f32,
-    hm: &dyn Fn(i64) -> String,
-) -> String {
-    if width <= NARROW_GAP {
-        return "gap".to_owned();
-    }
+/// The full tag of a missing run. `hm` formats a time as the axis does.
+pub(crate) fn gap_label(gap: &GapSpan, step_millis: i64, hm: &dyn Fn(i64) -> String) -> String {
     match gap.kind {
         GapKind::NoDataBefore(_) => format!(
             "no data before {}",
             hm(gap.last_missing_millis.saturating_add(step_millis))
         ),
         GapKind::Inside => format!(
-            "no samples {}–{}",
+            "no samples {}\u{2013}{}",
             hm(gap.first_missing_millis),
             hm(gap.last_missing_millis)
         ),
     }
 }
 
+/// The tag a gap `room` points wide shows: the full tag when it fits, else "no data", else none
+/// (Wave 19, U16: a tag that no longer fits its gap shortens, then hides). `width_of` measures a
+/// text in points.
+pub(crate) fn fit_gap_label(
+    full: &str,
+    room: f32,
+    width_of: &dyn Fn(&str) -> f32,
+) -> Option<String> {
+    if width_of(full) <= room {
+        Some(full.to_owned())
+    } else if width_of(SHORT_GAP) <= room {
+        Some(SHORT_GAP.to_owned())
+    } else {
+        None
+    }
+}
+
 /// Lays `model` out in `rect`. `hm` formats a time for the gap tags.
-#[expect(
-    clippy::float_arithmetic,
-    reason = "layout in points (rule A8): a gap's width"
-)]
 pub(crate) fn layout(model: &ChartModel, rect: Rect, hm: &dyn Fn(i64) -> String) -> Geometry {
     let plot = Plot::of(model, rect);
     let lines = model
@@ -145,10 +152,9 @@ pub(crate) fn layout(model: &ChartModel, rect: Rect, hm: &dyn Fn(i64) -> String)
         .map(|gap| {
             let left = plot.x(gap.from_millis);
             let right = plot.x(gap.to_millis).max(left);
-            let width = right - left;
             GapMark {
                 rect: Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom())),
-                label: gap_label(gap, model.step_millis, width, hm),
+                label: gap_label(gap, model.step_millis, hm),
             }
         })
         .collect();

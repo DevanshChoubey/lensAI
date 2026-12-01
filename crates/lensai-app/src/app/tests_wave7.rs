@@ -177,10 +177,8 @@ fn ctrl_comma_opens_settings_and_a_sidebar_entry_closes_it() {
     ctrl(&mut h, egui::Key::Comma);
     assert!(shown(&h, "Appearance"));
     assert!(shown(&h, "Follows the system until you choose."));
-    h.get_all_by_label("Namespaces")
-        .next()
-        .expect("entry")
-        .click();
+    // Wave 19 U11: Settings drops the sidebar, so the way out is a tab.
+    h.get_by_label("Namespaces tab").click();
     h.run_steps(3);
     assert!(!shown(&h, "Follows the system until you choose."));
 }
