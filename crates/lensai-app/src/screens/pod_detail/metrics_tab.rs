@@ -16,8 +16,9 @@ use crate::screens::metrics::object_charts::{
 use crate::screens::metrics::reread::{self, Rereading};
 use crate::screens::metrics::source::{SourceInput, source_state};
 use crate::screens::metrics::words::{
-    chart_rows, chart_words, exporter_word, figure, gaps_notice, millis_of, partial_notes,
-    range_label, sampled_line_cached, section, ticks_for, via_words,
+    chart_rows, chart_words, exporter_word, figure, gaps_notice, millis_of, now_title,
+    partial_notes, range_label, sampled_line_cached, share_source_lines, shared_source_note,
+    ticks_for, via_words,
 };
 
 /// The charts the pod tab draws, in order; the last two are pairs (rx/tx, read/write).
@@ -121,7 +122,6 @@ impl MetricsTab {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
         let theme = &input.view.theme;
-        section(ui, theme, "Now");
         self.now_line(ui, input);
         ui.add_space(14.0);
         let charts = source.can_query();
@@ -234,8 +234,12 @@ impl MetricsTab {
     fn now_line(&self, ui: &mut Ui, input: &TabInput<'_>) {
         let theme = &input.view.theme;
         let p = &theme.palette;
+        // "Now" and what it says share one row (Wave 19, U13).
         let muted = |ui: &mut Ui, text: &str| {
-            ui.label(RichText::new(text).color(p.ink_3));
+            ui.horizontal_wrapped(|ui| {
+                now_title(ui, theme);
+                ui.label(RichText::new(text).color(p.ink_3));
+            });
         };
         match self.now.as_ref().map(|n| &n.state) {
             None | Some(ReadState::Pending) => muted(ui, "Reading metrics-server"),
@@ -257,8 +261,9 @@ impl MetricsTab {
                 let usage = &snapshot.value;
                 let cpu = i64::try_from(usage.cpu_millis).unwrap_or(i64::MAX);
                 let memory = i64::try_from(usage.memory_bytes).unwrap_or(i64::MAX);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
+                    now_title(ui, theme);
                     figure(ui, theme, "CPU now", &MetricUnit::Millicores.format(cpu));
                     ui.add_space(16.0);
                     figure(ui, theme, "Memory now", &MetricUnit::Bytes.format(memory));
@@ -401,6 +406,10 @@ impl MetricsTab {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one pass: the shared line, then each chart with its own"
+    )]
     fn answered(
         &self,
         ui: &mut Ui,
@@ -442,6 +451,20 @@ impl MetricsTab {
             );
             ui.add_space(8.0);
         }
+        // The sample line is said once under History; a chart from another source keeps its own
+        // (Wave 19, U13).
+        let lines: Vec<Option<String>> = models
+            .iter()
+            .map(|(query, model)| {
+                model.as_ref().ok().map(|m| {
+                    sampled_line_cached(m, input.view.zone, Some(exporter_word(*query)), age)
+                })
+            })
+            .collect();
+        let (shared, own) = share_source_lines(&lines);
+        if let Some(shared) = &shared {
+            shared_source_note(ui, theme, shared);
+        }
         chart_rows(ui, models.len(), 3, |ui, index| {
             let Some((query, model)) = models.get(index) else {
                 return;
@@ -450,12 +473,7 @@ impl MetricsTab {
             match model {
                 Ok(model) => {
                     let notes = partial_notes(model, ticks_for(self.range), input.view.zone);
-                    let line = sampled_line_cached(
-                        model,
-                        input.view.zone,
-                        Some(exporter_word(*query)),
-                        age,
-                    );
+                    let line = own.get(index).cloned().unwrap_or_default();
                     let spec = self.spec(input, title, unit_note, line, notes);
                     charts::chart(ui, theme, &spec, &ChartBody::Model(model));
                 }

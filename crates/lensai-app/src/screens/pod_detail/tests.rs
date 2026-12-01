@@ -360,7 +360,7 @@ fn delete_returns_the_event_and_changes_nothing_itself() {
     wait_bare(&mut h, "the pod", |h| {
         h.query_by_label("Containers").is_some()
     });
-    h.get_by_label("Delete").click();
+    h.get_by_label("Delete\u{2026}").click();
     h.run_steps(2);
     let expected = ObjectRef {
         context: ContextId("staging-eu".to_owned()),
@@ -768,7 +768,7 @@ fn leaving_the_pods_screen_closes_the_detail_and_drops_the_events_watch() {
 fn delete_in_the_detail_header_opens_the_confirmation_dialog() {
     let (mut h, _clock) = staging_pods();
     open_gateway(&mut h);
-    h.get_by_label("Delete").click();
+    h.get_by_label("Delete\u{2026}").click();
     wait_until(&mut h, "the dialog", |h| has_label(h, "Delete pod?"));
     let effect = format!("Deletes pod {GATEWAY} in payments on staging-eu.");
     wait_until(&mut h, "the effect", |h| has_label(h, &effect));
@@ -852,7 +852,14 @@ fn while_the_pod_is_first_read_the_buttons_are_disabled_with_their_reason_and_ba
     h.get_by_label("Loading this pod from this context");
     assert!(h.query_by_label("Containers").is_none());
     assert!(h.query_by_label_contains("ready,").is_none());
-    for name in ["Logs", "Shell", "Forward", "Edit", "Evict", "Delete"] {
+    for name in [
+        "Logs",
+        "Shell",
+        "Forward",
+        "Edit",
+        "Evict\u{2026}",
+        "Delete\u{2026}",
+    ] {
         assert!(
             h.get_by_label(name).accesskit_node().is_disabled(),
             "{name}"

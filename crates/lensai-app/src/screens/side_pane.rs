@@ -142,6 +142,28 @@ impl<K: Clone + PartialEq> Pane<K> {
     }
 }
 
+fn narrow_id() -> Id {
+    Id::new("lens-side-pane-narrow")
+}
+
+/// Whether this frame's pane covers the list (the window is too narrow for both): the pane's
+/// header then carries a way back to the list (Wave 19, U20).
+pub(crate) fn covers_list(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(narrow_id()))
+        .unwrap_or(false)
+}
+
+/// Says, in a test, whether the pane covers the list this frame.
+#[cfg(test)]
+pub(crate) fn set_covers_list(ctx: &egui::Context, covers: bool) {
+    ctx.data_mut(|d| d.insert_temp(narrow_id(), covers));
+}
+
+/// The header row of the pane whose content `ui` is drawing (`ui` is the pane's own scope).
+pub(crate) fn bar_rect(ui: &Ui) -> Rect {
+    Rect::from_min_size(ui.max_rect().min, vec2(ui.max_rect().width(), BAR_HEIGHT))
+}
+
 fn width_id() -> Id {
     Id::new("lens-side-pane-width")
 }
@@ -233,6 +255,7 @@ pub(crate) fn begin(ui: &Ui, mode: Mode) -> Split {
 pub(crate) fn begin_wanting(ui: &Ui, mode: Mode, wanted: f32) -> Split {
     let full = ui.available_rect_before_wrap();
     let narrow = full.width() < NARROWEST_SPLIT;
+    ui.ctx().data_mut(|d| d.insert_temp(narrow_id(), narrow));
     if narrow || mode == Mode::Expanded {
         return Split {
             list: None,
@@ -266,8 +289,9 @@ impl Split {
         }
     }
 
-    /// Draws the pane: its background and left rule, the header row (`label`, expand or collapse,
-    /// close named `close_label`), the content from `add`, and over the left edge the handle that
+    /// Draws the pane: its background and left rule, the header row (expand or collapse, close
+    /// named `close_label`; the kind (`_kind`) is no longer drawn there, the head below says what
+    /// the object is: Wave 19, U12), the content from `add`, and over the left edge the handle that
     /// resizes it. Returns what the user did to the header, or [`Event::Expand`] for the second
     /// click of a double click; in that frame the content takes no clicks.
     #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
@@ -275,7 +299,7 @@ impl Split {
         &self,
         ui: &mut Ui,
         theme: &Theme,
-        (label, close_label): (&str, &str),
+        (_kind, close_label): (&str, &str),
         add: impl FnOnce(&mut Ui),
     ) -> Option<Event> {
         let p = &theme.palette;
@@ -290,7 +314,7 @@ impl Split {
         }
         let mut event = None;
         ui.scope_builder(UiBuilder::new().max_rect(self.pane), |ui| {
-            event = self.bar(ui, theme, label, close_label);
+            event = self.bar(ui, theme, close_label);
             if self.second_click {
                 ui.disable();
                 event = Some(Event::Expand);
@@ -301,9 +325,8 @@ impl Split {
         event
     }
 
-    /// The header row: the kind at the left, the buttons at the right.
-    fn bar(&self, ui: &mut Ui, theme: &Theme, label: &str, close_label: &str) -> Option<Event> {
-        let p = &theme.palette;
+    /// The header row: the buttons at the right; the left is free for a back link (U20).
+    fn bar(&self, ui: &mut Ui, theme: &Theme, close_label: &str) -> Option<Event> {
         let mut event = None;
         let rect = Rect::from_min_size(self.pane.min, vec2(self.pane.width(), BAR_HEIGHT));
         ui.scope_builder(
@@ -334,10 +357,6 @@ impl Split {
                         event = Some(next);
                     }
                 }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(label).size(12.0).color(p.ink_3));
-                });
             },
         );
         // The content starts under the bar.

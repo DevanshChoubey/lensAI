@@ -144,6 +144,42 @@ pub(crate) fn sampled_line_cached(
     )
 }
 
+/// Splits the charts' source lines into the one most of them share and each chart's own (Wave
+/// 19, U13). The shared line is the most common one among those that appear at least twice (the
+/// first of equals wins); a chart that has it gets an empty line, and one from another source
+/// keeps its own. `None` entries are charts with no line (no model); they stay empty.
+pub(crate) fn share_source_lines(lines: &[Option<String>]) -> (Option<String>, Vec<String>) {
+    let mut best: Option<(&str, usize)> = None;
+    for line in lines.iter().flatten() {
+        let count = lines.iter().flatten().filter(|l| *l == line).count();
+        if count > 1 && best.is_none_or(|(_, most)| count > most) {
+            best = Some((line.as_str(), count));
+        }
+    }
+    let shared = best.map(|(line, _)| line.to_owned());
+    let own = lines
+        .iter()
+        .map(|line| match line {
+            Some(l) if shared.as_deref() != Some(l.as_str()) => l.clone(),
+            Some(_) | None => String::new(),
+        })
+        .collect();
+    (shared, own)
+}
+
+/// The line said once under History: "Every chart below: from Prometheus (cAdvisor), sampled
+/// 14:04 · step 15 s, 241 points. A chart from another source says so."
+pub(crate) fn shared_source_note(ui: &mut Ui, theme: &Theme, shared: &str) {
+    ui.label(
+        RichText::new(format!(
+            "Every chart below: {shared}. A chart from another source says so."
+        ))
+        .size(12.0)
+        .color(theme.palette.ink_3),
+    );
+    ui.add_space(8.0);
+}
+
 /// "Cached result": the answer was read `age` seconds ago and kept for one step.
 pub(crate) fn cached_words(age: u64, step_seconds: u64) -> String {
     format!(
@@ -266,14 +302,15 @@ pub(crate) fn chart_rows(
     }
 }
 
-/// A section title ("Now", "History").
-pub(crate) fn section(ui: &mut Ui, theme: &Theme, title: &str) {
+/// The "Now" title that starts the row of figures it names (Wave 19, U13: one row, not a title
+/// over a line). Call it first inside the row's horizontal layout.
+pub(crate) fn now_title(ui: &mut Ui, theme: &Theme) {
     ui.label(
-        RichText::new(title)
+        RichText::new("Now")
             .font(theme::semibold_font(13.0))
             .color(theme.palette.ink),
     );
-    ui.add_space(4.0);
+    ui.add_space(10.0);
 }
 
 /// A named figure ("CPU now 205m").
