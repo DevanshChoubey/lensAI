@@ -239,14 +239,12 @@ fn reading(ui: &mut Ui, theme: &Theme, context: &str) {
     Frame::new()
         .inner_margin(Margin::symmetric(16, 0))
         .show(ui, |ui| {
-            states::card(
-                ui,
-                theme,
-                CardTone::Info,
-                theme::icons::PLUGS_CONNECTED,
-                &format!("Reading the details from {context}"),
-                &["Nothing is shown until the API server answers.".to_owned()],
-            );
+            let region = crate::skeleton::Region {
+                what: "the details",
+                from: context,
+                since: None,
+            };
+            crate::skeleton::block(ui, theme, &region, (8, false));
         });
 }
 

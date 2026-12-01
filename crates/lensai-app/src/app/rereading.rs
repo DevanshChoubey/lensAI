@@ -3,7 +3,9 @@
 //! show. A view that has data keeps it: the last read is held here until the new watch answers,
 //! and the freshness line says "Reading again" with the time the rows were read.
 
-use lensai_core::{Freshness, QueryResult};
+use crate::screens::Feed;
+use lensai_api::Watch;
+use lensai_core::{DeploymentRow, EventRow, Freshness, NodeRow, PodRow, QueryResult};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -59,8 +61,73 @@ impl<T> Stash<T> {
 /// The lists a refresh reads again.
 #[derive(Default)]
 pub(super) struct Rereading {
-    pub(super) pods: Stash<lensai_core::PodRow>,
-    pub(super) deployments: Stash<lensai_core::DeploymentRow>,
-    pub(super) nodes: Stash<lensai_core::NodeRow>,
-    pub(super) events: Stash<lensai_core::EventRow>,
+    pub(super) pods: Stash<PodRow>,
+    pub(super) deployments: Stash<DeploymentRow>,
+    pub(super) nodes: Stash<NodeRow>,
+    pub(super) events: Stash<EventRow>,
+}
+
+impl super::Running {
+    /// The latest result of each list watch, and for each of the four lists a refresh reads again,
+    /// when the rows shown were read: those rows stay until the new answer arrives.
+    pub(super) fn kept_lists(&mut self) -> (super::Lists, [Option<SystemTime>; 4]) {
+        let (namespaces, pods, deployments, nodes, events) = self.latest_lists();
+        let (pods, pods_again) = self.rereading.pods.keep(pods);
+        let (deployments, deployments_again) = self.rereading.deployments.keep(deployments);
+        let (nodes, nodes_again) = self.rereading.nodes.keep(nodes);
+        let (events, events_again) = self.rereading.events.keep(events);
+        (
+            (namespaces, pods, deployments, nodes, events),
+            [pods_again, deployments_again, nodes_again, events_again],
+        )
+    }
+}
+
+/// The four list feeds a frame hands the screens.
+pub(super) struct ListFeeds<'a> {
+    pub(super) pods: Feed<'a, PodRow>,
+    pub(super) deployments: Feed<'a, DeploymentRow>,
+    pub(super) nodes: Feed<'a, NodeRow>,
+    pub(super) events: Feed<'a, EventRow>,
+}
+
+/// The list watches of a frame, borrowed field by field so the rest of the app stays free.
+pub(super) struct ListWatches<'a> {
+    pub(super) pods: (Option<&'a Watch<PodRow>>, Option<SystemTime>),
+    pub(super) deployments: (Option<&'a Watch<DeploymentRow>>, Option<SystemTime>),
+    pub(super) nodes: (Option<&'a Watch<NodeRow>>, Option<SystemTime>),
+    pub(super) events: (Option<&'a Watch<EventRow>>, Option<SystemTime>),
+}
+
+/// The pods, deployments, nodes and events feeds over `lists`, with the time their rows were read
+/// where a refresh keeps them.
+pub(super) fn list_feeds<'a>(
+    watches: &ListWatches<'a>,
+    lists: &'a super::Lists,
+    again: [Option<SystemTime>; 4],
+) -> ListFeeds<'a> {
+    let (_, pods, deployments, nodes, events) = lists;
+    let [pods_again, deployments_again, nodes_again, events_again] = again;
+    ListFeeds {
+        pods: super::feed_of(
+            watches.pods.0,
+            pods.as_deref(),
+            [watches.pods.1, pods_again],
+        ),
+        deployments: super::feed_of(
+            watches.deployments.0,
+            deployments.as_deref(),
+            [watches.deployments.1, deployments_again],
+        ),
+        nodes: super::feed_of(
+            watches.nodes.0,
+            nodes.as_deref(),
+            [watches.nodes.1, nodes_again],
+        ),
+        events: super::feed_of(
+            watches.events.0,
+            events.as_deref(),
+            [watches.events.1, events_again],
+        ),
+    }
 }

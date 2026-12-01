@@ -410,15 +410,36 @@ pub struct Shell {
     collapsed: BTreeSet<&'static str>,
     reduce_motion: bool,
     /// The number the Problems entry shows, as `Api::problems` counted it.
-    problems: Option<usize>,
-    /// Whether that count has not been read yet (the sidebar shows a shimmer pill, never 0).
-    problems_reading: bool,
+    problems: ProblemsBadge,
     /// Whether the terminal dock is shown, for the pressed look of the tab bar's icon.
     dock_open: bool,
     assistant_open: bool,
     /// The list filters' text, per context and screen (the mock's `lfKey`): a filter never shows
     /// on another tab or in another context.
     filters: BTreeMap<(ContextId, NavItem), String>,
+}
+
+/// What the Problems entry's badge is: absent, a shimmer pill while the count is not read yet
+/// (Wave 18: never a 0), or the engine's count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProblemsBadge {
+    /// No badge: no answer to count, or none to show.
+    Nothing,
+    /// The count has not been read yet.
+    Reading,
+    /// The engine's count.
+    Count(usize),
+}
+
+impl ProblemsBadge {
+    /// The count to draw, and whether the pill is the shimmer.
+    fn parts(self) -> (Option<usize>, bool) {
+        match self {
+            Self::Nothing => (None, false),
+            Self::Reading => (None, true),
+            Self::Count(n) => (Some(n), false),
+        }
+    }
 }
 
 impl Default for Shell {
@@ -439,8 +460,7 @@ impl Shell {
             current: NavItem::Namespaces,
             collapsed: BTreeSet::new(),
             reduce_motion: false,
-            problems: None,
-            problems_reading: false,
+            problems: ProblemsBadge::Nothing,
             dock_open: false,
             assistant_open: false,
             filters: BTreeMap::new(),
@@ -456,13 +476,17 @@ impl Shell {
     /// Says whether the Problems count has not been read yet; the entry then shows a shimmer pill
     /// (Wave 18), never a 0.
     pub fn set_problems_reading(&mut self, reading: bool) {
-        self.problems_reading = reading;
+        if reading {
+            self.problems = ProblemsBadge::Reading;
+        } else if self.problems == ProblemsBadge::Reading {
+            self.problems = ProblemsBadge::Nothing;
+        }
     }
 
     /// Sets the number the Problems entry shows: the engine's count of problems, or `None` when
     /// there is no complete answer to count (rule C5: the shell never counts anything).
     pub fn set_problem_count(&mut self, count: Option<usize>) {
-        self.problems = count;
+        self.problems = count.map_or(ProblemsBadge::Nothing, ProblemsBadge::Count);
     }
 
     /// Tells the tab bar whether the terminal dock is shown: its icon is drawn pressed.
@@ -564,7 +588,7 @@ impl Shell {
                     current_view,
                     self.current,
                     &self.collapsed,
-                    (self.problems, self.problems_reading),
+                    self.problems.parts(),
                 );
                 for action in actions {
                     self.apply_sidebar(action, keep, &mut events);

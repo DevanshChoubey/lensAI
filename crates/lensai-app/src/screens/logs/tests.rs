@@ -645,7 +645,8 @@ fn a_stream_that_never_answers_stays_connecting() {
     let mut h = probe(spy, 100, &[]);
     h.run_steps(3);
     h.get_by_label("Log stream: connecting");
-    h.get_by_label("Connecting to the log");
+    // Wave 18: no line yet is a skeleton of log lines, named for what is read.
+    h.get_by_label_contains("Loading the log from");
     assert!(!has(&h, "Log stream: live"));
 }
 

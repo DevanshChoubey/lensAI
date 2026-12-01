@@ -113,15 +113,21 @@ pub(super) fn connecting(ui: &mut Ui, theme: &Theme, context: &str, waiting: &[S
     } else {
         format!(" Still waiting for {}.", words::join_and(&names))
     };
-    states::card(
+    // Nothing is drawn as a graph until all six kinds have answered (a kind that has not answered
+    // would look like a kind with no objects): bars, the label, and which kinds are awaited.
+    let region = crate::skeleton::Region {
+        what: "the topology",
+        from: context,
+        since: None,
+    };
+    crate::skeleton::block(ui, theme, &region, (6, false));
+    ui.add_space(8.0);
+    crate::skeleton::caption(
         ui,
         theme,
-        CardTone::Info,
-        theme::icons::PLUGS_CONNECTED,
-        &format!("Connecting to {context}"),
-        &[format!(
-            "Topology reads Services, Ingresses, Deployments, StatefulSets, DaemonSets and EndpointSlices.{still} Nothing is drawn until all six have answered, because a kind that has not answered would look like a kind with no objects. This is not an empty cluster."
-        )],
+        &format!(
+            "Topology reads Services, Ingresses, Deployments, StatefulSets, DaemonSets and EndpointSlices.{still} Nothing is drawn until all six have answered. This is not an empty cluster."
+        ),
     );
 }
 

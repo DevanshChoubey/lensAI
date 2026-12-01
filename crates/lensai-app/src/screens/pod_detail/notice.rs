@@ -55,12 +55,7 @@ fn reading(ui: &mut Ui, theme: &Theme, what: &str, context: &str) {
         from: context,
         since: None,
     };
-    let top = ui.cursor().min;
-    crate::skeleton::label(ui, theme, &region);
-    ui.add_space(8.0);
-    crate::skeleton::lines(ui, 8, what.contains("YAML"), 0);
-    let rect = egui::Rect::from_min_max(top, ui.cursor().min.max(top + egui::vec2(1.0, 1.0)));
-    crate::skeleton::name_region(ui, rect, &region);
+    crate::skeleton::block(ui, theme, &region, (8, what.contains("YAML")));
 }
 
 /// The read's ticket was lost: the runtime stopped before it answered.
