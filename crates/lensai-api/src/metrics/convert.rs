@@ -122,10 +122,17 @@ pub fn convert_range_with_dropped(
         }
     }
 
-    // Highest peak first; a series with no points ranks below every value; ties by labels.
+    // Highest peak first; a series with no points ranks below every value. On equal peaks the
+    // series with the latest last sample (a pod still running) comes first, so a tie, such as
+    // restarts all at 0, never hides current pods behind ended ones (owner decision 2026-12-01).
+    // Then by labels.
     converted.sort_by(|a, b| {
         let peak = |s: &MetricSeries| s.points.iter().map(|p| p.value).max();
-        peak(b).cmp(&peak(a)).then_with(|| a.labels.cmp(&b.labels))
+        let latest = |s: &MetricSeries| s.points.iter().map(|p| p.at_millis).max();
+        peak(b)
+            .cmp(&peak(a))
+            .then_with(|| latest(b).cmp(&latest(a)))
+            .then_with(|| a.labels.cmp(&b.labels))
     });
     let mut dropped_labels: Vec<BTreeMap<String, String>> = Vec::new();
     if converted.len() > MAX_SERIES {

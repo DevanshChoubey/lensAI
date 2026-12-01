@@ -330,7 +330,7 @@ kube-state-metrics missing, several candidates, both sources present and disagre
   reach without port-forward, Service not found and other failures (card: `couldntlook`,
   `netunreachnopf`, `nosvc`, `otherfail`; pod tab: the same four plus `lost`, a lost history
   request, and `charterr`, one chart not read). Ten states in all; shots in `design/mock-shots-w17/`.
-- **Phase 2 mock (Wave 17, 2026-12-01, waiting for owner review):** Metrics tabs on node, Deployment,
+- **Phase 2 mock (Wave 17, 2026-12-01, approved by the owner):** Metrics tabs on node, Deployment,
   StatefulSet, DaemonSet and PVC details, plus network and filesystem I/O charts on the pod tab. States,
   deep links and shots: `design/mock/NOTES.md` (Wave 17) and `design/mock-shots-w17/`.
 - **Open:** the SelfSubjectAccessReview verb for `pods/portforward` is `pending` until observed;
@@ -342,7 +342,7 @@ kube-state-metrics missing, several candidates, both sources present and disagre
 Branch `wave17/prometheus-p2`. Each mock state (`design/mock/NOTES.md`, Wave 17) and the kittest
 that reaches it over `FixtureBackend`. Tests live in `crates/lensai-app/src/screens/metrics/`
 (`tests_node.rs`, `tests_workload.rs`, `tests_claim.rs`, `tests_pod.rs`, `tests_extra.rs` for the o-states
-added while building, waiting for owner review); s01 is in `screens/settings/tests_context.rs`.
+added while building, approved by the owner 2026-12-01); s01 is in `screens/settings/tests_context.rs`.
 
 | State | Scenario | Test |
 |---|---|---|

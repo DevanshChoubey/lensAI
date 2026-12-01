@@ -952,7 +952,7 @@ shots:
 | Pod capped, network | Ten containers: CPU, memory and restarts are capped; network and filesystem are pod queries with two series, so never capped | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=capped&mscroll=net` | `p06-pod-capped-network.png` |
 | Pod restarts Unsupported, network | kube-state-metrics missing: only restarts is Unsupported; network and filesystem (cAdvisor) are drawn | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=unsupported&mscroll=net` | `p07-pod-restarts-unsupported-network.png` |
 
-### Added while building phase 2, waiting for owner review (2026-12-01)
+### Added while building phase 2, approved by the owner (2026-12-01)
 
 The app reaches these states and the mock had none of them, so they were added to the mock
 (`objmet=` values `lost`, `unread`, `nowunread`, `nopods`, `claimlost`). Shots in
@@ -976,7 +976,7 @@ The app reaches these states and the mock had none of them, so they were added t
   older one whose data starts late says "the source has nothing older" (w04, w10).
 - checkout-api has 2 pods, not 3; the owner note counts the pods the API resolves now (2), not the
   mock's 11.
-- Restarts can tie at 0, so the eight drawn are chosen by name after the peak (w05; open).
+- Restarts can tie at 0. On equal peaks the series whose last sample is latest (a pod still running) is drawn first, then the name decides (w05; owner decision 2026-12-01).
 - A pod with no series in the window but series earlier (w12, node-exporter-m2zt8) is drawn up to
   its last sample, not listed under "No series"; its phase reads Running from the API.
 - A node with no metrics-server sample says "no sample" without "NotReady since".
