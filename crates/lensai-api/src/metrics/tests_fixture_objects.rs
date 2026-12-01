@@ -30,14 +30,14 @@ fn object(kind: ResourceKind, namespace: &str, name: &str) -> ObjectRef {
     }
 }
 
-async fn range(query: MetricQuery, target: MetricTarget) -> crate::metrics::MetricAnswer {
+async fn history(query: MetricQuery, target: MetricTarget) -> Option<crate::metrics::MetricAnswer> {
     let backend = FixtureBackend::demo_with_prometheus(Some(&PromScenario::demo()), true);
     match backend
         .prometheus_query_range(&staging(), endpoint(), query, target, MetricRange::Hour1)
         .await
     {
-        QueryResult::Value(reply) => reply.value.answer,
-        other => panic!("{other:?}"),
+        QueryResult::Value(reply) => Some(reply.value.answer),
+        QueryResult::Unsupported { .. } | QueryResult::Error(_) => None,
     }
 }
 
@@ -71,7 +71,9 @@ async fn workload_pods_come_from_kube_pod_owner_never_from_a_name_prefix() {
         PodOwnerKind::ReplicaSet,
         &["checkout-api-6c8d4b7f2", "checkout-api-7d9f8c6b5"],
     );
-    let answer = range(MetricQuery::CpuUsage, MetricTarget::WorkloadPods(o)).await;
+    let answer = history(MetricQuery::CpuUsage, MetricTarget::WorkloadPods(o))
+        .await
+        .expect("answered");
     let pods: Vec<&str> = answer
         .series
         .iter()
@@ -98,7 +100,9 @@ async fn the_workload_total_is_its_own_series() {
         PodOwnerKind::ReplicaSet,
         &["payments-gateway-5f8c9d7b6", "payments-gateway-66b4d7c8f"],
     );
-    let answer = range(MetricQuery::Restarts, MetricTarget::WorkloadTotal(o)).await;
+    let answer = history(MetricQuery::Restarts, MetricTarget::WorkloadTotal(o))
+        .await
+        .expect("answered");
     assert_eq!(answer.series.len(), 1);
     assert!(answer.series[0].labels.is_empty());
     assert_eq!(answer.series[0].points.last().map(|p| p.value), Some(33));
@@ -113,7 +117,9 @@ async fn a_pending_pod_has_no_series_on_its_statefulset() {
         PodOwnerKind::StatefulSet,
         &["fraud-score"],
     );
-    let answer = range(MetricQuery::MemoryWorkingSet, MetricTarget::WorkloadPods(o)).await;
+    let answer = history(MetricQuery::MemoryWorkingSet, MetricTarget::WorkloadPods(o))
+        .await
+        .expect("answered");
     // fraud-score-0 is scripted at 1100 MiB = 1100 x 1048576 = 1153433600 bytes.
     assert_eq!(latest(&answer, "pod", "fraud-score-0"), Some(1_153_433_600));
     assert_eq!(latest(&answer, "pod", "fraud-score-1"), None);
@@ -123,11 +129,12 @@ async fn a_pending_pod_has_no_series_on_its_statefulset() {
 async fn node_filesystem_free_has_one_series_per_mountpoint() {
     // ip-10-4-2-57: "/" 41 GiB + 330 MiB = 44023414784 + 346030080 = 44369444864 bytes;
     // "/var/lib/kubelet" 18 GiB + 900 MiB = 19327352832 + 943718400 = 20271071232 bytes.
-    let answer = range(
+    let answer = history(
         MetricQuery::FsFree,
         MetricTarget::Node("ip-10-4-2-57.example.internal".into()),
     )
-    .await;
+    .await
+    .expect("answered");
     assert_eq!(answer.series.len(), 2);
     assert_eq!(latest(&answer, "mountpoint", "/"), Some(44_369_444_864));
     assert_eq!(
@@ -144,9 +151,13 @@ async fn pod_network_is_per_interface_and_filesystem_io_is_one_pod_series() {
         "payments-gateway-66b4d7c8f-lm5sd",
     ));
     // 419 KiB/s = 419 x 1024 = 429056 B/s; 50 KiB/s = 51200 B/s.
-    let rx = range(MetricQuery::NetRx, pod.clone()).await;
+    let rx = history(MetricQuery::NetRx, pod.clone())
+        .await
+        .expect("answered");
     assert_eq!(latest(&rx, "interface", "eth0"), Some(429_056));
-    let write = range(MetricQuery::PodFsWrite, pod).await;
+    let write = history(MetricQuery::PodFsWrite, pod)
+        .await
+        .expect("answered");
     assert_eq!(write.series.len(), 1);
     assert!(write.series[0].labels.is_empty());
     assert_eq!(write.series[0].points.last().map(|p| p.value), Some(51_200));
@@ -162,13 +173,11 @@ async fn claims_and_workloads_come_from_the_api_facts() {
             "data-fraud-score-1",
         ))
         .await;
-    match pending {
-        QueryResult::Value(f) => {
-            assert_eq!(f.value.phase, lensai_core::ClaimPhase::Pending);
-            assert_eq!(f.value.volume, None);
-        }
-        other => panic!("{other:?}"),
-    }
+    let QueryResult::Value(f) = pending else {
+        panic!("{pending:?}");
+    };
+    assert_eq!(f.value.phase, lensai_core::ClaimPhase::Pending);
+    assert_eq!(f.value.volume, None);
     let ds = backend
         .workload_pods(&object(
             ResourceKind::DaemonSet,
@@ -176,8 +185,8 @@ async fn claims_and_workloads_come_from_the_api_facts() {
             "node-exporter",
         ))
         .await;
-    match ds {
-        QueryResult::Value(r) => assert_eq!(r.value.pods.len(), 4),
-        other => panic!("{other:?}"),
-    }
+    let QueryResult::Value(r) = ds else {
+        panic!("{ds:?}");
+    };
+    assert_eq!(r.value.pods.len(), 4);
 }
