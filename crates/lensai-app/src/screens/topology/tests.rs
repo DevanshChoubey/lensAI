@@ -105,6 +105,10 @@ fn a_click_selects_a_node_and_the_panel_says_why_its_edges_exist() {
     ));
     assert!(shown(&h, "Deployment payments-gateway"));
     assert!(shown(&h, "Not fully ready: 1 of 3 ready."));
+    // U26: the sentence is short and points at Events and Logs.
+    assert!(shown(&h, "The reasons are in"));
+    assert!(shown(&h, "and Logs."));
+    assert!(!shown(&h, "Red edges lead to something"));
 }
 
 #[test]
@@ -451,10 +455,11 @@ fn a_back_edge_leaves_from_below_instead_of_crossing_the_row() {
 #[test]
 fn the_scale_stays_within_its_limits() {
     // derived: a pane narrower than the drawing shrinks it to no less than 0.6 (the canvas then
-    // scrolls), and a very wide pane enlarges it to no more than 1.2.
+    // scrolls), and a very wide pane enlarges it to no more than 1.0 (Wave 19 U17: Fit is never
+    // above 100%; it was 1.2).
     let extent = geometry::extent(6, 2);
     assert_eq!(Scale::fit(extent, 100.0, Pos2::ZERO).k, 0.6);
-    assert_eq!(Scale::fit(extent, 10_000.0, Pos2::ZERO).k, 1.2);
+    assert_eq!(Scale::fit(extent, 10_000.0, Pos2::ZERO).k, 1.0);
     assert_eq!(Scale::fit(extent, 1030.0, Pos2::ZERO).k, 1.0);
 }
 
