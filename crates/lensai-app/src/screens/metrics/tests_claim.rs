@@ -50,10 +50,8 @@ fn v01_claim_values_requested_from_the_api_and_used_against_capacity() {
 fn v02_claim_loading_draws_nothing_and_keeps_the_spec() {
     let (mut h, _clock) = app_over(holding_ranges(&PromScenario::demo()), used());
     open_metrics(&mut h, "Volume claims", BOUND);
-    wait_for(
-        &mut h,
-        "Nothing is drawn until Prometheus answers. An empty chart here is not zero.",
-    );
+    // Wave 18: the region is named from the first frame; its label shows from 2 s.
+    wait_for(&mut h, "Loading history from Prometheus");
     h.get_by_label("Volume, 1 h, reading");
     assert_eq!(count(&h, "asking Prometheus · step 15 s"), 1);
     assert!(!any(&h, "latest used"));

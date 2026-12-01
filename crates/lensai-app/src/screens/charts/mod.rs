@@ -7,8 +7,11 @@ pub(crate) mod geometry;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_loading;
 
 use crate::shell::{ClockZone, format_day, format_hm, format_hms};
+use crate::skeleton;
 use crate::theme::{self, Theme};
 use egui::{
     Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Ui,
@@ -54,7 +57,9 @@ pub(crate) struct ChartSpec<'a> {
 
 /// What the chart draws.
 pub(crate) enum ChartBody<'a> {
-    /// Asked, not answered: axes and times, no values and no value labels.
+    /// Asked, not answered (Wave 18): the title, unit and axis frame with its times, a faint
+    /// shimmer area in the plot, and a bar where the header figure will be. Never a line, a
+    /// value label or a figure: an empty chart here is not zero (rule A1).
     Loading {
         /// The window's start, Unix milliseconds.
         start_millis: i64,
@@ -221,13 +226,15 @@ pub(crate) fn chart(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &Cha
                     .color(p.ink),
             );
             ui.label(RichText::new(spec.unit_note).size(12.0).color(p.ink_3));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let words = match body {
-                    ChartBody::Loading { .. } => "reading".to_owned(),
-                    ChartBody::Model(model) => header_text(model),
-                };
-                ui.label(RichText::new(words).size(12.0).color(p.ink_2));
-            });
+            ui.with_layout(
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| match body {
+                    ChartBody::Loading { .. } => reading_bar(ui, spec.title),
+                    ChartBody::Model(model) => {
+                        ui.label(RichText::new(header_text(model)).size(12.0).color(p.ink_2));
+                    }
+                },
+            );
         });
         ui.label(RichText::new(&spec.source).size(11.5).color(p.ink_3));
         for note in &spec.notes {
@@ -240,6 +247,15 @@ pub(crate) fn chart(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &Cha
             legend(ui, theme, model);
         }
     });
+}
+
+/// The bar that stands where the header figure will be while the chart is read, named "reading"
+/// for assistive technology.
+fn reading_bar(ui: &mut Ui, title: &str) {
+    let rect = skeleton::bar(ui, 52.0, 10.0, skeleton::BarTone::Two);
+    let id = ui.id().with(("chart-reading-bar", title));
+    let response = ui.interact(rect, id, Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, "reading"));
 }
 
 /// The chart's card (`.mchart`).
@@ -300,6 +316,8 @@ fn plot(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &ChartBody<'_>) 
                 end_millis: *end_millis,
                 y_max: 1,
             };
+            // The shimmer first, so the frame is drawn over it (the mock's `.sk.area`).
+            skeleton::area(ui, area);
             for y in [area.top(), area.center().y] {
                 dashed(&painter, area.left(), area.right(), y, p.line);
             }
@@ -308,13 +326,6 @@ fn plot(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &ChartBody<'_>) 
                 .map(|k| start_millis.saturating_add(span.saturating_mul(k) / 4))
                 .collect();
             time_ticks(&painter, theme, spec, &plot, &ticks, outer, &small);
-            painter.text(
-                area.center(),
-                egui::Align2::CENTER_CENTER,
-                "Reading from Prometheus…",
-                small.clone(),
-                p.ink_3,
-            );
             name.push_str(", reading");
         }
         ChartBody::Model(model) => {

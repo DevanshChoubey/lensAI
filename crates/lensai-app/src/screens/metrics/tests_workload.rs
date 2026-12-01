@@ -92,10 +92,8 @@ fn w01_deployment_values_total_is_its_own_query_and_pods_come_from_owner_referen
 fn w02_deployment_loading_draws_nothing_and_keeps_now() {
     let (mut h, _clock) = app_over(holding_ranges(&PromScenario::demo()), used());
     open_metrics(&mut h, "Deployments", CHECKOUT);
-    wait_for(
-        &mut h,
-        "Nothing is drawn until Prometheus answers. An empty chart here is not zero.",
-    );
+    // Wave 18: the region is named from the first frame; its label shows from 2 s.
+    wait_for(&mut h, "Loading history from Prometheus");
     assert_eq!(count(&h, "asking Prometheus · step 15 s"), 3);
     h.get_by_label("CPU, 1 h, reading");
     assert!(!any(&h, "workload total"), "no total before the answer");
