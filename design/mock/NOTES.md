@@ -1316,7 +1316,7 @@ build uses the recommended two lines (dropped watch, first read), not the single
 Owner: "why do we have two different things for namespace, for search and selecting; have one only". The namespace
 chip and the list filter become one field in the header row. Block "Wave 20 (2026-12-01): one namespace control" in
 `index.html`, keyed on `nsone` (on by default; `nsone=off` draws the chip and the filter as before). Shots in
-`design/mock-shots-w20/`. Waiting for owner review.
+`design/mock-shots-w20/`. Approved by the owner, 2026-12-01, with ticking applying at once (the recommendation).
 
 | Id | What | Shots |
 | --- | --- | --- |
