@@ -1193,7 +1193,7 @@ Frame strip: `f1` to `f4` are the pods list at phases 0.30, 0.42, 0.54 and 0.66,
 9. **States left without a skeleton.** First detection (Welcome), sign-in, lock, Twin investigating, the terminal,
    Connections and confirmations keep their current text or progress. Recommended: keep them, because each already
    says what it is waiting for and none of them is a grid of values being read.
-10. **Charts reading again (same range), waiting for owner review (2026-12-01).** Found while building the chart
+10. **Charts reading again (same range), approved by the owner (2026-12-01): the marker.** Found while building the chart
     skeletons: on Read again or a step refresh with the same range, the drawn charts stay and nothing said a read was in
     flight, so a hung re-read was silent. Proposed: the charts stay exactly as drawn (source lines keep their own
     "sampled" time) and one marker sits under the History header: "Reading again · history as read at 14:04:10 · 4 s",
@@ -1201,7 +1201,7 @@ Frame strip: `f1` to `f4` are the pods list at phases 0.30, 0.42, 0.54 and 0.66,
     with ". No answer from the API server yet", as the first-read label does. The cached notice is not shown while
     reading. A range change is still a new question and gets the skeleton. Recommended: this marker, because it is the
     list rule applied to charts. The other option is to replace the charts with the skeleton on every re-read.
-11. **A lost re-read.** Recommended: keep the charts and put "History was not read again. The request stopped before
+11. **A lost re-read, approved by the owner (2026-12-01): keep the charts.** Recommended: keep the charts and put "History was not read again. The request stopped before
     Prometheus answered. The charts below are as read at 14:04:10, not now." with Read again above them, since the
     charts are still true for their time. The other option is the current build behaviour: replace them with the
     "History was not read" card and draw nothing.
