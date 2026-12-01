@@ -649,6 +649,137 @@ Open questions for the owner:
 - Git host choice is pending. The Git hosts pane is a placeholder and nothing is sent to a host.
 - Twin working folder is deferred to an owner discussion and is not drawn.
 
+## Wave 16: Prometheus (phase 1)
+
+Approved design (owner decisions 2026-12-01): in-cluster Prometheus, reached through the API server's service
+proxy; the user confirms or picks the source per context; the pod detail gets 1 h of CPU, memory and restarts,
+drawn in egui by us (no `egui_plot`). metrics-server stays the source of "now" figures; Prometheus gives history.
+Every figure names its source and sample time, and the two are never mixed in one figure. Data is fictional
+(`staging-eu`, `monitoring/kube-prom-prometheus`, `10.42.3.17`). Screenshots: `design/mock-shots-w16/`, 1440x900,
+dark, taken with local headless Chrome from the `file://` path:
+`google-chrome --headless=new --disable-gpu --hide-scrollbars --user-data-dir=<tmp> --window-size=1440,900 --virtual-time-budget=4000 --screenshot=<out>.png "file://<repo>/design/mock/index.html#<hash>"`.
+
+**Where it lives.** Settings has a new pane, **Context** (after Clusters), for settings that belong to one
+context. Its first row picks the context; the second is **Metrics source**: Auto, In-cluster Service, External URL
+(disabled, "a later step"; the Offline switch will block it) and Off, with a status card under it. The pod
+detail has a new **Metrics** tab between Overview and YAML: "Now" (metrics-server) on top, then "History"
+(Prometheus) with the range picker and three charts.
+
+**Mock states.** Selectors "Metrics source: ..." (`promsrc`), "Transport: ..." (`promvia=proxy|pf`), "Pod
+metrics: ..." (`podmet`) and "Range: ..." (`metrange=15m|1h|6h|24h|7d`) in the Mock states panel. Add
+`&theme=dark&mockmin=1` for screenshots.
+
+### Settings > Context > Metrics source (one state per `MetricsSourceStatus`)
+
+| State | What it shows | Deep link | Shot |
+| --- | --- | --- | --- |
+| NotChecked | Not looked yet. Detection runs the first time a metrics screen is opened on the context, not when the context opens. Check now | `#screen=settings&setPane=context&promsrc=notchecked` | `s01-source-not-checked.png` |
+| Detected, one candidate | The Service, what it matched (label first, then name), the Services not offered (Alertmanager, operator, exporters). Use this source / Choose another Service | `…&promsrc=detected` | `s02-source-one-found-confirm.png` |
+| Detected, several | Three candidates as radio rows, none chosen; "Use selected" off until one is picked. lensAI never picks | `…&promsrc=several` | `s03-source-several-pick.png` |
+| Reachable, API server proxy | Flavour and version (from `/api/v1/status/buildinfo`), Service, transport "via the API server proxy", which exporters are scraped (the metric probed for each) | `…&promsrc=reachable` | `s04-source-reachable-proxy.png` |
+| Reachable, port-forward | Transport "via port-forward (the control plane can't reach the pod network)", when and why it was chosen, the timeout that caused it, the pod forwarded to; "Try the API server proxy again" | `…&promsrc=reachable&promvia=pf` | `s05-source-reachable-portforward.png` |
+| Control plane can't reach the pod (new) | The proxy error as reported (`error trying to reach service: dial tcp 10.42.3.17:9090: i/o timeout`), the plain explanation (Calico or custom networking on EKS, a security group blocking 9090), that `pods/portforward` is allowed; **Use port-forward instead** | `…&promsrc=netunreach` | `s06-source-control-plane-cant-reach-pod.png` |
+| ProxyForbidden | "a permission, not a network problem": 403 on `get services/proxy`, confirmed by SelfSubjectAccessReview, and the Role rule an admin can add (Copy the rule; no `resourceNames`, because the proxy's resource name carries the port and is easy to get wrong) | `…&promsrc=forbidden` | `s07-source-proxy-forbidden.png` |
+| BackendAuthRefused | The request reached the Service, but kube-rbac-proxy in front of Prometheus answered 401: the API server proxy does not pass your credentials on. Pick the plain port | `…&promsrc=authrefused` | `s08-source-auth-proxy-refused.png` |
+| Wrong Service or port | Something answered `buildinfo` with 404 and an HTML page: not Prometheus. Change Service or port | `…&promsrc=wrongport` | `s09-source-wrong-service-or-port.png` |
+| Unreachable (no endpoints) | 503 "no endpoints available", the Prometheus pod is Pending; not a network or permission problem | `…&promsrc=unreachable` | `s10-source-no-endpoints.png` |
+| ExportersMissing | Reachable, but kube-state-metrics and node-exporter are not scraped, each with the metric that has no series, and what that disables (pod restarts now; node charts later) | `…&promsrc=exporters` | `s11-source-exporters-missing.png` |
+| Off | No Prometheus is looked for or queried on this context; metrics-server figures are not affected | `…&promsrc=off` | `s12-source-off.png` |
+| Looked, none found | Detection ran and no Service matched (what it looked for, that unlisted namespaces were not seen); Check again / Choose a Service. The pod tab's "metrics-server only" and "no source" states link here | `…&promsrc=nonefound` | `s13-source-none-found.png` |
+| Configured (phase 1) | "Set by you, not checked yet": the Service and transport the user chose, when; checked the first time a metrics screen opens, or now. Check now / Change | `…&promsrc=configured` | `s14-source-configured.png` |
+| ProxyForbidden, port-forward allowed (phase 1) | As ProxyForbidden, plus "Port-forward: does not use the service proxy; you have `pods/portforward` (SelfSubjectAccessReview)" and **Use port-forward instead** (owner answer 1) | `…&promsrc=forbiddenpf` | `s15-source-forbidden-portforward-allowed.png` |
+| Reachable, port-forward, pod replaced (phase 1) | The forwarded pod restarted; lensAI reconnected on its own to a ready pod behind the same Service and says so ("Reconnected ... The transport did not change"; owner answer 2) | `…&promsrc=reachable&promvia=pfre` | `s16-source-portforward-reconnected.png` |
+| Couldn't look (phase 1 build) | Listing Services failed (the API server's message); "This is not \"none found\": lensAI could not look". Check again | `…&promsrc=couldntlook` | not taken |
+| Control plane can't reach the pod, port-forward not allowed (phase 1 build) | As above, but the SelfSubjectAccessReview denies `pods/portforward`: the Port-forward row says so and there is no Use port-forward button | `…&promsrc=netunreachnopf` | not taken |
+| Service not found (phase 1 build) | The set Service does not exist (the API server's 404 message). Choose a Service / Check again | `…&promsrc=nosvc` | not taken |
+| Unreachable, other (phase 1 build) | Any other failure, with the message as reported. Check again | `…&promsrc=otherfail` | not taken |
+
+### Pod detail > Metrics
+
+Deep link base: `#screen=pods&sel=2&pane=expanded&detailTab=metrics` (pod `checkout-api-7d9f8c6b5-k7c2n`, two
+containers, one restart at 13:37; the restart is placed at the same clock time in every range). Window 13:04 to 14:04, Prometheus sampled 14:04; metrics-server sampled 14:06:30.
+
+| State | What it shows | Deep link | Shot |
+| --- | --- | --- | --- |
+| Values | Now: 205m, 322 MiB "from metrics-server, sampled 14:06:30". History: source line (Service and transport), range picker, CPU / Memory / Restarts as line charts, one line per container, "pod, latest" total, a hover read-out (time and each container's value), "from Prometheus, sampled 14:04 · step 15 s, 240 points" | `…&podmet=values` | `p01-pod-values.png` |
+| Loading | Axes and times, no values and no y labels; "Nothing is drawn until Prometheus answers. An empty chart here is not zero." | `…&podmet=loading` | `p02-pod-loading.png` |
+| First detection | "Looking for Prometheus in staging-eu" (first metrics screen on the context) | `…&podmet=detecting` | `p03-pod-first-detection.png` |
+| Confirm source | One found; Use it, or open it in settings. No chart until confirmed | `…&podmet=confirm` | `p04-pod-confirm-source.png` |
+| Pick a source | Several found; lensAI does not choose; link to settings | `…&podmet=pick` | `p05-pod-pick-source.png` |
+| Gaps | Two missing runs (13:21 to 13:27, 13:48 to 13:50) drawn as hatched breaks tagged "gap", a notice naming them; never joined or filled. Hover over a gap says "no sample" | `…&podmet=gaps` | `p06-pod-gaps.png` |
+| Partial, no data before T | Pod `payments-gateway-5f7c9b8d6-q8r1t` at 7 d: "Partial: no data before 26 Nov 14:24 (the source has nothing older)", the left part hatched | `#screen=pods&sel=7&pane=expanded&detailTab=metrics&podmet=partial&metrange=7d` | `p07-pod-partial-no-data-before.png` |
+| Partial, series capped | Ten containers (two plus eight ephemeral debug containers): the 8 with the highest peak in the range drawn, the other two named (each chart cuts its own series, ties by name; owner answer 3); the header shows "no pod total: 2 series not drawn" instead of a sum of what is drawn | `…&podmet=capped` | `p08-pod-partial-series-capped.png` |
+| Unsupported | Restarts panel: "kube-state-metrics not scraped: `kube_pod_container_status_restarts_total` has no series", "This is not zero restarts", the pod status's own count labelled as such; CPU and memory still drawn | `…&podmet=unsupported` | `p09-pod-restarts-unsupported.png` |
+| metrics-server only | Now figures; "No history for this pod": metrics-server keeps the latest sample only; link to the setting | `…&podmet=msonly` | `p10-pod-metrics-server-only.png` |
+| No source found, no metrics server | Now unknown (no metrics server) and no Prometheus found: what detection looked for and when; link to the setting | `…&podmet=nosource&metrics=none` | `p11-pod-no-source-no-metrics-server.png` |
+| Off | "Metrics source is off for staging-eu"; link to the setting | `…&podmet=off` | `p12-pod-source-off.png` |
+| Proxy forbidden | Short reason (403 on `services/proxy`) and a link to the rule in settings | `…&podmet=forbidden` | `p13-pod-proxy-forbidden.png` |
+| Control plane can't reach the pod | Short reason with the reported timeout, **Use port-forward instead**, and "Details in settings" | `…&podmet=netunreach` | `p14-pod-control-plane-cant-reach-pod.png` |
+| Values via port-forward | After the click: the same charts, source line "via port-forward (the control plane can't reach the pod network)" | `…&podmet=values&promvia=pf` | `p15-pod-values-via-portforward.png` |
+| Auth proxy refused / wrong port / no endpoints | Each with its own short reason and a link to the setting | `…&podmet=authrefused`, `wrongport`, `unreachable` | `p16-…`, `p17-…`, `p18-…` |
+| Range 6 h on a 3 h old pod | "Partial: no data before 10:54 (the pod started then)", step 90 s, 240 points (the step ladder, owner answer 4) | `…&podmet=values&metrange=6h` | `p19-pod-range-6h-pod-started.png` |
+| No metrics server | Now: unknown (`metrics.k8s.io` is not served); history still from Prometheus and not used as a "now" figure | `…&podmet=values&metrics=none` | `p20-pod-no-metrics-server-now.png` |
+| Side pane (not expanded) | The same tab in the 380 px pane: charts stack in one column | `#screen=pods&sel=2&detailTab=metrics&podmet=values` | `p21-pod-side-pane-open.png` |
+| Proxy forbidden, port-forward allowed (phase 1) | Short reason, "you may use `pods/portforward`", **Use port-forward instead**, link to the rule | `…&podmet=forbiddenpf` | `p22-pod-forbidden-portforward-allowed.png` |
+| Values via port-forward, pod replaced (phase 1) | Source line "via port-forward to `prometheus-kube-prom-prometheus-1` (reconnected on its own at 14:05:10 ...)" | `…&podmet=values&promvia=pfre` | `p23-pod-values-portforward-reconnected.png` |
+| Couldn't look, can't reach without port-forward, Service not found, other failure (phase 1 build) | Each with its short reason and a link to the setting | `…&podmet=couldntlook`, `netunreachnopf`, `nosvc`, `otherfail` | not taken |
+| History request lost (phase 1 build) | "History was not read": the request stopped before Prometheus answered; nothing is drawn; Read again | `…&podmet=lost` | not taken |
+| One chart not read (phase 1 build) | The memory query failed: "Not read" with the message and "This is not zero"; the other charts are drawn | `…&podmet=charterr` | not taken |
+
+### Decisions
+
+- **Port-forward fallback: decided by the owner (2026-12-01).** When the API server proxy cannot reach the
+  Prometheus pod (a dial timeout or refusal from the proxy), lensAI asks with one click, "Use port-forward
+  instead", in Settings and on the pod tab. It never switches by itself. After the click the context remembers
+  the choice, and the reachable state shows "via port-forward (the control plane can't reach the pod network)"
+  with when and why it was chosen, and offers "Try the API server proxy again". The automatic-switch variant
+  was dropped and is not drawn.
+- The failure states are kept apart, each with its plain cause: no permission (`services/proxy` 403), auth
+  proxy refused (401 behind the proxy), wrong Service or port (not Prometheus), no endpoints (503, pod not
+  ready), control plane can't reach the pod (timeout), exporters missing (which metric has no series).
+- Settings gets a **Context** pane (there was no per-context pane). Metrics source is its first setting.
+- **External URL** is drawn as a disabled choice with the reason ("a later step ... the Offline switch will
+  block it"), not left out, so the owner sees where it will go.
+- A single detected candidate is **not** used until the user confirms it (pod tab shows "Use it?").
+- The pod charts live in a new **Metrics** tab, not in Overview, so Overview stays short. Three charts sit side
+  by side when expanded and stack in the side pane.
+- Charts: one line per container; the header total is the sum of the drawn series' latest samples, and is not
+  shown when series were dropped (a partial sum would be a wrong number). Values are integers (millicores,
+  MiB, counts), rounded up. Restarts are drawn as steps. The range picker is live in the mock; phase 1 may ship
+  1 h only. Step is `max(15 s, ceil(range/250))` rounded up to the ladder 15 s, 30 s, 1 m, 90 s, 2 m, 5 m, 6 m, 10 m,
+  15 m, 30 m, 40 m, 1 h (owner decision 15): 15 m and 1 h 15 s, 6 h 90 s, 24 h 6 m, 7 d 1 h (an earlier note said 40 m
+  for 7 d; that was an arithmetic slip: 40 m gives 253 points, over the 250 limit).
+- A missing run before the first sample is hatched and labelled "no data before T" (with why: pod start or the
+  source has nothing older); a missing run inside is hatched and tagged "gap". Neither is joined or filled.
+- Hover: a dashed cursor line, a dot per series and a box with the sample time and each container's value. The
+  values state shows one fixed hover for the screenshot; moving the pointer moves it.
+- With no metrics-server, the pod tab says "now" is unknown. Showing a Prometheus value as "now" (allowed by the
+  design, labelled "from Prometheus, sampled T") is left for phase 2.
+
+### Owner answers (2026-12-01), folded into the mock for phase 1
+
+1. On `ProxyForbidden`, "Use port-forward instead" is also offered when a SelfSubjectAccessReview allows
+   `pods/portforward` (`forbiddenpf`, s15 and p22). Without that, only the rule is shown (s07, p13).
+2. When the port-forwarded pod restarts or moves, lensAI reconnects to a new ready pod behind the same Service on its
+   own and says so in the status line (s16, p23). The transport itself never switches without a click.
+3. More than 8 series: the 8 with the highest peak are drawn and the hidden ones named (p08).
+4. Steps follow the ladder: 6 h 90 s, 24 h 6 m, 7 d 1 h (the 40 m in the earlier note was wrong).
+5. "Now" stays on the Metrics tab, next to the history.
+6. "Looked, none found" is its own status, `NoneFound` (s13).
+7. `Configured` gets a card, "set by you, not checked yet" (s14).
+
+### Added while building phase 1 (2026-12-01)
+
+- The states above marked "phase 1 build" have no screenshot; they were drawn so every card and pod state the
+  app can reach has a mock state.
+- Looked, none found: "Choose a Service" is disabled with the reason "No Service was found to choose from.
+  Typing a Service and port is a later step." (there is nothing to pick from, and a typed Service is later).
+- The app draws 241 points for 1 h at 15 s (both ends of the window are sample times); the mock says 240.
+- "In-cluster Service" is disabled unless a Service is already set, with the reason "Use a Service found by
+  Auto: confirm it in the card below." (typing a Service is a later step).
+- In the app, "Change" on a set Service goes back to Auto (lensAI looks again and asks you to confirm); the mock
+  opens the candidate list instead.
+
 ## Limitations of the mock
 
 - Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"

@@ -29,8 +29,8 @@ use std::time::Duration;
 
 type AppHarness = Harness<'static, App>;
 
-const WIDE: egui::Vec2 = egui::vec2(1440.0, 900.0);
-const GATEWAY: &str = "payments-gateway-66b4d7c8f-lm5sd";
+pub(super) const WIDE: egui::Vec2 = egui::vec2(1440.0, 900.0);
+pub(super) const GATEWAY: &str = "payments-gateway-66b4d7c8f-lm5sd";
 
 /// Opens `staging-eu` (Alt+2) and its Pods screen on the demo fixtures.
 fn staging_pods() -> (AppHarness, Arc<TestClock>) {
@@ -40,7 +40,7 @@ fn staging_pods() -> (AppHarness, Arc<TestClock>) {
     (h, clock)
 }
 
-fn open_staging_pods(h: &mut AppHarness) {
+pub(super) fn open_staging_pods(h: &mut AppHarness) {
     wait_until(h, "the context list", |h| has_label(h, "Pick a context"));
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     wait_until(h, "the namespaces answer", |h| {

@@ -16,8 +16,22 @@ pub enum ClockZone {
 /// `HH:MM:SS` of `time` in `zone`. A time jiff cannot represent (out of range) shows as `--:--:--`
 /// rather than a wrong time.
 pub fn format_hms(time: SystemTime, zone: ClockZone) -> String {
+    format_with(time, zone, "%H:%M:%S", "--:--:--")
+}
+
+/// `HH:MM` of `time` in `zone` (chart axes, Wave 16); `--:--` when out of range.
+pub fn format_hm(time: SystemTime, zone: ClockZone) -> String {
+    format_with(time, zone, "%H:%M", "--:--")
+}
+
+/// `1 Dec` of `time` in `zone` (chart axes over days, Wave 16); `--` when out of range.
+pub fn format_day(time: SystemTime, zone: ClockZone) -> String {
+    format_with(time, zone, "%-d %b", "--")
+}
+
+fn format_with(time: SystemTime, zone: ClockZone, pattern: &str, unknown: &str) -> String {
     let Ok(timestamp) = Timestamp::try_from(time) else {
-        return "--:--:--".to_owned();
+        return unknown.to_owned();
     };
     let tz = match zone {
         ClockZone::Local => TimeZone::system(),
@@ -25,7 +39,7 @@ pub fn format_hms(time: SystemTime, zone: ClockZone) -> String {
     };
     timestamp
         .to_zoned_datetime(tz)
-        .strftime("%H:%M:%S")
+        .strftime(pattern)
         .to_string()
 }
 
@@ -58,6 +72,14 @@ mod tests {
     fn formats_utc_clock_time() {
         let t = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
         assert_eq!(format_hms(t, ClockZone::Utc), "01:46:40");
+    }
+
+    // provenance: derived by hand, the same instant as above (Wave 16 chart axes).
+    #[test]
+    fn formats_utc_hours_minutes_and_day() {
+        let t = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+        assert_eq!(format_hm(t, ClockZone::Utc), "01:46");
+        assert_eq!(format_day(t, ClockZone::Utc), "9 Sep");
     }
 
     // provenance: derived from the mock's wording ("Stale since 14:02:10 (4 min)") and plain

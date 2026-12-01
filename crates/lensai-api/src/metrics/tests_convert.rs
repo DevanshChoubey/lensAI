@@ -246,6 +246,7 @@ fn proxy_failures_map_to_their_own_states() {
         (
             ProxyFailure::NoEndpoints { detail: "d".into() },
             FailureVerdict::Source(MetricsSourceStatus::Unreachable {
+                cause: lensai_core::UnreachableCause::NoEndpoints,
                 detail: "no ready endpoints: d".into(),
             }),
         ),
@@ -254,6 +255,7 @@ fn proxy_failures_map_to_their_own_states() {
                 message: "m".into(),
             },
             FailureVerdict::Source(MetricsSourceStatus::Unreachable {
+                cause: lensai_core::UnreachableCause::ServiceNotFound,
                 detail: "Service not found: m".into(),
             }),
         ),
@@ -263,6 +265,7 @@ fn proxy_failures_map_to_their_own_states() {
                 detail: "d".into(),
             },
             FailureVerdict::Source(MetricsSourceStatus::Unreachable {
+                cause: lensai_core::UnreachableCause::Other,
                 detail: "HTTP 502: d".into(),
             }),
         ),

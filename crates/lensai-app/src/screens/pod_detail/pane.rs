@@ -1,7 +1,9 @@
 //! How the pod detail is laid out: as a full page, or as the content of a side pane
 //! ([`crate::screens::side_pane`]) beside the Pods list.
 
-use super::{DetailTab, DetailView, PodDetailEvent, PodDetailScreen, body, overview, yaml};
+use super::{
+    DetailTab, DetailView, PodDetailEvent, PodDetailScreen, body, metrics_tab, overview, yaml,
+};
 use egui::{Frame, Margin, ScrollArea, Ui};
 use lensai_api::Api;
 
@@ -73,6 +75,23 @@ impl PodDetailScreen {
                     .show(ui, |ui| {
                         body(ui, page, |ui| {
                             overview::show(ui, view, context, &self.pod, &mut events);
+                        });
+                    });
+            }
+            DetailTab::Metrics => {
+                ScrollArea::vertical()
+                    .id_salt("pod-detail-metrics")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        body(ui, page, |ui| {
+                            let input = metrics_tab::TabInput {
+                                view,
+                                api,
+                                target: &self.target,
+                                pod: &self.pod,
+                                context,
+                            };
+                            self.metrics.show(ui, &input, &mut events);
                         });
                     });
             }

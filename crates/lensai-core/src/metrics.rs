@@ -10,6 +10,9 @@ use crate::ObjectRef;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod view;
+pub use view::{ExporterCheck, ForwardedPod, MetricsSourceView, ReplacedPod, UnreachableCause};
+
 /// The unit a metric's integers are in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum MetricUnit {
@@ -24,6 +27,18 @@ pub enum MetricUnit {
 }
 
 impl MetricUnit {
+    /// A value of this unit as shown: millicores as `205m`, bytes as whole MiB rounded up
+    /// (`322 MiB`), bytes per second as `B/s`, counts as is. Integers only (rule A8).
+    #[must_use]
+    pub fn format(self, value: i64) -> String {
+        match self {
+            Self::Millicores => format!("{value}m"),
+            Self::Bytes => format!("{} MiB", ceil_mib(value)),
+            Self::BytesPerSecond => format!("{value} B/s"),
+            Self::Count => value.to_string(),
+        }
+    }
+
     /// The power of ten a Prometheus value is multiplied by to reach this unit.
     #[must_use]
     pub fn scale(self) -> u32 {
@@ -31,6 +46,17 @@ impl MetricUnit {
             Self::Millicores => 3,
             Self::Bytes | Self::BytesPerSecond | Self::Count => 0,
         }
+    }
+}
+
+/// Bytes to MiB, rounded up (a negative value rounds toward zero, as `div_ceil` on its size).
+fn ceil_mib(bytes: i64) -> i64 {
+    const MIB: i64 = 1024 * 1024;
+    let whole = bytes / MIB;
+    if bytes % MIB > 0 {
+        whole.saturating_add(1)
+    } else {
+        whole
     }
 }
 
@@ -504,6 +530,8 @@ pub enum MetricsSourceStatus {
     },
     /// Not reachable for another reason (no ready endpoints, connection to the API server failed).
     Unreachable {
+        /// Which of the causes the UI draws apart (phase 1).
+        cause: UnreachableCause,
         /// What failed.
         detail: String,
     },
@@ -576,6 +604,39 @@ pub enum MetricsSource {
 }
 
 impl MetricsSource {
+    /// The Service it names, reached as it says, with `flavour` (which the setting does not
+    /// store); `None` for Auto and Off.
+    #[must_use]
+    pub fn endpoint(&self, flavour: PrometheusFlavour) -> Option<PrometheusEndpoint> {
+        match self {
+            Self::InCluster {
+                namespace,
+                service,
+                port,
+                transport,
+            } => Some(PrometheusEndpoint {
+                namespace: namespace.clone(),
+                service: service.clone(),
+                port: *port,
+                flavour,
+                transport: *transport,
+            }),
+            Self::Auto | Self::Off => None,
+        }
+    }
+
+    /// The setting after the user picked `candidate` (always through the API server proxy
+    /// first; port-forward is only ever the user's later click).
+    #[must_use]
+    pub fn use_candidate(candidate: &PrometheusCandidate) -> Self {
+        Self::InCluster {
+            namespace: candidate.namespace.clone(),
+            service: candidate.service.clone(),
+            port: candidate.port,
+            transport: MetricsTransport::ServiceProxy,
+        }
+    }
+
     /// The setting after the user clicked "Use a port-forward instead" for `endpoint`: the same
     /// Service, reached by port-forward from now on.
     #[must_use]

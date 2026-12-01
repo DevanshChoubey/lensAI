@@ -46,6 +46,7 @@ mod nodes;
 mod operators;
 mod patch_actions;
 mod pod_detail;
+mod prometheus;
 mod raw_watch;
 mod reads;
 mod replace;
@@ -86,6 +87,8 @@ pub struct KubeBackend {
     cache: Arc<ClientCache>,
     clock: Arc<dyn Clock>,
     created_shells: node_shell::CreatedPods,
+    /// The pod each port-forwarded Prometheus Service last went to (Wave 16).
+    prom_forwards: prometheus::ForwardMemory,
 }
 
 impl KubeBackend {
@@ -108,6 +111,7 @@ impl KubeBackend {
             cache,
             clock,
             created_shells: node_shell::CreatedPods::default(),
+            prom_forwards: prometheus::ForwardMemory::default(),
         }
     }
 }
@@ -477,6 +481,69 @@ impl ClusterBackend for KubeBackend {
         _scope: NamespaceScope,
     ) -> BoxFuture<QueryResult<Vec<PodUsage>>> {
         crate::backend::not_wired()
+    }
+
+    fn prometheus_discover(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<lensai_core::PrometheusCandidate>>> {
+        prometheus::discover(Arc::clone(&self.cache), context)
+    }
+
+    fn prometheus_check(
+        &self,
+        context: &ContextId,
+        endpoint: lensai_core::PrometheusEndpoint,
+    ) -> BoxFuture<QueryResult<crate::metrics::SourceCheck>> {
+        prometheus::check(
+            Arc::clone(&self.cache),
+            Arc::clone(&self.clock),
+            Arc::clone(&self.prom_forwards),
+            context,
+            endpoint,
+        )
+    }
+
+    fn prometheus_probe(
+        &self,
+        context: &ContextId,
+        endpoint: lensai_core::PrometheusEndpoint,
+        queries: Vec<lensai_core::MetricQuery>,
+    ) -> BoxFuture<QueryResult<crate::metrics::ProbeVerdict>> {
+        prometheus::probe(
+            Arc::clone(&self.cache),
+            Arc::clone(&self.clock),
+            Arc::clone(&self.prom_forwards),
+            context,
+            endpoint,
+            queries,
+        )
+    }
+
+    fn prometheus_query_range(
+        &self,
+        context: &ContextId,
+        endpoint: lensai_core::PrometheusEndpoint,
+        query: lensai_core::MetricQuery,
+        target: lensai_core::MetricTarget,
+        range: lensai_core::MetricRange,
+    ) -> BoxFuture<QueryResult<crate::metrics::RangeReply>> {
+        prometheus::query_range(
+            Arc::clone(&self.cache),
+            Arc::clone(&self.clock),
+            Arc::clone(&self.prom_forwards),
+            context,
+            endpoint,
+            prometheus::RangeAsk {
+                query,
+                target,
+                range,
+            },
+        )
+    }
+
+    fn pod_usage_now(&self, pod: &ObjectRef) -> BoxFuture<QueryResult<PodUsage>> {
+        prometheus::pod_usage_now(Arc::clone(&self.cache), pod)
     }
 
     fn pod_controllers(

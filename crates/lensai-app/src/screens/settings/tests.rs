@@ -10,15 +10,15 @@ use egui_kittest::{
 };
 use lensai_core::{AssistantSettings, LockWhy, SettingValue, SignInAttempt};
 
-struct Fixture {
-    screen: SettingsScreen,
-    data: SettingsData,
-    actions: Vec<Action>,
+pub(super) struct Fixture {
+    pub(super) screen: SettingsScreen,
+    pub(super) data: SettingsData,
+    pub(super) actions: Vec<Action>,
 }
 
-type H = Harness<'static, Fixture>;
+pub(super) type H = Harness<'static, Fixture>;
 
-fn data() -> SettingsData {
+pub(super) fn data() -> SettingsData {
     SettingsData {
         settings: Settings::default(),
         issues: Vec::new(),
@@ -30,12 +30,14 @@ fn data() -> SettingsData {
         applied: Settings::default().applied(),
         contexts: vec!["staging-eu".to_owned(), "prod-payments".to_owned()],
         note: None,
+        metrics: Vec::new(),
+        zone: crate::shell::ClockZone::Utc,
     }
 }
 
 use lensai_core::SetupStep;
 
-fn open(pane: Pane, data: SettingsData) -> H {
+pub(super) fn open(pane: Pane, data: SettingsData) -> H {
     let fixture = Fixture {
         screen: SettingsScreen::new(pane),
         data,
@@ -57,11 +59,11 @@ fn open(pane: Pane, data: SettingsData) -> H {
     h
 }
 
-fn shown(h: &H, text: &str) -> bool {
+pub(super) fn shown(h: &H, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 
-fn disabled(h: &H, label: &str) -> bool {
+pub(super) fn disabled(h: &H, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().is_disabled()
 }
 

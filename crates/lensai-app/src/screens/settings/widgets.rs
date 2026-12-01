@@ -168,7 +168,7 @@ pub(crate) fn button(
 }
 
 /// One choice of a segmented control.
-pub(super) struct Item<'a> {
+pub(crate) struct Item<'a> {
     /// The words.
     pub label: &'a str,
     /// Whether it is the current choice.
@@ -180,7 +180,7 @@ pub(super) struct Item<'a> {
 /// A segmented control (`.seg`). Returns the index clicked. `all_off` disables every choice with
 /// that reason.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub(super) fn seg_items(
+pub(crate) fn seg_items(
     ui: &mut Ui,
     theme: &Theme,
     items: &[Item<'_>],
