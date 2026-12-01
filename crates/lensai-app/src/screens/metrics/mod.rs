@@ -42,4 +42,6 @@ mod tests_reread;
 #[cfg(test)]
 mod tests_w18;
 #[cfg(test)]
+mod tests_w19;
+#[cfg(test)]
 mod tests_workload;

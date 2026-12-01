@@ -40,7 +40,7 @@ fn p01_pod_network_and_filesystem_show_each_line_latest_never_a_sum() {
     h.get_by_label("Network, 1 h");
     h.get_by_label("Filesystem I/O, 1 h");
     // CPU, memory, network and filesystem I/O name cAdvisor.
-    assert_eq!(count(&h, CADVISOR_1H), 4);
+    assert_eq!(count(&h, CADVISOR_1H), 1, "Wave 19 (U13): one shared line");
 }
 
 #[test]
@@ -76,7 +76,8 @@ fn p03_pod_cached_result_says_its_age_on_every_chart() {
             &h,
             "read 40 s ago, cached (kept for one step, 90 s) · step 90 s, 241 points"
         ),
-        5
+        2,
+        "Wave 19 (U13): the shared cAdvisor line once, restarts' kube-state-metrics line"
     );
 }
 
@@ -136,5 +137,5 @@ fn p07_pod_without_kube_state_metrics_makes_only_restarts_unsupported() {
     assert_eq!(count(&h, "Unsupported"), 1);
     h.get_by_label("latest rx 419 tx 275");
     h.get_by_label("latest read 11 write 50");
-    assert_eq!(count(&h, CADVISOR_1H), 4);
+    assert_eq!(count(&h, CADVISOR_1H), 1, "Wave 19 (U13): one shared line");
 }
