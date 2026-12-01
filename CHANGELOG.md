@@ -6,6 +6,30 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+## 0.1.4 — 2026-12-01
+
+- **Prometheus history on pods.** The pod detail has a Metrics tab. "Now" comes from metrics-server, and the
+  CPU, memory and restart history comes from the cluster's own Prometheus, reached through the API server
+  proxy and found the first time a metrics screen opens. Charts show up to 8 series by peak and name the
+  hidden ones. Gaps are drawn as gaps. Ranges are 15 m, 1 h, 6 h, 24 h and 7 d, at most 250 points.
+- **Metrics source per context.** Settings → Context → Metrics source has Auto, a chosen Service, or Off,
+  with one card per outcome: forbidden, can't reach the pod, auth proxy refused, wrong port, no endpoints,
+  exporters missing, none found. When the control plane can't reach the pod, **Use port-forward instead**
+  switches to a port-forward in one click. The choice is remembered per context, and the forward follows a
+  new ready pod behind the same Service.
+- **Named queries only.** The assistant and MCP can't send their own PromQL. The unused free-query
+  capability is removed.
+- **List filter on more screens.** Argo CD, Flux, Secrets, Helm, Scaling, KEDA, VPA, Karpenter and Secret
+  sync have the shared filter. It matches only fields shown on the row. Karpenter gains a NodeClaims table,
+  and Secret sync a Stores table.
+- **Argo CD bulk sync.** Several applications can be synced at once, each with its own dry run bound to
+  the resourceVersion shown. On a protected context bulk sync is not offered: sync each application on its
+  own.
+- **Keys on Namespaces.** ↓/↑ move the selection and Enter scopes to the selected namespace. Fixed: on
+  Rollouts, a key pressed while the filter hid every row opened a row later. Fixed: Namespaces took list
+  keys with no context open.
+- **Code signing and privacy policies.** `CODE_SIGNING.md` and `PRIVACY.md` describe how releases are built
+  and signed, and what lensAI sends over the network. Windows builds are not code-signed yet.
 - **Smaller Linux downloads.** The Linux binaries in the `.deb` and `.tar.gz` (x86_64 and aarch64) are
   stripped of debug info. Panic backtraces still name functions; they no longer show file and line.
 

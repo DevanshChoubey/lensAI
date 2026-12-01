@@ -2,7 +2,7 @@
 name = "lensai-plugin-host"
 description = "Extension contract, declarative capability broker and sandboxed sidecar host."
 # MIT licensed: see LICENSE-MIT in this crate.
-version = "0.1.3"
+version = "0.1.4"
 edition = "2021"
 license = "MIT"
 repository.workspace = true
