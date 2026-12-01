@@ -3774,8 +3774,11 @@ PANE_DETAIL.hpa = (key, mode) => {
 /* ---------- VPA ---------- */
 SCREENS.vpas = () => {
   if (sclGate("vpa")!=="ok") return sclGateScreen("vpa","Vertical recommendations");
-  return header("Vertical recommendations", `<a data-go="scaling">Scaling</a>`, `${VPAS.length} VerticalPodAutoscalers in all namespaces`) + wrap(`<table class="t"><thead><tr><th>VPA</th><th>Target</th><th>Update mode</th><th>Recommendation</th></tr></thead><tbody>
-    ${VPAS.map(v=>`<tr data-gsel="vpas:${v.n}" aria-selected="${isSel("vpas",v.n)}"><td><div class="nm">${v.n}</div><div class="sub">${v.ns}</div></td><td>${v.tgt}</td><td><span class="badge">${v.mode}</span></td><td>${cond(v.cnd[0][1])} <span class="muted">${v.ctrs.filter(c=>!c.off).length} of ${v.ctrs.length} containers</span></td></tr>`).join("")}</tbody></table>
+  /* W17 filter (owner approved 2026-12-01, same pattern as KEDA): VPAs by name, namespace and target (kind and name); never
+     the update mode or the recommendation */
+  const shown = VPAS.filter(v=>lfAny(v.n, v.ns, v.tgt));
+  return header("Vertical recommendations", `<a data-go="scaling">Scaling</a>`, `${VPAS.length} VerticalPodAutoscalers in all namespaces`, "", {noun:"VPAs", total:VPAS.length, shown:shown.length, ph:"Filter by name, namespace or target"}) + wrap(`${!shown.length ? noMatch("VPAs", VPAS.length, false) : `<table class="t"><thead><tr><th>VPA</th><th>Target</th><th>Update mode</th><th>Recommendation</th></tr></thead><tbody>
+    ${shown.map(v=>`<tr data-gsel="vpas:${v.n}" aria-selected="${isSel("vpas",v.n)}"><td><div class="nm">${v.n}</div><div class="sub">${v.ns}</div></td><td>${v.tgt}</td><td><span class="badge">${v.mode}</span></td><td>${cond(v.cnd[0][1])} <span class="muted">${v.ctrs.filter(c=>!c.off).length} of ${v.ctrs.length} containers</span></td></tr>`).join("")}</tbody></table>`}
     <div class="muted" style="margin-top:10px">Recommendations come from each VPA's status, written by the VPA recommender. lensAI shows them as reported and does not apply them.</div>`);
 };
 function sclGateScreen(id, title){

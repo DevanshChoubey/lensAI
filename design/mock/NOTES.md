@@ -475,8 +475,8 @@ browser pane refused `file://` paths):
   name, which is never matched), `after-helm-nomatch.png`.
 
 For the egui build: the field comes through the shared header, as in Wave 14; each of these screens supplies its
-own match fields. The Wave 11 screens (Scaling, KEDA, Karpenter, Secret sync) got the field in Wave 17; VPA has
-none yet (owner question).
+own match fields. The Wave 11 screens (Scaling, KEDA, Karpenter, Secret sync) got the field in Wave 17, and VPA
+after it (owner approval 2026-12-01, next section).
 
 ## UX review, Wave 12 (2026-11-30)
 
@@ -931,8 +931,8 @@ values) are never matched.
 | Secret sync | Filter by name, namespace, store or Secret | ExternalSecrets: name, namespace, store, target Secret. Stores: name, namespace, kind, provider |
 
 The Secret sync fixture grew from 5 ExternalSecrets plus a "17 more" row to 22 rows (17 fictional ExternalSecrets in
-`checkout` on `vault-checkout`), so the count "N of 22" is real. The VPA screen has no filter yet (owner
-question).
+`checkout` on `vault-checkout`), so the count "N of 22" is real. The VPA screen got the same field after the owner
+approved it on 2026-12-01 ("same pattern"); see "List filter on VPA" below.
 
 | State | What it shows | Deep link | Shot |
 |---|---|---|---|
@@ -951,6 +951,26 @@ question).
 | Esync stores empty | Secret sync: one ExternalSecret, the stores table says none match | `#screen=esync&q=webhook` | `f13-esync-stores-empty.png` |
 | Esync no match | Secret sync: no rows match | `#screen=esync&q=zz-nothing` | `f14-esync-no-match.png` |
 | Esync not installed no field | External Secrets not installed: no filter field | `#screen=esync&eso=notinst` | `f15-esync-not-installed-no-field.png` |
+
+### List filter on VPA (approved in principle 2026-12-01, shots need owner look)
+
+The owner approved a filter on Vertical recommendations on 2026-12-01 with "same pattern". The fields below are the
+proposal that follows the KEDA ScaledObjects row (name, namespace, target); they and the shots still need the owner's
+look. The update mode and the recommendation are not matched: they are states, not names, and "off" or "initial"
+would match by accident inside names. The VPA list reads the cluster-wide scaling snapshot, so it always spans
+namespaces and the namespace is always matched (Wave 14 rule). Not installed (the gate state) has no field.
+
+| Screen | Placeholder | Matches |
+|---|---|---|
+| Vertical recommendations | Filter by name, namespace or target | VPA name, namespace, target kind and name (`spec.targetRef`); never the update mode or the recommendation |
+
+| State | What it shows | Deep link | Shot |
+|---|---|---|---|
+| Vpa filter name | VPA: filter by name (approved in principle, shot needs owner look) | `#screen=vpas&q=ledger` | `f16-vpa-filter-name.png` |
+| Vpa filter target kind | VPA: filter by the target's kind (approved in principle, shot needs owner look) | `#screen=vpas&q=statefulset` | `f17-vpa-filter-target-kind.png` |
+| Vpa mode not matched | VPA: the update mode is not matched (approved in principle, shot needs owner look) | `#screen=vpas&q=initial` | `f18-vpa-mode-not-matched.png` |
+| Vpa no match | VPA: no rows match (approved in principle, shot needs owner look) | `#screen=vpas&q=zz-nothing` | `f19-vpa-no-match.png` |
+| Vpa not installed no field | VPA CRD absent: no filter field (approved in principle, shot needs owner look) | `#screen=vpas&scl=novpa` | `f20-vpa-not-installed-no-field.png` |
 
 ## Limitations of the mock
 
