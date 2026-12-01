@@ -251,6 +251,52 @@ pub(super) fn empty(ui: &mut Ui, theme: &Theme, kind: &str, scope: &str, live: b
     );
 }
 
+/// Where an empty list was looked for, for [`empty_scoped`].
+#[derive(Debug, Clone, Copy)]
+pub(super) enum EmptyScope<'a> {
+    /// Every namespace the credentials can list, in this context.
+    AllNamespaces {
+        /// The open context's name.
+        context: &'a str,
+    },
+    /// This one namespace.
+    Namespace(&'a str),
+}
+
+/// "No pods in staging-eu ... This is all namespaces, not a filter", or, scoped, the namespace in
+/// scope (Wave 19, U23): the empty state agrees with the namespace control.
+pub(super) fn empty_scoped(
+    ui: &mut Ui,
+    theme: &Theme,
+    kind: &str,
+    scope: EmptyScope<'_>,
+    live: bool,
+) {
+    let (place, tail) = match scope {
+        EmptyScope::AllNamespaces { context } => (
+            context.to_owned(),
+            format!("no namespace you can list has {kind}. This is all namespaces, not a filter."),
+        ),
+        EmptyScope::Namespace(name) => (
+            name.to_owned(),
+            format!("1 namespace in scope ({name}) has no {kind}. Pick another namespace."),
+        ),
+    };
+    let basis = if live {
+        format!("The watch is connected and {tail}")
+    } else {
+        format!("The last state seen had none: {tail}")
+    };
+    card(
+        ui,
+        theme,
+        Tone::Quiet,
+        theme::icons::CUBE,
+        &format!("No {kind} in {place}"),
+        &[basis],
+    );
+}
+
 /// An empty partial list: the namespaces that answered had none, the rest could not be read.
 pub(super) fn empty_but_partial(ui: &mut Ui, theme: &Theme, kind: &str) {
     card(
@@ -469,6 +515,170 @@ pub(super) fn failed(ui: &mut Ui, theme: &Theme, plural: &str, context: &str, er
     }
     lines.push(tail);
     card(ui, theme, Tone::Bad, theme::icons::WARNING, &title, &lines);
+}
+
+/// Why a list is not shown after a failed read (Wave 19, decision 5): the two sentences differ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Trust {
+    /// Rows were read before, and the watch dropped: what is left cannot be trusted as current.
+    Dropped,
+    /// The first read has not been answered.
+    NeverAnswered,
+}
+
+/// The sentence that says why the rows are hidden.
+pub(super) fn hidden_because(plural: &str, trust: Trust) -> String {
+    let mut words = plural.to_owned();
+    if let Some(first) = words.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    match trust {
+        Trust::Dropped => {
+            format!("{words} are hidden because the last read can't be trusted as current.")
+        }
+        Trust::NeverAnswered => {
+            format!("{words} are hidden because the API server has not answered yet.")
+        }
+    }
+}
+
+/// Where a click on Reconnect waits for the app: the same request the freshness line's action
+/// records (`shell::freshness`, taken once a frame by the app as F5 is). The shell exports only
+/// the taker, so this writes the same key.
+const REFRESH_REQUEST: &str = "freshness-refresh-request";
+
+/// Where the card keeps whether its connection details are open.
+const DETAILS_OPEN: &str = "failed-card-details";
+
+/// The failed-read card of a list that knows whether it ever read (Wave 19, U14): the words for a
+/// connection that stopped answering say [`hidden_because`], and the card holds Reconnect,
+/// Connection details and Copy error.
+pub(super) fn failed_with(
+    ui: &mut Ui,
+    theme: &Theme,
+    (plural, context): (&str, &str),
+    error: &QueryError,
+    trust: Trust,
+) {
+    let mut lines = Vec::new();
+    let title = match error.kind {
+        QueryErrorKind::ConnectionFailed => {
+            let cause = error.message.trim_end_matches('.');
+            lines.push(match (trust, cause.is_empty()) {
+                (Trust::Dropped, false) => format!(
+                    "{} The API server stopped answering ({cause}).",
+                    hidden_because(plural, trust)
+                ),
+                (Trust::NeverAnswered, false) => {
+                    format!("{} Last error: {cause}.", hidden_because(plural, trust))
+                }
+                (Trust::Dropped | Trust::NeverAnswered, true) => hidden_because(plural, trust),
+            });
+            format!("Cannot reach {context}")
+        }
+        QueryErrorKind::AuthExpired
+        | QueryErrorKind::NotServed
+        | QueryErrorKind::BadKubeconfig
+        | QueryErrorKind::Forbidden
+        | QueryErrorKind::Conflict
+        | QueryErrorKind::Refused
+        | QueryErrorKind::Unsupported
+        | QueryErrorKind::Other => {
+            // Other kinds keep their own words; the card still holds the three actions.
+            return failed_card(ui, theme, plural, context, error);
+        }
+    };
+    let details_id = egui::Id::new(DETAILS_OPEN);
+    let open = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(details_id))
+        .unwrap_or(false);
+    let mut toggle = false;
+    let mut copied = false;
+    let mut reconnect = false;
+    let details = format!(
+        "Context: {context}. Request: {}. Error: {}. Message: {}.",
+        error.target.kind, error.kind, error.message
+    );
+    card_with(
+        ui,
+        theme,
+        Tone::Bad,
+        theme::icons::WARNING,
+        &title,
+        &lines,
+        |ui| {
+            actions(ui, &mut reconnect, &mut toggle, &mut copied);
+            if open {
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new(&details)
+                        .size(12.0)
+                        .color(theme.palette.ink_2),
+                );
+            }
+        },
+    );
+    if reconnect {
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(egui::Id::new(REFRESH_REQUEST), true));
+        ui.ctx().request_repaint();
+    }
+    if toggle {
+        ui.ctx().data_mut(|d| d.insert_temp(details_id, !open));
+    }
+    if copied {
+        ui.ctx()
+            .copy_text(format!("{title}. {} {details}", lines.join(" ")));
+    }
+}
+
+/// [`failed`] with the three actions under it, for the kinds whose words are not about a dropped
+/// connection.
+fn failed_card(ui: &mut Ui, theme: &Theme, plural: &str, context: &str, error: &QueryError) {
+    failed(ui, theme, plural, context, error);
+    ui.add_space(8.0);
+    let mut reconnect = false;
+    let mut toggle = false;
+    let mut copied = false;
+    ui.horizontal(|ui| actions(ui, &mut reconnect, &mut toggle, &mut copied));
+    if reconnect {
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(egui::Id::new(REFRESH_REQUEST), true));
+    }
+    if copied {
+        ui.ctx()
+            .copy_text(format!("{}: {}", error.kind, error.message));
+    }
+}
+
+/// Reconnect, Connection details and Copy error (the mock's card buttons).
+fn actions(ui: &mut Ui, reconnect: &mut bool, details: &mut bool, copied: &mut bool) {
+    ui.add_space(12.0);
+    ui.horizontal(|ui| {
+        let r = ui
+            .add(egui::Button::new(format!(
+                "{}  Reconnect",
+                egui_phosphor::regular::PLUGS_CONNECTED
+            )))
+            .on_hover_text("Connect to the API server again (F5)");
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Reconnect"));
+        *reconnect = r.clicked();
+        let d = ui.add(egui::Button::new(format!(
+            "{}  Connection details",
+            egui_phosphor::regular::INFO
+        )));
+        d.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Connection details")
+        });
+        *details = d.clicked();
+        let c = ui.add(egui::Button::new(format!(
+            "{}  Copy error",
+            egui_phosphor::regular::COPY
+        )));
+        c.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Copy error"));
+        *copied = c.clicked();
+    });
 }
 
 /// The backend does not handle the request, and says why.
