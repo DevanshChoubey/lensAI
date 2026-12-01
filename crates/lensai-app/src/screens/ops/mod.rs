@@ -56,6 +56,9 @@ pub(crate) struct Listing<'a, T> {
     pub result: Option<&'a QueryResult<Vec<T>>>,
     /// When the app started the watch.
     pub started: Option<SystemTime>,
+    /// Set while `result` is the last read kept on screen because a refresh has not answered
+    /// yet: when those rows were read (Wave 18).
+    pub reading_again: Option<SystemTime>,
 }
 
 /// One snapshot read as a screen sees it.
@@ -64,6 +67,8 @@ pub(crate) struct Snap<'a, T> {
     pub result: Option<&'a QueryResult<T>>,
     /// When the screen first asked.
     pub started: Option<SystemTime>,
+    /// Set from a refresh until its read answers: when the answer on screen was read.
+    pub reading_again: Option<SystemTime>,
 }
 
 /// The detail read of the object whose pane is open.

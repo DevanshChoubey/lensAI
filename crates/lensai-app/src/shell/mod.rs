@@ -203,6 +203,9 @@ pub struct ContentCtx<'a> {
     header_kind: Cell<Option<LineKind>>,
     /// The list filter's text for this context and screen; the shell keeps it between frames.
     filter: String,
+    /// When the rows of the list the screen is about to draw were read, while they are read
+    /// again ([`ContentCtx::set_reading_again`]).
+    reading_again: Cell<Option<SystemTime>>,
 }
 
 impl ContentCtx<'_> {
@@ -331,6 +334,7 @@ impl ContentCtx<'_> {
             connecting_since,
             reduce_motion: self.reduce_motion,
             partial_note: true,
+            reading_again: self.reading_again.take(),
         };
         self.freshness_with(ui, result, &opts);
     }
@@ -373,8 +377,15 @@ impl ContentCtx<'_> {
             connecting_since,
             reduce_motion: self.reduce_motion,
             partial_note: false,
+            reading_again: self.reading_again.take(),
         };
         self.freshness_with(ui, result, &opts);
+    }
+
+    /// Tells the next list freshness line that its rows are the last read, taken at `at`, and
+    /// that the app is reading again (Wave 18). Used once: the line takes it.
+    pub fn set_reading_again(&self, at: Option<SystemTime>) {
+        self.reading_again.set(at);
     }
 
     /// Asks the app to change the namespace scope, as picking it in the scope chip does.
@@ -399,13 +410,36 @@ pub struct Shell {
     collapsed: BTreeSet<&'static str>,
     reduce_motion: bool,
     /// The number the Problems entry shows, as `Api::problems` counted it.
-    problems: Option<usize>,
+    problems: ProblemsBadge,
     /// Whether the terminal dock is shown, for the pressed look of the tab bar's icon.
     dock_open: bool,
     assistant_open: bool,
     /// The list filters' text, per context and screen (the mock's `lfKey`): a filter never shows
     /// on another tab or in another context.
     filters: BTreeMap<(ContextId, NavItem), String>,
+}
+
+/// What the Problems entry's badge is: absent, a shimmer pill while the count is not read yet
+/// (Wave 18: never a 0), or the engine's count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProblemsBadge {
+    /// No badge: no answer to count, or none to show.
+    Nothing,
+    /// The count has not been read yet.
+    Reading,
+    /// The engine's count.
+    Count(usize),
+}
+
+impl ProblemsBadge {
+    /// The count to draw, and whether the pill is the shimmer.
+    fn parts(self) -> (Option<usize>, bool) {
+        match self {
+            Self::Nothing => (None, false),
+            Self::Reading => (None, true),
+            Self::Count(n) => (Some(n), false),
+        }
+    }
 }
 
 impl Default for Shell {
@@ -426,7 +460,7 @@ impl Shell {
             current: NavItem::Namespaces,
             collapsed: BTreeSet::new(),
             reduce_motion: false,
-            problems: None,
+            problems: ProblemsBadge::Nothing,
             dock_open: false,
             assistant_open: false,
             filters: BTreeMap::new(),
@@ -439,10 +473,20 @@ impl Shell {
         self.navigate(item, false);
     }
 
+    /// Says whether the Problems count has not been read yet; the entry then shows a shimmer pill
+    /// (Wave 18), never a 0.
+    pub fn set_problems_reading(&mut self, reading: bool) {
+        if reading {
+            self.problems = ProblemsBadge::Reading;
+        } else if self.problems == ProblemsBadge::Reading {
+            self.problems = ProblemsBadge::Nothing;
+        }
+    }
+
     /// Sets the number the Problems entry shows: the engine's count of problems, or `None` when
     /// there is no complete answer to count (rule C5: the shell never counts anything).
     pub fn set_problem_count(&mut self, count: Option<usize>) {
-        self.problems = count;
+        self.problems = count.map_or(ProblemsBadge::Nothing, ProblemsBadge::Count);
     }
 
     /// Tells the tab bar whether the terminal dock is shown: its icon is drawn pressed.
@@ -491,6 +535,8 @@ impl Shell {
         view: &ShellView<'_>,
         content: impl FnOnce(&mut Ui, &mut ContentCtx<'_>),
     ) -> Vec<ShellEvent> {
+        // The frame's clock and motion choice, for every skeleton drawn below (Wave 18).
+        crate::skeleton::begin_frame(ui.ctx(), view.now, self.reduce_motion);
         let theme = if ui.visuals().dark_mode {
             Theme::dark()
         } else {
@@ -542,7 +588,7 @@ impl Shell {
                     current_view,
                     self.current,
                     &self.collapsed,
-                    self.problems,
+                    self.problems.parts(),
                 );
                 for action in actions {
                     self.apply_sidebar(action, keep, &mut events);
@@ -616,6 +662,7 @@ impl Shell {
                 closed: (!self.has_tab()).then(|| self.tabs.closed()),
                 header: Cell::new(None),
                 header_kind: Cell::new(None),
+                reading_again: Cell::new(None),
                 filter,
             };
             content(ui, &mut ctx);

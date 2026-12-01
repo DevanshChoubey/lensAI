@@ -37,6 +37,8 @@ pub enum LineKind {
     Connecting,
     /// Nothing has arrived for [`SLOW_CONNECT`] or longer.
     ConnectingSlow,
+    /// The rows shown are the last read, and the app is reading again (Wave 18, decision 8).
+    Rereading,
 }
 
 /// Everything the line needs besides the result.
@@ -55,6 +57,9 @@ pub struct FreshnessOpts<'a> {
     /// Whether a partial list is named on the line. A screen that shows its own banner for it
     /// turns this off, so the same words are not said twice.
     pub partial_note: bool,
+    /// When the rows on screen were read, while the app reads them again after a refresh or a
+    /// reconnect and has no new answer yet. The line then says "Reading again" (Wave 18).
+    pub reading_again: Option<SystemTime>,
 }
 
 /// The line's words, as data.
@@ -101,6 +106,7 @@ pub fn freshness_text<T>(
 ) -> FreshnessText {
     match result {
         None => connecting_text(opts),
+        Some(QueryResult::Value(_)) if opts.reading_again.is_some() => reading_again_text(opts),
         Some(QueryResult::Value(snapshot)) => {
             let mut text = freshness_value_text(snapshot.freshness, opts);
             text.note = opts
@@ -154,6 +160,20 @@ fn freshness_value_text(freshness: Freshness, opts: &FreshnessOpts<'_>) -> Fresh
             ),
             note: None,
         },
+    }
+}
+
+/// "Reading again · 12 pods as read at 14:02:10": what the rows on screen are while a refresh has
+/// not answered yet.
+fn reading_again_text(opts: &FreshnessOpts<'_>) -> FreshnessText {
+    let at = opts
+        .reading_again
+        .map_or_else(String::new, |at| format_hms(at, opts.zone));
+    FreshnessText {
+        kind: LineKind::Rereading,
+        lead: "Reading again".to_owned(),
+        rest: format!("\u{b7} {} as read at {at}", opts.what),
+        note: None,
     }
 }
 
@@ -286,7 +306,9 @@ fn tone(palette: &Palette, kind: LineKind) -> egui::Color32 {
         LineKind::Live => palette.ok,
         LineKind::Stale | LineKind::ConnectingSlow => palette.warn,
         LineKind::Down => palette.bad,
-        LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting => palette.ink_3,
+        LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting | LineKind::Rereading => {
+            palette.ink_3
+        }
     }
 }
 
@@ -319,7 +341,8 @@ pub fn line_action(kind: LineKind) -> Option<LineAction> {
         LineKind::Live
         | LineKind::Unsupported
         | LineKind::Connecting
-        | LineKind::ConnectingSlow => None,
+        | LineKind::ConnectingSlow
+        | LineKind::Rereading => None,
     }
 }
 
@@ -386,7 +409,7 @@ fn draw(ui: &mut Ui, palette: &Palette, text: &FreshnessText, reduce_motion: boo
         LineKind::Connecting | LineKind::ConnectingSlow | LineKind::Stale => {
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
-        LineKind::Snapshot | LineKind::Down | LineKind::Unsupported => {}
+        LineKind::Snapshot | LineKind::Down | LineKind::Unsupported | LineKind::Rereading => {}
     }
     ui.painter().galley(label_pos, galley, palette.ink_3);
     response
@@ -397,7 +420,7 @@ fn paint_line(ui: &Ui, palette: &Palette, kind: LineKind, ends: [Pos2; 2]) {
         LineKind::Live => (palette.ok.gamma_multiply(0.55), 0.0, 0.0),
         LineKind::Stale | LineKind::ConnectingSlow => (palette.warn, 6.0, 4.0),
         LineKind::Down => (palette.bad, 6.0, 4.0),
-        LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting => {
+        LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting | LineKind::Rereading => {
             (palette.ink_3, 2.0, 3.0)
         }
     };
@@ -447,6 +470,7 @@ mod tests {
             connecting_since: since,
             reduce_motion: true,
             partial_note: true,
+            reading_again: None,
         }
     }
 

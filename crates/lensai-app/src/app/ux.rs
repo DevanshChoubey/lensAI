@@ -6,13 +6,30 @@
 //! screen stay.
 
 use super::Running;
+use lensai_api::Watch;
 
 impl Running {
-    /// Restarts the open context's namespace, pod, deployment, node and event watches.
+    /// Restarts the open context's namespace, pod, deployment, node and event watches, and the
+    /// watch of the generic list, Secrets or custom kind on screen.
     pub(super) fn reconnect(&mut self) {
         let Some(id) = self.current.clone() else {
             return;
         };
+        let now = self.clock.now();
+        let screen = self.shell.current().screen();
+        let r = &mut self.rereading;
+        r.namespaces
+            .hold(self.namespaces.as_ref().and_then(Watch::latest), now);
+        r.pods.hold(self.pods.as_ref().and_then(Watch::latest), now);
+        r.deployments
+            .hold(self.deployments.as_ref().and_then(Watch::latest), now);
+        r.nodes
+            .hold(self.nodes.as_ref().and_then(Watch::latest), now);
+        r.events
+            .hold(self.events.as_ref().and_then(Watch::latest), now);
+        // The generic lists, Secrets and the open custom kind are read again too, keeping their
+        // rows until the new watch answers.
+        self.w4.refresh(&self.api, &id, screen, now);
         self.namespaces = Some(self.api.watch_namespaces(&id));
         self.namespaces_started = Some(self.clock.now());
         self.start_pods();
@@ -51,7 +68,7 @@ impl Running {
             self.reread_helm();
         } else if let crate::shell::Screen::Ops(_) = self.shell.current().screen() {
             // The operator screens' watches and snapshots are opened again by `sync_wave11`.
-            self.w11.refresh();
+            self.w11.refresh(self.clock.now());
         } else {
             self.reconnect();
         }

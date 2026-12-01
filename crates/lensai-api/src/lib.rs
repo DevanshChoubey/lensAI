@@ -67,7 +67,7 @@ pub use fixture_backend::{
     FixtureSeries, Gate, HelmAvailability, HelmRun, HelmScenario, LogStep, MOCK_FORWARDED_POD,
     MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, NetScenario, PromAnswer, PromScenario,
     RevealBehavior, ScalingScenario, Scenario, Step, StoredRelease, StoredRevision, crd_kind,
-    fixture_epoch, mock_kube_prom, mock_prom_candidates, mock_scaling_inputs,
+    demo_delivery, fixture_epoch, mock_kube_prom, mock_prom_candidates, mock_scaling_inputs,
     topology_fixtures_pub as topology_fixtures,
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};

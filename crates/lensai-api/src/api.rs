@@ -100,6 +100,13 @@ impl Api {
         })
     }
 
+    /// The time by the clock this `Api` was built with (rule C6). A caller stamps a request with
+    /// it, so a screen's "Reading ... N s" counts from the request, not from the first frame.
+    #[must_use]
+    pub fn now(&self) -> std::time::SystemTime {
+        self.clock.now()
+    }
+
     fn handle(&self) -> Option<&tokio::runtime::Handle> {
         self.runtime.as_ref().map(Runtime::handle)
     }

@@ -41,6 +41,8 @@ struct Releases {
     scope: Option<NamespaceScope>,
     started: Option<SystemTime>,
     next: Option<SystemTime>,
+    /// Set from a refresh until its read answers: when the rows on screen were read (Wave 18).
+    again: Option<SystemTime>,
     /// How many reads have answered, so the reads of the selected release follow the list.
     answers: u64,
 }
@@ -73,8 +75,16 @@ pub(super) struct Wave6Feeds<'a> {
 
 impl Wave6 {
     /// Makes the next releases read due now (F5, the Refresh button).
-    pub(super) fn refresh(&mut self) {
+    pub(super) fn refresh(&mut self, now: SystemTime) {
         self.releases.next = None;
+        // The rows on screen stay; the line says they are being read again.
+        let was = self
+            .releases
+            .read
+            .result
+            .as_ref()
+            .and_then(|r| super::rereading::read_at(r, now));
+        self.releases.again = self.releases.again.or(was);
     }
 
     /// The latest topology inputs, held for the frame so the feed can borrow them.
@@ -93,6 +103,7 @@ impl Wave6 {
             result: self.releases.read.result.as_ref(),
             started: self.releases.started,
             next_read: self.releases.next,
+            reading_again: self.releases.again,
         });
         let topology = match (&self.topology, matches!(screen, Screen::Topology)) {
             (Some(open), true) => Some(TopologyFeed {
@@ -100,6 +111,7 @@ impl Wave6 {
                     watch: Some(&open.watch),
                     result: latest.0.as_deref(),
                     started: Some(open.started),
+                    reading_again: None,
                 },
                 outcome: self.worked.as_ref().and_then(|w| w.outcome.as_ref()),
             }),
@@ -131,6 +143,7 @@ impl Wave6 {
         self.releases.read.poll();
         if reading && self.releases.read.ticket.is_none() {
             self.releases.answers += 1;
+            self.releases.again = None;
         }
         let due = self.releases.next.is_none_or(|next| run.now >= next);
         if self.releases.read.ticket.is_none() && due {

@@ -133,8 +133,9 @@ pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 pub use scaling::*;
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
 pub use settings::{
-    AppliedSettings, AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind, RevealMode,
-    SettingValue, Settings, SettingsIssue, TextSize, Theme, WatchReconnect, WatchReconnectEffect,
+    AppliedSettings, AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind,
+    ReduceMotion, RevealMode, SettingValue, Settings, SettingsIssue, TextSize, Theme,
+    WatchReconnect, WatchReconnectEffect,
 };
 pub use terminal::{NoShell, NodeShellPod, TermSize, TermState, TerminalKind};
 pub use topology::{

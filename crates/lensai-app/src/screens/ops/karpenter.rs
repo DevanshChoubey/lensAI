@@ -25,6 +25,16 @@ use lensai_core::{
     ProtectKind, Protection,
 };
 
+/// The `NodePools` list's columns.
+fn columns() -> Vec<crate::screens::table::Column> {
+    vec![
+        common::column("NodePool", None, false),
+        common::column("NodeClaims", Some(100.0), false),
+        common::column("Limits against usage", Some(320.0), false),
+        common::column("State", Some(150.0), false),
+    ]
+}
+
 /// Draws the screen.
 pub(super) fn show(
     ui: &mut Ui,
@@ -33,7 +43,7 @@ pub(super) fn show(
     feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
-    let Some(inputs) = common::scaling_inputs(ui, ctx, feed, "Karpenter") else {
+    let Some(inputs) = common::scaling_inputs(ui, ctx, feed, ("Karpenter", &columns())) else {
         return;
     };
     let Some(karp) = common::tool_read(ui, &ctx.theme, &inputs.karpenter, "Karpenter", out) else {
@@ -70,12 +80,7 @@ pub(super) fn show(
     let rows: Vec<Row> = shown.pools.iter().map(|p| pool_row(karp, p)).collect();
     let list = ListPane {
         id: "karpenter-pools",
-        columns: vec![
-            common::column("NodePool", None, false),
-            common::column("NodeClaims", Some(100.0), false),
-            common::column("Limits against usage", Some(320.0), false),
-            common::column("State", Some(150.0), false),
-        ],
+        columns: columns(),
         rows: &rows,
         labels: ("NodePool", "Close details"),
     };

@@ -20,7 +20,7 @@ const REVISION: usize = 4;
 const STATUS: usize = 5;
 const UPDATED: usize = 6;
 
-fn columns() -> Vec<Column> {
+pub(super) fn columns() -> Vec<Column> {
     let fixed = |title, width, right, optional| Column {
         title,
         width: Some(width),

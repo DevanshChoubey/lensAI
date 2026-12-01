@@ -79,6 +79,14 @@ pub fn header_text<T>(result: Option<&QueryResult<T>>, opts: &FreshnessOpts<'_>)
     let what = opts.what;
     // The partial note (when the screen asks for it) and the slow-connection note are warnings.
     let warning = full.note.clone().map(Note::warn);
+    if matches!(result, Some(QueryResult::Value(_))) && full.kind == LineKind::Rereading {
+        return HeaderText {
+            kind: LineKind::Rereading,
+            lead: full.lead,
+            tail: full.rest,
+            note: None,
+        };
+    }
     match result {
         Some(QueryResult::Value(snapshot)) => match snapshot.freshness {
             Freshness::Live => HeaderText {
@@ -141,7 +149,9 @@ fn tone(palette: &Palette, kind: LineKind) -> Color32 {
         LineKind::Live => palette.ok,
         LineKind::Stale | LineKind::ConnectingSlow => palette.warn,
         LineKind::Down => palette.bad,
-        LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting => palette.ink_2,
+        LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting | LineKind::Rereading => {
+            palette.ink_2
+        }
     }
 }
 
@@ -205,7 +215,7 @@ pub(super) fn draw_state(
     match text.kind {
         // The counters move with the clock, not with data, and a watch that never answers sends
         // no repaint of its own: tick once a second.
-        LineKind::Connecting | LineKind::ConnectingSlow | LineKind::Stale => {
+        LineKind::Connecting | LineKind::ConnectingSlow | LineKind::Stale | LineKind::Rereading => {
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
         LineKind::Live | LineKind::Snapshot | LineKind::Down | LineKind::Unsupported => {}
@@ -231,7 +241,7 @@ fn paint_dot(ui: &Ui, palette: &Palette, kind: LineKind, centre: Pos2) {
         LineKind::Snapshot => {
             painter.circle_stroke(centre, 3.5, Stroke::new(1.5, palette.ink_3));
         }
-        LineKind::Unsupported | LineKind::Connecting => {
+        LineKind::Unsupported | LineKind::Connecting | LineKind::Rereading => {
             painter.circle_filled(centre, 3.5, palette.ink_3);
         }
     }
@@ -266,9 +276,9 @@ pub fn edge(palette: &Palette, kind: Option<LineKind>, left: f32, right: f32, y:
         Some(LineKind::Live) => (palette.ok.gamma_multiply(0.45), None),
         Some(LineKind::Stale | LineKind::ConnectingSlow) => (palette.warn, Some((6.0, 4.0))),
         Some(LineKind::Down) => (palette.bad, Some((6.0, 4.0))),
-        Some(LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting) => {
-            (palette.ink_3, Some((2.0, 3.0)))
-        }
+        Some(
+            LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting | LineKind::Rereading,
+        ) => (palette.ink_3, Some((2.0, 3.0))),
     };
     let stroke = Stroke::new(2.0, colour);
     match dash {
@@ -301,6 +311,7 @@ mod tests {
             connecting_since: since,
             reduce_motion: true,
             partial_note: partial,
+            reading_again: None,
         }
     }
 

@@ -218,7 +218,8 @@ fn a_connecting_outcome_names_the_kinds_still_waited_for_and_claims_nothing_else
         },
         None,
     );
-    assert!(shown(&h, "Connecting to staging-eu"));
+    // Wave 18: the region is a skeleton named for what is read; the kinds still waited for stay.
+    assert!(shown(&h, "Loading the topology from staging-eu"));
     assert!(shown(&h, "Still waiting for Ingresses and EndpointSlices."));
     assert!(shown(&h, "This is not an empty cluster."));
     assert!(!shown(&h, "No workloads"));

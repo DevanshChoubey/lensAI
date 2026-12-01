@@ -46,6 +46,34 @@ fn a_change_round_trips_through_the_file() {
 }
 
 #[test]
+fn reduce_motion_is_saved_in_appearance_and_read_back() {
+    // provenance: derived from Wave 18 owner decision 3 (docs/plans/wave-18.md): the choice is
+    // persisted like the other Appearance settings, under `appearance.reduce_motion`, spelled
+    // by `SettingValue::key`; a missing key means Follow system.
+    let path = scratch("reduce-motion");
+    let store = SettingsStore::open(&path);
+    assert_eq!(store.settings().reduce_motion, ReduceMotion::FollowSystem);
+    store
+        .update(|s| s.reduce_motion = ReduceMotion::Reduce)
+        .unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("reduce_motion = \"reduce\""), "{text}");
+    let again = SettingsStore::open(&path);
+    assert_eq!(again.settings().reduce_motion, ReduceMotion::Reduce);
+    assert_eq!(again.issues(), Vec::new());
+    std::fs::write(&path, "[appearance]\nreduce_motion = \"sometimes\"\n").unwrap();
+    let odd = SettingsStore::open(&path);
+    assert_eq!(odd.settings().reduce_motion, ReduceMotion::FollowSystem);
+    assert_eq!(
+        odd.issues(),
+        vec![SettingsIssue::UnknownValue {
+            key: "appearance.reduce_motion".to_owned(),
+            value: "\"sometimes\"".to_owned(),
+        }]
+    );
+}
+
+#[test]
 fn unknown_keys_and_comments_survive_a_write() {
     // provenance: derived from O7: `toml_edit` keeps what this build does not know.
     let path = scratch("keep");

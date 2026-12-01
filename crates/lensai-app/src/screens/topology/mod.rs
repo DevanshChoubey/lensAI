@@ -132,6 +132,8 @@ pub(crate) struct Inputs<'a> {
     pub(crate) context: &'a str,
     /// The namespace scope.
     pub(crate) scope: &'a NamespaceScope,
+    /// When the topology was asked for, for the loading label's "N s".
+    pub(crate) since: Option<std::time::SystemTime>,
 }
 
 /// Draws the Topology body in the app: the freshness line, then the graph or the state the feed
@@ -150,9 +152,10 @@ pub(crate) fn show(
         theme: &theme,
         context: &context,
         scope: &scope,
+        since: feeds.topology.as_ref().and_then(|t| t.feed.started),
     };
     let Some(feed) = feeds.topology.as_ref() else {
-        states::connecting(ui, &theme, "topology", &context);
+        notices::connecting(ui, &theme, &context, (&[], None));
         return;
     };
     let what = match feed.outcome {
@@ -191,7 +194,7 @@ pub(crate) fn show(
         Body::Failed(error) => states::failed(ui, &theme, "topology inputs", &context, error),
         Body::Unsupported(reason) => notices::unsupported(ui, &theme, reason),
         Body::Connecting | Body::Rows { .. } => {
-            states::connecting(ui, &theme, "topology", &context);
+            notices::connecting(ui, &theme, &context, (&[], inputs.since));
         }
     }
 }
@@ -207,7 +210,7 @@ pub(crate) fn draw(
 ) {
     match outcome {
         TopologyOutcome::Connecting { waiting } => {
-            notices::connecting(ui, inputs.theme, inputs.context, waiting);
+            notices::connecting(ui, inputs.theme, inputs.context, (waiting, inputs.since));
         }
         TopologyOutcome::View(view) => split(ui, inputs, state, view, out),
         TopologyOutcome::NoWorkloads => notices::no_workloads(ui, inputs.theme, inputs.scope, out),
@@ -233,6 +236,7 @@ pub fn preview(
         theme,
         context,
         scope,
+        since: None,
     };
     if let TopologyOutcome::View(view) = outcome {
         let p = theme.palette;

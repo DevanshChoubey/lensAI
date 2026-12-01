@@ -196,7 +196,12 @@ fn left_pane(ui: &mut Ui, theme: &Theme, editor: &mut Editor) {
     match &editor.load {
         Load::Loading(_) => {
             ui.add_space(12.0);
-            ui.label(RichText::new("  Reading the object...").color(theme.palette.ink_3));
+            let region = crate::skeleton::Region {
+                what: "the object",
+                from: &editor.target.context.0,
+                since: Some(editor.asked),
+            };
+            crate::skeleton::block(ui, theme, &region, (12, true));
         }
         Load::Failed(_) | Load::Unsupported(_) => {
             ui.add_space(12.0);
