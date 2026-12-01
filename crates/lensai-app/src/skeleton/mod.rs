@@ -188,7 +188,7 @@ impl Region<'_> {
 fn first_seen(ctx: &Context, region: &Region<'_>, now: SystemTime) -> SystemTime {
     let id = Id::new(("skeleton-first-seen", region.what, region.from));
     let pass = ctx.cumulative_pass_nr();
-    let (started, last) = ctx
+    let (started, _) = ctx
         .data(|d| d.get_temp::<(SystemTime, u64)>(id))
         .filter(|(_, last)| pass.saturating_sub(*last) <= 3)
         .unwrap_or((now, pass));

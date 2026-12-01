@@ -13,7 +13,10 @@ use crate::app::App;
 use crate::app::tests::{TestClock, harness_sized, has_label, wait_until};
 use crate::shell::ClockZone;
 use crate::theme::Theme;
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use lensai_api::{
     Api, BoxFuture, ClusterBackend, FixtureBackend, LogRequest, LogSink, Scenario, WatchSink,
     fixture_epoch,
@@ -827,4 +830,35 @@ fn the_expanded_page_has_no_crumb_title_or_back_button() {
     h.get_by_label("Collapse");
     assert!(h.query_by_label_contains("Pods / ").is_none());
     assert!(h.query_by_label("Back to Pods").is_none());
+}
+
+#[test]
+fn while_the_pod_is_first_read_the_buttons_are_disabled_with_their_reason_and_bars_stand_in() {
+    // provenance: derived from owner decision 4 (docs/plans/wave-18.md): real buttons drawn
+    // disabled, hover text "Available once the pod has been read"; and rule A1: the pane names
+    // the pod that was clicked, but its status and facts are bars until they are read.
+    let mut h = demo_bare(GATEWAY);
+    wait_bare(&mut h, "the pod", |h| {
+        h.query_by_label("Containers").is_some()
+    });
+    h.state_mut().screen.pod = Read {
+        ticket: None,
+        state: ReadState::Pending,
+    };
+    h.run_steps(3);
+    // The request's own words stay: the kind, the namespace and the name.
+    h.get_by_label(GATEWAY);
+    h.get_by_label("Pod in");
+    h.get_by_label("Loading this pod from this context");
+    assert!(h.query_by_label("Containers").is_none());
+    assert!(h.query_by_label_contains("ready,").is_none());
+    for name in ["Logs", "Shell", "Forward", "Edit", "Evict", "Delete"] {
+        assert!(
+            h.get_by_label(name).accesskit_node().is_disabled(),
+            "{name}"
+        );
+    }
+    h.get_by_label("Logs").hover();
+    h.run_steps(3);
+    h.get_by_label("Available once the pod has been read");
 }

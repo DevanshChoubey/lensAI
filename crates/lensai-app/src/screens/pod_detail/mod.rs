@@ -462,7 +462,13 @@ impl PodDetailScreen {
                 });
             }
             ReadState::Pending => {
-                ui.label(RichText::new("Status not read yet").color(p.ink_3));
+                // Nothing is read: the status is a pill-shaped bar with no status colour, and
+                // the counts a short bar (Wave 18, rule A1).
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    crate::skeleton::pill(ui, 64.0);
+                    crate::skeleton::number(ui, 120.0);
+                });
             }
             ReadState::Lost
             | ReadState::Done(QueryResult::Unsupported { .. } | QueryResult::Error(_)) => {
@@ -482,17 +488,44 @@ impl PodDetailScreen {
         events: &mut Vec<PodDetailEvent>,
     ) {
         let p = view.theme.palette;
-        let shell_off = refusal_for(api, &self.target.context, ChangeKind::PodExec);
-        let delete_off = refusal_for(api, &self.target.context, ChangeKind::DeletePod);
+        // While the pod is being read for the first time the buttons are real and disabled (Wave
+        // 18, owner decision 4): nothing shifts when the read lands.
+        let reading = matches!(self.pod.state, ReadState::Pending);
+        let wait = Some(AVAILABLE_ONCE_READ.to_owned());
+        let shell_off = if reading {
+            wait.clone()
+        } else {
+            refusal_for(api, &self.target.context, ChangeKind::PodExec)
+        };
+        let delete_off = if reading {
+            wait.clone()
+        } else {
+            refusal_for(api, &self.target.context, ChangeKind::DeletePod)
+        };
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            if action(ui, &p, theme::icons::SCROLL, "Logs", Some("L"), false, true).clicked() {
+            let logs = action(
+                ui,
+                &p,
+                theme::icons::SCROLL,
+                "Logs",
+                Some("L"),
+                false,
+                !reading,
+            );
+            if reading {
+                logs.on_hover_text(AVAILABLE_ONCE_READ);
+            } else if logs.clicked() {
                 self.open_logs(events);
             }
             self.shell_button(ui, &p, events, shell_off.as_deref());
             let (icon, label) = (theme::icons::PLUGS_CONNECTED, "Forward");
-            if action(ui, &p, icon, label, Some("F"), false, true)
-                .on_hover_text("Forward a local port to this pod")
+            if action(ui, &p, icon, label, Some("F"), false, !reading)
+                .on_hover_text(if reading {
+                    AVAILABLE_ONCE_READ
+                } else {
+                    "Forward a local port to this pod"
+                })
                 .clicked()
             {
                 events.push(PodDetailEvent::Forward(self.target.clone()));
@@ -504,9 +537,13 @@ impl PodDetailScreen {
                 "Edit",
                 Some("Y"),
                 false,
-                true,
+                !reading,
             )
-            .on_hover_text("Edit this pod's YAML")
+            .on_hover_text(if reading {
+                AVAILABLE_ONCE_READ
+            } else {
+                "Edit this pod's YAML"
+            })
             .clicked()
             {
                 events.push(PodDetailEvent::Edit(self.target.clone()));
@@ -521,7 +558,11 @@ impl PodDetailScreen {
                 true,
                 false,
             )
-            .on_hover_text(NOT_BUILT);
+            .on_hover_text(if reading {
+                AVAILABLE_ONCE_READ
+            } else {
+                NOT_BUILT
+            });
             let delete = action(
                 ui,
                 &p,
@@ -704,6 +745,9 @@ fn refusal_for(api: &Api, context: &ContextId, kind: ChangeKind) -> Option<Strin
         ProductionVerdict::Unsupported { reason } => Some(reason),
     }
 }
+
+/// The hover text of a pane button while the pod is first read (Wave 18, owner decision 4).
+const AVAILABLE_ONCE_READ: &str = "Available once the pod has been read";
 
 /// One header button (`.btn`) with an optional key hint chip (`kbd`). `danger` gives the red
 /// text and outline. A disabled button keeps its style at half opacity.
