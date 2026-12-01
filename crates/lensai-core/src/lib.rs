@@ -136,7 +136,7 @@ pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
 pub use settings::{
     AppliedSettings, AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind,
     ReduceMotion, RevealMode, SettingValue, Settings, SettingsIssue, TextSize, Theme,
-    WatchReconnect, WatchReconnectEffect,
+    WatchReconnect, WatchReconnectEffect, WindowButtons,
 };
 pub use terminal::{NoShell, NodeShellPod, TermSize, TermState, TerminalKind};
 pub use topology::{
