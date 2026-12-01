@@ -74,6 +74,32 @@ setting! {
 }
 
 setting! {
+    /// Whether the app keeps its decorative motion (Wave 18, owner decision 3): the loading
+    /// shimmer, the live dot and spinners.
+    ReduceMotion {
+        /// Use the operating system's setting where the platform reports it. Where it does not,
+        /// this behaves as [`ReduceMotion::Full`] (the pane says so).
+        FollowSystem => ("follow_system", "Follow system"),
+        /// Stop the shimmer, the live dot and spinners; loading placeholders fade slowly.
+        Reduce => ("reduce", "Reduce"),
+        /// Full motion, whatever the system says.
+        Full => ("full", "Full motion"),
+    }
+}
+
+impl ReduceMotion {
+    /// Whether motion is reduced. `system` is what the platform reports about the operating
+    /// system's setting: `None` when it does not report one, which counts as no request.
+    pub fn is_reduced(self, system: Option<bool>) -> bool {
+        match self {
+            Self::Reduce => true,
+            Self::Full => false,
+            Self::FollowSystem => system.unwrap_or(false),
+        }
+    }
+}
+
+setting! {
     /// After this long a dropped watch turns the view stale.
     WatchReconnect {
         /// 5 seconds.
@@ -195,6 +221,9 @@ pub struct Settings {
     pub text_size: TextSize,
     /// Row density.
     pub density: Density,
+    /// Whether the loading shimmer, the live dot and spinners move (Wave 18).
+    #[serde(default = "default_reduce_motion")]
+    pub reduce_motion: ReduceMotion,
     /// Names of protected contexts.
     pub protected: BTreeSet<String>,
     /// Watch reconnect delay.
@@ -208,12 +237,17 @@ pub struct Settings {
     pub metrics_sources: BTreeMap<String, MetricsSource>,
 }
 
+fn default_reduce_motion() -> ReduceMotion {
+    ReduceMotion::FollowSystem
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::System,
             text_size: TextSize::Default,
             density: Density::Compact,
+            reduce_motion: ReduceMotion::FollowSystem,
             protected: BTreeSet::new(),
             watch_reconnect: WatchReconnect::Secs15,
             assistant: AssistantSettings::default(),
@@ -330,6 +364,7 @@ mod tests {
         check::<Theme>();
         check::<TextSize>();
         check::<Density>();
+        check::<ReduceMotion>();
         check::<WatchReconnect>();
         check::<LockAfter>();
         check::<LogsToModel>();
@@ -373,6 +408,23 @@ mod tests {
         assert_eq!(
             LockAfter::Hour1.idle(),
             Some(std::time::Duration::from_hours(1))
+        );
+    }
+
+    #[test]
+    fn reduce_motion_follows_the_system_only_where_the_platform_reports_it() {
+        // provenance: derived from Wave 18 owner decision 3 (docs/plans/wave-18.md, 2026-12-01):
+        // Reduce and Full are absolute; Follow system claims the OS setting only when the
+        // platform reports one, and behaves as Full where it does not.
+        assert!(ReduceMotion::Reduce.is_reduced(None));
+        assert!(ReduceMotion::Reduce.is_reduced(Some(false)));
+        assert!(!ReduceMotion::Full.is_reduced(Some(true)));
+        assert!(ReduceMotion::FollowSystem.is_reduced(Some(true)));
+        assert!(!ReduceMotion::FollowSystem.is_reduced(Some(false)));
+        assert!(!ReduceMotion::FollowSystem.is_reduced(None));
+        assert_eq!(
+            Settings::default().reduce_motion,
+            ReduceMotion::FollowSystem
         );
     }
 }
