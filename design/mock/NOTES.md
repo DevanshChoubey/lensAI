@@ -24,7 +24,7 @@ and EKS mode (see the twin rows below).
 | Namespaces | Cluster > Namespaces | Pods and failing pods per namespace; a row click scopes to it |
 | Events | `E` | Reason rail with counts (built from the listed events), All/Warnings switch (All by default), full messages |
 | Problems | `X` | Everything failing or stuck, worst first, with the backend's reason |
-| Pods | `P` | List with filter, status segments, columns, bulk delete (Pods only; drawn off with the reason on a protected context); row opens the detail panel |
+| Pods | `P` | List with filter, status segments, columns (drop whole by priority when narrow, W19 U1), bulk delete once a row is ticked (Pods only; on a protected context no ticks and one muted line, W19 U10); row opens the detail panel |
 | Pod detail | Click a pod, or `↑`/`↓` on Pods | Overview, YAML, Events, Logs tabs; actions with keys; crash notice |
 | Deployments | `D` | Ready, up to date, image; row opens rollout state, ReplicaSets, pods, scale dialog |
 | Other kinds | Sidebar (StatefulSets ... Roles) | Real lists with fictional rows; each row opens a detail panel (Service endpoints, Ingress rules and TLS, Job pods, CronJob runs, and so on) |
@@ -62,6 +62,7 @@ and EKS mode (see the twin rows below).
 | `Ctrl+K` | Go to (palette) |
 | `?` | Keyboard map |
 | `Ctrl+J` | Show or hide the terminal dock |
+| `Ctrl+B` | Collapse the sidebar to icons, or expand it (W19 U21) |
 | `Ctrl+I` | Assistant |
 | `Ctrl+,` | Settings |
 | `Ctrl+Shift+L` | Theme |
@@ -1209,6 +1210,97 @@ Frame strip: `f1` to `f4` are the pods list at phases 0.30, 0.42, 0.54 and 0.66,
     charts are still true for their time. The other option is the current build behaviour: replace them with the
     "History was not read" card and draw nothing.
 
+## Wave 19: UX review (2026-12-01)
+
+The review is `docs/plans/ux-review-w19.md` (Top 10, By area, Quick wins). Every change is an override in the block
+"Wave 19 (2026-12-01): UX review" near the end of `index.html`, keyed on the mock state `ux19` (on by default). With
+`ux19=off` the mock draws as it was before, except the Overview pod count, which was a wrong number and is fixed for both.
+Shots are in `design/mock-shots-w19/` as `NN-name-off.png` (before) and `NN-name-on.png` (after); 1440x900 unless the
+name says 1024. A row needs an owner decision only where the last column says so.
+
+| Id | Review item | What changed | Shots | Decision |
+| --- | --- | --- | --- | --- |
+| U1 | Top 1, Narrow widths | One column-priority model for Pods: when the table is wider than its box, whole columns drop in the order Age, Node, usage bar, Namespace, Memory, CPU, Restarts, Ready, Status, so a figure is never cut. A chip "N columns hidden" sits by Columns and opens it; the Columns menu says what was hidden for width. Re-runs on resize. Under 1240 px the Assistant drawer covers the window instead of squeezing the list | 03, 14, 23, 25 | No |
+| U2 | Top 2, Quick win 1 | Overview Pods card derived from `PODS`: 10 / 15, "3 failing, 1 pending, 1 completed" (sums to 15); Objects by kind uses the same counts. A breakdown that does not sum is logged as an error. Not keyed on `ux19` | 01 | No |
+| U3 | Top 3 | Each dock tab carries a context chip. When the active terminal is on another context than the screen: in the collapsed strip "Terminal on staging-eu, not prod-payments" with Switch; in the open dock a notice in that context's colour: "This terminal is on staging-eu. You are viewing prod-payments. Commands typed here run against staging-eu." with "Switch to a prod-payments terminal" (opens a new tab, the old one stays) | 05, 16 | No |
+| U4 | Top 4, Dark mode, Quick wins 7 and 8 | Selected row: `--sheet-3` fill and a 3 px accent bar (no raspberry fill). Dark `--bad` moves from pink-red to `#EF8A6B`, so it no longer reads as the accent (Topology's red border too). Chart series use a categorical palette `--c19-0..7` with no red or pink, odd series dashed; Logs pod chips are neutral with a coloured dot. Conversation selection and dropdown selection use the same neutral fill and bar | 03, 11, 12, 27 to 30 | Protected strip, see decision 3 |
+| U5 | Top 5 | Stale or disconnected: status, ready, restarts, CPU and memory cells go to `--ink-3`, status pills become outlines, usage bars grey; CPU and Memory headers say "as of 14:02:10" (14:06:02 when disconnected) | 06 | No |
+| U6 | Top 6 | Conversations move into a header menu (`convmenu=1`). The contract is one line, "Reads only · proposes, you confirm · sends to api.example.com", with the full text in its info button; the full contract still shows in the empty and no-key states and on the first question (`asstfirst=1`) | 14, 15, 25 | No |
+| U7 | Top 7, Copy, Quick win 9 | Narrow pane: Logs, Shell, Forward, Edit, More. More holds "Ask in your AI CLI", then, set apart under "Changes the cluster, asks first", Evict… and Delete… in red (`podmore=1`). Expanded pane: everything visible, Evict and Delete on the right behind a divider. Evict has its own icon (eject). "1 restart". Protected: no More menu (nothing in it would act), the pane's note says why | 03, 04, 05, 10 | No |
+| U8 | Top 8 | Overview: four short tiles (about 72 px) in one row, then Needs attention (two thirds) beside Capacity; under 880 px the tiles go 2x2 and the panels stack. The Wave 18 skeleton tiles follow the same layout | 01, 26 | No |
+| U9 | Top 9, Quick win 6 | Sidebar counts: a neutral total and a red count of what is bad, from the same data: Nodes 4 ●1, Events 8 ●4, Pods 15 ●4 (3 failing, 1 pending; tooltip says so), Problems ●5, Argo CD and Flux their degraded or failing counts. Words ("no access") stay as they were; skeleton pills are untouched. An empty pod list now shows 0, not 15 | all | No |
+| U10 | Top 10, Quick wins 4 and 5 | Delete selected appears only once a row is ticked, as "N selected · Delete N pods… · Clear". Protected: no tick column, no bulk button, one muted line "No bulk delete on production: changes go through a pull request." (as Argo CD in Wave 17) | 02, 05 | Yes, decision 2 |
+| U11 | Hierarchy | Home and Settings drop the cluster sidebar | 17, 19 | No |
+| U12 | Hierarchy, Quick win 14 | The pane bar no longer repeats "Pod" | 03 | No |
+| U13 | Hierarchy, Quick win 13 | Metrics tab: "Now" on one row; the sample line said once under History ("Every chart below: …"); a chart from another source keeps its own line | 11, 29 | No |
+| U14 | Hierarchy, Copy | Error card holds Reconnect, Connection details and Copy error; the header Reconnect goes. Copy: "Pods are hidden because the last read can't be trusted as current." | 07 | Yes, decision 5 |
+| U15 | Hierarchy, Quick win 12 | Logs: Follow/Paused, Previous instance and Export move into the toolbar; the header no longer wraps at 1440 | 12 | No |
+| U16 | Density | Chart ticks are laid out at 11 screen px whatever the chart's scale; Memory ticks drop the unit (it is in the header). Gap labels that no longer fit their gap shorten to "no data", then hide. Topology names at 11.5 px and kinds at 10 px on screen, shortened from the middle when they do not fit; the full name stays in the tooltip and in Details | 11, 13 | No |
+| U17 | Density, Quick win 11 | Topology opens at Fit (never above 100%, `tfit=1`), centred, with a swatch legend; zooming leaves Fit and starts at 100% | 13 | No |
+| U18 | Density | The status bar shows freshness only when the header does not | 02, 17 | Yes, decision 4 |
+| U19 | Density | `rowh=28`: the Compact row setting at 28 px | 21 | Yes, decision 6 |
+| U20 | Navigation | Narrow pane: "← Pods (15)" back link | 24 | No |
+| U21 | Navigation | Sidebar collapses to icons with Ctrl+B or the Collapse button at its foot (`sbar=icons`); red counts ride on the icons | 20 | No |
+| U22 | Navigation | Settings "Context" is "This context", with the app's own dropdown (`ctxdd=1`) instead of the native select | 17, 18 | No |
+| U23 | States, Quick win 3 | Empty state agrees with the scope chip: "No pods in staging-eu … This is all namespaces, not a filter", or, scoped, names the namespaces in scope | 08 | No |
+| U24 | States, Quick win 4 | Hint bar lists only keys that act now: loading (Ctrl+K, ?), timed out (F5), empty (N), disconnected, no selection, a selection; protected drops S and Del | 02, 07, 08 | No |
+| U25 | Wave 18 open questions | `crest=neutral` draws the neutral crest for comparison; raspberry stays the default | 22 | Yes, decision 1 |
+| U26 | Copy, Quick win 10 | "Ask in your AI CLI" everywhere; "Add payments-gateway pods"; Metrics source helper follows the selected segment; External URL carries a "later" tag and a reason; Topology warning shortened to "Not fully ready: 1 of 3 ready. The reasons are in Events and Logs." | 10, 12, 13, 17 | No |
+| U27 | Accessibility | Logs histogram gets a time axis and a legend (lines per 10 s, has an error line, tallest bar); chart series dashed in turn, with matching legend swatches | 11, 12 | No |
+| U28 | Accessibility | Tab and dock-tab × get 24 px hit areas (pane Expand and Close were 28 px already) | 02 | No |
+| U29 | Narrow widths | The list filter collapses to an icon when the header row is under 860 px; `/` or a click opens it | 23, 24 | No |
+| U30 | Narrow widths | Dock tab names shorten from the middle; the context is in the chip, so it stays visible | 16, 23 | No |
+| U31 | Polish | `deleted=<pod index>`: the row stays, struck through, with "Delete sent 14:07:12 · waiting for the watch to confirm" | 09 | No |
+| U32 | Polish | Pod fact rows get a "Copy as kubectl" button on hover (the exact `kubectl … -o jsonpath` command) | 10 | No |
+
+Build-only, not drawn: focus trapped and restored in the pane, drawer and dialogs (review Accessibility); the Metrics
+range remembered per context (Polish); Ctrl+J opening or focusing a terminal on the current context (Top 3); the
+breakdown-sums-to-total check as an app test (Top 2); the column-priority model on every list, not only Pods (Top 1);
+the bulk bar's per-pod confirmation flow (unchanged from today).
+
+### Mock states and deep links
+
+- `ux19=on|off` (Mock states: "Wave 19 UX review"), `rowh=37|28`, `crest=raspberry|neutral` (both also in the panel).
+- `podmore=1`, `convmenu=1`, `asstfirst=1`, `ctxdd=1`, `sbar=icons`, `deleted=<pod index>`, `tfit=1|` (empty: at the
+  zoom level).
+- Examples: `#screen=pods&sel=payments-gateway-66b4d7c8f-lm5sd&podmore=1`, `#screen=pods&ctx=prod-payments&dock=1`,
+  `#screen=pods&drawer=1&asst=ok&convmenu=1`, `#screen=settings&setPane=context&ctxdd=1`, `#screen=pods&deleted=6`,
+  `#screen=pods&fresh=stale`, `#screen=pods&load=label&crest=neutral`, and any of these with `&ux19=off` for before.
+- Every Wave 18 deep link still works with `ux19` on (`load=label`, `load=partial`, `sel=…&load=label`,
+  `topo=connecting`, `asst=working` were checked, no console errors).
+
+### Shots (`design/mock-shots-w19/`, each `-off` and `-on`)
+
+01 Overview; 02 Pods; 03 pod pane; 04 More menu open; 05 protected Pods with pane; 06 stale; 07 timed out;
+08 empty; 09 delete sent; 10 pod expanded; 11 pod Metrics; 12 Logs; 13 Topology; 14 Assistant; 15 Assistant
+conversations; 16 dock on another context; 17 Settings > This context; 18 its dropdown; 19 Home; 20 icon sidebar;
+21 compact rows; 22 neutral crest; 23 Pods at 1024; 24 pod pane at 1024; 25 Assistant at 1024; 26 Overview at 1024;
+27 to 30 dark: Overview, pod pane, pod Metrics, Logs.
+
+### Owner decisions (recommendation first)
+
+1. **Crest colour (U25).** The owner approved the raspberry lead in Wave 18 and it stays the default. The review
+   recommends a neutral crest, because a raspberry shimmer next to the raspberry selection and pink-ish error colour
+   adds to finding 4. Now that U4 takes raspberry off the selected row and off dark `--bad`, the collision is smaller.
+   Recommended: keep raspberry. Alternative: neutral (`crest=neutral`, shot 22).
+2. **Bulk delete on a protected context (U10).** UXW12-2/3 drew it "off with the reason"; the review and the Wave 17
+   Argo CD precedent say no ticks and one muted line. Recommended: no ticks, one line (drawn), because a disabled
+   control with nothing to do is a dead control. Alternative: keep the disabled button with its reason.
+3. **Protected strip colour (U4).** Drawn neutral (sheet fill, lock, a bar in the context's own colour), because the
+   accent-soft strip read as a selection or an error. Recommended: neutral. Alternative: keep the raspberry strip.
+4. **Status bar freshness (U18).** Drawn hidden whenever the header already says it (lists, Overview), shown on
+   screens without a header line (Settings, Home). Recommended: as drawn. Alternative: always show it, as today.
+5. **Error card copy (U14).** The review's line says "the last read", which fits a watch that dropped but not a first
+   read that never answered (the timeout state). Recommended: the review's line for a dropped watch, and "Pods are
+   hidden because the API server has not answered yet." for a first read. Drawn: the review's line as written.
+6. **Row height (U19).** Recommended: make 28 px the Compact setting and keep today's height as the default until the
+   owner has looked at shot 21. Alternative: make 28 px the default.
+7. **Filter collapse (U29).** W14 put the filter in the header. Recommended: collapse it to an icon only when the header
+   row is narrow (drawn), so it stays where W14 put it. Alternative: leave it full width and let the header wrap.
+8. **Topology text (U16).** At 11.5 screen px some names shorten from the middle at Fit. Recommended: as drawn, with
+   the full name in the tooltip and Details. Alternative: keep the old 12 user-unit text, which is smaller than 9 px
+   at Fit.
+
 ## Limitations of the mock
 
 - Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"
@@ -1219,9 +1311,10 @@ Frame strip: `f1` to `f4` are the pods list at phases 0.30, 0.42, 0.54 and 0.66,
   Send test are disabled). The mock opens a screen from the URL hash for review,
   for example `#screen=incident&inc=i4&twin=paused&mode=eks&theme=dark`, `#screen=incident&inc=i2&twin=nomodel`,
   `#screen=incident&inc=i2&invrun=1`, `#screen=incident&inc=i1&propst=moved`, `#screen=twin&twin=off`, `&rules=later`.
-- Counts in the sidebar are fixed numbers; in the app every count comes from `lensai-api` (rule C5).
-- Not drawn: the exec-plugin sign-in flow itself, the column picker, and a detail body for
-  ServiceAccounts/RoleBindings beyond facts. The keyboard `L S Y Del` shortcuts work on Pods only.
+- Counts in the sidebar are fixed numbers (Wave 19 derives the red counts from the mock data); in the app every count comes from `lensai-api` (rule C5).
+- Not drawn: the exec-plugin sign-in flow itself, and a detail body for
+  ServiceAccounts/RoleBindings beyond facts. The column picker is drawn on Pods (Memory, Node, Age, and since Wave 19 the
+  columns hidden for width). The keyboard `L S Y Del` shortcuts work on Pods only.
 - The Helm screen's detail pane always shows one of four fixed releases; a rollback or uninstall
   changes what the list shows for the rest of the page's life, and any Helm selector change
   resets that. Topology nodes are fixed fictional data; clicking one shows its edges.
