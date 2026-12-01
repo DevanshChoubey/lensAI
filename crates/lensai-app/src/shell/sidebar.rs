@@ -9,6 +9,7 @@
 
 use super::ContextView;
 use super::fit::mid_label;
+use super::nav_rows;
 pub use super::ops_nav::OpsScreen;
 use crate::theme::{self, Palette, Theme, icons};
 use egui::{
@@ -16,7 +17,7 @@ use egui::{
     WidgetInfo, WidgetType,
 };
 use lensai_core::KindList;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Tooltip on everything drawn from the mock that a later wave builds.
 pub const NOT_BUILT: &str = "Not built yet";
@@ -388,9 +389,21 @@ pub(super) enum SidebarAction {
     OpenPalette,
     /// A context was picked in the switcher the card opens (UXR-C3).
     Switch(super::switcher::SwitcherPick),
+    /// The Collapse or Expand button was clicked (U21).
+    ToggleIcons,
 }
 
-/// Draws the sidebar into `ui` (already inside its 232 px panel).
+/// What the sidebar draws besides the fixed navigation.
+pub(super) struct SidebarState<'a> {
+    /// The icon layout (Ctrl+B, U21).
+    pub compact: bool,
+    /// The counts the engine gave, by entry (U9), Problems included.
+    pub counts: &'a BTreeMap<NavItem, super::chrome::NavCount>,
+    /// The Problems count is not read yet: a shimmer pill, never a 0.
+    pub problems_reading: bool,
+}
+
+/// Draws the sidebar into `ui` (already inside its panel, 232 px, or 52 px in the icon layout).
 pub(super) fn show(
     ui: &mut Ui,
     theme: &Theme,
@@ -398,17 +411,21 @@ pub(super) fn show(
     context: Option<&ContextView>,
     current: NavItem,
     collapsed: &BTreeSet<&'static str>,
-    (problems, problems_reading): (Option<usize>, bool),
+    state: &SidebarState<'_>,
 ) -> Vec<SidebarAction> {
     let palette = &theme.palette;
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing.y = 2.0;
-    let card = context_card(ui, theme, context);
+    let card = if state.compact {
+        compact_card(ui, theme, context)
+    } else {
+        context_card(ui, theme, context)
+    };
     let open = context.map(|c| &c.id);
     if let Some(pick) = super::switcher::show(ui, theme, &card, contexts, open) {
         actions.push(SidebarAction::Switch(pick));
     }
-    if go_to_button(ui, palette) {
+    if go_to_button(ui, palette, state.compact) {
         actions.push(SidebarAction::OpenPalette);
     }
     ScrollArea::vertical()
@@ -417,24 +434,57 @@ pub(super) fn show(
             // The mock's nav rows are 28.8 px apart with no gap (`.nav a`).
             ui.spacing_mut().item_spacing.y = 0.0;
             for (group, items) in NAV_GROUPS {
-                let closed = collapsed.contains(group);
-                if group_header(ui, palette, group, closed) {
-                    actions.push(SidebarAction::ToggleGroup(group));
-                }
-                if closed {
-                    continue;
+                if state.compact {
+                    nav_rows::icon_divider(ui, palette);
+                } else {
+                    let closed = collapsed.contains(group);
+                    if group_header(ui, palette, group, closed) {
+                        actions.push(SidebarAction::ToggleGroup(group));
+                    }
+                    if closed {
+                        continue;
+                    }
                 }
                 for item in *items {
-                    let is_problems = *item == NavItem::Problems;
-                    let badge = is_problems.then_some(problems).flatten();
-                    let reading = is_problems && problems_reading && badge.is_none();
-                    if nav_row(ui, palette, *item, *item == current, (badge, reading)) {
+                    let reading = *item == NavItem::Problems
+                        && state.problems_reading
+                        && !state.counts.contains_key(item);
+                    let shown = nav_rows::RowCount {
+                        count: state.counts.get(item),
+                        reading,
+                    };
+                    let row = (*item, *item == current);
+                    if nav_rows::nav_row(ui, palette, row, shown, state.compact) {
                         actions.push(SidebarAction::Open(*item));
                     }
                 }
             }
+            if nav_rows::collapse_button(ui, palette, state.compact) {
+                actions.push(SidebarAction::ToggleIcons);
+            }
         });
     actions
+}
+
+/// The icon layout's context card: the context's colour swatch alone (`w19-sbi .nav-ctx`). It
+/// opens the switcher like the full card.
+fn compact_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) -> egui::Response {
+    let p = &theme.palette;
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
+    let radius = theme.radii.l;
+    ui.painter().rect_filled(rect, radius, p.sheet);
+    ui.painter()
+        .rect_stroke(rect, radius, Stroke::new(1.0, p.line), StrokeKind::Inside);
+    let swatch = egui::Rect::from_center_size(rect.center(), Vec2::splat(12.0));
+    ui.painter()
+        .rect_filled(swatch, 3, context.map_or(p.none, |c| c.color));
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Switch context (C)"));
+    ui.add_space(6.0);
+    match context {
+        Some(c) => response.on_hover_text(format!("{}\nSwitch context (C)", c.full)),
+        None => response.on_hover_text("Switch context (C)"),
+    }
 }
 
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
@@ -515,16 +565,24 @@ fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) -> eg
     card
 }
 
-/// The "Go to" row with its `Ctrl K` key cap. True when clicked.
-fn go_to_button(ui: &mut Ui, p: &Palette) -> bool {
+/// The "Go to" row with its `Ctrl K` key cap (an icon alone in the icon layout). True when
+/// clicked.
+fn go_to_button(ui: &mut Ui, p: &Palette, compact: bool) -> bool {
+    let text = if compact {
+        icons::MAGNIFYING_GLASS.to_owned()
+    } else {
+        format!("{}  Go to", icons::MAGNIFYING_GLASS)
+    };
     let response = ui.add(
-        egui::Button::new(
-            RichText::new(format!("{}  Go to", icons::MAGNIFYING_GLASS)).color(p.ink_3),
-        )
-        .frame(false)
-        .min_size(Vec2::new(ui.available_width(), 28.0)),
+        egui::Button::new(RichText::new(text).color(p.ink_3))
+            .frame(false)
+            .min_size(Vec2::new(ui.available_width(), 28.0)),
     );
-    crate::keymap::view::paint_kbd_trailing(ui, p, response.rect, "Ctrl K");
+    if compact {
+        response.clone().on_hover_text("Go to (Ctrl K)");
+    } else {
+        crate::keymap::view::paint_kbd_trailing(ui, p, response.rect, "Ctrl K");
+    }
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Go to"));
     response.clicked()
 }
@@ -549,111 +607,6 @@ fn group_header(ui: &mut Ui, p: &Palette, name: &str, closed: bool) -> bool {
         WidgetInfo::selected(WidgetType::Button, true, !closed, format!("{name} group"))
     });
     response.clicked()
-}
-
-fn nav_row(
-    ui: &mut Ui,
-    theme_palette: &Palette,
-    item: NavItem,
-    current: bool,
-    (badge, reading): (Option<usize>, bool),
-) -> bool {
-    let p = theme_palette;
-    let enabled = item.is_built();
-    let size = Vec2::new(ui.available_width(), 28.8);
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let (rect, response) = ui.allocate_exact_size(size, sense);
-    // While the count is not read, the pill is a shimmer bar, never a 0 (Wave 18); the name says so.
-    let name = if reading {
-        format!("{}, count not read yet", item.title())
-    } else {
-        item.title().to_owned()
-    };
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, current, &name));
-    if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
-        if current {
-            painter.rect_filled(rect, 7, p.sheet);
-            painter.rect_stroke(rect, 7, Stroke::new(1.0, p.line), StrokeKind::Inside);
-        } else if response.hovered() && enabled {
-            painter.rect_filled(rect, 7, p.sheet_3);
-        }
-        let dim = if enabled { 1.0 } else { 0.5 };
-        let icon_color = if current { p.accent } else { p.ink_3 };
-        let text_color = if current || response.hovered() && enabled {
-            p.ink
-        } else {
-            p.ink_2
-        };
-        let font = if current {
-            theme::semibold_font(13.0)
-        } else {
-            egui::FontId::proportional(13.0)
-        };
-        painter.text(
-            rect.left_center() + Vec2::new(10.0, 0.0),
-            egui::Align2::LEFT_CENTER,
-            item.icon(),
-            egui::FontId::proportional(16.0),
-            icon_color.gamma_multiply(dim),
-        );
-        painter.text(
-            rect.left_center() + Vec2::new(35.0, 0.0),
-            egui::Align2::LEFT_CENTER,
-            item.title(),
-            font,
-            text_color.gamma_multiply(dim),
-        );
-        if let Some(count) = badge {
-            problems_badge(painter, p, rect, count);
-        }
-        if reading {
-            crate::skeleton::bar_in(ui, reading_pill(rect));
-        }
-    }
-    if enabled {
-        response.clicked()
-    } else {
-        response.on_hover_text(NOT_BUILT);
-        false
-    }
-}
-
-/// Where the shimmer pill of an unread count goes: the badge's place at the row's right edge.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn reading_pill(rect: egui::Rect) -> egui::Rect {
-    egui::Rect::from_min_size(
-        egui::pos2(rect.right() - 10.0 - 24.0, rect.center().y - 9.0),
-        Vec2::new(24.0, 18.0),
-    )
-}
-
-/// `.nav a .count.bad`: the number in a red pill at the row's right edge. Zero draws nothing:
-/// "no problems" is the absence of a badge, not a "0" (the mock shows the pill only when bad).
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn problems_badge(painter: &egui::Painter, p: &Palette, rect: egui::Rect, count: usize) {
-    if count == 0 {
-        return;
-    }
-    let galley = painter.layout_no_wrap(count.to_string(), theme::semibold_font(11.5), p.bad);
-    let size = Vec2::new((galley.size().x + 12.0).max(18.0), 18.0);
-    let pill = egui::Rect::from_min_size(
-        egui::pos2(rect.right() - 10.0 - size.x, rect.center().y - size.y / 2.0),
-        size,
-    );
-    painter.rect_filled(pill, 9, p.bad_soft);
-    painter.galley(
-        egui::pos2(
-            pill.center().x - galley.size().x / 2.0,
-            pill.center().y - galley.size().y / 2.0,
-        ),
-        galley,
-        p.bad,
-    );
 }
 
 #[cfg(test)]

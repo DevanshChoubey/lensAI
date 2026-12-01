@@ -239,7 +239,7 @@ fn list_row(ui: &mut Ui, p: &Palette, label: &str, names: &[String]) {
 fn not_ready_notice(node: &TopologyNode) -> Option<String> {
     match node.tone {
         Tone::Bad | Tone::Warn => Some(format!(
-            "Not fully ready: {}. Red edges lead to something that is not fully ready. This shows where readiness is short, not why. ",
+            "Not fully ready: {}. The reasons are in",
             node.readiness.label()
         )),
         Tone::Ok | Tone::Idle => None,
@@ -263,18 +263,17 @@ fn notice(ui: &mut Ui, p: &Palette, tone: Tone, text: &str, out: &mut Vec<Reques
                 ui.spacing_mut().item_spacing.x = 12.0;
                 ui.label(RichText::new(theme::icons::WARNING).size(18.0).color(ink));
                 ui.vertical(|ui| {
-                    ui.add(Label::new(RichText::new(text).color(p.ink)).wrap());
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 3.0;
+                        ui.label(RichText::new(text).color(p.ink));
                         links(ui, p, out);
-                        ui.label(RichText::new("hold the reasons.").color(p.ink));
                     });
                 });
             });
         });
 }
 
-/// "Events and the pods' Logs", with Events a link where the app can go there.
+/// "Events and Logs." with Events a link where the app can go there.
 fn links(ui: &mut Ui, p: &Palette, out: &mut Vec<Request>) {
     let events = ui.add(
         Label::new(RichText::new("Events").color(p.info))
@@ -287,7 +286,7 @@ fn links(ui: &mut Ui, p: &Palette, out: &mut Vec<Request>) {
     if events.clicked() && NavItem::Events.is_built() {
         out.push(Request::Open(Target::Screen(NavItem::Events)));
     }
-    ui.label(RichText::new("and the pods' Logs").color(p.ink));
+    ui.label(RichText::new("and Logs.").color(p.ink));
 }
 
 /// Why a stand-in box is on the canvas: the kind that could not be read, or the objects the cap

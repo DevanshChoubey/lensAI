@@ -119,6 +119,12 @@ fn is_running_ready(pod: &PodRow) -> bool {
         && pod.ready.ready == pod.ready.total
 }
 
+/// Whether a pod counts as not ready in the Overview's kinds table and the sidebar's red count:
+/// not running with every container ready, and not a finished (`Succeeded`) pod.
+pub(super) fn pod_not_ready(pod: &PodRow) -> bool {
+    !matches!(pod.phase, PodPhase::Succeeded) && !is_running_ready(pod)
+}
+
 /// Pods running with every container ready, out of all pods; `unmet` counts the others by
 /// status word (`3 CrashLoopBackOff`), most first.
 pub(super) fn pods_running(input: &Input<'_, PodRow>, narrowed: bool) -> Count {
@@ -200,14 +206,7 @@ fn entry(
 /// The kind rows that are not a generic list: pods, deployments and secrets.
 pub(super) fn pods_entry(input: &Input<'_, PodRow>, narrowed: bool) -> KindCount {
     let (state, snapshot) = state_of(input, narrowed);
-    let not_ready = snapshot.map(|s| {
-        to_u32(
-            s.value
-                .iter()
-                .filter(|p| !matches!(p.phase, PodPhase::Succeeded) && !is_running_ready(p))
-                .count(),
-        )
-    });
+    let not_ready = snapshot.map(|s| to_u32(s.value.iter().filter(|p| pod_not_ready(p)).count()));
     entry(
         ResourceKind::Pod,
         state,

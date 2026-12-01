@@ -114,10 +114,8 @@ fn frames_context_switches_panel_settings_and_the_lock_never_reach_the_model_and
     ctrl(&mut h, egui::Key::I);
     ctrl(&mut h, egui::Key::Comma);
     frames(&mut h, 10);
-    h.get_all_by_label("Namespaces")
-        .next()
-        .expect("a sidebar entry")
-        .click();
+    // Wave 19 U11: Settings drops the sidebar, so the way out is a tab.
+    h.get_by_label("Namespaces tab").click();
     h.run_steps(3);
     assert_eq!(handle.calls(), 0, "after the panel and Settings");
 

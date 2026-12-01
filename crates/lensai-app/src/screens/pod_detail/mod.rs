@@ -208,6 +208,9 @@ pub struct PodDetailScreen {
     page: pane::Page,
     /// The Metrics tab: nothing is asked until it is first shown.
     metrics: metrics_tab::MetricsTab,
+    /// How many pods the list the pane came from has, for the back link's "(15)". `None` says
+    /// nothing rather than guess.
+    list_count: Option<usize>,
 }
 
 impl PodDetailScreen {
@@ -244,6 +247,7 @@ impl PodDetailScreen {
             logs_container: None,
             page: pane::Page::PAGE,
             metrics: metrics_tab::MetricsTab::default(),
+            list_count: None,
             target,
         }
     }
@@ -251,6 +255,12 @@ impl PodDetailScreen {
     /// The pod this screen is about.
     pub fn target(&self) -> &ObjectRef {
         &self.target
+    }
+
+    /// Tells the pane how many pods its list has, for the back link "Pods (15)" shown when the
+    /// pane covers the list (Wave 19, U20). `None` leaves the count out.
+    pub fn set_list_count(&mut self, count: Option<usize>) {
+        self.list_count = count;
     }
 
     /// The selected tab.
@@ -462,8 +472,10 @@ impl PodDetailScreen {
                     pill(ui, &p, pod_tone(&row.phase, &row.status), &row.status);
                     ui.label(
                         RichText::new(format!(
-                            "{}/{} ready, {} restarts, {age}",
-                            row.ready.ready, row.ready.total, row.restarts
+                            "{}/{} ready, {}, {age}",
+                            row.ready.ready,
+                            row.ready.total,
+                            restarts_words(row.restarts)
                         ))
                         .color(p.ink_3),
                     );
@@ -485,9 +497,15 @@ impl PodDetailScreen {
         }
     }
 
-    /// The actions. Logs, Shell, Forward, Edit and Delete are real; Evict is in the mock
-    /// and not built, so it is dimmed. Shell and Delete are off on a production context with the
-    /// A11 reason the API gives (rule A11; the UI decides nothing itself).
+    /// The actions. Logs, Shell, Forward, Edit and Delete are real; Evict is in the mock and not
+    /// wired, so it is dimmed ("Ask in your AI CLI" is hidden until the handoff exists). Shell and Delete are off on a production
+    /// context with the A11 reason the API gives (rule A11; the UI decides nothing itself).
+    ///
+    /// Wave 19, U7: in the narrow pane the row is Logs, Shell, Forward, Edit and More; More holds,
+    /// under "Changes the cluster, asks first", Evict and Delete. In
+    /// the expanded pane all of them show, Evict and Delete at the right behind a divider. On a
+    /// protected context nothing in More would act, so there is no More menu and no Evict or
+    /// Delete: a note under the buttons says why.
     fn actions(
         &mut self,
         ui: &mut Ui,
@@ -505,12 +523,14 @@ impl PodDetailScreen {
         } else {
             refusal_for(api, &self.target.context, ChangeKind::PodExec)
         };
+        let protected_note = refusal_for(api, &self.target.context, ChangeKind::DeletePod);
         let delete_off = if reading {
             wait.clone()
         } else {
-            refusal_for(api, &self.target.context, ChangeKind::DeletePod)
+            protected_note.clone()
         };
-        ui.horizontal_wrapped(|ui| {
+        let narrow = self.page.narrow;
+        let row = |ui: &mut Ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let logs = action(
                 ui,
@@ -556,48 +576,94 @@ impl PodDetailScreen {
             {
                 events.push(PodDetailEvent::Edit(self.target.clone()));
             }
-            self.destructive_actions(ui, &p, (reading, delete_off.as_deref()), events);
-        });
+            if protected_note.is_some() && !reading {
+                return;
+            }
+            if narrow {
+                self.more_menu(ui, &p, (reading, delete_off.as_deref()), events);
+            } else {
+                self.expanded_actions(ui, &p, (reading, delete_off.as_deref()), events);
+            }
+        };
+        if narrow {
+            ui.horizontal_wrapped(row);
+        } else {
+            ui.horizontal(row);
+        }
+        if !reading && let Some(why) = &protected_note {
+            ui.add_space(6.0);
+            ui.label(RichText::new(why).size(12.0).color(p.ink_3));
+        }
     }
 
-    /// Evict (not built) and Delete, the two destructive buttons after the others.
-    fn destructive_actions(
+    /// The expanded pane's last buttons: at the right edge, behind a divider, Evict and Delete.
+    fn expanded_actions(
         &self,
         ui: &mut Ui,
         p: &theme::Palette,
         (reading, delete_off): (bool, Option<&str>),
         events: &mut Vec<PodDetailEvent>,
     ) {
-        // Evict has no `ResourceKind` action yet; Delete is the one destructive action built.
-        action(
-            ui,
-            p,
-            theme::icons::ARROW_SQUARE_OUT,
-            "Evict",
-            None,
-            true,
-            false,
-        )
-        .on_hover_text(if reading {
-            AVAILABLE_ONCE_READ
-        } else {
-            NOT_BUILT
+        // "Ask in your AI CLI" is not drawn: no AI CLI handoff exists in the app yet, and a control
+        // that does nothing is a dead control. Add it back here and in `more_menu` with the handoff.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            // Right to left: Delete is the right-most, then Evict, then the divider.
+            if Self::delete_button(ui, p, delete_off) {
+                events.push(PodDetailEvent::Delete(self.target.clone()));
+            }
+            evict_button(ui, p, reading);
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(10.0, 22.0), Sense::hover());
+            ui.painter()
+                .vline(rect.center().x, rect.y_range(), Stroke::new(1.0, p.line));
         });
+    }
+
+    /// The Delete button (red, with an ellipsis: it asks first). True when it was clicked.
+    fn delete_button(ui: &mut Ui, p: &theme::Palette, delete_off: Option<&str>) -> bool {
         let delete = action(
             ui,
             p,
             theme::icons::TRASH,
-            "Delete",
+            DELETE_LABEL,
             None,
             true,
             delete_off.is_none(),
         );
-        if delete
+        delete
             .on_hover_text(delete_off.unwrap_or("Delete this pod"))
             .clicked()
-        {
-            events.push(PodDetailEvent::Delete(self.target.clone()));
+    }
+
+    /// The narrow pane's More button and its menu.
+    fn more_menu(
+        &self,
+        ui: &mut Ui,
+        p: &theme::Palette,
+        (reading, delete_off): (bool, Option<&str>),
+        events: &mut Vec<PodDetailEvent>,
+    ) {
+        let button = more_button(ui, p, !reading);
+        if reading {
+            button.on_hover_text(AVAILABLE_ONCE_READ);
+            return;
         }
+        egui::Popup::menu(&button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+            .show(|ui| {
+                ui.set_min_width(240.0);
+                ui.spacing_mut().item_spacing.y = 2.0;
+                // "Ask in your AI CLI" is hidden until the AI CLI handoff exists (dead control rule).
+                ui.label(
+                    RichText::new("Changes the cluster, asks first")
+                        .size(11.5)
+                        .color(p.ink_3),
+                );
+                menu_row(ui, p, EJECT, EVICT_LABEL, true, Some(NOT_BUILT));
+                if menu_row(ui, p, theme::icons::TRASH, DELETE_LABEL, true, delete_off).clicked() {
+                    events.push(PodDetailEvent::Delete(self.target.clone()));
+                }
+            });
     }
 
     /// `.subtabs`: the four tabs, the selected one underlined.
@@ -662,6 +728,15 @@ impl PodDetailScreen {
             Stroke::new(1.0, p.line),
         );
         ui.add_space(10.0);
+    }
+}
+
+/// "1 restart", "17 restarts" (Wave 19: never "1 restarts").
+pub(super) fn restarts_words(count: u32) -> String {
+    if count == 1 {
+        "1 restart".to_owned()
+    } else {
+        format!("{count} restarts")
     }
 }
 
@@ -849,6 +924,60 @@ fn action(
     }
 }
 
+/// The label of the Evict button and menu row: it asks first, so it ends in an ellipsis.
+const EVICT_LABEL: &str = "Evict\u{2026}";
+/// The label of the Delete button and menu row.
+const DELETE_LABEL: &str = "Delete\u{2026}";
+use egui_phosphor::regular::{DOTS_THREE, EJECT};
+
+/// The Evict button: its own icon (eject). Evict has no change kind in the API yet, so it is
+/// dimmed with the reason.
+fn evict_button(ui: &mut Ui, p: &theme::Palette, reading: bool) {
+    action(ui, p, EJECT, EVICT_LABEL, None, true, false).on_hover_text(if reading {
+        AVAILABLE_ONCE_READ
+    } else {
+        NOT_BUILT
+    });
+}
+
+/// The More button: dots and a caret. Opens the menu of the actions that do not fit the narrow pane.
+fn more_button(ui: &mut Ui, p: &theme::Palette, enabled: bool) -> Response {
+    action(ui, p, DOTS_THREE, "More", None, false, enabled)
+}
+
+/// One row of the More menu. `off` is why it does nothing, or `None` when it acts.
+fn menu_row(
+    ui: &mut Ui,
+    p: &theme::Palette,
+    icon: &str,
+    label: &str,
+    danger: bool,
+    off: Option<&str>,
+) -> Response {
+    let enabled = off.is_none();
+    let ink = if danger { p.bad } else { p.ink };
+    let ink = if enabled {
+        ink
+    } else {
+        ink.gamma_multiply(0.5)
+    };
+    let text = RichText::new(format!("{icon}  {label}"))
+        .size(13.0)
+        .color(ink);
+    let response = ui.add_enabled(
+        enabled,
+        Button::new(text)
+            .frame(false)
+            .min_size(Vec2::new(ui.available_width().max(240.0), 28.0))
+            .wrap_mode(egui::TextWrapMode::Extend),
+    );
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label));
+    match off {
+        Some(why) => response.on_disabled_hover_text(why),
+        None => response,
+    }
+}
+
 /// A tab's content: inset like the header and no wider than the page's content column.
 fn body(ui: &mut Ui, page: pane::Page, content: impl FnOnce(&mut Ui)) {
     Frame::new()
@@ -879,3 +1008,5 @@ mod tests;
 mod tests_metrics;
 #[cfg(test)]
 mod tests_w18;
+#[cfg(test)]
+mod tests_w19;

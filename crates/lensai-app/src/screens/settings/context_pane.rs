@@ -34,6 +34,31 @@ const PROXY_RULE: &str =
 const EXTERNAL_LATER: &str = "A later step: a URL you type for this context (Thanos, Mimir, a \
      hosted Prometheus). The Offline switch will block it.";
 
+/// The line under the control about External URL, which is a later step (the mock's `.tag19`).
+const EXTERNAL_HELP: &str = "External URL (later): a URL you type for this context (Thanos, Mimir, a \
+     hosted Prometheus). The Offline switch will block it.";
+
+/// What the selected segment of the Metrics source control does, in the context's words.
+fn source_help(current: &ContextMetrics) -> String {
+    let name = &current.name;
+    match &current.view.setting {
+        MetricsSource::Auto => format!(
+            "Auto: lensAI looks for a Prometheus Service in {name} and asks you to confirm it \
+             before any chart is drawn."
+        ),
+        MetricsSource::InCluster {
+            namespace, service, ..
+        } => format!(
+            "In-cluster Service: history comes from {namespace}/{service}, the Service you \
+             confirmed."
+        ),
+        MetricsSource::Off => format!(
+            "Off: no Prometheus is looked for or queried on {name}. \"Now\" figures from \
+             metrics-server are not affected."
+        ),
+    }
+}
+
 /// Why the In-cluster choice is not a button of its own.
 const PICK_BELOW: &str = "Use a Service found by Auto: confirm it in the card below.";
 
@@ -108,19 +133,20 @@ pub(super) fn show(
     row(
         ui,
         theme,
-        "Context",
-        "These settings belong to one context.",
+        "This context",
+        "The settings on this page apply to the context picked here only.",
         |ui| {
-            egui::ComboBox::from_id_salt("settings-context")
-                .selected_text(&current.name)
-                .width(260.0)
-                .show_ui(ui, |ui| {
-                    for m in view.metrics {
-                        if ui.selectable_label(m.id == current.id, &m.name).clicked() {
-                            picked = Some(m.id.0.clone());
-                        }
-                    }
-                });
+            let names: Vec<&str> = view.metrics.iter().map(|m| m.name.as_str()).collect();
+            let at = view
+                .metrics
+                .iter()
+                .position(|m| m.id == current.id)
+                .unwrap_or(0);
+            if let Some(index) = widgets::dropdown(ui, theme, "Context", at, &names)
+                && let Some(m) = view.metrics.get(index)
+            {
+                picked = Some(m.id.0.clone());
+            }
         },
     );
     if let Some(id) = picked {
@@ -134,13 +160,11 @@ pub(super) fn show(
          are never mixed in one figure.",
         |ui| {
             mode(ui, theme, current, actions);
-            ui.label(
-                RichText::new(
-                    "Auto finds a Service and asks you to confirm it. External URL is a later step.",
-                )
-                .size(12.0)
-                .color(theme.palette.ink_3),
-            );
+            let hint = |ui: &mut Ui, text: String| {
+                ui.label(RichText::new(text).size(12.0).color(theme.palette.ink_3));
+            };
+            hint(ui, source_help(current));
+            hint(ui, EXTERNAL_HELP.to_owned());
             if let Some(note) = view.note {
                 ui.label(RichText::new(note).color(theme.palette.ink_2));
             }
@@ -179,7 +203,7 @@ fn mode(ui: &mut Ui, theme: &Theme, current: &ContextMetrics, actions: &mut Vec<
             off: None,
         },
     ];
-    match widgets::seg_items(ui, theme, &items, None) {
+    match widgets::seg_items_tagged(ui, theme, &items, None, &[(2, "later")]) {
         Some(0) => actions.push(Action::MetricsSource(
             current.id.clone(),
             MetricsSource::Auto,

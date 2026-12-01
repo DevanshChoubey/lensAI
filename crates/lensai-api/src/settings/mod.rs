@@ -311,6 +311,7 @@ fn parse(text: &str) -> State {
         theme: read_enum(&doc, "appearance", "theme", d.theme, &mut issues),
         text_size: read_enum(&doc, "appearance", "text_size", d.text_size, &mut issues),
         density: read_enum(&doc, "appearance", "density", d.density, &mut issues),
+        compact_rows: read_bool(&doc, "appearance", "compact_rows", &mut issues),
         reduce_motion: read_enum(
             &doc,
             "appearance",
@@ -470,7 +471,8 @@ fn key_item<T: SettingValue>(v: &T) -> Item {
     value(v.key())
 }
 
-fn write_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Result<(), String> {
+/// The `[appearance]` keys.
+fn write_appearance(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Result<(), String> {
     set(
         doc,
         ("appearance", "theme"),
@@ -491,10 +493,21 @@ fn write_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Resul
     )?;
     set(
         doc,
+        ("appearance", "compact_rows"),
+        (&old.compact_rows, &new.compact_rows),
+        |on| value(*on),
+    )?;
+    set(
+        doc,
         ("appearance", "reduce_motion"),
         (&old.reduce_motion, &new.reduce_motion),
         key_item::<ReduceMotion>,
     )?;
+    Ok(())
+}
+
+fn write_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Result<(), String> {
+    write_appearance(doc, old, new)?;
     set(
         doc,
         ("clusters", "protected"),

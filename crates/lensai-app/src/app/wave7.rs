@@ -598,6 +598,7 @@ impl Running {
             Change::Theme(v) => self.write(|s| s.theme = *v),
             Change::TextSize(v) => self.write(|s| s.text_size = *v),
             Change::Density(v) => self.write(|s| s.density = *v),
+            Change::CompactRows(v) => self.write(|s| s.compact_rows = *v),
             Change::ReduceMotion(v) => self.write(|s| s.reduce_motion = *v),
             Change::LockAfter(v) => self.write(|s| s.lock_after = *v),
             Change::Provider(v) => self.write(|s| s.assistant.provider = Some(*v)),
@@ -683,6 +684,9 @@ impl Running {
             ctx.set_zoom_factor(zoom_for(applied.text_size));
         }
         crate::screens::table::set_density(ctx, applied.density);
+        // Wave 19, U19: the saved "Compact rows (28 px)" choice, read from the store like the others.
+        let compact = self.api.settings_store().settings().compact_rows;
+        crate::screens::table::set_dense(ctx, compact);
         // Reduce motion (Wave 18): the saved choice, resolved with what the platform reports.
         let motion = self.api.settings_store().settings().reduce_motion;
         self.shell

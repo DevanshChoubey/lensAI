@@ -129,7 +129,10 @@ fn searching_the_switcher_and_pressing_enter_switches_to_the_first_match() {
     let mut h = harness(long_fixture(LONG[0]));
     h.get_by_label("Switch context (C)").click();
     h.run();
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    // Wave 20: the header has its namespace field too; the switcher's search holds the focus.
+    h.get_all_by_role(egui::accesskit::Role::TextInput)
+        .find(|n| n.accesskit_node().is_focused())
+        .expect("the switcher search has the focus")
         .type_text("orders");
     h.run();
     assert_eq!(h.query_all_by_label("Switch to orders").count(), 2);

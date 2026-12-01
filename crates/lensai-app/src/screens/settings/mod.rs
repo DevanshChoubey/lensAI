@@ -16,6 +16,8 @@ pub(crate) mod widgets;
 mod tests;
 #[cfg(test)]
 mod tests_context;
+#[cfg(test)]
+mod tests_w19;
 
 use super::assistant::{NoticeTone, notice};
 use crate::shell::ClockZone;
@@ -67,7 +69,7 @@ impl Pane {
         match self {
             Self::Appearance => "Appearance",
             Self::Clusters => "Clusters",
-            Self::Context => "Context",
+            Self::Context => "This context",
             Self::Assistant => "Assistant",
             Self::Mcp => "MCP server",
             Self::Agent => "Agent access",
@@ -151,6 +153,8 @@ pub(crate) enum Change {
     Theme(ThemeChoice),
     TextSize(TextSize),
     Density(Density),
+    /// "Compact rows (28 px)" (Wave 19, U19).
+    CompactRows(bool),
     /// Reduce motion (Wave 18): Follow system, Reduce or Full motion.
     ReduceMotion(ReduceMotion),
     LockAfter(LockAfter),

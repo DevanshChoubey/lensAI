@@ -2,7 +2,7 @@
 //! the control plane's version. Each is the engine's [`Count`] named in words; a count that was
 //! not counted shows a word, never a number (rule A1).
 
-use super::layout::sheet;
+use super::layout::sheet_padded;
 use super::words::{Figure, figure};
 use crate::theme::{self, Palette, Theme};
 use egui::{Align2, CornerRadius, FontId, RichText, Sense, Ui, vec2};
@@ -21,6 +21,9 @@ pub(super) enum Health {
     /// No verdict: the count is missing or partial.
     Neutral,
 }
+
+/// The least height of a tile in points (`min-height:72px`).
+pub(super) const TILE_HEIGHT: f32 = 72.0;
 
 /// What one card shows.
 struct Card<'a> {
@@ -166,32 +169,51 @@ fn tint(p: &Palette, health: Health) -> (egui::Color32, egui::Color32) {
     }
 }
 
+/// A short tile (`.ov19 .panel.stat`, about 72 px): the icon box at the left, the figure and the
+/// label on one row, the small line under them.
 fn stat(ui: &mut Ui, theme: &Theme, width: f32, min_height: f32, card: &Card<'_>) {
     let p = &theme.palette;
-    sheet(ui, theme, width, min_height, |ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        let (ink, soft) = tint(p, card.health);
-        let (rect, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
-        ui.painter().rect_filled(rect, CornerRadius::same(9), soft);
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            card.icon,
-            FontId::proportional(16.0),
-            ink,
-        );
-        ui.add_space(6.0);
-        let value = RichText::new(&card.figure.value).font(theme::semibold_font(24.0));
-        ui.label(if card.figure.is_number {
-            value.color(p.ink)
-        } else {
-            value.color(p.ink_3)
-        });
-        ui.label(
-            RichText::new(card.label)
-                .font(theme::semibold_font(13.0))
-                .color(p.ink_2),
-        );
-        ui.label(RichText::new(&card.detail).size(12.0).color(p.ink_3));
-    });
+    sheet_padded(
+        ui,
+        theme,
+        (width, min_height.max(TILE_HEIGHT)),
+        (14, 11),
+        |ui| {
+            let (ink, soft) = tint(p, card.health);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing = vec2(10.0, 1.0);
+                let (rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+                ui.painter().rect_filled(rect, CornerRadius::same(8), soft);
+                ui.painter().text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    card.icon,
+                    FontId::proportional(15.0),
+                    ink,
+                );
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        let value =
+                            RichText::new(&card.figure.value).font(theme::semibold_font(20.0));
+                        ui.label(if card.figure.is_number {
+                            value.color(p.ink)
+                        } else {
+                            value.color(p.ink_3)
+                        });
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(card.label)
+                                    .font(theme::semibold_font(12.5))
+                                    .color(p.ink_2),
+                            )
+                            .truncate(),
+                        );
+                    });
+                    ui.label(RichText::new(&card.detail).size(12.0).color(p.ink_3));
+                });
+            });
+        },
+    );
 }

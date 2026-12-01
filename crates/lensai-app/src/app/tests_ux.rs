@@ -55,7 +55,15 @@ fn the_pod_page_names_a_long_context_with_a_middle_cut() {
 // derived: UXR-F3: the status bar's connection word is a button ("Connection: Live").
 #[test]
 fn the_status_bar_connection_word_is_a_button() {
-    let h = long_staging();
+    // Wave 19 U18 (owner decision 4): a screen whose header row says "Live" does not repeat it in
+    // the status bar, so the button is looked for on Settings, which has no such line.
+    let mut h = long_staging();
+    assert!(
+        h.query_by_label("Connection: Live").is_none(),
+        "the header already says it"
+    );
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Comma);
+    h.run_steps(3);
     let button = h.get_by_label("Connection: Live");
     assert_eq!(
         button.accesskit_node().role(),

@@ -11,6 +11,39 @@ wave plans in `docs/plans/`.
   the metrics source card and the pod Metrics tab now say "No answer" and offer **Use port-forward
   instead** when your account may use `pods/portforward`, instead of a bare "Unreachable".
 
+### Wave 19
+
+UX review, built from the approved mock (`design/mock/NOTES.md`, "Wave 19: UX review" and "Wave 20: one
+namespace control").
+
+- **Logs:** a toolbar, and neutral container chips with a coloured dot.
+- **Topology:** opens at Fit with a legend and fixed-size text, and a shorter not-ready sentence.
+- **Settings:** "This context" with the app's own dropdown, Metrics source help per segment, and External URL
+  tagged "later". A "Compact rows (28 px)" setting, off by default.
+- **Overview:** short tiles, with Needs attention beside Capacity.
+- **Dock:** context chips on the tabs, a notice when the terminal is on another context, names shortened from
+  the middle, and a 24 px close button.
+- **Assistant:** a conversations menu and a one-line contract.
+- **Pod pane:** a More menu with Evict and Delete set apart, a back link, and Copy as kubectl. "Ask in your AI
+  CLI" stays hidden until the handoff exists. A protected context has no More, Evict or Delete, and a note says
+  why.
+- **Metrics:** Now on one row, and the shared source line shown once.
+- **Charts:** a categorical palette with no red or pink, dashed series, and 11 px ticks.
+- **Namespace control:** one control in the list header. The engine's scope is one namespace or all of them, so
+  the list picks one at a time.
+- **Pods:** column priority, a neutral selection, stale rows, no bulk delete on protected contexts, error card
+  actions, a scope-aware empty state, a delete-pending row, and the pod count in "Back to Pods (N)".
+- **Sidebar:** a neutral total and a red count of what is bad (Nodes not ready, Pods not ready with the failing
+  and pending split, Events warnings), shown only for a complete, live list. It folds to icons (Ctrl+B), and
+  Home and Settings have no sidebar.
+- **Protected contexts:** a strip across the top of the content says the context is protected. It is neutral
+  (sheet fill, a lock, a bar in the context's colour), not the accent tint.
+- **Status bar:** freshness only when the screen's header does not say it.
+- **Hint bar:** lists only the keys that act now, including N Namespaces on the Pods list.
+- **Tabs:** the close buttons have a 24 px hit area.
+- **Colours:** in the dark theme the failing colour moves off pink to `#EF8A6B`, so it no longer reads as the
+  accent.
+
 ## 0.1.4 — 2026-12-01
 
 - **Prometheus history on pods.** The pod detail has a Metrics tab. "Now" comes from metrics-server, and the

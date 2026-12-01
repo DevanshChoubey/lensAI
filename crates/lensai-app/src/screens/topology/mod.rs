@@ -44,25 +44,34 @@ use crate::theme::Theme;
 use egui::{Frame, Margin, RichText, ScrollArea, Stroke, Ui, UiBuilder, pos2};
 use lensai_core::{NamespaceScope, NodeId, TopologyOutcome, TopologyView};
 
+/// The canvas zoom (UXR-O1, U17).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Zoom {
+    /// The graph fits the pane, never above 100% (the screen opens here).
+    Fit,
+    /// A fixed scale in percent of the drawing's own size (100 is the drawing as designed).
+    Percent(u16),
+}
+
 /// What the Topology screen remembers between frames: the selected node and the zoom.
 #[derive(Debug, Clone)]
 pub struct State {
     selected: Option<NodeId>,
-    /// The canvas zoom in percent of the scale that fits the pane (100 is Fit, UXR-O1).
-    zoom: u16,
+    zoom: Zoom,
 }
 
 impl Default for State {
     fn default() -> Self {
         Self {
             selected: None,
-            zoom: FIT,
+            zoom: Zoom::Fit,
         }
     }
 }
 
-/// The zoom that fits the graph to the pane (the mock's `tzoom` of 100).
-const FIT: u16 = 100;
+/// The scale zooming starts from when it leaves Fit (U17: "zooming leaves Fit and starts at
+/// 100%").
+const START: u16 = 100;
 /// One zoom step (the mock's `data-k="25"`).
 const ZOOM_STEP: u16 = 25;
 /// The zoom limits.
@@ -79,19 +88,23 @@ impl State {
         self.selected.as_ref()
     }
 
-    /// The canvas zoom in percent; 100 fits the graph to the pane.
-    pub fn zoom(&self) -> u16 {
+    /// The canvas zoom: Fit, or a fixed percentage.
+    pub fn zoom(&self) -> Zoom {
         self.zoom
     }
 
-    /// Zooms one step in (`true`) or out, within the limits.
+    /// Zooms one step in (`true`) or out, within the limits. Leaving Fit starts from 100%.
     fn step_zoom(&mut self, zoom_in: bool) {
-        let next = if zoom_in {
-            self.zoom.saturating_add(ZOOM_STEP)
-        } else {
-            self.zoom.saturating_sub(ZOOM_STEP)
+        let from = match self.zoom {
+            Zoom::Fit => START,
+            Zoom::Percent(percent) => percent,
         };
-        self.zoom = next.clamp(ZOOM_RANGE.0, ZOOM_RANGE.1);
+        let next = if zoom_in {
+            from.saturating_add(ZOOM_STEP)
+        } else {
+            from.saturating_sub(ZOOM_STEP)
+        };
+        self.zoom = Zoom::Percent(next.clamp(ZOOM_RANGE.0, ZOOM_RANGE.1));
     }
 
     /// Takes this frame's zoom keys and Esc (which closes the details).
@@ -105,7 +118,7 @@ impl State {
             match key {
                 UxAction::ZoomIn => self.step_zoom(true),
                 UxAction::ZoomOut => self.step_zoom(false),
-                UxAction::ZoomFit => self.zoom = FIT,
+                UxAction::ZoomFit => self.zoom = Zoom::Fit,
                 UxAction::ContextSwitcher | UxAction::Refresh => {}
             }
         }
@@ -363,20 +376,23 @@ fn canvas_block(
     // The mock's drawing has no margin on the right; leave one so the last card clears the panel.
     let width = ui.available_width() - 16.0;
     let height = (ui.available_height() - legend_room).max(160.0);
-    let zoom = f32::from(state.zoom) / f32::from(FIT);
+    let fit = geometry::Scale::fit(extent, width, pos2(0.0, 0.0));
+    let k = match state.zoom {
+        Zoom::Fit => fit.k,
+        Zoom::Percent(percent) => f32::from(percent) / 100.0,
+    };
     let out = ScrollArea::both()
         .id_salt("topology-canvas")
         .auto_shrink([false, true])
         .max_height(height)
         .show(ui, |ui| {
-            let fit = geometry::Scale::fit(extent, width, ui.cursor().min);
+            let scale = geometry::Scale { k, ..fit };
+            let size = scale.size(extent);
+            // The drawing sits in the middle when it is narrower than the pane (U17).
+            let room = egui::vec2(size.x.max(width), size.y);
+            let rect = ui.allocate_space(room).1;
             let scale = geometry::Scale {
-                k: fit.k * zoom,
-                ..fit
-            };
-            let rect = ui.allocate_space(scale.size(extent)).1;
-            let scale = geometry::Scale {
-                origin: rect.min,
+                origin: rect.min + egui::vec2(((width - size.x) / 2.0).max(0.0), 0.0),
                 ..scale
             };
             canvas::paint(ui, theme, view, scale, state.selected.as_ref())
@@ -391,18 +407,24 @@ fn canvas_block(
             state.step_zoom(false);
         }
     }
-    zoom_controls(ui, theme, state, shown);
+    zoom_controls(ui, theme, state, shown, geometry::percent(fit.k));
     out.inner
 }
 
 /// Zoom out, the level (click for 100%), zoom in and Fit, at the canvas's bottom left (the mock's
-/// `.topo-zoom`).
+/// `.topo-zoom`). At Fit the level says the scale Fit chose, "Fit · 76%" (`fit_percent`).
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn zoom_controls(ui: &mut Ui, theme: &Theme, state: &mut State, canvas: egui::Rect) {
+fn zoom_controls(
+    ui: &mut Ui,
+    theme: &Theme,
+    state: &mut State,
+    canvas: egui::Rect,
+    fit_percent: u16,
+) {
     let p = &theme.palette;
     let at = egui::Rect::from_min_size(
         pos2(canvas.left() + 12.0, canvas.bottom() - 36.0),
-        egui::vec2(260.0, 28.0),
+        egui::vec2(300.0, 28.0),
     );
     let mut ui = ui.new_child(UiBuilder::new().max_rect(at));
     Frame::new()
@@ -431,14 +453,12 @@ fn zoom_controls(ui: &mut Ui, theme: &Theme, state: &mut State, canvas: egui::Re
                 ) {
                     state.step_zoom(false);
                 }
-                let level = format!("{}%", state.zoom);
-                if button(
-                    ui,
-                    &level,
-                    &format!("Zoom level {level}, reset"),
-                    "Back to 100%",
-                ) {
-                    state.zoom = FIT;
+                let (level, tip) = match state.zoom {
+                    Zoom::Fit => (format!("Fit \u{b7} {fit_percent}%"), "Show at 100%"),
+                    Zoom::Percent(percent) => (format!("{percent}%"), "Back to 100%"),
+                };
+                if button(ui, &level, &format!("Zoom level {level}, reset"), tip) {
+                    state.zoom = Zoom::Percent(START);
                 }
                 if button(
                     ui,
@@ -450,22 +470,114 @@ fn zoom_controls(ui: &mut Ui, theme: &Theme, state: &mut State, canvas: egui::Re
                 }
                 ui.separator();
                 let fit = format!("{}  Fit", egui_phosphor::regular::CORNERS_OUT);
-                if button(ui, &fit, "Fit", "Fit the graph to the panel (Ctrl+0)") {
-                    state.zoom = FIT;
+                if button(
+                    ui,
+                    &fit,
+                    "Fit",
+                    "Fit the graph to the panel, never above 100% (Ctrl+0)",
+                ) {
+                    state.zoom = Zoom::Fit;
                 }
             });
         });
 }
 
-/// The legend under the canvas, the resource-backend count when there is one, and anything the
-/// layout had no place for.
+/// What a legend swatch looks like.
+#[derive(Clone, Copy)]
+enum Swatch {
+    /// A card outline in the colour, solid or dashed.
+    Box { bad: bool, warn: bool, dashed: bool },
+    /// An edge: red dashed, or grey dotted.
+    Edge { red: bool },
+}
+
+/// The legend items, in the order they are drawn (the mock's `.tleg19`). Each says what the
+/// engine's own tones and edge styles mean; none is a traffic measurement.
+const LEGEND: [(Swatch, &str); 5] = [
+    (
+        Swatch::Box {
+            bad: true,
+            warn: false,
+            dashed: false,
+        },
+        "Under half ready",
+    ),
+    (
+        Swatch::Box {
+            bad: false,
+            warn: true,
+            dashed: false,
+        },
+        "Partly ready",
+    ),
+    (
+        Swatch::Box {
+            bad: false,
+            warn: false,
+            dashed: true,
+        },
+        "Outside the cluster or not readable",
+    ),
+    (
+        Swatch::Edge { red: true },
+        "Leads to something not fully ready",
+    ),
+    (Swatch::Edge { red: false }, "Not checked"),
+];
+
+/// One swatch, 18 by 10 points.
+fn swatch(ui: &mut Ui, p: &crate::theme::Palette, which: Swatch) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 10.0), egui::Sense::hover());
+    let painter = ui.painter();
+    match which {
+        Swatch::Box { bad, warn, dashed } => {
+            let colour = if bad {
+                p.bad
+            } else if warn {
+                p.warn
+            } else {
+                p.line_2
+            };
+            let stroke = Stroke::new(1.5, colour);
+            if dashed {
+                canvas::dashed_rect(painter, rect, 2.0, stroke, 3.0, 2.0);
+            } else {
+                painter.rect_stroke(rect, 2.0, stroke, egui::StrokeKind::Inside);
+            }
+        }
+        Swatch::Edge { red } => {
+            let (colour, dash, gap) = if red {
+                (p.bad, 4.0, 3.0)
+            } else {
+                (p.ink_3, 1.0, 3.0)
+            };
+            let line = [rect.left_center(), rect.right_center()];
+            painter.extend(egui::Shape::dashed_line(
+                &line,
+                Stroke::new(1.5, colour),
+                dash,
+                gap,
+            ));
+        }
+    }
+}
+
+/// The legend under the canvas: a swatch for each colour and line the graph uses, the
+/// resource-backend count when there is one, and anything the layout had no place for.
 fn legend(ui: &mut Ui, theme: &Theme, view: &TopologyView, skipped: canvas::Skipped) {
     let p = theme.palette;
     ui.add_space(6.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
+        for (which, text) in LEGEND {
+            swatch(ui, &p, which);
+            ui.label(RichText::new(text).size(12.0).color(p.ink_3));
+            ui.add_space(10.0);
+        }
+    });
     let mut note = |text: String| {
         ui.add(egui::Label::new(RichText::new(text).size(12.0).color(p.ink_3)).wrap());
     };
-    note("Red: leads to something not fully ready. Amber: partly ready. Dashed: outside the cluster or not readable; reachability is not checked.".to_owned());
     if view.graph.resource_backends > 0 {
         let (noun, verb) = if view.graph.resource_backends == 1 {
             ("rule", "sends")

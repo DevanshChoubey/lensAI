@@ -44,11 +44,15 @@ fn cached(screen: &str, row: &str) -> (H, Arc<TestClock>, Arc<AtomicBool>, Arc<A
     (h, clock, hold, lose)
 }
 
+/// Screen, row, and how many times the cached source line is read. Wave 19 (U13): the line most
+/// charts share is said once under History and a chart from another source keeps its own, so
+/// Nodes (three node-exporter charts + Pods), Deployments (cAdvisor + kube-state-metrics) and
+/// Pods (four cAdvisor charts + restarts) read it twice; the one Volume claims chart reads it once.
 const TABS: [(&str, &str, usize); 4] = [
-    ("Nodes", "ip-10-4-2-57.example.internal", 4),
-    ("Deployments", "checkout-api", 3),
+    ("Nodes", "ip-10-4-2-57.example.internal", 2),
+    ("Deployments", "checkout-api", 2),
     ("Volume claims", "data-fraud-score-0", 1),
-    ("Pods", "payments-gateway-66b4d7c8f-lm5sd", 5),
+    ("Pods", "payments-gateway-66b4d7c8f-lm5sd", 2),
 ];
 
 #[test]
