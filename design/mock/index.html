@@ -1823,9 +1823,11 @@ function kindDetail(kind, key, mode){
     acts = ({cronjobs:`<button class="btn">Run now</button><button class="btn">${r[3]==="Yes"?"Resume":"Suspend"}</button>`,services:S.mode==="eks"?`<button class="btn" disabled>Forward: desktop only</button>`:`<button class="btn" data-form="forward">Forward</button>`,jobs:`<button class="btn" data-go="logs">Logs</button>`,configmaps:`<button class="btn" data-go="yaml">Edit data</button>`}[kind]||"")
       + `<button class="btn" data-go="yaml">Edit</button><button class="btn danger" data-confirm="delete-generic" data-name="${r[0]}" data-ns="${ns||"(cluster-scoped)"}" data-kind="${kname}">Delete</button>`;
   }
+  /* W17: nodes, workloads and volume claims get Overview and Metrics tabs, like the pod */
+  const mtab = !!W17_KINDS[kind];
   return `${mode?paneBar(mode,kname):""}<div class="dhead"><div class="ttl"><span class="kic">${ic(ICONS[kind]||"cube")}</span><div style="min-width:0;flex:1"><div class="crumbs">${kname}${ns?` in <b>${ns}</b>`:", cluster-scoped"} on <span class="swatch" style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c.color}"></span> <b>${c.name}</b></div>
       <h2 style="font-size:15px;word-break:break-all">${title}</h2>${chip}</div></div><div class="acts">${acts}</div></div>
-    <div class="dsec"><dl class="facts">${facts.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></div>${extra}`;
+    ${mtab?w17Tabs():""}${mtab && w17Tab()==="metrics" ? w17ObjMetrics(kind, key) : `<div class="dsec"><dl class="facts">${facts.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></div>${extra}`}`;
 }
 
 /* ---------- Home: across every context ---------- */
@@ -2059,7 +2061,7 @@ function w16SourceCard(){
       `<button class="btn" data-act="promcheck">Check again</button>`);
     case "exporters": return card(`<span class="st warn">Some data missing</span>`, `Prometheus 2.53.1 is reachable, but not everything is scraped`,
       `${facts([["Service", w16Svc()],["Transport", `<b>${w16Via()}</b>`], ...expRows(false,false)])}
-       <div style="margin-top:8px">Pod restarts are drawn as Unsupported (they come from kube-state-metrics). Node charts, a later step, need node-exporter. CPU and memory history still work.</div>${checked}`,
+       <div style="margin-top:8px">Pod restarts, workload charts and the node pod count are drawn as Unsupported (they come from kube-state-metrics). Node CPU, memory and filesystem charts are drawn as Unsupported (they need node-exporter). Pod CPU, memory, network and filesystem I/O history still work.</div>${checked}`,
       `<button class="btn" data-act="promcheck">Check again</button>`);
     case "nonefound": return card(`<span class="st warn">None found</span>`, `lensAI looked and found no Prometheus in ${c}`,
       `No Service matched (label <span class="mono">app.kubernetes.io/name=prometheus</span> or <span class="mono">vmsingle</span>, or a name such as <span class="mono">prometheus-operated</span>) in the namespaces you can list. Services in namespaces you cannot list were not seen. Charts stay empty and say so; metrics-server figures are not affected.${checked}`,
@@ -2134,8 +2136,23 @@ function w16Data(p, r){
     }
     out.cpu.push({n:cn, v:C}); out.mem.push({n:cn, v:M}); out.rs.push({n:cn, v:R});
   });
+  /* W17: pod network (by interface, the pod sandbox's counters, never per container or summed across interfaces) and
+     filesystem I/O (read and write, summed over containers by the query itself). KiB/s, rounded up. */
+  const rn = w16Rand(p.name.length*131 + n), NR=[], NT=[], FR=[], FW=[], cpu0 = p.cpu||1, mem0 = p.mem||1;
+  for (let i=0;i<n;i++){ const t = w16T(r,i,n);
+    if (t < since || gaps.some(([a,b])=>t>=a&&t<b)){ NR.push(null); NT.push(null); FR.push(null); FW.push(null); continue; }
+    const w = 1 + .25*Math.sin(i/7);
+    NR.push(Math.ceil(cpu0*2.1*w*(.8+rn()*.4))); NT.push(Math.ceil(cpu0*1.3*w*(.8+rn()*.4)));
+    FR.push(Math.ceil(mem0*.04*(.5+rn()))); FW.push(Math.ceil(mem0*.18*(.7+rn()*.6))); }
+  out.net = [{n:"rx eth0", v:NR}, {n:"tx eth0", v:NT}]; out.fs = [{n:"read", v:FR}, {n:"write", v:FW}];
   return out;
 }
+/* W17: the latest of each drawn series, side by side. Not a sum. */
+const w17Pair = (o, a, b) => { const l = s => [...s.v].reverse().find(v=>v!=null); const x = l(o.series[0]), y = l(o.series[1]);
+  return `<span class="muted">latest ${a}</span> <b>${x==null?"no sample":(o.tfmt||o.fmt)(x)}</b> <span class="muted">${b}</span> <b>${y==null?"no sample":(o.tfmt||o.fmt)(y)}</b>`; };
+/* W17 cache: one step (15 s for 15 m and 1 h). A result read within that time is shown with its age, never as new. */
+const w17CacheAge = r => Math.min(40, w16Step(r) - 5);
+const w17Src = (r, n, cached, via) => `from Prometheus${via?` (${via})`:""}, sampled 14:04 · ${cached ? `<b>read ${w17CacheAge(r)} s ago, cached</b> (kept for one step, ${w16StepTxt(r)}) · ` : ""}step ${w16StepTxt(r)}, ${n} points`;
 const W16_COL = ["var(--info)","var(--accent)","#3BA58A","#C58A1C","#8B6FD6","#D0604F","#5E8FB8","#9AA35A"];
 function w16Nice(x){ if (x<=1) return 1; const e = Math.pow(10, Math.floor(Math.log10(x))); for (const f of [1,2,2.5,5,10]) if (f*e >= x*1.08) return f*e; return 10*e; }
 let w16Uid = 0;
@@ -2146,14 +2163,15 @@ function w16Chart(o){
   const X = i => L + pw*i/(n-1), Y = v => T + ph*(1 - v/yMax);
   let g = `<defs><pattern id="${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--line-2)" stroke-width="2"/></pattern></defs>`;
   const ticks = o.int && yMax<=2 ? [0,yMax] : [0,yMax/2,yMax];
-  ticks.forEach(v => { g += `<line x1="${L}" x2="${W-Rp}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)" ${v?'stroke-dasharray="2 3"':""}/>${o.loading?"":`<text x="${L-6}" y="${Y(v)+4}" text-anchor="end" class="mt">${o.fmt(v)}</text>`}`; });
+  ticks.forEach(v => { g += `<line x1="${L}" x2="${W-Rp}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)" ${v?'stroke-dasharray="2 3"':""}/>${o.loading?"":`<text x="${L-6}" y="${Y(v)+4}" text-anchor="end" class="mt">${(o.tfmt||o.fmt)(v)}</text>`}`; });
   const tix = o.range==="7d" ? [7,5,3,1,0].map(d => Math.max(0, n-1-Math.round(d*86400/w16Step(o.range)))) : [0,1,2,3,4].map(k => Math.round(k*(n-1)/4)), nt = tix.length;
   for (let k=0;k<nt;k++){ const i = tix[k]; g += `<line x1="${X(i)}" x2="${X(i)}" y1="${T+ph}" y2="${T+ph+4}" style="stroke:var(--line-2)"/><text x="${X(i)}" y="${H-6}" text-anchor="${k===0?"start":k===nt-1?"end":"middle"}" class="mt">${w16Lbl(o.range, w16T(o.range,i,n))}</text>`; }
   g += `<line x1="${L}" x2="${L}" y1="${T}" y2="${T+ph}" style="stroke:var(--line-2)"/><line x1="${L}" x2="${W-Rp}" y1="${T+ph}" y2="${T+ph}" style="stroke:var(--line-2)"/>`;
   if (!o.loading){
     /* missing runs: before the data starts, or a gap inside it. Drawn hatched and named; never joined or filled. */
     let i=0;
-    while (i<n){ if (o.series[0].v[i]!=null){ i++; continue; } let j=i; while (j+1<n && o.series[0].v[j+1]==null) j++;
+    const none = k => (o.runs||o.series).every(s => s.v[k]==null);   /* o.runs: every series, drawn or not (W17) */
+    while (i<n){ if (!none(i)){ i++; continue; } let j=i; while (j+1<n && none(j+1)) j++;
       const x0 = i===0 ? L : (X(i-1)+X(i))/2, x1 = j===n-1 ? W-Rp : (X(j)+X(j+1))/2, lead = i===0;
       const lbl = lead ? `no data before ${w16Lbl(o.range, w16T(o.range,j+1,n))}` : `no samples ${w16Hm(w16T(o.range,i,n))}–${w16Hm(w16T(o.range,j,n))}`;
       g += `<rect x="${x0}" y="${T}" width="${Math.max(2,x1-x0)}" height="${ph}" fill="url(#${id})" opacity=".8"/>`;
@@ -2162,18 +2180,18 @@ function w16Chart(o){
       i = j+1; }
     o.series.forEach((s,si) => { let d="", up=true;
       s.v.forEach((v,i)=>{ if (v==null){ up=true; return; } if (up){ d += `M${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; up=false; } else if (o.step){ d += `H${X(i).toFixed(1)}V${Y(v).toFixed(1)}`; } else d += `L${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; });
-      g += `<path d="${d}" fill="none" style="stroke:${W16_COL[si%8]}" stroke-width="${o.series.length>2?1.2:1.6}" stroke-linejoin="round"/>`; });
+      g += `<path d="${d}" fill="none" style="stroke:${s.col||W16_COL[si%8]}" stroke-width="${o.series.length>2?1.2:1.6}" stroke-linejoin="round" ${s.dash?'stroke-dasharray="5 4"':""}/>`; });
     const h = o.hov;
     g += `<g class="hv" ${h==null?'visibility="hidden"':""}>${w16Hover(o, h??0, X, Y, W, T, ph)}</g>`;
   } else g += `<text x="${L+pw/2}" y="${T+ph/2+4}" text-anchor="middle" class="mt">Reading from Prometheus…</text>`;
-  const legend = o.series.length>1 ? `<div class="mleg">${o.series.map((s,si)=>`<span><i style="background:${W16_COL[si%8]}"></i>${s.n}</span>`).join("")}</div>` : "";
+  const legend = o.series.length>1 ? `<div class="mleg">${o.series.map((s,si)=>`<span><i style="background:${s.col||W16_COL[si%8]}"></i>${s.n}</span>`).join("")}</div>` : "";
   const last = o.series.map(s=>[...s.v].reverse().find(v=>v!=null)).filter(v=>v!=null);
-  const head = o.loading ? `<span class="muted">reading</span>` : o.capped ? `<span class="muted">no pod total: ${o.capped} series not drawn</span>` : last.length ? `<span class="muted">${o.series.length>1?"pod, latest":"latest"}</span> <b>${o.fmt(o.sum? last.reduce((a,b)=>a+b,0) : Math.max(...last))}</b>` : `<span class="muted">no samples</span>`;
+  const head = o.loading ? `<span class="muted">reading</span>` : o.head!=null ? o.head : o.capped ? `<span class="muted">no pod total: ${o.capped} series not drawn</span>` : last.length ? `<span class="muted">${o.series.length>1?"pod, latest":"latest"}</span> <b>${o.fmt(o.sum? last.reduce((a,b)=>a+b,0) : Math.max(...last))}</b>` : `<span class="muted">no samples</span>`;
   return `<div class="mchart"><div class="mch"><b>${o.title}</b><span class="muted">${o.unitNote}</span><span style="margin-left:auto">${head}</span></div><div class="msrcl" style="margin:0 0 4px">${o.src}</div>${o.notice||""}
     <svg class="mc" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title}, ${W16_RANGES[o.range][1]}" data-k="${o.key}">${g}</svg>${legend}</div>`;
 }
 function w16Hover(o, i, X, Y, W, T, ph){
-  const t = w16T(o.range,i,o.series[0].v.length), rows = o.series.map((s,si)=>[s.n, s.v[i], W16_COL[si%8]]).slice(0,4);
+  const t = w16T(o.range,i,o.series[0].v.length), rows = o.series.map((s,si)=>[s.n, s.v[i], s.col||W16_COL[si%8]]).slice(0,4);
   const lines = [`${o.range==="7d"||o.range==="24h"?w16Day(t)+" ":""}${w16Hm(t)}:${String(t.getSeconds()).padStart(2,"0")}`, ...rows.map(([n,v])=>`${n} ${v==null?"no sample":o.fmt(v)}`)];
   const bw = Math.max(...lines.map(l=>l.length))*6.4+16, bh = lines.length*14+8, x = X(i), bx = x+8+bw > W ? x-8-bw : x+8;
   return `<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ph}" style="stroke:var(--ink-3)" stroke-dasharray="3 2"/>${rows.map(([,v,c])=>v==null?"":`<circle cx="${x}" cy="${Y(v)}" r="3" style="fill:${c};stroke:var(--sheet)" stroke-width="1.5"/>`).join("")}
@@ -2221,7 +2239,7 @@ function w16PodMetrics(p){
   }
   /* chart states: loading, values, gaps, partial, capped, unsupported */
   const d = w16Data(p, r), loading = st==="loading";
-  const src = loading ? `asking Prometheus · step ${w16StepTxt(r)}` : `from Prometheus, sampled 14:04 · step ${w16StepTxt(r)}, ${d.n} points`;
+  const src = loading ? `asking Prometheus · step ${w16StepTxt(r)}` : w17Src(r, d.n, st==="cached");
   const fi = d.cpu[0].v.findIndex(v=>v!=null);
   const part = fi>0 && !loading ? `<div class="mpart">Partial: no data before ${r==="7d"||r==="24h"?w16Day(w16T(r,fi,d.n))+" ":""}${w16Hm(w16T(r,fi,d.n))} ${st==="partial"?"(the source has nothing older)":"(the pod started then)"}.</div>` : "";
   /* more than 8 series: the 8 with the highest peak in the range are drawn, the rest named (owner decision 14) */
@@ -2233,10 +2251,14 @@ function w16PodMetrics(p){
   const charts = [
     {key:"cpu", title:"CPU", unitNote:"millicores", fmt:v=>`${Math.ceil(v)}m`, series:sc(d.cpu), sum:true, capped: st==="capped" ? d.cpu.length-8 : 0, hov: st==="values" ? Math.round(d.n*.62) : null, notice: part+capped(d.cpu)},
     {key:"mem", title:"Memory", unitNote:"MiB, working set", fmt:v=>`${Math.ceil(v)} MiB`, series:sc(d.mem), sum:true, capped: st==="capped" ? d.mem.length-8 : 0, notice: part+capped(d.mem)},
-    {key:"rs", title:"Restarts", unitNote:"count", fmt:v=>`${Math.ceil(v)}`, series:sc(d.rs), int:true, step:true, sum:true, capped: st==="capped" ? d.rs.length-8 : 0, notice: part+capped(d.rs)}];
-  const html = `${loading?`<div class="muted" style="margin:0 0 10px">Nothing is drawn until Prometheus answers. An empty chart here is not zero.</div>`:""}${st==="gaps"?`<div class="notice warn" style="margin:0 0 10px"><div><div class="tt">Gaps in the data</div>Prometheus has no samples for this pod from 13:21 to 13:27 and from 13:48 to 13:50. They are drawn as breaks: not zero, not joined, not filled in.</div></div>`:""}
+    {key:"rs", title:"Restarts", unitNote:"count", fmt:v=>`${Math.ceil(v)}`, series:sc(d.rs), int:true, step:true, sum:true, capped: st==="capped" ? d.rs.length-8 : 0, notice: part+capped(d.rs)},
+    {key:"net", title:"Network", unitNote:"KiB/s, by interface", fmt:v=>`${Math.ceil(v)} KiB/s`, tfmt:v=>`${Math.ceil(v)}`, series:d.net, pair:["rx","tx"], notice: part},
+    {key:"fs", title:"Filesystem I/O", unitNote:"KiB/s, pod query", fmt:v=>`${Math.ceil(v)} KiB/s`, tfmt:v=>`${Math.ceil(v)}`, series:d.fs, pair:["read","write"], notice: part}];
+  charts.forEach(o => { if (o.pair) o.head = w17Pair(o, ...o.pair); });
+  const html = `${loading?`<div class="muted" style="margin:0 0 10px">Nothing is drawn until Prometheus answers. An empty chart here is not zero.</div>`:""}${st==="cached"?w17CachedNote(r):""}${st==="gaps"?`<div class="notice warn" style="margin:0 0 10px"><div><div class="tt">Gaps in the data</div>Prometheus has no samples for this pod from 13:21 to 13:27 and from 13:48 to 13:50. They are drawn as breaks: not zero, not joined, not filled in.</div></div>`:""}
     <div class="mgrid">${charts.map(o => { o.range = r; o.loading = loading; o.src = src;
       if (st==="charterr" && o.key==="mem") return `<div class="mchart"><div class="mch"><b>Memory</b><span class="muted">${o.unitNote}</span><span class="st bad" style="margin-left:auto">Not read</span></div><div class="munsup">The query failed: <span class="mono">query timed out in expression evaluation</span>.<div class="muted" style="margin-top:6px">This is not zero. ${link("reachable","Metrics source settings")}</div></div></div>`;
+      if (st==="fsunsup" && o.key==="fs") return `<div class="mchart"><div class="mch"><b>Filesystem I/O</b><span class="muted">${o.unitNote}</span><span class="st warn" style="margin-left:auto">Unsupported</span></div><div class="msrcl" style="margin:0 0 4px">from Prometheus, probed 14:03:52</div><div class="munsup">cAdvisor reports no filesystem I/O for this pod: <span class="mono">container_fs_reads_bytes_total</span> and <span class="mono">container_fs_writes_bytes_total</span> have no series for it.<div class="muted" style="margin-top:6px">This is not zero I/O. CPU, memory, restarts and network are still drawn. ${link("reachable","What the source has")}</div></div></div>`;
       if (st==="unsupported" && o.key==="rs") return `<div class="mchart"><div class="mch"><b>Restarts</b><span class="muted">${o.unitNote}</span><span class="st warn" style="margin-left:auto">Unsupported</span></div><div class="msrcl" style="margin:0 0 4px">from Prometheus, probed 14:03:52</div><div class="munsup">kube-state-metrics not scraped: <span class="mono">kube_pod_container_status_restarts_total</span> has no series.<div class="muted" style="margin-top:6px">This is not zero restarts. The pod's status says ${p.rs} ${p.rs===1?"restart":"restarts"} now. ${link("exporters","What the source has")}</div></div></div>`;
       W16_LIVE[o.key] = o; return w16Chart(o); }).join("")}</div>`;
   return hist({picker:true, html});
@@ -2260,12 +2282,179 @@ renderMockbar = function(){ _mockbarW16();
   const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
   $("#mockbar").insertAdjacentHTML("beforeend", sel("promsrc",[["notchecked","Metrics source: not checked"],["detected","Metrics source: one found, confirm"],["several","Metrics source: several, pick one"],["reachable","Metrics source: reachable"],["netunreach","Metrics source: control plane can't reach pod"],["forbidden","Metrics source: services/proxy forbidden"],["forbiddenpf","Metrics source: forbidden, port-forward allowed"],["configured","Metrics source: set by you, not checked"],["authrefused","Metrics source: auth proxy refused"],["wrongport","Metrics source: wrong Service or port"],["unreachable","Metrics source: no endpoints"],["exporters","Metrics source: exporters missing"],["nonefound","Metrics source: looked, none found"],["couldntlook","Metrics source: couldn't look"],["netunreachnopf","Metrics source: can't reach pod, no port-forward"],["nosvc","Metrics source: Service not found"],["otherfail","Metrics source: other failure"],["off","Metrics source: off"]])
     + sel("promvia",[["proxy","Transport: API server proxy"],["pf","Transport: port-forward (chosen)"],["pfre","Transport: port-forward, pod replaced"]])
-    + sel("podmet",[["values","Pod metrics: values"],["loading","Pod metrics: loading"],["detecting","Pod metrics: first detection"],["confirm","Pod metrics: confirm source"],["pick","Pod metrics: pick a source"],["gaps","Pod metrics: gaps"],["partial","Pod metrics: partial, no data before T"],["capped","Pod metrics: partial, series capped"],["unsupported","Pod metrics: restarts Unsupported"],["msonly","Pod metrics: metrics-server only"],["nosource","Pod metrics: no source found"],["off","Pod metrics: source off"],["forbidden","Pod metrics: proxy forbidden"],["forbiddenpf","Pod metrics: forbidden, port-forward allowed"],["netunreach","Pod metrics: control plane can't reach pod"],["authrefused","Pod metrics: auth proxy refused"],["wrongport","Pod metrics: wrong port"],["unreachable","Pod metrics: no endpoints"],["couldntlook","Pod metrics: couldn't look"],["netunreachnopf","Pod metrics: can't reach pod, no port-forward"],["nosvc","Pod metrics: Service not found"],["otherfail","Pod metrics: other failure"],["lost","Pod metrics: history request lost"],["charterr","Pod metrics: one chart not read"]])
+    + sel("podmet",[["values","Pod metrics: values"],["loading","Pod metrics: loading"],["detecting","Pod metrics: first detection"],["confirm","Pod metrics: confirm source"],["pick","Pod metrics: pick a source"],["gaps","Pod metrics: gaps"],["partial","Pod metrics: partial, no data before T"],["capped","Pod metrics: partial, series capped"],["unsupported","Pod metrics: restarts Unsupported"],["msonly","Pod metrics: metrics-server only"],["nosource","Pod metrics: no source found"],["off","Pod metrics: source off"],["forbidden","Pod metrics: proxy forbidden"],["forbiddenpf","Pod metrics: forbidden, port-forward allowed"],["netunreach","Pod metrics: control plane can't reach pod"],["authrefused","Pod metrics: auth proxy refused"],["wrongport","Pod metrics: wrong port"],["unreachable","Pod metrics: no endpoints"],["couldntlook","Pod metrics: couldn't look"],["netunreachnopf","Pod metrics: can't reach pod, no port-forward"],["nosvc","Pod metrics: Service not found"],["otherfail","Pod metrics: other failure"],["lost","Pod metrics: history request lost"],["charterr","Pod metrics: one chart not read"],["cached","Pod metrics: cached result"],["fsunsup","Pod metrics: filesystem I/O Unsupported"]])
     + sel("metrange",Object.entries(W16_RANGES).map(([k,[,l]])=>[k,"Range: "+l])));
 };
 document.addEventListener("change", e => { const k = e.target.dataset?.mock;
   if (k==="promsrc"||k==="promvia"){ S.screen = "settings"; S.setPane = "context"; }
-  if (k==="podmet"||k==="metrange"){ S.screen = "pods"; S.pane = "expanded"; S.detailTab = "metrics"; S.sel = S.sel || PODS[2].name; if (e.target.value==="partial") { S.sel = PODS[7].name; S.metrange = "7d"; } }
+  if (k==="podmet"||(k==="metrange" && !(S.gsel && W17_KINDS[S.gsel.kind] && S.gsel.kind===S.screen && S.detailTab==="metrics"))){ S.screen = "pods"; S.pane = "expanded"; S.detailTab = "metrics"; S.sel = S.sel || PODS[2].name; if (e.target.value==="partial") { S.sel = PODS[7].name; S.metrange = "7d"; } }
+}, true);
+
+/* ---------- Wave 17: Prometheus phase 2. Node, workload (Deployment, StatefulSet, DaemonSet) and volume claim details
+   get a Metrics tab next to Overview, like the pod's. Mock-only state: objmet (what that tab draws); the range picker is
+   the shared metrange, and every range is live. "Now" figures name their source (metrics-server, the API); history comes
+   from Prometheus; the two never share a figure. Workload pods are the ones the engine resolves through owner
+   references, never by name. Deep link: #screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=values ---------- */
+Object.assign(S, {objmet:"values"});
+const W17_KINDS = {nodes:"Node", deployments:"Deployment", statefulsets:"StatefulSet", daemonsets:"DaemonSet", pvc:"PersistentVolumeClaim"};
+const W17_WL = new Set(["deployments","statefulsets","daemonsets"]);
+const W17_STATES = ["values","loading","gaps","partial","capped","unsupported","nonodelabel","cached","off","forbidden"];
+const W17_GAPS = [[new Date(2026,11,1,13,21),new Date(2026,11,1,13,27)],[new Date(2026,11,1,13,48),new Date(2026,11,1,13,50)]];
+const W17_SINCE = new Date(2026,10,26,14,10);
+const w17Tab = () => S.detailTab==="metrics" ? "metrics" : "overview";
+const w17Tabs = () => `<div class="subtabs" role="tablist">${[["overview","Overview"],["metrics","Metrics"]].map(([k,l])=>`<button aria-selected="${w17Tab()===k}" data-dtab="${k}">${l}</button>`).join("")}</div>`;
+const w17Ago = age => new Date(W16_END - w16Age(age)*1000);
+
+/* The object a pane shows. */
+function w17Obj(kind, key){
+  if (kind==="nodes"){ const n = NODES[key]; return n && {name:n.name, ns:"", age:n.age, node:n, idx:+key}; }
+  if (kind==="deployments"){ const d = DEPLOYS[key]; return d && {name:d.name, ns:d.ns, age:d.age}; }
+  const r = KINDS[kind]?.rows[key]; if (!r) return null;
+  if (kind==="pvc") return {name:r[0], ns:r[1], status:r[2], vol:r[3], cap:r[4], age:"12d"};
+  return {name:r[0], ns:r[1], age:r[r.length-1], desired: kind==="daemonsets" ? +r[2] : null};
+}
+/* One series of integers over the range. null where the object did not exist yet, after it ended, or in a gap. */
+function w17Vals(seed, r, base, o={}){
+  const n = w16Pts(r), rnd = w16Rand(seed*7 + n), out = [], gaps = S.objmet==="gaps" ? W17_GAPS : [], wob = o.wob ?? .12;
+  const from = S.objmet==="partial" && !o.keepFrom ? (o.from && o.from > W17_SINCE ? o.from : W17_SINCE) : o.from;
+  for (let i=0;i<n;i++){ const t = w16T(r,i,n);
+    if ((from && t < from) || (o.to && t > o.to) || gaps.some(([a,b])=>t>=a&&t<b)){ out.push(null); continue; }
+    const b = typeof base==="function" ? base(i,n,t) : base;
+    const v = o.flat ? b : b*(1 - wob + rnd()*2*wob)*(1 + (o.wave ?? .1)*Math.sin(i/9));
+    out.push(Math.max(o.min ?? 0, o.down ? Math.floor(v) : Math.ceil(v))); }
+  return out;
+}
+const w17Last = s => { const v = s.v[s.v.length-1]; return v==null ? null : v; };
+const w17Peak = s => Math.max(...s.v.filter(v=>v!=null), -Infinity);
+/* GiB in tenths: used is rounded up, free and capacity are rounded down (never more free space than there is). */
+const w17Gib = v => `${(v/10).toFixed(1)} GiB`;
+
+/* ----- workloads: pods resolved through owner references ----- */
+function w17WlPods(kind, o){
+  let ps = PODS.filter(p=>p.owner===o.name && p.ns===o.ns).map(p=>({n:p.name, cpu:p.cpu, mem:p.mem, rs:p.rs, st:p.st, from:w17Ago(p.age)}));
+  if (kind==="daemonsets"){ const sfx = ["8h2kd","qq7c4","p5n8v","z7k3b"];
+    while (ps.length < o.desired){ const i = ps.length, n = `${o.name}-${o.name==="node-exporter"?sfx[i]:["c4m8x","h7q2d","r9w5k","t3n6f"][i]}`;
+      ps.push(i===o.desired-1 ? {n, cpu:null, mem:null, rs:0, st:"Unknown", from:w17Ago(o.age), note:"on ip-10-4-1-90 (NotReady): no samples since the node stopped reporting"} : {n, cpu:9+i*2, mem:18+i*3, rs:0, st:"Running", from:w17Ago(o.age)}); } }
+  if (S.objmet==="capped" && kind==="deployments"){
+    /* the previous ReplicaSet's pods over the last day: three all day until the rollout, five more while the HPA had scaled up */
+    const rsOld = `${o.name}-6c8d4b7f2`, cur = ps[0]?.from || w17Ago("3h12m");
+    ["4kq2x","7mtw9","b2rz6","c8hn1","f5vd3","k9pl7","q3xs8","w6jy2"].forEach((x,i) => ps.push({n:`${rsOld}-${x}`, cpu:120+i*31, mem:240+i*9, rs:0, st:"Deleted", old:true,
+      from: i<3 ? null : new Date(2026,11,1,1+i,10), to: i<3 ? cur : new Date(2026,11,1,6+i,40)}));
+  }
+  return ps;
+}
+function w17RsLine(kind, o, ps){
+  if (kind==="deployments"){ const rss = [...new Set(ps.map(p=>p.n.split("-").slice(0,-1).join("-")))];
+    return `Deployment → ${rss.length===1?"ReplicaSet":"ReplicaSets"} ${rss.map(x=>`<span class="mono">${x}</span>`).join(", ")} → ${ps.length} pods`; }
+  return `${W17_KINDS[kind]} → ${ps.length} pods`;
+}
+function w17WlCharts(kind, o){
+  const r = S.metrange, ps = w17WlPods(kind, o), n = w16Pts(r);
+  const mk = (f) => ps.map((p,i)=>({n:p.n, v: p.cpu==null && !p.old ? new Array(n).fill(null) : f(p,i)})).filter(s=>s.v.some(v=>v!=null));
+  const cpu = mk((p,i)=>w17Vals(31+i, r, p.cpu, {from:p.from, to:p.to, min:1}));
+  const mem = mk((p,i)=>w17Vals(57+i, r, p.mem, {from:p.from, to:p.to, min:1, wob:.04, wave:.03}));
+  const rs = mk((p,i)=>{ const life = Math.max(1, (W16_END - (p.from||new Date(W16_END-86400e3*8)))/1000);
+    return w17Vals(83+i, r, (k,nn,t) => Math.floor(p.rs * Math.min(1, Math.max(0, (t - (p.from||new Date(0)))/1000/life))), {from:p.from, to:p.to, flat:true}); });
+  const silent = ps.filter(p=>!cpu.some(s=>s.n===p.n));
+  const total = (series, all, fmt) => { const live = all.filter(s=>w17Last(s)!=null);
+    return `<span class="muted" title="The workload's own query: a sum over every pod it matched (${live.length} with samples at the end), drawn or not. Not a sum of the lines drawn.">workload total</span> <b>${fmt(live.reduce((a,s)=>a+w17Last(s),0))}</b>`; };
+  const mi = v=>`${Math.ceil(v)}m`, mb = v=>`${Math.ceil(v)} MiB`, ct = v=>`${Math.ceil(v)}`;
+  return {pods:ps, silent, rsLine:w17RsLine(kind, o, ps), charts:[
+    {key:"cpu", title:"CPU", unitNote:"millicores", fmt:mi, series:cpu, head: s=>total(s, cpu, mi), hov:true, via:"cAdvisor"},
+    {key:"mem", title:"Memory", unitNote:"MiB, working set", fmt:mb, tfmt:ct, series:mem, head: s=>total(s, mem, mb), via:"cAdvisor"},
+    {key:"rs", title:"Restarts", unitNote:"count", fmt:ct, series:rs, int:true, step:true, head: s=>total(s, rs, ct), via:"kube-state-metrics"}]};
+}
+
+/* ----- nodes: node-exporter joined by its node label; pod count from kube-state-metrics ----- */
+function w17NodeCharts(o){
+  const r = S.metrange, nd = o.node, from = w17Ago(o.age), cpu = nd.cpu ? nd.cpu[0] : 1900, memAv = nd.mem ? Math.floor((nd.mem[1]-nd.mem[0])*1024) : 5200;
+  const mounts = S.objmet==="capped"
+    ? [["/",380],["/boot",7],["/run",32],["/var/lib/kubelet/…/pvc-3f2a91c0/mount",48],["/var/lib/kubelet/…/pvc-77b0d1e4/mount",21],["/var/lib/kubelet/…/pvc-1c9e5a07/mount",95],["/var/lib/kubelet/…/pvc-5d02b8f3/mount",9],["/var/lib/kubelet/…/pvc-8a4c6e19/mount",140],["/var/lib/kubelet/…/pvc-b7f13d42/mount",4],["/var/lib/kubelet/…/pvc-d9e2a6c5/mount",62],["/var/lib/kubelet/…/pvc-e40c7b18/mount",17]]
+    : [["/",380],["/boot",7]];
+  const pods = parseInt(nd.pods,10) || 0;
+  return {charts:[
+    {key:"cpu", title:"CPU used", unitNote:"millicores, all cores", via:"node-exporter", fmt:v=>`${Math.ceil(v)}m`, series:[{n:"used", v:w17Vals(11+o.idx, r, cpu, {from, min:1})}], hov:true, nx:"node_cpu_seconds_total"},
+    {key:"mem", title:"Memory available", unitNote:"MiB", via:"node-exporter", fmt:v=>`${Math.floor(v)} MiB`, tfmt:v=>`${Math.floor(v)}`, series:[{n:"available", v:w17Vals(13+o.idx, r, memAv, {from, wob:.05, wave:.04, down:true})}], nx:"node_memory_MemAvailable_bytes"},
+    {key:"fs", title:"Filesystem free", unitNote:"GiB, per mountpoint", via:"node-exporter", fmt:w17Gib, tfmt:v=>`${+(v/10).toFixed(1)}`, series:mounts.map(([m,f],i)=>({n:m, v:w17Vals(17+i+o.idx, r, (k,nn)=>f*(1-.03*k/nn), {from, wob:.005, wave:0, down:true})})), head:()=>`<span class="muted">no total</span>`, nx:"node_filesystem_avail_bytes"},
+    {key:"pods", title:"Pods", unitNote:"count", via:"kube-state-metrics", fmt:v=>`${Math.ceil(v)}`, series:[{n:"pods", v:w17Vals(19+o.idx, r, (k,nn)=> k < nn*.35 ? Math.max(0,pods-2) : k < nn*.7 ? Math.max(0,pods-1) : pods, {from, flat:true})}], int:true, step:true}]};
+}
+
+/* ----- volume claims: kubelet volume stats, used against capacity (both from the kubelet, same sample time) ----- */
+function w17PvcCharts(o){
+  const r = S.metrange, capT = Math.floor(parseInt(o.cap,10)*10*.975), used0 = Math.ceil(capT*.74);
+  const used = w17Vals(23, r, (k,nn)=>used0*(.93+.07*k/nn), {wob:.004, wave:0}), cap = w17Vals(29, r, capT, {flat:true, down:true});
+  return {narrow:true, charts:[{key:"vol", title:"Volume used and capacity", unitNote:"GiB", via:"kubelet volume stats", fmt:w17Gib, tfmt:v=>`${+(v/10).toFixed(1)}`,
+    series:[{n:"used", v:used}, {n:"capacity", v:cap, dash:true, col:"var(--ink-3)"}], hov:true,
+    head: s => { const u = w17Last(s[0]), c = w17Last(s[1]); return u==null||c==null ? `<span class="muted">no sample at the end of the range</span>` : `<span class="muted">latest used</span> <b>${w17Gib(u)}</b> <span class="muted">of</span> <b>${w17Gib(c)}</b>`; }}]};
+}
+
+/* ----- "Now": metrics-server, or the API, each labelled. Never a Prometheus value. ----- */
+function w17Now(kind, o, wl){
+  const noMs = `<p class="muted" style="white-space:normal;margin:0">CPU and memory now: unknown. This cluster has no metrics server (<code>metrics.k8s.io</code> is not served). History below comes from Prometheus and is not used as a "now" figure.</p>`;
+  if (kind==="nodes"){ const nd = o.node;
+    const ms = S.metrics!=="ok" ? noMs : nd.cpu ? `<div><span class="muted">CPU now</span><b>${nd.cpu[0]}m</b></div><div><span class="muted">Memory used now</span><b>${Math.ceil(nd.mem[0]*1024)} MiB</b></div><div class="msrcl" style="align-self:end">from metrics-server, sampled 14:06:30 (memory: working set)</div>`
+      : `<div><span class="muted">CPU and memory now</span><b>no sample</b></div><div class="msrcl" style="align-self:end">metrics-server has no sample for this node (NotReady since 14:04:30)</div>`;
+    return `<div class="mnow">${ms}</div><div class="mnow" style="margin-top:10px"><div><span class="muted">Pods now</span><b>${nd.pods.replace(" / "," of ")}</b></div><div class="msrcl" style="align-self:end">from the API (pods watch), live</div></div>`; }
+  if (kind==="pvc") return `<div class="mnow"><div><span class="muted">Requested</span><b>${o.cap||"none"}</b></div><div class="msrcl" style="align-self:end">the claim's spec, from the API. metrics-server has no volume figures; use and capacity come from Prometheus, below.</div></div>`;
+  const cur = wl.pods.filter(p=>!p.old);
+  if (S.metrics!=="ok") return `<div class="mnow">${noMs}</div>`;
+  const miss = cur.filter(p=>p.cpu==null);
+  if (miss.length) return `<div class="mnow"><p style="white-space:normal;margin:0">No workload total now: ${miss.map(p=>`<span class="mono">${p.n}</span>`).join(", ")} ${miss.length===1?"has":"have"} no metrics-server sample (${miss.map(p=>p.st).join(", ")}). Per pod: ${cur.filter(p=>p.cpu!=null).map(p=>`<span class="mono">${p.n}</span> ${p.cpu}m, ${p.mem} MiB`).join("; ")}.</p></div><div class="msrcl">from metrics-server, sampled 14:06:30</div>`;
+  return `<div class="mnow"><div><span class="muted">CPU now</span><b>${cur.reduce((a,p)=>a+p.cpu,0)}m</b></div><div><span class="muted">Memory now</span><b>${cur.reduce((a,p)=>a+p.mem,0)} MiB</b></div><div class="msrcl" style="align-self:end">sum over all ${cur.length} pods, from metrics-server, sampled 14:06:30</div></div>`;
+}
+function w17CachedNote(r){
+  return `<div class="notice" style="margin:0 0 10px"><div><div class="tt">Cached result</div>Read from Prometheus ${w17CacheAge(r)} s ago and kept for one step (${w16StepTxt(r)}), so opening this tab again did not ask again. It is read again after the step, or now.<div style="margin-top:8px"><button class="btn" data-act="promcheck">Read again</button></div></div></div>`;
+}
+
+function w17ObjMetrics(kind, key){
+  const o = w17Obj(kind, key); if (!o) return "";
+  const st = S.objmet, r = S.metrange, c = ctx().name, kl = W17_KINDS[kind], isWl = W17_WL.has(kind);
+  const link = (k,l="Metrics source settings") => `<a class="cite" data-act="promset" data-k="${k}">${ic("gear")}${l}</a>`;
+  const ranges = `<div class="seg" role="group" aria-label="Range">${Object.entries(W16_RANGES).map(([k,[,l]])=>`<button aria-pressed="${r===k}" data-act="mrange" data-k="${k}">${l}</button>`).join("")}</div>`;
+  const wl = isWl ? w17WlCharts(kind, o) : null;
+  const hist = (html, picker=true) => `<div class="dsec"><h3>Now</h3>${w17Now(kind, o, wl)}</div><div class="dsec"><div class="mhist-h"><h3 style="margin:0">History</h3>${picker?`<span class="muted" style="font-size:12px;flex:1">Source: Prometheus <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span>, ${w16Via()}</span>${ranges}`:""}</div>${html}</div>`;
+  const note = (cls, tt, text, acts="") => `<div class="notice ${cls}" style="margin:0"><div><div class="tt">${tt}</div>${text}${acts?`<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${acts}</div>`:""}</div></div>`;
+  if (!W17_STATES.includes(st)) return hist(note("bad", "Unknown mock state", `<span class="mono">objmet=${escH(st)}</span> is not a state of this tab.`), false);
+  if (st==="off") return hist(`<div class="empty" style="padding:24px"><div class="eic">${ic("prohibit")}</div><h2>Metrics source is off for ${c}</h2>No Prometheus is queried on this context. The "now" figures above are not affected.<div style="margin-top:12px">${link("off","Settings → Context")}</div></div>`, false);
+  if (st==="forbidden") return hist(note("bad", "Can't read history: no permission", `Your account may not use <span class="mono">services/proxy</span> in ${W16_SVC.ns} (the API server answered 403). A cluster admin can grant it.`, link("forbidden","See the rule in Settings → Context")), false);
+  if (st==="nonodelabel" && kind!=="nodes") return hist(note("warn", "Not a state of this screen", `"No node label" applies to node charts only. Pick a node, or another state.`), false);
+  if (st==="capped" && kind==="pvc") return hist(note("warn", "Not a state of this screen", "A volume claim has two series (used and capacity), so it is never capped."), false);
+  if (kind==="pvc" && o.status!=="Bound") return hist(`<div class="empty" style="padding:24px"><div class="eic">${ic("cylinder")}</div><h2>No volume yet</h2><span class="mono">${o.name}</span> is ${o.status}: no volume is bound, so the kubelet has nothing to report. This is not zero use.</div>`, false);
+  const loading = st==="loading", n = w16Pts(r), def = kind==="nodes" ? w17NodeCharts(o) : kind==="pvc" ? w17PvcCharts(o) : wl;
+  const src = loading ? `asking Prometheus · step ${w16StepTxt(r)}` : w17Src(r, n, st==="cached");
+  const unsup = (title, unitNote, why, more) => `<div class="mchart"><div class="mch"><b>${title}</b><span class="muted">${unitNote}</span><span class="st warn" style="margin-left:auto">Unsupported</span></div><div class="msrcl" style="margin:0 0 4px">from Prometheus, probed 14:03:52</div><div class="munsup">${why}<div class="muted" style="margin-top:6px">${more} ${link("exporters","What the source has")}</div></div></div>`;
+  const cards = def.charts.map(ch => {
+    const ck = `w17-${kind}-${key}-${ch.key}`;
+    if (st==="unsupported" && kind==="nodes" && ch.nx) return unsup(ch.title, ch.unitNote, `node-exporter not scraped: <span class="mono">${ch.nx}</span> has no series.`, `This is not zero. Pod count still comes from kube-state-metrics.`);
+    if (st==="nonodelabel" && ch.nx) return unsup(ch.title, ch.unitNote, `No node label on node-exporter series: <span class="mono">${ch.nx}</span> has 4 series and none carries a <span class="mono">node</span> label. lensAI does not work out the node from <span class="mono">instance</span>.`, `This is not zero. A scrape config that copies the pod's node name into a <span class="mono">node</span> label fixes it.`);
+    if (st==="unsupported" && isWl) return unsup(ch.title, ch.unitNote, `kube-state-metrics not scraped: <span class="mono">kube_pod_owner</span> has no series, so Prometheus cannot tell which pods belong to ${o.name}. lensAI matches pods to a workload through owner references, never by name.`, `This is not zero. Each pod's own Metrics tab still has its history.`);
+    if (st==="unsupported" && kind==="pvc") return unsup(ch.title, ch.unitNote, `Kubelet volume stats not scraped: <span class="mono">kubelet_volume_stats_used_bytes</span> and <span class="mono">kubelet_volume_stats_capacity_bytes</span> have no series.`, `This is not zero use. The claim's requested size is above, from the API.`);
+    let series = ch.series, cut = "";
+    if (series.length > 8){ const keep = new Set([...series].sort((a,b)=>w17Peak(b)-w17Peak(a) || (a.n<b.n?-1:1)).slice(0,8).map(x=>x.n));
+      cut = `<div class="mpart">Partial: 8 of ${series.length} series drawn (at most 8, the highest peaks). Not drawn: ${series.filter(x=>!keep.has(x.n)).map(x=>`<span class="mono">${x.n}</span>`).join(", ")}.</div>`;
+      series = series.filter(x=>keep.has(x.n)); }
+    const fi = [...Array(n).keys()].find(i => ch.series.some(s=>s.v[i]!=null));
+    const why = st==="partial" ? "the source has nothing older" : kind==="nodes" ? "the node joined then" : isWl ? "the first pod started then" : "the volume was bound then";
+    const part = fi>0 && !loading ? `<div class="mpart">Partial: no data before ${r==="7d"||r==="24h"?w16Day(w16T(r,fi,n))+" ":""}${w16Hm(w16T(r,fi,n))} (${why}).</div>` : "";
+    const oo = Object.assign({}, ch, {key:ck, series, runs:ch.series, range:r, loading, src: loading ? src : w17Src(r, n, st==="cached", ch.via), notice:part+cut, hov: st==="values" && ch.hov ? Math.round(n*.62) : null,
+      head: loading ? null : typeof ch.head==="function" ? ch.head(series) : undefined});
+    if (oo.head===undefined) delete oo.head;
+    if (!series.length) return `<div class="mchart"><div class="mch"><b>${ch.title}</b><span class="muted">${ch.unitNote}</span></div><div class="munsup">No series for this range. This is not zero.</div></div>`;
+    W16_LIVE[ck] = oo; return w16Chart(oo); }).join("");
+  const top = `${loading?`<div class="muted" style="margin:0 0 10px">Nothing is drawn until Prometheus answers. An empty chart here is not zero.</div>`:""}${st==="cached"?w17CachedNote(r):""}${st==="gaps"?`<div class="notice warn" style="margin:0 0 10px"><div><div class="tt">Gaps in the data</div>Prometheus has no samples for this ${kl.toLowerCase()} from 13:21 to 13:27 and from 13:48 to 13:50. They are drawn as breaks: not zero, not joined, not filled in.</div></div>`:""}`;
+  const wlNote = isWl && st!=="unsupported" ? `<div class="msrcl" style="margin:0 0 10px;white-space:normal">Pods resolved through owner references: ${wl.rsLine}, matched in Prometheus by <span class="mono">kube_pod_owner</span>, never by name.${kind==="deployments"?" Pods of ReplicaSets that no longer exist are not counted.":""} Each header's workload total is the workload's own query, not a sum of the lines drawn.${wl.silent.length?` No series: ${wl.silent.map(p=>`<span class="mono">${p.n}</span> (${p.note||(p.st==="Pending"?"Pending, never ran":p.st)})`).join(", ")}.`:""}</div>` : "";
+  return hist(`${top}${wlNote}<div class="mgrid" ${def.narrow?'style="grid-template-columns:minmax(0,560px)"':""}>${cards}</div>`);
+}
+
+const _mockbarW17 = renderMockbar;
+renderMockbar = function(){ _mockbarW17();
+  const lbl = {values:"values", loading:"loading", gaps:"gaps", partial:"partial, no data before T", capped:"partial, series capped", unsupported:"Unsupported (exporter missing)", nonodelabel:"Unsupported, no node label", cached:"cached result", off:"source off", forbidden:"proxy forbidden"};
+  $("#mockbar").insertAdjacentHTML("beforeend", `<select data-mock="objmet" aria-label="objmet">${W17_STATES.map(v=>`<option value="${v}" ${S.objmet===v?"selected":""}>Node/workload/PVC metrics: ${lbl[v]}</option>`).join("")}</select>`);
+};
+document.addEventListener("change", e => { if (e.target.dataset?.mock!=="objmet") return;
+  if (!(S.gsel && W17_KINDS[S.gsel.kind] && S.gsel.kind===S.screen)){ S.screen = "nodes"; S.gsel = {kind:"nodes", key:"1"}; }
+  S.pane = "expanded"; S.detailTab = "metrics";
+  if (e.target.value==="partial") S.metrange = "7d"; if (e.target.value==="capped") S.metrange = "24h"; if (e.target.value==="cached") S.metrange = "6h";
 }, true);
 
 /* ---------- assistant drawer (Wave 7). The model is contacted only on Send or Ask why (D6). ---------- */
@@ -3465,11 +3654,14 @@ SCREENS.scaling = () => {
     ...(kedaPaused()&&sclGate("keda")==="ok"?[["warn","ScaledObject orders-worker","Paused by the annotation autoscaling.keda.sh/paused","keda","so.orders-worker"]]:[]),
     ...(sclGate("hpa")==="forbid"?[["warn","HorizontalPodAutoscalers","Cannot be listed: desired, minimum and maximum are unknown for 4 workloads","scaling",""]]:[]),
   ];
-  const rows = WLS.map(w=>{ const [d,mn,mx] = wlNums(w); return `<tr data-gsel="scaling:${w.n}" aria-selected="${isSel("scaling",w.n)}"><td><div class="nm">${w.n}</div><div class="sub">${w.k}, ${w.ns}</div></td><td style="white-space:normal">${scalerChips(w)}</td><td class="num">${w.cur}</td><td class="num">${d}</td><td class="num opt">${mn}</td><td class="num opt">${mx}</td><td><span class="st ${w.st[0]}">${w.st[1]}</span></td></tr>`; }).join("");
-  return header("Scaling", "", "HPAs, KEDA, VPA and Karpenter, found from the kinds this context served when it opened") + wrap(`<div class="grid g4">${["hpa","keda","vpa","karp"].map(sclPanel).join("")}</div>
+  /* W17 filter: workload name, kind, namespace, and the scalers its row shows (kind and name), never one it cannot read */
+  const wlF = w => [w.n, w.k, w.ns, ...(w.sc.includes("keda") && sclGate("keda")==="ok" ? ["ScaledObject", w.so] : []), ...(w.sc.includes("hpa") && sclGate("hpa")!=="forbid" ? ["HPA", w.hpa] : []), ...(w.sc.includes("vpa") && sclGate("vpa")==="ok" ? ["VPA", w.vpa] : [])];
+  const shownW = WLS.filter(w=>lfAny(...wlF(w)));
+  const rows = shownW.map(w=>{ const [d,mn,mx] = wlNums(w); return `<tr data-gsel="scaling:${w.n}" aria-selected="${isSel("scaling",w.n)}"><td><div class="nm">${w.n}</div><div class="sub">${w.k}, ${w.ns}</div></td><td style="white-space:normal">${scalerChips(w)}</td><td class="num">${w.cur}</td><td class="num">${d}</td><td class="num opt">${mn}</td><td class="num opt">${mx}</td><td><span class="st ${w.st[0]}">${w.st[1]}</span></td></tr>`; }).join("");
+  return header("Scaling", "", "HPAs, KEDA, VPA and Karpenter, found from the kinds this context served when it opened", "", {noun:"workloads", total:WLS.length, shown:shownW.length, ph:"Filter by workload, namespace or scaler"}) + wrap(`<div class="grid g4">${["hpa","keda","vpa","karp"].map(sclPanel).join("")}</div>
   <div class="panel" style="margin-top:14px"><h2>Needs attention</h2><table class="t"><tbody>${attn.map(([s,o,w,g,k])=>`<tr data-act="w11go" data-g="${g}" data-k="${k}"><td style="width:1%"><span class="st ${s}">${s==="bad"?"Blocked":"Check"}</span></td><td class="nm">${o}</td><td style="white-space:normal">${w}</td></tr>`).join("")}</tbody></table></div>
   <div class="panel" style="margin-top:14px;padding:0"><div style="padding:16px 16px 6px"><h2 style="margin:0">Workloads and their scalers</h2></div>
-  <table class="t"><thead><tr><th>Workload</th><th>Scalers</th><th class="num">Current</th><th class="num">Desired</th><th class="num opt">Min</th><th class="num opt">Max</th><th>State</th></tr></thead><tbody>${rows}</tbody></table>
+  ${!shownW.length ? noMatch("workloads", WLS.length, false) : `<table class="t"><thead><tr><th>Workload</th><th>Scalers</th><th class="num">Current</th><th class="num">Desired</th><th class="num opt">Min</th><th class="num opt">Max</th><th>State</th></tr></thead><tbody>${rows}</tbody></table>`}
   <div class="muted" style="padding:10px 16px 14px">Current is the workload's replica count; desired, minimum and maximum come from its HPA (or the ScaledObject's spec when HPAs cannot be read). A scaler is linked by its target reference, never by a name. Click a row for its scaling; double click for the full chain.</div></div>`);
 };
 
@@ -3609,11 +3801,14 @@ PANE_DETAIL.vpas = (key, mode) => {
 /* ---------- KEDA ---------- */
 SCREENS.keda = () => {
   if (sclGate("keda")!=="ok") return sclGateScreen("keda","KEDA scalers");
-  return header("KEDA scalers", `<a data-go="scaling">Scaling</a>`, `${SOS.length} ScaledObjects and ${TAS.length} trigger authentications`) + wrap(`
-    <div class="panel" style="padding:0"><div style="padding:16px 16px 6px"><h2 style="margin:0">ScaledObjects</h2></div><table class="t"><thead><tr><th>ScaledObject</th><th>Target</th><th>Triggers</th><th class="num opt">Min / max</th><th>State</th></tr></thead><tbody>
-    ${SOS.map(o=>{ const p = o.n==="orders-worker" && kedaPaused(); return `<tr data-gsel="keda:so.${o.n}" aria-selected="${isSel("keda","so."+o.n)}"><td><div class="nm">${o.n}</div><div class="sub">${o.ns}</div></td><td>${o.tgt}</td><td>${o.trig}</td><td class="num opt">${o.min} / ${o.max}</td><td>${p?'<span class="st idle">Paused</span>':o.idle?'<span class="st idle">Ready, not active</span>':'<span class="st ok">Ready, active</span>'}</td></tr>`; }).join("")}</tbody></table></div>
+  /* W17 filter: ScaledObjects by name, namespace, target and trigger types; trigger authentications by name, namespace,
+     kind and the Secret names they read (never the key names) */
+  const sos = SOS.filter(o=>lfAny(o.n, o.ns, o.tgt, o.trig)), tas = TAS.filter(a=>lfAny(a.n, a.ns||"cluster-scoped", a.k, ...a.refs.map(([sn])=>sn))), tot = SOS.length+TAS.length;
+  return header("KEDA scalers", `<a data-go="scaling">Scaling</a>`, `${SOS.length} ScaledObjects and ${TAS.length} trigger authentications`, "", {noun:"KEDA objects", total:tot, shown:sos.length+tas.length, ph:"Filter by name, namespace, target or trigger"}) + wrap(`
+    ${!sos.length && !tas.length ? noMatch("ScaledObjects or trigger authentications", tot, false) : `<div class="panel" style="padding:0"><div style="padding:16px 16px 6px"><h2 style="margin:0">ScaledObjects</h2></div><table class="t"><thead><tr><th>ScaledObject</th><th>Target</th><th>Triggers</th><th class="num opt">Min / max</th><th>State</th></tr></thead><tbody>
+    ${!sos.length ? w17None(5, "ScaledObjects") : ""}${sos.map(o=>{ const p = o.n==="orders-worker" && kedaPaused(); return `<tr data-gsel="keda:so.${o.n}" aria-selected="${isSel("keda","so."+o.n)}"><td><div class="nm">${o.n}</div><div class="sub">${o.ns}</div></td><td>${o.tgt}</td><td>${o.trig}</td><td class="num opt">${o.min} / ${o.max}</td><td>${p?'<span class="st idle">Paused</span>':o.idle?'<span class="st idle">Ready, not active</span>':'<span class="st ok">Ready, active</span>'}</td></tr>`; }).join("")}</tbody></table></div>
     <div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">Trigger authentications</h2></div><table class="t"><thead><tr><th>Name</th><th>Kind</th><th>Secrets it reads (names and keys only)</th></tr></thead><tbody>
-    ${TAS.map(a=>`<tr data-gsel="keda:ta.${a.n}" aria-selected="${isSel("keda","ta."+a.n)}"><td><div class="nm">${a.n}</div><div class="sub">${a.ns||"cluster-scoped"}</div></td><td>${a.k}</td><td style="white-space:normal">${a.refs.map(([s,k])=>`<span class="mono">${s}</span> key <span class="mono">${k}</span>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
+    ${!tas.length ? w17None(3, "trigger authentications") : ""}${tas.map(a=>`<tr data-gsel="keda:ta.${a.n}" aria-selected="${isSel("keda","ta."+a.n)}"><td><div class="nm">${a.n}</div><div class="sub">${a.ns||"cluster-scoped"}</div></td><td>${a.k}</td><td style="white-space:normal">${a.refs.map(([s,k])=>`<span class="mono">${s}</span> key <span class="mono">${k}</span>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>`}
     <div class="muted" style="margin-top:10px">ScaledJobs are listed the same way; this cluster has none. Secret values are never read: names and keys come from each authentication's secretTargetRef.</div>`);
 };
 PANE_DETAIL.keda = (key, mode) => {
@@ -3643,16 +3838,18 @@ const meterRow = (used, lim, unit) => { const pct = Math.round(used*100/lim), at
 const ncChips = c => ["Launched","Registered","Initialized","Ready"].map((t,i)=>`<span class="st ${c.c[i]==="True"?"ok":c.c[i]==="False"?"bad":"idle"}" title="${t}: ${c.c[i]}">${t.slice(0,4)}</span>`).join(" ");
 SCREENS.karpenter = () => {
   if (sclGate("karp")!=="ok") return sclGateScreen("karp","Karpenter");
-  return header("Karpenter", `<a data-go="scaling">Scaling</a>`, `${NPOOLS.length} NodePools, ${NCLAIMS.length} NodeClaims, ${PENDING.length} pending pods`) + wrap(`
+  /* W17 filter: NodePools by name; pending pods by name, namespace and NodeClaim; NodeClaims by name, NodePool and node */
+  const nps = NPOOLS.filter(n=>lfAny(n.n)), pps = PENDING.filter(p=>lfAny(p.p, p.ns, p.nc)), ncs = NCLAIMS.filter(c=>lfAny(c.n, c.pool, ncNode(c)?.name)), tot = NPOOLS.length+PENDING.length+NCLAIMS.length;
+  return header("Karpenter", `<a data-go="scaling">Scaling</a>`, `${NPOOLS.length} NodePools, ${NCLAIMS.length} NodeClaims, ${PENDING.length} pending pods`, "", {noun:"Karpenter objects", total:tot, shown:nps.length+pps.length+ncs.length, ph:"Filter by name, namespace, NodePool or node"}) + wrap(`
     <div class="notice bad"><div><div class="tt">NodePool general is at its memory limit</div>64Gi of 64Gi is used, so Karpenter makes no more NodeClaims in it. Pod fraud-score-1 waits; Karpenter's event says <span class="mono">all available instance types exceed limits for nodepool: "general"</span>.</div></div>
-    <div class="panel" style="padding:0"><div style="padding:16px 16px 6px"><h2 style="margin:0">NodePools, limits against usage</h2></div><table class="t"><thead><tr><th>NodePool</th><th class="num">Nodes</th><th>CPU</th><th>Memory</th><th class="opt">Disruption</th></tr></thead><tbody>
-    ${NPOOLS.map(n=>`<tr data-gsel="karpenter:np.${n.n}" aria-selected="${isSel("karpenter","np."+n.n)}"><td class="nm">${n.n}</td><td class="num">${n.nodes}${n.claims?` <span class="muted">+${n.claims} launching</span>`:""}</td><td>${meterRow(n.cpu[0],n.cpu[1],"")}</td><td>${meterRow(n.mem[0],n.mem[1],"Gi")}</td><td class="opt" style="white-space:normal">${n.dis}</td></tr>`).join("")}</tbody></table>
+    ${!nps.length && !pps.length && !ncs.length ? noMatch("NodePools, pending pods or NodeClaims", tot, false) : `<div class="panel" style="padding:0"><div style="padding:16px 16px 6px"><h2 style="margin:0">NodePools, limits against usage</h2></div><table class="t"><thead><tr><th>NodePool</th><th class="num">Nodes</th><th>CPU</th><th>Memory</th><th class="opt">Disruption</th></tr></thead><tbody>
+    ${!nps.length ? w17None(5, "NodePools") : ""}${nps.map(n=>`<tr data-gsel="karpenter:np.${n.n}" aria-selected="${isSel("karpenter","np."+n.n)}"><td class="nm">${n.n}</td><td class="num">${n.nodes}${n.claims?` <span class="muted">+${n.claims} launching</span>`:""}</td><td>${meterRow(n.cpu[0],n.cpu[1],"")}</td><td>${meterRow(n.mem[0],n.mem[1],"Gi")}</td><td class="opt" style="white-space:normal">${n.dis}</td></tr>`).join("")}</tbody></table>
     <div class="muted" style="padding:8px 16px 12px">Usage is the NodePool's status.resources; limits are its spec.limits.</div></div>
     <div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">Pending pods</h2></div><table class="t"><thead><tr><th>Pod</th><th>Scheduler says</th><th>NodeClaim</th></tr></thead><tbody>
-    ${PENDING.map(p=>`<tr data-gsel="karpenter:pod.${p.p}" aria-selected="${isSel("karpenter","pod."+p.p)}"><td><div class="nm">${p.p}</div><div class="sub">${p.ns}</div></td><td style="white-space:normal"><span class="mono">Unschedulable</span><div class="sub" style="white-space:normal">${SCHED_MSG[p.wl]}</div></td><td style="white-space:normal">${p.nc?`<span class="st warn">${p.nc}</span>`:`<span class="st bad">None</span><div class="sub" style="white-space:normal">${p.kmsg}</div>`}</td></tr>`).join("")}</tbody></table></div>
+    ${!pps.length ? w17None(3, "pending pods") : ""}${pps.map(p=>`<tr data-gsel="karpenter:pod.${p.p}" aria-selected="${isSel("karpenter","pod."+p.p)}"><td><div class="nm">${p.p}</div><div class="sub">${p.ns}</div></td><td style="white-space:normal"><span class="mono">Unschedulable</span><div class="sub" style="white-space:normal">${SCHED_MSG[p.wl]}</div></td><td style="white-space:normal">${p.nc?`<span class="st warn">${p.nc}</span>`:`<span class="st bad">None</span><div class="sub" style="white-space:normal">${p.kmsg}</div>`}</td></tr>`).join("")}</tbody></table></div>
     <div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">NodeClaims</h2></div><table class="t"><thead><tr><th>NodeClaim</th><th>NodePool</th><th>Node</th><th>Conditions</th><th class="num opt">Age</th></tr></thead><tbody>
-    ${NCLAIMS.map(c=>`<tr data-gsel="karpenter:nc.${c.n}" aria-selected="${isSel("karpenter","nc."+c.n)}"><td class="nm">${c.n}</td><td>${c.pool}</td><td>${ncNode(c)?`${nodeName(c.node)}${c.prot?` <span class="badge acc">${ic("shield-check")}protected</span>`:""}`:'<span class="muted">none yet</span>'}</td><td style="white-space:normal">${ncChips(c)}</td><td class="num muted opt">${c.age}</td></tr>`).join("")}</tbody></table>
-    <div class="muted" style="padding:8px 16px 12px">Launched, Registered, Initialized and Ready are the NodeClaim's own conditions, as Karpenter reports them.</div></div>`);
+    ${!ncs.length ? w17None(5, "NodeClaims") : ""}${ncs.map(c=>`<tr data-gsel="karpenter:nc.${c.n}" aria-selected="${isSel("karpenter","nc."+c.n)}"><td class="nm">${c.n}</td><td>${c.pool}</td><td>${ncNode(c)?`${nodeName(c.node)}${c.prot?` <span class="badge acc">${ic("shield-check")}protected</span>`:""}`:'<span class="muted">none yet</span>'}</td><td style="white-space:normal">${ncChips(c)}</td><td class="num muted opt">${c.age}</td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="padding:8px 16px 12px">Launched, Registered, Initialized and Ready are the NodeClaim's own conditions, as Karpenter reports them.</div></div>`}`);
 };
 PANE_DETAIL.karpenter = (key, mode) => {
   const [kind, name] = key.split(/\.(.+)/);
@@ -3685,6 +3882,8 @@ function karpNodeSec(i){
 const karpNodeAct = i => { if (sclGate("karp")!=="ok") return ""; const c = NCLAIMS.find(x=>x.node===i); if (!c) return ""; const n = NODES[i];
   return c.prot ? `<button class="btn" data-confirm="karp-unprotect" data-name="${n.name}" data-ns="(cluster-scoped)" data-kind="Node">Allow disruption</button>` : `<button class="btn" data-confirm="karp-protect" data-name="${n.name}" data-ns="(cluster-scoped)" data-kind="Node">Protect from disruption</button>`; };
 
+/* W17: a table on a multi-table screen whose rows the filter hides all of; the screen-wide "No ... match" shows only when every table is empty */
+const w17None = (cols, noun) => `<tr style="cursor:default"><td colspan="${cols}" class="muted">No ${noun} match “${escH(lfText().trim())}”.</td></tr>`;
 /* ---------- Secret sync (External Secrets) ---------- */
 const STORES = [
   {n:"vault-payments", k:"SecretStore", ns:"payments", prov:"Vault, https://vault.example.com, path kv", auth:"Kubernetes auth, role payments-reader, service account payments-eso", ready:"False", reason:"InvalidProviderConfig", msg:"unable to log in to Vault: permission denied"},
@@ -3698,22 +3897,42 @@ const ESS = [
     pods:[["orders-worker-6d5f8b7c9-2kq8d","envFrom the whole Secret"],["orders-worker-6d5f8b7c9-n4w7s","envFrom the whole Secret"]], also:"TriggerAuthentication orders-queue-auth (key host)"},
   {n:"checkout-api-config", ns:"checkout", store:"vault-checkout", ri:"1h", last:"12m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["FEATURE_TOKEN","SEARCH_KEY"], rk:"kv/checkout/api", pods:[["checkout-api-7d9f8c6b5-2xkqp","env FEATURE_TOKEN, SEARCH_KEY"],["checkout-api-7d9f8c6b5-9wq4m","env FEATURE_TOKEN, SEARCH_KEY"],["checkout-api-7d9f8c6b5-k7c2n","env FEATURE_TOKEN, SEARCH_KEY"]]},
   {n:"cart-worker-env", ns:"checkout", store:"vault-checkout", ri:"30m", last:"6m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["QUEUE_PASSWORD"], rk:"kv/checkout/cart-worker", pods:[["cart-worker-5c8b7f9d4-hh2lz","env QUEUE_PASSWORD"],["cart-worker-5c8b7f9d4-tq8vr","env QUEUE_PASSWORD"]]},
+  /* W17: the 17 rows the list used to summarise in one line, so the filter's count agrees with the header */
+  {n:"checkout-web-config", ns:"checkout", store:"vault-checkout", ri:"1h", last:"3m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/checkout-web-config", pods:[]},
+  {n:"checkout-web-tls-key", ns:"checkout", store:"vault-checkout", ri:"1h", last:"10m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/checkout-web-tls-key", pods:[]},
+  {n:"search-indexer-key", ns:"checkout", store:"vault-checkout", ri:"1h", last:"17m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/search-indexer-key", pods:[]},
+  {n:"search-indexer-config", ns:"checkout", store:"vault-checkout", ri:"1h", last:"24m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/search-indexer-config", pods:[]},
+  {n:"orders-worker-env", ns:"checkout", store:"vault-checkout", ri:"1h", last:"31m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/orders-worker-env", pods:[]},
+  {n:"orders-db", ns:"checkout", store:"vault-checkout", ri:"1h", last:"38m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/orders-db", pods:[]},
+  {n:"cart-worker-redis", ns:"checkout", store:"vault-checkout", ri:"1h", last:"45m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/cart-worker-redis", pods:[]},
+  {n:"checkout-api-db", ns:"checkout", store:"vault-checkout", ri:"1h", last:"52m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/checkout-api-db", pods:[]},
+  {n:"checkout-api-oauth", ns:"checkout", store:"vault-checkout", ri:"1h", last:"9m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/checkout-api-oauth", pods:[]},
+  {n:"checkout-api-webhook", ns:"checkout", store:"vault-checkout", ri:"1h", last:"16m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/checkout-api-webhook", pods:[]},
+  {n:"edge-proxy-token", ns:"checkout", store:"vault-checkout", ri:"1h", last:"23m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/edge-proxy-token", pods:[]},
+  {n:"inventory-sync-key", ns:"checkout", store:"vault-checkout", ri:"1h", last:"30m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/inventory-sync-key", pods:[]},
+  {n:"pricing-api-key", ns:"checkout", store:"vault-checkout", ri:"1h", last:"37m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/pricing-api-key", pods:[]},
+  {n:"promo-engine-env", ns:"checkout", store:"vault-checkout", ri:"1h", last:"44m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/promo-engine-env", pods:[]},
+  {n:"receipts-mailer-smtp", ns:"checkout", store:"vault-checkout", ri:"1h", last:"51m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/receipts-mailer-smtp", pods:[]},
+  {n:"shipping-quote-key", ns:"checkout", store:"vault-checkout", ri:"1h", last:"8m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/shipping-quote-key", pods:[]},
+  {n:"tax-rates-api", ns:"checkout", store:"vault-checkout", ri:"1h", last:"15m ago", ready:"True", reason:"SecretSynced", msg:"secret synced", keys:["value"], rk:"kv/checkout/tax-rates-api", pods:[]},
 ];
 const esCur = () => ESS.find(e=>e.n===(S.gsel?.kind==="esync"&&S.gsel.key.startsWith("es.")?S.gsel.key.slice(3):"payments-gateway-db")) || ESS[0];
 const esState = e => e.ready==="False" ? `<span class="st bad">Not ready</span>` : e.stale ? `<span class="st warn">Stale</span>` : `<span class="st ok">Synced</span>`;
 const esoVer = () => S.eso==="v1beta1" ? "v1beta1" : "v1";
 SCREENS.esync = () => {
-  const hd = header("Secret sync", "Config", S.eso==="notinst" ? "" : `22 ExternalSecrets and 2 SecretStores, read through external-secrets.io/${esoVer()}`, S.eso==="notinst"?"":`<button class="btn primary" data-go="esync-new">${ic("file-plus")}New from template</button>`);
+  /* W17 filter: ExternalSecrets by name, namespace, store and target Secret; stores by name, namespace, kind and provider */
+  const ess = ESS.filter(e=>lfAny(e.n, e.ns, e.store, e.n)), sts = STORES.filter(x=>lfAny(x.n, x.ns, x.k, x.prov)), tot = ESS.length+STORES.length;
+  const hd = header("Secret sync", "Config", S.eso==="notinst" ? "" : `${ESS.length} ExternalSecrets and ${STORES.length} SecretStores, read through external-secrets.io/${esoVer()}`, S.eso==="notinst"?"":`<button class="btn primary" data-go="esync-new">${ic("file-plus")}New from template</button>`, S.eso==="notinst" ? null : {noun:"Secret sync objects", total:tot, shown:ess.length+sts.length, ph:"Filter by name, namespace, store or Secret"});
   if (S.eso==="notinst") return hd + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("vault")}</div><h2>External Secrets is not installed in ${ctx().name}</h2>lensAI looked for <code>externalsecrets.external-secrets.io</code> (served as v1 or v1beta1) when this context opened and found neither. Secrets here are managed some other way; the Secrets screen still lists them.<div style="margin-top:12px"><button class="btn" data-go="secrets">Open Secrets</button></div></div></div></div>`;
   const attn = [["bad","SecretStore vault-payments","Not ready: InvalidProviderConfig, unable to log in to Vault: permission denied. 2 ExternalSecrets use it","st.vault-payments"],["bad","ExternalSecret payments-gateway-db","Not ready: SecretSyncedError. The Secret keeps the data from 2h 04m ago","es.payments-gateway-db"],["warn","ExternalSecret orders-queue","Stale: last refreshed 3h 12m ago, refresh interval 1h. Ready is still True","es.orders-queue"]];
   return hd + wrap(`${S.eso==="v1beta1"?`<div class="notice"><div><div class="tt">Read through v1beta1</div>This cluster serves <code>external-secrets.io</code> only as v1beta1, so lensAI reads and writes that version. The fields shown here are the same in both.</div></div>`:""}
     <div class="panel"><h2>Needs attention</h2><table class="t"><tbody>${attn.map(([s,o,w,k])=>`<tr data-gsel="esync:${k}" aria-selected="${isSel("esync",k)}"><td style="width:1%"><span class="st ${s}">${s==="bad"?"Failing":"Stale"}</span></td><td class="nm">${o}</td><td style="white-space:normal">${w}</td></tr>`).join("")}</tbody></table></div>
-    <div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">ExternalSecrets</h2></div><table class="t"><thead><tr><th>ExternalSecret</th><th class="opt">Store</th><th>Refresh</th><th>Last refresh</th><th>State</th></tr></thead><tbody>
-    ${ESS.map(e=>`<tr data-gsel="esync:es.${e.n}" aria-selected="${isSel("esync","es."+e.n)}"><td><div class="nm">${e.n}</div><div class="sub">${e.ns}, target Secret ${e.n}</div></td><td class="opt">${e.store}</td><td>${e.ri}</td><td class="${e.stale?"":"muted"}" style="${e.stale?"color:var(--warn);font-weight:500":""}">${e.last}</td><td>${esState(e)}</td></tr>`).join("")}
-    <tr style="cursor:default"><td colspan="5" class="muted">17 more, all Synced within their refresh interval (not drawn in the mock)</td></tr></tbody></table></div>
+    ${!ess.length && !sts.length ? `<div style="margin-top:14px">${noMatch("ExternalSecrets or stores", tot, false)}</div>` : `<div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">ExternalSecrets</h2></div><table class="t"><thead><tr><th>ExternalSecret</th><th class="opt">Store</th><th>Refresh</th><th>Last refresh</th><th>State</th></tr></thead><tbody>
+    ${!ess.length ? w17None(5, "ExternalSecrets") : ""}${ess.map(e=>`<tr data-gsel="esync:es.${e.n}" aria-selected="${isSel("esync","es."+e.n)}"><td><div class="nm">${e.n}</div><div class="sub">${e.ns}, target Secret ${e.n}</div></td><td class="opt">${e.store}</td><td>${e.ri}</td><td class="${e.stale?"":"muted"}" style="${e.stale?"color:var(--warn);font-weight:500":""}">${e.last}</td><td>${esState(e)}</td></tr>`).join("")}
+    </tbody></table></div>
     <div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">Stores</h2></div><table class="t"><thead><tr><th>Store</th><th>Kind</th><th class="opt">Provider</th><th>State</th></tr></thead><tbody>
-    ${STORES.map(s=>`<tr data-gsel="esync:st.${s.n}" aria-selected="${isSel("esync","st."+s.n)}"><td><div class="nm">${s.n}</div><div class="sub">${s.ns}</div></td><td>${s.k}</td><td class="opt">${s.prov}</td><td>${s.ready==="True"?'<span class="st ok">Ready</span>':'<span class="st bad">Not ready</span>'}</td></tr>`).join("")}</tbody></table>
-    <div class="muted" style="padding:8px 16px 12px">State comes from each object's Ready condition and refreshTime. Stale means older than its refresh interval. Secret values are never read.</div></div>`);
+    ${!sts.length ? w17None(4, "stores") : ""}${sts.map(s=>`<tr data-gsel="esync:st.${s.n}" aria-selected="${isSel("esync","st."+s.n)}"><td><div class="nm">${s.n}</div><div class="sub">${s.ns}</div></td><td>${s.k}</td><td class="opt">${s.prov}</td><td>${s.ready==="True"?'<span class="st ok">Ready</span>':'<span class="st bad">Not ready</span>'}</td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="padding:8px 16px 12px">State comes from each object's Ready condition and refreshTime. Stale means older than its refresh interval. Secret values are never read.</div></div>`}`);
 };
 /* The trace: store -> ExternalSecret -> Secret (key names only) -> pods and other users. */
 function esTrace(e){
@@ -3733,7 +3952,7 @@ PANE_DETAIL.esync = (key, mode) => {
     return `${paneBar(mode,s.k)}${paneHead("database",s.k,s.ns,s.n,s.ready==="True"?'<span class="st ok">Ready</span>':'<span class="st bad">Not ready</span>',`<button class="btn" data-go="yaml">Edit</button>`)}
       ${s.ready!=="True"?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">${s.reason}</div>${s.msg}. Every ExternalSecret that uses this store keeps its last synced data and stops refreshing until the store is Ready.</div></div></div>`:""}
       <div class="dsec"><dl class="facts"><dt>Provider</dt><dd style="white-space:normal">${s.prov}</dd><dt>Authentication</dt><dd style="white-space:normal">${s.auth}</dd></dl></div>
-      <div class="dsec"><h3>ExternalSecrets using it (${used.length} of those drawn)</h3>${used.map(e=>`<div style="padding:3px 0;display:flex;gap:8px;align-items:center">${esState(e)}<a class="cite" data-act="w11open" data-g="esync" data-k="es.${e.n}">${e.n}</a></div>`).join("")}</div>
+      <div class="dsec"><h3>ExternalSecrets using it (${used.length})</h3>${used.map(e=>`<div style="padding:3px 0;display:flex;gap:8px;align-items:center">${esState(e)}<a class="cite" data-act="w11open" data-g="esync" data-k="es.${e.n}">${e.n}</a></div>`).join("")}</div>
       <div class="dsec"><h3>Conditions</h3>${condTable([["Ready",s.ready,s.reason,s.msg]])}</div>`; }
   const e = ESS.find(x=>x.n===name) || ESS[0];
   return `${paneBar(mode,"ExternalSecret")}${paneHead("vault","ExternalSecret",e.ns,e.n,`${esState(e)}<span class="muted">refresh ${e.ri}, last ${e.last}</span>`,`<button class="btn ${mode==="expanded"?"primary":""}" data-confirm="esync-refresh" data-name="${e.n}" data-ns="${e.ns}" data-kind="ExternalSecret">${ic("arrows-clockwise")}Force refresh</button><button class="btn" data-go="yaml">Edit</button>`)}
@@ -4962,6 +5181,8 @@ render();
 try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(DELIV_KEYS.includes(cf)) openConfirm(cf, delivEl(cf)); }catch(e){}
 try{ const cf=new URLSearchParams(location.hash.slice(1)).get("confirm"); if(W11_KEYS.includes(cf)) openConfirm(cf, w11El(cf)); }catch(e){}
 try{ if(new URLSearchParams(location.hash.slice(1)).get("lock")) openLock(); }catch(e){}
+/* W17 screenshots: &mscroll=<chart key> scrolls that chart into view (for example net, fs, pods) */
+try{ const ms=new URLSearchParams(location.hash.slice(1)).get("mscroll"); if(ms) setTimeout(()=>{ const el=document.querySelector(`svg.mc[data-k="${ms}"], svg.mc[data-k$="-${ms}"]`); el?.closest(".mchart")?.scrollIntoView({block:"end"}); }, 50); }catch(e){}
 if(S.gitst==="override" && S.screen==="incident") openGitOverride();
 uxDeepLinksAfterRender();
 aiDeepLinksAfterRender();

@@ -475,8 +475,8 @@ browser pane refused `file://` paths):
   name, which is never matched), `after-helm-nomatch.png`.
 
 For the egui build: the field comes through the shared header, as in Wave 14; each of these screens supplies its
-own match fields. Not drawn: a filter on Secret sync and the other
-Wave 11 screens (Scaling, KEDA, Karpenter).
+own match fields. The Wave 11 screens (Scaling, KEDA, Karpenter, Secret sync) got the field in Wave 17; VPA has
+none yet (owner question).
 
 ## UX review, Wave 12 (2026-11-30)
 
@@ -683,16 +683,16 @@ metrics: ..." (`podmet`) and "Range: ..." (`metrange=15m|1h|6h|24h|7d`) in the M
 | BackendAuthRefused | The request reached the Service, but kube-rbac-proxy in front of Prometheus answered 401: the API server proxy does not pass your credentials on. Pick the plain port | `…&promsrc=authrefused` | `s08-source-auth-proxy-refused.png` |
 | Wrong Service or port | Something answered `buildinfo` with 404 and an HTML page: not Prometheus. Change Service or port | `…&promsrc=wrongport` | `s09-source-wrong-service-or-port.png` |
 | Unreachable (no endpoints) | 503 "no endpoints available", the Prometheus pod is Pending; not a network or permission problem | `…&promsrc=unreachable` | `s10-source-no-endpoints.png` |
-| ExportersMissing | Reachable, but kube-state-metrics and node-exporter are not scraped, each with the metric that has no series, and what that disables (pod restarts now; node charts later) | `…&promsrc=exporters` | `s11-source-exporters-missing.png` |
+| ExportersMissing | Reachable, but kube-state-metrics and node-exporter are not scraped, each with the metric that has no series, and what that disables (pod restarts, workload charts and the node pod count need kube-state-metrics; node CPU, memory and filesystem need node-exporter) | `…&promsrc=exporters` | `s11-source-exporters-missing.png` |
 | Off | No Prometheus is looked for or queried on this context; metrics-server figures are not affected | `…&promsrc=off` | `s12-source-off.png` |
 | Looked, none found | Detection ran and no Service matched (what it looked for, that unlisted namespaces were not seen); Check again / Choose a Service. The pod tab's "metrics-server only" and "no source" states link here | `…&promsrc=nonefound` | `s13-source-none-found.png` |
 | Configured (phase 1) | "Set by you, not checked yet": the Service and transport the user chose, when; checked the first time a metrics screen opens, or now. Check now / Change | `…&promsrc=configured` | `s14-source-configured.png` |
 | ProxyForbidden, port-forward allowed (phase 1) | As ProxyForbidden, plus "Port-forward: does not use the service proxy; you have `pods/portforward` (SelfSubjectAccessReview)" and **Use port-forward instead** (owner answer 1) | `…&promsrc=forbiddenpf` | `s15-source-forbidden-portforward-allowed.png` |
 | Reachable, port-forward, pod replaced (phase 1) | The forwarded pod restarted; lensAI reconnected on its own to a ready pod behind the same Service and says so ("Reconnected ... The transport did not change"; owner answer 2) | `…&promsrc=reachable&promvia=pfre` | `s16-source-portforward-reconnected.png` |
-| Couldn't look (phase 1 build) | Listing Services failed (the API server's message); "This is not \"none found\": lensAI could not look". Check again | `…&promsrc=couldntlook` | not taken |
-| Control plane can't reach the pod, port-forward not allowed (phase 1 build) | As above, but the SelfSubjectAccessReview denies `pods/portforward`: the Port-forward row says so and there is no Use port-forward button | `…&promsrc=netunreachnopf` | not taken |
-| Service not found (phase 1 build) | The set Service does not exist (the API server's 404 message). Choose a Service / Check again | `…&promsrc=nosvc` | not taken |
-| Unreachable, other (phase 1 build) | Any other failure, with the message as reported. Check again | `…&promsrc=otherfail` | not taken |
+| Couldn't look (phase 1, approved 2026-12-01) | Listing Services failed (the API server's message); "This is not \"none found\": lensAI could not look". Check again | `…&promsrc=couldntlook` | `../mock-shots-w17/a01-settings-couldnt-look.png` |
+| Control plane can't reach the pod, port-forward not allowed (phase 1, approved 2026-12-01) | As above, but the SelfSubjectAccessReview denies `pods/portforward`: the Port-forward row says so and there is no Use port-forward button | `…&promsrc=netunreachnopf` | `../mock-shots-w17/a02-settings-cant-reach-no-portforward.png` |
+| Service not found (phase 1, approved 2026-12-01) | The set Service does not exist (the API server's 404 message). Choose a Service / Check again | `…&promsrc=nosvc` | `../mock-shots-w17/a03-settings-service-not-found.png` |
+| Unreachable, other (phase 1, approved 2026-12-01) | Any other failure, with the message as reported. Check again | `…&promsrc=otherfail` | `../mock-shots-w17/a04-settings-other-failure.png` |
 
 ### Pod detail > Metrics
 
@@ -722,9 +722,9 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 | Side pane (not expanded) | The same tab in the 380 px pane: charts stack in one column | `#screen=pods&sel=2&detailTab=metrics&podmet=values` | `p21-pod-side-pane-open.png` |
 | Proxy forbidden, port-forward allowed (phase 1) | Short reason, "you may use `pods/portforward`", **Use port-forward instead**, link to the rule | `…&podmet=forbiddenpf` | `p22-pod-forbidden-portforward-allowed.png` |
 | Values via port-forward, pod replaced (phase 1) | Source line "via port-forward to `prometheus-kube-prom-prometheus-1` (reconnected on its own at 14:05:10 ...)" | `…&podmet=values&promvia=pfre` | `p23-pod-values-portforward-reconnected.png` |
-| Couldn't look, can't reach without port-forward, Service not found, other failure (phase 1 build) | Each with its short reason and a link to the setting | `…&podmet=couldntlook`, `netunreachnopf`, `nosvc`, `otherfail` | not taken |
-| History request lost (phase 1 build) | "History was not read": the request stopped before Prometheus answered; nothing is drawn; Read again | `…&podmet=lost` | not taken |
-| One chart not read (phase 1 build) | The memory query failed: "Not read" with the message and "This is not zero"; the other charts are drawn | `…&podmet=charterr` | not taken |
+| Couldn't look, can't reach without port-forward, Service not found, other failure (phase 1, approved 2026-12-01) | Each with its short reason and a link to the setting | `…&podmet=couldntlook`, `netunreachnopf`, `nosvc`, `otherfail` | `../mock-shots-w17/a05-pod-couldnt-look.png`, `a06-pod-cant-reach-no-portforward.png`, `a07-pod-service-not-found.png`, `a08-pod-other-failure.png` |
+| History request lost (phase 1, approved 2026-12-01) | "History was not read": the request stopped before Prometheus answered; nothing is drawn; Read again | `…&podmet=lost` | `../mock-shots-w17/a09-pod-history-request-lost.png` |
+| One chart not read (phase 1, approved 2026-12-01) | The memory query failed: "Not read" with the message and "This is not zero"; the other charts are drawn | `…&podmet=charterr` | `../mock-shots-w17/a10-pod-one-chart-not-read.png` |
 
 ### Decisions
 
@@ -746,7 +746,7 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 - Charts: one line per container; the header total is the sum of the drawn series' latest samples, and is not
   shown when series were dropped (a partial sum would be a wrong number). Values are integers (millicores,
   MiB, counts), rounded up. Restarts are drawn as steps. The range picker is live in the mock; phase 1 may ship
-  1 h only. Step is `max(15 s, ceil(range/250))` rounded up to the ladder 15 s, 30 s, 1 m, 90 s, 2 m, 5 m, 6 m, 10 m,
+  1 h only, phase 2 makes all five ranges live. Step is `max(15 s, ceil(range/250))` rounded up to the ladder 15 s, 30 s, 1 m, 90 s, 2 m, 5 m, 6 m, 10 m,
   15 m, 30 m, 40 m, 1 h (owner decision 15): 15 m and 1 h 15 s, 6 h 90 s, 24 h 6 m, 7 d 1 h (an earlier note said 40 m
   for 7 d; that was an arithmetic slip: 40 m gives 253 points, over the 250 limit).
 - A missing run before the first sample is hatched and labelled "no data before T" (with why: pod start or the
@@ -754,7 +754,7 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 - Hover: a dashed cursor line, a dot per series and a box with the sample time and each container's value. The
   values state shows one fixed hover for the screenshot; moving the pointer moves it.
 - With no metrics-server, the pod tab says "now" is unknown. Showing a Prometheus value as "now" (allowed by the
-  design, labelled "from Prometheus, sampled T") is left for phase 2.
+  design, labelled "from Prometheus, sampled T") is still not drawn in the phase 2 mock (owner question, Wave 17).
 
 ### Owner answers (2026-12-01), folded into the mock for phase 1
 
@@ -770,8 +770,10 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 
 ### Added while building phase 1 (2026-12-01)
 
-- The states above marked "phase 1 build" have no screenshot; they were drawn so every card and pod state the
-  app can reach has a mock state.
+- Ten states were added while building phase 1, so every card and pod state the app can reach has a mock state:
+  couldntlook, netunreachnopf, nosvc and otherfail in Settings > Context, and couldntlook, netunreachnopf, nosvc,
+  otherfail, lost and charterr on the pod tab. **The owner approved all ten on 2026-12-01.** Their shots are in
+  `design/mock-shots-w17/` (Wave 17 section).
 - Looked, none found: "Choose a Service" is disabled with the reason "No Service was found to choose from.
   Typing a Service and port is a later step." (there is nothing to pick from, and a typed Service is later).
 - The app draws 241 points for 1 h at 15 s (both ends of the window are sample times); the mock says 240.
@@ -779,6 +781,164 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
   Auto: confirm it in the card below." (typing a Service is a later step).
 - In the app, "Change" on a set Service goes back to Auto (lensAI looks again and asks you to confirm); the mock
   opens the candidate list instead.
+
+## Wave 17: Prometheus (phase 2) and the list filter on the Wave 11 screens (2026-12-01)
+
+Mock only. Data is fictional (`staging-eu`, `monitoring/kube-prom-prometheus`, `checkout-api`, `fraud-score`,
+`node-exporter`, `ip-10-4-*`). Screenshots: `design/mock-shots-w17/`, 1440x900, dark, taken with the same headless
+Chrome command as Wave 16, with `&theme=dark&mockmin=1` added to each deep link below. Every deep link opens
+`design/mock/index.html#<hash>`.
+
+### Phase 1 states approved by the owner (2026-12-01)
+
+The ten states added while building phase 1 (Wave 16 section) were approved by the owner on 2026-12-01. Their
+shots:
+
+| State | What it shows | Deep link | Shot |
+|---|---|---|---|
+| Settings couldnt look | Settings > Context: couldn't look (phase 1, approved 2026-12-01) | `#screen=settings&setPane=context&promsrc=couldntlook` | `a01-settings-couldnt-look.png` |
+| Settings cant reach no portforward | Settings > Context: control plane can't reach the pod, port-forward not allowed (phase 1, approved) | `#screen=settings&setPane=context&promsrc=netunreachnopf` | `a02-settings-cant-reach-no-portforward.png` |
+| Settings service not found | Settings > Context: Service not found (phase 1, approved) | `#screen=settings&setPane=context&promsrc=nosvc` | `a03-settings-service-not-found.png` |
+| Settings other failure | Settings > Context: unreachable, other (phase 1, approved) | `#screen=settings&setPane=context&promsrc=otherfail` | `a04-settings-other-failure.png` |
+| Pod couldnt look | Pod tab: couldn't look (phase 1, approved) | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=couldntlook` | `a05-pod-couldnt-look.png` |
+| Pod cant reach no portforward | Pod tab: can't reach without port-forward (phase 1, approved) | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=netunreachnopf` | `a06-pod-cant-reach-no-portforward.png` |
+| Pod service not found | Pod tab: Service not found (phase 1, approved) | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=nosvc` | `a07-pod-service-not-found.png` |
+| Pod other failure | Pod tab: other failure (phase 1, approved) | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=otherfail` | `a08-pod-other-failure.png` |
+| Pod history request lost | Pod tab: history request lost (phase 1, approved) | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=lost` | `a09-pod-history-request-lost.png` |
+| Pod one chart not read | Pod tab: one chart not read (phase 1, approved) | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=charterr` | `a10-pod-one-chart-not-read.png` |
+
+### Where phase 2 lives
+
+- Node, Deployment, StatefulSet, DaemonSet and PVC details get two tabs, **Overview** and **Metrics**, like the pod
+  detail. Metrics has "Now" on top and "History" (Prometheus) under it, with the same range picker (15 m, 1 h,
+  6 h, 24 h, 7 d, all live) and the same step ladder (7 d: step 1 h, 168 points).
+- Mock selector "Object metrics: ..." (`objmet`): values, loading, gaps, partial, capped, unsupported,
+  nonodelabel, cached, off, forbidden. Picking a state opens a node if no node, workload or PVC detail is open,
+  expands the pane and opens the Metrics tab. partial sets 7 d, capped 24 h, cached 6 h. `&mscroll=<chart key>`
+  scrolls a chart into view for a shot (for example `pods`, `net`, `fs`).
+- **Node.** Now: CPU and memory from metrics-server, pods from the API watch. History: CPU used and memory
+  available (node-exporter `node_cpu_seconds_total`, `node_memory_MemAvailable_bytes`), filesystem free per
+  mountpoint (`node_filesystem_avail_bytes`, no total: mounts can share a device) and pod count (kube-state-metrics).
+  node-exporter series are joined to the node by their `node` label only, never by `instance`; without that label
+  the three node-exporter charts are Unsupported with the reason (n09).
+- **Workloads.** Pods are resolved through owner references: the Deployment's ReplicaSets from the API, then
+  `kube_pod_owner` in Prometheus, never by name match. Each chart draws one line per pod (CPU, memory working set,
+  restarts), the 8 with the highest peak, and names the hidden ones. The header value is "workload total", which is
+  the workload's own query (`sum by` over the owner join), labelled as such in a tooltip, never a sum of the drawn
+  lines. Pods with no series (Pending, or on a node that stopped reporting) are named under the source line. Now
+  is the sum over all current pods from metrics-server; if any pod has no sample, there is no total ("No workload
+  total now") and each pod's value is listed instead (w11, w12). Pods of ReplicaSets that no longer exist are not
+  counted (Deployments only).
+- **PVC.** Now: requested size from the claim's spec (metrics-server has no volume figures). History: used and
+  capacity (`kubelet_volume_stats_used_bytes`, `kubelet_volume_stats_capacity_bytes`), capacity dashed, header
+  "latest used X of Y". A Pending claim says "No volume yet": not zero use (v09). A PVC has two series, so capped is
+  not one of its states; picking it shows "Not a state of this screen". The same notice shows for nonodelabel on
+  workloads and PVCs.
+- **Pod tab additions.** Network (KiB/s, one rx and one tx line per interface, `container_network_*_bytes_total`)
+  and Filesystem I/O (KiB/s, read and write, pod query). Their headers give the latest of each line ("latest rx 419
+  tx 275"), never a sum. New pod states: `podmet=cached` and `podmet=fsunsup` (filesystem I/O Unsupported). The
+  Wave 16 pod shots (`design/mock-shots-w16/p*.png`) predate these two charts; they were not retaken.
+- **Source labels.** Every chart names its source: "from Prometheus (cAdvisor | node-exporter | kube-state-metrics |
+  kubelet), sampled T · step S, N points". Cached adds "read N s ago, cached (kept for one step)"; it is drawn only
+  at 6 h and above, where a step is longer than the age. Off and forbidden point to Settings > Context.
+- **GiB rounding.** Figures in GiB show tenths. Used is rounded up; free, available and capacity are rounded down,
+  so a figure never shows more room than there is.
+- The Exporters missing card now says which phase 2 charts each exporter disables.
+
+### Node states
+
+| State | What it shows | Deep link | Shot |
+|---|---|---|---|
+| Node values | Node: now (metrics-server, API) and history (CPU used, memory available, filesystem free, pods), hover read-out | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=values` | `n01-node-values.png` |
+| Node pods chart | Node: the pod count chart (kube-state-metrics), second row | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=values&mscroll=pods` | `n02-node-pods-chart.png` |
+| Node loading | Node: loading, nothing drawn until Prometheus answers | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=loading` | `n03-node-loading.png` |
+| Node gaps | Node: two gaps, hatched and named, never joined | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=gaps` | `n04-node-gaps.png` |
+| Node partial no data before | Node: 7 d, no data before 26 Nov 14:10 (the source has nothing older); step 1 h, 168 points | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=partial&metrange=7d` | `n05-node-partial-no-data-before.png` |
+| Node joined 2d ago | Node ip-10-4-1-90 (2 d old, NotReady) at 7 d: no data before the node joined; now has no metrics-server sample | `#screen=nodes&gsel=nodes:3&pane=expanded&detailTab=metrics&objmet=values&metrange=7d` | `n06-node-joined-2d-ago.png` |
+| Node capped mountpoints | Node: 11 mountpoints, 8 with the highest peaks drawn, 3 named; no total | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=capped&metrange=24h` | `n07-node-capped-mountpoints.png` |
+| Node exporter missing | Node: Unsupported, node-exporter not scraped (each metric named); pod count still drawn | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=unsupported` | `n08-node-exporter-missing.png` |
+| Node no node label | Node: Unsupported, no node label on node-exporter series (never inferred from instance) | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=nonodelabel` | `n09-node-no-node-label.png` |
+| Node cached | Node: cached result, read 40 s ago, kept one step (90 s at 6 h) | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=cached&metrange=6h` | `n10-node-cached.png` |
+| Node source off | Node: source off, link to Settings > Context | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=off` | `n11-node-source-off.png` |
+| Node proxy forbidden | Node: services/proxy forbidden, link to the rule in Settings > Context | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=forbidden` | `n12-node-proxy-forbidden.png` |
+| Node range 7d | Node: 7 d live, step 1 h, 168 points | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=values&metrange=7d` | `n13-node-range-7d.png` |
+
+### Workload states
+
+| State | What it shows | Deep link | Shot |
+|---|---|---|---|
+| Deployment values | Deployment checkout-api: now (sum over all 3 pods, metrics-server), history per pod resolved through owner references, workload total from its own query | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=values` | `w01-deployment-values.png` |
+| Deployment loading | Deployment: loading | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=loading` | `w02-deployment-loading.png` |
+| Deployment gaps | Deployment: gaps | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=gaps` | `w03-deployment-gaps.png` |
+| Deployment partial no data before | Deployment: 7 d, no data before 26 Nov 14:10 (the source has nothing older) | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=partial&metrange=7d` | `w04-deployment-partial-no-data-before.png` |
+| Deployment capped | Deployment: 11 pods over 24 h (two ReplicaSets), 8 drawn per chart, 3 named; workload total still shown (its own query) | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=capped&metrange=24h` | `w05-deployment-capped.png` |
+| Deployment ksm missing | Deployment: Unsupported, kube_pod_owner has no series (pods are never matched by name) | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=unsupported` | `w06-deployment-ksm-missing.png` |
+| Deployment cached | Deployment: cached result with its age | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=cached&metrange=6h` | `w07-deployment-cached.png` |
+| Deployment source off | Deployment: source off | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=off` | `w08-deployment-source-off.png` |
+| Deployment proxy forbidden | Deployment: proxy forbidden | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=forbidden` | `w09-deployment-proxy-forbidden.png` |
+| Deployment crashloop | Deployment payments-gateway: two crash-looping pods started 52 min ago, restarts climbing; pods from two ReplicaSets | `#screen=deployments&gsel=deployments:2&pane=expanded&detailTab=metrics&objmet=values` | `w10-deployment-crashloop.png` |
+| Statefulset pending pod | StatefulSet fraud-score: fraud-score-1 Pending has no series and no sample, so no workload total now | `#screen=statefulsets&gsel=statefulsets:0&pane=expanded&detailTab=metrics&objmet=values` | `w11-statefulset-pending-pod.png` |
+| Daemonset pod on notready node | DaemonSet node-exporter: 4 pods, one on the NotReady node has no series (named) | `#screen=daemonsets&gsel=daemonsets:0&pane=expanded&detailTab=metrics&objmet=values` | `w12-daemonset-pod-on-notready-node.png` |
+
+### PVC states
+
+| State | What it shows | Deep link | Shot |
+|---|---|---|---|
+| Pvc values | PVC data-fraud-score-0: requested size (API) and used against capacity (kubelet volume stats) | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=values` | `v01-pvc-values.png` |
+| Pvc loading | PVC: loading | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=loading` | `v02-pvc-loading.png` |
+| Pvc gaps | PVC: gaps | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=gaps` | `v03-pvc-gaps.png` |
+| Pvc partial no data before | PVC: 7 d, no data before 26 Nov 14:10 | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=partial&metrange=7d` | `v04-pvc-partial-no-data-before.png` |
+| Pvc volume stats missing | PVC: Unsupported, kubelet volume stats not scraped | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=unsupported` | `v05-pvc-volume-stats-missing.png` |
+| Pvc cached | PVC: cached result with its age | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=cached&metrange=6h` | `v06-pvc-cached.png` |
+| Pvc source off | PVC: source off | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=off` | `v07-pvc-source-off.png` |
+| Pvc proxy forbidden | PVC: proxy forbidden | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=forbidden` | `v08-pvc-proxy-forbidden.png` |
+| Pvc pending no volume | PVC data-fraud-score-1 Pending: no volume yet, not zero use | `#screen=pvc&gsel=pvc:1&pane=expanded&detailTab=metrics&objmet=values` | `v09-pvc-pending-no-volume.png` |
+
+### Pod tab states (phase 2 additions)
+
+| State | What it shows | Deep link | Shot |
+|---|---|---|---|
+| Pod network filesystem | Pod tab: network rx/tx by interface and filesystem read/write (pod query), latest of each, no sum | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=values&mscroll=net` | `p01-pod-network-filesystem.png` |
+| Pod filesystem unsupported | Pod tab: filesystem I/O Unsupported (cAdvisor has no series for it), other charts drawn | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=fsunsup&mscroll=fs` | `p02-pod-filesystem-unsupported.png` |
+| Pod cached | Pod tab: cached result with its age | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=cached&metrange=6h` | `p03-pod-cached.png` |
+
+### List filter on Scaling, KEDA, Karpenter and Secret sync
+
+Same field and rules as Wave 14/15: case-insensitive substring, counted "N of M", Esc clears, no match is a
+plain empty state with Clear filter. On screens with more than one table, each table filters on its own and a
+table with no match says "No <rows> match “q”." in one row; the full no-match state shows only when every table is
+empty. Needs attention, tool panels, limit notices and gate states (tool not installed) are not filtered; a gate
+state has no field. Values that are hidden from the row (a forbidden or gated scaler, Secret key names, Secret
+values) are never matched.
+
+| Screen | Placeholder | Matches |
+|---|---|---|
+| Scaling | Filter by workload, namespace or scaler | Workload name, kind, namespace, and the scaler kind and name shown on the row (HPA, VPA, ScaledObject); a scaler hidden by a gate or a 403 is not matched |
+| KEDA | Filter by name, namespace, target or trigger | ScaledObjects: name, namespace, target, trigger types. Trigger authentications: name, namespace (or "cluster-scoped"), kind, Secret names; never key names |
+| Karpenter | Filter by name, namespace, NodePool or node | NodePools: name. Pending pods: pod, namespace, NodeClaim. NodeClaims: name, NodePool, node name |
+| Secret sync | Filter by name, namespace, store or Secret | ExternalSecrets: name, namespace, store, target Secret. Stores: name, namespace, kind, provider |
+
+The Secret sync fixture grew from 5 ExternalSecrets plus a "17 more" row to 22 rows (17 fictional ExternalSecrets in
+`checkout` on `vault-checkout`), so the count "N of 22" is real. The VPA screen has no filter yet (owner
+question).
+
+| State | What it shows | Deep link | Shot |
+|---|---|---|---|
+| Scaling filter scaler | Scaling: filter matches a scaler shown on the row (ScaledObject, HPA name) | `#screen=scaling&q=keda` | `f01-scaling-filter-scaler.png` |
+| Scaling filter kind | Scaling: filter matches the workload kind | `#screen=scaling&q=statefulset` | `f02-scaling-filter-kind.png` |
+| Scaling no match | Scaling: no workloads match; tool panels and Needs attention keep the whole list | `#screen=scaling&q=zz-nothing` | `f03-scaling-no-match.png` |
+| Scaling hpa forbidden not matched | Scaling with HPAs forbidden: an HPA name the row cannot show is not matched | `#screen=scaling&scl=forbid&q=keda-hpa` | `f04-scaling-hpa-forbidden-not-matched.png` |
+| Keda filter | KEDA: ScaledObject and trigger authentication both match | `#screen=keda&q=orders` | `f05-keda-filter.png` |
+| Keda secret name | KEDA: a Secret name matches a trigger authentication; the ScaledObjects table says none match | `#screen=keda&q=prometheus-basic` | `f06-keda-secret-name.png` |
+| Keda key not matched | KEDA: a Secret key name is never matched | `#screen=keda&q=password` | `f07-keda-key-not-matched.png` |
+| Keda not installed no field | KEDA not installed: no filter field | `#screen=keda&scl=nokeda` | `f08-keda-not-installed-no-field.png` |
+| Karpenter filter | Karpenter: NodePool, pending pods (by NodeClaim) and NodeClaim match | `#screen=karpenter&q=burst` | `f09-karpenter-filter.png` |
+| Karpenter one table empty | Karpenter: NodePool and NodeClaims match, the pending pods table says none match | `#screen=karpenter&q=general` | `f10-karpenter-one-table-empty.png` |
+| Karpenter no match | Karpenter: no rows match; the limit notice stays | `#screen=karpenter&q=zz-nothing` | `f11-karpenter-no-match.png` |
+| Esync filter store | Secret sync: filter by store; Needs attention stays whole | `#screen=esync&q=vault-payments` | `f12-esync-filter-store.png` |
+| Esync stores empty | Secret sync: one ExternalSecret, the stores table says none match | `#screen=esync&q=webhook` | `f13-esync-stores-empty.png` |
+| Esync no match | Secret sync: no rows match | `#screen=esync&q=zz-nothing` | `f14-esync-no-match.png` |
+| Esync not installed no field | External Secrets not installed: no filter field | `#screen=esync&eso=notinst` | `f15-esync-not-installed-no-field.png` |
 
 ## Limitations of the mock
 
