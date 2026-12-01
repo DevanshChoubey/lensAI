@@ -341,7 +341,7 @@ kube-state-metrics missing, several candidates, both sources present and disagre
 
 Branch `wave17/prometheus-p2`. Each mock state (`design/mock/NOTES.md`, Wave 17) and the kittest
 that reaches it over `FixtureBackend`. Tests live in `crates/lensai-app/src/screens/metrics/`
-(`tests_node.rs`, `tests_workload.rs`, `tests_claim.rs`) and `screens/pod_detail/tests_metrics.rs`.
+(`tests_node.rs`, `tests_workload.rs`, `tests_claim.rs`, `tests_pod.rs`); s01 is in `screens/settings/tests_context.rs`.
 
 | State | Scenario | Test |
 |---|---|---|
@@ -358,3 +358,32 @@ that reaches it over `FixtureBackend`. Tests live in `crates/lensai-app/src/scre
 | n11 node source off | setting `Off` | `n11_node_source_off_links_to_settings_and_keeps_now` |
 | n12 node proxy forbidden | proxy answers 403 | `n12_node_proxy_forbidden_offers_port_forward_and_the_rule` |
 | n13 node range 7 d | `demo()`, 7 d | `n13_node_at_seven_days_steps_one_hour` |
+| w01 Deployment values | `demo()`, checkout-api | `w01_deployment_values_total_is_its_own_query_and_pods_come_from_owner_references` |
+| w02 Deployment loading | `HoldRanges` | `w02_deployment_loading_draws_nothing_and_keeps_now` |
+| w03 Deployment gaps | `with_object_gaps()` | `w03_deployment_gaps_are_named_for_the_workload` |
+| w04 Deployment partial | `with_short_retention()`, 7 d | `w04_deployment_at_seven_days_has_no_data_before_its_pods_first_sample` |
+| w05 Deployment capped | `with_old_replica_set()`, 24 h | `w05_deployment_capped_draws_eight_pods_names_the_rest_and_keeps_the_total` |
+| w06 kube-state-metrics missing | `without_kube_state_metrics()` | `w06_deployment_without_kube_state_metrics_is_unsupported_never_matched_by_name` |
+| w07 Deployment cached | `demo()`, 6 h, away and back | `w07_deployment_cached_result_says_its_age` |
+| w08 Deployment source off | setting `Off` | `w08_deployment_source_off` |
+| w09 Deployment proxy forbidden | proxy answers 403 | `w09_deployment_proxy_forbidden` |
+| w10 Deployment crashloop | `demo()`, payments-gateway | `w10_deployment_crashlooping_pods_count_restarts_and_start_inside_the_hour` |
+| w11 StatefulSet pending pod | `demo()`, fraud-score | `w11_statefulset_pending_pod_has_no_series_and_no_total_now` |
+| w12 DaemonSet pod on NotReady node | `demo()`, node-exporter | `w12_daemonset_pod_on_the_notready_node_has_no_sample_now_and_no_total_share` |
+| v01 PVC values | `demo()`, data-fraud-score-0 | `v01_claim_values_requested_from_the_api_and_used_against_capacity` |
+| v02 PVC loading | `HoldRanges` | `v02_claim_loading_draws_nothing_and_keeps_the_spec` |
+| v03 PVC gaps | `with_object_gaps()` | `v03_claim_gaps_are_named_for_the_volume_claim` |
+| v04 PVC partial | `with_short_retention()`, 7 d | `v04_claim_at_seven_days_has_no_data_before_the_source_retention` |
+| v05 volume stats missing | `without_volume_stats()` | `v05_claim_without_volume_stats_is_unsupported_not_zero_use` |
+| v06 PVC cached | `demo()`, 6 h, away and back | `v06_claim_cached_result_says_its_age` |
+| v07 PVC source off | setting `Off` | `v07_claim_source_off_keeps_the_spec` |
+| v08 PVC proxy forbidden | proxy answers 403 | `v08_claim_proxy_forbidden` |
+| v09 PVC pending, no volume | `demo()`, data-fraud-score-1 | `v09_pending_claim_has_no_volume_yet_not_zero_use` |
+| p01 pod network, filesystem | `demo()`, payments-gateway pod | `p01_pod_network_and_filesystem_show_each_line_latest_never_a_sum` |
+| p02 pod filesystem Unsupported | `without_pod_fs()` | `p02_pod_filesystem_unsupported_keeps_the_other_charts` |
+| p03 pod cached | `demo()`, 6 h, away and back | `p03_pod_cached_result_says_its_age_on_every_chart` |
+| p04 pod gaps, network | `with_gaps()` | `p04_pod_gaps_run_through_the_network_and_filesystem_charts` |
+| p05 pod partial, network | `demo()`, checkout pod, 7 d | `p05_pod_at_seven_days_network_and_filesystem_carry_the_same_no_data_before` |
+| p06 pod capped, network | `with_debug_containers()` | `p06_pod_capped_containers_never_cap_network_and_filesystem` |
+| p07 pod restarts Unsupported | `without_kube_state_metrics()` | `p07_pod_without_kube_state_metrics_makes_only_restarts_unsupported` |
+| s01 exporters missing | Settings > Context | `s01_missing_exporters_say_which_phase_two_charts_they_turn_off` |

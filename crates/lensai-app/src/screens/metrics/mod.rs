@@ -28,4 +28,10 @@ pub(crate) enum MetricsEvent {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_claim;
+#[cfg(test)]
 mod tests_node;
+#[cfg(test)]
+mod tests_pod;
+#[cfg(test)]
+mod tests_workload;
