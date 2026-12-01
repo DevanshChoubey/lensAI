@@ -229,10 +229,7 @@ fn body(
                     name: key.name.clone(),
                 },
                 subject: Subject::Node,
-                started: row.and_then(|r| r.created).map(|at| lensai_api::Started {
-                    at_millis: crate::screens::metrics::words::millis_of(at),
-                    reason: lensai_api::StartReason::NodeJoined,
-                }),
+                started: Subject::Node.started(row.and_then(|r| r.created)),
                 pods_now: counts.of(&key.name).map(|n| {
                     row.and_then(|r| r.allocatable_pods)
                         .map_or_else(|| n.to_string(), |of| format!("{n} of {of}"))

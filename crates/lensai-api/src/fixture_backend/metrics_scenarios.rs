@@ -96,8 +96,9 @@ impl PromScenario {
         self
     }
 
-    /// w05: nine pods of checkout-api's previous `ReplicaSet` (checkout-api-6c8d4b7f2) ran from
-    /// 20 h ago until it was scaled down 3 h ago, so 11 pods appear over 24 h.
+    /// w05: nine pods of checkout-api's previous `ReplicaSet` (checkout-api-6c8d4b7f2) ran all day
+    /// until it was scaled down 3 h ago, so 11 pods appear over 24 h. Their CPU is 100 + i m and
+    /// memory 200 + i MiB (i = 0..8, in name order), no wobble.
     #[must_use]
     pub fn with_old_replica_set(mut self) -> Self {
         let names = [
@@ -106,7 +107,6 @@ impl PromScenario {
         for (i, suffix) in (0_i64..).zip(names) {
             let pod = format!("checkout-api-6c8d4b7f2-{suffix}");
             let ended = |mut s: FixtureSeries| {
-                s.since_ago = Some(20 * HOUR);
                 s.gaps_ago = vec![(3 * HOUR, 0)];
                 s
             };

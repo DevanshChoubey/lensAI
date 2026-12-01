@@ -282,6 +282,7 @@ fn body(
             .filter(|read| key.object().as_ref() == Some(&read.target));
         let shared: &ContentCtx<'_> = ctx;
         let (tab, tab_state, asks) = (&mut state.tab, &mut state.metrics, &mut *out);
+        let created = row.and_then(|r| r.created);
         let metrics = metrics_subject(list)
             .zip(key.object())
             .map(move |(subject, target)| {
@@ -290,7 +291,7 @@ fn body(
                         api: feeds.api,
                         target,
                         subject,
-                        started: None,
+                        started: subject.started(created),
                         pods_now: None,
                     };
                     tab_state.show_in(ui, shared, open, asks);

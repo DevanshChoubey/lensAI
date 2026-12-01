@@ -169,7 +169,7 @@ pub(crate) fn partial_notes(
             StartReason::PodStarted => "the pod started then",
             StartReason::SourceHasNothingOlder => "the source has nothing older",
             StartReason::NodeJoined => "the node joined then",
-            StartReason::FirstPodStarted => "the workload's first pod started then",
+            StartReason::FirstPodStarted => "the first pod started then",
             StartReason::VolumeBound => "the volume was bound then",
         };
         out.push(format!(

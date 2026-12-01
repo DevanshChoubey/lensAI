@@ -129,7 +129,12 @@ pub fn build_workload_chart(
         // A total query answers one series; none, or several, is no figure.
         (_, Some(_) | None) => ChartHeader::NoWorkloadTotal,
     };
-    assemble(query, pods, &lines, hidden, started, Some(header))
+    let mut chart = assemble(query, pods, &lines, hidden, started, Some(header));
+    // The header is on the chart too: "sampled T" is the newest sample shown, total included.
+    if let ChartHeader::WorkloadTotal { at_millis, .. } = chart.header {
+        chart.sampled_at_millis = chart.sampled_at_millis.max(Some(at_millis));
+    }
+    chart
 }
 
 /// One side of a two-query chart.

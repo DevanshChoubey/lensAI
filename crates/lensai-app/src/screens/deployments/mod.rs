@@ -225,7 +225,7 @@ fn body(
                     name: key.name.clone(),
                 },
                 subject: Subject::Workload,
-                started: None,
+                started: Subject::Workload.started(row.and_then(|r| r.created)),
                 pods_now: None,
             };
             state.metrics.show_in(ui, ctx, open, out);
