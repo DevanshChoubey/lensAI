@@ -952,6 +952,21 @@ shots:
 | Pod capped, network | Ten containers: CPU, memory and restarts are capped; network and filesystem are pod queries with two series, so never capped | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=capped&mscroll=net` | `p06-pod-capped-network.png` |
 | Pod restarts Unsupported, network | kube-state-metrics missing: only restarts is Unsupported; network and filesystem (cAdvisor) are drawn | `#screen=pods&sel=2&pane=expanded&detailTab=metrics&podmet=unsupported&mscroll=net` | `p07-pod-restarts-unsupported-network.png` |
 
+### Added while building phase 2, waiting for owner review (2026-12-01)
+
+The app reaches these states and the mock had none of them, so they were added to the mock
+(`objmet=` values `lost`, `unread`, `nowunread`, `nopods`, `claimlost`). Shots in
+`design/mock-shots-w17/`. Each is a notice or a muted line; none draws a made-up figure.
+
+| State | What it shows | Deep link | Shot |
+|---|---|---|---|
+| History request lost | The history request stopped before Prometheus answered: "History was not read", nothing drawn, Read again | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=lost` | `o01-node-history-lost.png` |
+| Workload history not read | The API read the tab needs first (the workload's owners) failed: the error as written, nothing drawn | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=unread` | `o02-deployment-history-not-read.png` |
+| Node now not read | metrics-server answered with an error: "CPU and memory now: not read (...)" | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=nowunread` | `o03-node-now-not-read.png` |
+| Claim requested not read | The claim could not be read: "Requested: not read (...)" and no history | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=nowunread` | `o04-pvc-requested-not-read.png` |
+| Workload with no pods | "CPU and memory now: the workload has no pods now." (not zero) | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=nopods` | `o05-deployment-no-pods.png` |
+| Claim Lost | "No volume": the claim is Lost, its volume is gone, not zero use (Pending keeps "No volume yet") | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=claimlost` | `o06-pvc-lost.png` |
+
 ### List filter on Scaling, KEDA, Karpenter and Secret sync
 
 Same field and rules as Wave 14/15: case-insensitive substring, counted "N of M", Esc clears, no match is a

@@ -341,7 +341,8 @@ kube-state-metrics missing, several candidates, both sources present and disagre
 
 Branch `wave17/prometheus-p2`. Each mock state (`design/mock/NOTES.md`, Wave 17) and the kittest
 that reaches it over `FixtureBackend`. Tests live in `crates/lensai-app/src/screens/metrics/`
-(`tests_node.rs`, `tests_workload.rs`, `tests_claim.rs`, `tests_pod.rs`); s01 is in `screens/settings/tests_context.rs`.
+(`tests_node.rs`, `tests_workload.rs`, `tests_claim.rs`, `tests_pod.rs`, `tests_extra.rs` for the o-states
+added while building, waiting for owner review); s01 is in `screens/settings/tests_context.rs`.
 
 | State | Scenario | Test |
 |---|---|---|
@@ -387,3 +388,9 @@ that reaches it over `FixtureBackend`. Tests live in `crates/lensai-app/src/scre
 | p06 pod capped, network | `with_debug_containers()` | `p06_pod_capped_containers_never_cap_network_and_filesystem` |
 | p07 pod restarts Unsupported | `without_kube_state_metrics()` | `p07_pod_without_kube_state_metrics_makes_only_restarts_unsupported` |
 | s01 exporters missing | Settings > Context | `s01_missing_exporters_say_which_phase_two_charts_they_turn_off` |
+| o01 history request lost | `Rig::LoseRanges` (range task dies) | `o01_history_lost_names_it_and_draws_nothing` |
+| o02 workload history not read | `Rig::RefuseObjects` | `o02_workload_history_not_read_when_the_api_refuses_its_owners` |
+| o03 node now not read | not reachable: `node_metrics` comes from a delegation macro the rig cannot override | pending |
+| o04 claim requested not read | `Rig::RefuseObjects` | `o04_claim_requested_not_read_when_the_api_refuses_the_claim` |
+| o05 workload with no pods | `workloads` entry with no pods | `o05_workload_with_no_pods_now_says_so_not_zero` |
+| o06 claim Lost | `claims` entry phase Lost | `o06_lost_claim_has_no_volume_not_zero_use` |
