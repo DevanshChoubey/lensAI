@@ -5,12 +5,17 @@
 //! field it came from or why it is not established. Force refresh is an [`OpsAsk::ForceRefresh`]
 //! that the app prepares through `Api::force_sync_of`.
 //!
-//! Left out (listed in the report): New from template and Edit, the stores and
-//! `ClusterExternalSecrets` lists (stores appear in the attention list and the trace), and the
-//! "17 more" folding (every row is listed).
+//! The header filter (Wave 17) narrows the stores table and the `ExternalSecrets`, each on its
+//! own; Needs attention stays whole. The namespace is matched only while the scope is every
+//! namespace (Wave 14 rule), as this read follows the scope.
+//!
+//! Left out (listed in the report): New from template and Edit, the `ClusterExternalSecrets`
+//! list, a store's pane (the trace shows the store), and the "17 more" folding (every row is
+//! listed).
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
+use super::filter::{self, Field};
 use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::ContentCtx;
@@ -18,9 +23,9 @@ use egui::{RichText, Ui};
 use lensai_api::ChangeKind;
 use lensai_core::esync::{
     Attention, EsRow, EsyncState, EsyncView, KeyNames, Link, Listed, Ownership, ProviderName,
-    SecretExists, SecretNode, Severity, StoreRef, Why,
+    SecretExists, SecretNode, Severity, StoreRef, StoreRow, Why,
 };
-use lensai_core::{QueryResult, ToolRead};
+use lensai_core::{NamespaceScope, QueryResult, ToolRead};
 use std::fmt::Write as _;
 
 /// Draws the screen.
@@ -31,6 +36,88 @@ pub(super) fn show(
     feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
+    let Some(view) = read_view(ui, ctx, feed, out) else {
+        return;
+    };
+    let empty = Vec::new();
+    let (secrets, unavailable) = match &view.external_secrets {
+        Listed::Items(items) => (items, None),
+        Listed::Unavailable { reason } => (&empty, Some(reason.as_str())),
+    };
+    let (stores, refusals) = stores_of(view);
+    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let filter = ctx.filter().to_owned();
+    let shown: Vec<&EsRow> = secrets
+        .iter()
+        .filter(|r| filter::external_secret(r, &filter, by_namespace))
+        .collect();
+    let shown_stores: Vec<&StoreRow> = stores
+        .iter()
+        .copied()
+        .filter(|s| filter::store(s, &filter, by_namespace))
+        .collect();
+    let total = secrets.len() + stores.len();
+    let count = shown.len() + shown_stores.len();
+    let field = Field {
+        noun: "Secret sync objects",
+        hint: if by_namespace {
+            "Filter by name, namespace, store or Secret"
+        } else {
+            "Filter by name, store or Secret"
+        },
+        by_namespace,
+    };
+    filter::field(ui, ctx, sub, &field, (count, total));
+    let all: Vec<Row> = secrets.iter().map(|r| es_row(r, ctx)).collect();
+    let rows: Vec<Row> = shown.iter().map(|r| es_row(r, ctx)).collect();
+    let list = ListPane {
+        id: "esync-list",
+        columns: vec![
+            common::column("ExternalSecret", None, false),
+            common::column("Store", Some(160.0), true),
+            common::column("Refresh", Some(80.0), true),
+            common::column("Last refresh", Some(110.0), false),
+            common::column("State", Some(150.0), false),
+        ],
+        rows: &rows,
+        labels: ("ExternalSecret", "Close details"),
+    };
+    let mut asks = Vec::new();
+    common::filtered_list_with_pane(
+        ui,
+        ctx,
+        sub,
+        (&list, &all),
+        |ui, ctx| {
+            above(ui, ctx, view, unavailable);
+            if total > 0 && count == 0 {
+                let nouns = ("ExternalSecret or store", "ExternalSecrets or stores");
+                common::no_match(ui, ctx, nouns, total);
+                return;
+            }
+            stores_table(ui, ctx, (&shown_stores, stores.len()), &refusals);
+            common::heading(ui, &ctx.theme, "ExternalSecrets");
+            if rows.is_empty() && !all.is_empty() {
+                filter::none_line(ui, ctx, "ExternalSecrets");
+            }
+        },
+        |ui, ctx, key, _expanded, _tab| {
+            if let Some(r) = secrets.iter().find(|r| es_key(r) == key) {
+                pane(ui, ctx, (view, r), feed, &mut asks);
+            }
+        },
+    );
+    out.extend(asks);
+}
+
+/// The freshness line and snapshot bar, then the view when the tool was read; otherwise the
+/// state that says why not, and `None`.
+fn read_view<'f>(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    feed: &'f OpsFeed<'_>,
+    out: &mut Vec<Out>,
+) -> Option<&'f EsyncView> {
     let theme = ctx.theme;
     let snap = feed.esync.as_ref();
     let result = snap.and_then(|s| s.result);
@@ -44,15 +131,15 @@ pub(super) fn show(
     let state = match result {
         None => {
             crate::screens::states::connecting(ui, &theme, "External Secrets", &name);
-            return;
+            return None;
         }
         Some(QueryResult::Unsupported { reason }) => {
             crate::screens::states::unsupported(ui, &theme, "External Secrets", reason);
-            return;
+            return None;
         }
         Some(QueryResult::Error(error)) => {
             crate::screens::states::failed(ui, &theme, "External Secrets", &name, error);
-            return;
+            return None;
         }
         Some(QueryResult::Value(snapshot)) => &snapshot.value,
     };
@@ -67,41 +154,7 @@ pub(super) fn show(
             known: known.clone(),
         },
     };
-    let Some(view) = common::tool_read(ui, &theme, &read, "External Secrets", out).copied() else {
-        return;
-    };
-    let empty = Vec::new();
-    let (secrets, unavailable) = match &view.external_secrets {
-        Listed::Items(items) => (items, None),
-        Listed::Unavailable { reason } => (&empty, Some(reason.as_str())),
-    };
-    let rows: Vec<Row> = secrets.iter().map(|r| es_row(r, ctx)).collect();
-    let list = ListPane {
-        id: "esync-list",
-        columns: vec![
-            common::column("ExternalSecret", None, false),
-            common::column("Store", Some(160.0), true),
-            common::column("Refresh", Some(80.0), true),
-            common::column("Last refresh", Some(110.0), false),
-            common::column("State", Some(150.0), false),
-        ],
-        rows: &rows,
-        labels: ("ExternalSecret", "Close details"),
-    };
-    let mut asks = Vec::new();
-    common::list_with_pane(
-        ui,
-        ctx,
-        sub,
-        &list,
-        |ui, ctx| above(ui, ctx, view, unavailable),
-        |ui, ctx, key, _expanded, _tab| {
-            if let Some(r) = secrets.iter().find(|r| es_key(r) == key) {
-                pane(ui, ctx, (view, r), feed, &mut asks);
-            }
-        },
-    );
-    out.extend(asks);
+    common::tool_read(ui, &theme, &read, "External Secrets", out).copied()
 }
 
 fn es_key(r: &EsRow) -> String {
@@ -131,7 +184,10 @@ fn es_row(r: &EsRow, ctx: &ContentCtx<'_>) -> Row {
     Row {
         key: es_key(r),
         cells: vec![
-            Cell::Name(r.name.clone()),
+            filter::name_sub(
+                &r.name,
+                format!("{}, target Secret {}", r.namespace, r.target.name),
+            ),
             Cell::Text(store(&r.store)),
             Cell::Text(
                 r.refresh_interval
@@ -219,7 +275,80 @@ fn above(ui: &mut Ui, ctx: &mut ContentCtx<'_>, view: &EsyncView, unavailable: O
             &[format!("{reason}. This is a refusal, not an empty list.")],
         );
     }
-    common::heading(ui, &theme, "ExternalSecrets");
+}
+
+/// Every store, `SecretStores` then `ClusterSecretStores` (each sorted by the engine), and the
+/// kinds that could not be listed.
+fn stores_of(view: &EsyncView) -> (Vec<&StoreRow>, Vec<String>) {
+    let mut rows = Vec::new();
+    let mut refusals = Vec::new();
+    for (list, kind) in [
+        (&view.stores, "SecretStores"),
+        (&view.cluster_stores, "ClusterSecretStores"),
+    ] {
+        match list {
+            Listed::Items(items) => rows.extend(items.iter()),
+            Listed::Unavailable { reason } => refusals.push(format!("{kind}: {reason}")),
+        }
+    }
+    (rows, refusals)
+}
+
+/// The stores the filter lets through (the mock's Stores table; here over the `ExternalSecrets`,
+/// as the list fills the space left). A store opens no pane: the trace shows it.
+fn stores_table(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    (shown, total): (&[&StoreRow], usize),
+    refusals: &[String],
+) {
+    let theme = ctx.theme;
+    if !refusals.is_empty() {
+        common::notice(
+            ui,
+            &theme,
+            Tone::Bad,
+            "Some stores cannot be listed",
+            refusals,
+        );
+        ui.add_space(8.0);
+    }
+    let rows: Vec<Row> = shown.iter().map(|s| store_row(s)).collect();
+    let columns = vec![
+        common::column("Store", None, false),
+        common::column("Kind", Some(160.0), false),
+        common::column("Provider", Some(120.0), false),
+        common::column("State", Some(200.0), false),
+    ];
+    filter::sub_table(
+        ui,
+        ctx,
+        ("Stores", "stores"),
+        ("esync-stores", &columns),
+        (&rows, total),
+    );
+}
+
+fn store_row(s: &StoreRow) -> Row {
+    let (tone, label) = words::ready(&s.ready);
+    let provider = match &s.provider {
+        ProviderName::Named(name) => name.clone(),
+        ProviderName::Unsupported { reason } => words::unsupported(reason),
+    };
+    Row {
+        key: format!(
+            "{}/{}/{}",
+            s.kind.kind_name(),
+            s.namespace.as_deref().unwrap_or(""),
+            s.name
+        ),
+        cells: vec![
+            filter::name_sub(&s.name, filter::store_place(s).to_owned()),
+            Cell::Text(s.kind.kind_name().to_owned()),
+            Cell::Text(provider),
+            Cell::Pill(tone, label),
+        ],
+    }
 }
 
 fn pane(

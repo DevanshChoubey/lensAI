@@ -1,9 +1,11 @@
 //! Scaling home (`SCREENS.scaling` and `sclPanel` in `design/mock/index.html`): one panel per
 //! tool, what needs attention, and the workloads with their scalers, all from
 //! `lensai_core::scaling_home` of the scaling snapshot (rule C5). A workload opens in the side pane
-//! ([`super::scaling_pane`]) with its chain and replica history.
+//! ([`super::scaling_pane`]) with its chain and replica history. The header filter (Wave 17)
+//! narrows the workloads only; the tool panels and Needs attention keep the whole list.
 
 use super::common::{self, Cell, ListPane, Row};
+use super::filter::{self, Field};
 use super::{OpsFeed, Out, Sub, words};
 use crate::screens::pill::PillTone;
 use crate::shell::ContentCtx;
@@ -30,7 +32,21 @@ pub(super) fn show(
     let Some(home) = feed.scaling_home else {
         return;
     };
-    let rows: Vec<Row> = home.rows.iter().map(row).collect();
+    let filter = ctx.filter().to_owned();
+    let shown: Vec<&ScalingRow> = home
+        .rows
+        .iter()
+        .filter(|r| filter::scaling_row(r, &filter))
+        .collect();
+    let field = Field {
+        noun: "workloads",
+        hint: "Filter by workload, namespace or scaler",
+        // The scaling read takes no namespace scope: the list always spans namespaces.
+        by_namespace: true,
+    };
+    filter::field(ui, ctx, sub, &field, (shown.len(), home.rows.len()));
+    let all: Vec<Row> = home.rows.iter().map(row).collect();
+    let rows: Vec<Row> = shown.iter().map(|r| row(r)).collect();
     let list = ListPane {
         id: "scaling-workloads",
         columns: vec![
@@ -45,12 +61,17 @@ pub(super) fn show(
         rows: &rows,
         labels: ("Workload", "Close details"),
     };
-    common::list_with_pane(
+    common::filtered_list_with_pane(
         ui,
         ctx,
         sub,
-        &list,
-        |ui, ctx| above(ui, ctx, home),
+        (&list, &all),
+        |ui, ctx| {
+            above(ui, ctx, home);
+            if rows.is_empty() && !all.is_empty() {
+                filter::no_match_unscoped(ui, ctx, ("workload", "workloads"), all.len());
+            }
+        },
         |ui, ctx, key, expanded, _tab| {
             let Some(found) = home.rows.iter().find(|r| key_of(r) == key) else {
                 return;
@@ -102,7 +123,10 @@ fn row(r: &ScalingRow) -> Row {
     Row {
         key: key_of(r),
         cells: vec![
-            Cell::Name(r.workload.name.clone()),
+            filter::name_sub(
+                &r.workload.name,
+                format!("{}, {}", r.workload.kind.kind_name(), r.workload.namespace),
+            ),
             scalers,
             Cell::Text(r.current.to_string()),
             Cell::Text(count(r.desired)),
