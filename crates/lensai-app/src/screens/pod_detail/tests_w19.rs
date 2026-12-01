@@ -124,27 +124,21 @@ fn the_narrow_pane_has_logs_shell_forward_edit_and_more_and_nothing_destructive(
 }
 
 #[test]
-fn more_holds_the_ai_cli_entry_then_the_cluster_changing_actions_set_apart() {
+fn more_holds_the_cluster_changing_actions_set_apart_and_no_ai_cli_entry() {
     let mut h = rig("staging-eu", true, false);
     h.get_by_label("More").click();
     h.run_steps(3);
-    // The AI CLI entry, then the heading, then Evict and Delete (the order is the mock's).
-    let ai = h.get_by_label("Ask in your AI CLI").rect();
+    // Wave 19 decision: "Ask in your AI CLI" is hidden until the handoff exists (a control that
+    // does nothing is a dead control). The heading, then Evict and Delete (the mock's order).
+    assert!(h.query_by_label("Ask in your AI CLI").is_none());
     let head = h.get_by_label("Changes the cluster, asks first").rect();
     let evict = h.get_by_label("Evict\u{2026}").rect();
     let delete = h.get_by_label("Delete\u{2026}").rect();
-    assert!(ai.bottom() <= head.top() + 0.5, "{ai:?} {head:?}");
     assert!(head.bottom() <= evict.top() + 0.5, "{head:?} {evict:?}");
     assert!(evict.bottom() <= delete.top() + 0.5, "{evict:?} {delete:?}");
-    // Evict has no action to call yet and the hand-off is not wired to this pane: both are
-    // dimmed, not dead clicks. Delete acts.
+    // Evict has no action to call yet: dimmed, not a dead click. Delete acts.
     assert!(
         h.get_by_label("Evict\u{2026}")
-            .accesskit_node()
-            .is_disabled()
-    );
-    assert!(
-        h.get_by_label("Ask in your AI CLI")
             .accesskit_node()
             .is_disabled()
     );
@@ -166,7 +160,6 @@ fn the_expanded_pane_shows_every_action_with_evict_and_delete_at_the_right_behin
         "Shell",
         "Forward",
         "Edit",
-        "Ask in your AI CLI",
         "Evict\u{2026}",
         "Delete\u{2026}",
     ] {
@@ -176,6 +169,7 @@ fn the_expanded_pane_shows_every_action_with_evict_and_delete_at_the_right_behin
         h.query_by_label("More").is_none(),
         "no More menu when everything fits"
     );
+    assert!(h.query_by_label("Ask in your AI CLI").is_none());
     let edit = h.get_by_label("Edit").rect();
     let evict = h.get_by_label("Evict\u{2026}").rect();
     let delete = h.get_by_label("Delete\u{2026}").rect();

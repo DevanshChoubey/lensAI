@@ -57,43 +57,52 @@ impl Running {
     fn chrome_frame(&self) -> chrome::Frame {
         let hide_sidebar = self.current.is_none() || self.w7.settings.is_some();
         let mut counts = Vec::new();
-        let mut add = |item, total: Option<usize>, of: &str| {
+        // The red count comes from lensai-api's classification (the Overview's rule), over the
+        // same list the total counts; `None` there means no red count, never a guess (U9).
+        let mut add = |item, total: Option<usize>, of: &str, bad: Option<(usize, String)>| {
             if let Some(total) = total {
+                let (bad, bad_of) = bad.unwrap_or((0, String::new()));
                 counts.push((
                     item,
                     NavCount {
                         total: Some(total),
-                        bad: 0,
+                        bad,
                         total_of: of.to_owned(),
-                        bad_of: String::new(),
+                        bad_of,
                     },
                 ));
             }
         };
+        let pods = self.pods.as_ref().and_then(super::Watch::latest);
+        let pods_bad = lensai_api::pods_not_ready(pods.as_deref()).map(|n| {
+            (
+                n.total(),
+                format!("not ready ({} failing, {} pending)", n.failing, n.pending),
+            )
+        });
         add(
             NavItem::Pods,
-            complete_len(self.pods.as_ref().and_then(super::Watch::latest).as_deref()),
+            complete_len(pods.as_deref()),
             "pods in the namespaces shown",
+            pods_bad,
         );
+        let nodes = self.nodes.as_ref().and_then(super::Watch::latest);
+        let nodes_bad =
+            lensai_api::nodes_not_ready(nodes.as_deref()).map(|n| (n, "not ready".to_owned()));
         add(
             NavItem::Nodes,
-            complete_len(
-                self.nodes
-                    .as_ref()
-                    .and_then(super::Watch::latest)
-                    .as_deref(),
-            ),
+            complete_len(nodes.as_deref()),
             "nodes",
+            nodes_bad,
         );
+        let events = self.events.as_ref().and_then(super::Watch::latest);
+        let events_bad =
+            lensai_api::event_warnings(events.as_deref()).map(|n| (n, "warnings".to_owned()));
         add(
             NavItem::Events,
-            complete_len(
-                self.events
-                    .as_ref()
-                    .and_then(super::Watch::latest)
-                    .as_deref(),
-            ),
+            complete_len(events.as_deref()),
             "events",
+            events_bad,
         );
         chrome::Frame {
             hide_sidebar,

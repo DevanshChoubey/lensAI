@@ -7,10 +7,7 @@
 //! The colours are the mock's hex values; widths are hand arithmetic in points.
 
 use super::geometry::{SHORT_GAP, fit_gap_label};
-use super::{
-    ChartBody, ChartSpec, SERIES_DARK, SERIES_LIGHT, TICK_FONT, TickStyle, chart, colour, colours,
-    is_dashed, tick_text,
-};
+use super::{ChartBody, ChartSpec, TICK_FONT, TickStyle, chart, colour, is_dashed, tick_text};
 use crate::shell::ClockZone;
 use crate::skeleton;
 use crate::theme::Theme;
@@ -18,6 +15,10 @@ use egui::{Color32, Context, Pos2, RawInput, Rect, Shape, vec2};
 use lensai_api::{ChartHeader, ChartLine, ChartModel};
 use lensai_core::{MetricPoint, MetricQuery, ShownUnit};
 use std::time::UNIX_EPOCH;
+
+/// The palette's series colours, light and dark (the one definition, in `theme.rs`).
+const SERIES_LIGHT: [Color32; 8] = Theme::light().palette.series();
+const SERIES_DARK: [Color32; 8] = Theme::dark().palette.series();
 
 fn line(name: &str, dashed: bool) -> ChartLine {
     ChartLine {
@@ -128,8 +129,8 @@ fn series_colours_are_the_mocks_categorical_palette_with_no_red_or_pink() {
         0x00C2_B39C,
     ];
     let hex = |c: Color32| u32::from_be_bytes([0, c.r(), c.g(), c.b()]);
-    assert_eq!(colours(&Theme::light()).map(hex), light);
-    assert_eq!(colours(&Theme::dark()).map(hex), dark);
+    assert_eq!(Theme::light().palette.series().map(hex), light);
+    assert_eq!(Theme::dark().palette.series().map(hex), dark);
     // None leans red or pink: red does not exceed both green and blue by much, and a pink has
     // blue above green with red highest. The seven non-brown entries all have blue or green on top.
     for c in SERIES_LIGHT.iter().chain(&SERIES_DARK) {

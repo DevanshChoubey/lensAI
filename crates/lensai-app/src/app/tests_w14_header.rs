@@ -313,17 +313,18 @@ fn a_delivery_screen_links_back_to_delivery_in_its_header() {
 
 // Wave 20 (N1 to N3): the namespace picker is the list filter field; typing narrows the rows and
 // lists the namespaces the text matches, and a tick scopes at once. (Was a separate "Filter the
-// namespace list" field in a popup.)
+// namespace list" field in a popup.) Wave 19: the rows are single-choice (radio), as the scope is
+// one namespace or all.
 #[test]
 fn the_namespace_picker_has_a_filter() {
     let mut h = staging_pods();
     filter(&mut h, "Filter pods", "mon");
     wait_until(&mut h, "the namespace list", |h| {
-        h.query_by_role_and_label(egui::accesskit::Role::CheckBox, "monitoring")
+        h.query_by_role_and_label(egui::accesskit::Role::RadioButton, "monitoring")
             .is_some()
     });
     assert!(h.query_by_label("kube-system").is_none());
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "monitoring")
+    h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "monitoring")
         .click();
     h.run_steps(3);
     wait_until(&mut h, "the scope", |h| {

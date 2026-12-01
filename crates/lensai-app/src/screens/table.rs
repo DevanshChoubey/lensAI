@@ -32,11 +32,7 @@ fn dense_id() -> egui::Id {
 /// Turns the Compact row setting (28 px rows) on or off for every table in this egui context
 /// (Wave 19, U19). Off is today's height, whatever [`set_density`] says. It is named for the
 /// mock's "Compact" setting; [`Density::Compact`] is the 38 px height that was already the
-/// default, which is why this is its own flag. The Settings toggle for it is not built yet.
-#[allow(
-    dead_code,
-    reason = "Settings > Appearance (area E) turns the Compact row on; the flag is the model"
-)]
+/// default, which is why this is its own flag. Settings > Appearance sets it.
 pub(crate) fn set_dense(ctx: &egui::Context, on: bool) {
     ctx.data_mut(|d| d.insert_temp(dense_id(), on));
 }

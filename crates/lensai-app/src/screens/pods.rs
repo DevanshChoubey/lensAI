@@ -153,6 +153,28 @@ fn visible<'a>(
     shown
 }
 
+/// How many pods the list shows right now, for the pod pane's "Back to Pods (N)": the rows the
+/// filter and the scope leave. `None` unless the answer is a complete list of rows: a partial list
+/// would give a cut number, and no answer gives none (rule A1: never a guessed count).
+pub(super) fn visible_count(
+    result: Option<&QueryResult<Vec<PodRow>>>,
+    (filter, scope): (&str, &NamespaceScope),
+    sort: Sort,
+) -> Option<usize> {
+    match states::classify(result) {
+        Body::Rows {
+            rows,
+            missing: None,
+            ..
+        } => Some(visible(rows, (filter, matches!(scope, NamespaceScope::All)), sort).len()),
+        Body::Rows { .. }
+        | Body::Connecting
+        | Body::Forbidden(_)
+        | Body::Failed(_)
+        | Body::Unsupported(_) => None,
+    }
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "one screen function: the states, the toolbar and the table, in the order they are drawn"
@@ -649,9 +671,61 @@ fn cell(
 mod tests {
     use super::{
         AGE, CHECK, NAME, NAMESPACE, NODE, READY, RESTARTS, STATUS, bulk, column_plan,
-        refused_words, short_node, title_of,
+        refused_words, short_node, title_of, visible_count,
     };
-    use lensai_core::NamespaceScope;
+    use crate::screens::table::Sort;
+    use lensai_core::{
+        Freshness, NamespaceScope, PodPhase, PodRow, QueryResult, ReadyCount, ResultScope, Snapshot,
+    };
+
+    fn row(namespace: &str, name: &str) -> PodRow {
+        PodRow {
+            namespace: namespace.to_owned(),
+            name: name.to_owned(),
+            phase: PodPhase::Running,
+            status: "Running".to_owned(),
+            ready: ReadyCount { ready: 1, total: 1 },
+            restarts: 0,
+            node: None,
+            created: None,
+        }
+    }
+
+    fn answer(rows: Vec<PodRow>, scope: ResultScope) -> QueryResult<Vec<PodRow>> {
+        QueryResult::Value(Snapshot {
+            value: rows,
+            freshness: Freshness::Live,
+            scope,
+        })
+    }
+
+    // provenance: derived from U20 ("Back to Pods (N)") and rule A1: N is the rows the list shows,
+    // so the filter narrows it (a name match, or a namespace match when the scope spans
+    // namespaces); a partial list or no answer has no honest N.
+    #[test]
+    fn the_back_link_count_is_the_rows_the_filter_leaves_and_never_a_guess() {
+        let sort = Sort {
+            column: NAME,
+            descending: false,
+        };
+        let rows = vec![row("web", "api-1"), row("web", "api-2"), row("db", "pg-1")];
+        let all = NamespaceScope::All;
+        let complete = answer(rows.clone(), ResultScope::Complete);
+        assert_eq!(visible_count(Some(&complete), ("", &all), sort), Some(3));
+        assert_eq!(visible_count(Some(&complete), ("api", &all), sort), Some(2));
+        // The namespace is matched only when the scope spans namespaces.
+        assert_eq!(visible_count(Some(&complete), ("db", &all), sort), Some(1));
+        let one = NamespaceScope::One("web".to_owned());
+        assert_eq!(visible_count(Some(&complete), ("db", &one), sort), Some(0));
+        let partial = answer(
+            rows,
+            ResultScope::Partial {
+                missing: vec!["namespace x: forbidden".to_owned()],
+            },
+        );
+        assert_eq!(visible_count(Some(&partial), ("", &all), sort), None);
+        assert_eq!(visible_count(None, ("", &all), sort), None);
+    }
 
     // provenance: derived from the mock's nodeName (first label of the node's DNS name); an IP
     // address has no labels to drop.

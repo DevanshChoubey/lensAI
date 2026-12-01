@@ -341,9 +341,11 @@ pub use metrics_objects::{
     NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, PVC_CHARTS, WORKLOAD_CHARTS,
     no_pod_owner_reason,
 };
+mod nav_counts;
 mod overview;
 mod overview_capacity;
 mod overview_counts;
+pub use nav_counts::{PodsNotReady, event_warnings, nodes_not_ready, pods_not_ready};
 pub use overview::{KindSource, OverviewSources};
 mod reads;
 mod reveal;

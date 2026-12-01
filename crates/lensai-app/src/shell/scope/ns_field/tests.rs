@@ -289,3 +289,39 @@ fn on_a_list_screen_it_is_one_field_and_says_the_text_only_hides_rows() {
     h.get_by_label("payroll");
     h.get_by_label("3 of 15");
 }
+
+// provenance: derived from the engine's scope (`NamespaceScope::All | One`): the list rows are a
+// single-choice mark (a radio), not a checkbox, and the choice in scope is the selected one.
+// Picking another namespace replaces the first, visibly. Several at once are a pending owner
+// decision (the mock draws checkboxes), so none is offered.
+#[test]
+fn the_namespace_rows_are_single_choice_and_picking_another_replaces_the_scope() {
+    use egui_kittest::kittest::NodeT;
+    let mut h = harness(fixture(NamespaceScope::One("payments".to_owned()), false));
+    h.run_steps(2);
+    h.get_by_label("Namespace scope: payments").click();
+    h.run_steps(3);
+    for name in ["checkout", "payments", "payroll"] {
+        let node = h.get_by_label(name);
+        assert_eq!(
+            node.accesskit_node().role(),
+            egui::accesskit::Role::RadioButton,
+            "{name}"
+        );
+    }
+    assert_eq!(
+        h.get_by_label("payments").accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True)
+    );
+    assert_ne!(
+        h.get_by_label("checkout").accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True)
+    );
+    h.get_by_label("checkout").click();
+    h.run_steps(3);
+    assert_eq!(
+        h.state().scope,
+        NamespaceScope::One("checkout".to_owned()),
+        "the second pick replaced the first"
+    );
+}

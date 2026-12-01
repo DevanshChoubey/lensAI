@@ -497,12 +497,12 @@ impl PodDetailScreen {
         }
     }
 
-    /// The actions. Logs, Shell, Forward, Edit and Delete are real; Evict and "Ask in your AI CLI"
-    /// are in the mock and not wired, so they are dimmed. Shell and Delete are off on a production
+    /// The actions. Logs, Shell, Forward, Edit and Delete are real; Evict is in the mock and not
+    /// wired, so it is dimmed ("Ask in your AI CLI" is hidden until the handoff exists). Shell and Delete are off on a production
     /// context with the A11 reason the API gives (rule A11; the UI decides nothing itself).
     ///
-    /// Wave 19, U7: in the narrow pane the row is Logs, Shell, Forward, Edit and More; More holds
-    /// "Ask in your AI CLI", then, under "Changes the cluster, asks first", Evict and Delete. In
+    /// Wave 19, U7: in the narrow pane the row is Logs, Shell, Forward, Edit and More; More holds,
+    /// under "Changes the cluster, asks first", Evict and Delete. In
     /// the expanded pane all of them show, Evict and Delete at the right behind a divider. On a
     /// protected context nothing in More would act, so there is no More menu and no Evict or
     /// Delete: a note under the buttons says why.
@@ -596,8 +596,7 @@ impl PodDetailScreen {
         }
     }
 
-    /// The expanded pane's last buttons: "Ask in your AI CLI" after Edit, then at the right edge,
-    /// behind a divider, Evict and Delete.
+    /// The expanded pane's last buttons: at the right edge, behind a divider, Evict and Delete.
     fn expanded_actions(
         &self,
         ui: &mut Ui,
@@ -605,7 +604,8 @@ impl PodDetailScreen {
         (reading, delete_off): (bool, Option<&str>),
         events: &mut Vec<PodDetailEvent>,
     ) {
-        ai_cli_button(ui, p, reading);
+        // "Ask in your AI CLI" is not drawn: no AI CLI handoff exists in the app yet, and a control
+        // that does nothing is a dead control. Add it back here and in `more_menu` with the handoff.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             // Right to left: Delete is the right-most, then Evict, then the divider.
@@ -653,8 +653,7 @@ impl PodDetailScreen {
             .show(|ui| {
                 ui.set_min_width(240.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
-                menu_row(ui, p, ROBOT, AI_CLI_LABEL, false, Some(NOT_BUILT));
-                ui.separator();
+                // "Ask in your AI CLI" is hidden until the AI CLI handoff exists (dead control rule).
                 ui.label(
                     RichText::new("Changes the cluster, asks first")
                         .size(11.5)
@@ -929,19 +928,7 @@ fn action(
 const EVICT_LABEL: &str = "Evict\u{2026}";
 /// The label of the Delete button and menu row.
 const DELETE_LABEL: &str = "Delete\u{2026}";
-/// The one name of the AI CLI entry everywhere (Wave 19, U26).
-pub(crate) const AI_CLI_LABEL: &str = "Ask in your AI CLI";
-use egui_phosphor::regular::{DOTS_THREE, EJECT, ROBOT};
-
-/// The "Ask in your AI CLI" button of the expanded pane. The hand-off is not wired to this pane
-/// yet (the app routes no event for it), so it is dimmed with the reason, never a dead click.
-fn ai_cli_button(ui: &mut Ui, p: &theme::Palette, reading: bool) {
-    action(ui, p, ROBOT, AI_CLI_LABEL, None, false, false).on_hover_text(if reading {
-        AVAILABLE_ONCE_READ
-    } else {
-        NOT_BUILT
-    });
-}
+use egui_phosphor::regular::{DOTS_THREE, EJECT};
 
 /// The Evict button: its own icon (eject). Evict has no change kind in the API yet, so it is
 /// dimmed with the reason.

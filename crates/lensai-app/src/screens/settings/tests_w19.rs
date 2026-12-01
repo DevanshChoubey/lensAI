@@ -6,7 +6,7 @@
 //! words, read 2026-12-01). Contexts and the Service are fictional (rule E7).
 
 use super::tests::{data, disabled, open, shown};
-use super::{ContextMetrics, Pane};
+use super::{Action, Change, ContextMetrics, Pane};
 use egui_kittest::kittest::Queryable;
 use lensai_core::{ContextId, MetricsSource, MetricsSourceView, MetricsTransport};
 
@@ -83,4 +83,31 @@ fn external_url_carries_a_later_tag_and_a_reason() {
         &h,
         "External URL (later): a URL you type for this context (Thanos, Mimir, a hosted Prometheus). The Offline switch will block it."
     ));
+}
+
+#[test]
+fn compact_rows_28_px_is_a_setting_off_by_default_that_sends_its_change() {
+    // provenance: derived from design/mock/NOTES.md U19 and owner decision 6: 28 px rows are the
+    // "Compact rows (28 px)" setting, off until the owner chooses it.
+    let mut h = open(Pane::Appearance, data());
+    assert!(shown(&h, "Compact rows (28 px)"));
+    h.get_by_label("Compact rows (28 px)").click();
+    h.run_steps(2);
+    assert_eq!(
+        h.state().actions,
+        vec![Action::Set(Change::CompactRows(true))]
+    );
+}
+
+#[test]
+fn compact_rows_shows_on_when_the_setting_is_on_and_a_click_turns_it_off() {
+    let mut data = data();
+    data.settings.compact_rows = true;
+    let mut h = open(Pane::Appearance, data);
+    h.get_by_label("Compact rows (28 px)").click();
+    h.run_steps(2);
+    assert_eq!(
+        h.state().actions,
+        vec![Action::Set(Change::CompactRows(false))]
+    );
 }

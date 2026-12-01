@@ -70,6 +70,18 @@ pub(super) fn appearance(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec
             actions.push(Action::Set(Change::Density(choice)));
         }
     });
+    row(
+        ui,
+        theme,
+        "Row height",
+        "Lists draw 28 px rows, so more of them fit. Off keeps the row density above.",
+        |ui| {
+            let mut on = s.compact_rows;
+            if ui.checkbox(&mut on, "Compact rows (28 px)").changed() {
+                actions.push(Action::Set(Change::CompactRows(on)));
+            }
+        },
+    );
     reduce_motion(ui, view, actions);
 }
 
