@@ -291,7 +291,10 @@ fn a_forbidden_proxy_offers_port_forward_only_when_the_review_allowed_it() {
 
 #[cfg(feature = "fixtures")]
 #[tokio::test]
-async fn the_fixture_backend_answers_unsupported_until_wired() {
+async fn the_fixture_backend_answers_node_queries_now_they_are_wired() {
+    // Wave 17 changed this test: phase 1 pinned node queries as Unsupported "until wired";
+    // phase 2 wires them. A node the scenario has no series for answers with no series (never
+    // a zero line), and the probe answers for node-exporter's CPU metric.
     use crate::{ClusterBackend, FixtureBackend};
     use lensai_core::{
         ContextId, MetricRange, MetricTarget, MetricsTransport, PrometheusEndpoint,
@@ -315,17 +318,20 @@ async fn the_fixture_backend_answers_unsupported_until_wired() {
             MetricRange::Hour1,
         )
         .await;
-    assert!(
-        matches!(range, QueryResult::Unsupported { .. }),
-        "{range:?}"
-    );
+    match range {
+        QueryResult::Value(reply) => {
+            assert!(reply.value.answer.series.is_empty(), "{reply:?}");
+            assert_eq!(reply.value.step_seconds, 15);
+        }
+        other => panic!("{other:?}"),
+    }
     let probe = backend
         .prometheus_probe(&context, endpoint, vec![MetricQuery::CpuUsed])
         .await;
-    assert!(
-        matches!(probe, QueryResult::Unsupported { .. }),
-        "{probe:?}"
-    );
+    match probe {
+        QueryResult::Value(verdict) => assert!(verdict.value.missing.is_empty(), "{verdict:?}"),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
