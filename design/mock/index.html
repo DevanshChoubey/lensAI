@@ -5592,10 +5592,12 @@ document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (k
      rowh      37 | 28         list row height: today (about 37 px) or the Compact setting (28 px)
      crest     raspberry | neutral  Wave 18 crest colour (owner decision; raspberry stays the default)
      tfit      1 | ""         Topology at Fit (default; never above 100%) or at the zoom level
+     chk19     "" | <pod indexes, comma separated>  rows ticked on first render (S.chk is a list, so it needs a string key)
+     ns19      "" | <namespaces, comma separated>   namespace scope on first render (S.ns is a list too)
    Rules kept: never a wrong or cut number (a column drops whole), AI proposes and you confirm, destructive actions
    are confirmed and set apart, protected contexts show no dead controls.
    ===================================================================== */
-Object.assign(S, {ux19:"on", podmore:"", convmenu:"", asstfirst:"", sbar:"full", ctxdd:"", deleted:"", rowh:"37", crest:"raspberry", tfit:"1"});
+Object.assign(S, {ux19:"on", podmore:"", convmenu:"", asstfirst:"", sbar:"full", ctxdd:"", deleted:"", rowh:"37", crest:"raspberry", tfit:"1", chk19:"", ns19:""});
 const ux = () => S.ux19 !== "off";
 const W19_STALE_AT = () => S.fresh==="stale" ? "14:02:10" : S.fresh==="down" ? "14:06:02" : "";
 
@@ -5725,7 +5727,7 @@ html.ux19 .mleg i.dash{background:none!important;border-top:2px dashed var(--lc)
 .contract19 b{font-weight:500;color:var(--ink)}
 /* U3, U30: dock tabs carry their context; a terminal on another context says so */
 html.ux19 .dock-tabs .dt .dl{min-width:44px}
-.dctx19{flex:0 3 auto;min-width:22px;overflow:hidden;text-overflow:ellipsis;font-size:11px;padding:0 6px;border-radius:999px;line-height:16px;color:var(--ink-2);background:var(--sheet-3);box-shadow:inset 0 0 0 1px var(--line-2);white-space:nowrap}
+.dctx19{flex:none;font-size:11px;padding:0 6px;border-radius:999px;line-height:16px;color:var(--ink-2);background:var(--sheet-3);box-shadow:inset 0 0 0 1px var(--line-2);white-space:nowrap}
 .dmis19{flex:none;display:inline-flex;align-items:center;gap:8px;padding:2px 4px 2px 10px;border-radius:var(--r-s);font-size:12px;color:var(--ink);background:var(--sheet-2);box-shadow:inset 3px 0 0 var(--tc);white-space:nowrap;min-width:0}
 .dmis19 .ph{color:var(--warn)}
 .dmis19 .btn{min-height:22px;padding:0 8px;font-size:12px}
@@ -6021,6 +6023,7 @@ function w19ScreenText(){
       if (t.getComputedTextLength() > room) t.textContent = "no data";
       if (t.getComputedTextLength() > room) t.style.display = "none"; }); });
   document.querySelectorAll("#main svg.topo").forEach(svg => { const s = Math.min(1, svg.clientWidth / 1030); if (!s) return;
+    if (S.tfit==="1"){ const zb = document.querySelector('#main .topo-zoom button[data-k="=100"]'); if (zb) zb.textContent = `Fit · ${Math.round(s*100)}%`; }   /* the level says the scale Fit chose */
     svg.querySelectorAll("text[data-full]").forEach(t => { const k = t.classList.contains("k"), fs = (k?10:11.5)/s, w = TOPO_W - 20 - (t.dataset.rd ? 34/s : 0);
       t.style.fontSize = fs.toFixed(2)+"px"; t.textContent = mid(t.dataset.full, Math.max(6, Math.floor(w / (fs*0.55)))); });
     svg.querySelectorAll("text.rdp").forEach(t => t.style.fontSize = (11/s).toFixed(2)+"px"); });
@@ -6127,7 +6130,11 @@ function w19After(){
   w19ScreenText();
 }
 const _renderW19 = render;
-render = function(){ _renderW19(); w19After(); };
+render = function(){
+  if (S.chk19){ S.chk = S.chk19.split(",").map(i => PODS[+i]?.name).filter(Boolean); S.chk19 = ""; }
+  if (S.ns19){ S.ns = S.ns19.split(",").filter(Boolean); S.ns19 = ""; }
+  _renderW19(); w19After();
+};
 
 /* ---------- Mock states: Wave 19 ---------- */
 const _mockbarW19 = renderMockbar;
