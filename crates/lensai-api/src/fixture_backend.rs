@@ -38,6 +38,8 @@ mod gate;
 mod io;
 use io::scope_namespace;
 mod io_wave4;
+mod metrics;
+mod metrics_demo;
 #[cfg(test)]
 mod test_hooks;
 #[cfg(test)]
@@ -58,6 +60,11 @@ pub use delivery::{AppliedPatch, DeliveryScenario, crd_kind};
 pub use esync::{CreatedExternalSecret, CreatedLog, EsyncScenario};
 pub(crate) use helpers::context_info;
 use helpers::{no_script, run, target, unknown_context, unknown_context_error};
+pub use metrics::{FixtureSeries, PromAnswer, PromScenario};
+pub use metrics_demo::{
+    FORWARDED_POD as MOCK_FORWARDED_POD, kube_prom as mock_kube_prom,
+    several as mock_prom_candidates,
+};
 pub use net::NetScenario;
 pub(crate) use row_helpers::{namespace, pod};
 pub use scaling::{ScalingScenario, mock_inputs as mock_scaling_inputs};
@@ -214,6 +221,9 @@ pub struct Scenario {
     pub scaling: ScalingScenario,
     /// Secret metadata, pod uses and creates of External Secrets (Wave 11).
     pub esync: EsyncScenario,
+    /// The in-cluster Prometheus and metrics-server "now" (Wave 16); `None` is unscripted, so
+    /// every Prometheus call answers `Unsupported`.
+    pub prometheus: Option<PromScenario>,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -287,6 +297,21 @@ impl FixtureBackend {
         Self::new(contexts)
     }
 
+    /// Like [`FixtureBackend::demo`], with `staging-eu`'s Prometheus replaced by `prometheus`
+    /// (`None`: unscripted) and, when `metrics_server` is false, no metrics server there.
+    pub fn demo_with_prometheus(prometheus: Option<&PromScenario>, metrics_server: bool) -> Self {
+        let mut contexts = demo::contexts(Duration::from_secs(20));
+        for (info, scenario) in &mut contexts {
+            if info.id.0 == "staging-eu" {
+                scenario.prometheus = prometheus.cloned();
+                if !metrics_server {
+                    scenario.metrics = None;
+                }
+            }
+        }
+        Self::new(contexts)
+    }
+
     /// The patches this backend accepted through `gated_merge_patch`, in order.
     pub fn applied_patches(&self) -> Vec<AppliedPatch> {
         self.delivery.applied()
@@ -350,6 +375,67 @@ impl FixtureBackend {
 
 impl ClusterBackend for FixtureBackend {
     crate::delegate_wave6!(self, w6);
+    fn prometheus_discover(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<lensai_core::PrometheusCandidate>>> {
+        let result = match self.scenario(context) {
+            Some(scenario) => metrics::discover(scenario, context),
+            None => QueryResult::Error(unknown_context_error(target(context, None, "Service"))),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn prometheus_check(
+        &self,
+        context: &ContextId,
+        endpoint: lensai_core::PrometheusEndpoint,
+    ) -> BoxFuture<QueryResult<crate::metrics::SourceCheck>> {
+        let result = match self.scenario(context) {
+            Some(scenario) => metrics::check(scenario, &endpoint),
+            None => QueryResult::Error(unknown_context_error(target(context, None, "Prometheus"))),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn prometheus_probe(
+        &self,
+        context: &ContextId,
+        endpoint: lensai_core::PrometheusEndpoint,
+        queries: Vec<lensai_core::MetricQuery>,
+    ) -> BoxFuture<QueryResult<crate::metrics::ProbeVerdict>> {
+        let result = match self.scenario(context) {
+            Some(scenario) => metrics::probe(scenario, context, &endpoint, &queries),
+            None => QueryResult::Error(unknown_context_error(target(context, None, "Prometheus"))),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn prometheus_query_range(
+        &self,
+        context: &ContextId,
+        endpoint: lensai_core::PrometheusEndpoint,
+        query: lensai_core::MetricQuery,
+        metric_target: lensai_core::MetricTarget,
+        range: lensai_core::MetricRange,
+    ) -> BoxFuture<QueryResult<crate::metrics::RangeReply>> {
+        let result = match self.scenario(context) {
+            Some(scenario) => {
+                metrics::query_range(scenario, context, &endpoint, query, &metric_target, range)
+            }
+            None => QueryResult::Error(unknown_context_error(target(context, None, "Prometheus"))),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn pod_usage_now(&self, pod: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::PodUsage>> {
+        let result = match self.scenario_for(pod) {
+            Ok(scenario) => metrics::usage_now(scenario, pod),
+            Err(error) => QueryResult::Error(*error),
+        };
+        Box::pin(async move { result })
+    }
+
     fn list_contexts(&self) -> Result<Vec<ContextInfo>, BackendError> {
         Ok(self.contexts.iter().map(|(info, _)| info.clone()).collect())
     }

@@ -7,7 +7,7 @@
 
 use crate::apply::{ReplaceOutcome, ReplacePreview};
 use crate::logs::{LogRequest, LogSink};
-use crate::metrics::ProbeVerdict;
+use crate::metrics::{ProbeVerdict, RangeReply, SourceCheck};
 use crate::node_shell::NodeShellSpec;
 use crate::reveal::RevealCheck;
 use crate::terminal::{ExecRequest, TermIo};
@@ -21,7 +21,9 @@ use lensai_core::{
     QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResourceKind,
     ResultScope, SecretRow, SecretValue, ServiceRoute, Snapshot, TopologyInputs, WorkloadConfig,
 };
-use lensai_core::{MetricQuery, MetricRange, MetricSeries, MetricTarget, PrometheusEndpoint};
+use lensai_core::{
+    MetricQuery, MetricRange, MetricTarget, PrometheusCandidate, PrometheusEndpoint,
+};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -302,7 +304,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
         _query: MetricQuery,
         _target: MetricTarget,
         _range: MetricRange,
-    ) -> BoxFuture<QueryResult<Vec<MetricSeries>>> {
+    ) -> BoxFuture<QueryResult<RangeReply>> {
         not_wired()
     }
 
@@ -315,6 +317,36 @@ pub trait ClusterBackend: Send + Sync + 'static {
         _endpoint: PrometheusEndpoint,
         _queries: Vec<MetricQuery>,
     ) -> BoxFuture<QueryResult<ProbeVerdict>> {
+        not_wired()
+    }
+
+    /// Wave 16 phase 1 (interface request 2026-12-01): every Service in the context that looks
+    /// like a Prometheus query API. Listing Services forbidden or failed is an error, never an
+    /// empty list (rule A1). Default: `Unsupported`.
+    fn prometheus_discover(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<PrometheusCandidate>>> {
+        not_wired()
+    }
+
+    /// Wave 16 phase 1 (interface request 2026-12-01): asks `endpoint` for its build
+    /// information the way `endpoint.transport` says. A proxy that is forbidden or cannot reach
+    /// the pod also asks a `SelfSubjectAccessReview` for `pods/portforward`, so the state says
+    /// whether port-forward may be offered. Refused API server credentials are
+    /// `QueryErrorKind::AuthExpired`. Default: `Unsupported`.
+    fn prometheus_check(
+        &self,
+        _context: &ContextId,
+        _endpoint: PrometheusEndpoint,
+    ) -> BoxFuture<QueryResult<SourceCheck>> {
+        not_wired()
+    }
+
+    /// Wave 16 phase 1 (interface request 2026-12-01): one pod's usage from `metrics.k8s.io`,
+    /// for the Metrics tab's "Now". No metrics server is `Unsupported { reason: "no metrics
+    /// server" }`, never zero. Default: `Unsupported`.
+    fn pod_usage_now(&self, _pod: &ObjectRef) -> BoxFuture<QueryResult<PodUsage>> {
         not_wired()
     }
 

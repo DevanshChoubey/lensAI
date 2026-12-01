@@ -47,8 +47,8 @@ pub use ai_cli::{
 };
 pub use api::{
     ATTENTION_AFTER, AiCliMcp, AiCliRequest, Api, ApiError, DeliveryPlan, DeliveryPrepareError,
-    KindSource, MappedWatch, McpPlan, McpPlanKind, McpReview, OverviewSources, ProblemSources,
-    ProposalReview, Ticket, TicketPoll, Watch,
+    KindSource, MappedWatch, McpPlan, McpPlanKind, McpReview, OverviewSources, POD_CHARTS,
+    PodHistory, ProblemSources, ProposalReview, Ticket, TicketPoll, Watch,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use assistant::{
@@ -63,10 +63,11 @@ pub use esync::EsyncCreatePlan;
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{
     ActionBehavior, AppliedPatch, ApplyBehavior, CreatedExternalSecret, CreatedLog,
-    DeliveryScenario, EsyncScenario, ExecScript, FIXTURE_RESOURCE_VERSION, FixtureBackend, Gate,
-    HelmAvailability, HelmRun, HelmScenario, LogStep, MOCK_HELM_WEBHOOK_ERROR,
-    MOCK_UNREADABLE_REASON, NetScenario, RevealBehavior, ScalingScenario, Scenario, Step,
-    StoredRelease, StoredRevision, crd_kind, fixture_epoch, mock_scaling_inputs,
+    DeliveryScenario, EsyncScenario, ExecScript, FIXTURE_RESOURCE_VERSION, FixtureBackend,
+    FixtureSeries, Gate, HelmAvailability, HelmRun, HelmScenario, LogStep, MOCK_FORWARDED_POD,
+    MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, NetScenario, PromAnswer, PromScenario,
+    RevealBehavior, ScalingScenario, Scenario, Step, StoredRelease, StoredRevision, crd_kind,
+    fixture_epoch, mock_kube_prom, mock_prom_candidates, mock_scaling_inputs,
     topology_fixtures_pub as topology_fixtures,
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
@@ -81,9 +82,11 @@ pub use mcp::bridge as mcp_bridge;
 pub use mcp::{McpError, McpToken, TokenError};
 pub use merge_patch::{CONTROLLER_NOTE, MergePatchPlan, MergePatchRequest};
 pub use metrics::{
-    FailureVerdict, MetricAnswer, ProbeVerdict, QueryRefusal, RequiredSeries, classify_failure,
-    convert_range, present_names, probe_promql, probe_verdict, promql, rate_window_seconds,
-    required_series,
+    ChartHeader, ChartLine, ChartModel, FailureVerdict, GapKind, GapSpan, Hover, HoverRow,
+    MetricAnswer, ProbeVerdict, QueryRefusal, RangeReply, RequiredSeries, SourceCheck, StartReason,
+    build_chart, check_failure, classify_failure, convert_range, convert_range_with_dropped,
+    present_names, probe_promql, probe_verdict, promql, query_failure, rate_window_seconds,
+    required_series, wants_port_forward_review,
 };
 pub use node_shell::{
     DEFAULT_NODE_SHELL_IMAGE, MANAGED_BY_LABEL, MANAGED_BY_VALUE, NODE_SHELL_LABEL,

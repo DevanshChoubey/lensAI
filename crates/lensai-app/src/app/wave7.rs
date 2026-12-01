@@ -17,7 +17,9 @@ use super::{Running, current_theme};
 use crate::confirm::NotOpened;
 use crate::lock::{self, LockEvent};
 use crate::screens::assistant::{self, AssistantState, PanelEvent, PanelView};
-use crate::screens::settings::{Action, Change, Pane, SettingsData, SettingsScreen};
+use crate::screens::settings::{
+    Action, Change, ContextMetrics, Pane, SettingsData, SettingsScreen,
+};
 use crate::shell::NavItem;
 use crate::shell::{ClockZone, ContextView};
 use crate::theme::Theme;
@@ -149,6 +151,14 @@ impl Running {
     /// What the Wave 7 parts need this frame.
     pub(super) fn w7_frame(&self, ui: &Ui, views: &[ContextView]) -> Frame {
         let names = views.iter().map(|v| v.name.clone()).collect();
+        let metrics = views
+            .iter()
+            .map(|v| ContextMetrics {
+                id: v.id.clone(),
+                name: v.name.clone(),
+                view: self.api.metrics_source(&v.id),
+            })
+            .collect();
         Frame {
             theme: current_theme(ui),
             status: self.api.assistant_status(),
@@ -156,7 +166,7 @@ impl Running {
                 .iter()
                 .find(|v| Some(&v.id) == self.current.as_ref())
                 .cloned(),
-            settings: self.settings_data(names),
+            settings: self.settings_data(names, metrics),
             zone: self.zone,
         }
     }
@@ -470,7 +480,11 @@ impl Running {
     }
 
     /// What the Settings screen shows this frame, or `None` when it is closed.
-    pub(super) fn settings_data(&self, contexts: Vec<String>) -> Option<SettingsData> {
+    pub(super) fn settings_data(
+        &self,
+        contexts: Vec<String>,
+        metrics: Vec<ContextMetrics>,
+    ) -> Option<SettingsData> {
         self.w7.settings.as_ref()?;
         let store = self.api.settings_store();
         Some(SettingsData {
@@ -482,6 +496,8 @@ impl Running {
             applied: self.api.applied_settings(),
             contexts,
             note: self.w7.note.clone(),
+            metrics,
+            zone: self.zone,
         })
     }
 
@@ -523,7 +539,51 @@ impl Running {
                 Action::TurnOffProduction { context, typed } => {
                     self.turn_off_production(&context, &typed);
                 }
+                Action::MetricsCheck(context) => self.api.metrics_check(&context),
+                Action::MetricsSource(context, source) => {
+                    let saved = self.api.set_metrics_source(&context, source);
+                    self.metrics_saved(saved);
+                }
+                Action::MetricsUse(context, candidate) => {
+                    let saved = self.api.metrics_use_candidate(&context, &candidate);
+                    self.metrics_saved(saved);
+                }
+                Action::MetricsPortForward(context) => self.metrics_port_forward(&context),
+                Action::MetricsProxy(context) => {
+                    let saved = self.api.metrics_use_proxy(&context);
+                    self.metrics_saved(saved);
+                }
             }
+        }
+    }
+
+    /// Puts a failed metrics-source save into the note.
+    pub(super) fn metrics_saved(&mut self, saved: Result<(), lensai_api::SettingsError>) {
+        if let Err(error) = saved {
+            self.w7.note = Some(format!("The metrics source was not saved: {error}"));
+        }
+    }
+
+    /// "Use port-forward instead" for `context`.
+    pub(super) fn metrics_port_forward(&mut self, context: &lensai_core::ContextId) {
+        match self.api.metrics_use_port_forward(context) {
+            Ok(true) => {}
+            Ok(false) => {
+                self.w7.note =
+                    Some("Port-forward is not offered for this source any more.".to_owned());
+            }
+            Err(error) => {
+                self.w7.note = Some(format!("The metrics source was not saved: {error}"));
+            }
+        }
+    }
+
+    /// Opens Settings > Context on `context` (a pod's Metrics tab asked).
+    pub(super) fn open_metrics_settings(&mut self, context: &lensai_core::ContextId) {
+        self.open_settings();
+        if let Some(screen) = self.w7.settings.as_mut() {
+            screen.set_pane(Pane::Context);
+            screen.select_context(context.as_str());
         }
     }
 

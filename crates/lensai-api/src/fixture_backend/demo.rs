@@ -273,6 +273,7 @@ fn staging_eu(drop_after: Duration) -> Scenario {
         )]),
         metrics: Some(demo_kinds::metrics()),
         version: Some("v1.34.2".to_owned()),
+        prometheus: Some(super::PromScenario::demo()),
         ..Scenario::default()
     };
     super::demo_wave5::add(

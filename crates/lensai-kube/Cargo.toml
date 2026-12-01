@@ -48,6 +48,12 @@ tar = "0.4"
 # The Prometheus client caps a response body at 4 MiB while reading it (`Limited`). Already in
 # the lockfile through kube; it was a dev-dependency here. No new crate is built.
 http-body-util = "0.1"
+# The Prometheus port-forward transport speaks HTTP/1.1 over the forwarded stream with hyper's
+# client connection (Wave 16 phase 1). hyper (client, http1), hyper-util (tokio) and bytes are
+# already in the lockfile and built with these features through kube; no new crate is built.
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+bytes = "1"
 # `test-support`: the fake API server other crates' tests drive a capability against.
 tower = { version = "0.5", features = ["util"], optional = true }
 

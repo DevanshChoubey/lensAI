@@ -6,6 +6,7 @@
 //! reason (a setting the app saves but does not apply is such a control).
 
 mod assistant_pane;
+mod context_pane;
 mod later;
 mod panes;
 mod production;
@@ -13,13 +14,18 @@ pub(crate) mod widgets;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_context;
 
 use super::assistant::{NoticeTone, notice};
+use crate::shell::ClockZone;
 use crate::theme::{self, Theme};
+pub(crate) use context_pane::ContextMetrics;
 use egui::{Rect, RichText, ScrollArea, Stroke, Ui, pos2, vec2};
 use lensai_core::{
-    AppliedSettings, AssistantStatus, Density, KeychainState, LockAfter, LockState, LogsToModel,
-    ProviderKind, Settings, SettingsIssue, TextSize, Theme as ThemeChoice,
+    AppliedSettings, AssistantStatus, ContextId, Density, KeychainState, LockAfter, LockState,
+    LogsToModel, MetricsSource, PrometheusCandidate, ProviderKind, Settings, SettingsIssue,
+    TextSize, Theme as ThemeChoice,
 };
 
 /// The panes, in the mock's order.
@@ -27,6 +33,7 @@ use lensai_core::{
 pub(crate) enum Pane {
     Appearance,
     Clusters,
+    Context,
     Assistant,
     Mcp,
     Agent,
@@ -40,9 +47,10 @@ pub(crate) enum Pane {
 
 impl Pane {
     /// Every pane, in nav order.
-    pub(crate) const ALL: [Self; 11] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::Appearance,
         Self::Clusters,
+        Self::Context,
         Self::Assistant,
         Self::Mcp,
         Self::Agent,
@@ -59,6 +67,7 @@ impl Pane {
         match self {
             Self::Appearance => "Appearance",
             Self::Clusters => "Clusters",
+            Self::Context => "Context",
             Self::Assistant => "Assistant",
             Self::Mcp => "MCP server",
             Self::Agent => "Agent access",
@@ -77,6 +86,7 @@ impl Pane {
         match self {
             Self::Appearance => ph::CIRCLE_HALF,
             Self::Clusters => ph::HARD_DRIVES,
+            Self::Context => ph::SLIDERS_HORIZONTAL,
             Self::Assistant => ph::CHAT_CIRCLE_TEXT,
             Self::Mcp => ph::PLUGS_CONNECTED,
             Self::Agent => ph::SPARKLE,
@@ -94,6 +104,7 @@ impl Pane {
         match self {
             Self::Appearance
             | Self::Clusters
+            | Self::Context
             | Self::Assistant
             | Self::Agent
             | Self::Security
@@ -178,6 +189,16 @@ pub(crate) enum Action {
         /// What the user typed.
         typed: String,
     },
+    /// "Check now" / "Check again" on a context's metrics source.
+    MetricsCheck(ContextId),
+    /// The metrics source mode chosen for a context (Auto, Off, or back to Auto from a Service).
+    MetricsSource(ContextId, MetricsSource),
+    /// The user confirmed a found Prometheus Service for a context.
+    MetricsUse(ContextId, PrometheusCandidate),
+    /// "Use port-forward instead" for a context's metrics source.
+    MetricsPortForward(ContextId),
+    /// "Try the API server proxy again" for a context's metrics source.
+    MetricsProxy(ContextId),
 }
 
 /// What the screen shows this frame, all from `lensai-api`, owned so the app can build it before
@@ -199,6 +220,10 @@ pub(crate) struct SettingsData {
     pub contexts: Vec<String>,
     /// The last answer of Load models, Test connection or a failed save, in words.
     pub note: Option<String>,
+    /// Each listed context's metrics source (Settings > Context).
+    pub metrics: Vec<ContextMetrics>,
+    /// The zone times are shown in.
+    pub zone: ClockZone,
 }
 
 impl SettingsData {
@@ -214,6 +239,8 @@ impl SettingsData {
             applied: &self.applied,
             contexts: &self.contexts,
             note: self.note.as_deref(),
+            metrics: &self.metrics,
+            zone: self.zone,
         }
     }
 }
@@ -238,6 +265,10 @@ pub(crate) struct SettingsView<'a> {
     pub contexts: &'a [String],
     /// The last answer of Load models, Test connection or a failed save, in words.
     pub note: Option<&'a str>,
+    /// Each listed context's metrics source (Settings > Context).
+    pub metrics: &'a [ContextMetrics],
+    /// The zone times are shown in.
+    pub zone: ClockZone,
 }
 
 /// The open pane and the text being typed.
@@ -249,6 +280,12 @@ pub(crate) struct SettingsScreen {
     replacing: bool,
     model: Option<String>,
     turning_off: Option<production::TurnOff>,
+    /// The context Settings > Context shows (the first listed when `None`).
+    context: Option<String>,
+    /// The candidate ticked in the "Pick one" list, by index; none until the user picks.
+    picking: Option<usize>,
+    /// Whether the candidate list is open from a Choose button.
+    choosing: bool,
 }
 
 impl SettingsScreen {
@@ -261,6 +298,9 @@ impl SettingsScreen {
             replacing: false,
             model: None,
             turning_off: None,
+            context: None,
+            picking: None,
+            choosing: false,
         }
     }
 
@@ -272,6 +312,15 @@ impl SettingsScreen {
     /// Opens `pane`.
     pub(crate) fn set_pane(&mut self, pane: Pane) {
         self.pane = pane;
+    }
+
+    /// Shows `context` in Settings > Context; a pick in progress is dropped.
+    pub(crate) fn select_context(&mut self, context: &str) {
+        if self.context.as_deref() != Some(context) {
+            self.context = Some(context.to_owned());
+            self.picking = None;
+            self.choosing = false;
+        }
     }
 
     /// Draws the screen and returns what the user asked for.
@@ -352,6 +401,7 @@ impl SettingsScreen {
                 production::show(self, ui, view, actions);
                 panes::clusters(ui, view);
             }
+            Pane::Context => context_pane::show(self, ui, view, actions),
             Pane::Assistant => assistant_pane::show(self, ui, view, actions),
             Pane::Agent => panes::agent(ui, view),
             Pane::Security => panes::security(ui, view, actions),

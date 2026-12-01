@@ -1,5 +1,5 @@
 //! The pod detail screen (`detailPane` in `design/mock/index.html`): a header with the pod's name,
-//! status pill and actions, then the Overview, YAML, Events and Logs tabs. It is opened for one
+//! status pill and actions, then the Overview, Metrics, YAML, Events and Logs tabs. It is opened for one
 //! pod and owns what that costs: the one-shot reads of the pod and its YAML (tickets, polled each
 //! frame, rule D1) and the watch of the pod's events. Dropping the screen drops the watch and the
 //! tickets (rule D4); the app drops it on leaving the Pods screen and on a context switch.
@@ -15,10 +15,13 @@
 mod events;
 mod keys;
 mod logs_tab;
+mod metrics_tab;
 mod notice;
 mod overview;
 mod pane;
 mod yaml;
+
+pub(crate) use metrics_tab::{NONE_MATCHED, service_words, via_words};
 
 use super::logs::LogsView;
 use super::pill::{PillTone, pill, pod_tone};
@@ -76,6 +79,17 @@ pub enum PodDetailEvent {
     Close,
     /// The pane's close button: the detail closes whatever its mode.
     Dismiss,
+    /// Open Settings > Context > Metrics source for this context (the Metrics tab's links).
+    MetricsSettings(ContextId),
+    /// The user confirmed this detected Prometheus for the context (the Metrics tab's "Use it").
+    MetricsUseCandidate {
+        /// The context.
+        context: ContextId,
+        /// The Service confirmed.
+        candidate: lensai_core::PrometheusCandidate,
+    },
+    /// "Use port-forward instead" for the context's metrics source.
+    MetricsUsePortForward(ContextId),
 }
 
 /// The tabs, in the mock's order.
@@ -83,6 +97,8 @@ pub enum PodDetailEvent {
 pub enum DetailTab {
     /// Status, containers, conditions, labels and annotations.
     Overview,
+    /// "Now" from metrics-server and history from Prometheus (Wave 16).
+    Metrics,
     /// The pod as YAML, read only.
     Yaml,
     /// Events about the pod.
@@ -93,12 +109,19 @@ pub enum DetailTab {
 
 impl DetailTab {
     /// Every tab, in order.
-    pub const ALL: [Self; 4] = [Self::Overview, Self::Yaml, Self::Events, Self::Logs];
+    pub const ALL: [Self; 5] = [
+        Self::Overview,
+        Self::Metrics,
+        Self::Yaml,
+        Self::Events,
+        Self::Logs,
+    ];
 
     /// The tab's title.
     pub fn title(self) -> &'static str {
         match self {
             Self::Overview => "Overview",
+            Self::Metrics => "Metrics",
             Self::Yaml => "YAML",
             Self::Events => "Events",
             Self::Logs => "Logs",
@@ -165,6 +188,8 @@ pub struct PodDetailScreen {
     logs_container: Option<String>,
     /// How the last frame was laid out: a full page or a side pane's content.
     page: pane::Page,
+    /// The Metrics tab: nothing is asked until it is first shown.
+    metrics: metrics_tab::MetricsTab,
 }
 
 impl PodDetailScreen {
@@ -198,6 +223,7 @@ impl PodDetailScreen {
             logs: None,
             logs_container: None,
             page: pane::Page::PAGE,
+            metrics: metrics_tab::MetricsTab::default(),
             target,
         }
     }
@@ -751,3 +777,5 @@ pub(super) fn card_frame(theme: &Theme) -> Frame {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_metrics;
