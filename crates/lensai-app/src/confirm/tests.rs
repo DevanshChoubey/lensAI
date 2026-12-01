@@ -489,7 +489,8 @@ fn delete_selected_is_not_offered_on_a_protected_context() {
 #[test]
 fn the_hint_bar_and_the_pod_pane_offer_no_delete_or_shell_on_production() {
     let spy = Spy::new(&ActionBehavior::Accept);
-    let mut open = open_pods(&spy, egui::Key::Num1);
+    // Wave 19 U24: Delete is a key of a selection, so a pod is selected first.
+    let mut open = select_pod(&spy, egui::Key::Num1);
     open.run_steps(4);
     assert!(
         has(&open, "Del: Delete"),
