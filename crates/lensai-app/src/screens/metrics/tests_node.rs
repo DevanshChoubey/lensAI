@@ -69,8 +69,8 @@ fn n01_node_values_now_and_history_with_a_hover_read_out() {
     h.get_by_label(PROXY_SOURCE);
     assert_eq!(
         count(&h, SAMPLED_1H),
-        3,
-        "CPU, memory and filesystem from node-exporter"
+        1,
+        "Wave 19 (U13): CPU, memory and filesystem share one node-exporter line, said once"
     );
     h.get_by_label("latest 1240m");
     h.get_by_label("latest 6400 MiB");
@@ -247,7 +247,8 @@ fn n10_node_cached_result_says_its_age_and_the_step_it_is_kept_for() {
             &h,
             "read 40 s ago, cached (kept for one step, 90 s) · step 90 s, 241 points"
         ),
-        4
+        2,
+        "Wave 19 (U13): the shared node-exporter line once, the Pods chart's own line"
     );
     h.get_by_label("Read again");
 }
@@ -286,7 +287,7 @@ fn n13_node_at_seven_days_steps_one_hour() {
     pick(&mut h, "7 d");
     let line = "from Prometheus (node-exporter), sampled 08:00 · step 1 h, 169 points";
     wait_for(&mut h, line);
-    assert_eq!(count(&h, line), 3);
+    assert_eq!(count(&h, line), 1, "Wave 19 (U13): said once");
     h.get_by_label("CPU used, 7 d");
     h.get_by_label("Pods, 7 d");
     h.get_by_label("latest 1240m");

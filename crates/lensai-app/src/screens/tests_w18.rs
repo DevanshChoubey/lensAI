@@ -68,8 +68,31 @@ fn a_timeout_is_the_existing_failure_card_not_a_skeleton() {
     );
     let (h, _clock) = open_pods_clocked(lab(vec![failed]));
     h.get_by_label("Cannot reach lab");
-    h.get_by_label_contains("No pods are shown, because none of them would be current.");
+    // Wave 19, decision 5: a first read that never answered says so (was: "No pods are shown,
+    // because none of them would be current.").
+    h.get_by_label_contains("Pods are hidden because the API server has not answered yet.");
     assert!(h.query_by_label("Loading pods from lab").is_none());
+}
+
+// derived: Wave 19 U14 (design/mock/NOTES.md): the failure card holds Reconnect, Connection details
+// and Copy error, and the cause stays on it.
+#[test]
+fn the_failure_card_holds_reconnect_connection_details_and_copy_error() {
+    let failed = Step::Failed(
+        QueryErrorKind::ConnectionFailed,
+        "TLS handshake timeout".to_owned(),
+    );
+    let (mut h, _clock) = open_pods_clocked(lab(vec![failed]));
+    h.get_by_label("Reconnect");
+    h.get_by_label("Copy error");
+    assert!(
+        h.query_all_by_label_contains("TLS handshake timeout")
+            .count()
+            >= 1
+    );
+    h.get_by_label("Connection details").click();
+    h.run_steps(3);
+    h.get_by_label_contains("Request:");
 }
 
 #[test]

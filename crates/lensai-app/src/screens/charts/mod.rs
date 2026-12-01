@@ -9,13 +9,15 @@ pub(crate) mod geometry;
 mod tests;
 #[cfg(test)]
 mod tests_loading;
+#[cfg(test)]
+mod tests_w19;
 
 use crate::shell::{ClockZone, format_day, format_hm, format_hms};
 use crate::skeleton;
 use crate::theme::{self, Theme};
 use egui::{
     Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Ui,
-    Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    WidgetInfo, WidgetType, pos2, vec2,
 };
 use geometry::{Plot, layout};
 use lensai_api::{ChartHeader, ChartModel, Hover};
@@ -23,6 +25,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The chart's height in points (the mock's `W16_H`).
 const HEIGHT: f32 = 210.0;
+/// The chart text's size in screen points: ticks and gap tags are laid out at this size whatever
+/// the chart's width, never scaled with it (Wave 19, U16).
+const TICK_FONT: f32 = 11.0;
 /// Insets of the plot inside the chart: left (value labels), right, top, bottom (time labels).
 const INSET: (f32, f32, f32, f32) = (50.0, 10.0, 12.0, 26.0);
 
@@ -43,7 +48,8 @@ pub(crate) struct ChartSpec<'a> {
     pub title: &'a str,
     /// "millicores".
     pub unit_note: &'a str,
-    /// "from Prometheus, sampled 14:04 · step 15 s, 241 points".
+    /// "from Prometheus, sampled 14:04 · step 15 s, 241 points". Empty when the tab says it once
+    /// under History for every chart (Wave 19, U13); a chart from another source keeps its own.
     pub source: String,
     /// Partial-answer lines shown above the plot.
     pub notes: Vec<String>,
@@ -191,26 +197,17 @@ pub(crate) fn readout(
         .collect()
 }
 
-/// The line colours, in line order (eight at most are drawn).
-fn colours(theme: &Theme) -> [Color32; 8] {
-    let p = &theme.palette;
-    [
-        p.info,
-        p.accent,
-        Color32::from_rgb(0x3B, 0xA5, 0x8A),
-        Color32::from_rgb(0xC5, 0x8A, 0x1C),
-        Color32::from_rgb(0x8B, 0x6F, 0xD6),
-        Color32::from_rgb(0xD0, 0x60, 0x4F),
-        Color32::from_rgb(0x5E, 0x8F, 0xB8),
-        Color32::from_rgb(0x9A, 0xA3, 0x5A),
-    ]
+/// The colour of series `index` in the one categorical palette of `theme.rs`
+/// ([`theme::Palette::series`]); the ninth wraps to the first, and eight at most are drawn.
+pub(crate) fn colour(theme: &Theme, index: usize) -> Color32 {
+    theme.palette.series_color(index)
 }
 
-fn colour(theme: &Theme, index: usize) -> Color32 {
-    let all = colours(theme);
-    all.get(index % all.len())
-        .copied()
-        .unwrap_or(theme.palette.info)
+/// Whether series `index` is drawn dashed: every other one, starting with the second (Wave 19,
+/// U27, so colour is not the only thing telling two lines apart), and any the model asks to be
+/// dashed (a capacity line). The legend swatch follows the same answer.
+pub(crate) fn is_dashed(model: &ChartModel, index: usize) -> bool {
+    theme::series_dashed(index) || model.lines.get(index).is_some_and(|l| l.dashed)
 }
 
 /// Draws one chart card into `ui`, as wide as `ui` allows.
@@ -236,7 +233,10 @@ pub(crate) fn chart(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &Cha
                 },
             );
         });
-        ui.label(RichText::new(&spec.source).size(11.5).color(p.ink_3));
+        // An empty line is one the tab said once for every chart (Wave 19, U13).
+        if !spec.source.is_empty() {
+            ui.label(RichText::new(&spec.source).size(11.5).color(p.ink_3));
+        }
         for note in &spec.notes {
             ui.label(RichText::new(note).size(12.0).color(p.warn));
         }
@@ -267,15 +267,27 @@ fn card(theme: &Theme) -> egui::Frame {
         .inner_margin(egui::Margin::symmetric(12, 10))
 }
 
-/// The legend: a swatch and the name of each drawn line.
+/// The legend: a swatch and the name of each drawn line. A dashed line's swatch is dashed.
 fn legend(ui: &mut Ui, theme: &Theme, model: &ChartModel) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         for (index, line) in model.lines.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-                ui.painter().rect_filled(dot, 2, colour(theme, index));
+                let dashed = is_dashed(model, index);
+                let width = if dashed { 14.0 } else { 8.0 };
+                let (swatch, _) = ui.allocate_exact_size(vec2(width, 8.0), Sense::hover());
+                let colour = colour(theme, index);
+                if dashed {
+                    ui.painter().add(Shape::dashed_line(
+                        &[swatch.left_center(), swatch.right_center()],
+                        Stroke::new(2.0, colour),
+                        4.0,
+                        2.0,
+                    ));
+                } else {
+                    ui.painter().rect_filled(swatch, 2, colour);
+                }
                 ui.label(
                     RichText::new(&line.name)
                         .size(11.5)
@@ -284,6 +296,16 @@ fn legend(ui: &mut Ui, theme: &Theme, model: &ChartModel) {
             });
         }
     });
+}
+
+/// A value tick's text. A Memory chart drops the unit: the card's header already says it
+/// (Wave 19, U16); every other chart keeps it.
+pub(crate) fn tick_text(model: &ChartModel, spec: &ChartSpec<'_>, value: i64) -> String {
+    if spec.title.starts_with("Memory") {
+        model.shown.figure(value)
+    } else {
+        model.shown.format(value)
+    }
 }
 
 /// The plot: axes, ticks, hatched gaps, the lines and the hover read-out.
@@ -302,7 +324,7 @@ fn plot(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &ChartBody<'_>) 
         pos2(outer.right() - inset_right, outer.bottom() - inset_bottom),
     );
     let painter = ui.painter_at(outer);
-    let small = FontId::proportional(10.5);
+    let small = FontId::proportional(TICK_FONT);
     let hm = |m: i64| note_time(m, spec.ticks, spec.zone);
     let mut name = format!("{}, {}", spec.title, spec.range_label);
     match body {
@@ -338,7 +360,7 @@ fn plot(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &ChartBody<'_>) 
                 painter.text(
                     pos2(area.left() - 6.0, *y),
                     egui::Align2::RIGHT_CENTER,
-                    model.shown.format(*value),
+                    tick_text(model, spec, *value),
                     small.clone(),
                     p.ink_3,
                 );
@@ -347,18 +369,28 @@ fn plot(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &ChartBody<'_>) 
             time_ticks(&painter, theme, spec, &plot, &ticks, outer, &small);
             for gap in &geo.gaps {
                 hatch(&painter, gap.rect, p.line_2);
-                painter.text(
-                    pos2(gap.rect.center().x, area.top() + 10.0),
-                    egui::Align2::CENTER_CENTER,
-                    &gap.label,
-                    small.clone(),
-                    p.ink_2,
-                );
+                let width_of = |text: &str| {
+                    painter
+                        .layout_no_wrap(text.to_owned(), small.clone(), p.ink_2)
+                        .size()
+                        .x
+                };
+                if let Some(label) =
+                    geometry::fit_gap_label(&gap.label, gap.rect.width() - 6.0, &width_of)
+                {
+                    painter.text(
+                        pos2(gap.rect.center().x, area.top() + 10.0),
+                        egui::Align2::CENTER_CENTER,
+                        label,
+                        small.clone(),
+                        p.ink_2,
+                    );
+                }
             }
             let thin = if model.lines.len() > 2 { 1.2 } else { 1.6 };
             for (index, runs) in geo.lines.iter().enumerate() {
                 let stroke = Stroke::new(thin, colour(theme, index));
-                let dashed_line = model.lines.get(index).is_some_and(|l| l.dashed);
+                let dashed_line = is_dashed(model, index);
                 for run in runs {
                     match run.as_slice() {
                         [] => {}

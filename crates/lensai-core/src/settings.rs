@@ -221,6 +221,10 @@ pub struct Settings {
     pub text_size: TextSize,
     /// Row density.
     pub density: Density,
+    /// The "Compact rows (28 px)" setting (Wave 19, U19): every table draws 28 px rows. Off by
+    /// default, and then the row density above decides the height.
+    #[serde(default)]
+    pub compact_rows: bool,
     /// Whether the loading shimmer, the live dot and spinners move (Wave 18).
     #[serde(default = "default_reduce_motion")]
     pub reduce_motion: ReduceMotion,
@@ -247,6 +251,7 @@ impl Default for Settings {
             theme: Theme::System,
             text_size: TextSize::Default,
             density: Density::Compact,
+            compact_rows: false,
             reduce_motion: ReduceMotion::FollowSystem,
             protected: BTreeSet::new(),
             watch_reconnect: WatchReconnect::Secs15,

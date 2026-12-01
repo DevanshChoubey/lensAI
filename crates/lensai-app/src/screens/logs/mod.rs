@@ -212,9 +212,7 @@ impl LogsView {
         let p = cx.theme.palette;
         let margin = Margin::symmetric(24, 0);
         Frame::new().inner_margin(margin).show(ui, |ui| {
-            self.controls(ui, cx, &state);
-            ui.add_space(10.0);
-            self.toolbar(ui, cx);
+            self.toolbar(ui, cx, &state);
             ui.add_space(8.0);
             self.summary(ui, &p, &state);
             ui.add_space(8.0);
@@ -227,46 +225,48 @@ impl LogsView {
         self.body(ui, cx, &state);
     }
 
-    /// The Follow and Paused segment, Previous instance, Copy visible and Export, and the
-    /// stream's state at the right.
-    fn controls(&mut self, ui: &mut Ui, cx: &LogsCtx<'_>, state: &StreamState) {
+    /// The stream's state at the left; at the right Export, Copy visible, Previous instance and
+    /// the Follow and Paused segment (U15: they are part of the toolbar, not a header row).
+    fn actions(&mut self, ui: &mut Ui, cx: &LogsCtx<'_>, state: &StreamState) {
         let p = cx.theme.palette;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let following = self.mode == Mode::Follow;
-            match widgets::segment(
-                ui,
-                &cx.theme,
-                &[("Follow", following), ("Paused", !following)],
-            ) {
-                Some(0) => self.follow(),
-                Some(1) => self.pause(),
-                _ => {}
-            }
-            if widgets::button(ui, &p, "Previous instance", self.request.previous, true)
-                .on_hover_text("Show the log of the container's previous run")
-                .clicked()
-            {
-                let (container, previous) =
-                    (self.request.container.clone(), !self.request.previous);
-                self.restart(cx.api, container, previous);
-            }
-            let copy = widgets::button(ui, &p, "Copy visible", false, self.buffer.line_count() > 0)
-                .on_hover_text("Copy the lines shown, after the filters, to the clipboard");
-            if copy.clicked() {
-                let (text, count) = self.visible_text();
-                ui.ctx().copy_text(text);
-                self.copied = Some(count);
-            }
-            widgets::button(ui, &p, "Export", false, false).on_hover_text("Export arrives later");
+            state_pill(ui, &p, state);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                state_pill(ui, &p, state);
+                widgets::button(ui, &p, "Export", false, false)
+                    .on_hover_text("Export arrives later");
+                let copy =
+                    widgets::button(ui, &p, "Copy visible", false, self.buffer.line_count() > 0)
+                        .on_hover_text("Copy the lines shown, after the filters, to the clipboard");
+                if copy.clicked() {
+                    let (text, count) = self.visible_text();
+                    ui.ctx().copy_text(text);
+                    self.copied = Some(count);
+                }
+                if widgets::button(ui, &p, "Previous instance", self.request.previous, true)
+                    .on_hover_text("Show the log of the container's previous run")
+                    .clicked()
+                {
+                    let (container, previous) =
+                        (self.request.container.clone(), !self.request.previous);
+                    self.restart(cx.api, container, previous);
+                }
+                let following = self.mode == Mode::Follow;
+                match widgets::segment(
+                    ui,
+                    &cx.theme,
+                    &[("Follow", following), ("Paused", !following)],
+                ) {
+                    Some(0) => self.follow(),
+                    Some(1) => self.pause(),
+                    _ => {}
+                }
             });
         });
     }
 
     /// The filter box, the level toggles and the container chips.
-    fn toolbar(&mut self, ui: &mut Ui, cx: &LogsCtx<'_>) {
+    fn toolbar(&mut self, ui: &mut Ui, cx: &LogsCtx<'_>, state: &StreamState) {
         let p = cx.theme.palette;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
@@ -286,9 +286,11 @@ impl LogsView {
                 self.filter.set_shows(*toggle, !self.filter.shows(*toggle));
                 self.refilter();
             }
-            for name in cx.containers {
+            let dots = [p.info, p.ok, p.warn, p.ink_3];
+            for (index, name) in cx.containers.iter().enumerate() {
                 let on = self.request.container.as_deref() == Some(name.as_str());
-                if widgets::chip(ui, &p, name, on).clicked() && !on {
+                let dot = dots.get(index % dots.len()).copied().unwrap_or(p.ink_3);
+                if widgets::dot_chip(ui, &p, name, on, dot).clicked() && !on {
                     self.restart(cx.api, Some(name.clone()), self.request.previous);
                 }
             }
@@ -299,6 +301,8 @@ impl LogsView {
                 self.wrap = !self.wrap;
             }
         });
+        ui.add_space(6.0);
+        self.actions(ui, cx, state);
     }
 
     fn refilter(&mut self) {

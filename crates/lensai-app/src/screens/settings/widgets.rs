@@ -177,14 +177,118 @@ pub(crate) struct Item<'a> {
     pub off: Option<&'a str>,
 }
 
+/// The app's own dropdown (the mock's `.dd19`): a 30 px button with the current choice and a caret
+/// that opens a list of `options`, the current one marked with the neutral fill and the accent
+/// bar (as a selected row is). Returns the index picked, if any. `name` is the control's
+/// accessible name; the button reads "`name`: `current`".
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn dropdown(
+    ui: &mut Ui,
+    theme: &Theme,
+    name: &str,
+    current: usize,
+    options: &[&str],
+) -> Option<usize> {
+    const WIDTH: f32 = 260.0;
+    let p = &theme.palette;
+    let shown = options.get(current).copied().unwrap_or("");
+    let (rect, response) = ui.allocate_exact_size(vec2(WIDTH, 30.0), Sense::click());
+    let label = format!("{name}: {shown}");
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, &label));
+    let fill = if response.hovered() {
+        p.sheet_2
+    } else {
+        p.sheet
+    };
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(theme.radii.m),
+        fill,
+        Stroke::new(1.0, p.line_2),
+        StrokeKind::Inside,
+    );
+    let text = ui
+        .painter()
+        .layout_no_wrap(shown.to_owned(), theme::medium_font(13.0), p.ink);
+    ui.painter().galley(
+        pos2(rect.left() + 12.0, rect.center().y - text.size().y / 2.0),
+        text,
+        p.ink,
+    );
+    ui.painter().text(
+        pos2(rect.right() - 12.0, rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        theme::icons::CARET_DOWN,
+        egui::FontId::proportional(13.0),
+        p.ink_2,
+    );
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let mut picked = None;
+    egui::Popup::from_toggle_button_response(&response)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+        .show(|ui| {
+            ui.set_min_width(WIDTH);
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for (index, option) in options.iter().enumerate() {
+                let on = index == current;
+                let (row, response) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+                response
+                    .widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, *option));
+                let fill = if on {
+                    Some(p.sheet_3)
+                } else if response.hovered() {
+                    Some(p.sheet_2)
+                } else {
+                    None
+                };
+                if let Some(fill) = fill {
+                    ui.painter()
+                        .rect_filled(row, CornerRadius::same(theme.radii.m), fill);
+                }
+                if on {
+                    ui.painter().rect_filled(
+                        Rect::from_min_size(row.min, vec2(3.0, row.height())),
+                        CornerRadius::same(1),
+                        p.accent,
+                    );
+                }
+                ui.painter().text(
+                    pos2(row.left() + 12.0, row.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    option,
+                    theme::medium_font(13.0),
+                    p.ink,
+                );
+                if response.clicked() {
+                    picked = Some(index);
+                }
+                response.on_hover_cursor(egui::CursorIcon::PointingHand);
+            }
+        });
+    picked
+}
+
 /// A segmented control (`.seg`). Returns the index clicked. `all_off` disables every choice with
 /// that reason.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(crate) fn seg_items(
     ui: &mut Ui,
     theme: &Theme,
     items: &[Item<'_>],
     all_off: Option<&str>,
+) -> Option<usize> {
+    seg_items_tagged(ui, theme, items, all_off, &[])
+}
+
+/// Like [`seg_items`], with a small tag after the words of the choices named in `tags` (by index;
+/// the mock's `.tag19`, "later"). A tag is not part of the control's accessible name.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn seg_items_tagged(
+    ui: &mut Ui,
+    theme: &Theme,
+    items: &[Item<'_>],
+    all_off: Option<&str>,
+    tags: &[(usize, &str)],
 ) -> Option<usize> {
     let p = &theme.palette;
     let mut clicked = None;
@@ -204,7 +308,15 @@ pub(crate) fn seg_items(
                         theme::medium_font(13.0),
                         ink,
                     );
-                    let size = vec2(galley.size().x + 20.0, 24.8);
+                    let tag = tags.iter().find(|(i, _)| *i == index).map(|(_, t)| {
+                        ui.painter().layout_no_wrap(
+                            (*t).to_owned(),
+                            theme::medium_font(11.0),
+                            fade(p.ink_3, on),
+                        )
+                    });
+                    let tag_width = tag.as_ref().map_or(0.0, |t| t.size().x + 6.0);
+                    let size = vec2(galley.size().x + tag_width + 20.0, 24.8);
                     let sense = if on { Sense::click() } else { Sense::hover() };
                     let (rect, response) = ui.allocate_exact_size(size, sense);
                     response.widget_info(|| {
@@ -220,14 +332,23 @@ pub(crate) fn seg_items(
                         );
                     }
                     let ink = if on && response.hovered() { p.ink } else { ink };
+                    let left = rect.center().x - f32::midpoint(galley.size().x, tag_width);
+                    let text_width = galley.size().x;
                     ui.painter().galley(
-                        pos2(
-                            rect.center().x - galley.size().x / 2.0,
-                            rect.center().y - galley.size().y / 2.0,
-                        ),
+                        pos2(left, rect.center().y - galley.size().y / 2.0),
                         galley,
                         ink,
                     );
+                    if let Some(tag) = tag {
+                        ui.painter().galley(
+                            pos2(
+                                left + text_width + 6.0,
+                                rect.center().y - tag.size().y / 2.0,
+                            ),
+                            tag,
+                            p.ink_3,
+                        );
+                    }
                     if on && response.clicked() && !item.pressed {
                         clicked = Some(index);
                     }

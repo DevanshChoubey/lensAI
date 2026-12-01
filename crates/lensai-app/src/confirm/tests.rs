@@ -465,21 +465,23 @@ fn a_protected_context_needs_the_exact_name_typed() {
     assert_eq!(spy.executes(), 0);
 }
 
-// derived: rule A11 (delete is not offered on production) and the mock's UXW12-2
-// (`docs/plans/ux-review-w12.md`): on a protected context the Pods list's "Delete selected" is
-// drawn off with the gate's reason, however many pods are ticked, and asks nothing.
+// derived: rule A11 (delete is not offered on production) and Wave 19 U10 (design/mock/NOTES.md):
+// on a protected context the Pods list has no tick column and no bulk delete, and says why in the
+// approved words. (Was UXW12-2: a disabled "Delete selected" with the gate's reason, after a tick.)
 #[test]
 fn delete_selected_is_not_offered_on_a_protected_context() {
     let spy = Spy::new(&ActionBehavior::Accept);
     let mut h = open_pods(&spy, egui::Key::Num2);
-    h.get_by_label("Select api-1").click();
     h.run_steps(4);
-    let button = h.get_by_label("Delete selected");
-    assert!(button.accesskit_node().is_disabled(), "off on vault");
-    h.get_by_label_contains("a pod delete is not offered there");
-    button.click();
-    h.run_steps(6);
-    assert!(!has(&h, "Delete pod?"), "no confirmation was opened");
+    assert!(
+        h.query_by_label("Select api-1").is_none(),
+        "no tick column on production"
+    );
+    assert!(
+        h.query_by_label("Delete selected").is_none(),
+        "no bulk delete on production"
+    );
+    h.get_by_label_contains("No bulk delete on production: changes go through a pull request.");
     assert_eq!(spy.prepared(), Vec::<Action>::new(), "nothing was prepared");
 }
 
@@ -489,7 +491,8 @@ fn delete_selected_is_not_offered_on_a_protected_context() {
 #[test]
 fn the_hint_bar_and_the_pod_pane_offer_no_delete_or_shell_on_production() {
     let spy = Spy::new(&ActionBehavior::Accept);
-    let mut open = open_pods(&spy, egui::Key::Num1);
+    // Wave 19 U24: Delete is a key of a selection, so a pod is selected first.
+    let mut open = select_pod(&spy, egui::Key::Num1);
     open.run_steps(4);
     assert!(
         has(&open, "Del: Delete"),
@@ -509,9 +512,17 @@ fn the_hint_bar_and_the_pod_pane_offer_no_delete_or_shell_on_production() {
         h.get_by_label("Shell").accesskit_node().is_disabled(),
         "the pane's Shell is off on production"
     );
+    // Wave 19 U7 (approved mock): a protected pane has no More menu and no Evict or Delete
+    // button, and a note under the buttons says why (A11's own words).
+    for gone in ["More", "Evict\u{2026}", "Delete\u{2026}", "Delete"] {
+        assert!(
+            h.query_by_label(gone).is_none(),
+            "{gone} is absent on a protected pod pane"
+        );
+    }
     assert!(
-        h.get_by_label("Delete").accesskit_node().is_disabled(),
-        "the pane's Delete is off on production"
+        has(&h, "a pod delete"),
+        "the note says why there is no Delete"
     );
     assert_eq!(spy.prepared(), Vec::<Action>::new(), "nothing was prepared");
 }

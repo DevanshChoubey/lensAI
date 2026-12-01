@@ -290,13 +290,15 @@ fn the_hint_bar_changes_with_the_screen() {
             && !hints(HintOn::Home).any(|hb| hb.display == b.display && hb.short == b.short)
     });
     assert!(!home_has_row_keys);
+    // Wave 19 U24: the Pods bar lists only keys that act now. With rows and none selected: Rows,
+    // Filter and Keys (design/mock/index.html, "U10, U24"); Enter, Esc, Logs and Delete wait for
+    // a selection.
     let h = staging();
-    for binding in hints(HintOn::Pods) {
-        h.get_by_label(&format!(
-            "{}: {}",
-            binding.display,
-            binding.word(HintOn::Pods)
-        ));
+    for chip in ["↑ ↓: Rows", "/: Filter", "?: Keys"] {
+        h.get_by_label(chip);
+    }
+    for chip in ["Enter: Expand", "Esc: Close", "L: Logs", "Del: Delete"] {
+        assert!(h.query_by_label(chip).is_none(), "{chip}");
     }
 }
 

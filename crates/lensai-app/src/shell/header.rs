@@ -193,7 +193,8 @@ pub(super) fn draw_state(
     );
     row.set_clip_rect(free);
     row.spacing_mut().item_spacing.x = 8.0;
-    if let Some(action) = line_action(text.kind) {
+    // U14: a failed list's card holds Reconnect, so the header does not offer it twice.
+    if let Some(action) = line_action(text.kind).filter(|_| text.kind != LineKind::Down) {
         let button = egui::Button::new(
             egui::RichText::new(action.label)
                 .size(12.0)
