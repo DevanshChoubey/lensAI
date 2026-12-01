@@ -62,7 +62,13 @@ pub(crate) fn show(
     let context = context_name(ctx).to_owned();
     let scope = scope_words(ctx.view.scope).to_owned();
     match states::classify(feeds.events.result) {
-        Body::Connecting => states::connecting(ui, theme, "events", &context),
+        Body::Connecting => states::loading(
+            ui,
+            theme,
+            ("events", &context),
+            &list::COLUMNS,
+            feeds.events.started,
+        ),
         Body::Forbidden(error) => states::forbidden(ui, theme, "events", &context, &scope, error),
         Body::Failed(error) => states::failed(ui, theme, "events", &context, error),
         Body::Unsupported(reason) => states::unsupported(ui, theme, "events", reason),
