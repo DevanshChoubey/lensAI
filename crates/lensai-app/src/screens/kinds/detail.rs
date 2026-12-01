@@ -11,6 +11,7 @@ use super::cell;
 use super::words::nav_item;
 use super::{DetailRead, RowKey};
 use crate::screens::events::{Target, link_for_object};
+use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
 use crate::screens::pill::pill;
 use crate::screens::states::{self, Tone as CardTone};
 use crate::screens::{link_cell, text_cell};
@@ -45,19 +46,31 @@ pub(super) fn show(
     key: &RowKey,
     row: Option<&KindRow>,
     read: Option<&DetailRead>,
+    metrics: Option<(&mut ObjectTab, impl FnOnce(&mut Ui))>,
 ) -> Option<Event> {
     let mut event = None;
     ScrollArea::vertical()
         .id_salt("kind-detail")
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            let spacing = ui.spacing().item_spacing;
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             head(ui, ctx, list, key, &mut event);
             if row.is_none() {
                 gone(ui, &ctx.theme, key);
                 return;
             }
-            body(ui, ctx, read, &mut event);
+            // Wave 17: workloads and claims have Overview and Metrics.
+            match metrics {
+                Some((tab, draw)) => {
+                    pane_tabs(ui, &ctx.theme, tab);
+                    match tab {
+                        ObjectTab::Overview => body(ui, ctx, read, &mut event),
+                        ObjectTab::Metrics => pane_body(ui, spacing, draw),
+                    }
+                }
+                None => body(ui, ctx, read, &mut event),
+            }
         });
     event
 }

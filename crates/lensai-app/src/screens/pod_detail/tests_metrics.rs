@@ -41,7 +41,7 @@ type AppHarness = Harness<'static, App>;
 
 const CHECKOUT: &str = "checkout-api-7d9f8c6b5-2xkqp";
 const CONFIRM: &str = "Found one Prometheus. Use it for staging-eu?";
-const SAMPLED_1H: &str = "from Prometheus, sampled 08:00 · step 15 s, 241 points";
+const SAMPLED_1H: &str = "from Prometheus (cAdvisor), sampled 08:00 · step 15 s, 241 points";
 const PROXY_SOURCE: &str =
     "Source: Prometheus monitoring/kube-prom-prometheus, via the API server proxy";
 
@@ -132,11 +132,13 @@ fn values_after_the_one_found_source_is_confirmed() {
     confirm_without_charts(&mut h);
     wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));
     h.get_by_label(PROXY_SOURCE);
+    // Wave 17: every chart names its exporter; network and filesystem I/O join CPU and memory.
     assert_eq!(
         h.get_all_by_label(SAMPLED_1H).count(),
-        3,
-        "CPU, memory, restarts"
+        4,
+        "CPU, memory, network, filesystem I/O (cAdvisor)"
     );
+    h.get_by_label("from Prometheus (kube-state-metrics), sampled 08:00 · step 15 s, 241 points");
     h.get_by_label("CPU, 1 h");
     h.get_by_label("Memory, 1 h");
     h.get_by_label("Restarts, 1 h");
@@ -145,7 +147,8 @@ fn values_after_the_one_found_source_is_confirmed() {
     assert_eq!(
         h.get_all_by_label("Partial: no data before 07:08 (the pod started then).")
             .count(),
-        3
+        5,
+        "Wave 17: network and filesystem I/O carry the same note"
     );
 }
 
@@ -182,7 +185,10 @@ fn the_range_picker_follows_the_step_ladder() {
     wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));
     h.get_by_label("6 h").click();
     wait_until(&mut h, "6 h", |h| {
-        any(h, "from Prometheus, sampled 08:00 · step 90 s, 241 points")
+        any(
+            h,
+            "from Prometheus (cAdvisor), sampled 08:00 · step 90 s, 241 points",
+        )
     });
     h.get_by_label("Restarts, 6 h");
 }
@@ -636,7 +642,8 @@ fn loading_draws_axes_and_no_values() {
             "Nothing is drawn until Prometheus answers. An empty chart here is not zero.",
         )
     });
-    assert_eq!(h.get_all_by_label("reading").count(), 3);
+    // Wave 17: CPU, memory, restarts, network and filesystem I/O.
+    assert_eq!(h.get_all_by_label("reading").count(), 5);
     h.get_by_label("CPU, 1 h, reading");
 }
 
@@ -693,7 +700,10 @@ fn at_seven_days_no_data_before_names_the_day() {
     wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));
     h.get_by_label("7 d").click();
     wait_until(&mut h, "7 d", |h| {
-        any(h, "from Prometheus, sampled 08:00 · step 1 h, 169 points")
+        any(
+            h,
+            "from Prometheus (cAdvisor), sampled 08:00 · step 1 h, 169 points",
+        )
     });
     assert_eq!(
         h.get_all_by_label("Partial: no data before 12 Jan 08:00 (the source has nothing older).")
@@ -711,12 +721,16 @@ fn at_six_hours_a_three_hour_old_pod_has_no_data_before_its_start() {
     wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));
     h.get_by_label("6 h").click();
     wait_until(&mut h, "6 h", |h| {
-        any(h, "from Prometheus, sampled 08:00 · step 90 s, 241 points")
+        any(
+            h,
+            "from Prometheus (cAdvisor), sampled 08:00 · step 90 s, 241 points",
+        )
     });
     assert_eq!(
         h.get_all_by_label("Partial: no data before 04:48 (the pod started then).")
             .count(),
-        3
+        5,
+        "Wave 17: network and filesystem I/O carry the same note"
     );
 }
 

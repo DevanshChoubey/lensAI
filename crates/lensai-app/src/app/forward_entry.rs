@@ -79,4 +79,17 @@ impl Running {
             PodDetailEvent::MetricsUsePortForward(context) => self.metrics_port_forward(context),
         }
     }
+
+    /// What a node, workload or claim Metrics tab asked for: the same three as the pod tab's.
+    pub(super) fn metrics_event(&mut self, event: crate::screens::metrics::MetricsEvent) {
+        use crate::screens::metrics::MetricsEvent;
+        match event {
+            MetricsEvent::Settings(context) => self.open_metrics_settings(&context),
+            MetricsEvent::UseCandidate { context, candidate } => {
+                let saved = self.api.metrics_use_candidate(&context, &candidate);
+                self.metrics_saved(saved);
+            }
+            MetricsEvent::UsePortForward(context) => self.metrics_port_forward(&context),
+        }
+    }
 }
