@@ -511,7 +511,7 @@ fn objects_for_staging() -> BTreeMap<(String, String), Vec<Step<CustomObject>>> 
     map
 }
 
-/// The delivery states of the demo context named `context` (see [`demo_for`]), for tests that
+/// The delivery states of the demo context named `context` (see `demo_for`), for tests that
 /// script a context of their own with the demo's objects.
 pub fn demo_delivery(context: &str) -> DeliveryScenario {
     demo_for(context)
