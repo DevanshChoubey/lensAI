@@ -1086,12 +1086,13 @@ two styles can be compared:
 3. **A stuck load is never silent.** The label after 2 s, amber after 15 s. After the timeouts the normal error state
    replaces the skeleton: one-shot reads (a pane, YAML, Helm values) end at the request timeout, 8 s by default
    (`lensai-kube` `DEFAULT_TIMEOUT_SECS`, Settings > Clusters, 1 to 120 s), with "Couldn't read the pod" and Read
-   again; watches keep connecting with the slow note, and a dropped connection becomes "Disconnected" with
-   "Couldn't read pods from staging-eu … the list is not empty, it was not read" and Reconnect.
+   again; watches keep connecting with the slow note, and a dropped connection becomes "Disconnected" with the app's
+   existing failure card ("Cannot reach staging-eu" / "No pods are shown, because none of them would be current.") and
+   Reconnect. No new failure wording is added.
 4. **Error, forbidden, empty and not-installed states are unchanged.** They are answers, not loading.
 5. **Reduce motion.** Settings > Appearance > Reduce motion: Follow system, Reduce, Full motion. Reduced, the crest
    stops and placeholders fade slowly (opacity 0.54 to 0.94 over 2.8 s); `rmstyle=static` shows the no-motion option
-   (owner decision 3). The setting also stops the live dot, the topology sweep and spinners. "Follow system" uses the
+   (owner decision 3). The setting also stops the live dot (freshness) and spinners. "Follow system" uses the
    platform's setting where egui and winit report it. They do not report it everywhere: on Linux it is usually not
    available, so the app may not know, and the hint says to pick here. This needs a check per platform before the
    build claims it.
@@ -1103,12 +1104,15 @@ two styles can be compared:
 ### Mock states and deep links
 
 - "Loading: …" (`load=`): none (default); `first` (under 2 s, label hidden); `label` (4 s); `slow` (17 s: lists show the
-  amber note, panes have timed out); `timeout` (the error state); `partial` (Overview with nodes, pods, control plane,
-  object counts and warnings read, deployments, needs attention and capacity still reading); `refresh` (data kept).
+  amber note, panes have timed out); `timeout` (the error state); `partial` (Overview with nodes, pods, control plane and
+  warnings read; deployments, needs attention, capacity and object counts still reading); `refresh` (data kept).
 - "Loading style" (`loadstyle=skel|old`): old draws the app's current cards and text, for comparison.
 - `motion=system|reduce|full`, `rmstyle=pulse|static`, `shimmerAt=0..1` (pins the crest, for screenshots).
-- Where it applies: Overview, Pods, Nodes, Deployments, Events, Problems, Namespaces, Helm, Secrets, every kind under
-  Network, Config, Storage and Access, Logs, Edit YAML, the object pane (pods, nodes, deployments, kinds, Helm), charts in
+- Where it applies: Overview; the lists Pods, Nodes, Deployments, StatefulSets, DaemonSets, Jobs, CronJobs, Services,
+  Ingresses, Network policies, ConfigMaps, Secrets, Autoscalers, PersistentVolumeClaims, PersistentVolumes, Storage
+  classes, Service accounts, Roles, Events, Problems, Namespaces and Helm (Port forwards, Custom resources and Secret
+  sync are not drawn in the mock; they take the same table skeleton in the build); Logs (the toolbar keeps Since and
+  Tail and drops the pod chips, which would name pods not yet read), Edit YAML, the object pane (pods, nodes, deployments, kinds, Helm), charts in
   the "loading" chart states, Topology "connecting", Assistant "reading", and the sidebar counts. A list with a pane
   open shows the list (a row was picked, so it was read) and a skeleton in the pane. Screens not listed (Argo CD,
   Flux, Scaling and the other Wave 10 to 11 screens, Twin) use the same parts in the build; the mock does not draw each.
@@ -1122,7 +1126,8 @@ two styles can be compared:
 05 refreshing, data kept; 06 old style; 07 pod pane reading (light, dark); 08 Overview first read (light, dark);
 09 Overview partly read; 10 pod metrics charts loading (light, dark); 11 node metrics loading; 12 logs (light, dark);
 13 Helm release pane (light, dark); 14 YAML; 15 Topology connecting; 16 Assistant reading; 17 Settings, Reduce motion
-(light, dark); 18 Services list; 19 Overview old style; 20 pod pane at 17 s, timed out; 21 the Mock states panel.
+(light, dark); 18 Services list; 19 Overview old style; 20 pod pane at 17 s, timed out; 21 the Mock states panel; 22 pods first read
+with Reduce motion (light, dark).
 Frame strip: `f1` to `f4` are the pods list at phases 0.30, 0.42, 0.54 and 0.66, and `f0` stacks them.
 
 ### Owner decisions (recommendation first)
@@ -1144,6 +1149,11 @@ Frame strip: `f1` to `f4` are the pods list at phases 0.30, 0.42, 0.54 and 0.66,
    recommended, because the wait is short and the text says what is being checked), or give the dry-run box a
    skeleton too.
 7. **Row count in table skeletons.** Ten rows fading out (recommended), or as many rows as fit the window.
+8. **Refresh marker wording.** "Reading again · 15 pods as read at 14:05:22" on the dotted snapshot edge (recommended:
+   it says what is happening and how old the rows are), or the existing stale or snapshot wording unchanged.
+9. **States left without a skeleton.** First detection (Welcome), sign-in, lock, Twin investigating, the terminal,
+   Connections and confirmations keep their current text or progress. Recommended: keep them, because each already
+   says what it is waiting for and none of them is a grid of values being read.
 
 ## Limitations of the mock
 

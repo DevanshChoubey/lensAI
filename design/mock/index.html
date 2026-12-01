@@ -798,7 +798,7 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
    Phase lock: every .sk paints one screen-space gradient (background-attachment:fixed) whose position is one root
    variable, --shx (0..1), driven by one clock in JS. So the crest is one continuous diagonal across the sidebar
    pills, table rows, cards and charts. In egui: one shared phase per frame, the gradient in screen coordinates. */
-:root{--sk-base:#E9ECF0;--sk-base-2:#E1E5EA;--sk-hi:rgba(255,255,255,.95);--sk-tint:rgba(176,35,108,.16);--sk-edge:rgba(176,35,108,.55);--shx:.5;--skop:1}
+:root{--sk-base:#E9ECF0;--sk-base-2:#E1E5EA;--sk-hi:#F4F5F8;--sk-tint:rgba(176,35,108,.16);--sk-edge:rgba(176,35,108,.55);--shx:.5;--skop:1}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--sk-base:#1D2128;--sk-base-2:#232831;--sk-hi:rgba(255,255,255,.11);--sk-tint:rgba(242,122,185,.16);--sk-edge:rgba(242,122,185,.6)}}
 :root[data-theme="dark"]{--sk-base:#1D2128;--sk-base-2:#232831;--sk-hi:rgba(255,255,255,.11);--sk-tint:rgba(242,122,185,.16);--sk-edge:rgba(242,122,185,.6)}
 .sk{display:inline-block;vertical-align:middle;height:9px;width:60%;border-radius:999px;
@@ -5302,7 +5302,8 @@ function w18Parse(base){
     vh.classList.remove("f-live"); vh.classList.add(S.load==="timeout"?"f-down":"f-connecting");
     const sp = vh.querySelector(".vh-top > .sp"); if (sp) sp.insertAdjacentHTML("afterend", S.load==="timeout" ? skDown() : skFresh()); }
   const th = [...d.querySelectorAll("table.t")[0]?.querySelectorAll("thead th") || []].map(t=>({label:t.innerHTML.replace(/<button[^]*?<\/button>/g,"").replace(/<input[^>]*>/g,""), cls:t.className, type:skType(t)}));
-  const tb = d.querySelector(".toolbar"); if (tb) tb.querySelectorAll("button,input").forEach(x=>x.disabled=true);
+  const tb = d.querySelector(".toolbar"); if (tb){ tb.querySelectorAll("button,input").forEach(x=>x.disabled=true);
+    tb.querySelectorAll(".chip").forEach(x=>{ if (!/^(Since|Tail)/.test(x.textContent.trim())) x.remove(); }); }   /* pod chips name pods that were read */
   return {head: vh ? vh.outerHTML : "", heads: th, toolbar: tb ? tb.outerHTML : ""};
 }
 const w18Card = (tt, body, tone="") => `<div class="notice ${tone}"><div><div class="tt">${tt}</div>${body}</div></div>`;
@@ -5312,7 +5313,7 @@ function w18PaneOpen(id){ return id==="pods" ? !!S.sel : id==="helm" ? !!S.hsel 
 function w18List(id, base){
   if (!w18On() || w18PaneOpen(id)) return base();     /* a picked row means the list was read; the pane reads on its own */
   const p = w18Parse(base), noun = w18Noun(id), c = ctx().name;
-  if (S.load==="timeout") return p.head + `<div class="vb"><div class="vb-main">${w18Card(`Couldn't read ${noun} from ${c}`, `The API server stopped answering (TLS handshake timeout) before the first answer. Nothing is shown: the list is not empty, it was not read. Reconnect tries again.`, "bad")}</div></div>`;
+  if (S.load==="timeout") return p.head + `<div class="vb"><div class="vb-main">${w18Card(`Cannot reach ${c}`, `No ${noun} are shown, because none of them would be current. The API server stopped answering (TLS handshake timeout) before the first answer. Reconnect tries again.`, "bad")}</div></div>`;
   if (skOld()) return p.head + `<div class="vb"><div class="vb-main">${w18Card(`Connecting to ${c}`, `Nothing is shown until the API server answers. The ${noun} list is not empty; it is not here yet.`)}</div></div>`;
   return p.head + `<div class="vb"><div class="vb-main">${id==="pods"?p.toolbar:""}${skRegion(`${noun} from ${c}`, skCap(noun) + skTable(p.heads.length ? p.heads : [{label:"Name",cls:"",type:"name"},{label:"",cls:"",type:"mid"},{label:"",cls:"num",type:"num"}]))}</div></div>`;
 }
@@ -5328,7 +5329,7 @@ function skPane(mode, o){
       ${skOld()||w18Expired()?"":`<div class="acts" style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap">${skBtns(o.acts||4)}</div>`}</div>`;
   const tabs = o.tabs ? `<div class="subtabs" role="tablist">${o.tabs.map(([k,l])=>`<button aria-selected="${o.tab===k}" ${o.tabAttr?o.tabAttr(k):""}>${l}</button>`).join("")}</div>` : "";
   let body;
-  if (w18Expired()) body = `<div class="dsec">${w18Card(`Couldn't read the ${o.what}`, `${c.name} did not answer within ${W18_TIMEOUT} s (the request timeout, Settings > Clusters). Nothing is shown.<div style="margin-top:8px"><button class="btn">Read again</button></div>`, "bad")}</div>`;
+  if (w18Expired()) body = `<div class="dsec">${w18Card(`Cannot reach ${c.name}`, `Nothing is shown for the ${o.what}, because none of it would be current. No answer within ${W18_TIMEOUT} s (the request timeout, Settings > Clusters).<div style="margin-top:8px"><button class="btn">Read again</button></div>`, "bad")}</div>`;
   else if (skOld()) body = `<div class="dsec">${w18Card(`Reading the ${o.what} from ${o.from||c.name}`, "Nothing is shown until the API server answers.")}</div>`;
   else body = `<div class="dsec">${skRegion(`the ${o.what}`, skCap(`the ${o.what}`, o.from) + o.body())}</div>`;
   return head + tabs + body;
@@ -5370,7 +5371,7 @@ helmDetail = function(v){
 
 /* ---------- Overview: labels are the screen's own words; what was read about the cluster is a bar ---------- */
 const _overviewW18 = SCREENS.overview;
-function skStat(label, k){ return `<div class="panel stat"><span class="sk sq b2"></span><span class="sk big" style="margin:6px 0 6px;width:${skW(k,1,58,80)}px"></span><span class="k">${label}</span><span class="sk" style="width:${skW(k,2,55,85)}%;margin-top:6px"></span></div>`; }
+function skStat(label, k, cap=""){ return `<div class="panel stat">${cap}<span class="sk sq b2"></span><span class="sk big" style="margin:6px 0 6px;width:${skW(k,1,58,80)}px"></span><span class="k">${label}</span><span class="sk" style="width:${skW(k,2,55,85)}%;margin-top:6px"></span></div>`; }
 const skAttn = () => `<div class="fade">${Array.from({length:4},(_,i)=>`<div style="display:flex;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)"><span class="sk pill b2"></span><div style="flex:1"><span class="sk blk" style="width:${skW(i,3,90,150)}px;height:10px;margin-bottom:6px"></span><span class="sk blk b2" style="width:${skW(i,4,140,240)}px"></span></div><span class="sk btn b2" style="width:58px"></span></div>`).join("")}</div>`;
 const skGauge = name => `<div class="gauge"><span class="sk ringsk"></span><div><div class="nm">${name}</div><span class="sk" style="width:96px;margin-top:6px"></span></div></div>`;
 SCREENS.overview = () => {
@@ -5381,22 +5382,22 @@ SCREENS.overview = () => {
   const vh = real.querySelector(".vh");
   vh.querySelectorAll(".fresh,.tide-act,.fresh-note").forEach(x=>x.remove()); vh.classList.remove("f-live");
   vh.classList.add(S.load==="timeout"?"f-down":"f-connecting");
-  vh.querySelector(".vh-top > .sp")?.insertAdjacentHTML("afterend", S.load==="timeout" ? skDown() : partial ? `<span class="fresh connecting" role="status"><span class="dot" aria-hidden="true"></span><span><b>Reading</b> · 3 of 5 parts answered</span></span>` : skFresh());
+  vh.querySelector(".vh-top > .sp")?.insertAdjacentHTML("afterend", S.load==="timeout" ? skDown() : partial ? `<span class="fresh connecting" role="status"><span class="dot" aria-hidden="true"></span><span><b>Reading</b> · nodes, pods and events answered</span></span>` : skFresh());
   const head = vh.outerHTML;
-  if (S.load==="timeout") return head + `<div class="vb"><div class="vb-main">${w18Card(`Couldn't read ${c}`, "The API server stopped answering (TLS handshake timeout) before the first answer. Nothing on this page was read, so nothing is shown. Reconnect tries again.", "bad")}</div></div>`;
+  if (S.load==="timeout") return head + `<div class="vb"><div class="vb-main">${w18Card(`Cannot reach ${c}`, "Nothing is shown, because none of it would be current. The API server stopped answering (TLS handshake timeout) before the first answer. Reconnect tries again.", "bad")}</div></div>`;
   if (skOld()) return head + `<div class="vb"><div class="vb-main">${w18Card(`Connecting to ${c}`, "Nothing is shown until the API server answers. The cluster is not empty; it is not here yet.")}
     <div class="panel"><h2>${ic("gauge")}Capacity</h2><div class="muted">Reading node metrics. Nothing is shown until they answer; this is not 0%.</div></div></div></div>`;
   const stats = [...real.querySelectorAll(".panel.stat")].map(x=>x.outerHTML), panels = [...real.querySelectorAll(".grid.g2 > .panel")].map(x=>x.outerHTML);
   const statRow = partial
-    ? `<div class="grid g4" style="margin-bottom:12px">${stats[0]}${stats[1]}${skRegion("deployments", skStat("Deployments available", 3))}${stats[3]}</div>`
-    : skRegion("nodes, pods and deployments", `${skCap("nodes, pods and deployments")}<div class="grid g4" style="margin-bottom:12px">${["Nodes ready","Pods running","Deployments available","Control plane"].map(skStat).join("")}</div>`);
+    ? `<div class="grid g4" style="margin-bottom:12px">${stats[0]}${stats[1]}${skRegion("deployments", skStat("Deployments available", 3, skCap("deployments")))}${stats[3]}</div>`
+    : skRegion("nodes, pods and deployments", `${skCap("nodes, pods and deployments")}<div class="grid g4" style="margin-bottom:12px">${["Nodes ready","Pods running","Deployments available","Control plane"].map((k,i)=>skStat(k,i)).join("")}</div>`);
   const pan = (icon, title, what, inner, link="") => `<div class="panel"><h2>${ic(icon)}${title}<span class="sp"></span>${link}</h2>${skRegion(what, skCap(what) + inner)}</div>`;
   const kinds = `<div class="fade"><table class="t"><thead><tr><th>Kind</th><th class="num">Count</th><th class="num">Not ready</th></tr></thead><tbody>${["Pods","Deployments","StatefulSets","DaemonSets","Jobs","Services","Ingresses","ConfigMaps","Secrets"].map((k,i)=>`<tr><td>${k}</td><td class="num"><span class="sk num" style="width:${skW(i,1,16,26)}px"></span></td><td class="num"><span class="sk num b2" style="width:14px"></span></td></tr>`).join("")}</tbody></table></div>`;
   const warns = `<div class="fade">${Array.from({length:5},(_,i)=>`<div style="display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)"><span class="sk num" style="width:52px"></span><div style="flex:1"><span class="sk blk" style="width:${skW(i,2,70,120)}px;height:10px;margin-bottom:6px"></span><span class="sk blk b2" style="width:${skW(i,5,110,200)}px"></span></div><span class="sk num" style="width:26px"></span></div>`).join("")}</div>`;
   const grid = `<div class="grid g2">
     ${pan("warning","Needs attention","what needs attention", skAttn(), `<a class="cite" data-go="problems">All problems</a>`)}
     ${pan("gauge","Capacity","node metrics", `<div class="gauges" style="margin-bottom:14px">${skGauge("CPU")}${skGauge("Memory")}</div>`)}
-    ${partial ? panels[2] : pan("stack-simple","Objects by kind","object counts", kinds)}
+    ${pan("stack-simple","Objects by kind","object counts", kinds)}
     ${partial ? panels[3] : pan("bell","Recent warnings","warning events", warns, `<a class="cite" data-go="events">Events</a>`)}</div>`;
   return head + `<div class="vb"><div class="vb-main">${metricsNotice()}${statRow}${grid}</div></div>`;
 };
@@ -5406,7 +5407,7 @@ const _logsW18 = SCREENS.logs;
 SCREENS.logs = () => {
   if (!w18On()) return _logsW18();
   const p = w18Parse(_logsW18), c = ctx().name;
-  if (S.load==="timeout") return p.head + `<div class="vb"><div class="vb-main">${w18Card("Couldn't open the log", `${c} stopped answering before the first line. Nothing is shown: the log is not empty, it was not read.`, "bad")}</div></div>`;
+  if (S.load==="timeout") return p.head + `<div class="vb"><div class="vb-main">${w18Card(`Cannot reach ${c}`, "No lines are shown, because none of them would be current. The stream stopped before the first line.", "bad")}</div></div>`;
   if (skOld()) return p.head + `<div class="vb"><div class="vb-main">${w18Card("Connecting to the log", "No line has arrived yet. The log is not empty; it is not here yet.")}</div></div>`;
   return p.head + `<div class="vb" style="flex-direction:column"><div style="padding:10px 16px 0">${p.toolbar}
     ${skRegion("log lines", skCap("log lines of checkout-api") + `<span class="sk sk-hist b2"></span><div style="border-top:1px solid var(--line);padding-top:8px">${skLogs(22)}</div>`)}</div></div>`;
@@ -5417,7 +5418,7 @@ SCREENS.yaml = () => {
   const d = new DOMParser().parseFromString(`<div>${_yamlW18()}</div>`, "text/html"), vh = d.querySelector(".vh");
   vh.querySelectorAll("button").forEach(b=>{ b.disabled = true; b.title = "Available once the object has been read"; });
   const head = vh.outerHTML;
-  const left = w18Expired() ? w18Card("Couldn't read the object", `${ctx().name} did not answer within ${W18_TIMEOUT} s (the request timeout). Nothing to edit.<div style="margin-top:8px"><button class="btn">Read again</button></div>`, "bad")
+  const left = w18Expired() ? w18Card(`Cannot reach ${ctx().name}`, `Nothing is shown for the object, because none of it would be current. No answer within ${W18_TIMEOUT} s (the request timeout). Nothing to edit.<div style="margin-top:8px"><button class="btn">Read again</button></div>`, "bad")
     : skOld() ? `<span class="muted">  Reading the object...</span>`
     : skRegion("the object", skCap("the deployment's YAML") + skLines(24, true));
   return head + `<div class="vb"><div class="split yaml"><div class="pane" style="padding:12px 14px">${left}</div>
@@ -5430,7 +5431,7 @@ w16Chart = function(o){
   const html = _w16ChartW18(o);
   if (!o.loading || skOld()) return html;
   const W=W16_W, H=W16_H, pw=W-W16_L-W16_R, ph=H-W16_T-W16_B, pct = (a,b) => (a/b*100).toFixed(2)+"%";
-  return html.replace(/<text[^>]*>Reading from Prometheus…<\/text>/, "")
+  return html.replace(/<div class="mleg">[^]*?<\/div>(?=<\/div>$)/, "").replace(/<text[^>]*>Reading from Prometheus…<\/text>/, "")
     .replace(`<span class="muted">reading</span>`, `<span class="sk" style="width:52px" aria-label="reading"></span>`)
     .replace(/<svg class="mc"/, `<div style="position:relative"><span class="sk area" style="left:${pct(W16_L,W)};top:${pct(W16_T,H)};width:${pct(pw,W)};height:${pct(ph,H)}"></span><svg class="mc"`)
     .replace(/<\/svg>/, "</svg></div>");
@@ -5461,7 +5462,7 @@ asstThread = function(){
 const _freshW18 = freshParts;
 freshParts = function(what){
   if (S.load!=="refresh") return _freshW18(what);
-  const w = what.replace(/^~/, "").replace(/\. .*/, "");
+  let w = what.replace(/^~/, "").replace(/\. .*/, ""); if (/^Snapshot/.test(w)) w = "the list";
   return {cls:"snapshot", row:`<span class="fresh snapshot" role="status"><span class="dot" aria-hidden="true"></span><span><b>Reading again</b> · ${w} as read at 14:05:22</span></span>`, note:"Rows stay as last read until the new answer arrives. Nothing is cleared for a refresh."};
 };
 
@@ -5486,9 +5487,10 @@ function w18After(){
     const readIds = S.load==="partial" ? ["nodes","pods","events"] : [];
     document.querySelectorAll("#nav a[data-go]").forEach(a=>{ const n = a.querySelector(".count"); if (!n || !n.textContent.trim() || readIds.includes(a.dataset.go)) return;
       n.className = "count"; n.innerHTML = S.load==="timeout" ? "" : (skOld() ? "" : `<span class="sk" aria-label="not read yet"></span>`); });
-    const st = document.querySelector("#status .live"); if (st){ st.className = `live ${S.load==="timeout"?"down":"connecting"}`; st.textContent = S.load==="timeout" ? "Disconnected" : S.load==="partial" ? "Reading, 3 of 5 parts" : `Connecting for ${w18El()} s`; }
+    const st = document.querySelector("#status .live"); if (st){ st.className = `live ${S.load==="timeout"?"down":"connecting"}`; st.textContent = S.load==="timeout" ? "Disconnected" : S.load==="partial" ? "Reading, partly answered" : `Connecting for ${w18El()} s`; }
     const ring = document.querySelector('.ri.ctx[aria-current="true"] .ring-av'); if (ring) ring.className = `ring-av ${S.load==="timeout"?"bad":"none"}`;
   }
+  if (S.load==="refresh" && W18_CHROME.has(S.screen)){ const st = document.querySelector("#status .live"); if (st){ st.className = "live snapshot"; st.textContent = "Reading again"; } }
   const mb = document.getElementById("w18clock"); if (mb) mb.textContent = w18ClockTxt();
   w18Kick();
 }
