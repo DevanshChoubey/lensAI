@@ -397,6 +397,39 @@ fn control_plane_cannot_reach_without_port_forward_says_why_not() {
 }
 
 #[test]
+fn no_answer_through_the_proxy_offers_port_forward_when_allowed() {
+    // Wording: the owner-approved mock case `podmet=proxytimeout` (2026-12-01).
+    let prom = with_proxy(PromAnswer::NoAnswer, PortForwardAccess::Allowed);
+    let mut h = on_tab(Some(&prom), true, GATEWAY);
+    confirm(&mut h);
+    wait_until(&mut h, "no answer", |h| {
+        any(
+            h,
+            "Can't read history: no answer through the API server proxy",
+        )
+    });
+    h.get_by_label_contains("No answer from Prometheus through the API server proxy within 10 s.");
+    h.get_by_label("Details in settings");
+    h.get_by_label("Use port-forward instead").click();
+    wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));
+    h.get_by_label_contains(
+        "via port-forward, chosen because the API server proxy gave no answer in 10 s",
+    );
+}
+
+#[test]
+fn no_answer_through_the_proxy_without_port_forward_says_why_not() {
+    let prom = with_proxy(PromAnswer::NoAnswer, PortForwardAccess::Denied);
+    let mut h = on_tab(Some(&prom), true, GATEWAY);
+    confirm(&mut h);
+    wait_until(&mut h, "no answer", |h| {
+        any(h, "your account may not use pods/portforward in monitoring")
+    });
+    assert!(h.query_by_label("Use port-forward instead").is_none());
+    h.get_by_label("Details in settings");
+}
+
+#[test]
 fn a_replaced_forwarded_pod_is_said_in_the_source_line() {
     let prom = PromScenario {
         forwarded: ForwardedPod {
@@ -772,6 +805,7 @@ fn a_missing_service_and_any_other_failure_say_so() {
             | PromAnswer::Forbidden(_)
             | PromAnswer::AuthRefused(_)
             | PromAnswer::CannotReach(_)
+            | PromAnswer::NoAnswer
             | PromAnswer::NotPrometheus(_)
             | PromAnswer::NoEndpoints(_) => String::new(),
         };

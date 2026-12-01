@@ -274,6 +274,46 @@ fn control_plane_cannot_reach_offers_port_forward_only_when_allowed() {
 }
 
 #[test]
+fn no_answer_through_the_proxy_offers_port_forward_only_when_allowed() {
+    // Wording: the owner-approved mock cases `proxytimeout` / `proxytimeoutnopf` (2026-12-01).
+    let status = |port_forward| MetricsSourceStatus::NoAnswerThroughProxy {
+        seconds: 10,
+        port_forward,
+    };
+    let mut h = pane(on_service(
+        MetricsTransport::ServiceProxy,
+        status(PortForwardAccess::Allowed),
+    ));
+    assert!(shown(&h, "No answer"));
+    assert!(shown(&h, "No answer through the API server proxy in 10 s"));
+    assert!(shown(
+        &h,
+        "had no answer within 10 s, lensAI's limit for one query. The API server had not said \
+         why by then."
+    ));
+    assert!(shown(
+        &h,
+        "10 s, no reply from the API server or from Prometheus"
+    ));
+    assert!(shown(
+        &h,
+        "so it works when the control plane is the problem"
+    ));
+    assert_eq!(
+        press(&mut h, "Use port-forward instead"),
+        vec![Action::MetricsPortForward(staging())]
+    );
+    let h = pane(on_service(
+        MetricsTransport::ServiceProxy,
+        status(PortForwardAccess::Denied),
+    ));
+    assert!(shown(&h, "No answer through the API server proxy in 10 s"));
+    assert!(shown(&h, "which your account does not have"));
+    assert!(h.query_by_label("Use port-forward instead").is_none());
+    h.get_by_label("Check again");
+}
+
+#[test]
 fn proxy_forbidden_shows_the_rule_and_port_forward_when_allowed() {
     let status = |port_forward| MetricsSourceStatus::ProxyForbidden {
         detail: "403 Forbidden".to_owned(),

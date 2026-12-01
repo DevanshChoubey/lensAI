@@ -2,8 +2,8 @@
 //! query errors (Wave 16 phase 1). Pure: the kube backend calls these with what it got.
 
 use lensai_core::{
-    ForwardedPod, MetricsSourceStatus, PortForwardAccess, PrometheusCandidate, PrometheusFlavour,
-    QueryError, QueryErrorKind, Target, UnreachableCause,
+    ForwardedPod, MetricsSourceStatus, MetricsTransport, PortForwardAccess, PrometheusCandidate,
+    PrometheusFlavour, QueryError, QueryErrorKind, Target, UnreachableCause,
 };
 use lensai_kube::prometheus::{self as prom, PrometheusError, ProxyFailure};
 
@@ -19,16 +19,34 @@ pub struct SourceCheck {
 }
 
 /// Whether a check that failed this way asks a `SelfSubjectAccessReview` for `pods/portforward`
-/// before deciding what to offer: only a forbidden proxy and a control plane that cannot reach
-/// the pod (owner decisions 2026-12-01).
+/// before deciding what to offer: a forbidden proxy, a control plane that cannot reach the pod
+/// (owner decisions 2026-12-01), and a timeout through the API server proxy, which is lensAI's
+/// own limit running out before the API server says why (a port-forward's timeout is not the
+/// proxy's problem and asks nothing).
 #[must_use]
-pub fn wants_port_forward_review(error: &PrometheusError) -> bool {
-    matches!(
-        error,
+pub fn wants_port_forward_review(error: &PrometheusError, transport: MetricsTransport) -> bool {
+    match error {
         PrometheusError::Proxy(
-            ProxyFailure::Forbidden { .. } | ProxyFailure::ControlPlaneCannotReach { .. }
-        )
-    )
+            ProxyFailure::Forbidden { .. } | ProxyFailure::ControlPlaneCannotReach { .. },
+        ) => true,
+        PrometheusError::Timeout { .. } => match transport {
+            MetricsTransport::ServiceProxy => true,
+            MetricsTransport::PortForward => false,
+        },
+        PrometheusError::Proxy(_)
+        | PrometheusError::NotJson
+        | PrometheusError::NotPrometheus
+        | PrometheusError::Request(_)
+        | PrometheusError::Transport(_)
+        | PrometheusError::BodyTooLarge { .. }
+        | PrometheusError::NoResult
+        | PrometheusError::Query { .. }
+        | PrometheusError::ResultType { .. }
+        | PrometheusError::Range(_)
+        | PrometheusError::ServiceListForbidden(_)
+        | PrometheusError::ServiceListFailed(_)
+        | PrometheusError::Forward(_) => false,
+    }
 }
 
 fn unreachable(cause: UnreachableCause, detail: String) -> FailureVerdict {
@@ -37,17 +55,32 @@ fn unreachable(cause: UnreachableCause, detail: String) -> FailureVerdict {
 
 /// The state a failed check is in. A proxy failure goes through [`classify_failure`]; an answer
 /// that is not Prometheus's (not JSON, or JSON without the envelope) means the Service or port is
-/// wrong; everything else is `Unreachable` naming the error.
+/// wrong; a timeout through the API server proxy is `NoAnswerThroughProxy` (the proxy's own dial
+/// error would come later than lensAI's limit); everything else is `Unreachable` naming the error.
 #[must_use]
-pub fn check_failure(error: &PrometheusError, port_forward: PortForwardAccess) -> FailureVerdict {
+pub fn check_failure(
+    error: &PrometheusError,
+    port_forward: PortForwardAccess,
+    transport: MetricsTransport,
+) -> FailureVerdict {
     match error {
         PrometheusError::Proxy(failure) => classify_failure(failure, port_forward),
+        PrometheusError::Timeout { seconds } => match transport {
+            MetricsTransport::ServiceProxy => {
+                FailureVerdict::Source(MetricsSourceStatus::NoAnswerThroughProxy {
+                    seconds: *seconds,
+                    port_forward,
+                })
+            }
+            MetricsTransport::PortForward => {
+                unreachable(UnreachableCause::Other, error.to_string())
+            }
+        },
         PrometheusError::NotJson | PrometheusError::NotPrometheus => unreachable(
             UnreachableCause::NotPrometheus,
             format!("something answers on that port, but not the Prometheus API ({error})"),
         ),
         PrometheusError::Request(_)
-        | PrometheusError::Timeout { .. }
         | PrometheusError::Transport(_)
         | PrometheusError::BodyTooLarge { .. }
         | PrometheusError::NoResult
