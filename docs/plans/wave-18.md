@@ -51,13 +51,31 @@ is kept, what waits, and the checks the build made.
   single repaint decision. No new crates.
 - `lensai-core`: `ReduceMotion` setting. `lensai-api`: read and write `appearance.reduce_motion`.
 
-## Waits for Prometheus phase 2
+## Chart skeletons (built after Prometheus phase 2)
 
-Another change is building Prometheus phase 2 in `crates/lensai-app/src/screens/charts/`,
-`pod_detail/metrics_tab.rs`, the node, workload and PVC metrics tabs and the `lensai-api` metrics.
-Wave 18 does not touch those files. **Chart skeletons (the axis frame with a faint shimmer area and
-no line, the "Reading history from Prometheus" label) come after phase 2 merges.** The shared
-module already offers the parts (`skeleton::area`, `skeleton::label`).
+Done on `wave18/chart-skeletons`, on top of Prometheus phase 2, for the pod, node, workload and
+PVC Metrics tabs (`screens/metrics/loading.rs` draws the region; `screens/charts` draws a chart in
+the `Loading` body). A chart nothing has been read for draws its real title and unit, the axis
+frame with its times, and `skeleton::area` in the plot (no line, no value tick), with a bar named
+"reading" where the header figure goes. One label above the charts, "Reading history from
+Prometheus... N s" (the mock's `skCap`, shots 10 and 11), uses the shared 2 s and 15 s rules and
+counts from the call that sends the range query (`Api::now()` in `ask_history`, kept with the
+pending ticket). The region is named "Loading history from Prometheus" from the first frame.
+Reduce motion uses the shared pulse, and the shared repaint decision (33 ms, 100 ms in the pulse,
+none once the data lands).
+
+- A range change (or a new source) is a new question: the skeleton, and the count starts again.
+- A Read again of the same range keeps the drawn charts until the new answer lands (the cached
+  notice with its Read again stays; no new wording). Before this, Read again replaced the charts
+  with the loading grid.
+- Kept as they are: the "Now" row, every error, Unsupported and forbidden state, first detection,
+  and the Overview capacity rings.
+- Tests: `screens/charts/tests_loading.rs` (frame, no line, area, pulse) and
+  `screens/metrics/tests_w18.rs` (one per tab family, label timing, count from the query, range
+  change, same-range read again, Reduce motion, repaint). Existing tests changed: n03, w02, v02
+  and `loading_draws_axes_and_no_values` waited for the old line "Nothing is drawn until
+  Prometheus answers. An empty chart here is not zero."; the design replaces it with the label
+  and the region's name, so they wait for the region name instead and keep every other assertion.
 
 ## Follow system, per platform
 
@@ -123,7 +141,7 @@ Existing tests changed, each because of an approved decision (never to get green
   is unchanged and still passes (decision 5 keeps the data and then replaces it).
 
 Not built (needs owner approval or waits): the YAML and Helm-tab regions use the shared block
-skeleton only where listed in the report; chart skeletons wait for Prometheus phase 2.
+skeleton only where listed in the report. Chart skeletons are built (see above).
 
 Second pass (follow-up): a refresh keeps the rows of secrets, generic kinds, namespaces, problems,
 CRDs, the ops screens and Helm, marked "Reading again" with the time they were read. Every list's

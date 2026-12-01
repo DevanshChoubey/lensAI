@@ -200,6 +200,14 @@ the header says "Reading again, 12 pods as read at 14:02:10" until the new answe
 pod's pane, the buttons are drawn disabled with "Available once the pod has been read" until the
 pod is read; a refresh keeps the pod on screen marked "Reading again".
 
+The Metrics tabs of a pod, a node, a workload and a volume claim do the same for their history
+charts. Until Prometheus answers, each chart keeps its title, its unit and its axis frame with the
+times, and a faint shimmer fills the plot: no line and no values, because an empty chart is not
+zero. A line above the charts says "Reading history from Prometheus... 4 s" with the same 2 and
+15 second rules, counted from when the query was sent. Choosing another range is a new question,
+so the charts become skeletons again; Read again on a cached result of the same range keeps the
+charts that were drawn until the new answer arrives.
+
 One soft crest sweeps across every loading bar at once. Settings > Appearance > Reduce motion
 has three choices: Follow system, Reduce and Full motion. Reduce stops the sweep (the bars pulse
 slowly instead, at about 10 frames a second) and also stops the live dot. Follow system follows
