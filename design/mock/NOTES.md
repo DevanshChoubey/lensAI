@@ -1311,6 +1311,28 @@ build uses the recommended two lines (dropped watch, first read), not the single
    the full name in the tooltip and Details. Alternative: keep the old 12 user-unit text, which is smaller than 9 px
    at Fit.
 
+## Wave 20: one namespace control (2026-12-01)
+
+Owner: "why do we have two different things for namespace, for search and selecting; have one only". The namespace
+chip and the list filter become one field in the header row. Block "Wave 20 (2026-12-01): one namespace control" in
+`index.html`, keyed on `nsone` (on by default; `nsone=off` draws the chip and the filter as before). Shots in
+`design/mock-shots-w20/`. Waiting for owner review.
+
+| Id | What | Shots |
+| --- | --- | --- |
+| N1 | One field: namespace tokens on the left (the scope: what lensAI watches), then the text (hides rows only, rule C5). No scope reads as an "All namespaces" token. Each token has its own × | 02, 04 |
+| N2 | Typing filters rows as today (name, and namespace when the list spans several) and, when the text matches namespaces, lists them under the field with their pod counts, the first highlighted. A line at the top says what the text does: "Rows whose name or namespace contains “pay” are shown: 5 of 15 pods. This hides rows; it does not change what lensAI watches." | 05, 08 |
+| N3 | Ticking a namespace scopes to it at once (no Apply); the text clears, because the scope now does that job. Enter scopes to the highlighted match. "All namespaces" in the list's footer clears the scope | 03, 06 |
+| N4 | Keys: N opens the field with the list; / focuses the text; Backspace in an empty field removes the last token; Esc clears the text, then closes the list, then leaves the field | none |
+| N5 | Screens without a list filter (Overview) get the same field without row filtering: "Add a namespace", N key hint | 07 |
+| N6 | Narrow header (under 860 px): only the first token shows, the field keeps at least 200 px | 09 |
+
+Owner decision (recommendation first): ticking applies at once, as drawn, because the list is the control and an Apply
+step was the reason for a separate dialog. Alternative: keep an Apply button in the list's footer.
+
+The namespace dialog (`openNs`) stays for `nsone=off`. The Namespaces screen's "Enter: Scope to it" is unchanged and
+adds the token.
+
 ## Limitations of the mock
 
 - Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"
