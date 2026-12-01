@@ -85,6 +85,27 @@ fn the_workload_header_is_its_own_total_never_the_sum_of_drawn_lines() {
 }
 
 #[test]
+fn a_workload_chart_is_sampled_when_its_total_was_even_if_the_drawn_pods_ended_earlier() {
+    // The drawn pods (an old ReplicaSet's, kept by the cap) end at index 4; the pods that run
+    // now are hidden, and the workload's own total has a sample at index 10. The source line's
+    // "sampled T" is the newest sample on the chart, header included: t(10), not t(4).
+    let pods = reply(
+        vec![series(
+            &[("pod", "web-old-a")],
+            MetricUnit::Count,
+            &[(3, 0), (4, 0)],
+        )],
+        &[("pod", "web-new-b")],
+    );
+    let total = reply(vec![series(&[], MetricUnit::Count, &[(10, 0)])], &[]);
+    let chart = build_workload_chart(MetricQuery::Restarts, &pods, &total, None);
+    assert_eq!(chart.sampled_at_millis, Some(t(10)));
+    // With no total, only the drawn lines date it.
+    let chart = build_workload_chart(MetricQuery::Restarts, &pods, &reply(Vec::new(), &[]), None);
+    assert_eq!(chart.sampled_at_millis, Some(t(4)));
+}
+
+#[test]
 fn network_lines_are_prefixed_by_direction_and_the_header_never_sums() {
     // rx eth0 ends 419 KiB/s (429_056 B/s), tx eth0 ends 275 KiB/s (281_600 B/s), both at 10.
     let rx = reply(

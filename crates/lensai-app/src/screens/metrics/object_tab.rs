@@ -119,6 +119,23 @@ pub(crate) enum Subject {
     Claim,
 }
 
+impl Subject {
+    /// When the object came to be, from its creation time, and what a leading run after it is
+    /// called: the node joined, the workload's first pod started, the volume was bound. Without
+    /// a creation time a leading run reads "the source has nothing older".
+    pub(crate) fn started(self, created: Option<SystemTime>) -> Option<Started> {
+        let reason = match self {
+            Self::Node => lensai_api::StartReason::NodeJoined,
+            Self::Workload => lensai_api::StartReason::FirstPodStarted,
+            Self::Claim => lensai_api::StartReason::VolumeBound,
+        };
+        created.map(|at| Started {
+            at_millis: super::words::millis_of(at),
+            reason,
+        })
+    }
+}
+
 /// "Now", as far as it got.
 enum Now {
     Node(Ticket<NodeNow>),

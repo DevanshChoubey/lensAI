@@ -183,7 +183,7 @@ pub struct ChartModel {
     pub hidden: Vec<String>,
     /// Drawn as steps (counts such as restarts), not as sloped lines.
     pub steps: bool,
-    /// The latest sample time of any drawn series: "sampled T".
+    /// The latest sample time of any drawn series, or of a workload total header: "sampled T".
     pub sampled_at_millis: Option<i64>,
     /// How many sample times the window has.
     pub points: usize,
