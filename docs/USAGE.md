@@ -75,6 +75,18 @@ matched only when the list spans namespaces. An open side pane stays open when t
 row. In the field, **↓** or **Enter** moves to the rows shown and opens the first. A screen that
 cannot list (forbidden, not installed, or empty) has no filter.
 
+The Scaling, KEDA, Karpenter, Secret sync and VPA screens have the filter too. Scaling matches the
+workload's name, kind and namespace and the scalers on its row (a scaler whose kind cannot be read
+is not on the row, so it is not matched). KEDA matches a ScaledObject's name, namespace, target and
+trigger types, and a trigger authentication's name, namespace (or "cluster-scoped"), kind and the
+Secrets it reads, never key names or parameters. Karpenter matches NodePool names, a pending pod's
+name and namespace, and a NodeClaim's name, NodePool and node; the limit notices stay. Secret sync
+matches an ExternalSecret's name, store and target Secret, and a store's name, kind and provider,
+never key names; its namespace only when the list spans namespaces. VPA matches the name, namespace
+and target, not the update mode. Scaling, KEDA, Karpenter and VPA always read every namespace, so
+they always match the namespace. On a screen with more than one table, each table filters on its
+own and says "No ... match" in one line when it lets nothing through; "N of M" counts every table.
+
 On Argo CD applications, tick rows to sync several at once. A ticked row the filter hides stays
 ticked, and the toolbar counts it ("3 selected, 1 hidden by the filter"). **Sync N applications**
 covers every ticked application, shown or hidden. Its confirmation lists each one with its own dry
@@ -109,7 +121,7 @@ Press **?** in the app to see the full list for your build. The main keys are:
 | **H**, **T**, **F** | Helm, Topology, Port forwards |
 | **F5** | Refresh a snapshot, or reconnect now |
 | **↑** **↓**, **Enter** | Move through rows; open or expand |
-| **/** | Filter the list. In the filter, **Esc** clears it, and a second **Esc** leaves it. On Argo CD, Flux, Secrets and Helm, **↓** or **Enter** moves to the rows |
+| **/** | Filter the list. In the filter, **Esc** clears it, and a second **Esc** leaves it. On Argo CD, Flux, Secrets, Helm and the scaling and Secret sync screens, **↓** or **Enter** moves to the rows |
 | **L**, **S**, **Y**, **Del** | On a selected pod: logs, shell, YAML, delete |
 | **Esc** | Close one thing per press |
 | **Ctrl+=**, **Ctrl+-**, **Ctrl+0** | Topology: zoom in, zoom out, fit (drag the background to pan) |
