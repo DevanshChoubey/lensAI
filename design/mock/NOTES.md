@@ -1326,6 +1326,7 @@ chip and the list filter become one field in the header row. Block "Wave 20 (202
 | N4 | Keys: N opens the field with the list; / focuses the text; Backspace in an empty field removes the last token; Esc clears the text, then closes the list, then leaves the field | none |
 | N5 | Screens without a list filter (Overview) get the same field without row filtering: "Add a namespace", N key hint | 07 |
 | N6 | Narrow header (under 860 px): only the first token shows, the field keeps at least 200 px | 09 |
+| N7 | The header no longer shows the context chip ("staging-eu") left of the field: the sidebar's context switcher, the tab strip's context colour, the status bar and (protected) the strip already name it. Owner request, 2026-12-01; waiting for owner review | 02, 10 |
 
 Owner decision (recommendation first): ticking applies at once, as drawn, because the list is the control and an Apply
 step was the reason for a separate dialog. Alternative: keep an Apply button in the list's footer.

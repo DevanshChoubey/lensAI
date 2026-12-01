@@ -6225,8 +6225,8 @@ header = function(title, crumbs, what, extra="", filter=null){ W20_F = filter; t
 const _scopeHtmlW20 = scopeHtml;
 scopeHtml = function(){
   if (!nsOne()) return _scopeHtmlW20();
-  const c = ctx();
-  return `<div class="scope"><span class="chip" title="Active context: ${c.full}" aria-label="Context: ${c.name}"><span class="sw" style="background:${c.color}"></span>${mid(c.name,32)}</span></div>${W20_F ? "" : w20Field(null)}`;
+  /* N7: no context chip in the header; the sidebar switcher, the tab strip's colour and the status bar name it */
+  return W20_F ? "" : w20Field(null);
 };
 const _lfFieldW20 = lfField;
 lfField = function(f){ return nsOne() ? w20Field(f) : _lfFieldW20(f); };
