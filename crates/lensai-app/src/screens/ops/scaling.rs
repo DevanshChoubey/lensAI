@@ -26,7 +26,7 @@ pub(super) fn show(
         "HPAs, KEDA, VPA and Karpenter, found from the kinds this context served when it opened.",
     );
     ui.add_space(6.0);
-    let Some(inputs) = common::scaling_inputs(ui, ctx, feed, "scaling") else {
+    let Some(inputs) = common::scaling_inputs(ui, ctx, feed, ("scaling", &columns())) else {
         return;
     };
     let Some(home) = feed.scaling_home else {
@@ -49,15 +49,7 @@ pub(super) fn show(
     let rows: Vec<Row> = shown.iter().map(|r| row(r)).collect();
     let list = ListPane {
         id: "scaling-workloads",
-        columns: vec![
-            common::column("Workload", None, false),
-            common::column("Scalers", Some(190.0), false),
-            common::column("Current", Some(70.0), false),
-            common::column("Desired", Some(70.0), false),
-            common::column("Min", Some(50.0), true),
-            common::column("Max", Some(50.0), true),
-            common::column("State", Some(170.0), false),
-        ],
+        columns: columns(),
         rows: &rows,
         labels: ("Workload", "Close details"),
     };
@@ -89,6 +81,19 @@ pub(super) fn show(
 }
 
 /// The list key of a workload row.
+/// The workloads list's columns.
+fn columns() -> Vec<crate::screens::table::Column> {
+    vec![
+        common::column("Workload", None, false),
+        common::column("Scalers", Some(190.0), false),
+        common::column("Current", Some(70.0), false),
+        common::column("Desired", Some(70.0), false),
+        common::column("Min", Some(50.0), true),
+        common::column("Max", Some(50.0), true),
+        common::column("State", Some(170.0), false),
+    ]
+}
+
 pub(super) fn key_of(r: &ScalingRow) -> String {
     format!(
         "{}/{}/{}",

@@ -74,6 +74,8 @@ pub(super) struct LogsView {
     copied: Option<usize>,
     /// Whether long lines wrap (the mock's Wrap chip, on by default) or are cut at the edge.
     wrap: bool,
+    /// When the stream was asked for, for the loading label's "N s".
+    asked: std::time::SystemTime,
 }
 
 impl LogsView {
@@ -112,6 +114,7 @@ impl LogsView {
             jump_to_end: false,
             copied: None,
             wrap: true,
+            asked: api.now(),
         }
     }
 
@@ -150,6 +153,7 @@ impl LogsView {
         self.mode = Mode::Follow;
         self.jump_to_end = false;
         self.copied = None;
+        self.asked = api.now();
     }
 
     /// Takes the lines that arrived since the last frame. Skips frames where nothing changed.
@@ -387,7 +391,8 @@ impl LogsView {
             StreamState::Connecting | StreamState::Open | StreamState::Ended => {}
         }
         if empty {
-            pad(ui, |ui| empty_card(ui, theme, state));
+            let asked = self.asked;
+            pad(ui, |ui| empty_card(ui, theme, state, (cx.context, asked)));
             return;
         }
         if self.buffer.visible_len(self.limit()) == 0 {
@@ -664,16 +669,29 @@ fn failure_banner(ui: &mut Ui, theme: &Theme, context: &str, error: &QueryError)
 }
 
 /// No line yet, and why that is not an empty log.
-fn empty_card(ui: &mut Ui, theme: &Theme, state: &StreamState) {
+fn empty_card(
+    ui: &mut Ui,
+    theme: &Theme,
+    state: &StreamState,
+    (context, asked): (&str, std::time::SystemTime),
+) {
     match state {
-        StreamState::Connecting => states::card(
-            ui,
-            theme,
-            Tone::Info,
-            theme::icons::PLUGS_CONNECTED,
-            "Connecting to the log",
-            &["No line has arrived yet. The log is not empty; it is not here yet.".to_owned()],
-        ),
+        StreamState::Connecting => {
+            // No line has arrived: bars shaped like log lines (time, pod, level, message), and
+            // the label (Wave 18). The log is not empty; it is not here yet.
+            let region = crate::skeleton::Region {
+                what: "the log",
+                from: context,
+                since: Some(asked),
+            };
+            let top = ui.cursor().min;
+            crate::skeleton::label(ui, theme, &region);
+            ui.add_space(8.0);
+            crate::skeleton::log_lines(ui, 10);
+            let rect =
+                egui::Rect::from_min_max(top, ui.cursor().min.max(top + egui::vec2(1.0, 1.0)));
+            crate::skeleton::name_region(ui, rect, &region);
+        }
         StreamState::Open => states::card(
             ui,
             theme,
@@ -698,3 +716,5 @@ fn empty_card(ui: &mut Ui, theme: &Theme, state: &StreamState) {
 mod tests;
 #[cfg(test)]
 mod tests_detail;
+#[cfg(test)]
+mod tests_w18;

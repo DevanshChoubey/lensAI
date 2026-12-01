@@ -398,7 +398,7 @@ pub(super) fn show(
     context: Option<&ContextView>,
     current: NavItem,
     collapsed: &BTreeSet<&'static str>,
-    problems: Option<usize>,
+    (problems, problems_reading): (Option<usize>, bool),
 ) -> Vec<SidebarAction> {
     let palette = &theme.palette;
     let mut actions = Vec::new();
@@ -425,8 +425,10 @@ pub(super) fn show(
                     continue;
                 }
                 for item in *items {
-                    let badge = (*item == NavItem::Problems).then_some(problems).flatten();
-                    if nav_row(ui, palette, *item, *item == current, badge) {
+                    let is_problems = *item == NavItem::Problems;
+                    let badge = is_problems.then_some(problems).flatten();
+                    let reading = is_problems && problems_reading && badge.is_none();
+                    if nav_row(ui, palette, *item, *item == current, (badge, reading)) {
                         actions.push(SidebarAction::Open(*item));
                     }
                 }
@@ -554,7 +556,7 @@ fn nav_row(
     theme_palette: &Palette,
     item: NavItem,
     current: bool,
-    badge: Option<usize>,
+    (badge, reading): (Option<usize>, bool),
 ) -> bool {
     let p = theme_palette;
     let enabled = item.is_built();
@@ -565,8 +567,13 @@ fn nav_row(
         Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(size, sense);
-    response
-        .widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, current, item.title()));
+    // While the count is not read, the pill is a shimmer bar, never a 0 (Wave 18); the name says so.
+    let name = if reading {
+        format!("{}, count not read yet", item.title())
+    } else {
+        item.title().to_owned()
+    };
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, current, &name));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         if current {
@@ -604,6 +611,9 @@ fn nav_row(
         if let Some(count) = badge {
             problems_badge(painter, p, rect, count);
         }
+        if reading {
+            crate::skeleton::bar_in(ui, reading_pill(rect));
+        }
     }
     if enabled {
         response.clicked()
@@ -611,6 +621,15 @@ fn nav_row(
         response.on_hover_text(NOT_BUILT);
         false
     }
+}
+
+/// Where the shimmer pill of an unread count goes: the badge's place at the row's right edge.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn reading_pill(rect: egui::Rect) -> egui::Rect {
+    egui::Rect::from_min_size(
+        egui::pos2(rect.right() - 10.0 - 24.0, rect.center().y - 9.0),
+        Vec2::new(24.0, 18.0),
+    )
 }
 
 /// `.nav a .count.bad`: the number in a red pill at the row's right edge. Zero draws nothing:

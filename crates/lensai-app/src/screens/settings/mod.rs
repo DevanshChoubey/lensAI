@@ -24,8 +24,8 @@ pub(crate) use context_pane::ContextMetrics;
 use egui::{Rect, RichText, ScrollArea, Stroke, Ui, pos2, vec2};
 use lensai_core::{
     AppliedSettings, AssistantStatus, ContextId, Density, KeychainState, LockAfter, LockState,
-    LogsToModel, MetricsSource, PrometheusCandidate, ProviderKind, Settings, SettingsIssue,
-    TextSize, Theme as ThemeChoice,
+    LogsToModel, MetricsSource, PrometheusCandidate, ProviderKind, ReduceMotion, Settings,
+    SettingsIssue, TextSize, Theme as ThemeChoice,
 };
 
 /// The panes, in the mock's order.
@@ -151,6 +151,8 @@ pub(crate) enum Change {
     Theme(ThemeChoice),
     TextSize(TextSize),
     Density(Density),
+    /// Reduce motion (Wave 18): Follow system, Reduce or Full motion.
+    ReduceMotion(ReduceMotion),
     LockAfter(LockAfter),
     Provider(ProviderKind),
     Logs(LogsToModel),

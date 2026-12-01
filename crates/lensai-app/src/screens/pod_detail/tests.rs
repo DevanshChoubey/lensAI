@@ -13,7 +13,10 @@ use crate::app::App;
 use crate::app::tests::{TestClock, harness_sized, has_label, wait_until};
 use crate::shell::ClockZone;
 use crate::theme::Theme;
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use lensai_api::{
     Api, BoxFuture, ClusterBackend, FixtureBackend, LogRequest, LogSink, Scenario, WatchSink,
     fixture_epoch,
@@ -429,6 +432,53 @@ fn an_unscripted_pod_is_unsupported_on_every_tab_never_an_empty_section() {
     h.get_by_label_contains("The watch is connected and found none.");
 }
 
+#[test]
+fn a_refresh_keeps_the_pod_on_screen_and_says_it_is_reading_again() {
+    // provenance: derived from owner decision 5 (docs/plans/wave-18.md) and rule A1 (a view that
+    // has data keeps it while it is read again): the pod read is still a value, the new ticket is
+    // out, and the line says so.
+    let mut h = demo_bare(GATEWAY);
+    wait_bare(&mut h, "the pod", |h| {
+        h.query_by_label("Containers").is_some()
+    });
+    let bare = h.state_mut();
+    bare.screen.refresh(&bare.api, lensai_api::fixture_epoch());
+    assert!(
+        matches!(
+            bare.screen.pod.state,
+            ReadState::Done(QueryResult::Value(_))
+        ),
+        "the shown pod is replaced by nothing"
+    );
+    assert!(bare.screen.pod.ticket.is_some(), "the new read is out");
+    assert!(bare.screen.pod.is_again());
+}
+
+#[test]
+fn the_line_of_a_pod_read_again_names_when_the_shown_pod_was_read() {
+    // provenance: derived from owner decision 5 (docs/plans/wave-18.md): "Reading again", the
+    // pod as read 12 s ago (the Tick clock is `fixture_epoch` + 12 s, the read at the epoch).
+    let mut h = demo_bare(GATEWAY);
+    wait_bare(&mut h, "the pod", |h| {
+        h.query_by_label("Containers").is_some()
+    });
+    let bare = h.state_mut();
+    bare.screen.refresh(&bare.api, lensai_api::fixture_epoch());
+    bare.clock.0.store(12, Ordering::SeqCst);
+    let view = DetailView {
+        theme: Theme::light(),
+        now: bare.clock.now(),
+        zone: ClockZone::Utc,
+        reduce_motion: true,
+        context: None,
+    };
+    let line = bare.screen.pod_line(&view);
+    assert_eq!(
+        (line.lead.as_str(), line.rest.as_str()),
+        ("Pod: reading again", ", as read 12s ago")
+    );
+}
+
 fn read_with<T>(result: QueryResult<T>) -> Read<T> {
     Read {
         ticket: None,
@@ -780,4 +830,35 @@ fn the_expanded_page_has_no_crumb_title_or_back_button() {
     h.get_by_label("Collapse");
     assert!(h.query_by_label_contains("Pods / ").is_none());
     assert!(h.query_by_label("Back to Pods").is_none());
+}
+
+#[test]
+fn while_the_pod_is_first_read_the_buttons_are_disabled_with_their_reason_and_bars_stand_in() {
+    // provenance: derived from owner decision 4 (docs/plans/wave-18.md): real buttons drawn
+    // disabled, hover text "Available once the pod has been read"; and rule A1: the pane names
+    // the pod that was clicked, but its status and facts are bars until they are read.
+    let mut h = demo_bare(GATEWAY);
+    wait_bare(&mut h, "the pod", |h| {
+        h.query_by_label("Containers").is_some()
+    });
+    h.state_mut().screen.pod = Read {
+        ticket: None,
+        state: ReadState::Pending,
+    };
+    h.run_steps(3);
+    // The request's own words stay: the kind, the namespace and the name.
+    h.get_by_label(GATEWAY);
+    h.get_by_label("Pod in");
+    h.get_by_label("Loading this pod from this context");
+    assert!(h.query_by_label("Containers").is_none());
+    assert!(h.query_by_label_contains("ready,").is_none());
+    for name in ["Logs", "Shell", "Forward", "Edit", "Evict", "Delete"] {
+        assert!(
+            h.get_by_label(name).accesskit_node().is_disabled(),
+            "{name}"
+        );
+    }
+    h.get_by_label("Logs").hover();
+    h.run_steps(3);
+    h.get_by_label("Available once the pod has been read");
 }

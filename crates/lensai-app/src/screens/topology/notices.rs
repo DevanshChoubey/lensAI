@@ -106,22 +106,33 @@ fn button(ui: &mut Ui, theme: &Theme, label: &str) -> bool {
 /// Some of the six watches have not answered: nothing is drawn as current, and the card names
 /// the kinds still waited for (the mock's "connecting" state). Not an empty cluster, not a
 /// refusal (rule A1).
-pub(super) fn connecting(ui: &mut Ui, theme: &Theme, context: &str, waiting: &[String]) {
+pub(super) fn connecting(
+    ui: &mut Ui,
+    theme: &Theme,
+    context: &str,
+    (waiting, since): (&[String], Option<std::time::SystemTime>),
+) {
     let names: Vec<String> = waiting.iter().map(|k| words::plural(k)).collect();
     let still = if names.is_empty() {
         String::new()
     } else {
         format!(" Still waiting for {}.", words::join_and(&names))
     };
-    states::card(
+    // Nothing is drawn as a graph until all six kinds have answered (a kind that has not answered
+    // would look like a kind with no objects): bars, the label, and which kinds are awaited.
+    let region = crate::skeleton::Region {
+        what: "the topology",
+        from: context,
+        since,
+    };
+    crate::skeleton::block(ui, theme, &region, (6, false));
+    ui.add_space(8.0);
+    crate::skeleton::caption(
         ui,
         theme,
-        CardTone::Info,
-        theme::icons::PLUGS_CONNECTED,
-        &format!("Connecting to {context}"),
-        &[format!(
-            "Topology reads Services, Ingresses, Deployments, StatefulSets, DaemonSets and EndpointSlices.{still} Nothing is drawn until all six have answered, because a kind that has not answered would look like a kind with no objects. This is not an empty cluster."
-        )],
+        &format!(
+            "Topology reads Services, Ingresses, Deployments, StatefulSets, DaemonSets and EndpointSlices.{still} Nothing is drawn until all six have answered. This is not an empty cluster."
+        ),
     );
 }
 

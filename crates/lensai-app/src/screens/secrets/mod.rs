@@ -160,6 +160,7 @@ pub(crate) fn show(
     state.enter(ctx.view.current);
     let feed = feeds.secrets.as_ref();
     let result = feed.and_then(|feed| feed.result);
+    ctx.set_reading_again(feed.and_then(|feed| feed.reading_again));
     ctx.list_freshness_line(
         ui,
         result,
@@ -173,7 +174,13 @@ pub(crate) fn show(
     let scope = scope_words(ctx.view.scope).to_owned();
     let (name, scope) = (name.as_str(), scope.as_str());
     match states::classify(result) {
-        Body::Connecting => states::connecting(ui, theme, "secrets", name),
+        Body::Connecting => states::loading(
+            ui,
+            theme,
+            ("secrets", name),
+            &list::columns(),
+            feed.and_then(|feed| feed.started),
+        ),
         Body::Forbidden(error) => states::forbidden(ui, theme, "secrets", name, scope, error),
         Body::Failed(error) => states::failed(ui, theme, "secrets", name, error),
         Body::Unsupported(reason) => states::unsupported(ui, theme, "secrets", reason),

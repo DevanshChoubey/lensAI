@@ -250,6 +250,60 @@ pub(super) fn show_titled(
     events
 }
 
+/// How many placeholder rows a loading table draws (owner decision 7); they fade, so the number
+/// is not a count of anything.
+pub(super) const SKELETON_ROWS: usize = 10;
+
+/// A table that has had no answer yet: the real headers (no sort arrow, no click) over
+/// [`SKELETON_ROWS`] rows of bars shaped like each column (a long bar for a name, a pill for a
+/// status, a short bar for a number). The rows are inert: no hover, no click, no pointer.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(super) fn show_skeleton(ui: &mut Ui, theme: &Theme, columns: &[Column]) {
+    let total = ui.available_width();
+    let row_height = row_height(ui.ctx());
+    let shown = visible_columns(columns, total);
+    let widths = widths(columns, &shown, total);
+    let spec = TableSpec {
+        id: "skeleton-table",
+        columns,
+        sort: Sort {
+            column: usize::MAX,
+            descending: false,
+        },
+        row_count: SKELETON_ROWS,
+    };
+    // The headers are the screen's own words; a click on one does nothing while nothing is read.
+    let _ = header(ui, theme, &spec, None, &shown, &widths);
+    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    for row in 0..SKELETON_ROWS {
+        let (rect, _) = ui.allocate_exact_size(vec2(total, row_height), Sense::hover());
+        ui.painter().hline(
+            rect.x_range(),
+            rect.bottom() - 0.5,
+            Stroke::new(1.0, theme.palette.line),
+        );
+        let mut x = rect.left();
+        for (col, width) in shown.iter().zip(&widths) {
+            let cell_rect =
+                Rect::from_min_size(egui::pos2(x, rect.top()), vec2(*width, row_height - 1.0));
+            x += width;
+            let Some(column) = columns.get(*col) else {
+                continue;
+            };
+            let shape = crate::skeleton::cell_shape(column.title, column.right);
+            cell_ui(ui, cell_rect, column.right, |ui| {
+                crate::skeleton::cell(
+                    ui,
+                    shape,
+                    (row, *col),
+                    SKELETON_ROWS,
+                    *width - 2.0 * CELL_PAD,
+                );
+            });
+        }
+    }
+}
+
 /// Runs `add` in a cell: padded, vertically centred, clipped to the cell.
 fn cell_ui(ui: &mut Ui, rect: Rect, right: bool, add: impl FnOnce(&mut Ui)) {
     let layout = if right {

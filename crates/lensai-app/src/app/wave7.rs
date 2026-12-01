@@ -598,6 +598,7 @@ impl Running {
             Change::Theme(v) => self.write(|s| s.theme = *v),
             Change::TextSize(v) => self.write(|s| s.text_size = *v),
             Change::Density(v) => self.write(|s| s.density = *v),
+            Change::ReduceMotion(v) => self.write(|s| s.reduce_motion = *v),
             Change::LockAfter(v) => self.write(|s| s.lock_after = *v),
             Change::Provider(v) => self.write(|s| s.assistant.provider = Some(*v)),
             Change::Logs(v) => self.write(|s| s.assistant.logs = *v),
@@ -682,6 +683,10 @@ impl Running {
             ctx.set_zoom_factor(zoom_for(applied.text_size));
         }
         crate::screens::table::set_density(ctx, applied.density);
+        // Reduce motion (Wave 18): the saved choice, resolved with what the platform reports.
+        let motion = self.api.settings_store().settings().reduce_motion;
+        self.shell
+            .set_reduce_motion(motion.is_reduced(crate::skeleton::system_reduce_motion()));
     }
 
     /// Applies the theme setting to egui when it changes. The first frame only records it, so a

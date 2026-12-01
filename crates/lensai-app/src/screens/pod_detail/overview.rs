@@ -24,7 +24,7 @@ const MAX_VALUE_WIDTH: f32 = 520.0;
 pub(super) fn show(
     ui: &mut Ui,
     view: &DetailView<'_>,
-    context: &str,
+    context: (&str, std::time::SystemTime),
     pod: &Read<PodDetail>,
     events: &mut Vec<PodDetailEvent>,
 ) {

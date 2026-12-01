@@ -158,7 +158,22 @@ pub(super) fn show(
     let scope = scope_words(ctx.view.scope).to_owned();
     let scope = scope.as_str();
     match states::classify(result) {
-        Body::Connecting => states::connecting(ui, theme, "pods", context_name(ctx)),
+        Body::Connecting => {
+            let mut columns = COLUMNS;
+            if let Some(namespace) = columns.get_mut(NAMESPACE) {
+                namespace.enabled = matches!(ctx.view.scope, NamespaceScope::All);
+            }
+            if narrowed {
+                table::drop_optional(&mut columns);
+            }
+            states::loading(
+                ui,
+                theme,
+                ("pods", context_name(ctx)),
+                &columns,
+                connecting_since,
+            );
+        }
         Body::Forbidden(error) => {
             states::forbidden(ui, theme, "pods", context_name(ctx), scope, error);
         }
