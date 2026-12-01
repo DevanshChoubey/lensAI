@@ -1,5 +1,6 @@
 //! The dock's tab strip (`.dock-tabs`): a tab per session, "New terminal", and "Hide terminal".
 
+use super::context::{self, CHIP_MAX, TITLE_MAX};
 use super::menu::{self, Choice};
 use super::{Dock, DockEvent, STRIP_HEIGHT};
 use crate::keymap::view::kbd;
@@ -10,18 +11,6 @@ use egui::{
     Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType,
 };
 use egui_phosphor::regular::{ARROWS_IN_SIMPLE, ARROWS_OUT_SIMPLE};
-
-/// The longest tab title, in characters, before it is shortened (`t.label.length>34`).
-const TITLE_MAX: usize = 34;
-
-/// A title shortened to fit a tab, with an ellipsis.
-fn shorten(title: &str) -> String {
-    if title.chars().count() <= TITLE_MAX {
-        return title.to_owned();
-    }
-    let head: String = title.chars().take(TITLE_MAX - 2).collect();
-    format!("{head}…")
-}
 
 /// Draws the strip and records what was pressed.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
@@ -38,6 +27,11 @@ pub(super) fn show(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
                 tabs(ui, dock, ctx);
                 new_terminal(ui, dock, ctx);
                 notes(ui, dock, ctx);
+                if !dock.open
+                    && let Some(found) = context::mismatch(dock, ctx)
+                {
+                    context::strip_notice(ui, dock, ctx, &found);
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     hide_button(ui, dock, ctx);
                     if dock.open {
@@ -70,16 +64,18 @@ fn tabs(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
     let mut chosen = None;
     for tab in &dock.tabs {
         let selected = dock.selected == Some(tab.id);
-        let mark = ctx
-            .view
-            .contexts
-            .iter()
-            .find(|c| &c.id == tab.kind().context())
-            .map_or(p.ink_3, |c| c.color);
+        let (context_name, context_color) = context::named(ctx, tab.kind().context());
+        let mark = context_color.unwrap_or(p.ink_3);
         let full = tab.kind().title();
         let ended = menu::ended(dock, tab.id);
+        let title = context::mid(
+            context::title_without_context(&full, &context_name),
+            TITLE_MAX,
+        );
+        let chip = context::mid(&context_name, CHIP_MAX);
         let look = Look {
-            title: &shorten(&full),
+            title: &title,
+            chip: &chip,
             full: &full,
             mark,
             selected,
@@ -110,13 +106,43 @@ fn tabs(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
     }
 }
 
+/// The side of the tab cross's hit area, in points (U28).
+pub(super) const CROSS_HIT: f32 = 24.0;
+
 /// How a tab is drawn.
 struct Look<'a> {
     title: &'a str,
+    /// The context's name, shortened from the middle, in the chip after the title.
+    chip: &'a str,
     full: &'a str,
     mark: Color32,
     selected: bool,
     ended: bool,
+}
+
+/// The context chip (`.dctx19`): the name on a soft plate of the context's colour, `at` being the
+/// middle of its left edge.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn paint_chip(
+    ui: &Ui,
+    ctx: &ContentCtx<'_>,
+    mark: Color32,
+    (at, chip): (Pos2, std::sync::Arc<egui::Galley>),
+) {
+    let plate = Rect::from_min_size(
+        Pos2::new(at.x, at.y - 8.0),
+        Vec2::new(chip.size().x + 10.0, 16.0),
+    );
+    ui.painter().rect_filled(
+        plate,
+        CornerRadius::same(ctx.theme.radii.s),
+        mark.gamma_multiply(0.14),
+    );
+    ui.painter().galley(
+        Pos2::new(plate.left() + 5.0, plate.center().y - chip.size().y / 2.0),
+        chip,
+        mark,
+    );
 }
 
 /// A tab: the context's colour mark, a grey dot when its session ended, the title, and a close
@@ -139,7 +165,14 @@ fn tab_button(
         .painter()
         .layout_no_wrap(look.title.to_owned(), font, ink);
     let dot = if look.ended { 12.0 } else { 0.0 };
-    let size = Vec2::new(9.0 + 8.0 + 6.0 + dot + galley.size().x + 9.0 + 18.0, 24.0);
+    let chip =
+        ui.painter()
+            .layout_no_wrap(look.chip.to_owned(), FontId::proportional(10.5), look.mark);
+    let chip_w = chip.size().x + 10.0;
+    let size = Vec2::new(
+        9.0 + 8.0 + 6.0 + dot + galley.size().x + 6.0 + chip_w + 9.0 + 18.0,
+        24.0,
+    );
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     if selected || response.hovered() {
         ui.painter()
@@ -162,6 +195,7 @@ fn tab_button(
         let at = Pos2::new(swatch.right() + 6.0 + 3.0, rect.center().y);
         ui.painter().circle_filled(at, 3.0, p.ink_3);
     }
+    let galley_width = galley.size().x;
     ui.painter().galley(
         Pos2::new(
             swatch.right() + 6.0 + dot,
@@ -170,13 +204,36 @@ fn tab_button(
         galley,
         ink,
     );
-    let name = look.title;
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, name));
-    let at = Rect::from_center_size(
-        Pos2::new(rect.right() - 13.0, rect.center().y),
-        Vec2::splat(16.0),
+    let after = swatch.right() + 6.0 + dot + galley_width + 6.0;
+    paint_chip(
+        ui,
+        ctx,
+        look.mark,
+        (Pos2::new(after, rect.center().y), chip),
     );
-    let x = ui.interact(at, response.id.with("close"), Sense::click());
+    let name = look.full;
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, name));
+    let x = cross(ui, ctx, &response, rect, look);
+    (response, x)
+}
+
+/// The tab's close cross: a 24 px hit area (U28) with a 16 px hover plate, named "Close {title}".
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn cross(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    response: &egui::Response,
+    rect: Rect,
+    look: &Look<'_>,
+) -> egui::Response {
+    let p = ctx.theme.palette;
+    let selected = look.selected;
+    let hit = Rect::from_center_size(
+        Pos2::new(rect.right() - 13.0, rect.center().y),
+        Vec2::splat(CROSS_HIT),
+    );
+    let at = Rect::from_center_size(hit.center(), Vec2::splat(16.0));
+    let x = ui.interact(hit, response.id.with("close"), Sense::click());
     let color = if x.hovered() {
         p.ink
     } else if selected || response.hovered() {
@@ -196,8 +253,7 @@ fn tab_button(
     );
     let label = format!("Close {}", look.full);
     x.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
-    let x = x.on_hover_text("Close (Ctrl+Shift+W, middle click)");
-    (response, x)
+    x.on_hover_text("Close (Ctrl+Shift+W, middle click)")
 }
 
 /// The `+` button and its menu: a local terminal, or a node shell on the selected node. With no
