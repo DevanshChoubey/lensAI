@@ -115,6 +115,12 @@ pub(super) fn demo(prom: &PromScenario) -> Arc<dyn ClusterBackend> {
 
 /// Opens `screen` from the sidebar, then `row` with Enter, then its Metrics tab.
 pub(super) fn open_metrics(h: &mut H, screen: &str, row: &str) {
+    // The sidebar scrolls: bring the entry into view first (Volume claims is below the fold).
+    h.get_all_by_label(screen)
+        .next()
+        .unwrap_or_else(|| panic!("a {screen} entry in the sidebar"))
+        .scroll_to_me();
+    h.run_steps(3);
     h.get_all_by_label(screen)
         .next()
         .unwrap_or_else(|| panic!("a {screen} entry in the sidebar"))
