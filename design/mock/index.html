@@ -2400,6 +2400,9 @@ function w17Now(kind, o, wl){
   if (S.objmet==="nowunread") return kind==="pvc"
     ? `<p class="muted" style="white-space:normal;margin:0">Requested: not read (the API server answered 503: the server is currently unable to handle the request).</p>`
     : `<p class="muted" style="white-space:normal;margin:0">CPU and memory now: not read (the metrics API answered 503: the server is currently unable to handle the request).</p>`;
+  /* The workload's owners and pods, or the claim, are one API read: when it fails, "now" fails with it. */
+  if (S.objmet==="unread" && W17_WL.has(kind)) return `<p class="muted" style="white-space:normal;margin:0">CPU and memory now: not read (listing the ReplicaSets and pods of ${o.name} failed: the API server answered 403, forbidden).</p>`;
+  if (S.objmet==="unread" && kind==="pvc") return `<p class="muted" style="white-space:normal;margin:0">Requested: not read (reading the claim ${o.name} failed: the API server answered 403, forbidden).</p>`;
   if (S.objmet==="nopods" && W17_WL.has(kind)) return `<p class="muted" style="white-space:normal;margin:0">CPU and memory now: the workload has no pods now.</p>`;
   const noMs = `<p class="muted" style="white-space:normal;margin:0">CPU and memory now: unknown. This cluster has no metrics server (<code>metrics.k8s.io</code> is not served). History below comes from Prometheus and is not used as a "now" figure.</p>`;
   if (kind==="nodes"){ const nd = o.node;
@@ -2432,6 +2435,7 @@ function w17ObjMetrics(kind, key){
   if (st==="capped" && kind==="pvc") return hist(note("warn", "Not a state of this screen", "A volume claim has two series (used and capacity), so it is never capped."), false);
   if (st==="lost") return hist(note("bad", "History was not read", "The request stopped before Prometheus answered. Nothing is drawn.", `<button class="btn" data-act="promcheck">Read again</button>`));
   if (st==="unread") return hist(note("bad", "History was not read", `${isWl?`Listing the ReplicaSets and pods of ${o.name} failed: the API server answered 403 (forbidden)`:kind==="pvc"?`Reading the claim ${o.name} failed: the API server answered 403 (forbidden)`:`Prometheus answered 422: query processing would load too many samples into memory`}. Nothing is drawn.`));
+  if (st==="nowunread" && kind==="pvc") return hist(note("bad", "History was not read", "The API server answered 503: the server is currently unable to handle the request. Without the claim its volume is not known, so nothing is drawn."));
   if (st==="nopods" && !isWl) return hist(note("warn", "Not a state of this screen", "Only a workload can have no pods. Pick a Deployment, StatefulSet or DaemonSet."), false);
   if (st==="claimlost" && kind!=="pvc") return hist(note("warn", "Not a state of this screen", "Only a volume claim can be Lost. Pick a claim."), false);
   if (st==="claimlost") return hist(`<div class="empty" style="padding:24px"><div class="eic">${ic("cylinder")}</div><h2>No volume</h2><span class="mono">${o.name}</span> is Lost: its volume is gone, so the kubelet has nothing to report. This is not zero use.</div>`, false);
@@ -2458,7 +2462,7 @@ function w17ObjMetrics(kind, key){
     if (!series.length) return `<div class="mchart"><div class="mch"><b>${ch.title}</b><span class="muted">${ch.unitNote}</span></div><div class="munsup">No series for this range. This is not zero.</div></div>`;
     W16_LIVE[ck] = oo; return w16Chart(oo); }).join("");
   const top = `${loading?`<div class="muted" style="margin:0 0 10px">Nothing is drawn until Prometheus answers. An empty chart here is not zero.</div>`:""}${st==="cached"?w17CachedNote(r):""}${st==="gaps"?`<div class="notice warn" style="margin:0 0 10px"><div><div class="tt">Gaps in the data</div>Prometheus has no samples for this ${kl.toLowerCase()} from 13:21 to 13:27 and from 13:48 to 13:50. They are drawn as breaks: not zero, not joined, not filled in.</div></div>`:""}`;
-  const wlNote = isWl && st!=="unsupported" ? `<div class="msrcl" style="margin:0 0 10px;white-space:normal">Pods resolved through owner references: ${wl.rsLine}, matched in Prometheus by <span class="mono">kube_pod_owner</span>, never by name.${kind==="deployments"?" Pods of ReplicaSets that no longer exist are not counted.":""} Each header's workload total is the workload's own query, not a sum of the lines drawn.${wl.silent.length?` No series: ${wl.silent.map(p=>`<span class="mono">${p.n}</span> (${p.note||(p.st==="Pending"?"Pending, never ran":p.st)})`).join(", ")}.`:""}</div>` : "";
+  const wlNote = isWl && st!=="unsupported" ? `<div class="msrcl" style="margin:0 0 10px;white-space:normal">Pods resolved through owner references: ${st==="nopods" ? wl.rsLine.replace(/→ \d+ pods?$/, "→ 0 pods") : wl.rsLine}, matched in Prometheus by <span class="mono">kube_pod_owner</span>, never by name.${kind==="deployments"?" Pods of ReplicaSets that no longer exist are not counted.":""} Each header's workload total is the workload's own query, not a sum of the lines drawn.${wl.silent.length?` No series: ${wl.silent.map(p=>`<span class="mono">${p.n}</span> (${p.note||(p.st==="Pending"?"Pending, never ran":p.st)})`).join(", ")}.`:""}</div>` : "";
   return hist(`${top}${wlNote}<div class="mgrid" ${def.narrow?'style="grid-template-columns:minmax(0,560px)"':""}>${cards}</div>`);
 }
 

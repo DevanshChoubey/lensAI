@@ -390,7 +390,7 @@ added while building, waiting for owner review); s01 is in `screens/settings/tes
 | s01 exporters missing | Settings > Context | `s01_missing_exporters_say_which_phase_two_charts_they_turn_off` |
 | o01 history request lost | `Rig::LoseRanges` (range task dies) | `o01_history_lost_names_it_and_draws_nothing` |
 | o02 workload history not read | `Rig::RefuseObjects` | `o02_workload_history_not_read_when_the_api_refuses_its_owners` |
-| o03 node now not read | not reachable: `node_metrics` comes from a delegation macro the rig cannot override | pending |
-| o04 claim requested not read | `Rig::RefuseObjects` | `o04_claim_requested_not_read_when_the_api_refuses_the_claim` |
+| o03 node now not read | `Rig::RefuseNodeMetrics` (metrics-server answers an error) | `o03_node_now_not_read_names_the_error_and_keeps_the_history` |
+| o04 claim not read | `Rig::RefuseObjects` | `o04_claim_requested_not_read_when_the_api_refuses_the_claim` |
 | o05 workload with no pods | `workloads` entry with no pods | `o05_workload_with_no_pods_now_says_so_not_zero` |
 | o06 claim Lost | `claims` entry phase Lost | `o06_lost_claim_has_no_volume_not_zero_use` |

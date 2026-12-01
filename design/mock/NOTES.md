@@ -961,11 +961,32 @@ The app reaches these states and the mock had none of them, so they were added t
 | State | What it shows | Deep link | Shot |
 |---|---|---|---|
 | History request lost | The history request stopped before Prometheus answered: "History was not read", nothing drawn, Read again | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=lost` | `o01-node-history-lost.png` |
-| Workload history not read | The API read the tab needs first (the workload's owners) failed: the error as written, nothing drawn | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=unread` | `o02-deployment-history-not-read.png` |
+| Workload history not read | The API read the tab needs first (the workload's owners and pods) failed: "now" and history both say not read, with the error as written; nothing drawn | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=unread` | `o02-deployment-history-not-read.png` |
 | Node now not read | metrics-server answered with an error: "CPU and memory now: not read (...)" | `#screen=nodes&gsel=nodes:1&pane=expanded&detailTab=metrics&objmet=nowunread` | `o03-node-now-not-read.png` |
-| Claim requested not read | The claim could not be read: "Requested: not read (...)" and no history | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=nowunread` | `o04-pvc-requested-not-read.png` |
-| Workload with no pods | "CPU and memory now: the workload has no pods now." (not zero) | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=nopods` | `o05-deployment-no-pods.png` |
+| Claim not read | The claim could not be read: "Requested: not read (...)" and "History was not read" (without the claim its volume is not known); nothing drawn. `objmet=unread` on a claim is the same state with another message | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=nowunread` | `o04-pvc-requested-not-read.png` |
+| Workload with no pods | "CPU and memory now: the workload has no pods now." (not zero); the owner note says "→ 0 pods"; earlier pods' history is still drawn | `#screen=deployments&gsel=deployments:0&pane=expanded&detailTab=metrics&objmet=nopods` | `o05-deployment-no-pods.png` |
 | Claim Lost | "No volume": the claim is Lost, its volume is gone, not zero use (Pending keeps "No volume yet") | `#screen=pvc&gsel=pvc:0&pane=expanded&detailTab=metrics&objmet=claimlost` | `o06-pvc-lost.png` |
+
+### Phase 2 as built: where the app differs from the mock (waiting for owner review)
+
+- 7 d draws 169 points, not 168: both ends of the window are sampled (phase 1's 1 h is 241).
+- Fixture dates are 15 Jan 2027 at 08:00 UTC, not 26 Nov at 14:06.
+- "No data before" names the first sample inside retention (10 Jan 15:00 at hourly steps), not the
+  retention edge (14:10). A workload or claim younger than the window names its creation time; an
+  older one whose data starts late says "the source has nothing older" (w04, w10).
+- checkout-api has 2 pods, not 3; the owner note counts the pods the API resolves now (2), not the
+  mock's 11.
+- Restarts can tie at 0, so the eight drawn are chosen by name after the peak (w05; open).
+- A pod with no series in the window but series earlier (w12, node-exporter-m2zt8) is drawn up to
+  its last sample, not listed under "No series"; its phase reads Running from the API.
+- A node with no metrics-server sample says "no sample" without "NotReady since".
+- A workload with no total now names the first pod without a sample only.
+- An Unsupported chart shows the time the probe ran.
+- The cached line shows on every range, not only 6 h.
+- Rounding (decision 25 extended): KiB/s rounds up; MiB available rounds down.
+- Proxy forbidden offers port-forward (as phase 1 does) besides the rule in settings; the mock says
+  "A cluster admin can grant it".
+- The kube-state-metrics exporter row in settings is added (s01).
 
 ### List filter on Scaling, KEDA, Karpenter and Secret sync
 
