@@ -18,6 +18,7 @@ mod argo;
 mod common;
 mod delivery;
 mod esync;
+mod filter;
 mod flux;
 mod karpenter;
 mod rollouts;
