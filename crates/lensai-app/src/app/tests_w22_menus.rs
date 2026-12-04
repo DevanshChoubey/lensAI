@@ -305,8 +305,8 @@ fn sidebar_tabs_and_rail_have_their_menus() {
     assert_eq!(r.shell.tabs(), [NavItem::Overview]);
 }
 
-// Y7: the hand over what acts, the arrow over plain text, over a row's empty bar and over a control
-// that is off.
+// Y7: the hand over what acts, the arrow over a control that is off, over plain text and over the
+// bar's empty space.
 #[test]
 fn the_hand_shows_over_what_acts_and_nowhere_else() {
     let mut h = staging();
@@ -327,6 +327,15 @@ fn the_hand_shows_over_what_acts_and_nowhere_else() {
     }
     let home = at(&h, "Home");
     assert_eq!(cursor(&mut h, home), CursorIcon::Default, "Home is off");
+    let text = at(&h, "Status: staging-eu");
+    assert_eq!(cursor(&mut h, text), CursorIcon::Default, "plain text");
+    let tab = h.get_by_label("Pods tab").rect();
+    let empty = tab.right_center() + egui::vec2(40.0, 0.0);
+    assert_eq!(
+        cursor(&mut h, empty),
+        CursorIcon::Default,
+        "the drag region"
+    );
 }
 
 // A choice about an object of a context that has been left does nothing on the one on show.
@@ -346,4 +355,72 @@ fn an_object_of_another_context_opens_no_tab() {
     frames(&mut h, 4);
     assert_eq!(running(&mut h).shell.tabs(), before);
     assert_eq!(page(&mut h).0, None);
+}
+
+fn object(h: &mut H, item: NavItem) -> Option<String> {
+    let r = running(h);
+    r.screens.expanded_object(item).map(|o| o.name)
+}
+
+/// Opens the first row of `item`'s list, whose name is `name`, in a tab of its own.
+fn own_tab(h: &mut H, item: NavItem, name: &str) {
+    running(h).go(item);
+    wait_until(h, name, |h| shown(h, name));
+    frames(h, 4);
+    press(h, name, PointerButton::Middle, Modifiers::NONE);
+    assert_eq!(object(h, item).as_deref(), Some(name));
+}
+
+// Two objects of two generic lists, which share one state, then a node and a secret: each tab shows
+// its own.
+#[test]
+fn every_kinds_tab_shows_its_own_object() {
+    let mut h = staging();
+    let all = [
+        (NavItem::StatefulSets, "StatefulSet", "fraud-score"),
+        (NavItem::Services, "Service", "checkout-api"),
+        (NavItem::Nodes, "Node", "ip-10-4-1-21.example.internal"),
+        (NavItem::Secrets, "Secret", "checkout-api-tls"),
+    ];
+    for (item, _, name) in all {
+        own_tab(&mut h, item, name);
+    }
+    for (item, kind, name) in all.into_iter().chain(all) {
+        let label = format!("{kind}: {name} tab");
+        h.get_by_label(&label).click();
+        frames(&mut h, 6);
+        assert_eq!(object(&mut h, item).as_deref(), Some(name));
+        let active = running(&mut h).shell.active_label();
+        assert_eq!(active, Some(format!("{kind}: {name}")));
+    }
+}
+
+// A scope with no deployment at all: the deployment's tab says what became of it, and is never an
+// empty list under the deployment's name.
+#[test]
+fn an_object_outside_the_scope_is_said_not_to_be_listed() {
+    let mut h = staging();
+    own_tab(&mut h, NavItem::Deployments, "checkout-api");
+    running(&mut h).scope = NamespaceScope::One("kube-system".to_owned());
+    running(&mut h).start_deployments();
+    wait_until(&mut h, "the answer", |h| {
+        shown(h, "checkout-api is no longer listed")
+    });
+    assert_eq!(
+        object(&mut h, NavItem::Deployments).as_deref(),
+        Some("checkout-api")
+    );
+}
+
+// A link Ctrl+clicked as the context changes opens no tab on the other context.
+#[test]
+fn a_new_tab_asked_for_as_the_context_changes_is_dropped() {
+    let mut h = staging();
+    running(&mut h).shell.go(NavItem::Overview);
+    wait_until(&mut h, "the link", |h| shown(h, "All problems"));
+    let pos = at(&h, "All problems");
+    super::tests_w21_isolation::middle_click_and_switch(&mut h, pos);
+    let r = running(&mut h);
+    assert_eq!(r.current, Some(id("prod-payments")));
+    assert!(!r.shell.tabs().contains(&NavItem::Problems));
 }

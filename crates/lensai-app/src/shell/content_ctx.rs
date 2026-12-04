@@ -17,7 +17,7 @@ pub struct ContentCtx<'a> {
     pub theme: Theme,
     /// The open screen.
     pub nav: NavItem,
-    /// The shell's view of the app, as passed to [`Shell::show`].
+    /// The shell's view of the app, as passed to [`super::Shell::show`].
     pub view: ShellView<'a>,
     /// The reduced-motion setting.
     pub reduce_motion: bool,

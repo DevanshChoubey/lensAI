@@ -341,7 +341,7 @@ impl Dock {
                     context::body_notice_if_any(ui, self, ctx);
                     body::show(ui, self, ctx);
                 }
-                round_corners(ui, &ctx.theme.palette, sheet, ctx.theme.radii.l);
+                round_corners(ui, &ctx.theme.palette, sheet, 14);
             });
         if self.open {
             size::grip(ui, self, panel.response.rect, window);
