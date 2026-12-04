@@ -98,6 +98,7 @@ impl Running {
         let theme = current_theme(ui);
         self.confirm
             .show(ui.ctx(), &theme, &self.api, self.clock.now());
+        self.w24_dialogs(ui);
     }
 }
 

@@ -7,7 +7,7 @@ use crate::menu::{self, Ask};
 use crate::screens::{DetailTab, Request, Target};
 use crate::shell::{NavItem, ShellEvent, TabId};
 use egui::Ui;
-use lensai_core::{ContextId, NamespaceScope, ObjectRef, ResourceKind};
+use lensai_core::{ContextId, NamespaceScope, ObjectOp, ObjectRef, ResourceKind};
 use std::collections::BTreeMap;
 
 /// The tab the content was last made for.
@@ -27,6 +27,11 @@ pub(super) struct ObjectTabs {
 }
 
 impl ObjectTabs {
+    /// The logs of `object` were closed: its tab shows the object again.
+    pub(super) fn logs_closed(&mut self, object: &ObjectRef) {
+        self.sections.remove(object);
+    }
+
     /// The open detail was dropped: the active tab's object must be opened again.
     pub(super) fn show_again(&mut self) {
         self.again = true;
@@ -113,6 +118,9 @@ impl Running {
     fn show_object(&mut self, item: NavItem, object: &ObjectRef) {
         if object.kind != ResourceKind::Pod {
             self.screens.expand_object(item, object);
+            if self.object_tabs.sections.get(object) == Some(&DetailTab::Logs) {
+                self.open_workload_logs(object.clone());
+            }
             return;
         }
         let Some(namespace) = &object.namespace else {
@@ -161,7 +169,13 @@ impl Running {
                     self.apply(ui, ShellEvent::ScopeChanged(scope));
                 }
                 Ask::ScreenTab(item) => self.open_screen_tab(ui, item),
-                Ask::Open(_) | Ask::ObjectTab { .. } | Ask::NamespaceTab(_) | Ask::Scope(_) => {}
+                Ask::Do(job, object) if open(&object) => self.do_job(job, object),
+                Ask::DeleteCustom(target) => self.prepare_op(ObjectOp::Delete, target),
+                Ask::Open(_)
+                | Ask::ObjectTab { .. }
+                | Ask::NamespaceTab(_)
+                | Ask::Scope(_)
+                | Ask::Do(..) => {}
             }
         }
     }

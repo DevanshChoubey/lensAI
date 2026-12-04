@@ -14,19 +14,24 @@
 //! display hints over that text: every line they hide is counted in the header.
 
 mod buffer;
+mod cards;
 mod filter;
+mod look;
+mod page;
 mod rows;
 mod widgets;
+mod workload;
 
-use super::pill::{PillTone, pill};
 use super::states::{self, Tone};
 use crate::theme::{self, Palette, Theme};
 use buffer::{Buffer, Row};
+use cards::{empty_card, failed_card, failure_banner, state_pill};
 use egui::scroll_area::ScrollAreaOutput;
-use egui::{Align, CornerRadius, Frame, Layout, Margin, RichText, ScrollArea, Stroke, Ui, vec2};
+use egui::{Align, Frame, Layout, Margin, RichText, ScrollArea, Stroke, Ui, vec2};
 use filter::{Filter, Toggle};
-use lensai_api::{Api, DEFAULT_LOG_CAPACITY, LogRequest, LogStream};
-use lensai_core::{ObjectRef, QueryError, QueryErrorKind, StreamState};
+use lensai_api::{Api, DEFAULT_LOG_CAPACITY, LogRequest, LogStream, WorkloadLogs};
+use lensai_core::{ObjectRef, StreamState};
+pub(crate) use page::LogsPage;
 use rows::{ROW_HEIGHT, draw_row};
 
 /// How many of the newest lines a stream starts from (`Tail 2,000` in the mock). Older lines are
@@ -57,11 +62,30 @@ enum Mode {
     Paused { at: u64, new_lines: u64 },
 }
 
-/// The logs of one pod container.
+/// Where the lines come from.
+enum Source {
+    Pod(LogStream),
+    Workload(WorkloadLogs),
+}
+
+impl Source {
+    fn lines(&self) -> &LogStream {
+        match self {
+            Self::Pod(stream) => stream,
+            Self::Workload(logs) => &logs.stream,
+        }
+    }
+}
+
+/// The logs of one pod container, or of a whole workload.
 pub(super) struct LogsView {
     request: LogRequest,
     capacity: usize,
-    stream: LogStream,
+    stream: Source,
+    /// The workload, when it is not one container's log.
+    workload: Option<workload::Workload>,
+    /// The row whose JSON is opened under it.
+    open: Option<u64>,
     seen_generation: Option<u64>,
     buffer: Buffer,
     filter: Filter,
@@ -93,6 +117,20 @@ impl LogsView {
         container: Option<String>,
         capacity: usize,
     ) -> Self {
+        let mut view = Self::with_source(api, pod, container, |request| {
+            Source::Pod(api.stream_logs_with_capacity(request.clone(), capacity))
+        });
+        view.capacity = capacity;
+        view.buffer = Buffer::new(capacity);
+        view
+    }
+
+    fn with_source(
+        api: &Api,
+        pod: &ObjectRef,
+        container: Option<String>,
+        source: impl FnOnce(&LogRequest) -> Source,
+    ) -> Self {
         let request = LogRequest {
             context: pod.context.clone(),
             namespace: pod.namespace.clone().unwrap_or_default(),
@@ -103,11 +141,13 @@ impl LogsView {
             timestamps: false,
         };
         Self {
-            stream: api.stream_logs_with_capacity(request.clone(), capacity),
+            stream: source(&request),
+            workload: None,
+            open: None,
             request,
-            capacity,
+            capacity: DEFAULT_LOG_CAPACITY,
             seen_generation: None,
-            buffer: Buffer::new(capacity),
+            buffer: Buffer::new(DEFAULT_LOG_CAPACITY),
             filter: Filter::new(),
             filter_text: String::new(),
             filter_error: None,
@@ -140,7 +180,7 @@ impl LogsView {
     #[cfg(test)]
     /// Where the stream is in its life.
     pub(super) fn stream_state(&self) -> StreamState {
-        self.stream.state()
+        self.stream.lines().state()
     }
 
     /// Stops the stream and starts another for `container` and `previous`. What was held belongs
@@ -148,9 +188,18 @@ impl LogsView {
     fn restart(&mut self, api: &Api, container: Option<String>, previous: bool) {
         self.request.container = container;
         self.request.previous = previous;
-        self.stream = api.stream_logs_with_capacity(self.request.clone(), self.capacity);
+        let stream = api.stream_logs_with_capacity(self.request.clone(), self.capacity);
+        self.begin(api, Source::Pod(stream));
+    }
+
+    /// Reads `source` from its start. What is on screen was the old one's.
+    fn begin(&mut self, api: &Api, source: Source) {
+        let look = self.buffer.look().clone();
+        self.stream = source;
+        self.open = None;
         self.seen_generation = None;
         self.buffer = Buffer::new(self.capacity);
+        self.buffer.set_look(look, &self.filter);
         self.mode = Mode::Follow;
         self.jump_to_end = false;
         self.copied = None;
@@ -159,12 +208,13 @@ impl LogsView {
 
     /// Takes the lines that arrived since the last frame. Skips frames where nothing changed.
     fn pull(&mut self) {
-        let generation = self.stream.generation();
+        let generation = self.stream.lines().generation();
         if self.seen_generation == Some(generation) {
             return;
         }
         self.seen_generation = Some(generation);
-        let (lines, dropped) = self.stream.lines_after(self.buffer.last_seq());
+        let (lines, dropped) = self.stream.lines().lines_after(self.buffer.last_seq());
+        self.follow_sources();
         if lines.is_empty() && dropped == 0 {
             return;
         }
@@ -204,12 +254,23 @@ impl LogsView {
     /// state the stream is in.
     pub(super) fn show(&mut self, ui: &mut Ui, cx: &LogsCtx<'_>) {
         self.pull();
+        if self.workload.is_some() {
+            // Pods come and go without a line.
+            self.follow_sources();
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(1));
+        }
         if !ui.ctx().egui_wants_keyboard_input()
             && ui.input(|i| i.key_pressed(egui::Key::W) && i.modifiers.is_none())
         {
             self.wrap = !self.wrap;
         }
-        let state = self.stream.state();
+        if !ui.ctx().egui_wants_keyboard_input()
+            && ui.input(|i| i.key_pressed(egui::Key::J) && i.modifiers.is_none())
+        {
+            self.toggle_json();
+        }
+        let state = self.stream.lines().state();
         let p = cx.theme.palette;
         let margin = Margin::symmetric(24, 0);
         Frame::new().inner_margin(margin).show(ui, |ui| {
@@ -223,7 +284,16 @@ impl LogsView {
             ui.cursor().top(),
             Stroke::new(1.0, p.line),
         );
+        self.workload_note(ui, cx);
         self.body(ui, cx, &state);
+    }
+
+    /// Shows JSON lines as they came, or as a message and fields.
+    fn toggle_json(&mut self) {
+        let mut look = self.buffer.look().clone();
+        look.json = !look.json;
+        self.buffer.set_look(look, &self.filter);
+        self.open = None;
     }
 
     /// The stream's state at the left; at the right Export, Copy visible, Previous instance and
@@ -232,7 +302,9 @@ impl LogsView {
         let p = cx.theme.palette;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            state_pill(ui, &p, state);
+            if !self.workload_pill(ui, &p) {
+                state_pill(ui, &p, state);
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 widgets::button(ui, &p, "Export", false, false)
                     .on_hover_text("Export arrives later");
@@ -244,9 +316,10 @@ impl LogsView {
                     ui.ctx().copy_text(text);
                     self.copied = Some(count);
                 }
-                if widgets::button(ui, &p, "Previous instance", self.request.previous, true)
-                    .on_hover_text("Show the log of the container's previous run")
-                    .clicked()
+                if self.workload.is_none()
+                    && widgets::button(ui, &p, "Previous instance", self.request.previous, true)
+                        .on_hover_text("Show the log of the container's previous run")
+                        .clicked()
                 {
                     let (container, previous) =
                         (self.request.container.clone(), !self.request.previous);
@@ -295,6 +368,13 @@ impl LogsView {
                     self.restart(cx.api, Some(name.clone()), self.request.previous);
                 }
             }
+            self.workload_chips(ui, cx);
+            if widgets::chip(ui, &p, "JSON", self.buffer.look().json)
+                .on_hover_text("Show JSON lines as a message and fields (J)")
+                .clicked()
+            {
+                self.toggle_json();
+            }
             if widgets::chip(ui, &p, "Wrap", self.wrap)
                 .on_hover_text("Wrap long lines (W)")
                 .clicked()
@@ -330,9 +410,13 @@ impl LogsView {
             StreamState::Ended => parts.push("stream ended, lines kept".to_owned()),
             StreamState::Connecting | StreamState::Open | StreamState::Failed(_) => {}
         }
+        let (tail, each) = match self.workload {
+            Some(_) => (lensai_api::WORKLOAD_TAIL, " of each container"),
+            None => (TAIL_LINES, ""),
+        };
         let mut notes = vec![format!(
-            "Started from the last {} lines.",
-            count(u64::from(TAIL_LINES))
+            "Started from the last {} lines{each}.",
+            count(u64::from(tail))
         )];
         if self.buffer.trimmed() > 0 {
             notes.push(format!(
@@ -385,6 +469,9 @@ impl LogsView {
         let theme = &cx.theme;
         let p = theme.palette;
         let empty = self.buffer.line_count() == 0 && !self.buffer.has_marker();
+        if empty && self.workload_card(ui, cx) {
+            return;
+        }
         match state {
             StreamState::Failed(error) if empty => {
                 pad(ui, |ui| failed_card(ui, theme, cx.context, error));
@@ -431,18 +518,29 @@ impl LogsView {
             area = area.vertical_scroll_offset(TO_END);
         }
         let buffer = &self.buffer;
-        let out = if self.wrap {
-            wrapped_list(ui, area, buffer, total, p)
+        let mut clicked = None;
+        let out = if self.wrap || self.open.is_some() {
+            let how = (self.wrap, self.open);
+            let (out, row) = wrapped_list(ui, area, (buffer, total), how, p);
+            clicked = row;
+            out
         } else {
             area.show_rows(ui, ROW_HEIGHT, total, |ui, range| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                 for index in range {
-                    if let Some(row) = buffer.visible_row(index) {
-                        draw_row(ui, p, row);
+                    if let Some(row) = buffer.visible_row(index)
+                        && draw_row(ui, p, row).clicked()
+                    {
+                        clicked = buffer.visible_id(index);
                     }
                 }
             })
         };
+        if clicked.is_some() {
+            // A row is read while it stays where it is.
+            self.pause();
+            self.open = clicked.filter(|row| self.open != Some(*row));
+        }
         if following && !at_end(&out) {
             self.pause();
         }
@@ -456,6 +554,7 @@ impl LogsView {
         for index in 0..self.buffer.visible_len(self.limit()) {
             match self.buffer.visible_row(index) {
                 Some(Row::Line { line, .. }) => {
+                    text.push_str(&self.buffer.look().copied(line));
                     text.push_str(&line.text);
                     lines += 1;
                 }
@@ -478,20 +577,36 @@ impl LogsView {
 fn wrapped_list(
     ui: &mut Ui,
     area: ScrollArea,
-    buffer: &Buffer,
-    total: usize,
+    (buffer, total): (&Buffer, usize),
+    (wrap, open): (bool, Option<u64>),
     p: &Palette,
-) -> ScrollAreaOutput<()> {
+) -> (ScrollAreaOutput<()>, Option<u64>) {
     let width = ui.available_width();
     let glyph = rows::glyph_width(ui);
+    let mut clicked = None;
+    // The row that is opened, and its JSON over several lines.
+    let opened = open.and_then(|id| {
+        let index = buffer.visible_index(id)?;
+        let text = lensai_core::pretty_json(buffer.visible_row(index)?.json()?);
+        Some((index, text))
+    });
     let height_of = |index: usize| {
-        buffer.visible_row(index).map_or(ROW_HEIGHT, |row| {
-            let lines = rows::estimated_lines(row, width, glyph);
-            f32::from(u16::try_from(lines).unwrap_or(u16::MAX)) * rows::LINE_HEIGHT
-                + (ROW_HEIGHT - rows::LINE_HEIGHT)
-        })
+        let under = opened.as_ref().filter(|(at, _)| *at == index);
+        let under = under.map_or(0.0, |(_, text)| {
+            let lines = u16::try_from(text.lines().count()).unwrap_or(u16::MAX);
+            f32::from(lines) * rows::LINE_HEIGHT + 24.0
+        });
+        under
+            + buffer.visible_row(index).map_or(ROW_HEIGHT, |row| {
+                if !wrap {
+                    return ROW_HEIGHT;
+                }
+                let lines = rows::estimated_lines(row, width, glyph);
+                f32::from(u16::try_from(lines).unwrap_or(u16::MAX)) * rows::LINE_HEIGHT
+                    + (ROW_HEIGHT - rows::LINE_HEIGHT)
+            })
     };
-    area.show_viewport(ui, |ui, viewport| {
+    let out = area.show_viewport(ui, |ui, viewport| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         // One pass: the total height, and where the first row in view starts.
         let (mut y, mut first, mut first_y) = (0.0_f32, None, 0.0_f32);
@@ -513,11 +628,24 @@ fn wrapped_list(
             }
             estimated_to += height_of(index);
             if let Some(row) = buffer.visible_row(index) {
-                drawn_to += rows::draw_wrapped_row(ui, p, row);
+                let from = ui.cursor().top();
+                let response = if wrap {
+                    rows::draw_wrapped_row(ui, p, row)
+                } else {
+                    draw_row(ui, p, row)
+                };
+                if response.clicked() {
+                    clicked = buffer.visible_id(index);
+                }
+                if let Some((_, text)) = opened.as_ref().filter(|(at, _)| *at == index) {
+                    rows::draw_open(ui, p, text);
+                }
+                drawn_to += ui.cursor().top() - from;
             }
         }
         ui.add_space((sum - estimated_to).max(0.0));
-    })
+    });
+    (out, clicked)
 }
 
 /// Whether the list shows its last row.
@@ -570,151 +698,6 @@ fn dropped_words(n: u64) -> String {
         format!("{} lines dropped here", count(n))
     };
     format!("{what}: the stream outran the view. Pause, or narrow the filter, to keep every line.")
-}
-
-/// The stream's state as a pill: exhaustive over [`StreamState`] (rule A3). Each names its
-/// subject, the log stream, so it is not read as the pod's freshness (UXR-F2).
-fn state_pill(ui: &mut Ui, p: &Palette, state: &StreamState) {
-    let (tone, text) = match state {
-        StreamState::Connecting => (PillTone::Warn, "Log stream: connecting"),
-        StreamState::Open => (PillTone::Ok, "Log stream: live"),
-        StreamState::Ended => (PillTone::Idle, "Stream ended"),
-        StreamState::Failed(_) => (PillTone::Bad, "Stream failed"),
-    };
-    pill(ui, p, tone, text);
-}
-
-/// A stream that failed before any line arrived: what failed, and what the user can do. Exhaustive
-/// over [`QueryErrorKind`] (rule A3).
-fn failed_card(ui: &mut Ui, theme: &Theme, context: &str, error: &QueryError) {
-    let (tone, icon, title, tail) = match error.kind {
-        QueryErrorKind::Forbidden => (
-            Tone::Warn,
-            theme::icons::LOCK_SIMPLE,
-            "You cannot read these logs".to_owned(),
-            format!(
-                "Your credentials for {context} are not allowed to read this pod's log. This is an RBAC refusal, not an empty log. Ask a cluster admin for the pods/log: get permission, or switch context."
-            ),
-        ),
-        QueryErrorKind::AuthExpired => (
-            Tone::Bad,
-            theme::icons::WARNING,
-            format!("Sign in to {context} again"),
-            "No log lines are shown, because the stream could not be opened.".to_owned(),
-        ),
-        QueryErrorKind::ConnectionFailed => (
-            Tone::Bad,
-            theme::icons::WARNING,
-            format!("Cannot reach {context}"),
-            "No log lines are shown, because the stream could not be opened.".to_owned(),
-        ),
-        QueryErrorKind::NotServed => (
-            Tone::Bad,
-            theme::icons::WARNING,
-            "This cluster does not serve this pod's logs".to_owned(),
-            "The log endpoint is not available, which is not the same as an empty log.".to_owned(),
-        ),
-        QueryErrorKind::BadKubeconfig => (
-            Tone::Bad,
-            theme::icons::WARNING,
-            format!("The kubeconfig entry for {context} cannot be used"),
-            "Fix the entry, then open the context again.".to_owned(),
-        ),
-        QueryErrorKind::Conflict
-        | QueryErrorKind::Refused
-        | QueryErrorKind::Unsupported
-        | QueryErrorKind::Other => (
-            Tone::Bad,
-            theme::icons::WARNING,
-            "The log stream failed".to_owned(),
-            "No log lines are shown, because the stream could not be opened.".to_owned(),
-        ),
-    };
-    let mut lines = Vec::new();
-    if !error.message.is_empty() {
-        lines.push(error.message.clone());
-    }
-    lines.push(tail);
-    states::card(ui, theme, tone, icon, &title, &lines);
-}
-
-/// A stream that failed after lines arrived: the lines stay, and a banner says it stopped.
-fn failure_banner(ui: &mut Ui, theme: &Theme, context: &str, error: &QueryError) {
-    let p = &theme.palette;
-    let what = match error.kind {
-        QueryErrorKind::Forbidden => format!("{context} refused the log stream"),
-        QueryErrorKind::AuthExpired => format!("The session on {context} expired"),
-        QueryErrorKind::ConnectionFailed => format!("The connection to {context} broke"),
-        QueryErrorKind::NotServed => format!("{context} stopped serving the log"),
-        QueryErrorKind::BadKubeconfig => format!("The kubeconfig entry for {context} failed"),
-        QueryErrorKind::Conflict
-        | QueryErrorKind::Refused
-        | QueryErrorKind::Unsupported
-        | QueryErrorKind::Other => "The log stream failed".to_owned(),
-    };
-    Frame::new()
-        .fill(p.bad_soft)
-        .stroke(Stroke::new(1.0, p.bad.gamma_multiply(0.25)))
-        .corner_radius(CornerRadius::same(theme.radii.m))
-        .inner_margin(Margin::symmetric(12, 6))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(
-                RichText::new(format!(
-                    "{what}: {}. The lines below are all that arrived; no more will.",
-                    if error.message.is_empty() {
-                        "no reason given"
-                    } else {
-                        error.message.as_str()
-                    }
-                ))
-                .color(p.ink),
-            );
-        });
-}
-
-/// No line yet, and why that is not an empty log.
-fn empty_card(
-    ui: &mut Ui,
-    theme: &Theme,
-    state: &StreamState,
-    (context, asked): (&str, std::time::SystemTime),
-) {
-    match state {
-        StreamState::Connecting => {
-            // No line has arrived: bars shaped like log lines (time, pod, level, message), and
-            // the label (Wave 18). The log is not empty; it is not here yet.
-            let region = crate::skeleton::Region {
-                what: "the log",
-                from: context,
-                since: Some(asked),
-            };
-            let top = ui.cursor().min;
-            crate::skeleton::label(ui, theme, &region);
-            ui.add_space(8.0);
-            crate::skeleton::log_lines(ui, 10);
-            let rect =
-                egui::Rect::from_min_max(top, ui.cursor().min.max(top + egui::vec2(1.0, 1.0)));
-            crate::skeleton::name_region(ui, rect, &region);
-        }
-        StreamState::Open => states::card(
-            ui,
-            theme,
-            Tone::Quiet,
-            theme::icons::SCROLL,
-            "No lines yet",
-            &["The stream is open and the container has written nothing so far.".to_owned()],
-        ),
-        StreamState::Ended => states::card(
-            ui,
-            theme,
-            Tone::Quiet,
-            theme::icons::SCROLL,
-            "Stream ended with no lines",
-            &["The server closed the log and the container had written nothing.".to_owned()],
-        ),
-        StreamState::Failed(_) => {}
-    }
 }
 
 #[cfg(test)]

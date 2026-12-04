@@ -15,11 +15,17 @@ use super::{context_name, namespace_link, scope_words, text_cell, text_cell_resp
 use crate::shell::{ContentCtx, FilterSpec};
 use crate::theme;
 use egui::{RichText, Ui};
-use lensai_core::{NamespaceScope, ObjectRef, PodRow, QueryResult, ResourceKind, age_since};
+use lensai_api::PodsUsage;
+use lensai_core::{
+    ContextId, NamespaceScope, ObjectRef, PodRow, QueryResult, ResourceKind, age_since,
+};
 use std::cmp::{Ordering, Reverse};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 mod bulk;
+mod usage;
+mod widths;
 
 const CHECK: usize = 0;
 const NAME: usize = 1;
@@ -27,8 +33,10 @@ const NAMESPACE: usize = 2;
 const STATUS: usize = 3;
 const READY: usize = 4;
 const RESTARTS: usize = 5;
-const NODE: usize = 6;
-const AGE: usize = 7;
+const CPU: usize = 6;
+const MEMORY: usize = 7;
+const NODE: usize = 8;
+const AGE: usize = 9;
 
 /// The room both buttons need, right-aligned on their row.
 const TOOLBAR_ROOM: f32 = 640.0;
@@ -40,9 +48,9 @@ const CHECK_WIDTH: f32 = 38.0;
 const MANY_RESTARTS: u32 = 5;
 
 /// The order whole columns drop in when the table is wider than its box (U1: Age, Node, usage
-/// bar, Namespace, Memory, CPU, Restarts, Ready, Status). The list has no usage bar, Memory or
-/// CPU column, so those steps are not here; Name never drops.
-const DROP_ORDER: [usize; 6] = [AGE, NODE, NAMESPACE, RESTARTS, READY, STATUS];
+/// bar, Namespace, Memory, CPU, Restarts, Ready, Status). The list has no usage bar, so that step
+/// is not here; Name never drops.
+const DROP_ORDER: [usize; 8] = [AGE, NODE, NAMESPACE, MEMORY, CPU, RESTARTS, READY, STATUS];
 
 const fn column(title: &'static str, width: Option<f32>, right: bool, optional: bool) -> Column {
     Column {
@@ -55,15 +63,17 @@ const fn column(title: &'static str, width: Option<f32>, right: bool, optional: 
     }
 }
 
-const COLUMNS: [Column; 8] = [
+const COLUMNS: [Column; 10] = [
     column("", Some(CHECK_WIDTH), false, false),
     column("Name", None, false, false),
-    column("Namespace", Some(150.0), false, false),
-    column("Status", Some(170.0), false, false),
-    column("Ready", Some(70.0), true, false),
+    column("Namespace", Some(130.0), false, false),
+    column("Status", Some(150.0), false, false),
+    column("Ready", Some(64.0), true, false),
     column("Restarts", Some(84.0), true, false),
-    column("Node", Some(230.0), false, true),
-    column("Age", Some(76.0), true, true),
+    column("CPU", Some(70.0), true, true),
+    column("Memory", Some(92.0), true, true),
+    column("Node", Some(130.0), false, true),
+    column("Age", Some(64.0), true, true),
 ];
 
 /// What the screen remembers.
@@ -82,6 +92,8 @@ pub(super) struct PodsState {
     pub(super) step: i32,
     /// The checkbox column, the Columns popover and the Delete selected queue.
     pub(super) bulk: bulk::Bulk,
+    /// What the metrics server said about the pods; `None` until it answered.
+    pub(super) usage: Option<Arc<PodsUsage>>,
 }
 
 impl Default for PodsState {
@@ -96,6 +108,7 @@ impl Default for PodsState {
             mode: Mode::Open,
             step: 0,
             bulk: bulk::Bulk::default(),
+            usage: None,
         }
     }
 }
@@ -284,6 +297,7 @@ pub(super) fn show(
                     states::empty_scoped(ui, theme, "pods", place, live);
                 }
             } else {
+                usage::note(ui, theme, state.usage.as_deref());
                 list(ui, ctx, state, rows, (narrowed, live));
             }
         }
@@ -304,6 +318,15 @@ fn no_match(ui: &mut Ui, ctx: &mut ContentCtx<'_>, total: usize) {
     }
 }
 
+fn object_of(pod: &PodRow, context: &ContextId) -> ObjectRef {
+    ObjectRef {
+        context: context.clone(),
+        namespace: Some(pod.namespace.clone()),
+        kind: ResourceKind::Pod,
+        name: pod.name.clone(),
+    }
+}
+
 fn list(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -312,11 +335,13 @@ fn list(
     (narrowed, live): (bool, bool),
 ) {
     let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
-    let shown = visible(rows, (ctx.filter(), by_namespace), state.sort);
+    let mut shown = visible(rows, (ctx.filter(), by_namespace), state.sort);
     if shown.is_empty() {
         no_match(ui, ctx, rows.len());
         return;
     }
+    let used = state.usage.clone();
+    usage::sort(&mut shown, state.sort, used.as_deref());
     let columns = column_plan(ui.available_width(), ctx.view.scope, &state.bulk, narrowed).columns;
     let protected = state.bulk.refused().is_some();
     let dim = !live;
@@ -326,15 +351,15 @@ fn list(
             .collect::<Vec<_>>()
             .iter(),
     );
-    let keys: Vec<bulk::PodKey> = shown
-        .iter()
-        .map(|r| (r.namespace.clone(), r.name.clone()))
-        .collect();
+    let key_of = |r: &&PodRow| (r.namespace.clone(), r.name.clone());
+    let keys: Vec<bulk::PodKey> = shown.iter().map(key_of).collect();
     // The select-all box sits in the header's first cell, drawn over it after the table.
-    let header_cell = egui::Rect::from_min_size(
+    let header = egui::Rect::from_min_size(
         ui.cursor().min,
-        egui::vec2(CHECK_WIDTH, table::HEADER_HEIGHT),
+        egui::vec2(ui.available_width(), table::HEADER_HEIGHT),
     );
+    let header_cell =
+        egui::Rect::from_min_size(header.min, egui::vec2(CHECK_WIDTH, table::HEADER_HEIGHT));
     if state.step != 0 {
         step_selection(ui, state, &shown);
     }
@@ -361,10 +386,10 @@ fn list(
             if let Some(pod) = shown.get(row) {
                 if col == CHECK {
                     check_cell(ui, &mut state.bulk, pod);
+                } else if col == CPU || col == MEMORY {
+                    usage::cell(ui, &ctx.theme, used.as_deref(), (pod, col));
                 } else {
-                    let sent = state
-                        .bulk
-                        .sent_at(&(pod.namespace.clone(), pod.name.clone()));
+                    let sent = state.bulk.sent_at(&key_of(pod));
                     cell(ui, ctx, pod, (col, dim, sent), &mut scope_pick);
                 }
             }
@@ -372,16 +397,14 @@ fn list(
     );
     let object = |row: usize| {
         let (pod, context) = shown.get(row).copied().zip(ctx.view.current)?;
-        Some(ObjectRef {
-            context: context.clone(),
-            namespace: Some(pod.namespace.clone()),
-            kind: ResourceKind::Pod,
-            name: pod.name.clone(),
-        })
+        Some(object_of(pod, context))
     };
     events.menus(ctx.nav, &object, shown.len());
     if !protected {
         select_all(ui, header_cell, &mut state.bulk, &keys);
+    }
+    if !narrowed {
+        state.bulk.widths.grips(ui, &ctx.theme, header, &columns);
     }
     if let Some(namespace) = scope_pick {
         ctx.set_scope(NamespaceScope::One(namespace));
@@ -523,7 +546,7 @@ fn outlined_pill(ui: &mut Ui, p: &theme::Palette, text: &str) {
 
 /// What the table draws: the columns that fit, and what the window was too narrow for.
 struct ColumnPlan {
-    columns: [Column; 8],
+    columns: [Column; 10],
     /// Columns that are on (the scope and the Columns menu) but dropped for width, in the order
     /// they went.
     hidden: Vec<usize>,
@@ -553,6 +576,8 @@ fn column_plan(
     }
     if narrowed {
         table::drop_optional(&mut columns);
+    } else {
+        bulk.widths.apply(&mut columns);
     }
     let hidden = table::drop_by_priority(&mut columns, &DROP_ORDER, width);
     ColumnPlan { columns, hidden }

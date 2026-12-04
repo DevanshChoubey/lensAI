@@ -3,7 +3,7 @@
 use super::Contexts;
 use crate::screens::side_pane::{self, Mode};
 use crate::screens::yaml::Editor;
-use crate::screens::{DetailView, Feeds, PodDetailEvent, PodDetailScreen, Screens};
+use crate::screens::{DetailView, Feeds, LogsPage, PodDetailEvent, PodDetailScreen, Screens};
 use crate::shell::{ContentCtx, NAV_GROUPS, NavItem, ROW_HEIGHT, Screen};
 use crate::theme;
 use egui::{RichText, Ui};
@@ -56,6 +56,8 @@ pub(super) struct Open<'a> {
     pub(super) events: &'a mut Vec<PodDetailEvent>,
     /// The Edit YAML screen, when it is open: it takes the whole slot.
     pub(super) edit: Option<&'a mut Editor>,
+    /// A workload's logs, when they are open: they take the slot too. `true` closes them.
+    pub(super) logs: Option<(&'a mut LogsPage, &'a mut bool)>,
 }
 
 /// The content slot: the selected list screen, or the open
@@ -93,6 +95,10 @@ fn screen(
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(24, 0))
             .show(ui, |ui| crate::screens::yaml::show(ui, ctx, edit, open.api));
+        return;
+    }
+    if let Some((page, close)) = open.logs {
+        *close = page.show(ui, ctx, open.api);
         return;
     }
     // The open pod's detail: beside the Pods list, or (expanded) in its place.

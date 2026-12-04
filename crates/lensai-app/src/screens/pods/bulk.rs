@@ -18,7 +18,12 @@ use std::time::SystemTime;
 pub(super) type PodKey = (String, String);
 
 /// The optional columns the Columns button offers, as (column index, label).
-pub(super) const OPTIONAL: [(usize, &str); 2] = [(super::NODE, "Node"), (super::AGE, "Age")];
+pub(super) const OPTIONAL: [(usize, &str); 4] = [
+    (super::CPU, "CPU"),
+    (super::MEMORY, "Memory"),
+    (super::NODE, "Node"),
+    (super::AGE, "Age"),
+];
 
 /// What the checkbox column, the Columns popover and the delete queue remember.
 #[derive(Debug, Clone, Default)]
@@ -27,6 +32,8 @@ pub(in crate::screens) struct Bulk {
     pub(super) ticked: BTreeSet<PodKey>,
     /// Optional columns the user turned off.
     pub(super) hidden: BTreeSet<usize>,
+    /// The widths the user gave the columns.
+    pub(in crate::screens) widths: super::widths::Widths,
     /// Whether the Columns popover is open.
     pub(super) cols_open: bool,
     /// "Delete selected" was pressed; the app turns it into the queue.
