@@ -12,6 +12,7 @@ use super::side_pane::{self, Mode};
 use super::states::{self, Body};
 use super::table::{self, Column, Sort, TableSpec};
 use super::{context_name, namespace_link, scope_words, text_cell, text_cell_response};
+use crate::screens::name_cell::{self, name_cell};
 use crate::shell::{ContentCtx, FilterSpec};
 use crate::theme;
 use egui::{RichText, Ui};
@@ -185,7 +186,6 @@ pub(super) fn show(
     state: &mut PodsState,
     result: Option<&QueryResult<Vec<PodRow>>>,
     connecting_since: Option<SystemTime>,
-    narrowed: bool,
 ) {
     ctx.list_freshness_line(ui, result, ("pod", "pods"), connecting_since);
     ui.add_space(12.0);
@@ -198,9 +198,6 @@ pub(super) fn show(
             let mut columns = COLUMNS;
             if let Some(namespace) = columns.get_mut(NAMESPACE) {
                 namespace.enabled = matches!(ctx.view.scope, NamespaceScope::All);
-            }
-            if narrowed {
-                table::drop_optional(&mut columns);
             }
             states::loading(
                 ui,
@@ -252,7 +249,7 @@ pub(super) fn show(
             if !rows.is_empty() {
                 // Beside an open pane the list is narrow: the buttons go to the left.
                 let wide = ui.available_width() > TOOLBAR_ROOM;
-                let plan = column_plan(ui.available_width(), ctx.view.scope, &state.bulk, narrowed);
+                let plan = column_plan(ui.available_width(), ctx.view.scope, &state.bulk);
                 let hidden: Vec<&str> = plan.hidden.iter().map(|i| title_of(*i)).collect();
                 ui.horizontal(|ui| bulk::toolbar(ui, theme, &mut state.bulk, wide, &hidden));
                 if let Some(reason) = state.bulk.refused() {
@@ -284,7 +281,7 @@ pub(super) fn show(
                     states::empty_scoped(ui, theme, "pods", place, live);
                 }
             } else {
-                list(ui, ctx, state, rows, (narrowed, live));
+                list(ui, ctx, state, rows, live);
             }
         }
     }
@@ -304,20 +301,14 @@ fn no_match(ui: &mut Ui, ctx: &mut ContentCtx<'_>, total: usize) {
     }
 }
 
-fn list(
-    ui: &mut Ui,
-    ctx: &mut ContentCtx<'_>,
-    state: &mut PodsState,
-    rows: &[PodRow],
-    (narrowed, live): (bool, bool),
-) {
+fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[PodRow], live: bool) {
     let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
     let shown = visible(rows, (ctx.filter(), by_namespace), state.sort);
     if shown.is_empty() {
         no_match(ui, ctx, rows.len());
         return;
     }
-    let columns = column_plan(ui.available_width(), ctx.view.scope, &state.bulk, narrowed).columns;
+    let columns = column_plan(ui.available_width(), ctx.view.scope, &state.bulk).columns;
     let protected = state.bulk.refused().is_some();
     let dim = !live;
     state.bulk.retain_existing(
@@ -530,14 +521,9 @@ struct ColumnPlan {
 }
 
 /// Works out the columns for `width` (U1): the namespace column only when the scope is all,
-/// the ones the user turned off, a list beside a pane, and then whole columns in [`DROP_ORDER`]
+/// the ones the user turned off, and then whole columns in [`DROP_ORDER`]
 /// until the rest fit, so no figure is cut.
-fn column_plan(
-    width: f32,
-    scope: &NamespaceScope,
-    bulk: &bulk::Bulk,
-    narrowed: bool,
-) -> ColumnPlan {
+fn column_plan(width: f32, scope: &NamespaceScope, bulk: &bulk::Bulk) -> ColumnPlan {
     let mut columns = COLUMNS;
     if let Some(namespace) = columns.get_mut(NAMESPACE) {
         namespace.enabled = matches!(scope, NamespaceScope::All);
@@ -550,9 +536,6 @@ fn column_plan(
         if let Some(column) = columns.get_mut(*index) {
             column.enabled = false;
         }
-    }
-    if narrowed {
-        table::drop_optional(&mut columns);
     }
     let hidden = table::drop_by_priority(&mut columns, &DROP_ORDER, width);
     ColumnPlan { columns, hidden }
@@ -608,7 +591,10 @@ fn cell(
     let point_in_time = if dim { p.ink_3 } else { p.ink };
     match col {
         NAME => match sent {
-            None => text_cell(ui, RichText::new(&pod.name).color(p.ink)),
+            None => {
+                let font = name_cell::body(ui);
+                name_cell(ui, &pod.name, font, p.ink);
+            }
             Some(at) => {
                 // U31: the delete was sent; the row stays until the watch confirms it.
                 ui.horizontal(|ui| {

@@ -99,8 +99,8 @@ through and others did not, the confirmation stays open and says how each one en
 the ticks. A protected context has no bulk sync: no tick boxes and no toolbar, since each sync there
 needs its own name typed. Sync each application from its side pane.
 
-The side pane shows the selected object. A single click on a row opens it in the pane. A double
-click, or **Enter**, expands it to the full page. **Esc** closes one thing at a time: first an
+The side pane shows the selected object. It opens at about half the window; drag its left edge to
+resize it. A single click on a row opens it in the pane. A double click, or **Enter**, expands it to the full page. **Esc** closes one thing at a time: first an
 overlay, then the expanded page, then the pane.
 
 Secrets open with their keys and sizes, and no values. **Reveal** shows one key for 60 seconds, after

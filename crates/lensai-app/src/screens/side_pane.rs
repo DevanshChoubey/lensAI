@@ -24,8 +24,11 @@ use egui::{
 };
 use egui_phosphor::regular::{ARROWS_IN_SIMPLE, ARROWS_OUT_SIMPLE};
 
-/// The pane's width until it is dragged (the mock's `--pw:380px`).
-pub(crate) const DEFAULT_WIDTH: f32 = 380.0;
+/// The pane's share of the window until it is dragged (owner request 2026-12-05: "about 50%").
+const DEFAULT_SHARE: f32 = 0.5;
+/// The least the list keeps beside a pane nobody dragged: a pod's whole name and its status. Where
+/// the room is under twice this, the two halve it.
+const LIST_ROOM: f32 = 440.0;
 /// Narrowest the pane may be dragged.
 pub(crate) const MIN_WIDTH: f32 = 320.0;
 /// The most of the available width the pane may take (the mock's `r.width*0.8`; owner request
@@ -179,10 +182,12 @@ pub(crate) fn clamp_width(width: f32, room: f32) -> f32 {
     width.min(room * MAX_SHARE).max(MIN_WIDTH)
 }
 
-/// The width the pane was last dragged to this session, or the default.
-#[cfg(test)]
-pub(crate) fn stored_width(ctx: &egui::Context) -> f32 {
-    dragged_width(ctx).unwrap_or(DEFAULT_WIDTH)
+/// The width a pane nobody dragged takes of `room` points, in a window `window` points wide.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn default_width(window: f32, room: f32) -> f32 {
+    (window * DEFAULT_SHARE)
+        .min(room - LIST_ROOM)
+        .max(room * DEFAULT_SHARE)
 }
 
 /// The width the pane was dragged to this session, if it was.
@@ -266,8 +271,9 @@ pub(crate) fn begin_wanting(ui: &Ui, mode: Mode, wanted: f32) -> Split {
         };
     }
     let dragged = dragged_width(ui.ctx());
+    let window = ui.ctx().content_rect().width();
     let width = clamp_width(
-        dragged.unwrap_or_else(|| DEFAULT_WIDTH.max(wanted)),
+        dragged.unwrap_or_else(|| default_width(window, full.width()).max(wanted)),
         full.width(),
     );
     let pane = Rect::from_min_max(pos2(full.right() - width, full.top()), full.max);
@@ -382,7 +388,9 @@ impl Split {
             .interact(strip, id, Sense::drag())
             .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
         response.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, "Resize the pane"));
+        // A press that moves nothing is not a resize: the pane keeps following the window.
         if response.dragged()
+            && response.drag_delta() != egui::Vec2::ZERO
             && let Some(pointer) = response.interact_pointer_pos()
         {
             let room = self.pane.right() - self.list.map_or(self.pane.left(), |l| l.left());

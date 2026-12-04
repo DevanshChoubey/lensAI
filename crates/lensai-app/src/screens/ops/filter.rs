@@ -91,8 +91,8 @@ pub(super) fn name_sub(name: &str, sub: String) -> Cell {
 pub(super) fn draw_name_sub(ui: &mut Ui, theme: &crate::theme::Theme, name: &str, sub: &str) {
     let p = theme.palette;
     ui.horizontal(|ui| {
-        let name = RichText::new(name).font(crate::theme::semibold_font(13.0));
-        ui.add(egui::Label::new(name.color(p.ink)).selectable(false));
+        let font = crate::theme::semibold_font(13.0);
+        crate::screens::name_cell::name_cell(ui, name, font, p.ink);
         crate::screens::text_cell(ui, RichText::new(sub).size(12.0).color(p.ink_3));
     });
 }

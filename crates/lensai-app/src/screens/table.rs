@@ -83,23 +83,6 @@ pub(super) struct Column {
     pub optional: bool,
 }
 
-/// How much of its width a fixed column keeps beside a side pane: the mock's table sizes its
-/// columns to their content there (`.split .t td{padding:7px 8px}`), which leaves the name more.
-const NARROWED_KEEP: f32 = 0.8;
-
-/// Prepares the columns for a list beside a side pane (the mock's `.split .t .opt`): optional
-/// columns go and the fixed ones tighten, so the flexible name column keeps more of the room.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub(super) fn drop_optional(columns: &mut [Column]) {
-    for column in columns.iter_mut() {
-        if column.optional {
-            column.enabled = false;
-        } else if let Some(width) = column.width.as_mut() {
-            *width *= NARROWED_KEEP;
-        }
-    }
-}
-
 /// Drops whole columns, in the order `order` names them, until the enabled ones fit `width`
 /// (Wave 19, U1). A column is never narrowed or cut, so no figure is ever clipped; the flexible
 /// column counts at its minimum. Returns the columns it turned off, in the order they went, for
@@ -254,7 +237,9 @@ pub(super) fn scroll_row_into_view(ui: &Ui, id: &str, index: usize) {
     let mut scroll = egui::scroll_area::State::load(ui.ctx(), id).unwrap_or_default();
     let height = row_height(ui.ctx());
     let top = height * f32::from(u16::try_from(index).unwrap_or(u16::MAX));
-    let view = (ui.available_height() - HEADER_HEIGHT).max(height);
+    // The line under a list beside a pane takes some of the height (`beside_pane`).
+    let view =
+        (ui.available_height() - HEADER_HEIGHT - super::beside_pane::NOTE_HEIGHT).max(height);
     if top < scroll.offset.y {
         scroll.offset.y = top;
     } else if top + height > scroll.offset.y + view {
@@ -334,6 +319,9 @@ pub(super) fn show_titled(
                     let right = spec.columns.get(*col).is_some_and(|c| c.right);
                     cell_ui(ui, cell_rect, right, |ui| cell(ui, row, *col));
                 }
+                // A cell moves the cursor to its own bottom: the next row starts under this one
+                // whatever its last cell was.
+                ui.advance_cursor_after_rect(rect);
             }
         });
     events

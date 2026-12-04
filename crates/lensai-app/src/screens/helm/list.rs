@@ -3,9 +3,11 @@
 //! virtualised by the shared table (rule D10). A release whose Secret did not decode is listed
 //! after the rows from its name only, with "unknown" for everything the Secret would have said.
 
+use crate::screens::beside_pane;
+use crate::screens::name_cell::name_cell;
 use crate::screens::pill::{PillTone, pill};
 use crate::screens::table::{self, Column, Sort, TableSpec};
-use crate::screens::{text_cell, text_cell_response};
+use crate::screens::text_cell;
 use crate::shell::ContentCtx;
 use crate::shell::matches_any;
 use crate::theme;
@@ -120,7 +122,7 @@ pub(super) fn show(
 ) -> Picked {
     let mut columns = columns();
     if narrowed {
-        table::drop_optional(&mut columns);
+        beside_pane::fit_columns(ui, &ctx.theme, &mut columns);
     }
     let spec = TableSpec {
         id: "helm-table",
@@ -197,13 +199,7 @@ fn row_cell(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &ReleaseRow, col: usize) {
     };
     match col {
         RELEASE => {
-            text_cell_response(
-                ui,
-                RichText::new(&row.name)
-                    .font(theme::semibold_font(13.0))
-                    .color(p.ink),
-            )
-            .on_hover_text(&row.name);
+            name_cell(ui, &row.name, theme::semibold_font(13.0), p.ink);
         }
         NAMESPACE => text_cell(ui, RichText::new(&row.namespace).color(p.ink)),
         CHART => or_unknown(ui, row.chart_label()),
