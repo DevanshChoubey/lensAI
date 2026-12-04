@@ -1421,7 +1421,7 @@ The list under the field now lines up with the field's right end, as built in Wa
 
 ## Wave 24: actions, workload logs, usage columns, copy files, debug containers (2026-12-05)
 
-The owner asked for these five on 2026-12-05. **Waiting for the owner's approval of this mock**; no screen is built before it.
+The owner asked for these five on 2026-12-05 and **approved every row below, with the three decisions, on 2026-12-05**.
 Block "Wave 24 (2026-12-05)" in `index.html`. One mock-only key, `w24`, opens each state (the list is `W24_STATES`; also in
 the Mock states panel), for example `#w24=del-ns`. Shots in `design/mock-shots-w24/`.
 
@@ -1445,11 +1445,11 @@ the Mock states panel), for example `#w24=del-ns`. Shots in `design/mock-shots-w
 | D1 | Debug container: image and whose processes it sees, then the confirmation. It cannot be removed from the pod, and the confirmation says so | `dbg`, `dbg-sure` | 17, 18 |
 | D2 | Refused, starting, image not pulled, shell open | `dbg-denied`, `dbg-wait`, `dbg-pull`, `dbg-open` | 19, 20 |
 
-Owner decisions (recommendation first):
+Owner decisions (approved 2026-12-05):
 
-1. Deleting a namespace needs its name typed on every context. Alternative: only a normal confirmation.
-2. Column widths are remembered between starts. Alternative: until the app quits, as the panes do.
-3. Nodes and custom resource definitions get no Delete: both take much more with them than one object. Alternative: offer
+1. Deleting a namespace needs its name typed on every context. Not chosen: only a normal confirmation.
+2. Column widths are remembered between starts. Not chosen: until the app quits, as the panes do.
+3. Nodes and custom resource definitions get no Delete: both take much more with them than one object. Not chosen: offer
    both, with the name typed.
 
 ## Limitations of the mock
