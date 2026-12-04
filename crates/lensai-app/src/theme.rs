@@ -6,8 +6,8 @@
 //! and applies both themes to an egui context, and [`apply`] applies one.
 
 use egui::{
-    Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Shadow,
-    Stroke, Style, TextStyle, Vec2, Visuals,
+    Color32, Context, CornerRadius, CursorIcon, FontData, FontDefinitions, FontFamily, FontId,
+    Margin, Shadow, Stroke, Style, TextStyle, Vec2, Visuals,
 };
 use egui_phosphor::Variant;
 use std::collections::BTreeMap;
@@ -45,6 +45,7 @@ pub mod icons {
         SPARKLE, SQUARES_FOUR, STACK, STACK_SIMPLE, SUN, TERMINAL_WINDOW, TOOLBOX, TRASH, USERS,
         WARNING, X,
     };
+    pub use egui_phosphor::regular::{ARROWS_IN_SIMPLE, ARROWS_OUT_SIMPLE, MINUS, SQUARE};
 }
 
 /// A colour from `0xRRGGBB`.
@@ -251,27 +252,31 @@ pub const CONTEXT_COLORS: [Color32; lensai_core::COLOR_SLOTS] = [
 /// Text on a context's coloured badge (`.ring-av .av{color:#fff}`), the same in both themes.
 pub const CONTEXT_INK: Color32 = rgb(0x00FF_FFFF);
 
-/// Corner radii in points (`--r-s`, `--r-m`, `--r-l`, `--r-xl`).
+/// Corner radii in points (`--r-s`, `--r-m`, `--r-l`, `--r-xl`, and the pill).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Radii {
-    /// `--r-s`: 5.
+    /// `--r-s`: 6 (Wave 22, Y5).
     pub s: u8,
-    /// `--r-m`: 7.
+    /// `--r-m`: 8.
     pub m: u8,
-    /// `--r-l`: 10.
+    /// `--r-l`: 12.
     pub l: u8,
-    /// `--r-xl`: 14, the sheet's top-left corner.
+    /// `--r-xl`: 16, the sheet's top-left corner.
     pub xl: u8,
+    /// The pill (`border-radius:999px`): fully round buttons and fields. egui's corner radius is
+    /// a `u8`, and it clamps a radius to half the shorter side, so the largest value is "999".
+    pub pill: u8,
 }
 
 impl Radii {
     /// The mock's radii.
     pub const fn mock() -> Self {
         Self {
-            s: 5,
-            m: 7,
-            l: 10,
-            xl: 14,
+            s: 6,
+            m: 8,
+            l: 12,
+            xl: 16,
+            pill: u8::MAX,
         }
     }
 }
@@ -454,6 +459,9 @@ fn style_for(theme: &Theme) -> Style {
     visuals.window_corner_radius = CornerRadius::same(r.l);
     visuals.menu_corner_radius = CornerRadius::same(r.m);
     visuals.hyperlink_color = p.accent;
+    // Wave 22, Y7: a hand over buttons, checkboxes and selectable labels; egui leaves disabled ones
+    // and plain text on the arrow. Custom widgets: see `hand_over_clickables`.
+    visuals.interact_cursor = Some(CursorIcon::PointingHand);
     visuals.warn_fg_color = p.warn;
     visuals.error_fg_color = p.bad;
     visuals.override_text_color = None;
@@ -503,6 +511,46 @@ fn style_for(theme: &Theme) -> Style {
     style.spacing.indent = s.indent;
     style.spacing.window_margin = Margin::same(s.window_margin);
     style
+}
+
+/// Id of the list of widgets that act but keep the arrow (see [`keep_arrow`]).
+const KEEP_ARROW: &str = "keep-arrow-ids";
+
+/// Marks a widget as one that senses clicks or drags but is not a control (the bar's empty
+/// space that moves the window), so [`hand_over_clickables`] leaves the arrow over it. Call it
+/// each frame the widget is drawn.
+pub fn keep_arrow(ctx: &Context, id: egui::Id) {
+    ctx.data_mut(|d| {
+        let ids = d.get_temp_mut_or_default::<Vec<egui::Id>>(egui::Id::new(KEEP_ARROW));
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    });
+}
+
+/// The hand pointer for custom widgets (Wave 22, Y7). egui's `interact_cursor` only reaches its
+/// own `Button`; a row or tile drawn by hand with `Sense::click()` gets no hand from it. Call
+/// this once at the end of every frame: when the pointer is over an enabled widget that senses
+/// clicks, and nothing has chosen a cursor (a text field says text, a resize handle says
+/// resize, a link says hand), the hand is set. Disabled widgets and plain text keep the arrow.
+pub fn hand_over_clickables(ctx: &Context) {
+    let keep: Vec<egui::Id> = ctx
+        .data_mut(|d| d.remove_temp::<Vec<egui::Id>>(egui::Id::new(KEEP_ARROW)))
+        .unwrap_or_default();
+    if ctx.output(|o| o.cursor_icon) != CursorIcon::Default {
+        return;
+    }
+    let hovered: Vec<egui::Id> =
+        ctx.viewport(|v| v.interact_widgets.hovered.iter().copied().collect());
+    let acts = hovered.into_iter().any(|id| {
+        !keep.contains(&id)
+            && ctx
+                .read_response(id)
+                .is_some_and(|r| r.enabled() && r.sense.senses_click())
+    });
+    if acts {
+        ctx.set_cursor_icon(CursorIcon::PointingHand);
+    }
 }
 
 /// Apply `theme` to the egui theme slot it belongs to (dark or light). If that slot is the one in
@@ -578,135 +626,4 @@ pub fn install(ctx: &Context) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    // provenance: derived from design/mock/index.html :root (the design contract, rule F5)
-    #[test]
-    fn light_tokens_match_the_mock() {
-        let p = Palette::light();
-        assert_eq!(p.chrome, Color32::from_rgb(0xF5, 0xF6, 0xF8));
-        assert_eq!(p.ink, Color32::from_rgb(0x0F, 0x14, 0x19));
-        assert_eq!(p.accent, Color32::from_rgb(0xB0, 0x23, 0x6C));
-        assert_eq!(p.ok, Color32::from_rgb(0x14, 0x7A, 0x4E));
-        assert_eq!(p.bad_soft, Color32::from_rgb(0xFC, 0xE8, 0xE6));
-    }
-
-    // provenance: derived from design/mock/index.html :root[data-theme="dark"] (rule F5)
-    #[test]
-    fn dark_tokens_match_the_mock() {
-        let p = Palette::dark();
-        assert!(p.dark);
-        assert_eq!(p.sheet, Color32::from_rgb(0x12, 0x15, 0x19));
-        assert_eq!(p.accent, Color32::from_rgb(0xF2, 0x7A, 0xB9));
-        assert_eq!(p.accent_line, Color32::from_rgb(0x5A, 0x2A, 0x45));
-        assert_eq!(p.info, Color32::from_rgb(0x7D, 0xB2, 0xEC));
-    }
-
-    // provenance: derived from design/mock/index.html, Wave 19 block (U4): the dark `--bad` is
-    // #EF8A6B with `--bad-soft` #341A10; the light ones are unchanged.
-    #[test]
-    fn dark_bad_moves_off_the_accent_and_light_bad_stays() {
-        assert_eq!(Palette::dark().bad, Color32::from_rgb(0xEF, 0x8A, 0x6B));
-        assert_eq!(
-            Palette::dark().bad_soft,
-            Color32::from_rgb(0x34, 0x1A, 0x10)
-        );
-        assert_eq!(Palette::light().bad, Color32::from_rgb(0xC0, 0x35, 0x2B));
-    }
-
-    // provenance: derived from the mock's `--c19-0..7` (light, then dark) and the selected row rule
-    // `background:var(--sheet-3)` with `inset 3px 0 0 var(--accent)`.
-    #[test]
-    fn selection_and_series_tokens_match_the_mock() {
-        let (l, d) = (Palette::light(), Palette::dark());
-        assert_eq!(l.selected_fill(), l.sheet_3);
-        assert_eq!(d.selected_bar(), d.accent);
-        assert!((SELECTED_BAR_WIDTH - 3.0).abs() < f32::EPSILON);
-        assert_eq!(l.series_color(0), Color32::from_rgb(0x25, 0x63, 0xA6));
-        assert_eq!(l.series_color(7), Color32::from_rgb(0x7A, 0x6A, 0x55));
-        assert_eq!(d.series_color(2), Color32::from_rgb(0xA9, 0x94, 0xF0));
-        assert_eq!(d.series_color(7), Color32::from_rgb(0xC2, 0xB3, 0x9C));
-        assert_eq!(
-            l.series_color(8),
-            l.series_color(0),
-            "the ninth series starts again"
-        );
-        assert!(!series_dashed(0) && series_dashed(1) && !series_dashed(2));
-    }
-
-    // provenance: derived from the brief for U4: a categorical palette with no red or pink. A hue
-    // is red or pink when red clearly leads both other channels (r > g + 60 and r > b + 60; the brown #8A5A00 leads by 48) or
-    // red and blue both lead green by 60 (magenta); each mock colour is checked by that hand rule.
-    #[test]
-    fn no_series_colour_is_red_or_pink() {
-        for p in [Palette::light(), Palette::dark()] {
-            for c in p.series() {
-                let (r, g, b) = (i32::from(c.r()), i32::from(c.g()), i32::from(c.b()));
-                assert!(!(r > g + 60 && r > b + 60), "{c:?} is red");
-                assert!(!(r > g + 60 && b > g + 60), "{c:?} is pink");
-            }
-        }
-    }
-
-    // provenance: derived from the CONTEXTS array and :root radii/shadows in design/mock/index.html
-    #[test]
-    fn context_colours_radii_and_shadows_match_the_mock() {
-        assert_eq!(CONTEXT_COLORS[2], Color32::from_rgb(0xA3, 0x16, 0x6F));
-        assert_eq!(
-            Radii::mock(),
-            Radii {
-                s: 5,
-                m: 7,
-                l: 10,
-                xl: 14
-            }
-        );
-        // --sh-1 light: rgba(15,20,25,.05) -> alpha 0.05 * 255 = 12.75 -> 13
-        let sh = Shadows::light().sh_1;
-        assert_eq!((sh.offset, sh.blur, sh.color.a()), ([0, 1], 2, 13));
-    }
-
-    #[test]
-    fn apply_sets_the_surfaces_from_the_palette() {
-        let ctx = Context::default();
-        install(&ctx);
-        let dark = ctx.style_of(egui::Theme::Dark);
-        assert_eq!(dark.visuals.panel_fill, Palette::dark().chrome);
-        assert_eq!(dark.visuals.selection.bg_fill, Palette::dark().accent);
-        let light = ctx.style_of(egui::Theme::Light);
-        assert_eq!(light.visuals.window_fill, Palette::light().sheet);
-        assert_eq!(light.text_styles[&TextStyle::Body].size, 13.0);
-    }
-
-    #[test]
-    fn fonts_put_geist_first_and_keep_the_egui_fallback() {
-        let fonts = font_definitions();
-        let prop = &fonts.families[&FontFamily::Proportional];
-        assert_eq!(prop.first().map(String::as_str), Some("geist"));
-        assert!(prop.len() > 2, "egui default fonts stay as fallback");
-        let mono = &fonts.families[&FontFamily::Monospace];
-        assert_eq!(mono.first().map(String::as_str), Some("geist-mono"));
-        assert!(
-            fonts
-                .families
-                .contains_key(&FontFamily::Name(PHOSPHOR_FILL.into()))
-        );
-    }
-
-    #[test]
-    fn medium_is_its_own_family_with_the_fallback_behind_it() {
-        // provenance: observed: design/mock/index.html, `.set-row` names and `.btn` are
-        // `font-weight:500`; docs/plans/decisions.md "Geist Medium" row adds the weight.
-        let fonts = font_definitions();
-        let medium = &fonts.families[&FontFamily::Name(MEDIUM.into())];
-        assert_eq!(medium.first().map(String::as_str), Some(MEDIUM));
-        assert!(medium.iter().any(|name| name == "geist"));
-        assert_eq!(medium_font(13.0).family, FontFamily::Name(MEDIUM.into()));
-        assert_ne!(GEIST_MEDIUM, GEIST_REGULAR);
-        assert!(
-            GEIST_MEDIUM.len() > 1000,
-            "the embedded file is a real font"
-        );
-    }
-}
+mod tests;

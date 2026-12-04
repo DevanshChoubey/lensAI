@@ -1,4 +1,4 @@
-//! The list filter (Wave 14, the mock's `lfField`): one field per list screen, in the header row.
+//! The list filter (Wave 14, the mock's `lfField`): one field per list screen, in the top bar.
 //! `/` puts the cursor in it; Esc clears it, and a second Esc leaves it, so a third reaches the
 //! list (the side pane). While it has text it is tinted and shows "N of M" and a clear button.
 //!
@@ -7,12 +7,12 @@
 //! draws (rule C5: the counts are the rows the screen holds).
 //!
 //! Since Wave 20 the field is also the namespace control: it draws the namespace tokens, and the
-//! namespace list under it, with [`ns_field`] (shared with the header, for a screen with no list
+//! namespace list under it, with [`ns_field`] (shared with the shell, for a screen with no list
 //! filter).
 
 use super::scope::ns_field;
 use crate::theme::Theme;
-use egui::{Align, Id, Layout, Rect, Ui, UiBuilder};
+use egui::{Id, Rect, Ui};
 
 /// What the field says about the list it filters.
 #[derive(Debug, Clone, Copy)]
@@ -46,33 +46,35 @@ pub fn matches_any<'a>(filter: &str, fields: impl IntoIterator<Item = &'a str>) 
             .any(|field| field.to_lowercase().contains(&needle))
 }
 
-/// Below this much room in the header row the field goes under it, at the top of the list.
-const MIN_ROOM: f32 = ns_field::MIN_WIDTH;
-
 /// Where a `/` press waits for the field.
 const FOCUS: &str = "list-filter-focus";
+/// The pass a list filter was last drawn in.
+const DRAWN: &str = "list-filter-drawn";
 
 /// Asks the list filter drawn this frame for the keyboard (the `/` key).
 pub fn request_focus(ctx: &egui::Context) {
     ctx.data_mut(|d| d.insert_temp(Id::new(FOCUS), true));
 }
 
-/// Drops a `/` press no field took (a screen without one), so it does not focus a later one. It
-/// is called once a frame after the screen is drawn, so it also finishes the frame's bookkeeping
-/// for the namespace field: a screen that changed between having a list filter and not drew one
-/// field too many or too few, and draws again.
-pub fn forget_focus(ctx: &egui::Context) {
+/// Drops a `/` press no field took (a screen without one), so it does not focus a later one. The
+/// shell calls it once a frame, after the screen is drawn.
+pub(super) fn forget_focus(ctx: &egui::Context) {
     ctx.data_mut(|d| d.remove_temp::<bool>(Id::new(FOCUS)));
-    ns_field::settle(ctx);
 }
 
-fn take_focus(ctx: &egui::Context) -> bool {
+/// Whether a list filter was drawn this pass.
+pub(super) fn drawn_now(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<u64>(Id::new(DRAWN)))
+        .is_some_and(|pass| pass == ctx.cumulative_pass_nr())
+}
+
+pub(super) fn take_focus(ctx: &egui::Context) -> bool {
     ctx.data_mut(|d| d.remove_temp::<bool>(Id::new(FOCUS)))
         .unwrap_or(false)
 }
 
-/// Draws the field into `free` (the header row's room left of the state) or, without enough
-/// room, into `ui` itself. Returns the right edge it took in the row, if it drew there, and
+/// Draws the field at the right end of `free` (the top bar's room left of the freshness pill) or,
+/// without a bar, at the top of the list. Returns the left edge of what it drew in the bar, and
 /// whether `↓` or `Enter` moved from the field to the rows (only with [`FilterSpec::to_rows`]).
 pub(super) fn show(
     ui: &mut Ui,
@@ -81,25 +83,23 @@ pub(super) fn show(
     (id, text): (Id, &mut String),
     spec: &FilterSpec<'_>,
 ) -> (Option<f32>, bool) {
-    ns_field::mark_filter_drawn(ui.ctx());
-    if let Some(free) = free.filter(|r| r.width() >= MIN_ROOM) {
-        let mut row = ui.new_child(
-            UiBuilder::new()
-                .max_rect(free)
-                .layout(Layout::left_to_right(Align::Center)),
-        );
-        row.set_clip_rect(free);
-        let width = free.width().clamp(ns_field::MIN_WIDTH, ns_field::MAX_WIDTH);
-        let down = field(&mut row, theme, width, (id, text), spec);
-        (Some(row.min_rect().right()), down)
-    } else {
-        let width = ui
-            .available_width()
-            .clamp(ns_field::MIN_WIDTH, ns_field::MAX_WIDTH);
-        let down = field(ui, theme, width, (id, text), spec);
-        ui.add_space(8.0);
-        (None, down)
-    }
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.ctx().data_mut(|d| d.insert_temp(Id::new(DRAWN), pass));
+    let info = ns_field::Info {
+        noun: spec.noun,
+        shown: spec.shown,
+        total: spec.total,
+        by_namespace: spec.by_namespace,
+        hint: hint(spec),
+        to_rows: spec.to_rows,
+    };
+    let in_bar = free.is_some();
+    let free = free.unwrap_or_else(|| {
+        let size = egui::vec2(ui.available_width(), super::bar::CONTROL);
+        ui.allocate_exact_size(size, egui::Sense::hover()).0
+    });
+    let out = ns_field::show(ui, theme, free, (id, text), Some(&info));
+    (in_bar.then_some(out.left), out.down)
 }
 
 /// The placeholder: the screen's own, or the Wave 14 wording.
@@ -109,30 +109,4 @@ fn hint<'a>(spec: &FilterSpec<'a>) -> &'a str {
     } else {
         "Filter by name"
     })
-}
-
-/// The one field: the namespace tokens, the text and the namespace list ([`ns_field`]).
-fn field(
-    ui: &mut Ui,
-    theme: &Theme,
-    width: f32,
-    (id, text): (Id, &mut String),
-    spec: &FilterSpec<'_>,
-) -> bool {
-    let info = ns_field::Info {
-        noun: spec.noun,
-        shown: spec.shown,
-        total: spec.total,
-        by_namespace: spec.by_namespace,
-        hint: hint(spec),
-        to_rows: spec.to_rows,
-    };
-    let look = ns_field::Look {
-        palette: &theme.palette,
-        radius: theme.radii.m,
-        width,
-        focus_text: take_focus(ui.ctx()),
-        plain: ns_field::standalone_now(ui.ctx()),
-    };
-    ns_field::show(ui, &look, (id, text), Some(&info)).down
 }

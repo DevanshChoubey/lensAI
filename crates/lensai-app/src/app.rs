@@ -24,10 +24,12 @@ mod forward_entry;
 mod helm_values;
 mod hints;
 mod keys;
+mod object_tabs;
 mod overlays;
 mod problems;
 mod rereading;
 mod services;
+mod session;
 mod subject;
 mod terminals;
 mod title;
@@ -110,8 +112,14 @@ struct Running {
     /// The open pod detail, shown in the Pods slot. Dropping it drops its reads and its events
     /// watch (rule D4): leaving Pods or switching context does.
     detail: Option<PodDetailScreen>,
+    /// Which tab the content is drawn for (see [`object_tabs`]).
+    object_tabs: object_tabs::ObjectTabs,
     /// What the app last saw of each context it opened, for the rail's rings.
     last_seen: BTreeMap<ContextId, RailStatus>,
+    /// The sessions of the contexts out of view that still watch (Wave 21 X5).
+    parked: BTreeMap<ContextId, session::Parked>,
+    /// When each context that was paused had its watches dropped.
+    paused_since: session::PausedSince,
     /// The confirmation dialog and the toast after it.
     confirm: Confirmations,
     /// Contexts marked protected. There is no settings source yet, so this stays empty unless the
@@ -178,7 +186,10 @@ impl App {
                     palette_keys: Vec::new(),
                     screens: Screens::new(),
                     detail: None,
+                    object_tabs: object_tabs::ObjectTabs::default(),
                     last_seen: BTreeMap::new(),
+                    parked: BTreeMap::new(),
+                    paused_since: BTreeMap::new(),
                     confirm: Confirmations::new(),
                     protected: BTreeSet::new(),
                     w4: wave4::Wave4::default(),
@@ -256,70 +267,16 @@ impl App {
         }
     }
 
-    /// Asks for the instances of `crd` as the Custom resources screen will (tests only: that
-    /// screen is a placeholder until its task lands).
-    #[cfg(test)]
-    pub(crate) fn watch_custom_for_test(&mut self, crd: lensai_core::CrdKind) {
-        if let Mode::Running(running) = &mut self.mode {
-            running.w4.want_custom(Some(crd));
-        }
-    }
-
-    /// The open operator confirmation's verb (tests only).
-    #[cfg(test)]
-    pub(crate) fn ops_dialog(&self) -> Option<String> {
-        match &self.mode {
-            Mode::Unavailable(_) => None,
-            Mode::Running(r) => r.confirm.ops_open().map(str::to_owned),
-        }
-    }
-
-    /// The names the open bulk sync confirmation lists, in order (tests only).
-    #[cfg(test)]
-    pub(crate) fn ops_bulk(&self) -> Option<Vec<String>> {
-        match &self.mode {
-            Mode::Unavailable(_) => None,
-            Mode::Running(r) => r.confirm.ops_bulk(),
-        }
-    }
-
-    /// Hands `request` over as an operator screen would (tests only: the backstops behind controls
-    /// a screen no longer draws).
-    #[cfg(test)]
-    pub(crate) fn request_ops(&mut self, request: crate::screens::ops::OpsRequest) {
-        match &mut self.mode {
-            Mode::Unavailable(_) => {}
-            Mode::Running(r) => {
-                r.ops_request(request);
-            }
-        }
-    }
-
-    /// The screen on show (tests only).
-    #[cfg(test)]
-    pub(crate) fn current_nav(&self) -> Option<crate::shell::NavItem> {
-        match &self.mode {
-            Mode::Unavailable(_) => None,
-            Mode::Running(r) => Some(r.shell.current()),
-        }
-    }
-
-    /// What the screens and the confirmations remember, as `Debug` prints it (tests only: it
-    /// must never hold a secret value, rule D7).
-    #[cfg(test)]
-    pub(crate) fn state_debug(&self) -> String {
-        match &self.mode {
-            Mode::Unavailable(message) => message.clone(),
-            Mode::Running(r) => format!("{:?} {:?}", r.screens, r.confirm),
-        }
-    }
-
     /// Draws one frame into `ui`.
     pub fn show(&mut self, ui: &mut Ui) {
         match &mut self.mode {
             Mode::Unavailable(message) => unavailable_window(ui, message),
             Mode::Running(running) => running.show(ui),
         }
+        // Last, over everything: the window has no system frame (Wave 22 Y4), and the hand pointer
+        // goes by what the frame drew (Y7).
+        crate::shell::window_frame::resize_zones(ui.ctx());
+        theme::hand_over_clickables(ui.ctx());
     }
 }
 
@@ -368,6 +325,7 @@ impl Running {
     )]
     fn show(&mut self, ui: &mut Ui) {
         let now = self.clock.now();
+        self.tick_sessions(ui.ctx());
         let (session_rows, terminal_notes) = self.begin_frame(ui, now);
         if self.w7_gate(ui) {
             return;
@@ -382,6 +340,8 @@ impl Running {
         let w6 = self.w6.feeds(screen_now, now, &latest6);
         let w7_frame = self.w7_frame(ui, &views);
         let mut w7_out = wave7::Out::default();
+        let drawn = self.current.clone();
+        crate::menu::set_context(ui.ctx(), drawn.as_ref());
         let bar = self.hint_bar(ui, &views);
         let screens = &mut self.screens;
         let api = &self.api;
@@ -450,20 +410,24 @@ impl Running {
                 edit,
             };
             dock.show(ui, ctx);
-            w7.draw(ui, &w7_frame, &mut w7_out, |ui| {
-                sheet(ui, ctx, &load_state, &results, started, screens, open);
+            let theme = ctx.theme;
+            crate::shell::sheet(ui, &theme, |ui| {
+                w7.draw(ui, &w7_frame, &mut w7_out, |ui| {
+                    sheet(ui, ctx, &load_state, &results, started, screens, open);
+                });
             });
         });
         self.apply_w7(w7_out);
-        self.settle(ui, events, detail_events, &views, bar);
+        self.settle(ui, (drawn, events, detail_events), &views, bar);
     }
 
-    /// Applies what the screens asked for this frame, then draws the dialogs and overlays.
+    /// Applies what the screens asked for this frame, then draws the dialogs and overlays. `drawn`
+    /// is the context the screens were drawn for: once another is open, what they asked for is
+    /// dropped, because it named that context's objects (rule A5).
     fn settle(
         &mut self,
         ui: &mut Ui,
-        events: Vec<ShellEvent>,
-        detail_events: Vec<PodDetailEvent>,
+        (drawn, events, detail_events): (Option<ContextId>, Vec<ShellEvent>, Vec<PodDetailEvent>),
         views: &[ContextView],
         bar: Option<ShellEvent>,
     ) {
@@ -471,10 +435,14 @@ impl Running {
             ui.ctx().request_repaint();
         }
         for event in events.into_iter().chain(bar) {
-            self.apply(ui, event);
+            if self.current == drawn || !event.is_about_open_context() {
+                self.apply(ui, event);
+            }
         }
-        for event in detail_events {
-            self.apply_detail(&event);
+        if self.current == drawn {
+            for event in detail_events {
+                self.apply_detail(&event);
+            }
         }
         if let Some((namespace, name)) = self.screens.take_open_request() {
             self.open_pod(&namespace, &name);
@@ -484,12 +452,16 @@ impl Running {
                 ui.ctx().request_repaint();
             }
         }
+        self.menu_asks(ui, drawn.as_ref());
         self.editor_requests();
         self.confirmations(ui, views);
         if self.editor_ends() {
             ui.ctx().request_repaint();
         }
         self.overlays(ui, views);
+        if self.follow_tab() {
+            ui.ctx().request_repaint();
+        }
         // After this frame's changes, so the title names the tab now on show (UXR-G2).
         self.send_title(ui, views);
     }
@@ -598,8 +570,10 @@ impl Running {
                 }
                 // The pods watch is for one scope; the old one stops when it is dropped (rule D4).
                 self.screens.scope_changed(&scope);
-                // A detail of a pod outside the new scope would be a pod the list does not show.
-                if let NamespaceScope::One(namespace) = &scope
+                // A detail of a pod outside the new scope would be a pod the list does not show. A
+                // tab of the pod's own is not beside a list.
+                if !self.on_object_tab()
+                    && let NamespaceScope::One(namespace) = &scope
                     && self
                         .detail
                         .as_ref()
@@ -617,6 +591,7 @@ impl Running {
             // Leaving the Pods screen drops the detail and its events watch (rule D4).
             ShellEvent::NavSelected(_) | ShellEvent::TabClosed(_) => {
                 self.detail = None;
+                self.object_tabs.show_again();
                 self.w5.edit = None;
                 self.close_settings();
             }
@@ -633,9 +608,12 @@ impl Running {
         }
     }
 
-    /// Opens `id`: drops the old context's watches (they stop at once, rule D4), resets the scope
-    /// and starts the new context's watches.
+    /// Opens `id`. The old context's session is parked, which keeps its lists for ten minutes
+    /// (X5; rule D4 holds from then on). A context with a parked session takes it back; any other
+    /// starts its watches at the scope "all namespaces". The shell follows at once, so what the
+    /// caller opens next opens in this context's tabs.
     fn open_context(&mut self, id: ContextId) {
+        self.close_settings();
         if self.current.as_ref() == Some(&id) {
             return;
         }
@@ -643,42 +621,31 @@ impl Running {
         if let Some(old) = &self.current {
             self.confirm.switched_from(&self.api, old);
         }
-        self.remember_current_status();
-        // The old context's watch is about to be dropped, so its ring must stop saying "live".
-        if let Some(old) = self.current.clone()
-            && let Some(status) = self.last_seen.get(&old)
-        {
-            let left = status.left_at(self.clock.now(), self.zone);
-            self.last_seen.insert(old, left);
-        }
-        self.namespaces = None;
-        self.pods = None;
-        self.deployments = None;
-        self.nodes = None;
-        self.events = None;
-        self.problems = None;
-        // Rows kept for a refresh were the old context's (rule A1).
-        self.rereading.clear();
+        let now = self.clock.now();
+        self.park_current(now);
         self.detail = None;
         self.w5.context_changed();
-        // Everything the Wave 4 screens had open was the old context's; discovery is asked again.
-        self.w4 = wave4::Wave4::opened(&self.api, &id);
-        // Helm releases, the topology and any revealed values were the old context's.
-        self.w6 = wave6::Wave6::default();
-        // The operator screens' watches, reads and snapshots were the old context's.
-        self.w11 = wave11::Wave11::default();
         // The palette's lists and the keys' targets were the old context's.
         self.palette.close();
         self.keymap_open = false;
         self.screens.clear_selection();
-        self.scope = NamespaceScope::All;
-        self.namespaces = Some(self.api.watch_namespaces(&id));
-        self.namespaces_started = Some(self.clock.now());
-        self.current = Some(id);
-        self.start_pods();
-        self.start_deployments();
-        self.start_nodes();
-        self.start_events();
+        self.paused_since.remove(&id);
+        // What the screens read is asked again; discovery is asked once per opening.
+        self.w4 = wave4::Wave4::opened(&self.api, &id);
+        let parked = self.parked.remove(&id);
+        let id = self.current.insert(id).clone();
+        if let Some(parked) = parked {
+            // Back within the ten minutes: the watches never stopped.
+            self.put_session(parked.session);
+        } else {
+            self.namespaces = Some(self.api.watch_namespaces(&id));
+            self.namespaces_started = Some(now);
+            self.start_pods();
+            self.start_deployments();
+            self.start_nodes();
+            self.start_events();
+        }
+        self.shell.follow(&id);
     }
 
     /// (Re)starts the pods watch for the open context and the current scope. Replacing the old
@@ -742,6 +709,8 @@ impl eframe::App for App {
 }
 
 #[cfg(test)]
+mod test_access;
+#[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]
 mod tests_d6_assistant;
@@ -773,6 +742,16 @@ mod tests_w18_motion;
 mod tests_w18_third;
 #[cfg(test)]
 mod tests_w19_counts;
+#[cfg(test)]
+mod tests_w21;
+#[cfg(test)]
+mod tests_w21_isolation;
+#[cfg(test)]
+mod tests_w22_bar;
+#[cfg(all(test, not(target_os = "macos")))]
+mod tests_w22_frame;
+#[cfg(test)]
+mod tests_w22_menus;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

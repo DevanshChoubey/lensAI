@@ -191,6 +191,7 @@ pub(crate) fn show(
     };
     let p = &theme.palette;
     let mut event = None;
+    crate::shell::window_frame::title_strip(ui, theme);
     CentralPanel::default()
         .frame(Frame::new().fill(p.chrome))
         .show(ui, |ui| {

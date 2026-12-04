@@ -1,12 +1,13 @@
 //! The window shown when the app cannot start.
 
 use super::current_theme;
-use crate::theme;
+use crate::{shell::window_frame, theme};
 use egui::{RichText, Ui};
 
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn unavailable_window(ui: &mut Ui, message: &str) {
     let theme = current_theme(ui);
+    window_frame::title_strip(ui, &theme);
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(theme.palette.sheet))
         .show(ui, |ui| {

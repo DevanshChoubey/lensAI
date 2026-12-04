@@ -279,7 +279,8 @@ impl Running {
 
     /// Whether the lock holds the keyboard. Locked: no key reaches the app, not even Ctrl+L.
     pub(super) fn keys_locked(&self, ctx: &egui::Context) -> bool {
-        let locked = self.w7.lock.0.is_locked();
+        // An open right-click menu has the keys: the arrows, Enter and Esc are its own (Y6).
+        let locked = self.w7.lock.0.is_locked() || crate::menu::is_open(ctx);
         if locked {
             crate::keymap::set_modal(ctx, true);
         }
@@ -375,19 +376,22 @@ impl Running {
     }
 
     fn send_message(&mut self, text: String) {
-        let Some(context) = self.current.clone() else {
-            return;
-        };
+        if let Some(context) = self.current.clone() {
+            self.send_message_on(&context, text);
+        }
+    }
+
+    fn send_message_on(&mut self, context: &lensai_core::ContextId, text: String) {
         if self.w7.assistant.running() || !self.assistant_ready() {
             return;
         }
-        let conversation = self.w7.assistant.conversation_on(&context);
+        let conversation = self.w7.assistant.conversation_on(context);
         let input = AssistantInput::Message(text.clone());
         let ticket = self
             .api
-            .assistant_send(conversation, &context, input.clone());
+            .assistant_send(conversation, context, input.clone());
         let now = self.clock.now();
-        self.w7.assistant.begin(text, input, &context, ticket, now);
+        self.w7.assistant.begin(text, input, context, ticket, now);
     }
 
     /// Sends the last question again, on the context it was asked on (the user pressed "Send
@@ -397,7 +401,13 @@ impl Running {
             return;
         };
         match input {
-            AssistantInput::Message(text) => self.send_message(text),
+            // On the conversation's own context, whichever one is on show: a question asked of one
+            // cluster is never put to another.
+            AssistantInput::Message(text) => {
+                if let Some(context) = self.w7.assistant.selected_context().cloned() {
+                    self.send_message_on(&context, text);
+                }
+            }
             AssistantInput::AskWhy(target) => self.ask_why(target),
         }
     }
@@ -421,6 +431,17 @@ impl Running {
                 conversation,
                 review,
             } = opened;
+            // The review was asked for on another context (the answer came after a switch): its
+            // confirmation was cancelled with that switch and does not open over this one (A5).
+            if self.w7.assistant.context_of(conversation) != self.current.as_ref() {
+                self.w7.assistant.review_not_opened(
+                    conversation,
+                    proposal,
+                    "The cluster changed before the review finished. Nothing ran; review it again \
+                     on its own cluster.",
+                );
+                continue;
+            }
             if let Err(why) = self.confirm.request_review(review) {
                 let text = match why {
                     NotOpened::Busy => "Another confirmation is open. Close it and review again.",
@@ -600,6 +621,7 @@ impl Running {
             Change::Density(v) => self.write(|s| s.density = *v),
             Change::CompactRows(v) => self.write(|s| s.compact_rows = *v),
             Change::ReduceMotion(v) => self.write(|s| s.reduce_motion = *v),
+            Change::WindowButtons(v) => self.write(|s| s.window_buttons = *v),
             Change::LockAfter(v) => self.write(|s| s.lock_after = *v),
             Change::Provider(v) => self.write(|s| s.assistant.provider = Some(*v)),
             Change::Logs(v) => self.write(|s| s.assistant.logs = *v),
@@ -683,6 +705,10 @@ impl Running {
             self.w7.applied_text = Some(applied.text_size);
             ctx.set_zoom_factor(zoom_for(applied.text_size));
         }
+        crate::shell::window_frame::publish_buttons(
+            ctx,
+            self.api.settings_store().settings().window_buttons,
+        );
         crate::screens::table::set_density(ctx, applied.density);
         // Wave 19, U19: the saved "Compact rows (28 px)" choice, read from the store like the others.
         let compact = self.api.settings_store().settings().compact_rows;

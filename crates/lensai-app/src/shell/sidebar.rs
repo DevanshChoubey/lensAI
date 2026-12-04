@@ -11,6 +11,7 @@ use super::ContextView;
 use super::fit::mid_label;
 use super::nav_rows;
 pub use super::ops_nav::OpsScreen;
+use crate::menu::ScreenPress;
 use crate::theme::{self, Palette, Theme, icons};
 use egui::{
     Align, FontId, Layout, Margin, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2,
@@ -382,7 +383,7 @@ pub fn server_host(server: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum SidebarAction {
     /// A built nav entry was clicked.
-    Open(NavItem),
+    Open(NavItem, ScreenPress),
     /// A group header was clicked.
     ToggleGroup(&'static str),
     /// The "Go to" row was clicked.
@@ -454,9 +455,8 @@ pub(super) fn show(
                         reading,
                     };
                     let row = (*item, *item == current);
-                    if nav_rows::nav_row(ui, palette, row, shown, state.compact) {
-                        actions.push(SidebarAction::Open(*item));
-                    }
+                    let press = nav_rows::nav_row(ui, palette, row, shown, state.compact);
+                    actions.extend(press.map(|press| SidebarAction::Open(*item, press)));
                 }
             }
             if nav_rows::collapse_button(ui, palette, state.compact) {

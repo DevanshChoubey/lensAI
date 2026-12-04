@@ -3,7 +3,7 @@
 //! a typed [`ObjectRef`]. Both end in a [`Target`], or in `None`: plain text, never a link that
 //! goes nowhere.
 
-use crate::screens::{link_cell, text_cell_response};
+use crate::screens::{target_link, text_cell_response};
 use crate::shell::NavItem;
 use crate::theme::Theme;
 use egui::{RichText, Ui};
@@ -99,7 +99,7 @@ pub(crate) fn object_cell(
         ui.spacing_mut().item_spacing.y = 0.0;
         match target {
             Some(target) => {
-                if link_cell(ui, theme, label) {
+                if target_link(ui, theme, label, target) {
                     *open = Some(target.clone());
                 }
             }

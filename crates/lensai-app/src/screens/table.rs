@@ -7,10 +7,13 @@
 //! chrome, and calls back for each visible cell. Sorting is the caller's: the table reports a
 //! header click and draws the arrow.
 
+use crate::menu::{self, Pressed};
+use crate::shell::NavItem;
 use crate::theme::Theme;
 use egui::{Align, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder, vec2};
 use egui_phosphor::regular::{CARET_DOWN, CARET_UP};
 use lensai_core::Density;
+use lensai_core::ObjectRef;
 
 /// Height of one compact body row: 8 px padding twice around a 19 px pill, plus the rule.
 const COMPACT_ROW_HEIGHT: f32 = 38.0;
@@ -154,10 +157,6 @@ impl Sort {
 
 /// What the user did in one frame.
 #[derive(Debug, Default)]
-#[expect(
-    clippy::struct_field_names,
-    reason = "each field names what was clicked, and all of them are clicks"
-)]
 pub(super) struct TableEvents {
     /// A body row was clicked (index into the rows as shown).
     pub row_clicked: Option<usize>,
@@ -165,6 +164,46 @@ pub(super) struct TableEvents {
     pub row_double_clicked: Option<usize>,
     /// A sortable header was clicked (index into the columns).
     pub header_clicked: Option<usize>,
+    /// The visible rows, for their menus ([`TableEvents::menus`]).
+    rows: Vec<(usize, egui::Response)>,
+}
+
+impl TableEvents {
+    /// Gives each visible row the menu of the object it stands for on the screen `item` (Wave 22
+    /// Y6). `object` names a row's object, over every row as shown. "Open" becomes a click on the
+    /// row that has the object now; a press that opens a new tab is no click.
+    pub(super) fn menus(
+        &mut self,
+        item: NavItem,
+        object: &dyn Fn(usize) -> Option<ObjectRef>,
+        row_count: usize,
+    ) {
+        for (row, response) in std::mem::take(&mut self.rows) {
+            let Some(own) = object(row) else {
+                continue;
+            };
+            match menu::object(&response, item, &own) {
+                Pressed::Nothing => {}
+                Pressed::Open(wanted) => {
+                    self.row_clicked =
+                        (0..row_count).find(|r| object(*r).as_ref() == Some(&wanted));
+                }
+                Pressed::NewTab => {
+                    self.row_clicked = None;
+                    self.row_double_clicked = None;
+                }
+            }
+        }
+    }
+
+    /// The same for the rows of the Namespaces list; `name` is a row's namespace.
+    pub(super) fn namespace_menus(&mut self, name: &dyn Fn(usize) -> Option<String>) {
+        for (row, response) in std::mem::take(&mut self.rows) {
+            if let Some(name) = name(row) {
+                menu::namespace(&response, &name, true);
+            }
+        }
+    }
 }
 
 /// Which columns fit in `width`, in order. Optional columns are dropped from the right until the
@@ -284,6 +323,7 @@ pub(super) fn show_titled(
                 if response.double_clicked() {
                     events.row_double_clicked = Some(row);
                 }
+                events.rows.push((row, response));
                 let mut x = rect.left();
                 for (col, width) in shown.iter().zip(&widths) {
                     let cell_rect = Rect::from_min_size(
