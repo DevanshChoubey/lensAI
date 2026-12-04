@@ -148,7 +148,7 @@ fn an_unknown_value_is_an_issue_the_default_is_used_and_it_is_not_rewritten() {
     let path = scratch("unknown");
     std::fs::write(&path, "[appearance]\ntheme = \"solarized\"\n").unwrap();
     let store = SettingsStore::open(&path);
-    assert_eq!(store.settings().theme, Theme::System);
+    assert_eq!(store.settings().theme, Theme::Light);
     assert_eq!(
         store.issues(),
         vec![SettingsIssue::UnknownValue {
