@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use lensai_app::{
     app::{App, Services},
+    shell::window_frame::Platform,
     theme,
 };
 
@@ -43,10 +44,23 @@ fn main() -> anyhow::Result<()> {
                 }
                 Err(error) => App::unavailable(format!("{error:#}")),
             };
-            Ok(Box::new(app))
+            Ok(Box::new(Framed(app)))
         }),
     )
     .map_err(|e| anyhow::anyhow!("could not open the window: {e}"))
+}
+
+/// The app inside the window's own frame (Wave 22, Y4, Y7): after every frame the edge zones that
+/// resize a window without a title bar are laid over it, and the hand pointer is set over
+/// anything that acts.
+struct Framed<A>(A);
+
+impl<A: eframe::App> eframe::App for Framed<A> {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.0.ui(ui, frame);
+        lensai_app::shell::window_frame::resize_zones(ui.ctx());
+        theme::hand_over_clickables(ui.ctx());
+    }
 }
 
 /// The window icon: the 256 px render of `design/icon/final/lensai.svg`, decoded by eframe's
@@ -54,10 +68,25 @@ fn main() -> anyhow::Result<()> {
 /// the window then opens with the platform's default icon and the failure is logged.
 const WINDOW_ICON_PNG: &[u8] = include_bytes!("../assets/icon/lensai-256.png");
 
-/// The main window's viewport: default size and decorations, plus the app icon and the app id the
-/// desktop entry (`lensai.desktop`) is matched by.
+/// The main window's viewport: no system title bar (the app draws its own window buttons, moves
+/// and resizes the window itself; on macOS the traffic lights stay, over a full-size content
+/// view), plus the app icon and the app id the desktop entry (`lensai.desktop`) is matched by.
 fn viewport() -> egui::ViewportBuilder {
-    let viewport = egui::ViewportBuilder::default().with_app_id("lensai");
+    framed(
+        egui::ViewportBuilder::default().with_app_id("lensai"),
+        Platform::current(),
+    )
+}
+
+/// `viewport` with the window frame for `platform` (Wave 22, Y4).
+fn framed(viewport: egui::ViewportBuilder, platform: Platform) -> egui::ViewportBuilder {
+    let viewport = match platform {
+        Platform::MacOs => viewport
+            .with_fullsize_content_view(true)
+            .with_titlebar_shown(false)
+            .with_title_shown(false),
+        Platform::Windows | Platform::Linux => viewport.with_decorations(false),
+    };
     match eframe::icon_data::from_png_bytes(WINDOW_ICON_PNG) {
         Ok(icon) => viewport.with_icon(icon),
         Err(error) => {
@@ -232,6 +261,24 @@ mod tests {
             mode,
             PresentMode::AutoVsync | PresentMode::Fifo | PresentMode::FifoRelaxed
         ));
+    }
+
+    // provenance: derived from Wave 22 Y4 (design/mock/NOTES.md): no system title bar; Linux and
+    // Windows draw their own frame (no decorations), macOS keeps the traffic lights over a
+    // full-size content view with the title and title bar hidden.
+    #[test]
+    fn the_window_frame_follows_the_platform() {
+        let base = egui::ViewportBuilder::default;
+        for platform in [Platform::Linux, Platform::Windows] {
+            let v = framed(base(), platform);
+            assert_eq!(v.decorations, Some(false), "{platform:?}");
+            assert_eq!(v.fullsize_content_view, None, "{platform:?}");
+        }
+        let mac = framed(base(), Platform::MacOs);
+        assert_eq!(mac.decorations, None);
+        assert_eq!(mac.fullsize_content_view, Some(true));
+        assert_eq!(mac.titlebar_shown, Some(false));
+        assert_eq!(mac.title_shown, Some(false));
     }
 
     // provenance: derived from the kubectl documentation on KUBECONFIG ("a list of paths"
