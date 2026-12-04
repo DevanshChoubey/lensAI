@@ -1455,7 +1455,7 @@ Owner decisions (recommendation first):
 ## Wave 25: every pane shows the whole object (2026-12-05)
 
 The owner opened a node and asked "why don't we show all the details like lens does, where is labels and other stuff??".
-**Waiting for the owner's approval of this mock**; no screen is built before it. Block "Wave 25 (2026-12-05)" in `index.html`.
+**Approved 2026-12-05** ("Approve, build"), rows D1 to D14 as drawn. Block "Wave 25 (2026-12-05)" in `index.html`.
 One mock-only key, `w25`, opens each state, for example `#screen=nodes&gsel=nodes:0&w25=part`. Shots in `design/mock-shots-w25/`.
 The contents come from the Kubernetes API types, not from another app.
 
@@ -1480,11 +1480,11 @@ The first drawing put a status pill before each pod's name; the owner rejected i
 "Show all 38" opens the rest in place. The Pods screen's filter cannot pick a node, and opening it would lose the node being looked at.
 A ReplicaSet has no pane of its own in the app; its pods are listed in the Deployment's.
 
-Owner decisions (recommendation first):
+Decided with the approval:
 
-1. Plain values in a container's environment are shown as written, as the YAML tab does. Alternative: hide those whose name
-   looks like a password until clicked.
-2. A section the user opens or closes stays that way on the next object, until the app quits. Alternative: each object starts afresh.
+1. Plain values in a container's environment are shown as written, as the YAML tab does. Values from Secrets never are, only
+   the reference.
+2. A section the user opens or closes stays that way on the next object, until the app quits.
 
 ## Limitations of the mock
 
