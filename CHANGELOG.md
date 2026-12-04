@@ -11,6 +11,22 @@ wave plans in `docs/plans/`.
   the metrics source card and the pod Metrics tab now say "No answer" and offer **Use port-forward
   instead** when your account may use `pods/portforward`, instead of a bare "Unreachable".
 
+### Waves 21 and 22
+
+Built from the approved mocks (`design/mock/NOTES.md`, "Wave 21" and "Wave 22").
+
+- **Tabs from several clusters:** tabs stay with the context they were opened on and sit in one strip, grouped
+  by context. Choosing a tab, a group label or a cluster in the rail shows that context and closes nothing.
+- **Paused contexts:** a context out of view keeps watching for 10 minutes, then pauses. It says "paused" and
+  never shows as live; opening one of its tabs reads it again. Closing its last tab ends its watches.
+- **One top bar:** the tabs, the namespace field, the freshness pill, search, terminal and Assistant share one
+  bar. The page title row and the context chip beside the namespace field are gone.
+- **Window frame:** on Linux and Windows the app draws its own window buttons (left or right, in Settings), and
+  the bar moves the window. macOS keeps the system's buttons.
+- **Right-click menus:** on pods and other objects, namespaces, sidebar items, tabs and clusters. "Open in new
+  tab" gives an object a tab of its own; Ctrl+click (Cmd+click) and middle click do the same.
+- **Look:** a rounded content sheet, rounder controls, and the hand pointer over what can be clicked.
+
 ### Wave 19
 
 UX review, built from the approved mock (`design/mock/NOTES.md`, "Wave 19: UX review" and "Wave 20: one

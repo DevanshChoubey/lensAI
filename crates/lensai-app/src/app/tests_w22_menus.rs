@@ -8,7 +8,7 @@ use super::tests_h7_assistant::{frames, running, shown};
 use super::tests_w21_isolation::{H, POD, id, pods, staging};
 use super::*;
 use crate::screens::DetailTab;
-use egui::{Key, Modifiers, PointerButton};
+use egui::{CursorIcon, Key, Modifiers, PointerButton};
 use egui_kittest::kittest::{NodeT, Queryable};
 use lensai_core::{ObjectRef, ResourceKind};
 
@@ -303,4 +303,47 @@ fn sidebar_tabs_and_rail_have_their_menus() {
     let r = running(&mut h);
     assert_eq!(r.current, Some(id("prod-payments")));
     assert_eq!(r.shell.tabs(), [NavItem::Overview]);
+}
+
+// Y7: the hand over what acts, the arrow over plain text, over a row's empty bar and over a control
+// that is off.
+#[test]
+fn the_hand_shows_over_what_acts_and_nowhere_else() {
+    let mut h = staging();
+    pods(&mut h);
+    let cursor = |h: &mut H, pos: egui::Pos2| {
+        h.hover_at(pos);
+        h.run_steps(3);
+        h.output().platform_output.cursor_icon
+    };
+    for acts in ["Pods tab", POD, "Services", "Settings"] {
+        let Some(pos) = h
+            .query_all_by_label(acts)
+            .find_map(|n| n.accesskit_node().raw_bounds().map(|_| n.rect().center()))
+        else {
+            panic!("{acts} is drawn");
+        };
+        assert_eq!(cursor(&mut h, pos), CursorIcon::PointingHand, "{acts}");
+    }
+    let home = at(&h, "Home");
+    assert_eq!(cursor(&mut h, home), CursorIcon::Default, "Home is off");
+}
+
+// A choice about an object of a context that has been left does nothing on the one on show.
+#[test]
+fn an_object_of_another_context_opens_no_tab() {
+    let mut h = staging();
+    running(&mut h).open_context(id("prod-payments"));
+    frames(&mut h, 4);
+    let before = running(&mut h).shell.tabs();
+    let pod = ObjectRef {
+        context: id("staging-eu"),
+        namespace: Some("checkout".to_owned()),
+        kind: ResourceKind::Pod,
+        name: POD.to_owned(),
+    };
+    running(&mut h).open_object_tab(NavItem::Pods, &pod, true);
+    frames(&mut h, 4);
+    assert_eq!(running(&mut h).shell.tabs(), before);
+    assert_eq!(page(&mut h).0, None);
 }
