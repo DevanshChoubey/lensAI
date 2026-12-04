@@ -1419,6 +1419,39 @@ namespace (Helm, secrets sync, gateway, custom resources) are asked once per nam
 
 The list under the field now lines up with the field's right end, as built in Wave 22 (it covered the screen's toolbar).
 
+## Wave 24: actions, workload logs, usage columns, copy files, debug containers (2026-12-05)
+
+The owner asked for these five on 2026-12-05. **Waiting for the owner's approval of this mock**; no screen is built before it.
+Block "Wave 24 (2026-12-05)" in `index.html`. One mock-only key, `w24`, opens each state (the list is `W24_STATES`; also in
+the Mock states panel), for example `#w24=del-ns`. Shots in `design/mock-shots-w24/`.
+
+| Id | What | States (`w24`) | Shots |
+| --- | --- | --- | --- |
+| A1 | Every kind's pane and right-click menu has Delete. StatefulSets also have Scale, Restart and Logs; DaemonSets Restart and Logs; Jobs Logs | none, `menu` | 01, 02 |
+| A2 | The confirmation says what is lost and what stays. A namespace needs its name typed | `del-sts`, `del-ns`, `del-owned` | 03, 04 |
+| A3 | Refused by RBAC; changed since it was shown; accepted but waiting for a finalizer | `del-denied`, `del-moved`, `del-wait` | 05 |
+| A4 | Scale and restart. With the update strategy OnDelete a restart replaces no pod, and the confirmation says so | `scale-sts`, `restart-ds`, `restart-od` | 06 |
+| A5 | Protected context (A11): no Delete, Scale or Restart; a note says why | `#screen=statefulsets&gsel=statefulsets:0&ctx=prod-payments` | 07 |
+| L1 | Logs of a workload: every pod and container, in time order, each line with its pod | `log` | none |
+| L2 | JSON lines as a message and fields; a click opens the whole object. A line that is not valid JSON is shown as it came | `log-json` | 08 |
+| L3 | A pod that does not answer; more than 20 containers; no pods; no access. The pill is never "Live" over missing lines | `log-part`, `log-many`, `log-none`, `log-denied` | 09 |
+| C1 | CPU and Memory in Pods, from metrics-server, as plain figures. The old bar had no stated scale, so it is gone | none | 10 |
+| C2 | Drag a column's edge; double click puts it back | `col-drag` | 10 |
+| C3 | Unknown is a dash with its reason, never zero: no metrics server, no access, not sampled yet | `col-none`, `col-denied`, `col-gap` | 11 |
+| F1 | Copy from a pod: a read, so no confirmation. A file that exists here asks first | `cp-from`, `cp-run`, `cp-ask` | 12, 13 |
+| F2 | Links, paths outside the chosen folder and special files are never written, and are listed | `cp-done` | 14 |
+| F3 | Copy to a pod goes through the confirmation | `cp-to`, `cp-sure` | 15 |
+| F4 | No tar in the container, connection dropped, no access | `cp-notar`, `cp-cut`, `cp-denied` | 16 |
+| D1 | Debug container: image and whose processes it sees, then the confirmation. It cannot be removed from the pod, and the confirmation says so | `dbg`, `dbg-sure` | 17, 18 |
+| D2 | Refused, starting, image not pulled, shell open | `dbg-denied`, `dbg-wait`, `dbg-pull`, `dbg-open` | 19, 20 |
+
+Owner decisions (recommendation first):
+
+1. Deleting a namespace needs its name typed on every context. Alternative: only a normal confirmation.
+2. Column widths are remembered between starts. Alternative: until the app quits, as the panes do.
+3. Nodes and custom resource definitions get no Delete: both take much more with them than one object. Alternative: offer
+   both, with the name typed.
+
 ## Limitations of the mock
 
 - Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"
