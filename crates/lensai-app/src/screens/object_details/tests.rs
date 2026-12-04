@@ -13,9 +13,10 @@ use crate::shell::ClockZone;
 use crate::theme::Theme;
 use egui::accesskit::Role;
 use egui_kittest::{Harness, Node, kittest::Queryable};
-use lensai_api::{FixtureBackend, SettingsStore};
+use lensai_api::{FixtureBackend, Scenario, SettingsStore, Step};
 use lensai_core::{
-    ContextId, ObjectRef, QueryError, QueryErrorKind, QueryResult, ResourceKind, Settings, Target,
+    ContextId, ContextInfo, NodeReady, NodeRow, ObjectRef, PodPhase, PodRow, QueryError,
+    QueryErrorKind, QueryResult, ReadyCount, ResourceKind, ResultScope, Settings, Target,
     WindowButtons,
 };
 use std::sync::Arc;
@@ -55,6 +56,12 @@ const PANES: [(&str, &str, &[&str]); 18] = [
 ];
 
 fn staging(buttons: WindowButtons, size: egui::Vec2) -> H {
+    let mut h = over(FixtureBackend::demo(), buttons, size);
+    open_context(&mut h, egui::Key::Num2);
+    h
+}
+
+fn over(backend: FixtureBackend, buttons: WindowButtons, size: egui::Vec2) -> H {
     let settings = Settings {
         window_buttons: buttons,
         ..Settings::default()
@@ -64,15 +71,13 @@ fn staging(buttons: WindowButtons, size: egui::Vec2) -> H {
         ..Services::default()
     };
     let app = App::with_services(
-        Arc::new(FixtureBackend::demo()),
+        Arc::new(backend),
         Arc::new(TestClock::default()),
         Arc::new(|| {}),
         services,
     )
     .with_zone(ClockZone::Utc);
-    let mut h = harness_over(app, size);
-    open_context(&mut h, egui::Key::Num2);
-    h
+    harness_over(app, size)
 }
 
 /// A section's heading in the pane.
@@ -193,4 +198,79 @@ fn a_read_that_failed_says_why() {
         h.get_by_label("Labels, settings and the rest could not be read");
         h.get_by_label(words);
     }
+}
+
+// derived: rule D7. The demo's Secrets carry a copy of themselves in an annotation, as `kubectl
+// apply` leaves it; its text (`meta()` in the fixture) must not reach the screen.
+#[test]
+fn a_secrets_copy_of_itself_is_not_shown() {
+    let mut h = staging(WindowButtons::Right, TALL);
+    open(&mut h, "Secrets", "payments-gateway-db");
+    heading(&h, "Annotations").expect("the section").click();
+    h.run_steps(3);
+    see(&mut h, "kubectl.kubernetes.io/last-applied-configuration");
+    assert!(!shown(&h, "\"kind\":\"Example\""));
+}
+
+// derived: rule A1 and the approved mock's partial node (`02-node-partial.png`): the section is
+// "partial", names what is left out and says "at least" with no percent. Two pods are read, and
+// each of the demo's containers asks for 250m of CPU and 256 MiB: 500m of 4 cores, 512 MiB.
+#[test]
+fn a_node_whose_pods_are_read_in_part_says_so_and_gives_a_lower_bound() {
+    let pod = |name: &str| PodRow {
+        namespace: "web".to_owned(),
+        name: name.to_owned(),
+        phase: PodPhase::Running,
+        status: "Running".to_owned(),
+        ready: ReadyCount { ready: 1, total: 1 },
+        restarts: 0,
+        node: Some("node-a".to_owned()),
+        created: None,
+    };
+    let node = NodeRow {
+        name: "node-a".to_owned(),
+        ready: NodeReady::Ready,
+        roles: Vec::new(),
+        unschedulable: false,
+        kubelet_version: None,
+        internal_ip: None,
+        zone: None,
+        allocatable_pods: Some(110),
+        allocatable_cpu_millis: Some(4000),
+        allocatable_memory_bytes: Some(16 << 30),
+        taints: Vec::new(),
+        pressures: Vec::new(),
+        conditions: Vec::new(),
+        created: None,
+    };
+    let info = ContextInfo {
+        id: ContextId("lab".to_owned()),
+        cluster: "lab".to_owned(),
+        server: "https://10.9.0.1:6443".to_owned(),
+        user: "demo".to_owned(),
+        namespace: None,
+        source: "~/.kube/demo.yaml".into(),
+        is_current: false,
+    };
+    let part = ResultScope::Partial {
+        missing: vec!["namespace payments (forbidden)".to_owned()],
+    };
+    let scenario = Scenario {
+        namespaces: vec![Step::Rows(Vec::new(), ResultScope::Complete), Step::Hang],
+        pods: vec![
+            Step::Rows(vec![pod("api-1"), pod("api-2")], part),
+            Step::Hang,
+        ],
+        nodes: vec![Step::Rows(vec![node], ResultScope::Complete), Step::Hang],
+        ..Scenario::default()
+    };
+    let backend = FixtureBackend::new(vec![(info, scenario)]);
+    let mut h = over(backend, WindowButtons::Right, TALL);
+    open_context(&mut h, egui::Key::Num1);
+    open(&mut h, "Nodes", "node-a");
+    see(&mut h, "Not counted: namespace payments (forbidden).");
+    see(&mut h, "at least 0.5 of 4 cores");
+    see(&mut h, "at least 512.0 MiB of 16.0 GiB");
+    assert!(!shown(&h, "cores, 12%"));
+    see(&mut h, "Not read: namespace payments (forbidden).");
 }

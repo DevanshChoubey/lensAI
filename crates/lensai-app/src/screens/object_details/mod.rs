@@ -83,7 +83,7 @@ fn slot(ctx: &egui::Context) -> Slot {
 }
 
 /// Reads `target` again on the next frame (a pane's Refresh button).
-pub(super) fn read_again(ctx: &egui::Context) {
+pub(crate) fn read_again(ctx: &egui::Context) {
     if let Some(reader) = slot(ctx)
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
