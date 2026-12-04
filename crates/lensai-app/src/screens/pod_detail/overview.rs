@@ -185,9 +185,9 @@ fn status(ui: &mut Ui, view: &DetailView<'_>, detail: &PodDetail, target: &Objec
     };
     Grid::new("pod-detail-facts")
         .num_columns(2)
-        .min_col_width(130.0)
+        .min_col_width(object_details::key_width(ui))
         .min_row_height(27.0)
-        .spacing([12.0, 0.0])
+        .spacing([14.0, 0.0])
         .show(ui, |ui| {
             let fact = |ui: &mut Ui, term: &str, path: &str, value: &mut dyn FnMut(&mut Ui)| {
                 fact_row(ui, &p, target, (term, path), value);
@@ -428,6 +428,7 @@ fn containers(
     for container in &detail.containers {
         card_frame(&view.theme).show(ui, |ui| {
             container_card(ui, view, container, events);
+            ui.add_space(10.0);
             let clock = (view.now, view.zone);
             object_details::container(ui, &view.theme, clock, (target, whole), &container.name);
         });

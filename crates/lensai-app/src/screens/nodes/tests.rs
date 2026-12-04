@@ -273,8 +273,11 @@ fn enter_opens_the_detail_with_conditions_taints_and_the_three_actions() {
     h.get_by_label("Close node");
     h.get_by_label("Conditions");
     h.get_by_label("Taints");
-    // The fixture's own taint for a cordoned node, as kubectl writes it.
-    h.get_by_label("node.kubernetes.io/unschedulable:NoSchedule");
+    // The fixture's own taint for a cordoned node: since Wave 25 its key and its effect (the
+    // approved mock's `node25`).
+    wait_until(&mut h, "the whole node", |h| has_label(h, "Not set:"));
+    h.get_by_label("node.kubernetes.io/unschedulable");
+    h.get_by_label("NoSchedule");
     h.get_by_label("Uncordon");
     // provenance: derived from the owner's feedback ("a right pane should open in single click and
     // double click should expand that pane") and the mock's Esc rule (design/mock/NOTES.md, Object
@@ -292,8 +295,13 @@ fn enter_opens_the_detail_with_conditions_taints_and_the_three_actions() {
 fn the_detail_of_the_unreachable_node_shows_its_unknown_condition_and_taint() {
     let mut h = demo_staging();
     select_and_open(&mut h, N4);
-    h.get_by_label("NodeStatusUnknown");
-    h.get_by_label("node.kubernetes.io/unreachable:NoExecute");
+    // Since Wave 25 the whole node is read: its conditions table has the reason and the message.
+    wait_until(&mut h, "the whole node", |h| has_label(h, "Not set:"));
+    h.get_all_by_label_contains("NodeStatusUnknown")
+        .next()
+        .expect("the reason of the unknown condition");
+    h.get_by_label("node.kubernetes.io/unreachable");
+    h.get_by_label("NoExecute");
 }
 
 #[test]

@@ -376,8 +376,8 @@ fn facts(ui: &mut Ui, ctx: &ContentCtx<'_>, detail: &KindDetail) {
     section(ui, &ctx.theme, |ui| {
         Grid::new("kind-facts")
             .num_columns(2)
-            .spacing([12.0, 8.0])
-            .min_col_width(118.0)
+            .spacing([14.0, 8.0])
+            .min_col_width(object_details::key_width(ui))
             .show(ui, |ui| {
                 for (label, value) in &detail.facts {
                     ui.label(RichText::new(label).color(p.ink_3));

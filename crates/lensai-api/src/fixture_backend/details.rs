@@ -223,16 +223,14 @@ fn pod_json(scenario: &Scenario, of: &ObjectRef, row: &PodRow) -> Value {
             let owner = json!([{"apiVersion": "apps/v1", "kind": o.kind, "name": o.name, "controller": true, "uid": "u"}]);
             map.insert("ownerReferences".to_owned(), owner);
         }
-        if !d.conditions.is_empty() {
-            conditions = d
-                .conditions
-                .iter()
-                .map(|c| {
-                    json!({"type": c.kind, "status": word(&c.status), "reason": c.reason,
-                        "message": c.message})
-                })
-                .collect();
-        }
+        conditions = d
+            .conditions
+            .iter()
+            .map(|c| {
+                json!({"type": c.kind, "status": word(&c.status), "reason": c.reason,
+                    "message": c.message})
+            })
+            .collect();
     }
     json!({
         "metadata": metadata,
