@@ -48,8 +48,11 @@ pub struct ExporterCheck {
     pub exporter: Exporter,
     /// The metric probed.
     pub metric: String,
-    /// Whether the metric has series.
+    /// Whether the metric has series the charts can use.
     pub scraped: bool,
+    /// Not usable though it has this many series: none says which node it is about.
+    #[serde(default)]
+    pub unplaced: Option<u64>,
 }
 
 /// One context's metrics source as the UI draws it.

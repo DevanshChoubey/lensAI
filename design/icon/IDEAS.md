@@ -346,3 +346,9 @@ The pulse does not survive at 16 px in any variant. It is a detail for 32 px and
 - Hint the 16 px version by hand, snapping the twin's ring to whole pixels.
 - Try one version where the twin is offset to the left instead of the right. That would move it
   further from `supervisor_account`.
+
+## Kubernetes round (2026-12-05)
+
+The headset pair said "SRE" but nothing about Kubernetes, so the owner asked for a more Kubernetes-focused
+icon, then for a lens with Kubernetes inside it. Eight options were drawn in blue and raspberry. The owner chose
+the blue one with a helm inside an open lens. The earlier final design stays in `concepts/sre-heavy.svg`.
