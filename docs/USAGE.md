@@ -62,6 +62,20 @@ Right-click a pod, another object, a namespace, a sidebar item, a tab or a clust
 
 A context you have not looked at for 10 minutes is paused, and its tabs say so. Opening one reads it again.
 
+**N** opens the namespaces. Tick one to ten of them, or choose **All namespaces**; a tick applies at once.
+The bar names the first and counts the others ("+2"). **Enter** adds the first match while you type, and
+**Backspace** in the empty field removes the last one. Right-click a namespace to add it to the scope or remove
+it. Each context keeps its own namespaces.
+
+With several namespaces in scope the lists show them together, and say so when they differ:
+
+| State | What it means |
+| --- | --- |
+| **Partial** · 7+ pods | Your account cannot list one of them, or it could not be read. The note names it |
+| **Connecting** · 7+ pods so far | One has not answered yet |
+| **Part stale** · 12 pods | One stopped updating. Its rows say "as of" a time; the others are live |
+| **No access** | The cluster refused all of them. This does not mean they are empty |
+
 The list filter is on Pods, Deployments, Nodes, Namespaces, Rollouts and the other resource lists.
 Press **/** to put the cursor in it. It matches the name, and the namespace when the list spans all
 namespaces. While it has text it shows how many rows it lets through ("3 of 8") and a clear button.
