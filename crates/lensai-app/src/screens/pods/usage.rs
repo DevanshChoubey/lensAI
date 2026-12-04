@@ -100,8 +100,7 @@ fn under_list(ui: &mut Ui, theme: &Theme, words: Option<String>) {
     };
     let p = theme.palette;
     let frame = Frame::new()
-        .fill(p.sheet_2)
-        .stroke(egui::Stroke::new(1.0, p.line))
+        .fill(p.warn_soft)
         .corner_radius(CornerRadius::same(theme.radii.m))
         .inner_margin(Margin::symmetric(12, 7))
         .outer_margin(Margin::symmetric(0, 10));
@@ -110,7 +109,7 @@ fn under_list(ui: &mut Ui, theme: &Theme, words: Option<String>) {
         .resizable(false)
         .show_separator_line(false)
         .show(ui, |ui| {
-            let text = RichText::new(words).size(12.5).color(p.ink_2);
+            let text = RichText::new(words).size(12.5).color(p.ink);
             ui.add(egui::Label::new(text).wrap());
         });
 }
