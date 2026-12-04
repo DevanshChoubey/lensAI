@@ -948,7 +948,7 @@ const FORWARDS = [
    State
    ===================================================================== */
 const S = {
-  ctx:"staging-eu", screen:"overview", ns:[], sel:null, pane:"open", paneW:"380", drawerW:"390", drawerX:false, lastRow:null, detailTab:"overview",
+  ctx:"staging-eu", screen:"overview", ns:[], sel:null, pane:"open", paneW:"", drawerW:"390", drawerX:false, lastRow:null, detailTab:"overview",
   tabs:[{id:"overview",label:"Overview"},{id:"pods",label:"Pods"},{id:"logs",label:"Logs: checkout-api"}],
   fresh:"live", yaml:"ok", term:"open", rbac:"ok", metrics:"ok", data:"full", dock:false, dockTab:0, drawer:false, setPane:"appearance",
   pending:null, gsel:null, run:0,
@@ -1278,7 +1278,7 @@ function partialNotice(kind){
 /* Object side pane. Closed: the list alone. Open: list and pane (single click, arrows). Expanded: the pane alone,
    as the full detail page (double click, Enter, the expand button). Esc steps back one mode. */
 function splitHtml(listPane, panePane){
-  return `<div class="split obj" style="--pw:${S.paneW}px"><div class="pane">${listPane}</div><div class="pane">${panePane}</div><div class="grip" data-grip role="separator" aria-orientation="vertical" aria-label="Resize the pane" title="Drag to resize"></div></div>`;
+  return `<div class="split obj" style="--pw:${S.paneW?S.paneW+"px":"max(50%,min(50vw,100% - 440px))"}"><div class="pane">${listPane}</div><div class="pane">${panePane}</div><div class="grip" data-grip role="separator" aria-orientation="vertical" aria-label="Resize the pane" title="Drag to resize"></div></div>`;
 }
 function paneBar(mode, label){
   return `<div class="pane-bar"><span>${label}</span><span class="sp"></span>
@@ -6127,6 +6127,7 @@ function w19After(){
   if (S.screen==="settings"){ const a = document.querySelector('.set-nav a[data-pane="context"]'); if (a) a.lastChild.textContent = "This context";
     if (S.setPane==="context"){ const h2 = document.querySelector(".set-body > h2"); if (h2) h2.textContent = "This context"; } }
   if (S.screen==="pods") w19Cols();
+  list25();
   w19ScreenText();
 }
 const _renderW19 = render;
@@ -6950,16 +6951,21 @@ document.head.insertAdjacentHTML("beforeend", `<style id="w25css">
 .kv25{display:contents} .kv25 > *{padding:4px 0;line-height:1.45;overflow-wrap:anywhere;min-width:0} .kv25 .k{color:var(--ink-3)} .kv25 .v{color:var(--ink)} .kv25 .v.mono{font-size:12px}
 .kv25.long .k,.kv25.long .v{grid-column:1/-1} .kv25.long .v{padding-top:0}
 .v .cut{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-@container (min-width:620px){ .s25 > .b:has(> .kv25){grid-template-columns:300px minmax(0,1fr)} .kv25.long .k{grid-column:1} .kv25.long .v{grid-column:2;padding-top:4px} .f25{grid-template-columns:300px minmax(0,1fr)!important} }
+@container (min-width:620px){ .s25 > .b:has(> .kv25){grid-template-columns:240px minmax(0,1fr)} .kv25.long .k{grid-column:1} .kv25.long .v{grid-column:2;padding-top:4px} .f25{grid-template-columns:240px minmax(0,1fr)!important} }
 /* every list in a pane is the same table: the name first and widest, then columns that line up */
 .p25{width:100%;border-collapse:separate;border-spacing:0} .p25 th,.p25 td{height:34px;padding:0 0 0 12px;white-space:nowrap;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle;position:static} .p25 th{height:28px;font-weight:500;font-size:12px;color:var(--ink-3)} .p25 tr:last-child td{border-bottom:0}
 .p25 :is(th,td):first-child{width:100%;max-width:0;padding-left:0} .p25 .num{text-align:right;font-variant-numeric:tabular-nums} .p25 .wd{display:none}
 .p25 tbody tr:hover td{background:var(--sheet-2)} .p25:not(.pods25) tbody tr{cursor:default} .p25 .wrap{white-space:normal;padding-top:6px;padding-bottom:6px;color:var(--ink-3)}
 .m25{color:var(--ink);white-space:nowrap} .pods25 .m25{font-weight:500} .p25 td:first-child{overflow:hidden;text-overflow:ellipsis} .pods25 th,.pods25 td{padding-left:8px}
 @container (max-width:619.9px){ .pods25 .st{background:none;padding:0} }                    /* the colour and dot stay; the name gets the pill's padding */
-.wn25{display:none} @container (min-width:620px){ .p25 .wd{display:table-cell} .p25 :is(th,td){padding-left:20px} .wn25{display:block} .nw25{display:none!important}
-  .p25:not(.pods25){width:auto} .p25:not(.pods25) :is(th,td){padding-left:14px;min-width:90px;text-align:left} .p25:not(.pods25) :is(th,td):first-child{width:auto;min-width:300px;max-width:none;padding-left:0} }
-.expanded-page dl.facts{grid-template-columns:300px minmax(0,1fr);column-gap:14px}
+.wn25{display:none} @container (min-width:620px){ .p25:not(.pods25) .wd{display:table-cell} .p25 :is(th,td){padding-left:20px} .wn25{display:block} .nw25{display:none!important}
+  .p25:not(.pods25){width:auto} .p25:not(.pods25) :is(th,td){padding-left:14px;min-width:90px;text-align:left} .p25:not(.pods25) :is(th,td):first-child{width:auto;min-width:240px;max-width:none;padding-left:0} }
+@container (min-width:800px){ .pods25 .wd{display:table-cell} }                              /* half of a 1440 px window has room for whole names, not for every column */
+.expanded-page dl.facts,.half25 dl.facts{grid-template-columns:240px minmax(0,1fr);column-gap:14px}
+.p25:not(.pods25) td:nth-child(3){white-space:normal}
+/* the list beside a pane: the name keeps at least 200 px, then whole columns go, the right-most first and a status last */
+.l25 td:has(.nm),.l25 td.nm{width:100%;min-width:200px;max-width:0;overflow:hidden;text-overflow:ellipsis} .l25 td .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .l25 .off25{display:none!important}
+.h25{padding:8px 10px;font-size:12px;color:var(--ink-3)}
 .more25{border:0;background:none;padding:4px 0;font:inherit;color:var(--info);cursor:pointer} .more25:hover{text-decoration:underline}
 .f25{display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px 12px;margin:0} .f25 dt{color:var(--ink-3)} .f25 dd{margin:0;overflow-wrap:anywhere}
 .n25{display:flex;gap:10px;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--warn-soft);font-size:12.5px;line-height:1.45} .n25 .ph{color:var(--warn);font-size:16px;flex:none}
@@ -6970,6 +6976,19 @@ document.head.insertAdjacentHTML("beforeend", `<style id="w25css">
 .x25{padding:12px 16px;color:var(--ink-3);font-size:12.5px;line-height:1.5}
 </style>`);
 
+function list25(){
+  const box = document.querySelector("#main .split.obj > .pane:first-child"), t = box?.querySelector("table.t"); if (!t || !box.offsetWidth) return;
+  const pane = box.nextElementSibling; pane.classList.toggle("half25", pane.offsetWidth>650);
+  t.classList.add("l25"); document.querySelectorAll("#main .c19chip,#main .h25").forEach(x=>x.remove()); t.querySelectorAll(".off25,.c19-off").forEach(x=>x.classList.remove("off25","c19-off"));
+  const cs = getComputedStyle(t.parentElement), avail = t.parentElement.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight), heads = [...t.querySelectorAll("thead th")], hidden = [];
+  const last = /^(Status|State|Health|Phase|Ready|Endpoints|Rollout|Result)/, name = heads.findIndex(h => /^(Name|Release|Application|Workload)/.test(h.textContent.trim())), ix = heads.map((_,i)=>i).filter(i=>i>Math.max(0,name)).reverse();
+  for (const i of [...ix.filter(i=>!last.test(heads[i].textContent.trim())), ...ix.filter(i=>last.test(heads[i].textContent.trim()))]){
+    if (t.scrollWidth <= avail+1 && t.offsetWidth <= avail+1) break;
+    if (getComputedStyle(heads[i]).display==="none") continue;
+    t.querySelectorAll("tr").forEach(tr => tr.children[i]?.classList.add("off25")); if (heads[i].textContent.trim()) hidden.push(heads[i].textContent.trim()); }
+  if (hidden.length) t.insertAdjacentHTML("afterend", `<div class="h25" title="${hidden.join(", ")}">${plural(hidden.length,"column")} hidden</div>`);
+}
+addEventListener("resize", list25);
 const w25On = k => S.w25===k;
 const sec25 = (title, gist, body, open, tone="") => { const o = w25On("all") || (w25Open[title] ?? !!open);
   return `<details class="s25" data-s25="${title}" ${o?"open":""}><summary>${ic("caret-right car")}${title}<span class="g ${tone}">${gist??""}</span></summary><div class="b">${body}</div></details>`; };

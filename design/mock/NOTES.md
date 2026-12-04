@@ -104,7 +104,7 @@ hides the state bar for screenshots.
 | State | What is drawn |
 | --- | --- |
 | Closed | The list alone. Nothing selected. |
-| Open | List (left, narrowed: `opt` and `narrow-hide` columns hidden, as in `.split`) and the pane (right, 380 px). The header row has the kind, an Expand button and Close. Header, actions and tabs are the detail's own (Pods: Overview, YAML, Events, Logs). |
+| Open | List (left, narrowed: `opt` and `narrow-hide` columns hidden, as in `.split`) and the pane (right, half the window since Wave 25; D14). The header row has the kind, an Expand button and Close. Header, actions and tabs are the detail's own (Pods: Overview, YAML, Events, Logs). |
 | Expanded | The pane alone as the full detail page (Pods: the page double click opens today). The header row has Collapse and Close. |
 | Narrow window (under 1240 px) | The pane takes the whole width and the list is behind it until Close or Esc. Expand and the resize handle are hidden (it is already the full width). |
 
@@ -1463,8 +1463,9 @@ The contents come from the Kubernetes API types, not from another app.
 | --- | --- | --- | --- |
 | D1 | The Overview tab has folding sections. What people need first is on top and open; long lists are folded, with their count | none, `all` | 01, 05, 06, 09, 11 |
 | D2 | Node: requests against what the node can give to pods, labels, taints, conditions, pods, capacity, system, images | none | 01, 16, 17 |
-| D11 | Pods are the Pods screen's table in every pane that lists them (node, Deployment, StatefulSet, DaemonSet, Job, Service endpoints): name first, columns that line up, failing first, the same hover, click and right-click menu. Wide: every column. Narrow: Name, Status, Restarts, Age | none | 01, 09, 11, 15, 16, 18, 19, 22, 23, 25 |
-| D12 | No metrics server: the CPU and Memory columns go, and one line says why | `#metrics=none` | 21 |
+| D11 | Pods are the Pods screen's table in every pane that lists them (node, Deployment, StatefulSet, DaemonSet, Job, Service endpoints): name first, columns that line up, failing first, the same hover, click and right-click menu. Wide: every column. Narrow: Name, Status, Restarts, Age | none | 01, 09, 11, 15, 16, 18, 19, 22, 23, 25, 27, 28 |
+| D14 | Owner request 2026-12-05: the pane opens at half the window in every list (it was a fixed 380 px, 20% of a 1920 px window). The list keeps at least 440 px, or half the room beside the sidebar when that is less, so at 1280 px the pane is a little under half. A dragged width is kept. The list's name stays readable and whole columns go, the right-most first and a status last, with "N columns hidden" | none | 01, 05, 09, 11 |
+| D12 | No metrics server: the CPU and Memory columns go, and one line says why | `#metrics=none` | 21, 26 |
 | D13 | Conditions, ReplicaSets, images, ports and recent jobs are tables too. Labels, annotations, environment, mounts and volumes are two columns | none, `all` | 06, 18, 20, 24 |
 | D3 | Pod: each container with requests, limits, ports, environment, mounts and probes; init containers, volumes, scheduling | none, `all` | 05, 06 |
 | D4 | Deployment: pods, labels, pod template, conditions, ReplicaSets, rollout settings. Service: ports, endpoints, selector, network | none | 09, 11 |
