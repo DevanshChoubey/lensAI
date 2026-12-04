@@ -2,7 +2,7 @@
 //! `S.tabmenu==="list"`). Both report [`TabAction`]s; the shell applies them.
 
 use super::tab_set::OpenTab;
-use super::tabs::{Bar, Strip, TabAction};
+use super::tabs::{Bar, GroupBar, Routed, Strip, TabAction};
 use crate::theme::Theme;
 use egui::{Button, Color32, CornerRadius, RichText, Sense, Ui, Vec2, WidgetInfo, WidgetType};
 use egui_phosphor::regular::{
@@ -44,8 +44,8 @@ fn counts(tabs: &[OpenTab], tab: &OpenTab) -> Counts {
 /// The right-click menu of `tab`: Close, Close others, Close tabs to the right, Close all, Pin or
 /// Unpin, Keep tab open (preview tabs), Reopen closed tab. A choice that would do nothing is drawn
 /// disabled. Copy name is for object tabs, and this app's tabs are screens, so it is not offered.
-pub(super) fn tab_menu(ui: &mut Ui, bar: &Bar<'_>, tab: &OpenTab) -> Option<TabAction> {
-    let c = counts(bar.tabs, tab);
+pub(super) fn tab_menu(ui: &mut Ui, group: &GroupBar<'_>, tab: &OpenTab) -> Option<TabAction> {
+    let c = counts(group.tabs, tab);
     let item_of = tab.item;
     let mut chosen = None;
     if item(ui, X, "Close", "Ctrl W", !tab.pinned) {
@@ -80,7 +80,7 @@ pub(super) fn tab_menu(ui: &mut Ui, bar: &Bar<'_>, tab: &OpenTab) -> Option<TabA
         ARROW_COUNTER_CLOCKWISE,
         reopen,
         "Ctrl Shift T",
-        bar.can_reopen,
+        group.can_reopen,
     ) {
         chosen = Some(TabAction::Reopen(None));
     }
@@ -93,17 +93,17 @@ pub(super) fn tab_menu(ui: &mut Ui, bar: &Bar<'_>, tab: &OpenTab) -> Option<TabA
     chosen
 }
 
-/// The "All tabs (N)" button and its list: a filter, a row per tab with its cross, Close all and
-/// Reopen closed.
+/// The "All tabs (N)" button and its list: a filter, a row per tab (each group under its
+/// context's name) with its cross, Close all and Reopen closed.
 pub(super) fn all_tabs(
     ui: &mut Ui,
     theme: &Theme,
     bar: &Bar<'_>,
     strip: &mut Strip,
-    actions: &mut Vec<TabAction>,
+    actions: &mut Vec<Routed>,
 ) {
     let p = &theme.palette;
-    let count = bar.tabs.len();
+    let count = bar.tab_count();
     let button = ui
         .add(
             Button::new(
@@ -127,13 +127,20 @@ pub(super) fn all_tabs(
             ui.add(egui::TextEdit::singleline(&mut strip.filter).hint_text(hint));
             let wanted = strip.filter.to_lowercase();
             let mut shown = 0_usize;
-            for tab in bar.tabs {
-                let title = tab.item.title();
-                if !title.to_lowercase().contains(&wanted) {
-                    continue;
+            for group in &bar.groups {
+                let mut named = false;
+                for tab in group.tabs {
+                    let title = tab.item.title();
+                    if !title.to_lowercase().contains(&wanted) {
+                        continue;
+                    }
+                    if !named && let Some(label) = &group.label {
+                        named = true;
+                        ui.label(RichText::new(&label.name).size(11.5).color(p.ink_3));
+                    }
+                    shown = shown.saturating_add(1);
+                    actions.extend(list_row(ui, theme, group, tab));
                 }
-                shown = shown.saturating_add(1);
-                actions.extend(list_row(ui, theme, bar, tab));
             }
             if shown == 0 {
                 ui.label(RichText::new("No tab matches.").color(p.ink_3));
@@ -141,11 +148,11 @@ pub(super) fn all_tabs(
             ui.separator();
             ui.horizontal(|ui| {
                 if ui.button("Close all").clicked() {
-                    actions.push(TabAction::CloseAll);
+                    actions.push(Routed::bare(TabAction::CloseAll));
                 }
-                let reopen = ui.add_enabled(bar.can_reopen, Button::new("Reopen closed"));
+                let reopen = ui.add_enabled(bar.can_reopen(), Button::new("Reopen closed"));
                 if reopen.clicked() {
-                    actions.push(TabAction::Reopen(None));
+                    actions.push(Routed::bare(TabAction::Reopen(None)));
                 }
                 ui.label(
                     RichText::new(format!("{count} open"))
@@ -159,18 +166,22 @@ pub(super) fn all_tabs(
 /// A row of the All tabs list: the mark, the label (italic for a preview tab) and a cross, or a
 /// pin for a pinned tab.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn list_row(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, tab: &OpenTab) -> Option<TabAction> {
+fn list_row(ui: &mut Ui, theme: &Theme, group: &GroupBar<'_>, tab: &OpenTab) -> Option<Routed> {
     let p = &theme.palette;
     let title = tab.item.title();
+    let on = match (&group.label, group.active) {
+        (Some(label), false) => format!(" on {}", label.name),
+        (Some(_) | None, _) => String::new(),
+    };
     let size = Vec2::new(ui.available_width(), 26.0);
     let (rect, row) = ui.allocate_exact_size(size, Sense::click());
-    row.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, title));
-    let on = bar.active == Some(tab.item);
-    if on || row.hovered() {
+    row.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("{title}{on}")));
+    let selected = group.selected == Some(tab.item);
+    if selected || row.hovered() {
         ui.painter()
             .rect_filled(rect, CornerRadius::same(theme.radii.s), p.sheet_2);
     }
-    if let Some(color) = bar.mark {
+    if let Some(color) = group.label.as_ref().map(|l| l.color) {
         let m = egui::Rect::from_center_size(
             egui::pos2(rect.left() + 12.0, rect.center().y),
             Vec2::splat(7.0),
@@ -207,7 +218,7 @@ fn list_row(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, tab: &OpenTab) -> Option<
     } else {
         let close = ui.interact(at, row.id.with("close"), Sense::click());
         close.widget_info(|| {
-            WidgetInfo::labeled(WidgetType::Button, true, format!("Close {title}"))
+            WidgetInfo::labeled(WidgetType::Button, true, format!("Close {title}{on}"))
         });
         if close.hovered() {
             ui.painter().rect_filled(at, 4, p.sheet_3);
@@ -220,8 +231,9 @@ fn list_row(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, tab: &OpenTab) -> Option<
             if close.hovered() { p.ink } else { p.ink_3 },
         );
         if close.clicked() {
-            return Some(TabAction::Close(tab.item));
+            return Some(Routed::of(group, TabAction::Close(tab.item)));
         }
     }
-    row.clicked().then_some(TabAction::Select(tab.item))
+    row.clicked()
+        .then(|| Routed::of(group, TabAction::Select(tab.item)))
 }

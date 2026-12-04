@@ -14,6 +14,8 @@ pub mod chrome;
 mod empty_tabs;
 mod fit;
 mod freshness;
+mod group_strip;
+mod groups;
 mod header;
 mod list_filter;
 mod nav_rows;
@@ -401,10 +403,19 @@ impl ContentCtx<'_> {
 #[derive(Debug, Clone)]
 pub struct Shell {
     tabs: tab_set::TabSet,
-    /// The tab sets of the other contexts opened this session (UXR-T9).
+    /// The tab sets of the other contexts opened this session (UXR-T9). Their tabs are in the
+    /// strip too, in groups (Wave 21); a set with no tab is kept only for its closed history.
     sets: BTreeMap<ContextId, tab_set::TabSet>,
     /// The context `tabs` belongs to.
     context: Option<ContextId>,
+    /// The order of the groups in the strip: a group is added when its context gets its first tab
+    /// and leaves when its last tab closes (X1).
+    order: Vec<ContextId>,
+    /// The other contexts whose watches are still running; a group of any other context than the
+    /// one on show is paused (X5).
+    live: BTreeSet<ContextId>,
+    /// When each paused context's watches were paused, for its label's tooltip.
+    paused_since: BTreeMap<ContextId, SystemTime>,
     strip: tabs::Strip,
     /// A short notice under the tab bar and when it was raised (`ui` time, seconds).
     notice: Option<(&'static str, f64)>,
@@ -449,6 +460,9 @@ impl Shell {
             tabs: tab_set::TabSet::of(&[NavItem::Namespaces, NavItem::Pods]),
             sets: BTreeMap::new(),
             context: None,
+            order: Vec::new(),
+            live: BTreeSet::new(),
+            paused_since: BTreeMap::new(),
             strip: tabs::Strip::default(),
             notice: None,
             current: NavItem::Namespaces,
@@ -544,6 +558,7 @@ impl Shell {
         };
         let mut events = context_key_events(ui, view.contexts);
         self.sync_context(view.current, &mut events);
+        self.commit_order();
         let current_view = view
             .current
             .and_then(|id| view.contexts.iter().find(|c| &c.id == id));
@@ -575,6 +590,8 @@ impl Shell {
             .show(ui, |ui| {
                 self.main_sheet(ui, &theme, view, current_view, &mut events, content);
             });
+        self.reopen_empty_context(&mut events);
+        self.commit_order();
         events
     }
 
@@ -672,19 +689,19 @@ impl Shell {
             ui.set_min_size(ui.available_size());
             ui.spacing_mut().item_spacing.y = 0.0;
             let now = ui.input(|i| i.time);
+            let mut strip = std::mem::take(&mut self.strip);
             let bar = tabs::Bar {
-                tabs: self.tabs.tabs(),
-                active: self.tabs.active(),
-                mark: current_view.map(|c| c.color),
-                context: current_view.map(|c| c.full.as_str()),
-                can_reopen: !self.tabs.closed().is_empty(),
+                groups: self.bar_groups(view),
+                zone: view.zone,
                 dock_open: self.dock_open,
                 assistant_open: self.assistant_open,
             };
-            let actions = tabs::show(ui, theme, &bar, &mut self.strip);
+            let actions = tabs::show(ui, theme, &bar, &mut strip);
+            drop(bar);
+            self.strip = strip;
             self.notice = tabs::notice(ui, theme, self.notice, now);
-            for action in actions {
-                self.apply_tab(action, events, now);
+            for routed in actions {
+                self.apply_routed(routed, events, now);
             }
             if let Some(context) = current_view {
                 protected_strip::show(ui, p, context);
@@ -777,6 +794,8 @@ fn context_key_events(ui: &Ui, contexts: &[ContextView]) -> Vec<ShellEvent> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_groups;
 #[cfg(test)]
 mod tests_tabs;
 #[cfg(test)]

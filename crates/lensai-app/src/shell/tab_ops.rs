@@ -115,10 +115,12 @@ impl Shell {
                 let closing = self.tabs.close_right(item);
                 self.after_bulk(was, closing, events, now);
             }
-            TabAction::CloseAll => {
+            TabAction::CloseAll | TabAction::CloseGroup => {
                 let closing = self.tabs.close_all();
                 self.closed(closing, events, now);
             }
+            // The context on show is already shown: the label's click has nothing to change.
+            TabAction::ShowGroup => {}
             TabAction::TogglePin(item) => {
                 self.tabs.toggle_pin(item);
             }
@@ -163,6 +165,7 @@ impl Shell {
                     self.current = item;
                     events.push(ShellEvent::NavSelected(item));
                 }
+                self.hand_over(events);
             }
         }
     }
@@ -189,8 +192,10 @@ impl Shell {
         }
     }
 
-    /// Swaps in the tab set of the context the app now shows (T9). A context opened for the first
-    /// time this session starts with the tabs on show, so the screen does not jump.
+    /// Swaps in the tab set of the context the app now shows (T9, Wave 21 X3). A context with
+    /// tabs gets them back, at the tab it last used. One with none opens its Overview in a new
+    /// group. The tabs open before any context was opened go to the first one, so the screen
+    /// does not jump.
     pub(super) fn sync_context(
         &mut self,
         current: Option<&ContextId>,
@@ -200,10 +205,18 @@ impl Shell {
             return;
         }
         let old = std::mem::replace(&mut self.tabs, TabSet::of(&[]));
-        let next = current
-            .and_then(|id| self.sets.remove(id))
-            .unwrap_or_else(|| old.fresh_copy());
-        if let Some(id) = self.context.take() {
+        let old_context = self.context.take();
+        let stashed = current.and_then(|id| self.sets.remove(id));
+        let next = match stashed {
+            Some(set) if !set.is_empty() => set,
+            _ if old_context.is_none() && !old.is_empty() => old.fresh_copy(),
+            Some(mut history) => {
+                history.navigate(NavItem::Overview, true);
+                history
+            }
+            None => TabSet::of(&[NavItem::Overview]),
+        };
+        if let Some(id) = old_context {
             self.sets.insert(id, old);
         }
         self.tabs = next;

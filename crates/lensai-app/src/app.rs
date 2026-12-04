@@ -28,6 +28,7 @@ mod overlays;
 mod problems;
 mod rereading;
 mod services;
+mod session;
 mod subject;
 mod terminals;
 mod title;
@@ -112,6 +113,10 @@ struct Running {
     detail: Option<PodDetailScreen>,
     /// What the app last saw of each context it opened, for the rail's rings.
     last_seen: BTreeMap<ContextId, RailStatus>,
+    /// The sessions of the contexts out of view that still watch (Wave 21 X5).
+    parked: BTreeMap<ContextId, session::Parked>,
+    /// When each context that was paused had its watches dropped.
+    paused_since: session::PausedSince,
     /// The confirmation dialog and the toast after it.
     confirm: Confirmations,
     /// Contexts marked protected. There is no settings source yet, so this stays empty unless the
@@ -179,6 +184,8 @@ impl App {
                     screens: Screens::new(),
                     detail: None,
                     last_seen: BTreeMap::new(),
+                    parked: BTreeMap::new(),
+                    paused_since: BTreeMap::new(),
                     confirm: Confirmations::new(),
                     protected: BTreeSet::new(),
                     w4: wave4::Wave4::default(),
@@ -368,6 +375,7 @@ impl Running {
     )]
     fn show(&mut self, ui: &mut Ui) {
         let now = self.clock.now();
+        self.tick_sessions(ui.ctx());
         let (session_rows, terminal_notes) = self.begin_frame(ui, now);
         if self.w7_gate(ui) {
             return;
@@ -633,8 +641,9 @@ impl Running {
         }
     }
 
-    /// Opens `id`: drops the old context's watches (they stop at once, rule D4), resets the scope
-    /// and starts the new context's watches.
+    /// Opens `id`. The old context's watches go to a parked session that keeps them for ten
+    /// minutes (X5; rule D4 holds from then on). A context with a parked session takes it back;
+    /// any other starts its watches at the scope "all namespaces".
     fn open_context(&mut self, id: ContextId) {
         if self.current.as_ref() == Some(&id) {
             return;
@@ -643,37 +652,26 @@ impl Running {
         if let Some(old) = &self.current {
             self.confirm.switched_from(&self.api, old);
         }
-        self.remember_current_status();
-        // The old context's watch is about to be dropped, so its ring must stop saying "live".
-        if let Some(old) = self.current.clone()
-            && let Some(status) = self.last_seen.get(&old)
-        {
-            let left = status.left_at(self.clock.now(), self.zone);
-            self.last_seen.insert(old, left);
-        }
-        self.namespaces = None;
-        self.pods = None;
-        self.deployments = None;
-        self.nodes = None;
-        self.events = None;
-        self.problems = None;
-        // Rows kept for a refresh were the old context's (rule A1).
-        self.rereading.clear();
+        let now = self.clock.now();
+        self.park_current(now);
         self.detail = None;
         self.w5.context_changed();
-        // Everything the Wave 4 screens had open was the old context's; discovery is asked again.
-        self.w4 = wave4::Wave4::opened(&self.api, &id);
-        // Helm releases, the topology and any revealed values were the old context's.
-        self.w6 = wave6::Wave6::default();
-        // The operator screens' watches, reads and snapshots were the old context's.
-        self.w11 = wave11::Wave11::default();
         // The palette's lists and the keys' targets were the old context's.
         self.palette.close();
         self.keymap_open = false;
         self.screens.clear_selection();
-        self.scope = NamespaceScope::All;
+        self.paused_since.remove(&id);
+        if let Some(parked) = self.parked.remove(&id) {
+            // Back within the ten minutes: the watches never stopped, so the ring says live again.
+            self.put_session(parked.session);
+            self.screens.scope_changed(&self.scope);
+            self.current = Some(id);
+            return;
+        }
+        // Everything the Wave 4 screens had open was the old context's; discovery is asked again.
+        self.w4 = wave4::Wave4::opened(&self.api, &id);
         self.namespaces = Some(self.api.watch_namespaces(&id));
-        self.namespaces_started = Some(self.clock.now());
+        self.namespaces_started = Some(now);
         self.current = Some(id);
         self.start_pods();
         self.start_deployments();
@@ -781,6 +779,8 @@ mod tests_wave5;
 mod tests_wave6;
 #[cfg(test)]
 mod tests_wave7;
+#[cfg(test)]
+mod tests_w21;
 #[cfg(test)]
 mod tests_x2;
 #[cfg(test)]

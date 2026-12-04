@@ -9,6 +9,11 @@
 pub(crate) const MIN_TAB: f32 = 112.0;
 /// The widest an unpinned tab gets (`max-width:220px`).
 pub(crate) const MAX_TAB: f32 = 220.0;
+/// The narrowest a tab gets inside a context's group before the strip scrolls (Wave 21 X6, the
+/// mock's `.tabs .tgrp .tab{min-width:78px}`).
+pub(crate) const GROUP_MIN_TAB: f32 = 78.0;
+/// The widest a tab gets inside a context's group (`max-width:170px`).
+pub(crate) const GROUP_MAX_TAB: f32 = 170.0;
 
 /// The widths to draw, and whether the strip overflows.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,13 +31,25 @@ fn points(count: usize) -> f32 {
 
 /// Fits tabs whose labels need `natural` points (and are `pinned` or not) into `room` points,
 /// with `gap` between neighbours.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+#[cfg(test)]
 pub(crate) fn fit(natural: &[(f32, bool)], room: f32, gap: f32) -> Fit {
+    fit_between(natural, room, gap, (MIN_TAB, MAX_TAB))
+}
+
+/// [`fit`] with the narrowest and widest an unpinned tab gets given: a context's group uses
+/// [`GROUP_MIN_TAB`] and [`GROUP_MAX_TAB`].
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(crate) fn fit_between(
+    natural: &[(f32, bool)],
+    room: f32,
+    gap: f32,
+    (min, max): (f32, f32),
+) -> Fit {
     let gaps = gap * points(natural.len().saturating_sub(1));
     let pinned: f32 = natural.iter().filter(|(_, p)| *p).map(|(w, _)| *w).sum();
     let wanted: Vec<f32> = natural
         .iter()
-        .map(|(w, p)| if *p { *w } else { w.clamp(MIN_TAB, MAX_TAB) })
+        .map(|(w, p)| if *p { *w } else { w.clamp(min, max) })
         .collect();
     let total: f32 = wanted.iter().sum::<f32>() + gaps;
     if total <= room {
@@ -49,8 +66,8 @@ pub(crate) fn fit(natural: &[(f32, bool)], room: f32, gap: f32) -> Fit {
         .collect();
     unpinned.sort_by(f32::total_cmp);
     let cap = water_level(&unpinned, room - pinned - gaps);
-    let overflow = cap < MIN_TAB;
-    let cap = cap.max(MIN_TAB);
+    let overflow = cap < min;
+    let cap = cap.max(min);
     let widths = natural
         .iter()
         .zip(wanted)
@@ -115,6 +132,36 @@ mod tests {
         let f = fit(&[(150.0, false); 5], 400.0, 2.0);
         assert_eq!(f.widths, vec![112.0; 5]);
         assert!(f.overflow);
+    }
+
+    // derived (Wave 21 X6, mock `.tabs .tgrp .tab{min-width:78px;max-width:170px}`): inside a
+    // group the labels 60, 150 and 300 get 78 (raised), 150 and 170 (cut): 398 plus 4 of gaps is
+    // 402, inside 500, so nothing shrinks.
+    #[test]
+    fn a_group_tab_sits_between_78_and_170() {
+        let f = fit_between(
+            &[(60.0, false), (150.0, false), (300.0, false)],
+            500.0,
+            2.0,
+            (GROUP_MIN_TAB, GROUP_MAX_TAB),
+        );
+        assert_eq!(f.widths, vec![78.0, 150.0, 170.0]);
+        assert!(!f.overflow);
+    }
+
+    // derived: five group tabs at the 78 minimum are 390 plus 8 of gaps. 400 points hold them
+    // (the strip would overflow at the old 112 minimum: 560), and 300 points do not.
+    #[test]
+    fn group_tabs_shrink_to_78_before_the_strip_overflows() {
+        let tabs = [(150.0, false); 5];
+        let range = (GROUP_MIN_TAB, GROUP_MAX_TAB);
+        let roomy = fit_between(&tabs, 400.0, 2.0, range);
+        assert!(!roomy.overflow);
+        assert!(roomy.widths.iter().all(|w| *w >= 78.0));
+        assert!(fit(&tabs, 400.0, 2.0).overflow);
+        let tight = fit_between(&tabs, 300.0, 2.0, range);
+        assert!(tight.overflow);
+        assert_eq!(tight.widths, vec![78.0; 5]);
     }
 
     // derived: a pinned tab keeps its own width (`flex:none`), 90 here, below the minimum; the 300
