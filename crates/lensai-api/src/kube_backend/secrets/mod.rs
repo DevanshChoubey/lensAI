@@ -11,8 +11,7 @@ use super::reads::read_value;
 use crate::actions::target_of;
 use crate::backend::{BoxFuture, WatchSink};
 use lensai_core::{
-    ContextId, NamespaceScope, ObjectRef, QueryError, QueryErrorKind, QueryResult, SecretRow,
-    Target,
+    ContextId, ObjectRef, QueryError, QueryErrorKind, QueryResult, ReadScope, SecretRow, Target,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::kube::Api;
@@ -25,12 +24,12 @@ pub(in crate::kube_backend) use reveal::{prepare_reveal, reveal_secret_key};
 pub(super) fn watch_secrets(
     cache: Arc<ClientCache>,
     context: ContextId,
-    scope: NamespaceScope,
+    scope: ReadScope,
     sink: WatchSink<SecretRow>,
 ) -> BoxFuture {
     let (namespace, shown) = match scope {
-        NamespaceScope::All => (None, None),
-        NamespaceScope::One(ns) => (Some(ns.clone()), Some(ns)),
+        ReadScope::All => (None, None),
+        ReadScope::One(ns) => (Some(ns.clone()), Some(ns)),
     };
     let target = Target {
         context: context.clone(),

@@ -39,9 +39,7 @@ use super::table::{self, Sort};
 use super::{Feeds, Request, context_name, scope_words};
 use crate::shell::{ContentCtx, FilterSpec};
 use egui::{Id, Ui};
-use lensai_core::{
-    ContextId, KindDetail, KindList, KindRow, NamespaceScope, ObjectRef, QueryResult, ResourceKind,
-};
+use lensai_core::{ContextId, KindDetail, KindList, KindRow, ObjectRef, QueryResult, ResourceKind};
 
 /// An object of a list, named by where it lives. The context is part of it: a name in another
 /// context is another object.
@@ -248,7 +246,7 @@ pub(crate) fn show(
     let scope = if words::cluster_scoped(list) {
         "this cluster".to_owned()
     } else {
-        scope_words(ctx.view.scope).to_owned()
+        scope_words(ctx.view.scope)
     };
     let (name, scope) = (name.as_str(), scope.as_str());
     match states::classify(result) {
@@ -259,7 +257,10 @@ pub(crate) fn show(
             &list::columns(list),
             feed.and_then(|(_, feed)| feed.started),
         ),
-        Body::Forbidden(error) => states::forbidden(ui, theme, plural, name, scope, error),
+        Body::Forbidden(error) if words::cluster_scoped(list) => {
+            states::forbidden(ui, theme, plural, name, scope, error);
+        }
+        Body::Forbidden(error) => states::refused(ui, ctx, plural, error),
         Body::Failed(error) => states::failed(ui, theme, plural, name, error),
         Body::Unsupported(reason) => states::unsupported(ui, theme, plural, reason),
         Body::Rows {
@@ -383,7 +384,7 @@ fn list_pane(
     narrowed: bool,
 ) {
     let theme = ctx.theme;
-    let by_namespace = list.is_namespaced() && matches!(ctx.view.scope, NamespaceScope::All);
+    let by_namespace = list.is_namespaced() && ctx.view.scope.spans_namespaces();
     let shown = list::visible_in(rows, (ctx.filter(), by_namespace), state.sort);
     ctx.filter_field(
         ui,

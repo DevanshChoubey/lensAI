@@ -11,9 +11,9 @@ use crate::jobs::{self, Job};
 use crate::shell::{NavItem, mid_fit};
 use egui::{Button, Id, Key, Modifiers, Popup, PopupCloseBehavior, Response, RichText, Ui, Vec2};
 use egui_phosphor::regular::{
-    ARROW_RIGHT, COPY, FUNNEL_SIMPLE, PLUS_SQUARE, SCROLL, SIDEBAR_SIMPLE, TERMINAL,
+    ARROW_RIGHT, COPY, FUNNEL_SIMPLE, MINUS, PLUS, PLUS_SQUARE, SCROLL, SIDEBAR_SIMPLE, TERMINAL,
 };
-use lensai_core::{ContextId, GatedPatchTarget, ObjectRef, ResourceKind};
+use lensai_core::{ContextId, GatedPatchTarget, NamespaceScope, ObjectRef, ResourceKind};
 
 /// A menu's width.
 const WIDTH: f32 = 250.0;
@@ -172,6 +172,10 @@ pub(crate) enum Ask {
     NamespaceTab(ObjectRef),
     /// Scope the lists to this namespace.
     Scope(ObjectRef),
+    /// Scope the lists to this namespace as well as the ones in scope (Wave 23, Z8).
+    AddToScope(ObjectRef),
+    /// Take this namespace out of the scope.
+    RemoveFromScope(ObjectRef),
     /// Open a screen in a kept tab.
     ScreenTab(NavItem),
     /// Do this to the object (Wave 24).
@@ -204,6 +208,28 @@ fn context_id() -> Id {
 /// Says which context this frame's screens are drawn for, so a link's menu can name its object.
 pub(crate) fn set_context(ctx: &egui::Context, context: Option<&ContextId>) {
     ctx.data_mut(|d| d.insert_temp(context_id(), context.cloned()));
+}
+
+fn scope_id() -> Id {
+    Id::new("context-menu-scope")
+}
+
+/// Says which namespaces are in scope this frame, so a namespace's menu can offer to add or remove
+/// it.
+pub(crate) fn set_scope(ctx: &egui::Context, scope: &NamespaceScope) {
+    ctx.data_mut(|d| d.insert_temp(scope_id(), scope.clone()));
+}
+
+/// The line that adds `name` to the namespaces in scope or takes it out of them (Z8): none when the
+/// scope is all namespaces, this one only, or full.
+fn scope_line(scope: &NamespaceScope, name: &str) -> Option<Line<Choice>> {
+    let names = scope.names();
+    if names.iter().any(|n| n == name) {
+        let remove = format!("Remove {name} from the scope");
+        return (names.len() > 1).then(|| Line::item(MINUS, remove, Choice::Remove));
+    }
+    let add = format!("Add {name} to the scope");
+    (!names.is_empty() && !scope.is_full()).then(|| Line::item(PLUS, add, Choice::Add))
 }
 
 /// The object of the context on show with this kind and name.
@@ -240,6 +266,8 @@ enum Choice {
     Open,
     NewTab,
     Logs,
+    Add,
+    Remove,
     Copy(String),
     Do(Job),
 }
@@ -284,7 +312,8 @@ pub(crate) fn object(response: &Response, item: NavItem, object: &ObjectRef) -> 
         lines
     });
     match choice {
-        None => Pressed::Nothing,
+        // The scope's lines are a namespace's menu's ([`namespace`]).
+        None | Some(Choice::Add | Choice::Remove) => Pressed::Nothing,
         Some(Choice::Open) => Pressed::Open(object),
         Some(Choice::NewTab) => {
             ask(&response.ctx, tab(object, false));
@@ -384,6 +413,10 @@ pub(crate) fn namespace(response: &Response, name: &str, on_list: bool) -> bool 
     let choice = show(response, &format!("Namespace {}", object.name), || {
         let scope = format!("Scope to {}", object.name);
         let mut lines = vec![Line::item(FUNNEL_SIMPLE, scope, Choice::Open)];
+        let now = response
+            .ctx
+            .data(|d| d.get_temp::<NamespaceScope>(scope_id()));
+        lines.extend(now.and_then(|now| scope_line(&now, &object.name)));
         if !on_list {
             lines.push(Line::keyed(
                 PLUS_SQUARE,
@@ -400,6 +433,8 @@ pub(crate) fn namespace(response: &Response, name: &str, on_list: bool) -> bool 
     });
     match choice {
         Some(Choice::Open) => ask(&response.ctx, Ask::Scope(object)),
+        Some(Choice::Add) => ask(&response.ctx, Ask::AddToScope(object)),
+        Some(Choice::Remove) => ask(&response.ctx, Ask::RemoveFromScope(object)),
         Some(Choice::NewTab) => ask(&response.ctx, Ask::NamespaceTab(object)),
         Some(Choice::Copy(text)) => response.ctx.copy_text(text),
         Some(Choice::Do(job)) => ask(&response.ctx, Ask::Do(job, object)),

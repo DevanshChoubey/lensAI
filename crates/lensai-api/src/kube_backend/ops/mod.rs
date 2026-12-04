@@ -57,9 +57,9 @@ macro_rules! op_kube_methods {
         fn pods_usage(
             &self,
             context: &ContextId,
-            namespace: Option<String>,
+            scope: lensai_core::ReadScope,
         ) -> BoxFuture<QueryResult<Vec<PodUsage>>> {
-            ops::pods_usage(Arc::clone(&self.cache), context, namespace)
+            ops::pods_usage(Arc::clone(&self.cache), context, scope)
         }
 
         fn pod_now(&self, pod: &ObjectRef) -> BoxFuture<Result<crate::ops::PodNow, QueryError>> {

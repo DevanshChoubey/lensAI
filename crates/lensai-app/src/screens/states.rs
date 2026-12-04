@@ -5,6 +5,7 @@
 //! Copy and look follow `.notice` and `.empty` in `design/mock/index.html`.
 
 use super::table::{self, Column};
+use crate::shell::ContentCtx;
 use crate::skeleton;
 use crate::theme::{self, Palette, Theme};
 use egui::{Color32, CornerRadius, Frame, Margin, RichText, Stroke, Ui, vec2};
@@ -22,8 +23,8 @@ pub(super) enum Body<'a, T> {
         rows: &'a [T],
         /// Whether a watch is connected behind them (otherwise they are the last state seen).
         live: bool,
-        /// What the partial list does not cover; `None` for a complete list.
-        missing: Option<&'a [String]>,
+        /// What the list covers, when that is not everything; `None` for a complete list.
+        missing: Option<&'a ResultScope>,
     },
     /// RBAC refused the list.
     Forbidden(&'a QueryError),
@@ -40,10 +41,7 @@ pub(super) fn classify<T>(result: Option<&QueryResult<Vec<T>>>) -> Body<'_, T> {
         Some(QueryResult::Value(snapshot)) => Body::Rows {
             rows: &snapshot.value,
             live: snapshot.freshness.is_live(),
-            missing: match &snapshot.scope {
-                ResultScope::Complete => None,
-                ResultScope::Partial { missing } => Some(missing),
-            },
+            missing: snapshot.scope.is_partial().then_some(&snapshot.scope),
         },
         Some(QueryResult::Unsupported { reason }) => Body::Unsupported(reason),
         Some(QueryResult::Error(error)) => match error.kind {
@@ -83,8 +81,13 @@ impl Tone {
 }
 
 /// The banner above a partial list: which parts are missing, and that rows from there are
-/// missing, not empty (`.notice.warn`).
-pub(super) fn partial_notice(ui: &mut Ui, theme: &Theme, kind: &str, missing: &[String]) {
+/// missing, not empty (`.notice.warn`). Nothing for a list read from several namespaces: the note
+/// under the bar names the ones that differ (Wave 23).
+pub(super) fn partial_notice(ui: &mut Ui, theme: &Theme, kind: &str, scope: &ResultScope) {
+    let missing = match scope {
+        ResultScope::Partial { missing } => missing,
+        ResultScope::Complete | ResultScope::Namespaces { .. } => return,
+    };
     let title = if missing.is_empty() {
         "Partial list: part of what was asked is missing".to_owned()
     } else {
@@ -261,6 +264,8 @@ pub(super) enum EmptyScope<'a> {
     },
     /// This one namespace.
     Namespace(&'a str),
+    /// These namespaces, every one of which answered.
+    Several(&'a [String]),
 }
 
 /// "No pods in staging-eu ... This is all namespaces, not a filter", or, scoped, the namespace in
@@ -280,6 +285,13 @@ pub(super) fn empty_scoped(
         EmptyScope::Namespace(name) => (
             name.to_owned(),
             format!("1 namespace in scope ({name}) has no {kind}. Pick another namespace."),
+        ),
+        EmptyScope::Several(names) => (
+            crate::shell::join_and(names),
+            format!(
+                "none of the {} namespaces in scope has {kind}. Pick other namespaces.",
+                names.len()
+            ),
         ),
     };
     let basis = if live {
@@ -310,6 +322,23 @@ pub(super) fn empty_but_partial(ui: &mut Ui, theme: &Theme, kind: &str) {
                 .to_owned(),
         ],
     );
+}
+
+/// An empty list of an operator's objects: none in scope, or none in the part that was read.
+pub(super) fn empty_in_scope(ui: &mut Ui, theme: &Theme, kind: &str, partial: bool) {
+    if partial {
+        empty_but_partial(ui, theme, kind);
+    } else {
+        empty(ui, theme, kind, "this scope", true);
+    }
+}
+
+/// Whether `result` leaves out part of what was asked.
+pub(super) fn is_partial<T>(result: Option<&QueryResult<T>>) -> bool {
+    match result {
+        Some(QueryResult::Value(snapshot)) => snapshot.scope.is_partial(),
+        Some(QueryResult::Unsupported { .. } | QueryResult::Error(_)) | None => false,
+    }
 }
 
 /// A filter that matches nothing, as opposed to a list that is empty.
@@ -345,6 +374,7 @@ pub(super) fn list_no_match(ui: &mut Ui, theme: &Theme, miss: &Miss<'_>) -> bool
     let noun = if miss.total == 1 { singular } else { plural };
     let place = match miss.scope {
         Some(lensai_core::NamespaceScope::One(_)) => "namespace",
+        Some(lensai_core::NamespaceScope::Several(_)) => "set of namespaces",
         Some(lensai_core::NamespaceScope::All) | None => "cluster",
     };
     let mut clear = false;
@@ -478,6 +508,52 @@ pub(super) fn forbidden(
         &format!("You cannot list {plural} here"),
         &lines,
     );
+}
+
+/// [`forbidden`] for a list of the scope's namespaces. With several in scope the refusal names them
+/// all and offers to choose others (Wave 23, Z6).
+pub(super) fn refused(ui: &mut Ui, ctx: &ContentCtx<'_>, plural: &str, error: &QueryError) {
+    let theme = &ctx.theme;
+    let names = ctx.view.scope.names();
+    if names.len() < 2 {
+        let scope = super::scope_words(ctx.view.scope);
+        forbidden(ui, theme, plural, super::context_name(ctx), &scope, error);
+        return;
+    }
+    let all = if names.len() == 2 {
+        "both".to_owned()
+    } else {
+        format!("all {}", names.len())
+    };
+    let title = format!(
+        "You cannot list {plural} in {}",
+        crate::shell::join_and(names)
+    );
+    let p = &theme.palette;
+    let plain = egui::TextFormat::simple(egui::FontId::proportional(13.0), p.ink_2);
+    let code = egui::TextFormat {
+        background: p.sheet_2,
+        ..egui::TextFormat::simple(egui::FontId::monospace(12.0), p.ink)
+    };
+    let mut words = egui::text::LayoutJob {
+        halign: egui::Align::Center,
+        ..egui::text::LayoutJob::default()
+    };
+    let lead = format!(
+        "The cluster refused {all}. This does not mean they are empty. Choose other namespaces, \
+         or ask a cluster admin for "
+    );
+    words.append(&lead, 0.0, plain.clone());
+    words.append(&format!("{plural}: list, watch"), 0.0, code);
+    words.append(" there.", 0.0, plain);
+    let icon = theme::icons::LOCK_SIMPLE;
+    card_with(ui, theme, Tone::Warn, icon, &title, &[], |ui| {
+        ui.label(words);
+        ui.add_space(12.0);
+        if ui.button("Choose namespaces").clicked() {
+            crate::shell::open_picker(ui.ctx());
+        }
+    });
 }
 
 /// The request failed: signed out, disconnected, not served and the rest.

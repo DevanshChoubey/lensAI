@@ -4,7 +4,7 @@
 use super::pods::{debug_body, end_of, now_of, start_of};
 use super::*;
 use crate::ops::{DebugRequest, DebugStart, ExecEnd};
-use lensai_core::{ContextId, DryRun, ObjectRef, QueryErrorKind, QueryResult};
+use lensai_core::{ContextId, DryRun, ObjectRef, QueryErrorKind, QueryResult, ReadScope};
 use lensai_kube::k8s_openapi::api::core::v1::Pod;
 use lensai_kube::test_support::{Seen, fake_api_raw};
 use serde_json::{Value, json};
@@ -212,7 +212,8 @@ async fn the_use_of_every_pod_is_read_in_one_call() {
     })
     .await;
     let context = ContextId("staging-eu".into());
-    let QueryResult::Value(read) = pods_usage(cache, &context, Some("shop".into())).await else {
+    let QueryResult::Value(read) = pods_usage(cache, &context, ReadScope::One("shop".into())).await
+    else {
         panic!("a value");
     };
     // derived: 12m + 1m; 2 x 1,048,576 + 1,024 bytes.
@@ -229,7 +230,7 @@ async fn the_use_of_every_pod_is_read_in_one_call() {
 async fn no_metrics_server_no_access_and_a_bad_figure_are_not_zero() {
     let read = |answer: (u16, Value)| async move {
         let cache = cache_of(move |_| answer.clone()).await;
-        pods_usage(cache, &ContextId("staging-eu".into()), None).await
+        pods_usage(cache, &ContextId("staging-eu".into()), ReadScope::All).await
     };
     assert!(matches!(
         read(status(404, "NotFound")).await,

@@ -57,7 +57,7 @@ fn row(namespace: &str, name: &str, status: &str) -> PodRow {
 #[test]
 fn a_pod_without_a_sample_says_why() {
     let mut all = PodsUsage::default();
-    all.add(None, read(vec![usage("shop", "api")]));
+    all.add(ReadScope::All, read(vec![usage("shop", "api")]));
     assert_eq!(
         all.of(&row("shop", "api", "Running")),
         Ok(&usage("shop", "api"))
@@ -81,8 +81,14 @@ fn a_pod_without_a_sample_says_why() {
 #[test]
 fn one_namespace_that_cannot_be_read_does_not_hide_the_others() {
     let mut two = PodsUsage::default();
-    two.add(Some("shop".into()), read(vec![usage("shop", "api")]));
-    two.add(Some("bank".into()), failed(QueryErrorKind::Forbidden));
+    two.add(
+        ReadScope::One("shop".into()),
+        read(vec![usage("shop", "api")]),
+    );
+    two.add(
+        ReadScope::One("bank".into()),
+        failed(QueryErrorKind::Forbidden),
+    );
     assert!(two.of(&row("shop", "api", "Running")).is_ok());
     assert_eq!(
         two.of(&row("bank", "api", "Running")),
@@ -95,9 +101,9 @@ fn one_namespace_that_cannot_be_read_does_not_hide_the_others() {
 fn a_reason_for_every_pod_is_said_once() {
     let mut none = PodsUsage::default();
     let reason = "no metrics server".to_owned();
-    none.add(None, QueryResult::Unsupported { reason });
+    none.add(ReadScope::All, QueryResult::Unsupported { reason });
     assert_eq!(none.nothing(), Some(&NoUsage::NoMetricsServer));
     let mut broken = PodsUsage::default();
-    broken.add(None, failed(QueryErrorKind::Other));
+    broken.add(ReadScope::All, failed(QueryErrorKind::Other));
     assert_eq!(broken.nothing(), Some(&NoUsage::Failed("no".into())));
 }

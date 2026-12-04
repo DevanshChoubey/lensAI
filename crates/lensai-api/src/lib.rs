@@ -72,10 +72,11 @@ pub use fixture_backend::{
     ActionBehavior, AppliedPatch, ApplyBehavior, CreatedExternalSecret, CreatedLog,
     DeliveryScenario, EsyncScenario, ExecScript, FIXTURE_RESOURCE_VERSION, FileScript,
     FixtureBackend, FixtureSeries, Gate, HelmAvailability, HelmRun, HelmScenario, LogStep,
-    MOCK_FORWARDED_POD, MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, NetScenario, OpScenario,
-    PromAnswer, PromScenario, Received, RevealBehavior, ScalingScenario, Scenario, Step,
-    StoredRelease, StoredRevision, crd_kind, demo_delivery, fixture_epoch, mock_kube_prom,
-    mock_prom_candidates, mock_scaling_inputs, topology_fixtures_pub as topology_fixtures,
+    MOCK_FORWARDED_POD, MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, NamespaceFault,
+    NetScenario, OpScenario, PromAnswer, PromScenario, Received, RevealBehavior, ScalingScenario,
+    Scenario, Step, StoredRelease, StoredRevision, crd_kind, demo_delivery, fixture_epoch,
+    mock_kube_prom, mock_prom_candidates, mock_scaling_inputs,
+    topology_fixtures_pub as topology_fixtures,
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
 pub use helm::{HelmPlan, RevealedValues, ValuesPlan};
@@ -94,8 +95,8 @@ pub use metrics::{
     SourceCheck, StartReason, Started, build_chart, build_object_chart, build_pair_chart,
     build_workload_chart, check_failure, classify_failure, convert_range,
     convert_range_with_dropped, present_counts, present_names, probe_promql,
-    probe_unlabelled_promql, probe_verdict, probe_verdict_counted, promql, query_failure,
-    rate_window_seconds, required_series, second_probe, wants_port_forward_review,
+    probe_unlabelled_promql, probe_verdict, probe_verdict_counted, promql, promql_by_pod,
+    query_failure, rate_window_seconds, required_series, second_probe, wants_port_forward_review,
 };
 pub use node_shell::{
     DEFAULT_NODE_SHELL_IMAGE, MANAGED_BY_LABEL, MANAGED_BY_VALUE, NODE_SHELL_LABEL,

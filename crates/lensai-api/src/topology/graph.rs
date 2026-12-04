@@ -31,10 +31,7 @@ pub fn build_graph(inputs: &TopologyInputs, scope: &NamespaceScope) -> TopologyG
 
 /// Whether `ns` is in `scope`.
 pub(super) fn in_scope(scope: &NamespaceScope, ns: &str) -> bool {
-    match scope {
-        NamespaceScope::All => true,
-        NamespaceScope::One(one) => one == ns,
-    }
+    scope.covers(ns)
 }
 
 /// The inputs indexed for lookups.

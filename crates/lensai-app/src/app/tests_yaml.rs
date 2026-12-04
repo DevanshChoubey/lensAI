@@ -49,7 +49,10 @@ fn editor(apply: &ApplyBehavior) -> H {
     h.run_steps(2);
     h.key_press(egui::Key::Y);
     wait_until(&mut h, "the object's text", |h| {
-        h.query_all_by_label("Edit YAML").next().is_some() && !shown(h, "Reading the object")
+        // "Reading the object" appears only after a delay, so its absence does not mean the text
+        // is there. Dry run is enabled only once it is.
+        h.query_by_label("Dry runCtrl+Enter")
+            .is_some_and(|dry_run| !dry_run.accesskit_node().is_disabled())
     });
     h
 }

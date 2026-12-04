@@ -15,7 +15,8 @@ use crate::{
     DebugStart, FileScript, FixtureBackend, OpPlan, Transfer, UploadRequest,
 };
 use lensai_core::{
-    ActionOutcome, ContextId, GatedPatchTarget, ObjectOp, ObjectRef, QueryErrorKind, ResourceKind,
+    ActionOutcome, ContextId, GatedPatchTarget, NamespaceScope, ObjectOp, ObjectRef,
+    QueryErrorKind, ResourceKind,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -412,14 +413,16 @@ fn pod_use_is_read_per_namespace() {
         )
     };
     for scope in [
-        Vec::new(),
-        vec!["checkout".to_owned(), "payments".to_owned()],
+        NamespaceScope::All,
+        NamespaceScope::One("checkout".to_owned()),
+        NamespaceScope::of(vec!["checkout".to_owned(), "payments".to_owned()]).unwrap(),
     ] {
-        let uses = wait_ticket(api.pods_usage(&ContextId("staging-eu".into()), scope));
+        let uses = wait_ticket(api.pods_usage(&ContextId("staging-eu".into()), &scope));
         let pod = uses.of(&row("cart-worker-5c8b7f9d4-hh2lz")).unwrap();
         assert_eq!((pod.cpu_millis, pod.memory_bytes), (12, 88 << 20));
     }
-    let none = wait_ticket(api.pods_usage(&ContextId("prod-payments".into()), Vec::new()));
+    let none =
+        wait_ticket(api.pods_usage(&ContextId("prod-payments".into()), &NamespaceScope::All));
     assert_eq!(none.nothing(), Some(&crate::NoUsage::NoMetricsServer));
 }
 

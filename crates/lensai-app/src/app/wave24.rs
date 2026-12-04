@@ -152,11 +152,7 @@ impl Running {
             }
         }
         if usage.read.is_none() && now >= usage.next {
-            let namespaces = match &usage.of.1 {
-                NamespaceScope::All => Vec::new(),
-                NamespaceScope::One(name) => vec![name.clone()],
-            };
-            usage.read = Some(self.api.pods_usage(&usage.of.0, namespaces));
+            usage.read = Some(self.api.pods_usage(&usage.of.0, &usage.of.1));
             usage.next = now + super::wave4::METRICS_EVERY;
         }
         if let Ok(wait) = usage.next.duration_since(now) {

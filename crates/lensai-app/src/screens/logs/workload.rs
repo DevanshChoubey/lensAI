@@ -8,6 +8,7 @@ use crate::screens::pill::{PillTone, pill};
 use crate::screens::states::{self, Tone};
 use crate::shell::ClockZone;
 use crate::theme::{self, Palette};
+use crate::tick::tick;
 use egui::{CornerRadius, Frame, Margin, RichText, Ui, vec2};
 use lensai_api::{Api, WorkloadLogStatus};
 use lensai_core::{ObjectRef, StreamState};
@@ -106,8 +107,7 @@ impl LogsView {
                         pods.len(),
                         |ui, range| {
                             for pod in pods.get(range).unwrap_or_default() {
-                                let mut ticked = on(pod);
-                                if ui.checkbox(&mut ticked, pod).changed() {
+                                if tick(ui, &p, on(pod), pod) {
                                     ask = Some(Ask::Pick(toggled(workload, pod)));
                                 }
                             }

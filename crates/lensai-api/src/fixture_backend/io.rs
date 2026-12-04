@@ -5,9 +5,9 @@ use crate::actions::target_of;
 use crate::backend::BoxFuture;
 use crate::logs::{LogRequest, LogSink};
 use lensai_core::{
-    Action, ActionOutcome, ContextId, DeploymentRow, DryRun, EventRow, Freshness, LogLine,
-    NamespaceScope, NodeRow, ObjectRef, PodDetail, QueryError, QueryErrorKind, QueryResult,
-    ResourceKind, ResultScope, Snapshot, StreamState, Target, sanitize_log_text,
+    Action, ActionOutcome, ContextId, DeploymentRow, DryRun, EventRow, Freshness, LogLine, NodeRow,
+    ObjectRef, PodDetail, QueryError, QueryErrorKind, QueryResult, ReadScope, ResourceKind,
+    ResultScope, Snapshot, StreamState, Target, sanitize_log_text,
 };
 
 fn other(target: &ObjectRef, message: String) -> QueryError {
@@ -422,13 +422,13 @@ pub(super) fn get_yaml(scenario: &Scenario, object: &ObjectRef) -> QueryResult<S
 /// Keeps the events in `scope`, and only those about `involved` when given.
 pub(super) fn select_events(
     rows: Vec<EventRow>,
-    scope: &NamespaceScope,
+    scope: &ReadScope,
     involved: Option<&ObjectRef>,
 ) -> Vec<EventRow> {
     rows.into_iter()
         .filter(|e| match scope {
-            NamespaceScope::All => true,
-            NamespaceScope::One(ns) => &e.namespace == ns,
+            ReadScope::All => true,
+            ReadScope::One(ns) => &e.namespace == ns,
         })
         .filter(|e| {
             involved.is_none_or(|o| {
@@ -503,10 +503,10 @@ pub(super) fn stream_logs(
 }
 
 /// The namespace a scope names; `None` for every namespace.
-pub(super) fn scope_namespace(scope: &NamespaceScope) -> Option<String> {
+pub(super) fn scope_namespace(scope: &ReadScope) -> Option<String> {
     match scope {
-        NamespaceScope::All => None,
-        NamespaceScope::One(ns) => Some(ns.clone()),
+        ReadScope::All => None,
+        ReadScope::One(ns) => Some(ns.clone()),
     }
 }
 

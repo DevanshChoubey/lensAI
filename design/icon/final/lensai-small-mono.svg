@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- 16/24 px version: no mic, no pulse, thicker strokes. One colour. -->
-  <defs><mask id="m"><rect width="512" height="512" fill="#fff"/><g fill="none" stroke="#000" stroke-width="38" stroke-linejoin="round"><circle cx="340" cy="160" r="54"/><path d="M256 330 V318 A84 56 0 0 1 424 318 V330 Z"/></g><g fill="#fff" stroke="#fff" stroke-width="56" stroke-linejoin="round" stroke-linecap="round"><circle cx="196" cy="240" r="68"/><path d="M100 440 V412 A96 72 0 0 1 292 412 V440 Z"/><path d="M110 246 A86 86 0 0 1 282 246" fill="none" stroke-width="34" stroke-linecap="round"/></g><g fill="#000"><circle cx="196" cy="240" r="68"/><path d="M100 440 V412 A96 72 0 0 1 292 412 V440 Z"/></g><g stroke="#000"><path d="M110 246 A86 86 0 0 1 282 246" fill="none" stroke-width="34" stroke-linecap="round"/></g></mask></defs>
+  <!-- 16/24 px version: the helm is only its spokes, and every stroke is thicker. One colour. -->
+  <defs><mask id="m"><rect width="512" height="512" fill="#fff"/><g fill="none" stroke="#000" stroke-linecap="round"><path d="M336 336 L416 416" stroke-width="62"/><circle cx="216" cy="216" r="152" stroke-width="34"/><g stroke-width="28"><path d="M216 216 L216.0 138.0 M216 216 L283.5 177.0 M216 216 L283.5 255.0 M216 216 L216.0 294.0 M216 216 L148.5 255.0 M216 216 L148.5 177.0"/></g></g><circle cx="216" cy="216" r="0" fill="#000"/></mask></defs>
   <rect x="16" y="16" width="480" height="480" rx="112" fill="currentColor" mask="url(#m)"/>
 </svg>

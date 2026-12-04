@@ -12,7 +12,7 @@ use crate::jobs::Job;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 use lensai_api::{FixtureBackend, SettingsStore};
-use lensai_core::{ObjectOp, ObjectRef, ResourceKind, Settings, WindowButtons};
+use lensai_core::{GatedPatchTarget, ObjectOp, ObjectRef, ResourceKind, Settings, WindowButtons};
 use std::path::PathBuf;
 
 const BUTTONS: [WindowButtons; 2] = [WindowButtons::Left, WindowButtons::Right];
@@ -286,11 +286,11 @@ fn a_column_is_resized_and_remembered() {
         let to = from + egui::vec2(40.0, 0.0);
         h.hover_at(to);
         h.run_steps(2);
-        // The column is 150 wide, and the drag added 40.
-        see(&mut h, "190 px");
+        // The column is 158 wide, and the drag added 40.
+        see(&mut h, "198 px");
         h.input_mut().events.push(button(to, false));
         h.run_steps(4);
-        assert_eq!(store.settings().pods_columns.get("status"), Some(&190));
+        assert_eq!(store.settings().pods_columns.get("status"), Some(&198));
         let at = edge(&h);
         h.hover_at(at);
         h.run_steps(2);
@@ -453,4 +453,24 @@ fn another_context_closes_the_forms() {
     running(&mut h).open_context(id("prod-payments"));
     frames(&mut h, 4);
     assert!(!running(&mut h).w24.modal());
+}
+
+// Rule A5: a custom object's menu can outlive its context; its Delete is for that context only.
+#[test]
+fn a_custom_object_of_another_context_is_not_deleted() {
+    let Rig { mut h, .. } = staging(WindowButtons::Right);
+    let target = |context: &str| GatedPatchTarget {
+        context: id(context),
+        group: "shop.example.com".to_owned(),
+        version: "v1".to_owned(),
+        kind: "Coupon".to_owned(),
+        plural: "coupons".to_owned(),
+        namespace: Some("checkout".to_owned()),
+        name: "spring".to_owned(),
+    };
+    crate::menu::ask(&h.ctx, crate::menu::Ask::DeleteCustom(target("kind-dev")));
+    frames(&mut h, 4);
+    assert!(!shown(&h, "Delete Coupon?"));
+    crate::menu::ask(&h.ctx, crate::menu::Ask::DeleteCustom(target("staging-eu")));
+    see(&mut h, "Delete Coupon?");
 }

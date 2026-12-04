@@ -9,14 +9,38 @@
 pub(super) mod ns_field;
 use crate::theme::Theme;
 use egui::{Rect, Ui};
-use lensai_core::{ContextId, NamespaceRow, NamespaceScope, QueryResult, ResultScope};
+use lensai_core::{ContextId, NamespaceRow, NamespaceScope, QueryResult};
 
-/// The chip's text: "All namespaces" or the namespace's name.
-pub fn scope_label(scope: &NamespaceScope) -> &str {
+/// The scope in words: "All namespaces", or every namespace by name ("a, b and c").
+pub fn scope_label(scope: &NamespaceScope) -> String {
     match scope {
-        NamespaceScope::All => "All namespaces",
-        NamespaceScope::One(name) => name,
+        NamespaceScope::All => "All namespaces".to_owned(),
+        NamespaceScope::One(name) => name.clone(),
+        NamespaceScope::Several(set) => join_and(set.names()),
     }
+}
+
+/// The scope in the status bar: up to two namespaces by name, then their number (Wave 23, Z1).
+pub fn scope_short(scope: &NamespaceScope) -> String {
+    match scope.names().len() {
+        0..=2 => scope_label(scope),
+        n => format!("{n} namespaces"),
+    }
+}
+
+/// "a", "a and b", "a, b and c".
+pub(crate) fn join_and(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
+}
+
+/// Asks for `scope` as a pick in the field does: the shell hands it to the app on the next frame,
+/// unless another context than `context` is open by then (rule A5).
+pub(super) fn pick(ctx: &egui::Context, context: Option<&ContextId>, scope: NamespaceScope) {
+    ns_field::stash(ctx, context.cloned(), scope);
 }
 
 /// Opens the namespace list (the mock's `data-act="ns"` buttons) and puts the keyboard in the
@@ -53,7 +77,7 @@ pub fn namespace_choices(result: Option<&QueryResult<Vec<NamespaceRow>>>) -> Nam
             if !snapshot.freshness.is_live() {
                 caveats.push("Not live: this list may be out of date.".to_owned());
             }
-            if let ResultScope::Partial { missing } = &snapshot.scope {
+            if let Some(missing) = snapshot.scope.missing() {
                 caveats.push(format!("Partial: not listed: {}.", missing.join(", ")));
             }
             NamespaceChoices::Names {
@@ -82,7 +106,10 @@ pub(super) fn begin(
 ) -> Option<NamespaceScope> {
     let picked = ns_field::take_pick(ctx, Some(context));
     let choices = namespace_choices(namespaces);
-    ns_field::offer_view(ctx, Some(context), scope, &choices);
+    // What was picked is what the app has by the end of this frame, so a second pick in this frame
+    // builds on it.
+    let now = picked.as_ref().unwrap_or(scope);
+    ns_field::offer_view(ctx, Some(context), now, &choices);
     picked
 }
 
@@ -101,7 +128,8 @@ pub(super) fn standalone(ui: &mut Ui, theme: &Theme, free: Rect) -> f32 {
 mod tests {
     use super::*;
     use lensai_core::{
-        ContextId, Freshness, NamespacePhase, QueryError, QueryErrorKind, Snapshot, Target,
+        ContextId, Freshness, NamespacePhase, QueryError, QueryErrorKind, ResultScope, Snapshot,
+        Target,
     };
     use std::time::{Duration, UNIX_EPOCH};
 

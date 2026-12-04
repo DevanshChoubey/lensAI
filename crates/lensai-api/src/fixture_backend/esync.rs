@@ -16,8 +16,8 @@ use lensai_core::esync::{
     SecretMeta,
 };
 use lensai_core::{
-    ActionOutcome, ContextId, CustomObject, DryRun, NamespaceScope, OperatorFamily,
-    OperatorPresence, QueryError, QueryErrorKind, QueryResult,
+    ActionOutcome, ContextId, CustomObject, DryRun, OperatorFamily, OperatorPresence, QueryError,
+    QueryErrorKind, QueryResult, ReadScope,
 };
 use serde_json::Value;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -103,7 +103,7 @@ impl FixtureBackend {
     pub(super) fn esync_read_fixture(
         &self,
         context: &ContextId,
-        scope: &NamespaceScope,
+        scope: &ReadScope,
     ) -> QueryResult<EsyncRead> {
         let shown = target(context, None, "ExternalSecret");
         let Some(scenario) = self.scenario(context) else {

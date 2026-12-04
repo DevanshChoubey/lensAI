@@ -6,8 +6,10 @@ use super::super::kube_error::call;
 use super::super::prometheus::parse_pod_metrics;
 use super::super::reads::read_value;
 use crate::backend::BoxFuture;
+use crate::pods_usage::namespace_of;
 use lensai_core::{
-    ContextId, ObjectRef, PodUsage, QueryError, QueryErrorKind, QueryResult, ResourceKind, Target,
+    ContextId, ObjectRef, PodUsage, QueryError, QueryErrorKind, QueryResult, ReadScope,
+    ResourceKind, Target,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::serde_json::{self, Value};
@@ -43,17 +45,17 @@ pub(super) fn parse_list(body: &str, context: &ContextId) -> Result<Vec<PodUsage
 pub(in super::super) fn pods_usage(
     cache: Arc<ClientCache>,
     context: &ContextId,
-    namespace: Option<String>,
+    scope: ReadScope,
 ) -> BoxFuture<QueryResult<Vec<PodUsage>>> {
     let context = context.clone();
     Box::pin(async move {
-        let path = match &namespace {
-            None => "/apis/metrics.k8s.io/v1beta1/pods".to_owned(),
-            Some(ns) => format!("/apis/metrics.k8s.io/v1beta1/namespaces/{ns}/pods"),
+        let path = match &scope {
+            ReadScope::All => "/apis/metrics.k8s.io/v1beta1/pods".to_owned(),
+            ReadScope::One(ns) => format!("/apis/metrics.k8s.io/v1beta1/namespaces/{ns}/pods"),
         };
         let target = Target {
             context: context.clone(),
-            namespace,
+            namespace: namespace_of(&scope).map(str::to_owned),
             kind: "PodMetrics".to_owned(),
             name: None,
         };

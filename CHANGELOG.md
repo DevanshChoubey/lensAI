@@ -11,6 +11,12 @@ wave plans in `docs/plans/`.
   the metrics source card and the pod Metrics tab now say "No answer" and offer **Use port-forward
   instead** when your account may use `pods/portforward`, instead of a bare "Unreachable".
 
+- **Fixed: node charts said node-exporter was missing when it was not.** The check dropped its answer about
+  node-exporter on every cluster. Node CPU, memory and filesystem charts now also work where the series carry no
+  `node` label, as kube-prometheus-stack scrapes them: lensAI places them by the exporter's pod.
+- **Light is the default theme.** A theme you chose is kept.
+- **New app icon:** a ship's helm seen through a lens, on blue.
+
 ### Wave 24
 
 Built from the approved mock (`design/mock/NOTES.md`, "Wave 24").
@@ -28,6 +34,15 @@ Built from the approved mock (`design/mock/NOTES.md`, "Wave 24").
 - **Debug containers:** add a container with a shell to a running pod, after a confirmation.
 - Delete, Scale, Restart, Copy files and Debug container are not offered on a production context, and the
   assistant gets no new way to change a cluster.
+
+### Wave 23
+
+- **Several namespaces at once:** tick one to ten namespaces and every list shows them together, with the counts
+  summed. The bar names the first and counts the others; right-click a namespace to add or remove it.
+- **Honest about the parts:** when one namespace is refused, has dropped or has not answered, the list names it,
+  marks its rows or gives a lower bound ("7+ pods"). It is never shown as empty.
+- **One checkbox:** every checkbox is now the same square one, and the box that selects every pod shows a dash when only
+  some are ticked.
 
 ### Waves 21 and 22
 

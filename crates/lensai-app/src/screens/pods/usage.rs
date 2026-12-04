@@ -103,7 +103,8 @@ fn under_list(ui: &mut Ui, theme: &Theme, words: Option<String>) {
         .fill(p.sheet_2)
         .stroke(egui::Stroke::new(1.0, p.line))
         .corner_radius(CornerRadius::same(theme.radii.m))
-        .inner_margin(Margin::symmetric(12, 7));
+        .inner_margin(Margin::symmetric(12, 7))
+        .outer_margin(Margin::symmetric(0, 10));
     egui::Panel::bottom("pods-usage-note")
         .frame(frame)
         .resizable(false)

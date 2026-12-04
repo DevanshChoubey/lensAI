@@ -6,8 +6,7 @@ use super::pods::Named;
 use crate::kube_backend::reads::read_scoped;
 use futures::StreamExt as _;
 use lensai_core::{
-    ContextId, NamespaceScope, QueryError, QueryErrorKind, QueryResult, ReleaseList, ResultScope,
-    Target,
+    ContextId, QueryError, QueryErrorKind, QueryResult, ReadScope, ReleaseList, ResultScope, Target,
 };
 use std::future::Future;
 
@@ -54,7 +53,7 @@ fn value(gathered: Gathered, missing: Vec<String>) -> Listed {
 #[cfg(test)]
 pub(super) async fn list_scoped<L, LF, N, NF>(
     context: &ContextId,
-    scope: NamespaceScope,
+    scope: ReadScope,
     list_in: L,
     namespaces: N,
 ) -> QueryResult<ReleaseList>
@@ -72,7 +71,7 @@ where
 /// [`list_scoped`] with the workloads each release names.
 pub(super) async fn list_scoped_named<L, LF, N, NF>(
     context: &ContextId,
-    scope: NamespaceScope,
+    scope: ReadScope,
     list_in: L,
     namespaces: N,
 ) -> Listed
@@ -83,8 +82,8 @@ where
     NF: Future<Output = Result<Vec<String>, QueryError>>,
 {
     let one = match &scope {
-        NamespaceScope::One(ns) => Some(ns.clone()),
-        NamespaceScope::All => None,
+        ReadScope::One(ns) => Some(ns.clone()),
+        ReadScope::All => None,
     };
     match list_in(one.clone()).await {
         Ok((gathered, capped)) => {

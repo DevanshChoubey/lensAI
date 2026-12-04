@@ -9,7 +9,7 @@ use crate::backend::{BoxFuture, WatchSink};
 use crate::kube_backend::classify::query_error;
 use crate::kube_backend::convert::RowError;
 use crate::kube_backend::raw_watch::{Converted, Key, run};
-use lensai_core::{ContextId, KindRow, NamespaceScope, ResourceKind, Target};
+use lensai_core::{ContextId, KindRow, ReadScope, ResourceKind, Target};
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::NamespaceResourceScope;
 use lensai_kube::k8s_openapi::api::apps::v1::{DaemonSet, StatefulSet};
@@ -30,13 +30,13 @@ use std::sync::Arc;
 /// The label that ties an `EndpointSlice` to its service (`EndpointSlice` v1 reference).
 const SERVICE_NAME_LABEL: &str = "kubernetes.io/service-name";
 
-fn namespaced<K>(client: Client, scope: &NamespaceScope) -> Api<K>
+fn namespaced<K>(client: Client, scope: &ReadScope) -> Api<K>
 where
     K: Resource<DynamicType = (), Scope = NamespaceResourceScope>,
 {
     match scope {
-        NamespaceScope::All => Api::all(client),
-        NamespaceScope::One(ns) => Api::namespaced(client, ns),
+        ReadScope::All => Api::all(client),
+        ReadScope::One(ns) => Api::namespaced(client, ns),
     }
 }
 
@@ -51,14 +51,14 @@ pub(in crate::kube_backend) fn watch_kind(
     cache: Arc<ClientCache>,
     context: ContextId,
     kind: ResourceKind,
-    scope: NamespaceScope,
+    scope: ReadScope,
     sink: WatchSink<KindRow>,
 ) -> BoxFuture {
     let target = Target {
         context: context.clone(),
         namespace: match (&scope, kind.is_namespaced()) {
-            (NamespaceScope::One(ns), true) => Some(ns.clone()),
-            (NamespaceScope::One(_) | NamespaceScope::All, _) => None,
+            (ReadScope::One(ns), true) => Some(ns.clone()),
+            (ReadScope::One(_) | ReadScope::All, _) => None,
         },
         kind: kind.as_str().to_owned(),
         name: None,
@@ -115,7 +115,7 @@ async fn simple<K>(
 async fn open(
     client: Client,
     kind: ResourceKind,
-    scope: NamespaceScope,
+    scope: ReadScope,
     target: Target,
     sink: WatchSink<KindRow>,
 ) {
@@ -198,7 +198,7 @@ async fn open(
 async fn open_rest(
     client: Client,
     kind: ResourceKind,
-    scope: NamespaceScope,
+    scope: ReadScope,
     target: Target,
     sink: WatchSink<KindRow>,
 ) {
@@ -345,7 +345,7 @@ fn cluster_binding_key(o: &ClusterRoleBinding) -> Converted<BindingFacts> {
 
 async fn watch_services(
     client: Client,
-    scope: &NamespaceScope,
+    scope: &ReadScope,
     target: Target,
     sink: WatchSink<KindRow>,
 ) {
@@ -359,7 +359,7 @@ async fn watch_services(
 
 async fn watch_service_accounts(
     client: Client,
-    scope: &NamespaceScope,
+    scope: &ReadScope,
     target: Target,
     sink: WatchSink<KindRow>,
 ) {

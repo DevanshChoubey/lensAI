@@ -50,35 +50,30 @@ impl Api {
         scope: NamespaceScope,
         involved: Option<ObjectRef>,
     ) -> Watch<EventRow> {
-        let slot = crate::backend::Slot::new();
-        let sink = self.sink(&slot);
         let span = tracing::info_span!("watch", kind = "Event", context = %context, scope = ?scope);
-        let fut = self
-            .backend
-            .watch_events(context.clone(), scope, involved, sink.clone());
-        self.spawn_watch(slot, sink, fut, span)
+        self.watch_scope(scope, &span, move |read, sink| {
+            self.backend
+                .watch_events(context.clone(), read, involved.clone(), sink)
+        })
     }
 
-    /// What the pods of `namespaces` (empty: of every namespace) use now, from the metrics server.
+    /// What the pods in `scope` use now, from the metrics server: one read per namespace, each with
+    /// its own answer.
     pub fn pods_usage(
         &self,
         context: &ContextId,
-        namespaces: Vec<String>,
+        scope: &NamespaceScope,
     ) -> Ticket<crate::PodsUsage> {
         let span = tracing::info_span!("pods_usage", context = %context);
-        let scopes = if namespaces.is_empty() {
-            vec![None]
-        } else {
-            namespaces.into_iter().map(Some).collect()
-        };
-        let reads: Vec<_> = scopes
+        let reads: Vec<_> = scope
+            .reads()
             .into_iter()
-            .map(|ns: Option<String>| (ns.clone(), self.backend.pods_usage(context, ns)))
+            .map(|read| (read.clone(), self.backend.pods_usage(context, read)))
             .collect();
         self.spawn_ticket(span, async move {
             let mut all = crate::PodsUsage::default();
-            for (namespace, read) in reads {
-                all.add(namespace, read.await);
+            for (scope, read) in reads {
+                all.add(scope, read.await);
             }
             all
         })

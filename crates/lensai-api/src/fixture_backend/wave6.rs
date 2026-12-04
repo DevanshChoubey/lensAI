@@ -18,10 +18,10 @@ use super::{Step, fixture_epoch, run};
 use crate::backend::{BoxFuture, WatchSink};
 use crate::reveal::RevealPermission;
 use lensai_core::{
-    ChangeBody, ChangeKind, ContextId, HelmBlock, HelmInfo, HelmOp, ManifestLineKind,
-    NamespaceScope, ObjectChange, ObjectKey, PlanChanges, QueryError, QueryErrorKind, QueryResult,
-    ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ReleaseStatus, ResultScope,
-    RevisionEntry, SecretValue, Snapshot, Target, TopologyInputs,
+    ChangeBody, ChangeKind, ContextId, HelmBlock, HelmInfo, HelmOp, ManifestLineKind, ObjectChange,
+    ObjectKey, PlanChanges, QueryError, QueryErrorKind, QueryResult, ReadScope, ReleaseDetail,
+    ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ReleaseStatus, ResultScope, RevisionEntry,
+    SecretValue, Snapshot, Target, TopologyInputs,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -376,7 +376,7 @@ impl Wave6 {
     pub(super) fn list_releases(
         &self,
         context: &ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
     ) -> BoxFuture<QueryResult<ReleaseList>> {
         let result = self.list(context, &scope);
         let hold = self.held();
@@ -388,7 +388,7 @@ impl Wave6 {
         })
     }
 
-    fn list(&self, context: &ContextId, scope: &NamespaceScope) -> QueryResult<ReleaseList> {
+    fn list(&self, context: &ContextId, scope: &ReadScope) -> QueryResult<ReleaseList> {
         let Some(scenario) = self.scenario(context) else {
             return QueryResult::Error(QueryError {
                 kind: QueryErrorKind::BadKubeconfig,
@@ -404,8 +404,8 @@ impl Wave6 {
             });
         }
         let in_scope = |namespace: &str| match scope {
-            NamespaceScope::All => true,
-            NamespaceScope::One(one) => one == namespace,
+            ReadScope::All => true,
+            ReadScope::One(one) => one == namespace,
         };
         let visible = |namespace: &str| {
             in_scope(namespace) && !scenario.forbidden_namespaces.iter().any(|n| n == namespace)
@@ -703,19 +703,19 @@ impl Wave6 {
     pub(super) fn watch_topology_inputs(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<TopologyInputs>,
     ) -> crate::backend::BoxFuture {
         let namespace = match &scope {
-            NamespaceScope::All => None,
-            NamespaceScope::One(ns) => Some(ns.clone()),
+            ReadScope::All => None,
+            ReadScope::One(ns) => Some(ns.clone()),
         };
         let steps = self
             .scenario(&context)
             .map_or_else(Vec::new, |s| s.topology.clone());
         let target = Target {
             context,
-            namespace,
+            namespace: namespace.clone(),
             kind: "Topology".to_owned(),
             name: None,
         };
@@ -725,8 +725,20 @@ impl Wave6 {
                 std::future::pending::<()>().await;
             });
         }
-        run(steps, target, sink, |rows| rows)
+        run(steps, target, sink, move |rows| match &namespace {
+            None => rows,
+            Some(ns) => rows.into_iter().map(|r| inputs_of(r, ns)).collect(),
+        })
     }
+}
+
+/// What the topology watches of one namespace list.
+fn inputs_of(mut inputs: TopologyInputs, ns: &str) -> TopologyInputs {
+    inputs.ingresses.retain(|r| r.namespace == ns);
+    inputs.services.retain(|r| r.namespace == ns);
+    inputs.workloads.retain(|r| r.namespace == ns);
+    inputs.endpoints.retain(|r| r.namespace == ns);
+    inputs
 }
 
 /// A rollback in the fixture: a new revision copied from `to`, or a `failed` one.

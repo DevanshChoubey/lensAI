@@ -125,7 +125,7 @@ macro_rules! op_trait_methods {
         fn pods_usage(
             &self,
             _context: &ContextId,
-            _namespace: Option<String>,
+            _scope: lensai_core::ReadScope,
         ) -> BoxFuture<QueryResult<Vec<lensai_core::PodUsage>>> {
             not_wired()
         }

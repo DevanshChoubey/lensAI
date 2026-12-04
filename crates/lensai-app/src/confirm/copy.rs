@@ -7,6 +7,7 @@ use super::form::{self, Containers, Do, Look};
 use super::view::{Target, Tone, Words, notice, target_grid_of};
 use crate::screens::settings::widgets::{Item, seg_items};
 use crate::theme::Theme;
+use crate::tick::tick;
 use egui::{Context, RichText, Ui};
 use lensai_api::{
     Api, Clash, ClashAnswer, CopyEnd, CopyRequest, CopyView, Transfer, UploadRequest, size_words,
@@ -263,7 +264,8 @@ impl CopyDialog {
                 size_words(clash.there)
             );
             notice(ui, theme, Tone::Info, &[line]);
-            ui.checkbox(&mut self.all, "Do the same for every file that exists");
+            let words = "Do the same for every file that exists";
+            self.all ^= tick(ui, &theme.palette, self.all, words);
             false
         })
     }

@@ -150,12 +150,13 @@ macro_rules! op_fixture_methods {
         fn pods_usage(
             &self,
             context: &ContextId,
-            namespace: Option<String>,
+            scope: lensai_core::ReadScope,
         ) -> BoxFuture<QueryResult<Vec<lensai_core::PodUsage>>> {
+            let namespace = crate::pods_usage::namespace_of(&scope);
             let result = match self.scenario(context) {
-                Some(scenario) => ops::usage(scenario, context, namespace.as_deref()),
+                Some(scenario) => ops::usage(scenario, context, namespace),
                 None => {
-                    let target = target(context, namespace, "PodMetrics");
+                    let target = target(context, namespace.map(str::to_owned), "PodMetrics");
                     QueryResult::Error(unknown_context_error(target))
                 }
             };

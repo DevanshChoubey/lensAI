@@ -12,7 +12,7 @@
 use super::reads::stamp_snapshot;
 use super::{Api, Ticket, Watch};
 use crate::actions::{Confirmation, gate_refusal_named};
-use crate::backend::{ClusterBackend, Slot};
+use crate::backend::ClusterBackend;
 use crate::helm::{HelmPlan, RevealedValues, ValuesPlan, release_error};
 use crate::reveal::REVEAL_LIFETIME;
 use lensai_core::{
@@ -32,12 +32,9 @@ impl Api {
         scope: NamespaceScope,
     ) -> Ticket<QueryResult<ReleaseList>> {
         let span = tracing::info_span!("releases", context = %context, scope = ?scope);
-        let read = self.backend.list_releases(context, scope);
-        let clock = Arc::clone(&self.clock);
-        self.spawn_ticket(
-            span,
-            async move { stamp_snapshot(read.await, clock.as_ref()) },
-        )
+        self.read_scope(span, scope, |read| {
+            self.backend.list_releases(context, read)
+        })
     }
 
     /// Reads one release's history and notes, as a snapshot.
@@ -263,14 +260,12 @@ impl Api {
         context: &ContextId,
         scope: NamespaceScope,
     ) -> Watch<TopologyInputs> {
-        let slot = Slot::new();
-        let sink = self.sink(&slot);
         let span =
             tracing::info_span!("watch", kind = "Topology", context = %context, scope = ?scope);
-        let fut = self
-            .backend
-            .watch_topology_inputs(context.clone(), scope, sink.clone());
-        self.spawn_watch(slot, sink, fut, span)
+        self.watch_scope(scope, &span, |read, sink| {
+            self.backend
+                .watch_topology_inputs(context.clone(), read, sink)
+        })
     }
 
     /// The lock that serialises Helm runs on one release inside this app.
