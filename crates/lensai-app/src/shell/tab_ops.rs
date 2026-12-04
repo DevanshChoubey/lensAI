@@ -3,7 +3,7 @@
 //! what changed into [`ShellEvent`]s for the app.
 
 use super::sidebar::NavItem;
-use super::tab_set::{Closing, TabSet};
+use super::tab_set::{Closing, TabId, TabSet};
 use super::tabs::TabAction;
 use super::{Shell, ShellEvent};
 use lensai_core::ContextId;
@@ -44,16 +44,16 @@ impl Shell {
 
     /// Keeps the active tab if it is a preview tab: it was used (a filter, a sort, a row).
     pub fn keep_current(&mut self) {
-        if let Some(item) = self.tabs.active() {
-            self.tabs.keep(item);
+        if let Some(id) = self.tabs.active_id() {
+            self.tabs.keep(id);
         }
     }
 
     /// Whether the active tab is a preview tab.
     pub(super) fn active_is_preview(&self) -> bool {
         self.tabs
-            .active()
-            .and_then(|item| self.tabs.get(item))
+            .active_id()
+            .and_then(|id| self.tabs.get(id))
             .is_some_and(|t| t.preview)
     }
 
@@ -62,8 +62,8 @@ impl Shell {
         let mut events = Vec::new();
         match key {
             TabKey::Close => {
-                if let Some(item) = self.tabs.active() {
-                    let closing = self.tabs.close(item);
+                if let Some(id) = self.tabs.active_id() {
+                    let closing = self.tabs.close(id);
                     self.closed(closing, &mut events, now);
                 }
             }
@@ -88,10 +88,10 @@ impl Shell {
     /// Applies an action of the tab bar, its menus or the empty sheet.
     pub(super) fn apply_tab(&mut self, action: TabAction, events: &mut Vec<ShellEvent>, now: f64) {
         match action {
-            TabAction::Select(item) => {
-                if self.tabs.select(item) {
-                    self.current = item;
-                    events.push(ShellEvent::NavSelected(item));
+            TabAction::Select(id) => {
+                if self.tabs.select(id) {
+                    self.current = id.item;
+                    events.push(ShellEvent::NavSelected(id.item));
                 }
             }
             TabAction::Go(item) => {
@@ -106,12 +106,12 @@ impl Shell {
                 self.closed(closing, events, now);
             }
             TabAction::CloseOthers(item) => {
-                let was = self.tabs.active();
+                let was = self.tabs.active_id();
                 let closing = self.tabs.close_others(item);
                 self.after_bulk(was, closing, events, now);
             }
             TabAction::CloseRight(item) => {
-                let was = self.tabs.active();
+                let was = self.tabs.active_id();
                 let closing = self.tabs.close_right(item);
                 self.after_bulk(was, closing, events, now);
             }
@@ -140,19 +140,19 @@ impl Shell {
     /// tab it was opened on).
     fn after_bulk(
         &mut self,
-        was: Option<NavItem>,
+        was: Option<TabId>,
         closing: Closing,
         events: &mut Vec<ShellEvent>,
         now: f64,
     ) {
-        let active = self.tabs.active();
+        let active = self.tabs.active_id();
         self.closed(closing, events, now);
         if active != was
-            && let Some(item) = active
-            && self.tabs.active() == Some(item)
+            && let Some(id) = active
+            && self.tabs.active_id() == Some(id)
         {
-            self.current = item;
-            events.push(ShellEvent::NavSelected(item));
+            self.current = id.item;
+            events.push(ShellEvent::NavSelected(id.item));
         }
     }
 
@@ -172,8 +172,8 @@ impl Shell {
         }
     }
 
-    fn reopen(&mut self, item: Option<NavItem>, events: &mut Vec<ShellEvent>) {
-        if let Some(item) = self.tabs.reopen(item) {
+    fn reopen(&mut self, id: Option<TabId>, events: &mut Vec<ShellEvent>) {
+        if let Some(item) = self.tabs.reopen(id) {
             self.current = item;
             events.push(ShellEvent::NavSelected(item));
         }
@@ -185,9 +185,9 @@ impl Shell {
         change: impl FnOnce(&mut TabSet) -> Option<NavItem>,
         events: &mut Vec<ShellEvent>,
     ) {
-        let was = self.tabs.active();
+        let was = self.tabs.active_id();
         if let Some(item) = change(&mut self.tabs)
-            && Some(item) != was
+            && self.tabs.active_id() != was
         {
             self.current = item;
             events.push(ShellEvent::NavSelected(item));

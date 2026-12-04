@@ -184,7 +184,7 @@ pub(super) fn show(
             name: row.name.clone(),
         })
     };
-    let events = table::show(
+    let mut events = table::show(
         ui,
         &ctx.theme,
         &spec,
@@ -200,6 +200,13 @@ pub(super) fn show(
             }
         },
     );
+    let object = |row: usize| {
+        shown
+            .get(row)
+            .and_then(|r| key_of(r))
+            .map(|key| key.object())
+    };
+    events.menus(ctx.nav, &object, shown.len());
     picked.sort = events.header_clicked;
     picked.clicked = events
         .row_clicked

@@ -6,7 +6,7 @@ use super::words::{rollout_detail, rollout_label, rollout_tone, strategy_name};
 use super::{RowKey, State};
 use crate::screens::pill::pill;
 use crate::screens::table::{self, Column, Sort, TableSpec};
-use crate::screens::{link_cell, text_cell, text_cell_response};
+use crate::screens::{namespace_link, text_cell, text_cell_response};
 use crate::shell::ContentCtx;
 use crate::theme::Theme;
 use egui::{Align, Button, Layout, RichText, Ui, WidgetInfo, WidgetType, vec2};
@@ -141,7 +141,7 @@ pub(super) fn show(
             name: row.name.clone(),
         })
     };
-    let events = table::show(
+    let mut events = table::show(
         ui,
         &ctx.theme,
         &spec,
@@ -157,6 +157,13 @@ pub(super) fn show(
             }
         },
     );
+    let object = |row: usize| {
+        shown
+            .get(row)
+            .and_then(|r| key_of(r))
+            .map(|key| key.object())
+    };
+    events.menus(ctx.nav, &object, shown.len());
     picked.sort = events.header_clicked;
     picked.clicked = events
         .row_clicked
@@ -175,7 +182,7 @@ fn cell(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &DeploymentRow, col: usize, pick
     match col {
         NAME => text_cell(ui, RichText::new(&row.name).color(p.ink)),
         NAMESPACE => {
-            if link_cell(ui, &ctx.theme, &row.namespace) {
+            if namespace_link(ui, &ctx.theme, &row.namespace) {
                 picked.scope = Some(row.namespace.clone());
             }
         }

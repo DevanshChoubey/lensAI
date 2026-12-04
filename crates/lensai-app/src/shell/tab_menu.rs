@@ -3,20 +3,12 @@
 
 use super::tab_set::OpenTab;
 use super::tabs::{Bar, GroupBar, Routed, Strip, TabAction};
+use crate::menu::{self, Line};
 use crate::theme::Theme;
 use egui::{Button, Color32, CornerRadius, RichText, Sense, Ui, Vec2, WidgetInfo, WidgetType};
 use egui_phosphor::regular::{
-    ARROW_COUNTER_CLOCKWISE, ARROW_LINE_RIGHT, CHECK, LIST, PUSH_PIN, STACK, X, X_SQUARE,
+    ARROW_COUNTER_CLOCKWISE, ARROW_LINE_RIGHT, LIST, PUSH_PIN, PUSH_PIN_SIMPLE, STACK, X, X_SQUARE,
 };
-
-/// One menu row: an icon, the words, and the keys on the right.
-fn item(ui: &mut Ui, icon: &str, words: &str, keys: &str, enabled: bool) -> bool {
-    let mut button = Button::new(format!("{icon}  {words}")).min_size(Vec2::new(230.0, 0.0));
-    if !keys.is_empty() {
-        button = button.shortcut_text(keys);
-    }
-    ui.add_enabled(enabled, button).clicked()
-}
 
 /// What each bulk close would close, counted over the unpinned tabs.
 struct Counts {
@@ -26,12 +18,9 @@ struct Counts {
 }
 
 fn counts(tabs: &[OpenTab], tab: &OpenTab) -> Counts {
-    let at = tabs.iter().position(|t| t.item == tab.item).unwrap_or(0);
+    let at = tabs.iter().position(|t| t.id == tab.id).unwrap_or(0);
     Counts {
-        others: tabs
-            .iter()
-            .filter(|t| t.item != tab.item && !t.pinned)
-            .count(),
+        others: tabs.iter().filter(|t| t.id != tab.id && !t.pinned).count(),
         right: tabs
             .iter()
             .skip(at.saturating_add(1))
@@ -41,56 +30,69 @@ fn counts(tabs: &[OpenTab], tab: &OpenTab) -> Counts {
     }
 }
 
-/// The right-click menu of `tab`: Close, Close others, Close tabs to the right, Close all, Pin or
-/// Unpin, Keep tab open (preview tabs), Reopen closed tab. A choice that would do nothing is drawn
-/// disabled. Copy name is for object tabs, and this app's tabs are screens, so it is not offered.
-pub(super) fn tab_menu(ui: &mut Ui, group: &GroupBar<'_>, tab: &OpenTab) -> Option<TabAction> {
-    let c = counts(group.tabs, tab);
-    let item_of = tab.item;
-    let mut chosen = None;
-    if item(ui, X, "Close", "Ctrl W", !tab.pinned) {
-        chosen = Some(TabAction::Close(item_of));
-    }
-    if item(ui, X_SQUARE, "Close others", "", c.others > 0) {
-        chosen = Some(TabAction::CloseOthers(item_of));
-    }
-    if item(
-        ui,
-        ARROW_LINE_RIGHT,
-        "Close tabs to the right",
-        "",
-        c.right > 0,
-    ) {
-        chosen = Some(TabAction::CloseRight(item_of));
-    }
-    if item(ui, STACK, "Close all", "", c.all > 0) {
-        chosen = Some(TabAction::CloseAll);
-    }
-    ui.separator();
-    let pin = if tab.pinned { "Unpin tab" } else { "Pin tab" };
-    if item(ui, PUSH_PIN, pin, "", true) {
-        chosen = Some(TabAction::TogglePin(item_of));
-    }
-    if tab.preview && item(ui, CHECK, "Keep tab open (double-click)", "", true) {
-        chosen = Some(TabAction::Keep(item_of));
-    }
-    let reopen = "Reopen closed tab";
-    if item(
-        ui,
-        ARROW_COUNTER_CLOCKWISE,
-        reopen,
-        "Ctrl Shift T",
-        group.can_reopen,
-    ) {
-        chosen = Some(TabAction::Reopen(None));
-    }
-    ui.separator();
-    ui.label(
-        RichText::new("Pinned tabs stay on Close others and Close all")
-            .size(12.0)
-            .weak(),
-    );
-    chosen
+/// The right-click menu of `tab` (Y6): Keep (preview tabs), Pin or Unpin, then the closes. A choice
+/// that would do nothing is left out.
+pub(super) fn tab_menu(
+    response: &egui::Response,
+    group: &GroupBar<'_>,
+    tab: &OpenTab,
+) -> Option<TabAction> {
+    let name = group.label.as_ref().map(|l| l.name.as_str());
+    let on = name.map_or_else(String::new, |name| format!(" on {name}"));
+    menu::show(response, &format!("{}{on}", tab.label()), || {
+        let c = counts(group.tabs, tab);
+        let mut lines = Vec::new();
+        if tab.preview {
+            lines.push(Line::item(
+                PUSH_PIN_SIMPLE,
+                "Keep tab",
+                TabAction::Keep(tab.id),
+            ));
+        }
+        let pin = if tab.pinned { "Unpin tab" } else { "Pin tab" };
+        lines.push(Line::item(PUSH_PIN, pin, TabAction::TogglePin(tab.id)));
+        let mut closes = Vec::new();
+        if !tab.pinned {
+            let close = TabAction::Close(tab.id);
+            closes.push(Line::keyed(X, "Close tab", "Ctrl+W", close));
+        }
+        if c.others > 0 {
+            let close = TabAction::CloseOthers(tab.id);
+            closes.push(Line::item(X_SQUARE, "Close other tabs", close));
+        }
+        if c.right > 0 {
+            let close = TabAction::CloseRight(tab.id);
+            closes.push(Line::item(
+                ARROW_LINE_RIGHT,
+                "Close tabs to the right",
+                close,
+            ));
+        }
+        if c.all > 0 {
+            let words = name.map_or_else(
+                || "Close all tabs".to_owned(),
+                |name| {
+                    let name = lensai_core::middle_ellipsis(name, 22);
+                    format!("Close all {name} tabs")
+                },
+            );
+            closes.push(Line::item(STACK, words, TabAction::CloseAll));
+        }
+        if !closes.is_empty() {
+            lines.push(Line::Separator);
+            lines.extend(closes);
+        }
+        if group.can_reopen {
+            lines.push(Line::Separator);
+            lines.push(Line::keyed(
+                ARROW_COUNTER_CLOCKWISE,
+                "Reopen closed tab",
+                "Ctrl+Shift+T",
+                TabAction::Reopen(None),
+            ));
+        }
+        lines
+    })
 }
 
 /// The "All tabs (N)" button and its list: a filter, a row per tab (each group under its
@@ -130,7 +132,7 @@ pub(super) fn all_tabs(
             for group in &bar.groups {
                 let mut named = false;
                 for tab in group.tabs {
-                    let title = tab.item.title();
+                    let title = tab.label();
                     if !title.to_lowercase().contains(&wanted) {
                         continue;
                     }
@@ -168,7 +170,7 @@ pub(super) fn all_tabs(
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn list_row(ui: &mut Ui, theme: &Theme, group: &GroupBar<'_>, tab: &OpenTab) -> Option<Routed> {
     let p = &theme.palette;
-    let title = tab.item.title();
+    let title = tab.label();
     let on = match (&group.label, group.active) {
         (Some(label), false) => format!(" on {}", label.name),
         (Some(_) | None, _) => String::new(),
@@ -176,7 +178,7 @@ fn list_row(ui: &mut Ui, theme: &Theme, group: &GroupBar<'_>, tab: &OpenTab) -> 
     let size = Vec2::new(ui.available_width(), 26.0);
     let (rect, row) = ui.allocate_exact_size(size, Sense::click());
     row.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("{title}{on}")));
-    let selected = group.selected == Some(tab.item);
+    let selected = group.selected == Some(tab.id);
     if selected || row.hovered() {
         ui.painter()
             .rect_filled(rect, CornerRadius::same(theme.radii.s), p.sheet_2);
@@ -188,7 +190,7 @@ fn list_row(ui: &mut Ui, theme: &Theme, group: &GroupBar<'_>, tab: &OpenTab) -> 
         );
         ui.painter().rect_filled(m, 2, color);
     }
-    let mut text = RichText::new(title).size(13.0).color(p.ink);
+    let mut text = RichText::new(&title).size(13.0).color(p.ink);
     if tab.preview {
         text = text.italics();
     }
@@ -231,9 +233,9 @@ fn list_row(ui: &mut Ui, theme: &Theme, group: &GroupBar<'_>, tab: &OpenTab) -> 
             if close.hovered() { p.ink } else { p.ink_3 },
         );
         if close.clicked() {
-            return Some(Routed::of(group, TabAction::Close(tab.item)));
+            return Some(Routed::of(group, TabAction::Close(tab.id)));
         }
     }
     row.clicked()
-        .then(|| Routed::of(group, TabAction::Select(tab.item)))
+        .then(|| Routed::of(group, TabAction::Select(tab.id)))
 }

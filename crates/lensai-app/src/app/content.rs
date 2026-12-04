@@ -204,9 +204,8 @@ fn crumb(ui: &mut Ui, p: &theme::Palette, home: NavItem) -> bool {
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    response
-        .on_hover_text(format!("Back to {}", home.title()))
-        .clicked()
+    let response = response.on_hover_text(format!("Back to {}", home.title()));
+    crate::menu::screen_link(&response, home)
 }
 
 /// The pod's detail as the whole page (the pane expanded).

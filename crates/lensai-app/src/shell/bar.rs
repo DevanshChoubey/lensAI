@@ -101,7 +101,7 @@ impl Shell {
             reduce_motion: self.reduce_motion,
             events,
             tab_actions: Vec::new(),
-            closed: (!self.has_tab()).then(|| self.tabs.closed()),
+            closed: (!self.has_tab()).then(|| self.tabs.closed_tabs()),
             header: Cell::new(Some(free)),
             header_kind: Cell::new(None),
             reading_again: Cell::new(None),

@@ -24,6 +24,7 @@ mod forward_entry;
 mod helm_values;
 mod hints;
 mod keys;
+mod object_tabs;
 mod overlays;
 mod problems;
 mod rereading;
@@ -111,6 +112,8 @@ struct Running {
     /// The open pod detail, shown in the Pods slot. Dropping it drops its reads and its events
     /// watch (rule D4): leaving Pods or switching context does.
     detail: Option<PodDetailScreen>,
+    /// Which tab the content is drawn for (see [`object_tabs`]).
+    object_tabs: object_tabs::ObjectTabs,
     /// What the app last saw of each context it opened, for the rail's rings.
     last_seen: BTreeMap<ContextId, RailStatus>,
     /// The sessions of the contexts out of view that still watch (Wave 21 X5).
@@ -183,6 +186,7 @@ impl App {
                     palette_keys: Vec::new(),
                     screens: Screens::new(),
                     detail: None,
+                    object_tabs: object_tabs::ObjectTabs::default(),
                     last_seen: BTreeMap::new(),
                     parked: BTreeMap::new(),
                     paused_since: BTreeMap::new(),
@@ -337,6 +341,7 @@ impl Running {
         let w7_frame = self.w7_frame(ui, &views);
         let mut w7_out = wave7::Out::default();
         let drawn = self.current.clone();
+        crate::menu::set_context(ui.ctx(), drawn.as_ref());
         let bar = self.hint_bar(ui, &views);
         let screens = &mut self.screens;
         let api = &self.api;
@@ -447,12 +452,16 @@ impl Running {
                 ui.ctx().request_repaint();
             }
         }
+        self.menu_asks(ui);
         self.editor_requests();
         self.confirmations(ui, views);
         if self.editor_ends() {
             ui.ctx().request_repaint();
         }
         self.overlays(ui, views);
+        if self.follow_tab() {
+            ui.ctx().request_repaint();
+        }
         // After this frame's changes, so the title names the tab now on show (UXR-G2).
         self.send_title(ui, views);
     }
@@ -561,8 +570,10 @@ impl Running {
                 }
                 // The pods watch is for one scope; the old one stops when it is dropped (rule D4).
                 self.screens.scope_changed(&scope);
-                // A detail of a pod outside the new scope would be a pod the list does not show.
-                if let NamespaceScope::One(namespace) = &scope
+                // A detail of a pod outside the new scope would be a pod the list does not show. A
+                // tab of the pod's own is not beside a list.
+                if !self.on_object_tab()
+                    && let NamespaceScope::One(namespace) = &scope
                     && self
                         .detail
                         .as_ref()
@@ -580,6 +591,7 @@ impl Running {
             // Leaving the Pods screen drops the detail and its events watch (rule D4).
             ShellEvent::NavSelected(_) | ShellEvent::TabClosed(_) => {
                 self.detail = None;
+                self.object_tabs.show_again();
                 self.w5.edit = None;
                 self.close_settings();
             }
@@ -738,6 +750,8 @@ mod tests_w21_isolation;
 mod tests_w22_bar;
 #[cfg(all(test, not(target_os = "macos")))]
 mod tests_w22_frame;
+#[cfg(test)]
+mod tests_w22_menus;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

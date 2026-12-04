@@ -17,12 +17,12 @@
 //! The terminal icon shows and hides the dock (task W). The assistant icon shows and hides the
 //! assistant panel (Wave 7).
 
-use super::ClockZone;
 use super::group_strip;
 use super::sidebar::NavItem;
 use super::tab_fit::{self, GROUP_MAX_TAB, GROUP_MIN_TAB, MAX_TAB, MIN_TAB};
 use super::tab_menu;
-use super::tab_set::OpenTab;
+use super::tab_set::{OpenTab, TabId};
+use super::{ClockZone, fit};
 use crate::theme::{self, Theme, icons};
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
@@ -61,21 +61,21 @@ const PIN_RIGHT: f32 = 24.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum TabAction {
     /// A tab was clicked.
-    Select(NavItem),
+    Select(TabId),
     /// A tab's cross, a middle click or Close in its menu.
-    Close(NavItem),
+    Close(TabId),
     /// Close others, in a tab's menu.
-    CloseOthers(NavItem),
+    CloseOthers(TabId),
     /// Close tabs to the right, in a tab's menu.
-    CloseRight(NavItem),
+    CloseRight(TabId),
     /// Close all, in a tab's menu or the All tabs list.
     CloseAll,
     /// Pin tab or Unpin tab.
-    TogglePin(NavItem),
+    TogglePin(TabId),
     /// A double click on a preview tab, or Keep tab open: it becomes a kept tab.
-    Keep(NavItem),
+    Keep(TabId),
     /// Reopen closed tab: the last one, or the named one (the empty sheet's buttons).
-    Reopen(Option<NavItem>),
+    Reopen(Option<TabId>),
     /// A tab was dragged from one place to another.
     Move {
         /// Its place before.
@@ -129,7 +129,7 @@ impl Routed {
 pub(super) struct Strip {
     jump: Option<f32>,
     offset: f32,
-    shown: Option<(Option<ContextId>, NavItem)>,
+    shown: Option<(Option<ContextId>, TabId)>,
     /// The tab being dragged: its group and its place in the group.
     drag: Option<(usize, usize)>,
     pub(super) filter: String,
@@ -164,7 +164,7 @@ pub(super) struct GroupBar<'a> {
     /// The open tabs, in order.
     pub(super) tabs: &'a [OpenTab],
     /// The selected tab: only the context on show has one.
-    pub(super) selected: Option<NavItem>,
+    pub(super) selected: Option<TabId>,
     /// Whether a closed tab of this group can be reopened.
     pub(super) can_reopen: bool,
 }
@@ -245,11 +245,9 @@ pub(super) fn notice(
 /// The width a tab's label and its parts need.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn natural_width(ui: &Ui, tab: &OpenTab, left: f32) -> (f32, bool) {
-    let galley = ui.painter().layout_no_wrap(
-        tab.item.title().to_owned(),
-        theme::semibold_font(13.0),
-        Color32::WHITE,
-    );
+    let galley =
+        ui.painter()
+            .layout_no_wrap(tab.label(), theme::semibold_font(13.0), Color32::WHITE);
     let right = if tab.pinned { PIN_RIGHT } else { CROSS_RIGHT };
     (left + galley.size().x + right, tab.pinned)
 }
@@ -394,9 +392,9 @@ fn tabs_row(
     let mut rects = Vec::with_capacity(group.tabs.len());
     let mut dropped = None;
     for (index, (tab, width)) in group.tabs.iter().zip(widths).enumerate() {
-        let selected = group.selected == Some(tab.item);
+        let selected = group.selected == Some(tab.id);
         let drawn = tab_button(ui, theme, group, tab, (*width, selected));
-        let key = (group.ctx.clone(), tab.item);
+        let key = (group.ctx.clone(), tab.id);
         if selected && strip.shown.as_ref() != Some(&key) {
             ui.scroll_to_rect(drawn.rect, None);
             strip.shown = Some(key);
@@ -560,7 +558,13 @@ fn paint_tab(
     };
     let right = if tab.pinned { PIN_RIGHT } else { CROSS_RIGHT };
     let room = rect.width() - left - right;
-    let galley = label_galley(ui, tab.item.title(), font, ink, tab.preview, room);
+    // An object's name is cut in the middle, so two pods of one deployment can be told apart.
+    let label = if tab.object.is_some() {
+        fit::mid_fit(painter, &tab.label(), &font, room)
+    } else {
+        tab.label()
+    };
+    let galley = label_galley(ui, &label, font, ink, tab.preview, room);
     let at = Pos2::new(rect.left() + left, rect.center().y - galley.size().y / 2.0);
     painter.galley(at, galley, ink);
     if tab.pinned {
@@ -584,7 +588,7 @@ fn tab_button(
     tab: &OpenTab,
     (width, selected): (f32, bool),
 ) -> Drawn {
-    let title = tab.item.title();
+    let title = tab.label();
     let on = group.on();
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(width, TAB_HEIGHT), Sense::click_and_drag());
@@ -603,19 +607,14 @@ fn tab_button(
     let mut action = None;
     let name = format!("{title}{on}");
     if !tab.pinned && cross(ui, theme, rect, &response, &name, selected || hovered).clicked() {
-        action = Some(TabAction::Close(tab.item));
+        action = Some(TabAction::Close(tab.id));
     }
     let context = group.label.as_ref().map(|l| l.full.as_str());
     let response = response.on_hover_text(tooltip(tab, context));
     if action.is_none() {
         action = tab_click(&response, tab);
     }
-    response.context_menu(|ui| {
-        if let Some(chosen) = tab_menu::tab_menu(ui, group, tab) {
-            action = Some(chosen);
-            ui.close();
-        }
-    });
+    action = tab_menu::tab_menu(&response, group, tab).or(action);
     Drawn {
         rect,
         response,
@@ -627,11 +626,11 @@ fn tab_button(
 /// (T5), a click selects.
 fn tab_click(response: &egui::Response, tab: &OpenTab) -> Option<TabAction> {
     if response.clicked_by(PointerButton::Middle) && !tab.pinned {
-        Some(TabAction::Close(tab.item))
+        Some(TabAction::Close(tab.id))
     } else if response.double_clicked() && tab.preview {
-        Some(TabAction::Keep(tab.item))
+        Some(TabAction::Keep(tab.id))
     } else if response.clicked() {
-        Some(TabAction::Select(tab.item))
+        Some(TabAction::Select(tab.id))
     } else {
         None
     }
@@ -680,7 +679,7 @@ fn cross(
 
 /// A tab's tooltip: the full label, the preview note, and the context's full name (T8).
 fn tooltip(tab: &OpenTab, context: Option<&str>) -> String {
-    let mut text = tab.item.title().to_owned();
+    let mut text = tab.label();
     if tab.preview {
         text.push_str(" (preview: replaced by the next screen you open; double-click to keep)");
     }
@@ -710,11 +709,7 @@ mod tests {
     // derived from UXR-T8: the tooltip has the full label and the context's full name.
     #[test]
     fn the_tooltip_names_the_screen_and_the_full_context() {
-        let tab = OpenTab {
-            item: NavItem::Pods,
-            pinned: false,
-            preview: false,
-        };
+        let tab = OpenTab::kept(NavItem::Pods);
         assert_eq!(
             tooltip(
                 &tab,

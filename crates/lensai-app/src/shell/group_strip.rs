@@ -5,10 +5,11 @@
 
 use super::tabs::{GroupBar, Routed, TabAction};
 use super::{ClockZone, fit, format_hms};
+use crate::menu::{self, Line};
 use crate::theme::{self, Theme};
-use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Ui, Vec2};
+use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Ui, Vec2};
 use egui::{WidgetInfo, WidgetType};
-use egui_phosphor::regular::{LOCK_SIMPLE, PAUSE};
+use egui_phosphor::regular::{ARROW_SQUARE_IN, LOCK_SIMPLE, PAUSE, X};
 
 /// The space between two groups: the gap, the 1 point divider and the gap (`.tgrp + .tgrp`).
 pub(super) const SEPARATOR: f32 = 13.0;
@@ -168,43 +169,33 @@ pub(super) fn draw(
     if response.clicked() {
         actions.push(Routed::of(group, TabAction::ShowGroup));
     }
-    response.context_menu(|ui| {
-        if let Some(action) = menu(ui, group) {
-            actions.push(Routed::of(group, action));
-            ui.close();
-        }
-    });
+    let chosen = group_menu(&response, group, label);
+    actions.extend(chosen.map(|action| Routed::of(group, action)));
 }
 
 /// The group menu (X4): "Show <ctx>" and "Close all <ctx> tabs".
-fn menu(ui: &mut Ui, group: &GroupBar<'_>) -> Option<TabAction> {
-    let label = group.label.as_ref()?;
-    let count = group.tabs.len();
+fn group_menu(
+    response: &egui::Response,
+    group: &GroupBar<'_>,
+    label: &super::tabs::GroupLabel,
+) -> Option<TabAction> {
+    let heading = tabs_heading(&label.name, group.tabs.len());
+    menu::show(response, &heading, || {
+        let name = lensai_core::middle_ellipsis(&label.name, 22);
+        let close = format!("Close all {name} tabs");
+        vec![
+            Line::item(
+                ARROW_SQUARE_IN,
+                format!("Show {name}"),
+                TabAction::ShowGroup,
+            ),
+            Line::item(X, close, TabAction::CloseGroup),
+        ]
+    })
+}
+
+/// The first line of a context's menu: "staging-eu · 2 tabs".
+pub(super) fn tabs_heading(name: &str, count: usize) -> String {
     let tabs = if count == 1 { "tab" } else { "tabs" };
-    ui.label(
-        RichText::new(format!("{} · {count} {tabs}", label.name))
-            .size(11.5)
-            .weak(),
-    );
-    let name = lensai_core::middle_ellipsis(&label.name, 22);
-    let mut chosen = None;
-    if ui
-        .button(format!(
-            "{}  Show {name}",
-            egui_phosphor::regular::ARROW_SQUARE_IN
-        ))
-        .clicked()
-    {
-        chosen = Some(TabAction::ShowGroup);
-    }
-    if ui
-        .button(format!(
-            "{}  Close all {name} tabs",
-            egui_phosphor::regular::X
-        ))
-        .clicked()
-    {
-        chosen = Some(TabAction::CloseGroup);
-    }
-    chosen
+    format!("{name} \u{b7} {count} {tabs}")
 }

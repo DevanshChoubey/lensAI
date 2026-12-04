@@ -25,7 +25,7 @@ pub struct ContentCtx<'a> {
     /// What the empty sheet asked for, applied by the shell after the content is drawn.
     pub(super) tab_actions: Vec<tabs::TabAction>,
     /// The closed tabs, for the empty sheet (`None` while a tab is open).
-    pub(super) closed: Option<Vec<NavItem>>,
+    pub(super) closed: Option<Vec<super::tab_set::OpenTab>>,
     /// The top bar's room not yet taken: the freshness pill and the filter are drawn there, from
     /// the right, and the tabs get what is left.
     pub(super) header: Cell<Option<egui::Rect>>,

@@ -21,12 +21,12 @@ pub(super) fn window_title(screen: Option<&str>, context: Option<&str>) -> Strin
 impl Running {
     /// Sends the window title when it differs from the last one sent.
     pub(super) fn send_title(&self, ui: &Ui, views: &[ContextView]) {
-        let screen = self.shell.has_tab().then(|| self.shell.current().title());
+        let screen = self.shell.active_label();
         let context = views
             .iter()
             .find(|v| Some(&v.id) == self.current.as_ref())
             .map(|v| v.name.as_str());
-        let title = window_title(screen, context);
+        let title = window_title(screen.as_deref(), context);
         let id = Id::new("window-title");
         let sent = ui.ctx().data(|d| d.get_temp::<String>(id));
         if sent.as_deref() != Some(title.as_str()) {

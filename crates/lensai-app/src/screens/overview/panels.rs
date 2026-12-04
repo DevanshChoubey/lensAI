@@ -7,7 +7,7 @@ use super::words::nav_of;
 use crate::screens::events::{Target, link_for_event, link_for_object};
 use crate::screens::pill::{PillTone, pill};
 use crate::screens::problems::{RowAction, kind_label, row_action, severity_tone, status_word};
-use crate::screens::{Request, link_cell, text_cell, text_cell_response};
+use crate::screens::{Request, target_link, text_cell, text_cell_response};
 use crate::shell::{ClockZone, format_hms};
 use crate::theme::{self, Palette, Theme};
 use egui::{RichText, Sense, Ui, WidgetInfo, WidgetType};
@@ -107,7 +107,7 @@ fn problem_row(ui: &mut Ui, theme: &Theme, problem: &Problem, out: &mut Vec<Requ
             ui.spacing_mut().item_spacing.y = 0.0;
             match &target {
                 Some(target) => {
-                    if link_cell(ui, theme, &label) {
+                    if target_link(ui, theme, &label, target) {
                         out.push(Request::Open(target.clone()));
                     }
                 }
@@ -347,7 +347,7 @@ fn warning_row(
                 );
                 match &target {
                     Some(target) => {
-                        if link_cell(ui, theme, &object) {
+                        if target_link(ui, theme, &object, target) {
                             out.push(Request::Open(target.clone()));
                         }
                     }
