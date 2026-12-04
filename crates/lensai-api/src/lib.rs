@@ -33,12 +33,16 @@ mod mcp;
 mod merge_patch;
 mod metrics;
 mod node_shell;
+#[macro_use]
+mod ops;
+mod pods_usage;
 mod production;
 mod reveal;
 mod settings;
 mod terminal;
 mod topology;
 mod twin;
+mod workload_logs;
 
 pub use actions::{ActionPlan, Confirmation};
 pub use ai_cli::{
@@ -66,12 +70,12 @@ pub use esync::EsyncCreatePlan;
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{
     ActionBehavior, AppliedPatch, ApplyBehavior, CreatedExternalSecret, CreatedLog,
-    DeliveryScenario, EsyncScenario, ExecScript, FIXTURE_RESOURCE_VERSION, FixtureBackend,
-    FixtureSeries, Gate, HelmAvailability, HelmRun, HelmScenario, LogStep, MOCK_FORWARDED_POD,
-    MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, NetScenario, PromAnswer, PromScenario,
-    RevealBehavior, ScalingScenario, Scenario, Step, StoredRelease, StoredRevision, crd_kind,
-    demo_delivery, fixture_epoch, mock_kube_prom, mock_prom_candidates, mock_scaling_inputs,
-    topology_fixtures_pub as topology_fixtures,
+    DeliveryScenario, EsyncScenario, ExecScript, FIXTURE_RESOURCE_VERSION, FileScript,
+    FixtureBackend, FixtureSeries, Gate, HelmAvailability, HelmRun, HelmScenario, LogStep,
+    MOCK_FORWARDED_POD, MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, NetScenario, OpScenario,
+    PromAnswer, PromScenario, Received, RevealBehavior, ScalingScenario, Scenario, Step,
+    StoredRelease, StoredRevision, crd_kind, demo_delivery, fixture_epoch, mock_kube_prom,
+    mock_prom_candidates, mock_scaling_inputs, topology_fixtures_pub as topology_fixtures,
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
 pub use helm::{HelmPlan, RevealedValues, ValuesPlan};
@@ -97,6 +101,11 @@ pub use node_shell::{
     DEFAULT_NODE_SHELL_IMAGE, MANAGED_BY_LABEL, MANAGED_BY_VALUE, NODE_SHELL_LABEL,
     NODE_SHELL_NAMESPACE, NodeShellPlan, NodeShellSpec,
 };
+pub use ops::{
+    Clash, ClashAnswer, CopyEnd, CopyRequest, CopyView, DEFAULT_DEBUG_IMAGE, DebugRequest,
+    DebugStart, ExecEnd, ExecPipe, OpPlan, OpPreview, PodContainer, PodNow, Skipped, Transfer,
+    UploadRequest, size_words,
+};
 pub use production::{
     ChangeKind, DeliverySource, GitSource, LinkedRepo, LinkedRepoError, PathRule, ProductionClass,
     ProductionDraft, ProductionFlagError, ProductionVerdict, SourceCandidate, change_of_proposal,
@@ -118,6 +127,11 @@ pub use topology::{build_graph, layout, topology_view};
 pub use twin::TwinSeed;
 pub use twin::{
     InvestigationPoll, InvestigationTicket, Loaded, SCHEMA_VERSION, TwinStore, TwinTick,
+};
+
+pub use pods_usage::{NoUsage, PodsUsage};
+pub use workload_logs::{
+    LogPod, LogSource, MAX_LOG_CONTAINERS, WORKLOAD_TAIL, WorkloadLogStatus, WorkloadLogs,
 };
 
 /// One backend capability, as the app may list it.

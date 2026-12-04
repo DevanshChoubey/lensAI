@@ -59,6 +59,48 @@ impl Api {
         self.spawn_watch(slot, sink, fut, span)
     }
 
+    /// What the pods of `namespaces` (empty: of every namespace) use now, from the metrics server.
+    pub fn pods_usage(
+        &self,
+        context: &ContextId,
+        namespaces: Vec<String>,
+    ) -> Ticket<crate::PodsUsage> {
+        let span = tracing::info_span!("pods_usage", context = %context);
+        let scopes = if namespaces.is_empty() {
+            vec![None]
+        } else {
+            namespaces.into_iter().map(Some).collect()
+        };
+        let reads: Vec<_> = scopes
+            .into_iter()
+            .map(|ns: Option<String>| (ns.clone(), self.backend.pods_usage(context, ns)))
+            .collect();
+        self.spawn_ticket(span, async move {
+            let mut all = crate::PodsUsage::default();
+            for (namespace, read) in reads {
+                all.add(namespace, read.await);
+            }
+            all
+        })
+    }
+
+    /// Starts one merged stream of the logs of every pod and container of a `Deployment`,
+    /// `StatefulSet`, `DaemonSet` or `Job`. `pick` names the pods to read; `None` reads the newest.
+    /// Dropping the result cancels every stream.
+    pub fn workload_logs(
+        &self,
+        workload: &ObjectRef,
+        pick: Option<std::collections::BTreeSet<String>>,
+    ) -> crate::WorkloadLogs {
+        crate::WorkloadLogs::start(
+            self.handle(),
+            std::sync::Arc::clone(&self.backend),
+            std::sync::Arc::clone(&self.repaint),
+            workload.clone(),
+            pick,
+        )
+    }
+
     /// Starts streaming a pod's logs into a ring of 20,000 lines. Dropping the [`LogStream`]
     /// cancels it.
     pub fn stream_logs(&self, request: LogRequest) -> LogStream {

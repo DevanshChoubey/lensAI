@@ -342,6 +342,7 @@ pub use metrics_objects::{
     no_pod_owner_reason,
 };
 mod nav_counts;
+mod ops;
 mod overview;
 mod overview_capacity;
 mod overview_counts;
@@ -380,6 +381,8 @@ mod tests_metrics;
 mod tests_metrics_objects;
 #[cfg(test)]
 mod tests_net;
+#[cfg(all(test, feature = "fixtures"))]
+mod tests_ops;
 #[cfg(test)]
 mod tests_overview;
 #[cfg(test)]

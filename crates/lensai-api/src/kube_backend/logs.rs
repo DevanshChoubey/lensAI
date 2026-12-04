@@ -25,7 +25,7 @@ use std::sync::Arc;
 /// silently).
 const TRUNCATED_NOTE: &str = " [line cut: too long]";
 
-/// The request as kube-rs log parameters: follow, no timestamps, `None` tail meaning the whole
+/// The request as kube-rs log parameters: follow, the timestamps asked for, `None` tail meaning the whole
 /// retained log.
 fn log_params(request: &LogRequest) -> LogParams {
     LogParams {
@@ -33,7 +33,7 @@ fn log_params(request: &LogRequest) -> LogParams {
         previous: request.previous,
         tail_lines: request.tail_lines.map(i64::from),
         follow: true,
-        timestamps: false,
+        timestamps: request.timestamps,
         ..LogParams::default()
     }
 }
@@ -122,6 +122,7 @@ fn numbered_tail(lines: Vec<String>, limit: usize) -> Vec<LogLine> {
         .map(|(n, text)| LogLine {
             seq: u64::try_from(n).unwrap_or(u64::MAX).saturating_add(1),
             text: sanitize_log_text(text),
+            from: None,
         })
         .collect()
 }
@@ -336,11 +337,13 @@ mod tests {
             vec![
                 LogLine {
                     seq: 1,
-                    text: "two".to_owned()
+                    text: "two".to_owned(),
+                    from: None,
                 },
                 LogLine {
                     seq: 2,
-                    text: "[31mthree".to_owned()
+                    text: "[31mthree".to_owned(),
+                    from: None,
                 },
             ]
         );
@@ -369,6 +372,7 @@ mod tests {
             container: Some("proxy".to_owned()),
             previous: true,
             tail_lines: Some(500),
+            timestamps: false,
         };
         let params = log_params(&request);
         assert_eq!(params.container.as_deref(), Some("proxy"));
@@ -378,6 +382,7 @@ mod tests {
             container: None,
             previous: false,
             tail_lines: None,
+            timestamps: false,
             ..request
         });
         assert_eq!(params.container, None);

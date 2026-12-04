@@ -100,6 +100,7 @@ impl LogsView {
             container,
             previous: false,
             tail_lines: Some(TAIL_LINES),
+            timestamps: false,
         };
         Self {
             stream: api.stream_logs_with_capacity(request.clone(), capacity),

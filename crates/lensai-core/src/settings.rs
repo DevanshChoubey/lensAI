@@ -264,7 +264,14 @@ pub struct Settings {
     /// The metrics source of each context that is not on Auto (Wave 16 phase 1), next to the
     /// other per-context setting (`protected`). The user's port-forward choice is kept here.
     pub metrics_sources: BTreeMap<String, MetricsSource>,
+    /// The widths the user dragged columns of the Pods list to, in points, by column
+    /// (Wave 24). Within [`PODS_COLUMN_WIDTHS`].
+    #[serde(default)]
+    pub pods_columns: BTreeMap<String, u16>,
 }
+
+/// The widths a column of the Pods list can be dragged to, in points.
+pub const PODS_COLUMN_WIDTHS: std::ops::RangeInclusive<u16> = 48..=1200;
 
 fn default_reduce_motion() -> ReduceMotion {
     ReduceMotion::FollowSystem
@@ -284,6 +291,7 @@ impl Default for Settings {
             assistant: AssistantSettings::default(),
             lock_after: LockAfter::Min15,
             metrics_sources: BTreeMap::new(),
+            pods_columns: BTreeMap::new(),
         }
     }
 }
