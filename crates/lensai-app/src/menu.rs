@@ -7,12 +7,13 @@
 //! - What was chosen waits in the egui context ([`take`]); the app carries it out in the same
 //!   frame, and drops it when it names another context's object.
 
+use crate::jobs::{self, Job};
 use crate::shell::{NavItem, mid_fit};
 use egui::{Button, Id, Key, Modifiers, Popup, PopupCloseBehavior, Response, RichText, Ui, Vec2};
 use egui_phosphor::regular::{
     ARROW_RIGHT, COPY, FUNNEL_SIMPLE, PLUS_SQUARE, SCROLL, SIDEBAR_SIMPLE, TERMINAL,
 };
-use lensai_core::{ContextId, ObjectRef, ResourceKind};
+use lensai_core::{ContextId, GatedPatchTarget, ObjectRef, ResourceKind};
 
 /// A menu's width.
 const WIDTH: f32 = 250.0;
@@ -173,13 +174,18 @@ pub(crate) enum Ask {
     Scope(ObjectRef),
     /// Open a screen in a kept tab.
     ScreenTab(NavItem),
+    /// Do this to the object (Wave 24).
+    Do(Job, ObjectRef),
+    /// Delete an object of a custom kind.
+    DeleteCustom(GatedPatchTarget),
 }
 
 fn asks_id() -> Id {
     Id::new("context-menu-asks")
 }
 
-fn ask(ctx: &egui::Context, ask: Ask) {
+/// Asks the app to do this in the same frame.
+pub(crate) fn ask(ctx: &egui::Context, ask: Ask) {
     ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<Vec<Ask>>(asks_id()).push(ask);
     });
@@ -235,6 +241,7 @@ enum Choice {
     NewTab,
     Logs,
     Copy(String),
+    Do(Job),
 }
 
 /// What a press on an object asked for.
@@ -262,7 +269,7 @@ pub(crate) fn object(response: &Response, item: NavItem, object: &ObjectRef) -> 
             Line::item(SIDEBAR_SIMPLE, "Open", Choice::Open),
             Line::keyed(PLUS_SQUARE, "Open in new tab", NEW_TAB_KEYS, Choice::NewTab),
         ];
-        if object.kind == ResourceKind::Pod {
+        if object.kind == ResourceKind::Pod || jobs::has_logs(&object) {
             lines.push(Line::item(SCROLL, "Open logs in new tab", Choice::Logs));
         }
         lines.push(Line::Separator);
@@ -273,6 +280,7 @@ pub(crate) fn object(response: &Response, item: NavItem, object: &ObjectRef) -> 
         ));
         let command = Choice::Copy(kubectl(&object));
         lines.push(Line::item(TERMINAL, "Copy as kubectl", command));
+        lines.extend(jobs::lines(&response.ctx, &object, Choice::Do));
         lines
     });
     match choice {
@@ -288,6 +296,10 @@ pub(crate) fn object(response: &Response, item: NavItem, object: &ObjectRef) -> 
         }
         Some(Choice::Copy(text)) => {
             response.ctx.copy_text(text);
+            Pressed::Nothing
+        }
+        Some(Choice::Do(job)) => {
+            ask(&response.ctx, Ask::Do(job, object));
             Pressed::Nothing
         }
     }
@@ -383,15 +395,44 @@ pub(crate) fn namespace(response: &Response, name: &str, on_list: bool) -> bool 
         lines.push(Line::Separator);
         let name = Choice::Copy(object.name.clone());
         lines.push(Line::item(COPY, "Copy name", name));
+        lines.extend(jobs::lines(&response.ctx, &object, Choice::Do));
         lines
     });
     match choice {
         Some(Choice::Open) => ask(&response.ctx, Ask::Scope(object)),
         Some(Choice::NewTab) => ask(&response.ctx, Ask::NamespaceTab(object)),
         Some(Choice::Copy(text)) => response.ctx.copy_text(text),
+        Some(Choice::Do(job)) => ask(&response.ctx, Ask::Do(job, object)),
         Some(Choice::Logs) | None => return response.clicked(),
     }
     false
+}
+
+/// The menu of an object of a custom kind, which has no page of its own (Wave 24).
+pub(crate) fn custom(response: &Response, target: &GatedPatchTarget) {
+    // The row can be another object's by the time something is chosen.
+    let id = response.id.with("menu-custom");
+    if response.secondary_clicked() {
+        response.ctx.data_mut(|d| d.insert_temp(id, target.clone()));
+    }
+    let Some(target) = response.ctx.data(|d| d.get_temp::<GatedPatchTarget>(id)) else {
+        return;
+    };
+    let heading = format!("{} {}", target.kind, target.name);
+    let choice = show(response, &heading, || {
+        let mut lines = vec![Line::item(COPY, "Copy name", None)];
+        if jobs::allowed(&response.ctx) {
+            let job = Job::Delete;
+            lines.push(Line::Separator);
+            lines.push(Line::item(job.icon(), job.words(), Some(job)));
+        }
+        lines
+    });
+    match choice {
+        Some(None) => response.ctx.copy_text(target.name),
+        Some(Some(_)) => ask(&response.ctx, Ask::DeleteCustom(target)),
+        None => {}
+    }
 }
 
 #[cfg(test)]

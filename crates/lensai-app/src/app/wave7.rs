@@ -608,7 +608,7 @@ impl Running {
         }
     }
 
-    fn write(&mut self, change: impl FnOnce(&mut Settings)) {
+    pub(super) fn write(&mut self, change: impl FnOnce(&mut Settings)) {
         if let Err(error) = self.api.settings_store().update(change) {
             self.w7.note = Some(format!("The setting was not saved: {error}"));
         }
