@@ -1,6 +1,7 @@
 //! The page furniture of the Overview: the card grid (`.grid`), the panel (`.panel`), the stat
 //! card (`.stat`) and the rows of the tables inside a panel. Nothing here knows about clusters.
 
+use crate::shell::NavItem;
 use crate::theme::{self, Palette, Theme};
 use egui::{
     Align, CornerRadius, Frame, Id, Layout, Margin, Rect, Response, RichText, Sense, Stroke, Ui,
@@ -123,7 +124,7 @@ pub(super) fn panel(
     ui: &mut Ui,
     theme: &Theme,
     (width, min_height): (f32, f32),
-    (icon, title, link): (&str, &str, Option<&str>),
+    (icon, title, link): (&str, &str, Option<(&str, NavItem)>),
     body: impl FnOnce(&mut Ui),
 ) -> bool {
     let mut clicked = false;
@@ -137,9 +138,10 @@ pub(super) fn panel(
                     .font(theme::semibold_font(15.0))
                     .color(p.ink),
             );
-            if let Some(link) = link {
+            if let Some((link, item)) = link {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    clicked = crate::screens::link_cell(ui, theme, link);
+                    let response = crate::screens::link_cell(ui, theme, link);
+                    clicked = crate::menu::screen_link(&response, item);
                 });
             }
         });

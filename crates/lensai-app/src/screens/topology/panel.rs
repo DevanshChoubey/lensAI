@@ -3,6 +3,7 @@
 //! view; the panel joins them (rule C5).
 
 use super::words;
+use crate::menu;
 use crate::screens::Request;
 use crate::screens::events::Target;
 use crate::screens::pill::{PillTone, pill};
@@ -283,7 +284,7 @@ fn links(ui: &mut Ui, p: &Palette, out: &mut Vec<Request>) {
     if events.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    if events.clicked() && NavItem::Events.is_built() {
+    if NavItem::Events.is_built() && menu::screen_link(&events, NavItem::Events) {
         out.push(Request::Open(Target::Screen(NavItem::Events)));
     }
     ui.label(RichText::new("and Logs.").color(p.ink));

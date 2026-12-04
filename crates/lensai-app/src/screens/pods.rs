@@ -11,11 +11,11 @@ use super::pill::{pill, pod_tone};
 use super::side_pane::{self, Mode};
 use super::states::{self, Body};
 use super::table::{self, Column, Sort, TableSpec};
-use super::{context_name, link_cell, scope_words, text_cell, text_cell_response};
+use super::{context_name, namespace_link, scope_words, text_cell, text_cell_response};
 use crate::shell::{ContentCtx, FilterSpec};
 use crate::theme;
 use egui::{RichText, Ui};
-use lensai_core::{NamespaceScope, PodRow, QueryResult, age_since};
+use lensai_core::{NamespaceScope, ObjectRef, PodRow, QueryResult, ResourceKind, age_since};
 use std::cmp::{Ordering, Reverse};
 use std::time::SystemTime;
 
@@ -346,7 +346,7 @@ fn list(
     };
     let selected = state.selected.clone();
     let mut scope_pick = None;
-    let events = table::show(
+    let mut events = table::show(
         ui,
         &ctx.theme,
         &spec,
@@ -370,6 +370,16 @@ fn list(
             }
         },
     );
+    let object = |row: usize| {
+        let (pod, context) = shown.get(row).copied().zip(ctx.view.current)?;
+        Some(ObjectRef {
+            context: context.clone(),
+            namespace: Some(pod.namespace.clone()),
+            kind: ResourceKind::Pod,
+            name: pod.name.clone(),
+        })
+    };
+    events.menus(ctx.nav, &object, shown.len());
     if !protected {
         select_all(ui, header_cell, &mut state.bulk, &keys);
     }
@@ -618,7 +628,7 @@ fn cell(
             }
         },
         NAMESPACE => {
-            if link_cell(ui, &ctx.theme, &pod.namespace) {
+            if namespace_link(ui, &ctx.theme, &pod.namespace) {
                 *scope_pick = Some(pod.namespace.clone());
             }
         }

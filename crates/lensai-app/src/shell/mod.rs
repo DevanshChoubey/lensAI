@@ -21,6 +21,7 @@ mod groups;
 mod header;
 mod list_filter;
 mod nav_rows;
+mod object_tabs;
 mod ops_nav;
 mod protected_strip;
 mod rail;
@@ -57,9 +58,11 @@ pub use status::{
 };
 pub(crate) use switcher::open_switcher;
 pub use tab_ops::TabKey;
+pub(crate) use tab_set::TabId;
 pub use time::{ClockZone, format_day, format_hm, format_hms, format_span};
 pub use views::context_views_of;
 
+use crate::menu::ScreenPress;
 use crate::theme::{CONTEXT_COLORS, Theme};
 use egui::{Color32, Frame, Margin, Ui};
 use lensai_core::{
@@ -389,7 +392,11 @@ impl Shell {
                     }),
             )
             .show(ui, |ui| {
-                events.extend(rail::show(ui, &theme, view.contexts, view.current));
+                let tabs = |id: &ContextId| self.tabs_in(id).len();
+                let actions = rail::show(ui, &theme, view.contexts, view.current, &tabs);
+                for action in actions {
+                    self.apply_rail(action, &mut events);
+                }
             });
 
         let frame = chrome::current(ui.ctx());
@@ -418,7 +425,6 @@ impl Shell {
         frame: &chrome::Frame,
         events: &mut Vec<ShellEvent>,
     ) {
-        let keep = ui.input(|i| i.modifiers.command);
         let icons = self.sidebar == chrome::SidebarLayout::Icons;
         let width = if icons {
             nav_rows::ICON_PANEL_WIDTH
@@ -468,20 +474,15 @@ impl Shell {
                     &state,
                 );
                 for action in actions {
-                    self.apply_sidebar(action, keep, events);
+                    self.apply_sidebar(action, events);
                 }
             });
     }
 
-    fn apply_sidebar(
-        &mut self,
-        action: sidebar::SidebarAction,
-        keep: bool,
-        events: &mut Vec<ShellEvent>,
-    ) {
+    fn apply_sidebar(&mut self, action: sidebar::SidebarAction, events: &mut Vec<ShellEvent>) {
         match action {
-            sidebar::SidebarAction::Open(item) => {
-                self.navigate(item, keep);
+            sidebar::SidebarAction::Open(item, press) => {
+                self.navigate(item, press == ScreenPress::NewTab);
                 events.push(ShellEvent::NavSelected(item));
             }
             sidebar::SidebarAction::OpenPalette => events.push(ShellEvent::PaletteRequested),

@@ -131,7 +131,7 @@ pub(super) fn show(
     let key_of = |row: &KindRow| ctx.view.current.map(|context| RowKey::of(context, row));
     let p = ctx.theme.palette;
     let now = ctx.view.now;
-    let events = table::show(
+    let mut events = table::show(
         ui,
         &ctx.theme,
         &spec,
@@ -159,6 +159,13 @@ pub(super) fn show(
             }
         },
     );
+    let object = |row: usize| {
+        shown
+            .get(row)
+            .and_then(|r| key_of(r))
+            .and_then(|key| key.object())
+    };
+    events.menus(ctx.nav, &object, shown.len());
     Picked {
         sort: events.header_clicked,
         clicked: events

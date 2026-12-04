@@ -16,15 +16,15 @@ use egui_kittest::{Harness, kittest::Queryable};
 use lensai_api::FixtureBackend;
 use lensai_core::{Action, ObjectRef, ResourceKind};
 
-type H = Harness<'static, App>;
+pub(super) type H = Harness<'static, App>;
 
-const POD: &str = "checkout-api-7d9f8c6b5-2xkqp";
+pub(super) const POD: &str = "checkout-api-7d9f8c6b5-2xkqp";
 
-fn id(name: &str) -> ContextId {
+pub(super) fn id(name: &str) -> ContextId {
     ContextId(name.to_owned())
 }
 
-fn staging() -> H {
+pub(super) fn staging() -> H {
     let app = App::new(
         Arc::new(FixtureBackend::demo()),
         Arc::new(TestClock::default()),
@@ -40,7 +40,7 @@ fn staging() -> H {
     h
 }
 
-fn pods(h: &mut H) {
+pub(super) fn pods(h: &mut H) {
     running(h).shell.go(NavItem::Pods);
     wait_until(h, "the pods", |h| shown(h, POD));
 }

@@ -8,6 +8,7 @@
 
 use super::chrome::NavCount;
 use super::sidebar::{NOT_BUILT, NavItem};
+use crate::menu::{self, ScreenPress};
 use crate::theme::{self, Palette};
 use egui::{
     Align2, FontId, Painter, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType,
@@ -30,14 +31,14 @@ pub(super) struct RowCount<'a> {
     pub reading: bool,
 }
 
-/// One nav row. True when clicked. `compact` is the icon layout.
+/// One nav row, with its menu (Y6): how it was asked to open. `compact` is the icon layout.
 pub(super) fn nav_row(
     ui: &mut Ui,
     p: &Palette,
     (item, current): (NavItem, bool),
     shown: RowCount<'_>,
     compact: bool,
-) -> bool {
+) -> Option<ScreenPress> {
     let enabled = item.is_built();
     let size = Vec2::new(ui.available_width(), ROW_HEIGHT);
     let sense = if enabled {
@@ -90,10 +91,10 @@ pub(super) fn nav_row(
             );
             response.clone().on_hover_text(tip);
         }
-        response.clicked()
+        menu::screen(&response, item)
     } else {
         response.on_hover_text(NOT_BUILT);
-        false
+        None
     }
 }
 

@@ -11,6 +11,7 @@
 //! right-click menus of Wave 22) opens and closes tabs on a given context through them. Each
 //! returns the events the app must act on.
 
+use super::rail::RailAction;
 use super::sidebar::NavItem;
 use super::tab_set::{Closing, TabSet};
 use super::tabs::{GroupBar, GroupLabel, Routed, TabAction};
@@ -97,12 +98,12 @@ impl Shell {
 
     /// Closes the other tabs of `context`'s group but the pinned ones, and shows `item`.
     pub fn close_others_in(&mut self, context: &ContextId, item: NavItem) -> Vec<ShellEvent> {
-        self.run_in(context, TabAction::CloseOthers(item))
+        self.run_in(context, TabAction::CloseOthers(item.into()))
     }
 
     /// Closes the tabs to the right of `item` in `context`'s group but the pinned ones.
     pub fn close_right_in(&mut self, context: &ContextId, item: NavItem) -> Vec<ShellEvent> {
-        self.run_in(context, TabAction::CloseRight(item))
+        self.run_in(context, TabAction::CloseRight(item.into()))
     }
 
     /// Closes every unpinned tab of `context` (Close all its tabs). When it was on show and
@@ -113,7 +114,18 @@ impl Shell {
 
     /// Pins or unpins `item` in `context`'s group.
     pub fn toggle_pin_in(&mut self, context: &ContextId, item: NavItem) -> Vec<ShellEvent> {
-        self.run_in(context, TabAction::TogglePin(item))
+        self.run_in(context, TabAction::TogglePin(item.into()))
+    }
+
+    /// Carries out what the rail asked for.
+    pub(super) fn apply_rail(&mut self, action: RailAction, events: &mut Vec<ShellEvent>) {
+        match action {
+            RailAction::Event(event) => events.push(event),
+            RailAction::OverviewTab(id) => {
+                events.extend(self.open_in_new_tab(&id, NavItem::Overview));
+            }
+            RailAction::CloseTabs(id) => events.extend(self.close_context_tabs(&id)),
+        }
     }
 
     fn run_in(&mut self, context: &ContextId, action: TabAction) -> Vec<ShellEvent> {
@@ -187,7 +199,7 @@ impl Shell {
                     paused,
                     paused_since,
                     tabs: set.tabs(),
-                    selected: if active { set.active() } else { None },
+                    selected: if active { set.active_id() } else { None },
                     can_reopen: !set.closed().is_empty(),
                     ctx,
                     active,

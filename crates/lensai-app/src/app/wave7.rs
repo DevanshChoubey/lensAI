@@ -279,7 +279,8 @@ impl Running {
 
     /// Whether the lock holds the keyboard. Locked: no key reaches the app, not even Ctrl+L.
     pub(super) fn keys_locked(&self, ctx: &egui::Context) -> bool {
-        let locked = self.w7.lock.0.is_locked();
+        // An open right-click menu has the keys: the arrows, Enter and Esc are its own (Y6).
+        let locked = self.w7.lock.0.is_locked() || crate::menu::is_open(ctx);
         if locked {
             crate::keymap::set_modal(ctx, true);
         }

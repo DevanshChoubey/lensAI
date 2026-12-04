@@ -1,7 +1,7 @@
 //! The sheet with no tab open (UXR-T1, the mock's `SCREENS.notabs`): "No open tabs", the four
 //! most recently closed tabs to reopen, Go to and Reopen closed tab.
 
-use super::sidebar::NavItem;
+use super::tab_set::OpenTab;
 use super::tabs::TabAction;
 use crate::keymap::view::kbd;
 use crate::theme::{self, Theme};
@@ -13,7 +13,7 @@ const SHOWN: usize = 4;
 
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 /// Draws the empty sheet. `closed` is the closed-tab stack, the most recent last.
-pub(super) fn show(ui: &mut Ui, theme: &Theme, closed: &[NavItem]) -> Vec<TabAction> {
+pub(super) fn show(ui: &mut Ui, theme: &Theme, closed: &[OpenTab]) -> Vec<TabAction> {
     let p = &theme.palette;
     let mut actions = Vec::new();
     let height = ui.available_height();
@@ -36,17 +36,17 @@ pub(super) fn show(ui: &mut Ui, theme: &Theme, closed: &[NavItem]) -> Vec<TabAct
                     .color(p.ink_3),
             );
             ui.add_space(12.0);
-            let recent: Vec<NavItem> = closed.iter().rev().take(SHOWN).copied().collect();
+            let recent: Vec<&OpenTab> = closed.iter().rev().take(SHOWN).collect();
             if !recent.is_empty() {
                 centred_row(ui, "recent", |ui| {
-                    for item in &recent {
-                        let words = format!("{ARROW_COUNTER_CLOCKWISE}  {}", item.title());
+                    for tab in &recent {
+                        let words = format!("{ARROW_COUNTER_CLOCKWISE}  {}", tab.label());
                         let button = ui.button(words);
-                        let label = format!("Reopen {}", item.title());
+                        let label = format!("Reopen {}", tab.label());
                         button
                             .widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
                         if button.clicked() {
-                            actions.push(TabAction::Reopen(Some(*item)));
+                            actions.push(TabAction::Reopen(Some(tab.id)));
                         }
                     }
                 });
