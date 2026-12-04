@@ -28,7 +28,8 @@ pub struct RequiredSeries {
     /// The metric name.
     pub metric: &'static str,
     /// Labels a series must carry for the query to join on it (node-exporter's `node`, which is
-    /// never inferred from `instance`). Labels every series of the exporter carries are not listed.
+    /// never inferred from `instance`; a series without it is placed by its pod, see
+    /// [`promql_by_pod`]). Labels every series of the exporter carries are not listed.
     pub labels: &'static [&'static str],
     /// Who exports it.
     pub exporter: Exporter,
@@ -235,6 +236,56 @@ pub fn promql(
     Ok(text)
 }
 
+/// The same node-exporter chart for series that carry no `node` label, as kube-prometheus-stack
+/// scrapes them: the exporter's pod is matched with `kube_pod_info`, where kube-state-metrics names
+/// the node each pod runs on. Asked only when [`promql`]'s answer has no series, so a cluster with
+/// the label pays for one query. Two exporters on one node report the same CPU, so the larger total
+/// is taken, never their sum. `None` for every other query.
+#[must_use]
+pub fn promql_by_pod(
+    query: MetricQuery,
+    target: &MetricTarget,
+    range: MetricRange,
+) -> Option<String> {
+    let MetricTarget::Node(node) = target else {
+        return None;
+    };
+    let required = required_series(query);
+    if required.exporter != Exporter::NodeExporter {
+        return None;
+    }
+    let metric = required.metric;
+    let on_node = format!(
+        r#"and on (namespace, pod) kube_pod_info{{node="{}"}}"#,
+        escaped(node).ok()?
+    );
+    let window = rate_window_seconds(range);
+    match query {
+        MetricQuery::CpuUsed => Some(format!(
+            r#"max(sum by (namespace, pod) (rate({metric}{{pod!="",mode!="idle"}}[{window}s]) {on_node}))"#
+        )),
+        MetricQuery::MemAvailable => Some(format!(r#"max({metric}{{pod!=""}} {on_node})"#)),
+        MetricQuery::FsFree => Some(format!(
+            r#"max by (device, mountpoint) ({metric}{{pod!="",fstype!~"tmpfs|overlay|squashfs"}} {on_node})"#
+        )),
+        MetricQuery::CpuUsage
+        | MetricQuery::MemoryWorkingSet
+        | MetricQuery::Restarts
+        | MetricQuery::OomKills
+        | MetricQuery::LastTerminatedReason
+        | MetricQuery::NetRx
+        | MetricQuery::NetTx
+        | MetricQuery::FsRead
+        | MetricQuery::FsWrite
+        | MetricQuery::PodFsRead
+        | MetricQuery::PodFsWrite
+        | MetricQuery::PodOwners
+        | MetricQuery::PodCount
+        | MetricQuery::VolumeUsedBytes
+        | MetricQuery::VolumeCapacityBytes => None,
+    }
+}
+
 fn scope_mismatch(query: MetricQuery, target_scope: MetricScope) -> QueryRefusal {
     QueryRefusal::ScopeMismatch {
         query: query.wire(),
@@ -378,7 +429,9 @@ fn grouped(queries: &[MetricQuery]) -> BTreeMap<&'static [&'static str], BTreeSe
 
 /// The capability probe: one instant query counting the series of every metric `queries` need,
 /// by name, `count by (__name__) ({__name__=~"^(a|b)$"})`, one such term per set of required
-/// labels (each label `!=""`), joined by `or`. Metric names need no escaping
+/// labels (each label `!=""`), joined by `or on (__name__)` (a plain `or` leaves the metric name out
+/// of the comparison and would drop every term after the first). A metric whose labels are missing
+/// also counts when its pod is on a node `kube_pod_info` names ([`promql_by_pod`]). Metric names need no escaping
 /// (`[a-zA-Z_:][a-zA-Z0-9_:]*`); `quote_meta` is applied all the same. `None` when `queries` is
 /// empty: there is nothing to probe, and an empty query is never sent.
 #[must_use]
@@ -388,20 +441,26 @@ pub fn probe_promql(queries: &[MetricQuery]) -> Option<String> {
     }
     let text = grouped(queries)
         .into_iter()
-        .map(|(labels, names)| {
+        .flat_map(|(labels, names)| {
             let names: Vec<String> = names.into_iter().map(quote_meta).collect();
+            let names = names.join("|");
             let extra = labels
                 .iter()
                 .map(|l| format!(r#",{l}!="""#))
                 .collect::<Vec<_>>()
                 .concat();
-            format!(
-                r#"count by (__name__) ({{__name__=~"^({})$"{extra}}})"#,
-                names.join("|")
-            )
+            let mut terms = vec![format!(
+                r#"count by (__name__) ({{__name__=~"^({names})$"{extra}}})"#
+            )];
+            if !labels.is_empty() {
+                terms.push(format!(
+                    r#"count by (__name__) ({{__name__=~"^({names})$",pod!=""}} and on (namespace, pod) kube_pod_info{{node!=""}})"#
+                ));
+            }
+            terms
         })
         .collect::<Vec<_>>()
-        .join(" or ");
+        .join(" or on (__name__) ");
     Some(text)
 }
 

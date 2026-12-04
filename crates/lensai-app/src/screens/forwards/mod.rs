@@ -116,7 +116,8 @@ fn top_bar(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, feeds: &Feeds<'
             if ui.add(button).clicked() && state.dialog.is_none() {
                 let namespace = match ctx.view.scope {
                     NamespaceScope::One(name) => Some(name.as_str()),
-                    NamespaceScope::All => None,
+                    // Several: the dialog asks which, as for all.
+                    NamespaceScope::All | NamespaceScope::Several(_) => None,
                 };
                 state.dialog = Some(Form::new(context.clone(), namespace));
             }

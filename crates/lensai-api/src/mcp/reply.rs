@@ -140,6 +140,11 @@ fn scope_json(scope: &ResultScope) -> Value {
     match scope {
         ResultScope::Complete => json!({"kind": "complete"}),
         ResultScope::Partial { missing } => json!({"kind": "partial", "missing": missing}),
+        // Several namespaces are never asked for over MCP; said like any other partial list.
+        ResultScope::Namespaces { .. } => match scope.missing() {
+            Some(missing) => json!({"kind": "partial", "missing": missing}),
+            None => json!({"kind": "complete"}),
+        },
     }
 }
 
@@ -153,10 +158,7 @@ fn cap(value: Value, scope: ResultScope) -> (Value, ResultScope) {
     if size(&value) <= RESULT_BYTES_CAP {
         return (value, scope);
     }
-    let mut missing = match scope {
-        ResultScope::Complete => Vec::new(),
-        ResultScope::Partial { missing } => missing,
-    };
+    let mut missing = scope.missing().unwrap_or_default();
     let Value::Array(items) = value else {
         missing.push(format!(
             "the whole value: it is over the {RESULT_BYTES_CAP}-byte budget of one call"

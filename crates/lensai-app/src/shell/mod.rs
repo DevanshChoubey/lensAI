@@ -23,6 +23,7 @@ mod list_filter;
 mod nav_rows;
 mod object_tabs;
 mod ops_nav;
+pub(crate) mod parts;
 mod protected_strip;
 mod rail;
 mod scope;
@@ -50,8 +51,8 @@ pub use freshness::{
 pub use header::{HeaderText, Note, ROW_HEIGHT, header_text};
 pub use list_filter::request_focus as request_filter_focus;
 pub use list_filter::{FilterSpec, matches_any};
-pub(crate) use scope::open_picker;
-pub use scope::{NamespaceChoices, namespace_choices, scope_label};
+pub use scope::{NamespaceChoices, namespace_choices, scope_label, scope_short};
+pub(crate) use scope::{join_and, open_picker};
 pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, OpsScreen, Screen, server_host};
 pub use status::{
     RailHealth, RailStatus, StatusAction, StatusWord, rail_status, status_right, status_word,
@@ -521,6 +522,8 @@ fn context_key_events(ui: &Ui, contexts: &[ContextView]) -> Vec<ShellEvent> {
 mod tests;
 #[cfg(test)]
 mod tests_groups;
+#[cfg(test)]
+mod tests_parts;
 #[cfg(test)]
 mod tests_tabs;
 #[cfg(test)]

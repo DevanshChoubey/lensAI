@@ -42,7 +42,7 @@ use super::{Feeds, Request, context_name};
 use crate::shell::ContentCtx;
 use crate::theme::Theme;
 use egui::{Frame, Margin, RichText, ScrollArea, Stroke, Ui, UiBuilder, pos2};
-use lensai_core::{NamespaceScope, NodeId, TopologyOutcome, TopologyView};
+use lensai_core::{NamespaceScope, NodeId, QueryResult, TopologyOutcome, TopologyView};
 
 /// The canvas zoom (UXR-O1, U17).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,7 +160,14 @@ pub(crate) fn show(
 ) {
     let theme = ctx.theme;
     let context = context_name(ctx).to_owned();
-    let scope = ctx.view.scope.clone();
+    // What the words below are about: the namespaces that answered.
+    let read = feeds.topology.as_ref().and_then(|t| t.feed.result);
+    let scope = match read {
+        Some(QueryResult::Value(snapshot)) => snapshot.scope.answered_of(ctx.view.scope),
+        Some(QueryResult::Unsupported { .. } | QueryResult::Error(_)) | None => {
+            ctx.view.scope.clone()
+        }
+    };
     let inputs = Inputs {
         theme: &theme,
         context: &context,
@@ -194,6 +201,9 @@ pub(crate) fn show(
         return;
     }
     match states::classify(feed.feed.result) {
+        Body::Forbidden(error) if ctx.view.scope.names().len() > 1 => {
+            states::refused(ui, ctx, "topology inputs", error);
+        }
         Body::Forbidden(error) => {
             states::forbidden(
                 ui,

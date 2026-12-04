@@ -1413,6 +1413,10 @@ API server. Alternative: no limit.
 
 The partial states are drawn on Pods only; the other lists say the same in the same places.
 
+Every checkbox is the square one of this list (the owner, 2026-12-05): 16 px, corner 4, a filled box with a tick, and a
+dash when a select-all box covers rows of which only some are ticked. Radio buttons and segmented choices stay as they
+are.
+
 Engine: `NamespaceScope` gains a case for several namespaces. The live lists start one watch per namespace and merge
 them in a stable order; the result is partial when any is refused, and as old as its oldest part. Reads that take one
 namespace (Helm, secrets sync, gateway, custom resources) are asked once per namespace.

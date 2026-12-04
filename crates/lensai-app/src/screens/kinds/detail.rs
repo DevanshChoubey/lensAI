@@ -21,7 +21,7 @@ use crate::theme::{self, Palette, Theme};
 use egui::{Button, Frame, Grid, Margin, RichText, ScrollArea, Sense, Stroke, Ui, vec2};
 use lensai_core::{
     Cell, DetailSection, KindDetail, KindList, KindRow, ObjectLink, ObjectRef, QueryError,
-    QueryErrorKind, QueryResult, ResourceKind, ResultScope, SectionBody, Tone,
+    QueryErrorKind, QueryResult, ResourceKind, SectionBody, Tone,
 };
 
 /// The hover text of a Service's Forward button.
@@ -221,9 +221,7 @@ fn body(
         ),
         None => reading(ui, theme, context, Some(read.asked)),
         Some(QueryResult::Value(snapshot)) => {
-            if let ResultScope::Partial { missing } = &snapshot.scope {
-                states::partial_notice(ui, theme, "details", missing);
-            }
+            states::partial_notice(ui, theme, "details", &snapshot.scope);
             let details = object_details::read(ui.ctx(), api, ctx.view.now, &read.target);
             value(ui, ctx, &snapshot.value, &details, event);
             object_details::show_in(ui, ctx, &read.target, &details);

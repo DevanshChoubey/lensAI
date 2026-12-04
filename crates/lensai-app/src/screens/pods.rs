@@ -7,16 +7,20 @@
 //! the empty state names the scope (U23) and a delete that was sent stays struck through until
 //! the watch removes the row (U31).
 
+use super::ns_cell::{is_old, namespace_link};
 use super::pill::{pill, pod_tone};
 use super::side_pane::{self, Mode};
 use super::states::{self, Body};
 use super::table::{self, Column, Sort, TableSpec};
-use super::{context_name, namespace_link, scope_words, text_cell, text_cell_response};
+use super::{context_name, text_cell, text_cell_response};
 use crate::screens::name_cell::{self, name_cell};
 use crate::shell::{ContentCtx, FilterSpec};
 use crate::theme;
+use crate::tick::{Mark, tick_bare};
 use egui::{RichText, Ui};
-use lensai_core::{NamespaceScope, ObjectRef, PodRow, QueryResult, ResourceKind, age_since};
+use lensai_core::{
+    NamespaceScope, ObjectRef, PodRow, QueryResult, ResourceKind, ResultScope, age_since,
+};
 use std::cmp::{Ordering, Reverse};
 use std::time::SystemTime;
 
@@ -167,7 +171,7 @@ pub(super) fn visible_count(
             rows,
             missing: None,
             ..
-        } => Some(visible(rows, (filter, matches!(scope, NamespaceScope::All)), sort).len()),
+        } => Some(visible(rows, (filter, scope.spans_namespaces()), sort).len()),
         Body::Rows { .. }
         | Body::Connecting
         | Body::Forbidden(_)
@@ -191,13 +195,11 @@ pub(super) fn show(
     ui.add_space(12.0);
     let theme = ctx.theme;
     let theme = &theme;
-    let scope = scope_words(ctx.view.scope).to_owned();
-    let scope = scope.as_str();
     match states::classify(result) {
         Body::Connecting => {
             let mut columns = COLUMNS;
             if let Some(namespace) = columns.get_mut(NAMESPACE) {
-                namespace.enabled = matches!(ctx.view.scope, NamespaceScope::All);
+                namespace.enabled = ctx.view.scope.spans_namespaces();
             }
             states::loading(
                 ui,
@@ -208,7 +210,7 @@ pub(super) fn show(
             );
         }
         Body::Forbidden(error) => {
-            states::forbidden(ui, theme, "pods", context_name(ctx), scope, error);
+            states::refused(ui, ctx, "pods", error);
         }
         Body::Failed(error) => {
             let trust = if state.bulk.read_once() {
@@ -224,7 +226,7 @@ pub(super) fn show(
             live,
             missing,
         } => {
-            let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+            let by_namespace = ctx.view.scope.spans_namespaces();
             state.bulk.mark_read();
             state.bulk.settle_sent(
                 ctx.view.now,
@@ -233,7 +235,7 @@ pub(super) fn show(
                     .collect::<Vec<_>>()
                     .iter(),
             );
-            offer_counts(ui.ctx(), rows, by_namespace && missing.is_none());
+            offer_counts(ui.ctx(), rows, ctx.view.scope, missing);
             let shown = visible(rows, (ctx.filter(), by_namespace), state.sort).len();
             ctx.filter_field(
                 ui,
@@ -277,6 +279,7 @@ pub(super) fn show(
                             context: context_name(ctx),
                         },
                         NamespaceScope::One(name) => states::EmptyScope::Namespace(name),
+                        NamespaceScope::Several(set) => states::EmptyScope::Several(set.names()),
                     };
                     states::empty_scoped(ui, theme, "pods", place, live);
                 }
@@ -302,7 +305,7 @@ fn no_match(ui: &mut Ui, ctx: &mut ContentCtx<'_>, total: usize) {
 }
 
 fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[PodRow], live: bool) {
-    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let by_namespace = ctx.view.scope.spans_namespaces();
     let shown = visible(rows, (ctx.filter(), by_namespace), state.sort);
     if shown.is_empty() {
         no_match(ui, ctx, rows.len());
@@ -310,7 +313,6 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[Po
     }
     let columns = column_plan(ui.available_width(), ctx.view.scope, &state.bulk).columns;
     let protected = state.bulk.refused().is_some();
-    let dim = !live;
     state.bulk.retain_existing(
         rows.iter()
             .map(|r| (r.namespace.clone(), r.name.clone()))
@@ -351,11 +353,12 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[Po
         &mut |ui, row, col| {
             if let Some(pod) = shown.get(row) {
                 if col == CHECK {
-                    check_cell(ui, &mut state.bulk, pod);
+                    check_cell(ui, &ctx.theme.palette, &mut state.bulk, pod);
                 } else {
                     let sent = state
                         .bulk
                         .sent_at(&(pod.namespace.clone(), pod.name.clone()));
+                    let dim = is_old(ui.ctx(), &pod.namespace, live);
                     cell(ui, ctx, pod, (col, dim, sent), &mut scope_pick);
                 }
             }
@@ -372,7 +375,7 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut PodsState, rows: &[Po
     };
     events.menus(ctx.nav, &object, shown.len());
     if !protected {
-        select_all(ui, header_cell, &mut state.bulk, &keys);
+        select_all(ui, &ctx.theme.palette, header_cell, &mut state.bulk, &keys);
     }
     if let Some(namespace) = scope_pick {
         ctx.set_scope(NamespaceScope::One(namespace));
@@ -445,35 +448,38 @@ fn step_selection(ui: &Ui, state: &mut PodsState, shown: &[&PodRow]) {
 }
 
 /// The tick box of one row. A click on it is the box's, never a row click.
-fn check_cell(ui: &mut Ui, bulk: &mut bulk::Bulk, pod: &PodRow) {
+fn check_cell(ui: &mut Ui, p: &theme::Palette, bulk: &mut bulk::Bulk, pod: &PodRow) {
     let key = (pod.namespace.clone(), pod.name.clone());
-    let mut on = bulk.ticked.contains(&key);
-    let response = ui.add(egui::Checkbox::without_text(&mut on));
-    let label = format!("Select {}", pod.name);
-    response
-        .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, &label));
-    if response.changed() {
+    let on = bulk.ticked.contains(&key);
+    if tick_bare(ui, p, on, &format!("Select {}", pod.name)) {
         if on {
-            bulk.ticked.insert(key);
-        } else {
             bulk.ticked.remove(&key);
+        } else {
+            bulk.ticked.insert(key);
         }
     }
 }
 
 /// The header's select-all box: ticks every pod as shown, or clears them when all are ticked.
-fn select_all(ui: &mut Ui, rect: egui::Rect, bulk: &mut bulk::Bulk, shown: &[bulk::PodKey]) {
-    let mut all = !shown.is_empty() && shown.iter().all(|k| bulk.ticked.contains(k));
+fn select_all(
+    ui: &mut Ui,
+    p: &theme::Palette,
+    rect: egui::Rect,
+    bulk: &mut bulk::Bulk,
+    shown: &[bulk::PodKey],
+) {
+    let ticked = shown.iter().filter(|k| bulk.ticked.contains(k)).count();
+    let mark = match ticked {
+        0 => Mark::Off,
+        n if n == shown.len() => Mark::On,
+        _ => Mark::Part,
+    };
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect.shrink2(egui::vec2(10.0, 0.0)))
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    let response = child.add(egui::Checkbox::without_text(&mut all));
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, all, "Select all")
-    });
-    if response.changed() {
+    if tick_bare(&mut child, p, mark, "Select all") {
         bulk.toggle_all(shown);
     }
 }
@@ -526,7 +532,7 @@ struct ColumnPlan {
 fn column_plan(width: f32, scope: &NamespaceScope, bulk: &bulk::Bulk) -> ColumnPlan {
     let mut columns = COLUMNS;
     if let Some(namespace) = columns.get_mut(NAMESPACE) {
-        namespace.enabled = matches!(scope, NamespaceScope::All);
+        namespace.enabled = scope.spans_namespaces();
     }
     if let Some(check) = columns.get_mut(CHECK) {
         // U10: a context that does not offer a delete has no tick column.
@@ -557,12 +563,25 @@ fn refused_words(reason: &str) -> String {
 }
 
 /// Offers the pod counts the namespace list shows beside each namespace. Only counts the rows
-/// really hold: a namespace with no row is "0" only when the rows cover every namespace
-/// (`complete`: scope All, and a list that is not partial), otherwise it has no count (rule A1).
+/// really hold: a namespace with no row is "0" only when the rows cover it (all namespaces, or this
+/// one in scope, and a list that is not partial), otherwise it has no count (rule A1). Of several
+/// in scope, the field itself gives no count to one that did not answer.
 /// The shell's field reads them from the egui context under the key it documents (it
 /// re-exports nothing for this), with this tuple type.
-fn offer_counts(ctx: &egui::Context, rows: &[PodRow], complete: bool) {
+fn offer_counts(
+    ctx: &egui::Context,
+    rows: &[PodRow],
+    scope: &NamespaceScope,
+    missing: Option<&ResultScope>,
+) {
+    let complete = matches!(scope, NamespaceScope::All) && missing.is_none();
     let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    match missing {
+        Some(ResultScope::Partial { .. }) => {}
+        Some(ResultScope::Complete | ResultScope::Namespaces { .. }) | None => {
+            counts.extend(scope.names().iter().map(|name| (name.as_str(), 0)));
+        }
+    }
     for row in rows {
         let n = counts.entry(row.namespace.as_str()).or_insert(0);
         *n = n.saturating_add(1);

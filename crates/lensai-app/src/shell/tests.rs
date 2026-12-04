@@ -340,6 +340,7 @@ fn line_harness(
                 now,
                 zone: ClockZone::Utc,
                 what: "pods",
+                rows: "pods",
                 connecting_since: since,
                 reduce_motion: true,
                 partial_note: true,

@@ -47,12 +47,3 @@ impl ContextInfo {
         ContextDisplay::of(self.id.as_str(), alias)
     }
 }
-
-/// Which namespaces a namespaced query covers.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum NamespaceScope {
-    /// Every namespace the user may list.
-    All,
-    /// One namespace.
-    One(String),
-}

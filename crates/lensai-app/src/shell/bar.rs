@@ -234,6 +234,7 @@ fn loading_sweep(ui: &Ui, kind: Option<LineKind>, slot: Rect) {
         Some(
             LineKind::Live
             | LineKind::Stale
+            | LineKind::Part
             | LineKind::Snapshot
             | LineKind::Down
             | LineKind::Unsupported

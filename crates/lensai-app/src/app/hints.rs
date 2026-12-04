@@ -8,7 +8,7 @@ use super::Running;
 use crate::keymap::{Action, HintOn};
 use crate::shell::chrome::{self, NavCount};
 use crate::shell::{
-    ContextView, NavItem, SLOW_CONNECT, Screen, ShellEvent, StatusAction, scope_label,
+    ContextView, NavItem, SLOW_CONNECT, Screen, ShellEvent, StatusAction, scope_label, scope_short,
     status_right, status_word,
 };
 use keys::PodsState;
@@ -31,11 +31,17 @@ impl Running {
         // U18: the header row says it on the screens that have one, so the bar does not repeat it.
         let word = (!chrome::header_has_state(ui.ctx()))
             .then(|| status_word(latest.as_deref(), self.zone));
-        let scope = scope_label(&self.scope).to_owned();
+        let scope = (scope_short(&self.scope), scope_label(&self.scope));
         let mut action = None;
         chrome::publish(ui.ctx(), self.chrome_frame());
         let right = |ui: &mut egui::Ui| {
-            action = status_right(ui, &theme.palette, &scope, context, word.as_ref());
+            action = status_right(
+                ui,
+                &theme.palette,
+                (&scope.0, &scope.1),
+                context,
+                word.as_ref(),
+            );
         };
         let on = self.hint_context();
         if on == HintOn::Pods {

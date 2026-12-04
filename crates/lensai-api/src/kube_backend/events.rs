@@ -4,7 +4,7 @@
 use super::convert::{RowError, parse_time};
 use super::watches::{finish, report_status, row_failure};
 use crate::backend::{BoxFuture, WatchSink};
-use lensai_core::{ContextId, EventRow, EventType, NamespaceScope, ObjectRef, ResultScope, Target};
+use lensai_core::{ContextId, EventRow, EventType, ObjectRef, ReadScope, ResultScope, Target};
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::events::EventSummary;
 use lensai_kube::watch::watch_events as kube_watch_events;
@@ -94,13 +94,13 @@ pub(super) fn event_rows(
 pub(super) fn watch_events(
     cache: Arc<ClientCache>,
     context: ContextId,
-    scope: NamespaceScope,
+    scope: ReadScope,
     involved: Option<ObjectRef>,
     sink: WatchSink<EventRow>,
 ) -> BoxFuture {
     let (namespace, target_namespace) = match scope {
-        NamespaceScope::All => (String::new(), None),
-        NamespaceScope::One(ns) => (ns.clone(), Some(ns)),
+        ReadScope::All => (String::new(), None),
+        ReadScope::One(ns) => (ns.clone(), Some(ns)),
     };
     let target = Target {
         context: context.clone(),

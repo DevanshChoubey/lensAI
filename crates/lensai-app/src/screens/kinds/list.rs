@@ -4,6 +4,7 @@
 
 use super::cell;
 use super::{RowKey, State};
+use crate::screens::ns_cell::with_age;
 use crate::screens::table::{self, Column, Sort, TableSpec};
 use crate::shell::ContentCtx;
 use egui::Ui;
@@ -147,7 +148,17 @@ pub(super) fn show(
             };
             match row.cells.get(col) {
                 Some(value) if col == NAME => cell::draw_name(ui, &p, now, value),
-                Some(value) => cell::draw(ui, &p, now, value),
+                Some(value) => {
+                    let namespace = row.namespace.as_deref();
+                    match namespace
+                        .filter(|_| columns.get(col).map(|c| c.title) == Some("Namespace"))
+                    {
+                        Some(name) => {
+                            with_age(ui, &p, name, |ui| cell::draw(ui, &p, now, value));
+                        }
+                        None => cell::draw(ui, &p, now, value),
+                    }
+                }
                 None => cell::draw(
                     ui,
                     &p,

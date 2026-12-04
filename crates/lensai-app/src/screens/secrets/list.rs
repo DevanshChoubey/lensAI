@@ -5,6 +5,7 @@
 use super::{Key, State};
 use crate::screens::beside_pane;
 use crate::screens::name_cell::name_cell;
+use crate::screens::ns_cell::with_age;
 use crate::screens::table::{self, Column, Sort, TableSpec};
 use crate::screens::text_cell;
 use crate::shell::{ContentCtx, matches_any};
@@ -148,7 +149,9 @@ pub(super) fn show(
                 NAME => {
                     name_cell(ui, &row.name, theme::semibold_font(13.0), p.ink);
                 }
-                NAMESPACE => text_cell(ui, RichText::new(&row.namespace).color(p.ink)),
+                NAMESPACE => with_age(ui, &p, &row.namespace, |ui| {
+                    text_cell(ui, RichText::new(&row.namespace).color(p.ink));
+                }),
                 TYPE => text_cell(ui, RichText::new(&row.type_).color(p.ink)),
                 KEYS => text_cell(ui, RichText::new(row.keys.len().to_string()).color(p.ink)),
                 AGE => match row.created {

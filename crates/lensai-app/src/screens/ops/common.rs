@@ -11,6 +11,7 @@ use crate::screens::table::{self, Column, Sort, TableSpec};
 use crate::screens::{text_cell, text_cell_response};
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
+use crate::tick::tick_bare;
 use egui::{
     Align2, Button, CornerRadius, FontId, Frame, Grid, Margin, RichText, Sense, Stroke, Ui, vec2,
 };
@@ -117,8 +118,9 @@ fn table_ticks(
                         }
                     });
                 }
+                // A click on it is the box's, never a row click (`table::show`).
                 Cell::Tick(on, label) => {
-                    if tick_box(ui, *on, label) {
+                    if tick_bare(ui, &p, *on, label) {
                         toggled = Some(row);
                     }
                 }
@@ -126,16 +128,6 @@ fn table_ticks(
         },
     );
     (events.row_clicked, events.row_double_clicked, toggled)
-}
-
-/// A tick box named `label`. True when it was clicked. A click on it is the box's, never a row
-/// click (`table::show`).
-fn tick_box(ui: &mut Ui, on: bool, label: &str) -> bool {
-    let mut on = on;
-    let response = ui.add(egui::Checkbox::without_text(&mut on));
-    response
-        .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, label));
-    response.changed()
 }
 
 /// [`table`] sized to its rows, for a table inside a panel or a pane section (the list tables

@@ -16,10 +16,10 @@ use lensai_core::{
     ApiGroupKinds, CertificateStatus, Clock, ContextId, ContextInfo, CrdKind, CustomList,
     CustomObject, DeploymentRow, DryRun, EventRow, Freshness, GatedPatchTarget, GatewayDetail,
     GatewayKind, GatewayKindState, GatewayRow, HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow,
-    LogLine, NamespaceRow, NamespaceScope, NodeRow, NodeShellPod, NodeUsage, ObjectRef,
-    OperatorStatus, PlanChanges, PodController, PodDetail, PodRow, PodUsage, QueryError,
-    QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResourceKind,
-    ResultScope, SecretRow, SecretValue, ServiceRoute, Snapshot, TopologyInputs, WorkloadConfig,
+    LogLine, NamespaceRow, NodeRow, NodeShellPod, NodeUsage, ObjectRef, OperatorStatus,
+    PlanChanges, PodController, PodDetail, PodRow, PodUsage, QueryError, QueryResult, ReadScope,
+    ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResourceKind, ResultScope,
+    SecretRow, SecretValue, ServiceRoute, Snapshot, TopologyInputs, WorkloadConfig,
 };
 use lensai_core::{
     MetricQuery, MetricRange, MetricTarget, PrometheusCandidate, PrometheusEndpoint,
@@ -79,7 +79,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     fn watch_pods(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture;
 
@@ -89,7 +89,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     fn watch_deployments(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture;
 
@@ -147,7 +147,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     fn watch_events(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture;
@@ -189,7 +189,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
         &self,
         context: ContextId,
         kind: ResourceKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<KindRow>,
     ) -> BoxFuture;
 
@@ -209,7 +209,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     fn watch_secrets(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<SecretRow>,
     ) -> BoxFuture;
 
@@ -246,7 +246,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
         &self,
         context: ContextId,
         crd: CrdKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<CustomList>,
     ) -> BoxFuture;
 
@@ -263,7 +263,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     fn workload_config(
         &self,
         _context: &ContextId,
-        _scope: NamespaceScope,
+        _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<WorkloadConfig>>> {
         not_wired()
     }
@@ -273,7 +273,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     fn certificates(
         &self,
         _context: &ContextId,
-        _scope: NamespaceScope,
+        _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<CertificateStatus>>> {
         not_wired()
     }
@@ -284,7 +284,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     fn pod_metrics(
         &self,
         _context: &ContextId,
-        _scope: NamespaceScope,
+        _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<PodUsage>>> {
         not_wired()
     }
@@ -295,7 +295,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     fn pod_controllers(
         &self,
         _context: &ContextId,
-        _scope: NamespaceScope,
+        _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<PodController>>> {
         not_wired()
     }
@@ -396,7 +396,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
         &self,
         _context: ContextId,
         _crd: CrdKind,
-        _scope: NamespaceScope,
+        _scope: ReadScope,
         sink: WatchSink<CustomObject>,
     ) -> BoxFuture {
         Box::pin(async move { sink.unsupported("not wired yet") })
@@ -515,7 +515,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     fn list_releases(
         &self,
         context: &ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
     ) -> BoxFuture<QueryResult<ReleaseList>>;
 
     /// Reads one release's history and notes (newest revision first). Holds no values and no
@@ -594,7 +594,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     fn watch_topology_inputs(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<TopologyInputs>,
     ) -> BoxFuture;
 
@@ -612,7 +612,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
         &self,
         _context: &ContextId,
         _kind: GatewayKind,
-        _scope: NamespaceScope,
+        _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<GatewayRow>>> {
         not_wired()
     }

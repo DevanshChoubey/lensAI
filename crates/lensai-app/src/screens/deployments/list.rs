@@ -6,13 +6,14 @@ use super::words::{rollout_detail, rollout_label, rollout_tone, strategy_name};
 use super::{RowKey, State};
 use crate::screens::beside_pane;
 use crate::screens::name_cell::{self, name_cell};
+use crate::screens::ns_cell::namespace_link;
 use crate::screens::pill::pill;
 use crate::screens::table::{self, Column, Sort, TableSpec};
-use crate::screens::{namespace_link, text_cell, text_cell_response};
+use crate::screens::{text_cell, text_cell_response};
 use crate::shell::ContentCtx;
 use crate::theme::Theme;
 use egui::{Align, Button, Layout, RichText, Ui, WidgetInfo, WidgetType, vec2};
-use lensai_core::{Action, DeploymentRow, NamespaceScope, ObjectRef, ResourceKind, age_since};
+use lensai_core::{Action, DeploymentRow, ObjectRef, ResourceKind, age_since};
 use std::cmp::{Ordering, Reverse};
 
 pub(super) const NAME: usize = 0;
@@ -124,7 +125,7 @@ pub(super) fn show(
 ) -> Picked {
     let mut columns = COLUMNS;
     if let Some(namespace) = columns.get_mut(NAMESPACE) {
-        namespace.enabled = matches!(ctx.view.scope, NamespaceScope::All);
+        namespace.enabled = ctx.view.scope.spans_namespaces();
     }
     if narrowed {
         beside_pane::fit_columns(ui, &ctx.theme, &mut columns);

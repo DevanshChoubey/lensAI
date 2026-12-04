@@ -84,6 +84,7 @@ pub(super) fn show(
             now: view.now,
             zone: view.zone,
             what: &what,
+            rows: "",
             connecting_since: Some(since),
             reduce_motion: view.reduce_motion,
             partial_note: false,

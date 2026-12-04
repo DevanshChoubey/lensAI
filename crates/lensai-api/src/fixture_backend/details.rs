@@ -19,10 +19,7 @@ fn rows<T>(steps: &[Step<T>]) -> (Vec<&T>, Vec<String>) {
     for step in steps {
         match step {
             Step::Rows(rows, scope) => {
-                let missing = match scope {
-                    ResultScope::Complete => Vec::new(),
-                    ResultScope::Partial { missing } => missing.clone(),
-                };
+                let missing = scope.missing().unwrap_or_default();
                 last = (rows.iter().collect(), missing);
             }
             Step::Dropped

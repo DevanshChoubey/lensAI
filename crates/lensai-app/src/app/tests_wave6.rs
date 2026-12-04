@@ -190,8 +190,8 @@ fn a_topology_still_connecting_is_drawn_as_connecting_and_not_as_live_or_empty()
 fn choose_namespaces_on_the_empty_topology_opens_the_scope_list() {
     // provenance: mock topology "empty" has a "Choose namespaces" button (`data-act="ns"`) that
     // opens the namespace scope list, the list the scope chip opens. The script answers every
-    // kind readable and nothing in scope, which is the engine's NoWorkloads. The list's heading
-    // "Namespace scope" is drawn only by the open popup (the chip's own label is a button).
+    // kind readable and nothing in scope, which is the engine's NoWorkloads. The list's "all 6 in
+    // scope" is drawn only by the open popup (the chip's own label is a button).
     use lensai_api::{FixtureBackend, HelmScenario, Step};
     use lensai_core::{ResultScope, TopologyInputs};
     let mut scenario = HelmScenario::mock();
@@ -213,9 +213,9 @@ fn choose_namespaces_on_the_empty_topology_opens_the_scope_list() {
     h.key_press(egui::Key::T);
     wait_until(&mut h, "the empty state", |h| shown(h, "No workloads in"));
     assert!(!shown(&h, "Loading namespaces"));
-    assert!(h.query_all_by_label("Namespace scope").next().is_none());
+    assert!(h.query_all_by_label("all 6 in scope").next().is_none());
     h.get_by_label("Choose namespaces").click();
     wait_until(&mut h, "the scope list", |h| {
-        h.query_all_by_label("Namespace scope").next().is_some()
+        h.query_all_by_label("all 6 in scope").next().is_some()
     });
 }

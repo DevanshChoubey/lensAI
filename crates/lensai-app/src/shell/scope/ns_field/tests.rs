@@ -25,17 +25,23 @@ fn typing_narrows_the_namespaces_by_containment_ignoring_case() {
     assert_eq!(matching(&all, "zzz").len(), 0);
 }
 
-// provenance: derived from N3 and the engine's scope (one namespace or all): ticking another
-// replaces the scope, ticking the one in scope clears it.
+// provenance: derived from NOTES "Wave 23", Z1: a tick adds a namespace to the ones in scope, a
+// tick on one in scope takes only that one out, and with the last one gone it is all namespaces.
+// Z7: the eleventh tick does nothing.
 #[test]
-fn ticking_replaces_the_scope_and_ticking_it_again_clears_it() {
+fn a_tick_adds_a_namespace_and_a_tick_on_one_in_scope_takes_it_out() {
     let one = NamespaceScope::One("payments".to_owned());
     assert_eq!(tick(&NamespaceScope::All, "payments"), one);
+    let two = tick(&one, "checkout");
+    assert_eq!(two.names(), ["payments", "checkout"]);
     assert_eq!(
-        tick(&one, "checkout"),
+        tick(&two, "payments"),
         NamespaceScope::One("checkout".to_owned())
     );
     assert_eq!(tick(&one, "payments"), NamespaceScope::All);
+    let ten = (0..10).fold(NamespaceScope::All, |s, n| tick(&s, &format!("ns-{n}")));
+    assert_eq!(ten.names().len(), 10);
+    assert_eq!(tick(&ten, "ns-10"), ten);
 }
 
 // provenance: derived from N4 (Esc clears the text, then closes the list, then leaves) and N2
@@ -170,14 +176,14 @@ fn a_screen_without_a_list_filter_gets_the_field_with_its_scope_token() {
     assert_eq!(labelled(&h, "Namespace scope: All namespaces"), 1);
 }
 
-// provenance: N3: ticking scopes at once (no Apply), the list closes and the text clears.
+// provenance: N3 and Wave 23 Z1: ticking scopes at once (no Apply); the list stays for the next.
 #[test]
 fn ticking_a_namespace_scopes_at_once() {
     let mut h = harness(fixture(NamespaceScope::All, false));
     h.run();
     h.get_by_label("Namespace scope: All namespaces").click();
     h.run();
-    h.get_by_label("Namespace scope");
+    h.get_by_label("all 3 in scope");
     h.get_by_label("payments").click();
     h.run();
     assert_eq!(
@@ -185,7 +191,10 @@ fn ticking_a_namespace_scopes_at_once() {
         vec![NamespaceScope::One("payments".to_owned())]
     );
     h.get_by_label("Namespace scope: payments");
-    assert_eq!(labelled(&h, "checkout"), 0, "the list closed");
+    assert_eq!(labelled(&h, "checkout"), 1, "the list stays open");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert_eq!(labelled(&h, "checkout"), 0, "Esc closes it");
 }
 
 // provenance: N2 and N3: typing text that matches namespaces lists them, and Enter scopes to
@@ -293,38 +302,87 @@ fn on_a_list_screen_it_is_one_field_and_says_the_text_only_hides_rows() {
     h.get_by_label("3 of 15");
 }
 
-// provenance: derived from the engine's scope (`NamespaceScope::All | One`): the list rows are a
-// single-choice mark (a radio), not a checkbox, and the choice in scope is the selected one.
-// Picking another namespace replaces the first, visibly. Several at once are a pending owner
-// decision (the mock draws checkboxes), so none is offered.
+// provenance: NOTES "Wave 23", Z1 and Z7: the rows are checkboxes; several can be ticked; the
+// heading counts them; at ten the others are off and the footer says so.
 #[test]
-fn the_namespace_rows_are_single_choice_and_picking_another_replaces_the_scope() {
+fn the_rows_are_checkboxes_and_several_can_be_ticked() {
     use egui_kittest::kittest::NodeT;
     let mut h = harness(fixture(NamespaceScope::One("payments".to_owned()), false));
     h.run_steps(2);
     h.get_by_label("Namespace scope: payments").click();
     h.run_steps(3);
-    for name in ["checkout", "payments", "payroll"] {
+    let ticked = |h: &Harness<'_, Fixture>, name: &str| {
         let node = h.get_by_label(name);
-        assert_eq!(
-            node.accesskit_node().role(),
-            egui::accesskit::Role::RadioButton,
-            "{name}"
-        );
-    }
-    assert_eq!(
-        h.get_by_label("payments").accesskit_node().toggled(),
-        Some(egui::accesskit::Toggled::True)
-    );
-    assert_ne!(
-        h.get_by_label("checkout").accesskit_node().toggled(),
-        Some(egui::accesskit::Toggled::True)
-    );
+        let node = node.accesskit_node();
+        assert_eq!(node.role(), egui::accesskit::Role::CheckBox, "{name}");
+        node.toggled() == Some(egui::accesskit::Toggled::True)
+    };
+    assert!(ticked(&h, "payments"));
+    assert!(!ticked(&h, "checkout"));
     h.get_by_label("checkout").click();
-    h.run_steps(3);
+    h.run_steps(4);
+    assert_eq!(h.state().scope.names(), ["payments", "checkout"]);
+    h.get_by_label("2 of 3 in scope");
+}
+
+fn several(names: &[&str]) -> NamespaceScope {
+    let names = names.iter().map(|n| (*n).to_owned()).collect();
+    NamespaceScope::of(names).expect("a valid scope")
+}
+
+// provenance: NOTES "Wave 23", Z1 and N4: the x removes its own namespace; Backspace in an empty
+// field removes the last one; Enter adds the first match to the ones in scope.
+#[test]
+fn the_x_backspace_and_enter_change_one_namespace_of_several() {
+    let all = ["checkout", "payments", "payroll"];
+    let mut h = harness(fixture(several(&all), false));
+    h.run();
+    h.get_by_label("And payments, payroll");
+    h.get_by_label("Remove checkout from the scope").click();
+    h.run();
+    assert_eq!(h.state().scope, several(&["payments", "payroll"]));
+    h.get_by_label("Filter the namespace list").click();
+    h.run();
+    h.key_press(egui::Key::Backspace);
+    h.run();
+    assert_eq!(h.state().scope, several(&["payments"]));
+    h.get_by_label("Filter the namespace list").type_text("pay");
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
     assert_eq!(
         h.state().scope,
-        NamespaceScope::One("checkout".to_owned()),
-        "the second pick replaced the first"
+        several(&["payments"]),
+        "the first match is in scope already, and Enter never removes"
     );
+    h.get_by_label("Filter the namespace list")
+        .type_text("check");
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(h.state().scope, several(&["payments", "checkout"]));
+}
+
+// provenance: NOTES "Wave 23", Z7 and the mock's footer: at ten the other boxes are off.
+#[test]
+fn at_ten_the_other_namespaces_are_off_and_the_list_points_to_all() {
+    use egui_kittest::kittest::NodeT;
+    let ten: Vec<String> = (0..9).map(|n| format!("team-{n}")).collect();
+    let mut ten: Vec<&str> = ten.iter().map(String::as_str).collect();
+    ten.push("payments");
+    let full = several(&ten);
+    let mut h = harness(fixture(full.clone(), false));
+    h.run();
+    h.get_by_label("Namespaces (N)").click();
+    h.run();
+    h.get_by_label("10 at most. For more, use All namespaces");
+    assert!(h.get_by_label("checkout").accesskit_node().is_disabled());
+    assert!(!h.get_by_label("payments").accesskit_node().is_disabled());
+    h.get_by_label("checkout").click();
+    h.run();
+    assert_eq!(h.state().scope, full);
+    h.get_by_label("All namespaces").click();
+    h.run();
+    assert_eq!(h.state().scope, NamespaceScope::All);
+    assert_eq!(labelled(&h, "checkout"), 0, "the choice is made");
 }
