@@ -11,6 +11,12 @@ wave plans in `docs/plans/`.
   the metrics source card and the pod Metrics tab now say "No answer" and offer **Use port-forward
   instead** when your account may use `pods/portforward`, instead of a bare "Unreachable".
 
+- **Fixed: node charts said node-exporter was missing when it was not.** The check dropped its answer about
+  node-exporter on every cluster. Node CPU, memory and filesystem charts now also work where the series carry no
+  `node` label, as kube-prometheus-stack scrapes them: lensAI places them by the exporter's pod.
+- **Light is the default theme.** A theme you chose is kept.
+- **New app icon:** a ship's helm seen through a lens, on blue.
+
 ### Wave 23
 
 - **Several namespaces at once:** tick one to ten namespaces and every list shows them together, with the counts

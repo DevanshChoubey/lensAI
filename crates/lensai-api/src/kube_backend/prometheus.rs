@@ -18,7 +18,8 @@ use crate::backend::BoxFuture;
 use crate::metrics::{
     FailureVerdict, ProbeVerdict, RangeReply, SourceCheck, candidate, check_failure,
     convert_range_with_dropped, present_counts, present_names, probe_promql, probe_verdict,
-    probe_verdict_counted, promql, query_failure, second_probe, wants_port_forward_review,
+    probe_verdict_counted, promql, promql_by_pod, query_failure, second_probe,
+    wants_port_forward_review,
 };
 use lensai_core::{
     Clock, ContextId, ForwardedPod, MetricQuery, MetricRange, MetricTarget, MetricsSourceStatus,
@@ -367,6 +368,18 @@ async fn instant(
     prom::parse_instant(&body)
 }
 
+/// One range query through `reach`.
+async fn range_answer(
+    reach: &Reach,
+    client: &Client,
+    text: &str,
+    request: &RangeRequest,
+) -> Result<(prom::RangeAnswer, Option<ForwardedPod>), PrometheusError> {
+    let suffix = prom::range_query_suffix(text, request);
+    let (body, forwarded) = reach.fetch(client, &suffix).await?;
+    Ok((prom::parse_range(&body)?, forwarded))
+}
+
 /// What one range query asks for.
 pub(super) struct RangeAsk {
     /// The chart's query.
@@ -426,26 +439,29 @@ pub(super) fn query_range(
             context,
             endpoint,
         };
-        let suffix = prom::range_query_suffix(&text, &request);
-        match reach.fetch(&client, &suffix).await {
-            Ok((body, forwarded)) => match prom::parse_range(&body) {
-                Ok(parsed) => {
-                    let (answer, dropped) = convert_range_with_dropped(query, &parsed);
-                    let scope = answer.scope();
-                    read_scoped(
-                        RangeReply {
-                            start_seconds: start,
-                            end_seconds: end,
-                            step_seconds: step,
-                            answer,
-                            dropped,
-                            forwarded,
-                        },
-                        scope,
-                    )
-                }
-                Err(error) => QueryResult::Error(query_failure(&error, target)),
-            },
+        let mut read = range_answer(&reach, &client, &text, &request).await;
+        if let Ok((parsed, _)) = &read
+            && parsed.series.is_empty()
+            && let Some(by_pod) = promql_by_pod(query, &metric_target, range)
+        {
+            read = range_answer(&reach, &client, &by_pod, &request).await;
+        }
+        match read {
+            Ok((parsed, forwarded)) => {
+                let (answer, dropped) = convert_range_with_dropped(query, &parsed);
+                let scope = answer.scope();
+                read_scoped(
+                    RangeReply {
+                        start_seconds: start,
+                        end_seconds: end,
+                        step_seconds: step,
+                        answer,
+                        dropped,
+                        forwarded,
+                    },
+                    scope,
+                )
+            }
             Err(error) => QueryResult::Error(query_failure(&error, target)),
         }
     })

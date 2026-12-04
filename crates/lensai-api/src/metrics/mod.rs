@@ -23,8 +23,8 @@ pub use object_chart::{
 };
 pub use queries::{
     ProbeVerdict, QueryRefusal, RequiredSeries, probe_promql, probe_unlabelled_promql,
-    probe_verdict, probe_verdict_counted, promql, rate_window_seconds, required_series,
-    second_probe,
+    probe_verdict, probe_verdict_counted, promql, promql_by_pod, rate_window_seconds,
+    required_series, second_probe,
 };
 pub(crate) use source::candidate;
 pub use source::{SourceCheck, check_failure, query_failure, wants_port_forward_review};

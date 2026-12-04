@@ -110,17 +110,24 @@ fn exporter_rows(verdict: &ProbeVerdict) -> Vec<ExporterCheck> {
     for query in TAB_QUERIES {
         let required = required_series(query);
         let scraped = !verdict.missing.contains(&required);
+        let unplaced = verdict
+            .unlabelled
+            .iter()
+            .find(|(r, _)| *r == required)
+            .map(|(_, count)| *count);
         match rows.iter_mut().find(|r| r.exporter == required.exporter) {
             Some(row) => {
                 if row.scraped && !scraped {
                     required.metric.clone_into(&mut row.metric);
                     row.scraped = false;
+                    row.unplaced = unplaced;
                 }
             }
             None => rows.push(ExporterCheck {
                 exporter: required.exporter,
                 metric: required.metric.to_owned(),
                 scraped,
+                unplaced,
             }),
         }
     }
