@@ -4,8 +4,7 @@
 use super::derived::Input;
 use lensai_core::{
     Cell, Count, CountState, DeploymentRow, KindCount, KindList, KindRow, NodeReady, NodeRow,
-    PodPhase, PodRow, QueryErrorKind, QueryResult, ResourceKind, ResultScope, SecretRow, Snapshot,
-    Tone,
+    PodPhase, PodRow, QueryErrorKind, QueryResult, ResourceKind, SecretRow, Snapshot, Tone,
 };
 use std::collections::BTreeMap;
 
@@ -17,7 +16,7 @@ pub(super) fn state_of<'a, T>(
     match input {
         Input::NotWatched | Input::Connecting => (CountState::Loading, None),
         Input::Result(QueryResult::Value(snapshot)) => {
-            let partial = narrowed || matches!(snapshot.scope, ResultScope::Partial { .. });
+            let partial = narrowed || snapshot.scope.is_partial();
             let state = if partial {
                 CountState::Partial
             } else {

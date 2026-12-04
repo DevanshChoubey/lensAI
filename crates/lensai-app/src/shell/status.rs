@@ -110,6 +110,7 @@ impl StatusWord {
         match self.kind {
             LineKind::Stale | LineKind::Down | LineKind::ConnectingSlow => true,
             LineKind::Live
+            | LineKind::Part
             | LineKind::Snapshot
             | LineKind::Unsupported
             | LineKind::Connecting
@@ -164,11 +165,12 @@ pub enum StatusAction {
 
 /// Draws the status bar's right side, right to left: the connection word as a button that opens
 /// the connection details (UXR-F3), the context's display name cut to 32 characters with the full
-/// name on hover (UXR-C1), and the namespace scope. Returns what was clicked.
+/// name on hover (UXR-C1), and the namespace scope (its names on hover when
+/// it is a number). Returns what was clicked.
 pub fn status_right(
     ui: &mut Ui,
     p: &Palette,
-    scope: &str,
+    (scope, scope_names): (&str, &str),
     context: Option<&ContextView>,
     word: Option<&StatusWord>,
 ) -> Option<StatusAction> {
@@ -181,7 +183,10 @@ pub fn status_right(
         status_label(ui, p, &name).on_hover_text(c.name_tip());
     }
     if context.is_some() {
-        status_label(ui, p, scope);
+        let label = status_label(ui, p, scope);
+        if scope != scope_names {
+            label.on_hover_text(scope_names);
+        }
     }
     action
 }
@@ -200,7 +205,7 @@ fn status_label(ui: &mut Ui, p: &Palette, text: &str) -> Response {
 fn dot_color(p: &Palette, kind: LineKind) -> egui::Color32 {
     match kind {
         LineKind::Live => p.ok,
-        LineKind::Stale | LineKind::ConnectingSlow => p.warn,
+        LineKind::Stale | LineKind::Part | LineKind::ConnectingSlow => p.warn,
         LineKind::Down => p.bad,
         LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting | LineKind::Rereading => {
             p.ink_3

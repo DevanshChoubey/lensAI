@@ -14,8 +14,7 @@ use crate::kube_backend::classify::query_error;
 use crate::kube_backend::kinds::common::time_of;
 use crate::kube_backend::kube_error::{CallError, call};
 use lensai_core::{
-    Cell, CrdKind, CustomList, KindRow, NamespaceScope, QueryError, QueryErrorKind, ResultScope,
-    Target,
+    Cell, CrdKind, CustomList, KindRow, QueryError, QueryErrorKind, ReadScope, ResultScope, Target,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
@@ -32,24 +31,24 @@ const POLL: Duration = Duration::from_secs(5);
 const ACCEPT_TABLE: &str = "application/json;as=Table;v=v1;g=meta.k8s.io";
 
 /// The list URL of a kind: `/apis/{group}/{version}/[namespaces/{ns}/]{plural}`.
-pub(super) fn list_path(crd: &CrdKind, scope: &NamespaceScope) -> String {
+pub(super) fn list_path(crd: &CrdKind, scope: &ReadScope) -> String {
     let base = if crd.group.is_empty() {
         format!("/api/{}", crd.version)
     } else {
         format!("/apis/{}/{}", crd.group, crd.version)
     };
     match (scope, crd.namespaced) {
-        (NamespaceScope::One(ns), true) => format!("{base}/namespaces/{ns}/{}", crd.plural),
-        (NamespaceScope::One(_) | NamespaceScope::All, _) => format!("{base}/{}", crd.plural),
+        (ReadScope::One(ns), true) => format!("{base}/namespaces/{ns}/{}", crd.plural),
+        (ReadScope::One(_) | ReadScope::All, _) => format!("{base}/{}", crd.plural),
     }
 }
 
-fn target_of(context: &lensai_core::ContextId, crd: &CrdKind, scope: &NamespaceScope) -> Target {
+fn target_of(context: &lensai_core::ContextId, crd: &CrdKind, scope: &ReadScope) -> Target {
     Target {
         context: context.clone(),
         namespace: match (scope, crd.namespaced) {
-            (NamespaceScope::One(ns), true) => Some(ns.clone()),
-            (NamespaceScope::One(_) | NamespaceScope::All, _) => None,
+            (ReadScope::One(ns), true) => Some(ns.clone()),
+            (ReadScope::One(_) | ReadScope::All, _) => None,
         },
         kind: crd.kind.clone(),
         name: None,
@@ -121,7 +120,7 @@ fn fallback_rows(objects: Vec<ObjectMeta>, namespaced: bool) -> Result<CustomLis
 async fn names_only(
     client: Client,
     crd: &CrdKind,
-    scope: &NamespaceScope,
+    scope: &ReadScope,
     why: String,
     target: &Target,
 ) -> Poll {
@@ -130,8 +129,8 @@ async fn names_only(
         &crd.plural,
     );
     let api: Api<DynamicObject> = match (scope, crd.namespaced) {
-        (NamespaceScope::One(ns), true) => Api::namespaced_with(client, ns, &resource),
-        (NamespaceScope::One(_) | NamespaceScope::All, _) => Api::all_with(client, &resource),
+        (ReadScope::One(ns), true) => Api::namespaced_with(client, ns, &resource),
+        (ReadScope::One(_) | ReadScope::All, _) => Api::all_with(client, &resource),
     };
     match call(api.list_metadata(&ListParams::default())).await {
         Ok(list) => {
@@ -155,12 +154,7 @@ async fn names_only(
     }
 }
 
-async fn poll_once(
-    client: &Client,
-    crd: &CrdKind,
-    scope: &NamespaceScope,
-    target: &Target,
-) -> Poll {
+async fn poll_once(client: &Client, crd: &CrdKind, scope: &ReadScope, target: &Target) -> Poll {
     let path = list_path(crd, scope);
     match fetch_table(client, &path).await {
         Ok(body) => match parse_table(&body, crd.namespaced) {
@@ -201,7 +195,7 @@ pub(in crate::kube_backend) fn watch_custom(
     cache: Arc<ClientCache>,
     context: lensai_core::ContextId,
     crd: CrdKind,
-    scope: NamespaceScope,
+    scope: ReadScope,
     sink: WatchSink<CustomList>,
 ) -> crate::backend::BoxFuture {
     Box::pin(async move {

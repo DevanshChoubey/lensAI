@@ -10,3 +10,9 @@ allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
 allow-print-in-tests = true
 doc-valid-idents = ["Kubernetes", "kubeconfig", "YAML", "RBAC", "CRD", "CRDs", "MCP", "egui", "eframe", "lensai", "Helm", ".."]
+# One checkbox for the whole app (Wave 23).
+disallowed-methods = [
+  { path = "egui::Ui::checkbox", reason = "use crate::tick::tick, so every checkbox looks the same" },
+  { path = "egui::Checkbox::new", reason = "use crate::tick::tick, so every checkbox looks the same" },
+  { path = "egui::Checkbox::without_text", reason = "use crate::tick::tick_bare, so every checkbox looks the same" },
+]

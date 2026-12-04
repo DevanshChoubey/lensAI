@@ -14,8 +14,7 @@ use super::tests::{doc, pack};
 use super::values::manifest_of;
 use futures::executor::block_on;
 use lensai_core::{
-    ContextId, NamespaceScope, QueryError, QueryErrorKind, QueryResult, ReleaseList, ResultScope,
-    Target,
+    ContextId, QueryError, QueryErrorKind, QueryResult, ReadScope, ReleaseList, ResultScope, Target,
 };
 use std::collections::BTreeMap;
 
@@ -143,7 +142,7 @@ type Script = BTreeMap<Option<String>, Result<Vec<(String, i64)>, QueryErrorKind
 /// Runs `list_scoped` against a scripted API: each key is a namespace (`None` is the whole
 /// cluster) and answers with releases or a failure kind.
 fn run(
-    scope: NamespaceScope,
+    scope: ReadScope,
     script: &Script,
     namespaces: &Result<Vec<&str>, QueryErrorKind>,
 ) -> QueryResult<ReleaseList> {
@@ -195,7 +194,7 @@ fn a_cluster_wide_read_that_works_is_complete() {
     // provenance: derived from the plan: scope handling is the Secrets list's; nothing missing is
     // Complete.
     let script: Script = [(None, Ok(vec![("a".to_owned(), 1), ("b".to_owned(), 5)]))].into();
-    let (list, scope) = value(run(NamespaceScope::All, &script, &Ok(vec![])));
+    let (list, scope) = value(run(ReadScope::All, &script, &Ok(vec![])));
     assert_eq!(list.rows.len(), 2);
     assert_eq!(scope, ResultScope::Complete);
 }
@@ -204,7 +203,7 @@ fn a_cluster_wide_read_that_works_is_complete() {
 fn an_empty_cluster_is_an_empty_complete_list_not_an_error() {
     // provenance: derived from rule A1: "empty" is its own result, distinct from forbidden.
     let script: Script = [(None, Ok(vec![]))].into();
-    let (list, scope) = value(run(NamespaceScope::All, &script, &Ok(vec![])));
+    let (list, scope) = value(run(ReadScope::All, &script, &Ok(vec![])));
     assert!(list.rows.is_empty() && list.unreadable.is_empty());
     assert_eq!(scope, ResultScope::Complete);
 }
@@ -220,7 +219,7 @@ fn a_forbidden_cluster_list_falls_back_to_namespaces_and_names_the_forbidden_one
         (Some("c".to_owned()), Ok(vec![("c".to_owned(), 1)])),
     ]
     .into();
-    let (list, scope) = value(run(NamespaceScope::All, &script, &Ok(vec!["c", "a", "b"])));
+    let (list, scope) = value(run(ReadScope::All, &script, &Ok(vec!["c", "a", "b"])));
     let names: Vec<_> = list.rows.iter().map(|r| r.namespace.as_str()).collect();
     assert_eq!(names, vec!["a", "c"]);
     assert_eq!(
@@ -241,7 +240,7 @@ fn a_namespace_that_failed_another_way_is_not_called_forbidden() {
         (Some("b".to_owned()), Err(QueryErrorKind::ConnectionFailed)),
     ]
     .into();
-    let (_, scope) = value(run(NamespaceScope::All, &script, &Ok(vec!["a", "b"])));
+    let (_, scope) = value(run(ReadScope::All, &script, &Ok(vec!["a", "b"])));
     assert_eq!(
         scope,
         ResultScope::Partial {
@@ -259,7 +258,7 @@ fn nothing_readable_is_forbidden_not_empty() {
         (Some("b".to_owned()), Err(QueryErrorKind::Forbidden)),
     ]
     .into();
-    match run(NamespaceScope::All, &script, &Ok(vec!["a", "b"])) {
+    match run(ReadScope::All, &script, &Ok(vec!["a", "b"])) {
         QueryResult::Error(e) => assert_eq!(e.kind, QueryErrorKind::Forbidden),
         QueryResult::Value(_) | QueryResult::Unsupported { .. } => panic!("expected forbidden"),
     }
@@ -270,11 +269,7 @@ fn when_namespaces_cannot_be_listed_either_it_is_forbidden_with_the_advice_to_ch
     // provenance: derived from rule A1: with no way to know where to look the answer is
     // Forbidden (not an empty list) and says what to do.
     let script: Script = [(None, Err(QueryErrorKind::Forbidden))].into();
-    match run(
-        NamespaceScope::All,
-        &script,
-        &Err(QueryErrorKind::Forbidden),
-    ) {
+    match run(ReadScope::All, &script, &Err(QueryErrorKind::Forbidden)) {
         QueryResult::Error(e) => {
             assert_eq!(e.kind, QueryErrorKind::Forbidden);
             assert!(e.message.contains("Choose a namespace"));
@@ -288,7 +283,7 @@ fn a_cluster_list_that_failed_for_another_reason_does_not_fall_back() {
     // provenance: derived from rule A1: only 403 falls back; a connection failure is reported
     // as it is.
     let script: Script = [(None, Err(QueryErrorKind::ConnectionFailed))].into();
-    match run(NamespaceScope::All, &script, &Ok(vec!["a"])) {
+    match run(ReadScope::All, &script, &Ok(vec!["a"])) {
         QueryResult::Error(e) => assert_eq!(e.kind, QueryErrorKind::ConnectionFailed),
         QueryResult::Value(_) | QueryResult::Unsupported { .. } => panic!("expected the failure"),
     }
@@ -299,7 +294,7 @@ fn a_forbidden_single_namespace_is_forbidden_with_no_fallback() {
     // provenance: derived from the plan: the fallback is for the cluster-wide list only; asking
     // for one namespace that is forbidden is Forbidden.
     let script: Script = [(Some("a".to_owned()), Err(QueryErrorKind::Forbidden))].into();
-    match run(NamespaceScope::One("a".to_owned()), &script, &Ok(vec!["a"])) {
+    match run(ReadScope::One("a".to_owned()), &script, &Ok(vec!["a"])) {
         QueryResult::Error(e) => assert_eq!(e.kind, QueryErrorKind::Forbidden),
         QueryResult::Value(_) | QueryResult::Unsupported { .. } => panic!("expected forbidden"),
     }

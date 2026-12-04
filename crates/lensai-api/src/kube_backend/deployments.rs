@@ -7,8 +7,8 @@ use super::convert::{RowError, system_time};
 use super::raw_watch::{Converted, Key, run};
 use crate::backend::{BoxFuture, WatchSink};
 use lensai_core::{
-    ConditionStatus, ContextId, DeploymentCondition, DeploymentRow, DeploymentStrategy,
-    NamespaceScope, RolloutState, Target,
+    ConditionStatus, ContextId, DeploymentCondition, DeploymentRow, DeploymentStrategy, ReadScope,
+    RolloutState, Target,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::api::apps::v1::{
@@ -23,12 +23,12 @@ use std::time::SystemTime;
 pub(super) fn watch_deployments(
     cache: Arc<ClientCache>,
     context: ContextId,
-    scope: &NamespaceScope,
+    scope: &ReadScope,
     sink: WatchSink<DeploymentRow>,
 ) -> BoxFuture {
     let namespace = match scope {
-        NamespaceScope::All => None,
-        NamespaceScope::One(ns) => Some(ns.clone()),
+        ReadScope::All => None,
+        ReadScope::One(ns) => Some(ns.clone()),
     };
     let target = Target {
         context: context.clone(),

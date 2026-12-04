@@ -3,6 +3,7 @@
 //! virtualised by the shared table (rule D10).
 
 use super::{Key, State};
+use crate::screens::ns_cell::with_age;
 use crate::screens::table::{self, Column, Sort, TableSpec};
 use crate::screens::{text_cell, text_cell_response};
 use crate::shell::{ContentCtx, matches_any};
@@ -152,7 +153,9 @@ pub(super) fn show(
                     )
                     .on_hover_text(&row.name);
                 }
-                NAMESPACE => text_cell(ui, RichText::new(&row.namespace).color(p.ink)),
+                NAMESPACE => with_age(ui, &p, &row.namespace, |ui| {
+                    text_cell(ui, RichText::new(&row.namespace).color(p.ink));
+                }),
                 TYPE => text_cell(ui, RichText::new(&row.type_).color(p.ink)),
                 KEYS => text_cell(ui, RichText::new(row.keys.len().to_string()).color(p.ink)),
                 AGE => match row.created {

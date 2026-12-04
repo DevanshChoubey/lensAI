@@ -4,8 +4,7 @@ use super::classify::query_error;
 use super::convert::{RowError, namespace_rows, pod_rows};
 use crate::backend::{BoxFuture, WatchSink};
 use lensai_core::{
-    ContextId, NamespaceRow, NamespaceScope, PodRow, QueryError, QueryErrorKind, ResultScope,
-    Target,
+    ContextId, NamespaceRow, PodRow, QueryError, QueryErrorKind, ReadScope, ResultScope, Target,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::watch::{
@@ -48,12 +47,12 @@ pub(super) fn watch_namespaces(
 pub(super) fn watch_pods(
     cache: Arc<ClientCache>,
     context: ContextId,
-    scope: NamespaceScope,
+    scope: ReadScope,
     sink: WatchSink<PodRow>,
 ) -> BoxFuture {
     let (namespace, target_namespace) = match scope {
-        NamespaceScope::All => (String::new(), None),
-        NamespaceScope::One(ns) => (ns.clone(), Some(ns)),
+        ReadScope::All => (String::new(), None),
+        ReadScope::One(ns) => (ns.clone(), Some(ns)),
     };
     let target = Target {
         context: context.clone(),
@@ -141,7 +140,7 @@ mod tests {
         backend
             .watch_pods(
                 ContextId("no-such".to_owned()),
-                NamespaceScope::One("shop".to_owned()),
+                ReadScope::One("shop".to_owned()),
                 sink,
             )
             .await;

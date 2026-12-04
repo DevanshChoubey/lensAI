@@ -21,7 +21,7 @@ macro_rules! esync_trait_methods {
         fn esync_read(
             &self,
             _context: &lensai_core::ContextId,
-            _scope: lensai_core::NamespaceScope,
+            _scope: lensai_core::ReadScope,
         ) -> $crate::backend::BoxFuture<lensai_core::QueryResult<lensai_core::esync::EsyncRead>> {
             $crate::backend::not_wired()
         }
@@ -64,7 +64,7 @@ macro_rules! esync_kube_methods {
         fn esync_read(
             &self,
             context: &lensai_core::ContextId,
-            scope: lensai_core::NamespaceScope,
+            scope: lensai_core::ReadScope,
         ) -> BoxFuture<QueryResult<lensai_core::esync::EsyncRead>> {
             esync::read(Arc::clone(&self.cache), context, scope)
         }
@@ -94,7 +94,7 @@ macro_rules! esync_fixture_methods {
         fn esync_read(
             &self,
             context: &lensai_core::ContextId,
-            scope: lensai_core::NamespaceScope,
+            scope: lensai_core::ReadScope,
         ) -> $crate::backend::BoxFuture<lensai_core::QueryResult<lensai_core::esync::EsyncRead>> {
             let result = self.esync_read_fixture(context, &scope);
             let hold = self.held();

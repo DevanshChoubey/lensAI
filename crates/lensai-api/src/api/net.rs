@@ -2,6 +2,7 @@
 //! when the read finished (rule A2); neither kind family has a watch in this task.
 
 use super::reads::stamp_snapshot;
+use super::several::namespaces_of;
 use super::{Api, Ticket};
 use lensai_core::{
     AdmissionDetail, AdmissionKind, AdmissionKindState, AdmissionRow, ContextId, GatewayDetail,
@@ -30,12 +31,10 @@ impl Api {
         scope: NamespaceScope,
     ) -> Ticket<QueryResult<Vec<GatewayRow>>> {
         let span = tracing::info_span!("gateway_list", context = %context, kind = kind.kind_name());
-        let read = self.backend.list_gateway(context, kind, scope);
-        let clock = Arc::clone(&self.clock);
-        self.spawn_ticket(
-            span,
-            async move { stamp_snapshot(read.await, clock.as_ref()) },
-        )
+        let scope = namespaces_of(kind.namespaced(), scope);
+        self.read_scope(span, scope, |read| {
+            self.backend.list_gateway(context, kind, read)
+        })
     }
 
     /// Reads one Gateway API object with its listeners, parents, backends and conditions.

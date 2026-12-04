@@ -42,11 +42,11 @@ fn press(h: &mut H, words: &str, button: PointerButton, modifiers: Modifiers) {
     frames(h, 6);
 }
 
-fn menu(h: &mut H, words: &str) {
+pub(super) fn menu(h: &mut H, words: &str) {
     press(h, words, PointerButton::Secondary, Modifiers::NONE);
 }
 
-fn choose(h: &mut H, words: &str) {
+pub(super) fn choose(h: &mut H, words: &str) {
     h.get_by_label_contains(words).click();
     frames(h, 6);
 }

@@ -7,7 +7,7 @@ use crate::shell::{ClockZone, format_hms};
 use crate::theme::{self, Palette, Theme};
 use egui::{Align2, CornerRadius, FontId, RichText, Sense, Shape, Stroke, Ui, pos2, vec2};
 use egui_phosphor::regular::CLOUD_SLASH;
-use lensai_core::{Capacity, NodeUsage, Overview, QueryResult, ResultScope, Snapshot, Tone};
+use lensai_core::{Capacity, NodeUsage, Overview, QueryResult, Snapshot, Tone};
 
 /// The reason the backend gives when the metrics API is not served (`NO_METRICS` in `lensai-api`).
 pub(super) const NO_METRICS: &str = "no metrics server";
@@ -118,7 +118,7 @@ fn figures(ui: &mut Ui, theme: &Theme, zone: ClockZone, snapshot: &Snapshot<Capa
             ),
         );
     }
-    if let ResultScope::Partial { missing } = &snapshot.scope {
+    if let Some(missing) = snapshot.scope.missing() {
         let what = if missing.is_empty() {
             "part of what was asked is missing".to_owned()
         } else {

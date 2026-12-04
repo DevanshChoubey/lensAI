@@ -26,7 +26,7 @@ use super::{Feeds, Request, context_name, scope_words, search_box};
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{Button, CornerRadius, Frame, Margin, RichText, Stroke, Ui, vec2};
-use lensai_core::EventRow;
+use lensai_core::{EventRow, ResultScope};
 
 pub(crate) use link::Target;
 pub(super) use link::{for_event as link_for_event, for_object as link_for_object, object_cell};
@@ -60,7 +60,7 @@ pub(crate) fn show(
     let theme = ctx.theme;
     let theme = &theme;
     let context = context_name(ctx).to_owned();
-    let scope = scope_words(ctx.view.scope).to_owned();
+    let scope = scope_words(ctx.view.scope);
     match states::classify(feeds.events.result) {
         Body::Connecting => states::loading(
             ui,
@@ -69,7 +69,7 @@ pub(crate) fn show(
             &list::COLUMNS,
             feeds.events.started,
         ),
-        Body::Forbidden(error) => states::forbidden(ui, theme, "events", &context, &scope, error),
+        Body::Forbidden(error) => states::refused(ui, ctx, "events", error),
         Body::Failed(error) => states::failed(ui, theme, "events", &context, error),
         Body::Unsupported(reason) => states::unsupported(ui, theme, "events", reason),
         Body::Rows {
@@ -88,7 +88,7 @@ pub(crate) fn show(
 
 /// No events at all: a value that says what it rests on, or a partial one that says it is not
 /// the same as none (rule A1).
-fn empty(ui: &mut Ui, theme: &Theme, scope: &str, live: bool, missing: Option<&[String]>) {
+fn empty(ui: &mut Ui, theme: &Theme, scope: &str, live: bool, missing: Option<&ResultScope>) {
     if let Some(missing) = missing {
         states::partial_notice(ui, theme, "events", missing);
         states::empty_but_partial(ui, theme, "events");
@@ -105,7 +105,7 @@ fn with_rows(
     state: &mut State,
     feeds: &Feeds<'_>,
     rows: &[EventRow],
-    missing: Option<&[String]>,
+    missing: Option<&ResultScope>,
 ) {
     let theme = &ctx.theme;
     ui.horizontal(|ui| {

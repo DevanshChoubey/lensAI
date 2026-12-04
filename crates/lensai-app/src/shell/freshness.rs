@@ -5,6 +5,7 @@
 //! [`freshness_text`] works out the words and the state as plain data (tested without a UI);
 //! [`freshness_line`] draws them.
 
+use super::parts;
 use super::time::{ClockZone, format_hms, format_span, since};
 use crate::theme::{self, Palette};
 use egui::{
@@ -27,6 +28,9 @@ pub enum LineKind {
     Live,
     /// A dropped watch.
     Stale,
+    /// Read from several namespaces that differ: one is refused, dropped or still connecting
+    /// (Wave 23).
+    Part,
     /// One list, no watch.
     Snapshot,
     /// A failed request: disconnected, signed out, forbidden.
@@ -50,6 +54,9 @@ pub struct FreshnessOpts<'a> {
     pub zone: ClockZone,
     /// What is being watched, for "Live, watching pods".
     pub what: &'a str,
+    /// The rows the list counts, plural ("pods"); empty when `what` does not count rows. Only a
+    /// list read from several namespaces says it.
+    pub rows: &'a str,
     /// When the app started the watch; the "Connecting for 42s" count runs from here.
     pub connecting_since: Option<SystemTime>,
     /// Stop the moving dot (the user's reduced-motion setting; egui has no such query).
@@ -108,6 +115,17 @@ pub fn freshness_text<T>(
         None => connecting_text(opts),
         Some(QueryResult::Value(_)) if opts.reading_again.is_some() => reading_again_text(opts),
         Some(QueryResult::Value(snapshot)) => {
+            // A snapshot stays one: its time, and Refresh, matter more than which part differs.
+            if !matches!(snapshot.freshness, Freshness::Snapshot { .. })
+                && let Some(pill) = parts::pill(&snapshot.scope, opts)
+            {
+                return FreshnessText {
+                    kind: LineKind::Part,
+                    lead: pill.lead.to_owned(),
+                    rest: pill.tail,
+                    note: None,
+                };
+            }
             let mut text = freshness_value_text(snapshot.freshness, opts);
             text.note = opts
                 .partial_note
@@ -202,7 +220,8 @@ fn connecting_text(opts: &FreshnessOpts<'_>) -> FreshnessText {
 
 fn partial_note(scope: &ResultScope) -> Option<String> {
     match scope {
-        ResultScope::Complete => None,
+        // Each namespace that differs is named in the note under the line ([`parts`]).
+        ResultScope::Complete | ResultScope::Namespaces { .. } => None,
         ResultScope::Partial { missing } if missing.is_empty() => {
             Some("Partial: part of what was asked is missing.".to_owned())
         }
@@ -304,7 +323,7 @@ fn label_job(palette: &Palette, text: &FreshnessText, max_width: f32) -> LayoutJ
 fn tone(palette: &Palette, kind: LineKind) -> egui::Color32 {
     match kind {
         LineKind::Live => palette.ok,
-        LineKind::Stale | LineKind::ConnectingSlow => palette.warn,
+        LineKind::Stale | LineKind::Part | LineKind::ConnectingSlow => palette.warn,
         LineKind::Down => palette.bad,
         LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting | LineKind::Rereading => {
             palette.ink_3
@@ -339,6 +358,7 @@ pub fn line_action(kind: LineKind) -> Option<LineAction> {
             tip: "Connect to the API server again (F5)",
         }),
         LineKind::Live
+        | LineKind::Part
         | LineKind::Unsupported
         | LineKind::Connecting
         | LineKind::ConnectingSlow
@@ -409,7 +429,11 @@ fn draw(ui: &mut Ui, palette: &Palette, text: &FreshnessText, reduce_motion: boo
         LineKind::Connecting | LineKind::ConnectingSlow | LineKind::Stale => {
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
-        LineKind::Snapshot | LineKind::Down | LineKind::Unsupported | LineKind::Rereading => {}
+        LineKind::Part
+        | LineKind::Snapshot
+        | LineKind::Down
+        | LineKind::Unsupported
+        | LineKind::Rereading => {}
     }
     ui.painter().galley(label_pos, galley, palette.ink_3);
     response
@@ -418,7 +442,7 @@ fn draw(ui: &mut Ui, palette: &Palette, text: &FreshnessText, reduce_motion: boo
 fn paint_line(ui: &Ui, palette: &Palette, kind: LineKind, ends: [Pos2; 2]) {
     let (color, dash, gap) = match kind {
         LineKind::Live => (palette.ok.gamma_multiply(0.55), 0.0, 0.0),
-        LineKind::Stale | LineKind::ConnectingSlow => (palette.warn, 6.0, 4.0),
+        LineKind::Stale | LineKind::Part | LineKind::ConnectingSlow => (palette.warn, 6.0, 4.0),
         LineKind::Down => (palette.bad, 6.0, 4.0),
         LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting | LineKind::Rereading => {
             (palette.ink_3, 2.0, 3.0)
@@ -467,6 +491,7 @@ mod tests {
             now,
             zone: ClockZone::Utc,
             what: "pods",
+            rows: "pods",
             connecting_since: since,
             reduce_motion: true,
             partial_note: true,

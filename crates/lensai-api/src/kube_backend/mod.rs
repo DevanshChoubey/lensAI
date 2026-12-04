@@ -74,9 +74,9 @@ use lensai_core::{
     Action, ActionOutcome, AdmissionDetail, AdmissionKind, AdmissionKindState, AdmissionRow,
     ApiGroupKinds, CertificateStatus, Clock, ContextId, ContextInfo, CrdKind, CustomList,
     DeploymentRow, DryRun, EventRow, GatewayDetail, GatewayKind, GatewayKindState, GatewayRow,
-    HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow, NamespaceRow, NamespaceScope, NodeRow,
-    NodeShellPod, NodeUsage, ObjectRef, PlanChanges, PodController, PodDetail, PodRow, PodUsage,
-    QueryError, QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow,
+    HelmBlock, HelmInfo, HelmOp, KindDetail, KindRow, NamespaceRow, NodeRow, NodeShellPod,
+    NodeUsage, ObjectRef, PlanChanges, PodController, PodDetail, PodRow, PodUsage, QueryError,
+    QueryResult, ReadScope, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow,
     ResourceKind, SecretRow, SecretValue, ServiceRoute, SystemClock, TopologyInputs,
     WorkloadConfig,
 };
@@ -124,7 +124,7 @@ impl ClusterBackend for KubeBackend {
     fn list_releases(
         &self,
         context: &ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
     ) -> BoxFuture<QueryResult<ReleaseList>> {
         helm::list_releases(Arc::clone(&self.cache), context.clone(), scope)
     }
@@ -191,7 +191,7 @@ impl ClusterBackend for KubeBackend {
     fn watch_topology_inputs(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<TopologyInputs>,
     ) -> BoxFuture {
         topology::watch_topology_inputs(
@@ -214,7 +214,7 @@ impl ClusterBackend for KubeBackend {
     fn watch_pods(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture {
         watches::watch_pods(Arc::clone(&self.cache), context, scope, sink)
@@ -223,7 +223,7 @@ impl ClusterBackend for KubeBackend {
     fn watch_deployments(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture {
         deployments::watch_deployments(Arc::clone(&self.cache), context, &scope, sink)
@@ -277,7 +277,7 @@ impl ClusterBackend for KubeBackend {
     fn watch_events(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
@@ -301,7 +301,7 @@ impl ClusterBackend for KubeBackend {
         &self,
         context: ContextId,
         kind: ResourceKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<KindRow>,
     ) -> BoxFuture {
         kinds::watch_kind(Arc::clone(&self.cache), context, kind, scope, sink)
@@ -314,7 +314,7 @@ impl ClusterBackend for KubeBackend {
     fn watch_secrets(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<SecretRow>,
     ) -> BoxFuture {
         secrets::watch_secrets(Arc::clone(&self.cache), context, scope, sink)
@@ -349,7 +349,7 @@ impl ClusterBackend for KubeBackend {
         &self,
         context: ContextId,
         crd: CrdKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<CustomList>,
     ) -> BoxFuture {
         custom::watch_custom(Arc::clone(&self.cache), context, crd, scope, sink)
@@ -370,7 +370,7 @@ impl ClusterBackend for KubeBackend {
         &self,
         context: ContextId,
         crd: CrdKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<lensai_core::CustomObject>,
     ) -> BoxFuture {
         custom::watch_objects(Arc::clone(&self.cache), context, crd, scope, sink)
@@ -413,7 +413,7 @@ impl ClusterBackend for KubeBackend {
         &self,
         context: &ContextId,
         kind: GatewayKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<GatewayRow>>> {
         gateway::list(Arc::clone(&self.cache), context, kind, scope)
     }
@@ -465,7 +465,7 @@ impl ClusterBackend for KubeBackend {
     fn workload_config(
         &self,
         _context: &ContextId,
-        _scope: NamespaceScope,
+        _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<WorkloadConfig>>> {
         crate::backend::not_wired()
     }
@@ -473,7 +473,7 @@ impl ClusterBackend for KubeBackend {
     fn certificates(
         &self,
         _context: &ContextId,
-        _scope: NamespaceScope,
+        _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<CertificateStatus>>> {
         crate::backend::not_wired()
     }
@@ -481,7 +481,7 @@ impl ClusterBackend for KubeBackend {
     fn pod_metrics(
         &self,
         _context: &ContextId,
-        _scope: NamespaceScope,
+        _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<PodUsage>>> {
         crate::backend::not_wired()
     }
@@ -563,7 +563,7 @@ impl ClusterBackend for KubeBackend {
     fn pod_controllers(
         &self,
         _context: &ContextId,
-        _scope: NamespaceScope,
+        _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<PodController>>> {
         crate::backend::not_wired()
     }

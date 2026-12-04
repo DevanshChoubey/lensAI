@@ -3,6 +3,7 @@
 //! create from template through its own dry run and confirmation (rules A1, A4, A5, D7).
 
 use super::reads::stamp_snapshot;
+use super::several::read_each;
 use super::{Api, Ticket};
 use crate::actions::Confirmation;
 use crate::esync::{EsyncCreatePlan, kind_refusal};
@@ -12,7 +13,7 @@ use lensai_core::esync::{
 };
 use lensai_core::{
     ActionOutcome, ActionRisk, ContextId, GatedPatchTarget, NamespaceScope, QueryError,
-    QueryErrorKind, QueryResult, Target,
+    QueryErrorKind, QueryResult, ReadScope, Target,
 };
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
@@ -41,7 +42,7 @@ impl Api {
         scope: NamespaceScope,
     ) -> Ticket<QueryResult<EsyncState>> {
         let span = tracing::info_span!("esync", context = %context, scope = ?scope);
-        let read = self.backend.esync_read(context, scope);
+        let read = read_each(scope, |read| self.backend.esync_read(context, read));
         let clock = Arc::clone(&self.clock);
         self.spawn_ticket(span, async move {
             let judged = match read.await {
@@ -69,7 +70,7 @@ impl Api {
             tracing::info_span!("secret_synced_by", context = %context, namespace = %namespace);
         let read = self
             .backend
-            .esync_read(context, NamespaceScope::One(namespace.to_owned()));
+            .esync_read(context, ReadScope::One(namespace.to_owned()));
         let clock = Arc::clone(&self.clock);
         let (namespace, name) = (namespace.to_owned(), name.to_owned());
         self.spawn_ticket(span, async move {

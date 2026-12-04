@@ -108,7 +108,7 @@ pub(super) fn body(
         }
         Body::Rows { rows, missing, .. } => {
             if let Some(missing) = missing {
-                partial(ui, theme, missing);
+                partial(ui, theme, &missing.missing().unwrap_or_default());
             }
             if rows.is_empty() {
                 empty(ui, theme, missing.is_some());

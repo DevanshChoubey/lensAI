@@ -174,7 +174,7 @@ pub(crate) fn show(
     ui.add_space(12.0);
     let theme = ctx.theme;
     let theme = &theme;
-    let scope = scope_words(ctx.view.scope).to_owned();
+    let scope = scope_words(ctx.view.scope);
     let scope = scope.as_str();
     match states::classify(feeds.deployments.result) {
         Body::Connecting => states::loading(
@@ -185,7 +185,7 @@ pub(crate) fn show(
             feeds.deployments.started,
         ),
         Body::Forbidden(error) => {
-            states::forbidden(ui, theme, "deployments", context_name(ctx), scope, error);
+            states::refused(ui, ctx, "deployments", error);
         }
         Body::Failed(error) => states::failed(ui, theme, "deployments", context_name(ctx), error),
         Body::Unsupported(reason) => states::unsupported(ui, theme, "deployments", reason),

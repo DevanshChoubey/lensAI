@@ -17,6 +17,15 @@ wave plans in `docs/plans/`.
 - **Light is the default theme.** A theme you chose is kept.
 - **New app icon:** a ship's helm seen through a lens, on blue.
 
+### Wave 23
+
+- **Several namespaces at once:** tick one to ten namespaces and every list shows them together, with the counts
+  summed. The bar names the first and counts the others; right-click a namespace to add or remove it.
+- **Honest about the parts:** when one namespace is refused, has dropped or has not answered, the list names it,
+  marks its rows or gives a lower bound ("7+ pods"). It is never shown as empty.
+- **One checkbox:** every checkbox is now the same square one, and the box that selects every pod shows a dash when only
+  some are ticked.
+
 ### Waves 21 and 22
 
 Built from the approved mocks (`design/mock/NOTES.md`, "Wave 21" and "Wave 22").

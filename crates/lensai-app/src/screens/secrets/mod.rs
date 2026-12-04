@@ -35,7 +35,7 @@ use super::{Feeds, Request, context_name, scope_words};
 use crate::confirm::RevealView;
 use crate::shell::{ContentCtx, FilterSpec};
 use egui::{Id, Ui, vec2};
-use lensai_core::{ContextId, NamespaceScope, ObjectRef, ResourceKind, SecretRow};
+use lensai_core::{ContextId, ObjectRef, ResourceKind, SecretRow};
 
 /// A secret, named by where it lives. The context is part of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,7 +194,7 @@ pub(crate) fn show(
     let theme = ctx.theme;
     let theme = &theme;
     let name = context_name(ctx).to_owned();
-    let scope = scope_words(ctx.view.scope).to_owned();
+    let scope = scope_words(ctx.view.scope);
     let (name, scope) = (name.as_str(), scope.as_str());
     match states::classify(result) {
         Body::Connecting => states::loading(
@@ -204,7 +204,7 @@ pub(crate) fn show(
             &list::columns(),
             feed.and_then(|feed| feed.started),
         ),
-        Body::Forbidden(error) => states::forbidden(ui, theme, "secrets", name, scope, error),
+        Body::Forbidden(error) => states::refused(ui, ctx, "secrets", error),
         Body::Failed(error) => states::failed(ui, theme, "secrets", name, error),
         Body::Unsupported(reason) => states::unsupported(ui, theme, "secrets", reason),
         Body::Rows {
@@ -232,7 +232,7 @@ pub(crate) fn show(
 
 /// Whether the list spans namespaces, so the filter matches the namespace too (the Wave 14 rule).
 fn by_namespace(ctx: &ContentCtx<'_>) -> bool {
-    matches!(ctx.view.scope, NamespaceScope::All)
+    ctx.view.scope.spans_namespaces()
 }
 
 /// The list filter in the header, over a list with rows (the forbidden and empty states have

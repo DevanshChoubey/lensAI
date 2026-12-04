@@ -19,7 +19,7 @@ use crate::api::{ProblemResults, problems_of};
 use crate::backend::{BoxFuture, ClusterBackend, Repaint, Slot, WatchSink};
 use crate::topology_view;
 use lensai_core::{
-    Clock, ContextId, Freshness, KindList, NamespaceScope, ObjectRef, QueryError, QueryResult,
+    Clock, ContextId, Freshness, KindList, ObjectRef, QueryError, QueryResult, ReadScope,
     ReleaseRef, ResourceKind, ResultScope, Snapshot, SourceTarget,
 };
 use std::sync::{Arc, OnceLock};
@@ -140,10 +140,10 @@ impl Ask {
         Ok(())
     }
 
-    fn scope(&self) -> NamespaceScope {
+    fn scope(&self) -> ReadScope {
         self.namespace
             .clone()
-            .map_or(NamespaceScope::All, NamespaceScope::One)
+            .map_or(ReadScope::All, ReadScope::One)
     }
 
     fn namespace(&self) -> Result<&str, String> {
@@ -470,13 +470,9 @@ async fn helm_changes(deps: &ReadDeps, ask: &Ask) -> Result<ReadOutput, String> 
         SourceTarget::Release(release),
         label,
         detail.freshness.least_fresh(diff.freshness),
-        match (&detail.scope, &diff.scope) {
-            (ResultScope::Complete, ResultScope::Complete) => ResultScope::Complete,
-            (ResultScope::Partial { missing }, _) | (_, ResultScope::Partial { missing }) => {
-                ResultScope::Partial {
-                    missing: missing.clone(),
-                }
-            }
+        match detail.scope.missing().or_else(|| diff.scope.missing()) {
+            None => ResultScope::Complete,
+            Some(missing) => ResultScope::Partial { missing },
         },
     );
     output.revision = Some(to);
@@ -528,7 +524,7 @@ async fn topology(deps: &ReadDeps, ask: &Ask) -> Result<ReadOutput, String> {
     let Some(inputs) = list.value.first() else {
         return Err("the topology read returned nothing".to_owned());
     };
-    let lines = topology_lines(&topology_view(inputs, &ask.scope()))?;
+    let lines = topology_lines(&topology_view(inputs, &ask.scope().into()))?;
     Ok(out(
         rows_result("Topology", lines),
         ask.in_namespace(),
@@ -552,19 +548,10 @@ async fn problems(deps: &ReadDeps, ask: &Ask) -> Result<ReadOutput, String> {
         ask.context.clone(),
     );
     let (pods, deployments, nodes, events) = futures::join!(
-        first_result(deps, move |s| b1.watch_pods(c1, NamespaceScope::All, s)),
-        first_result(deps, move |s| b2.watch_deployments(
-            c2,
-            NamespaceScope::All,
-            s
-        )),
+        first_result(deps, move |s| b1.watch_pods(c1, ReadScope::All, s)),
+        first_result(deps, move |s| b2.watch_deployments(c2, ReadScope::All, s)),
         first_result(deps, move |s| b3.watch_nodes(c3, s)),
-        first_result(deps, move |s| b4.watch_events(
-            c4,
-            NamespaceScope::All,
-            None,
-            s
-        )),
+        first_result(deps, move |s| b4.watch_events(c4, ReadScope::All, None, s)),
     );
     let results = ProblemResults {
         pods: pods.ok(),

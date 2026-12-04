@@ -160,8 +160,23 @@ impl Running {
                     let scope = NamespaceScope::One(object.name);
                     self.apply(ui, ShellEvent::ScopeChanged(scope));
                 }
+                Ask::AddToScope(object) if open(&object) => {
+                    // A full scope stays as it is: its menu offers no "Add".
+                    if let Ok(scope) = self.scope.with(&object.name) {
+                        self.apply(ui, ShellEvent::ScopeChanged(scope));
+                    }
+                }
+                Ask::RemoveFromScope(object) if open(&object) => {
+                    let scope = self.scope.without(&object.name);
+                    self.apply(ui, ShellEvent::ScopeChanged(scope));
+                }
                 Ask::ScreenTab(item) => self.open_screen_tab(ui, item),
-                Ask::Open(_) | Ask::ObjectTab { .. } | Ask::NamespaceTab(_) | Ask::Scope(_) => {}
+                Ask::Open(_)
+                | Ask::ObjectTab { .. }
+                | Ask::NamespaceTab(_)
+                | Ask::Scope(_)
+                | Ask::AddToScope(_)
+                | Ask::RemoveFromScope(_) => {}
             }
         }
     }
