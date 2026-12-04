@@ -85,6 +85,15 @@ pub(crate) fn build(
         Some(annotations) => all.push(annotations),
         None => not_set.push("annotations".to_owned()),
     }
+    // These always report conditions, so none is worth saying.
+    let reports = [
+        ResourceKind::Pod,
+        ResourceKind::Node,
+        ResourceKind::Deployment,
+    ];
+    if reports.contains(&of.kind) && !all.iter().any(|s| s.title == "Conditions") {
+        not_set.push("conditions".to_owned());
+    }
     all.push(identity(of, meta));
     if items(meta, "finalizers").is_empty() {
         not_set.push("finalizers".to_owned());

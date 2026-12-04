@@ -5,13 +5,17 @@
 
 mod parts;
 mod pods;
+#[cfg(test)]
+mod tests;
 
 use super::pill::PillTone;
 use crate::shell::{ClockZone, ContentCtx};
 use crate::theme::{self, Palette, Theme};
 use egui::{
-    Align, Color32, Frame, Id, Label, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, UiBuilder,
-    WidgetInfo, WidgetType, vec2,
+    Color32, FontId, Frame, Id, Label, Margin, Rect, RichText, Sense, Stroke, Ui, WidgetInfo,
+    WidgetType, pos2,
+    text::{LayoutJob, TextWrapping},
+    vec2,
 };
 use egui_phosphor::regular::{CARET_DOWN, CARET_RIGHT};
 use lensai_api::{Api, Ticket, TicketPoll};
@@ -19,6 +23,7 @@ use lensai_core::{
     DetailsPart, DetailsSection, Freshness, ObjectDetails, ObjectRef, QueryResult, ResourceKind,
     Tone, age_since,
 };
+pub(super) use parts::key_width;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -290,7 +295,13 @@ fn fold(ui: &mut Ui, look: Look<'_>, margin: i8, section: &DetailsSection, inner
         ui.painter().rect_filled(rect, 0.0, p.sheet_2);
     }
     let side = f32::from(margin);
-    heading(ui, &p, rect.shrink2(vec2(side, 0.0)), section, open);
+    heading(
+        ui,
+        &p,
+        rect.shrink2(vec2(side, 0.0)),
+        section,
+        (open, inner),
+    );
     if open {
         Frame::new()
             .inner_margin(Margin {
@@ -312,27 +323,42 @@ fn fold(ui: &mut Ui, look: Look<'_>, margin: i8, section: &DetailsSection, inner
     }
 }
 
-/// The caret, the title and the gist, on one line.
-fn heading(ui: &mut Ui, p: &Palette, rect: Rect, section: &DetailsSection, open: bool) {
-    let builder = UiBuilder::new()
-        .max_rect(rect)
-        .layout(Layout::left_to_right(Align::Center));
-    let mut row = ui.new_child(builder);
-    row.spacing_mut().item_spacing.x = 8.0;
-    let quiet = |text: RichText| Label::new(text).selectable(false);
+/// The caret, the title and the gist, on one line. Painted: the row itself is the control, and a
+/// screen reader reads its name once.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn heading(
+    ui: &Ui,
+    p: &Palette,
+    rect: Rect,
+    section: &DetailsSection,
+    (open, inner): (bool, bool),
+) {
+    let paint = |x: f32, text: &str, font: FontId, color: Color32, room: f32| {
+        let mut job = LayoutJob::simple_singleline(text.to_owned(), font, color);
+        job.wrap = TextWrapping::truncate_at_width(room.max(0.0));
+        let galley = ui.painter().layout_job(job);
+        let size = galley.size();
+        let x = if x < 0.0 {
+            rect.right() - size.x
+        } else {
+            rect.left() + x
+        };
+        let at = pos2(x, rect.center().y - size.y / 2.0);
+        ui.painter().galley(at, galley, color);
+        size.x
+    };
     let caret = if open { CARET_DOWN } else { CARET_RIGHT };
-    row.add(quiet(RichText::new(caret).size(12.0).color(p.ink_3)));
-    let title = RichText::new(&section.title)
-        .font(theme::semibold_font(13.0))
-        .color(p.ink_2);
-    row.add(quiet(title));
+    paint(0.0, caret, FontId::proportional(12.0), p.ink_3, 20.0);
+    let font = if inner {
+        FontId::proportional(13.0)
+    } else {
+        theme::semibold_font(13.0)
+    };
+    let title = paint(20.0, &section.title, font, p.ink_2, rect.width() - 20.0);
+    let room = rect.width() - 20.0 - title - 12.0;
     if !section.gist.is_empty() {
-        row.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let gist = RichText::new(&section.gist)
-                .size(12.0)
-                .color(ink(p, section.tone));
-            ui.add(quiet(gist).truncate());
-        });
+        let gist = FontId::proportional(12.0);
+        paint(-1.0, &section.gist, gist, ink(p, section.tone), room);
     }
 }
 

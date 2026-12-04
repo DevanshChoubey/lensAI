@@ -290,7 +290,10 @@ fn the_detail_shows_the_backends_conditions_and_a_stalled_rollout_in_its_words()
             .count()
             >= 1
     );
-    h.get_by_label("ProgressDeadlineExceeded");
+    // Since Wave 25 the whole object is read, and its conditions are a table: the reason and the
+    // message are one cell.
+    let reason = "ProgressDeadlineExceeded: ReplicaSet has timed out progressing.";
+    wait_until(&mut h, "the conditions", |h| has_label(h, reason));
     h.get_by_label("Conditions");
 }
 

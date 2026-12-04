@@ -60,11 +60,17 @@ pub(super) fn show(ui: &mut Ui, look: Look<'_>, parts: &[DetailsPart]) {
     }
 }
 
+/// The room a label has, so the values of a pane line up.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+pub(in crate::screens) fn key_width(ui: &Ui) -> f32 {
+    KEY_ROOM.min(ui.available_width() * 0.42)
+}
+
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn two_columns(ui: &mut Ui, look: Look<'_>, facts: &[DetailsFact]) {
     let p = look.theme.palette;
     let room = ui.available_width();
-    let key = KEY_ROOM.min(room * 0.42);
+    let key = key_width(ui);
     for (index, fact) in facts.iter().enumerate() {
         ui.push_id(index, |ui| {
             ui.horizontal_top(|ui| {

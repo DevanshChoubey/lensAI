@@ -191,8 +191,8 @@ fn facts(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &DeploymentRow) {
     section(ui, &ctx.theme, |ui| {
         Grid::new("deployment-facts")
             .num_columns(2)
-            .spacing([12.0, 8.0])
-            .min_col_width(118.0)
+            .spacing([14.0, 8.0])
+            .min_col_width(object_details::key_width(ui))
             .show(ui, |ui| {
                 let label = |ui: &mut Ui, text: &str| {
                     ui.label(RichText::new(text).color(p.ink_3));
