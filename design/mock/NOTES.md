@@ -1463,14 +1463,21 @@ The contents come from the Kubernetes API types, not from another app.
 | --- | --- | --- | --- |
 | D1 | The Overview tab has folding sections. What people need first is on top and open; long lists are folded, with their count | none, `all` | 01, 05, 06, 09, 11 |
 | D2 | Node: requests against what the node can give to pods, labels, taints, conditions, pods, capacity, system, images | none | 01, 16, 17 |
+| D11 | Pods are the Pods screen's table in every pane that lists them (node, Deployment, StatefulSet, DaemonSet, Job, Service endpoints): name first, columns that line up, failing first, the same hover, click and right-click menu. Wide: every column. Narrow: Name, Status, Restarts, Age | none | 01, 09, 11, 15, 16, 18, 19, 22, 23, 25 |
+| D12 | No metrics server: the CPU and Memory columns go, and one line says why | `#metrics=none` | 21 |
+| D13 | Conditions, ReplicaSets, images, ports and recent jobs are tables too. Labels, annotations, environment, mounts and volumes are two columns | none, `all` | 06, 18, 20, 24 |
 | D3 | Pod: each container with requests, limits, ports, environment, mounts and probes; init containers, volumes, scheduling | none, `all` | 05, 06 |
 | D4 | Deployment: pods, labels, pod template, conditions, ReplicaSets, rollout settings. Service: ports, endpoints, selector, network | none | 09, 11 |
-| D5 | Every other kind: its own sections, then labels, annotations and the object's own facts | none | 14, 15 |
+| D5 | Every other kind: its own sections, then labels, annotations and the object's own facts | none | 14, 15, 22, 23, 24 |
 | D6 | More than 8 labels: 6, then "Show all 34", which adds a filter | `many` | 03 |
 | D7 | A long value is cut at three lines, with "Show all" and its size | `long` | 07 |
 | D8 | What is not set is one line at the end, not a row of empty sections | `none` | 04, 08 |
 | D9 | Partly refused: sums say "at least" and name what is missing; a refused list is never an empty one | `part`, `denied` | 02, 10, 12, 13 |
 | D10 | Values from a Secret are shown as a reference. `last-applied-configuration` is never shown. On a Secret every annotation shows only its size | none | 06, 14 |
+
+The first drawing put a status pill before each pod's name; the owner rejected it ("what is this pod view man ?"), so D11 replaces it.
+"Show all 38" opens the rest in place. The Pods screen's filter cannot pick a node, and opening it would lose the node being looked at.
+A ReplicaSet has no pane of its own in the app; its pods are listed in the Deployment's.
 
 Owner decisions (recommendation first):
 
