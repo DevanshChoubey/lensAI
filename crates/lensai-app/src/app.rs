@@ -390,6 +390,7 @@ impl Running {
         let w6 = self.w6.feeds(screen_now, now, &latest6);
         let w7_frame = self.w7_frame(ui, &views);
         let mut w7_out = wave7::Out::default();
+        let drawn = self.current.clone();
         let bar = self.hint_bar(ui, &views);
         let screens = &mut self.screens;
         let api = &self.api;
@@ -463,15 +464,16 @@ impl Running {
             });
         });
         self.apply_w7(w7_out);
-        self.settle(ui, events, detail_events, &views, bar);
+        self.settle(ui, (drawn, events, detail_events), &views, bar);
     }
 
-    /// Applies what the screens asked for this frame, then draws the dialogs and overlays.
+    /// Applies what the screens asked for this frame, then draws the dialogs and overlays. `drawn`
+    /// is the context the screens were drawn for: once another is open, what they asked for is
+    /// dropped, because it named that context's objects (rule A5).
     fn settle(
         &mut self,
         ui: &mut Ui,
-        events: Vec<ShellEvent>,
-        detail_events: Vec<PodDetailEvent>,
+        (drawn, events, detail_events): (Option<ContextId>, Vec<ShellEvent>, Vec<PodDetailEvent>),
         views: &[ContextView],
         bar: Option<ShellEvent>,
     ) {
@@ -479,10 +481,14 @@ impl Running {
             ui.ctx().request_repaint();
         }
         for event in events.into_iter().chain(bar) {
-            self.apply(ui, event);
+            if self.current == drawn || !event.is_about_open_context() {
+                self.apply(ui, event);
+            }
         }
-        for event in detail_events {
-            self.apply_detail(&event);
+        if self.current == drawn {
+            for event in detail_events {
+                self.apply_detail(&event);
+            }
         }
         if let Some((namespace, name)) = self.screens.take_open_request() {
             self.open_pod(&namespace, &name);
@@ -641,10 +647,12 @@ impl Running {
         }
     }
 
-    /// Opens `id`. The old context's watches go to a parked session that keeps them for ten
-    /// minutes (X5; rule D4 holds from then on). A context with a parked session takes it back;
-    /// any other starts its watches at the scope "all namespaces".
+    /// Opens `id`. The old context's session is parked, which keeps its lists for ten minutes
+    /// (X5; rule D4 holds from then on). A context with a parked session takes it back; any other
+    /// starts its watches at the scope "all namespaces". The shell follows at once, so what the
+    /// caller opens next opens in this context's tabs.
     fn open_context(&mut self, id: ContextId) {
+        self.close_settings();
         if self.current.as_ref() == Some(&id) {
             return;
         }
@@ -661,22 +669,22 @@ impl Running {
         self.keymap_open = false;
         self.screens.clear_selection();
         self.paused_since.remove(&id);
-        if let Some(parked) = self.parked.remove(&id) {
-            // Back within the ten minutes: the watches never stopped, so the ring says live again.
-            self.put_session(parked.session);
-            self.screens.scope_changed(&self.scope);
-            self.current = Some(id);
-            return;
-        }
-        // Everything the Wave 4 screens had open was the old context's; discovery is asked again.
+        // What the screens read is asked again; discovery is asked once per opening.
         self.w4 = wave4::Wave4::opened(&self.api, &id);
-        self.namespaces = Some(self.api.watch_namespaces(&id));
-        self.namespaces_started = Some(now);
-        self.current = Some(id);
-        self.start_pods();
-        self.start_deployments();
-        self.start_nodes();
-        self.start_events();
+        let parked = self.parked.remove(&id);
+        let id = self.current.insert(id).clone();
+        if let Some(parked) = parked {
+            // Back within the ten minutes: the watches never stopped.
+            self.put_session(parked.session);
+        } else {
+            self.namespaces = Some(self.api.watch_namespaces(&id));
+            self.namespaces_started = Some(now);
+            self.start_pods();
+            self.start_deployments();
+            self.start_nodes();
+            self.start_events();
+        }
+        self.shell.follow(&id);
     }
 
     /// (Re)starts the pods watch for the open context and the current scope. Replacing the old
@@ -772,6 +780,10 @@ mod tests_w18_third;
 #[cfg(test)]
 mod tests_w19_counts;
 #[cfg(test)]
+mod tests_w21;
+#[cfg(test)]
+mod tests_w21_isolation;
+#[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]
 mod tests_wave5;
@@ -779,8 +791,6 @@ mod tests_wave5;
 mod tests_wave6;
 #[cfg(test)]
 mod tests_wave7;
-#[cfg(test)]
-mod tests_w21;
 #[cfg(test)]
 mod tests_x2;
 #[cfg(test)]

@@ -72,8 +72,7 @@ pub(super) const PAUSED: &str = "paused";
 pub(super) fn paused_tip(group: &GroupBar<'_>, zone: ClockZone) -> String {
     let when = group
         .paused_since
-        .map(|at| format!(" at {}", format_hms(at, zone)))
-        .unwrap_or_default();
+        .map_or_else(String::new, |at| format!(" at {}", format_hms(at, zone)));
     format!(
         "Watches paused{when}: not viewed for 10 min. They resume when you open one of these tabs."
     )
@@ -84,11 +83,7 @@ pub(super) fn aria(group: &GroupBar<'_>) -> String {
     let name = group.label.as_ref().map_or("", |l| l.name.as_str());
     let count = group.tabs.len();
     let tabs = if count == 1 { "tab" } else { "tabs" };
-    let paused = if group.paused {
-        ", watches paused"
-    } else {
-        ""
-    };
+    let paused = if group.paused { ", watches paused" } else { "" };
     format!("Cluster {name}, {count} {tabs}{paused}")
 }
 
@@ -194,13 +189,19 @@ fn menu(ui: &mut Ui, group: &GroupBar<'_>) -> Option<TabAction> {
     let name = lensai_core::middle_ellipsis(&label.name, 22);
     let mut chosen = None;
     if ui
-        .button(format!("{}  Show {name}", egui_phosphor::regular::ARROW_SQUARE_IN))
+        .button(format!(
+            "{}  Show {name}",
+            egui_phosphor::regular::ARROW_SQUARE_IN
+        ))
         .clicked()
     {
         chosen = Some(TabAction::ShowGroup);
     }
     if ui
-        .button(format!("{}  Close all {name} tabs", egui_phosphor::regular::X))
+        .button(format!(
+            "{}  Close all {name} tabs",
+            egui_phosphor::regular::X
+        ))
         .clicked()
     {
         chosen = Some(TabAction::CloseGroup);

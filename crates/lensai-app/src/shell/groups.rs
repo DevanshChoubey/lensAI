@@ -52,7 +52,7 @@ impl Shell {
         if self.context.as_ref() == Some(context) {
             self.tabs.items()
         } else {
-            self.sets.get(context).map(TabSet::items).unwrap_or_default()
+            self.sets.get(context).map_or_else(Vec::new, TabSet::items)
         }
     }
 
@@ -257,7 +257,10 @@ impl Shell {
                 }
             }
             TabAction::Reopen(item) => {
-                if self.set_of_mut(id).is_some_and(|set| set.reopen(item).is_some()) {
+                if self
+                    .set_of_mut(id)
+                    .is_some_and(|set| set.reopen(item).is_some())
+                {
                     events.push(show);
                 }
             }
@@ -267,10 +270,9 @@ impl Shell {
                 }
             }
             // These do not belong to a group: they are applied where the tab bar's own are.
-            TabAction::OpenPalette
-            | TabAction::Dock
-            | TabAction::Assistant
-            | TabAction::Go(_) => self.apply_tab(action, events, now),
+            TabAction::OpenPalette | TabAction::Dock | TabAction::Assistant | TabAction::Go(_) => {
+                self.apply_tab(action, events, now);
+            }
         }
     }
 

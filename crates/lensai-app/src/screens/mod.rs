@@ -383,9 +383,17 @@ impl Screens {
         self.namespaces.selected.as_deref()
     }
 
-    /// Forgets every selection: it named a row of a context that is no longer open.
+    /// Forgets every selection, and everything the screens asked for that the app has not carried
+    /// out yet: they named rows of a context that is no longer open.
     pub fn clear_selection(&mut self) {
         self.pods.selected = None;
+        self.pods.open = None;
+        self.pods.step = 0;
+        self.events.open = None;
+        self.problems.open = None;
+        self.topology = topology::State::default();
+        self.forwards = forwards::State::default();
+        self.requests.clear();
         self.pods.bulk.clear();
         self.namespaces.selected = None;
         self.helm.clear();

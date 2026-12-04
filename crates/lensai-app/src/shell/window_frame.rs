@@ -168,9 +168,10 @@ pub fn rail_dots(ui: &mut Ui) {
     let group = Rect::from_min_size(Pos2::new(left, top), Vec2::new(width, DOT)).expand(4.0);
     let show_glyphs = ui.rect_contains_pointer(group);
     let mut clicked = None;
-    for (index, (action, color, glyph)) in dots.into_iter().enumerate() {
-        let x = left + index as f32 * (DOT + DOT_GAP);
+    let mut x = left;
+    for (action, color, glyph) in dots {
         let rect = Rect::from_min_size(Pos2::new(x, top), Vec2::splat(DOT));
+        x += DOT + DOT_GAP;
         let label = action.label(maximized);
         let response = ui
             .interact(
@@ -209,7 +210,6 @@ pub fn rail_dots(ui: &mut Ui) {
 /// Minimise, maximise and close as round 30 px buttons, for the end of the top bar. Draws
 /// nothing unless the buttons are set to the right and the app draws its own frame. Close turns
 /// bad-red on hover.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub fn right_buttons(ui: &mut Ui, theme: &Theme) {
     if !Platform::current().app_draws_frame() || buttons(ui.ctx()) != WindowButtons::Right {
         return;
@@ -285,6 +285,7 @@ const CORNER: f32 = 12.0;
 
 /// The eight resize zones around `window`, with their direction and cursor: four edges that stop
 /// short of the corners, and four corner squares.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub fn zones(window: Rect) -> [(ResizeDirection, Rect, CursorIcon); 8] {
     let (l, r, t, b) = (window.left(), window.right(), window.top(), window.bottom());
     let rect = |x0, y0, x1, y1| Rect::from_min_max(Pos2::new(x0, y0), Pos2::new(x1, y1));
@@ -444,8 +445,7 @@ mod tests {
             .output()
             .viewport_output
             .get(&ViewportId::ROOT)
-            .map(|v| v.commands.clone())
-            .unwrap_or_default()
+            .map_or_else(Vec::new, |v| v.commands.clone())
     }
 
     fn press(harness: &Harness<'_, ()>, at: Pos2) {

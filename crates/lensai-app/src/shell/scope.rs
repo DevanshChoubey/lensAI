@@ -85,9 +85,9 @@ pub(super) fn scope_chips(
     namespaces: Option<&QueryResult<Vec<NamespaceRow>>>,
 ) -> Option<NamespaceScope> {
     let ctx = ui.ctx().clone();
-    let picked = ns_field::take_pick(&ctx);
+    let picked = ns_field::take_pick(&ctx, context.map(|c| &c.id));
     let choices = namespace_choices(namespaces);
-    ns_field::offer_view(&ctx, scope, &choices);
+    ns_field::offer_view(&ctx, context.map(|c| &c.id), scope, &choices);
     // The screen drawn under the last header had a list filter: it draws the field this time too.
     let has_filter = ns_field::take_filter_seen(&ctx);
     ui.horizontal(|ui| {

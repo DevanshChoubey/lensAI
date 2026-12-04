@@ -153,7 +153,10 @@ fn clicking_another_contexts_tab_shows_that_context() {
     );
     assert_eq!(h.state().current, Some(id("staging-eu")));
     assert_eq!(h.state().shell.current(), NavItem::Namespaces);
-    assert_eq!(h.state().shell.tabs_in(&id("edge-lab")), vec![NavItem::Overview]);
+    assert_eq!(
+        h.state().shell.tabs_in(&id("edge-lab")),
+        vec![NavItem::Overview]
+    );
     assert_eq!(
         h.state().shell.tabs(),
         vec![NavItem::Namespaces, NavItem::Pods]
@@ -227,10 +230,9 @@ fn a_paused_group_says_so_and_a_live_one_does_not() {
     h.run_steps(2);
     switch(&mut h, "edge-lab");
     h.get_by_label("Cluster staging-eu, 2 tabs");
-    h.state_mut().shell.set_background(
-        BTreeSet::new(),
-        BTreeMap::from([(id("staging-eu"), t0())]),
-    );
+    h.state_mut()
+        .shell
+        .set_background(BTreeSet::new(), BTreeMap::from([(id("staging-eu"), t0())]));
     h.run_steps(2);
     h.get_by_label("Cluster staging-eu, 2 tabs, watches paused");
     h.get_by_label("Cluster edge-lab, 1 tab");
@@ -245,10 +247,9 @@ fn a_paused_group_says_so_and_a_live_one_does_not() {
 #[test]
 fn the_pause_tooltip_says_when_and_how_it_resumes() {
     let mut fixture = Fixture::new();
-    fixture.shell.set_background(
-        BTreeSet::new(),
-        BTreeMap::from([(id("staging-eu"), t0())]),
-    );
+    fixture
+        .shell
+        .set_background(BTreeSet::new(), BTreeMap::from([(id("staging-eu"), t0())]));
     let group = tabs::GroupBar {
         ctx: Some(id("staging-eu")),
         label: None,
@@ -319,18 +320,18 @@ fn the_tab_api_works_on_a_given_context() {
         vec![NavItem::Namespaces, NavItem::Pods, NavItem::Events]
     );
     // Pin, close to the right and close others work on a context out of view.
-    assert!(shell.toggle_pin_in(&staging, NavItem::Pods).is_empty());
+    assert_eq!(shell.toggle_pin_in(&staging, NavItem::Pods), vec![]);
     assert_eq!(
         shell.tabs_in(&staging),
         vec![NavItem::Pods, NavItem::Namespaces, NavItem::Events]
     );
-    assert!(shell.close_right_in(&staging, NavItem::Namespaces).is_empty());
+    assert_eq!(shell.close_right_in(&staging, NavItem::Namespaces), vec![]);
     assert_eq!(
         shell.tabs_in(&staging),
         vec![NavItem::Pods, NavItem::Namespaces]
     );
     shell.open_in_new_tab(&staging, NavItem::Nodes);
-    assert!(shell.close_others_in(&staging, NavItem::Nodes).is_empty());
+    assert_eq!(shell.close_others_in(&staging, NavItem::Nodes), vec![]);
     assert_eq!(
         shell.tabs_in(&staging),
         vec![NavItem::Pods, NavItem::Nodes],

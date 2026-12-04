@@ -757,6 +757,8 @@ mod tests {
         assert_eq!((sh.offset, sh.blur, sh.color.a()), ([0, 1], 2, 13));
     }
 
+    use egui_kittest::kittest::Queryable;
+
     fn pointer_harness(
         add: impl FnMut(&mut egui::Ui) + 'static,
     ) -> egui_kittest::Harness<'static, ()> {
@@ -792,15 +794,8 @@ mod tests {
                 ui.text_edit_singleline(&mut text);
             });
         });
-        use egui_kittest::kittest::{NodeT, Queryable};
         let centre = |harness: &egui_kittest::Harness<'_, ()>, label: &str| {
-            let b = harness
-                .get_by_label(label)
-                .accesskit_node()
-                .raw_bounds()
-                .expect("bounds");
-            #[expect(clippy::cast_possible_truncation, reason = "test geometry")]
-            egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32)
+            harness.get_by_label(label).rect().center()
         };
         let act = centre(&harness, "Act");
         let off = centre(&harness, "Off");
@@ -811,16 +806,10 @@ mod tests {
         // A selectable label (egui's default, so a pod name can be copied) shows the text cursor.
         let copy = centre(&harness, "Copy me");
         assert_eq!(cursor_over(&mut harness, copy), CursorIcon::Text);
-        let field = harness
+        let in_field = harness
             .get_by_role(egui::accesskit::Role::TextInput)
-            .accesskit_node()
-            .raw_bounds()
-            .expect("bounds");
-        #[expect(clippy::cast_possible_truncation, reason = "test geometry")]
-        let in_field = egui::pos2(
-            ((field.x0 + field.x1) / 2.0) as f32,
-            ((field.y0 + field.y1) / 2.0) as f32,
-        );
+            .rect()
+            .center();
         assert_eq!(cursor_over(&mut harness, in_field), CursorIcon::Text);
     }
 
