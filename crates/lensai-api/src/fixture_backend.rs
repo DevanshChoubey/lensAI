@@ -32,6 +32,7 @@ mod demo_kinds;
 mod demo_sections;
 mod demo_wave5;
 mod demo_workloads;
+mod details;
 mod esync;
 mod esync_demo;
 mod gate;
@@ -657,6 +658,20 @@ impl ClusterBackend for FixtureBackend {
     fn get_kind_detail(&self, target: &ObjectRef) -> BoxFuture<QueryResult<KindDetail>> {
         let result = match self.scenario_for(target) {
             Ok(scenario) => io_wave4::kind_detail(scenario, target),
+            Err(error) => QueryResult::Error(*error),
+        };
+        let hold = self.held();
+        Box::pin(async move {
+            if let Some(gate) = hold {
+                gate.opened().await;
+            }
+            result
+        })
+    }
+
+    fn object_details(&self, of: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::ObjectDetails>> {
+        let result = match self.scenario_for(of) {
+            Ok(scenario) => details::object_details(scenario, of),
             Err(error) => QueryResult::Error(*error),
         };
         let hold = self.held();

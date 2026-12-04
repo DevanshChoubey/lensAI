@@ -19,5 +19,5 @@ mod watch;
 mod tests;
 mod workload_rows;
 
-pub(super) use detail::get_kind_detail;
+pub(super) use detail::{failure_reason, get_kind_detail};
 pub(super) use watch::watch_kind;

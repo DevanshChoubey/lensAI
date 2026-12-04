@@ -39,47 +39,11 @@ impl PillTone {
     }
 }
 
-/// Whether a kubectl-style status word names a failure. These are the waiting and terminated
-/// reasons `kubectl get pods` prints; the match is on the word the backend gave, never on state
-/// the UI works out itself (rule C5).
-pub(super) fn status_is_failing(status: &str) -> bool {
-    let word = status.strip_prefix("Init:").unwrap_or(status);
-    word.contains("BackOff")
-        || word.starts_with("Err")
-        || word.contains("Error")
-        || word.contains("OOMKilled")
-        || word.contains("Evicted")
-        || word.contains("Invalid")
-        || word.contains("Unknown")
-}
+pub(super) use lensai_core::pod_status_is_failing as status_is_failing;
 
-/// The tone of a pod's pill: the phase gives the base, and the backend's status word can turn a
-/// Running or Pending pod red (`CrashLoopBackOff`, `ImagePullBackOff`). Exhaustive over
-/// [`PodPhase`] (rule A3); a phase the app has no word for is neutral.
+/// The tone of a pod's pill, which the engine decides (rule C5).
 pub fn pod_tone(phase: &PodPhase, status: &str) -> PillTone {
-    match phase {
-        PodPhase::Running => {
-            if status == "Running" {
-                PillTone::Ok
-            } else if status_is_failing(status) {
-                PillTone::Bad
-            } else {
-                // Terminating, Completed-in-Running, ContainerCreating: not simply running.
-                PillTone::Warn
-            }
-        }
-        PodPhase::Pending => {
-            if status_is_failing(status) {
-                PillTone::Bad
-            } else {
-                PillTone::Warn
-            }
-        }
-        PodPhase::Failed => PillTone::Bad,
-        PodPhase::Unknown => PillTone::Warn,
-        // Finished (mock: Completed is idle) or a phase the app has no word for: neutral.
-        PodPhase::Succeeded | PodPhase::Other(_) => PillTone::Idle,
-    }
+    PillTone::of(lensai_core::pod_tone(phase, status))
 }
 
 /// The tone of a namespace's pill. Exhaustive over [`NamespacePhase`] (rule A3).
