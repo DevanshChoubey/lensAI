@@ -279,6 +279,8 @@ fn none_found_with_metrics_server_says_there_is_no_history() {
     let mut h = on_tab(Some(&prom), true, GATEWAY);
     wait_until(&mut h, "none found", |h| any(h, "No history for this pod"));
     h.get_by_label("Metrics source settings");
+    // Its own read, which may answer after Prometheus does.
+    wait_until(&mut h, "what is used now", |h| any(h, "120m"));
     h.get_by_label("120m");
 }
 
@@ -292,6 +294,10 @@ fn none_found_and_no_metrics_server_says_both() {
     wait_until(&mut h, "none found", |h| {
         any(h, "No Prometheus found in staging-eu")
     });
+    // Its own read, which may answer after Prometheus does.
+    wait_until(&mut h, "what is used now", |h| {
+        any(h, "CPU and memory now: unknown.")
+    });
     h.get_by_label_contains("CPU and memory now: unknown.");
     h.get_by_label("Set a source in settings");
 }
@@ -301,6 +307,10 @@ fn no_metrics_server_keeps_history_and_says_now_is_unknown() {
     let mut h = on_tab(Some(&PromScenario::demo()), false, GATEWAY);
     confirm(&mut h);
     wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));
+    // Its own read, which may answer after Prometheus does.
+    wait_until(&mut h, "what is used now", |h| {
+        any(h, "CPU and memory now: unknown.")
+    });
     h.get_by_label_contains("CPU and memory now: unknown.");
     assert!(h.query_by_label("120m").is_none());
 }
