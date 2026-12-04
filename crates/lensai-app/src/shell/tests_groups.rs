@@ -68,6 +68,8 @@ fn harness(fixture: Fixture, width: f32) -> Harness<'static, Fixture> {
                 if !crate::test_support::ready(ui.ctx()) {
                     return;
                 }
+                // The widths below are worked out for buttons in the rail, on every platform.
+                window_frame::publish_buttons(ui.ctx(), lensai_core::WindowButtons::Left);
                 let view = ShellView {
                     contexts: &f.contexts,
                     current: f.current.as_ref(),

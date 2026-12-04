@@ -129,13 +129,18 @@ pub(super) fn list(ui: &mut Ui, input: &ListIn<'_>) -> Option<NamespaceScope> {
                     (false, true) => "Enter scopes to the first match \u{b7} One at a time",
                     _ => "One at a time \u{b7} Changes what lensAI watches",
                 };
-                ui.label(RichText::new(note).size(11.5).color(p.ink_3));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let enabled = matches!(input.scope, NamespaceScope::One(_));
                     let all = ui.add_enabled(enabled, egui::Button::new("All namespaces"));
                     if all.clicked() {
                         picked = Some(NamespaceScope::All);
                     }
+                    // What the button leaves is the note's; it wraps there.
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.add(
+                            egui::Label::new(RichText::new(note).size(11.5).color(p.ink_3)).wrap(),
+                        );
+                    });
                 });
             });
         });
@@ -143,6 +148,7 @@ pub(super) fn list(ui: &mut Ui, input: &ListIn<'_>) -> Option<NamespaceScope> {
 }
 
 /// One namespace row: the single-choice mark, the name and its pod count.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn row(
     ui: &mut Ui,
     p: &Palette,
@@ -169,27 +175,39 @@ fn row(
     if ticked {
         ui.painter().circle_filled(centre, 4.0, p.accent);
     }
-    ui.painter().text(
-        rect.left_center() + vec2(33.0, 0.0),
-        Align2::LEFT_CENTER,
-        name,
-        FontId::proportional(13.0),
-        p.ink,
-    );
+    // The count first: it is never covered, so the name has what it leaves.
+    let mut end = rect.right() - 8.0;
     if let Some(n) = count {
         let words = if n == 1 {
             "1 pod".to_owned()
         } else {
             format!("{n} pods")
         };
-        ui.painter().text(
+        let drawn = ui.painter().text(
             rect.right_center() - vec2(8.0, 0.0),
             Align2::RIGHT_CENTER,
             words,
             FontId::proportional(12.0),
             p.ink_3,
         );
+        end = drawn.left() - 8.0;
     }
+    let start = rect.left() + 33.0;
+    let words = egui::WidgetText::from(RichText::new(name).size(13.0).color(p.ink));
+    let galley = words.into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        (end - start).max(0.0),
+        FontId::proportional(13.0),
+    );
+    let cut = galley.elided;
+    let top = rect.center().y - galley.size().y / 2.0;
+    ui.painter().galley(egui::pos2(start, top), galley, p.ink);
+    let response = if cut {
+        response.on_hover_text(name)
+    } else {
+        response
+    };
     response.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, ticked, name));
     response.clicked()
 }

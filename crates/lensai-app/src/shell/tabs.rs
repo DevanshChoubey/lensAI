@@ -130,6 +130,8 @@ pub(super) struct Strip {
     jump: Option<f32>,
     offset: f32,
     shown: Option<(Option<ContextId>, TabId)>,
+    /// The room the strip last had: with less or more of it, the tab on show is found again.
+    room: f32,
     /// The tab being dragged: its group and its place in the group.
     drag: Option<(usize, usize)>,
     pub(super) filter: String,
@@ -279,6 +281,10 @@ pub(super) fn tab_strip(
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing.x = GAP;
     let room = ui.available_width();
+    if (room - strip.room).abs() > 0.5 {
+        strip.room = room;
+        strip.shown = None;
+    }
     let left = if bar.grouped() {
         GROUP_LABEL_LEFT
     } else {
