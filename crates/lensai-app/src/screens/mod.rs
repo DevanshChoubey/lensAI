@@ -29,6 +29,7 @@ mod namespaces;
 mod nodes;
 mod ns_cell;
 mod object_details;
+pub(crate) use object_details::read_again;
 mod object_pane;
 pub(crate) mod ops;
 mod overview;

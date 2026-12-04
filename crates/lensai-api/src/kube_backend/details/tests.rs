@@ -202,8 +202,9 @@ fn a_nodes_requests_are_a_lower_bound_when_pods_are_missing() {
     ] {
         let (d, _) = details(ResourceKind::Node, &node(), &related);
         let requests = section(&d, "Requests");
-        let DetailsPart::Share(cpu) = &requests.parts[0] else {
-            panic!("the first part is the CPU");
+        // The warning comes before the sums it qualifies, as in the approved mock.
+        let [DetailsPart::Missing(_), DetailsPart::Share(cpu), ..] = &requests.parts[..] else {
+            panic!("the warning, then the CPU");
         };
         assert_eq!(cpu.text(), "at least 1 of 4 cores");
         assert!(text_of(requests).contains(named), "{named}");

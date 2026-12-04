@@ -8,8 +8,8 @@ use crate::screens::pill::pill;
 use crate::shell::{NavItem, format_date_time};
 use crate::theme;
 use egui::{
-    CornerRadius, FontId, Id, Label, RichText, Sense, TextEdit, TextStyle, TextWrapMode, Ui,
-    WidgetText, vec2,
+    CornerRadius, FontId, Frame, Id, Label, Margin, RichText, Sense, TextEdit, TextStyle,
+    TextWrapMode, Ui, WidgetText, vec2,
 };
 use lensai_core::{
     ContainerSpec, DetailsFact, DetailsPart, DetailsValue, ObjectRef, ResourceKind, ResourceShare,
@@ -48,9 +48,20 @@ pub(super) fn show(ui: &mut Ui, look: Look<'_>, parts: &[DetailsPart]) {
                 one_container(ui, look, container);
             }
             DetailsPart::Missing(text) => {
-                let text = format!("{}  {text}", theme::icons::WARNING);
-                ui.add(Label::new(RichText::new(text).color(p.warn)).wrap());
-                ui.add_space(6.0);
+                Frame::new()
+                    .fill(p.warn_soft)
+                    .corner_radius(CornerRadius::same(look.theme.radii.m))
+                    .inner_margin(Margin::symmetric(12, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = 10.0;
+                            let icon = RichText::new(theme::icons::WARNING);
+                            ui.label(icon.size(15.0).color(p.warn));
+                            ui.add(Label::new(RichText::new(text).color(p.ink)).wrap());
+                        });
+                    });
+                ui.add_space(8.0);
             }
             DetailsPart::Note(text) => {
                 ui.add(Label::new(RichText::new(text).size(12.0).color(p.ink_3)).wrap());

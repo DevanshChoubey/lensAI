@@ -148,10 +148,9 @@ pub(super) fn section_of(node: &Value, pods: &Result<PodsRead, String>) -> Detai
     )));
     if partial {
         let all: Vec<String> = read.missing.iter().cloned().chain(unread).collect();
-        parts.push(DetailsPart::Missing(format!(
-            "Not counted: {}.",
-            all.join("; ")
-        )));
+        // Before the sums it qualifies.
+        let missing = format!("Not counted: {}.", all.join("; "));
+        parts.insert(0, DetailsPart::Missing(missing));
         return section("Requests", "partial", parts)
             .toned(Some(Tone::Warn))
             .opened();
