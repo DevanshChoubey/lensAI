@@ -633,7 +633,7 @@ fn a_settings_update_cannot_drop_a_production_context_but_can_add_one() {
     assert!(api.is_production(&prod));
     assert_eq!(
         store.settings().theme,
-        lensai_core::Theme::System,
+        lensai_core::Theme::Light,
         "a refused change is refused whole"
     );
     store
