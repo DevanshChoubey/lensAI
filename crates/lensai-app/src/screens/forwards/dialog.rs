@@ -5,6 +5,7 @@
 use super::form::{Form, Taken, TargetKind};
 use crate::shell::ContextView;
 use crate::theme::{self, Theme};
+use crate::tick::tick;
 use egui::{
     Align, Align2, Button, Color32, Context, CornerRadius, FontId, Frame, Id, Layout, Margin,
     Modal, RichText, Sense, Stroke, TextEdit, Ui, vec2,
@@ -227,10 +228,10 @@ fn hints(ui: &mut Ui, theme: &Theme, form: &mut Form) {
     if let Some(message) = &form.refused {
         ui.label(RichText::new(message).size(12.0).color(p.bad));
     }
-    ui.checkbox(
-        &mut form.open_in_browser,
-        "Open in browser once it is active",
-    );
+    let words = "Open in browser once it is active";
+    if tick(ui, &p, form.open_in_browser, words) {
+        form.open_in_browser = !form.open_in_browser;
+    }
 }
 
 /// `.target`: a labelled box naming the context the forward is made in.
