@@ -326,3 +326,35 @@ fn the_select_all_box_says_when_only_some_pods_are_ticked() {
     frames(&mut h, 3);
     assert_eq!(says(&h), Some(Toggled::True));
 }
+
+// derived: the Wave 20 keys keep working (Esc closes the list, then leaves the field), also while a
+// slow cluster has not answered the tick. The tick replaces the field, so Esc is pressed after each
+// number of frames in which the keyboard may be on its way.
+#[test]
+fn esc_leaves_the_field_while_the_ticked_namespace_is_still_connecting() {
+    for gap in 1..8 {
+        let silent = NamespaceFault::Silent(Gate::default());
+        let mut h = open(
+            vec2(1024.0, 800.0),
+            WindowButtons::Right,
+            scenario(Some(("monitoring", silent))),
+        );
+        h.key_press(Key::N);
+        frames(&mut h, 4);
+        h.get_by_role_and_label(Role::CheckBox, "monitoring")
+            .click();
+        frames(&mut h, gap);
+        h.key_press(Key::Escape);
+        frames(&mut h, 2);
+        assert!(
+            !has_label(&h, "Ticking changes what lensAI watches"),
+            "the list is closed, {gap} frames after the tick"
+        );
+        h.key_press(Key::Escape);
+        frames(&mut h, 2);
+        assert!(
+            h.ctx.memory(|m| m.focused().is_none()),
+            "the field is left, {gap} frames after the tick"
+        );
+    }
+}
