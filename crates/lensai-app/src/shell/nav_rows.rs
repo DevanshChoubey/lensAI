@@ -102,10 +102,10 @@ pub(super) fn nav_row(
 fn paint_row(painter: &Painter, p: &Palette, rect: Rect, item: NavItem, current: bool, hot: bool) {
     let compact = rect.width() < 100.0;
     if current {
-        painter.rect_filled(rect, 7, p.sheet);
-        painter.rect_stroke(rect, 7, Stroke::new(1.0, p.line), StrokeKind::Inside);
+        painter.rect_filled(rect, 8, p.sheet);
+        painter.rect_stroke(rect, 8, Stroke::new(1.0, p.line), StrokeKind::Inside);
     } else if hot {
-        painter.rect_filled(rect, 7, p.sheet_3);
+        painter.rect_filled(rect, 8, p.sheet_3);
     }
     let dim = if item.is_built() { 1.0 } else { 0.5 };
     let icon_color = if current { p.accent } else { p.ink_3 };
@@ -227,7 +227,7 @@ pub(super) fn collapse_button(ui: &mut Ui, p: &Palette, compact: bool) -> bool {
         let painter = ui.painter();
         let ink = if response.hovered() { p.ink } else { p.ink_3 };
         if response.hovered() {
-            painter.rect_filled(rect, 7, p.sheet_3);
+            painter.rect_filled(rect, 8, p.sheet_3);
         }
         if compact {
             painter.text(

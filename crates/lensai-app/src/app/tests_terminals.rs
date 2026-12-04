@@ -94,6 +94,22 @@ fn the_picked_container_opens_a_tab_and_typed_text_reaches_the_pod() {
 }
 
 #[test]
+fn a_shell_stays_its_own_contexts_after_a_switch() {
+    // derived: rule A5 and Wave 21 (contexts do not leak into each other): a terminal opened on
+    // staging-eu is staging-eu's while prod-payments is on show.
+    let mut h = staging(false);
+    open_exec(&mut h);
+    h.get_by_label("Open shell in container api").click();
+    wait_until(&mut h, "the prompt", |h| shown(h, "/app $"));
+    let r = super::tests_h7_assistant::running(&mut h);
+    r.open_context(lensai_core::ContextId("prod-payments".to_owned()));
+    h.run_steps(4);
+    let rows = super::tests_h7_assistant::running(&mut h).w5.dock.rows();
+    let owners: Vec<&str> = rows.iter().map(|r| r.context.0.as_str()).collect();
+    assert_eq!(owners, ["staging-eu"]);
+}
+
+#[test]
 fn an_ended_session_keeps_its_text_and_says_why_and_when() {
     // derived: the fixture ends the checkout shell after two commands, "the pod ... was
     // deleted"; the mock's banner reads "Session ended at HH:MM:SS: <reason>".

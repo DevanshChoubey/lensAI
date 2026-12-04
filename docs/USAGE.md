@@ -52,11 +52,15 @@ The sidebar groups the screens. The main ones are:
 | Helm | Releases, with values, diff, history and notes |
 | Tools | Topology, Terminals, Toolbox and the app log |
 
-Each list screen has a one-row header: the group it belongs to (a link, where the group has its own
-home screen), the screen title, the context and namespace chips, the list filter, and the state of
-the data. The state is short: **Live**, **Stale since** a time, **Snapshot** at a time, or an error.
-When the data is stale or the connection is down, the full sentence sits on a slim line under the
-header, and the header's bottom edge turns dashed. Hover the state to read it in full.
+The bar at the top holds the open tabs (grouped by the context they belong to), the namespace scope and
+list filter, and the state of the data. The state is short: **Live**, **Stale since** a time, **Snapshot** at
+a time, or an error. When the data is stale or the connection is down, the full sentence sits on a slim line
+under the bar. Hover the state to read it in full.
+
+Right-click a pod, another object, a namespace, a sidebar item, a tab or a cluster for its menu. **Ctrl+click**
+(**Cmd+click** on macOS) or a middle click opens it in a new tab.
+
+A context you have not looked at for 10 minutes is paused, and its tabs say so. Opening one reads it again.
 
 The list filter is on Pods, Deployments, Nodes, Namespaces, Rollouts and the other resource lists.
 Press **/** to put the cursor in it. It matches the name, and the namespace when the list spans all
