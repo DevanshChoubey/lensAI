@@ -15,6 +15,7 @@ wave plans in `docs/plans/`.
   node-exporter on every cluster. Node CPU, memory and filesystem charts now also work where the series carry no
   `node` label, as kube-prometheus-stack scrapes them: lensAI places them by the exporter's pod.
 - **Light is the default theme.** A theme you chose is kept.
+- **New app icon:** a ship's helm seen through a lens, on blue.
 
 ### Waves 21 and 22
 
