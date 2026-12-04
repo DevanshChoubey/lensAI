@@ -23,8 +23,8 @@ use lensai_api::{
 use lensai_core::{
     Action, ActionOutcome, ApiGroupKinds, AssistantSettings, Clock, ContextId, ContextInfo,
     CrdKind, CustomList, DeploymentRow, DryRun, EventRow, HelmBlock, HelmInfo, HelmOp, KindDetail,
-    KindRow, LogLine, NamespaceRow, NamespaceScope, NodeRow, NodeUsage, ObjectRef, PlanChanges,
-    PodDetail, PodPhase, PodRow, ProviderKind, QueryError, QueryResult, ReadyCount, ReleaseDetail,
+    KindRow, LogLine, NamespaceRow, NodeRow, NodeUsage, ObjectRef, PlanChanges, PodDetail,
+    PodPhase, PodRow, ProviderKind, QueryError, QueryResult, ReadScope, ReadyCount, ReleaseDetail,
     ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResourceKind, ResultScope, SecretRow,
     SecretValue, Settings, TopologyInputs,
 };
@@ -139,7 +139,7 @@ impl ClusterBackend for Spy {
         &self,
         context: ContextId,
         kind: ResourceKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<KindRow>,
     ) -> BoxFuture {
         self.note("watch_kind", &context);
@@ -171,7 +171,7 @@ impl ClusterBackend for Spy {
     fn watch_secrets(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<SecretRow>,
     ) -> BoxFuture {
         self.note("watch_secrets", &context);
@@ -191,7 +191,7 @@ impl ClusterBackend for Spy {
         &self,
         context: ContextId,
         crd: CrdKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<CustomList>,
     ) -> BoxFuture {
         self.inner.watch_custom(context, crd, scope, sink)
@@ -241,7 +241,7 @@ impl ClusterBackend for Spy {
     fn watch_pods(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture {
         self.note("watch_pods", &context);
@@ -251,7 +251,7 @@ impl ClusterBackend for Spy {
     fn watch_deployments(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture {
         self.note("watch_deployments", &context);
@@ -298,7 +298,7 @@ impl ClusterBackend for Spy {
     fn watch_events(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
@@ -331,7 +331,7 @@ impl ClusterBackend for Spy {
     fn list_releases(
         &self,
         context: &ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
     ) -> BoxFuture<QueryResult<ReleaseList>> {
         self.note("list_releases", context);
         self.inner.list_releases(context, scope)
@@ -428,7 +428,7 @@ impl ClusterBackend for Spy {
     fn watch_topology_inputs(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<TopologyInputs>,
     ) -> BoxFuture {
         self.note("watch_topology_inputs", &context);

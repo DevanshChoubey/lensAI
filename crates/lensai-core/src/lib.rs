@@ -42,6 +42,7 @@ mod query;
 mod rail_labels;
 mod rows;
 mod scaling;
+mod scope;
 mod secrets;
 mod settings;
 mod terminal;
@@ -67,7 +68,7 @@ pub use assistant::{
     ProviderLabel, ReadState, ReadStep, SetupStep, Source, SourceId, SourceKind, SourceTarget,
 };
 pub use cells::{Cell, CellKey, KindRow, Tone};
-pub use context::{ContextId, ContextInfo, NamespaceScope};
+pub use context::{ContextId, ContextInfo};
 pub use context_display::{COLOR_SLOTS, ContextDisplay, assign_color_slots, initials};
 pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};
 pub use delivery::*;
@@ -128,10 +129,14 @@ pub use quantity::{
     InvalidQuantity, NonFinite, QuantityError, SampleError, SampleValue, parse_bytes,
     parse_cpu_millis, parse_sample_scaled,
 };
-pub use query::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot, Target};
+pub use query::{
+    NamespacePart, PartState, QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot,
+    Target,
+};
 pub use rail_labels::{RailLabel, assign_rail_labels};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 pub use scaling::*;
+pub use scope::{NamespaceScope, NamespaceSet, ReadScope, ScopeError};
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
 pub use settings::{
     AppliedSettings, AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind,

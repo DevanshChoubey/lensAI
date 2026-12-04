@@ -5,7 +5,7 @@ use crate::backend::BoxFuture;
 use crate::logs::{LogRequest, LogSink};
 use lensai_core::{
     Action, ActionOutcome, DeploymentRow, DryRun, EventRow, Freshness, NodeRow, ObjectRef,
-    PodDetail, PodPhase, QueryError, QueryErrorKind, ReadyCount, ResultScope, Target,
+    PodDetail, PodPhase, QueryError, QueryErrorKind, ReadScope, ReadyCount, ResultScope, Target,
 };
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -68,7 +68,7 @@ impl ClusterBackend for Scripted {
         Box::pin(async move { sink.unsupported("not scripted") })
     }
 
-    fn watch_pods(&self, _: ContextId, _: NamespaceScope, sink: WatchSink<PodRow>) -> BoxFuture {
+    fn watch_pods(&self, _: ContextId, _: ReadScope, sink: WatchSink<PodRow>) -> BoxFuture {
         let steps = self.steps.clone();
         let flag = DropFlag(Arc::clone(&self.cancelled));
         Box::pin(async move {
@@ -127,7 +127,7 @@ impl ClusterBackend for Scripted {
     fn watch_events(
         &self,
         _: ContextId,
-        _: NamespaceScope,
+        _: ReadScope,
         _: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
@@ -137,7 +137,7 @@ impl ClusterBackend for Scripted {
     fn watch_deployments(
         &self,
         _: ContextId,
-        _: NamespaceScope,
+        _: ReadScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture {
         Box::pin(async move { sink.unsupported("not scripted") })

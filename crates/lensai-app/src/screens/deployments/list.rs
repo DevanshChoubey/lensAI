@@ -4,13 +4,14 @@
 
 use super::words::{rollout_detail, rollout_label, rollout_tone, strategy_name};
 use super::{RowKey, State};
+use crate::screens::ns_cell::namespace_link;
 use crate::screens::pill::pill;
 use crate::screens::table::{self, Column, Sort, TableSpec};
-use crate::screens::{namespace_link, text_cell, text_cell_response};
+use crate::screens::{text_cell, text_cell_response};
 use crate::shell::ContentCtx;
 use crate::theme::Theme;
 use egui::{Align, Button, Layout, RichText, Ui, WidgetInfo, WidgetType, vec2};
-use lensai_core::{Action, DeploymentRow, NamespaceScope, ObjectRef, ResourceKind, age_since};
+use lensai_core::{Action, DeploymentRow, ObjectRef, ResourceKind, age_since};
 use std::cmp::{Ordering, Reverse};
 
 pub(super) const NAME: usize = 0;
@@ -125,7 +126,7 @@ pub(super) fn show(
         table::drop_optional(&mut columns);
     }
     if let Some(namespace) = columns.get_mut(NAMESPACE) {
-        namespace.enabled = matches!(ctx.view.scope, NamespaceScope::All);
+        namespace.enabled = ctx.view.scope.spans_namespaces();
     }
     let spec = TableSpec {
         id: "deployments-table",

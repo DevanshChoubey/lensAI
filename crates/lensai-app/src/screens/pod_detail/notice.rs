@@ -6,7 +6,7 @@ use super::{Read, ReadState};
 use crate::screens::states::{self, Tone};
 use crate::theme::{self, Theme};
 use egui::Ui;
-use lensai_core::{QueryError, QueryErrorKind, QueryResult, ResultScope, Snapshot};
+use lensai_core::{QueryError, QueryErrorKind, QueryResult, Snapshot};
 use std::time::SystemTime;
 
 /// The value of `read` when there is one; otherwise draws the state it is in and returns `None`.
@@ -28,12 +28,7 @@ pub(super) fn value_or_notice<'a, T>(
             None
         }
         ReadState::Done(QueryResult::Value(snapshot)) => {
-            match &snapshot.scope {
-                ResultScope::Complete => {}
-                ResultScope::Partial { missing } => {
-                    states::partial_notice(ui, theme, what, missing);
-                }
-            }
+            states::partial_notice(ui, theme, what, &snapshot.scope);
             Some(snapshot)
         }
         ReadState::Done(QueryResult::Unsupported { reason }) => {

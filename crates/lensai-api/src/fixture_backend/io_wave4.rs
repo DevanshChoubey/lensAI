@@ -195,7 +195,17 @@ fn unsupported<T>(reason: &str) -> QueryResult<T> {
     }
 }
 
+/// The rows of `namespace`, or all of them without one.
+pub(super) fn rows_of(
+    rows: Vec<lensai_core::KindRow>,
+    namespace: Option<&String>,
+) -> Vec<lensai_core::KindRow> {
+    rows.into_iter()
+        .filter(|r| in_namespace(namespace, r.namespace.as_ref()))
+        .collect()
+}
+
 /// A row's namespace matches the scope (`None` keeps every row).
-pub(super) fn in_namespace(namespace: Option<&String>, row: Option<&String>) -> bool {
+fn in_namespace(namespace: Option<&String>, row: Option<&String>) -> bool {
     namespace.is_none() || namespace == row
 }

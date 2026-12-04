@@ -146,7 +146,7 @@ pub(super) fn no_workloads(
     let place = if matches!(scope, NamespaceScope::All) {
         "all namespaces".to_owned()
     } else {
-        scope_words(scope).to_owned()
+        scope_words(scope)
     };
     states::card(
         ui,

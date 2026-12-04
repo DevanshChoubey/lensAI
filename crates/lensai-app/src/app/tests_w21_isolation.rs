@@ -117,7 +117,7 @@ fn a_namespace_picked_as_the_context_changes_does_not_scope_the_other_one() {
     pods(&mut h);
     h.get_by_label("Namespace scope: All namespaces").click();
     h.run_steps(4);
-    let row = h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "checkout");
+    let row = h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "checkout");
     let at = row.rect().center();
     click_and_switch(&mut h, at);
     let r = running(&mut h);

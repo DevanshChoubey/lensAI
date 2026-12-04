@@ -13,8 +13,8 @@ use super::raw_watch::{Converted, Key, run};
 use crate::backend::{BoxFuture, Repaint, Slot, WatchSink};
 use crate::topology::{Merged, Parts, SliceRow, host_of_env, merge_parts};
 use lensai_core::{
-    Clock, ContextId, EnvHostRef, IngressBackend, IngressInput, IngressRule, NamespaceScope,
-    PortRef, ResultScope, ServiceInput, Target, TopologyInputs, WorkloadInput, WorkloadKind,
+    Clock, ContextId, EnvHostRef, IngressBackend, IngressInput, IngressRule, PortRef, ReadScope,
+    ResultScope, ServiceInput, Target, TopologyInputs, WorkloadInput, WorkloadKind,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::api::apps::v1::{DaemonSet, Deployment, StatefulSet};
@@ -61,7 +61,7 @@ pub(super) fn watch_topology_inputs(
     cache: Arc<ClientCache>,
     clock: Arc<dyn Clock>,
     context: ContextId,
-    scope: NamespaceScope,
+    scope: ReadScope,
     sink: WatchSink<TopologyInputs>,
 ) -> BoxFuture {
     Box::pin(async move {
@@ -187,7 +187,7 @@ fn connecting(waiting: &[&'static str]) -> (TopologyInputs, ResultScope) {
 async fn watch<K, T>(
     cache: &ClientCache,
     context: &ContextId,
-    scope: &NamespaceScope,
+    scope: &ReadScope,
     kind: &str,
     convert: fn(&K) -> Converted<T>,
     sink: WatchSink<T>,
@@ -201,8 +201,8 @@ async fn watch<K, T>(
     T: Clone + Send + Sync + 'static,
 {
     let namespace = match scope {
-        NamespaceScope::All => None,
-        NamespaceScope::One(ns) => Some(ns.clone()),
+        ReadScope::All => None,
+        ReadScope::One(ns) => Some(ns.clone()),
     };
     let target = Target {
         context: context.clone(),

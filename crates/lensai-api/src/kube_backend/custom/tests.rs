@@ -5,7 +5,7 @@ use super::discover::{access_of, group_kinds, kind_of, serving_version};
 use super::table::{TableProblem, parse_table};
 use super::watch::list_path;
 use crate::kube_backend::access_review::Verdict;
-use lensai_core::{Access, Cell, CrdKind, NamespaceScope};
+use lensai_core::{Access, Cell, CrdKind, ReadScope};
 use lensai_kube::k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
 use lensai_kube::k8s_openapi::serde_json;
 use std::time::{Duration, UNIX_EPOCH};
@@ -284,17 +284,17 @@ fn list_urls_follow_the_api_conventions() {
     // all namespaces and cluster kinds without the namespaces segment, core group under /api.
     let namespaced = kind("example.test", "Certificate");
     assert_eq!(
-        list_path(&namespaced, &NamespaceScope::One("shop".to_owned())),
+        list_path(&namespaced, &ReadScope::One("shop".to_owned())),
         "/apis/example.test/v1/namespaces/shop/certificates"
     );
     assert_eq!(
-        list_path(&namespaced, &NamespaceScope::All),
+        list_path(&namespaced, &ReadScope::All),
         "/apis/example.test/v1/certificates"
     );
     let mut cluster = kind("example.test", "Issuer");
     cluster.namespaced = false;
     assert_eq!(
-        list_path(&cluster, &NamespaceScope::One("shop".to_owned())),
+        list_path(&cluster, &ReadScope::One("shop".to_owned())),
         "/apis/example.test/v1/issuers"
     );
 }

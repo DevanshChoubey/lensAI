@@ -14,7 +14,7 @@ use crate::kube_backend::convert::RowError;
 use crate::kube_backend::kinds::common::time_of;
 use crate::kube_backend::raw_watch::{Converted, pump};
 use futures::StreamExt;
-use lensai_core::{CrdKind, CustomObject, NamespaceScope, Target};
+use lensai_core::{CrdKind, CustomObject, ReadScope, Target};
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::kube::Api;
 use lensai_kube::kube::api::{ApiResource, DynamicObject, GroupVersionKind};
@@ -73,12 +73,12 @@ pub(in crate::kube_backend) fn convert(object: &DynamicObject) -> Converted<Cust
     (key, Ok(row))
 }
 
-fn target_of(context: &lensai_core::ContextId, crd: &CrdKind, scope: &NamespaceScope) -> Target {
+fn target_of(context: &lensai_core::ContextId, crd: &CrdKind, scope: &ReadScope) -> Target {
     Target {
         context: context.clone(),
         namespace: match (scope, crd.namespaced) {
-            (NamespaceScope::One(ns), true) => Some(ns.clone()),
-            (NamespaceScope::One(_) | NamespaceScope::All, _) => None,
+            (ReadScope::One(ns), true) => Some(ns.clone()),
+            (ReadScope::One(_) | ReadScope::All, _) => None,
         },
         kind: crd.kind.clone(),
         name: None,
@@ -90,7 +90,7 @@ pub(in crate::kube_backend) fn watch_objects(
     cache: Arc<ClientCache>,
     context: lensai_core::ContextId,
     crd: CrdKind,
-    scope: NamespaceScope,
+    scope: ReadScope,
     sink: WatchSink<CustomObject>,
 ) -> crate::backend::BoxFuture {
     Box::pin(async move {
@@ -107,8 +107,8 @@ pub(in crate::kube_backend) fn watch_objects(
             &crd.plural,
         );
         let api: Api<DynamicObject> = match (&scope, crd.namespaced) {
-            (NamespaceScope::One(ns), true) => Api::namespaced_with(client, ns, &resource),
-            (NamespaceScope::One(_) | NamespaceScope::All, _) => Api::all_with(client, &resource),
+            (ReadScope::One(ns), true) => Api::namespaced_with(client, ns, &resource),
+            (ReadScope::One(_) | ReadScope::All, _) => Api::all_with(client, &resource),
         };
         let stream = watcher::watcher(api, Config::default())
             .default_backoff()

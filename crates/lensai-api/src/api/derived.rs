@@ -67,10 +67,8 @@ impl Api {
             ("pods", sources.pods.map(|(_, scope)| scope)),
             ("deployments", sources.deployments.map(|(_, scope)| scope)),
         ] {
-            if let Some(NamespaceScope::One(ns)) = source {
-                inputs
-                    .narrowed
-                    .push(format!("{name}: only namespace {ns} was listed"));
+            if let Some(only) = source.and_then(only_listed) {
+                inputs.narrowed.push(format!("{name}: {only}"));
             }
         }
         assemble_problems(context, self.clock.now(), &inputs)
@@ -96,12 +94,25 @@ impl Api {
     ) -> Option<QueryResult<BTreeMap<String, u32>>> {
         match scope {
             NamespaceScope::All => derive(pods.latest(), pods_per_node),
-            NamespaceScope::One(ns) => Some(QueryResult::Unsupported {
+            NamespaceScope::One(_) | NamespaceScope::Several(_) => Some(QueryResult::Unsupported {
                 reason: format!(
-                    "pods per node need pods from every namespace; this list covers only {ns}"
+                    "pods per node need pods from every namespace; this list covers only {}",
+                    scope.names().join(", ")
                 ),
             }),
         }
+    }
+}
+
+/// What a list narrowed to some namespaces leaves out, in words; `None` for the whole cluster.
+fn only_listed(scope: &NamespaceScope) -> Option<String> {
+    match scope {
+        NamespaceScope::All => None,
+        NamespaceScope::One(ns) => Some(format!("only namespace {ns} was listed")),
+        NamespaceScope::Several(set) => Some(format!(
+            "only namespaces {} were listed",
+            set.names().join(", ")
+        )),
     }
 }
 
@@ -200,10 +211,9 @@ impl Gaps {
                 None
             }
             Input::Result(QueryResult::Value(snapshot)) => {
-                if let ResultScope::Partial { missing } = &snapshot.scope {
-                    self.missing
-                        .extend(missing.iter().map(|m| format!("{name}: {m}")));
-                }
+                let missing = snapshot.scope.missing().unwrap_or_default();
+                self.missing
+                    .extend(missing.iter().map(|m| format!("{name}: {m}")));
                 Some(Evidence {
                     rows: &snapshot.value,
                     freshness: snapshot.freshness,

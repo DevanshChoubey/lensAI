@@ -84,6 +84,14 @@ pub fn header_text<T>(result: Option<&QueryResult<T>>, opts: &FreshnessOpts<'_>)
             note: None,
         };
     }
+    if full.kind == LineKind::Part {
+        return HeaderText {
+            kind: LineKind::Part,
+            lead: full.lead,
+            tail: full.rest,
+            note: None,
+        };
+    }
     match result {
         Some(QueryResult::Value(snapshot)) => match snapshot.freshness {
             Freshness::Live => HeaderText {
@@ -144,7 +152,7 @@ pub fn header_text<T>(result: Option<&QueryResult<T>>, opts: &FreshnessOpts<'_>)
 fn tone(palette: &Palette, kind: LineKind) -> Color32 {
     match kind {
         LineKind::Live => palette.ok,
-        LineKind::Stale | LineKind::ConnectingSlow => palette.warn,
+        LineKind::Stale | LineKind::Part | LineKind::ConnectingSlow => palette.warn,
         LineKind::Down => palette.bad,
         LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting | LineKind::Rereading => {
             palette.ink_2
@@ -159,7 +167,7 @@ fn pill_tail(text: &HeaderText, compact: bool) -> &str {
         .tail
         .trim_start_matches(['\u{b7}', ' '])
         .starts_with(|c: char| c.is_ascii_digit());
-    if text.kind == LineKind::Live && counted && !compact {
+    if matches!(text.kind, LineKind::Live | LineKind::Part) && counted && !compact {
         &text.tail
     } else {
         ""
@@ -228,7 +236,11 @@ pub(super) fn draw_state(
         LineKind::Connecting | LineKind::ConnectingSlow | LineKind::Stale | LineKind::Rereading => {
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
-        LineKind::Live | LineKind::Snapshot | LineKind::Down | LineKind::Unsupported => {}
+        LineKind::Live
+        | LineKind::Part
+        | LineKind::Snapshot
+        | LineKind::Down
+        | LineKind::Unsupported => {}
     }
     row.min_rect().left()
 }
@@ -242,7 +254,7 @@ fn paint_dot(ui: &Ui, palette: &Palette, kind: LineKind, centre: Pos2) {
             painter.circle_filled(centre, 6.0, palette.ok_soft);
             painter.circle_filled(centre, 3.5, palette.ok);
         }
-        LineKind::Stale | LineKind::ConnectingSlow => {
+        LineKind::Stale | LineKind::Part | LineKind::ConnectingSlow => {
             painter.circle_filled(centre, 3.5, palette.warn);
         }
         LineKind::Down => {
@@ -298,6 +310,7 @@ mod tests {
             now,
             zone: ClockZone::Utc,
             what: "15 pods",
+            rows: "pods",
             connecting_since: since,
             reduce_motion: true,
             partial_note: partial,

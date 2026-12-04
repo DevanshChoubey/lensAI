@@ -4,6 +4,7 @@
 //! Nothing here decides anything about the cluster (rule C5): it joins names, counts and reasons
 //! the engine already chose into words.
 
+pub(super) use crate::shell::join_and;
 use lensai_core::{
     CapNotice, MissingKind, MissingNode, NamespaceScope, NodeKind, QueryErrorKind, TopologyView,
 };
@@ -14,15 +15,6 @@ pub(super) fn plural(kind: &str) -> String {
         format!("{kind}es")
     } else {
         format!("{kind}s")
-    }
-}
-
-/// "A", "A and B", "A, B and C".
-pub(super) fn join_and(items: &[String]) -> String {
-    match items {
-        [] => String::new(),
-        [one] => one.clone(),
-        [init @ .., last] => format!("{} and {last}", init.join(", ")),
     }
 }
 
@@ -45,7 +37,7 @@ pub(super) fn why(kind: QueryErrorKind) -> &'static str {
 pub(super) fn scope_phrase(scope: &NamespaceScope) -> String {
     match scope {
         NamespaceScope::All => "all namespaces".to_owned(),
-        NamespaceScope::One(name) => name.clone(),
+        NamespaceScope::One(_) | NamespaceScope::Several(_) => crate::shell::scope_label(scope),
     }
 }
 

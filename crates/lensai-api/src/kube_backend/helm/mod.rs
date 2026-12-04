@@ -45,9 +45,9 @@ use crate::backend::BoxFuture;
 use crate::helm::{release_error, release_target};
 use crate::reveal::RevealPermission;
 use lensai_core::{
-    ContextId, HelmBlock, HelmInfo, HelmOp, NamespaceScope, PlanChanges, QueryError,
-    QueryErrorKind, QueryResult, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow,
-    SecretValue, Target,
+    ContextId, HelmBlock, HelmInfo, HelmOp, PlanChanges, QueryError, QueryErrorKind, QueryResult,
+    ReadScope, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, SecretValue,
+    Target,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::api::core::v1::{Namespace, Secret};
@@ -133,7 +133,7 @@ fn newest_unreadable(release: &ReleaseRef, revision: i64, why: &str) -> QueryErr
 pub(in crate::kube_backend) fn list_releases(
     cache: Arc<ClientCache>,
     context: ContextId,
-    scope: NamespaceScope,
+    scope: ReadScope,
 ) -> BoxFuture<QueryResult<ReleaseList>> {
     Box::pin(async move {
         let by_ns = |ns: Option<String>| {
