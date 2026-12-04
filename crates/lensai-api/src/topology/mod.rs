@@ -29,7 +29,7 @@ pub(crate) use merge::{Merged, Parts, SliceRow, merge_parts};
 use lensai_core::{NamespaceScope, TopologyInputs, TopologyNode, TopologyOutcome, TopologyView};
 
 /// The workload kinds, as `MissingKind::kind` names them.
-const WORKLOAD_KINDS: [&str; 3] = ["Deployment", "StatefulSet", "DaemonSet"];
+pub(crate) const WORKLOAD_KINDS: [&str; 3] = ["Deployment", "StatefulSet", "DaemonSet"];
 
 /// The order nodes are kept and laid out in: kind rank, namespace, name, port, then id.
 pub(crate) fn sort_key(node: &TopologyNode) -> (u8, &str, &str, Option<u16>, &str) {
@@ -59,7 +59,8 @@ pub fn topology_view(inputs: &TopologyInputs, scope: &NamespaceScope) -> Topolog
         };
     }
     let unreadable = |kind: &str| inputs.missing.iter().any(|m| m.kind == kind);
-    if WORKLOAD_KINDS.iter().all(|kind| unreadable(kind)) {
+    // Workloads beside an unreadable kind come from another namespace of several.
+    if inputs.workloads.is_empty() && WORKLOAD_KINDS.iter().all(|kind| unreadable(kind)) {
         return TopologyOutcome::NoAccess {
             kinds: inputs.missing.clone(),
         };

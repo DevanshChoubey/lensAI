@@ -5,8 +5,8 @@ use super::fixture_epoch;
 use crate::backend::BoxFuture;
 use lensai_core::{
     AdmissionDetail, AdmissionKind, AdmissionKindState, AdmissionRow, ContextId, GatewayDetail,
-    GatewayKind, GatewayKindState, GatewayRow, KindServed, NamespaceScope, QueryError,
-    QueryErrorKind, QueryResult, ResultScope, ServiceRoute, Snapshot, Target, service_routes,
+    GatewayKind, GatewayKindState, GatewayRow, KindServed, QueryError, QueryErrorKind, QueryResult,
+    ReadScope, ResultScope, ServiceRoute, Snapshot, Target, service_routes,
 };
 
 /// The seven Wave 13 trait methods of the fixture backend, kept here so `fixture_backend.rs`
@@ -24,7 +24,7 @@ macro_rules! net_backend_methods {
             &self,
             context: &lensai_core::ContextId,
             kind: lensai_core::GatewayKind,
-            scope: lensai_core::NamespaceScope,
+            scope: lensai_core::ReadScope,
         ) -> $crate::backend::BoxFuture<lensai_core::QueryResult<Vec<lensai_core::GatewayRow>>> {
             net::ready(self.net_of(context, kind.kind_name(), |n| n.list_gateway(kind, &scope)))
         }
@@ -150,7 +150,7 @@ impl NetScenario {
     pub(super) fn list_gateway(
         &self,
         kind: GatewayKind,
-        scope: &NamespaceScope,
+        scope: &ReadScope,
     ) -> QueryResult<Vec<GatewayRow>> {
         if let Err(reason) = served(kind, self.gateway_kinds.as_deref()) {
             return QueryResult::Unsupported { reason };
@@ -160,10 +160,8 @@ impl NetScenario {
             .iter()
             .filter(|d| d.row.kind == kind)
             .filter(|d| match scope {
-                NamespaceScope::All => true,
-                NamespaceScope::One(ns) => {
-                    !kind.namespaced() || d.row.namespace.as_ref() == Some(ns)
-                }
+                ReadScope::All => true,
+                ReadScope::One(ns) => !kind.namespaced() || d.row.namespace.as_ref() == Some(ns),
             })
             .map(|d| d.row.clone())
             .collect();

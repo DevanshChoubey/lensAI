@@ -16,8 +16,8 @@ use lensai_api::{
 use lensai_core::{
     Action, ActionOutcome, ApiGroupKinds, ContextId, CrdKind, CustomList, DeploymentRow, DryRun,
     EventRow, KindDetail, KindRow, MetricQuery, MetricRange, MetricTarget, MetricsSource,
-    NamespaceRow, NamespaceScope, NodeRow, NodeUsage, ObjectRef, PodDetail, PodRow,
-    PrometheusCandidate, PrometheusEndpoint, QueryError, QueryErrorKind, QueryResult, ResourceKind,
+    NamespaceRow, NodeRow, NodeUsage, ObjectRef, PodDetail, PodRow, PrometheusCandidate,
+    PrometheusEndpoint, QueryError, QueryErrorKind, QueryResult, ReadScope, ResourceKind,
     SecretRow, Settings, Target,
 };
 use std::sync::Arc;
@@ -239,7 +239,7 @@ impl ClusterBackend for Rigged {
         &self,
         context: ContextId,
         kind: ResourceKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<KindRow>,
     ) -> BoxFuture {
         self.inner.watch_kind(context, kind, scope, sink)
@@ -250,7 +250,7 @@ impl ClusterBackend for Rigged {
     fn watch_secrets(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<SecretRow>,
     ) -> BoxFuture {
         self.inner.watch_secrets(context, scope, sink)
@@ -265,7 +265,7 @@ impl ClusterBackend for Rigged {
         &self,
         context: ContextId,
         crd: CrdKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<CustomList>,
     ) -> BoxFuture {
         self.inner.watch_custom(context, crd, scope, sink)
@@ -306,7 +306,7 @@ impl ClusterBackend for Rigged {
     fn watch_pods(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture {
         self.inner.watch_pods(context, scope, sink)
@@ -340,7 +340,7 @@ impl ClusterBackend for Rigged {
     fn watch_events(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
@@ -349,7 +349,7 @@ impl ClusterBackend for Rigged {
     fn watch_deployments(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture {
         self.inner.watch_deployments(context, scope, sink)

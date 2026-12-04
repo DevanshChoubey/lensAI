@@ -14,9 +14,8 @@ use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec, matches_any};
 use egui::Ui;
 use lensai_api::ChangeKind;
-use lensai_core::{
-    FluxDetail, FluxReady, FluxRow, NamespaceScope, OperatorFamily, QueryResult, Reported,
-};
+use lensai_core::{FluxDetail, FluxReady, FluxRow, OperatorFamily, QueryResult, Reported};
+use std::time::SystemTime;
 
 const ICON: &str = egui_phosphor::regular::ARROWS_CLOCKWISE;
 
@@ -38,10 +37,7 @@ pub(super) fn show(
         .to_owned();
     let (items, refusals, waiting) = merged(feed);
     let started = feed.flux.iter().find_map(|(_, l)| l.started);
-    let first = feed.flux.first().and_then(|(_, l)| l.result);
-    // The oldest rows kept for a refresh: the line says when the list was last read in full.
-    ctx.set_reading_again(feed.flux.iter().filter_map(|(_, l)| l.reading_again).min());
-    ctx.list_freshness_line(ui, first, ("Flux resource", "Flux resources"), started);
+    freshness(ui, ctx, feed, (items.len(), waiting), started);
     ui.add_space(12.0);
     if items.is_empty() {
         if waiting {
@@ -109,6 +105,29 @@ pub(super) fn show(
     );
 }
 
+/// One line for every kind: the first one read in part, when there is one, with the rows of all.
+fn freshness(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    feed: &OpsFeed<'_>,
+    (rows, waiting): (usize, bool),
+    started: Option<SystemTime>,
+) {
+    let partly = |r: &&QueryResult<Vec<FluxRow>>| states::is_partial(Some(r));
+    let mut results = feed.flux.iter().filter_map(|(_, l)| l.result);
+    let first = results
+        .find(partly)
+        .or_else(|| feed.flux.first().and_then(|(_, l)| l.result));
+    // The oldest rows kept for a refresh: the line says when the list was last read in full.
+    ctx.set_reading_again(feed.flux.iter().filter_map(|(_, l)| l.reading_again).min());
+    let what = match rows {
+        _ if waiting || first.is_none() => "Flux resources".to_owned(),
+        1 => "1 Flux resource".to_owned(),
+        n => format!("{n} Flux resources"),
+    };
+    ctx.counted_freshness_line(ui, first, (&what, "Flux resources"), started);
+}
+
 /// The list's columns: the mock's, with Namespace after Kind (hidden first when narrow).
 fn columns() -> Vec<crate::screens::table::Column> {
     vec![
@@ -131,7 +150,7 @@ fn filter_field<'a>(
     items: &[&'a FluxRow],
 ) -> Vec<&'a FluxRow> {
     let filter = ctx.filter().to_owned();
-    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let by_namespace = ctx.view.scope.spans_namespaces();
     let shown: Vec<&FluxRow> = items
         .iter()
         .copied()
@@ -339,7 +358,12 @@ fn merged<'a>(feed: &OpsFeed<'a>) -> (Vec<&'a FluxRow>, Vec<String>, bool) {
     for (kind, listing) in &feed.flux {
         match states::classify(listing.result) {
             states::Body::Connecting => waiting = true,
-            states::Body::Rows { rows, .. } => items.extend(rows.iter()),
+            states::Body::Rows { rows, missing, .. } => {
+                items.extend(rows.iter());
+                let missing = missing.and_then(lensai_core::ResultScope::missing);
+                let of = |what| format!("{}: {what}", kind.kind_name());
+                refusals.extend(missing.unwrap_or_default().into_iter().map(of));
+            }
             states::Body::Forbidden(error) | states::Body::Failed(error) => {
                 refusals.push(format!("{}: {}", kind.kind_name(), error.message));
             }

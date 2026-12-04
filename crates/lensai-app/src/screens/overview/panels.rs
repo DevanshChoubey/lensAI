@@ -12,8 +12,7 @@ use crate::shell::{ClockZone, format_hms};
 use crate::theme::{self, Palette, Theme};
 use egui::{RichText, Sense, Ui, WidgetInfo, WidgetType};
 use lensai_core::{
-    CountState, EventRow, KindCount, Overview, Problem, QueryResult, ResultScope, Tone,
-    sanitize_log_text,
+    CountState, EventRow, KindCount, Overview, Problem, QueryResult, Tone, sanitize_log_text,
 };
 
 const ROW: f32 = 46.0;
@@ -26,7 +25,7 @@ fn quiet(ui: &mut Ui, p: &Palette, text: &str) {
 /// Whether the Overview's result covers everything it was asked for.
 fn is_partial(overview: &QueryResult<Overview>) -> bool {
     match overview {
-        QueryResult::Value(snapshot) => matches!(snapshot.scope, ResultScope::Partial { .. }),
+        QueryResult::Value(snapshot) => snapshot.scope.is_partial(),
         QueryResult::Unsupported { .. } | QueryResult::Error(_) => true,
     }
 }

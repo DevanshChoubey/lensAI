@@ -30,9 +30,9 @@ use lensai_api::{
 };
 use lensai_core::{
     Action, ActionOutcome, ContextId, DeploymentRow, DryRun, EventRow, ForwardedPod, MetricQuery,
-    MetricRange, MetricTarget, MetricsSource, NamespaceRow, NamespaceScope, NodeRow, ObjectRef,
-    PodDetail, PodRow, PortForwardAccess, PrometheusCandidate, PrometheusEndpoint, QueryError,
-    QueryErrorKind, QueryResult, ReplacedPod, Settings, Target,
+    MetricRange, MetricTarget, MetricsSource, NamespaceRow, NodeRow, ObjectRef, PodDetail, PodRow,
+    PortForwardAccess, PrometheusCandidate, PrometheusEndpoint, QueryError, QueryErrorKind,
+    QueryResult, ReadScope, ReplacedPod, Settings, Target,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -535,7 +535,7 @@ impl ClusterBackend for Gate {
     fn watch_pods(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture {
         self.inner.watch_pods(context, scope, sink)
@@ -569,7 +569,7 @@ impl ClusterBackend for Gate {
     fn watch_events(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
@@ -578,7 +578,7 @@ impl ClusterBackend for Gate {
     fn watch_deployments(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture {
         self.inner.watch_deployments(context, scope, sink)

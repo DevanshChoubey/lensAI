@@ -205,7 +205,8 @@ fn outcome_of(
         QueryResult::Value(snapshot) => snapshot
             .value
             .first()
-            .map(|inputs| lensai_api::topology_view(inputs, scope)),
+            // A namespace that did not answer is not searched, so it cannot have "no workloads".
+            .map(|inputs| lensai_api::topology_view(inputs, &snapshot.scope.answered_of(scope))),
         QueryResult::Unsupported { .. } | QueryResult::Error(_) => None,
     }
 }

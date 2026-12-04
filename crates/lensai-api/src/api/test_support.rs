@@ -12,7 +12,7 @@ use crate::fixture_backend::{
 use crate::logs::{LogRequest, LogSink};
 use lensai_core::{
     Action, ActionOutcome, ContextId, ContextInfo, DeploymentRow, DryRun, EventRow, NamespaceRow,
-    NamespaceScope, NodeRow, ObjectRef, PodDetail, PodRow, QueryError, QueryResult, ResourceKind,
+    NodeRow, ObjectRef, PodDetail, PodRow, QueryError, QueryResult, ReadScope, ResourceKind,
     ResultScope,
 };
 use std::collections::BTreeMap;
@@ -29,6 +29,18 @@ impl Drop for DropFlag {
     }
 }
 
+/// Takes one Pods watch off the list of the running ones when dropped.
+struct Running(Arc<Mutex<Vec<ReadScope>>>, ReadScope);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let mut live = self.0.lock().unwrap();
+        if let Some(at) = live.iter().position(|s| *s == self.1) {
+            live.remove(at);
+        }
+    }
+}
+
 /// Delegates everything to a [`FixtureBackend`] and records what the gate let through.
 pub(super) struct Spy {
     inner: FixtureBackend,
@@ -40,6 +52,8 @@ pub(super) struct Spy {
     pub(super) versions: Mutex<Vec<String>>,
     /// Set when a log stream's backend future is dropped.
     pub(super) log_future_dropped: Arc<AtomicBool>,
+    /// The scopes of the Pods watches that run now, in the order they started.
+    pub(super) live_pods: Arc<Mutex<Vec<ReadScope>>>,
     /// Counts of the Wave 5 calls the gate let through.
     pub(super) wave5: Wave5Calls,
 }
@@ -173,10 +187,16 @@ impl ClusterBackend for Spy {
     fn watch_pods(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture {
-        self.inner.watch_pods(context, scope, sink)
+        self.live_pods.lock().unwrap().push(scope.clone());
+        let running = Running(Arc::clone(&self.live_pods), scope.clone());
+        let fut = self.inner.watch_pods(context, scope, sink);
+        Box::pin(async move {
+            let _running = running;
+            fut.await;
+        })
     }
 
     fn prepare(
@@ -218,7 +238,7 @@ impl ClusterBackend for Spy {
     fn watch_events(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
@@ -228,7 +248,7 @@ impl ClusterBackend for Spy {
     fn watch_deployments(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture {
         self.inner.watch_deployments(context, scope, sink)
@@ -295,6 +315,7 @@ pub(super) fn api_with(behavior: &ActionBehavior, logs: Vec<LogStep>) -> (Api, A
         reveals: AtomicUsize::new(0),
         versions: Mutex::new(Vec::new()),
         log_future_dropped: Arc::new(AtomicBool::new(false)),
+        live_pods: Arc::default(),
         wave5: Wave5Calls::default(),
     });
     (
@@ -351,6 +372,7 @@ pub(super) fn api_with_secrets(reveal: &RevealBehavior) -> (Api, Arc<Spy>) {
         reveals: AtomicUsize::new(0),
         versions: Mutex::new(Vec::new()),
         log_future_dropped: Arc::new(AtomicBool::new(false)),
+        live_pods: Arc::default(),
         wave5: Wave5Calls::default(),
     });
     (
@@ -368,6 +390,7 @@ pub(super) fn api_over_fixture(inner: FixtureBackend) -> (Api, Arc<Spy>) {
         reveals: AtomicUsize::new(0),
         versions: Mutex::new(Vec::new()),
         log_future_dropped: Arc::new(AtomicBool::new(false)),
+        live_pods: Arc::default(),
         wave5: Wave5Calls::default(),
     });
     (

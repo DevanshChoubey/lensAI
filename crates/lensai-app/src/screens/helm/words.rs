@@ -88,10 +88,10 @@ fn read_again(row: Option<&ReleaseRow>) -> String {
 }
 
 /// "any namespace" or the namespace, as the mock's `S.ns.length?S.ns.join(", "):"any namespace"`.
-pub(super) fn scope_phrase(scope: &NamespaceScope) -> &str {
+pub(super) fn scope_phrase(scope: &NamespaceScope) -> String {
     match scope {
-        NamespaceScope::All => "any namespace",
-        NamespaceScope::One(name) => name,
+        NamespaceScope::All => "any namespace".to_owned(),
+        NamespaceScope::One(_) | NamespaceScope::Several(_) => crate::shell::scope_label(scope),
     }
 }
 

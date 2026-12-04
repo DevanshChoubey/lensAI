@@ -100,7 +100,7 @@ impl Api {
         sources: &OverviewSources<'_>,
     ) -> Option<QueryResult<Overview>> {
         let narrowed =
-            |scope: Option<&NamespaceScope>| matches!(scope, Some(NamespaceScope::One(_)));
+            |scope: Option<&NamespaceScope>| scope.is_some_and(NamespaceScope::is_narrowed);
         let latest = Latest {
             pods: sources.pods.map(|(w, _)| w.latest()),
             deployments: sources.deployments.map(|(w, _)| w.latest()),
@@ -116,6 +116,13 @@ impl Api {
         let pods_narrowed = narrowed(sources.pods.map(|(_, s)| s));
         let deployments_narrowed = narrowed(sources.deployments.map(|(_, s)| s));
         let secrets_narrowed = narrowed(sources.secrets.map(|(_, s)| s));
+        let problems_narrowed = [
+            ("pods", sources.pods.map(|(_, s)| s)),
+            ("deployments", sources.deployments.map(|(_, s)| s)),
+        ]
+        .into_iter()
+        .filter_map(|(name, scope)| Some(format!("{name}: {}", only_some(scope?)?)))
+        .collect();
         let inputs = Inputs {
             pods: input(latest.pods.as_ref()),
             deployments: input(latest.deployments.as_ref()),
@@ -130,10 +137,22 @@ impl Api {
             pods_narrowed,
             deployments_narrowed,
             secrets_narrowed,
+            problems_narrowed,
             metrics: sources.metrics,
             version: sources.version,
         };
         assemble_overview(context, self.clock.now(), &inputs)
+    }
+}
+
+/// How many namespaces a narrowed list covers, in words; `None` for the whole cluster.
+fn only_some(scope: &NamespaceScope) -> Option<String> {
+    match scope {
+        NamespaceScope::All => None,
+        NamespaceScope::One(_) => Some("only one namespace was listed".to_owned()),
+        NamespaceScope::Several(set) => {
+            Some(format!("only {} namespaces were listed", set.names().len()))
+        }
     }
 }
 
@@ -148,6 +167,8 @@ pub(super) struct Inputs<'a> {
     pub(super) pods_narrowed: bool,
     pub(super) deployments_narrowed: bool,
     pub(super) secrets_narrowed: bool,
+    /// What the problems leave out because only some namespaces were listed, in words.
+    pub(super) problems_narrowed: Vec<String>,
     pub(super) metrics: Option<&'a QueryResult<Vec<NodeUsage>>>,
     pub(super) version: Option<&'a QueryResult<String>>,
 }
@@ -213,28 +234,18 @@ struct FromProblems {
 
 /// Runs the problem engine over the shared inputs. `None` while nothing has answered yet.
 fn problems_of(context: &ContextId, now: SystemTime, inputs: &Inputs<'_>) -> Option<FromProblems> {
-    let mut narrowed = Vec::new();
-    if inputs.pods_narrowed {
-        narrowed.push("pods: only one namespace was listed".to_owned());
-    }
-    if inputs.deployments_narrowed {
-        narrowed.push("deployments: only one namespace was listed".to_owned());
-    }
     let problem_inputs = super::derived::Inputs {
         pods: reborrow(&inputs.pods),
         deployments: reborrow(&inputs.deployments),
         nodes: reborrow(&inputs.nodes),
         events: reborrow(&inputs.events),
-        narrowed,
+        narrowed: inputs.problems_narrowed.clone(),
     };
     Some(match assemble_problems(context, now, &problem_inputs)? {
         QueryResult::Value(snapshot) => FromProblems {
             attention: snapshot.value.into_iter().take(SHOWN).collect(),
             freshness: snapshot.freshness,
-            missing: match snapshot.scope {
-                ResultScope::Complete => Vec::new(),
-                ResultScope::Partial { missing } => missing,
-            },
+            missing: snapshot.scope.missing().unwrap_or_default(),
         },
         QueryResult::Unsupported { reason } => FromProblems {
             attention: Vec::new(),

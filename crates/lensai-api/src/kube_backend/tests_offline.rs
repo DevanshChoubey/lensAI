@@ -7,8 +7,8 @@ use super::test_support::{FixedClock, KUBECONFIG, scratch, sink, write_kubeconfi
 use crate::backend::ClusterBackend;
 use crate::logs::{LogRequest, LogStream};
 use lensai_core::{
-    Action, ActionOutcome, ContextId, DeploymentRow, NamespaceScope, NodeRow, ObjectRef,
-    QueryError, QueryErrorKind, QueryResult, ResourceKind, StreamState,
+    Action, ActionOutcome, ContextId, DeploymentRow, NodeRow, ObjectRef, QueryError,
+    QueryErrorKind, QueryResult, ReadScope, ResourceKind, StreamState,
 };
 use lensai_core::{Clock, SystemClock};
 use std::sync::Arc;
@@ -87,7 +87,7 @@ async fn the_events_watch_fails_typed() {
     backend
         .watch_events(
             missing(),
-            NamespaceScope::One("shop".to_owned()),
+            ReadScope::One("shop".to_owned()),
             Some(pod()),
             sink,
         )
@@ -210,11 +210,7 @@ async fn the_deployment_and_node_watches_fail_typed() {
     let (backend, dir) = backend("offline-wave3-watches");
     let (deployments, deployment_slot) = sink::<DeploymentRow>();
     backend
-        .watch_deployments(
-            missing(),
-            NamespaceScope::One("shop".to_owned()),
-            deployments,
-        )
+        .watch_deployments(missing(), ReadScope::One("shop".to_owned()), deployments)
         .await;
     let (nodes, node_slot) = sink::<NodeRow>();
     backend.watch_nodes(missing(), nodes).await;
