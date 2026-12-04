@@ -3,23 +3,14 @@
 
 use super::merge::merge_lists;
 use super::reads::stamp_snapshot;
+use super::several::namespaces_of;
 use super::{Api, Ticket, Watch};
-use crate::backend::{Repaint, Slot, WatchSink};
+use crate::backend::{Repaint, Slot};
 use lensai_core::{
     ApiGroupKinds, ContextId, CrdKind, CustomList, KindDetail, KindList, KindRow, NamespaceScope,
     NodeUsage, ObjectRef, QueryResult, ResourceKind, SecretRow,
 };
 use std::sync::{Arc, Mutex, PoisonError};
-
-/// The scope a kind is watched in: a cluster-scoped kind has no namespace to narrow by, so it is
-/// always watched in full (a namespace scope would hide every row of it).
-fn scope_for(kind: ResourceKind, scope: NamespaceScope) -> NamespaceScope {
-    if kind.is_namespaced() {
-        scope
-    } else {
-        NamespaceScope::All
-    }
-}
 
 impl Api {
     /// Starts watching one generic list in `scope`. Dropping the [`Watch`] stops it.
@@ -36,16 +27,13 @@ impl Api {
     ) -> Watch<KindRow> {
         match list.kinds() {
             [kind] => {
-                let scope = scope_for(*kind, scope);
-                let slot = Slot::new();
-                let sink = self.sink(&slot);
+                let scope = namespaces_of(kind.is_namespaced(), scope);
                 let span = tracing::info_span!(
                     "watch", kind = %kind, context = %context, scope = ?scope
                 );
-                let fut = self
-                    .backend
-                    .watch_kind(context.clone(), *kind, scope, sink.clone());
-                self.spawn_watch(slot, sink, fut, span)
+                self.watch_scope(scope, &span, |read, sink| {
+                    self.backend.watch_kind(context.clone(), *kind, read, sink)
+                })
             }
             kinds => self.watch_merged(context, kinds, &scope),
         }
@@ -80,19 +68,15 @@ impl Api {
         };
         let mut tasks = Vec::new();
         for (kind, slot) in parts.iter() {
-            let sink = WatchSink::new(
-                Arc::clone(slot),
-                Arc::clone(&self.clock),
-                Arc::clone(&repaint),
-            );
             let span = tracing::info_span!(
                 "watch", kind = %kind, context = %context, scope = ?scope
             );
-            let scope = scope_for(*kind, scope.clone());
-            let fut = self
-                .backend
-                .watch_kind(context.clone(), *kind, scope, sink.clone());
-            tasks.extend(self.spawn_watch_task(sink, fut, span));
+            let scope = namespaces_of(kind.is_namespaced(), scope.clone());
+            tasks.extend(
+                self.watch_scope_into(slot, &repaint, (scope, &span), |read, sink| {
+                    self.backend.watch_kind(context.clone(), *kind, read, sink)
+                }),
+            );
         }
         Watch { slot: outer, tasks }
     }
@@ -127,14 +111,11 @@ impl Api {
     /// Starts watching secrets in `scope`: names, types and key sizes, never values (rule D7).
     /// Dropping the [`Watch`] stops it.
     pub fn watch_secrets(&self, context: &ContextId, scope: NamespaceScope) -> Watch<SecretRow> {
-        let slot = Slot::new();
-        let sink = self.sink(&slot);
         let span =
             tracing::info_span!("watch", kind = "Secret", context = %context, scope = ?scope);
-        let fut = self
-            .backend
-            .watch_secrets(context.clone(), scope, sink.clone());
-        self.spawn_watch(slot, sink, fut, span)
+        self.watch_scope(scope, &span, |read, sink| {
+            self.backend.watch_secrets(context.clone(), read, sink)
+        })
     }
 
     /// Reads one secret's metadata (never values). A snapshot taken when the read finished.
@@ -173,15 +154,14 @@ impl Api {
         crd: CrdKind,
         scope: NamespaceScope,
     ) -> Watch<CustomList> {
-        let slot = Slot::new();
-        let sink = self.sink(&slot);
+        let scope = namespaces_of(crd.namespaced, scope);
         let span = tracing::info_span!(
             "watch", kind = %crd.kind, group = %crd.group, context = %context, scope = ?scope
         );
-        let fut = self
-            .backend
-            .watch_custom(context.clone(), crd, scope, sink.clone());
-        self.spawn_watch(slot, sink, fut, span)
+        self.watch_scope(scope, &span, move |read, sink| {
+            self.backend
+                .watch_custom(context.clone(), crd.clone(), read, sink)
+        })
     }
 
     /// Reads node usage from the metrics API. A snapshot taken when the read finished (rule

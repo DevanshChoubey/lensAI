@@ -6,15 +6,15 @@
 //! 30 s, later than lensAI's 10 s `QUERY_TIMEOUT`. The tests use a fake API server whose proxy
 //! route hangs and a paused clock, so the 10 s run out at once.
 
-use super::prometheus::{ForwardMemory, check};
+use super::prometheus::{ForwardMemory, RangeAsk, check, query_range};
 use super::test_support::FixedClock;
 use lensai_core::{
-    ContextId, MetricsSourceStatus, MetricsTransport, PortForwardAccess, PrometheusEndpoint,
-    PrometheusFlavour, QueryResult,
+    ContextId, MetricQuery, MetricRange, MetricTarget, MetricsSourceStatus, MetricsTransport,
+    PortForwardAccess, PrometheusEndpoint, PrometheusFlavour, QueryResult,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::prometheus::QUERY_TIMEOUT;
-use lensai_kube::test_support::fake_api_stalling;
+use lensai_kube::test_support::{fake_api, fake_api_stalling};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
@@ -95,4 +95,55 @@ async fn no_answer_in_the_limit_does_not_offer_port_forward_when_the_review_deni
         }
     );
     assert!(!status.offers_port_forward());
+}
+
+/// A node's CPU from a Prometheus that has node-exporter series with a `node` label only when
+/// `labelled`; with the queries it was sent.
+async fn node_cpu(labelled: bool) -> (Option<i64>, Vec<String>) {
+    let (client, seen) = fake_api(move |request| {
+        let by_pod = request.query.contains("kube_pod_info");
+        let result = if labelled == by_pod {
+            json!([])
+        } else {
+            json!([{ "metric": {}, "values": [[1_800_000_000, "1.5"]] }])
+        };
+        json!({ "status": "success", "data": { "resultType": "matrix", "result": result } })
+    });
+    let cache = ClientCache::new(std::path::PathBuf::from("/nonexistent/kubeconfig"));
+    cache.preload("staging-eu", client).await;
+    let result = query_range(
+        cache,
+        Arc::new(FixedClock),
+        ForwardMemory::default(),
+        &ContextId("staging-eu".to_owned()),
+        endpoint(),
+        RangeAsk {
+            query: MetricQuery::CpuUsed,
+            target: MetricTarget::Node("node-a1".to_owned()),
+            range: MetricRange::Hour1,
+        },
+    )
+    .await;
+    let QueryResult::Value(reply) = result else {
+        panic!("{result:?}");
+    };
+    let value = reply.value.answer.series.first();
+    let value = value.and_then(|s| s.points.first()).map(|p| p.value);
+    let queries = seen.lock().map_or_else(
+        |_| Vec::new(),
+        |s| s.iter().map(|r| r.query.clone()).collect(),
+    );
+    (value, queries)
+}
+
+// provenance: derived. 1.5 cores is 1500 millicores. kube-prometheus-stack's node-exporter series
+// have no `node` label, so the first answer is empty and the chart is asked for by pod.
+#[tokio::test]
+async fn a_node_chart_without_node_labels_is_read_by_the_exporters_pod() {
+    let (value, queries) = node_cpu(false).await;
+    assert_eq!(value, Some(1500));
+    assert_eq!(queries.len(), 2);
+    let (value, queries) = node_cpu(true).await;
+    assert_eq!(value, Some(1500));
+    assert_eq!(queries.len(), 1, "the label answers: nothing more is asked");
 }

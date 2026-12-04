@@ -847,6 +847,12 @@ fn exporter_rows(view: &MetricsSourceView) -> Vec<(String, String)> {
         .map(|e| {
             let state = if e.scraped {
                 format!("Scraped: {}", e.metric)
+            } else if let Some(count) = e.unplaced {
+                format!(
+                    "Scraped, but not usable: {} has {count} series and none says which node it \
+                     is about",
+                    e.metric
+                )
             } else {
                 format!("Not scraped: {} has no series", e.metric)
             };

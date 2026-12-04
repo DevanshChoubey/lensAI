@@ -13,8 +13,8 @@ use super::{Scenario, Step, no_script, run, scope_namespace, target, unknown_con
 use crate::backend::{BoxFuture, WatchSink};
 use lensai_core::{
     Access, ActionOutcome, ContextId, CrdKind, CrdSeen, CustomObject, DryRun, GatedPatchTarget,
-    NamespaceScope, ObjectMarks, OperatorFamily, OperatorPresence, OperatorStatus, QueryError,
-    QueryErrorKind, QueryResult, RawArgoSecret, ResourceKind, ResultScope, TrackingKnowledge,
+    ObjectMarks, OperatorFamily, OperatorPresence, OperatorStatus, QueryError, QueryErrorKind,
+    QueryResult, RawArgoSecret, ReadScope, ResourceKind, ResultScope, TrackingKnowledge,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -300,7 +300,7 @@ pub(super) fn watch(
     scenario: Option<&Scenario>,
     context: &ContextId,
     crd: &CrdKind,
-    scope: &NamespaceScope,
+    scope: &ReadScope,
     sink: WatchSink<CustomObject>,
 ) -> BoxFuture {
     let namespace = scope_namespace(scope);
@@ -316,13 +316,18 @@ pub(super) fn watch(
         .objects
         .get(&(crd.group.clone(), crd.plural.clone()))
     {
-        Some(steps) => run(steps.clone(), shown, sink, move |rows| match &namespace {
-            Some(ns) => rows
-                .into_iter()
-                .filter(|r| r.namespace.as_ref() == Some(ns))
-                .collect(),
-            None => rows,
-        }),
+        Some(steps) => run(
+            scenario.script(steps, namespace.as_ref()),
+            shown,
+            sink,
+            move |rows| match &namespace {
+                Some(ns) => rows
+                    .into_iter()
+                    .filter(|r| r.namespace.as_ref() == Some(ns))
+                    .collect(),
+                None => rows,
+            },
+        ),
         None => no_script(&crd.kind, sink),
     }
 }

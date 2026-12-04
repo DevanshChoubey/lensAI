@@ -627,7 +627,10 @@ mod tests {
                     &|_| false,
                     &mut |ui, row, col| match (row, col) {
                         (0, 0) => {
-                            ui.checkbox(&mut state.0, "Select row zero");
+                            let p = Theme::light().palette;
+                            if crate::tick::tick(ui, &p, state.0, "Select row zero") {
+                                state.0 = !state.0;
+                            }
                         }
                         (_, 1) => {
                             ui.add(egui::Label::new(format!("row {row}")).selectable(false));

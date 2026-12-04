@@ -21,7 +21,7 @@ mod tests;
 
 use super::events::Target;
 use super::states::{self, Body};
-use super::{Feeds, Request, context_name, scope_words};
+use super::{Feeds, Request, context_name};
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
 
@@ -52,12 +52,11 @@ pub(crate) fn show(
     let theme = ctx.theme;
     let theme = &theme;
     let context = context_name(ctx).to_owned();
-    let scope = scope_words(ctx.view.scope).to_owned();
     match states::classify(feeds.problems) {
         Body::Connecting => {
             states::loading(ui, theme, ("problems", &context), &list::COLUMNS, None);
         }
-        Body::Forbidden(error) => states::forbidden(ui, theme, "problems", &context, &scope, error),
+        Body::Forbidden(error) => states::refused(ui, ctx, "problems", error),
         Body::Failed(error) => states::failed(ui, theme, "problems", &context, error),
         Body::Unsupported(reason) => states::unsupported(ui, theme, "problems", reason),
         Body::Rows {
@@ -74,7 +73,7 @@ pub(crate) fn show(
             );
             ui.add_space(10.0);
             if let Some(missing) = missing {
-                banner::incomplete(ui, theme, missing);
+                banner::incomplete(ui, theme, &missing.missing().unwrap_or_default());
             }
             match (rows.is_empty(), missing.is_some()) {
                 (false, _) => list::show(ui, ctx, rows, &mut state.open),

@@ -27,6 +27,7 @@ pub(crate) mod metrics;
 mod name_cell;
 mod namespaces;
 mod nodes;
+mod ns_cell;
 mod object_details;
 mod object_pane;
 pub(crate) mod ops;
@@ -433,13 +434,8 @@ impl Screens {
 
     /// After the scope changed: forgets a selected pod that the new scope does not list.
     pub fn scope_changed(&mut self, scope: &NamespaceScope) {
-        if let NamespaceScope::One(namespace) = scope
-            && self
-                .pods
-                .selected
-                .as_ref()
-                .is_some_and(|(ns, _)| ns != namespace)
-        {
+        let selected = self.pods.selected.as_ref();
+        if selected.is_some_and(|(namespace, _)| !scope.covers(namespace)) {
             self.pods.selected = None;
         }
     }
@@ -664,11 +660,11 @@ fn context_name<'a>(ctx: &'a ContentCtx<'_>) -> &'a str {
     ctx.context().map_or("this context", |c| c.name.as_str())
 }
 
-/// Where a list was asked for, in words: "this cluster" or the namespace.
-fn scope_words(scope: &NamespaceScope) -> &str {
+/// Where a list was asked for, in words: "this cluster", or the namespaces by name.
+fn scope_words(scope: &NamespaceScope) -> String {
     match scope {
-        NamespaceScope::All => "this cluster",
-        NamespaceScope::One(name) => name,
+        NamespaceScope::All => "this cluster".to_owned(),
+        NamespaceScope::One(_) | NamespaceScope::Several(_) => crate::shell::scope_label(scope),
     }
 }
 
@@ -689,12 +685,6 @@ fn target_link(ui: &mut Ui, theme: &Theme, text: &str, target: &Target) -> bool 
         Target::Pod { namespace, name } => crate::menu::pod_link(&response, namespace, name),
         Target::Screen(item) => crate::menu::screen_link(&response, *item),
     }
-}
-
-/// A namespace's name as a link that scopes to it, with its menu (Y6). True when clicked.
-fn namespace_link(ui: &mut Ui, theme: &Theme, name: &str) -> bool {
-    let response = link_cell(ui, theme, name);
-    crate::menu::namespace(&response, name, false)
 }
 
 /// A link cell (`.cite` in the mock: the info colour, underlined on hover).

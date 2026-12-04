@@ -2,6 +2,7 @@
 //! [`visible`] gives (rule A7), and nothing here counts anything (rule C5).
 
 use super::link::{self, Target};
+use crate::screens::ns_cell::as_of;
 use crate::screens::pill::{PillTone, pill};
 use crate::screens::table::{self, Column, Sort, TableSpec};
 use crate::screens::{text_cell, text_cell_response};
@@ -156,7 +157,10 @@ fn cell(
             let (kind, name) = &event.involved;
             let label = sanitize_log_text(format!("{kind}/{name}"));
             let target = link::for_event(kind, &event.namespace, name);
-            let sub = sanitize_log_text(event.namespace.clone());
+            let mut sub = sanitize_log_text(event.namespace.clone());
+            if let Some(old) = as_of(ui.ctx(), &event.namespace) {
+                sub = format!("{sub} \u{b7} {old}");
+            }
             link::object_cell(ui, &ctx.theme, &label, target.as_ref(), &sub, open);
         }
         MESSAGE => {

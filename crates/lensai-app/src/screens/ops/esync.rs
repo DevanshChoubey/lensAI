@@ -25,7 +25,7 @@ use lensai_core::esync::{
     Attention, EsRow, EsyncState, EsyncView, KeyNames, Link, Listed, Ownership, ProviderName,
     SecretExists, SecretNode, Severity, StoreRef, StoreRow, Why,
 };
-use lensai_core::{NamespaceScope, QueryResult, ToolRead};
+use lensai_core::{QueryResult, ToolRead};
 use std::fmt::Write as _;
 
 /// The `ExternalSecrets` list's columns.
@@ -56,7 +56,7 @@ pub(super) fn show(
         Listed::Unavailable { reason } => (&empty, Some(reason.as_str())),
     };
     let (stores, refusals) = stores_of(view);
-    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let by_namespace = ctx.view.scope.spans_namespaces();
     let filter = ctx.filter().to_owned();
     let shown: Vec<&EsRow> = secrets
         .iter()

@@ -50,13 +50,11 @@ impl Api {
         scope: NamespaceScope,
         involved: Option<ObjectRef>,
     ) -> Watch<EventRow> {
-        let slot = crate::backend::Slot::new();
-        let sink = self.sink(&slot);
         let span = tracing::info_span!("watch", kind = "Event", context = %context, scope = ?scope);
-        let fut = self
-            .backend
-            .watch_events(context.clone(), scope, involved, sink.clone());
-        self.spawn_watch(slot, sink, fut, span)
+        self.watch_scope(scope, &span, move |read, sink| {
+            self.backend
+                .watch_events(context.clone(), read, involved.clone(), sink)
+        })
     }
 
     /// Starts streaming a pod's logs into a ring of 20,000 lines. Dropping the [`LogStream`]

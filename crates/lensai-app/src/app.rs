@@ -342,6 +342,7 @@ impl Running {
         let mut w7_out = wave7::Out::default();
         let drawn = self.current.clone();
         crate::menu::set_context(ui.ctx(), drawn.as_ref());
+        crate::menu::set_scope(ui.ctx(), &self.scope);
         let bar = self.hint_bar(ui, &views);
         let screens = &mut self.screens;
         let api = &self.api;
@@ -573,11 +574,9 @@ impl Running {
                 // A detail of a pod outside the new scope would be a pod the list does not show. A
                 // tab of the pod's own is not beside a list.
                 if !self.on_object_tab()
-                    && let NamespaceScope::One(namespace) = &scope
-                    && self
-                        .detail
-                        .as_ref()
-                        .is_some_and(|d| d.target().namespace.as_ref() != Some(namespace))
+                    && let Some(detail) = &self.detail
+                    && let Some(namespace) = &detail.target().namespace
+                    && !scope.covers(namespace)
                 {
                     self.detail = None;
                 }
@@ -752,6 +751,8 @@ mod tests_w22_bar;
 mod tests_w22_frame;
 #[cfg(test)]
 mod tests_w22_menus;
+#[cfg(test)]
+mod tests_w23;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

@@ -10,8 +10,8 @@ use egui_kittest::Harness;
 use lensai_api::{BoxFuture, ClusterBackend, FixtureBackend, LogRequest, LogSink, WatchSink};
 use lensai_core::{
     Action, ActionOutcome, ContextId, ContextInfo, CrdKind, CustomList, DeploymentRow, DryRun,
-    EventRow, KindRow, NamespaceRow, NamespaceScope, NodeRow, ObjectRef, PodDetail, PodRow,
-    QueryError, QueryResult, ResourceKind, SecretRow,
+    EventRow, KindRow, NamespaceRow, NodeRow, ObjectRef, PodDetail, PodRow, QueryError,
+    QueryResult, ReadScope, ResourceKind, SecretRow,
 };
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -43,6 +43,13 @@ impl Live {
             .filter(|(_, n)| **n > 0)
             .map(|(key, _)| key.clone())
             .collect()
+    }
+
+    /// How many watches of `kind` run now, in every context.
+    pub(crate) fn watches(&self, kind: ResourceKind) -> usize {
+        let map = self.kinds.lock().expect("the probe's lock");
+        let of = map.iter().filter(|((_, k), _)| *k == kind);
+        of.map(|(_, n)| *n).sum()
     }
 
     /// Whether a Secrets watch is running now.
@@ -164,7 +171,7 @@ impl ClusterBackend for Probe {
     fn watch_pods(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture {
         self.inner.watch_pods(context, scope, sink)
@@ -172,7 +179,7 @@ impl ClusterBackend for Probe {
     fn watch_deployments(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture {
         self.inner.watch_deployments(context, scope, sink)
@@ -209,7 +216,7 @@ impl ClusterBackend for Probe {
     fn watch_events(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
@@ -222,7 +229,7 @@ impl ClusterBackend for Probe {
         &self,
         context: ContextId,
         kind: ResourceKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<KindRow>,
     ) -> BoxFuture {
         let which = Which::Kind(context.0.clone(), kind);
@@ -245,7 +252,7 @@ impl ClusterBackend for Probe {
     fn watch_secrets(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<SecretRow>,
     ) -> BoxFuture {
         let inner = self.inner.watch_secrets(context, scope, sink);
@@ -265,7 +272,7 @@ impl ClusterBackend for Probe {
         &self,
         context: ContextId,
         crd: CrdKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<CustomList>,
     ) -> BoxFuture {
         let inner = self.inner.watch_custom(context, crd, scope, sink);

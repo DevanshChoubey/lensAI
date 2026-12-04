@@ -3,7 +3,7 @@
 
 use lensai_core::{
     EndpointsInput, Freshness, IngressInput, MissingKind, QueryError, QueryErrorKind, QueryResult,
-    ResultScope, ServiceInput, TopologyInputs, WorkloadInput,
+    ServiceInput, TopologyInputs, WorkloadInput,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -92,10 +92,9 @@ impl<'a> Reading<'a> {
                     Freshness::Stale { .. } => self.stale = true,
                     Freshness::Live | Freshness::Snapshot { .. } => {}
                 }
-                if let ResultScope::Partial { missing } = &snapshot.scope {
-                    self.notes
-                        .extend(missing.iter().map(|what| format!("{kind}: {what}")));
-                }
+                let missing = snapshot.scope.missing().unwrap_or_default();
+                self.notes
+                    .extend(missing.iter().map(|what| format!("{kind}: {what}")));
                 snapshot.value.clone()
             }
             QueryResult::Unsupported { .. } => {
@@ -224,7 +223,7 @@ fn endpoint_counts(slices: &[SliceRow]) -> Vec<EndpointsInput> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensai_core::{ContextId, Snapshot, Target};
+    use lensai_core::{ContextId, ResultScope, Snapshot, Target};
     use std::time::{Duration, UNIX_EPOCH};
 
     #[expect(
