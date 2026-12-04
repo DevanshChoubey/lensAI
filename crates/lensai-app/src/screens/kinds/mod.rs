@@ -334,7 +334,7 @@ fn body(
                 };
                 (tab, draw)
             });
-        match detail::show(ui, shared, list, &key, row, read, metrics) {
+        match detail::show(ui, shared, list, &key, row, (read, feeds.api), metrics) {
             Some(detail::Event::Open(target)) => out.push(Request::Open(target)),
             Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
             Some(detail::Event::Forward(target)) => out.push(Request::Forward(target)),

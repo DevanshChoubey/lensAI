@@ -59,7 +59,7 @@ pub use status::{
 pub(crate) use switcher::open_switcher;
 pub use tab_ops::TabKey;
 pub(crate) use tab_set::TabId;
-pub use time::{ClockZone, format_day, format_hm, format_hms, format_span};
+pub use time::{ClockZone, format_date_time, format_day, format_hm, format_hms, format_span};
 pub use views::context_views_of;
 
 use crate::menu::ScreenPress;

@@ -5,6 +5,7 @@
 
 use super::notice::value_or_notice;
 use super::{DetailView, PodDetailEvent, Read, card_frame};
+use crate::screens::object_details;
 use crate::screens::pill::{PillTone, pill, pod_tone, status_is_failing};
 use crate::screens::pods::short_node;
 use crate::theme::{self, Palette, Theme};
@@ -25,29 +26,35 @@ pub(super) fn show(
     ui: &mut Ui,
     view: &DetailView<'_>,
     context: (&str, std::time::SystemTime),
-    (pod, target): (&Read<PodDetail>, &ObjectRef),
+    (pod, target, api): (&Read<PodDetail>, &ObjectRef, &lensai_api::Api),
     events: &mut Vec<PodDetailEvent>,
 ) {
     let Some(snapshot) = value_or_notice(ui, &view.theme, pod, "this pod", context) else {
         return;
     };
     let detail = &snapshot.value;
+    let whole = object_details::read(ui.ctx(), api, view.now, target);
     crash_notices(ui, view, detail, events);
     section(ui, &view.theme, "Status", |ui| {
         status(ui, view, detail, target);
     });
     section(ui, &view.theme, "Containers", |ui| {
-        containers(ui, view, detail, events);
+        containers(ui, view, (detail, target, &whole), events);
     });
-    section(ui, &view.theme, "Conditions", |ui| {
-        conditions(ui, &view.theme, detail);
-    });
-    section(ui, &view.theme, "Labels", |ui| {
-        labels(ui, &view.theme, detail);
-    });
-    section(ui, &view.theme, "Annotations", |ui| {
-        annotations(ui, &view.theme, &detail.annotations);
-    });
+    // Until the whole pod is read, its status read has these.
+    if whole.value().is_none() {
+        section(ui, &view.theme, "Conditions", |ui| {
+            conditions(ui, &view.theme, detail);
+        });
+        section(ui, &view.theme, "Labels", |ui| {
+            labels(ui, &view.theme, detail);
+        });
+        section(ui, &view.theme, "Annotations", |ui| {
+            annotations(ui, &view.theme, &detail.annotations);
+        });
+    }
+    let clock = (view.now, view.zone);
+    object_details::show(ui, &view.theme, clock, 0, (target, &whole));
 }
 
 /// What a crashing container's notice can say, from the fields `PodDetail` has.
@@ -409,7 +416,7 @@ fn state_view(state: &ContainerState, now: SystemTime) -> StateView {
 fn containers(
     ui: &mut Ui,
     view: &DetailView<'_>,
-    detail: &PodDetail,
+    (detail, target, whole): (&PodDetail, &ObjectRef, &object_details::Read),
     events: &mut Vec<PodDetailEvent>,
 ) {
     if detail.containers.is_empty() {
@@ -419,7 +426,11 @@ fn containers(
         return;
     }
     for container in &detail.containers {
-        container_card(ui, view, container, events);
+        card_frame(&view.theme).show(ui, |ui| {
+            container_card(ui, view, container, events);
+            let clock = (view.now, view.zone);
+            object_details::container(ui, &view.theme, clock, (target, whole), &container.name);
+        });
         ui.add_space(8.0);
     }
 }
@@ -432,7 +443,7 @@ fn container_card(
     events: &mut Vec<PodDetailEvent>,
 ) {
     let p = view.theme.palette;
-    card_frame(&view.theme).show(ui, |ui| {
+    ui.scope(|ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 4.0;
         let state = state_view(&container.state, view.now);

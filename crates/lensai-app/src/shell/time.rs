@@ -29,6 +29,11 @@ pub fn format_day(time: SystemTime, zone: ClockZone) -> String {
     format_with(time, zone, "%-d %b", "--")
 }
 
+/// `2026-08-09 11:20:04` of `time` in `zone` (an object's own times, Wave 25).
+pub fn format_date_time(time: SystemTime, zone: ClockZone) -> String {
+    format_with(time, zone, "%Y-%m-%d %H:%M:%S", "unknown")
+}
+
 fn format_with(time: SystemTime, zone: ClockZone, pattern: &str, unknown: &str) -> String {
     let Ok(timestamp) = Timestamp::try_from(time) else {
         return unknown.to_owned();

@@ -179,7 +179,8 @@ fn asks_id() -> Id {
     Id::new("context-menu-asks")
 }
 
-fn ask(ctx: &egui::Context, ask: Ask) {
+/// Asks the app to do this in the same frame.
+pub(crate) fn ask(ctx: &egui::Context, ask: Ask) {
     ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<Vec<Ask>>(asks_id()).push(ask);
     });

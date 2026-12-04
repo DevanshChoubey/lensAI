@@ -27,6 +27,7 @@ pub(crate) mod metrics;
 mod name_cell;
 mod namespaces;
 mod nodes;
+mod object_details;
 mod object_pane;
 pub(crate) mod ops;
 mod overview;

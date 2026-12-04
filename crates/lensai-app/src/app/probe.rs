@@ -236,6 +236,12 @@ impl ClusterBackend for Probe {
         self.live.details.fetch_add(1, Ordering::SeqCst);
         self.inner.get_kind_detail(target)
     }
+    fn object_details(
+        &self,
+        target: &ObjectRef,
+    ) -> BoxFuture<QueryResult<lensai_core::ObjectDetails>> {
+        self.inner.object_details(target)
+    }
     fn watch_secrets(
         &self,
         context: ContextId,
