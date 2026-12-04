@@ -12,6 +12,7 @@ use super::words::nav_item;
 use super::{DetailRead, RowKey};
 use crate::screens::events::{Target, link_for_object};
 use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
+use crate::screens::object_details;
 use crate::screens::pill::pill;
 use crate::screens::states::{self, Tone as CardTone};
 use crate::screens::{target_link, text_cell};
@@ -45,7 +46,7 @@ pub(super) fn show(
     list: KindList,
     key: &RowKey,
     row: Option<&KindRow>,
-    read: Option<&DetailRead>,
+    (read, api): (Option<&DetailRead>, &lensai_api::Api),
     metrics: Option<(&mut ObjectTab, impl FnOnce(&mut Ui))>,
 ) -> Option<Event> {
     let mut event = None;
@@ -65,11 +66,11 @@ pub(super) fn show(
                 Some((tab, draw)) => {
                     pane_tabs(ui, &ctx.theme, tab);
                     match tab {
-                        ObjectTab::Overview => body(ui, ctx, read, &mut event),
+                        ObjectTab::Overview => body(ui, ctx, (read, api), &mut event),
                         ObjectTab::Metrics => pane_body(ui, spacing, draw),
                     }
                 }
-                None => body(ui, ctx, read, &mut event),
+                None => body(ui, ctx, (read, api), &mut event),
             }
         });
     event
@@ -197,7 +198,12 @@ fn crumb(ui: &mut Ui, ctx: &ContentCtx<'_>, key: &RowKey) {
 }
 
 /// The facts and sections of the read, or the state the read is in.
-fn body(ui: &mut Ui, ctx: &ContentCtx<'_>, read: Option<&DetailRead>, event: &mut Option<Event>) {
+fn body(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    (read, api): (Option<&DetailRead>, &lensai_api::Api),
+    event: &mut Option<Event>,
+) {
     let theme = &ctx.theme;
     let context = ctx.context().map_or("this context", |c| c.name.as_str());
     let Some(read) = read else {
@@ -218,7 +224,10 @@ fn body(ui: &mut Ui, ctx: &ContentCtx<'_>, read: Option<&DetailRead>, event: &mu
             if let ResultScope::Partial { missing } = &snapshot.scope {
                 states::partial_notice(ui, theme, "details", missing);
             }
-            value(ui, ctx, &snapshot.value, event);
+            let details = object_details::read(ui.ctx(), api, ctx.view.now, &read.target);
+            value(ui, ctx, &snapshot.value, &details, event);
+            object_details::show_in(ui, ctx, &read.target, &details);
+            not_built(ui, ctx);
         }
         Some(QueryResult::Unsupported { reason }) => card(
             ui,
@@ -332,27 +341,35 @@ fn gone(ui: &mut Ui, theme: &Theme, key: &RowKey) {
     });
 }
 
-fn value(ui: &mut Ui, ctx: &ContentCtx<'_>, detail: &KindDetail, event: &mut Option<Event>) {
+/// What the pane cannot do yet.
+fn not_built(ui: &mut Ui, ctx: &ContentCtx<'_>) {
+    section(ui, &ctx.theme, |ui| {
+        ui.add(
+            egui::Label::new(
+                RichText::new("Delete and the kind's other actions are not built yet.")
+                    .size(12.0)
+                    .color(ctx.theme.palette.ink_3),
+            )
+            .wrap(),
+        );
+    });
+}
+
+/// The facts, and the sections the whole object's do not repeat.
+fn value(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    detail: &KindDetail,
+    details: &object_details::Read,
+    event: &mut Option<Event>,
+) {
     facts(ui, ctx, detail);
-    for part in &detail.sections {
+    for part in detail.sections.iter().filter(|s| !details.has(&s.title)) {
         section(ui, &ctx.theme, |ui| {
             heading(ui, &ctx.theme, &part.title);
             section_body(ui, ctx, part, event);
         });
     }
-    section(ui, &ctx.theme, |ui| {
-        ui.add(
-            egui::Label::new(
-                RichText::new(
-                    "Delete and the kind's other actions are not built yet. Labels and \
-                     annotations are not read yet either.",
-                )
-                .size(12.0)
-                .color(ctx.theme.palette.ink_3),
-            )
-            .wrap(),
-        );
-    });
 }
 
 /// `dl.facts`: label and value pairs, the value as the widget of its cell.

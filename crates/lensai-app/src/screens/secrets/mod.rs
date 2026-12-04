@@ -220,7 +220,7 @@ pub(crate) fn show(
             }
             // An object's own page says what became of it, also when the list has no row.
             if !rows.is_empty() || state.pane.is_expanded() {
-                body(ui, ctx, state, rows, feeds.reveal, out);
+                body(ui, ctx, state, rows, (feeds.reveal, feeds.api), out);
             } else if missing.is_some() {
                 states::empty_but_partial(ui, theme, "secrets");
             } else {
@@ -266,7 +266,7 @@ fn body(
     ctx: &mut ContentCtx<'_>,
     state: &mut State,
     rows: &[SecretRow],
-    reveal: RevealView<'_>,
+    (reveal, api): (RevealView<'_>, &lensai_api::Api),
     out: &mut Vec<Request>,
 ) {
     if std::mem::take(&mut state.close_detail) {
@@ -299,7 +299,7 @@ fn body(
             detail::gone(ui, ctx, &key);
             return;
         };
-        detail::show(ui, ctx, &key, row, reveal, out);
+        detail::show(ui, ctx, &key, row, (reveal, api), out);
     });
     if let Some(event) = event {
         state.pane.apply(event);

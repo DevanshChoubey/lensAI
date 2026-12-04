@@ -100,6 +100,7 @@ impl PodDetailScreen {
                 ui.set_max_width(ui.available_width().min(page.max_width));
                 if self.snapshot_line(ui, view) {
                     self.refresh(api, view.now);
+                    crate::screens::object_details::read_again(ui.ctx());
                 }
                 ui.add_space(10.0);
                 self.head(ui, view, context, api, &mut events);
@@ -119,7 +120,7 @@ impl PodDetailScreen {
                                 ui,
                                 view,
                                 (context, self.pod_asked),
-                                (&self.pod, &self.target),
+                                (&self.pod, &self.target, api),
                                 &mut events,
                             );
                         });

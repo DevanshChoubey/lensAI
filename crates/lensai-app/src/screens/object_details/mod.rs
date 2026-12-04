@@ -1,0 +1,341 @@
+//! Everything an object has, as folding sections under its pane's facts (Wave 25, `s25` in
+//! `design/mock/index.html`). `lensai-api` works the sections out (rule C5); this reads them for
+//! the object on show and draws them, the same in every pane. A section the user opens or closes
+//! stays so on the next object, until the app quits (owner decision 2026-12-05).
+
+mod parts;
+mod pods;
+
+use super::pill::PillTone;
+use crate::shell::{ClockZone, ContentCtx};
+use crate::theme::{self, Palette, Theme};
+use egui::{
+    Align, Color32, Frame, Id, Label, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, UiBuilder,
+    WidgetInfo, WidgetType, vec2,
+};
+use egui_phosphor::regular::{CARET_DOWN, CARET_RIGHT};
+use lensai_api::{Api, Ticket, TicketPoll};
+use lensai_core::{
+    DetailsPart, DetailsSection, Freshness, ObjectDetails, ObjectRef, QueryResult, ResourceKind,
+    Tone, age_since,
+};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
+
+/// How long a read stays on screen before it is read again, while its pane is open.
+const READ_AGAIN: Duration = Duration::from_secs(30);
+
+/// The section with a pod's containers.
+const CONTAINERS: &str = "Containers";
+
+/// The details of the object on show.
+struct Reader {
+    target: ObjectRef,
+    asked: SystemTime,
+    ticket: Option<Ticket<QueryResult<ObjectDetails>>>,
+    /// The latest answer, kept while the next read runs.
+    answer: Option<Arc<QueryResult<ObjectDetails>>>,
+    lost: bool,
+}
+
+/// What is known of an object's details.
+#[derive(Debug, Clone)]
+pub(super) enum Read {
+    /// Nothing yet.
+    Reading,
+    /// The read stopped before it answered.
+    Lost,
+    /// The answer.
+    Done(Arc<QueryResult<ObjectDetails>>),
+}
+
+impl Read {
+    /// The details, when they were read.
+    pub(super) fn value(&self) -> Option<&ObjectDetails> {
+        match self {
+            Self::Done(result) => match result.as_ref() {
+                QueryResult::Value(snapshot) => Some(&snapshot.value),
+                QueryResult::Unsupported { .. } | QueryResult::Error(_) => None,
+            },
+            Self::Reading | Self::Lost => None,
+        }
+    }
+
+    /// Whether the details have a section with this title, which an older one then repeats.
+    pub(super) fn has(&self, title: &str) -> bool {
+        self.value()
+            .is_some_and(|d| d.sections.iter().any(|s| s.title == title))
+    }
+}
+
+type Slot = Arc<Mutex<Option<Reader>>>;
+
+fn slot(ctx: &egui::Context) -> Slot {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Slot>(Id::new("object-details"))
+            .clone()
+    })
+}
+
+/// Reads `target` again on the next frame (a pane's Refresh button).
+pub(super) fn read_again(ctx: &egui::Context) {
+    if let Some(reader) = slot(ctx)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        reader.asked = SystemTime::UNIX_EPOCH;
+    }
+}
+
+/// What is known of `target`; starts the read when it is another object or an old one.
+pub(super) fn read(ctx: &egui::Context, api: &Api, now: SystemTime, target: &ObjectRef) -> Read {
+    let slot = slot(ctx);
+    let mut held = slot.lock().unwrap_or_else(PoisonError::into_inner);
+    let same = held.take().filter(|reader| reader.target == *target);
+    let mut reader = same.unwrap_or_else(|| Reader {
+        target: target.clone(),
+        asked: SystemTime::UNIX_EPOCH,
+        ticket: None,
+        answer: None,
+        lost: false,
+    });
+    let old = now
+        .duration_since(reader.asked)
+        .is_ok_and(|age| age >= READ_AGAIN);
+    if reader.ticket.is_none() && old {
+        reader.ticket = Some(api.object_details(target));
+        reader.asked = now;
+    }
+    if let Some(ticket) = reader.ticket.as_mut() {
+        match ticket.poll() {
+            TicketPoll::Ready(answer) => {
+                reader.answer = Some(Arc::new(answer));
+                reader.lost = false;
+                reader.ticket = None;
+            }
+            TicketPoll::Pending => {}
+            TicketPoll::Lost => {
+                // What was read before is not shown as if it were current.
+                reader.answer = None;
+                reader.lost = true;
+                reader.ticket = None;
+            }
+        }
+    }
+    let read = match (&reader.answer, reader.lost) {
+        (Some(answer), _) => Read::Done(Arc::clone(answer)),
+        (None, true) => Read::Lost,
+        (None, false) => Read::Reading,
+    };
+    *held = Some(reader);
+    read
+}
+
+/// Draws the details in a pane with the shell's context.
+pub(super) fn show_in(ui: &mut Ui, ctx: &ContentCtx<'_>, of: &ObjectRef, read: &Read) {
+    show(
+        ui,
+        &ctx.theme,
+        (ctx.view.now, ctx.view.zone),
+        16,
+        (of, read),
+    );
+}
+
+/// Draws what the spec says of one of a pod's containers.
+pub(super) fn container(
+    ui: &mut Ui,
+    theme: &Theme,
+    (now, zone): (SystemTime, ClockZone),
+    (of, read): (&ObjectRef, &Read),
+    name: &str,
+) {
+    let look = Look {
+        theme,
+        now,
+        zone,
+        of,
+        code: true,
+    };
+    let sections = read.value().map_or(&[][..], |d| &d.sections);
+    for part in sections
+        .iter()
+        .filter(|s| s.title == CONTAINERS)
+        .flat_map(|s| &s.parts)
+    {
+        if let DetailsPart::Container(spec) = part
+            && spec.name == name
+        {
+            parts::show(ui, look, &spec.parts);
+        }
+    }
+}
+
+/// What the parts need to draw themselves.
+#[derive(Clone, Copy)]
+struct Look<'a> {
+    theme: &'a Theme,
+    now: SystemTime,
+    zone: ClockZone,
+    /// The object on show.
+    of: &'a ObjectRef,
+    /// Inside a container, where keys are code.
+    code: bool,
+}
+
+/// Draws the details of `of`, or why there are none. `margin` is the room either side of the
+/// text.
+pub(super) fn show(
+    ui: &mut Ui,
+    theme: &Theme,
+    (now, zone): (SystemTime, ClockZone),
+    margin: i8,
+    (of, read): (&ObjectRef, &Read),
+) {
+    let look = Look {
+        theme,
+        now,
+        zone,
+        of,
+        code: false,
+    };
+    let reason = match read {
+        Read::Reading => {
+            return line(ui, theme, margin, "Reading labels, settings and the rest.");
+        }
+        Read::Lost => "The read stopped before it answered.".to_owned(),
+        Read::Done(result) => match result.as_ref() {
+            QueryResult::Value(snapshot) => {
+                let at = match snapshot.freshness {
+                    Freshness::Snapshot { at } => Some(at),
+                    Freshness::Live | Freshness::Stale { .. } => None,
+                };
+                return value(ui, look, margin, (&snapshot.value, at));
+            }
+            QueryResult::Unsupported { reason } => reason.clone(),
+            QueryResult::Error(error) if error.message.is_empty() => "The read failed.".to_owned(),
+            QueryResult::Error(error) => error.message.clone(),
+        },
+    };
+    Frame::new()
+        .inner_margin(Margin::symmetric(margin, 14))
+        .show(ui, |ui| {
+            let title = "Labels, settings and the rest could not be read";
+            super::states::warn_banner(ui, theme, title, |ui| {
+                ui.add(Label::new(RichText::new(reason).color(theme.palette.ink)).wrap());
+            });
+        });
+}
+
+fn value(
+    ui: &mut Ui,
+    look: Look<'_>,
+    margin: i8,
+    (details, at): (&ObjectDetails, Option<SystemTime>),
+) {
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        // The pod's own pane draws its containers, with their logs ([`container`]).
+        let here = |s: &&DetailsSection| look.of.kind != ResourceKind::Pod || s.title != CONTAINERS;
+        for (index, section) in details.sections.iter().filter(here).enumerate() {
+            ui.push_id(index, |ui| fold(ui, look, margin, section, false));
+        }
+        let mut words = Vec::new();
+        if !details.not_set.is_empty() {
+            words.push(format!("Not set: {}.", details.not_set.join(", ")));
+        }
+        words.extend(at.map(|at| format!("Read {} ago.", age_since(at, look.now))));
+        line(ui, look.theme, margin, &words.join(" "));
+    });
+}
+
+fn line(ui: &mut Ui, theme: &Theme, margin: i8, words: &str) {
+    Frame::new()
+        .inner_margin(Margin::symmetric(margin, 14))
+        .show(ui, |ui| {
+            let text = RichText::new(words).size(12.0).color(theme.palette.ink_3);
+            ui.add(Label::new(text).wrap());
+        });
+}
+
+fn open_id(title: &str) -> Id {
+    Id::new(("object-details-open", title))
+}
+
+fn ink(p: &Palette, tone: Option<Tone>) -> Color32 {
+    match tone {
+        Some(Tone::Bad) => p.bad,
+        Some(Tone::Warn) => p.warn,
+        Some(Tone::Ok | Tone::Idle) | None => p.ink_3,
+    }
+}
+
+/// A section: its heading folds it, and the word at the right says what it holds.
+fn fold(ui: &mut Ui, look: Look<'_>, margin: i8, section: &DetailsSection, inner: bool) {
+    let p = look.theme.palette;
+    let id = open_id(&section.title);
+    let mut open = ui.data(|d| d.get_temp(id)).unwrap_or(section.open);
+    let height = if inner { 30.0 } else { 40.0 };
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    if response.clicked() {
+        open = !open;
+        ui.data_mut(|d| d.insert_temp(id, open));
+    }
+    response.widget_info(|| {
+        WidgetInfo::selected(WidgetType::CollapsingHeader, true, open, &section.title)
+    });
+    if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(rect, 0.0, p.sheet_2);
+    }
+    let side = f32::from(margin);
+    heading(ui, &p, rect.shrink2(vec2(side, 0.0)), section, open);
+    if open {
+        Frame::new()
+            .inner_margin(Margin {
+                left: if inner { margin + 20 } else { margin },
+                right: margin,
+                top: 2,
+                bottom: if inner { 8 } else { 14 },
+            })
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                parts::show(ui, look, &section.parts);
+            });
+    }
+    if !inner {
+        let y = ui.cursor().top();
+        ui.painter()
+            .hline(rect.x_range(), y, Stroke::new(1.0, p.line));
+        ui.add_space(1.0);
+    }
+}
+
+/// The caret, the title and the gist, on one line.
+fn heading(ui: &mut Ui, p: &Palette, rect: Rect, section: &DetailsSection, open: bool) {
+    let builder = UiBuilder::new()
+        .max_rect(rect)
+        .layout(Layout::left_to_right(Align::Center));
+    let mut row = ui.new_child(builder);
+    row.spacing_mut().item_spacing.x = 8.0;
+    let quiet = |text: RichText| Label::new(text).selectable(false);
+    let caret = if open { CARET_DOWN } else { CARET_RIGHT };
+    row.add(quiet(RichText::new(caret).size(12.0).color(p.ink_3)));
+    let title = RichText::new(&section.title)
+        .font(theme::semibold_font(13.0))
+        .color(p.ink_2);
+    row.add(quiet(title));
+    if !section.gist.is_empty() {
+        row.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let gist = RichText::new(&section.gist)
+                .size(12.0)
+                .color(ink(p, section.tone));
+            ui.add(quiet(gist).truncate());
+        });
+    }
+}
+
+fn pill_tone(tone: Tone) -> PillTone {
+    PillTone::of(tone)
+}

@@ -6,6 +6,7 @@
 use super::words::{rollout_detail, rollout_label, rollout_tone, strategy_long};
 use super::{RowKey, list};
 use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
+use crate::screens::object_details;
 use crate::screens::pill::pill;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
@@ -13,7 +14,8 @@ use egui::{
     Align2, Button, CornerRadius, FontId, Frame, Grid, Margin, RichText, Sense, Stroke, Ui, vec2,
 };
 use lensai_core::{
-    Action, ConditionStatus, DeploymentCondition, DeploymentRow, ObjectRef, RolloutState, age_since,
+    Action, ConditionStatus, DeploymentCondition, DeploymentRow, ObjectRef, ResourceKind,
+    RolloutState, age_since,
 };
 
 /// What the user did in the panel.
@@ -35,6 +37,7 @@ pub(super) fn show(
     key: &RowKey,
     row: Option<&DeploymentRow>,
     (tab, metrics): (&mut ObjectTab, impl FnOnce(&mut Ui)),
+    api: &lensai_api::Api,
 ) -> Option<Event> {
     let mut event = None;
     egui::ScrollArea::vertical()
@@ -51,7 +54,18 @@ pub(super) fn show(
                         ObjectTab::Overview => {
                             facts(ui, ctx, row);
                             notice(ui, &ctx.theme, row);
-                            conditions(ui, ctx, row);
+                            let of = ObjectRef {
+                                context: key.context.clone(),
+                                namespace: Some(key.namespace.clone()),
+                                kind: ResourceKind::Deployment,
+                                name: key.name.clone(),
+                            };
+                            let read = object_details::read(ui.ctx(), api, ctx.view.now, &of);
+                            // Until the whole object is read, the list's row has these.
+                            if read.value().is_none() {
+                                conditions(ui, ctx, row);
+                            }
+                            object_details::show_in(ui, ctx, &of, &read);
                         }
                         ObjectTab::Metrics => pane_body(ui, spacing, metrics),
                     }

@@ -11,6 +11,7 @@
 
 use super::{Key, Request};
 use crate::confirm::{RevealView, ShownView};
+use crate::screens::object_details;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{
@@ -25,7 +26,7 @@ pub(super) fn show(
     ctx: &ContentCtx<'_>,
     key: &Key,
     row: &SecretRow,
-    reveal: RevealView<'_>,
+    (reveal, api): (RevealView<'_>, &lensai_api::Api),
     out: &mut Vec<Request>,
 ) {
     ScrollArea::vertical()
@@ -36,6 +37,9 @@ pub(super) fn show(
             head(ui, ctx, key);
             facts(ui, ctx, row);
             keys(ui, ctx, key, row, reveal, out);
+            let of = key.object();
+            let read = object_details::read(ui.ctx(), api, ctx.view.now, &of);
+            object_details::show_in(ui, ctx, &of, &read);
         });
 }
 
