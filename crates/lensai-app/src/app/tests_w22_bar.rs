@@ -203,10 +203,6 @@ fn nothing_in_the_bar_overlaps_or_is_cut_at_any_width() {
                 });
             }
             h.run_steps(4);
-            h.render()
-                .unwrap()
-                .save("/tmp/claude-1000/s/868911555718/scratchpad/e.png")
-                .unwrap();
             h.get_by_label("11 of 120");
             assert_no_overlap(&h, &format!("{what}, filtered"));
         }

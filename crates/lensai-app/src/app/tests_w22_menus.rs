@@ -424,3 +424,36 @@ fn a_new_tab_asked_for_as_the_context_changes_is_dropped() {
     assert_eq!(r.current, Some(id("prod-payments")));
     assert!(!r.shell.tabs().contains(&NavItem::Problems));
 }
+
+/// Where the painted text `words` starts, in the top bar.
+fn painted_left(h: &H, words: &str) -> f32 {
+    fn find(shape: &egui::Shape, words: &str) -> Option<egui::Rect> {
+        if let egui::Shape::Text(t) = shape {
+            (t.galley.text() == words).then(|| t.visual_bounding_rect())
+        } else if let egui::Shape::Vec(all) = shape {
+            all.iter().find_map(|s| find(s, words))
+        } else {
+            None
+        }
+    }
+    h.output()
+        .shapes
+        .iter()
+        .filter_map(|s| find(&s.shape, words))
+        .find(|r| r.max.y < 50.0)
+        .expect("painted in the bar")
+        .left()
+}
+
+// provenance: derived from the approved mock (02-pods and 03-pods-menu-row): the field's "Filter"
+// stands in the same place with a row's menu open as without.
+#[test]
+fn the_fields_text_does_not_move_when_a_menu_opens() {
+    let mut h = staging();
+    pods(&mut h);
+    frames(&mut h, 6);
+    let before = painted_left(&h, "Filter");
+    menu(&mut h, POD);
+    let open = painted_left(&h, "Filter");
+    assert!((before - open).abs() < 1.0, "{before} then {open}");
+}
