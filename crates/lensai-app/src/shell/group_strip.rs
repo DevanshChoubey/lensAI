@@ -1,7 +1,7 @@
 //! The label that leads a context's group of tabs (Wave 21 X1, X3, X4, X5; the mock's `.tglab`):
 //! the context's colour bar and name, a lock when it is protected, and "paused" when its watches
 //! are paused. The active context's label is bold. A click shows the context; a right click opens
-//! "Show <ctx>" and "Close all <ctx> tabs".
+//! "Show" and "Close all tabs" for that context.
 
 use super::tabs::{GroupBar, Routed, TabAction};
 use super::{ClockZone, fit, format_hms};

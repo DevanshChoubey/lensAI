@@ -64,6 +64,15 @@ fn staging_pod() -> ObjectRef {
 
 /// Clicks at `at` and presses Alt+3 (prod-payments) in one frame.
 fn click_and_switch(h: &mut H, at: egui::Pos2) {
+    press_and_switch(h, at, egui::PointerButton::Primary);
+}
+
+/// The same with the middle button (open in a new tab).
+pub(super) fn middle_click_and_switch(h: &mut H, at: egui::Pos2) {
+    press_and_switch(h, at, egui::PointerButton::Middle);
+}
+
+fn press_and_switch(h: &mut H, at: egui::Pos2, which: egui::PointerButton) {
     h.hover_at(at);
     h.run_steps(2);
     let key = |pressed| egui::Event::Key {
@@ -75,7 +84,7 @@ fn click_and_switch(h: &mut H, at: egui::Pos2) {
     };
     let button = |pressed| egui::Event::PointerButton {
         pos: at,
-        button: egui::PointerButton::Primary,
+        button: which,
         pressed,
         modifiers: egui::Modifiers::NONE,
     };

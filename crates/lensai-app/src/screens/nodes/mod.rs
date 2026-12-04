@@ -195,7 +195,8 @@ pub(crate) fn show(
             if let Some(missing) = missing {
                 states::partial_notice(ui, theme, "nodes", missing);
             }
-            if rows.is_empty() {
+            // An object's own page says what became of it, also when the list has no row.
+            if rows.is_empty() && !state.pane.is_expanded() {
                 if missing.is_some() {
                     states::empty_but_partial(ui, theme, "nodes");
                 } else {

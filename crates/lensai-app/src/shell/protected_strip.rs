@@ -41,7 +41,7 @@ pub(super) fn show(ui: &mut Ui, theme: &Theme, context: &ContextView) {
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &text));
     let painter = ui.painter();
     let (fill, bar) = colours(p, context);
-    let radius = CornerRadius::same(theme.radii.m);
+    let radius = CornerRadius::same(10);
     painter.rect(
         rect,
         radius,

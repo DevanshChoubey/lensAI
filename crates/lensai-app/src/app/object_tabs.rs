@@ -129,9 +129,13 @@ impl Running {
 
 impl Running {
     /// Carries out what the right-click menus and their shortcuts asked for (Y6). What names an
-    /// object of a context that is no longer open is dropped.
-    pub(super) fn menu_asks(&mut self, ui: &Ui) {
+    /// object of a context that is no longer open is dropped, and so is everything asked on a
+    /// screen of `drawn` once another context is open.
+    pub(super) fn menu_asks(&mut self, ui: &Ui, drawn: Option<&ContextId>) {
         for ask in menu::take(ui.ctx()) {
+            if self.current.as_ref() != drawn {
+                continue;
+            }
             ui.ctx().request_repaint();
             let open = |object: &ObjectRef| self.current.as_ref() == Some(&object.context);
             match ask {

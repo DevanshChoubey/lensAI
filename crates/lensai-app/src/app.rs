@@ -452,7 +452,7 @@ impl Running {
                 ui.ctx().request_repaint();
             }
         }
-        self.menu_asks(ui);
+        self.menu_asks(ui, drawn.as_ref());
         self.editor_requests();
         self.confirmations(ui, views);
         if self.editor_ends() {

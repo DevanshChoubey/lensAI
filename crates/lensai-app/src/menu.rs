@@ -293,14 +293,18 @@ pub(crate) fn object(response: &Response, item: NavItem, object: &ObjectRef) -> 
     }
 }
 
-/// The command that reads `object` (the mock's `kubectl -n ns get pod name`).
+/// The command that reads `object` (the mock's `kubectl -n ns get pod name`). It names the
+/// context, as the pod's own "Copy as kubectl" does, so it cannot read another cluster.
 fn kubectl(object: &ObjectRef) -> String {
     let scope = object
         .namespace
         .as_ref()
         .map_or_else(String::new, |ns| format!("-n {ns} "));
     let kind = object.kind.as_str().to_lowercase();
-    format!("kubectl {scope}get {kind} {}", object.name)
+    format!(
+        "kubectl --context {} {scope}get {kind} {}",
+        object.context, object.name
+    )
 }
 
 /// The menu and the shortcuts of a link to a pod. `true` when the click is an ordinary one.
@@ -394,7 +398,8 @@ pub(crate) fn namespace(response: &Response, name: &str, on_list: bool) -> bool 
 mod tests {
     use super::*;
 
-    // derived: the mock's `w22Copy` line, `kubectl -n ${p.ns} get pod ${n}`; a cluster-scoped kind
+    // derived: the mock's `w22Copy` line, `kubectl -n ${p.ns} get pod ${n}`, with the context as in
+    // the pod detail's command (Wave 19 U32); a cluster-scoped kind
     // takes no namespace (`kubectl get node NAME`).
     #[test]
     fn the_copied_command_names_the_object() {
@@ -404,10 +409,16 @@ mod tests {
             kind: ResourceKind::Pod,
             name: "api-7f9c".to_owned(),
         };
-        assert_eq!(kubectl(&object), "kubectl -n checkout get pod api-7f9c");
+        assert_eq!(
+            kubectl(&object),
+            "kubectl --context staging-eu -n checkout get pod api-7f9c"
+        );
         object.namespace = None;
         object.kind = ResourceKind::Node;
         object.name = "node-a".to_owned();
-        assert_eq!(kubectl(&object), "kubectl get node node-a");
+        assert_eq!(
+            kubectl(&object),
+            "kubectl --context staging-eu get node node-a"
+        );
     }
 }
