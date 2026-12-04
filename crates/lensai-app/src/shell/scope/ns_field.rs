@@ -261,6 +261,8 @@ pub(in crate::shell) fn show(
             .map(|n| (*n).clone());
         down = keys(ui, (id, text), scope.as_ref(), info, (first, open));
     }
+    // A tick replaces the field (see `lost_keyboard`). Esc is the open list's all the same.
+    let open = open && (has_focus || modal || !esc_closed(&ctx));
     let orphan = open && lost_keyboard(&ctx);
     let asked = take_wants(&ctx, info.is_some());
     let wants = asked || orphan;
@@ -354,6 +356,18 @@ fn choose(ctx: &Context, choice: Choice, text: &mut String) {
 fn lost_keyboard(ctx: &Context) -> bool {
     let clicking = ctx.input(|i| i.pointer.any_down() || i.pointer.any_released());
     !clicking && open_state(ctx) == Open::Shown && ctx.memory(|m| m.focused().is_none())
+}
+
+/// Whether Esc just closed a list opened on purpose, while the field did not have the keyboard.
+fn esc_closed(ctx: &Context) -> bool {
+    let esc = open_state(ctx) == Open::Shown
+        && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+    if esc {
+        set_open(ctx, Open::Closed);
+        ctx.data_mut(|d| d.remove_temp::<bool>(Id::new(WANT_FOCUS)));
+        ctx.request_repaint();
+    }
+    esc
 }
 
 /// Whether something asked for the keyboard to go to the field: `N` or the caret, or `/` on a list

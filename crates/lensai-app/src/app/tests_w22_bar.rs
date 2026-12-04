@@ -182,13 +182,6 @@ fn nothing_in_the_bar_overlaps_or_is_cut_at_any_width() {
             wait_until(&mut h, "the scope", |h| {
                 has_label(h, &format!("Namespace scope: {LONG_NS}"))
             });
-            // The rows are read again, and the field with them; a key before that reaches neither.
-            let state = if dropped {
-                "Stale since"
-            } else {
-                "Live, watching"
-            };
-            wait_until(&mut h, "the rows", |h| has_label(h, state));
             // The list stays open for the next tick (Wave 23): Esc closes it, then leaves the field.
             h.run_steps(2);
             for _ in 0..2 {
