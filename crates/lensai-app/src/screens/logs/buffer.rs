@@ -198,6 +198,7 @@ mod tests {
                 Arc::new(LogLine {
                     seq,
                     text: format!("INFO line {seq}"),
+                    from: None,
                 })
             })
             .collect()

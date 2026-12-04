@@ -448,7 +448,12 @@ pub(super) fn stream_logs(
     sink: LogSink,
 ) -> BoxFuture {
     let key = (request.namespace.clone(), request.pod.clone());
-    let Some(steps) = scenario.logs.get(&key).cloned() else {
+    let own = request.container.clone().filter(|_| request.timestamps);
+    let own = own.and_then(|c| {
+        let key = (key.0.clone(), key.1.clone(), c);
+        scenario.ops.container_logs.get(&key)
+    });
+    let Some(steps) = own.or_else(|| scenario.logs.get(&key)).cloned() else {
         sink.state(StreamState::Failed(QueryError {
             kind: QueryErrorKind::Other,
             message: format!("the fixture has no log script for pod {}/{}", key.0, key.1),
@@ -456,14 +461,25 @@ pub(super) fn stream_logs(
         }));
         return Box::pin(async {});
     };
+    let stamped = request.timestamps;
+    let mut written = 0_u64;
+    // One line a second, so the lines of several containers have a fixed order.
+    let mut stamp = move |text: String| {
+        written = written.saturating_add(1);
+        let at = super::fixture_epoch() + std::time::Duration::from_secs(written);
+        match jiff::Timestamp::try_from(at) {
+            Ok(at) if stamped => format!("{at} {text}"),
+            Ok(_) | Err(_) => text,
+        }
+    };
     Box::pin(async move {
         sink.state(StreamState::Open);
         for step in steps {
             match step {
-                LogStep::Line(text) => sink.line(text),
+                LogStep::Line(text) => sink.line(stamp(text)),
                 LogStep::Burst(count) => {
                     for n in 1..=count {
-                        sink.line(format!("burst line {n} of {count}"));
+                        sink.line(stamp(format!("burst line {n} of {count}")));
                     }
                 }
                 LogStep::Wait(pause) => tokio::time::sleep(pause).await,
@@ -538,6 +554,7 @@ pub(super) fn log_tail(
             .map(|(n, text)| LogLine {
                 seq: u64::try_from(n).unwrap_or(u64::MAX).saturating_add(1),
                 text: sanitize_log_text(text),
+                from: None,
             })
             .collect();
         QueryResult::Value(Snapshot {

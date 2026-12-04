@@ -336,6 +336,7 @@ mod tests {
             line: Arc::new(lensai_core::LogLine {
                 seq: 1,
                 text: text.to_owned(),
+                from: None,
             }),
             level,
         }

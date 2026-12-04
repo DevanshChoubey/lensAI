@@ -32,6 +32,8 @@ futures.workspace = true
 serde_yaml.workspace = true
 similar.workspace = true
 flate2.workspace = true
+# Copying files out of and into containers (Wave 24). Already in Cargo.lock through lensai-kube.
+tar = "0.4"
 base64.workspace = true
 portable-pty.workspace = true
 thiserror.workspace = true
@@ -43,6 +45,8 @@ tracing.workspace = true
 # runs out the 10 s query limit without waiting for it. Both are already in the lockfile.
 lensai-kube = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }
+# Already in the lockfile (lensai-kube): the copy tests write real files.
+tempfile = "3"
 
 [lints]
 workspace = true

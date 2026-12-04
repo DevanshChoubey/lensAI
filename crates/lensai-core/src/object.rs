@@ -1,6 +1,6 @@
 //! Which object an action or read is aimed at.
 
-use crate::ContextId;
+use crate::{ContextId, GatedPatchTarget};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -103,6 +103,40 @@ impl ResourceKind {
         }
     }
 
+    /// The API group of [`ResourceKind::api_version`]; empty for the core group.
+    pub fn api_group(self) -> &'static str {
+        self.api_version()
+            .split_once('/')
+            .map_or("", |(group, _)| group)
+    }
+
+    /// The resource name the API's URLs use, for example `statefulsets`.
+    pub fn plural(self) -> &'static str {
+        match self {
+            Self::Pod => "pods",
+            Self::Namespace => "namespaces",
+            Self::Event => "events",
+            Self::Deployment => "deployments",
+            Self::Node => "nodes",
+            Self::StatefulSet => "statefulsets",
+            Self::DaemonSet => "daemonsets",
+            Self::Job => "jobs",
+            Self::CronJob => "cronjobs",
+            Self::Service => "services",
+            Self::Ingress => "ingresses",
+            Self::NetworkPolicy => "networkpolicies",
+            Self::ConfigMap => "configmaps",
+            Self::Secret => "secrets",
+            Self::HorizontalPodAutoscaler => "horizontalpodautoscalers",
+            Self::PersistentVolumeClaim => "persistentvolumeclaims",
+            Self::PersistentVolume => "persistentvolumes",
+            Self::StorageClass => "storageclasses",
+            Self::ServiceAccount => "serviceaccounts",
+            Self::RoleBinding => "rolebindings",
+            Self::ClusterRoleBinding => "clusterrolebindings",
+        }
+    }
+
     /// Every kind, in declaration order.
     pub const ALL: [Self; 21] = [
         Self::Pod,
@@ -179,6 +213,25 @@ pub struct ObjectRef {
     pub kind: ResourceKind,
     /// Its name.
     pub name: String,
+}
+
+impl ObjectRef {
+    /// The same object with the group, version and plural its API path needs.
+    pub fn patch_target(&self) -> GatedPatchTarget {
+        let api_version = self.kind.api_version();
+        GatedPatchTarget {
+            context: self.context.clone(),
+            group: self.kind.api_group().to_owned(),
+            version: api_version
+                .rsplit_once('/')
+                .map_or(api_version, |(_, version)| version)
+                .to_owned(),
+            kind: self.kind.as_str().to_owned(),
+            plural: self.kind.plural().to_owned(),
+            namespace: self.namespace.clone(),
+            name: self.name.clone(),
+        }
+    }
 }
 
 #[cfg(test)]

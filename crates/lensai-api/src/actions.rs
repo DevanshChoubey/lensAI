@@ -191,11 +191,14 @@ pub(crate) fn gate_refusal_named(
     if let Some(reason) = middle() {
         return Some(reason);
     }
-    let protected = planned_typed_name || gate.is_protected(context);
-    if protected && confirmation.typed_name.as_deref() != Some(name) {
-        return Some(format!(
-            "{context} is a protected context: type the name {name} to confirm"
-        ));
+    let protected = gate.is_protected(context);
+    if (protected || planned_typed_name) && confirmation.typed_name.as_deref() != Some(name) {
+        // The name is also asked for where the change itself is that large (a namespace delete).
+        return Some(if protected {
+            format!("{context} is a protected context: type the name {name} to confirm")
+        } else {
+            format!("type the name {name} to confirm")
+        });
     }
     None
 }

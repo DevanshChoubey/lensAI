@@ -100,6 +100,14 @@ pub enum ChangeKind {
     ExternalSecretCreate,
     /// Force an `ExternalSecret` to sync now.
     ExternalSecretForceSync,
+    /// Delete an object other than a pod (Wave 24).
+    ObjectDelete,
+    /// Set a `StatefulSet`'s replica count (Wave 24).
+    ScaleStatefulSet,
+    /// Copy files out of or into a container: a command in the pod, like a shell (Wave 24).
+    FileCopy,
+    /// Add a debug container to a pod (Wave 24).
+    DebugContainer,
 }
 
 /// What A11 does with a kind on a production context.
@@ -134,6 +142,7 @@ impl ChangeKind {
             Self::MergePatch
             | Self::PinReplicas
             | Self::ScaledObjectPause
+            | Self::ScaleStatefulSet
             | Self::ExternalSecretCreate => ProductionClass::PullRequestNotDrafted,
             Self::ArgoRefresh
             | Self::FluxSuspend
@@ -155,6 +164,9 @@ impl ChangeKind {
             | Self::KarpenterProtect
             | Self::HelmRollback
             | Self::HelmUninstall
+            | Self::ObjectDelete
+            | Self::FileCopy
+            | Self::DebugContainer
             | Self::ExternalSecretForceSync => ProductionClass::NotOffered,
         }
     }
@@ -198,6 +210,10 @@ impl ChangeKind {
             Self::HelmUninstall => "a Helm uninstall",
             Self::ExternalSecretCreate => "an ExternalSecret create",
             Self::ExternalSecretForceSync => "an ExternalSecret force sync",
+            Self::ObjectDelete => "a delete",
+            Self::ScaleStatefulSet => "a StatefulSet scale",
+            Self::FileCopy => "a file copy",
+            Self::DebugContainer => "a debug container",
         }
     }
 
