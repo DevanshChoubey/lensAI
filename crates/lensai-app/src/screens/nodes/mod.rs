@@ -41,6 +41,17 @@ pub(super) struct RowKey {
     pub(super) name: String,
 }
 
+impl RowKey {
+    pub(super) fn object(&self) -> ObjectRef {
+        ObjectRef {
+            context: self.context.clone(),
+            namespace: None,
+            kind: ResourceKind::Node,
+            name: self.name.clone(),
+        }
+    }
+}
+
 /// What the Nodes screen remembers between frames.
 #[derive(Debug, Clone)]
 pub(crate) struct State {
@@ -61,14 +72,31 @@ pub(crate) struct State {
 }
 
 impl State {
+    /// Shows `object` as the whole page (a tab of its own).
+    pub(super) fn expand(&mut self, object: &ObjectRef) {
+        self.selected = Some(RowKey {
+            context: object.context.clone(),
+            name: object.name.clone(),
+        });
+        if let Some(key) = self.selected.clone() {
+            self.pane.expand(key);
+        }
+    }
+
+    /// The object that is the whole page, if one is.
+    pub(super) fn expanded(&self) -> Option<ObjectRef> {
+        let key = self.pane.key().filter(|_| self.pane.is_expanded());
+        key.map(RowKey::object)
+    }
+
+    /// Closes the pane.
+    pub(super) fn close_pane(&mut self) {
+        self.pane.close();
+    }
+
     /// The selected row as an object, for Edit YAML.
     pub(crate) fn selected_object(&self) -> Option<ObjectRef> {
-        self.selected.as_ref().map(|key| ObjectRef {
-            context: key.context.clone(),
-            namespace: None,
-            kind: ResourceKind::Node,
-            name: key.name.clone(),
-        })
+        self.selected.as_ref().map(RowKey::object)
     }
 
     /// Takes a key of this list's keymap scope. The list applies it when it is drawn, where the
@@ -167,7 +195,8 @@ pub(crate) fn show(
             if let Some(missing) = missing {
                 states::partial_notice(ui, theme, "nodes", missing);
             }
-            if rows.is_empty() {
+            // An object's own page says what became of it, also when the list has no row.
+            if rows.is_empty() && !state.pane.is_expanded() {
                 if missing.is_some() {
                     states::empty_but_partial(ui, theme, "nodes");
                 } else {

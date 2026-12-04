@@ -59,7 +59,7 @@ impl Key {
     }
 
     /// The Secret this key names, for a reveal.
-    fn object(&self) -> ObjectRef {
+    pub(super) fn object(&self) -> ObjectRef {
         ObjectRef {
             context: self.context.clone(),
             namespace: Some(self.namespace.clone()),
@@ -99,6 +99,29 @@ impl Default for State {
 }
 
 impl State {
+    /// Shows `object` as the whole page (a tab of its own).
+    pub(super) fn expand(&mut self, object: &ObjectRef) {
+        self.selected = object.namespace.clone().map(|namespace| Key {
+            context: object.context.clone(),
+            namespace,
+            name: object.name.clone(),
+        });
+        if let Some(key) = self.selected.clone() {
+            self.pane.expand(key);
+        }
+    }
+
+    /// The object that is the whole page, if one is.
+    pub(super) fn expanded(&self) -> Option<ObjectRef> {
+        let key = self.pane.key().filter(|_| self.pane.is_expanded());
+        key.map(Key::object)
+    }
+
+    /// Closes the pane.
+    pub(super) fn close_pane(&mut self) {
+        self.pane.close();
+    }
+
     /// Takes a key of the list scope; the list applies it when it is drawn.
     pub(crate) fn key(&mut self, key: crate::keymap::Action) {
         use crate::keymap::Action;
@@ -195,7 +218,8 @@ pub(crate) fn show(
             if let Some(missing) = missing {
                 states::partial_notice(ui, theme, "secrets", missing);
             }
-            if !rows.is_empty() {
+            // An object's own page says what became of it, also when the list has no row.
+            if !rows.is_empty() || state.pane.is_expanded() {
                 body(ui, ctx, state, rows, feeds.reveal, out);
             } else if missing.is_some() {
                 states::empty_but_partial(ui, theme, "secrets");

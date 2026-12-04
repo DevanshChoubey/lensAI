@@ -190,6 +190,9 @@ fn rows_kept_for_one_context_are_never_shown_for_another() {
     refresh_held(&mut h, &clock, &gate);
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     h.run_steps(5);
+    // Wave 21 X3: `vault` opens on its Overview; its Secrets are a tab of their own.
+    go(&mut h, "Secrets");
+    h.run_steps(5);
     assert!(!shown(&h, "lab-db"), "lab's rows are not shown in vault");
     assert!(h.query_by_label_contains("Reading again").is_none());
     h.get_by_label("Loading secrets from vault");

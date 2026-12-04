@@ -63,12 +63,12 @@ impl Running {
     /// Shows the logs of the pod `name` in `namespace`.
     pub(super) fn open_logs_of(&mut self, namespace: &str, name: &str) {
         let (namespace, name) = (namespace.to_owned(), name.to_owned());
-        self.shell.go(NavItem::Pods);
         let showing = self.detail.as_ref().is_some_and(|detail| {
             let target = detail.target();
             target.namespace.as_deref() == Some(namespace.as_str()) && target.name == name
         });
         if !showing {
+            self.shell.go(NavItem::Pods);
             self.open_pod_page(&namespace, &name);
         }
         if let Some(detail) = &mut self.detail {

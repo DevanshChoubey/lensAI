@@ -14,7 +14,7 @@ use crate::screens::events::{Target, link_for_object};
 use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
 use crate::screens::pill::pill;
 use crate::screens::states::{self, Tone as CardTone};
-use crate::screens::{link_cell, text_cell};
+use crate::screens::{target_link, text_cell};
 use crate::shell::ContentCtx;
 use crate::theme::{self, Palette, Theme};
 use egui::{Button, Frame, Grid, Margin, RichText, ScrollArea, Sense, Stroke, Ui, vec2};
@@ -445,7 +445,7 @@ fn link_row(ui: &mut Ui, ctx: &ContentCtx<'_>, link: &ObjectLink, event: &mut Op
         }
         match link_for_object(&link.target) {
             Some(target) => {
-                if link_cell(ui, &ctx.theme, &link.label) {
+                if target_link(ui, &ctx.theme, &link.label, &target) {
                     *event = Some(Event::Open(target));
                 }
             }

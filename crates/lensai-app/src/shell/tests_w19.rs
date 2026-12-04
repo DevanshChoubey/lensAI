@@ -89,8 +89,6 @@ fn harness_tall(rig: Rig, height: f32) -> Harness<'static, Rig> {
                 let namespaces = r.namespaces.as_ref();
                 r.shell.show(ui, &view, |ui, ctx| {
                     if header {
-                        let free = ui.available_rect_before_wrap();
-                        ctx.open_header(free);
                         ctx.list_freshness_line(ui, namespaces, ("namespace", "namespaces"), None);
                     } else {
                         ui.label("content slot");

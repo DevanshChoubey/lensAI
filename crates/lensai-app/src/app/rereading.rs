@@ -90,11 +90,6 @@ pub(super) struct Rereading {
 }
 
 impl Rereading {
-    /// Forgets every kept list: the context changed, so none of the rows are this context's.
-    pub(super) fn clear(&mut self) {
-        *self = Self::default();
-    }
-
     /// Forgets the lists the namespace scope restarts: their kept rows are of the old scope.
     pub(super) fn clear_scoped(&mut self) {
         self.problems.clear();

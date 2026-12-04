@@ -7,11 +7,13 @@
 use super::sidebar::NOT_BUILT;
 use super::status::RailHealth;
 use super::{ContextView, ShellEvent};
+use crate::menu::{self, Line};
 use crate::theme::{self, CONTEXT_INK, Palette, Theme, icons};
 use egui::{
     Align, Align2, Color32, FontId, Layout, Pos2, Rect, Response, ScrollArea, Sense, Shape, Stroke,
     StrokeKind, Ui, Vec2, WidgetInfo, WidgetType,
 };
+use egui_phosphor::regular::{ARROW_SQUARE_IN, PLUS_SQUARE, X};
 use lensai_core::ContextId;
 
 /// Width of one item (`.ri{width:60px}`).
@@ -21,6 +23,43 @@ const ICON_ITEM_H: f32 = 56.0;
 /// Height of a context tile: 6 + 36 (ring) + 4 + label 11 + 5.
 const CONTEXT_ITEM_H: f32 = 62.0;
 
+/// What the rail asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum RailAction {
+    /// An event for the app.
+    Event(ShellEvent),
+    /// Open this context's Overview in a kept tab.
+    OverviewTab(ContextId),
+    /// Close every unpinned tab of this context.
+    CloseTabs(ContextId),
+}
+
+/// What a press on a context's tile, or a choice in its menu (Y6), asks for.
+fn tile_press(response: &Response, context: &ContextView, tabs: usize) -> Option<RailAction> {
+    let id = || context.id.clone();
+    if menu::wants_new_tab(response) {
+        return Some(RailAction::OverviewTab(id()));
+    }
+    let show = || RailAction::Event(ShellEvent::ContextSelected(id()));
+    let heading = super::group_strip::tabs_heading(&context.name, tabs);
+    let chosen = menu::show(response, &heading, || {
+        let name = lensai_core::middle_ellipsis(&context.name, 22);
+        let overview = RailAction::OverviewTab(id());
+        let keys = menu::NEW_TAB_KEYS;
+        let mut lines = vec![
+            Line::item(ARROW_SQUARE_IN, format!("Show {name}"), show()),
+            Line::keyed(PLUS_SQUARE, "Open Overview in new tab", keys, overview),
+        ];
+        if tabs > 0 {
+            let close = RailAction::CloseTabs(id());
+            lines.push(Line::Separator);
+            lines.push(Line::item(X, format!("Close all {name} tabs"), close));
+        }
+        lines
+    });
+    chosen.or_else(|| response.clicked().then(show))
+}
+
 /// Draws the rail into `ui` (already inside its 72 px panel). `current` is the open context.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn show(
@@ -28,10 +67,13 @@ pub(super) fn show(
     theme: &Theme,
     contexts: &[ContextView],
     current: Option<&ContextId>,
-) -> Vec<ShellEvent> {
+    tabs: &dyn Fn(&ContextId) -> usize,
+) -> Vec<RailAction> {
     let mut events = Vec::new();
     ui.spacing_mut().item_spacing.y = 2.0;
     ui.with_layout(Layout::top_down(Align::Center), |ui| {
+        // Wave 22, Y4: the window's dots (or the room for the system's), above Home.
+        super::window_frame::rail_dots(ui);
         icon_item(
             ui,
             theme,
@@ -60,9 +102,7 @@ pub(super) fn show(
                         if is_current && newly_current(ui, &context.id) {
                             response.scroll_to_me(Some(Align::Center));
                         }
-                        if response.clicked() {
-                            events.push(ShellEvent::ContextSelected(context.id.clone()));
-                        }
+                        events.extend(tile_press(&response, context, tabs(&context.id)));
                     }
                     add_item(ui, &theme.palette);
                 });
@@ -80,11 +120,11 @@ pub(super) fn show(
             true,
             false,
         ) {
-            events.push(ShellEvent::AssistantToggled);
+            events.push(RailAction::Event(ShellEvent::AssistantToggled));
         }
         let theme_clicked = icon_item(ui, theme, icons::CIRCLE_HALF, "Theme", "Theme", true, false);
         if theme_clicked {
-            events.push(ShellEvent::ThemeToggled);
+            events.push(RailAction::Event(ShellEvent::ThemeToggled));
         }
         // Settings is built with the same step: the item opens the Settings screen.
         if icon_item(
@@ -96,7 +136,7 @@ pub(super) fn show(
             true,
             false,
         ) {
-            events.push(ShellEvent::SettingsRequested);
+            events.push(RailAction::Event(ShellEvent::SettingsRequested));
         }
     });
     events

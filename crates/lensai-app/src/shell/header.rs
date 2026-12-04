@@ -1,7 +1,6 @@
-//! The compact list header (Wave 14, the mock's `header` and `freshParts`): one row with the
-//! title, the scope chips, the list filter and the freshness state in short form, and the
-//! freshness style on the header's bottom edge (solid green live, dashed amber stale, dotted grey
-//! snapshot, dashed red down).
+//! The freshness pill in the top bar (Wave 22 Y1, Y2; the words are Wave 14's, the mock's
+//! `freshParts`): "Live · 15 pods", "Stale since 14:02:10" with Reconnect, and the banner under the
+//! bar that says the rest.
 //!
 //! The short form is only what is painted. The state's accessible name is still the whole
 //! sentence ([`super::FreshnessText::full`]), so a screen reader hears what it heard before. A
@@ -9,21 +8,19 @@
 //!
 //! [`header_text`] works out the words as plain data (tested without a UI); the rest draws them.
 
+use super::bar;
 use super::freshness::{FreshnessOpts, LineKind, freshness_text, line_action, request_refresh};
 use super::time::{format_hms, format_span, since};
 use crate::theme::{self, Palette};
 use egui::{
-    Align, Color32, FontFamily, FontId, Layout, Pos2, Rect, Sense, Shape, Stroke, Ui, UiBuilder,
-    Vec2, WidgetInfo, WidgetType, text::LayoutJob,
+    Color32, FontFamily, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType,
 };
+use egui_phosphor::regular::ARROWS_CLOCKWISE;
 use lensai_core::{Freshness, QueryResult};
 use std::time::Duration;
 
-/// The header row's height (`.vh.cmp .vh-top{min-height:30px}`).
+/// The height of the slim row under the bar, and of the pill (`.vh.cmp .vh-top{min-height:30px}`).
 pub const ROW_HEIGHT: f32 = 30.0;
-
-/// The widest the state may be (`.fresh{max-width:460px}`).
-const STATE_MAX: f32 = 460.0;
 
 /// The state in the header row, as data.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -155,27 +152,22 @@ fn tone(palette: &Palette, kind: LineKind) -> Color32 {
     }
 }
 
-fn state_job(palette: &Palette, text: &HeaderText, max_width: f32) -> LayoutJob {
-    let mut job = LayoutJob::default();
-    job.wrap.max_width = max_width;
-    job.wrap.max_rows = 1;
-    job.append(
-        &text.lead,
-        0.0,
-        egui::TextFormat::simple(theme::semibold_font(12.0), tone(palette, text.kind)),
-    );
-    if !text.tail.is_empty() {
-        job.append(
-            &format!(" {}", text.tail),
-            0.0,
-            egui::TextFormat::simple(FontId::new(12.0, FontFamily::Proportional), palette.ink_3),
-        );
+/// What the pill says after its lead: what is watched, when that is a count ("· 15 pods"). The
+/// rest of the sentence is its tooltip and accessible name.
+fn pill_tail(text: &HeaderText, compact: bool) -> &str {
+    let counted = text
+        .tail
+        .trim_start_matches(['\u{b7}', ' '])
+        .starts_with(|c: char| c.is_ascii_digit());
+    if text.kind == LineKind::Live && counted && !compact {
+        &text.tail
+    } else {
+        ""
     }
-    job
 }
 
-/// Draws the state at the right end of `free` (a part of the header row): the dot, the short
-/// form and its action. `name` is the accessible name. Returns the left edge of what it drew.
+/// Draws the state at the right end of `free` (the bar's room): the dot, the pill's words and its
+/// action. `name` is the accessible name. Returns the left edge of what it drew.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn draw_state(
     ui: &mut Ui,
@@ -184,35 +176,52 @@ pub(super) fn draw_state(
     text: &HeaderText,
     name: &str,
 ) -> f32 {
-    // The row may lie outside this ui's clip (a list narrowed by a side pane): the child gets the
-    // row's own clip, so it is drawn and can be clicked.
-    let mut row = ui.new_child(
-        UiBuilder::new()
-            .max_rect(free)
-            .layout(Layout::right_to_left(Align::Center)),
-    );
-    row.set_clip_rect(free);
+    let compact = bar::compact(ui.ctx());
+    let mut row = bar::from_right(ui, free);
     row.spacing_mut().item_spacing.x = 8.0;
-    // U14: a failed list's card holds Reconnect, so the header does not offer it twice.
+    // U14: a failed list's card holds Reconnect, so the bar does not offer it twice.
     if let Some(action) = line_action(text.kind).filter(|_| text.kind != LineKind::Down) {
-        let button = egui::Button::new(
-            egui::RichText::new(action.label)
-                .size(12.0)
-                .color(palette.ink_2),
-        );
-        if row.add(button).on_hover_text(action.tip).clicked() {
+        let words = if compact {
+            ARROWS_CLOCKWISE.to_owned()
+        } else {
+            action.label.to_owned()
+        };
+        let words = egui::RichText::new(words).size(12.0).color(palette.ink_2);
+        let button = row
+            .add(egui::Button::new(words).corner_radius(255))
+            .on_hover_text(format!("{}: {}", action.label, action.tip));
+        button.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, action.label));
+        if button.clicked() {
             request_refresh(row.ctx());
         }
     }
-    let room = (row.available_width() - 16.0).clamp(80.0, STATE_MAX);
-    let galley = row.painter().layout_job(state_job(palette, text, room));
-    let size = Vec2::new(galley.size().x + 15.0, ROW_HEIGHT);
+    let painter = row.painter();
+    let lead = painter.layout_no_wrap(
+        text.lead.clone(),
+        theme::semibold_font(12.0),
+        tone(palette, text.kind),
+    );
+    let tail = painter.layout_no_wrap(
+        pill_tail(text, compact).to_owned(),
+        FontId::new(12.0, FontFamily::Proportional),
+        palette.ink_3,
+    );
+    let gap = if tail.text().is_empty() { 0.0 } else { 4.0 };
+    let size = Vec2::new(15.0 + lead.size().x + gap + tail.size().x, ROW_HEIGHT);
     let (rect, response) = row.allocate_exact_size(size, Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, name));
-    let centre = Pos2::new(rect.left() + 3.5, rect.center().y);
-    paint_dot(&row, palette, text.kind, centre);
-    let at = Pos2::new(rect.left() + 15.0, rect.center().y - galley.size().y / 2.0);
-    row.painter().galley(at, galley, palette.ink_3);
+    paint_dot(
+        &row,
+        palette,
+        text.kind,
+        Pos2::new(rect.left() + 6.0, rect.center().y),
+    );
+    let mut at = Pos2::new(rect.left() + 15.0, rect.center().y - lead.size().y / 2.0);
+    let lead_width = lead.size().x;
+    row.painter().galley(at, lead, palette.ink_3);
+    at.x += lead_width + gap;
+    row.painter().galley(at, tail, palette.ink_3);
+    response.on_hover_text(name);
     match text.kind {
         // The counters move with the clock, not with data, and a watch that never answers sends
         // no repaint of its own: tick once a second.
@@ -268,26 +277,6 @@ pub(super) fn draw_note(ui: &mut Ui, palette: &Palette, note: &Note) {
     ui.painter().galley(rect.min, galley, colour);
 }
 
-/// The header's bottom edge for the state shown (`.vh.cmp.f-*`), or the plain line when the
-/// screen shows no freshness state.
-pub fn edge(palette: &Palette, kind: Option<LineKind>, left: f32, right: f32, y: f32) -> Shape {
-    let ends = [Pos2::new(left, y), Pos2::new(right, y)];
-    let (colour, dash) = match kind {
-        None => (palette.line, None),
-        Some(LineKind::Live) => (palette.ok.gamma_multiply(0.45), None),
-        Some(LineKind::Stale | LineKind::ConnectingSlow) => (palette.warn, Some((6.0, 4.0))),
-        Some(LineKind::Down) => (palette.bad, Some((6.0, 4.0))),
-        Some(
-            LineKind::Snapshot | LineKind::Unsupported | LineKind::Connecting | LineKind::Rereading,
-        ) => (palette.ink_3, Some((2.0, 3.0))),
-    };
-    let stroke = Stroke::new(2.0, colour);
-    match dash {
-        None => Shape::line_segment(ends, stroke),
-        Some((dash, gap)) => Shape::Vec(Shape::dashed_line(&ends, stroke, dash, gap)),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -322,6 +311,25 @@ mod tests {
             freshness,
             scope,
         })
+    }
+
+    // provenance: derived from NOTES "Wave 22" Y1 and Y3: "Live · 15 pods"; Overview shows "Live"
+    // alone; under 1240 px the pill is "Live". A dropped watch reads "Stale since 14:02:10".
+    #[test]
+    fn the_pill_adds_only_a_count_and_only_in_a_wide_window() {
+        let live = value(Freshness::Live, ResultScope::Complete);
+        let pods = header_text(Some(&live), &opts(t0(), None, false));
+        assert_eq!(pill_tail(&pods, false), "· 15 pods");
+        assert_eq!(pill_tail(&pods, true), "");
+        let named = FreshnessOpts {
+            what: "pods, deployments, nodes and events",
+            ..opts(t0(), None, false)
+        };
+        assert_eq!(pill_tail(&header_text(Some(&live), &named), false), "");
+        let stale = value(Freshness::Stale { since: t0() }, ResultScope::Complete);
+        let stale = header_text(Some(&stale), &opts(t0(), None, false));
+        assert_eq!(pill_tail(&stale, false), "");
+        assert_eq!(stale.lead, "Stale since 01:46:40");
     }
 
     #[test]

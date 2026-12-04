@@ -64,8 +64,9 @@ fn reason_column(h: &AppH, reasons: &[&str]) -> Vec<String> {
             let rect = node.rect();
             // Below the header: the W14 one-row header moved the table up by about 58 points
             // (the first row's top went from about y 295 to 237), so the old bound of 250 cut
-            // the first row off. The bound keeps the same meaning: under the header.
-            if rect.min.x > 560.0 && rect.min.y > 190.0 {
+            // the first row off. The one bar of Wave 22 (Y1: "about 45 px more for content") moved it
+            // up again. The bound keeps the same meaning: under the header.
+            if rect.min.x > 560.0 && rect.min.y > 145.0 {
                 found.push((rect.min.y, (*reason).to_owned()));
             }
         }

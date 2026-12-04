@@ -117,7 +117,7 @@ fn a_signed_out_context_draws_signed_out_not_connecting() {
 
 #[test]
 fn switching_context_replaces_the_open_context_and_resets_the_scope() {
-    let (mut h, _clock) = harness(FixtureBackend::demo());
+    let (mut h, clock) = harness(FixtureBackend::demo());
     wait_until(&mut h, "the context list", |h| has_label(h, "kind-dev"));
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     wait_until(&mut h, "staging live", |h| {
@@ -142,10 +142,12 @@ fn switching_context_replaces_the_open_context_and_resets_the_scope() {
     wait_until(&mut h, "kind-dev", |h| {
         has_label(h, "Namespace scope: All namespaces")
     });
-    // The old context keeps the ring colour of what the app last saw, but its watch is dropped, so
+    // Wave 21 X5: the old context keeps watching for ten minutes, so its ring still says live. At
+    // ten minutes its watch is dropped, the ring keeps the colour of what the app last saw, and
     // the words say when, not "live". provenance: derived from the mock's CTX_SEEN ("healthy at
-    // 14:05:40") and rule A2. The test clock stands at fixture_epoch = 500_000 h after the Unix
-    // epoch = 1_800_000_000 s = 2027-01-15 08:00:00 UTC (hand-derived).
+    // 14:05:40"), rule A2 and NOTES "Wave 21" X5. The test clock stands at fixture_epoch =
+    // 500_000 h after the Unix epoch = 1_800_000_000 s = 2027-01-15 08:00:00 UTC (hand-derived),
+    // so the pause is at 08:10:00.
     // The scope resets in the first frame of the switch, but kind-dev's own namespaces watch
     // answers later, and the ring words follow it: wait for the state asserted, not for the
     // scope that is only the first thing to change.
@@ -153,7 +155,10 @@ fn switching_context_replaces_the_open_context_and_resets_the_scope() {
         has_label(h, "kind-dev: live")
     });
     h.get_by_label("kind-dev: live");
-    h.get_by_label("staging-eu: last seen live at 08:00:00");
+    h.get_by_label("staging-eu: live");
+    clock.advance(600);
+    h.run_steps(3);
+    h.get_by_label("staging-eu: last seen live at 08:10:00");
 }
 
 fn hanging_backend() -> FixtureBackend {

@@ -4,8 +4,11 @@
 //! colour, because a protected context is not an error.
 
 use super::ContextView;
-use crate::theme::{self, Palette};
-use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType};
+use crate::theme::{self, Palette, Theme};
+use egui::{
+    Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
+    WidgetType,
+};
 
 /// Height of the strip: 12 px text, 6 px above and below, and the rule under it.
 const HEIGHT: f32 = 30.0;
@@ -27,25 +30,31 @@ pub(super) fn words(name: &str) -> String {
 
 /// Draws the strip for `context` when it is protected.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub(super) fn show(ui: &mut Ui, p: &Palette, context: &ContextView) {
+pub(super) fn show(ui: &mut Ui, theme: &Theme, context: &ContextView) {
+    let p = &theme.palette;
     if !context.protected {
         return;
     }
     let text = words(&context.full);
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
+    let width = ui.available_width() - f32::from(super::bar::SHEET_RIGHT);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, HEIGHT), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &text));
     let painter = ui.painter();
     let (fill, bar) = colours(p, context);
-    painter.rect_filled(rect, 0, fill);
-    painter.hline(
-        rect.x_range(),
-        rect.bottom() - 0.5,
-        Stroke::new(1.0, p.line),
+    let radius = CornerRadius::same(10);
+    painter.rect(
+        rect,
+        radius,
+        fill,
+        Stroke::new(1.0, p.line_2),
+        StrokeKind::Inside,
     );
     painter.rect_filled(
-        Rect::from_min_size(rect.min, Vec2::new(BAR, rect.height())),
-        0,
+        Rect::from_min_size(
+            rect.min + Vec2::new(5.0, 7.0),
+            Vec2::new(BAR, rect.height() - 14.0),
+        ),
+        2,
         bar,
     );
     let icon_at = rect.left_center() + Vec2::new(16.0 + 7.0, 0.0);
@@ -62,6 +71,7 @@ pub(super) fn show(ui: &mut Ui, p: &Palette, context: &ContextView) {
         galley,
         p.ink,
     );
+    ui.add_space(6.0);
 }
 
 #[cfg(test)]

@@ -25,6 +25,7 @@ mod logs;
 pub(crate) mod metrics;
 mod namespaces;
 mod nodes;
+mod object_pane;
 pub(crate) mod ops;
 mod overview;
 mod pill;
@@ -383,9 +384,17 @@ impl Screens {
         self.namespaces.selected.as_deref()
     }
 
-    /// Forgets every selection: it named a row of a context that is no longer open.
+    /// Forgets every selection, and everything the screens asked for that the app has not carried
+    /// out yet: they named rows of a context that is no longer open.
     pub fn clear_selection(&mut self) {
         self.pods.selected = None;
+        self.pods.open = None;
+        self.pods.step = 0;
+        self.events.open = None;
+        self.problems.open = None;
+        self.topology = topology::State::default();
+        self.forwards = forwards::State::default();
+        self.requests.clear();
         self.pods.bulk.clear();
         self.namespaces.selected = None;
         self.helm.clear();
@@ -682,9 +691,24 @@ fn text_cell_response(ui: &mut Ui, text: RichText) -> Response {
     ui.add(Label::new(text).selectable(false).truncate())
 }
 
-/// A link cell (`.cite` in the mock: the info colour, underlined on hover). True when clicked.
+/// A link to `target`, with its menu and its new-tab shortcuts (Y6). True when it should open here.
+fn target_link(ui: &mut Ui, theme: &Theme, text: &str, target: &Target) -> bool {
+    let response = link_cell(ui, theme, text);
+    match target {
+        Target::Pod { namespace, name } => crate::menu::pod_link(&response, namespace, name),
+        Target::Screen(item) => crate::menu::screen_link(&response, *item),
+    }
+}
+
+/// A namespace's name as a link that scopes to it, with its menu (Y6). True when clicked.
+fn namespace_link(ui: &mut Ui, theme: &Theme, name: &str) -> bool {
+    let response = link_cell(ui, theme, name);
+    crate::menu::namespace(&response, name, false)
+}
+
+/// A link cell (`.cite` in the mock: the info colour, underlined on hover).
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn link_cell(ui: &mut Ui, theme: &Theme, text: &str) -> bool {
+fn link_cell(ui: &mut Ui, theme: &Theme, text: &str) -> Response {
     let response = ui.add(
         Label::new(RichText::new(text).color(theme.palette.info))
             .selectable(false)
@@ -699,7 +723,7 @@ fn link_cell(ui: &mut Ui, theme: &Theme, text: &str) -> bool {
         );
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    response.clicked()
+    response
 }
 
 /// The filter box (`.search`): a magnifier and a text field. Returns the field's response (the

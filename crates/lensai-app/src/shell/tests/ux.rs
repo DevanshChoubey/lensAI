@@ -59,20 +59,26 @@ fn the_sidebar_card_cuts_a_long_name_in_the_middle_and_stays_in_the_card() {
     assert!(node.rect().right() <= 304.0, "{:?}", node.rect());
 }
 
-// derived: UXR-C1 and the mock's scope chip, `mid(c.name, 32)`: head 16, tail 15.
+// derived: Wave 20 N7 (approved mock): the context chip by the field is gone, so the cut name it
+// drew (`mid(c.name, 32)`: head 16, tail 15) is not on the page; the context's tab group names it.
 #[test]
-fn the_scope_chip_shows_the_mocks_middle_cut() {
+fn the_context_is_named_by_its_tab_group_and_not_by_a_chip() {
     let h = harness(long_fixture(UNPARSED));
-    h.get_by_label("team-a-shared-se\u{2026}xample.internal");
+    assert!(
+        h.query_by_label("team-a-shared-se\u{2026}xample.internal")
+            .is_none()
+    );
+    h.get_by_label_contains(&format!("Cluster {UNPARSED}, "));
 }
 
 // derived: UXR-C1: an EKS ARN shows its cluster name ("payments"), never the ARN, on the card and
-// in the chip; the ARN is kept for the tooltip.
+// on its tab group (N7: the chip is gone); the ARN is kept for the tooltip.
 #[test]
-fn an_arn_context_is_named_by_its_cluster_on_the_card_and_chip() {
+fn an_arn_context_is_named_by_its_cluster_on_the_card_and_tab_group() {
     let h = harness(long_fixture(LONG[0]));
     assert!(h.query_all_by_label(LONG[0]).next().is_none());
-    assert!(h.query_all_by_label("payments").count() >= 2);
+    assert!(h.query_all_by_label("payments").count() >= 1);
+    h.get_by_label_contains("Cluster payments, ");
 }
 
 // derived: UXR-C2 and the mock's `LONG_CTX` (`rail`, `ini`): the rail draws the label lensai-core

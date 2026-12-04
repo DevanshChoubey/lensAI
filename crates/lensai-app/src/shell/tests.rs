@@ -132,8 +132,7 @@ fn harness(fixture: Fixture) -> Harness<'static, Fixture> {
                     now: t0(),
                     zone: ClockZone::Utc,
                 };
-                let events = f.shell.show(ui, &view, |ui, ctx| {
-                    ctx.scope_chips(ui);
+                let events = f.shell.show(ui, &view, |ui, _ctx| {
                     ui.label("content slot");
                 });
                 f.events.extend(events);

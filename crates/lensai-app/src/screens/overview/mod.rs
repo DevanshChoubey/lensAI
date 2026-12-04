@@ -104,7 +104,7 @@ fn page(
                         (
                             theme::icons::WARNING,
                             "Needs attention",
-                            Some("All problems"),
+                            Some(("All problems", NavItem::Problems)),
                         ),
                         |ui| panels::attention(ui, theme, result, out),
                     );
@@ -135,7 +135,11 @@ fn page(
                         ui,
                         theme,
                         size,
-                        (theme::icons::BELL, "Recent warnings", Some("Events")),
+                        (
+                            theme::icons::BELL,
+                            "Recent warnings",
+                            Some(("Events", NavItem::Events)),
+                        ),
                         |ui| panels::warnings(ui, theme, zone, result, out),
                     );
                     if all {

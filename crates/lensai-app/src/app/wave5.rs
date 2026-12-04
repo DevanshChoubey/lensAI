@@ -149,6 +149,7 @@ impl Running {
         self.terminal_step();
         self.bulk_delete_step();
         self.keys(ui);
+        self.follow_tab();
         (self.w5.dock.rows(), self.w5.dock.notes().to_vec())
     }
 

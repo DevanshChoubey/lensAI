@@ -257,7 +257,7 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut NamespacesState, rows
         row_count: sorted.len(),
     };
     let selected = state.selected.clone();
-    let events =
+    let mut events =
         table::show(
             ui,
             &ctx.theme,
@@ -288,6 +288,7 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut NamespacesState, rows
                 }
             },
         );
+    events.namespace_menus(&|row| sorted.get(row).map(|r| r.name.clone()));
     if let Some(column) = events.header_clicked {
         state.sort = state.sort.clicked(column);
     }
