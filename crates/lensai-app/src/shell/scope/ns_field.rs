@@ -283,24 +283,17 @@ pub(in crate::shell) fn show(
 
     if open && let Some(scope) = &scope {
         let q = text.trim().to_owned();
-        let area = Area::new(Id::new("ns-field-list"))
-            .order(Order::Foreground)
-            .fixed_pos(field_rect.left_bottom() + vec2(0.0, 4.0))
-            .show(&ctx, |ui| {
-                list(
-                    ui,
-                    &ListIn {
-                        palette: &theme.palette,
-                        radius: theme.radii.l,
-                        scope,
-                        choices: view.as_ref().map(|v| &v.choices),
-                        query: &q,
-                        info,
-                        offers_from_text,
-                        counts: counts_now(&ctx),
-                    },
-                )
-            });
+        let input = ListIn {
+            palette: &theme.palette,
+            radius: theme.radii.l,
+            scope,
+            choices: view.as_ref().map(|v| &v.choices),
+            query: &q,
+            info,
+            offers_from_text,
+            counts: counts_now(&ctx),
+        };
+        let area = list_under(&ctx, field_rect, &input);
         if let Some(pick) = area.inner {
             stash_pick(&ctx, pick);
             text.clear();
@@ -312,6 +305,20 @@ pub(in crate::shell) fn show(
         down,
         left: field_rect.left(),
     }
+}
+
+/// The list under the field. It hangs from the field's right end, so it leaves the screen's own
+/// toolbar, at the left, free.
+fn list_under(
+    ctx: &Context,
+    field: Rect,
+    input: &ListIn<'_>,
+) -> egui::InnerResponse<Option<NamespaceScope>> {
+    Area::new(Id::new("ns-field-list"))
+        .order(Order::Foreground)
+        .pivot(egui::Align2::RIGHT_TOP)
+        .fixed_pos(field.right_bottom() + vec2(0.0, 4.0))
+        .show(ctx, |ui| list(ui, input))
 }
 
 /// Whether something asked for the keyboard to go to the field: `N` or the caret, or `/` on a list

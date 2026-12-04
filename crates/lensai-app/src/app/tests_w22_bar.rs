@@ -208,3 +208,47 @@ fn nothing_in_the_bar_overlaps_or_is_cut_at_any_width() {
         }
     }
 }
+
+// With the window buttons at the right end (the Windows default) the field sits further left. Its
+// list once covered the screen's own toolbar, the note in it ran under "All namespaces", and the
+// field's growth pushed the tab on show out of the strip.
+#[test]
+fn the_fields_list_stays_clear_of_the_toolbar_and_the_tab_on_show_stays_in_the_strip() {
+    let mut h = pods(1440.0, false);
+    h.key_press(egui::Key::Slash);
+    h.run_steps(3);
+    h.get_by_label("Filter pods").type_text("payments");
+    h.run_steps(40);
+    let caret = h.get_by_label("Namespaces (N)").rect();
+    let row = h.get_by_role_and_label(Role::RadioButton, LONG_NS).rect();
+    assert!((row.right() - caret.right()).abs() < 12.0, "{row} {caret}");
+    let note = h
+        .get_by_label("Enter scopes to the first match \u{b7} One at a time")
+        .rect();
+    let all = h
+        .query_all_by_role_and_label(Role::Button, "All namespaces")
+        .map(|n| n.rect())
+        .max_by(|a, b| a.top().total_cmp(&b.top()))
+        .expect("the list's button");
+    assert!(note.right() <= all.left(), "{note} runs under {all}");
+    // The long name ends before its count.
+    let mut painted = Vec::new();
+    for clipped in &h.output().shapes {
+        if let egui::Shape::Text(t) = &clipped.shape {
+            let (at, words) = (t.visual_bounding_rect(), t.galley.text());
+            if row.contains(at.center()) && clipped.clip_rect.contains(at.center()) {
+                painted.push((words.to_owned(), at));
+            }
+        }
+    }
+    let of = |words: &str| painted.iter().rfind(|(w, _)| w == words).map(|(_, r)| *r);
+    let count = of("120 pods").expect("the count");
+    let name = of(LONG_NS).expect("the name");
+    assert!(name.right() < count.left(), "{name} runs over {count}");
+    let tab = h.get_by_label("Pods tab").rect();
+    let end = h
+        .query_by_label("Scroll tabs right")
+        .or_else(|| h.query_by_label_contains("All tabs, "))
+        .map_or(f32::INFINITY, |n| n.rect().left());
+    assert!(tab.left() >= 310.0 && tab.center().x < end, "{tab} {end}");
+}
