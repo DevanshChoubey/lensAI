@@ -1,9 +1,9 @@
 # Final app icon
 
-The chosen design is "D. Heavy overlap": a solid human SRE in a headset, with their digital twin
-standing just behind in outline, wearing the same headset and carrying a pulse. Below 32 px the
-icon switches to B's simplified version, which drops the pulse, the microphone and the twin's
-headset. The reasoning is in `../IDEAS.md` under "Final round".
+The chosen design (2026-12-05) is a ship's helm seen through an open lens, in white on blue: Kubernetes,
+looked at closely. At 16 and 24 px the helm is only its spokes and the strokes are thicker. The helm is an
+original drawing with six spokes and does not copy the Kubernetes logo. The reasoning is in `../IDEAS.md` under
+"Kubernetes round".
 
 ## Which file is used where
 

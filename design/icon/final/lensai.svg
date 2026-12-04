@@ -1,12 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Heavy overlap: the twin behind, in a thick outline, wears the same headset, with the pulse in its head. -->
-  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="496"><stop offset="0" stop-color="#C42C7B"/><stop offset="1" stop-color="#9C1D5F"/></linearGradient></defs>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#g)"/>
-  <rect x="22" y="22" width="468" height="468" rx="106" fill="none" stroke="#E0569C" stroke-width="12"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linejoin="round"><circle cx="334" cy="176" r="56"/><path d="M252 336 V324 A82 54 0 0 1 416 324 V336 Z"/></g>
-  <g stroke="#FFFFFF"><path d="M254 176 A80 80 0 0 1 414 176" fill="none" stroke-width="22" stroke-linecap="round"/></g>
-  <g stroke="#F6B8D8"><path d="M306 178 H318 L328 160 L340 196 L350 178 H362" fill="none" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></g>
-  <g fill="url(#g)" stroke="url(#g)" stroke-width="44" stroke-linejoin="round"><circle cx="190" cy="244" r="62"/><path d="M100 432 V396 A90 62 0 0 1 280 396 V432 Z"/><path d="M106 244 A84 84 0 0 1 274 244" fill="none" stroke-width="30"/><rect x="87" y="224" width="38" height="62" rx="17" stroke="none"/><rect x="255" y="224" width="38" height="62" rx="17" stroke="none"/></g>
-  <g fill="#FFFFFF"><circle cx="190" cy="244" r="62"/><path d="M100 432 V396 A90 62 0 0 1 280 396 V432 Z"/></g>
-  <g fill="#151A21" stroke="#151A21"><path d="M106 244 A84 84 0 0 1 274 244" fill="none" stroke-width="30"/><rect x="87" y="224" width="38" height="62" rx="17" stroke="none"/><rect x="255" y="224" width="38" height="62" rx="17" stroke="none"/></g>
+  <!-- A helm seen through an open lens: the cluster, looked at closely. -->
+  <defs><linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3D7BF0"/><stop offset="1" stop-color="#1E4FC2"/></linearGradient></defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#tile)"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round"><path d="M338 338 L412 412" stroke-width="48"/><circle cx="222" cy="222" r="150" stroke-width="24"/><g stroke-width="17"><circle cx="222" cy="222" r="65"/><path d="M222 222 L222.0 121.0 M222 222 L309.5 171.5 M222 222 L309.5 272.5 M222 222 L222.0 323.0 M222 222 L134.5 272.5 M222 222 L134.5 171.5"/></g></g><circle cx="222" cy="222" r="23" fill="#fff"/>
 </svg>

@@ -40,7 +40,7 @@ macro_rules! setting {
 setting! {
     /// The colour theme.
     Theme {
-        /// Follow the system until the user chooses.
+        /// Follow the system.
         System => ("system", "System"),
         /// Light.
         Light => ("light", "Light"),
@@ -273,7 +273,8 @@ fn default_reduce_motion() -> ReduceMotion {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: Theme::System,
+            // Owner decision, 2026-12-05: light until the user chooses.
+            theme: Theme::Light,
             text_size: TextSize::Default,
             density: Density::Compact,
             compact_rows: false,
@@ -436,11 +437,11 @@ mod tests {
     #[test]
     fn defaults_are_the_mocks_pressed_buttons() {
         // provenance: observed in design/mock/index.html SET_PANES (2026-11-29): Appearance has
-        // System, Default and Compact pressed; Watch reconnect 15 s; Lock after idle 15 min.
+        // Default and Compact pressed (Light since the owner's decision of 2026-12-05); Watch reconnect 15 s; Lock after idle 15 min.
         let s = Settings::default();
         assert_eq!(
             (s.theme, s.text_size, s.density),
-            (Theme::System, TextSize::Default, Density::Compact)
+            (Theme::Light, TextSize::Default, Density::Compact)
         );
         assert_eq!(s.watch_reconnect, WatchReconnect::Secs15);
         assert_eq!(s.lock_after, LockAfter::Min15);
