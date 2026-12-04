@@ -6986,9 +6986,12 @@ function list25(){
     if (t.scrollWidth <= avail+1 && t.offsetWidth <= avail+1) break;
     if (getComputedStyle(heads[i]).display==="none") continue;
     t.querySelectorAll("tr").forEach(tr => tr.children[i]?.classList.add("off25")); if (heads[i].textContent.trim()) hidden.push(heads[i].textContent.trim()); }
+  t.querySelectorAll("td .nm, td.nm").forEach(n => { if (n.children.length) return; const full = n.dataset.full ??= n.textContent, c = getComputedStyle(n), pen = (list25.pen ??= document.createElement("canvas").getContext("2d"));
+    pen.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`; const room = n.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)-8; let k = full.length;
+    while (k>8 && pen.measureText(mid(full,k)).width>room) k--; n.textContent = mid(full,k); if (k<full.length) n.title = full; });
   if (hidden.length) t.insertAdjacentHTML("afterend", `<div class="h25" title="${hidden.join(", ")}">${plural(hidden.length,"column")} hidden</div>`);
 }
-addEventListener("resize", list25);
+addEventListener("resize", list25); document.fonts.ready.then(list25);
 const w25On = k => S.w25===k;
 const sec25 = (title, gist, body, open, tone="") => { const o = w25On("all") || (w25Open[title] ?? !!open);
   return `<details class="s25" data-s25="${title}" ${o?"open":""}><summary>${ic("caret-right car")}${title}<span class="g ${tone}">${gist??""}</span></summary><div class="b">${body}</div></details>`; };
