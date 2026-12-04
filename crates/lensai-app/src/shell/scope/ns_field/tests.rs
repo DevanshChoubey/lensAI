@@ -1,8 +1,11 @@
+use super::list::text_line;
 use super::*;
-use crate::shell::scope::scope_chips;
+use crate::shell::scope::{begin, standalone};
 use crate::theme::Theme;
 use egui_kittest::{Harness, kittest::Queryable};
-use lensai_core::{Freshness, NamespacePhase, NamespaceRow, QueryResult, ResultScope, Snapshot};
+use lensai_core::{
+    ContextId, Freshness, NamespacePhase, NamespaceRow, QueryResult, ResultScope, Snapshot,
+};
 
 fn names() -> Vec<String> {
     ["checkout", "payments", "payroll"]
@@ -104,7 +107,9 @@ fn fixture(scope: NamespaceScope, with_filter: bool) -> Fixture {
 }
 
 fn harness(f: Fixture) -> Harness<'static, Fixture> {
-    Harness::new_ui_state(
+    // Wide: under 1240 px the resting field is its token only (Y3).
+    let wide = Harness::builder().with_size(egui::vec2(1300.0, 600.0));
+    wide.build_ui_state(
         |ui, st: &mut Fixture| {
             let theme = Theme::light();
             let pass = ui.ctx().cumulative_pass_nr();
@@ -118,13 +123,8 @@ fn harness(f: Fixture) -> Harness<'static, Fixture> {
                     ),
                 );
             });
-            let picked = scope_chips(
-                ui,
-                &theme.palette,
-                None,
-                &st.scope.clone(),
-                Some(&st.namespaces),
-            );
+            let context = ContextId("staging-eu".to_owned());
+            let picked = begin(ui.ctx(), &context, &st.scope, Some(&st.namespaces));
             if let Some(scope) = picked {
                 st.picks.push(scope.clone());
                 st.scope = scope;
@@ -145,6 +145,9 @@ fn harness(f: Fixture) -> Harness<'static, Fixture> {
                     (Id::new("test-filter"), &mut st.text),
                     &spec,
                 );
+            } else {
+                let free = ui.available_rect_before_wrap();
+                standalone(ui, &theme, free);
             }
             crate::shell::list_filter::forget_focus(ui.ctx());
         },

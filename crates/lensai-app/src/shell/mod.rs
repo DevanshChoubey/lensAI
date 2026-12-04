@@ -7,10 +7,12 @@
 //! and the app drops or starts watches in response (rule D4).
 //!
 //! Screens draw into the content slot. They get a [`ContentCtx`] with the palette, the active
-//! context and helpers for the two shared header widgets: [`ContentCtx::scope_chips`] and
-//! [`ContentCtx::freshness_line`].
+//! context and helpers for the two widgets every screen shares, drawn in the top bar:
+//! [`ContentCtx::filter_field`] and [`ContentCtx::freshness_line`].
 
+mod bar;
 pub mod chrome;
+mod content_ctx;
 mod empty_tabs;
 mod fit;
 mod freshness;
@@ -32,17 +34,21 @@ mod tab_ops;
 mod tab_set;
 mod tabs;
 mod time;
+mod tools;
 mod views;
 pub mod window_frame;
 
+pub use bar::sheet;
+pub(crate) use bar::{SHEET_BOTTOM, SHEET_RIGHT, round_corners};
+pub use content_ctx::ContentCtx;
 pub use fit::{CONTEXT_CHIP_CHARS, mid_fit, mid_label};
 pub use freshness::{
     FreshnessOpts, FreshnessText, LineAction, LineKind, SLOW_CONNECT, freshness_line,
     freshness_text, line_action, take_refresh_request,
 };
-pub use header::{HeaderText, Note, ROW_HEIGHT, edge as header_edge, header_text};
+pub use header::{HeaderText, Note, ROW_HEIGHT, header_text};
 pub use list_filter::request_focus as request_filter_focus;
-pub use list_filter::{FilterSpec, forget_focus as forget_filter_focus, matches_any};
+pub use list_filter::{FilterSpec, matches_any};
 pub(crate) use scope::open_picker;
 pub use scope::{NamespaceChoices, namespace_choices, scope_label};
 pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, OpsScreen, Screen, server_host};
@@ -55,11 +61,10 @@ pub use time::{ClockZone, format_day, format_hm, format_hms, format_span};
 pub use views::context_views_of;
 
 use crate::theme::{CONTEXT_COLORS, Theme};
-use egui::{Color32, CornerRadius, Frame, Margin, Ui};
+use egui::{Color32, Frame, Margin, Ui};
 use lensai_core::{
     ContextDisplay, ContextId, ContextInfo, NamespaceRow, NamespaceScope, QueryResult,
 };
-use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
@@ -204,219 +209,6 @@ pub struct ShellView<'a> {
     pub now: SystemTime,
     /// The zone times are shown in.
     pub zone: ClockZone,
-}
-
-/// What a screen gets in the content slot.
-pub struct ContentCtx<'a> {
-    /// The active theme (palette, radii, shadows, spacing).
-    pub theme: Theme,
-    /// The open screen.
-    pub nav: NavItem,
-    /// The shell's view of the app, as passed to [`Shell::show`].
-    pub view: ShellView<'a>,
-    /// The reduced-motion setting.
-    pub reduce_motion: bool,
-    events: &'a mut Vec<ShellEvent>,
-    /// What the empty sheet asked for, applied by the shell after the content is drawn.
-    tab_actions: Vec<tabs::TabAction>,
-    /// The closed tabs, for the empty sheet (`None` while a tab is open).
-    closed: Option<Vec<NavItem>>,
-    /// The header row's room not yet taken, once the content slot has drawn the row
-    /// ([`ContentCtx::open_header`]); the freshness state and the filter go there.
-    header: Cell<Option<egui::Rect>>,
-    /// The freshness state drawn in the header row, for its bottom edge.
-    header_kind: Cell<Option<LineKind>>,
-    /// The list filter's text for this context and screen; the shell keeps it between frames.
-    filter: String,
-    /// When the rows of the list the screen is about to draw were read, while they are read
-    /// again ([`ContentCtx::set_reading_again`]).
-    reading_again: Cell<Option<SystemTime>>,
-}
-
-impl ContentCtx<'_> {
-    /// Whether a tab is open. With none, the content slot draws [`ContentCtx::empty_sheet`]
-    /// instead of a screen (UXR-T1).
-    pub fn has_tab(&self) -> bool {
-        self.closed.is_none()
-    }
-
-    /// Draws "No open tabs" with the recently closed tabs, Go to and Reopen closed tab.
-    pub fn empty_sheet(&mut self, ui: &mut Ui) {
-        let closed = self.closed.clone().unwrap_or_default();
-        let actions = empty_tabs::show(ui, &self.theme, &closed);
-        self.tab_actions.extend(actions);
-    }
-
-    /// The open context's view, if one is open and listed.
-    pub fn context(&self) -> Option<&ContextView> {
-        let id = self.view.current?;
-        self.view.contexts.iter().find(|c| &c.id == id)
-    }
-
-    /// Draws the context chip and the namespace scope chip. A pick becomes a
-    /// [`ShellEvent::ScopeChanged`].
-    pub fn scope_chips(&mut self, ui: &mut Ui) {
-        let picked = scope::scope_chips(
-            ui,
-            &self.theme.palette,
-            self.context(),
-            self.view.scope,
-            self.view.namespaces,
-        );
-        if let Some(scope) = picked {
-            self.events.push(ShellEvent::ScopeChanged(scope));
-        }
-    }
-
-    /// Hands the screen the header row's room right of the title and chips. The screen's first
-    /// freshness call draws its state there, and its filter goes left of it.
-    pub fn open_header(&self, free: egui::Rect) {
-        self.header.set(Some(free));
-        self.header_kind.set(None);
-    }
-
-    /// The freshness state the header row shows, for the style of its bottom edge; `None` when
-    /// the screen drew none there.
-    pub fn header_kind(&self) -> Option<LineKind> {
-        self.header_kind.get()
-    }
-
-    /// Asks the shell to open `item`, as its sidebar entry does (the header's linked crumb).
-    pub fn go(&mut self, item: NavItem) {
-        self.tab_actions.push(tabs::TabAction::Go(item));
-    }
-
-    /// The list filter's text for this context and screen.
-    pub fn filter(&self) -> &str {
-        &self.filter
-    }
-
-    /// Empties the list filter (the "No rows match" card's Clear filter).
-    pub fn clear_filter(&mut self) {
-        self.filter.clear();
-    }
-
-    /// Draws the list filter in the header row, left of the freshness state, or at the top of the
-    /// list when the row has no room. Returns true when `↓` or `Enter` moved from the field to
-    /// the rows ([`FilterSpec::to_rows`]): the screen then steps its selection down one row.
-    pub fn filter_field(&mut self, ui: &mut Ui, spec: &FilterSpec<'_>) -> bool {
-        let id = egui::Id::new(("list-filter", self.nav));
-        let free = self.header.get();
-        let (right, down) = list_filter::show(ui, &self.theme, free, (id, &mut self.filter), spec);
-        if let (Some(free), Some(right)) = (free, right) {
-            self.header.set(Some(egui::Rect::from_min_max(
-                egui::pos2(right, free.top()),
-                free.max,
-            )));
-        }
-        down
-    }
-
-    /// The freshness state in the header row on the first call while the row has room, else the
-    /// full line where the screen is. The other freshness methods fill `opts` in and call this.
-    #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-    pub fn freshness_with<T>(
-        &self,
-        ui: &mut Ui,
-        result: Option<&QueryResult<T>>,
-        opts: &FreshnessOpts<'_>,
-    ) {
-        let palette = &self.theme.palette;
-        match self.header.get() {
-            Some(free) if self.header_kind.get().is_none() => {
-                let text = header::header_text(result, opts);
-                let name = freshness_text(result, opts).full();
-                let left = header::draw_state(ui, palette, free, &text, &name);
-                let rest = egui::Rect::from_min_max(
-                    free.min,
-                    egui::pos2((left - 12.0).max(free.left()), free.bottom()),
-                );
-                self.header.set(Some(rest));
-                self.header_kind.set(Some(text.kind));
-                if let Some(note) = &text.note {
-                    header::draw_note(ui, palette, note);
-                }
-            }
-            Some(_) | None => {
-                freshness_line(ui, palette, result, opts);
-            }
-        }
-    }
-
-    /// Draws the freshness line for `result` (`None` is connecting). `what` names what is watched
-    /// ("pods"); `connecting_since` is when the app started the watch.
-    pub fn freshness_line<T>(
-        &self,
-        ui: &mut Ui,
-        result: Option<&QueryResult<T>>,
-        what: &str,
-        connecting_since: Option<SystemTime>,
-    ) {
-        let opts = FreshnessOpts {
-            now: self.view.now,
-            zone: self.view.zone,
-            what,
-            connecting_since,
-            reduce_motion: self.reduce_motion,
-            partial_note: true,
-            reading_again: self.reading_again.take(),
-        };
-        self.freshness_with(ui, result, &opts);
-    }
-
-    /// The freshness line of a list screen: "Live, watching 15 pods". The count is the number of
-    /// rows in the result the screen holds. The partial note is left to the screen's banner.
-    pub fn list_freshness_line<T>(
-        &self,
-        ui: &mut Ui,
-        result: Option<&QueryResult<Vec<T>>>,
-        (singular, plural): (&str, &str),
-        connecting_since: Option<SystemTime>,
-    ) {
-        let what = match result {
-            Some(QueryResult::Value(snapshot)) => match snapshot.value.len() {
-                1 => format!("1 {singular}"),
-                n => format!("{n} {plural}"),
-            },
-            Some(QueryResult::Unsupported { .. } | QueryResult::Error(_)) | None => {
-                plural.to_owned()
-            }
-        };
-        self.named_list_freshness_line(ui, result, &what, connecting_since);
-    }
-
-    /// The freshness line of a list screen whose list is derived from several watches
-    /// (Problems): `what` names the sources, as "pods, deployments, nodes and events", instead
-    /// of counting rows. The partial note is left to the screen's banner.
-    pub fn named_list_freshness_line<T>(
-        &self,
-        ui: &mut Ui,
-        result: Option<&QueryResult<Vec<T>>>,
-        what: &str,
-        connecting_since: Option<SystemTime>,
-    ) {
-        let opts = FreshnessOpts {
-            now: self.view.now,
-            zone: self.view.zone,
-            what,
-            connecting_since,
-            reduce_motion: self.reduce_motion,
-            partial_note: false,
-            reading_again: self.reading_again.take(),
-        };
-        self.freshness_with(ui, result, &opts);
-    }
-
-    /// Tells the next list freshness line that its rows are the last read, taken at `at`, and
-    /// that the app is reading again (Wave 18). Used once: the line takes it.
-    pub fn set_reading_again(&self, at: Option<SystemTime>) {
-        self.reading_again.set(at);
-    }
-
-    /// Asks the app to change the namespace scope, as picking it in the scope chip does.
-    pub fn set_scope(&mut self, scope: NamespaceScope) {
-        self.events.push(ShellEvent::ScopeChanged(scope));
-    }
 }
 
 /// The shell's own state: open tabs and collapsed groups.
@@ -679,94 +471,6 @@ impl Shell {
                     self.apply_sidebar(action, keep, events);
                 }
             });
-    }
-
-    fn main_sheet(
-        &mut self,
-        ui: &mut Ui,
-        theme: &Theme,
-        view: &ShellView<'_>,
-        current_view: Option<&ContextView>,
-        events: &mut Vec<ShellEvent>,
-        content: impl FnOnce(&mut Ui, &mut ContentCtx<'_>),
-    ) {
-        let p = &theme.palette;
-        let sheet = Frame::new()
-            .fill(p.sheet)
-            .stroke(egui::Stroke::new(1.0, p.line))
-            .shadow(theme.shadows.sh_2)
-            .corner_radius(CornerRadius {
-                nw: theme.radii.xl,
-                ne: 0,
-                sw: 0,
-                se: 0,
-            })
-            .outer_margin(Margin {
-                top: 6,
-                ..Margin::ZERO
-            });
-        sheet.show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let now = ui.input(|i| i.time);
-            let mut strip = std::mem::take(&mut self.strip);
-            let bar = tabs::Bar {
-                groups: self.bar_groups(view),
-                zone: view.zone,
-                dock_open: self.dock_open,
-                assistant_open: self.assistant_open,
-            };
-            let actions = tabs::show(ui, theme, &bar, &mut strip);
-            drop(bar);
-            self.strip = strip;
-            self.notice = tabs::notice(ui, theme, self.notice, now);
-            for routed in actions {
-                self.apply_routed(routed, events, now);
-            }
-            if let Some(context) = current_view {
-                protected_strip::show(ui, p, context);
-            }
-            ui.spacing_mut().item_spacing.y = theme.spacing.item_y;
-            let slot = ui.available_rect_before_wrap();
-            let key = self.context.clone().map(|c| (c, self.current));
-            let filter = key
-                .as_ref()
-                .and_then(|k| self.filters.remove(k))
-                .unwrap_or_default();
-            let mut ctx = ContentCtx {
-                theme: *theme,
-                nav: self.current,
-                view: *view,
-                reduce_motion: self.reduce_motion,
-                events,
-                tab_actions: Vec::new(),
-                closed: (!self.has_tab()).then(|| self.tabs.closed()),
-                header: Cell::new(None),
-                header_kind: Cell::new(None),
-                reading_again: Cell::new(None),
-                filter,
-            };
-            content(ui, &mut ctx);
-            chrome::set_header_state(ui.ctx(), ctx.header_kind().is_some());
-            let filter = std::mem::take(&mut ctx.filter);
-            if let Some(key) = key
-                && !filter.is_empty()
-            {
-                self.filters.insert(key, filter);
-            }
-            let actions = std::mem::take(&mut ctx.tab_actions);
-            for action in actions {
-                self.apply_tab(action, events, now);
-            }
-            // A preview tab is kept once it is used: a click in its content (UXR-T5).
-            let used = ui.input(|i| {
-                i.pointer.primary_clicked()
-                    && i.pointer.interact_pos().is_some_and(|at| slot.contains(at))
-            });
-            if used && self.active_is_preview() {
-                self.keep_current();
-            }
-        });
     }
 
     fn apply_sidebar(

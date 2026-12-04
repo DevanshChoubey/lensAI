@@ -38,7 +38,6 @@ pub(crate) fn show(ui: &mut Ui, ctx: &mut ContentCtx<'_>, editor: &mut Editor, a
                 .font(theme::semibold_font(20.0))
                 .color(theme.palette.ink),
         );
-        ctx.scope_chips(ui);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             actions(ui, &theme, editor, api);

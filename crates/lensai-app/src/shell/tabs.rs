@@ -41,7 +41,10 @@ const TAB_HEIGHT: f32 = 28.0;
 /// it was 18).
 pub(super) const CROSS_HIT: f32 = 24.0;
 /// The chevrons and the All tabs button, with their gaps, when the strip overflows.
-const CONTROLS: f32 = 24.0 + 24.0 + 52.0 + 3.0 * GAP;
+const CONTROLS: f32 = 24.0 + 24.0 + ALL_TABS + 3.0 * GAP;
+/// The All tabs button: with less room than this there is no strip (the namespace field is in use in
+/// a narrow window, and gives the room back when it is left).
+pub(super) const ALL_TABS: f32 = 52.0;
 /// The points a chevron scrolls by: about one and a half tabs at the minimum width.
 const CHEVRON_STEP: f32 = 1.5 * MIN_TAB;
 /// The left of a tab to the start of its label: padding, the 7-point mark and its gap.
@@ -184,10 +187,6 @@ pub(super) struct Bar<'a> {
     pub(super) groups: Vec<GroupBar<'a>>,
     /// The zone times are shown in.
     pub(super) zone: ClockZone,
-    /// Whether the dock is shown (the terminal icon is drawn pressed).
-    pub(super) dock_open: bool,
-    /// Whether the assistant panel is shown.
-    pub(super) assistant_open: bool,
 }
 
 impl Bar<'_> {
@@ -207,41 +206,14 @@ impl Bar<'_> {
     }
 }
 
-/// Draws the bar.
-pub(super) fn show(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, strip: &mut Strip) -> Vec<Routed> {
-    let p = &theme.palette;
-    let mut actions = Vec::new();
-    egui::Frame::new()
-        .fill(p.sheet)
-        .inner_margin(Margin::symmetric(8, 6))
-        .show(ui, |ui| {
-            let size = Vec2::new(ui.available_width(), 30.0);
-            ui.allocate_ui_with_layout(
-                size,
-                egui::Layout::right_to_left(egui::Align::Center),
-                |ui| {
-                    right_tools(ui, theme, bar, &mut actions);
-                    // The tabs take what the tools leave, so the search box and the tool buttons
-                    // stay reachable with many tabs open.
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        tab_strip(ui, theme, bar, strip, &mut actions);
-                    });
-                },
-            );
-        });
-    let rect = ui.min_rect();
-    ui.painter()
-        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line));
-    actions
-}
-
-/// Draws a short notice under the right end of the tab bar ("Pinned: unpin to close", UXR-T6)
+/// Draws a short notice under the right end of the tabs (`corner`) ("Pinned: unpin to close", UXR-T6)
 /// for [`super::tab_ops::NOTICE_SECONDS`]; returns it while it is still due.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn notice(
     ui: &Ui,
     theme: &Theme,
     notice: Option<(&'static str, f64)>,
+    corner: Pos2,
     now: f64,
 ) -> Option<(&'static str, f64)> {
     let (text, since) = notice?;
@@ -250,7 +222,7 @@ pub(super) fn notice(
         return None;
     }
     let p = &theme.palette;
-    let at = ui.min_rect().right_bottom() + Vec2::new(-12.0, 6.0);
+    let at = corner + Vec2::new(-12.0, 12.0);
     egui::Area::new(egui::Id::new("tab-notice"))
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::RIGHT_TOP)
@@ -300,13 +272,13 @@ fn fixed_width(labels: &[Option<group_strip::Measured>]) -> f32 {
 
 /// The tabs, the chevrons and the All tabs button when they overflow.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn tab_strip(
+pub(super) fn tab_strip(
     ui: &mut Ui,
     theme: &Theme,
     bar: &Bar<'_>,
     strip: &mut Strip,
-    actions: &mut Vec<Routed>,
-) {
+) -> Vec<Routed> {
+    let mut actions = Vec::new();
     ui.spacing_mut().item_spacing.x = GAP;
     let room = ui.available_width();
     let left = if bar.grouped() {
@@ -333,18 +305,22 @@ fn tab_strip(
         .collect();
     let mut fit = tab_fit::fit_between(&natural, room - fixed, GAP, range);
     let overflow = fit.overflow;
+    let chevrons = room >= CONTROLS + GROUP_MIN_TAB;
+    let controls = if chevrons { CONTROLS } else { ALL_TABS + GAP };
     if overflow {
         fit = tab_fit::fit_between(&natural, room - fixed - CONTROLS, GAP, range);
-        if chevron(ui, theme, CARET_LEFT, "Scroll tabs left").clicked() {
+        // In the tightest bar the chevrons go first: the wheel and the All tabs list are left.
+        if chevrons && chevron(ui, theme, CARET_LEFT, "Scroll tabs left").clicked() {
             strip.jump = Some((strip.offset - CHEVRON_STEP).max(0.0));
         }
     }
-    let width = if overflow { room - CONTROLS } else { room };
+    let width = if overflow { room - controls } else { room };
     ui.allocate_ui(Vec2::new(width.max(0.0), 30.0), |ui| {
         ui.style_mut().always_scroll_the_only_direction = true;
         let mut area = egui::ScrollArea::horizontal()
             .id_salt("tab-strip")
             .auto_shrink([false, true])
+            .min_scrolled_width(0.0)
             .scroll_source(egui::scroll_area::ScrollSource::MOUSE_WHEEL)
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
         if let Some(x) = strip.jump.take() {
@@ -353,17 +329,18 @@ fn tab_strip(
         let out = area.show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = GAP;
-                groups_row(ui, theme, bar, strip, (&labels, &fit.widths), actions);
+                groups_row(ui, theme, bar, strip, (&labels, &fit.widths), &mut actions);
             });
         });
         strip.offset = out.state.offset.x;
     });
     if overflow {
-        if chevron(ui, theme, CARET_RIGHT, "Scroll tabs right").clicked() {
+        if chevrons && chevron(ui, theme, CARET_RIGHT, "Scroll tabs right").clicked() {
             strip.jump = Some(strip.offset + CHEVRON_STEP);
         }
-        tab_menu::all_tabs(ui, theme, bar, strip, actions);
+        tab_menu::all_tabs(ui, theme, bar, strip, &mut actions);
     }
+    actions
 }
 
 /// Every group: a divider, its label, its tabs; then what a drag dropped.
@@ -508,91 +485,6 @@ fn chevron(ui: &mut Ui, theme: &Theme, glyph: &str, label: &str) -> egui::Respon
     response.on_hover_text(label)
 }
 
-/// The assistant and terminal icons and the search box, drawn right to left: the assistant first,
-/// so the terminal sits at its left (the mock's order).
-fn right_tools(ui: &mut Ui, theme: &Theme, bar: &Bar<'_>, actions: &mut Vec<Routed>) {
-    let p = &theme.palette;
-    ui.spacing_mut().item_spacing.x = 4.0;
-    let assistant = tool(
-        ui,
-        theme,
-        icons::SPARKLE,
-        "Assistant (Ctrl+I)",
-        "Assistant",
-        bar.assistant_open,
-    );
-    if assistant.clicked() {
-        actions.push(Routed::bare(TabAction::Assistant));
-    }
-    let terminal = tool(
-        ui,
-        theme,
-        icons::TERMINAL_WINDOW,
-        "Terminal (Ctrl+J)",
-        "Terminal",
-        bar.dock_open,
-    );
-    if terminal.clicked() {
-        actions.push(Routed::bare(TabAction::Dock));
-    }
-    let (rect, search) = ui.allocate_exact_size(Vec2::new(290.0, 28.0), egui::Sense::click());
-    let fill = if search.hovered() { p.sheet_2 } else { p.sheet };
-    ui.painter().rect(
-        rect,
-        egui::CornerRadius::same(theme.radii.m),
-        fill,
-        Stroke::new(1.0, p.line),
-        egui::StrokeKind::Inside,
-    );
-    ui.painter().text(
-        rect.left_center() + Vec2::new(10.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        format!("{}  Search pods, kinds, commands", icons::MAGNIFYING_GLASS),
-        egui::FontId::proportional(13.0),
-        p.ink_3,
-    );
-    search.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
-            true,
-            "Search pods, kinds, commands",
-        )
-    });
-    crate::keymap::view::paint_kbd_trailing(ui, p, rect, "Ctrl K");
-    if search.clicked() {
-        actions.push(Routed::bare(TabAction::OpenPalette));
-    }
-}
-
-/// A tool icon on the right of the bar (the terminal's `data-act="dock"` and the assistant's):
-/// pressed buttons, `aria-pressed` in the mock, get the selected tab's fill.
-fn tool(
-    ui: &mut Ui,
-    theme: &Theme,
-    glyph: &str,
-    tip: &str,
-    label: &str,
-    pressed: bool,
-) -> egui::Response {
-    let p = &theme.palette;
-    let ink = if pressed { p.ink } else { p.ink_3 };
-    let fill = if pressed {
-        p.sheet_2
-    } else {
-        Color32::TRANSPARENT
-    };
-    let response = ui
-        .add(
-            egui::Button::new(RichText::new(glyph).size(16.0).color(ink))
-                .fill(fill)
-                .frame(pressed)
-                .min_size(Vec2::splat(30.0)),
-        )
-        .on_hover_text(tip);
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, pressed, label));
-    response
-}
-
 /// A drawn tab: where it is, its response (for drags) and what it asked for.
 struct Drawn {
     rect: Rect,
@@ -636,10 +528,18 @@ fn paint_tab(
     let p = &theme.palette;
     let painter = ui.painter();
     if selected {
-        painter.rect_filled(rect, 7, p.sheet_2);
-        painter.rect_stroke(rect, 7, Stroke::new(1.0, p.line), StrokeKind::Inside);
+        // The selected tab is raised off the bar (Y5).
+        let radius = egui::CornerRadius::same(theme.radii.m);
+        painter.add(theme.shadows.sh_1.as_shape(rect, radius));
+        painter.rect(
+            rect,
+            radius,
+            p.sheet,
+            Stroke::new(1.0, p.line_2),
+            StrokeKind::Inside,
+        );
     } else if hovered {
-        painter.rect_filled(rect, 7, p.sheet_2);
+        painter.rect_filled(rect, theme.radii.m, p.ink.gamma_multiply(0.07));
     }
     let left = if group.label.is_some() {
         GROUP_LABEL_LEFT

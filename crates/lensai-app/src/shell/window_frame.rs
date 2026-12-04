@@ -5,12 +5,9 @@
 //! macOS keeps the system's traffic lights over a full-size content view: the left dots are not
 //! drawn there, but their space stays, and the right buttons and resize zones are not drawn.
 //!
-//! The later top-bar agent calls, once per frame (see the report for the order):
-//! - [`right_buttons`] at the right end of the bar (draws nothing unless the setting says Right);
-//! - [`drag_region`] on the bar's rect, *before* the tabs and buttons are drawn, so they sit above
-//!   it and only empty space moves the window;
-//! - [`publish_buttons`] with the saved setting, so the rail and the bar agree;
-//! - [`resize_zones`] is called by `main.rs` after every frame; nothing to wire.
+//! The top bar holds [`drag_region`] and [`right_buttons`], the rail [`rail_dots`]. The windows that
+//! have neither bar nor rail (the lock screen, no cluster backend) start with [`title_strip`], so
+//! every window can be moved, resized and closed. The app lays [`resize_zones`] over each frame.
 
 use crate::theme::{self, Theme, icons};
 use egui::{
@@ -114,14 +111,26 @@ pub fn buttons(ctx: &Context) -> WindowButtons {
         .unwrap_or_else(|| Platform::current().default_buttons())
 }
 
+/// Whether the app draws its own buttons at the right end of the bar.
+pub fn buttons_at_right(ctx: &Context) -> bool {
+    Platform::current().app_draws_frame() && buttons(ctx) == WindowButtons::Right
+}
+
+/// The space kept right of the right-hand buttons: the corner that resizes the window is no part
+/// of Close.
+pub const RIGHT_INSET: f32 = CORNER;
+
 /// Height of the strip at the top of the rail that holds the dots (`.wctl{height:34px}`).
 pub const DOTS_STRIP_H: f32 = 34.0;
 /// Diameter of one dot.
 const DOT: f32 = 12.0;
 /// Gap between dots.
 const DOT_GAP: f32 = 8.0;
-/// Size of the round buttons at the end of the bar.
+/// Size of the round buttons at the end of the bar, and the gap between them.
 const BUTTON: f32 = 30.0;
+const BUTTON_GAP: f32 = 2.0;
+/// Height of [`title_strip`].
+const STRIP_H: f32 = 46.0;
 
 /// The three dots at the top of the rail, or, where the system draws its own, the space for
 /// them. Draws nothing and takes no space when the buttons are set to the right.
@@ -210,13 +219,12 @@ pub fn rail_dots(ui: &mut Ui) {
 /// Minimise, maximise and close as round 30 px buttons, for the end of the top bar. Draws
 /// nothing unless the buttons are set to the right and the app draws its own frame. Close turns
 /// bad-red on hover.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub fn right_buttons(ui: &mut Ui, theme: &Theme) {
-    if !Platform::current().app_draws_frame() || buttons(ui.ctx()) != WindowButtons::Right {
+    if !buttons_at_right(ui.ctx()) {
         return;
     }
-    let p = &theme.palette;
     let maximized = is_maximized(ui.ctx());
-    ui.add_space(4.0);
     let items = [
         (WindowAction::Minimise, icons::MINUS),
         (
@@ -229,47 +237,83 @@ pub fn right_buttons(ui: &mut Ui, theme: &Theme) {
         ),
         (WindowAction::Close, icons::X),
     ];
-    let mut clicked = None;
+    // One piece, so the order holds in a bar that is filled from the right.
+    let size = Vec2::new(3.0 * BUTTON + 2.0 * BUTTON_GAP, BUTTON);
+    let (strip, _) = ui.allocate_exact_size(size, Sense::hover());
+    let mut at = strip.min;
     for (action, glyph) in items {
-        let label = action.label(maximized);
-        let (rect, response) = ui.allocate_exact_size(Vec2::splat(BUTTON), Sense::click());
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
-        let hovered = response.hovered();
-        let (fill, ink) = match (action, hovered) {
-            (_, false) => (Color32::TRANSPARENT, p.ink_2),
-            (WindowAction::Close, true) => (p.bad, p.on_bad),
-            (WindowAction::Minimise | WindowAction::Maximise, true) => (p.sheet_3, p.ink),
-        };
-        let painter = ui.painter();
-        painter.rect_filled(rect, egui::CornerRadius::same(theme.radii.pill), fill);
-        painter.text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            glyph,
-            FontId::proportional(15.0),
-            ink,
-        );
-        if response.on_hover_text(label).clicked() {
-            clicked = Some(action);
+        let rect = Rect::from_min_size(at, Vec2::splat(BUTTON));
+        at.x += BUTTON + BUTTON_GAP;
+        if right_button(ui, theme, rect, (action, glyph, maximized)) {
+            ui.ctx().send_viewport_cmd(action.command(maximized));
         }
     }
-    if let Some(action) = clicked {
-        ui.ctx().send_viewport_cmd(action.command(maximized));
-    }
+}
+
+/// One of [`right_buttons`]; returns whether it was clicked.
+fn right_button(
+    ui: &Ui,
+    theme: &Theme,
+    rect: Rect,
+    (action, glyph, maximized): (WindowAction, &str, bool),
+) -> bool {
+    let p = &theme.palette;
+    let label = action.label(maximized);
+    let id = ui.id().with(("window-button", label));
+    let response = ui.interact(rect, id, Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+    let (fill, ink) = match (action, response.hovered()) {
+        (_, false) => (Color32::TRANSPARENT, p.ink_2),
+        (WindowAction::Close, true) => (p.bad, p.on_bad),
+        (WindowAction::Minimise | WindowAction::Maximise, true) => (p.sheet_3, p.ink),
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, egui::CornerRadius::same(theme.radii.pill), fill);
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        glyph,
+        FontId::proportional(15.0),
+        ink,
+    );
+    response.on_hover_text(label).clicked()
+}
+
+/// The strip at the top of a window that has neither rail nor bar (the lock screen, no cluster
+/// backend): it moves the window and holds its buttons, on the side the user chose.
+pub fn title_strip(ui: &mut Ui, theme: &Theme) {
+    egui::Panel::top("window-title-strip")
+        .exact_size(STRIP_H)
+        .resizable(false)
+        .show_separator_line(false)
+        .frame(egui::Frame::new().fill(theme.palette.chrome))
+        .show(ui, |ui| {
+            let full = ui.max_rect();
+            drag_region(ui, full, "title-strip");
+            let dots = Rect::from_min_size(
+                full.min + Vec2::new(0.0, 6.0),
+                Vec2::new(72.0, DOTS_STRIP_H),
+            );
+            rail_dots(&mut ui.new_child(egui::UiBuilder::new().max_rect(dots)));
+            let buttons = full.shrink2(Vec2::new(RIGHT_INSET, 8.0));
+            let mut row = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(buttons)
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            );
+            right_buttons(&mut row, theme);
+        });
 }
 
 /// Makes `rect` move the window: dragging it sends `StartDrag`, a double click maximises or
 /// restores. Call it before drawing the controls inside `rect`, so they sit on top and only
-/// empty space is the handle. Does nothing where the system draws the frame (macOS moves the
-/// window by its own title bar area). The pointer stays the arrow over it.
+/// empty space is the handle. Where the system draws the frame (macOS) a double click is left to
+/// it. The pointer stays the arrow over it.
 pub fn drag_region(ui: &mut Ui, rect: Rect, id_salt: &'static str) -> Response {
     let id = ui.id().with(("window-drag-region", id_salt));
     let response = ui.interact(rect, id, Sense::click_and_drag());
     theme::keep_arrow(ui.ctx(), id);
-    if !Platform::current().app_draws_frame() {
-        return response;
-    }
-    if response.double_clicked() {
+    if response.double_clicked() && Platform::current().app_draws_frame() {
         let maximized = is_maximized(ui.ctx());
         ui.ctx()
             .send_viewport_cmd(ViewportCommand::Maximized(!maximized));
@@ -335,7 +379,7 @@ pub fn zones(window: Rect) -> [(ResizeDirection, Rect, CursorIcon); 8] {
 
 /// The edge and corner zones that resize the window: the resize cursor over them, and a press
 /// sends `BeginResize` with the right direction. Nothing where the system draws the frame, and
-/// nothing while the window is maximised or full screen. `main.rs` calls it after every frame.
+/// nothing while the window is maximised or full screen. The app calls it after every frame.
 pub fn resize_zones(ctx: &Context) {
     if !Platform::current().app_draws_frame() {
         return;
@@ -373,11 +417,6 @@ pub fn resize_zones(ctx: &Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Event, Modifiers, PointerButton, ViewportId};
-    use egui_kittest::{
-        Harness,
-        kittest::{NodeT, Queryable},
-    };
 
     // provenance: derived from Wave 22 Y4 (design/mock/NOTES.md): the default is Left on Linux
     // and macOS and Right on Windows; macOS draws its own buttons, the others get the app's.
@@ -439,214 +478,7 @@ mod tests {
         );
         assert_eq!(z.len(), 8);
     }
-
-    fn commands(harness: &Harness<'_, ()>) -> Vec<ViewportCommand> {
-        harness
-            .output()
-            .viewport_output
-            .get(&ViewportId::ROOT)
-            .map_or_else(Vec::new, |v| v.commands.clone())
-    }
-
-    fn press(harness: &Harness<'_, ()>, at: Pos2) {
-        harness.hover_at(at);
-        for pressed in [true, false] {
-            harness.event(Event::PointerButton {
-                pos: at,
-                button: PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            });
-        }
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    fn rail_harness(buttons: Option<WindowButtons>) -> Harness<'static, ()> {
-        let theme = Theme::light();
-        let mut harness = Harness::builder()
-            .with_size(Vec2::new(72.0, 200.0))
-            .build_ui(move |ui| {
-                if let Some(b) = buttons {
-                    publish_buttons(ui.ctx(), b);
-                }
-                rail_dots(ui);
-                let _ = &theme;
-            });
-        harness.run();
-        harness
-    }
-
-    // provenance: derived from Wave 22 Y4: three dots, each with a name; clicking one asks the
-    // window to close, minimise or maximise. Read from egui's viewport output of that frame.
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn clicking_a_dot_sends_its_command() {
-        for (name, command) in [
-            ("Close", ViewportCommand::Close),
-            ("Minimise", ViewportCommand::Minimized(true)),
-            ("Maximise", ViewportCommand::Maximized(true)),
-        ] {
-            let mut harness = rail_harness(Some(WindowButtons::Left));
-            harness.get_by_label(name).click();
-            harness.step();
-            assert_eq!(commands(&harness), vec![command], "{name}");
-        }
-    }
-
-    // provenance: derived from Wave 22 Y4: "Right" puts the three buttons at the end of the bar
-    // and leaves the rail without dots; the rail's strip is then not taken.
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn the_rail_has_no_dots_when_the_buttons_are_set_to_the_right() {
-        let harness = rail_harness(Some(WindowButtons::Right));
-        assert!(harness.query_by_label("Close").is_none());
-        assert!(harness.query_by_label("Minimise").is_none());
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    fn right_harness(buttons: WindowButtons) -> Harness<'static, ()> {
-        let theme = Theme::light();
-        let mut harness = Harness::builder()
-            .with_size(Vec2::new(300.0, 60.0))
-            .build_ui(move |ui| {
-                publish_buttons(ui.ctx(), buttons);
-                ui.horizontal(|ui| right_buttons(ui, &theme));
-            });
-        harness.run();
-        harness
-    }
-
-    // provenance: derived from Wave 22 Y4 (mock `.wctl-r`): minimise, maximise and close as
-    // round 30 px buttons; each click sends its command.
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn clicking_a_right_button_sends_its_command_and_each_is_30_px() {
-        for (name, command) in [
-            ("Close", ViewportCommand::Close),
-            ("Minimise", ViewportCommand::Minimized(true)),
-            ("Maximise", ViewportCommand::Maximized(true)),
-        ] {
-            let mut harness = right_harness(WindowButtons::Right);
-            let node = harness.get_by_label(name);
-            let bounds = node.accesskit_node().raw_bounds().expect("bounds");
-            assert!(((bounds.x1 - bounds.x0) - 30.0).abs() < 0.5, "{name}");
-            node.click();
-            harness.step();
-            assert_eq!(commands(&harness), vec![command], "{name}");
-        }
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn no_right_buttons_when_the_buttons_are_set_to_the_left() {
-        let harness = right_harness(WindowButtons::Left);
-        assert!(harness.query_by_label("Close").is_none());
-    }
-
-    // provenance: derived from Wave 22 Y4: empty bar space moves the window (drag) and a double
-    // click maximises. The region is 100x30 at the origin.
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn dragging_the_bar_moves_the_window_and_a_double_click_maximises() {
-        let mut harness = Harness::builder()
-            .with_size(Vec2::new(200.0, 60.0))
-            .build_ui(|ui| {
-                let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(100.0, 30.0));
-                drag_region(ui, rect, "bar");
-            });
-        harness.run();
-        let at = Pos2::new(50.0, 15.0);
-        harness.hover_at(at);
-        harness.event(Event::PointerButton {
-            pos: at,
-            button: PointerButton::Primary,
-            pressed: true,
-            modifiers: Modifiers::NONE,
-        });
-        harness.step();
-        harness.event(Event::PointerMoved(Pos2::new(60.0, 20.0)));
-        harness.step();
-        assert!(commands(&harness).contains(&ViewportCommand::StartDrag));
-
-        let mut harness = Harness::builder()
-            .with_step_dt(0.05)
-            .with_size(Vec2::new(200.0, 60.0))
-            .build_ui(|ui| {
-                let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(100.0, 30.0));
-                drag_region(ui, rect, "bar");
-            });
-        harness.run();
-        harness.hover_at(at);
-        harness.run();
-        // Two clicks on consecutive frames, 50 ms apart (egui's double click window is 300 ms).
-        for _ in 0..2 {
-            press(&harness, at);
-            harness.step();
-        }
-        let seen = commands(&harness);
-        assert!(seen.contains(&ViewportCommand::Maximized(true)), "{seen:?}");
-    }
-
-    // provenance: derived from Wave 22 Y4: a press on an edge or corner zone asks the window to
-    // resize that way, and the pointer shows the matching resize cursor. 400x300 window.
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn pressing_an_edge_or_corner_zone_begins_a_resize_with_its_cursor() {
-        for (at, direction, cursor) in [
-            (
-                Pos2::new(200.0, 2.0),
-                ResizeDirection::North,
-                CursorIcon::ResizeNorth,
-            ),
-            (
-                Pos2::new(397.0, 150.0),
-                ResizeDirection::East,
-                CursorIcon::ResizeEast,
-            ),
-            (
-                Pos2::new(2.0, 297.0),
-                ResizeDirection::SouthWest,
-                CursorIcon::ResizeSouthWest,
-            ),
-            (
-                Pos2::new(395.0, 295.0),
-                ResizeDirection::SouthEast,
-                CursorIcon::ResizeSouthEast,
-            ),
-        ] {
-            let mut harness = Harness::builder()
-                .with_size(Vec2::new(400.0, 300.0))
-                .build_ui(|ui| resize_zones(ui.ctx()));
-            harness.run();
-            harness.hover_at(at);
-            harness.run();
-            assert_eq!(harness.output().platform_output.cursor_icon, cursor);
-            harness.event(Event::PointerButton {
-                pos: at,
-                button: PointerButton::Primary,
-                pressed: true,
-                modifiers: Modifiers::NONE,
-            });
-            harness.step();
-            assert!(
-                commands(&harness).contains(&ViewportCommand::BeginResize(direction)),
-                "{direction:?}"
-            );
-        }
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn the_middle_of_the_window_has_no_resize_zone() {
-        let mut harness = Harness::builder()
-            .with_size(Vec2::new(400.0, 300.0))
-            .build_ui(|ui| resize_zones(ui.ctx()));
-        harness.run();
-        harness.hover_at(Pos2::new(200.0, 150.0));
-        harness.run();
-        assert_eq!(
-            harness.output().platform_output.cursor_icon,
-            CursorIcon::Default
-        );
-    }
 }
+
+#[cfg(all(test, not(target_os = "macos")))]
+mod tests_pointer;

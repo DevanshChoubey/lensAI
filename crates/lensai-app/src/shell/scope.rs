@@ -1,17 +1,15 @@
-//! The scope chips under a view's title (the mock's `scopeHtml`): the active context's name in its
-//! colour, and, on a screen with no list filter, the one namespace field (Wave 20, [`ns_field`]).
-//! On a list screen the same field is drawn by the list filter, so the namespace chip and the
-//! filter are one control.
+//! The namespace scope: the one namespace field (Wave 20, [`ns_field`]) in the top bar, on a screen
+//! with no list filter. On a list screen the same field is drawn by the list filter, so the
+//! namespace scope and the filter are one control. The context is named by its tab group, so it has
+//! no chip of its own (N7).
 //!
 //! The field only reports a choice; the app owns the scope and the watches that depend on it
 //! (rule D4).
 
-use super::ContextView;
-
 pub(super) mod ns_field;
-use crate::theme::Palette;
-use egui::{RichText, Sense, Stroke, Ui, Vec2};
-use lensai_core::{NamespaceRow, NamespaceScope, QueryResult, ResultScope};
+use crate::theme::Theme;
+use egui::{Rect, Ui};
+use lensai_core::{ContextId, NamespaceRow, NamespaceScope, QueryResult, ResultScope};
 
 /// The chip's text: "All namespaces" or the namespace's name.
 pub fn scope_label(scope: &NamespaceScope) -> &str {
@@ -73,68 +71,30 @@ pub fn namespace_choices(result: Option<&QueryResult<Vec<NamespaceRow>>>) -> Nam
     }
 }
 
-/// Draws the context chip and, on a screen with no list filter, the namespace field. Returns the
-/// scope the user picked since the last frame, if any (a pick made in the field, wherever it was
-/// drawn, reaches the shell here).
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub(super) fn scope_chips(
-    ui: &mut Ui,
-    palette: &Palette,
-    context: Option<&ContextView>,
+/// Starts a frame's namespace field: tells it the scope and the namespaces of `context`, and
+/// returns the scope the user picked since the last frame, if any (a pick made in the field,
+/// wherever it was drawn, reaches the shell here).
+pub(super) fn begin(
+    ctx: &egui::Context,
+    context: &ContextId,
     scope: &NamespaceScope,
     namespaces: Option<&QueryResult<Vec<NamespaceRow>>>,
 ) -> Option<NamespaceScope> {
-    let ctx = ui.ctx().clone();
-    let picked = ns_field::take_pick(&ctx, context.map(|c| &c.id));
+    let picked = ns_field::take_pick(ctx, Some(context));
     let choices = namespace_choices(namespaces);
-    ns_field::offer_view(&ctx, context.map(|c| &c.id), scope, &choices);
-    // The screen drawn under the last header had a list filter: it draws the field this time too.
-    let has_filter = ns_field::take_filter_seen(&ctx);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        if let Some(c) = context {
-            chip_frame(ui, palette, |ui| {
-                let (sw, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-                ui.painter().rect_filled(sw, 2, c.color);
-                let name = c.name_cut(super::CONTEXT_CHIP_CHARS);
-                ui.label(RichText::new(name).size(12.0).color(palette.ink_2));
-            })
-            .on_hover_text(format!("Active context: {}", c.full));
-        }
-        if !has_filter {
-            ns_field::mark_standalone(&ctx);
-            let width =
-                (ui.available_width() - 320.0).clamp(ns_field::MIN_WIDTH, ns_field::MAX_WIDTH);
-            let mut text = ns_field::standalone_text(&ctx);
-            ns_field::show(
-                ui,
-                &ns_field::Look {
-                    palette,
-                    radius: 7,
-                    width,
-                    focus_text: false,
-                    plain: false,
-                },
-                (egui::Id::new("ns-field-text-edit"), &mut text),
-                None,
-            );
-            ns_field::store_standalone_text(&ctx, &text);
-        }
-    });
+    ns_field::offer_view(ctx, Some(context), scope, &choices);
     picked
 }
 
-fn chip_frame<R>(ui: &mut Ui, p: &Palette, add: impl FnOnce(&mut Ui) -> R) -> egui::Response {
-    egui::Frame::new()
-        .fill(p.sheet)
-        .stroke(Stroke::new(1.0, p.line))
-        .corner_radius(255)
-        .inner_margin(egui::Margin::symmetric(10, 4))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            ui.horizontal(|ui| add(ui));
-        })
-        .response
+/// Draws the namespace field at the right end of `free`, for a screen with no list filter.
+/// Returns the left edge of what it drew.
+pub(super) fn standalone(ui: &mut Ui, theme: &Theme, free: Rect) -> f32 {
+    let ctx = ui.ctx().clone();
+    let mut text = ns_field::standalone_text(&ctx);
+    let id = egui::Id::new("ns-field-text-edit");
+    let out = ns_field::show(ui, theme, free, (id, &mut text), None);
+    ns_field::store_standalone_text(&ctx, &text);
+    out.left
 }
 
 #[cfg(test)]
