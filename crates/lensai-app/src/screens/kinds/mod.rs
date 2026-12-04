@@ -37,6 +37,7 @@ use super::side_pane::{self, Pane};
 use super::states::{self, Body};
 use super::table::{self, Sort};
 use super::{Feeds, Request, context_name, scope_words};
+use crate::screens::beside_pane;
 use crate::shell::{ContentCtx, FilterSpec};
 use egui::{Id, Ui};
 use lensai_core::{
@@ -414,7 +415,7 @@ fn list_pane(
     keys(ui, state, &shown, ctx);
     let mut columns = list::columns(list);
     if narrowed {
-        table::drop_optional(&mut columns);
+        beside_pane::fit_columns(ui, &ctx.theme, &mut columns);
     }
     let picked = list::show(ui, ctx, state, &columns, &shown);
     if let Some(column) = picked.sort {

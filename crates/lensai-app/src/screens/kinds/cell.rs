@@ -3,6 +3,7 @@
 //! an age, a duration is a duration, `None` is "none" and `Unknown` says why.
 
 use super::words::pill_tone;
+use crate::screens::name_cell::name_cell;
 use crate::screens::pill::pill;
 use crate::screens::{text_cell, text_cell_response};
 use crate::theme::Palette;
@@ -19,13 +20,7 @@ const NO_REASON: &str = "unknown";
 pub(in crate::screens) fn draw_name(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
     match cell {
         Cell::Text(text) => {
-            text_cell_response(
-                ui,
-                RichText::new(text)
-                    .font(crate::theme::semibold_font(13.0))
-                    .color(p.ink),
-            )
-            .on_hover_text(text);
+            name_cell(ui, text, crate::theme::semibold_font(13.0), p.ink);
         }
         Cell::Count { .. }
         | Cell::Status { .. }

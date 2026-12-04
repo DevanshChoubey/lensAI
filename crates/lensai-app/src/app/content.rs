@@ -237,7 +237,7 @@ fn pods_beside_pane(
     detail.set_list_count(screens.pods_visible_count(ctx, rows));
     let split = side_pane::begin(ui, Mode::Open);
     split.list_ui(ui, |ui| {
-        screens.show_pods_beside_pane(ui, ctx, rows, since);
+        screens.show_pods(ui, ctx, rows, since);
     });
     let view = detail_view(ctx);
     let event = split.pane_ui(ui, &view.theme, ("Pod", "Close pod"), |ui| {

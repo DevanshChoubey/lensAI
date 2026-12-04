@@ -3,6 +3,8 @@
 //! panels and the notices. They draw what they are handed and count nothing (rule C5).
 
 use super::{Keys, Out, Sub};
+use crate::screens::beside_pane;
+use crate::screens::name_cell::name_cell;
 use crate::screens::pill::{PillTone, pill};
 use crate::screens::side_pane;
 use crate::screens::table::{self, Column, Sort, TableSpec};
@@ -97,13 +99,7 @@ fn table_ticks(
             };
             match cell {
                 Cell::Name(name) => {
-                    text_cell_response(
-                        ui,
-                        RichText::new(name)
-                            .font(theme::semibold_font(13.0))
-                            .color(p.ink),
-                    )
-                    .on_hover_text(name);
+                    name_cell(ui, name, theme::semibold_font(13.0), p.ink);
                 }
                 Cell::NameSub(name, sub) => super::filter::draw_name_sub(ui, &ctx.theme, name, sub),
                 Cell::Text(text) => {
@@ -225,7 +221,7 @@ pub(super) fn filtered_list_with_pane(
             return;
         }
         let mut columns = list.columns.clone();
-        table::drop_optional(&mut columns);
+        beside_pane::fit_columns(ui, &ctx.theme, &mut columns);
         picked = table_ticks(ui, ctx, (list.id, &columns), list.rows, Some(&key));
     });
     pick(ui, sub, list.rows, picked.0, picked.1);

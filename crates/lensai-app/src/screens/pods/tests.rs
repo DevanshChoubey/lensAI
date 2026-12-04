@@ -73,10 +73,10 @@ fn a_node_name_is_cut_at_the_first_dot_unless_it_is_an_address() {
 #[test]
 fn narrow_windows_drop_whole_columns_in_the_approved_order() {
     let bulk = bulk::Bulk::default();
-    let wide = column_plan(4000.0, &NamespaceScope::All, &bulk, false);
+    let wide = column_plan(4000.0, &NamespaceScope::All, &bulk);
     assert_eq!(wide.hidden, Vec::<usize>::new());
     assert!(wide.columns.iter().all(|c| c.enabled));
-    let narrow = column_plan(1.0, &NamespaceScope::All, &bulk, false);
+    let narrow = column_plan(1.0, &NamespaceScope::All, &bulk);
     assert_eq!(
         narrow.hidden,
         vec![AGE, NODE, NAMESPACE, RESTARTS, READY, STATUS]
@@ -91,7 +91,7 @@ fn narrow_windows_drop_whole_columns_in_the_approved_order() {
 fn a_column_off_by_scope_is_not_counted_as_dropped() {
     let bulk = bulk::Bulk::default();
     let one = NamespaceScope::One("web".to_owned());
-    let plan = column_plan(1.0, &one, &bulk, false);
+    let plan = column_plan(1.0, &one, &bulk);
     assert!(!plan.hidden.contains(&NAMESPACE));
     assert!(plan.columns.get(NAMESPACE).is_some_and(|c| !c.enabled));
 }
@@ -102,7 +102,7 @@ fn a_column_off_by_scope_is_not_counted_as_dropped() {
 fn a_refused_context_has_no_tick_column_and_says_why() {
     let mut bulk = bulk::Bulk::default();
     bulk.set_refused(Some("pull request".to_owned()));
-    let plan = column_plan(4000.0, &NamespaceScope::All, &bulk, false);
+    let plan = column_plan(4000.0, &NamespaceScope::All, &bulk);
     assert!(plan.columns.get(CHECK).is_some_and(|c| !c.enabled));
     assert_eq!(
         refused_words("changes go through a pull request"),

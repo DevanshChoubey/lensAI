@@ -3,7 +3,8 @@
 //! a typed [`ObjectRef`]. Both end in a [`Target`], or in `None`: plain text, never a link that
 //! goes nowhere.
 
-use crate::screens::{target_link, text_cell_response};
+use crate::screens::name_cell;
+use crate::screens::target_link;
 use crate::shell::NavItem;
 use crate::theme::Theme;
 use egui::{RichText, Ui};
@@ -97,15 +98,13 @@ pub(crate) fn object_cell(
     let p = &theme.palette;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        match target {
-            Some(target) => {
-                if target_link(ui, theme, label, target) {
-                    *open = Some(target.clone());
-                }
+        if let Some(target) = target {
+            if target_link(ui, theme, label, target) {
+                *open = Some(target.clone());
             }
-            None => {
-                text_cell_response(ui, RichText::new(label).color(p.ink)).on_hover_text(label);
-            }
+        } else {
+            let font = name_cell::body(ui);
+            name_cell::name_cell(ui, label, font, p.ink);
         }
         if !sub.is_empty() {
             ui.add(
