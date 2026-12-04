@@ -6940,17 +6940,28 @@ Object.assign(S, {w25:""});
 const W25_STATES = {many:"34 labels", long:"Very long values", none:"Nothing set", part:"Partly refused by RBAC", denied:"Object refused by RBAC", all:"Every section open"};
 const w25Open = {};                                    /* what the user opened or closed, by section title */
 document.head.insertAdjacentHTML("beforeend", `<style id="w25css">
-.s25{border-bottom:1px solid var(--line)}
+.s25{border-bottom:1px solid var(--line);container-type:inline-size}
 .s25 > summary{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;cursor:pointer;list-style:none;font-weight:500;color:var(--ink-2)}
 .s25 > summary::-webkit-details-marker{display:none} .s25 > summary:hover{background:var(--sheet-2)} .s25 > summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .s25 > summary .ph{font-size:12px;color:var(--ink-3);transition:transform .12s} .s25[open] > summary .ph.car{transform:rotate(90deg)}
 .s25 > summary .g{margin-left:auto;font-weight:400;font-size:12px;color:var(--ink-3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .s25 > summary .g.warn{color:var(--warn)} .s25 > summary .g.bad{color:var(--bad)}
 .s25 > .b{padding:2px 16px 14px}
-.kv25{display:flex;flex-wrap:wrap;gap:0 10px;padding:4px 0;line-height:1.45;position:relative}
-.kv25 .k{color:var(--ink-3);overflow-wrap:anywhere} .kv25 .v{color:var(--ink);overflow-wrap:anywhere;min-width:0} .kv25 .v.mono{font-size:12px}
-.kv25 .v.cut{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.s25 > .b:has(> .kv25){display:grid;grid-template-columns:fit-content(58%) minmax(0,1fr);column-gap:14px} .b:has(> .kv25) > :not(.kv25){grid-column:1/-1;justify-self:start} .b > input.in25{justify-self:stretch!important}
+.kv25{display:contents} .kv25 > *{padding:4px 0;line-height:1.45;overflow-wrap:anywhere;min-width:0} .kv25 .k{color:var(--ink-3)} .kv25 .v{color:var(--ink)} .kv25 .v.mono{font-size:12px}
+.kv25.long .k,.kv25.long .v{grid-column:1/-1} .kv25.long .v{padding-top:0}
+.v .cut{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+@container (min-width:620px){ .s25 > .b:has(> .kv25){grid-template-columns:300px minmax(0,1fr)} .kv25.long .k{grid-column:1} .kv25.long .v{grid-column:2;padding-top:4px} .f25{grid-template-columns:300px minmax(0,1fr)!important} }
+/* every list in a pane is the same table: the name first and widest, then columns that line up */
+.p25{width:100%;border-collapse:separate;border-spacing:0} .p25 th,.p25 td{height:34px;padding:0 0 0 12px;white-space:nowrap;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle;position:static} .p25 th{height:28px;font-weight:500;font-size:12px;color:var(--ink-3)} .p25 tr:last-child td{border-bottom:0}
+.p25 :is(th,td):first-child{width:100%;max-width:0;padding-left:0} .p25 .num{text-align:right;font-variant-numeric:tabular-nums} .p25 .wd{display:none}
+.p25 tbody tr:hover td{background:var(--sheet-2)} .p25:not(.pods25) tbody tr{cursor:default} .p25 .wrap{white-space:normal;padding-top:6px;padding-bottom:6px;color:var(--ink-3)}
+.m25{color:var(--ink);white-space:nowrap} .pods25 .m25{font-weight:500} .p25 td:first-child{overflow:hidden;text-overflow:ellipsis} .pods25 th,.pods25 td{padding-left:8px}
+@container (max-width:619.9px){ .pods25 .st{background:none;padding:0} }                    /* the colour and dot stay; the name gets the pill's padding */
+.wn25{display:none} @container (min-width:620px){ .p25 .wd{display:table-cell} .p25 :is(th,td){padding-left:20px} .wn25{display:block} .nw25{display:none!important}
+  .p25:not(.pods25){width:auto} .p25:not(.pods25) :is(th,td){padding-left:14px;min-width:90px;text-align:left} .p25:not(.pods25) :is(th,td):first-child{width:auto;min-width:300px;max-width:none;padding-left:0} }
+.expanded-page dl.facts{grid-template-columns:300px minmax(0,1fr);column-gap:14px}
 .more25{border:0;background:none;padding:4px 0;font:inherit;color:var(--info);cursor:pointer} .more25:hover{text-decoration:underline}
-.f25{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px 12px;margin:0} .f25 dt{color:var(--ink-3)} .f25 dd{margin:0;overflow-wrap:anywhere}
+.f25{display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px 12px;margin:0} .f25 dt{color:var(--ink-3)} .f25 dd{margin:0;overflow-wrap:anywhere}
 .n25{display:flex;gap:10px;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--warn-soft);font-size:12.5px;line-height:1.45} .n25 .ph{color:var(--warn);font-size:16px;flex:none}
 .r25{margin:0 0 12px} .r25 .t{display:flex;justify-content:space-between;gap:8px} .r25 .t span{color:var(--ink-3)} .r25 .bar{display:block;width:100%;height:6px;margin-top:5px;border-radius:3px;background:var(--sheet-3);overflow:hidden} .r25 .bar i{display:block;height:100%;background:var(--ink-3)} .r25 .bar i.hot{background:var(--warn)}
 .c25{padding:10px 0;border-top:1px solid var(--line)} .c25:first-child{border-top:0;padding-top:2px}
@@ -6962,10 +6973,33 @@ document.head.insertAdjacentHTML("beforeend", `<style id="w25css">
 const w25On = k => S.w25===k;
 const sec25 = (title, gist, body, open, tone="") => { const o = w25On("all") || (w25Open[title] ?? !!open);
   return `<details class="s25" data-s25="${title}" ${o?"open":""}><summary>${ic("caret-right car")}${title}<span class="g ${tone}">${gist??""}</span></summary><div class="b">${body}</div></details>`; };
-const kv25 = (k, v, mono) => `<div class="kv25"><span class="k">${k}</span><span class="v ${mono?"mono":""}">${v}</span></div>`;
+const kv25 = (k, v, mono) => `<div class="kv25 ${String(v).includes("mono cut")?"long":""}"><span class="k">${k}</span><span class="v ${mono?"mono":""}">${v}</span></div>`;
 const dl25 = rows => `<dl class="f25">${rows.map(([k,v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
 const st25 = (c, t) => `<span class="st ${c}">${t}</span>`;
 const note25 = t => `<div class="n25" role="status">${ic("lock-simple")}<span>${t}</span></div>`;
+/* a name cut in its middle keeps its ending, which is what tells two pods apart; hover shows it whole */
+const mid25 = (n, max=34) => n.length<=max ? `<span class="m25">${n}</span>` : `<span class="m25 wn25">${n}</span><span class="m25 nw25" title="${n}">${n.slice(0, max-7)}…${n.slice(-6)}</span>`;
+/* cols: [heading, class]; "wd" columns show only in a wide pane */
+const tbl25 = (cols, rows) => `<table class="p25"><thead><tr>${cols.map(c => `<th class="${c[1]||""}">${c[0]}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((v,i) => `<td class="${cols[i][1]||""}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+/* the pods a pane lists. The mock's pod list is short, so a node or workload gets made-up ones until its own count is met */
+const EXTRA25 = {};
+Object.defineProperty(PODS, "find", {value:function(f){ return Array.prototype.find.call(this, f) || Object.values(EXTRA25).find(f); }});
+const fill25 = (list, want, make) => { const l = [...list]; for (let i=0; l.length<want; i++){ const p = make(i); EXTRA25[p.name] ??= p; l.push(EXTRA25[p.name]); } return l; };
+const rnd25 = (i, k) => { let h = 2166136261 ^ (i*7919 + k*104729), o = ""; for (let j=0; j<5; j++){ h = Math.imul(h ^ (h>>>13), 16777619)>>>0; o += "bcdfghjklmnpqrstvwxz2456789"[h%27]; } return o; };
+const FILL25 = [["payments","risk-rules"],["ledger-sync","ledger-cache"],["checkout","session-store"],["checkout","price-engine"],["ingress","edge-proxy"],["monitoring","log-shipper"],["monitoring","trace-agent"],["checkout","stock-sync"]];
+const nodePods25 = i => fill25(PODS.filter(p => p.node===i), +NODES[i].pods.split(" / ")[0], j => { const [ns,o] = j<12 ? FILL25[j%2] : FILL25[2+j%6], n = `${o}-${rnd25(i*100+j%6,1)}${rnd25(j%6,2).slice(0,4)}-${rnd25(i*100+j,3)}`; return {ns, name:n, st:"Running", ready:"1/1", rs:j%9===4?1:0, cpu:8+(j*37)%160, mem:24+(j*53)%300, node:i, age:`${2+(j*7)%40}d`, owner:o}; });
+const cls25 = p => p.st==="Error" ? "bad" : stClass(p.st), fail25 = p => cls25(p)==="bad";
+/* the Pods screen's table. Failing first, then by name */
+function ptable25(list, o={}){
+  const l = [...list].sort((a,b) => fail25(b)-fail25(a) || a.name.localeCompare(b.name)), key = "pods:"+(o.key||""), all = l.length<=12 || w25Open[key], mt = S.metrics==="ok" && S.w24!=="col-none", none = '<span class="muted" title="Not running, so not sampled">–</span>';
+  if (!l.length) return `<span class="muted">${o.none||"No pods."}</span>`;
+  const cols = [["Name"], ...(o.ns?[["Namespace","wd"]]:[]), ...(o.ep?[["Endpoint"],["Address","wd"]]:[]), ["Status",o.ep?"wd":""], ["Ready","num wd"], ["Restarts","num"], ...(mt?[["CPU","num wd"],["Memory","num wd"]]:[]), ["Age","num"]];
+  const max = l.some(p => p.st.length>10) && !o.ep ? 14 : o.ep ? 20 : 22, row = p => [mid25(p.name, max), ...(o.ns?[`<a class="cite" data-nsclick="${p.ns}">${p.ns}</a>`]:[]), ...(o.ep?[st25(p.st==="Running"?"ok":"bad",p.st==="Running"?"Ready":"Not ready"),`10.42.${p.node??0}.${17+p.rs}`]:[]), st25(cls25(p),p.st), p.ready, p.rs>5?`<b style="color:var(--bad)">${p.rs}</b>`:p.rs, ...(mt?[p.cpu==null?none:p.cpu+"m", p.mem==null?none:p.mem+" MiB"]:[]), `<span class="muted">${p.age}</span>`];
+  return `<table class="p25 pods25"><thead><tr>${cols.map(c => `<th class="${c[1]||""}">${c[0]}</th>`).join("")}</tr></thead><tbody>${l.slice(0, all?l.length:10).map(p => `<tr data-open="${p.name}">${row(p).map((v,i) => `<td class="${cols[i][1]||""}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+    + (all ? "" : `<button class="more25" data-pods25="${key}">Show all ${l.length}</button>`) + (mt ? "" : `<div class="muted wn25" style="font-size:12px;padding-top:8px">No metrics server, so CPU and memory are unknown.</div>`);
+}
+const pgist25 = (l, word="failing") => { const f = l.filter(fail25).length; return f ? `${l.length}, ${f} ${word}` : l.length; };
+const psec25 = (list, o={}) => sec25(o.title||"Pods", w25On("part") ? "no access" : pgist25(list, o.ep?"not ready":"failing"), w25On("part") ? note25(o.denied) : ptable25(list, o), true, w25On("part") ? "warn" : list.some(fail25) ? "bad" : "");
 const go25 = (s, t) => `<a class="cite" data-go="${s}">${t}</a>`;
 
 function labels25(list){
@@ -6976,15 +7010,17 @@ function labels25(list){
     + l.slice(0, full ? l.length : 6).map(([k,v]) => kv25(k, v||'<span class="muted">empty</span>')).join("") + (full ? "" : `<button class="more25" data-all25>Show all ${l.length}</button>`), true);
 }
 function notes25(list){
-  const l = w25On("long") ? [["example.com/routing-policy", `<span class="v mono cut">{"version":4,"routes":[{"match":{"prefix":"/api/checkout"},"weight":[90,10],"retry":{"attempts":3,"on":"5xx,reset"}},{"match":{"prefix":"/api/cart"},"weight":[100],"retry":{"attempts":1}},{"match":{"prefix":"/api/session"},"weight":[100]},{"match":{"prefix":"/healthz"}}]}</span><button class="more25">Show all 4.2 KiB</button>`], ...list] : list;
+  const l = w25On("long") ? [["example.com/routing-policy", `<span class="mono cut">{"version":4,"routes":[{"match":{"prefix":"/api/checkout"},"weight":[90,10],"retry":{"attempts":3,"on":"5xx,reset"}},{"match":{"prefix":"/api/cart"},"weight":[100],"retry":{"attempts":1}},{"match":{"prefix":"/api/session"},"weight":[100]},{"match":{"prefix":"/healthz"}}]}</span><button class="more25">Show all 4.2 KiB</button>`], ...list] : list;
   return sec25("Annotations", l.length+1, l.map(([k,v]) => kv25(k, v)).join("") + kv25("kubectl.kubernetes.io/last-applied-configuration", '<span class="muted">1.8 KiB, not shown: it is a copy of the object</span>'), w25On("long"));
 }
 const obj25 = (o={}) => sec25("Object", "", dl25([["Created", o.at||"2026-08-09 11:20:04"], ...(o.by?[["Owned by",o.by]]:[]), ...(o.fin?[["Finalizers",o.fin]]:[]), ["UID",'<span class="mono">7c1e0a52-41d3-4b0e-9a55-0f2f6f1c8e11</span>'], ["Resource version","884213"], ...(o.gen?[["Generation",o.gen]]:[])]));
 const unset25 = l => `<div class="x25">Not set: ${l.join(", ")}.</div>`;
-const cond25 = list => { const bad = list.filter(c => c[2]!=="ok"); return sec25("Conditions", bad.length ? bad.map(c => c[0]).join(", ") : `${list.length}, all good`, list.map(([k,v,c,why]) => `<div style="padding:4px 0">${k} ${st25(c,v)} <span class="muted">${why}</span></div>`).join(""), bad.length>0, bad.length?"bad":""); };
+/* [condition, status, colour, since, why]; a narrow pane gives the why of a failing one its own line */
+const cond25 = list => { const bad = list.filter(c => c[2]!=="ok"), c5 = [["Condition"],["Status"],["Reason","wd"],["Since","num"]];
+  return sec25("Conditions", bad.length ? `${list.length}, ${bad.length} failing` : `${list.length}, all good`, `<table class="p25"><thead><tr>${c5.map(c => `<th class="${c[1]||""}">${c[0]}</th>`).join("")}</tr></thead><tbody>${list.map(([k,v,c,at,why]) => `<tr><td>${k}</td><td>${st25(c,v)}</td><td class="wd muted">${why||""}</td><td class="num muted">${at}</td></tr>${c!=="ok"&&why?`<tr class="nw25"><td colspan="4" class="wrap" style="max-width:none">${why}</td></tr>`:""}`).join("")}</tbody></table>`, bad.length>0, bad.length?"bad":""); };
 
 /* a container: what it runs and may use in sight, the lists folded */
-const ctr25 = c => `<div class="c25"><div>${c.st?st25(...c.st):""} <b>${c.n}</b></div><div class="im mono">${c.img}</div>${dl25([["Requests",c.req||'<span class="muted">none set</span>'],["Limits",c.lim||'<span class="muted">none set</span>'],...(c.ports?[["Ports",c.ports]]:[]),...(c.cmd?[["Command",`<span class="mono">${c.cmd}</span>`]]:[])])}
+const ctr25 = c => `<div class="c25"><div style="display:flex;align-items:center;gap:8px"><b style="margin-right:auto">${c.n}</b>${c.st?st25(...c.st):""}</div><div class="im mono">${c.img}</div>${dl25([["Requests",c.req||'<span class="muted">none set</span>'],["Limits",c.lim||'<span class="muted">none set</span>'],...(c.ports?[["Ports",c.ports]]:[]),...(c.cmd?[["Command",`<span class="mono">${c.cmd}</span>`]]:[])])}
   ${c.env?sec25(`Environment`, c.env.length, c.env.map(([k,v]) => kv25(`<span class="mono">${k}</span>`, v)).join("")):""}${c.mnt?sec25("Mounts", c.mnt.length, c.mnt.map(([k,v]) => kv25(`<span class="mono">${k}</span>`, v)).join("")):""}${c.pr?sec25("Probes", c.pr.map(x=>x[0].toLowerCase()).join(", "), c.pr.map(([k,v]) => kv25(k,v)).join("")):""}</div>`;
 const from25 = (kind, name, key) => `from ${kind} ${go25(kind==="Secret"?"secrets":"configmaps", name)}, key <span class="mono">${key}</span>`;
 const CTR25 = (n, img, st) => ({n, img, st, req:"250m CPU, 256 MiB", lim:"1 CPU, 512 MiB", ports:"8080/TCP http, 9100/TCP metrics",
@@ -7003,11 +7039,12 @@ function node25(i){
   const tn = n.status.includes("Sched") ? "node.kubernetes.io/unschedulable, NoSchedule" : down ? "node.kubernetes.io/unreachable, NoExecute" : "";
   const reqs = down ? `<span class="muted">No pods run here, so nothing is requested.</span>` : (part ? note25("Your account cannot list pods in <b>payments</b> and <b>ledger-sync</b>. Their requests are missing from these sums.") : "") + req25("CPU", part?"1.85":"3.10", "3.92 cores", part?47:79, part) + req25("Memory", part?"5.2":"9.5", "15.1 GiB", part?34:63, part) + `<div class="muted" style="font-size:12px">Requested by ${part?"24 pods that could be read":pods[0]+" pods"}, of what the node can give to pods. Limits: ${part?"at least 3.7 cores, 8.1 GiB":"6.2 cores, 14.8 GiB"}.</div>`;
   return sec25("Requests", part?"partial":"", reqs, true, part?"warn":"") + (none ? "" : labels25(L)) + (tn ? sec25("Taints", 1, kv25(...tn.split(", ")), true) : "")
-    + cond25([["Ready",down?"False":"True",down?"bad":"ok",down?"kubelet stopped posting status, 2m ago":"41d"],["MemoryPressure","False","ok","41d"],["DiskPressure","False","ok","41d"],["PIDPressure","False","ok","41d"]])
-    + sec25("Pods", part?"24+":pods[0], (part?note25("Pods in 2 namespaces cannot be listed."):"") + PODS.filter(p => p.node===i).map(p => `<div style="padding:3px 0">${st25(stClass(p.st),p.st)} <a class="cite" data-open="${p.name}">${p.name}</a></div>`).join("") + `<button class="more25">Show all ${part?24:pods[0]}</button>`, false, part?"warn":"")
-    + sec25("Capacity", "", `<table class="t"><thead><tr><th>Resource</th><th class="num">For pods</th><th class="num">Total</th></tr></thead><tbody>${[["CPU","3.92","4"],["Memory","15.1 GiB","16 GiB"],["Ephemeral storage","88 GiB","100 GiB"],["Pods","58","58"]].map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join("")}</tbody></table>`)
+    + cond25([["Ready",down?"False":"True",down?"bad":"ok",down?"2m":"41d",down?"The kubelet stopped posting status":"KubeletReady"],["MemoryPressure","False","ok","41d"],["DiskPressure","False","ok","41d"],["PIDPressure","False","ok","41d"]])
+    + (() => { const l = nodePods25(i), seen = part ? l.filter(p => !["payments","ledger-sync"].includes(p.ns)) : l, bad = seen.some(fail25);
+        return sec25("Pods", part?`${seen.length}+`:pgist25(l), (part?note25("Pods in <b>payments</b> and <b>ledger-sync</b> cannot be listed."):"") + ptable25(seen, {ns:true, key:NODES[i].name}), true, part?"warn":bad?"bad":""); })()
+    + sec25("Capacity", "", tbl25([["Resource"],["For pods","num"],["Total","num"]], [["CPU","3.92","4"],["Memory","15.1 GiB","16 GiB"],["Ephemeral storage","88 GiB","100 GiB"],["Pods","58","58"]]))
     + sec25("System", "linux, amd64", dl25([["OS image","Example Linux 12"],["Kernel","6.12.8"],["Runtime","containerd 2.1.4"],["Kubelet",n.ver],["Addresses",`10.4.1.${21+i} (internal)<br>${n.name} (name)`],["Pod CIDR",`10.42.${i}.0/24`],["Provider ID",'<span class="mono">example:///eu-a/i-0f00ba4</span>']]))
-    + sec25("Images", 46, kv25("registry.example.com/checkout-api:4.12.0","182 MiB") + kv25("registry.example.com/mesh-proxy:1.21","96 MiB") + `<button class="more25">Show all 46</button>`)
+    + sec25("Images", 46, tbl25([["Image"],["Size","num"]], [["registry.example.com/checkout-api:4.12.0","182 MiB"],["registry.example.com/session-store:8.2.0","121 MiB"],["registry.example.com/mesh-proxy:1.21","96 MiB"],["registry.example.com/node-exporter:1.9.1","24 MiB"]].map(x => [mid25(x[0]),x[1]])) + `<button class="more25">Show all 46</button>`)
     + (none ? "" : notes25([["node.alpha.kubernetes.io/ttl","0"],["volumes.kubernetes.io/controller-managed-attach-detach","true"]]))
     + obj25() + unset25([...(none?["labels","annotations"]:[]), ...(tn?[]:["taints"]), "finalizers"]);
 }
@@ -7015,30 +7052,31 @@ function pod25(p){
   const none = w25On("none"), st = p.bad ? ["bad","Waiting"] : ["ok","Running"], main = CTR25(p.owner==="checkout-api"?"api":"gateway", `registry.example.com/${p.owner}:4.12.0`, st);
   const bare = {n:main.n, img:main.img, st};
   return sec25("Containers", "", none ? ctr25(bare) : ctr25(main) + ctr25(PROXY25(["ok","Running"])), true) + (none ? "" : sec25("Init containers", "1, completed", INIT25()) + labels25([["app",p.owner],["tier","backend"],["team","payments-core"],["pod-template-hash",p.name.split("-").slice(-2)[0]]]))
-    + cond25([["PodScheduled","True","ok",p.age],["Initialized","True","ok",p.age],["ContainersReady",p.bad?"False":"True",p.bad?"bad":"ok",p.bad?"unready: gateway":p.age],["Ready",p.bad?"False":"True",p.bad?"bad":"ok",p.bad?"unready: gateway":p.age]])
+    + cond25([["PodScheduled","True","ok",p.age],["Initialized","True","ok",p.age],["ContainersReady",p.bad?"False":"True",p.bad?"bad":"ok",p.age,p.bad?"Containers not ready: gateway":""],["Ready",p.bad?"False":"True",p.bad?"bad":"ok",p.age,p.bad?"Containers not ready: gateway":""]])
     + (none ? "" : vol25() + sched25() + notes25([["example.com/scrape","true"],["example.com/scrape-port","9100"]]))
     + obj25({by:`ReplicaSet ${p.name.split("-").slice(0,-1).join("-")}`}) + unset25(none ? ["labels","annotations","init containers","volumes","node selector","tolerations","affinity"] : ["pull secrets","host network","security context"]);
 }
-/* the pods of a StatefulSet or DaemonSet; Jobs and CronJobs already list their pods and jobs */
-function pods25(r){
-  const [ready, want] = r[2].includes("/") ? r[2].split("/").map(Number) : [+r[3], +r[2]], part = w25On("part");
-  const l = PODS.filter(p => p.owner===r[0] || p.name.startsWith(r[0]+"-"));
-  for (let up = l.filter(p => p.st==="Running").length; l.length<want; up++) l.push({name:r[2].includes("/")?`${r[0]}-${l.length}`:`${r[0]}-${["m4xzt","w9c2j","t6bfn","z3kqd"][l.length]}`, st:up<ready?"Running":"Pending"});   /* the mock's pod list is short; the counts are the object's */
-  return sec25("Pods", part?"no access":`${ready}/${want} ready`, part ? note25("Your account cannot list pods in <b>"+r[1]+"</b>. The counts above come from the object itself.") : l.map(p => `<div style="padding:3px 0">${st25(stClass(p.st),p.st)} <a class="cite" data-open="${p.name}">${p.name}</a></div>`).join(""), true, part?"warn":"");
+/* the pods of a StatefulSet, DaemonSet or Job, as many as the object counts */
+function pods25(kind, r){
+  const ds = kind==="daemonsets", job = kind==="jobs", [ready, want] = job ? [0, 1] : ds ? [+r[3], +r[2]] : r[2].split("/").map(Number);
+  const own = PODS.filter(p => p.owner===r[0] || p.name.startsWith(r[0]+"-")), up = own.filter(p => p.st==="Running").length;
+  const l = fill25(own, want, i => ({ns:r[1], name:ds||job?`${r[0]}-${rnd25(i+r[0].length,5)}`:`${r[0]}-${own.length+i}`, st:job?(r[4]==="Failed"?"Error":"Completed"):up+i<ready?"Running":"Pending", ready:up+i<ready?"1/1":"0/1", rs:0, cpu:job||up+i>=ready?null:14+i, mem:job||up+i>=ready?null:26+i, node:i%3, age:r[r.length-1], owner:r[0]}));
+  return (r[4]==="Failed" ? `<div class="dsec"><div class="notice bad" style="margin:0"><div>Backoff limit reached after 4 attempts. Last exit code 1.</div></div></div>` : "") + psec25(l, {denied:`Your account cannot list pods in <b>${r[1]}</b>. The counts above come from the object itself.`, key:r[0]});
 }
 function deploy25(i){
   const d = DEPLOYS[i], part = w25On("part"), none = w25On("none"), img = {...CTR25(d.name, d.img)};
-  return sec25("Pods", part?"no access":d.ready+" ready", part ? note25("Your account cannot list pods in <b>"+d.ns+"</b>. The counts above come from the deployment itself.") : PODS.filter(p => p.owner===d.name).map(p => `<div style="padding:3px 0">${st25(stClass(p.st),p.st)} <a class="cite" data-open="${p.name}">${p.name}</a></div>`).join(""), true, part?"warn":"")
+  return psec25(PODS.filter(p => p.owner===d.name), {denied:`Your account cannot list pods in <b>${d.ns}</b>. The counts above come from the deployment itself.`, key:d.name})
     + (none ? "" : labels25([["app",d.name],["tier","backend"],["app.kubernetes.io/managed-by","Helm"]])) + sec25("Pod template", "1 container", (none?ctr25({n:img.n,img:img.img}):ctr25(img)) + (none?"":`<div class="c25">${vol25() + sched25() + sec25("Template labels", 2, kv25("app",d.name)+kv25("tier","backend"))}</div>`), true)
-    + cond25([["Available",d.bad?"False":"True",d.bad?"bad":"ok",d.bad?"fewer ready than needed":d.age],["Progressing","True","ok","new ReplicaSet available"]])
-    + sec25("ReplicaSets", part?"no access":2, part ? note25("Your account cannot list ReplicaSets in <b>"+d.ns+"</b>.") : `<div style="padding:3px 0">${d.name}-66b4d7c8f <span class="muted">revision 15, ${d.ready} ready</span></div><div style="padding:3px 0">${d.name}-5f7c9b8d6 <span class="muted">revision 14, scaled to 0</span></div>`, false, part?"warn":"")
+    + cond25([["Available",d.bad?"False":"True",d.bad?"bad":"ok",d.bad?"52m":d.age,d.bad?"Fewer pods are ready than the deployment needs":"MinimumReplicasAvailable"],["Progressing","True","ok",d.bad?"52m":d.age,"NewReplicaSetAvailable"]])
+    + sec25("ReplicaSets", part?"no access":2, part ? note25("Your account cannot list ReplicaSets in <b>"+d.ns+"</b>.") : (() => { const own = [...new Set(PODS.filter(p => p.owner===d.name).map(p => p.name.split("-").slice(0,-1).join("-")))], old = own.length<2 ? [`${d.name}-5f7c9b8d6`] : [];
+      return tbl25([["Name"],["Revision","num"],["Ready","num"],["Age","num wd"]], [...own, ...old].map((n,i) => { const l = PODS.filter(p => p.name.startsWith(n+"-")); return [mid25(n), 15-i, old.includes(n)?"0/0":`${l.filter(p => p.st==="Running").length}/${l.length}`, old.includes(n)?"9d":l[0].age]; })); })(), false, part?"warn":"")
     + sec25("Rollout settings", "", dl25([["Selector",`app = ${d.name}`],["Strategy","RollingUpdate, 25% surge, 25% unavailable"],["Ready for","0 s"],["Deadline","600 s"],["Old revisions kept","10"]]))
     + (none ? "" : notes25([["deployment.kubernetes.io/revision","15"]])) + obj25({gen:"42, seen by the controller"}) + unset25(none?["labels","annotations","volumes"]:["finalizers","owner"]);
 }
 function svc25(i){
   const r = KINDS.services.rows[i], part = w25On("part"), none = w25On("none"), eps = PODS.filter(p => p.owner===r[0]);
-  return sec25("Ports", r[4].split(", ").length, r[4].split(", ").map((p,j) => `<div style="padding:3px 0"><b>${p}</b> <span class="muted">${j?"https":"http"}, to port ${j?8443:8080} of the pod</span></div>`).join(""), true)
-    + sec25("Endpoints", part?"no access":r[5]+" ready", part ? note25("Your account cannot list EndpointSlices in <b>"+r[1]+"</b>. This does not mean the service has no endpoints.") : eps.map(p => `<div style="padding:3px 0">${st25(stClass(p.st),p.st==="Running"?"Ready":"Not ready")} <a class="cite" data-open="${p.name}">${p.name}</a></div>`).join(""), true, part?"warn":"")
+  return sec25("Ports", r[4].split(", ").length, tbl25([["Port"],["Name"],["Port on the pod","num"]], r[4].split(", ").map((p,j) => [p, j?"https":"http", j?8443:8080])), true)
+    + psec25(eps, {title:"Endpoints", ep:true, none:"No endpoints.", denied:`Your account cannot list EndpointSlices in <b>${r[1]}</b>. This does not mean the service has no endpoints.`, key:r[0]})
     + (none ? "" : sec25("Selector", 1, kv25("app",r[0]), true) + labels25([["app",r[0]],["team","payments-core"]]))
     + sec25("Network", "", dl25([["Cluster IPs",r[3]],["IP families","IPv4, single stack"],["Session affinity","None"],["Internal traffic","Cluster"],...(r[2]==="LoadBalancer"?[["External traffic","Local"],["Load balancer","10.4.0.50"]]:[])]))
     + (none ? "" : notes25([["example.com/owner-team","payments-core"]])) + obj25() + unset25(none?["selector","labels","annotations"]:["external IPs","finalizers"]);
@@ -7063,13 +7101,15 @@ kindDetail = function(kind, key, mode){
   const f = {nodes:node25, deployments:deploy25, services:svc25}[kind];
   if (f) return put25(h, f(+key));
   if (KINDS[kind] || kind==="secrets"){                /* every other kind: its own sections stay, then the same last ones */
-    const sc = kind==="secrets", tail = (["statefulsets","daemonsets"].includes(kind) ? pods25(KINDS[kind].rows[key]) : "") + (["statefulsets","daemonsets","jobs","cronjobs"].includes(kind) ? sec25("Pod template", "1 container", ctr25(CTR25(KINDS[kind].rows[key][0], `registry.example.com/${KINDS[kind].rows[key][0]}:2.1.0`)) + `<div class="c25">${vol25() + sched25()}</div>`, true) : "") + labels25([["app",kind==="secrets"?SECRETS[key][0]:KINDS[kind].rows[key][0]],["team","payments-core"]]) + (sc ? sec25("Annotations", 2, kv25("example.com/rotated-by",'<span class="muted">14 bytes, hidden</span>') + kv25("kubectl.kubernetes.io/last-applied-configuration",'<span class="muted">612 bytes, hidden</span>') + '<div class="muted" style="font-size:12px;margin-top:4px">A secret\'s annotations can hold a copy of its values, so only their sizes are shown.</div>') : notes25([["example.com/owner-team","payments-core"]])) + obj25();
-    const d = w19Doc(h), s = [...d.querySelectorAll("#w19r > .dsec")]; if (!s.length) return h; s[s.length-1].insertAdjacentHTML("afterend", tail); return w19Out(d); }
+    const sc = kind==="secrets", tail = (["statefulsets","daemonsets","jobs"].includes(kind) ? pods25(kind, KINDS[kind].rows[key]) : kind==="cronjobs" ? sec25("Recent jobs", 2, tbl25([["Job"],["Result"],["Started","num"]], [["29421840","41m"],["29421780","1h41m"]].map(x => [mid25(KINDS[kind].rows[key][0]+"-"+x[0]), st25("ok","Complete"), x[1]])), true) : "") + (["statefulsets","daemonsets","jobs","cronjobs"].includes(kind) ? sec25("Pod template", "1 container", ctr25(CTR25(KINDS[kind].rows[key][0], `registry.example.com/${KINDS[kind].rows[key][0]}:2.1.0`)) + `<div class="c25">${vol25() + sched25()}</div>`, true) : "") + labels25([["app",kind==="secrets"?SECRETS[key][0]:KINDS[kind].rows[key][0]],["team","payments-core"]]) + (sc ? sec25("Annotations", 2, kv25("example.com/rotated-by",'<span class="muted">14 bytes, hidden</span>') + kv25("kubectl.kubernetes.io/last-applied-configuration",'<span class="muted">612 bytes, hidden</span>') + '<div class="muted" style="font-size:12px;margin-top:4px">A secret\'s annotations can hold a copy of its values, so only their sizes are shown.</div>') : notes25([["example.com/owner-team","payments-core"]])) + obj25();
+    const d = w19Doc(h); d.querySelectorAll("#w19r > .dsec").forEach(x => { if (["Pods","Recent jobs"].includes(x.querySelector("h3")?.textContent.trim())) x.remove(); });
+    const s = [...d.querySelectorAll("#w19r > .dsec")]; if (!s.length) return h; s[s.length-1].insertAdjacentHTML("afterend", tail); return w19Out(d); }
   return h;
 };
 const _detailPaneW25 = detailPane;
 detailPane = function(mode){ const h = _detailPaneW25(mode); return S.detailTab==="overview" ? put25(h, pod25(PODS.find(x => x.name===S.sel) || PODS[5])) : h; };
 document.addEventListener("toggle", e => { const t = e.target.dataset?.s25; if (t && !w25On("all")) w25Open[t] = e.target.open; }, true);
+document.addEventListener("click", e => { const b = e.target.closest("[data-pods25]"); if (b){ e.preventDefault(); w25Open[b.dataset.pods25] = true; render(); } }, true);
 document.addEventListener("click", e => { if (e.target.closest("[data-all25]")){ e.preventDefault(); w25Open["all-labels"] = true; render(); } }, true);
 const _mockbarW25 = renderMockbar;
 renderMockbar = function(){
