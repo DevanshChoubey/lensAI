@@ -1395,7 +1395,7 @@ disabled widgets keep the arrow.
 
 The namespace list takes several ticks (Wave 20 drew it; the app takes one namespace or all today). Block "Wave 23
 (2026-12-05)" in `index.html`, keyed on `mns` (`denied`, `stale`, `loading`, `none`, `max`). Shots in
-`design/mock-shots-w23/`. Awaiting the owner's approval.
+`design/mock-shots-w23/`. Approved by the owner, 2026-12-05, with the limit of ten as recommended.
 
 | Id | What | Shots |
 | --- | --- | --- |
