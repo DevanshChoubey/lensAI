@@ -13,7 +13,7 @@ pub use migrate::{CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME, settings_path};
 
 use lensai_core::{
     AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind, ReduceMotion, SettingValue,
-    Settings, SettingsIssue, TextSize, Theme, WatchReconnect,
+    Settings, SettingsIssue, TextSize, Theme, WatchReconnect, WindowButtons,
 };
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -319,6 +319,13 @@ fn parse(text: &str) -> State {
             d.reduce_motion,
             &mut issues,
         ),
+        window_buttons: read_enum(
+            &doc,
+            "appearance",
+            "window_buttons",
+            d.window_buttons,
+            &mut issues,
+        ),
         protected: read_protected(&doc, &mut issues),
         watch_reconnect: read_enum(
             &doc,
@@ -502,6 +509,12 @@ fn write_appearance(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Re
         ("appearance", "reduce_motion"),
         (&old.reduce_motion, &new.reduce_motion),
         key_item::<ReduceMotion>,
+    )?;
+    set(
+        doc,
+        ("appearance", "window_buttons"),
+        (&old.window_buttons, &new.window_buttons),
+        key_item::<WindowButtons>,
     )?;
     Ok(())
 }
