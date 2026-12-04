@@ -27,8 +27,8 @@ mod tests;
 pub(crate) use picker::{Picked, Picker};
 pub(crate) use tab::{Tab, TabId};
 
-use crate::shell::ContentCtx;
-use egui::{Context, Frame, Id, Ui};
+use crate::shell::{ContentCtx, SHEET_BOTTOM, SHEET_RIGHT, round_corners};
+use egui::{Context, Frame, Id, Margin, Ui};
 use lensai_api::{NodeShellCleanup, TerminalSession};
 use lensai_core::{ContextId, TermSize, TerminalKind};
 use std::time::SystemTime;
@@ -304,7 +304,8 @@ impl Dock {
         }
     }
 
-    /// Draws the dock at the bottom of the main sheet, and the close confirmation over it.
+    /// Draws the dock as a rounded sheet under the content, and the close confirmation over it.
+    #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
     pub(crate) fn show(&mut self, ui: &mut Ui, ctx: &ContentCtx<'_>) {
         self.note_screen(ctx.context().map(|c| c.id.clone()));
         let window = ui.ctx().content_rect().height();
@@ -314,17 +315,33 @@ impl Dock {
             STRIP_HEIGHT
         };
         let panel = egui::Panel::bottom("terminal-dock")
-            .exact_size(height)
+            .exact_size(height + f32::from(SHEET_BOTTOM))
             .resizable(false)
             .show_separator_line(false)
-            .frame(Frame::new().fill(palette::TermPalette::new().bg))
+            .frame(
+                Frame::new()
+                    .fill(ctx.theme.palette.chrome)
+                    .inner_margin(Margin {
+                        right: SHEET_RIGHT,
+                        bottom: SHEET_BOTTOM,
+                        ..Margin::ZERO
+                    }),
+            )
             .show(ui, |ui| {
+                let sheet = ui.max_rect();
+                let fill = if self.open {
+                    palette::TermPalette::new().bg
+                } else {
+                    ctx.theme.palette.sheet
+                };
+                ui.painter().rect_filled(sheet, ctx.theme.radii.l, fill);
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                 strip::show(ui, self, ctx);
                 if self.open {
                     context::body_notice_if_any(ui, self, ctx);
                     body::show(ui, self, ctx);
                 }
+                round_corners(ui, &ctx.theme.palette, sheet, ctx.theme.radii.l);
             });
         if self.open {
             size::grip(ui, self, panel.response.rect, window);

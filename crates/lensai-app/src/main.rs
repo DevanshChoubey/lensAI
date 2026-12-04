@@ -44,23 +44,10 @@ fn main() -> anyhow::Result<()> {
                 }
                 Err(error) => App::unavailable(format!("{error:#}")),
             };
-            Ok(Box::new(Framed(app)))
+            Ok(Box::new(app))
         }),
     )
     .map_err(|e| anyhow::anyhow!("could not open the window: {e}"))
-}
-
-/// The app inside the window's own frame (Wave 22, Y4, Y7): after every frame the edge zones that
-/// resize a window without a title bar are laid over it, and the hand pointer is set over
-/// anything that acts.
-struct Framed<A>(A);
-
-impl<A: eframe::App> eframe::App for Framed<A> {
-    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.0.ui(ui, frame);
-        lensai_app::shell::window_frame::resize_zones(ui.ctx());
-        theme::hand_over_clickables(ui.ctx());
-    }
 }
 
 /// The window icon: the 256 px render of `design/icon/final/lensai.svg`, decoded by eframe's

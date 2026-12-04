@@ -263,70 +263,16 @@ impl App {
         }
     }
 
-    /// Asks for the instances of `crd` as the Custom resources screen will (tests only: that
-    /// screen is a placeholder until its task lands).
-    #[cfg(test)]
-    pub(crate) fn watch_custom_for_test(&mut self, crd: lensai_core::CrdKind) {
-        if let Mode::Running(running) = &mut self.mode {
-            running.w4.want_custom(Some(crd));
-        }
-    }
-
-    /// The open operator confirmation's verb (tests only).
-    #[cfg(test)]
-    pub(crate) fn ops_dialog(&self) -> Option<String> {
-        match &self.mode {
-            Mode::Unavailable(_) => None,
-            Mode::Running(r) => r.confirm.ops_open().map(str::to_owned),
-        }
-    }
-
-    /// The names the open bulk sync confirmation lists, in order (tests only).
-    #[cfg(test)]
-    pub(crate) fn ops_bulk(&self) -> Option<Vec<String>> {
-        match &self.mode {
-            Mode::Unavailable(_) => None,
-            Mode::Running(r) => r.confirm.ops_bulk(),
-        }
-    }
-
-    /// Hands `request` over as an operator screen would (tests only: the backstops behind controls
-    /// a screen no longer draws).
-    #[cfg(test)]
-    pub(crate) fn request_ops(&mut self, request: crate::screens::ops::OpsRequest) {
-        match &mut self.mode {
-            Mode::Unavailable(_) => {}
-            Mode::Running(r) => {
-                r.ops_request(request);
-            }
-        }
-    }
-
-    /// The screen on show (tests only).
-    #[cfg(test)]
-    pub(crate) fn current_nav(&self) -> Option<crate::shell::NavItem> {
-        match &self.mode {
-            Mode::Unavailable(_) => None,
-            Mode::Running(r) => Some(r.shell.current()),
-        }
-    }
-
-    /// What the screens and the confirmations remember, as `Debug` prints it (tests only: it
-    /// must never hold a secret value, rule D7).
-    #[cfg(test)]
-    pub(crate) fn state_debug(&self) -> String {
-        match &self.mode {
-            Mode::Unavailable(message) => message.clone(),
-            Mode::Running(r) => format!("{:?} {:?}", r.screens, r.confirm),
-        }
-    }
-
     /// Draws one frame into `ui`.
     pub fn show(&mut self, ui: &mut Ui) {
         match &mut self.mode {
             Mode::Unavailable(message) => unavailable_window(ui, message),
             Mode::Running(running) => running.show(ui),
         }
+        // Last, over everything: the window has no system frame (Wave 22 Y4), and the hand pointer
+        // goes by what the frame drew (Y7).
+        crate::shell::window_frame::resize_zones(ui.ctx());
+        theme::hand_over_clickables(ui.ctx());
     }
 }
 
@@ -459,8 +405,11 @@ impl Running {
                 edit,
             };
             dock.show(ui, ctx);
-            w7.draw(ui, &w7_frame, &mut w7_out, |ui| {
-                sheet(ui, ctx, &load_state, &results, started, screens, open);
+            let theme = ctx.theme;
+            crate::shell::sheet(ui, &theme, |ui| {
+                w7.draw(ui, &w7_frame, &mut w7_out, |ui| {
+                    sheet(ui, ctx, &load_state, &results, started, screens, open);
+                });
             });
         });
         self.apply_w7(w7_out);
@@ -748,6 +697,8 @@ impl eframe::App for App {
 }
 
 #[cfg(test)]
+mod test_access;
+#[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]
 mod tests_d6_assistant;
@@ -783,6 +734,10 @@ mod tests_w19_counts;
 mod tests_w21;
 #[cfg(test)]
 mod tests_w21_isolation;
+#[cfg(test)]
+mod tests_w22_bar;
+#[cfg(all(test, not(target_os = "macos")))]
+mod tests_w22_frame;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

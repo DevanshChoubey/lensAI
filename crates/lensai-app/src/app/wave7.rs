@@ -704,6 +704,10 @@ impl Running {
             self.w7.applied_text = Some(applied.text_size);
             ctx.set_zoom_factor(zoom_for(applied.text_size));
         }
+        crate::shell::window_frame::publish_buttons(
+            ctx,
+            self.api.settings_store().settings().window_buttons,
+        );
         crate::screens::table::set_density(ctx, applied.density);
         // Wave 19, U19: the saved "Compact rows (28 px)" choice, read from the store like the others.
         let compact = self.api.settings_store().settings().compact_rows;

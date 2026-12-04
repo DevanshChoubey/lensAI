@@ -1,11 +1,10 @@
-//! The content slot: the header of a screen (breadcrumb, title, scope chips) and the screen
-//! itself, or the open pod's detail in its place.
+//! The content slot: the breadcrumb row of a screen that has one, and the screen itself, or the open pod's detail in its place.
 
 use super::Contexts;
 use crate::screens::side_pane::{self, Mode};
 use crate::screens::yaml::Editor;
 use crate::screens::{DetailView, Feeds, PodDetailEvent, PodDetailScreen, Screens};
-use crate::shell::{ContentCtx, NAV_GROUPS, NavItem, ROW_HEIGHT, Screen, header_edge};
+use crate::shell::{ContentCtx, NAV_GROUPS, NavItem, ROW_HEIGHT, Screen};
 use crate::theme;
 use egui::{RichText, Ui};
 use lensai_api::Api;
@@ -59,7 +58,7 @@ pub(super) struct Open<'a> {
     pub(super) edit: Option<&'a mut Editor>,
 }
 
-/// The content slot: the header (title, scope chips) and the selected list screen, or the open
+/// The content slot: the selected list screen, or the open
 /// pod's detail in place of the Pods list.
 /// The tab's screen, or with no tab open the sheet that says so (UXR-T1); the dock and the
 /// assistant are drawn around it either way.
@@ -124,7 +123,7 @@ fn screen(
                 ui.label(RichText::new(message).color(p.ink_2));
                 return;
             }
-            let edge = header_row(ui, ctx);
+            crumb_row(ui, ctx);
             if ctx.nav.screen() == Screen::Pods {
                 ctx.set_reading_again(started.pods_again);
             }
@@ -161,76 +160,28 @@ fn screen(
                     );
                 }
             }
-            edge.finish(ui, ctx);
         });
 }
 
-/// Where the header's bottom edge goes; it is painted once the screen has said which freshness
-/// state the row shows.
-struct Edge {
-    shape: egui::layers::ShapeIdx,
-    left: f32,
-    right: f32,
-    y: f32,
-}
-
-impl Edge {
-    fn finish(self, ui: &Ui, ctx: &ContentCtx<'_>) {
-        let line = header_edge(
-            &ctx.theme.palette,
-            ctx.header_kind(),
-            self.left,
-            self.right,
-            self.y,
-        );
-        ui.painter().set(self.shape, line);
-        if matches!(
-            ctx.header_kind(),
-            Some(crate::shell::LineKind::Connecting | crate::shell::LineKind::Rereading)
-        ) {
-            crate::skeleton::edge_sweep(ui, self.left, self.right, self.y);
-        }
-        crate::shell::forget_filter_focus(ui.ctx());
-    }
-}
-
-/// The header row (the mock's `.vh.cmp`): a linked crumb when the screen has a home to go back
-/// to, the title and the scope chips. The rest of the row is handed to the screen for its filter
-/// and freshness state ([`ContentCtx::open_header`]); the bottom edge is drawn under it.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn header_row(ui: &mut Ui, ctx: &mut ContentCtx<'_>) -> Edge {
+/// The slim row under the bar (the mock's `.vh22`), on a screen with a home to go back to: the
+/// linked crumb and the screen's title. Any other screen is named by its tab.
+fn crumb_row(ui: &mut Ui, ctx: &mut ContentCtx<'_>) {
+    let Some(home) = crumb_link(ctx.nav) else {
+        return;
+    };
     let p = ctx.theme.palette;
-    let full = ui.max_rect();
-    let row = ui.horizontal(|ui| {
+    ui.horizontal(|ui| {
         ui.set_min_height(ROW_HEIGHT);
         ui.spacing_mut().item_spacing.x = 8.0;
-        if let Some(home) = crumb_link(ctx.nav)
-            && crumb(ui, &p, home)
-        {
+        if crumb(ui, &p, home) {
             ctx.go(home);
         }
         ui.label(
             RichText::new(ctx.nav.title())
-                .font(theme::semibold_font(16.0))
+                .font(theme::semibold_font(15.0))
                 .color(p.ink),
         );
-        ctx.scope_chips(ui);
-        ui.min_rect().right()
     });
-    let rect = row.response.rect;
-    let free = egui::Rect::from_min_max(
-        egui::pos2(row.inner + 12.0, rect.top()),
-        egui::pos2(full.right(), rect.bottom()),
-    );
-    ctx.open_header(free);
-    ui.add_space(8.0);
-    let (line, _) = ui.allocate_exact_size(egui::vec2(full.width(), 2.0), egui::Sense::hover());
-    Edge {
-        shape: ui.painter().add(egui::Shape::Noop),
-        left: full.left() - 24.0,
-        right: full.right() + 24.0,
-        y: line.center().y,
-    }
 }
 
 /// The linked crumb before the title (`.crumb-in`): "Delivery /". Returns whether it was clicked.
