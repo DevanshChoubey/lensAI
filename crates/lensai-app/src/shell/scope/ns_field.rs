@@ -19,7 +19,7 @@ use egui::{
     Order, Rect, RichText, Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, vec2,
 };
 use egui_phosphor::regular::{CARET_DOWN, FOLDER_SIMPLE, FUNNEL_SIMPLE, MAGNIFYING_GLASS, X};
-use lensai_core::NamespaceScope;
+use lensai_core::{ContextId, NamespaceScope};
 
 /// The field's narrowest and widest (`.nsf{min-width:300px;max-width:480px}`, 200 px in a narrow
 /// header, N6).
@@ -109,6 +109,7 @@ pub(in crate::shell) fn tick(scope: &NamespaceScope, name: &str) -> NamespaceSco
 #[derive(Clone)]
 struct View {
     pass: u64,
+    context: Option<ContextId>,
     scope: NamespaceScope,
     choices: NamespaceChoices,
 }
@@ -116,11 +117,13 @@ struct View {
 /// Stashes what the header knows, once per pass, for the list filter.
 pub(in crate::shell) fn offer_view(
     ctx: &Context,
+    context: Option<&ContextId>,
     scope: &NamespaceScope,
     choices: &NamespaceChoices,
 ) {
     let view = View {
         pass: ctx.cumulative_pass_nr(),
+        context: context.cloned(),
         scope: scope.clone(),
         choices: choices.clone(),
     };
@@ -132,14 +135,25 @@ fn view_now(ctx: &Context) -> Option<View> {
         .filter(|v| v.pass == ctx.cumulative_pass_nr())
 }
 
-/// Takes the scope a pick asked for since the last call (the header hands it to the shell).
-pub(in crate::shell) fn take_pick(ctx: &Context) -> Option<NamespaceScope> {
-    ctx.data_mut(|d| d.remove_temp::<Option<NamespaceScope>>(Id::new(PICK)))
+/// A scope picked in the field, with the context it was picked in.
+type Pick = Option<(Option<ContextId>, NamespaceScope)>;
+
+/// Takes the scope a pick asked for since the last call (the header hands it to the shell). A pick
+/// made in another context than `context` is dropped: it must never scope a cluster it was not
+/// made for (rule A5).
+pub(in crate::shell) fn take_pick(
+    ctx: &Context,
+    context: Option<&ContextId>,
+) -> Option<NamespaceScope> {
+    ctx.data_mut(|d| d.remove_temp::<Pick>(Id::new(PICK)))
         .flatten()
+        .filter(|(of, _)| of.as_ref() == context)
+        .map(|(_, scope)| scope)
 }
 
 fn stash_pick(ctx: &Context, scope: NamespaceScope) {
-    ctx.data_mut(|d| d.insert_temp(Id::new(PICK), Some(scope)));
+    let context = view_now(ctx).and_then(|v| v.context);
+    ctx.data_mut(|d| d.insert_temp::<Pick>(Id::new(PICK), Some((context, scope))));
     ctx.request_repaint();
 }
 

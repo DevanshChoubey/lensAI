@@ -18,13 +18,14 @@ use std::time::SystemTime;
 /// The colour of a context's health ring (`.ring-av.ok|bad|warn|none` in the mock).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RailHealth {
-    /// Green: a live watch, or healthy when last seen.
+    /// Green: a live watch.
     Ok,
     /// Red: failing or disconnected.
     Bad,
     /// Amber: stale, a snapshot, or signed out.
     Warn,
-    /// Grey, no fill: the app has not opened this context (or has not heard back yet).
+    /// Grey, no fill: the app has not opened this context, has not heard back yet, or paused its
+    /// watches.
     NotOpened,
 }
 
@@ -48,14 +49,17 @@ impl RailStatus {
 }
 
 impl RailStatus {
-    /// The status of a context the user has switched away from: its watch is dropped, so the ring
-    /// keeps its colour but the words say it is what was seen at `time` (the mock's "healthy at
-    /// 14:05:40"), never "live".
+    /// The status of a context whose watches stopped at `time` (paused, Wave 21 X5). The words say
+    /// what was seen and when, never "live", and the ring is the unfilled grey one: no colour of a
+    /// watch that no longer runs reads as the state now (rule A2).
     #[must_use]
-    pub fn left_at(&self, time: SystemTime, zone: ClockZone) -> Self {
-        Self {
-            health: self.health,
-            note: format!("last seen {} at {}", self.note, format_hms(time, zone)),
+    pub fn paused_at(&self, time: SystemTime, zone: ClockZone) -> Self {
+        match self.health {
+            RailHealth::NotOpened => self.clone(),
+            RailHealth::Ok | RailHealth::Bad | RailHealth::Warn => Self {
+                health: RailHealth::NotOpened,
+                note: format!("last seen {} at {}", self.note, format_hms(time, zone)),
+            },
         }
     }
 }

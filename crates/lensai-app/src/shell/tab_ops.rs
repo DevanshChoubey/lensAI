@@ -119,8 +119,10 @@ impl Shell {
                 let closing = self.tabs.close_all();
                 self.closed(closing, events, now);
             }
-            // The context on show is already shown: the label's click has nothing to change.
-            TabAction::ShowGroup => {}
+            // Already on show: the app may still have Settings over it, and closes that.
+            TabAction::ShowGroup => {
+                events.extend(self.context.clone().map(ShellEvent::ContextSelected));
+            }
             TabAction::TogglePin(item) => {
                 self.tabs.toggle_pin(item);
             }
@@ -190,6 +192,14 @@ impl Shell {
             self.current = item;
             events.push(ShellEvent::NavSelected(item));
         }
+    }
+
+    /// The app opened `context`: its tabs are on show from now on, so a screen the app opens in
+    /// the same frame opens among them.
+    pub fn follow(&mut self, context: &ContextId) {
+        // The app has already dropped what it showed of the old context; it needs no event.
+        self.sync_context(Some(context), &mut Vec::new());
+        self.commit_order();
     }
 
     /// Swaps in the tab set of the context the app now shows (T9, Wave 21 X3). A context with

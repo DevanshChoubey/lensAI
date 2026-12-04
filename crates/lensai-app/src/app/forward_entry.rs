@@ -35,7 +35,11 @@ impl Running {
             }
         });
         self.screens.set_pods_bulk_refusal(refusal);
-        if let Some((pod, done)) = self.confirm.take_delete_end() {
+        // A delete that was already on its way when the context changed ends here too; the ticks
+        // are another context's by then.
+        if let Some((pod, done)) = self.confirm.take_delete_end()
+            && self.current.as_ref() == Some(&pod.context)
+        {
             self.screens.pods_bulk_ended(&pod, done);
         }
         if self.confirm.is_open() {

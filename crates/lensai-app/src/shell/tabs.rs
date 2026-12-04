@@ -17,21 +17,21 @@
 //! The terminal icon shows and hides the dock (task W). The assistant icon shows and hides the
 //! assistant panel (Wave 7).
 
+use super::ClockZone;
 use super::group_strip;
 use super::sidebar::NavItem;
 use super::tab_fit::{self, GROUP_MAX_TAB, GROUP_MIN_TAB, MAX_TAB, MIN_TAB};
 use super::tab_menu;
 use super::tab_set::OpenTab;
-use super::ClockZone;
 use crate::theme::{self, Theme, icons};
-use lensai_core::ContextId;
-use std::time::SystemTime;
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
     Color32, Margin, PointerButton, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2,
     WidgetInfo, WidgetType,
 };
 use egui_phosphor::regular::{CARET_LEFT, CARET_RIGHT, PUSH_PIN};
+use lensai_core::ContextId;
+use std::time::SystemTime;
 
 /// The space between two tabs (`.tabs{gap:2px}`).
 const GAP: f32 = 2.0;
@@ -661,10 +661,7 @@ fn paint_tab(
     let right = if tab.pinned { PIN_RIGHT } else { CROSS_RIGHT };
     let room = rect.width() - left - right;
     let galley = label_galley(ui, tab.item.title(), font, ink, tab.preview, room);
-    let at = Pos2::new(
-        rect.left() + left,
-        rect.center().y - galley.size().y / 2.0,
-    );
+    let at = Pos2::new(rect.left() + left, rect.center().y - galley.size().y / 2.0);
     painter.galley(at, galley, ink);
     if tab.pinned {
         painter.text(
@@ -692,7 +689,12 @@ fn tab_button(
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(width, TAB_HEIGHT), Sense::click_and_drag());
     response.widget_info(|| {
-        WidgetInfo::selected(WidgetType::Button, true, selected, format!("{title} tab{on}"))
+        WidgetInfo::selected(
+            WidgetType::Button,
+            true,
+            selected,
+            format!("{title} tab{on}"),
+        )
     });
     let hovered = response.hovered();
     if ui.is_rect_visible(rect) {

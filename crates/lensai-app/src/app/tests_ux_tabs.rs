@@ -82,17 +82,18 @@ fn the_empty_dock_says_no_terminal_sessions() {
     h.get_by_label("New terminal");
 }
 
-// UXR-K2: Maximise fills the window but for the bars above; Restore brings the height back.
+// UXR-K2: Maximise fills the window but for the bars above; Restore brings the height back. The
+// dock's button is an icon, two spaces and the word; the window's own is the word alone (Wave 22).
 #[test]
 fn the_dock_maximises_and_restores() {
     let mut h = staging();
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::J);
     h.run_steps(3);
-    h.get_by_label_contains("Maximise").click();
+    h.get_by_label_contains("  Maximise").click();
     h.run_steps(3);
     h.get_by_label_contains("Restore").click();
     h.run_steps(3);
-    h.get_by_label_contains("Maximise");
+    h.get_by_label_contains("  Maximise");
 }
 
 // UXR-K1: a middle click on a live pod shell's tab asks first, in the mock's words.

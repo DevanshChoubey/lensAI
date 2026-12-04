@@ -50,6 +50,13 @@ fn switching_context_drops_the_watch_and_opens_it_again_in_the_new_context() {
         kinds(&live) == vec![staging_of(ResourceKind::Service)]
     });
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num1);
+    // Wave 21 X3: kind-dev opens on its Overview; its Services are a tab of their own. Staging's
+    // Services watch stops either way (no screen of staging is on show).
+    wait_until(&mut h, "staging's watch to stop", |_| {
+        !kinds(&live).contains(&staging_of(ResourceKind::Service))
+    });
+    h.run_steps(3);
+    rig::go(&mut h, "Services");
     wait_until(&mut h, "the watch to move", |_| {
         kinds(&live) == vec![("kind-dev".to_owned(), ResourceKind::Service)]
     });

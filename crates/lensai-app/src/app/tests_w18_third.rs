@@ -297,6 +297,10 @@ fn drops_rows_on_a_context_change(screen: &str, (row, ready): (&str, &str), regi
     h.get_by_label_contains("Reading again");
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     h.run_steps(6);
+    // Wave 21 X3: a context opened for the first time shows its Overview; the same screen there
+    // is a tab of its own.
+    go(&mut h, screen);
+    h.run_steps(6);
     assert!(
         h.query_by_label_contains("Reading again").is_none(),
         "{screen}: vault is not reading lab's rows again"

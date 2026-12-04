@@ -375,19 +375,22 @@ impl Running {
     }
 
     fn send_message(&mut self, text: String) {
-        let Some(context) = self.current.clone() else {
-            return;
-        };
+        if let Some(context) = self.current.clone() {
+            self.send_message_on(&context, text);
+        }
+    }
+
+    fn send_message_on(&mut self, context: &lensai_core::ContextId, text: String) {
         if self.w7.assistant.running() || !self.assistant_ready() {
             return;
         }
-        let conversation = self.w7.assistant.conversation_on(&context);
+        let conversation = self.w7.assistant.conversation_on(context);
         let input = AssistantInput::Message(text.clone());
         let ticket = self
             .api
-            .assistant_send(conversation, &context, input.clone());
+            .assistant_send(conversation, context, input.clone());
         let now = self.clock.now();
-        self.w7.assistant.begin(text, input, &context, ticket, now);
+        self.w7.assistant.begin(text, input, context, ticket, now);
     }
 
     /// Sends the last question again, on the context it was asked on (the user pressed "Send
@@ -397,7 +400,13 @@ impl Running {
             return;
         };
         match input {
-            AssistantInput::Message(text) => self.send_message(text),
+            // On the conversation's own context, whichever one is on show: a question asked of one
+            // cluster is never put to another.
+            AssistantInput::Message(text) => {
+                if let Some(context) = self.w7.assistant.selected_context().cloned() {
+                    self.send_message_on(&context, text);
+                }
+            }
             AssistantInput::AskWhy(target) => self.ask_why(target),
         }
     }
@@ -421,6 +430,17 @@ impl Running {
                 conversation,
                 review,
             } = opened;
+            // The review was asked for on another context (the answer came after a switch): its
+            // confirmation was cancelled with that switch and does not open over this one (A5).
+            if self.w7.assistant.context_of(conversation) != self.current.as_ref() {
+                self.w7.assistant.review_not_opened(
+                    conversation,
+                    proposal,
+                    "The cluster changed before the review finished. Nothing ran; review it again \
+                     on its own cluster.",
+                );
+                continue;
+            }
             if let Err(why) = self.confirm.request_review(review) {
                 let text = match why {
                     NotOpened::Busy => "Another confirmation is open. Close it and review again.",

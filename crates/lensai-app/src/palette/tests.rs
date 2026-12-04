@@ -375,7 +375,10 @@ fn the_switch_context_command_opens_that_context() {
     type_text(&mut h, ">switch context 4");
     h.key_press(Key::Enter);
     wait_until(&mut h, "edge-lab", |h| has_label(h, "edge-lab: signed out"));
-    assert!(!has_label(&h, "staging-eu: live"));
+    // Wave 21 X5: staging-eu is out of view and keeps watching for ten minutes; edge-lab is the
+    // context on show (its group's label says so).
+    h.get_by_label("Cluster edge-lab, 1 tab");
+    assert!(has_label(&h, "staging-eu: live"));
 }
 
 #[test]

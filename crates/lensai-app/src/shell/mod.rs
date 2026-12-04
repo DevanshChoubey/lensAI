@@ -90,6 +90,25 @@ pub enum ShellEvent {
     Reconnect,
 }
 
+impl ShellEvent {
+    /// Whether the event is about the context that was open when it was raised. The app drops such
+    /// an event when another context has been opened since: a scope, a closed tab or a refresh of
+    /// one cluster is never applied to another (rule A5).
+    pub fn is_about_open_context(&self) -> bool {
+        match self {
+            Self::ScopeChanged(_) | Self::NavSelected(_) | Self::TabClosed(_) | Self::Reconnect => {
+                true
+            }
+            Self::ContextSelected(_)
+            | Self::ThemeToggled
+            | Self::PaletteRequested
+            | Self::DockToggled
+            | Self::AssistantToggled
+            | Self::SettingsRequested => false,
+        }
+    }
+}
+
 /// One context as the rail, sidebar and chips draw it. The app builds these from
 /// [`ContextInfo`], its [`ContextDisplay`] (names, letters and colour slot, all worked out in
 /// `lensai-core`, rule C5) and the ring status it worked out with [`rail_status`].

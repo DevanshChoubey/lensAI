@@ -218,6 +218,19 @@ impl AssistantState {
         (!self.opened.is_empty()).then(|| self.opened.remove(0))
     }
 
+    /// The context the selected conversation is on.
+    pub(crate) fn selected_context(&self) -> Option<&ContextId> {
+        self.current().map(|c| &c.context)
+    }
+
+    /// The context the conversation `id` is on.
+    pub(crate) fn context_of(&self, id: ConversationId) -> Option<&ContextId> {
+        self.conversations
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| &c.context)
+    }
+
     /// The dialog could not open (another one is open): the card says so.
     pub(crate) fn review_not_opened(
         &mut self,
