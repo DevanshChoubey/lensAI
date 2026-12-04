@@ -207,6 +207,7 @@ fn reachable_through_the_proxy_names_flavour_version_and_exporters() {
         exporter: Exporter::Cadvisor,
         metric: "container_cpu_usage_seconds_total".to_owned(),
         scraped: true,
+        unplaced: None,
     }];
     let h = pane(view);
     assert!(shown(&h, "Reachable"));
@@ -402,6 +403,7 @@ fn missing_exporters_name_the_metric_and_what_it_turns_off() {
         exporter: Exporter::KubeStateMetrics,
         metric: "kube_pod_container_status_restarts_total".to_owned(),
         scraped: false,
+        unplaced: None,
     }];
     let h = pane(view);
     assert!(shown(
@@ -435,11 +437,13 @@ fn s01_missing_exporters_say_which_phase_two_charts_they_turn_off() {
             exporter: Exporter::KubeStateMetrics,
             metric: "kube_pod_owner".to_owned(),
             scraped: false,
+            unplaced: None,
         },
         ExporterCheck {
             exporter: Exporter::NodeExporter,
             metric: "node_cpu_seconds_total".to_owned(),
             scraped: false,
+            unplaced: None,
         },
     ];
     let h = pane(view);
@@ -455,6 +459,30 @@ fn s01_missing_exporters_say_which_phase_two_charts_they_turn_off() {
         &h,
         "Not scraped: node_cpu_seconds_total has no series"
     ));
+}
+
+/// Series without a node are scraped: the row never says "has no series" of them.
+#[test]
+fn series_that_name_no_node_are_not_called_missing() {
+    let mut view = on_service(
+        MetricsTransport::ServiceProxy,
+        MetricsSourceStatus::ExportersMissing {
+            which: vec![Exporter::NodeExporter],
+        },
+    );
+    view.exporters = vec![ExporterCheck {
+        exporter: Exporter::NodeExporter,
+        metric: "node_cpu_seconds_total".to_owned(),
+        scraped: false,
+        unplaced: Some(1236),
+    }];
+    let h = pane(view);
+    assert!(shown(
+        &h,
+        "Scraped, but not usable: node_cpu_seconds_total has 1236 series and none says which \
+         node it is about"
+    ));
+    assert!(!shown(&h, "has no series"));
 }
 
 #[test]

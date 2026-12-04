@@ -10,7 +10,7 @@
 
 use super::queries::{
     QueryRefusal, RequiredSeries, probe_promql, probe_unlabelled_promql, probe_verdict,
-    probe_verdict_counted, promql, rate_window_seconds, required_series,
+    probe_verdict_counted, promql, promql_by_pod, rate_window_seconds, required_series,
 };
 use lensai_core::{
     ContextId, Exporter, MetricQuery, MetricRange, MetricTarget, MetricsSourceStatus, ObjectRef,
@@ -258,9 +258,52 @@ fn the_probe_counts_series_by_name_one_group_per_label_set() {
         text.as_deref(),
         Some(concat!(
             r#"count by (__name__) ({__name__=~"^(kube_pod_container_status_restarts_total|kube_pod_info)$"})"#,
-            " or ",
-            r#"count by (__name__) ({__name__=~"^(node_cpu_seconds_total|node_memory_MemAvailable_bytes)$",node!=""})"#
+            // `on (__name__)`: a plain `or` leaves the metric name out when it compares label sets
+            // (Prometheus v2.54.1, promql/engine.go, `signatureFunc`), so it would drop every
+            // node-exporter count once the first part has one.
+            " or on (__name__) ",
+            r#"count by (__name__) ({__name__=~"^(node_cpu_seconds_total|node_memory_MemAvailable_bytes)$",node!=""})"#,
+            " or on (__name__) ",
+            r#"count by (__name__) ({__name__=~"^(node_cpu_seconds_total|node_memory_MemAvailable_bytes)$",pod!=""}"#,
+            r#" and on (namespace, pod) kube_pod_info{node!=""})"#
         ))
+    );
+}
+
+// provenance: derived. kube-prometheus-stack scrapes node-exporter with `namespace`, `pod` and
+// `instance` but no `node` label; kube-state-metrics' `kube_pod_info` names the node of every pod
+// (kube-state-metrics docs/metrics/workload/pod-metrics.md). `and on (namespace, pod)` keeps the
+// left side's series and values, so nothing is inferred from `instance`.
+#[test]
+fn node_exporter_series_without_a_node_label_are_found_by_their_pod() {
+    let node = MetricTarget::Node("node-a1".into());
+    let text = |query| promql_by_pod(query, &node, MetricRange::Hour1);
+    assert_eq!(
+        text(MetricQuery::CpuUsed).as_deref(),
+        Some(concat!(
+            r#"max(sum by (namespace, pod) (rate(node_cpu_seconds_total{pod!="",mode!="idle"}[300s])"#,
+            r#" and on (namespace, pod) kube_pod_info{node="node-a1"}))"#
+        ))
+    );
+    assert_eq!(
+        text(MetricQuery::MemAvailable).as_deref(),
+        Some(concat!(
+            r#"max(node_memory_MemAvailable_bytes{pod!=""}"#,
+            r#" and on (namespace, pod) kube_pod_info{node="node-a1"})"#
+        ))
+    );
+    assert_eq!(
+        text(MetricQuery::FsFree).as_deref(),
+        Some(concat!(
+            r#"max by (device, mountpoint) (node_filesystem_avail_bytes{pod!="",fstype!~"tmpfs|overlay|squashfs"}"#,
+            r#" and on (namespace, pod) kube_pod_info{node="node-a1"})"#
+        ))
+    );
+    // kube_pod_info carries the node itself, and a pod's series need no node.
+    assert_eq!(text(MetricQuery::PodCount), None);
+    assert_eq!(
+        promql_by_pod(MetricQuery::CpuUsage, &pod("web-0"), MetricRange::Hour1),
+        None
     );
 }
 
