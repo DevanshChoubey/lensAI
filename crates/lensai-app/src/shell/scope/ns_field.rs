@@ -495,10 +495,13 @@ impl Parts<'_> {
             } else {
                 (text.as_str(), p.ink)
             };
-            ui.add_sized(
-                [width, ui.spacing().interact_size.y],
-                egui::Label::new(RichText::new(words).color(colour)).truncate(),
-            );
+            // From the left, where the text field draws them, so they stay put as a menu opens.
+            let size = vec2(width, ui.spacing().interact_size.y);
+            let from_left = egui::Layout::left_to_right(egui::Align::Center);
+            ui.allocate_ui_with_layout(size, from_left, |ui| {
+                ui.set_min_size(size);
+                ui.add(egui::Label::new(RichText::new(words).color(colour)).truncate());
+            });
             return;
         }
         let ctx = ui.ctx().clone();
