@@ -8,7 +8,7 @@ use egui::Color32;
 use lensai_api::Api;
 use lensai_core::{
     Cell, ConditionStatus, NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint,
-    NodeUsageCells, QueryResult, ResultScope, TaintEffect, Tone,
+    NodeUsageCells, QueryResult, TaintEffect, Tone,
 };
 use std::collections::BTreeMap;
 
@@ -30,9 +30,9 @@ impl PodCounts {
         };
         match feeds.api.pods_per_node(watch, scope) {
             None => Self::Unavailable("the pods list has not answered yet".to_owned()),
-            Some(QueryResult::Value(snapshot)) => match snapshot.scope {
-                ResultScope::Complete => Self::Counted(snapshot.value),
-                ResultScope::Partial { missing } => Self::Unavailable(format!(
+            Some(QueryResult::Value(snapshot)) => match snapshot.scope.missing() {
+                None => Self::Counted(snapshot.value),
+                Some(missing) => Self::Unavailable(format!(
                     "the pods list is partial ({}), so a count per node would be too low",
                     missing.join("; ")
                 )),

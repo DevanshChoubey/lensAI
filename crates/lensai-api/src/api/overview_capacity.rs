@@ -222,9 +222,8 @@ fn sum_capacity(
             }
         }
     }
-    if let ResultScope::Partial { missing: m } = &node_list.scope {
-        missing.extend(m.iter().map(|what| format!("nodes: {what}")));
-    }
+    let left_out = node_list.scope.missing().unwrap_or_default();
+    missing.extend(left_out.iter().map(|what| format!("nodes: {what}")));
     let Some(sampled_at) = sums.sampled_at else {
         return unsupported(
             "no ready node has both a usage sample and reported allocatable".to_owned(),

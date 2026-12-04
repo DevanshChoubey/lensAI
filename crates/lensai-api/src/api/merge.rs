@@ -37,9 +37,8 @@ pub(super) fn merge_lists(parts: &[Part]) -> Option<QueryResult<Vec<KindRow>>> {
                 freshness = Some(
                     freshness.map_or(snapshot.freshness, |f| f.least_fresh(snapshot.freshness)),
                 );
-                if let ResultScope::Partial { missing: m } = &snapshot.scope {
-                    missing.extend(m.iter().map(|what| format!("{kind}: {what}")));
-                }
+                let left_out = snapshot.scope.missing().unwrap_or_default();
+                missing.extend(left_out.iter().map(|what| format!("{kind}: {what}")));
             }
             QueryResult::Unsupported { reason } => unsupported.push((*kind, reason)),
             QueryResult::Error(error) => failures.push((*kind, error)),

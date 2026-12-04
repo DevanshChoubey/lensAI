@@ -1,7 +1,7 @@
 //! CPU and memory in use by the pods of a list, from the metrics server (Wave 24). A pod without
 //! a figure always has a reason: unknown is never shown as zero (rule A1).
 
-use lensai_core::{PodPhase, PodRow, PodUsage, QueryErrorKind, QueryResult};
+use lensai_core::{PodPhase, PodRow, PodUsage, QueryErrorKind, QueryResult, ReadScope};
 use std::collections::BTreeMap;
 
 /// Why a pod's use is not known. Closed (rule A3).
@@ -22,15 +22,15 @@ pub enum NoUsage {
 /// What the metrics server said about the pods of the namespaces a list shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PodsUsage {
-    /// Per namespace read; `None` is every namespace.
-    answers: BTreeMap<Option<String>, Result<Uses, NoUsage>>,
+    /// Per read.
+    answers: BTreeMap<ReadScope, Result<Uses, NoUsage>>,
 }
 
 /// By namespace and name.
 type Uses = BTreeMap<(String, String), PodUsage>;
 
 impl PodsUsage {
-    pub(crate) fn add(&mut self, namespace: Option<String>, result: QueryResult<Vec<PodUsage>>) {
+    pub(crate) fn add(&mut self, scope: ReadScope, result: QueryResult<Vec<PodUsage>>) {
         let answer = match result {
             QueryResult::Value(read) => Ok(read
                 .value
@@ -46,7 +46,7 @@ impl PodsUsage {
             }
             QueryResult::Error(error) => Err(NoUsage::Failed(error.message)),
         };
-        self.answers.insert(namespace, answer);
+        self.answers.insert(scope, answer);
     }
 
     /// What `pod` uses.
@@ -54,8 +54,8 @@ impl PodsUsage {
     /// # Errors
     /// Why that is not known.
     pub fn of(&self, pod: &PodRow) -> Result<&PodUsage, NoUsage> {
-        let only = self.answers.get(&Some(pod.namespace.clone()));
-        let uses = match only.or_else(|| self.answers.get(&None)) {
+        let only = self.answers.get(&ReadScope::One(pod.namespace.clone()));
+        let uses = match only.or_else(|| self.answers.get(&ReadScope::All)) {
             Some(Ok(uses)) => uses,
             Some(Err(why)) => return Err(why.clone()),
             None => return Err(NoUsage::NotSampled),
@@ -72,6 +72,14 @@ impl PodsUsage {
         let mut all = self.answers.values().map(|a| a.as_ref().err());
         let first = all.next()??;
         all.all(|why| why == Some(first)).then_some(first)
+    }
+}
+
+/// The namespace a read is limited to.
+pub(crate) fn namespace_of(scope: &ReadScope) -> Option<&str> {
+    match scope {
+        ReadScope::All => None,
+        ReadScope::One(name) => Some(name),
     }
 }
 

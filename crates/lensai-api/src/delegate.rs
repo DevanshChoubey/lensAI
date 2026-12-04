@@ -13,7 +13,7 @@ macro_rules! delegate_wave4_reads {
             &$s,
             context: ::lensai_core::ContextId,
             kind: ::lensai_core::ResourceKind,
-            scope: ::lensai_core::NamespaceScope,
+            scope: ::lensai_core::ReadScope,
             sink: $crate::WatchSink<::lensai_core::KindRow>,
         ) -> $crate::BoxFuture {
             $s.$field.watch_kind(context, kind, scope, sink)
@@ -29,7 +29,7 @@ macro_rules! delegate_wave4_reads {
         fn watch_secrets(
             &$s,
             context: ::lensai_core::ContextId,
-            scope: ::lensai_core::NamespaceScope,
+            scope: ::lensai_core::ReadScope,
             sink: $crate::WatchSink<::lensai_core::SecretRow>,
         ) -> $crate::BoxFuture {
             $s.$field.watch_secrets(context, scope, sink)
@@ -53,7 +53,7 @@ macro_rules! delegate_wave4_reads {
             &$s,
             context: ::lensai_core::ContextId,
             crd: ::lensai_core::CrdKind,
-            scope: ::lensai_core::NamespaceScope,
+            scope: ::lensai_core::ReadScope,
             sink: $crate::WatchSink<::lensai_core::CustomList>,
         ) -> $crate::BoxFuture {
             $s.$field.watch_custom(context, crd, scope, sink)
@@ -107,7 +107,7 @@ macro_rules! unscripted_wave4 {
             &self,
             _: ::lensai_core::ContextId,
             _: ::lensai_core::ResourceKind,
-            _: ::lensai_core::NamespaceScope,
+            _: ::lensai_core::ReadScope,
             sink: $crate::WatchSink<::lensai_core::KindRow>,
         ) -> $crate::BoxFuture {
             Box::pin(async move { sink.unsupported("not scripted") })
@@ -127,7 +127,7 @@ macro_rules! unscripted_wave4 {
         fn watch_secrets(
             &self,
             _: ::lensai_core::ContextId,
-            _: ::lensai_core::NamespaceScope,
+            _: ::lensai_core::ReadScope,
             sink: $crate::WatchSink<::lensai_core::SecretRow>,
         ) -> $crate::BoxFuture {
             Box::pin(async move { sink.unsupported("not scripted") })
@@ -196,7 +196,7 @@ macro_rules! unscripted_wave4 {
             &self,
             _: ::lensai_core::ContextId,
             _: ::lensai_core::CrdKind,
-            _: ::lensai_core::NamespaceScope,
+            _: ::lensai_core::ReadScope,
             sink: $crate::WatchSink<::lensai_core::CustomList>,
         ) -> $crate::BoxFuture {
             Box::pin(async move { sink.unsupported("not scripted") })
@@ -391,7 +391,7 @@ macro_rules! delegate_wave6 {
         fn list_releases(
             &$s,
             context: &::lensai_core::ContextId,
-            scope: ::lensai_core::NamespaceScope,
+            scope: ::lensai_core::ReadScope,
         ) -> $crate::BoxFuture<::lensai_core::QueryResult<::lensai_core::ReleaseList>> {
             $s.$field.list_releases(context, scope)
         }
@@ -467,7 +467,7 @@ macro_rules! delegate_wave6 {
         fn watch_topology_inputs(
             &$s,
             context: ::lensai_core::ContextId,
-            scope: ::lensai_core::NamespaceScope,
+            scope: ::lensai_core::ReadScope,
             sink: $crate::WatchSink<::lensai_core::TopologyInputs>,
         ) -> $crate::BoxFuture {
             $s.$field.watch_topology_inputs(context, scope, sink)
@@ -488,7 +488,7 @@ macro_rules! unscripted_wave6 {
         fn list_releases(
             &self,
             _: &::lensai_core::ContextId,
-            _: ::lensai_core::NamespaceScope,
+            _: ::lensai_core::ReadScope,
         ) -> $crate::BoxFuture<::lensai_core::QueryResult<::lensai_core::ReleaseList>> {
             Box::pin(async {
                 ::lensai_core::QueryResult::Unsupported {
@@ -599,7 +599,7 @@ macro_rules! unscripted_topology {
         fn watch_topology_inputs(
             &self,
             _: ::lensai_core::ContextId,
-            _: ::lensai_core::NamespaceScope,
+            _: ::lensai_core::ReadScope,
             sink: $crate::WatchSink<::lensai_core::TopologyInputs>,
         ) -> $crate::BoxFuture {
             Box::pin(async move { sink.unsupported($msg) })

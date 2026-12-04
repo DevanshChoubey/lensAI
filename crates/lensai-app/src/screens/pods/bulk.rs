@@ -10,6 +10,7 @@
 //! rest and leaves the pods not yet confirmed ticked (rule A4: one confirmation per object).
 
 use crate::theme::{self, Theme};
+use crate::tick::tick;
 use egui::{Align, Layout, RichText, Ui, WidgetInfo, WidgetType};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::SystemTime;
@@ -305,12 +306,12 @@ fn popover(
                         );
                     }
                     for (index, label) in OPTIONAL {
-                        let mut shown = !bulk.hidden.contains(&index);
-                        if ui.checkbox(&mut shown, label).changed() {
+                        let shown = !bulk.hidden.contains(&index);
+                        if tick(ui, &p, shown, label) {
                             if shown {
-                                bulk.hidden.remove(&index);
-                            } else {
                                 bulk.hidden.insert(index);
+                            } else {
+                                bulk.hidden.remove(&index);
                             }
                         }
                     }

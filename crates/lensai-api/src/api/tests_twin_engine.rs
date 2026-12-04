@@ -507,7 +507,7 @@ fn the_timeout_script_marks_the_model_unreachable_and_is_not_retried() {
 #[tokio::test]
 async fn the_interface_request_reads_answer_unsupported() {
     use crate::backend::ClusterBackend;
-    use lensai_core::{NamespaceScope, QueryResult, SystemClock};
+    use lensai_core::{QueryResult, ReadScope, SystemClock};
     fn unsupported<T: std::fmt::Debug>(result: &QueryResult<T>) {
         if let QueryResult::Unsupported { reason } = result {
             assert_eq!(reason, "not wired yet");
@@ -520,7 +520,7 @@ async fn the_interface_request_reads_answer_unsupported() {
     let backends: [&dyn ClusterBackend; 2] = [&kube, &fixture];
     for backend in backends {
         let c = staging();
-        let all = NamespaceScope::All;
+        let all = ReadScope::All;
         unsupported(&backend.workload_config(&c, all.clone()).await);
         unsupported(&backend.certificates(&c, all.clone()).await);
         unsupported(&backend.pod_metrics(&c, all.clone()).await);

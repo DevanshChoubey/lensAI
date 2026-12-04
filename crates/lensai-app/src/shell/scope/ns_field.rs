@@ -2,27 +2,29 @@
 //! scope: what lensAI watches), then the text. On a list screen the text hides rows only (rule C5);
 //! on a screen without a list filter it only narrows the namespace list.
 //!
-//! The scope is the engine's single namespace or all of them ([`NamespaceScope`]), so there is at
-//! most one token: ticking another namespace replaces it, ticking the current one, its x or
-//! Backspace in an empty field gives "All namespaces". A pick is never applied here: it is stashed
-//! for [`super::begin`], which hands it to the shell on the next frame (the app owns the
-//! scope, rule D4).
+//! The scope is one to ten namespaces or all of them ([`NamespaceScope`]). The first is a token with
+//! its name, the rest are one token "+2" (Wave 23, Z1). A tick in the list adds or removes a
+//! namespace; Enter adds the first match; Backspace in an empty field removes the last one; with the
+//! last one gone the scope is "All namespaces". A pick is never applied here: it is stashed for
+//! [`super::begin`], which hands it to the shell on the next frame (the app owns the scope, rule
+//! D4).
 //!
 //! Two callers draw the same field, in the top bar and as wide as what is in it: the list filter
 //! (with its row counts) and, for a screen without one, the shell.
 
 mod list;
+mod tokens;
 
 use super::NamespaceChoices;
-use crate::shell::{bar, fit};
+use crate::shell::bar;
 use crate::theme::Theme;
 use egui::{
-    Area, Context, CornerRadius, EventFilter, FontId, Frame, Id, Key, Margin, Modifiers, Order,
-    Rect, RichText, Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, vec2,
+    Area, Context, CornerRadius, EventFilter, Frame, Id, Key, Margin, Modifiers, Order, Rect,
+    RichText, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, vec2,
 };
-use egui_phosphor::regular::{CARET_DOWN, FOLDER_SIMPLE, FUNNEL_SIMPLE, MAGNIFYING_GLASS, X};
+use egui_phosphor::regular::{CARET_DOWN, FUNNEL_SIMPLE, MAGNIFYING_GLASS, X};
 use lensai_core::{ContextId, NamespaceScope};
-use list::{ListIn, list};
+use list::{Choice, ListIn, list};
 
 /// The text's width at rest and while the field is in use (`.nsf input{width:84px}`, 200 px with
 /// the keyboard in it or the list open; Y3).
@@ -103,13 +105,19 @@ pub(in crate::shell) fn matching<'a>(names: &'a [String], needle: &str) -> Vec<&
         .collect()
 }
 
-/// What a tick on `name` asks for: ticking the namespace in scope clears the scope, ticking any
-/// other replaces it (pure; the engine's scope holds one).
+/// What a tick on `name` asks for: out of the scope when it is in it, else into it (pure). A full
+/// scope stays as it is: its list offers no other box to tick.
 pub(in crate::shell) fn tick(scope: &NamespaceScope, name: &str) -> NamespaceScope {
-    match scope {
-        NamespaceScope::One(current) if current == name => NamespaceScope::All,
-        NamespaceScope::One(_) | NamespaceScope::All => NamespaceScope::One(name.to_owned()),
+    if scope.names().iter().any(|n| n == name) {
+        scope.without(name)
+    } else {
+        add(scope, name)
     }
+}
+
+/// `scope` with `name` in it, as Enter asks for (pure).
+pub(in crate::shell) fn add(scope: &NamespaceScope, name: &str) -> NamespaceScope {
+    scope.with(name).unwrap_or_else(|_| scope.clone())
 }
 
 /// The scope and the namespace list the header drew this pass, for the filter drawn after it.
@@ -159,7 +167,11 @@ pub(in crate::shell) fn take_pick(
 }
 
 fn stash_pick(ctx: &Context, scope: NamespaceScope) {
-    let context = view_now(ctx).and_then(|v| v.context);
+    stash(ctx, view_now(ctx).and_then(|v| v.context), scope);
+}
+
+/// Stashes a pick made in `context`.
+pub(in crate::shell) fn stash(ctx: &Context, context: Option<ContextId>, scope: NamespaceScope) {
     ctx.data_mut(|d| d.insert_temp::<Pick>(Id::new(PICK), Some((context, scope))));
     ctx.request_repaint();
 }
@@ -249,7 +261,11 @@ pub(in crate::shell) fn show(
             .map(|n| (*n).clone());
         down = keys(ui, (id, text), scope.as_ref(), info, (first, open));
     }
-    let wants = take_wants(&ctx, info.is_some());
+    // A tick replaces the field (see `lost_keyboard`). Esc is the open list's all the same.
+    let open = open && (has_focus || modal || !esc_closed(&ctx));
+    let orphan = open && lost_keyboard(&ctx);
+    let asked = take_wants(&ctx, info.is_some());
+    let wants = asked || orphan;
     let on = !text.trim().is_empty();
     let mode = if modal {
         Mode::Modal
@@ -295,11 +311,12 @@ pub(in crate::shell) fn show(
         };
         let area = list_under(&ctx, field_rect, &input);
         if let Some(pick) = area.inner {
-            stash_pick(&ctx, pick);
-            text.clear();
-            set_open(&ctx, Open::Auto);
+            choose(&ctx, pick, text);
         }
-        close_on_click_away(&ctx, field_rect, area.response.rect);
+        // The click on a button that opened the list ("Choose namespaces") does not close it.
+        if !asked {
+            close_on_click_away(&ctx, field_rect, area.response.rect);
+        }
     }
     Out {
         down,
@@ -313,12 +330,44 @@ fn list_under(
     ctx: &Context,
     field: Rect,
     input: &ListIn<'_>,
-) -> egui::InnerResponse<Option<NamespaceScope>> {
+) -> egui::InnerResponse<Option<Choice>> {
     Area::new(Id::new("ns-field-list"))
         .order(Order::Foreground)
         .pivot(egui::Align2::RIGHT_TOP)
         .fixed_pos(field.right_bottom() + vec2(0.0, 4.0))
         .show(ctx, |ui| list(ui, input))
+}
+
+/// Takes a choice from the list. The list stays open for the next tick, with the keyboard in the
+/// field, so Esc closes it; "All namespaces" ends the choice.
+fn choose(ctx: &Context, choice: Choice, text: &mut String) {
+    if choice.stay {
+        open_and_focus(ctx);
+    } else {
+        set_open(ctx, Open::Auto);
+    }
+    stash_pick(ctx, choice.scope);
+    text.clear();
+}
+
+/// A list opened on purpose has the keyboard in the field. A tick reads the rows again, which
+/// replaces this field by the one of the other kind and back: the keyboard goes along. Not while a
+/// click is under way: it may be the one that closes the list.
+fn lost_keyboard(ctx: &Context) -> bool {
+    let clicking = ctx.input(|i| i.pointer.any_down() || i.pointer.any_released());
+    !clicking && open_state(ctx) == Open::Shown && ctx.memory(|m| m.focused().is_none())
+}
+
+/// Whether Esc just closed a list opened on purpose, while the field did not have the keyboard.
+fn esc_closed(ctx: &Context) -> bool {
+    let esc = open_state(ctx) == Open::Shown
+        && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+    if esc {
+        set_open(ctx, Open::Closed);
+        ctx.data_mut(|d| d.remove_temp::<bool>(Id::new(WANT_FOCUS)));
+        ctx.request_repaint();
+    }
+    esc
 }
 
 /// Whether something asked for the keyboard to go to the field: `N` or the caret, or `/` on a list
@@ -331,8 +380,8 @@ fn take_wants(ctx: &Context, list: bool) -> bool {
     asked || slash
 }
 
-/// The field's own keys: Enter scopes to the `first` match (or goes to the rows), Backspace in an
-/// empty field clears the scope, Esc clears, closes, then leaves. Returns whether the keyboard
+/// The field's own keys: Enter adds the `first` match to the scope (or goes to the rows), Backspace
+/// in an empty field removes the last namespace, Esc clears, closes, then leaves. Returns whether the keyboard
 /// went to the rows.
 fn keys(
     ui: &Ui,
@@ -347,16 +396,17 @@ fn keys(
         && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
     {
         if let Some(scope) = scope {
-            stash_pick(ctx, tick(scope, &name));
+            stash_pick(ctx, add(scope, &name));
         }
         text.clear();
         set_open(ctx, Open::Auto);
     }
     if text.is_empty()
-        && matches!(scope, Some(NamespaceScope::One(_)))
+        && let Some(scope) = scope
+        && let Some(last) = scope.names().last()
         && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Backspace))
     {
-        stash_pick(ctx, NamespaceScope::All);
+        stash_pick(ctx, scope.without(last));
     }
     if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         if !text.is_empty() {
@@ -439,6 +489,7 @@ impl Parts<'_> {
                 self.right_end(ui, text);
                 let token = self.token_width(ui);
                 self.text(ui, (id, text), token);
+                self.more(ui);
                 self.token(ui, token);
                 let icon = if self.info.is_some() {
                     FUNNEL_SIMPLE
@@ -449,18 +500,6 @@ impl Parts<'_> {
             })
             .response
             .rect
-    }
-
-    /// What else is left of the text: the token's padding (and its x and folder), the icon, the
-    /// spaces between them and the field's own margins.
-    #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-    fn around_token(&self) -> f32 {
-        let token = match self.scope {
-            Some(NamespaceScope::One(_)) => 50.0,
-            Some(NamespaceScope::All) => 16.0,
-            None => 0.0,
-        };
-        token + 14.0 + 3.0 * SPACE + 20.0
     }
 
     /// How wide the text is drawn: 0 in a narrow window while the field is not in use (its token
@@ -475,7 +514,7 @@ impl Parts<'_> {
             return 0.0;
         };
         // What else is in the field: what is drawn already, the token, the icon and the margins.
-        let others = ui.min_rect().width() + token + self.around_token();
+        let others = ui.min_rect().width() + token + self.around_token(ui);
         let width = wanted.min(self.room - others);
         if width < TEXT_MIN && self.mode == Mode::Rest {
             // No room for both: the count and its clear button say there is a filter.
@@ -546,93 +585,6 @@ impl Parts<'_> {
             ctx.request_repaint();
         }
         response.on_hover_text(matched);
-    }
-
-    /// How wide the namespace's name is drawn in its token.
-    #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-    fn token_width(&self, ui: &Ui) -> f32 {
-        let Some(scope) = self.scope else {
-            return 0.0;
-        };
-        let name = super::scope_label(scope);
-        let width = ui
-            .painter()
-            .layout_no_wrap(
-                name.to_owned(),
-                FontId::proportional(12.0),
-                self.theme.palette.ink,
-            )
-            .size()
-            .x;
-        let widest = if bar::compact(ui.ctx()) {
-            TOKEN_COMPACT
-        } else {
-            TOKEN_MAX
-        };
-        let free = self.room - ui.min_rect().width() - self.around_token() - TEXT_MIN;
-        width.min(widest).min(free.max(TOKEN_MIN))
-    }
-
-    /// The namespace token: "All namespaces", or the scoped namespace with its x. A name too long
-    /// for its `width` is cut in the middle and whole in the tooltip.
-    fn token(&self, ui: &mut Ui, width: f32) {
-        let Some(scope) = self.scope else {
-            return;
-        };
-        let p = &self.theme.palette;
-        let label = super::scope_label(scope);
-        let radius = CornerRadius::same(self.theme.radii.pill);
-        let shown = fit::mid_fit(
-            ui.painter(),
-            label,
-            &FontId::proportional(12.0),
-            width.ceil(),
-        );
-        let name = format!("Namespace scope: {label}");
-        let tip = format!("{label}\nNamespace scope (N)");
-        let response = match scope {
-            NamespaceScope::All => ui.add(
-                egui::Button::new(RichText::new(shown).size(12.0).color(p.ink_2))
-                    .fill(egui::Color32::TRANSPARENT)
-                    .stroke(Stroke::new(1.0, p.line_2))
-                    .corner_radius(radius),
-            ),
-            NamespaceScope::One(namespace) => {
-                let inner = Frame::new()
-                    .fill(p.sheet_3)
-                    .corner_radius(radius)
-                    .inner_margin(Margin::symmetric(8, 2))
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        self.remove(ui, namespace);
-                        let body = ui.add(
-                            egui::Label::new(RichText::new(shown).size(12.0).color(p.ink))
-                                .selectable(false)
-                                .sense(Sense::click()),
-                        );
-                        ui.label(RichText::new(FOLDER_SIMPLE).size(12.0).color(p.ink_3));
-                        body
-                    });
-                inner.inner
-            }
-        };
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &name));
-        if response.on_hover_text(tip).clicked() {
-            toggle(ui.ctx(), self.open);
-        }
-    }
-
-    /// The x of a scoped namespace.
-    fn remove(&self, ui: &mut Ui, namespace: &str) {
-        let x = RichText::new(X).size(12.0).color(self.theme.palette.ink_3);
-        let remove = ui
-            .add(egui::Button::new(x).frame(false))
-            .on_hover_text("Remove from the scope");
-        let name = format!("Remove {namespace} from the scope");
-        remove.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &name));
-        if remove.clicked() {
-            stash_pick(ui.ctx(), NamespaceScope::All);
-        }
     }
 
     /// The caret, then left of it the count and clear button (a list with text) or the key hint.

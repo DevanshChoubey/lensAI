@@ -34,8 +34,8 @@ use super::{Feeds, Request, context_name};
 use crate::shell::{ContentCtx, FilterSpec, FreshnessOpts};
 use egui::{Button, RichText, Ui};
 use lensai_core::{
-    ContextId, HelmBlock, NamespaceScope, QueryError, QueryErrorKind, QueryResult, ReleaseDetail,
-    ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, ResultScope, Snapshot,
+    ContextId, HelmBlock, QueryError, QueryErrorKind, QueryResult, ReleaseDetail, ReleaseDiff,
+    ReleaseList, ReleaseRef, ReleaseRow, ResultScope, Snapshot,
 };
 use std::time::Duration;
 pub(crate) use words::Banner;
@@ -255,6 +255,7 @@ fn top(
         now: ctx.view.now,
         zone: ctx.view.zone,
         what: &what,
+        rows: "releases",
         connecting_since: started,
         reduce_motion: ctx.reduce_motion,
         // The partial banner below says it.
@@ -325,10 +326,7 @@ fn value(
     out: &mut Vec<Request>,
 ) {
     let list = &snapshot.value;
-    let missing = match &snapshot.scope {
-        ResultScope::Complete => None,
-        ResultScope::Partial { missing } => Some(missing.as_slice()),
-    };
+    let missing = snapshot.scope.is_partial().then_some(&snapshot.scope);
     let theme = ctx.theme;
     if list.rows.is_empty() && list.unreadable.is_empty() {
         if let Some(missing) = missing {
@@ -349,7 +347,7 @@ fn value(
         }
         return;
     }
-    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let by_namespace = ctx.view.scope.spans_namespaces();
     let shown = list::Shown::of(list, ctx.filter(), by_namespace).len();
     let spec = FilterSpec {
         noun: "releases",
@@ -374,11 +372,11 @@ fn split(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
     state: &mut State,
-    (list, missing): (&ReleaseList, Option<&[String]>),
+    (list, missing): (&ReleaseList, Option<&ResultScope>),
     feeds: &Feeds<'_>,
     out: &mut Vec<Request>,
 ) {
-    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let by_namespace = ctx.view.scope.spans_namespaces();
     let filter = ctx.filter().to_owned();
     let shown = list::Shown::of(list, &filter, by_namespace);
     // The keys move over the rows the filter shows.
@@ -473,7 +471,7 @@ fn list_pane(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
     state: &mut State,
-    (list, shown, missing): (&ReleaseList, &list::Shown<'_>, Option<&[String]>),
+    (list, shown, missing): (&ReleaseList, &list::Shown<'_>, Option<&ResultScope>),
     (current, narrowed): (Option<&ReleaseRow>, bool),
 ) {
     let theme = ctx.theme;

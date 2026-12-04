@@ -141,13 +141,10 @@ impl Api {
 
     /// Starts watching the pods of `context` in `scope`. Dropping the [`Watch`] stops it.
     pub fn watch_pods(&self, context: &ContextId, scope: NamespaceScope) -> Watch<PodRow> {
-        let slot = Slot::new();
-        let sink = self.sink(&slot);
         let span = tracing::info_span!("watch", kind = "Pod", context = %context, scope = ?scope);
-        let fut = self
-            .backend
-            .watch_pods(context.clone(), scope, sink.clone());
-        self.spawn_watch(slot, sink, fut, span)
+        self.watch_scope(scope, &span, |read, sink| {
+            self.backend.watch_pods(context.clone(), read, sink)
+        })
     }
 
     /// Starts watching the deployments of `context` in `scope`. Dropping the [`Watch`] stops it.
@@ -156,14 +153,11 @@ impl Api {
         context: &ContextId,
         scope: NamespaceScope,
     ) -> Watch<DeploymentRow> {
-        let slot = Slot::new();
-        let sink = self.sink(&slot);
         let span =
             tracing::info_span!("watch", kind = "Deployment", context = %context, scope = ?scope);
-        let fut = self
-            .backend
-            .watch_deployments(context.clone(), scope, sink.clone());
-        self.spawn_watch(slot, sink, fut, span)
+        self.watch_scope(scope, &span, |read, sink| {
+            self.backend.watch_deployments(context.clone(), read, sink)
+        })
     }
 
     /// Starts watching the nodes of `context`. Dropping the [`Watch`] stops it.
@@ -350,6 +344,8 @@ pub use nav_counts::{PodsNotReady, event_warnings, nodes_not_ready, pods_not_rea
 pub use overview::{KindSource, OverviewSources};
 mod reads;
 mod reveal;
+mod several;
+mod several_rows;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
@@ -391,6 +387,8 @@ mod tests_production;
 mod tests_reveal;
 #[cfg(test)]
 mod tests_scaling;
+#[cfg(test)]
+mod tests_several;
 #[cfg(test)]
 mod tests_streams;
 #[cfg(test)]

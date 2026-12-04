@@ -30,9 +30,9 @@ use lensai_api::{
 };
 use lensai_core::{
     Action, ActionOutcome, ContextId, DeploymentRow, DryRun, EventRow, ForwardedPod, MetricQuery,
-    MetricRange, MetricTarget, MetricsSource, NamespaceRow, NamespaceScope, NodeRow, ObjectRef,
-    PodDetail, PodRow, PortForwardAccess, PrometheusCandidate, PrometheusEndpoint, QueryError,
-    QueryErrorKind, QueryResult, ReplacedPod, Settings, Target,
+    MetricRange, MetricTarget, MetricsSource, NamespaceRow, NodeRow, ObjectRef, PodDetail, PodRow,
+    PortForwardAccess, PrometheusCandidate, PrometheusEndpoint, QueryError, QueryErrorKind,
+    QueryResult, ReadScope, ReplacedPod, Settings, Target,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -279,6 +279,8 @@ fn none_found_with_metrics_server_says_there_is_no_history() {
     let mut h = on_tab(Some(&prom), true, GATEWAY);
     wait_until(&mut h, "none found", |h| any(h, "No history for this pod"));
     h.get_by_label("Metrics source settings");
+    // Its own read, which may answer after Prometheus does.
+    wait_until(&mut h, "what is used now", |h| any(h, "120m"));
     h.get_by_label("120m");
 }
 
@@ -292,6 +294,10 @@ fn none_found_and_no_metrics_server_says_both() {
     wait_until(&mut h, "none found", |h| {
         any(h, "No Prometheus found in staging-eu")
     });
+    // Its own read, which may answer after Prometheus does.
+    wait_until(&mut h, "what is used now", |h| {
+        any(h, "CPU and memory now: unknown.")
+    });
     h.get_by_label_contains("CPU and memory now: unknown.");
     h.get_by_label("Set a source in settings");
 }
@@ -301,6 +307,10 @@ fn no_metrics_server_keeps_history_and_says_now_is_unknown() {
     let mut h = on_tab(Some(&PromScenario::demo()), false, GATEWAY);
     confirm(&mut h);
     wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));
+    // Its own read, which may answer after Prometheus does.
+    wait_until(&mut h, "what is used now", |h| {
+        any(h, "CPU and memory now: unknown.")
+    });
     h.get_by_label_contains("CPU and memory now: unknown.");
     assert!(h.query_by_label("120m").is_none());
 }
@@ -535,7 +545,7 @@ impl ClusterBackend for Gate {
     fn watch_pods(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture {
         self.inner.watch_pods(context, scope, sink)
@@ -569,7 +579,7 @@ impl ClusterBackend for Gate {
     fn watch_events(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
@@ -578,7 +588,7 @@ impl ClusterBackend for Gate {
     fn watch_deployments(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture {
         self.inner.watch_deployments(context, scope, sink)

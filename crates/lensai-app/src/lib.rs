@@ -23,6 +23,7 @@ pub mod screens;
 pub mod shell;
 mod skeleton;
 pub mod theme;
+mod tick;
 pub mod tls;
 
 #[cfg(test)]

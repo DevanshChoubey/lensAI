@@ -23,8 +23,8 @@ use lensai_api::{
 };
 use lensai_core::{
     Action, ActionOutcome, Clock, ContextId, ContextInfo, DeploymentRow, DeploymentStrategy,
-    DryRun, EventRow, NamespacePhase, NamespaceRow, NamespaceScope, NodeReady, NodeRow, ObjectRef,
-    PodDetail, PodPhase, PodRow, QueryError, QueryErrorKind, QueryResult, ReadyCount, ResourceKind,
+    DryRun, EventRow, NamespacePhase, NamespaceRow, NodeReady, NodeRow, ObjectRef, PodDetail,
+    PodPhase, PodRow, QueryError, QueryErrorKind, QueryResult, ReadScope, ReadyCount, ResourceKind,
     ResultScope, RolloutState,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -108,7 +108,7 @@ impl ClusterBackend for Spy {
     fn watch_pods(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture {
         self.inner.watch_pods(context, scope, sink)
@@ -160,7 +160,7 @@ impl ClusterBackend for Spy {
     fn watch_events(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
@@ -170,7 +170,7 @@ impl ClusterBackend for Spy {
     fn watch_deployments(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture {
         self.inner.watch_deployments(context, scope, sink)

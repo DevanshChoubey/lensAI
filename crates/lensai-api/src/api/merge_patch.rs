@@ -1,6 +1,7 @@
 //! `Api::prepare_merge_patch` and `Api::confirm_merge_patch`: the generic gated patch (Wave 10),
 //! sharing the confirmation gate of every other action (rules A4, A5).
 
+use super::several::namespaces_of;
 use super::{Api, Ticket};
 use crate::actions::Confirmation;
 use crate::merge_patch::{MergePatchPlan, MergePatchRequest, target_of_patch};
@@ -129,15 +130,14 @@ impl Api {
         crd: lensai_core::CrdKind,
         scope: lensai_core::NamespaceScope,
     ) -> super::Watch<lensai_core::CustomObject> {
-        let slot = crate::backend::Slot::new();
-        let sink = self.sink(&slot);
+        let scope = namespaces_of(crd.namespaced, scope);
         let span = tracing::info_span!(
             "watch_objects", kind = %crd.kind, group = %crd.group, context = %context, scope = ?scope
         );
-        let fut = self
-            .backend
-            .watch_objects(context.clone(), crd, scope, sink.clone());
-        self.spawn_watch(slot, sink, fut, span)
+        self.watch_scope(scope, &span, move |read, sink| {
+            self.backend
+                .watch_objects(context.clone(), crd.clone(), read, sink)
+        })
     }
 }
 
