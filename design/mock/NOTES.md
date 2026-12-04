@@ -1391,6 +1391,38 @@ has no background blur, so "glass" is drawn as flat surfaces. Rounded window cor
 the platform can't, the corners stay square. The pointer is one setting (`Visuals::interact_cursor`) plus checks that
 disabled widgets keep the arrow.
 
+## Wave 23: several namespaces at once (2026-12-05)
+
+The namespace list takes several ticks (Wave 20 drew it; the app takes one namespace or all today). Block "Wave 23
+(2026-12-05)" in `index.html`, keyed on `mns` (`denied`, `stale`, `loading`, `none`, `max`). Shots in
+`design/mock-shots-w23/`. Approved by the owner, 2026-12-05, with the limit of ten as recommended.
+
+| Id | What | Shots |
+| --- | --- | --- |
+| Z1 | The list has checkboxes; a tick applies at once. The bar shows the first namespace by name and the rest as "+2"; the tooltip and the list name them. The status bar says "3 namespaces" | 01, 02 |
+| Z2 | Counts are summed over the namespaces in scope: "Live · 12 pods" | 01 |
+| Z3 | One cannot be read: the rows of the others, "Partial · 7+ pods", and a note that names it with "Remove payments". In the list it says "no access", never "0 pods" | 03, 04, 09 |
+| Z4 | One stopped updating: its rows stay, marked "as of 14:05"; "Part stale · 12 pods"; Reconnect | 05 |
+| Z5 | One has not answered yet: "Connecting · 7+ pods so far" | 06 |
+| Z6 | None can be read: a refusal that says so, never an empty list | 07 |
+| Z7 | Ten at most; then the other boxes are off and the list points to All namespaces | 08 |
+| Z8 | Right-click a namespace: "Add checkout to the scope", or "Remove" when several are in scope | none |
+
+Owner decision (recommendation first): ten at most, because every namespace in scope is its own set of watches on the
+API server. Alternative: no limit.
+
+The partial states are drawn on Pods only; the other lists say the same in the same places.
+
+Every checkbox is the square one of this list (the owner, 2026-12-05): 16 px, corner 4, a filled box with a tick, and a
+dash when a select-all box covers rows of which only some are ticked. Radio buttons and segmented choices stay as they
+are.
+
+Engine: `NamespaceScope` gains a case for several namespaces. The live lists start one watch per namespace and merge
+them in a stable order; the result is partial when any is refused, and as old as its oldest part. Reads that take one
+namespace (Helm, secrets sync, gateway, custom resources) are asked once per namespace.
+
+The list under the field now lines up with the field's right end, as built in Wave 22 (it covered the screen's toolbar).
+
 ## Limitations of the mock
 
 - Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"

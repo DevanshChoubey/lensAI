@@ -17,10 +17,10 @@ use std::time::Duration;
 
 type H = Harness<'static, App>;
 
-const WIDTHS: [f32; 5] = [1024.0, 1250.0, 1300.0, 1440.0, 1600.0];
+pub(super) const WIDTHS: [f32; 5] = [1024.0, 1250.0, 1300.0, 1440.0, 1600.0];
 const LONG_NS: &str = "payments-reconciliation-batch-workers-eu-west";
 
-fn context(name: &str) -> ContextInfo {
+pub(super) fn context(name: &str) -> ContextInfo {
     ContextInfo {
         id: ContextId(name.to_owned()),
         cluster: name.to_owned(),
@@ -140,7 +140,7 @@ fn in_bar(h: &H) -> Vec<(String, Rect)> {
         .collect()
 }
 
-fn assert_no_overlap(h: &H, what: &str) {
+pub(super) fn assert_no_overlap(h: &H, what: &str) {
     let width = h.ctx.content_rect().width();
     let parts = in_bar(h);
     if !what.ends_with("typing") && !what.ends_with("the list open") {
@@ -178,10 +178,16 @@ fn nothing_in_the_bar_overlaps_or_is_cut_at_any_width() {
             h.get_by_label("Namespaces (N)").click();
             h.run_steps(3);
             assert_no_overlap(&h, &format!("{what}, the list open"));
-            h.get_by_role_and_label(Role::RadioButton, LONG_NS).click();
+            h.get_by_role_and_label(Role::CheckBox, LONG_NS).click();
             wait_until(&mut h, "the scope", |h| {
                 has_label(h, &format!("Namespace scope: {LONG_NS}"))
             });
+            // The list stays open for the next tick (Wave 23): Esc closes it, then leaves the field.
+            h.run_steps(2);
+            for _ in 0..2 {
+                h.key_press(egui::Key::Escape);
+                h.run_steps(2);
+            }
             h.run_steps(4);
             assert_no_overlap(&h, &format!("{what}, scoped"));
             h.key_press(egui::Key::Slash);
@@ -220,10 +226,10 @@ fn the_fields_list_stays_clear_of_the_toolbar_and_the_tab_on_show_stays_in_the_s
     h.get_by_label("Filter pods").type_text("payments");
     h.run_steps(40);
     let caret = h.get_by_label("Namespaces (N)").rect();
-    let row = h.get_by_role_and_label(Role::RadioButton, LONG_NS).rect();
+    let row = h.get_by_role_and_label(Role::CheckBox, LONG_NS).rect();
     assert!((row.right() - caret.right()).abs() < 12.0, "{row} {caret}");
     let note = h
-        .get_by_label("Enter scopes to the first match \u{b7} One at a time")
+        .get_by_label("Enter scopes to the first match \u{b7} Ticking changes what lensAI watches")
         .rect();
     let all = h
         .query_all_by_role_and_label(Role::Button, "All namespaces")

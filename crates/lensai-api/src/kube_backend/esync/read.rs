@@ -12,7 +12,7 @@ use lensai_core::esync::{
     secret_uses,
 };
 use lensai_core::{
-    ContextId, CustomObject, NamespaceScope, OperatorFamily, OperatorPresence, QueryResult, Target,
+    ContextId, CustomObject, OperatorFamily, OperatorPresence, QueryResult, ReadScope, Target,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::api::core::v1::{Pod, Secret};
@@ -29,10 +29,10 @@ fn target(context: &ContextId, namespace: Option<&str>, kind: &str) -> Target {
     }
 }
 
-fn namespace_of(scope: &NamespaceScope) -> Option<&str> {
+fn namespace_of(scope: &ReadScope) -> Option<&str> {
     match scope {
-        NamespaceScope::One(ns) => Some(ns.as_str()),
-        NamespaceScope::All => None,
+        ReadScope::One(ns) => Some(ns.as_str()),
+        ReadScope::All => None,
     }
 }
 
@@ -40,7 +40,7 @@ fn namespace_of(scope: &NamespaceScope) -> Option<&str> {
 async fn list_kind(
     client: &Client,
     context: &ContextId,
-    scope: &NamespaceScope,
+    scope: &ReadScope,
     version: &str,
     kind: EsoKind,
 ) -> Listed<Vec<CustomObject>> {
@@ -85,7 +85,7 @@ async fn list_kind(
 async fn secret_metas(
     client: &Client,
     context: &ContextId,
-    scope: &NamespaceScope,
+    scope: &ReadScope,
 ) -> Listed<Vec<SecretMeta>> {
     let api: Api<Secret> = match namespace_of(scope) {
         Some(ns) => Api::namespaced(client.clone(), ns),
@@ -125,7 +125,7 @@ async fn secret_metas(
 async fn pod_uses(
     client: &Client,
     context: &ContextId,
-    scope: &NamespaceScope,
+    scope: &ReadScope,
 ) -> Listed<Vec<PodSecretUses>> {
     let api: Api<Pod> = match namespace_of(scope) {
         Some(ns) => Api::namespaced(client.clone(), ns),
@@ -148,11 +148,7 @@ async fn pod_uses(
     }
 }
 
-async fn read_all(
-    client: Client,
-    context: ContextId,
-    scope: NamespaceScope,
-) -> QueryResult<EsyncRead> {
+async fn read_all(client: Client, context: ContextId, scope: ReadScope) -> QueryResult<EsyncRead> {
     let first = target(&context, None, "CustomResourceDefinition");
     let presence = match probe(client.clone(), &context, OperatorFamily::ExternalSecrets).await {
         Ok(presence) => presence,
@@ -222,7 +218,7 @@ async fn read_all(
 pub(in crate::kube_backend) fn read(
     cache: Arc<ClientCache>,
     context: &ContextId,
-    scope: NamespaceScope,
+    scope: ReadScope,
 ) -> BoxFuture<QueryResult<EsyncRead>> {
     let context = context.clone();
     Box::pin(async move {

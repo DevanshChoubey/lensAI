@@ -12,8 +12,8 @@ use crate::logs::{LogRequest, LogSink};
 use crate::reveal::RevealCheck;
 use lensai_core::{
     Action, ActionOutcome, ApiGroupKinds, ContextId, ContextInfo, CrdKind, CustomList,
-    DeploymentRow, DryRun, EventRow, KindDetail, KindRow, LogLine, NamespaceRow, NamespaceScope,
-    NodeRow, NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryErrorKind, QueryResult,
+    DeploymentRow, DryRun, EventRow, KindDetail, KindRow, LogLine, NamespaceRow, NodeRow,
+    NodeUsage, ObjectRef, PodDetail, PodRow, QueryError, QueryErrorKind, QueryResult, ReadScope,
     ResourceKind, ResultScope, SecretRow, SecretValue, StreamState, Target,
 };
 use std::collections::BTreeMap;
@@ -34,6 +34,7 @@ mod demo_wave5;
 mod demo_workloads;
 mod esync;
 mod esync_demo;
+mod faults;
 mod gate;
 mod io;
 use io::scope_namespace;
@@ -61,6 +62,7 @@ mod wave6_data;
 
 pub use delivery::{AppliedPatch, DeliveryScenario, crd_kind, demo_delivery};
 pub use esync::{CreatedExternalSecret, CreatedLog, EsyncScenario};
+pub use faults::NamespaceFault;
 pub(crate) use helpers::context_info;
 use helpers::{no_script, run, target, unknown_context, unknown_context_error};
 pub use metrics::{FixtureSeries, PromAnswer, PromScenario};
@@ -154,13 +156,13 @@ pub const FIXTURE_RESOURCE_VERSION: &str = "4821";
 pub struct Scenario {
     /// The script for the Namespaces watch.
     pub namespaces: Vec<Step<NamespaceRow>>,
-    /// The script for the Pods watch. `NamespaceScope::One` keeps only that namespace's rows.
+    /// The script for the Pods watch. `ReadScope::One` keeps only that namespace's rows.
     pub pods: Vec<Step<PodRow>>,
     /// What `get_pod` returns per pod. A pod without an entry is reported as unsupported.
     pub pod_details: BTreeMap<(String, String), PodDetail>,
     /// What `get_yaml` returns per pod. A pod without an entry is reported as unsupported.
     pub yaml: BTreeMap<(String, String), String>,
-    /// The script for the Deployments watch. `NamespaceScope::One` keeps only that namespace's
+    /// The script for the Deployments watch. `ReadScope::One` keeps only that namespace's
     /// rows.
     pub deployments: Vec<Step<DeploymentRow>>,
     /// The script for the Nodes watch.
@@ -227,6 +229,8 @@ pub struct Scenario {
     /// The in-cluster Prometheus and metrics-server "now" (Wave 16); `None` is unscripted, so
     /// every Prometheus call answers `Unsupported`.
     pub prometheus: Option<PromScenario>,
+    /// Namespaces whose watches are refused, drop or stay silent (Wave 23).
+    pub namespace_faults: BTreeMap<String, NamespaceFault>,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -491,17 +495,17 @@ impl ClusterBackend for FixtureBackend {
     fn watch_pods(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture {
         let namespace = match &scope {
-            NamespaceScope::All => None,
-            NamespaceScope::One(ns) => Some(ns.clone()),
+            ReadScope::All => None,
+            ReadScope::One(ns) => Some(ns.clone()),
         };
         let target = target(&context, namespace.clone(), "Pod");
         match self.scenario(&context) {
             Some(scenario) => run(
-                scenario.pods.clone(),
+                scenario.script(&scenario.pods, namespace.as_ref()),
                 target,
                 sink,
                 move |rows| match &namespace {
@@ -516,26 +520,24 @@ impl ClusterBackend for FixtureBackend {
     fn watch_deployments(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<DeploymentRow>,
     ) -> BoxFuture {
         let namespace = match &scope {
-            NamespaceScope::All => None,
-            NamespaceScope::One(ns) => Some(ns.clone()),
+            ReadScope::All => None,
+            ReadScope::One(ns) => Some(ns.clone()),
         };
         let target = target(&context, namespace.clone(), "Deployment");
         match self.scenario(&context) {
-            Some(scenario) => {
-                run(
-                    scenario.deployments.clone(),
-                    target,
-                    sink,
-                    move |rows| match &namespace {
-                        None => rows,
-                        Some(ns) => rows.into_iter().filter(|d| &d.namespace == ns).collect(),
-                    },
-                )
-            }
+            Some(scenario) => run(
+                scenario.script(&scenario.deployments, namespace.as_ref()),
+                target,
+                sink,
+                move |rows| match &namespace {
+                    None => rows,
+                    Some(ns) => rows.into_iter().filter(|d| &d.namespace == ns).collect(),
+                },
+            ),
             None => unknown_context(target, sink),
         }
     }
@@ -613,19 +615,22 @@ impl ClusterBackend for FixtureBackend {
     fn watch_events(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {
         let namespace = match &scope {
-            NamespaceScope::All => None,
-            NamespaceScope::One(ns) => Some(ns.clone()),
+            ReadScope::All => None,
+            ReadScope::One(ns) => Some(ns.clone()),
         };
-        let target = target(&context, namespace, "Event");
+        let target = target(&context, namespace.clone(), "Event");
         match self.scenario(&context) {
-            Some(scenario) => run(scenario.events.clone(), target, sink, move |rows| {
-                io::select_events(rows, &scope, involved.as_ref())
-            }),
+            Some(scenario) => run(
+                scenario.script(&scenario.events, namespace.as_ref()),
+                target,
+                sink,
+                move |rows| io::select_events(rows, &scope, involved.as_ref()),
+            ),
             None => unknown_context(target, sink),
         }
     }
@@ -634,20 +639,19 @@ impl ClusterBackend for FixtureBackend {
         &self,
         context: ContextId,
         kind: ResourceKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<KindRow>,
     ) -> BoxFuture {
         let namespace = scope_namespace(&scope);
         let target = target(&context, namespace.clone(), kind.as_str());
         match self.scenario(&context) {
             Some(scenario) => match scenario.kinds.get(&kind) {
-                Some(steps) => run(steps.clone(), target, sink, move |rows| {
-                    rows.into_iter()
-                        .filter(|r| {
-                            io_wave4::in_namespace(namespace.as_ref(), r.namespace.as_ref())
-                        })
-                        .collect()
-                }),
+                Some(steps) => run(
+                    scenario.script(steps, namespace.as_ref()),
+                    target,
+                    sink,
+                    move |rows| io_wave4::rows_of(rows, namespace.as_ref()),
+                ),
                 None => no_script(kind.as_str(), sink),
             },
             None => unknown_context(target, sink),
@@ -671,17 +675,22 @@ impl ClusterBackend for FixtureBackend {
     fn watch_secrets(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<SecretRow>,
     ) -> BoxFuture {
         let namespace = scope_namespace(&scope);
         let target = target(&context, namespace.clone(), "Secret");
         match self.scenario(&context) {
-            Some(scenario) => run(scenario.secrets.clone(), target, sink, move |rows| {
-                rows.into_iter()
-                    .filter(|r| namespace.as_ref().is_none_or(|ns| ns == &r.namespace))
-                    .collect()
-            }),
+            Some(scenario) => run(
+                scenario.script(&scenario.secrets, namespace.as_ref()),
+                target,
+                sink,
+                move |rows| {
+                    rows.into_iter()
+                        .filter(|r| namespace.as_ref().is_none_or(|ns| ns == &r.namespace))
+                        .collect()
+                },
+            ),
             None => unknown_context(target, sink),
         }
     }
@@ -733,17 +742,28 @@ impl ClusterBackend for FixtureBackend {
         &self,
         context: ContextId,
         crd: CrdKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<CustomList>,
     ) -> BoxFuture {
         let namespace = scope_namespace(&scope);
-        let target = target(&context, namespace, &crd.kind);
+        let target = target(&context, namespace.clone(), &crd.kind);
         match self.scenario(&context) {
             Some(scenario) => match scenario
                 .custom
                 .get(&(crd.group.clone(), crd.plural.clone()))
             {
-                Some(steps) => run(steps.clone(), target, sink, |lists| lists),
+                Some(steps) => run(
+                    scenario.script(steps, namespace.as_ref()),
+                    target,
+                    sink,
+                    move |mut lists| {
+                        for list in &mut lists {
+                            let rows = std::mem::take(&mut list.rows);
+                            list.rows = io_wave4::rows_of(rows, namespace.as_ref());
+                        }
+                        lists
+                    },
+                ),
                 None => no_script(&crd.kind, sink),
             },
             None => unknown_context(target, sink),
@@ -758,7 +778,7 @@ impl ClusterBackend for FixtureBackend {
         &self,
         context: ContextId,
         crd: CrdKind,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<lensai_core::CustomObject>,
     ) -> BoxFuture {
         let scenario = self.scenario(&context);

@@ -3,7 +3,7 @@
 
 use super::{
     ContextView, FilterSpec, FreshnessOpts, LineKind, NavItem, ShellEvent, ShellView, bar,
-    empty_tabs, freshness_line, freshness_text, header, list_filter, tabs,
+    empty_tabs, freshness_line, freshness_text, header, list_filter, parts, tabs,
 };
 use crate::theme::Theme;
 use egui::Ui;
@@ -107,10 +107,19 @@ impl ContentCtx<'_> {
         opts: &FreshnessOpts<'_>,
     ) {
         let palette = &self.theme.palette;
+        self.tell_parts(ui, result);
         match self.header.get() {
             Some(free) if self.header_kind.get().is_none() => {
-                let text = header::header_text(result, opts);
-                let name = freshness_text(result, opts).full();
+                let mut text = header::header_text(result, opts);
+                let mut name = freshness_text(result, opts).full();
+                if self.all_refused(result) {
+                    // The card under the bar says the rest (Z6).
+                    text.kind = LineKind::Part;
+                    "No access".clone_into(&mut text.lead);
+                    "No access. The cluster refused every namespace in scope."
+                        .clone_into(&mut name);
+                    text.note = None;
+                }
                 let left = header::draw_state(ui, palette, free, &text, &name);
                 self.take_room(Some(left));
                 self.header_kind.set(Some(text.kind));
@@ -121,6 +130,30 @@ impl ContentCtx<'_> {
             Some(_) | None => {
                 freshness_line(ui, palette, result, opts);
             }
+        }
+        // Where every list says it: under the bar, over the screen's own toolbar.
+        if let Some(QueryResult::Value(snapshot)) = result
+            && let Some(note) = parts::note(&snapshot.scope, opts)
+        {
+            let of = (self.view.current, self.view.scope);
+            parts::draw(ui, &self.theme, &note, of);
+        }
+    }
+
+    /// Whether every namespace of a scope of several was refused.
+    fn all_refused<T>(&self, result: Option<&QueryResult<T>>) -> bool {
+        match result {
+            Some(QueryResult::Error(error)) => parts::all_refused(error, self.view.scope),
+            Some(QueryResult::Value(_) | QueryResult::Unsupported { .. }) | None => false,
+        }
+    }
+
+    /// Keeps how the namespaces of `result` differ, for its rows and the namespace field.
+    fn tell_parts<T>(&self, ui: &Ui, result: Option<&QueryResult<T>>) {
+        if let Some(QueryResult::Value(snapshot)) = result {
+            parts::tell(ui.ctx(), &snapshot.scope, self.view.zone);
+        } else if self.all_refused(result) {
+            parts::tell_refused(ui.ctx(), self.view.scope);
         }
     }
 
@@ -137,6 +170,7 @@ impl ContentCtx<'_> {
             now: self.view.now,
             zone: self.view.zone,
             what,
+            rows: "",
             connecting_since,
             reduce_motion: self.reduce_motion,
             partial_note: true,
@@ -163,7 +197,7 @@ impl ContentCtx<'_> {
                 plural.to_owned()
             }
         };
-        self.named_list_freshness_line(ui, result, &what, connecting_since);
+        self.counted_freshness_line(ui, result, (&what, plural), connecting_since);
     }
 
     /// The freshness line of a list screen whose list is derived from several watches
@@ -176,10 +210,23 @@ impl ContentCtx<'_> {
         what: &str,
         connecting_since: Option<SystemTime>,
     ) {
+        self.counted_freshness_line(ui, result, (what, ""), connecting_since);
+    }
+
+    /// [`ContentCtx::named_list_freshness_line`] for a list whose `what` counts its rows ("15
+    /// pods"); `rows` is their plural.
+    pub fn counted_freshness_line<T>(
+        &self,
+        ui: &mut Ui,
+        result: Option<&QueryResult<Vec<T>>>,
+        (what, rows): (&str, &str),
+        connecting_since: Option<SystemTime>,
+    ) {
         let opts = FreshnessOpts {
             now: self.view.now,
             zone: self.view.zone,
             what,
+            rows,
             connecting_since,
             reduce_motion: self.reduce_motion,
             partial_note: false,

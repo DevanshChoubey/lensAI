@@ -320,11 +320,11 @@ fn the_namespace_picker_has_a_filter() {
     let mut h = staging_pods();
     filter(&mut h, "Filter pods", "mon");
     wait_until(&mut h, "the namespace list", |h| {
-        h.query_by_role_and_label(egui::accesskit::Role::RadioButton, "monitoring")
+        h.query_by_role_and_label(egui::accesskit::Role::CheckBox, "monitoring")
             .is_some()
     });
     assert!(h.query_by_label("kube-system").is_none());
-    h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "monitoring")
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "monitoring")
         .click();
     h.run_steps(3);
     wait_until(&mut h, "the scope", |h| {

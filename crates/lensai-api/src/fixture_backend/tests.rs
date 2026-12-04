@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{Api, Watch};
-use lensai_core::{Clock, Freshness, QueryResult};
+use lensai_core::{Clock, Freshness, NamespaceScope, QueryResult};
 use std::sync::Arc;
 use std::time::Instant;
 

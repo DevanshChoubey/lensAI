@@ -19,7 +19,7 @@ use super::reads::{read_scoped, read_value};
 use crate::backend::BoxFuture;
 use lensai_core::{
     ContextId, GATEWAY_GROUP, GatewayDetail, GatewayKind, GatewayKindState, GatewayRow, KindServed,
-    NamespaceScope, QueryError, QueryResult, ResultScope, ServiceRoute, Target, service_routes,
+    QueryError, QueryResult, ReadScope, ResultScope, ServiceRoute, Target, service_routes,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::kube::Client;
@@ -149,13 +149,13 @@ pub(in crate::kube_backend) fn list(
     cache: Arc<ClientCache>,
     context: &ContextId,
     kind: GatewayKind,
-    scope: NamespaceScope,
+    scope: ReadScope,
 ) -> BoxFuture<QueryResult<Vec<GatewayRow>>> {
     let context = context.clone();
     Box::pin(async move {
         let ns = match &scope {
-            NamespaceScope::One(n) => Some(n.clone()),
-            NamespaceScope::All => None,
+            ReadScope::One(n) => Some(n.clone()),
+            ReadScope::All => None,
         };
         let t = target(&context, ns.as_deref(), kind.kind_name(), None);
         let client = match client_for(&cache, &context, &t).await {

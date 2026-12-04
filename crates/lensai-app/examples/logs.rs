@@ -24,7 +24,7 @@ use lensai_app::app::App;
 use lensai_app::shell::ClockZone;
 use lensai_core::{
     Action, ActionOutcome, Clock, ContextId, ContextInfo, DryRun, EventRow, NamespaceRow,
-    NamespaceScope, ObjectRef, PodDetail, PodRow, QueryError, QueryErrorKind, QueryResult,
+    ObjectRef, PodDetail, PodRow, QueryError, QueryErrorKind, QueryResult, ReadScope,
 };
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -166,7 +166,7 @@ impl ClusterBackend for Scripted {
     fn watch_deployments(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<lensai_core::DeploymentRow>,
     ) -> BoxFuture {
         self.demo.watch_deployments(context, scope, sink)
@@ -180,7 +180,7 @@ impl ClusterBackend for Scripted {
     fn watch_pods(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         sink: WatchSink<PodRow>,
     ) -> BoxFuture {
         self.demo.watch_pods(context, scope, sink)
@@ -214,7 +214,7 @@ impl ClusterBackend for Scripted {
     fn watch_events(
         &self,
         context: ContextId,
-        scope: NamespaceScope,
+        scope: ReadScope,
         involved: Option<ObjectRef>,
         sink: WatchSink<EventRow>,
     ) -> BoxFuture {

@@ -13,9 +13,7 @@ use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec};
 use egui::Ui;
 use lensai_api::ChangeKind;
-use lensai_core::{
-    AnalysisState, NamespaceScope, OperatorFamily, QueryResult, RolloutDetail, RolloutRow,
-};
+use lensai_core::{AnalysisState, OperatorFamily, QueryResult, RolloutDetail, RolloutRow};
 
 const ICON: &str = egui_phosphor::regular::STAIRS;
 
@@ -68,6 +66,9 @@ pub(super) fn show(
             let since = listing.and_then(|l| l.started);
             return states::loading(ui, &theme, ("rollouts", &name), &columns(), since);
         }
+        states::Body::Forbidden(error) if ctx.view.scope.names().len() > 1 => {
+            return states::refused(ui, ctx, "rollouts", error);
+        }
         states::Body::Forbidden(error) | states::Body::Failed(error) => {
             return states::failed(ui, &theme, "rollouts", &name, error);
         }
@@ -76,7 +77,7 @@ pub(super) fn show(
         }
         states::Body::Rows { rows, .. } => rows,
     };
-    let Some(shown) = filtered(ui, ctx, items) else {
+    let Some(shown) = filtered(ui, ctx, (items, states::is_partial(result))) else {
         // No rows to move over: a key pressed now is dropped, never kept for a later list.
         sub.keys = Keys::default();
         return;
@@ -122,10 +123,10 @@ pub(super) fn show(
 fn filtered<'a>(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
-    items: &'a [RolloutRow],
+    (items, partial): (&'a [RolloutRow], bool),
 ) -> Option<Vec<&'a RolloutRow>> {
     let theme = ctx.theme;
-    let by_namespace = matches!(ctx.view.scope, NamespaceScope::All);
+    let by_namespace = ctx.view.scope.spans_namespaces();
     let shown = matching(items, (ctx.filter(), by_namespace));
     ctx.filter_field(
         ui,
@@ -139,7 +140,7 @@ fn filtered<'a>(
         },
     );
     if items.is_empty() {
-        states::empty(ui, &theme, "rollouts", "this scope", true);
+        states::empty_in_scope(ui, &theme, "rollouts", partial);
         return None;
     }
     if shown.is_empty() {

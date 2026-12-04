@@ -6,6 +6,7 @@ use super::widgets::{self, Tone, muted, row};
 use super::{Action, Change, SettingsScreen, SettingsView};
 use crate::screens::assistant::{NoticeTone, notice};
 use crate::theme::Theme;
+use crate::tick::tick;
 use egui::{RichText, TextEdit, Ui};
 use lensai_core::{AssistantStatus, KeychainState, LogsToModel, ProviderKind, SetupStep};
 
@@ -291,9 +292,9 @@ fn logs_row(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<Action>) {
             } else {
                 format!("Also on protected contexts ({})", names.join(", "))
             };
-            let mut on = a.logs_on_protected;
-            if ui.checkbox(&mut on, label).changed() {
-                actions.push(Action::Set(Change::LogsOnProtected(on)));
+            let on = a.logs_on_protected;
+            if tick(ui, &view.theme.palette, on, &label) {
+                actions.push(Action::Set(Change::LogsOnProtected(!on)));
             }
         },
     );

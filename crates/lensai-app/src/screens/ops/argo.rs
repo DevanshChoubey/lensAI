@@ -55,7 +55,8 @@ pub(super) fn show(
         return;
     };
     if apps.is_empty() {
-        states::empty(ui, &theme, "Argo CD applications", "this scope", true);
+        let partial = states::is_partial(result);
+        states::empty_in_scope(ui, &theme, "Argo CD applications", partial);
         return;
     }
     let shown = filter_field(ui, ctx, sub, apps);
@@ -117,6 +118,10 @@ fn apps_or_state<'a>(
         states::Body::Connecting => {
             let title = ("Argo CD applications", name);
             states::loading(ui, &theme, title, &columns(!protected(feed)), since);
+            None
+        }
+        states::Body::Forbidden(error) if ctx.view.scope.names().len() > 1 => {
+            states::refused(ui, ctx, "Argo CD applications", error);
             None
         }
         states::Body::Forbidden(error) | states::Body::Failed(error) => {

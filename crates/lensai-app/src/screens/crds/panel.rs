@@ -7,12 +7,13 @@
 
 use super::{RowKey, State};
 use crate::screens::kinds::{cell, list};
+use crate::screens::ns_cell::with_age;
 use crate::screens::states::{self, Body, Tone};
 use crate::screens::table::{self, Column, TableSpec};
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{Frame, Grid, Margin, RichText, Sense, Stroke, Ui, vec2};
-use lensai_core::{Access, Cell, CrdKind, CustomList, KindRow, QueryResult};
+use lensai_core::{Access, Cell, CrdKind, CustomList, KindRow, QueryResult, ResultScope};
 
 use crate::screens::Feed;
 
@@ -216,8 +217,9 @@ fn instances(
     let scope = if crd.namespaced {
         crate::screens::scope_words(ctx.view.scope)
     } else {
-        "this cluster"
+        "this cluster".to_owned()
     };
+    let scope = scope.as_str();
     let what = match result {
         Some(QueryResult::Value(snapshot)) => snapshot.value.first().map_or_else(
             || plural.to_owned(),
@@ -229,12 +231,15 @@ fn instances(
         Some(QueryResult::Unsupported { .. } | QueryResult::Error(_)) | None => plural.to_owned(),
     };
     ctx.set_reading_again(feed.and_then(|f| f.reading_again));
-    ctx.named_list_freshness_line(ui, result, &what, feed.and_then(|f| f.started));
+    ctx.counted_freshness_line(ui, result, (&what, plural), feed.and_then(|f| f.started));
     ui.add_space(12.0);
     let since = feed.and_then(|f| f.started);
     match states::classify(result) {
         Body::Connecting => states::loading_names(ui, theme, (plural, context), since),
-        Body::Forbidden(error) => states::forbidden(ui, theme, plural, context, scope, error),
+        Body::Forbidden(error) if !crd.namespaced => {
+            states::forbidden(ui, theme, plural, context, scope, error);
+        }
+        Body::Forbidden(error) => states::refused(ui, ctx, plural, error),
         Body::Failed(error) => states::failed(ui, theme, plural, context, error),
         Body::Unsupported(reason) => states::unsupported(ui, theme, plural, reason),
         Body::Rows {
@@ -273,7 +278,12 @@ fn instances(
 
 /// The banner of a list that is partial. Its words are the backend's, verbatim: for these lists
 /// the missing part is usually the printer columns, which fall back to Name, Namespace and Age.
-fn partial(ui: &mut Ui, theme: &Theme, missing: &[String]) {
+fn partial(ui: &mut Ui, theme: &Theme, scope: &ResultScope) {
+    let missing = match scope {
+        ResultScope::Partial { missing } => missing,
+        // The note under the bar has named what each namespace lacks.
+        ResultScope::Complete | ResultScope::Namespaces { .. } => return,
+    };
     let p = theme.palette;
     let title = if missing.is_empty() {
         "Partial list: part of what was asked is missing".to_owned()
@@ -363,7 +373,17 @@ fn table(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, list: &CustomList
             };
             match row.cells.get(col) {
                 Some(value) if col == list::NAME => cell::draw_name(ui, &p, now, value),
-                Some(value) => cell::draw(ui, &p, now, value),
+                Some(value) => {
+                    let namespace = row.namespace.as_deref();
+                    match namespace
+                        .filter(|_| list.columns.get(col).map(String::as_str) == Some("Namespace"))
+                    {
+                        Some(name) => {
+                            with_age(ui, &p, name, |ui| cell::draw(ui, &p, now, value));
+                        }
+                        None => cell::draw(ui, &p, now, value),
+                    }
+                }
                 None => cell::draw(
                     ui,
                     &p,

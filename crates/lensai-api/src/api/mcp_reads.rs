@@ -13,8 +13,8 @@ use crate::mcp::state::Deps;
 use crate::mcp::tools::{McpTool, MoreRead};
 use lensai_core::{
     AdmissionKind, ArgoAppDetail, ArgoAppRow, ArgoAppSetRow, ArgoProjectRow, ContextId,
-    CustomObject, FindingFilter, FluxDetail, FluxResourceKind, FluxRow, GatewayKind,
-    NamespaceScope, ObjectRef, ResourceKind, RolloutDetail, RolloutRow,
+    CustomObject, FindingFilter, FluxDetail, FluxResourceKind, FluxRow, GatewayKind, ObjectRef,
+    ReadScope, ResourceKind, RolloutDetail, RolloutRow,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -35,10 +35,8 @@ pub(crate) async fn read_more(deps: Arc<Deps>, tool: MoreRead, arguments: Option
     }
 }
 
-fn scope_of(args: &Args) -> Result<NamespaceScope, String> {
-    Ok(args
-        .namespace()?
-        .map_or(NamespaceScope::All, NamespaceScope::One))
+fn scope_of(args: &Args) -> Result<ReadScope, String> {
+    Ok(args.namespace()?.map_or(ReadScope::All, ReadScope::One))
 }
 
 fn read_deps(deps: &Deps) -> ReadDeps {
@@ -207,7 +205,7 @@ async fn list_kind(deps: &Deps, args: &Args, context: ContextId) -> Result<Reply
     let scope = if kind.is_namespaced() {
         scope_of(args)?
     } else {
-        NamespaceScope::All
+        ReadScope::All
     };
     let backend = Arc::clone(&deps.backend);
     let rd = read_deps(deps);
