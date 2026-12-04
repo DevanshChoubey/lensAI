@@ -1,6 +1,7 @@
 """Draws the Kubernetes-focused icon options (2026-12-05) and their contact sheet."""
 from math import cos, sin, radians
 import pathlib
+import sys
 
 HERE = pathlib.Path(__file__).parent
 C = 256
@@ -55,7 +56,41 @@ def plane(t, small):
     ring = "" if small else f'<polygon points="{hexa(152)}"/>'
     return f'<g fill="none" stroke="#fff" stroke-width="{w}" stroke-opacity="{1 if small else .75}" stroke-linejoin="round">{s}{ring}</g>{nodes}<polygon points="{hexa(66)}" fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round"/>' + ("" if small else pulse(C, C, 1.4, t[1], 14))
 
-OPTIONS = [("1-helm", "1. Helm", helm), ("2-cluster", "2. Cluster of pods", cluster), ("3-container", "3. Container under a lens", container), ("4-control-plane", "4. Control plane", plane)]
+L = 220  # centre of the lens in the options below
+
+def handle(w, start=330, end=412):
+    return f'<line x1="{start}" y1="{start}" x2="{end}" y2="{end}" stroke="#fff" stroke-width="{w}" stroke-linecap="round"/>'
+
+def wheel(x, y, r, col, w, hub, spokes=1.36):
+    s = "".join('<line x1="{:.1f}" y1="{:.1f}" x2="{:.1f}" y2="{:.1f}"/>'.format(x, y, *pt(r * spokes, a, x, y)) for a in range(-90, 270, 60))
+    return (f'<g fill="none" stroke="{col}" stroke-width="{w}" stroke-linecap="round"><circle cx="{x}" cy="{y}" r="{r}"/>{s}</g>'
+            f'<circle cx="{x}" cy="{y}" r="{hub}" fill="{col}"/>')
+
+def lens_wheel(t, small):
+    """A solid lens with the helm inside."""
+    return handle(62 if small else 52) + f'<circle cx="{L}" cy="{L}" r="156" fill="#fff"/>' + wheel(L, L, 78, t[1], 26 if small else 19, 30 if small else 26, 1.45)
+
+def wheel_is_lens(t, small):
+    """The helm is the lens: one spoke runs on and becomes the handle."""
+    w = 38 if small else 28
+    angs = [45 + 60 * i for i in range(6)]
+    s = "".join('<line x1="{}" y1="{}" x2="{:.1f}" y2="{:.1f}"/>'.format(L, L, *pt(172, a, L, L)) for a in angs[1:])
+    return (handle(w + 24, 336) + f'<g fill="none" stroke="#fff" stroke-width="{w}" stroke-linecap="round"><circle cx="{L}" cy="{L}" r="122"/>{s}'
+            f'<line x1="{L}" y1="{L}" x2="336" y2="336"/></g><circle cx="{L}" cy="{L}" r="{48 if small else 44}" fill="#fff"/>')
+
+def lens_pods(t, small):
+    """A solid lens with a cluster of pods inside."""
+    r, d = (37, 82) if small else (41, 82)
+    pods = "".join('<polygon points="{}" fill="{}"/>'.format(hexa(r, *pt(d, a, L, L)), t[1]) for a in range(0, 360, 60))
+    return handle(62 if small else 52) + f'<circle cx="{L}" cy="{L}" r="156" fill="#fff"/>{pods}<polygon points="{hexa(r, L, L)}" fill="{t[2]}"/>'
+
+def lens_ring(t, small):
+    """An open lens with a white helm inside."""
+    return handle(58 if small else 48) + f'<circle cx="{L}" cy="{L}" r="148" fill="none" stroke="#fff" stroke-width="{30 if small else 24}"/>' + wheel(L, L, 62, "#fff", 24 if small else 17, 26 if small else 22, 1.5)
+
+OPTIONS = [("5-lens-helm", "5. Helm inside a solid lens", lens_wheel), ("6-helm-is-lens", "6. The helm is the lens", wheel_is_lens), ("7-lens-pods", "7. Pods inside a solid lens", lens_pods), ("8-lens-open", "8. Helm inside an open lens", lens_ring)]
+if "--first" in sys.argv:
+    OPTIONS = [("1-helm", "1. Helm", helm), ("2-cluster", "2. Cluster of pods", cluster), ("3-container", "3. Container under a lens", container), ("4-control-plane", "4. Control plane", plane)]
 
 def svg(draw, colour, small=False):
     t = COLOURS[colour]
@@ -72,7 +107,7 @@ for key, label, draw in OPTIONS:
         sizes = "".join(f'<i style="width:{s}px">{big if s >= 48 else little}</i>' for s in (64, 48, 32, 24, 16))
         rows += f'<div class="r"><i style="width:150px">{big}</i><div class="s">{sizes}</div><div class="s d">{sizes}</div></div>'
     cells += f"<section><h2>{label}</h2>{rows}</section>"
-(HERE / "index.html").write_text(f"""<!doctype html><meta charset="utf-8"><title>lensAI icon options</title><style>
+(HERE / ("index.html" if "--first" in sys.argv else "lens.html")).write_text(f"""<!doctype html><meta charset="utf-8"><title>lensAI icon options</title><style>
 body{{font:15px system-ui;margin:24px;background:#fff;color:#151A21;display:grid;grid-template-columns:1fr 1fr;gap:20px 36px;width:1420px}}
 h2{{font-size:17px;margin:0 0 8px}}i{{display:inline-block;line-height:0}}svg{{width:100%;height:auto}}
 .r{{display:flex;align-items:center;gap:16px;margin-bottom:12px}}.s{{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;background:#EEF1F5}}.d{{background:#15181D}}</style>{cells}
