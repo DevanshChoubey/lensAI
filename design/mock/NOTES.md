@@ -1452,6 +1452,32 @@ Owner decisions (recommendation first):
 3. Nodes and custom resource definitions get no Delete: both take much more with them than one object. Alternative: offer
    both, with the name typed.
 
+## Wave 25: every pane shows the whole object (2026-12-05)
+
+The owner opened a node and asked "why don't we show all the details like lens does, where is labels and other stuff??".
+**Waiting for the owner's approval of this mock**; no screen is built before it. Block "Wave 25 (2026-12-05)" in `index.html`.
+One mock-only key, `w25`, opens each state, for example `#screen=nodes&gsel=nodes:0&w25=part`. Shots in `design/mock-shots-w25/`.
+The contents come from the Kubernetes API types, not from another app.
+
+| Id | What | States (`w25`) | Shots |
+| --- | --- | --- | --- |
+| D1 | The Overview tab has folding sections. What people need first is on top and open; long lists are folded, with their count | none, `all` | 01, 05, 06, 09, 11 |
+| D2 | Node: requests against what the node can give to pods, labels, taints, conditions, pods, capacity, system, images | none | 01, 16, 17 |
+| D3 | Pod: each container with requests, limits, ports, environment, mounts and probes; init containers, volumes, scheduling | none, `all` | 05, 06 |
+| D4 | Deployment: pods, labels, pod template, conditions, ReplicaSets, rollout settings. Service: ports, endpoints, selector, network | none | 09, 11 |
+| D5 | Every other kind: its own sections, then labels, annotations and the object's own facts | none | 14, 15 |
+| D6 | More than 8 labels: 6, then "Show all 34", which adds a filter | `many` | 03 |
+| D7 | A long value is cut at three lines, with "Show all" and its size | `long` | 07 |
+| D8 | What is not set is one line at the end, not a row of empty sections | `none` | 04, 08 |
+| D9 | Partly refused: sums say "at least" and name what is missing; a refused list is never an empty one | `part`, `denied` | 02, 10, 12, 13 |
+| D10 | Values from a Secret are shown as a reference. `last-applied-configuration` is never shown. On a Secret every annotation shows only its size | none | 06, 14 |
+
+Owner decisions (recommendation first):
+
+1. Plain values in a container's environment are shown as written, as the YAML tab does. Alternative: hide those whose name
+   looks like a password until clicked.
+2. A section the user opens or closes stays that way on the next object, until the app quits. Alternative: each object starts afresh.
+
 ## Limitations of the mock
 
 - Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"
