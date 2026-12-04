@@ -7,6 +7,7 @@
 use super::widgets::{self, Tone, row};
 use super::{Action, Change, SettingsScreen, SettingsView};
 use crate::screens::assistant::{NoticeTone, notice};
+use crate::tick::tick;
 use egui::{RichText, TextEdit, Ui};
 
 /// A turn-off confirmation being filled in.
@@ -35,15 +36,14 @@ pub(super) fn show(
             ui.spacing_mut().item_spacing.y = 4.0;
             for name in view.contexts {
                 let on = s.is_protected(name);
-                let mut ticked = on;
-                if ui.checkbox(&mut ticked, name).changed() {
-                    if ticked {
-                        actions.push(Action::Set(Change::Protect(name.clone())));
-                    } else {
+                if tick(ui, &view.theme.palette, on, name) {
+                    if on {
                         screen.turning_off = Some(TurnOff {
                             context: name.clone(),
                             typed: String::new(),
                         });
+                    } else {
+                        actions.push(Action::Set(Change::Protect(name.clone())));
                     }
                 }
             }

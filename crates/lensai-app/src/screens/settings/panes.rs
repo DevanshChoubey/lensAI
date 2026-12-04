@@ -6,6 +6,7 @@ use super::{Action, Change, SettingsView};
 use crate::screens::assistant::{NoticeTone, notice};
 use crate::screens::pill::{PillTone, pill};
 use crate::theme::Theme;
+use crate::tick::tick;
 use egui::{Color32, RichText, Ui};
 use lensai_core::{
     ActionRisk, Density, LockState, ReduceMotion, TextSize, Theme as ThemeChoice, WatchReconnect,
@@ -76,9 +77,9 @@ pub(super) fn appearance(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec
         "Row height",
         "Lists draw 28 px rows, so more of them fit. Off keeps the row density above.",
         |ui| {
-            let mut on = s.compact_rows;
-            if ui.checkbox(&mut on, "Compact rows (28 px)").changed() {
-                actions.push(Action::Set(Change::CompactRows(on)));
+            let on = s.compact_rows;
+            if tick(ui, &theme.palette, on, "Compact rows (28 px)") {
+                actions.push(Action::Set(Change::CompactRows(!on)));
             }
         },
     );
