@@ -21,6 +21,9 @@ const PROMPT_HEIGHT: f32 = 96.0;
 
 /// Why the handoff is not offered on a protected context (the mock's `PROD_AI`; rule A11).
 pub const PROD_AI: &str = "Not offered on production: your AI CLI runs with your own rights, and production changes are PR-only.";
+/// The reason alone, under a notice whose heading already says "Not offered on production".
+pub const PROD_AI_WHY: &str =
+    "Your AI CLI runs with your own rights, and production changes are PR-only.";
 
 /// What the dialog asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -400,7 +403,10 @@ impl Handoff {
                     ui,
                     theme,
                     Tone::Bad,
-                    &["Not offered on production".to_owned(), PROD_AI.to_owned()],
+                    &[
+                        "Not offered on production".to_owned(),
+                        PROD_AI_WHY.to_owned(),
+                    ],
                 );
                 false
             },

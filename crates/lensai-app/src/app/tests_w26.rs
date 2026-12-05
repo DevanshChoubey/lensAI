@@ -303,17 +303,71 @@ fn the_handoff_with_no_tool_offers_only_add_a_cli_tool() {
 #[test]
 fn the_handoff_is_not_offered_on_a_protected_context() {
     // derived: mock states cli-14/cli-15 and rule A11: the dialog names the context as protected,
-    // says "Not offered on production" with PROD_AI, and its button is disabled.
+    // says "Not offered on production" with the reason (PROD_AI_WHY under the heading, so the
+    // phrase shows once; review of 2026-12-05), and its button is disabled.
     let dir = Dir::new("prod");
     let mut h = build(&dir, true);
     save_tool(&mut h);
     running(&mut h).open_handoff(Some(&pod()), false);
     h.run_steps(3);
     assert!(shown(&h, "Not offered on production"));
-    assert!(shown(&h, crate::confirm::PROD_AI));
+    assert!(shown(&h, crate::confirm::PROD_AI_WHY));
     let ask = h.get_all_by_label_contains("Ask in AI CLI").next().unwrap();
     assert!(ask.accesskit_node().is_disabled());
     assert!(!shown(&h, "Open in terminal"));
+}
+
+#[test]
+fn the_protected_dialog_says_not_offered_on_production_once() {
+    // derived: rule A11 and the review of 2026-12-05: the notice's heading already says "Not
+    // offered on production", so its body gives only the reason, and the phrase shows once.
+    let dir = Dir::new("prod-once");
+    let mut h = build(&dir, true);
+    save_tool(&mut h);
+    running(&mut h).open_handoff(Some(&pod()), false);
+    h.run_steps(3);
+    let times = h
+        .get_all_by_label_contains("Not offered on production")
+        .count();
+    assert_eq!(times, 1, "the phrase shows {times} times");
+    assert!(shown(&h, crate::confirm::PROD_AI_WHY));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_toast_never_covers_an_open_dialog() {
+    // derived: the review of 2026-12-05 (sheet 2): "MCP server listening on ..." sat on the
+    // handoff dialog's Open in terminal. A toast is never drawn over an open dialog.
+    let dir = Dir::new("toast");
+    write_program(&dir.0.join("bin").join("my-ai-cli"), "#!/bin/sh\nexit 0\n");
+    let mut h = build(&dir, false);
+    // The render's window: with the server on, the dialog is tall enough to reach the toast.
+    h.set_size(egui::vec2(1280.0, 860.0));
+    save_tool(&mut h);
+    let now = running(&mut h).clock.now();
+    running(&mut h).start_mcp(now);
+    open_settled_handoff(&mut h);
+    h.run_steps(6);
+    let toast = h
+        .get_all_by_label_contains("MCP server listening on")
+        .next()
+        .expect("the toast")
+        .rect();
+    let dialog = h
+        .ctx
+        .memory(|m| m.top_modal_layer().and_then(|l| m.area_rect(l.id)))
+        .expect("the dialog is open");
+    assert!(
+        !toast.intersects(dialog),
+        "toast {toast:?} over dialog {dialog:?}"
+    );
+    for button in ["Open in terminal", "Close"] {
+        let at = h.get_all_by_label_contains(button).next().unwrap().rect();
+        assert!(
+            !toast.intersects(at),
+            "toast {toast:?} over {button} {at:?}"
+        );
+    }
 }
 
 #[cfg(unix)]

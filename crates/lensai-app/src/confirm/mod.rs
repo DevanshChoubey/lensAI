@@ -48,7 +48,7 @@ mod view;
 pub use apply::ApplyEnd;
 pub(crate) use copy::{CopyAsk, CopyDialog};
 pub(crate) use debug::{DebugAsk, DebugDialog};
-pub use handoff::{Handoff, HandoffAsk, McpHint, PROD_AI};
+pub use handoff::{Handoff, HandoffAsk, McpHint, PROD_AI, PROD_AI_WHY};
 pub use helm::{HelmEnd, HelmKind, HelmRan};
 pub use node_shell::NodeShellEnd;
 pub use ops::{OpsEnd, OpsOpen, OpsPrep, OpsStart, PrDraftHook};
