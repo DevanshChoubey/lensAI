@@ -90,6 +90,18 @@ impl Rig {
         self.h.run_steps(3);
     }
 
+    /// Waits until the button labelled exactly `label` is there and enabled, then clicks it. A
+    /// dialog's button is disabled until the engine has checked what it would do.
+    pub(super) fn press(&mut self, label: &str) {
+        wait_until(&mut self.h, label, |h| {
+            use egui_kittest::kittest::NodeT;
+            h.query_all_by_label(label)
+                .next()
+                .is_some_and(|n| !n.accesskit_node().is_disabled())
+        });
+        self.click(label);
+    }
+
     /// Clicks the first control whose label contains `text` (icons lead some labels).
     pub(super) fn click_like(&mut self, text: &str) {
         let Some(node) = self.h.query_all_by_label_contains(text).next() else {

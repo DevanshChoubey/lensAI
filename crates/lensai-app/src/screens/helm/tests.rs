@@ -100,7 +100,7 @@ fn values_stay_hidden_until_confirmed_and_expire_after_60_seconds() {
     r.wait_for("Reveal release values");
     // Nothing is shown before the user confirms.
     no_secret(&r);
-    r.click("Reveal release values");
+    r.press("Reveal release values");
     r.wait_for(SECRET);
     assert!(r.shown("Revealed"));
     r.clock.advance(61);
@@ -115,7 +115,7 @@ fn values_drop_when_another_release_is_selected() {
     r.click_like("Values");
     r.click_like("Reveal values");
     r.wait_for("Reveal release values");
-    r.click("Reveal release values");
+    r.press("Reveal release values");
     r.wait_for(SECRET);
     r.click("metrics-relay");
     r.wait_gone(SECRET);
