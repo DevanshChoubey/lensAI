@@ -300,6 +300,7 @@ pub use ai_cli::{AiCliDetection, AiCliFiles, AiCliFound, AiCliMcp, AiCliOpened, 
 pub use delivery::ATTENTION_AFTER;
 pub use delivery_actions::{DeliveryPlan, DeliveryPrepareError};
 pub use mcp::{McpPlan, McpPlanKind, McpReview, McpToolInfo};
+pub use mcp_clients::McpRevoked;
 #[cfg(any(unix, test))]
 pub(crate) use mcp_reads::read_more;
 mod delivery_watch;
@@ -320,6 +321,7 @@ pub use wave7::ProposalReview;
 mod details;
 mod kinds;
 mod mcp;
+mod mcp_clients;
 #[cfg(any(unix, test))]
 mod mcp_reads;
 mod merge;
@@ -371,6 +373,8 @@ mod tests_helm;
 mod tests_kinds;
 #[cfg(test)]
 mod tests_mcp;
+#[cfg(test)]
+mod tests_mcp_clients;
 #[cfg(test)]
 mod tests_metrics;
 #[cfg(all(test, feature = "fixtures"))]

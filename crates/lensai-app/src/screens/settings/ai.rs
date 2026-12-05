@@ -29,6 +29,11 @@ pub(crate) enum AiAction {
     McpStop,
     /// Give a client a new token, shown once.
     McpRotate(McpClientId),
+    /// Add a standalone client with this name and show its new token once (the form's Create
+    /// token).
+    McpAddClient(String),
+    /// Revoke a client's token, once the user confirmed it in the dialog.
+    McpRevoke(McpClientId),
     /// Close a client's connections.
     McpDisconnect(McpClientId),
     /// Expose a context to clients, or stop exposing it.
@@ -55,8 +60,17 @@ pub(crate) struct ShownToken {
     pub token: String,
     /// When it was made or rotated.
     pub at: SystemTime,
-    /// Whether it replaced an older token (Rotate), for the notice.
-    pub rotated: bool,
+    /// How it was made, for the notice and the row.
+    pub made: TokenMade,
+}
+
+/// How a token shown once was made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TokenMade {
+    /// For a client the user added ("Client X added at").
+    Added,
+    /// In place of an older token (Rotate).
+    Rotated,
 }
 
 impl std::fmt::Debug for ShownToken {
@@ -76,6 +90,19 @@ pub(crate) struct StoppedNote {
     /// The clients that were connected, by name.
     pub clients: Vec<String>,
     /// The titles of the proposals that were waiting and were cancelled.
+    pub cancelled: Vec<String>,
+}
+
+/// What the app remembers of a token it revoked (mcprev=done), until the pane is left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RevokedNote {
+    /// When.
+    pub at: SystemTime,
+    /// The client's name.
+    pub name: String,
+    /// Whether it was connected, and so was disconnected and told.
+    pub disconnected: bool,
+    /// The titles of its waiting proposals, which were cancelled.
     pub cancelled: Vec<String>,
 }
 
@@ -117,6 +144,8 @@ pub(crate) struct AiData {
     pub config: String,
     /// The last stop while a client was connected.
     pub stopped: Option<StoppedNote>,
+    /// The token revoked last, while the pane stays open.
+    pub revoked: Option<RevokedNote>,
     /// The user's CLI tools.
     pub cli_tools: Vec<AiCliTool>,
     /// The last "Detect installed" result.

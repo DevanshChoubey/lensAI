@@ -776,6 +776,8 @@ mod tests_w24;
 #[cfg(test)]
 mod tests_w26;
 #[cfg(test)]
+mod tests_w27;
+#[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]
 mod tests_wave5;

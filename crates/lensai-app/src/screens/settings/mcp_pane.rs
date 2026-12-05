@@ -6,8 +6,9 @@
 //! only on a Unix socket, so there is no "HTTP on 127.0.0.1" choice and no port; the client
 //! config is the engine's (`lensai_api::mcp_client_config`).
 
-use super::ai::{AiAction, AiData, McpTab};
-use super::widgets::{self, LATER, Tone, muted, row};
+use super::ai::{AiAction, AiData, McpTab, TokenMade};
+use super::mcp_tokens::{self, RevokeAnswer};
+use super::widgets::{self, Tone, muted, row};
 use super::{SettingsScreen, SettingsView};
 use crate::screens::assistant::{NoticeTone, notice};
 use crate::screens::pill::{PillTone, pill};
@@ -38,11 +39,37 @@ pub(super) fn show(
     notices(ui, view, data, screen, actions);
     tabs(ui, theme, data, screen);
     match screen.mcp_tab {
-        McpTab::Server => server_tab(ui, view, data, actions),
+        McpTab::Server => server_tab(ui, screen, view, data, actions),
         McpTab::Contexts => super::mcp_tabs::contexts(ui, theme, data, actions),
         McpTab::Tools => super::mcp_tabs::tools(ui, theme, data, &mut screen.mcp_propose_tools),
         McpTab::Clients => super::mcp_tabs::clients(ui, view, data, actions),
         McpTab::Activity => super::mcp_tabs::activity(ui, view, data),
+    }
+    revoke(ui, screen, view, data, actions);
+}
+
+/// The Revoke dialog while it is open. It closes by itself when its client is gone.
+fn revoke(
+    ui: &Ui,
+    screen: &mut SettingsScreen,
+    view: &SettingsView<'_>,
+    data: &AiData,
+    actions: &mut Vec<AiAction>,
+) {
+    let Some(id) = screen.mcp_revoke else {
+        return;
+    };
+    let Some(client) = data.clients.iter().find(|c| c.id == id) else {
+        screen.mcp_revoke = None;
+        return;
+    };
+    match mcp_tokens::revoke_dialog(ui.ctx(), view.theme, view.zone, data, client) {
+        Some(RevokeAnswer::Revoke) => {
+            actions.push(AiAction::McpRevoke(id));
+            screen.mcp_revoke = None;
+        }
+        Some(RevokeAnswer::Cancel) => screen.mcp_revoke = None,
+        None => {}
     }
 }
 
@@ -147,11 +174,12 @@ pub(super) fn waiting(data: &AiData) -> Vec<&McpProposal> {
         .collect()
 }
 
-/// The notice for what happened last (mcpNotice): a failed start, a stop while connected, a
-/// rotated token, a refused call, a waiting proposal, or how the last one ended.
+/// The notice for what happened last (mcpNotice): a revoked token, an added client, a failed
+/// start, a stop while connected, a rotated token, a refused call, a waiting proposal, or how the
+/// last one ended.
 #[expect(
     clippy::too_many_lines,
-    reason = "one notice of six, in the mock's order; each returns once drawn"
+    reason = "one notice of eight, in the mock's order; each returns once drawn"
 )]
 fn notices(
     ui: &mut Ui,
@@ -166,6 +194,28 @@ fn notices(
         ui.add_space(8.0);
         notice(ui, theme, tone, title, body, |ui| extra(ui));
     };
+    if let Some(revoked) = &data.revoked {
+        let name = &revoked.name;
+        let title = format!(
+            "Token for {name} revoked at {}",
+            format_hms(revoked.at, zone)
+        );
+        let body = revoked_words(revoked);
+        shown(ui, NoticeTone::Info, &title, &body, &mut |_| {});
+        return;
+    }
+    if let Some(token) = data.shown.as_ref().filter(|t| t.made == TokenMade::Added) {
+        let name = data.client_name(token.client).unwrap_or("the client");
+        let title = format!("Client {name} added at {}", format_hms(token.at, zone));
+        shown(
+            ui,
+            NoticeTone::Info,
+            &title,
+            "Its token is shown below once. Copy it now, or copy the client config with it filled in.",
+            &mut |_| {},
+        );
+        return;
+    }
     if let McpIndicator::Failed { reason } = &data.indicator {
         shown(
             ui,
@@ -194,7 +244,7 @@ fn notices(
         shown(ui, NoticeTone::Warn, &title, &body, &mut |_| {});
         return;
     }
-    if let Some(token) = data.shown.as_ref().filter(|t| t.rotated) {
+    if let Some(token) = data.shown.as_ref().filter(|t| t.made == TokenMade::Rotated) {
         let name = data.client_name(token.client).unwrap_or("the client");
         let title = format!("Token for {name} rotated at {}", format_hms(token.at, zone));
         let body = format!(
@@ -233,7 +283,9 @@ fn notices(
         | McpCallResult::Failed
         | McpCallResult::Proposed { .. }
         | McpCallResult::Polled
-        | McpCallResult::RateLimited => None,
+        | McpCallResult::RateLimited
+        | McpCallResult::TokenCreated
+        | McpCallResult::TokenRevoked { .. } => None,
     }) {
         let title = format!("{} was refused: {}", refused.client_name, refused.target);
         let body = format!(
@@ -280,6 +332,40 @@ fn notices(
             shown(ui, NoticeTone::Info, &title, &body, &mut |_| {});
         }
     }
+}
+
+/// The revoked notice's words (mcprev=done): what stopped, who was told, what was cancelled.
+fn revoked_words(revoked: &super::ai::RevokedNote) -> String {
+    let name = &revoked.name;
+    let mut body = "It stopped working at once.".to_owned();
+    let cancelled = match revoked.cancelled.as_slice() {
+        [] => None,
+        [one] => Some(format!(
+            "Its waiting proposal ({one}) was cancelled and its confirmation closed; nothing ran."
+        )),
+        many => Some(format!(
+            "Its waiting proposals ({}) were cancelled and their confirmations closed; nothing ran.",
+            many.join("; ")
+        )),
+    };
+    match (revoked.disconnected, cancelled) {
+        (true, Some(c)) => {
+            _ = write!(
+                body,
+                " {name} was disconnected and told \"token revoked\". {c}"
+            );
+        }
+        (true, None) => {
+            _ = write!(
+                body,
+                " {name} was disconnected and told \"token revoked\"; nothing ran."
+            );
+        }
+        (false, Some(c)) => _ = write!(body, " {c}"),
+        (false, None) => {}
+    }
+    body.push_str(" Add it again under Access tokens to give it a new token.");
+    body
 }
 
 /// How a confirmed proposal ended, in the backend's words.
@@ -361,7 +447,13 @@ fn tabs(ui: &mut Ui, theme: &Theme, data: &AiData, screen: &mut SettingsScreen) 
 }
 
 /// The Server tab: where it listens, the access tokens, the client config.
-fn server_tab(ui: &mut Ui, view: &SettingsView<'_>, data: &AiData, actions: &mut Vec<AiAction>) {
+fn server_tab(
+    ui: &mut Ui,
+    screen: &mut SettingsScreen,
+    view: &SettingsView<'_>,
+    data: &AiData,
+    actions: &mut Vec<AiAction>,
+) {
     let theme = view.theme;
     let p = &theme.palette;
     row(
@@ -388,26 +480,7 @@ fn server_tab(ui: &mut Ui, view: &SettingsView<'_>, data: &AiData, actions: &mut
         theme,
         "Access tokens",
         "One per client. A client without a valid token is refused. Shown once when created or rotated, and tokens never reach logs.",
-        |ui| {
-            if data.clients.is_empty() {
-                muted(
-                    ui,
-                    theme,
-                    "No client tokens yet. Add a client to create one; you see its token once.",
-                );
-            }
-            for client in &data.clients {
-                token_row(ui, view, data, client, actions);
-            }
-            widgets::button(
-                ui,
-                theme,
-                &format!("{}  Add a client", egui_phosphor::regular::PLUS),
-                None,
-                Tone::Plain,
-                Some(LATER),
-            );
-        },
+        |ui| mcp_tokens::access_tokens(ui, screen, view, data, actions),
     );
     let hint = if data.shown.is_some() {
         "Generic JSON for MCP clients that read an \"mcpServers\" block. Your client's documentation says where it goes."
@@ -436,64 +509,4 @@ fn server_tab(ui: &mut Ui, view: &SettingsView<'_>, data: &AiData, actions: &mut
             actions.push(AiAction::McpCopyConfig);
         }
     });
-}
-
-/// One client's token: its name, when it was made, Copy, Rotate, Revoke, and the token while it
-/// is shown once.
-fn token_row(
-    ui: &mut Ui,
-    view: &SettingsView<'_>,
-    data: &AiData,
-    client: &lensai_core::McpClientRow,
-    actions: &mut Vec<AiAction>,
-) {
-    let theme = view.theme;
-    let p = &theme.palette;
-    let shown = data.shown.as_ref().filter(|t| t.client == client.id);
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(&client.name)
-                .font(theme::semibold_font(13.0))
-                .color(p.ink),
-        );
-        let made = match shown {
-            Some(t) if t.rotated => format!("rotated {}", format_hms(t.at, view.zone)),
-            Some(_) | None => format!("created {}", format_hms(client.created, view.zone)),
-        };
-        ui.label(RichText::new(made).color(p.ink_3));
-    });
-    ui.horizontal(|ui| {
-        let copy = format!("{}  Copy", egui_phosphor::regular::COPY);
-        let (tone, off) = match shown {
-            Some(_) => (Tone::Primary, None),
-            None => (
-                Tone::Plain,
-                Some(
-                    "The token was shown once and cannot be copied again. Rotate to get a new one.",
-                ),
-            ),
-        };
-        if widgets::button(ui, theme, &copy, None, tone, off).clicked() {
-            actions.push(AiAction::McpCopyToken);
-        }
-        let rotate = format!("{}  Rotate", egui_phosphor::regular::ARROWS_CLOCKWISE);
-        if widgets::button(ui, theme, &rotate, None, Tone::Plain, None).clicked() {
-            actions.push(AiAction::McpRotate(client.id));
-        }
-        widgets::button(ui, theme, "Revoke", None, Tone::Danger, Some(LATER));
-    });
-    match shown {
-        Some(t) => {
-            ui.label(RichText::new(&t.token).monospace().color(p.ink));
-            ui.label(
-                RichText::new("Shown once. It is masked when you leave this page.")
-                    .size(12.0)
-                    .color(p.ink_3),
-            );
-        }
-        None => {
-            ui.label(RichText::new("••••••••••••••••").monospace().color(p.ink_3));
-        }
-    }
-    ui.add_space(6.0);
 }

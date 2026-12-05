@@ -18,6 +18,9 @@ pub(crate) const INTERNAL_ERROR: i64 = -32603;
 pub(crate) const RATE_LIMITED: i64 = -32000;
 /// Server error: a request other than `initialize` or `ping` before `initialize`.
 pub(crate) const NOT_INITIALIZED: i64 = -32002;
+/// Server error: the user ended the connection with a reason (a revoked token), sent with a
+/// null id just before it closes.
+pub(crate) const DISCONNECTED: i64 = -32003;
 
 /// One valid call.
 #[derive(Debug, Clone, PartialEq)]
@@ -245,8 +248,8 @@ mod tests {
         );
         assert_eq!(INVALID_PARAMS, -32602);
         assert_eq!(INTERNAL_ERROR, -32603);
-        // The two server errors sit in the range the spec reserves for implementations.
-        for c in [RATE_LIMITED, NOT_INITIALIZED] {
+        // The server errors sit in the range the spec reserves for implementations.
+        for c in [RATE_LIMITED, NOT_INITIALIZED, DISCONNECTED] {
             assert!((-32099..=-32000).contains(&c));
         }
     }

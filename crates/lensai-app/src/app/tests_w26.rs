@@ -21,7 +21,7 @@ use lensai_core::{AiCliTool, ObjectRef, ResourceKind, Settings};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-type H = Harness<'static, App>;
+pub(super) type H = Harness<'static, App>;
 
 const SIZE: egui::Vec2 = egui::vec2(1440.0, 900.0);
 const POD: &str = "checkout-api-7d9f8c6b5-2xkqp";
@@ -29,10 +29,10 @@ const POD: &str = "checkout-api-7d9f8c6b5-2xkqp";
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 /// A temp dir removed when dropped. Short, so a socket inside fits (108 bytes).
-struct Dir(PathBuf);
+pub(super) struct Dir(PathBuf);
 
 impl Dir {
-    fn new(tag: &str) -> Self {
+    pub(super) fn new(tag: &str) -> Self {
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
         let p = std::env::temp_dir().join(format!("la26-{tag}-{}-{n}", std::process::id()));
         std::fs::create_dir_all(p.join("run")).unwrap();
@@ -41,7 +41,7 @@ impl Dir {
     }
 
     #[cfg(unix)]
-    fn run(&self) -> PathBuf {
+    pub(super) fn run(&self) -> PathBuf {
         self.0.join("run")
     }
 }
@@ -112,7 +112,7 @@ fn write_program(path: &Path, text: &str) {
     );
 }
 
-fn build(dir: &Dir, protected: bool) -> H {
+pub(super) fn build(dir: &Dir, protected: bool) -> H {
     let clock = Arc::new(TestClock::default());
     let services = Services {
         settings: Some(Arc::new(SettingsStore::in_memory(Settings::default()))),
@@ -141,14 +141,14 @@ fn build(dir: &Dir, protected: bool) -> H {
     h
 }
 
-fn running(h: &mut H) -> &mut Running {
+pub(super) fn running(h: &mut H) -> &mut Running {
     match &mut h.state_mut().mode {
         Mode::Running(running) => running,
         Mode::Unavailable(_) => panic!("the app is unavailable"),
     }
 }
 
-fn shown(h: &H, text: &str) -> bool {
+pub(super) fn shown(h: &H, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 
@@ -167,7 +167,7 @@ fn open_settled_handoff(h: &mut H) {
 /// Clicks the first widget whose label holds `text`. A new egui window measures itself in a
 /// hidden first pass and settles over the next frames, so the frames run first and the click
 /// lands where the widget rests, as a person's would.
-fn click(h: &mut H, text: &str) {
+pub(super) fn click(h: &mut H, text: &str) {
     h.run_steps(4);
     h.get_all_by_label_contains(text)
         .next()
@@ -473,14 +473,14 @@ fn a_tool_not_on_path_gets_a_tab_that_says_so_and_nothing_is_written() {
 
 /// An MCP client over the socket: the hello, initialize, and one proposal.
 #[cfg(unix)]
-struct Client {
+pub(super) struct Client {
     stream: std::os::unix::net::UnixStream,
     read: std::io::BufReader<std::os::unix::net::UnixStream>,
 }
 
 #[cfg(unix)]
 impl Client {
-    fn connect(socket: &Path, token: &str) -> Self {
+    pub(super) fn connect(socket: &Path, token: &str) -> Self {
         let stream = std::os::unix::net::UnixStream::connect(socket).unwrap();
         stream
             .set_read_timeout(Some(std::time::Duration::from_secs(5)))
@@ -499,7 +499,7 @@ impl Client {
         writeln!(self.stream, "{line}").unwrap();
     }
 
-    fn recv(&mut self) -> String {
+    pub(super) fn recv(&mut self) -> String {
         use std::io::BufRead;
         let mut line = String::new();
         self.read.read_line(&mut line).unwrap();
@@ -513,7 +513,7 @@ impl Client {
 }
 
 #[cfg(unix)]
-fn with_waiting_proposal(dir: &Dir) -> (H, Client) {
+pub(super) fn with_waiting_proposal(dir: &Dir) -> (H, Client) {
     let mut h = build(dir, false);
     let now = running(&mut h).clock.now();
     running(&mut h).start_mcp(now);
@@ -530,7 +530,7 @@ fn with_waiting_proposal(dir: &Dir) -> (H, Client) {
 }
 
 #[cfg(unix)]
-fn first_state(h: &mut H) -> Option<McpProposalState> {
+pub(super) fn first_state(h: &mut H) -> Option<McpProposalState> {
     running(h)
         .api
         .mcp_proposals()

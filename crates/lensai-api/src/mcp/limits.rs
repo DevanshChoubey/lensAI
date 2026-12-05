@@ -15,7 +15,6 @@ pub(crate) const RATE_CALLS: usize = 120;
 #[cfg(any(unix, test))]
 pub(crate) const RATE_WINDOW: Duration = Duration::from_secs(60);
 /// Lines of activity kept; the oldest go first.
-#[cfg(any(unix, test))]
 pub(crate) const ACTIVITY_CAP: usize = 500;
 /// The longest message line accepted, in bytes. An Edit YAML proposal carries a whole object.
 #[cfg(any(unix, test))]
@@ -67,7 +66,6 @@ pub(crate) struct ActivityLog {
 }
 
 impl ActivityLog {
-    #[cfg(any(unix, test))]
     pub(crate) fn push(&mut self, line: McpActivity) {
         self.lines.push_front(line);
         self.lines.truncate(ACTIVITY_CAP);

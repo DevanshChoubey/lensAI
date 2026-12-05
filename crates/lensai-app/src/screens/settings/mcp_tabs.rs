@@ -144,6 +144,11 @@ pub(super) fn tools(ui: &mut Ui, theme: &Theme, data: &AiData, propose: &mut boo
     }
 }
 
+/// The Clients tab's Client column width, in points: a 40-character name on one line.
+const CLIENT_WIDTH: f32 = 220.0;
+/// The Clients tab's Connected since column width, in points: "Not connected" whole.
+const SINCE_WIDTH: f32 = 120.0;
+
 /// Clients: each registered client, when it connected, its last call, Disconnect.
 pub(super) fn clients(
     ui: &mut Ui,
@@ -157,7 +162,7 @@ pub(super) fn clients(
     muted(
         ui,
         theme,
-        "The name is the one the client was added with. Disconnect ends the session; the token keeps working until you rotate it.",
+        "The name is the one the client was added with. Disconnect ends the session; the token keeps working until you rotate or revoke it.",
     );
     ui.add_space(8.0);
     if data.clients.is_empty() {
@@ -171,6 +176,8 @@ pub(super) fn clients(
             head(ui, theme, &["Client", "Connected since", "Last call", ""]);
             for c in &data.clients {
                 ui.vertical(|ui| {
+                    // Columns of their own width: a name up to 40 characters and the pill whole.
+                    ui.set_width(CLIENT_WIDTH);
                     ui.label(
                         RichText::new(&c.name)
                             .font(theme::semibold_font(13.0))
@@ -182,10 +189,13 @@ pub(super) fn clients(
                             .color(p.ink_3),
                     );
                 });
-                match c.connected_since {
-                    Some(at) => pill(ui, p, PillTone::Ok, &format_hms(at, view.zone)),
-                    None => pill(ui, p, PillTone::Idle, "Not connected"),
-                };
+                ui.vertical(|ui| {
+                    ui.set_width(SINCE_WIDTH);
+                    match c.connected_since {
+                        Some(at) => pill(ui, p, PillTone::Ok, &format_hms(at, view.zone)),
+                        None => pill(ui, p, PillTone::Idle, "Not connected"),
+                    };
+                });
                 let last = c
                     .last_call
                     .map_or_else(|| "No calls yet".to_owned(), |at| format_hms(at, view.zone));
@@ -212,6 +222,14 @@ fn result_words(data: &AiData, line: &McpActivity) -> (PillTone, String) {
         McpCallResult::Polled => (PillTone::Idle, "Status read".to_owned()),
         McpCallResult::Refused { reason } => (PillTone::Bad, format!("Refused: {reason}")),
         McpCallResult::RateLimited => (PillTone::Warn, "Over its call budget, refused".to_owned()),
+        McpCallResult::TokenCreated => (PillTone::Ok, "Created, shown once".to_owned()),
+        McpCallResult::TokenRevoked { disconnected: true } => (
+            PillTone::Idle,
+            format!("Revoked, {} disconnected", line.client_name),
+        ),
+        McpCallResult::TokenRevoked {
+            disconnected: false,
+        } => (PillTone::Idle, "Revoked".to_owned()),
         McpCallResult::Proposed { proposal } => {
             let state = data
                 .proposals
@@ -242,6 +260,24 @@ fn result_words(data: &AiData, line: &McpActivity) -> (PillTone, String) {
     }
 }
 
+/// Who did what a line records: the user for a token they created or revoked (the mock's
+/// "you"), else the client.
+fn who(line: &McpActivity) -> &str {
+    match line.result {
+        McpCallResult::TokenCreated | McpCallResult::TokenRevoked { .. } => "you",
+        McpCallResult::Answered
+        | McpCallResult::Unsupported
+        | McpCallResult::Failed
+        | McpCallResult::Proposed { .. }
+        | McpCallResult::Polled
+        | McpCallResult::Refused { .. }
+        | McpCallResult::RateLimited => &line.client_name,
+    }
+}
+
+/// The Activity tab's Target column width, in points.
+const TARGET_WIDTH: f32 = 200.0;
+
 /// Activity: every call, newest first, with no tokens or values (rule D7).
 pub(super) fn activity(ui: &mut Ui, view: &SettingsView<'_>, data: &AiData) {
     let theme = view.theme;
@@ -264,9 +300,13 @@ pub(super) fn activity(ui: &mut Ui, view: &SettingsView<'_>, data: &AiData) {
             head(ui, theme, &["Time", "Client", "Tool", "Target", "Result"]);
             for line in &data.activity {
                 ui.label(RichText::new(format_hms(line.at, view.zone)).color(p.ink_3));
-                ui.label(RichText::new(&line.client_name).color(p.ink));
+                ui.label(RichText::new(who(line)).color(p.ink));
                 ui.label(RichText::new(&line.tool).monospace().color(p.ink));
-                ui.add(egui::Label::new(RichText::new(&line.target).color(p.ink)).wrap());
+                // A column of its own width: a long result beside it never squeezes it.
+                ui.vertical(|ui| {
+                    ui.set_width(TARGET_WIDTH);
+                    ui.add(egui::Label::new(RichText::new(&line.target).color(p.ink)).wrap());
+                });
                 let (tone, words) = result_words(data, line);
                 pill(ui, p, tone, &words);
                 ui.end_row();

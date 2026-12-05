@@ -7,7 +7,9 @@
 use super::{Contexts, Running};
 use crate::dock::TabId;
 use crate::screens::settings::Pane;
-use crate::screens::settings::ai::{AiAction, AiContext, AiData, ShownToken, StoppedNote};
+use crate::screens::settings::ai::{
+    AiAction, AiContext, AiData, RevokedNote, ShownToken, StoppedNote, TokenMade,
+};
 use crate::shell::format_hms;
 use crate::shell::mcp_indicator::{McpPress, McpView, take_press};
 use lensai_api::{AiCliDetection, Api, McpReview, McpToken, Ticket, TicketPoll, mcp_client_config};
@@ -20,7 +22,7 @@ struct HeldToken {
     client: McpClientId,
     token: McpToken,
     at: SystemTime,
-    rotated: bool,
+    made: TokenMade,
 }
 
 /// What the app keeps for the AI tools between frames.
@@ -32,6 +34,8 @@ pub(super) struct AiTools {
     shown: Option<HeldToken>,
     /// The last stop made while a client was connected.
     stopped: Option<StoppedNote>,
+    /// The token revoked last, until the user leaves the MCP server pane.
+    revoked: Option<RevokedNote>,
     detect: Option<Ticket<AiCliDetection>>,
     detection: Option<AiCliDetection>,
     /// Why saving the CLI tools failed.
@@ -95,10 +99,11 @@ impl Running {
                 client: t.client,
                 token: t.token.expose().to_owned(),
                 at: t.at,
-                rotated: t.rotated,
+                made: t.made,
             }),
             config,
             stopped: self.ai.stopped.clone(),
+            revoked: self.ai.revoked.clone(),
             cli_tools: self.api.ai_cli_tools(),
             detection: self.ai.detection.clone(),
             cli_note: self.ai.cli_note.clone(),
@@ -112,11 +117,15 @@ impl Running {
             AiAction::McpStart => self.start_mcp(now),
             AiAction::McpStop => self.stop_mcp(now),
             AiAction::McpRotate(client) => self.rotate_token(client, now),
+            AiAction::McpAddClient(name) => self.add_client(&name, now),
+            AiAction::McpRevoke(client) => self.revoke_client(client, now),
             AiAction::McpDisconnect(client) => {
                 let name = self.client_name(client);
                 self.api.mcp_disconnect(client);
                 self.confirm.toast(
-                    format!("{name} disconnected. Its token still works; rotate it to keep it out"),
+                    format!(
+                        "{name} disconnected. Its token still works; rotate or revoke it to keep it out"
+                    ),
                     now,
                 );
             }
@@ -208,12 +217,71 @@ impl Running {
                     client,
                     token,
                     at: now,
-                    rotated: true,
+                    made: TokenMade::Rotated,
                 });
+                self.ai.revoked = None;
             }
             Err(error) => self
                 .confirm
                 .toast(format!("The token was not rotated: {error}"), now),
+        }
+    }
+
+    /// Create token (mcpaddgo): the engine checks the name again and makes the token, shown once.
+    fn add_client(&mut self, name: &str, now: SystemTime) {
+        match self.api.mcp_add_named_client(name) {
+            Ok((client, token)) => {
+                self.ai.shown = Some(HeldToken {
+                    client,
+                    token,
+                    at: now,
+                    made: TokenMade::Added,
+                });
+                self.ai.revoked = None;
+            }
+            Err(error) => self
+                .confirm
+                .toast(format!("The client was not added: {error}"), now),
+        }
+    }
+
+    /// Revoke token (mcprevgo): an open confirmation of the client's proposal closes first,
+    /// then the engine revokes; the client's token, if shown, goes with it.
+    fn revoke_client(&mut self, client: McpClientId, now: SystemTime) {
+        let of_client = |id: ProposalId| {
+            self.api
+                .mcp_proposals()
+                .iter()
+                .any(|p| p.id == id && p.client == client)
+        };
+        if self.confirm.mcp_open().is_some_and(of_client) {
+            self.confirm.close_mcp(&self.api);
+        }
+        if self
+            .ai
+            .review
+            .as_ref()
+            .is_some_and(|(id, _)| of_client(*id))
+        {
+            self.ai.review = None;
+        }
+        match self.api.mcp_revoke_client(client) {
+            Ok(revoked) => {
+                if self.ai.shown.as_ref().is_some_and(|t| t.client == client) {
+                    self.ai.shown = None;
+                }
+                self.confirm
+                    .toast(format!("Token for {} revoked", revoked.name), now);
+                self.ai.revoked = Some(RevokedNote {
+                    at: now,
+                    name: revoked.name,
+                    disconnected: revoked.disconnected > 0,
+                    cancelled: revoked.cancelled,
+                });
+            }
+            Err(error) => self
+                .confirm
+                .toast(format!("The token was not revoked: {error}"), now),
         }
     }
 
@@ -359,6 +427,7 @@ impl Running {
             .is_some_and(|s| s.pane() == Pane::Mcp);
         if !on_mcp {
             self.ai.shown = None;
+            self.ai.revoked = None;
         }
     }
 

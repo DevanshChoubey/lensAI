@@ -2,9 +2,11 @@
 //! activity log, the proposal registry and the open connections. `Api` owns one [`McpState`];
 //! a running server shares it with its tasks through [`Deps`].
 
+use super::McpError;
 use super::limits::ActivityLog;
 #[cfg(any(unix, test))]
 use super::limits::RateLimiter;
+use super::names::check_mcp_client_name;
 use super::registry::Registry;
 use super::token::McpToken;
 #[cfg(any(unix, test))]
@@ -16,13 +18,13 @@ use crate::backend::{ClusterBackend, Repaint};
 #[cfg(any(unix, test))]
 use crate::settings::SettingsStore;
 #[cfg(any(unix, test))]
-use lensai_core::{Clock, McpActivity, McpCallResult};
-use lensai_core::{ContextId, McpClientId, McpClientRow};
+use lensai_core::{Clock, McpCallResult};
+use lensai_core::{ContextId, McpActivity, McpClientId, McpClientRow};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::SystemTime;
 use tokio::sync::Notify;
 use tokio::task::AbortHandle;
@@ -60,6 +62,8 @@ pub(crate) struct Connection {
     pub(crate) client: McpClientId,
     /// Ends the session: it stops reading, drops its calls in flight and closes.
     pub(crate) stop: Arc<Notify>,
+    /// Why the user ended it, when the client is to be told before it closes ("token revoked").
+    pub(crate) farewell: Arc<OnceLock<&'static str>>,
     /// When the client connected (its hello was accepted).
     pub(crate) since: SystemTime,
 }
@@ -88,12 +92,38 @@ pub(crate) struct Core {
 
 impl Core {
     pub(crate) fn add_client(&self, name: String, token: McpToken, now: SystemTime) -> McpClientId {
+        let mut clients = locked(&self.clients);
+        self.insert_client(&mut clients, name, token, now)
+    }
+
+    /// Adds a client named in Settings: the name is checked against the names in use under the
+    /// same lock that adds it, so two adds cannot both take one name.
+    pub(crate) fn add_named_client(
+        &self,
+        name: &str,
+        token: McpToken,
+        now: SystemTime,
+    ) -> Result<(McpClientId, String), McpError> {
+        let mut clients = locked(&self.clients);
+        let in_use: Vec<&str> = clients.values().map(|c| c.name.as_str()).collect();
+        let name = check_mcp_client_name(name, &in_use)?;
+        let id = self.insert_client(&mut clients, name.clone(), token, now);
+        Ok((id, name))
+    }
+
+    fn insert_client(
+        &self,
+        clients: &mut BTreeMap<McpClientId, Client>,
+        name: String,
+        token: McpToken,
+        now: SystemTime,
+    ) -> McpClientId {
         let id = McpClientId(
             self.next_client
                 .fetch_add(1, Ordering::SeqCst)
                 .saturating_add(1),
         );
-        locked(&self.clients).insert(
+        clients.insert(
             id,
             Client {
                 name,
@@ -155,7 +185,6 @@ impl Core {
         found
     }
 
-    #[cfg(any(unix, test))]
     pub(crate) fn client_name(&self, id: McpClientId) -> Option<String> {
         locked(&self.clients).get(&id).map(|c| c.name.clone())
     }
@@ -171,6 +200,11 @@ impl Core {
 
     /// Ends every connection of `client`, or every connection when `None`.
     pub(crate) fn disconnect(&self, client: Option<McpClientId>) {
+        self.disconnect_saying(client, None);
+    }
+
+    /// [`Core::disconnect`], telling each client `why` before its connection closes.
+    pub(crate) fn disconnect_saying(&self, client: Option<McpClientId>, why: Option<&'static str>) {
         let mut connections = locked(&self.connections);
         let ids: Vec<u64> = connections
             .iter()
@@ -179,6 +213,9 @@ impl Core {
             .collect();
         for id in ids {
             if let Some(conn) = connections.remove(&id) {
+                if let Some(why) = why {
+                    let _first = conn.farewell.set(why);
+                }
                 conn.stop.notify_one();
             }
         }
@@ -189,7 +226,6 @@ impl Core {
         locked(&self.exposed).contains(context)
     }
 
-    #[cfg(any(unix, test))]
     pub(crate) fn record(&self, line: McpActivity) {
         locked(&self.activity).push(line);
     }
