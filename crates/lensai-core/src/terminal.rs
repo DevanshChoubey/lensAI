@@ -31,20 +31,28 @@ pub enum TerminalKind {
         /// The node.
         node: ObjectRef,
     },
+    /// The user's own AI command-line tool (decision P7), run as the user with a kubeconfig
+    /// that holds only `context`. Opened only through `Api::open_ai_cli`.
+    AiCli {
+        /// The one context the tool's kubeconfig holds.
+        context: ContextId,
+        /// The tool's name, as the user set it up.
+        tool: String,
+    },
 }
 
 impl TerminalKind {
     /// The context the tab is bound to and coloured with.
     pub fn context(&self) -> &ContextId {
         match self {
-            Self::Local { context } => context,
+            Self::Local { context } | Self::AiCli { context, .. } => context,
             Self::PodExec { target, .. } => &target.context,
             Self::NodeShell { node } => &node.context,
         }
     }
 
     /// The tab's title: `kubectl: staging-eu`, `sh: checkout-api-7d9f8c6b5-2xkqp`,
-    /// `node shell: ip-10-4-3-08`.
+    /// `node shell: ip-10-4-3-08`, `AI: my-ai-cli (staging-eu)`.
     pub fn title(&self) -> String {
         match self {
             Self::Local { context } => format!("kubectl: {context}"),
@@ -60,6 +68,7 @@ impl TerminalKind {
                 format!("{program}: {}", target.name)
             }
             Self::NodeShell { node } => format!("node shell: {}", node.name),
+            Self::AiCli { context, tool } => format!("AI: {tool} ({context})"),
         }
     }
 
@@ -69,6 +78,9 @@ impl TerminalKind {
             Self::Local { .. } => "Local terminal, KUBECONFIG and context set".to_owned(),
             Self::PodExec { container, .. } => format!("Pod exec, container {container}"),
             Self::NodeShell { .. } => "Privileged debug pod, deleted on close".to_owned(),
+            Self::AiCli { .. } => {
+                "Your AI CLI, kubeconfig for one context, deleted on close".to_owned()
+            }
         }
     }
 }
@@ -237,6 +249,18 @@ mod tests {
         let shell = TerminalKind::NodeShell { node };
         assert_eq!(shell.title(), "node shell: ip-10-4-3-08");
         assert_eq!(shell.context(), &ContextId("staging-eu".into()));
+    }
+
+    #[test]
+    fn an_ai_cli_tab_is_titled_as_the_mock_titles_it() {
+        // provenance: observed in design/mock/index.html (AI tools, `aiTabLabel`):
+        // "AI: my-ai-cli (staging-eu)", state cli-18-tab-running.
+        let ai = TerminalKind::AiCli {
+            context: ContextId("staging-eu".into()),
+            tool: "my-ai-cli".into(),
+        };
+        assert_eq!(ai.title(), "AI: my-ai-cli (staging-eu)");
+        assert_eq!(ai.context(), &ContextId("staging-eu".into()));
     }
 
     #[test]

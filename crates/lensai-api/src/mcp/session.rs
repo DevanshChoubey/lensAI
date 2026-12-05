@@ -62,6 +62,7 @@ where
         Connection {
             client,
             stop: Arc::clone(&stop),
+            since: deps.clock.now(),
         },
     );
     (deps.repaint)();

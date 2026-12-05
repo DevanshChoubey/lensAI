@@ -111,7 +111,9 @@ fn a_command_not_on_path_is_command_not_found_and_nothing_is_fetched() {
     assert_eq!(
         missing,
         Err(AiCliError::CommandNotFound {
-            program: "example-ai".to_owned()
+            program: "example-ai".to_owned(),
+            // derived: PATH above names one directory, the test's own.
+            searched: 1,
         })
     );
     let program = dir.0.join("example-ai");

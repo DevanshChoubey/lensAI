@@ -11,7 +11,7 @@ mod shell;
 #[cfg(test)]
 pub(crate) use local::bench;
 pub use local::{LocalEnv, LocalTerminalConfig};
-pub(crate) use local::{LocalPlan, failure, is_powershell, run_local};
+pub(crate) use local::{LocalPlan, Program, failure, is_powershell, run_local};
 pub(crate) use shell::{
     Attempt, ExecFailure, Selection, classify, first_shell, no_shell_state, tidy,
 };

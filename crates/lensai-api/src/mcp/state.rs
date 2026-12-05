@@ -39,6 +39,8 @@ pub(crate) struct Client {
     pub(crate) limiter: RateLimiter,
     pub(crate) calls: u64,
     pub(crate) last_call: Option<SystemTime>,
+    /// When the user added it, or last rotated its token.
+    pub(crate) created: SystemTime,
 }
 
 /// The token is never printed (rule D7).
@@ -58,6 +60,8 @@ pub(crate) struct Connection {
     pub(crate) client: McpClientId,
     /// Ends the session: it stops reading, drops its calls in flight and closes.
     pub(crate) stop: Arc<Notify>,
+    /// When the client connected (its hello was accepted).
+    pub(crate) since: SystemTime,
 }
 
 /// The listener, while the server runs.
@@ -83,7 +87,7 @@ pub(crate) struct Core {
 }
 
 impl Core {
-    pub(crate) fn add_client(&self, name: String, token: McpToken) -> McpClientId {
+    pub(crate) fn add_client(&self, name: String, token: McpToken, now: SystemTime) -> McpClientId {
         let id = McpClientId(
             self.next_client
                 .fetch_add(1, Ordering::SeqCst)
@@ -98,9 +102,43 @@ impl Core {
                 limiter: RateLimiter::default(),
                 calls: 0,
                 last_call: None,
+                created: now,
             },
         );
         id
+    }
+
+    /// Removes `client`: its connections close, its open proposals expire with `reason`, its
+    /// token stops working. Returns whether it was registered.
+    pub(crate) fn remove_client(&self, client: McpClientId, reason: &str) -> bool {
+        self.disconnect(Some(client));
+        let removed = locked(&self.clients).remove(&client).is_some();
+        if removed {
+            locked(&self.registry).expire_where(reason, |p| p.client == client);
+        }
+        removed
+    }
+
+    /// Gives `client` a new token: the old one stops working at once and its connections close.
+    /// Returns whether it was registered.
+    pub(crate) fn replace_token(
+        &self,
+        client: McpClientId,
+        token: McpToken,
+        now: SystemTime,
+    ) -> bool {
+        let replaced = match locked(&self.clients).get_mut(&client) {
+            Some(entry) => {
+                entry.token = token;
+                entry.created = now;
+                true
+            }
+            None => false,
+        };
+        if replaced {
+            self.disconnect(Some(client));
+        }
+        replaced
     }
 
     /// The client whose token is `presented`. Every client's token is compared, whatever
@@ -181,12 +219,17 @@ impl Core {
         let connections = locked(&self.connections);
         locked(&self.clients)
             .iter()
-            .map(|(id, c)| McpClientRow {
-                id: *id,
-                name: c.name.clone(),
-                connections: connections.values().filter(|k| k.client == *id).count(),
-                last_call: c.last_call,
-                calls: c.calls,
+            .map(|(id, c)| {
+                let mine = || connections.values().filter(|k| k.client == *id);
+                McpClientRow {
+                    id: *id,
+                    name: c.name.clone(),
+                    connections: mine().count(),
+                    connected_since: mine().map(|k| k.since).min(),
+                    created: c.created,
+                    last_call: c.last_call,
+                    calls: c.calls,
+                }
             })
             .collect()
     }

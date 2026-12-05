@@ -51,6 +51,11 @@ impl Api {
                  ask for confirmation",
                 Some(node),
             ),
+            TerminalKind::AiCli { .. } => failed(
+                "an AI CLI tab must be opened with open_ai_cli, which scopes its kubeconfig and \
+                 is not offered on production",
+                None,
+            ),
             TerminalKind::PodExec {
                 target,
                 container,

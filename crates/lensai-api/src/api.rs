@@ -53,8 +53,6 @@ pub struct Api {
     scaling_history: Arc<Mutex<lensai_core::ReplicaRecorder>>,
     /// The MCP server (P6); off until the user starts it.
     mcp: crate::mcp::state::McpState,
-    /// The user's AI CLI tools (P7).
-    ai_cli_tools: Mutex<Vec<lensai_core::AiCliTool>>,
     /// Repositories linked to contexts for production pull requests (A11).
     production_repos: crate::production::LinkedRepos,
     /// Each context's metrics source (Wave 16).
@@ -96,7 +94,6 @@ impl Api {
             tw: crate::twin::TwinState::new(),
             scaling_history: scaling::new_history(),
             mcp: crate::mcp::state::McpState::default(),
-            ai_cli_tools: Mutex::default(),
             production_repos: crate::production::LinkedRepos::default(),
             metrics_sources: metrics::MetricsSources::default(),
             metrics_cache: Arc::default(),
@@ -299,10 +296,10 @@ mod ai_cli;
 mod apply;
 mod delivery;
 mod delivery_actions;
-pub use ai_cli::{AiCliMcp, AiCliRequest};
+pub use ai_cli::{AiCliDetection, AiCliFiles, AiCliFound, AiCliMcp, AiCliOpened, AiCliRequest};
 pub use delivery::ATTENTION_AFTER;
 pub use delivery_actions::{DeliveryPlan, DeliveryPrepareError};
-pub use mcp::{McpPlan, McpPlanKind, McpReview};
+pub use mcp::{McpPlan, McpPlanKind, McpReview, McpToolInfo};
 #[cfg(any(unix, test))]
 pub(crate) use mcp_reads::read_more;
 mod delivery_watch;
@@ -355,6 +352,8 @@ mod test_support_free;
 mod tests;
 #[cfg(test)]
 mod tests_actions;
+#[cfg(test)]
+mod tests_ai_tools;
 #[cfg(test)]
 mod tests_apply;
 #[cfg(test)]

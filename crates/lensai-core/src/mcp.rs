@@ -443,6 +443,10 @@ pub struct McpClientRow {
     pub name: String,
     /// How many connections it has open now.
     pub connections: usize,
+    /// When its oldest open connection connected; `None` while it has none.
+    pub connected_since: Option<SystemTime>,
+    /// When the user added it, or last rotated its token.
+    pub created: SystemTime,
     /// When it last called a tool.
     pub last_call: Option<SystemTime>,
     /// How many tool calls it made this run.

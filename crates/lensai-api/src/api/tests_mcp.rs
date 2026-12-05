@@ -241,6 +241,51 @@ fn a_proposal_writes_nothing_until_the_user_confirms_in_the_app() {
 }
 
 #[test]
+fn the_app_confirms_an_action_proposal_and_the_client_reads_confirmed() {
+    // derived: rules A4 and A10: confirm_mcp_action is the app's confirm for an Action plan; it
+    // runs the change once, answers the action's own outcome to the dialog, and the client
+    // reads "confirmed" when it asks.
+    let (api, spy) = api_with_client();
+    api.mcp_set_exposed(&staging(), true);
+    let mut pipe = Pipe::initialized(&api);
+    let id = ProposalId(delete_pod(&mut pipe, 2)["proposal"].as_u64().unwrap());
+    let McpReview::Ready(plan) = wait_ticket(api.review_mcp_proposal(id, &staging())) else {
+        panic!("the proposal should open for review");
+    };
+    let outcome = wait_ticket(api.confirm_mcp_action(*plan, Confirmation { typed_name: None }));
+    assert!(
+        matches!(outcome, lensai_core::ActionOutcome::Done { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(spy.executes.load(Ordering::SeqCst), 1);
+    let (done, _) = pipe.tool(3, "proposal_status", &json!({"proposal": id.0}));
+    assert_eq!(done["status"], "confirmed");
+}
+
+#[test]
+fn the_app_confirm_runs_nothing_once_the_context_is_production() {
+    // derived: owner decision 2026-11-30, as for confirm_mcp: the live production flag is
+    // checked at confirm, so the plan never runs and the dialog is told why.
+    let (api, spy) = api_with_client();
+    api.mcp_set_exposed(&staging(), true);
+    let mut pipe = Pipe::initialized(&api);
+    let id = ProposalId(delete_pod(&mut pipe, 2)["proposal"].as_u64().unwrap());
+    let McpReview::Ready(plan) = wait_ticket(api.review_mcp_proposal(id, &staging())) else {
+        panic!("should open");
+    };
+    api.set_protected(&staging(), true).unwrap();
+    let typed = Confirmation {
+        typed_name: Some(POD.to_owned()),
+    };
+    let outcome = wait_ticket(api.confirm_mcp_action(*plan, typed));
+    let lensai_core::ActionOutcome::Cancelled { reason } = outcome else {
+        panic!("should be cancelled: {outcome:?}");
+    };
+    assert_eq!(reason, PRODUCTION_IS_PR_ONLY);
+    assert_eq!(spy.executes.load(Ordering::SeqCst), 0);
+}
+
+#[test]
 fn a_production_pod_delete_is_refused_over_mcp_with_the_ui_reason() {
     // derived: rule A11 ("Not offered: ... pod and node shell"; a pod delete has no Git source,
     // so no pull request can honestly carry it). The app's Delete selected on production says

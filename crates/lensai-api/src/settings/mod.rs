@@ -6,6 +6,7 @@
 //! value changed, writes atomically (a temp file, then a rename) with mode 0600, and refuses when
 //! the file could not be read, so a broken file is never overwritten.
 
+mod ai_cli_tools;
 mod metrics_source;
 mod migrate;
 mod pods_columns;
@@ -346,6 +347,7 @@ fn parse(text: &str) -> State {
         lock_after: read_enum(&doc, "security", "lock_after", d.lock_after, &mut issues),
         metrics_sources: metrics_source::read(&doc, &mut issues),
         pods_columns: pods_columns::read(&doc, &mut issues),
+        ai_cli_tools: ai_cli_tools::read(&doc, &mut issues),
     };
     State {
         settings,
@@ -577,7 +579,9 @@ fn write_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Resul
         key_item::<LockAfter>,
     )?;
     metrics_source::write(doc, &old.metrics_sources, &new.metrics_sources)?;
-    pods_columns::write(doc, &old.pods_columns, &new.pods_columns)
+    pods_columns::write(doc, &old.pods_columns, &new.pods_columns)?;
+    ai_cli_tools::write(doc, &old.ai_cli_tools, &new.ai_cli_tools);
+    Ok(())
 }
 
 fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
