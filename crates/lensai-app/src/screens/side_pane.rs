@@ -26,9 +26,11 @@ use egui_phosphor::regular::{ARROWS_IN_SIMPLE, ARROWS_OUT_SIMPLE};
 
 /// The pane's share of the window until it is dragged (owner request 2026-12-05: "about 50%").
 const DEFAULT_SHARE: f32 = 0.5;
-/// The least the list keeps beside a pane nobody dragged: a pod's whole name and its status. Where
-/// the room is under twice this, the two halve it.
-const LIST_ROOM: f32 = 440.0;
+/// The least the list keeps beside a pane nobody dragged: a tick box, a pod's name with its middle
+/// cut, and its status. Where the room is under twice this, the two halve it. With it the pane is
+/// as wide as in the approved mock, which counts the list's 24 + 24 points of margin and the sheet's
+/// right margin as room (`max(50%,min(50vw,100% - 440px))` there).
+const LIST_ROOM: f32 = 378.0;
 /// Narrowest the pane may be dragged.
 pub(crate) const MIN_WIDTH: f32 = 320.0;
 /// The most of the available width the pane may take (the mock's `r.width*0.8`; owner request
