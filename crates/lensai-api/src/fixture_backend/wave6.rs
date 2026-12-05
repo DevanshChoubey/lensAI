@@ -287,6 +287,7 @@ impl StoredRelease {
             row: row_of(self)?,
             history,
             notes: self.notes.clone(),
+            details: super::details_custom::release_details(self),
         })
     }
 }

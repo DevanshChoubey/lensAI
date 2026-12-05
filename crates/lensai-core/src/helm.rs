@@ -6,7 +6,7 @@
 //! only, and a line whose name looks sensitive is [`ManifestLineKind::Redacted`] with no value.
 //! `Debug` of the detail, the diff and the outcome prints names, revisions and counts only.
 
-use crate::{ActionRisk, ContextId, QueryError, Tone};
+use crate::{ActionRisk, ContextId, ObjectDetails, QueryError, Tone};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::time::SystemTime;
@@ -222,6 +222,9 @@ pub struct ReleaseDetail {
     pub history: Vec<RevisionEntry>,
     /// The chart's notes of the newest revision. Shown openly; never logged or sent on.
     pub notes: String,
+    /// What else Helm stores of the newest revision, as a pane's sections: the chart's metadata,
+    /// the dates and the labels, never the values or the manifest. It serves panes only.
+    pub details: ObjectDetails,
 }
 
 impl fmt::Debug for ReleaseDetail {
@@ -627,6 +630,7 @@ mod tests {
                 entry(12, None),
             ],
             notes: "Gateway 7.0.0 is installed.".to_owned(),
+            details: ObjectDetails::default(),
         }
     }
 

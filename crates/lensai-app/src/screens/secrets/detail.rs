@@ -39,7 +39,7 @@ pub(super) fn show(
             keys(ui, ctx, key, row, reveal, out);
             let of = key.object();
             let read = object_details::read(ui.ctx(), api, ctx.view.now, &of);
-            object_details::show_in(ui, ctx, &of, &read);
+            object_details::show_in(ui, ctx, &of.context, &read);
         });
 }
 

@@ -66,7 +66,7 @@ pub(super) fn show(
                                 conditions(ui, ctx, row);
                                 taints(ui, ctx, row);
                             }
-                            object_details::show_in(ui, ctx, &of, &read);
+                            object_details::show_in(ui, ctx, &of.context, &read);
                         }
                         ObjectTab::Metrics => pane_body(ui, spacing, metrics),
                     }

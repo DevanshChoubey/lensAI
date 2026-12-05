@@ -10,7 +10,7 @@
 use super::a11;
 use super::common::{self, Cell, Row, Tone};
 use super::scaling::count;
-use super::{OpsAsk, OpsFeed, OpsRequest, Out, words};
+use super::{OpsAsk, OpsFeed, OpsRequest, Out, more, words};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
@@ -101,6 +101,7 @@ pub(super) fn show(
     tiles(ui, ctx, row);
     chain(ui, ctx, inputs, row);
     history(ui, ctx, feed, row);
+    more::workload(ui, ctx, feed, w);
 }
 
 fn keda_pause<'a>(inputs: &'a ScalingInputs, namespace: &str, name: &str) -> Option<&'a KedaPause> {

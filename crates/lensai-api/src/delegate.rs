@@ -28,7 +28,7 @@ macro_rules! delegate_wave4_reads {
 
         fn object_details(
             &$s,
-            target: &::lensai_core::ObjectRef,
+            target: &::lensai_core::DetailsTarget,
         ) -> $crate::BoxFuture<::lensai_core::QueryResult<::lensai_core::ObjectDetails>> {
             $s.$field.object_details(target)
         }

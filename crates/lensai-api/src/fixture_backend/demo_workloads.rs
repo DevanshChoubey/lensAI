@@ -106,13 +106,14 @@ pub(crate) fn deployment(
     }
 }
 
-/// The staging-eu deployments, as in the mock.
+/// The staging-eu deployments, as in the mock. Where every pod is ready there are as many replicas
+/// as this fixture's pod list has pods, not the mock's number, so a pane's list and its row agree.
 pub(crate) fn deployments() -> Vec<DeploymentRow> {
     vec![
         deployment(
             "checkout",
             "cart-worker",
-            (2, 2, 2, 2),
+            (1, 1, 1, 1),
             "cart-worker:2.3.1",
             90 * DAY,
             true,
@@ -120,7 +121,7 @@ pub(crate) fn deployments() -> Vec<DeploymentRow> {
         deployment(
             "checkout",
             "checkout-api",
-            (3, 3, 3, 3),
+            (2, 2, 2, 2),
             "checkout-api:4.12.0",
             118 * DAY,
             true,
@@ -128,7 +129,7 @@ pub(crate) fn deployments() -> Vec<DeploymentRow> {
         deployment(
             "ingress",
             "edge-proxy",
-            (2, 2, 2, 2),
+            (1, 1, 1, 1),
             "edge-proxy:1.27.3",
             300 * DAY,
             true,

@@ -14,7 +14,7 @@
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
-use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
+use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, more, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec, matches_any};
@@ -454,16 +454,24 @@ fn pane(
             common::facts(ui, &theme, "argo", &facts);
         }
     });
-    let Some(detail) = common::detail_value(ui, &theme, detail, "application") else {
-        return;
-    };
-    notes(ui, ctx, detail);
-    common::tabs(ui, &theme, &["Resources", "History"], tab);
-    if *tab == 1 {
-        history(ui, ctx, detail, expanded);
-    } else {
-        resources(ui, ctx, detail, expanded);
+    if let Some(detail) = common::detail_value(ui, &theme, detail, "application") {
+        notes(ui, ctx, detail);
+        common::tabs(ui, &theme, &["Resources", "History"], tab);
+        if *tab == 1 {
+            history(ui, ctx, detail, expanded);
+        } else {
+            resources(ui, ctx, detail, expanded);
+        }
     }
+    let what = (OperatorFamily::ArgoCd.group(), "Application");
+    more::custom(
+        ui,
+        ctx,
+        feed,
+        what,
+        (app.namespace.as_deref(), &app.name),
+        &[],
+    );
 }
 
 fn facts(ctx: &ContentCtx<'_>, a: &ArgoAppRow) -> Vec<(&'static str, String)> {

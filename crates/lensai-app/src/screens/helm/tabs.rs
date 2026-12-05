@@ -7,6 +7,7 @@ use super::detail::{Inputs, Loaded, detail_of, gate};
 use super::{HelmRequest, Tab};
 use crate::app::HelmValuesView;
 use crate::screens::Request;
+use crate::screens::object_details;
 use crate::screens::pill::{PillTone, pill};
 use crate::screens::states::{self, Tone};
 use crate::screens::table::{self, Column, Sort, TableSpec};
@@ -34,9 +35,15 @@ const HISTORY_NOTE: &str =
 const NOTE_HEIGHT: f32 = 64.0;
 const NOTE_HEIGHT_SHORT: f32 = 34.0;
 
-const TABS: [Tab; 4] = [Tab::Values, Tab::Diff, Tab::History, Tab::Notes];
+const TABS: [Tab; 5] = [
+    Tab::Values,
+    Tab::Diff,
+    Tab::History,
+    Tab::Notes,
+    Tab::Details,
+];
 
-/// `.subtabs`: the four tabs, the selected one underlined. The Values tab carries a lock until
+/// `.subtabs`: the five tabs, the selected one underlined. The Values tab carries a lock until
 /// the values are shown; the Diff tab names its two revisions.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn bar(ui: &mut Ui, theme: &Theme, inputs: &Inputs<'_>, tab: &mut Tab) {
@@ -62,6 +69,7 @@ pub(super) fn bar(ui: &mut Ui, theme: &Theme, inputs: &Inputs<'_>, tab: &mut Tab
                 ),
                 Tab::History => "History".to_owned(),
                 Tab::Notes => "Notes".to_owned(),
+                Tab::Details => "Details".to_owned(),
             };
             let selected = this == *tab;
             let galley = ui.painter().layout_no_wrap(
@@ -125,6 +133,7 @@ pub(super) fn body(
         Tab::Diff => diff(ui, ctx, inputs),
         Tab::History => history(ui, ctx, inputs, out),
         Tab::Notes => notes(ui, ctx, inputs),
+        Tab::Details => details(ui, ctx, inputs),
     }
 }
 
@@ -395,6 +404,24 @@ fn notes(ui: &mut Ui, ctx: &ContentCtx<'_>, inputs: &Inputs<'_>) {
     }
     let lines: Vec<Line<'_>> = d.notes.lines().map(|l| Line::of(Style::Plain, l)).collect();
     code::show(ui, &ctx.theme, "helm-notes", &lines);
+}
+
+/// What else Helm stores: the chart, its dates and labels.
+fn details(ui: &mut Ui, ctx: &ContentCtx<'_>, inputs: &Inputs<'_>) {
+    let detail = detail_of(inputs);
+    if not_ready(ui, &ctx.theme, &detail, "this release") {
+        return;
+    }
+    let Loaded::Ready(d) = detail else {
+        return;
+    };
+    egui::ScrollArea::vertical()
+        .id_salt("helm-details")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let context = &inputs.release.context;
+            object_details::show_sections(ui, ctx, context, &d.details);
+        });
 }
 
 // ---- History ----

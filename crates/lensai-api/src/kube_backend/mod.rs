@@ -312,7 +312,10 @@ impl ClusterBackend for KubeBackend {
         kinds::get_kind_detail(Arc::clone(&self.cache), target)
     }
 
-    fn object_details(&self, of: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::ObjectDetails>> {
+    fn object_details(
+        &self,
+        of: &lensai_core::DetailsTarget,
+    ) -> BoxFuture<QueryResult<lensai_core::ObjectDetails>> {
         details::object_details(Arc::clone(&self.cache), of)
     }
 

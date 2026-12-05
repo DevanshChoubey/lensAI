@@ -7,6 +7,8 @@ mod parts;
 mod pods;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_more;
 
 use super::pill::PillTone;
 use crate::shell::{ClockZone, ContentCtx};
@@ -20,8 +22,8 @@ use egui::{
 use egui_phosphor::regular::{CARET_DOWN, CARET_RIGHT};
 use lensai_api::{Api, Ticket, TicketPoll};
 use lensai_core::{
-    DetailsPart, DetailsSection, Freshness, ObjectDetails, ObjectRef, QueryResult, ResourceKind,
-    Tone, age_since,
+    ContextId, CustomRef, DetailsPart, DetailsSection, DetailsTarget, Freshness, ObjectDetails,
+    QueryResult, Tone, age_since,
 };
 pub(super) use parts::key_width;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -35,7 +37,7 @@ const CONTAINERS: &str = "Containers";
 
 /// The details of the object on show.
 struct Reader {
-    target: ObjectRef,
+    target: DetailsTarget,
     asked: SystemTime,
     ticket: Option<Ticket<QueryResult<ObjectDetails>>>,
     /// The latest answer, kept while the next read runs.
@@ -94,10 +96,16 @@ pub(crate) fn read_again(ctx: &egui::Context) {
 }
 
 /// What is known of `target`; starts the read when it is another object or an old one.
-pub(super) fn read(ctx: &egui::Context, api: &Api, now: SystemTime, target: &ObjectRef) -> Read {
+pub(super) fn read(
+    ctx: &egui::Context,
+    api: &Api,
+    now: SystemTime,
+    target: impl Into<DetailsTarget>,
+) -> Read {
+    let target = target.into();
     let slot = slot(ctx);
     let mut held = slot.lock().unwrap_or_else(PoisonError::into_inner);
-    let same = held.take().filter(|reader| reader.target == *target);
+    let same = held.take().filter(|reader| reader.target == target);
     let mut reader = same.unwrap_or_else(|| Reader {
         target: target.clone(),
         asked: SystemTime::UNIX_EPOCH,
@@ -109,7 +117,7 @@ pub(super) fn read(ctx: &egui::Context, api: &Api, now: SystemTime, target: &Obj
         .duration_since(reader.asked)
         .is_ok_and(|age| age >= READ_AGAIN);
     if reader.ticket.is_none() && old {
-        reader.ticket = Some(api.object_details(target));
+        reader.ticket = Some(api.object_details(&target));
         reader.asked = now;
     }
     if let Some(ticket) = reader.ticket.as_mut() {
@@ -138,14 +146,65 @@ pub(super) fn read(ctx: &egui::Context, api: &Api, now: SystemTime, target: &Obj
 }
 
 /// Draws the details in a pane with the shell's context.
-pub(super) fn show_in(ui: &mut Ui, ctx: &ContentCtx<'_>, of: &ObjectRef, read: &Read) {
-    show(
-        ui,
-        &ctx.theme,
-        (ctx.view.now, ctx.view.zone),
-        16,
-        (of, read),
-    );
+pub(super) fn show_in(ui: &mut Ui, ctx: &ContentCtx<'_>, context: &ContextId, read: &Read) {
+    show_without(ui, ctx, (context, read), &[]);
+}
+
+/// The same, without the sections titled in `skip`, which the pane draws itself.
+pub(super) fn show_without(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    (context, read): (&ContextId, &Read),
+    skip: &[&str],
+) {
+    show(ui, look_of(ctx, context, skip), 16, read);
+}
+
+/// Draws a pod's details in its own pane, which draws the containers, with their logs
+/// ([`container`]).
+pub(super) fn show_pod(
+    ui: &mut Ui,
+    theme: &Theme,
+    (now, zone): (SystemTime, ClockZone),
+    (context, read): (&ContextId, &Read),
+) {
+    let look = Look {
+        theme,
+        now,
+        zone,
+        context,
+        skip: &[CONTAINERS],
+        code: false,
+    };
+    show(ui, look, 0, read);
+}
+
+fn look_of<'a>(ctx: &'a ContentCtx<'_>, context: &'a ContextId, skip: &'a [&'a str]) -> Look<'a> {
+    Look {
+        theme: &ctx.theme,
+        now: ctx.view.now,
+        zone: ctx.view.zone,
+        context,
+        skip,
+        code: false,
+    }
+}
+
+/// Reads and draws the details of an object of a custom kind at the end of its pane.
+pub(super) fn show_custom(ui: &mut Ui, ctx: &ContentCtx<'_>, api: &Api, of: CustomRef) {
+    let context = of.context.clone();
+    let read = read(ui.ctx(), api, ctx.view.now, DetailsTarget::Custom(of));
+    show_in(ui, ctx, &context, &read);
+}
+
+/// Draws details that came with another read.
+pub(super) fn show_sections(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    context: &ContextId,
+    details: &ObjectDetails,
+) {
+    value(ui, look_of(ctx, context, &[]), 16, (details, None));
 }
 
 /// Draws what the spec says of one of a pod's containers.
@@ -153,14 +212,15 @@ pub(super) fn container(
     ui: &mut Ui,
     theme: &Theme,
     (now, zone): (SystemTime, ClockZone),
-    (of, read): (&ObjectRef, &Read),
+    (context, read): (&ContextId, &Read),
     name: &str,
 ) {
     let look = Look {
         theme,
         now,
         zone,
-        of,
+        context,
+        skip: &[],
         code: true,
     };
     let sections = read.value().map_or(&[][..], |d| &d.sections);
@@ -183,28 +243,18 @@ struct Look<'a> {
     theme: &'a Theme,
     now: SystemTime,
     zone: ClockZone,
-    /// The object on show.
-    of: &'a ObjectRef,
+    /// The context of the object on show.
+    context: &'a ContextId,
+    /// Titles of the sections the pane draws itself.
+    skip: &'a [&'a str],
     /// Inside a container, where keys are code.
     code: bool,
 }
 
-/// Draws the details of `of`, or why there are none. `margin` is the room either side of the
+/// Draws an object's details, or why there are none. `margin` is the room either side of the
 /// text.
-pub(super) fn show(
-    ui: &mut Ui,
-    theme: &Theme,
-    (now, zone): (SystemTime, ClockZone),
-    margin: i8,
-    (of, read): (&ObjectRef, &Read),
-) {
-    let look = Look {
-        theme,
-        now,
-        zone,
-        of,
-        code: false,
-    };
+fn show(ui: &mut Ui, look: Look<'_>, margin: i8, read: &Read) {
+    let theme = look.theme;
     let reason = match read {
         Read::Reading => {
             return line(ui, theme, margin, "Reading labels, settings and the rest.");
@@ -241,8 +291,7 @@ fn value(
 ) {
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        // The pod's own pane draws its containers, with their logs ([`container`]).
-        let here = |s: &&DetailsSection| look.of.kind != ResourceKind::Pod || s.title != CONTAINERS;
+        let here = |s: &&DetailsSection| !look.skip.contains(&s.title.as_str());
         for (index, section) in details.sections.iter().filter(here).enumerate() {
             ui.push_id(index, |ui| fold(ui, look, margin, section, false));
         }

@@ -4,6 +4,7 @@ use super::decode::{Unreadable, decode_checked};
 use super::stored::{StoredDoc, Summary};
 use crate::kube_backend::convert::parse_time;
 use lensai_core::{ReleaseRow, ReleaseStatus, RevisionEntry, UnreadableRelease};
+use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 /// One revision Secret as read from the API: its place and its stored bytes.
@@ -13,6 +14,8 @@ pub(super) struct RawRevision {
     pub(super) revision: i64,
     /// The `release` key's bytes.
     pub(super) data: Option<Vec<u8>>,
+    /// The Secret's labels, when a pane shows them.
+    pub(super) labels: BTreeMap<String, String>,
 }
 
 /// The fields every row and history entry carries.

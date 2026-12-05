@@ -178,9 +178,13 @@ pub(super) fn conditions(status: &Value) -> Option<DetailsSection> {
             .collect();
         rows.push(vec![
             text(kind),
-            DetailsValue::Status {
-                tone,
-                label: state.to_owned(),
+            if state.is_empty() {
+                DetailsValue::Unset("not reported".to_owned())
+            } else {
+                DetailsValue::Status {
+                    tone,
+                    label: state.to_owned(),
+                }
             },
             text(why.join(": ")),
             str_of(c, "lastTransitionTime")

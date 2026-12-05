@@ -21,6 +21,7 @@ mod esync;
 mod filter;
 mod flux;
 mod karpenter;
+mod more;
 mod rollouts;
 mod scaling;
 mod scaling_lists;

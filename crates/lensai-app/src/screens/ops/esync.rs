@@ -16,7 +16,7 @@
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
 use super::filter::{self, Field};
-use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
+use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub, more, words};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
@@ -25,7 +25,7 @@ use lensai_core::esync::{
     Attention, EsRow, EsyncState, EsyncView, KeyNames, Link, Listed, Ownership, ProviderName,
     SecretExists, SecretNode, Severity, StoreRef, StoreRow, Why,
 };
-use lensai_core::{QueryResult, ToolRead};
+use lensai_core::{OperatorFamily, QueryResult, ToolRead};
 use std::fmt::Write as _;
 
 /// The `ExternalSecrets` list's columns.
@@ -404,6 +404,8 @@ fn pane(
         },
     );
     trace_view(ui, ctx, view, es);
+    let what = (OperatorFamily::ExternalSecrets.group(), "ExternalSecret");
+    more::custom(ui, ctx, feed, what, (Some(&es.namespace), &es.name), &[]);
 }
 
 /// The engine's trace of `es`: store, `ExternalSecret`, Secret, pods, each link with its field.

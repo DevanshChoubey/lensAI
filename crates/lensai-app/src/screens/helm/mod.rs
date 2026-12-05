@@ -105,6 +105,7 @@ pub(super) enum Tab {
     Diff,
     History,
     Notes,
+    Details,
 }
 
 /// A release, named by where it lives: (namespace, name).

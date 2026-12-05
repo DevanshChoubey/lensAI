@@ -135,9 +135,12 @@ fn the_overview_shows_each_containers_state_and_its_last_termination() {
     assert_eq!(h.get_all_by_label("payments-gateway").count(), 2);
     // Conditions, as the server sent them, with their reasons.
     h.get_by_label("PodScheduled");
-    h.get_all_by_label_contains("ContainersNotReady")
-        .next()
-        .expect("the reason of the unready conditions");
+    let unready = "ContainersNotReady: containers with unready status: [gateway]";
+    assert_eq!(
+        h.get_all_by_label(unready).count(),
+        2,
+        "Ready, ContainersReady"
+    );
     // Labels and annotations are values, not blanks.
     h.get_by_label("team");
     h.get_by_label("payments-core");

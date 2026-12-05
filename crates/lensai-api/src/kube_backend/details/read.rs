@@ -1,7 +1,7 @@
 //! The reads behind a pane's details. A secondary read that fails is passed on as its reason, so
 //! the pane says what is missing (rule A1). A Secret is read as metadata only (rule D7).
 
-use super::{PodsRead, Related, Usage, build, items, obj, str_of};
+use super::{PodsRead, Related, USERS, Usage, UsersRead, build, custom, items, obj, str_of};
 use crate::actions::target_of;
 use crate::backend::BoxFuture;
 use crate::kube_backend::classify::query_error;
@@ -11,10 +11,11 @@ use crate::kube_backend::kinds::failure_reason;
 use crate::kube_backend::kube_error::{CallError, call};
 use crate::kube_backend::reads::{dynamic_api, read_scoped};
 use futures::StreamExt;
+use futures::future::join_all;
 use futures::stream;
 use lensai_core::{
-    ObjectDetails, ObjectRef, QueryError, QueryErrorKind, QueryResult, ResourceKind, ResultScope,
-    parse_bytes, parse_cpu_millis,
+    DetailsTarget, ObjectDetails, ObjectRef, QueryError, QueryErrorKind, QueryResult, ResourceKind,
+    ResultScope, parse_bytes, parse_cpu_millis,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::api::apps::v1::ReplicaSet;
@@ -23,7 +24,7 @@ use lensai_kube::k8s_openapi::api::discovery::v1::EndpointSlice;
 use lensai_kube::k8s_openapi::api::rbac::v1::{ClusterRole, Role};
 use lensai_kube::k8s_openapi::serde_json::{self, Value, json};
 use lensai_kube::kube::api::ListParams;
-use lensai_kube::kube::core::{ApiResource, DynamicObject, Request};
+use lensai_kube::kube::core::{ApiResource, DynamicObject, GroupVersionKind, Request};
 use lensai_kube::kube::{Api, Client};
 use std::sync::Arc;
 
@@ -35,10 +36,19 @@ const MOST_NAMESPACES: usize = 200;
 /// An object in full.
 pub(in crate::kube_backend) fn object_details(
     cache: Arc<ClientCache>,
-    of: &ObjectRef,
+    of: &DetailsTarget,
 ) -> BoxFuture<QueryResult<ObjectDetails>> {
     let of = of.clone();
     Box::pin(async move {
+        let of = match of {
+            DetailsTarget::Object(of) => of,
+            DetailsTarget::Custom(of) => {
+                return match cache.get(&of.context.0).await {
+                    Ok(client) => custom::read(client, &of).await,
+                    Err(why) => QueryResult::Error(query_error(&custom::target(&of), &why)),
+                };
+            }
+        };
         let shown = target_of(&of);
         let client = match cache.get(&of.context.0).await {
             Ok(client) => client,
@@ -82,7 +92,10 @@ async fn object(client: &Client, of: &ObjectRef) -> Result<Value, Box<QueryError
     })
 }
 
-/// Lists a kind, in one namespace or all.
+/// How many objects one answer of a list may hold.
+const PAGE: u32 = 500;
+
+/// Lists a kind, in one namespace or all, to its last page.
 async fn list(
     client: &Client,
     resource: ApiResource,
@@ -93,13 +106,27 @@ async fn list(
         Some(ns) => Api::namespaced_with(client.clone(), ns, &resource),
         None => Api::all_with(client.clone(), &resource),
     };
-    let found = call(api.list(&params)).await?;
-    // Every item came from JSON a moment ago, so each one writes back.
-    Ok(found
-        .items
-        .into_iter()
-        .filter_map(|item| serde_json::to_value(item).ok())
-        .collect())
+    let mut all = Vec::new();
+    let mut page = params.clone().limit(PAGE);
+    loop {
+        let found = match call(api.list(&page)).await {
+            Ok(found) => found,
+            // The list changed too much to go on from its last page: read it again, in one go.
+            Err(e) if e.status_code() == Some(410) && page.continue_token.is_some() => {
+                all.clear();
+                call(api.list(&params)).await?
+            }
+            Err(e) => return Err(e),
+        };
+        let next = found.metadata.continue_.filter(|token| !token.is_empty());
+        // Every item came from JSON a moment ago, so each one writes back.
+        let items = found.items.into_iter();
+        all.extend(items.filter_map(|item| serde_json::to_value(item).ok()));
+        match next {
+            Some(token) => page = params.clone().limit(PAGE).continue_token(&token),
+            None => return Ok(all),
+        }
+    }
 }
 
 async fn related(client: &Client, of: &ObjectRef, object: &Value) -> Related {
@@ -149,6 +176,9 @@ async fn related(client: &Client, of: &ObjectRef, object: &Value) -> Related {
         ResourceKind::PersistentVolumeClaim => {
             related.pods = pods(pods_in(ListParams::default()).await, |all| all);
         }
+        ResourceKind::ConfigMap | ResourceKind::Secret => {
+            related.users = users(client, ns).await;
+        }
         ResourceKind::RoleBinding | ResourceKind::ClusterRoleBinding => {
             related.role = role(client, ns, obj(object, "roleRef")).await;
         }
@@ -158,8 +188,6 @@ async fn related(client: &Client, of: &ObjectRef, object: &Value) -> Related {
         | ResourceKind::CronJob
         | ResourceKind::Ingress
         | ResourceKind::NetworkPolicy
-        | ResourceKind::ConfigMap
-        | ResourceKind::Secret
         | ResourceKind::HorizontalPodAutoscaler
         | ResourceKind::PersistentVolume
         | ResourceKind::StorageClass
@@ -173,6 +201,29 @@ async fn related(client: &Client, of: &ObjectRef, object: &Value) -> Related {
         related.usage = usage(client, ns).await;
     }
     related
+}
+
+/// Everything that may use a Secret or a `ConfigMap` of the namespace.
+async fn users(client: &Client, ns: Option<&str>) -> UsersRead {
+    let reads = USERS.map(|kind| async move {
+        let (group, version) = kind.api_version().split_once('/').unwrap_or(("", "v1"));
+        let gvk = GroupVersionKind::gvk(group, version, kind.as_str());
+        let resource = ApiResource::from_gvk(&gvk);
+        (
+            kind,
+            list(client, resource, ns, ListParams::default()).await,
+        )
+    });
+    let mut read = UsersRead::default();
+    for (kind, found) in join_all(reads).await {
+        match found {
+            Ok(found) => read.objects.extend(found.into_iter().map(|o| (kind, o))),
+            Err(e) => read
+                .missing
+                .push(format!("{}s: {}", kind.as_str(), failure_reason(&e))),
+        }
+    }
+    read
 }
 
 fn pods(
