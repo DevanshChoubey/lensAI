@@ -154,8 +154,9 @@ fn add_form(
         Err(_) => Some(NAME_BAD.to_owned()),
     };
     let mut close = false;
+    let opening = !form.focused;
     ui.add_space(6.0);
-    Frame::new()
+    let shown = Frame::new()
         .fill(p.sheet_2)
         .stroke(Stroke::new(1.0, p.line))
         .corner_radius(CornerRadius::same(theme.radii.l))
@@ -238,6 +239,10 @@ fn add_form(
                 }
             });
         });
+    if opening {
+        // Opened below the fold: bring the whole form into view, its buttons included.
+        shown.response.scroll_to_me(Some(Align::BOTTOM));
+    }
     close
 }
 

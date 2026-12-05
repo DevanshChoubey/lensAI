@@ -329,3 +329,86 @@ fn the_revoked_client_cannot_connect_again_with_its_token() {
     }
     assert!(answer.contains("not authorized"), "{answer}");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_long_result_in_activity_leaves_the_target_readable() {
+    // derived: mcpActivityTab after mcprev=done: the Target column reads "staging-eu / payments /
+    // ..." in a column of its own width beside the result; the render of 2026-12-05 showed it
+    // squeezed to a few letters a line by the long "Expired: the client's token was revoked"
+    // result at 1280x860.
+    let dir = Dir::new("w27-act");
+    let (mut h, _client) = with_waiting_proposal(&dir);
+    h.set_size(egui::vec2(1280.0, 860.0));
+    let id = running(&mut h).api.mcp_clients()[0].id;
+    running(&mut h).apply_ai(AiAction::McpRevoke(id));
+    open_pane(&mut h);
+    open_tab(&mut h, "Activity");
+    h.run_steps(3);
+    let target = h
+        .get_all_by_label_contains("staging-eu/payments/")
+        .next()
+        .expect("the proposal's target")
+        .rect();
+    assert!(target.width() >= 180.0, "target squeezed to {target:?}");
+}
+
+#[test]
+fn the_opened_form_scrolls_into_view_with_its_buttons() {
+    // derived: mcpadd=form (the form's Create token and Cancel are its last line) and the render
+    // of 2026-12-05: at 1280x860 they opened below the bottom of the settings sheet. Opening the
+    // form brings it into view, buttons included.
+    let dir = Dir::new("w27-view");
+    let mut h = build(&dir, false);
+    h.set_size(egui::vec2(1280.0, 860.0));
+    for name in ["editor", "terminal-agent"] {
+        let _named = running(&mut h).api.mcp_add_named_client(name);
+    }
+    open_pane(&mut h);
+    press(&mut h, "Add a client");
+    h.run_steps(6);
+    let cancel = h
+        .query_all_by_label("Cancel")
+        .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+        .expect("Cancel")
+        .rect();
+    // The settings sheet ends above the terminal bar, about 80 points from the bottom.
+    assert!(cancel.max.y <= 860.0 - 80.0, "Cancel at {cancel:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_clients_tab_draws_a_new_clients_name_and_not_connected_whole() {
+    // derived: mcpadd=added's Clients row ("desktop-agent", "Not connected") and the rule "never a
+    // cut-off": the render of 2026-12-05 at 1280x860 broke the name over three lines and cut the
+    // pill to "Not conn...".
+    let dir = Dir::new("w27-cli");
+    let mut h = build(&dir, false);
+    h.set_size(egui::vec2(1280.0, 860.0));
+    let _named = running(&mut h)
+        .api
+        .mcp_add_named_client("desktop-agent")
+        .unwrap();
+    open_pane(&mut h);
+    open_tab(&mut h, "Clients");
+    h.run_steps(4);
+    let whole = |h: &H, text: &str, font: egui::FontId| {
+        h.ctx.fonts_mut(|f| {
+            f.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+                .size()
+                .x
+        })
+    };
+    let name = h.get_by_label("desktop-agent").rect().width();
+    let name_whole = whole(&h, "desktop-agent", crate::theme::semibold_font(13.0));
+    assert!(
+        name + 0.5 >= name_whole,
+        "name drawn {name}, whole {name_whole}"
+    );
+    let pill = h.get_by_label("Not connected").rect().width();
+    let pill_whole = whole(&h, "Not connected", crate::theme::semibold_font(12.0));
+    assert!(
+        pill + 0.5 >= pill_whole,
+        "pill drawn {pill}, whole {pill_whole}"
+    );
+}
