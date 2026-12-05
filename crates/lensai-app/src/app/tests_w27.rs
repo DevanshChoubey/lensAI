@@ -10,6 +10,7 @@
 use super::tests_w26::{Dir, H, build, click, running, shown};
 #[cfg(unix)]
 use super::tests_w26::{first_state, with_waiting_proposal};
+#[cfg(unix)]
 use crate::screens::settings::ai::AiAction;
 use egui_kittest::kittest::{NodeT, Queryable};
 #[cfg(unix)]
@@ -56,6 +57,7 @@ fn press(h: &mut H, text: &str) {
     h.run_steps(3);
 }
 
+#[cfg(unix)]
 fn open_tab(h: &mut H, tab: &str) {
     click(h, tab);
     h.run_steps(2);
