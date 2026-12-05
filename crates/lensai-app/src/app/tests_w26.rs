@@ -15,7 +15,9 @@ use egui_kittest::{
     kittest::{NodeT, Queryable},
 };
 use lensai_api::{FixtureBackend, LocalEnv, LocalTerminalConfig, SettingsStore};
-use lensai_core::{AiCliTool, McpProposalState, ObjectRef, ResourceKind, Settings};
+#[cfg(unix)]
+use lensai_core::McpProposalState;
+use lensai_core::{AiCliTool, ObjectRef, ResourceKind, Settings};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -38,6 +40,7 @@ impl Dir {
         Self(p)
     }
 
+    #[cfg(unix)]
     fn run(&self) -> PathBuf {
         self.0.join("run")
     }

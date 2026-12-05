@@ -8,9 +8,15 @@
 
 use super::Api;
 use super::test_support::api_over_fixture;
-use super::test_support_free::{wait_ticket, wait_until};
-use crate::{AiCliError, AiCliMcp, AiCliRequest, FixtureBackend, LocalEnv, LocalTerminalConfig};
-use lensai_core::{AiCliTool, ContextId, TermSize, TermState, TerminalKind};
+use super::test_support_free::wait_ticket;
+#[cfg(unix)]
+use super::test_support_free::wait_until;
+#[cfg(unix)]
+use crate::{AiCliError, AiCliMcp, AiCliRequest};
+use crate::{FixtureBackend, LocalEnv, LocalTerminalConfig};
+use lensai_core::AiCliTool;
+#[cfg(unix)]
+use lensai_core::{ContextId, TermSize, TermState, TerminalKind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -34,6 +40,7 @@ impl Drop for Dir {
     }
 }
 
+#[cfg(unix)]
 fn staging() -> ContextId {
     ContextId("staging-eu".to_owned())
 }
@@ -62,6 +69,7 @@ fn local_in(dir: &Path) -> LocalTerminalConfig {
     }
 }
 
+#[cfg(unix)]
 fn request(command: &[&str]) -> AiCliRequest {
     AiCliRequest {
         tool: AiCliTool {
