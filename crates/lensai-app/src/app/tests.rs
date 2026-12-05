@@ -122,8 +122,9 @@ pub(crate) fn wait_ring(harness: &mut Harness<'static, App>, context: &str, word
 #[test]
 fn contexts_come_from_the_backend_and_nothing_is_opened_yet() {
     let (mut h, _clock) = harness(FixtureBackend::demo());
-    // Wave 28: the rail is gone and no context is open, so the launch screen names no context;
-    // it says how to pick one.
+    // Changed in Wave 28 (waited for a rail tile); derived: Wave 28 mock, owner approved
+    // 2026-12-06: no context is open and the sidebar is dropped (U11), so the launch screen
+    // names no context; it says how to pick one.
     wait_until(&mut h, "the launch screen", |h| {
         has_label(h, "Pick a context")
     });
@@ -149,7 +150,8 @@ fn alt_2_opens_staging_and_its_namespaces_go_live_on_the_ring_and_the_line() {
     wait_until(&mut h, "a live namespaces watch", |h| {
         has_label(h, "Live, watching 6 namespaces")
     });
-    // Wave 28: the rail's tile said it; the switcher's row says it now.
+    // Changed in Wave 28 (the rail's tile said it); derived: Wave 28 mock, owner approved
+    // 2026-12-06: the switcher's row says it.
     assert!(ring_says(&mut h, "staging-eu", "live"));
 }
 
@@ -163,7 +165,8 @@ fn a_signed_out_context_draws_signed_out_not_connecting() {
     wait_until(&mut h, "the signed-out line", |h| {
         has_label(h, "Signed out.")
     });
-    // Wave 28: the rail's tile said it; the switcher's row says it now.
+    // Changed in Wave 28 (the rail's tile said it); derived: Wave 28 mock, owner approved
+    // 2026-12-06: the switcher's row says it.
     assert!(ring_says(&mut h, "edge-lab", "signed out"));
 }
 
@@ -205,7 +208,8 @@ fn switching_context_replaces_the_open_context_and_resets_the_scope() {
     // The scope resets in the first frame of the switch, but kind-dev's own namespaces watch
     // answers later, and the ring words follow it: wait for the state asserted, not for the
     // scope that is only the first thing to change.
-    // Wave 28: the rail's tiles said these words; the switcher's rows say them now.
+    // Changed in Wave 28 (the rail's tiles said these); derived: Wave 28 mock, owner approved
+    // 2026-12-06: the switcher's rows do.
     wait_ring(&mut h, "kind-dev", "live");
     assert!(ring_says(&mut h, "staging-eu", "live"));
     clock.advance(600);

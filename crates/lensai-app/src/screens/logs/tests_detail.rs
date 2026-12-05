@@ -214,7 +214,8 @@ fn switching_context_drops_the_log_stream() {
     let (mut h, live) = spied_app();
     open_logs(&mut h);
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num1);
-    // Wave 28: the rail's tile said it; the switcher's row says it now.
+    // Changed in Wave 28 (the rail's tile said it); derived: Wave 28 mock, owner approved
+    // 2026-12-06: the switcher's row says it.
     crate::app::tests::wait_ring(&mut h, "kind-dev", "live");
     wait_until(&mut h, "the stream to stop", |_| {
         live.load(Ordering::SeqCst) == 0

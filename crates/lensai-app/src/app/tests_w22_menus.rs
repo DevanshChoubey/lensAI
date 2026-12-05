@@ -315,7 +315,9 @@ fn the_hand_shows_over_what_acts_and_nowhere_else() {
         };
         assert_eq!(cursor(&mut h, pos), CursorIcon::PointingHand, "{acts}");
     }
-    // Wave 28: Home moved from the rail to the sidebar, still off (no Home screen yet).
+    // Changed in Wave 28 (was the rail's "Home"); derived: Wave 28 mock, owner approved 2026-12-06:
+    // Home moved to the sidebar,
+    // still off (no Home screen yet).
     let home = at(&h, "Home, across clusters");
     assert_eq!(cursor(&mut h, home), CursorIcon::Default, "Home is off");
     let text = at(&h, "Status: staging-eu");

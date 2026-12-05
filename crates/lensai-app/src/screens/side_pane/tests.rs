@@ -298,7 +298,8 @@ fn a_context_switch_closes_the_pane() {
     h.run_steps(3);
     assert!(pane_open(&h));
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num1);
-    // Wave 28: the rail's tile said it; the switcher's row says it now.
+    // Changed in Wave 28 (the rail's tile said it); derived: Wave 28 mock, owner approved
+    // 2026-12-06: the switcher's row says it.
     crate::app::tests::wait_ring(&mut h, "kind-dev", "live");
     h.run_steps(3);
     assert!(!pane_open(&h));

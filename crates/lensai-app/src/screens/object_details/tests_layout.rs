@@ -203,7 +203,9 @@ fn a_cut_text_shows_in_full_on_hover_and_once() {
         ),
     ] {
         for text in texts {
-            // Wave 28: 1208 (was 1280) keeps the content as wide as before: the 72 px rail is gone.
+            // Changed in Wave 28 (was 1280); derived: Wave 28 mock, owner approved 2026-12-06: the
+            // 72 px rail is
+            // gone, so 1208 keeps the content as wide as before.
             let mut h = staging(WindowButtons::Right, vec2(1208.0, 1400.0));
             if title == "Nodes" {
                 go(&mut h, title);
