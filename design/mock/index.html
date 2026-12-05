@@ -977,7 +977,7 @@ const stClass = s => ({Running:"ok",Completed:"idle",Pending:"warn",CrashLoopBac
    ===================================================================== */
 const NAV = [
   ["Cluster", [["overview","Overview"],["nodes","Nodes",()=>NODES.length,()=>NODES.some(n=>n.status==="NotReady")],["namespaces","Namespaces",()=>NAMESPACES.length],["events","Events",()=>EVENTS.filter(e=>e.type==="Warning").length,()=>true],["problems","Problems",()=>5,()=>true]]],
-  ["Workloads", [["pods","Pods",()=>PODS.length,()=>PODS.some(p=>p.bad)],["deployments","Deployments",()=>DEPLOYS.length],["statefulsets","StatefulSets",()=>1],["daemonsets","DaemonSets",()=>1],["jobs","Jobs",()=>4],["cronjobs","CronJobs",()=>2]]],
+  ["Workloads", [["pods","Pods",()=>PODS.length,()=>PODS.some(p=>p.bad)],["deployments","Deployments",()=>DEPLOYS.length],["statefulsets","StatefulSets",()=>KINDS.statefulsets.rows.length],["daemonsets","DaemonSets",()=>KINDS.daemonsets.rows.length],["jobs","Jobs",()=>4],["cronjobs","CronJobs",()=>2]]],
   ["Network", [["services","Services",()=>9],["ingresses","Ingresses",()=>3],["netpol","Network policies",()=>5],["forwards","Port forwards",()=>FORWARDS.length]]],
   ["Config", [["configmaps","ConfigMaps",()=>22],["secrets","Secrets",()=>S.rbac==="ok"?14:"no access",()=>S.rbac!=="ok"],["hpa","Autoscalers",()=>KINDS.hpa.rows.length],["esync","Secret sync",()=>S.eso==="notinst"?"":22]]],
   ["Scaling", [["scaling","Scaling home",()=>sclGate("hpa")==="forbid"?"":WLS.length],["keda","KEDA scalers",()=>sclGate("keda")==="ok"?SOS.length:""],["vpas","Vertical recommendations",()=>sclGate("vpa")==="ok"?VPAS.length:""],["karpenter","Karpenter",()=>sclGate("karp")==="ok"?NPOOLS.length:"",()=>sclGate("karp")==="ok"]]],
@@ -1265,7 +1265,7 @@ SCREENS.overview = () => {
     </div>
     <div class="panel"><h2>${ic("stack-simple")}Objects by kind</h2>
       <table class="t"><thead><tr><th>Kind</th><th class="num">Count</th><th class="num">Not ready</th></tr></thead><tbody>
-      ${[["Pods",pc.total,pc.notReady],["Deployments",6,2],["StatefulSets",1,1],["DaemonSets",1,0],["Jobs",4,0],["Services",9,0],["Ingresses",3,0],["ConfigMaps",22,""],["Secrets",S.rbac==="ok"?14:"forbidden",""]].map(([k,n,b])=>`<tr><td>${k}</td><td class="num">${n==="forbidden"?'<span class="badge warn">forbidden</span>':n}</td><td class="num">${b?`<span class="st bad">${b}</span>`:'<span class="muted">0</span>'}</td></tr>`).join("")}
+      ${[["Pods",pc.total,pc.notReady],["Deployments",6,2],["StatefulSets",2,1],["DaemonSets",2,2],["Jobs",4,0],["Services",9,0],["Ingresses",3,0],["ConfigMaps",22,""],["Secrets",S.rbac==="ok"?14:"forbidden",""]].map(([k,n,b])=>`<tr><td>${k}</td><td class="num">${n==="forbidden"?'<span class="badge warn">forbidden</span>':n}</td><td class="num">${b?`<span class="st bad">${b}</span>`:'<span class="muted">0</span>'}</td></tr>`).join("")}
       </tbody></table></div>
     <div class="panel"><h2>${ic("bell")}Recent warnings<span class="sp"></span><a class="cite" data-go="events">Events</a></h2>
       <table class="t"><tbody>${EVENTS.filter(e=>e.type==="Warning").map(e=>`<tr><td class="muted">${e.t}</td><td><div class="nm">${e.reason}</div><div class="sub">${e.obj.split("/")[1]}</div></td><td class="num muted">×${e.n}</td></tr>`).join("")}</tbody></table></div>
@@ -6787,7 +6787,7 @@ const w24On = k => S.w24===k;
 const _kindDetailW24 = kindDetail;
 kindDetail = function(kind, key, mode){
   const h0 = _kindDetailW24(kind, key, mode), d0 = w19Doc(h0), prod = isProd(ctx());
-  if (prod && KINDS[kind]){ [...d0.querySelectorAll('.dhead .acts [data-confirm="delete-generic"]')].forEach(b => b.remove()); d0.querySelector(".dhead")?.insertAdjacentHTML("afterend", prodNote((W24_DO[kind]||[]).includes("Restart") ? "restart and delete" : "delete")); }
+  if (prod && KINDS[kind]){ [...d0.querySelectorAll('.dhead .acts [data-confirm="delete-generic"]')].forEach(b => b.remove()); d0.querySelector(".dhead")?.insertAdjacentHTML("afterend", prodNote((W24_DO[kind]||[]).includes("Scale") ? "scale, restart and delete" : (W24_DO[kind]||[]).includes("Restart") ? "restart and delete" : "delete")); }
   const h = w19Out(d0);
   if (!W24_DO[kind] || kind==="deployments") return h;
   const d = w19Doc(h), a = d.querySelector(".dhead .acts"), edit = [...(a?.querySelectorAll("button")||[])].find(b => b.textContent.trim()==="Edit");

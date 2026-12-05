@@ -140,6 +140,7 @@ impl Running {
         self.sync_wave11(ui.ctx());
         self.helm_step(ui);
         self.ops_step();
+        self.w24_step(ui.ctx(), now);
         self.ux_step(ui.ctx());
         self.observe_reveals(now);
         self.remember_current_status();
@@ -159,7 +160,7 @@ impl Running {
 
     /// Whether a list whose rows `Y` edits is on show, and nothing else owns the keys.
     pub(super) fn editable_list_shown(&self) -> bool {
-        if self.w5.edit.is_some() {
+        if self.w5.edit.is_some() || self.w24.has_page() {
             return false;
         }
         match self.shell.current().screen() {

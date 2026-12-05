@@ -48,6 +48,7 @@ pub(crate) use terminals::TerminalRequest;
 pub use topology::{State as TopologyState, preview as preview_topology};
 pub(crate) mod yaml;
 
+pub(crate) use logs::LogsPage;
 pub use pill::{PillTone, namespace_label, namespace_tone, pod_tone};
 pub use pod_detail::{DetailTab, DetailView, PodDetailEvent, PodDetailScreen};
 
@@ -56,13 +57,14 @@ use crate::keymap::Action as Key;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{Frame, Label, Margin, Response, RichText, Sense, Stroke, TextEdit, Ui};
-use lensai_api::{Api, Watch};
+use lensai_api::{Api, PodsUsage, Watch};
 use lensai_core::{
     Action, ApiGroupKinds, ContextId, CrdKind, CustomList, DeploymentRow, EventRow, ForwardSummary,
     KindList, KindRow, NamespaceRow, NamespaceScope, NodeRow, NodeUsage, ObjectRef, Overview,
     PodRow, Problem, QueryResult, ReleaseList, ResourceKind, SecretRow, TopologyInputs,
     TopologyOutcome,
 };
+use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 /// One watch as a screen sees it: the latest result and when the app started it.
@@ -254,6 +256,23 @@ impl Screens {
     /// Fresh state: default sorts, no filter, nothing selected.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// What the metrics server said about the pods on show; `None` until it answered.
+    pub(crate) fn set_pods_usage(&mut self, usage: Option<std::sync::Arc<PodsUsage>>) {
+        self.pods.usage = usage;
+    }
+
+    /// The Pods list's column widths: takes those of the settings and returns the ones to save.
+    pub(crate) fn sync_pods_widths(
+        &mut self,
+        saved: BTreeMap<String, u16>,
+    ) -> Option<BTreeMap<String, u16>> {
+        let changed = self.pods.bulk.widths.take();
+        if changed.is_none() {
+            self.pods.bulk.widths.set(saved);
+        }
+        changed
     }
 
     /// The selected pod as (namespace, name), if one is selected.
@@ -449,7 +468,19 @@ impl Screens {
         result: Option<&QueryResult<Vec<PodRow>>>,
         connecting_since: Option<SystemTime>,
     ) {
-        pods::show(ui, ctx, &mut self.pods, result, connecting_since);
+        pods::show(ui, ctx, &mut self.pods, result, connecting_since, false);
+    }
+
+    /// Draws the Pods screen's body beside the open pod's side pane: whole columns go until the
+    /// rest fit, and the widths the user gave them wait.
+    pub(crate) fn show_pods_beside_pane(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        result: Option<&QueryResult<Vec<PodRow>>>,
+        connecting_since: Option<SystemTime>,
+    ) {
+        pods::show(ui, ctx, &mut self.pods, result, connecting_since, true);
     }
 
     /// The number of pods the Pods list shows (filter and scope applied), or `None` when the

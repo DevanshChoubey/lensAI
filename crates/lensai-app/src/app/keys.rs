@@ -23,6 +23,7 @@ impl Running {
             || confirm_open
             || self.w5.dock.confirm_open()
             || self.picker_visible()
+            || self.w24.modal()
             || self.screens.modal_open(self.shell.current().screen());
         keymap::set_modal(ctx, modal);
         if !modal && self.w5.dock.is_open() && crate::dock::Dock::has_keyboard(ctx) {
@@ -35,14 +36,15 @@ impl Running {
         if self.editable_list_shown() {
             scopes.push(Scope::EditYaml);
         }
-        if self.w5.edit.is_none() && self.shell.current().screen() == Screen::Pods {
+        if !editing && self.shell.current().screen() == Screen::Pods {
             scopes.push(Scope::Shell);
         }
         if editing && !self.palette.is_open() && !self.keymap_open && !confirm_open {
             scopes.push(Scope::Editor);
         }
-        // The lists behind the Edit YAML screen wait for it; with no tab open there is no list.
-        if !editing && self.shell.has_tab() {
+        // The lists behind the Edit YAML screen or a workload's logs wait for it; with no tab open
+        // there is no list.
+        if !editing && !self.w24.has_page() && self.shell.has_tab() {
             scopes.extend(self.list_scope());
         }
         if self.palette.is_open() {

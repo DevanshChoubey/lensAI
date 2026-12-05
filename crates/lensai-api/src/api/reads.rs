@@ -57,6 +57,45 @@ impl Api {
         })
     }
 
+    /// What the pods in `scope` use now, from the metrics server: one read per namespace, each with
+    /// its own answer.
+    pub fn pods_usage(
+        &self,
+        context: &ContextId,
+        scope: &NamespaceScope,
+    ) -> Ticket<crate::PodsUsage> {
+        let span = tracing::info_span!("pods_usage", context = %context);
+        let reads: Vec<_> = scope
+            .reads()
+            .into_iter()
+            .map(|read| (read.clone(), self.backend.pods_usage(context, read)))
+            .collect();
+        self.spawn_ticket(span, async move {
+            let mut all = crate::PodsUsage::default();
+            for (scope, read) in reads {
+                all.add(scope, read.await);
+            }
+            all
+        })
+    }
+
+    /// Starts one merged stream of the logs of every pod and container of a `Deployment`,
+    /// `StatefulSet`, `DaemonSet` or `Job`. `pick` names the pods to read; `None` reads the newest.
+    /// Dropping the result cancels every stream.
+    pub fn workload_logs(
+        &self,
+        workload: &ObjectRef,
+        pick: Option<std::collections::BTreeSet<String>>,
+    ) -> crate::WorkloadLogs {
+        crate::WorkloadLogs::start(
+            self.handle(),
+            std::sync::Arc::clone(&self.backend),
+            std::sync::Arc::clone(&self.repaint),
+            workload.clone(),
+            pick,
+        )
+    }
+
     /// Starts streaming a pod's logs into a ring of 20,000 lines. Dropping the [`LogStream`]
     /// cancels it.
     pub fn stream_logs(&self, request: LogRequest) -> LogStream {

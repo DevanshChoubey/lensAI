@@ -24,6 +24,7 @@ fn request(context: &str) -> LogRequest {
         container: None,
         previous: false,
         tail_lines: None,
+        timestamps: false,
     }
 }
 

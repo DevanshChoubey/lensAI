@@ -11,6 +11,18 @@ pub struct LogLine {
     pub seq: u64,
     /// The line, with control characters other than tab removed (rule D5).
     pub text: String,
+    /// Which container wrote it and when, in the merged stream of a workload; `None` in the
+    /// stream of one container.
+    pub from: Option<LineFrom>,
+}
+
+/// Where a line of a workload's merged stream came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineFrom {
+    /// The index of its container in the stream's list of sources.
+    pub source: u16,
+    /// When the node recorded it, if the server said so.
+    pub at: Option<std::time::SystemTime>,
 }
 
 /// Removes every control character except tab (rule D5): log bytes are untrusted, and an escape
