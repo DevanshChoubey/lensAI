@@ -28,7 +28,6 @@ use {
     std::ffi::OsString,
     std::future::Future,
     std::path::{Path, PathBuf},
-    std::sync::Mutex,
     std::time::Duration,
 };
 
@@ -179,11 +178,6 @@ fn block<F: Future>(f: F) -> F::Output {
 #[cfg(unix)]
 mod unix {
     use super::*;
-    use std::os::unix::fs::PermissionsExt as _;
-
-    /// Writing an executable and running it at once can fail with ETXTBSY while another test's
-    /// fork holds the write handle; scripts are made one at a time.
-    static MAKING: Mutex<()> = Mutex::new(());
 
     fn scratch_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -199,12 +193,8 @@ mod unix {
 
     /// A `helm` that is a shell script.
     fn fake_helm(dir: &Path, body: &str) -> PathBuf {
-        let _guard = MAKING
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let path = dir.join("helm");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        crate::test_program::write(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     }
 

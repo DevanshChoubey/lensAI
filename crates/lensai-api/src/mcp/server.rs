@@ -128,7 +128,11 @@ mod tests {
         assert_eq!(dir.permissions().mode() & 0o777, 0o700);
         // A second server on the same path is refused while the first answers.
         assert!(matches!(bind(&path), Err(McpError::AlreadyRunning)));
-        drop(listener);
+        // The server goes away. Another test starting a child leaves a copy of the descriptor in
+        // it until its exec, so a drop alone does not end the listening; a shutdown does.
+        let gone = std::os::unix::net::UnixStream::from(std::os::fd::OwnedFd::from(listener));
+        let _refused_on_some_systems = gone.shutdown(std::net::Shutdown::Both);
+        drop(gone);
         // A socket left behind by a server that is gone is replaced.
         let again = bind(&path).unwrap();
         drop(again);

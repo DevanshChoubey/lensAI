@@ -222,14 +222,32 @@ impl Drop for Slot {
     }
 }
 
+/// A forward's loopback listener. Dropping it stops the listening itself, not only this
+/// process's descriptor: a child being started (helm, a shell) holds a copy of every descriptor
+/// until its `exec`, and through that copy the port would still accept after `Stopped` is shown.
+struct Loopback(TcpListener);
+
+#[cfg(unix)]
+impl Drop for Loopback {
+    fn drop(&mut self) {
+        use std::os::fd::AsFd as _;
+        // `shutdown` acts on the socket, whoever holds it. The standard library offers it on
+        // streams only, so the descriptor is viewed as one. Linux ends the listening. A system that
+        // refuses to shut down a listener (macOS is not checked) is left with the plain close.
+        if let Ok(socket) = self.0.as_fd().try_clone_to_owned() {
+            let _ = std::net::TcpStream::from(socket).shutdown(std::net::Shutdown::Both);
+        }
+    }
+}
+
 /// Binds the forward's loopback listener and records the address it holds. On failure the
 /// forward is already `Failed` and `None` comes back.
-async fn listen(shared: &Shared) -> Option<(TcpListener, SocketAddr)> {
+async fn listen(shared: &Shared) -> Option<(Loopback, SocketAddr)> {
     let target = &shared.request.target;
     // Only the loopback address is ever bound (never 0.0.0.0): a forward is for this machine.
     let wanted = SocketAddr::from((Ipv4Addr::LOCALHOST, shared.request.local_port.unwrap_or(0)));
     let listener = match TcpListener::bind(wanted).await {
-        Ok(listener) => listener,
+        Ok(listener) => Loopback(listener),
         Err(io) => {
             shared.set(ForwardState::Failed(error(
                 target,
@@ -239,7 +257,7 @@ async fn listen(shared: &Shared) -> Option<(TcpListener, SocketAddr)> {
             return None;
         }
     };
-    let Ok(local) = listener.local_addr() else {
+    let Ok(local) = listener.0.local_addr() else {
         shared.set(ForwardState::Failed(error(
             target,
             QueryErrorKind::Other,
@@ -290,7 +308,7 @@ async fn run(shared: Arc<Shared>, backend: Arc<dyn ClusterBackend>, recheck: Dur
                     }
                 }
             }
-            accepted = listener.accept() => {
+            accepted = listener.0.accept() => {
                 let Ok((stream, _from)) = accepted else { continue };
                 let Some(chosen) = pod.clone() else {
                     // Nothing to carry it to yet; closing is clearer than hanging.
@@ -336,4 +354,32 @@ pub(crate) fn check_request(request: &ForwardRequest) -> Option<QueryError> {
         None
     };
     problem.map(|message| error(target, QueryErrorKind::Other, message))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::os::fd::AsFd as _;
+
+    #[test]
+    fn a_dropped_listener_refuses_while_a_starting_child_still_holds_its_descriptor() {
+        // derived: rule A1 (`Stopped` says the port no longer accepts) and fork(2), read
+        // 2026-12-05: a child has a copy of every open descriptor until exec(2) closes the
+        // close-on-exec ones. The duplicate stands for that copy (the app starts helm, shells
+        // and AI tools while forwards run).
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let listener = Loopback(TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap());
+                let local = listener.0.local_addr().unwrap();
+                let in_the_child = listener.0.as_fd().try_clone_to_owned().unwrap();
+                assert!(std::net::TcpStream::connect(local).is_ok());
+                drop(listener);
+                let refused = std::net::TcpStream::connect(local).map_err(|e| e.kind());
+                assert_eq!(refused.err(), Some(std::io::ErrorKind::ConnectionRefused));
+                drop(in_the_child);
+            });
+    }
 }
