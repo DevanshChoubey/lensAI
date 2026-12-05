@@ -1,5 +1,6 @@
-//! The sidebar: the context header card, the "Go to" button and the kind navigation, as in the
-//! mock's `renderNav` (`design/mock/index.html`).
+//! The sidebar: the context header card, the "Go to" button, the Home and SRE twin links, the kind
+//! navigation and the foot with Settings and Theme, as in the mock's `renderNav`
+//! (`design/mock/index.html`; Wave 28 moved the links and the foot here from the cluster rail).
 //!
 //! Namespaces, Pods and (Wave 3) Deployments, Nodes, Events and Problems are real, and from Wave 4
 //! so are Overview, the fourteen generic lists, Secrets and Custom resources (the last three are
@@ -392,6 +393,8 @@ pub(super) enum SidebarAction {
     Switch(super::switcher::SwitcherPick),
     /// The Collapse or Expand button was clicked (U21).
     ToggleIcons,
+    /// Settings or Theme in the foot was clicked (Wave 28).
+    Foot(super::sidebar_links::FootAction),
 }
 
 /// What the sidebar draws besides the fixed navigation.
@@ -402,9 +405,12 @@ pub(super) struct SidebarState<'a> {
     pub counts: &'a BTreeMap<NavItem, super::chrome::NavCount>,
     /// The Problems count is not read yet: a shimmer pill, never a 0.
     pub problems_reading: bool,
+    /// The SRE twin link's count, as the engine gave it (Wave 28).
+    pub twin: Option<super::chrome::TwinCount>,
 }
 
 /// Draws the sidebar into `ui` (already inside its panel, 232 px, or 52 px in the icon layout).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn show(
     ui: &mut Ui,
     theme: &Theme,
@@ -417,6 +423,8 @@ pub(super) fn show(
     let palette = &theme.palette;
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing.y = 2.0;
+    // macOS: the system's buttons sit here, above the card (Wave 28).
+    super::window_frame::system_buttons_strip(ui);
     let card = if state.compact {
         compact_card(ui, theme, context)
     } else {
@@ -429,7 +437,11 @@ pub(super) fn show(
     if go_to_button(ui, palette, state.compact) {
         actions.push(SidebarAction::OpenPalette);
     }
+    super::sidebar_links::go_links(ui, palette, state.compact, state.twin.as_ref());
+    // The list scrolls; the foot stays pinned under it (`.nav-foot{position:sticky;bottom:0}`).
+    let foot_h = super::sidebar_links::foot_height(state.compact);
     ScrollArea::vertical()
+        .max_height((ui.available_height() - foot_h).max(0.0))
         .auto_shrink([false, false])
         .show(ui, |ui| {
             // The mock's nav rows are 28.8 px apart with no gap (`.nav a`).
@@ -463,6 +475,7 @@ pub(super) fn show(
                 actions.push(SidebarAction::ToggleIcons);
             }
         });
+    actions.extend(super::sidebar_links::foot(ui, theme, state.compact).map(SidebarAction::Foot));
     actions
 }
 
@@ -543,7 +556,7 @@ fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) -> eg
                                 .color(p.ink),
                         );
                         ui.label(
-                            RichText::new("Pick one in the rail")
+                            RichText::new("Alt+1 to Alt+9, or Ctrl K")
                                 .size(12.0)
                                 .color(p.ink_3),
                         );

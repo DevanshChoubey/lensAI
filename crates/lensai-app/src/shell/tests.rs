@@ -141,25 +141,51 @@ fn harness(fixture: Fixture) -> Harness<'static, Fixture> {
         )
 }
 
-#[test]
-fn rail_shows_every_context_with_its_health_in_words() {
-    let h = harness(Fixture::new());
-    // The accessible name of a tile is the mock's tooltip: `name: state[, protected]`.
-    h.get_by_label("kind-dev: not opened");
-    h.get_by_label("staging-eu: live");
-    h.get_by_label("prod-payments: live, protected");
-    h.get_by_label("edge-lab: signed out");
+/// Opens the switcher from the sidebar's card.
+fn open_switcher_by_card(h: &mut Harness<'static, Fixture>) {
+    h.get_by_label("Switch context (C)").click();
+    h.run_steps(2);
 }
 
+/// Whether the switcher's row for `context` holds a label `words` (paired by the label lying
+/// inside the row).
+fn row_holds(h: &Harness<'static, Fixture>, context: &str, words: &str) -> bool {
+    let row = h.get_by_label(&format!("Switch to {context}")).rect();
+    h.query_all_by_label(words)
+        .any(|n| row.contains_rect(n.rect()))
+}
+
+// Changed in Wave 28 (was `rail_shows_every_context_with_its_health_in_words`, over the rail's
+// tiles named `name: state[, protected]`). derived: Wave 28 mock, owner approved 2026-12-06: the
+// rail is gone and the switcher lists the contexts; each row says the state in words and, for a
+// protected context, ", protected" after where it runs (`place_line`, the mock's `sec`).
+#[test]
+fn the_switcher_shows_every_context_with_its_health_in_words() {
+    let mut h = harness(Fixture::new());
+    open_switcher_by_card(&mut h);
+    assert!(row_holds(&h, "kind-dev", "not opened"));
+    assert!(row_holds(&h, "staging-eu", "live"));
+    assert!(row_holds(&h, "prod-payments", "live"));
+    assert!(row_holds(
+        &h,
+        "prod-payments",
+        "api.prod.example.com, protected"
+    ));
+    assert!(row_holds(&h, "edge-lab", "signed out"));
+}
+
+// Changed in Wave 28 (the rail's tile was the marked one): derived: Wave 28 mock, owner approved
+// 2026-12-06: the switcher's row is the list now, and the open context's row is marked current.
 #[test]
 fn the_open_context_is_marked_current() {
-    let h = harness(Fixture::new());
-    let tile = h.get_by_label("staging-eu: live");
+    let mut h = harness(Fixture::new());
+    open_switcher_by_card(&mut h);
+    let row = h.get_by_label("Switch to staging-eu");
     assert_eq!(
-        tile.accesskit_node().toggled(),
+        row.accesskit_node().toggled(),
         Some(egui::accesskit::Toggled::True)
     );
-    let other = h.get_by_label("kind-dev: not opened");
+    let other = h.get_by_label("Switch to kind-dev");
     assert_eq!(
         other.accesskit_node().toggled(),
         Some(egui::accesskit::Toggled::False)
@@ -187,10 +213,13 @@ fn alt_9_with_four_contexts_selects_nothing() {
     assert_eq!(h.state().events, Vec::<ShellEvent>::new());
 }
 
+// Changed in Wave 28 (was `clicking_a_tile_selects_that_context`, the rail's tile). derived: Wave
+// 28 mock, owner approved 2026-12-06: a context is picked in the switcher the card opens.
 #[test]
-fn clicking_a_tile_selects_that_context() {
+fn clicking_a_switcher_row_selects_that_context() {
     let mut h = harness(Fixture::new());
-    h.get_by_label("edge-lab: signed out").click();
+    open_switcher_by_card(&mut h);
+    h.get_by_label("Switch to edge-lab").click();
     h.run();
     assert_eq!(
         h.state().events,

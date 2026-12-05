@@ -168,8 +168,6 @@ pub(crate) enum Change {
     CompactRows(bool),
     /// Reduce motion (Wave 18): Follow system, Reduce or Full motion.
     ReduceMotion(ReduceMotion),
-    /// Where the window buttons sit (Wave 22, Y4).
-    WindowButtons(lensai_core::WindowButtons),
     LockAfter(LockAfter),
     Provider(ProviderKind),
     Logs(LogsToModel),

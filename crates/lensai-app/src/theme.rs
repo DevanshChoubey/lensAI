@@ -59,7 +59,7 @@ const fn rgb(hex: u32) -> Color32 {
 pub struct Palette {
     /// True for the dark palette.
     pub dark: bool,
-    /// `--chrome`: window chrome (rail, sidebar, tab bar).
+    /// `--chrome`: window chrome (sidebar, tab bar).
     pub chrome: Color32,
     /// `--sheet`: working surfaces.
     pub sheet: Color32,

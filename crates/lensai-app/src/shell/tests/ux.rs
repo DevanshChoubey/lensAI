@@ -38,14 +38,15 @@ fn long_fixture(current: &str) -> Fixture {
 
 // derived: UXR-C1: the card names the context by its display name, never cut without a tooltip,
 // with a middle ellipsis for a name `ContextDisplay` does not recognise. The drawn form must keep
-// both ends ("team-a-…internal") and stay inside the 232 px sidebar (72 + 232 = 304).
+// both ends ("team-a-…internal") and stay inside the 232 px sidebar. Wave 28 removed the 72 px
+// rail before it (the bound was 72 + 232 = 304); it is now kittest's 8 px margin + 232 = 240.
 #[test]
 fn the_sidebar_card_cuts_a_long_name_in_the_middle_and_stays_in_the_card() {
     let h = harness(long_fixture(UNPARSED));
     // The card's name is the first label that starts like the name and was cut.
     let node = h
         .query_all_by_label_contains("team-a")
-        .filter(|n| n.rect().left() < 304.0)
+        .filter(|n| n.rect().left() < 240.0)
         .find(|n| {
             n.accesskit_node()
                 .value()
@@ -56,7 +57,7 @@ fn the_sidebar_card_cuts_a_long_name_in_the_middle_and_stays_in_the_card() {
     assert!(shown.contains('\u{2026}'), "{shown}");
     assert!(shown.starts_with("team-a"), "{shown}");
     assert!(shown.ends_with("internal"), "{shown}");
-    assert!(node.rect().right() <= 304.0, "{:?}", node.rect());
+    assert!(node.rect().right() <= 240.0, "{:?}", node.rect());
 }
 
 // derived: Wave 20 N7 (approved mock): the context chip by the field is gone, so the cut name it
@@ -103,15 +104,26 @@ fn rail_tiles_carry_labels_that_tell_contexts_apart() {
 
 // derived: UXR-C4: with a dozen contexts the tiles scroll between Home and the bottom group, which
 // stays on screen, and the current context is scrolled into view. The window is 700 px high.
+// Changed in Wave 28 (was `the_rail_scrolls_its_tiles_keeps_settings_and_shows_the_current_one`):
+// derived: Wave 28 mock, owner approved 2026-12-06: the rail and its tiles are gone; Settings sits
+// in the sidebar's foot, pinned to the bottom (`.nav-foot{position:sticky;bottom:0}`), so it stays
+// on screen with a dozen contexts, and the current context is the one the card names.
 #[test]
-fn the_rail_scrolls_its_tiles_keeps_settings_and_shows_the_current_one() {
+fn a_dozen_contexts_keep_settings_on_screen_and_the_card_names_the_current_one() {
     let mut h = harness(long_fixture(UNPARSED));
     h.run_steps(3);
     let settings = h.get_by_label("Settings").rect();
     assert!(settings.bottom() <= 700.0, "{settings:?}");
-    let tile = h.get_by_label(&format!("{UNPARSED}: not opened")).rect();
-    assert!(tile.bottom() <= settings.top(), "{tile:?} vs {settings:?}");
-    assert!(tile.top() >= 0.0, "{tile:?}");
+    let card = h.get_by_label("Switch context (C)").rect();
+    assert!(
+        card.top() >= 0.0 && card.bottom() <= settings.top(),
+        "{card:?}"
+    );
+    assert!(
+        h.query_all_by_label_contains("team-a")
+            .any(|n| card.contains_rect(n.rect())),
+        "the card names the current context"
+    );
 }
 
 // derived: UXR-C3 and the mock's `ctxsw` menu: clicking the card opens "Switch context", whose rows

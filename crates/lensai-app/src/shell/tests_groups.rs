@@ -68,8 +68,9 @@ fn harness(fixture: Fixture, width: f32) -> Harness<'static, Fixture> {
                 if !crate::test_support::ready(ui.ctx()) {
                     return;
                 }
-                // The widths below are worked out for buttons in the rail, on every platform.
-                window_frame::publish_buttons(ui.ctx(), lensai_core::WindowButtons::Left);
+                // The widths below are worked out for a bar with no window buttons in it, on every
+                // platform: macOS's frame, whose system draws its own buttons (Wave 28).
+                window_frame::publish_platform(ui.ctx(), window_frame::Platform::MacOs);
                 let view = ShellView {
                     contexts: &f.contexts,
                     current: f.current.as_ref(),

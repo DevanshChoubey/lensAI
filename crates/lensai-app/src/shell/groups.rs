@@ -3,7 +3,7 @@
 //! context's set is `Shell::tabs`, the others are in `Shell::sets`.
 //!
 //! The app owns which context is on show. A click on another group's tab or label asks for that
-//! context with [`ShellEvent::ContextSelected`], as the rail does, and the shell follows the
+//! context with [`ShellEvent::ContextSelected`], as the switcher does, and the shell follows the
 //! app's answer (`sync_context`), so the sidebar, the switcher, the protected strip and the
 //! status bar follow the tab with nothing extra.
 //!
@@ -11,7 +11,6 @@
 //! right-click menus of Wave 22) opens and closes tabs on a given context through them. Each
 //! returns the events the app must act on.
 
-use super::rail::RailAction;
 use super::sidebar::NavItem;
 use super::tab_set::{Closing, TabSet};
 use super::tabs::{GroupBar, GroupLabel, Routed, TabAction};
@@ -66,7 +65,7 @@ impl Shell {
         }
     }
 
-    /// Shows `context` at its last used tab (clicking its tile in the rail or its group label,
+    /// Shows `context` at its last used tab (picking it in the switcher or clicking its group label,
     /// X3). A context with no tab gets its Overview in a new group.
     pub fn show_context(&mut self, context: &ContextId) -> Vec<ShellEvent> {
         let mut events = Vec::new();
@@ -115,17 +114,6 @@ impl Shell {
     /// Pins or unpins `item` in `context`'s group.
     pub fn toggle_pin_in(&mut self, context: &ContextId, item: NavItem) -> Vec<ShellEvent> {
         self.run_in(context, TabAction::TogglePin(item.into()))
-    }
-
-    /// Carries out what the rail asked for.
-    pub(super) fn apply_rail(&mut self, action: RailAction, events: &mut Vec<ShellEvent>) {
-        match action {
-            RailAction::Event(event) => events.push(event),
-            RailAction::OverviewTab(id) => {
-                events.extend(self.open_in_new_tab(&id, NavItem::Overview));
-            }
-            RailAction::CloseTabs(id) => events.extend(self.close_context_tabs(&id)),
-        }
     }
 
     fn run_in(&mut self, context: &ContextId, action: TabAction) -> Vec<ShellEvent> {

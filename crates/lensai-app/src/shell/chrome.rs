@@ -64,6 +64,37 @@ pub struct Frame {
     pub hide_sidebar: bool,
     /// The counts the sidebar shows, by entry. Problems is the shell's own badge.
     pub counts: Vec<(NavItem, NavCount)>,
+    /// The SRE twin link's count (Wave 28): the engine's open incidents, `None` while the twin
+    /// has not been started (nothing has been checked, so no figure is drawn).
+    pub twin: Option<TwinCount>,
+}
+
+/// The SRE twin link's count, as `Api::twin_status` gave it (rule C5: the shell counts nothing).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TwinCount {
+    /// Open incidents and how many of them are high severity.
+    pub open: lensai_core::OpenCount,
+    /// The twin is paused: the figure is kept but never drawn red (the mock's `idleTw()`).
+    pub paused: bool,
+}
+
+impl TwinCount {
+    /// Whether the figure is drawn red: an open incident is high severity and the twin is not
+    /// paused (Wave 28: "red when an incident is high severity").
+    pub const fn is_bad(&self) -> bool {
+        self.open.high > 0 && !self.paused
+    }
+
+    /// The tooltip and accessible name: "6 open incidents, 1 high severity".
+    pub fn words(&self) -> String {
+        let total = self.open.total;
+        let noun = if total == 1 { "incident" } else { "incidents" };
+        let paused = if self.paused { ", twin paused" } else { "" };
+        match self.open.high {
+            0 => format!("{total} open {noun}{paused}"),
+            high => format!("{total} open {noun}, {high} high severity{paused}"),
+        }
+    }
 }
 
 fn frame_id() -> Id {

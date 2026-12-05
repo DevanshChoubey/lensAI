@@ -10,7 +10,7 @@ use crate::tick::tick;
 use egui::{Color32, RichText, Ui};
 use lensai_core::{
     ActionRisk, Density, LockState, ReduceMotion, TextSize, Theme as ThemeChoice, WatchReconnect,
-    WatchReconnectEffect, WindowButtons,
+    WatchReconnectEffect,
 };
 
 fn swatch_for(choice: ThemeChoice) -> Swatch {
@@ -84,38 +84,6 @@ pub(super) fn appearance(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec
         },
     );
     reduce_motion(ui, view, actions);
-    window_buttons(ui, view, actions);
-}
-
-/// "Window buttons" (Wave 22, Y4): Left (in the rail) or Right (end of the top bar). Where the
-/// system draws the buttons (macOS) the choice is off and the row says so.
-fn window_buttons(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<Action>) {
-    let s = view.settings;
-    let theme = view.theme;
-    let system = !crate::shell::window_frame::Platform::current().app_draws_frame();
-    let off: &[(WindowButtons, &'static str)] = if system {
-        &[
-            (WindowButtons::Left, "macOS draws its own window buttons"),
-            (WindowButtons::Right, "macOS draws its own window buttons"),
-        ]
-    } else {
-        &[]
-    };
-    row(
-        ui,
-        theme,
-        "Window buttons",
-        "Where close, minimise and maximise sit: three dots at the top of the rail, or round \
-         buttons at the end of the top bar.",
-        |ui| {
-            if let Some(choice) =
-                widgets::seg::<WindowButtons>(ui, theme, Some(s.window_buttons), off, None)
-                && choice != s.window_buttons
-            {
-                actions.push(Action::Set(Change::WindowButtons(choice)));
-            }
-        },
-    );
 }
 
 /// "Reduce motion" (Wave 18, owner decision 3): Follow system, Reduce, Full motion, the words

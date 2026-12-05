@@ -39,7 +39,7 @@ pub enum Action {
     OpenKeymap,
     /// Switch between the light and the dark theme.
     ToggleTheme,
-    /// Open the context at this position of the rail (0 is the first).
+    /// Open the context at this position of the list (0 is the first).
     SwitchContext(u8),
     /// Go to a screen.
     Go(NavItem),

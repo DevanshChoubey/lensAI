@@ -1,12 +1,12 @@
-//! The tools at the right end of the top bar: search, the terminal, the assistant and (when they are
-//! set to the right) the window buttons.
+//! The tools at the right end of the top bar: search, the terminal, the assistant and (where the app
+//! draws them) the window buttons' pill.
 
 use super::tabs::TabAction;
 use super::{bar, window_frame};
 use crate::theme::{Theme, icons};
 use egui::{Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType};
 
-/// The window buttons (when they are set to the right), the assistant and terminal icons and the
+/// The window buttons' pill (Linux and Windows), the assistant and terminal icons and the
 /// search button, drawn from the right edge inwards: the assistant first, so the terminal sits at
 /// its left (the mock's order).
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
@@ -18,6 +18,10 @@ pub(super) fn right_tools(
 ) {
     ui.spacing_mut().item_spacing.x = 6.0;
     window_frame::right_buttons(ui, theme);
+    if window_frame::buttons_at_right(ui.ctx()) {
+        // `.wctl-r{margin-left:8px}`: 2 more than the tools' own gap.
+        ui.add_space(2.0);
+    }
     let assistant = (icons::SPARKLE, "Assistant (Ctrl+I)", "Assistant");
     if tool(ui, theme, assistant, assistant_open).clicked() {
         actions.push(TabAction::Assistant);
@@ -28,7 +32,7 @@ pub(super) fn right_tools(
     }
     let p = &theme.palette;
     // `.find-btn`: the icon and the key; the words are its tooltip and name. A narrow window with
-    // the window buttons on this side has no room for the key.
+    // the window buttons' pill has no room for the key.
     let keyed = !bar::compact(ui.ctx()) || !window_frame::buttons_at_right(ui.ctx());
     let width = if keyed { 84.0 } else { 30.0 };
     let (rect, search) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());

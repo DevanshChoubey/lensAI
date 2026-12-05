@@ -266,9 +266,12 @@ fn a_namespaces_menu_scopes_or_opens_it() {
     assert_eq!(running(&mut h).scope, wanted);
 }
 
-// Sidebar item, tab and rail tile.
+// Sidebar item and tab. Changed in Wave 28 (was `sidebar_tabs_and_rail_have_their_menus`; its end
+// opened the rail tile's menu and chose "Open Overview in new tab" for prod-payments). derived:
+// Wave 28 mock, owner approved 2026-12-06: the rail and its tiles are gone, and no other cluster
+// list is drawn, so the tile's menu went with it.
 #[test]
-fn sidebar_tabs_and_rail_have_their_menus() {
+fn sidebar_and_tabs_have_their_menus() {
     let mut h = staging();
     menu(&mut h, "Services");
     choose(&mut h, "Open in new tab");
@@ -290,19 +293,6 @@ fn sidebar_tabs_and_rail_have_their_menus() {
     }
     choose(&mut h, "Close all staging-eu tabs");
     assert_eq!(running(&mut h).shell.tabs(), []);
-    let tile = h
-        .get_all_by_role(egui::accesskit::Role::Button)
-        .find_map(|n| {
-            n.accesskit_node()
-                .label()
-                .filter(|l| l.contains("prod-payments"))
-        })
-        .expect("the tile");
-    menu(&mut h, &tile);
-    choose(&mut h, "Open Overview in new tab");
-    let r = running(&mut h);
-    assert_eq!(r.current, Some(id("prod-payments")));
-    assert_eq!(r.shell.tabs(), [NavItem::Overview]);
 }
 
 // Y7: the hand over what acts, the arrow over a control that is off, over plain text and over the
@@ -325,7 +315,8 @@ fn the_hand_shows_over_what_acts_and_nowhere_else() {
         };
         assert_eq!(cursor(&mut h, pos), CursorIcon::PointingHand, "{acts}");
     }
-    let home = at(&h, "Home");
+    // Wave 28: Home moved from the rail to the sidebar, still off (no Home screen yet).
+    let home = at(&h, "Home, across clusters");
     assert_eq!(cursor(&mut h, home), CursorIcon::Default, "Home is off");
     let text = at(&h, "Status: staging-eu");
     assert_eq!(cursor(&mut h, text), CursorIcon::Default, "plain text");

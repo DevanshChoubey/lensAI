@@ -27,80 +27,86 @@ fn press(harness: &Harness<'_, ()>, at: Pos2) {
     }
 }
 
-fn rail_harness(buttons: Option<WindowButtons>) -> Harness<'static, ()> {
-    let theme = Theme::light();
+/// The top of a sidebar 72 px wide drawn for `platform`, with a label under the strip.
+fn strip_harness(platform: Platform) -> Harness<'static, ()> {
     let mut harness = Harness::builder()
         .with_size(Vec2::new(72.0, 200.0))
         .build_ui(move |ui| {
-            if let Some(b) = buttons {
-                publish_buttons(ui.ctx(), b);
-            }
-            rail_dots(ui);
-            let _ = &theme;
+            publish_platform(ui.ctx(), platform);
+            system_buttons_strip(ui);
+            ui.label("card");
         });
     harness.run();
     harness
 }
 
-// provenance: derived from Wave 22 Y4: three dots, each with a name; clicking one asks the
-// window to close, minimise or maximise. Read from egui's viewport output of that frame.
+// Changed in Wave 28 (was `clicking_a_dot_sends_its_command`, the rail's three dots).
+// derived: Wave 28 mock, owner approved 2026-12-06: the rail and its dots are gone; macOS keeps the
+// system's own buttons at the top left of the sidebar, so the app draws none there and leaves
+// their 34 px strip (`.nav .wctl`) free above the card.
 #[test]
-fn clicking_a_dot_sends_its_command() {
-    for (name, command) in [
-        ("Close", ViewportCommand::Close),
-        ("Minimise", ViewportCommand::Minimized(true)),
-        ("Maximise", ViewportCommand::Maximized(true)),
-    ] {
-        let mut harness = rail_harness(Some(WindowButtons::Left));
-        harness.get_by_label(name).click();
-        harness.step();
-        assert_eq!(commands(&harness), vec![command], "{name}");
+fn on_macos_the_sidebar_top_is_left_to_the_system_buttons() {
+    let harness = strip_harness(Platform::MacOs);
+    for name in ["Close", "Minimise", "Maximise"] {
+        assert!(harness.query_by_label(name).is_none(), "{name}");
+    }
+    assert!(harness.get_by_label("card").rect().top() >= SYSTEM_STRIP_H);
+}
+
+// Changed in Wave 28 (was `the_rail_has_no_dots_when_the_buttons_are_set_to_the_right`).
+// derived: Wave 28 mock, owner approved 2026-12-06: Linux and Windows draw their buttons in the
+// pill at the right, so the sidebar's top takes no strip and draws no button.
+#[test]
+fn on_linux_and_windows_the_sidebar_top_takes_no_strip() {
+    for platform in [Platform::Linux, Platform::Windows] {
+        let harness = strip_harness(platform);
+        assert!(harness.query_by_label("Close").is_none(), "{platform:?}");
+        assert!(
+            harness.get_by_label("card").rect().top() < SYSTEM_STRIP_H,
+            "{platform:?}"
+        );
     }
 }
 
-// provenance: derived from Wave 22 Y4: "Right" puts the three buttons at the end of the bar
-// and leaves the rail without dots; the rail's strip is then not taken.
-#[test]
-fn the_rail_has_no_dots_when_the_buttons_are_set_to_the_right() {
-    let harness = rail_harness(Some(WindowButtons::Right));
-    assert!(harness.query_by_label("Close").is_none());
-    assert!(harness.query_by_label("Minimise").is_none());
-}
-
-fn right_harness(buttons: WindowButtons) -> Harness<'static, ()> {
+fn right_harness(platform: Platform) -> Harness<'static, ()> {
     let theme = Theme::light();
     let mut harness = Harness::builder()
         .with_size(Vec2::new(300.0, 60.0))
         .build_ui(move |ui| {
-            publish_buttons(ui.ctx(), buttons);
+            publish_platform(ui.ctx(), platform);
             ui.horizontal(|ui| right_buttons(ui, &theme));
         });
     harness.run();
     harness
 }
 
-// provenance: derived from Wave 22 Y4 (mock `.wctl-r`): minimise, maximise and close as
-// round 30 px buttons; each click sends its command.
+// provenance: derived from Wave 22 Y4: each click sends its command. Changed in Wave 28 (the size
+// was 30 px round buttons, `.wctl-r button{width:30px;height:30px}`): derived: Wave 28 mock, owner
+// approved 2026-12-06, `body.w28 .wctl-r button{width:34px;height:28px}` in one pill.
 #[test]
-fn clicking_a_right_button_sends_its_command_and_each_is_30_px() {
+fn clicking_a_pill_button_sends_its_command_and_each_is_34_by_28() {
     for (name, command) in [
         ("Close", ViewportCommand::Close),
         ("Minimise", ViewportCommand::Minimized(true)),
         ("Maximise", ViewportCommand::Maximized(true)),
     ] {
-        let mut harness = right_harness(WindowButtons::Right);
+        let mut harness = right_harness(Platform::Linux);
         let node = harness.get_by_label(name);
         let bounds = node.accesskit_node().raw_bounds().expect("bounds");
-        assert!(((bounds.x1 - bounds.x0) - 30.0).abs() < 0.5, "{name}");
+        assert!(((bounds.x1 - bounds.x0) - 34.0).abs() < 0.5, "{name}");
+        assert!(((bounds.y1 - bounds.y0) - 28.0).abs() < 0.5, "{name}");
         node.click();
         harness.step();
         assert_eq!(commands(&harness), vec![command], "{name}");
     }
 }
 
+// Changed in Wave 28 (was `no_right_buttons_when_the_buttons_are_set_to_the_left`): the setting no
+// longer moves the buttons. derived: Wave 28 mock, owner approved 2026-12-06: only macOS, whose
+// system draws its own buttons, has no pill.
 #[test]
-fn no_right_buttons_when_the_buttons_are_set_to_the_left() {
-    let harness = right_harness(WindowButtons::Left);
+fn no_pill_on_macos() {
+    let harness = right_harness(Platform::MacOs);
     assert!(harness.query_by_label("Close").is_none());
 }
 

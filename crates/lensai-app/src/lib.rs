@@ -3,7 +3,7 @@
 //! crates).
 //!
 //! - [`theme`]: tokens, fonts and icons from the mock.
-//! - [`shell`]: rail, sidebar, tab bar, scope chips and the freshness line.
+//! - [`shell`]: sidebar, tab bar, scope chips and the freshness line.
 //! - [`screens`]: the Namespaces and Pods lists and the states they share.
 //! - [`confirm`]: the confirmation dialog for cluster-changing actions.
 //! - [`keymap`]: the one table of key bindings, and the `?` overlay and hint bar drawn from it.

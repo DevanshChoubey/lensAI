@@ -193,7 +193,7 @@ fn button(ui: &mut Ui, theme: &Theme, label: &str, target: &str, enabled: bool) 
     response
 }
 
-/// The name of the context a forward belongs to, as the rail lists it, else its id.
+/// The name of the context a forward belongs to, as the switcher lists it, else its id.
 fn context_name<'a>(ctx: &'a ContentCtx<'_>, id: &'a str) -> &'a str {
     ctx.view
         .contexts

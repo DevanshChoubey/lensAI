@@ -2,7 +2,7 @@
 //!
 //! A [`Session`] is the context's own lists (namespaces, pods, deployments, nodes, events), what
 //! is worked out from them and the namespace scope they were started for. Leaving a context parks
-//! its session, whole: while it is parked nothing on screen reads it but the rail's ring. It keeps
+//! its session, whole: while it is parked nothing on screen reads it but the switcher's health words. It keeps
 //! watching for [`PAUSE_AFTER`]; then it is dropped, which cancels its watches (rule D4): the
 //! context is paused. Showing a context takes its session back, or starts a new one when it has
 //! none (it was paused, or never opened). A context with no open tab keeps no session.

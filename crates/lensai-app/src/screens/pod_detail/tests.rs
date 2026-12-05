@@ -756,7 +756,7 @@ fn switching_context_closes_the_detail_and_drops_the_events_watch() {
         "the watch runs while the detail is shown"
     );
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num1);
-    wait_until(&mut h, "kind-dev", |h| has_label(h, "kind-dev: live"));
+    crate::app::tests::wait_ring(&mut h, "kind-dev", "live"); // Wave 28: was the rail's tile
     assert_eq!(h.state().open_detail(), None);
     wait_until(&mut h, "the watch to stop", |_| {
         dropped.load(Ordering::SeqCst)

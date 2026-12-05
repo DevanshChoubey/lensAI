@@ -16,8 +16,12 @@ use lensai_core::{Settings, WindowButtons};
 type H = Harness<'static, App>;
 
 const SIZE: egui::Vec2 = vec2(1440.0, 900.0);
-/// Empty space in the bar: right of two tabs, left of the namespace field.
-const EMPTY: Pos2 = Pos2::new(760.0, 23.0);
+/// Empty space in the bar: right of two tabs, left of the namespace field. Changed in Wave 28 (was
+/// x 760): derived: Wave 28 mock, owner approved 2026-12-06: the 72 px rail is gone, so the tabs,
+/// drawn from the bar's left, end 72 px further left (the two tabs end near x 521, the bar starting
+/// at the 232 px sidebar), while the field, drawn from the right, now starts near x 755, left of
+/// the wider pill. x 640 lies between them.
+const EMPTY: Pos2 = Pos2::new(640.0, 23.0);
 
 /// The app drawn to the window's edges, as `eframe` draws it (kittest's own ui has a margin).
 fn flush(app: App) -> H {

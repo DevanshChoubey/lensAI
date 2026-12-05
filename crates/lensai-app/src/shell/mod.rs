@@ -1,5 +1,7 @@
-//! The window shell: rail (72 px), sidebar (232 px) and the main sheet with its tab bar and a
-//! content slot (`.win` in `design/mock/index.html`, the design contract, rule F5).
+//! The window shell: the sidebar (232 px) and the main sheet with its tab bar and a content slot
+//! (`.win` in `design/mock/index.html`, the design contract, rule F5). Wave 28 removed the cluster
+//! rail: clusters are switched with the sidebar's card (and C), Alt+1 to Alt+9, Ctrl K and the
+//! grouped tabs.
 //!
 //! The shell draws and reports. It owns only what is purely about the chrome (open tabs, collapsed
 //! nav groups). The app owns everything else: which context is open, the namespace scope, and the
@@ -26,9 +28,9 @@ mod object_tabs;
 mod ops_nav;
 pub(crate) mod parts;
 mod protected_strip;
-mod rail;
 mod scope;
 mod sidebar;
+mod sidebar_links;
 mod status;
 mod switcher;
 mod tab_fit;
@@ -76,7 +78,7 @@ use std::time::SystemTime;
 /// What the user did in the shell. The app reacts; the shell has already updated its own tabs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShellEvent {
-    /// A context tile was clicked, or Alt+1 to Alt+9 was pressed. The app opens it, drops the
+    /// A context was picked in the switcher or the palette, or Alt+1 to Alt+9 was pressed. The app opens it, drops the
     /// old context's watches and resets the scope.
     ContextSelected(ContextId),
     /// A namespace was picked in the scope chip. The app restarts the namespaced watches.
@@ -85,15 +87,15 @@ pub enum ShellEvent {
     NavSelected(NavItem),
     /// A tab was closed.
     TabClosed(NavItem),
-    /// The Theme item was clicked.
+    /// The Theme button at the sidebar's foot was clicked.
     ThemeToggled,
     /// The "Go to" row or the search box was clicked: the app opens the palette.
     PaletteRequested,
     /// The terminal icon in the tab bar was clicked: show or hide the dock.
     DockToggled,
-    /// The Assistant item (rail) or icon (tab bar) was clicked: show or hide the panel.
+    /// The Assistant icon in the top bar was clicked: show or hide the panel.
     AssistantToggled,
-    /// The Settings item in the rail was clicked.
+    /// Settings at the sidebar's foot, or the switcher's "Manage connections", was clicked.
     SettingsRequested,
     /// Refresh or Reconnect was asked for (a freshness line's button, the status bar, F5): the app
     /// restarts the open context's watches (UXR-F1, F3).
@@ -119,7 +121,7 @@ impl ShellEvent {
     }
 }
 
-/// One context as the rail, sidebar and chips draw it. The app builds these from
+/// One context as the sidebar, the switcher and the tab groups draw it. The app builds these from
 /// [`ContextInfo`], its [`ContextDisplay`] (names, letters and colour slot, all worked out in
 /// `lensai-core`, rule C5) and the ring status it worked out with [`rail_status`].
 #[derive(Debug, Clone, PartialEq)]
@@ -133,7 +135,8 @@ pub struct ContextView {
     /// Two letters for the badge, from [`ContextView::name`] (told apart from the other listed
     /// contexts' by `lensai_core::assign_rail_labels` when built with [`context_views_of`]).
     pub short: String,
-    /// The label under the rail tile (UXR-C2), from `lensai_core::assign_rail_labels`.
+    /// The short label `lensai_core::assign_rail_labels` gives it (UXR-C2), told apart from the
+    /// other listed contexts'.
     pub rail: String,
     /// Its colour (from `theme::CONTEXT_COLORS`, by the slot `lensai-core` assigned).
     pub color: Color32,
@@ -142,7 +145,7 @@ pub struct ContextView {
     pub place: String,
     /// The API server's host and port, for the sidebar card.
     pub server_host: String,
-    /// Whether it is a protected context (lock on the tile, typed confirmations later).
+    /// Whether it is a protected context (lock on the card, typed confirmations later).
     pub protected: bool,
     /// The health ring and its words.
     pub status: RailStatus,
@@ -380,27 +383,6 @@ impl Shell {
             .current
             .and_then(|id| view.contexts.iter().find(|c| &c.id == id));
 
-        egui::Panel::left("shell-rail")
-            .exact_size(72.0)
-            .resizable(false)
-            .frame(
-                Frame::new()
-                    .fill(theme.palette.chrome)
-                    .inner_margin(Margin {
-                        top: 10,
-                        bottom: 8,
-                        left: 0,
-                        right: 0,
-                    }),
-            )
-            .show(ui, |ui| {
-                let tabs = |id: &ContextId| self.tabs_in(id).len();
-                let actions = rail::show(ui, &theme, view.contexts, view.current, &tabs);
-                for action in actions {
-                    self.apply_rail(action, &mut events);
-                }
-            });
-
         let frame = chrome::current(ui.ctx());
         if !frame.hide_sidebar {
             self.sidebar_panel(ui, &theme, view, current_view, &frame, &mut events);
@@ -450,6 +432,7 @@ impl Shell {
             compact: icons,
             counts: &counts,
             problems_reading: matches!(self.problems, ProblemsBadge::Reading),
+            twin: frame.twin,
         };
         egui::Panel::left("shell-sidebar")
             .exact_size(width)
@@ -460,7 +443,8 @@ impl Shell {
                     .fill(theme.palette.chrome)
                     .inner_margin(Margin {
                         top: 10,
-                        bottom: 16,
+                        // The foot keeps its own 10 px under its buttons (`.nav{padding-bottom:0}`).
+                        bottom: 0,
                         left: 4,
                         right: if icons { 6 } else { 10 },
                     }),
@@ -491,10 +475,14 @@ impl Shell {
             sidebar::SidebarAction::Switch(switcher::SwitcherPick::Context(id)) => {
                 events.push(ShellEvent::ContextSelected(id));
             }
-            sidebar::SidebarAction::Switch(switcher::SwitcherPick::Manage) => {
+            sidebar::SidebarAction::Switch(switcher::SwitcherPick::Manage)
+            | sidebar::SidebarAction::Foot(sidebar_links::FootAction::Settings) => {
                 events.push(ShellEvent::SettingsRequested);
             }
             sidebar::SidebarAction::ToggleIcons => self.sidebar = self.sidebar.toggled(),
+            sidebar::SidebarAction::Foot(sidebar_links::FootAction::Theme) => {
+                events.push(ShellEvent::ThemeToggled);
+            }
             sidebar::SidebarAction::ToggleGroup(group) => {
                 if !self.collapsed.remove(group) {
                     self.collapsed.insert(group);
@@ -529,3 +517,5 @@ mod tests_parts;
 mod tests_tabs;
 #[cfg(test)]
 mod tests_w19;
+#[cfg(test)]
+mod tests_w28;

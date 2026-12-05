@@ -152,14 +152,18 @@ fn problems_with_no_count_draws_none() {
 }
 
 // U11: "Home and Settings drop the cluster sidebar".
+// Changed in Wave 28 (was `home_and_settings_drop_the_sidebar_but_keep_the_rail`, whose last line
+// found the rail's tile `staging-eu: not opened`). derived: Wave 28 mock, owner approved
+// 2026-12-06: the rail is gone; with the sidebar dropped the bar's search (Ctrl K) is still drawn,
+// and it lists the contexts.
 #[test]
-fn home_and_settings_drop_the_sidebar_but_keep_the_rail() {
+fn home_and_settings_drop_the_sidebar_and_keep_the_bar_search() {
     let mut rig = Rig::new();
     rig.frame.hide_sidebar = true;
     let h = harness(rig);
     assert!(h.query_by_label("Switch context (C)").is_none());
     assert!(h.query_by_label("Pods").is_none());
-    h.get_by_label("staging-eu: not opened");
+    h.get_by_label("Search pods, kinds, commands");
 }
 
 #[test]
@@ -223,6 +227,9 @@ fn the_icon_sidebar_keeps_the_red_count_in_the_name() {
 }
 
 // U21: the icon column is 52 px wide, the mock's `grid-template-columns:72px 52px 1fr`.
+// Changed in Wave 28 (the row started right of the 72 px rail): derived: Wave 28 mock, owner
+// approved 2026-12-06: the rail is gone, so the 52 px column is the window's first; inside
+// kittest's 8 px margin a row lies within 8..60.
 #[test]
 fn the_icon_sidebar_is_52_points_wide() {
     let mut rig = Rig::new();
@@ -230,7 +237,8 @@ fn the_icon_sidebar_is_52_points_wide() {
     let h = harness(rig);
     let rect = h.get_by_label("Pods").rect();
     assert!(rect.width() < 52.0, "a row is {} wide", rect.width());
-    assert!(rect.left() >= 72.0, "a row starts right of the rail");
+    assert!(rect.left() >= 8.0, "a row starts inside the window");
+    assert!(rect.right() <= 60.0, "a row ends inside the 52 px column");
 }
 
 // U28: "Tab and dock-tab x get 24 px hit areas".
