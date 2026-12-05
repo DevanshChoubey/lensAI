@@ -29,7 +29,7 @@ use cards::{empty_card, failed_card, failure_banner, state_pill};
 use egui::scroll_area::ScrollAreaOutput;
 use egui::{Align, Frame, Layout, Margin, RichText, ScrollArea, Stroke, Ui, vec2};
 use filter::{Filter, Toggle};
-use lensai_api::{Api, DEFAULT_LOG_CAPACITY, LogRequest, LogStream, WorkloadLogs};
+use lensai_api::{Api, DEFAULT_LOG_CAPACITY, LogRead, LogRequest, LogStream, WorkloadLogs};
 use lensai_core::{ObjectRef, StreamState};
 pub(crate) use page::LogsPage;
 use rows::{ROW_HEIGHT, draw_row};
@@ -87,6 +87,9 @@ pub(super) struct LogsView {
     /// The row whose JSON is opened under it.
     open: Option<u64>,
     seen_generation: Option<u64>,
+    /// The stream's state as of the read that gave the buffer its lines, so the end is never
+    /// drawn before the lines sent before it (rule A2).
+    state: StreamState,
     buffer: Buffer,
     filter: Filter,
     filter_text: String,
@@ -140,8 +143,10 @@ impl LogsView {
             tail_lines: Some(TAIL_LINES),
             timestamps: false,
         };
+        let stream = source(&request);
         Self {
-            stream: source(&request),
+            state: stream.lines().state(),
+            stream,
             workload: None,
             open: None,
             request,
@@ -180,7 +185,7 @@ impl LogsView {
     #[cfg(test)]
     /// Where the stream is in its life.
     pub(super) fn stream_state(&self) -> StreamState {
-        self.stream.lines().state()
+        self.state.clone()
     }
 
     /// Stops the stream and starts another for `container` and `previous`. What was held belongs
@@ -195,6 +200,7 @@ impl LogsView {
     /// Reads `source` from its start. What is on screen was the old one's.
     fn begin(&mut self, api: &Api, source: Source) {
         let look = self.buffer.look().clone();
+        self.state = source.lines().state();
         self.stream = source;
         self.open = None;
         self.seen_generation = None;
@@ -213,7 +219,14 @@ impl LogsView {
             return;
         }
         self.seen_generation = Some(generation);
-        let (lines, dropped) = self.stream.lines().lines_after(self.buffer.last_seq());
+        // Lines and state in one read: a line and the end arriving between two reads would show
+        // "Stream ended" a frame before that line.
+        let LogRead {
+            lines,
+            dropped,
+            state,
+        } = self.stream.lines().read_after(self.buffer.last_seq());
+        self.state = state;
         self.follow_sources();
         if lines.is_empty() && dropped == 0 {
             return;
@@ -270,7 +283,7 @@ impl LogsView {
         {
             self.toggle_json();
         }
-        let state = self.stream.lines().state();
+        let state = self.state.clone();
         let p = cx.theme.palette;
         let margin = Margin::symmetric(24, 0);
         Frame::new().inner_margin(margin).show(ui, |ui| {
@@ -704,5 +717,7 @@ fn dropped_words(n: u64) -> String {
 mod tests;
 #[cfg(test)]
 mod tests_detail;
+#[cfg(test)]
+mod tests_race;
 #[cfg(test)]
 mod tests_w18;

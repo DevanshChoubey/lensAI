@@ -42,10 +42,38 @@ struct Inner {
     notice: Option<LogNotice>,
 }
 
+/// One read of a stream: the lines after a `seq`, how many were dropped before them, and the
+/// stream's state at that same moment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogRead {
+    /// The lines after the `seq` asked for that are still held, oldest first.
+    pub lines: Vec<Arc<LogLine>>,
+    /// How many lines after that `seq` were dropped before the first one returned.
+    pub dropped: u64,
+    /// Where the stream was in its life when the lines were read.
+    pub state: StreamState,
+}
+
+/// The lines of `inner` after `seq` that are still held, and how many after `seq` were dropped.
+fn held_after(inner: &Inner, seq: u64) -> (Vec<Arc<LogLine>>, u64) {
+    let first_held = inner.lines.front().map_or(inner.next_seq, |l| l.seq);
+    let wanted = seq.saturating_add(1);
+    let dropped = first_held.saturating_sub(wanted);
+    let skip = usize::try_from(wanted.saturating_sub(first_held)).unwrap_or(usize::MAX);
+    let lines = inner.lines.iter().skip(skip).cloned().collect();
+    (lines, dropped)
+}
+
+/// Runs once, right after the screen's next read of a stream (fixtures only).
+#[cfg(feature = "fixtures")]
+type AfterRead = Box<dyn FnOnce() + Send>;
+
 struct Shared {
     inner: Mutex<Inner>,
     generation: AtomicU64,
     repaint: Repaint,
+    #[cfg(feature = "fixtures")]
+    after_read: Mutex<Option<AfterRead>>,
 }
 
 impl Shared {
@@ -57,6 +85,27 @@ impl Shared {
         self.generation.fetch_add(1, Ordering::AcqRel);
         (self.repaint)();
     }
+
+    /// The test seam of [`LogSink::after_next_read`]: runs the waiting hook, outside the lock.
+    #[cfg(feature = "fixtures")]
+    fn read_done(&self) {
+        let hook = self
+            .after_read
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
+    /// Nothing waits after a read outside the fixtures.
+    #[cfg(not(feature = "fixtures"))]
+    #[expect(
+        clippy::unused_self,
+        reason = "the same call as the fixtures' seam, so read paths have no cfg of their own"
+    )]
+    fn read_done(&self) {}
 }
 
 /// Where a backend writes a log stream. Cheap to clone.
@@ -98,6 +147,18 @@ impl LogSink {
             }
         }
         self.shared.changed();
+    }
+
+    /// Test seam (fixtures only): runs `hook` once, right after the screen's next read of the
+    /// stream returns, outside the stream's lock. A test uses it to put a write exactly between
+    /// two reads of one frame, so a race between them is reproduced without timing.
+    #[cfg(feature = "fixtures")]
+    pub fn after_next_read(&self, hook: impl FnOnce() + Send + 'static) {
+        *self
+            .shared
+            .after_read
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Box::new(hook));
     }
 
     /// Reports the stream's state.
@@ -152,6 +213,8 @@ impl LogStream {
             }),
             generation: AtomicU64::new(0),
             repaint,
+            #[cfg(feature = "fixtures")]
+            after_read: Mutex::new(None),
         });
         let sink = LogSink {
             shared: Arc::clone(&shared),
@@ -174,13 +237,26 @@ impl LogStream {
     /// to `seq` shows "N lines dropped" when the count is above zero, then continues from the
     /// last line returned.
     pub fn lines_after(&self, seq: u64) -> (Vec<Arc<LogLine>>, u64) {
-        let inner = self.shared.lock();
-        let first_held = inner.lines.front().map_or(inner.next_seq, |l| l.seq);
-        let wanted = seq.saturating_add(1);
-        let dropped = first_held.saturating_sub(wanted);
-        let skip = usize::try_from(wanted.saturating_sub(first_held)).unwrap_or(usize::MAX);
-        let lines = inner.lines.iter().skip(skip).cloned().collect();
-        (lines, dropped)
+        let got = held_after(&self.shared.lock(), seq);
+        self.shared.read_done();
+        got
+    }
+
+    /// The lines after `seq` (as [`LogStream::lines_after`]) and the stream's state, taken in one
+    /// read. A screen draws the state from the same read as the lines, so it never says the stream
+    /// ended while lines sent before the end are still unread (rule A2).
+    pub fn read_after(&self, seq: u64) -> LogRead {
+        let got = {
+            let inner = self.shared.lock();
+            let (lines, dropped) = held_after(&inner, seq);
+            LogRead {
+                lines,
+                dropped,
+                state: inner.state.clone(),
+            }
+        };
+        self.shared.read_done();
+        got
     }
 
     /// Where the stream is in its life.
@@ -235,6 +311,40 @@ mod tests {
         runtime.block_on(tokio::task::yield_now());
         assert_eq!(stream.state(), StreamState::Ended);
         assert_eq!(stream.lines_after(0).0.len(), 1);
+    }
+
+    #[test]
+    fn read_after_gives_the_lines_and_the_state_of_one_moment() {
+        // provenance: derived from rule A2 (never partial state shown as current): a read that
+        // says the stream ended holds every line sent before the end, and a read taken before the
+        // end says it is still open. Lines are fictional.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let held = Arc::new(Mutex::new(None));
+        let keep = Arc::clone(&held);
+        let stream = LogStream::spawn(
+            Some(runtime.handle()),
+            4,
+            Arc::new(|| {}),
+            move |sink| {
+                *keep.lock().unwrap() = Some(sink);
+                Box::pin(std::future::pending())
+            },
+            tracing::Span::none(),
+        );
+        runtime.block_on(tokio::task::yield_now());
+        let sink = held.lock().unwrap().clone().unwrap();
+        sink.line("first line".to_owned());
+        let open = stream.read_after(0);
+        assert_eq!((open.lines.len(), open.dropped), (1, 0));
+        assert_eq!(open.state, StreamState::Open);
+        sink.line("last line".to_owned());
+        sink.state(StreamState::Ended);
+        let ended = stream.read_after(open.lines[0].seq);
+        assert_eq!(ended.state, StreamState::Ended);
+        let texts: Vec<&str> = ended.lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(texts, ["last line"]);
     }
 
     #[test]

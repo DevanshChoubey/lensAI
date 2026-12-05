@@ -23,6 +23,9 @@ wave plans in `docs/plans/`.
   production context.
 - **CLI tools settings:** Settings > AI tools > CLI tools keeps your tool commands in `settings.toml` and
   **Detect installed** checks PATH only. lensAI never downloads, installs or runs a tool to check it.
+- **Logs: "Stream ended" never shows before the stream's last lines.** A line and the end arriving together
+  could make one frame say the stream had ended without that line, which came a frame later. The view now
+  takes the lines and the stream's state in one read.
 
 ## 0.1.5 — 2026-12-05
 
