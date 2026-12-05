@@ -111,12 +111,10 @@ fn problem_row(ui: &mut Ui, theme: &Theme, problem: &Problem, out: &mut Vec<Requ
                     }
                 }
                 None => {
-                    text_cell_response(ui, RichText::new(&label).color(p.ink))
-                        .on_hover_text(&label);
+                    text_cell_response(ui, RichText::new(&label).color(p.ink));
                 }
             }
-            text_cell_response(ui, RichText::new(&sub).size(12.0).color(p.ink_3))
-                .on_hover_text(&sub);
+            text_cell_response(ui, RichText::new(&sub).size(12.0).color(p.ink_3));
         });
     });
 }
