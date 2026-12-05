@@ -74,6 +74,11 @@ impl Leftover {
 
 impl Running {
     /// Whether the container chooser is on screen (a modal).
+    pub(super) fn overlay_modal(&self) -> bool {
+        self.picker_visible() || self.handoff_open()
+    }
+
+    /// Whether the container chooser is on screen (a modal).
     pub(super) fn picker_visible(&self) -> bool {
         self.w5.picker.as_ref().is_some_and(Picker::is_visible)
     }
@@ -137,9 +142,12 @@ impl Running {
                         namespace: Some(namespace),
                         name,
                     } => self.open_logs_of(&namespace, &name),
+                    // An AI tab offers Run again, never Reconnect: a plain local terminal would
+                    // have the user's whole kubeconfig, not the scoped one.
                     DockEvent::OpenLogs {
                         namespace: None, ..
-                    } => {}
+                    }
+                    | DockEvent::Reconnect(TerminalKind::AiCli { .. }) => {}
                     DockEvent::NewNodeShell(name) => self.open_node_shell(ObjectRef {
                         context: context.clone(),
                         namespace: None,
@@ -153,6 +161,8 @@ impl Running {
                     DockEvent::Reconnect(
                         kind @ (TerminalKind::Local { .. } | TerminalKind::PodExec { .. }),
                     ) => self.w5.open_terminal(&self.api, &kind, now),
+                    DockEvent::RunAgain(id) => self.rerun_ai(id, now),
+                    DockEvent::EditCliTools => self.open_cli_settings(),
                 }
             }
         }

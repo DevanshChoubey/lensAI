@@ -28,8 +28,10 @@ mod copy;
 mod debug;
 mod fit;
 mod form;
+mod handoff;
 mod helm;
 mod helm_view;
+mod mcp;
 mod node_shell;
 mod node_shell_view;
 mod ops;
@@ -41,10 +43,12 @@ mod origin;
 mod reveal;
 mod reveal_view;
 mod scale;
+mod shows;
 mod view;
 pub use apply::ApplyEnd;
 pub(crate) use copy::{CopyAsk, CopyDialog};
 pub(crate) use debug::{DebugAsk, DebugDialog};
+pub use handoff::{Handoff, HandoffAsk, McpHint, PROD_AI};
 pub use helm::{HelmEnd, HelmKind, HelmRan};
 pub use node_shell::NodeShellEnd;
 pub use ops::{OpsEnd, OpsOpen, OpsPrep, OpsStart, PrDraftHook};
@@ -177,6 +181,8 @@ pub struct ConfirmDialog {
     focused: bool,
     /// Who asked: the user's click, or an assistant proposal they opened (the origin line).
     origin: Origin,
+    /// Set when the dialog is for an MCP client's proposal (`mcp`).
+    mcp: Option<mcp::McpHeld>,
 }
 
 impl ConfirmDialog {
@@ -205,6 +211,7 @@ impl ConfirmDialog {
             scale,
             focused: false,
             origin: Origin::User,
+            mcp: None,
         }
     }
 
@@ -222,6 +229,7 @@ impl ConfirmDialog {
             typed: String::new(),
             scale: None,
             focused: false,
+            mcp: None,
         }
     }
 
@@ -307,6 +315,9 @@ impl ConfirmDialog {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
         let reaction = view::draw(self, ctx, theme);
+        if reaction.declined {
+            mcp::decline(self, api);
+        }
         if reaction.edited {
             self.field_edited();
         }
@@ -314,6 +325,7 @@ impl ConfirmDialog {
             Some(Press::Next) => self.next(api),
             Some(Press::Confirm) => self.confirm(api),
             Some(Press::Cancel) if self.can_dismiss() => {
+                self.release_mcp(api);
                 self.stage = Stage::Finished(Closed::Dismissed);
             }
             Some(Press::Cancel) | None => {}
@@ -373,6 +385,14 @@ impl ConfirmDialog {
     /// enabled; the gate checks it all again.
     fn confirm(&mut self, api: &Api) {
         if !self.can_confirm() {
+            return;
+        }
+        if self.mcp.is_some() {
+            let needs_name = self.view.as_ref().is_some_and(|v| v.needs_typed_name);
+            let confirmation = Confirmation {
+                typed_name: needs_name.then(|| self.typed.trim().to_owned()),
+            };
+            mcp::confirm(self, api, confirmation);
             return;
         }
         let Some(plan) = self.plan.take() else {
@@ -612,7 +632,8 @@ impl Confirmations {
         api.cancel_pending(context);
         // A value read for the old context or scope is never shown for the new one.
         self.reveals.wipe();
-        if self.dialog.as_ref().is_some_and(|d| !d.is_in_flight()) {
+        if let Some(dialog) = self.dialog.as_mut().filter(|d| !d.is_in_flight()) {
+            dialog.release_mcp(api);
             self.dialog = None;
         }
         if self.apply.as_ref().is_some_and(|d| !d.is_in_flight()) {
@@ -637,13 +658,21 @@ impl Confirmations {
         if let Some(dialog) = &mut self.dialog
             && let Some(closed) = dialog.show(ctx, theme, api)
         {
-            if dialog.action() == Action::DeletePod {
+            let note = dialog.mcp_note();
+            // The Pods list's Delete selected follows only its own deletes, never a client's.
+            if dialog.action() == Action::DeletePod && !dialog.is_mcp() {
                 self.delete_end = Some((
                     dialog.target().clone(),
                     matches!(closed, Closed::Done { .. }),
                 ));
             }
             self.dialog = None;
+            if let Some(text) = note {
+                self.toast = Some(Toast {
+                    text,
+                    until: now + TOAST_FOR,
+                });
+            }
             match closed {
                 Closed::Dismissed => {}
                 Closed::Done { summary } => {
@@ -684,105 +713,6 @@ impl fmt::Debug for Confirmations {
             .field("ops_open", &self.ops.is_some())
             .field("bulk", &self.bulk)
             .finish_non_exhaustive()
-    }
-}
-
-impl Confirmations {
-    /// Polls and draws the node-shell dialog; a session that opened, or a close, ends it.
-    fn show_node_shell(&mut self, ctx: &Context, theme: &Theme, api: &Api) {
-        let Some(mut dialog) = self.node_shell.take() else {
-            return;
-        };
-        if let Some(session) = dialog.poll() {
-            self.node_shell_end = Some(NodeShellEnd::Opened(session));
-            return;
-        }
-        // A ticket may answer at any moment: look again soon.
-        ctx.request_repaint_after(Duration::from_millis(100));
-        let reaction = node_shell_view::draw(&mut dialog, ctx, theme);
-        match reaction.pressed {
-            Some(Press::Confirm) => dialog.confirm(api),
-            Some(Press::Cancel) if !dialog.is_in_flight() => {
-                self.node_shell_end = Some(NodeShellEnd::Dismissed);
-                return;
-            }
-            Some(Press::Cancel | Press::Next) | None => {}
-        }
-        self.node_shell = Some(dialog);
-    }
-
-    /// Polls and draws the apply dialog. A conflict, a done and a close end it, and the Edit YAML
-    /// screen takes how it ended.
-    fn show_apply(&mut self, ctx: &Context, theme: &Theme, api: &Api, now: SystemTime) {
-        let Some(mut dialog) = self.apply.take() else {
-            return;
-        };
-        let end = dialog.poll();
-        if end.is_none() {
-            // A ticket may answer at any moment: look again soon.
-            ctx.request_repaint_after(Duration::from_millis(100));
-            let reaction = apply_view::draw(&mut dialog, ctx, theme);
-            match reaction.pressed {
-                Some(Press::Confirm) => dialog.confirm(api),
-                Some(Press::Cancel) if !dialog.is_in_flight() => {
-                    self.apply_end = Some(dialog.into_dismissed());
-                    return;
-                }
-                Some(Press::Cancel | Press::Next) | None => {}
-            }
-        }
-        match end {
-            Some(ApplyEnd::Applied { summary }) => {
-                self.toast = Some(Toast {
-                    text: summary.clone(),
-                    until: now + TOAST_FOR,
-                });
-                self.apply_end = Some(ApplyEnd::Applied { summary });
-            }
-            Some(other) => self.apply_end = Some(other),
-            None => self.apply = Some(dialog),
-        }
-    }
-
-    /// Polls and draws the Helm dialog; an answer that closes it goes to the app.
-    fn show_helm(&mut self, ctx: &Context, theme: &Theme, api: &Api) {
-        let Some(dialog) = &mut self.helm else {
-            return;
-        };
-        if let Some(end) = dialog.poll() {
-            self.helm = None;
-            self.helm_end = Some(end);
-            return;
-        }
-        // A ticket may answer at any moment: look again soon.
-        ctx.request_repaint_after(Duration::from_millis(100));
-        let reaction = helm_view::draw(dialog, ctx, theme);
-        match reaction.pressed {
-            Some(Press::Confirm) => dialog.confirm(api),
-            Some(Press::Cancel) if !dialog.is_in_flight() => {
-                self.helm = None;
-                self.helm_end = Some(HelmEnd::Dismissed);
-            }
-            Some(Press::Cancel | Press::Next) | None => {}
-        }
-    }
-
-    /// Polls and draws the reveal dialog, and wakes the frame when the countdown next changes.
-    fn show_reveal(&mut self, ctx: &Context, theme: &Theme, api: &Api, now: SystemTime) {
-        self.reveals.poll();
-        if let Some(dialog) = &mut self.reveals.dialog {
-            // A ticket may answer at any moment: look again soon.
-            ctx.request_repaint_after(Duration::from_millis(100));
-            let reaction = reveal_view::draw(dialog, ctx, theme);
-            match reaction.pressed {
-                Some(Press::Confirm) => dialog.confirm(api),
-                Some(Press::Cancel) if !dialog.is_in_flight() => self.reveals.dialog = None,
-                Some(Press::Cancel | Press::Next) | None => {}
-            }
-        }
-        if let Some(wait) = self.reveals.next_tick(now) {
-            ctx.request_repaint_after(wait);
-        }
     }
 }
 

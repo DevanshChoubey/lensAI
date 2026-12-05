@@ -473,6 +473,20 @@ fn paint_swatch(ui: &Ui, at: Rect, swatch: Swatch, line: Color32, on: bool) {
     );
 }
 
+/// A group heading in the settings nav (`.set-grp`): small, muted, above its entries.
+pub(super) fn nav_group(ui: &mut Ui, theme: &Theme, title: &str) {
+    ui.add_space(14.0);
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new(title)
+                .font(theme::medium_font(11.5))
+                .color(theme.palette.ink_3),
+        );
+    });
+    ui.add_space(4.0);
+}
+
 /// One entry of the settings nav (`.set-nav a`): the icon, the title, a raised look when current.
 /// The icon is a Phosphor glyph.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
@@ -553,4 +567,17 @@ pub(crate) fn centred_buttons(
         }
     });
     pressed
+}
+
+/// An accent badge (the mock's `.badge.acc`): "protected", "1 client connected".
+pub(crate) fn badge(ui: &mut Ui, theme: &Theme, text: &str) -> Response {
+    let p = &theme.palette;
+    egui::Frame::new()
+        .fill(p.accent_soft)
+        .corner_radius(egui::CornerRadius::same(theme.radii.s))
+        .inner_margin(egui::Margin::symmetric(6, 1))
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).size(11.5).color(p.accent));
+        })
+        .response
 }

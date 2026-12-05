@@ -21,6 +21,7 @@ impl Running {
             self.w5.picker = None;
             self.open_picked(picked, self.clock.now());
         }
+        self.handoff_step(ui);
         if self.keymap_open && keymap::view::overlay(ui.ctx(), &theme) {
             self.keymap_open = false;
         }
@@ -44,6 +45,10 @@ impl Running {
             .flatten()
             .fold(u64::try_from(views.len()).unwrap_or(0), u64::saturating_add),
             lock_blocked: self.lock_blocked(),
+            mcp_on: matches!(
+                self.api.mcp_indicator(),
+                lensai_core::McpIndicator::Listening { .. }
+            ),
         };
         let keys = std::mem::take(&mut self.palette_keys);
         if let Some(choice) = self.palette.show(ui.ctx(), &theme, &source, &keys) {
@@ -74,6 +79,12 @@ impl Running {
                 Command::ToggleDock => self.toggle_dock(),
                 Command::AskAssistant => self.open_assistant(),
                 Command::Lock => self.lock_now(),
+                Command::AskAiCli => {
+                    let subject = self.ai_subject();
+                    self.open_handoff(subject.as_ref(), false);
+                }
+                Command::StopMcp => self.stop_mcp(self.clock.now()),
+                Command::McpSettings => self.open_mcp_settings(),
             },
         }
     }

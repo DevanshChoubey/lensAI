@@ -20,6 +20,7 @@ mod group_strip;
 mod groups;
 mod header;
 mod list_filter;
+pub mod mcp_indicator;
 mod nav_rows;
 mod object_tabs;
 mod ops_nav;

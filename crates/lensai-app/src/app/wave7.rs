@@ -519,6 +519,7 @@ impl Running {
             note: self.w7.note.clone(),
             metrics,
             zone: self.zone,
+            ai: Some(self.ai_data()),
         })
     }
 
@@ -574,6 +575,7 @@ impl Running {
                     let saved = self.api.metrics_use_proxy(&context);
                     self.metrics_saved(saved);
                 }
+                Action::Ai(action) => self.apply_ai(action),
             }
         }
     }

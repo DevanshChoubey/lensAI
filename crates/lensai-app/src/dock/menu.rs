@@ -19,6 +19,8 @@ pub(super) enum Choice {
     Reconnect(TabId),
     /// Copy the tab's text.
     Copy(TabId),
+    /// Run an AI CLI tab's tool again, with the same files, in the same tab.
+    RunAgain(TabId),
 }
 
 fn item(ui: &mut Ui, icon: &str, words: &str, keys: &str, enabled: bool) -> bool {
@@ -55,7 +57,17 @@ pub(super) fn tab_menu(ui: &mut Ui, dock: &Dock, id: TabId) -> Option<Choice> {
         chosen = Some(Choice::CloseAll);
     }
     ui.separator();
-    if item(ui, ARROW_CLOCKWISE, "Reconnect", "", ended(dock, id)) {
+    let ai = dock.tabs.iter().any(|t| t.id == id && t.ai().is_some());
+    if ai {
+        let can = ended(dock, id)
+            && dock
+                .tabs
+                .iter()
+                .any(|t| t.id == id && t.ai().is_some_and(|a| a.files.is_some()));
+        if item(ui, ARROW_CLOCKWISE, "Run again", "", can) {
+            chosen = Some(Choice::RunAgain(id));
+        }
+    } else if item(ui, ARROW_CLOCKWISE, "Reconnect", "", ended(dock, id)) {
         chosen = Some(Choice::Reconnect(id));
     }
     if item(ui, COPY, "Copy all text", "", true) {
@@ -71,12 +83,17 @@ fn named(ui: &mut Ui, icon: &str, words: &str) -> bool {
     response.clicked()
 }
 
-/// The buttons under an ended session's banner (the mock's `.endact`).
-pub(super) fn ended_actions(ui: &mut Ui, id: TabId) -> Option<Choice> {
+/// The buttons under an ended session's banner (the mock's `.endact`). An AI CLI tab offers
+/// Run again in place of Reconnect (state cli-20).
+pub(super) fn ended_actions(ui: &mut Ui, id: TabId, ai: bool) -> Option<Choice> {
     let mut chosen = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        if named(ui, ARROW_CLOCKWISE, "Reconnect") {
+        if ai {
+            if named(ui, ARROW_CLOCKWISE, "Run again") {
+                chosen = Some(Choice::RunAgain(id));
+            }
+        } else if named(ui, ARROW_CLOCKWISE, "Reconnect") {
             chosen = Some(Choice::Reconnect(id));
         }
         if named(ui, X, "Close tab") {
@@ -113,6 +130,7 @@ impl Dock {
                     self.events.push(DockEvent::Reconnect(kind));
                 }
             }
+            Choice::RunAgain(id) => self.events.push(DockEvent::RunAgain(id)),
             Choice::Copy(id) => {
                 if let Some(tab) = self.tabs.iter().find(|t| t.id == id) {
                     ui.ctx().copy_text(tab.all_text());

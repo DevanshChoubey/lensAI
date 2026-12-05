@@ -34,6 +34,8 @@ pub(crate) struct Tab {
     told: Option<TermSize>,
     /// Why the last input was not sent, shown until the next input goes through.
     input_error: Option<TermWriteError>,
+    /// What an AI CLI tab adds: its files and the lines drawn above the tool (see `ai`).
+    ai: Option<super::ai::AiTab>,
 }
 
 impl Tab {
@@ -54,7 +56,35 @@ impl Tab {
             size,
             told: Some(size),
             input_error: None,
+            ai: None,
         }
+    }
+
+    /// A tab for an AI CLI session, holding its files until it closes.
+    pub(super) fn with_ai(mut self, ai: super::ai::AiTab) -> Self {
+        self.ai = Some(ai);
+        self
+    }
+
+    /// What an AI CLI tab adds, when this is one.
+    pub(super) fn ai(&self) -> Option<&super::ai::AiTab> {
+        self.ai.as_ref()
+    }
+
+    /// What an AI CLI tab adds, to change it (Run again).
+    pub(super) fn ai_mut(&mut self) -> Option<&mut super::ai::AiTab> {
+        self.ai.as_mut()
+    }
+
+    /// Puts a new session in the tab ("Run again"): the old text goes, the size stays.
+    pub(super) fn restart(&mut self, session: TerminalSession) {
+        self.session = session;
+        self.grid = TermGrid::new(self.size);
+        self.read = 0;
+        self.missed = 0;
+        self.scroll = 0;
+        self.told = Some(self.size);
+        self.input_error = None;
     }
 
     /// What the tab is attached to.
@@ -244,7 +274,9 @@ impl Tab {
     /// and an ended session close at once.
     pub(super) fn asks_before_closing(&self) -> bool {
         match self.kind() {
-            TerminalKind::NodeShell { .. } => true,
+            // Closing an AI CLI tab deletes its kubeconfig, so it always says so first (the
+            // mock's `dockCloseReq` asks for the AI tab in every state).
+            TerminalKind::NodeShell { .. } | TerminalKind::AiCli { .. } => true,
             TerminalKind::PodExec { .. } => self.state().is_live(),
             TerminalKind::Local { .. } => false,
         }

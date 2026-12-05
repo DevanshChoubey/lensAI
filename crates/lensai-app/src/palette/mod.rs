@@ -42,6 +42,8 @@ pub struct Source<'a> {
     pub stamp: u64,
     /// Why Lock cannot run now (the system offers no sign-in), or `None` when it can.
     pub lock_blocked: Option<&'static str>,
+    /// Whether the MCP server is listening (for "Stop the MCP server").
+    pub mcp_on: bool,
 }
 
 /// What the user picked.
@@ -90,6 +92,12 @@ pub enum Command {
     AskAssistant,
     /// Lock the window until system sign-in.
     Lock,
+    /// Open the "Ask in your AI CLI" dialog about the current object, or the context.
+    AskAiCli,
+    /// Stop the MCP server now.
+    StopMcp,
+    /// Open Settings > AI tools > MCP server.
+    McpSettings,
 }
 
 /// What kind of thing an entry is. The order is the order of equal scores (rule A7).
@@ -470,6 +478,25 @@ fn commands(source: &Source<'_>) -> Vec<Entry> {
         entry.icon = SWAP;
         out.push(entry);
     }
+    // The AI tools' commands (the mock's Go to list), after the context switches.
+    out.push(command(
+        Command::AskAiCli,
+        "Ask in your AI CLI (current object)".to_owned(),
+        source.current.is_none().then_some("Open a context first"),
+    ));
+    // Listed only while the server runs: there is nothing to stop otherwise.
+    if source.mcp_on {
+        out.push(command(
+            Command::StopMcp,
+            "Stop the MCP server".to_owned(),
+            None,
+        ));
+    }
+    out.push(command(
+        Command::McpSettings,
+        "MCP server settings".to_owned(),
+        None,
+    ));
     out
 }
 

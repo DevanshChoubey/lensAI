@@ -8,6 +8,7 @@
 //! - Output is cells, never markup (rule D5). Keyboard input is encoded to bytes in [`keys`].
 //! - The words of a session's state, and of an ended session's reason, are the engine's (rule C5).
 
+mod ai;
 mod body;
 mod close;
 mod context;
@@ -24,6 +25,7 @@ mod tab;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use ai::AiTab;
 pub(crate) use picker::{Picked, Picker};
 pub(crate) use tab::{Tab, TabId};
 
@@ -61,6 +63,11 @@ pub(crate) enum DockEvent {
     /// Reconnect on an ended session (UXR-K4): open the same session again. The ended tab is
     /// already closed.
     Reconnect(TerminalKind),
+    /// Run again on an AI CLI tab whose tool ended: the same tool, with the same files, in the
+    /// same tab (state cli-20).
+    RunAgain(TabId),
+    /// "Edit CLI tools" on the card of a tool that was not found: Settings > CLI tools.
+    EditCliTools,
 }
 
 /// A node shell's closed tab, kept until its debug pod's deletion has an answer.

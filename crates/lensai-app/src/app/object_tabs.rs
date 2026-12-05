@@ -183,7 +183,11 @@ impl Running {
                 Ask::DeleteCustom(target) if self.current.as_ref() == Some(&target.context) => {
                     self.prepare_op(ObjectOp::Delete, target);
                 }
+                Ask::AiCli { object, problem } if open(&object) => {
+                    self.open_handoff(Some(&object), problem);
+                }
                 Ask::Open(_)
+                | Ask::AiCli { .. }
                 | Ask::ObjectTab { .. }
                 | Ask::NamespaceTab(_)
                 | Ask::Scope(_)

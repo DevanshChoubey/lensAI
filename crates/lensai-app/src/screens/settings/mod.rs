@@ -5,9 +5,13 @@
 //! store gave it, and every control that cannot do what its name says is drawn disabled with the
 //! reason (a setting the app saves but does not apply is such a control).
 
+pub(crate) mod ai;
 mod assistant_pane;
+mod cli_pane;
 mod context_pane;
 mod later;
+mod mcp_pane;
+mod mcp_tabs;
 mod panes;
 mod production;
 pub(crate) mod widgets;
@@ -38,6 +42,7 @@ pub(crate) enum Pane {
     Context,
     Assistant,
     Mcp,
+    Cli,
     Agent,
     Workspaces,
     Collections,
@@ -49,12 +54,13 @@ pub(crate) enum Pane {
 
 impl Pane {
     /// Every pane, in nav order.
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Appearance,
         Self::Clusters,
         Self::Context,
         Self::Assistant,
         Self::Mcp,
+        Self::Cli,
         Self::Agent,
         Self::Workspaces,
         Self::Collections,
@@ -72,6 +78,7 @@ impl Pane {
             Self::Context => "This context",
             Self::Assistant => "Assistant",
             Self::Mcp => "MCP server",
+            Self::Cli => "CLI tools",
             Self::Agent => "Agent access",
             Self::Workspaces => "Workspaces",
             Self::Collections => "Collections",
@@ -91,6 +98,7 @@ impl Pane {
             Self::Context => ph::SLIDERS_HORIZONTAL,
             Self::Assistant => ph::CHAT_CIRCLE_TEXT,
             Self::Mcp => ph::PLUGS_CONNECTED,
+            Self::Cli => ph::TERMINAL,
             Self::Agent => ph::SPARKLE,
             Self::Workspaces => ph::BRIEFCASE,
             Self::Collections => ph::FOLDERS,
@@ -108,10 +116,12 @@ impl Pane {
             | Self::Clusters
             | Self::Context
             | Self::Assistant
+            | Self::Mcp
+            | Self::Cli
             | Self::Agent
             | Self::Security
             | Self::Updates => false,
-            Self::Mcp | Self::Workspaces | Self::Collections | Self::Audit | Self::Backup => true,
+            Self::Workspaces | Self::Collections | Self::Audit | Self::Backup => true,
         }
     }
 }
@@ -207,6 +217,8 @@ pub(crate) enum Action {
     MetricsPortForward(ContextId),
     /// "Try the API server proxy again" for a context's metrics source.
     MetricsProxy(ContextId),
+    /// An action of the AI tools panes (MCP server, CLI tools).
+    Ai(ai::AiAction),
 }
 
 /// What the screen shows this frame, all from `lensai-api`, owned so the app can build it before
@@ -232,6 +244,8 @@ pub(crate) struct SettingsData {
     pub metrics: Vec<ContextMetrics>,
     /// The zone times are shown in.
     pub zone: ClockZone,
+    /// The AI tools panes' data (MCP server, CLI tools).
+    pub ai: Option<ai::AiData>,
 }
 
 impl SettingsData {
@@ -249,6 +263,7 @@ impl SettingsData {
             note: self.note.as_deref(),
             metrics: &self.metrics,
             zone: self.zone,
+            ai: self.ai.as_ref(),
         }
     }
 }
@@ -277,6 +292,8 @@ pub(crate) struct SettingsView<'a> {
     pub metrics: &'a [ContextMetrics],
     /// The zone times are shown in.
     pub zone: ClockZone,
+    /// The AI tools panes' data.
+    pub ai: Option<&'a ai::AiData>,
 }
 
 /// The open pane and the text being typed.
@@ -294,6 +311,12 @@ pub(crate) struct SettingsScreen {
     picking: Option<usize>,
     /// Whether the candidate list is open from a Choose button.
     choosing: bool,
+    /// The open tab of the MCP server pane.
+    mcp_tab: ai::McpTab,
+    /// Whether the MCP Tools tab shows the propose tools (else the read tools).
+    mcp_propose_tools: bool,
+    /// The CLI tools pane's add or edit form, while open.
+    cli_form: Option<cli_pane::CliForm>,
 }
 
 impl SettingsScreen {
@@ -309,7 +332,16 @@ impl SettingsScreen {
             context: None,
             picking: None,
             choosing: false,
+            mcp_tab: ai::McpTab::Server,
+            mcp_propose_tools: false,
+            cli_form: None,
         }
+    }
+
+    /// Opens the CLI tools pane with the add form open ("Add a CLI tool" from a handoff).
+    pub(crate) fn add_cli_tool(&mut self) {
+        self.pane = Pane::Cli;
+        self.cli_form = Some(cli_pane::CliForm::new_tool());
     }
 
     /// The open pane.
@@ -382,6 +414,22 @@ impl SettingsScreen {
                 ui.set_width(189.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for pane in Pane::ALL {
+                    // The mock's `.set-grp` headings.
+                    match pane {
+                        Pane::Mcp => widgets::nav_group(ui, view.theme, "AI tools"),
+                        Pane::Workspaces => widgets::nav_group(ui, view.theme, "App"),
+                        Pane::Appearance
+                        | Pane::Clusters
+                        | Pane::Context
+                        | Pane::Assistant
+                        | Pane::Cli
+                        | Pane::Agent
+                        | Pane::Collections
+                        | Pane::Audit
+                        | Pane::Backup
+                        | Pane::Security
+                        | Pane::Updates => {}
+                    }
                     let current = pane == self.pane;
                     if widgets::nav_item(ui, view.theme, pane.icon(), pane.title(), current) {
                         self.pane = pane;
@@ -414,7 +462,17 @@ impl SettingsScreen {
             Pane::Agent => panes::agent(ui, view),
             Pane::Security => panes::security(ui, view, actions),
             Pane::Updates => panes::updates(ui, view),
-            Pane::Mcp | Pane::Workspaces | Pane::Collections | Pane::Audit | Pane::Backup => {}
+            Pane::Mcp => {
+                let mut asked = Vec::new();
+                mcp_pane::show(self, ui, view, &mut asked);
+                actions.extend(asked.into_iter().map(Action::Ai));
+            }
+            Pane::Cli => {
+                let mut asked = Vec::new();
+                cli_pane::show(self, ui, view, &mut asked);
+                actions.extend(asked.into_iter().map(Action::Ai));
+            }
+            Pane::Workspaces | Pane::Collections | Pane::Audit | Pane::Backup => {}
         }
     }
 }

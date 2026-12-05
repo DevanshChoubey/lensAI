@@ -42,6 +42,8 @@ pub(super) struct Reaction {
     pub(super) focused: bool,
     /// Scale: the replicas field was edited.
     pub(super) edited: bool,
+    /// An MCP proposal's Decline was pressed.
+    pub(super) declined: bool,
 }
 
 impl Reaction {
@@ -330,6 +332,7 @@ fn body(ui: &mut Ui, d: &mut ConfirmDialog, theme: &Theme, words: &Words) -> Rea
         })
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 8.0);
+            super::mcp::origin_box(ui, d, theme);
             let protected = d.view.as_ref().is_some_and(|v| v.needs_typed_name);
             target_grid(ui, theme, &d.chip, &d.target, protected);
             let before_plan = matches!(
@@ -604,6 +607,7 @@ fn footer(ui: &mut Ui, d: &ConfirmDialog, theme: &Theme, reaction: &mut Reaction
             ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 go_button(ui, d, theme, reaction);
+                super::mcp::decline_button(ui, d, theme, reaction);
                 cancel_button(ui, d, theme, reaction);
             });
         })
@@ -618,6 +622,9 @@ fn cancel_button(ui: &mut Ui, d: &ConfirmDialog, theme: &Theme, reaction: &mut R
     let p = theme.palette;
     let label = if matches!(d.stage, Stage::Outcome(_) | Stage::ResultUnknown) {
         "Close"
+    } else if d.is_mcp() {
+        // An MCP proposal stays waiting: "Later" keeps it (the mock's footer).
+        "Later"
     } else {
         "Cancel"
     };

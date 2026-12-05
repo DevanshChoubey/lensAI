@@ -17,6 +17,7 @@ const OBJECT: usize = 2;
 const WHY: usize = 3;
 const SINCE: usize = 4;
 const DATA: usize = 5;
+const ASK: usize = 6;
 
 const fn column(title: &'static str, width: Option<f32>, min_width: f32, optional: bool) -> Column {
     Column {
@@ -29,13 +30,15 @@ const fn column(title: &'static str, width: Option<f32>, min_width: f32, optiona
     }
 }
 
-pub(super) const COLUMNS: [Column; 6] = [
+pub(super) const COLUMNS: [Column; 7] = [
     column("Severity", Some(104.0), 104.0, false),
     column("Kind", Some(150.0), 150.0, false),
     column("Object", Some(270.0), 270.0, false),
     column("Why", None, 260.0, false),
     column("Since", Some(96.0), 96.0, false),
     column("Evidence", Some(190.0), 190.0, false),
+    // The row's "AI CLI" handoff (the mock's `handoffBtn("problem", o, true)`).
+    column("", Some(96.0), 96.0, false),
 ];
 
 /// The word on a severity pill: exhaustive over [`Severity`] (rule A3).
@@ -214,6 +217,7 @@ fn cell(
                 pill(ui, &p, tone, &text);
             }
         }
+        ASK => crate::jobs::ai_button(ui, &ctx.theme, &problem.object, true, true),
         _ => {}
     }
 }

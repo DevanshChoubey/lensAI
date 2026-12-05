@@ -18,6 +18,8 @@ use lensai_core::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::{sync::Arc, time::SystemTime};
 
+mod ai_handoff;
+mod ai_tools;
 mod content;
 mod demo_open;
 mod forward_entry;
@@ -138,6 +140,8 @@ struct Running {
     w11: wave11::Wave11,
     /// The dialogs and polls of [`wave24`].
     w24: wave24::Wave24,
+    /// The MCP server and AI CLI parts (see [`ai_tools`]).
+    ai: ai_tools::AiTools,
 }
 
 impl App {
@@ -201,6 +205,7 @@ impl App {
                     w7: wave7::Wave7::default(),
                     w11: wave11::Wave11::default(),
                     w24: wave24::Wave24::default(),
+                    ai: ai_tools::AiTools::default(),
                 });
                 running.protect_from_settings();
                 Self {
@@ -348,6 +353,7 @@ impl Running {
         crate::menu::set_context(ui.ctx(), drawn.as_ref());
         crate::menu::set_scope(ui.ctx(), &self.scope);
         let bar = self.hint_bar(ui, &views);
+        let mcp_view = self.mcp_view();
         let screens = &mut self.screens;
         let api = &self.api;
         let detail = self.detail.as_mut();
@@ -420,6 +426,7 @@ impl Running {
             dock.show(ui, ctx);
             let theme = ctx.theme;
             crate::shell::sheet(ui, &theme, |ui| {
+                crate::shell::mcp_indicator::strip(ui, &theme, &mcp_view);
                 w7.draw(ui, &w7_frame, &mut w7_out, |ui| {
                     sheet(ui, ctx, &load_state, &results, started, screens, open);
                 });
@@ -766,6 +773,8 @@ mod tests_w22_menus;
 mod tests_w23;
 #[cfg(test)]
 mod tests_w24;
+#[cfg(test)]
+mod tests_w26;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

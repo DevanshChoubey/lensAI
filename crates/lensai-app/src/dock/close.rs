@@ -65,6 +65,9 @@ struct Words {
 
 /// One row of the dialog for `tab`.
 fn row(tab: &Tab) -> String {
+    if let Some(row) = super::ai::close_row(tab) {
+        return row;
+    }
     let title = tab.kind().title();
     let context = &tab.kind().context().0;
     match tab.kind() {
@@ -76,28 +79,41 @@ fn row(tab: &Tab) -> String {
         ),
         TerminalKind::PodExec { .. } => format!("{title}: already ended; its text is discarded."),
         TerminalKind::Local { .. } => format!("{title}: the local shell ends."),
+        TerminalKind::AiCli { .. } => format!("{title}: the tool ends."),
     }
 }
 
 fn words(tabs: &[&Tab]) -> Words {
     let node = tabs.iter().find_map(|t| match t.kind() {
         TerminalKind::NodeShell { node } => Some(node.name.clone()),
-        TerminalKind::Local { .. } | TerminalKind::PodExec { .. } => None,
+        TerminalKind::Local { .. } | TerminalKind::PodExec { .. } | TerminalKind::AiCli { .. } => {
+            None
+        }
     });
     let live_exec = tabs.iter().find_map(|t| match t.kind() {
         TerminalKind::PodExec { target, .. } if t.state().is_live() => Some(target.name.clone()),
         TerminalKind::PodExec { .. }
         | TerminalKind::Local { .. }
-        | TerminalKind::NodeShell { .. } => None,
+        | TerminalKind::NodeShell { .. }
+        | TerminalKind::AiCli { .. } => None,
     });
+    // An AI CLI tab, alone: the mock's `End my-ai-cli and close?` while it runs, else
+    // `Close AI: my-ai-cli (staging-eu)?`.
+    let ai = tabs.iter().find_map(|t| {
+        t.ai()
+            .map(|a| (a.tool.clone(), t.kind().title(), t.state().is_live()))
+    });
+    let ai_live = one_ai_live(tabs, ai.as_ref());
     let one = tabs.len() == 1;
-    let title = match (one, &node, &live_exec) {
-        (true, Some(name), _) => format!("Close the node shell on {name}?"),
-        (true, None, Some(pod)) => format!("End the shell in {pod}?"),
-        (true, None, None) => "Close the terminal?".to_owned(),
-        (false, _, _) => format!("Close {} terminal sessions?", tabs.len()),
+    let title = match (one, &node, &live_exec, &ai) {
+        (true, Some(name), _, _) => format!("Close the node shell on {name}?"),
+        (true, None, Some(pod), _) => format!("End the shell in {pod}?"),
+        (true, None, None, Some((tool, _, true))) => format!("End {tool} and close?"),
+        (true, None, None, Some((_, label, false))) => format!("Close {label}?"),
+        (true, None, None, None) => "Close the terminal?".to_owned(),
+        (false, _, _, _) => format!("Close {} terminal sessions?", tabs.len()),
     };
-    let go = match (&node, one && live_exec.is_some()) {
+    let go = match (&node, one && (live_exec.is_some() || ai_live)) {
         (Some(_), _) => "Delete the pod and close",
         (None, true) => "End and close",
         (None, false) => "Close",
@@ -108,6 +124,11 @@ fn words(tabs: &[&Tab]) -> Words {
         go,
         danger: node.is_some(),
     }
+}
+
+/// Whether the one tab being closed is an AI tab whose tool still runs.
+fn one_ai_live(tabs: &[&Tab], ai: Option<&(String, String, bool)>) -> bool {
+    tabs.len() == 1 && ai.is_some_and(|(_, _, live)| *live)
 }
 
 /// Draws the confirmation while one is asked for, and closes the tabs when it is accepted.
