@@ -6,6 +6,8 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+## 0.1.5 — 2026-12-05
+
 - **A skeleton while an object's details are read:** the pane shows its sections as shimmering rows
   until they arrive, instead of the sentence "Reading labels, settings and the rest." After 2 s a line says
   how long the read has taken.
@@ -34,9 +36,7 @@ wave plans in `docs/plans/`.
 - **Light is the default theme.** A theme you chose is kept.
 - **New app icon:** a ship's helm seen through a lens, on blue.
 
-### Wave 24
-
-Built from the approved mock (`design/mock/NOTES.md`, "Wave 24").
+### Actions, workload logs, copying files and debug containers
 
 - **Actions on every kind:** Delete on the kinds in the resource lists, except Nodes, Events and custom resource
   definitions, and on custom objects from their right-click menu. Scale and Restart on StatefulSets, and Restart
@@ -52,7 +52,7 @@ Built from the approved mock (`design/mock/NOTES.md`, "Wave 24").
 - Delete, Scale, Restart, Copy files and Debug container are not offered on a production context, and the
   assistant gets no new way to change a cluster.
 
-### Wave 23
+### Several namespaces at once
 
 - **Several namespaces at once:** tick one to ten namespaces and every list shows them together, with the counts
   summed. The bar names the first and counts the others; right-click a namespace to add or remove it.
@@ -61,9 +61,7 @@ Built from the approved mock (`design/mock/NOTES.md`, "Wave 24").
 - **One checkbox:** every checkbox is now the same square one, and the box that selects every pod shows a dash when only
   some are ticked.
 
-### Waves 21 and 22
-
-Built from the approved mocks (`design/mock/NOTES.md`, "Wave 21" and "Wave 22").
+### Tabs, top bar and window frame
 
 - **Tabs from several clusters:** tabs stay with the context they were opened on and sit in one strip, grouped
   by context. Choosing a tab, a group label or a cluster in the rail shows that context and closes nothing.
@@ -77,10 +75,7 @@ Built from the approved mocks (`design/mock/NOTES.md`, "Wave 21" and "Wave 22").
   tab" gives an object a tab of its own; Ctrl+click (Cmd+click) and middle click do the same.
 - **Look:** a rounded content sheet, rounder controls, and the hand pointer over what can be clicked.
 
-### Wave 19
-
-UX review, built from the approved mock (`design/mock/NOTES.md`, "Wave 19: UX review" and "Wave 20: one
-namespace control").
+### Layout and controls review
 
 - **Logs:** a toolbar, and neutral container chips with a coloured dot.
 - **Topology:** opens at Fit with a legend and fixed-size text, and a shorter not-ready sentence.
