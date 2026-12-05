@@ -124,14 +124,16 @@ fn the_narrow_pane_has_logs_shell_forward_edit_and_more_and_nothing_destructive(
 }
 
 #[test]
-fn more_holds_the_cluster_changing_actions_set_apart_and_no_ai_cli_entry() {
+fn more_holds_the_ai_cli_entry_then_the_cluster_changing_actions_set_apart() {
     let mut h = rig("staging-eu", true, false);
     h.get_by_label("More").click();
     h.run_steps(3);
-    // Wave 19 decision: "Ask in your AI CLI" is hidden until the handoff exists (a control that
-    // does nothing is a dead control). The heading, then Evict and Delete (the mock's order).
-    assert!(h.query_by_label("Ask in your AI CLI").is_none());
+    // Wave 19 hid "Ask in your AI CLI" until the handoff existed; Wave 26 builds it, so it is
+    // back where the mock's `w19PodActs` puts it: first, above the heading. Then the heading,
+    // Evict and Delete (the mock's order).
+    let ai = h.get_by_label("Ask in your AI CLI").rect();
     let head = h.get_by_label("Changes the cluster, asks first").rect();
+    assert!(ai.bottom() <= head.top() + 0.5, "{ai:?} {head:?}");
     let evict = h.get_by_label("Evict\u{2026}").rect();
     let delete = h.get_by_label("Delete\u{2026}").rect();
     assert!(head.bottom() <= evict.top() + 0.5, "{head:?} {evict:?}");
@@ -170,7 +172,10 @@ fn the_expanded_pane_shows_every_action_with_evict_and_delete_at_the_right_behin
         "no More menu when everything fits"
     );
     assert!(h.query_by_label("Ask in your AI CLI").is_none());
+    // Wave 26: the expanded pane shows the handoff after Edit (the mock's `handoffBtn("pod")`).
+    let ai = h.get_by_label("Ask in AI CLI").rect();
     let edit = h.get_by_label("Edit").rect();
+    assert!(ai.left() >= edit.right(), "{edit:?} {ai:?}");
     let evict = h.get_by_label("Evict\u{2026}").rect();
     let delete = h.get_by_label("Delete\u{2026}").rect();
     // Evict and Delete are far to the right of the others (the divider's room and more), and
@@ -202,6 +207,31 @@ fn a_protected_context_has_no_more_menu_no_evict_or_delete_and_a_note_says_why()
         }
         h.get_by_label_contains("staging-eu");
     }
+}
+
+#[test]
+fn on_a_protected_context_the_handoff_is_shown_disabled_in_the_expanded_pane_only() {
+    // derived: the mock's `w19PodActs` (wide: `handoffBtn("pod")`, which on a protected context
+    // is a disabled button with PROD_AI; narrow and protected: no More menu, so no handoff) and
+    // rule A11.
+    let h = rig("staging-eu", false, true);
+    assert!(
+        h.get_by_label("Ask in AI CLI")
+            .accesskit_node()
+            .is_disabled()
+    );
+    let h = rig("staging-eu", true, true);
+    assert!(h.query_by_label("Ask in AI CLI").is_none());
+    assert!(h.query_by_label("Ask in your AI CLI").is_none());
+}
+
+#[test]
+fn the_expanded_handoff_asks_the_app_to_open_the_dialog_about_this_pod() {
+    // derived: decision P7: the button opens the handoff dialog; the pane itself starts nothing.
+    let mut h = rig("staging-eu", false, false);
+    h.get_by_label("Ask in AI CLI").click();
+    h.run_steps(3);
+    assert_eq!(h.state().events, vec![PodDetailEvent::AskAiCli(target())]);
 }
 
 #[test]

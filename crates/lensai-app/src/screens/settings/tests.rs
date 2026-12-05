@@ -32,6 +32,7 @@ pub(super) fn data() -> SettingsData {
         note: None,
         metrics: Vec::new(),
         zone: crate::shell::ClockZone::Utc,
+        ai: None,
     }
 }
 
@@ -132,24 +133,47 @@ fn choosing_a_theme_asks_the_app_to_write_it() {
     );
 }
 
+/// The AI tools' data with the server off and nothing registered (mock state mcp-01).
+pub(super) fn ai_off() -> ai::AiData {
+    let socket = std::path::PathBuf::from("/run/user/1000/lensai/mcp.sock");
+    ai::AiData {
+        indicator: lensai_core::McpIndicator::Off,
+        config: lensai_api::mcp_client_config(
+            std::path::Path::new("/opt/example/lensai-mcp-bridge"),
+            &socket,
+            "<token>",
+        ),
+        socket,
+        started: None,
+        clients: Vec::new(),
+        exposed: Vec::new(),
+        contexts: Vec::new(),
+        activity: Vec::new(),
+        proposals: Vec::new(),
+        tools: lensai_api::Api::mcp_tools(),
+        shown: None,
+        stopped: None,
+        cli_tools: Vec::new(),
+        detection: None,
+        cli_note: None,
+    }
+}
+
 #[test]
 fn a_pane_that_is_not_built_shows_the_mocks_words_with_disabled_controls() {
-    // provenance: observed: design/mock/index.html SET_PANES.mcp, .backup, .workspaces.
-    let h = open(Pane::Mcp, data());
-    assert!(shown(&h, "It is built in a later wave."));
-    assert!(shown(
-        &h,
-        "Lets an AI agent use the same capabilities as this app"
-    ));
-    for label in [
-        "stdio",
-        "Reveal",
-        "Rotate",
-        "Revoke",
-        "Copy config for an MCP client",
-    ] {
-        assert!(disabled(&h, label), "{label}");
-    }
+    // provenance: observed: design/mock/index.html SET_PANES.backup, .workspaces. The MCP server
+    // pane is built from Wave 26 (mock state mcp-01): off until the user starts it, Start live,
+    // and still none of the mock's fictional clients drawn.
+    let mut d = data();
+    d.ai = Some(ai_off());
+    let h = open(Pane::Mcp, d);
+    assert!(!shown(&h, "It is built in a later wave."));
+    assert!(shown(&h, "It is off until you start it"));
+    let start = h.get_all_by_label_contains("Start").next().expect("Start");
+    assert!(
+        !start.accesskit_node().is_disabled(),
+        "Start is the user's action (D6)"
+    );
     assert!(
         !shown(&h, "terminal-agent"),
         "the mock's fictional clients are not drawn"
