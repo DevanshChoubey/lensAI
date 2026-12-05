@@ -154,13 +154,21 @@ fn no_list_beside_a_pane_loses_the_names_of_its_rows() {
                 open_operator(&mut h, title, row);
                 h.run_steps(2);
                 named(&h, title, row);
-                if title == "Secret sync" {
-                    for name in ["SecretStore aws-sm", "ExternalSecret api-keys"] {
-                        named(&h, title, name);
-                    }
+                let left = pane_left(&h);
+                assert_eq!(wide.is_some(), (width - left) / width > 0.55, "{title}");
+                let others: &[&str] = match title {
+                    "Secret sync" => &["SecretStore aws-sm", "ExternalSecret api-keys", "aws-sm"],
+                    "Scaling" => &["NodePool general"],
+                    "Karpenter" => &["orders-worker-6d5-a", "burst-q9w4z"],
+                    "KEDA scalers" => &["rabbitmq-credentials"],
+                    _ => &[],
+                };
+                for name in others {
+                    named(&h, title, name);
                 }
-                if title == "Scaling" {
-                    named(&h, title, "NodePool general");
+                if title == "Argo CD applications" {
+                    let sync = h.get_by_label_contains("Sync applications").rect();
+                    assert!(sync.right() <= left, "{sync} {left}");
                 }
             }
             let mut h = start();

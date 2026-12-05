@@ -5,7 +5,7 @@
 use super::words::{self, NO_URL};
 use crate::screens::pill::{PillTone, pill};
 use crate::screens::table::{self, Column, Sort, TableSpec};
-use crate::screens::{text_cell, text_cell_response};
+use crate::screens::text_cell;
 use crate::shell::ContentCtx;
 use crate::theme::Theme;
 use egui::{Button, CornerRadius, Response, RichText, Stroke, Ui, WidgetInfo, WidgetType, vec2};
@@ -133,8 +133,7 @@ fn state_cell(ui: &mut Ui, ctx: &ContentCtx<'_>, forward: &ForwardSummary) {
     let response = pill(ui, &p, PillTone::of(state.tone()), &state.label());
     if let Some(message) = words::failure(state) {
         response.on_hover_text(&message);
-        text_cell_response(ui, RichText::new(&message).size(12.0).color(p.ink_3))
-            .on_hover_text(message);
+        text_cell(ui, RichText::new(&message).size(12.0).color(p.ink_3));
     }
 }
 
