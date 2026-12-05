@@ -6,6 +6,9 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+- **A skeleton while an object's details are read:** the pane shows its sections as shimmering rows
+  until they arrive, instead of the sentence "Reading labels, settings and the rest." After 2 s a line says
+  how long the read has taken.
 - **Everything an object has, in every pane:** labels, annotations, requests and limits, containers with their
   environment, mounts and probes, volumes, scheduling, conditions, endpoints and the pods behind the object. A
   section you open or close stays that way on the next object until the app quits. Values from Secrets are never
