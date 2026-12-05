@@ -25,6 +25,7 @@ pub(crate) use crate::screens::metrics::words::{NONE_MATCHED, service_words, via
 
 use super::logs::LogsView;
 use super::pill::{PillTone, pill, pod_tone};
+use crate::jobs::{self, Job};
 use crate::shell::{ClockZone, ContextView, format_hms};
 use crate::theme::{self, Theme};
 use egui::{
@@ -616,7 +617,23 @@ impl PodDetailScreen {
             let (rect, _) = ui.allocate_exact_size(Vec2::new(10.0, 22.0), Sense::hover());
             ui.painter()
                 .vline(rect.center().x, rect.y_range(), Stroke::new(1.0, p.line));
+            if !reading && jobs::allowed(ui.ctx()) {
+                for job in [Job::Debug, Job::CopyFiles] {
+                    if action(ui, p, job.icon(), job.words(), None, false, true).clicked() {
+                        jobs::ask(ui.ctx(), job, &self.target);
+                    }
+                }
+            }
         });
+    }
+
+    /// Copy files or Debug container in the More menu; not offered on production (rule A11).
+    fn tool_row(&self, ui: &mut Ui, p: &theme::Palette, job: Job) {
+        if jobs::allowed(ui.ctx())
+            && menu_row(ui, p, job.icon(), job.words(), false, None).clicked()
+        {
+            jobs::ask(ui.ctx(), job, &self.target);
+        }
     }
 
     /// The Delete button (red, with an ellipsis: it asks first). True when it was clicked.
@@ -654,11 +671,13 @@ impl PodDetailScreen {
                 ui.set_min_width(240.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
                 // "Ask in your AI CLI" is hidden until the AI CLI handoff exists (dead control rule).
+                self.tool_row(ui, p, Job::CopyFiles);
                 ui.label(
                     RichText::new("Changes the cluster, asks first")
                         .size(11.5)
                         .color(p.ink_3),
                 );
+                self.tool_row(ui, p, Job::Debug);
                 menu_row(ui, p, EJECT, EVICT_LABEL, true, Some(NOT_BUILT));
                 if menu_row(ui, p, theme::icons::TRASH, DELETE_LABEL, true, delete_off).clicked() {
                     events.push(PodDetailEvent::Delete(self.target.clone()));

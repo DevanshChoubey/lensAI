@@ -67,7 +67,7 @@ fn closing_the_detail_removes_the_panel_and_keeps_the_list() {
 }
 
 #[test]
-fn a_detail_offers_edit_and_says_the_other_actions_are_not_built() {
+fn a_detail_offers_edit_forward_and_delete() {
     // derived: no `Action` exists for deleting these kinds yet (`lensai_core::Action`), so a
     // Delete button would promise a change the app cannot make (rule A4). Edit is real since the
     // Edit YAML screen (task V) reads and applies through `Api::prepare_apply`, so the old pin
@@ -76,12 +76,14 @@ fn a_detail_offers_edit_and_says_the_other_actions_are_not_built() {
     // Changed in the Wave 5 close-out (docs/interface-requests.md, "Forward hook"): a Service
     // also has Forward now, which opens the existing New forward dialog. Observed in
     // design/mock/index.html `kindDetail`: a service's actions are Edit, Forward and Delete.
+    // Changed in Wave 24 (design/mock/NOTES.md, A1, approved 2026-12-05): Delete is built, so the
+    // pin that the panel says it is not became the button itself.
     let mut h = staging();
     open_row(&mut h, "Services", "checkout-api");
-    assert!(h.query_by_label("Delete").is_none());
+    h.get_by_label("Delete\u{2026}");
     h.get_by_label("Edit");
     h.get_by_label("Forward");
-    see(&mut h, "not built yet");
+    assert!(h.query_by_label_contains("not built yet").is_none());
 }
 
 #[test]

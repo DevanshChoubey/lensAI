@@ -5,7 +5,7 @@
 //! primary button; a destructive one the red ones (the plan's risk decides).
 
 use super::fit::Fit;
-use super::ops::{OpsDialog, PrDraftHook, Stage, Stopped};
+use super::ops::{OpsDialog, Pin, PrDraftHook, Stage, Stopped};
 use super::reveal::Failure;
 use super::view::{
     Press, Reaction, Target, Tone, Words, header, notice, placement, target_grid_of,
@@ -33,7 +33,10 @@ fn tone(d: &OpsDialog) -> Tone {
 /// The dialog's title, subtitle and, where it stopped, the banner's lines.
 pub(super) fn words(d: &OpsDialog) -> Words {
     let plain = |subtitle: &str| Words {
-        title: format!("{}?", d.verb),
+        title: match &d.title {
+            Some(title) => title.clone(),
+            None => format!("{}?", d.verb),
+        },
         subtitle: subtitle.to_owned(),
         tone: tone(d),
         banner: None,
@@ -42,6 +45,9 @@ pub(super) fn words(d: &OpsDialog) -> Words {
         banner: Some((Tone::Bad, lines)),
         ..plain("This was not done.")
     };
+    if let Some(words) = d.title.as_ref().and_then(|_| op_stopped(d)) {
+        return words;
+    }
     match &d.stage {
         Stage::Pin { .. } => plain("Choose the number of replicas, then check the dry run."),
         Stage::Preparing(_) => plain("Reading the object and asking the server for a dry run."),
@@ -78,6 +84,45 @@ pub(super) fn words(d: &OpsDialog) -> Words {
                 .to_owned(),
             "Read the object again with F5 before trying again.".to_owned(),
         ]),
+    }
+}
+
+/// How a change to one object, a debug container or a copy stopped (Wave 24). `None` where the
+/// words every operator dialog has will do.
+fn op_stopped(d: &OpsDialog) -> Option<Words> {
+    let Stage::Stopped(stopped) = &d.stage else {
+        return None;
+    };
+    let nothing = match d.verb.as_str() {
+        "Delete" => "Nothing was deleted",
+        "Copy" => "Nothing was copied",
+        _ => "Nothing was changed",
+    };
+    let words = |title: String, tone: Tone, lines: Vec<String>| {
+        Some(Words {
+            title,
+            subtitle: String::new(),
+            tone,
+            banner: Some((tone, lines)),
+        })
+    };
+    match stopped {
+        Stopped::Conflict(message) => words(
+            nothing.to_owned(),
+            Tone::Bad,
+            vec![
+                message.clone(),
+                "Look at it again, then start over if you still want to.".to_owned(),
+            ],
+        ),
+        // The server took the delete; what is left is why the object is still there.
+        Stopped::Partial(done, remaining) if d.verb == "Delete" => words(
+            "Delete sent".to_owned(),
+            Tone::Info,
+            std::iter::once(done).chain(remaining).cloned().collect(),
+        ),
+        Stopped::Refused(reason) => words(nothing.to_owned(), Tone::Bad, vec![reason.clone()]),
+        Stopped::Partial(..) | Stopped::Failed(_) => None,
     }
 }
 
@@ -134,7 +179,8 @@ fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reactio
         })
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 8.0);
-            let protected = d.facts.as_ref().is_some_and(|f| f.needs_typed_name);
+            let protected =
+                d.title.is_none() && d.facts.as_ref().is_some_and(|f| f.needs_typed_name);
             let kind = d
                 .facts
                 .as_ref()
@@ -165,10 +211,14 @@ fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reactio
                     Tone::Bad
                 };
                 let mut lines = facts.dry_run.1.clone();
-                lines.push(format!(
-                    "Bound to resourceVersion {}: if the object changes first, nothing is applied.",
-                    facts.version
-                ));
+                // A copy changes no object the API could bind it to.
+                if !facts.version.is_empty() {
+                    lines.push(format!(
+                        "Bound to resourceVersion {}: if the object changes first, nothing is \
+                         applied.",
+                        facts.version
+                    ));
+                }
                 notice(ui, theme, tone, &lines);
                 for line in &d.early {
                     notice(ui, theme, Tone::Warn, std::slice::from_ref(line));
@@ -198,7 +248,7 @@ fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reactio
     reaction
 }
 
-fn field(ui: &mut Ui, theme: &Theme, id: Id, text: &mut String) -> egui::Response {
+pub(super) fn field(ui: &mut Ui, theme: &Theme, id: Id, text: &mut String) -> egui::Response {
     let p = theme.palette;
     let border = if ui.memory(|m| m.has_focus(id)) {
         p.accent
@@ -223,16 +273,22 @@ fn field(ui: &mut Ui, theme: &Theme, id: Id, text: &mut String) -> egui::Respons
 }
 
 fn pin_field(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, reaction: &mut Reaction) {
-    ui.label(
-        RichText::new(
-            "Pinning sets min and max to one number, so the autoscaler keeps the workload there.",
-        )
-        .color(theme.palette.ink),
-    );
-    ui.label(RichText::new("Replicas").color(theme.palette.ink_2));
-    let Stage::Pin { field: text, .. } = &mut d.stage else {
+    let Stage::Pin { field: text, what } = &mut d.stage else {
         return;
     };
+    let words = match what {
+        Pin::Autoscaler { .. } => {
+            "Pinning sets min and max to one number, so the autoscaler keeps the workload there."
+                .to_owned()
+        }
+        Pin::StatefulSet { now: Some(1), .. } => "It asks for 1 replica now.".to_owned(),
+        Pin::StatefulSet { now: Some(n), .. } => format!("It asks for {n} replicas now."),
+        Pin::StatefulSet { now: None, .. } => {
+            "How many it asks for now could not be read.".to_owned()
+        }
+    };
+    ui.label(RichText::new(words).color(theme.palette.ink));
+    ui.label(RichText::new("Replicas").color(theme.palette.ink_2));
     let response = field(ui, theme, Id::new(PIN_ID), text);
     if !d.focused {
         response.request_focus();
@@ -251,7 +307,13 @@ fn typed_name(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, reaction: &mut Reac
     let p = theme.palette;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.label(RichText::new(format!("{} is protected. Type ", d.chip.name)).color(p.ink));
+        // Nothing of Wave 24 gets this far on a protected context (rule A11); a namespace delete
+        // asks for the name everywhere.
+        let why = match d.title {
+            Some(_) => "Type ".to_owned(),
+            None => format!("{} is protected. Type ", d.chip.name),
+        };
+        ui.label(RichText::new(why).color(p.ink));
         ui.label(
             RichText::new(&d.name)
                 .font(theme::semibold_font(13.0))

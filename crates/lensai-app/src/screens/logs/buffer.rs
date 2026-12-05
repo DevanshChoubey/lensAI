@@ -5,7 +5,8 @@
 //! costs the new lines only. Row ids count up from 0 and never repeat, so a paused view can say
 //! "everything before id N" while lines keep arriving and old ones leave.
 
-use super::filter::{Filter, LevelHit, detect_level};
+use super::filter::{Filter, LevelHit};
+use super::look::{Look, Shown};
 use lensai_core::LogLine;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -13,18 +14,55 @@ use std::sync::Arc;
 /// One row of the list.
 #[derive(Debug, Clone)]
 pub(super) enum Row {
-    /// A log line with the level hint read from it.
+    /// A log line with the level hint read from it, and how it is drawn where that is not as it
+    /// came (`level` is then a place in that text).
     Line {
         line: Arc<LogLine>,
         level: Option<LevelHit>,
+        shown: Option<Box<Shown>>,
     },
     /// The stream dropped this many lines here because the view fell behind.
     Dropped(u64),
 }
 
+impl Row {
+    /// The text it draws.
+    pub(super) fn text(&self) -> &str {
+        match self {
+            Self::Line {
+                shown: Some(shown), ..
+            } => &shown.text,
+            Self::Line { line, .. } => &line.text,
+            Self::Dropped(_) => "",
+        }
+    }
+
+    /// The JSON line a click opens.
+    pub(super) fn json(&self) -> Option<&str> {
+        match self {
+            Self::Line {
+                shown: Some(shown),
+                line,
+                ..
+            } if shown.json => Some(&line.text),
+            Self::Line { .. } | Self::Dropped(_) => None,
+        }
+    }
+
+    /// Whether `filter` lets it through: a JSON line by what is shown or by what it is.
+    fn passes(&self, filter: &Filter, look: &Look) -> bool {
+        let Self::Line { line, level, .. } = self else {
+            return true;
+        };
+        let level = level.as_ref().map(|hit| hit.level);
+        look.keeps(line) && (filter.keeps(&line.text, level) || filter.keeps(self.text(), level))
+    }
+}
+
 /// The rows, which of them pass the filter, and the counts the header states.
 #[derive(Debug)]
 pub(super) struct Buffer {
+    look: Look,
     rows: VecDeque<Row>,
     /// The id of `rows[0]`; the row at index `i` has id `first_id + i`.
     first_id: u64,
@@ -47,6 +85,7 @@ impl Buffer {
     /// An empty buffer holding at most `capacity` lines (at least one).
     pub(super) fn new(capacity: usize) -> Self {
         Self {
+            look: Look::default(),
             rows: VecDeque::new(),
             first_id: 0,
             visible: VecDeque::new(),
@@ -98,16 +137,15 @@ impl Buffer {
             self.last_seq = self.last_seq.saturating_add(dropped);
         }
         for line in lines {
-            let level = detect_level(&line.text);
-            let keep = filter.keeps(&line.text, level.as_ref().map(|hit| hit.level));
+            let (shown, level) = self.look.of(line);
+            let row = Row::Line {
+                line: Arc::clone(line),
+                level,
+                shown,
+            };
             self.last_seq = line.seq;
-            self.push(
-                Row::Line {
-                    line: Arc::clone(line),
-                    level,
-                },
-                keep,
-            );
+            let keep = row.passes(filter, &self.look);
+            self.push(row, keep);
         }
         self.trim();
     }
@@ -147,18 +185,38 @@ impl Buffer {
         }
     }
 
+    /// What the lines are drawn with.
+    pub(super) fn look(&self) -> &Look {
+        &self.look
+    }
+
+    /// Draws every line again with `look`.
+    pub(super) fn set_look(&mut self, look: Look, filter: &Filter) {
+        self.look = look;
+        for row in &mut self.rows {
+            if let Row::Line { line, level, shown } = row {
+                (*shown, *level) = self.look.of(line);
+            }
+        }
+        self.refilter(filter);
+    }
+
+    /// The id of the `index`-th visible row: it stays the row's own while others come and go.
+    pub(super) fn visible_id(&self, index: usize) -> Option<u64> {
+        self.visible.get(index).copied()
+    }
+
+    /// Where the row `id` is among the visible ones.
+    pub(super) fn visible_index(&self, id: u64) -> Option<usize> {
+        self.visible.binary_search(&id).ok()
+    }
+
     /// Works out again which rows pass `filter` (it changed). Markers always pass.
     pub(super) fn refilter(&mut self, filter: &Filter) {
         self.visible.clear();
         self.visible_lines = 0;
         for (index, row) in self.rows.iter().enumerate() {
-            let keep = match row {
-                Row::Dropped(_) => true,
-                Row::Line { line, level } => {
-                    filter.keeps(&line.text, level.as_ref().map(|hit| hit.level))
-                }
-            };
-            if keep {
+            if row.passes(filter, &self.look) {
                 self.visible.push_back(self.first_id + index as u64);
                 if matches!(row, Row::Line { .. }) {
                     self.visible_lines += 1;
@@ -198,6 +256,7 @@ mod tests {
                 Arc::new(LogLine {
                     seq,
                     text: format!("INFO line {seq}"),
+                    from: None,
                 })
             })
             .collect()

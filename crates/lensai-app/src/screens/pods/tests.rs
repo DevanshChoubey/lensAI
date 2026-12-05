@@ -1,8 +1,8 @@
 //! Tests of the Pods list.
 
 use super::{
-    AGE, CHECK, NAME, NAMESPACE, NODE, READY, RESTARTS, STATUS, bulk, column_plan, refused_words,
-    short_node, title_of, visible_count,
+    AGE, CHECK, CPU, MEMORY, NAME, NAMESPACE, NODE, READY, RESTARTS, STATUS, bulk, column_plan,
+    refused_words, short_node, title_of, visible_count,
 };
 use crate::screens::table::Sort;
 use lensai_core::{
@@ -68,7 +68,8 @@ fn a_node_name_is_cut_at_the_first_dot_unless_it_is_an_address() {
 }
 
 // provenance: derived from U1 (design/mock/NOTES.md, Wave 19): wide enough shows every column;
-// too narrow drops whole columns in the order Age, Node, Namespace, Restarts, Ready, Status
+// too narrow drops whole columns in the order Age, Node, Namespace, Memory, CPU (both since Wave
+// 24), Restarts, Ready, Status
 // (the name and the tick stay), and says which went, in that order.
 #[test]
 fn narrow_windows_drop_whole_columns_in_the_approved_order() {
@@ -79,7 +80,7 @@ fn narrow_windows_drop_whole_columns_in_the_approved_order() {
     let narrow = column_plan(1.0, &NamespaceScope::All, &bulk, false);
     assert_eq!(
         narrow.hidden,
-        vec![AGE, NODE, NAMESPACE, RESTARTS, READY, STATUS]
+        vec![AGE, NODE, NAMESPACE, MEMORY, CPU, RESTARTS, READY, STATUS]
     );
     assert!(narrow.columns.get(NAME).is_some_and(|c| c.enabled));
     assert!(narrow.columns.get(CHECK).is_some_and(|c| c.enabled));

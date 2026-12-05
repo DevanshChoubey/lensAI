@@ -16,9 +16,12 @@
 use super::ContextChip;
 use super::reveal::Failure;
 use lensai_api::TicketPoll;
-use lensai_api::{Api, Confirmation, DeliveryPlan, DeliveryPrepareError, MergePatchPlan, Ticket};
+use lensai_api::{
+    Api, Confirmation, DeliveryPlan, DeliveryPrepareError, MergePatchPlan, OpPlan, Ticket,
+};
 use lensai_core::{
-    ActionOutcome, ActionRisk, ContextId, DryRun, QueryError, ScalingInputs, WorkloadRef,
+    ActionOutcome, ActionRisk, ContextId, DryRun, ObjectOp, ObjectRef, QueryError, ScalingInputs,
+    WorkloadRef,
 };
 use std::fmt;
 
@@ -28,6 +31,10 @@ pub enum OpsPrep {
     Delivery(Ticket<Result<DeliveryPlan, DeliveryPrepareError>>),
     /// A merge patch (scaling, protect, force refresh).
     Patch(Ticket<Result<MergePatchPlan, QueryError>>),
+    /// A change to one object, a debug container or a copy into a pod (Wave 24).
+    Object(Ticket<Result<OpPlan, QueryError>>),
+    /// Scale a `StatefulSet`: what it asks for now, to start the field from.
+    Replicas(ObjectRef, Ticket<Result<u32, QueryError>>),
 }
 
 /// How the dialog starts.
@@ -43,6 +50,8 @@ pub enum OpsStart {
         /// What it runs now, to seed the field.
         current: u32,
     },
+    /// Wave 24: the dialog's own title, and what it prepares.
+    Object(String, OpsPrep),
     /// The engine refused before any plan (for example the object is no longer listed).
     Refused(String),
 }
@@ -102,13 +111,23 @@ pub(super) struct Facts {
     pub(super) patch: String,
 }
 
-/// Where the dialog is.
-pub(super) enum Stage {
-    Pin {
+/// What the number on the Pin stage is for.
+pub(super) enum Pin {
+    /// Pin replicas: the plan is bound to the snapshot the screen showed.
+    Autoscaler {
         shown: Box<ScalingInputs>,
         workload: WorkloadRef,
-        field: String,
     },
+    /// Scale a `StatefulSet`, which asks for `now` when that could be read.
+    StatefulSet {
+        workload: ObjectRef,
+        now: Option<u32>,
+    },
+}
+
+/// Where the dialog is.
+pub(super) enum Stage {
+    Pin { what: Pin, field: String },
     Preparing(OpsPrep),
     Ready,
     Unavailable(Vec<String>),
@@ -132,6 +151,7 @@ pub(super) enum Stopped {
 enum Plan {
     Delivery(DeliveryPlan),
     Patch(MergePatchPlan),
+    Object(OpPlan),
 }
 
 /// One operator confirmation.
@@ -139,6 +159,8 @@ pub(super) struct OpsDialog {
     pub(super) context: ContextId,
     pub(super) chip: ContextChip,
     pub(super) verb: String,
+    /// Wave 24: the title, where it is not the button's words.
+    pub(super) title: Option<String>,
     pub(super) namespace: Option<String>,
     pub(super) kind: String,
     pub(super) name: String,
@@ -148,6 +170,8 @@ pub(super) struct OpsDialog {
     pub(super) facts: Option<Facts>,
     pub(super) typed: String,
     pub(super) focused: bool,
+    /// The debug container a confirmed plan adds.
+    pub(super) debug: Option<String>,
 }
 
 impl fmt::Debug for OpsDialog {
@@ -161,15 +185,19 @@ impl fmt::Debug for OpsDialog {
 
 impl OpsDialog {
     pub(super) fn open(open: OpsOpen, chip: ContextChip) -> Self {
+        let mut title = None;
         let stage = match open.start {
             OpsStart::Prepared(prep) => Stage::Preparing(prep),
+            OpsStart::Object(words, prep) => {
+                title = Some(words);
+                Stage::Preparing(prep)
+            }
             OpsStart::Pin {
                 shown,
                 workload,
                 current,
             } => Stage::Pin {
-                shown,
-                workload,
+                what: Pin::Autoscaler { shown, workload },
                 field: current.to_string(),
             },
             OpsStart::Refused(reason) => Stage::Unavailable(vec![reason]),
@@ -178,6 +206,7 @@ impl OpsDialog {
             context: open.context,
             chip,
             verb: open.verb,
+            title,
             namespace: open.namespace,
             kind: open.kind,
             name: open.name,
@@ -187,6 +216,7 @@ impl OpsDialog {
             facts: None,
             typed: String::new(),
             focused: false,
+            debug: None,
         }
     }
 
@@ -208,14 +238,17 @@ impl OpsDialog {
         let Some(replicas) = self.pin_number() else {
             return;
         };
-        let Stage::Pin {
-            shown, workload, ..
-        } = &self.stage
-        else {
+        let Stage::Pin { what, .. } = &self.stage else {
             return;
         };
-        let ticket = api.prepare_pin_replicas(&self.context, shown, workload, replicas);
-        self.stage = Stage::Preparing(OpsPrep::Patch(ticket));
+        self.stage = Stage::Preparing(match what {
+            Pin::Autoscaler { shown, workload } => {
+                OpsPrep::Patch(api.prepare_pin_replicas(&self.context, shown, workload, replicas))
+            }
+            Pin::StatefulSet { workload, .. } => OpsPrep::Object(
+                api.prepare_object_op(ObjectOp::Scale { replicas }, workload.patch_target()),
+            ),
+        });
         self.focused = false;
     }
 
@@ -290,6 +323,23 @@ impl OpsDialog {
                 TicketPoll::Ready(Err(error)) => Some(Stage::Unavailable(vec![error.message])),
                 TicketPoll::Lost => Some(Stage::Unavailable(vec![lost()])),
             },
+            Stage::Preparing(OpsPrep::Object(ticket)) => match ticket.poll() {
+                TicketPoll::Pending => None,
+                TicketPoll::Ready(Ok(plan)) => {
+                    self.facts = Some(facts_of_op(&plan));
+                    plan.verb().clone_into(&mut self.verb);
+                    self.plan = Some(Plan::Object(plan));
+                    Some(Stage::Ready)
+                }
+                TicketPoll::Ready(Err(error)) => Some(Stage::Unavailable(vec![error.message])),
+                TicketPoll::Lost => Some(Stage::Unavailable(vec![lost()])),
+            },
+            Stage::Preparing(OpsPrep::Replicas(workload, ticket)) => match ticket.poll() {
+                TicketPoll::Pending => None,
+                TicketPoll::Ready(Ok(now)) => Some(replicas_form(workload, Some(now))),
+                // A number that could not be read is left for the user to type.
+                TicketPoll::Ready(Err(_)) | TicketPoll::Lost => Some(replicas_form(workload, None)),
+            },
             Stage::Confirming(ticket) => match ticket.poll() {
                 TicketPoll::Pending => None,
                 TicketPoll::Ready(outcome) => match outcome {
@@ -337,6 +387,10 @@ impl OpsDialog {
         self.stage = Stage::Confirming(match plan {
             Plan::Delivery(plan) => api.confirm_delivery(plan, confirmation),
             Plan::Patch(plan) => api.confirm_merge_patch(plan, confirmation),
+            Plan::Object(plan) => {
+                self.debug = plan.debug_container().map(str::to_owned);
+                api.confirm_op(plan, confirmation)
+            }
         });
         self.focused = false;
     }
@@ -346,8 +400,9 @@ fn lost() -> String {
     "The request stopped before it answered.".to_owned()
 }
 
-fn facts_of(plan: &MergePatchPlan, warnings: &[lensai_core::DeliveryWarning]) -> Facts {
-    let dry_run = match plan.dry_run() {
+/// What the dry run says, and whether it lets the change through.
+fn dry_run_lines(dry_run: &DryRun) -> (bool, Vec<String>) {
+    match dry_run {
         DryRun::Accepted { summary } => (true, vec![format!("Dry run: {summary}")]),
         DryRun::Rejected(error) => (
             false,
@@ -357,11 +412,31 @@ fn facts_of(plan: &MergePatchPlan, warnings: &[lensai_core::DeliveryWarning]) ->
             ],
         ),
         DryRun::NotOffered { reason } => (true, vec![format!("No dry run: {reason}")]),
-    };
+    }
+}
+
+fn facts_of_op(plan: &OpPlan) -> Facts {
     Facts {
         effect: plan.effect().to_owned(),
         risk: plan.risk(),
-        dry_run,
+        dry_run: dry_run_lines(plan.dry_run()),
+        warnings: plan
+            .notes()
+            .iter()
+            .map(|note| (note.clone(), Vec::new()))
+            .collect(),
+        needs_typed_name: plan.needs_typed_name(),
+        version: plan.resource_version().to_owned(),
+        kind: plan.target().kind.clone(),
+        patch: String::new(),
+    }
+}
+
+fn facts_of(plan: &MergePatchPlan, warnings: &[lensai_core::DeliveryWarning]) -> Facts {
+    Facts {
+        effect: plan.effect().to_owned(),
+        risk: plan.risk(),
+        dry_run: dry_run_lines(plan.dry_run()),
         warnings: warnings
             .iter()
             .map(|w| (w.title.clone(), w.lines.clone()))
@@ -370,6 +445,17 @@ fn facts_of(plan: &MergePatchPlan, warnings: &[lensai_core::DeliveryWarning]) ->
         version: plan.resource_version().to_owned(),
         kind: plan.target().kind.clone(),
         patch: plan.patch().to_string(),
+    }
+}
+
+/// The form that asks for a number of replicas, from the number there is `now`.
+fn replicas_form(workload: &ObjectRef, now: Option<u32>) -> Stage {
+    Stage::Pin {
+        what: Pin::StatefulSet {
+            workload: workload.clone(),
+            now,
+        },
+        field: now.map_or_else(String::new, |n| n.to_string()),
     }
 }
 

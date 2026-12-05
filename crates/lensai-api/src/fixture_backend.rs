@@ -51,6 +51,8 @@ pub(crate) use test_hooks::payments_gateway_yaml_for_tests;
 #[macro_use]
 mod net;
 #[macro_use]
+mod ops;
+#[macro_use]
 mod scaling;
 mod helpers;
 mod net_data;
@@ -71,6 +73,7 @@ pub use metrics_demo::{
     several as mock_prom_candidates,
 };
 pub use net::NetScenario;
+pub use ops::{FileScript, OpScenario, Received};
 pub(crate) use row_helpers::{namespace, pod};
 pub use scaling::{ScalingScenario, mock_inputs as mock_scaling_inputs};
 pub use wave5::{ApplyBehavior, ExecScript};
@@ -229,6 +232,8 @@ pub struct Scenario {
     /// The in-cluster Prometheus and metrics-server "now" (Wave 16); `None` is unscripted, so
     /// every Prometheus call answers `Unsupported`.
     pub prometheus: Option<PromScenario>,
+    /// Deletes, workload logs, pod use, files and debug containers (Wave 24).
+    pub ops: OpScenario,
     /// Namespaces whose watches are refused, drop or stay silent (Wave 23).
     pub namespace_faults: BTreeMap<String, NamespaceFault>,
 }
@@ -245,6 +250,7 @@ pub struct FixtureBackend {
     shells: wave5::SharedShells,
     w6: wave6::Wave6,
     delivery: delivery::DeliveryState,
+    ops: ops::OpState,
 }
 
 impl FixtureBackend {
@@ -276,6 +282,7 @@ impl FixtureBackend {
             shells: wave5::SharedShells::default(),
             w6,
             delivery,
+            ops: ops::OpState::default(),
         }
     }
 
@@ -772,6 +779,7 @@ impl ClusterBackend for FixtureBackend {
 
     net_backend_methods!();
     scaling_fixture_methods!();
+    op_fixture_methods!();
     esync_fixture_methods!();
     fixture_delivery_methods!();
     fn watch_objects(

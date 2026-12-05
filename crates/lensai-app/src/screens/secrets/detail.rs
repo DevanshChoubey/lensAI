@@ -7,17 +7,18 @@
 //! selected, so our code offers no way to copy it; with no tooltip, no id and no log line. The
 //! countdown is a label of its own, so the value is never part of any other text.
 //!
-//! Left out, not faked: "Used by" (no engine source), and Edit and Delete (not in the action set).
+//! Left out, not faked: "Used by" (no engine source), and Edit (it would show the values).
 
 use super::{Key, Request};
 use crate::confirm::{RevealView, ShownView};
+use crate::jobs::{self, Job};
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{
     Align, Button, CornerRadius, Frame, Layout, Margin, RichText, ScrollArea, Sense, Stroke, Ui,
     WidgetInfo, WidgetType, vec2,
 };
-use lensai_core::{SecretKey, SecretRow, SecretValue, age_since};
+use lensai_core::{ObjectRef, ResourceKind, SecretKey, SecretRow, SecretValue, age_since};
 
 /// Draws the panel for the secret `row`, which is `key`'s object in the latest list.
 pub(super) fn show(
@@ -118,6 +119,15 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, key: &Key) {
                     );
                 });
             });
+            ui.add_space(12.0);
+            let target = ObjectRef {
+                context: key.context.clone(),
+                namespace: Some(key.namespace.clone()),
+                kind: ResourceKind::Secret,
+                name: key.name.clone(),
+            };
+            jobs::buttons(ui, &ctx.theme, &target, &[Job::Delete]);
+            jobs::note(ui, &ctx.theme, &target, &[Job::Delete]);
         });
 }
 

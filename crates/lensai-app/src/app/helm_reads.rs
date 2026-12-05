@@ -196,6 +196,7 @@ impl Running {
             || self.palette.is_open()
             || self.keymap_open
             || self.w5.edit.is_some()
+            || self.w24.modal()
             || self.picker_visible()
             || (self.w5.dock.is_open() && Dock::has_keyboard(ctx));
         if on_helm

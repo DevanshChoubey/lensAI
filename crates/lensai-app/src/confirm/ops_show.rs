@@ -22,6 +22,11 @@ impl Confirmations {
         true
     }
 
+    /// The debug container a confirmed plan has added, once: its pod and its name.
+    pub fn take_debug_added(&mut self) -> Option<(lensai_core::ObjectRef, String)> {
+        self.debug_added.take()
+    }
+
     /// How the operator dialog ended, once.
     pub fn take_ops_end(&mut self) -> Option<OpsEnd> {
         self.ops_end.take()
@@ -50,7 +55,8 @@ impl Confirmations {
         true
     }
 
-    fn chip(&self, context: &lensai_core::ContextId) -> ContextChip {
+    /// The context as the dialogs name it.
+    pub(crate) fn chip(&self, context: &lensai_core::ContextId) -> ContextChip {
         self.chips
             .get(context)
             .cloned()
@@ -97,6 +103,15 @@ impl Confirmations {
             return;
         };
         if let Some(summary) = dialog.poll() {
+            self.debug_added = dialog.debug.take().map(|name| {
+                let pod = lensai_core::ObjectRef {
+                    context: dialog.context.clone(),
+                    namespace: dialog.namespace.clone(),
+                    kind: lensai_core::ResourceKind::Pod,
+                    name: dialog.name.clone(),
+                };
+                (pod, name)
+            });
             self.ops = None;
             self.ops_end = Some(OpsEnd::Done);
             self.toast = Some(Toast {

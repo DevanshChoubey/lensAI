@@ -5,7 +5,7 @@
 //! and counted, so "N lines dropped" can be shown and nothing is lost silently (rule D3).
 
 use crate::backend::{BoxFuture, Repaint};
-use lensai_core::{ContextId, LogLine, LogNotice, StreamState, sanitize_log_text};
+use lensai_core::{ContextId, LineFrom, LogLine, LogNotice, StreamState, sanitize_log_text};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -29,6 +29,8 @@ pub struct LogRequest {
     pub previous: bool,
     /// Start from the last this many lines; `None` starts from the beginning.
     pub tail_lines: Option<u32>,
+    /// Start each line with the time the node recorded it. A workload's merged stream needs it.
+    pub timestamps: bool,
 }
 
 struct Inner {
@@ -70,6 +72,11 @@ impl LogSink {
     /// The kubelet's own "unable to retrieve container logs" answer (see [`LogNotice`]) is not a
     /// line: it sets the stream's notice instead, and the next real line clears it.
     pub fn line(&self, text: String) {
+        self.line_from(text, None);
+    }
+
+    /// [`LogSink::line`] for a merged stream, with where the line came from.
+    pub(crate) fn line_from(&self, text: String, from: Option<LineFrom>) {
         let text = sanitize_log_text(text);
         {
             let mut inner = self.shared.lock();
@@ -85,7 +92,7 @@ impl LogSink {
             while inner.lines.len() >= inner.capacity {
                 inner.lines.pop_front();
             }
-            inner.lines.push_back(Arc::new(LogLine { seq, text }));
+            inner.lines.push_back(Arc::new(LogLine { seq, text, from }));
             if inner.state == StreamState::Connecting {
                 inner.state = StreamState::Open;
             }

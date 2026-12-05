@@ -182,7 +182,7 @@ pub(crate) struct Item<'a> {
 /// bar (as a selected row is). Returns the index picked, if any. `name` is the control's
 /// accessible name; the button reads "`name`: `current`".
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub(super) fn dropdown(
+pub(crate) fn dropdown(
     ui: &mut Ui,
     theme: &Theme,
     name: &str,

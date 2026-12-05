@@ -260,7 +260,10 @@ where
     Ok((object, version))
 }
 
-fn to_value<K: Serialize>(object: &K, target: &Target) -> Result<Value, Box<QueryError>> {
+pub(super) fn to_value<K: Serialize>(
+    object: &K,
+    target: &Target,
+) -> Result<Value, Box<QueryError>> {
     serde_json::to_value(object)
         .map_err(|_| Box::new(other(target, "the object could not be read".into())))
 }
@@ -277,29 +280,40 @@ where
     K: Resource + Clone + DeserializeOwned + Debug + Serialize,
 {
     let (current, version) = read(&api, name, shown, what).await?;
-    let body = change.body(&version);
-    let answer = call(api.patch(name, &patch_params(true), &Patch::Merge(&body))).await;
-    let dry_run = match answer {
-        Ok(after) => {
-            let summary = dry_run_summary(
-                change,
-                what,
-                name,
-                &to_value(&current, shown)?,
-                &to_value(&after, shown)?,
-            );
-            match summary {
-                Ok(summary) => DryRun::Accepted { summary },
-                Err(reason) => DryRun::NotOffered { reason },
-            }
-        }
-        Err(error) => dry_run_result(shown, Err(error))?,
-    };
+    let before = to_value(&current, shown)?;
+    let dry_run = dry_run_on(&api, name, shown, what, change, &version, &before).await?;
     Ok((version, dry_run))
 }
 
+/// The server's answer to a dry run of `change` at `version`, where `before` is the object there.
+pub(super) async fn dry_run_on<K>(
+    api: &Api<K>,
+    name: &str,
+    shown: &Target,
+    what: &str,
+    change: &Change,
+    version: &str,
+    before: &Value,
+) -> Result<DryRun, Box<QueryError>>
+where
+    K: Resource + Clone + DeserializeOwned + Debug + Serialize,
+{
+    let body = change.body(version);
+    let answer = call(api.patch(name, &patch_params(true), &Patch::Merge(&body))).await;
+    match answer {
+        Ok(after) => {
+            let summary = dry_run_summary(change, what, name, before, &to_value(&after, shown)?);
+            Ok(match summary {
+                Ok(summary) => DryRun::Accepted { summary },
+                Err(reason) => DryRun::NotOffered { reason },
+            })
+        }
+        Err(error) => dry_run_result(shown, Err(error)),
+    }
+}
+
 /// The real patch of `change`, bound to `version`.
-async fn execute_on<K>(
+pub(super) async fn execute_on<K>(
     api: Api<K>,
     name: &str,
     shown: &Target,
