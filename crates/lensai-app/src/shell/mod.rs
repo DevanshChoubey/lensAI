@@ -384,9 +384,7 @@ impl Shell {
             .and_then(|id| view.contexts.iter().find(|c| &c.id == id));
 
         let frame = chrome::current(ui.ctx());
-        if !frame.hide_sidebar {
-            self.sidebar_panel(ui, &theme, view, current_view, &frame, &mut events);
-        }
+        self.sidebar_panel(ui, &theme, view, current_view, &frame, &mut events);
 
         egui::CentralPanel::default()
             .frame(Frame::new().fill(theme.palette.chrome))
@@ -398,8 +396,8 @@ impl Shell {
         events
     }
 
-    /// Draws the sidebar: full width, or icons only when collapsed (Ctrl+B, U21). Home and
-    /// Settings do not draw it at all (U11).
+    /// Draws the sidebar: full width, or icons only when collapsed (Ctrl+B, U21). Every screen draws
+    /// it, Home and Settings included (PR 56 review, which replaced U11's dropped sidebar).
     fn sidebar_panel(
         &mut self,
         ui: &mut Ui,
@@ -432,7 +430,6 @@ impl Shell {
             compact: icons,
             counts: &counts,
             problems_reading: matches!(self.problems, ProblemsBadge::Reading),
-            twin: frame.twin,
         };
         egui::Panel::left("shell-sidebar")
             .exact_size(width)

@@ -315,11 +315,13 @@ fn the_hand_shows_over_what_acts_and_nowhere_else() {
         };
         assert_eq!(cursor(&mut h, pos), CursorIcon::PointingHand, "{acts}");
     }
-    // Changed in Wave 28 (was the rail's "Home"); derived: Wave 28 mock, owner approved 2026-12-06:
-    // Home moved to the sidebar,
-    // still off (no Home screen yet).
-    let home = at(&h, "Home, across clusters");
-    assert_eq!(cursor(&mut h, home), CursorIcon::Default, "Home is off");
+    // Changed in Wave 28 (was the rail's "Home"), and again after the PR 56 review (derived:
+    // owner, 2026-12-06, PR 56 review: the Home link is not drawn until its screen exists): the
+    // off control is now the sidebar's Toolbox, whose screen is not built either.
+    h.get_by_label("Toolbox").scroll_to_me();
+    h.run_steps(3);
+    let off = at(&h, "Toolbox");
+    assert_eq!(cursor(&mut h, off), CursorIcon::Default, "Toolbox is off");
     let text = at(&h, "Status: staging-eu");
     assert_eq!(cursor(&mut h, text), CursorIcon::Default, "plain text");
     let tab = h.get_by_label("Pods tab").rect();

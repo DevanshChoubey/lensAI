@@ -60,16 +60,15 @@ impl SidebarLayout {
 /// What the app tells the shell before it draws a frame.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Frame {
-    /// Home and Settings drop the cluster sidebar (U11).
-    pub hide_sidebar: bool,
+    /// Settings is open in the main sheet: the sidebar stays (PR 56 review, which replaced U11's
+    /// dropped sidebar), but the bar draws no namespace field of its own.
+    pub settings_open: bool,
     /// The counts the sidebar shows, by entry. Problems is the shell's own badge.
     pub counts: Vec<(NavItem, NavCount)>,
-    /// The SRE twin link's count (Wave 28): the engine's open incidents. `None` draws no figure
-    /// (a frame the app did not fill, as in the shell's own tests).
-    pub twin: Option<TwinCount>,
 }
 
 /// The SRE twin link's count, as `Api::twin_status` gave it (rule C5: the shell counts nothing).
+/// The link itself waits for the twin screen (PR 56 review); the count's rules are kept for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TwinCount {
     /// Open incidents and how many of them are high severity.

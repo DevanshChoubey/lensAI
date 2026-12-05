@@ -113,7 +113,7 @@ impl Shell {
         // A screen without a list filter gets the namespace field by itself (N5).
         if current_view.is_some()
             && ctx.has_tab()
-            && !chrome::current(ui.ctx()).hide_sidebar
+            && !chrome::current(ui.ctx()).settings_open
             && !list_filter::drawn_now(ui.ctx())
             && let Some(free) = ctx.header.get()
         {

@@ -405,8 +405,6 @@ pub(super) struct SidebarState<'a> {
     pub counts: &'a BTreeMap<NavItem, super::chrome::NavCount>,
     /// The Problems count is not read yet: a shimmer pill, never a 0.
     pub problems_reading: bool,
-    /// The SRE twin link's count, as the engine gave it (Wave 28).
-    pub twin: Option<super::chrome::TwinCount>,
 }
 
 /// Draws the sidebar into `ui` (already inside its panel, 232 px, or 52 px in the icon layout).
@@ -437,7 +435,7 @@ pub(super) fn show(
     if go_to_button(ui, palette, state.compact) {
         actions.push(SidebarAction::OpenPalette);
     }
-    super::sidebar_links::go_links(ui, palette, state.compact, state.twin.as_ref());
+    // Home and the SRE twin wait for their screens (PR 56 review): no link is drawn for them.
     // The list scrolls; the foot stays pinned under it (`.nav-foot{position:sticky;bottom:0}`).
     let foot_h = super::sidebar_links::foot_height(state.compact);
     ScrollArea::vertical()
@@ -446,7 +444,10 @@ pub(super) fn show(
         .show(ui, |ui| {
             // The mock's nav rows are 28.8 px apart with no gap (`.nav a`).
             ui.spacing_mut().item_spacing.y = 0.0;
-            for (group, items) in NAV_GROUPS {
+            // Every group is a cluster's: with no context open none is drawn, rather than drawn
+            // off (PR 56 review).
+            let groups = if context.is_some() { NAV_GROUPS } else { &[] };
+            for (group, items) in groups {
                 if state.compact {
                     nav_rows::icon_divider(ui, palette);
                 } else {
@@ -550,16 +551,7 @@ fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) -> eg
                             Some(&tip),
                         );
                     } else {
-                        ui.label(
-                            RichText::new("No context open")
-                                .font(theme::semibold_font(13.0))
-                                .color(p.ink),
-                        );
-                        ui.label(
-                            RichText::new("Alt+1 to Alt+9, or Ctrl K")
-                                .size(12.0)
-                                .color(p.ink_3),
-                        );
+                        no_cluster_lines(ui, theme);
                     }
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -576,6 +568,23 @@ fn context_card(ui: &mut Ui, theme: &Theme, context: Option<&ContextView>) -> eg
     };
     ui.add_space(6.0);
     card
+}
+
+/// The card's words with no context open: "No cluster open" over "Pick one", with the swatch in
+/// the no-colour tone (`.nav-ctx.none`, PR 56 review).
+fn no_cluster_lines(ui: &mut Ui, theme: &Theme) {
+    let p = &theme.palette;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 7.0;
+        let (swatch, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+        ui.painter().rect_filled(swatch, 3, p.none);
+        ui.label(
+            RichText::new("No cluster open")
+                .font(theme::semibold_font(13.0))
+                .color(p.ink),
+        );
+    });
+    ui.label(RichText::new("Pick one").size(12.0).color(p.ink_3));
 }
 
 /// The "Go to" row with its `Ctrl K` key cap (an icon alone in the icon layout). True when

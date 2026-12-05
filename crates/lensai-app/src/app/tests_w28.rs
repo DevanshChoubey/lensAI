@@ -223,3 +223,70 @@ fn the_twin_link_counts_the_engines_open_incidents() {
     assert_eq!(launch.open.total, 6, "stored incidents count before Start");
     assert!(!launch.is_bad(), "grey while the twin is not running");
 }
+
+// derived: owner, 2026-12-06, PR 56 review: at launch (no context open) the sidebar is shown. Its
+// card reads "No cluster open" over "Pick one"; clicking it opens the existing switcher, whose row
+// opens the cluster. The bottom row's Settings and Theme are there too.
+#[test]
+fn at_launch_the_sidebar_card_reaches_a_cluster() {
+    let mut h = launch();
+    h.get_by_label("No cluster open");
+    h.get_by_label("Pick one");
+    h.get_by_label("Settings");
+    h.get_by_label("Theme");
+    h.get_by_label("Switch context (C)").click();
+    h.run_steps(3);
+    h.get_by_label("Switch to edge-lab").click();
+    wait_until(&mut h, "edge-lab open", |h| {
+        has_label(h, "Cluster edge-lab, ")
+    });
+}
+
+// derived: owner, 2026-12-06, PR 56 review: "Clicking it, or pressing C, opens the existing
+// switcher" with no context open.
+#[test]
+fn at_launch_c_opens_the_switcher() {
+    let mut h = launch();
+    assert!(h.query_by_label("Switch to edge-lab").is_none());
+    keys(&mut h, egui::Modifiers::NONE, egui::Key::C);
+    h.get_by_label("Switch to edge-lab");
+}
+
+// derived: owner, 2026-12-06, PR 56 review: on Settings the sidebar is shown and its card names
+// the open context as on any screen (staging-eu), with the bottom row.
+#[test]
+fn settings_keeps_the_sidebar_and_its_card_names_the_context() {
+    let mut h = staging();
+    keys(&mut h, egui::Modifiers::COMMAND, egui::Key::Comma);
+    assert!(running(&mut h).w7.settings.is_some());
+    let card = h.get_by_label("Switch context (C)").rect();
+    let name = h
+        .get_all_by_label("staging-eu")
+        .map(|n| n.rect())
+        .find(|r| card.contains_rect(*r))
+        .expect("the card names staging-eu");
+    assert!(card.contains_rect(name));
+    // Settings' own Appearance pane has a Theme row too; the foot's sits inside the sidebar.
+    assert!(
+        h.get_all_by_label("Theme")
+            .any(|n| card.left() <= n.rect().left() && n.rect().right() <= card.right() + 0.5),
+        "the foot's Theme"
+    );
+    assert!(h.query_by_label("No cluster open").is_none());
+}
+
+// derived: owner, 2026-12-06, PR 56 review: Settings opened with no context open shows the
+// sidebar with the "No cluster open" card, so its way out is the card.
+#[test]
+fn settings_at_launch_shows_the_no_cluster_card() {
+    let mut h = launch();
+    keys(&mut h, egui::Modifiers::COMMAND, egui::Key::Comma);
+    assert!(running(&mut h).w7.settings.is_some());
+    h.get_by_label("No cluster open");
+    h.get_by_label("Switch context (C)").click();
+    h.run_steps(3);
+    h.get_by_label("Switch to staging-eu").click();
+    wait_until(&mut h, "staging open", |h| {
+        has_label(h, "Cluster staging-eu, ")
+    });
+}

@@ -60,10 +60,9 @@ impl Running {
         })
     }
 
-    /// What the shell needs besides the views: whether the sidebar is dropped (Home, with no
-    /// context open, and Settings, U11) and the counts the engine has for its entries (U9).
+    /// What the shell needs besides the views: whether Settings is open and the counts the engine
+    /// has for its entries (U9). The sidebar is drawn on every screen (PR 56 review).
     fn chrome_frame(&self) -> chrome::Frame {
-        let hide_sidebar = self.current.is_none() || self.w7.settings.is_some();
         let mut counts = Vec::new();
         // The red count comes from lensai-api's classification (the Overview's rule), over the
         // same list the total counts; `None` there means no red count, never a guess (U9).
@@ -113,11 +112,10 @@ impl Running {
             events_bad,
         );
         chrome::Frame {
-            hide_sidebar,
+            settings_open: self.w7.settings.is_some(),
             counts,
             // The SRE twin link's count (Wave 28): `Api::twin_status` reads the twin's memory
             // and contacts nothing (rule D6); stored incidents count before Start, grey.
-            twin: Some(chrome::TwinCount::of(&self.api.twin_status())),
         }
     }
 

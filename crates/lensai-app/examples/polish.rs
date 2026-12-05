@@ -115,10 +115,11 @@ fn ctrl(h: &mut H, key: egui::Key) {
     h.run_steps(4);
 }
 
-/// Wave 28 at 1440x900, dark and light: Pods with the window pill (Linux and Windows), the
-/// switcher the sidebar's card opens, and Pods with macOS's frame (the system draws its buttons,
-/// so their strip at the top of the sidebar is empty in these files). Files are
-/// `target/polish/1440x900-<theme>-w28-<state>.png`.
+/// Wave 28 at 1440x900, dark and light: the launch screen with no context open (the sidebar's
+/// "No cluster open" card, PR 56 review), Pods with the window pill (Linux and Windows), the
+/// switcher the sidebar's card opens, Settings with the sidebar kept (PR 56 review), and Pods with
+/// macOS's frame (the system draws its buttons, so their strip at the top of the sidebar is empty
+/// in these files). Files are `target/polish/1440x900-<theme>-w28-<state>.png`.
 fn wave28() -> Result<()> {
     use lensai_app::shell::window_frame::{Platform, publish_platform};
     let size = SIZES[0];
@@ -126,6 +127,7 @@ fn wave28() -> Result<()> {
         let mut h = harness(size, dark);
         publish_platform(&h.ctx, Platform::Linux);
         wait_for(&mut h, "the context list", |h| has(h, "Pick a context"))?;
+        save(&mut h, size, dark, "w28-no-context")?;
         h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
         wait_for(&mut h, "the namespaces answer", |h| {
             has(h, "Live, watching")
@@ -143,6 +145,10 @@ fn wave28() -> Result<()> {
         h.run_steps(4);
         publish_platform(&h.ctx, Platform::MacOs);
         save(&mut h, size, dark, "w28-macos-pods")?;
+        // Last: Esc does not close Settings, so it is drawn after the Pods states.
+        publish_platform(&h.ctx, Platform::Linux);
+        ctrl(&mut h, egui::Key::Comma);
+        save(&mut h, size, dark, "w28-settings")?;
     }
     Ok(())
 }

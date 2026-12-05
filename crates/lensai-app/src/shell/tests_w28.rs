@@ -3,19 +3,20 @@
 //! provenance: derived: Wave 28 mock, owner approved 2026-12-06 (block "Wave 28 (2026-12-06)" in
 //! `design/mock/index.html`, compared with its `rail` and `wos` mock states). The window is the
 //! sidebar and the content (`.win{grid-template-columns:232px 1fr}`); clusters are switched with
-//! the card (and C), Alt+1..9, Ctrl K and the grouped tabs, never a new list; Home and the SRE twin
-//! sit under "Go to"; Settings and Theme sit in a slim row pinned to the sidebar's bottom; the
+//! the card (and C), Alt+1..9, Ctrl K and the grouped tabs, never a new list; Settings and Theme
+//! sit in a slim row pinned to the sidebar's bottom; the
 //! window buttons are Minimise, Maximise and Close in one pill at the right end of the top bar on
 //! Linux and Windows, and macOS keeps the system's buttons at the top left of the sidebar.
+//!
+//! The PR 56 review (derived: owner, 2026-12-06, PR 56 review) added: Home and the SRE twin wait
+//! for their screens, and with no context open the sidebar is shown with a "No cluster open" card
+//! and no cluster links.
 
 use super::chrome::{self, TwinCount};
 use super::window_frame::{self, Platform};
 use super::*;
 use egui::Rect;
-use egui_kittest::{
-    Harness,
-    kittest::{NodeT, Queryable},
-};
+use egui_kittest::{Harness, kittest::Queryable};
 use lensai_core::OpenCount;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -159,39 +160,29 @@ fn no_cluster_list_appears_outside_the_switcher() {
     }
 }
 
-// derived: Wave 28 mock (`renderNav`): "Home, across clusters" and "SRE twin" are inserted right
-// after the "Go to" row (`.nav-find`), so they sit below it and above the first group's first
-// row (Overview), inside the 232 px sidebar. Neither screen is built in the app (the rail drew
-// Home disabled, "Not built yet", and the app has no twin screen), so both are drawn off.
+// Changed after the PR 56 review (was `home_and_the_sre_twin_sit_under_go_to`, which found both
+// links drawn disabled under "Go to"). derived: owner, 2026-12-06, PR 56 review: "Hide the 'Home,
+// across clusters' and 'SRE twin' links until those screens exist in the app. Don't draw them
+// disabled." Neither screen exists, so neither link is drawn, and "Go to" is followed by the
+// first group's first row (Overview).
 #[test]
-fn home_and_the_sre_twin_sit_under_go_to() {
+fn home_and_the_sre_twin_are_hidden_until_their_screens_exist() {
     let h = harness(Rig::new());
-    let go = rect(&h, "Go to");
-    let home = rect(&h, "Home, across clusters");
-    let twin = rect(&h, "SRE twin");
-    let overview = rect(&h, "Overview");
-    assert!(go.bottom() <= home.top() + 0.5, "{go:?} then {home:?}");
-    assert!(home.bottom() <= twin.top() + 0.5, "{home:?} then {twin:?}");
-    assert!(
-        twin.bottom() <= overview.top(),
-        "{twin:?} then {overview:?}"
-    );
-    for r in [home, twin] {
-        // The sidebar's padding: 8 (kittest's margin) + 10 = 18, as the card.
-        assert!((r.left() - 18.0).abs() < 0.5 && r.right() <= 232.0, "{r:?}");
-    }
     for label in ["Home, across clusters", "SRE twin"] {
-        assert!(
-            h.get_by_label(label).accesskit_node().is_disabled(),
-            "{label}"
-        );
+        assert!(h.query_by_label(label).is_none(), "{label} is drawn");
     }
+    assert!(h.query_by_label_contains("open incident").is_none());
+    let go = rect(&h, "Go to");
+    let overview = rect(&h, "Overview");
+    assert!(go.bottom() <= overview.top(), "{go:?} then {overview:?}");
 }
 
 // derived: Wave 28 mock: the twin link shows "its open-incident count" (`twOpen().length`), red
 // when one is high severity and the twin is not idle (`idleTw()||!...some(sev==="high")`). The
-// figure is the engine's `OpenCount` (rule C5); idle (not started, or paused) it is still drawn,
-// never red. With no figure (the app filled none) nothing is drawn.
+// figure is the engine's `OpenCount` (rule C5); idle (not started, or paused) it is never red.
+// Changed after the PR 56 review: the link is not drawn until the twin screen exists (derived:
+// owner, 2026-12-06, PR 56 review), so the part that found the figure inside the drawn link is
+// gone; the count's own rules stay, for the link when it comes back.
 #[test]
 fn the_twin_count_is_the_engines_and_red_only_when_one_is_high() {
     let busy = TwinCount {
@@ -212,19 +203,6 @@ fn the_twin_count_is_the_engines_and_red_only_when_one_is_high() {
     };
     assert!(!calm.is_bad());
     assert_eq!(calm.words(), "1 open incident");
-
-    let mut rig = Rig::new();
-    rig.frame.twin = Some(busy);
-    let h = harness(rig);
-    let count = rect(&h, "6 open incidents, 1 high severity");
-    let twin = rect(&h, "SRE twin");
-    assert!(
-        twin.contains_rect(count.shrink(0.5)),
-        "{count:?} in {twin:?}"
-    );
-
-    let h = harness(Rig::new());
-    assert!(h.query_by_label_contains("open incident").is_none());
 }
 
 // derived: Wave 28 mock (`.nav-foot`): Settings (gear and label) at the left and Theme (icon only)
@@ -322,24 +300,78 @@ fn alt_numbers_still_switch_clusters() {
 }
 
 // derived: Wave 28 mock (`wos=mac`): macOS draws its buttons at the window's top left, in the
-// 72 px the rail used to give them. With the sidebar dropped (Settings, U11) or folded to its
-// 52 px icons (U21), the bar starts under them, so its first control (the tab group's label)
-// starts right of x 72.
+// 72 px the rail used to give them. With the sidebar folded to its 52 px icons (U21), the bar
+// starts under them, so its first control (the tab group's label) starts right of x 72.
+// Changed after the PR 56 review: the sidebar is never dropped any more (derived: owner,
+// 2026-12-06, PR 56 review), so the dropped case is gone, and Linux, which keeps nothing clear at
+// the left, is compared in the same icon layout.
 #[test]
 fn on_macos_the_bar_keeps_clear_of_the_system_buttons() {
-    let mut dropped = Rig::on(Platform::MacOs);
-    dropped.frame.hide_sidebar = true;
-    let mut icons = Rig::on(Platform::MacOs);
-    icons.shell.sidebar = chrome::SidebarLayout::Icons;
-    for (what, rig) in [("dropped", dropped), ("icons", icons)] {
-        let h = harness(rig);
-        let first = h.get_by_label_contains("Cluster staging-eu, ").rect();
-        assert!(first.left() >= 72.0, "{what}: {first:?}");
-    }
-    // Linux draws its own buttons at the right, so nothing is kept clear at the left.
+    let mut mac = Rig::on(Platform::MacOs);
+    mac.shell.sidebar = chrome::SidebarLayout::Icons;
+    let h = harness(mac);
+    let on_mac = h.get_by_label_contains("Cluster staging-eu, ").rect();
+    assert!(on_mac.left() >= 72.0, "{on_mac:?}");
     let mut linux = Rig::new();
-    linux.frame.hide_sidebar = true;
+    linux.shell.sidebar = chrome::SidebarLayout::Icons;
     let h = harness(linux);
-    let first = h.get_by_label_contains("Cluster staging-eu, ").rect();
-    assert!(first.left() < 72.0, "{first:?}");
+    let on_linux = h.get_by_label_contains("Cluster staging-eu, ").rect();
+    assert!(on_linux.left() < on_mac.left(), "{on_linux:?} {on_mac:?}");
+}
+
+/// A rig with no context open (the launch screen).
+fn no_context(platform: Platform) -> Rig {
+    Rig {
+        current: None,
+        ..Rig::on(platform)
+    }
+}
+
+// derived: owner, 2026-12-06, PR 56 review: with no context open the sidebar is shown; its card
+// reads "No cluster open" over "Pick one", and clicking it opens the existing switcher, which
+// lists every context. No other cluster list is drawn: before the click no context is named.
+#[test]
+fn with_no_context_the_card_says_no_cluster_open_and_opens_the_switcher() {
+    let mut h = harness(no_context(Platform::Linux));
+    h.get_by_label("No cluster open");
+    h.get_by_label("Pick one");
+    for name in NAMES {
+        assert_eq!(named(&h, name), 0, "{name} is listed outside the switcher");
+    }
+    h.get_by_label("Switch context (C)").click();
+    h.run();
+    for name in NAMES {
+        h.get_by_label(&format!("Switch to {name}"));
+    }
+}
+
+// derived: owner, 2026-12-06, PR 56 review: "Resource links that need a context: hide them when
+// no context is open, rather than greying them out." Every group of the sidebar is a cluster's
+// (Cluster, Workloads, Network, Config, ...), so none is drawn; Go to and the bottom row with
+// Settings and Theme stay.
+#[test]
+fn with_no_context_the_links_that_need_one_are_hidden() {
+    let h = harness(no_context(Platform::Linux));
+    for (group, items) in sidebar::NAV_GROUPS {
+        assert!(h.query_by_label(group).is_none(), "{group} is drawn");
+        for item in *items {
+            let title = item.title();
+            assert!(h.query_by_label(title).is_none(), "{title} is drawn");
+        }
+    }
+    h.get_by_label("Go to");
+    h.get_by_label("Settings");
+    h.get_by_label("Theme");
+}
+
+// derived: owner, 2026-12-06, PR 56 review: "keep the macOS strip". With no context open the card
+// still starts below the 34 px the system's buttons take.
+#[test]
+fn with_no_context_macos_keeps_the_strip_above_the_card() {
+    let h = harness(no_context(Platform::MacOs));
+    let card = rect(&h, "Switch context (C)");
+    assert!(
+        card.top() >= 34.0,
+        "the card at {card:?} covers the system buttons"
+    );
 }

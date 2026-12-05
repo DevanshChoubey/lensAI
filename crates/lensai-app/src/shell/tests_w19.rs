@@ -151,18 +151,17 @@ fn problems_with_no_count_draws_none() {
     assert!(h.query_by_label("5 problems").is_none());
 }
 
-// U11: "Home and Settings drop the cluster sidebar".
-// Changed in Wave 28 (was `home_and_settings_drop_the_sidebar_but_keep_the_rail`, whose last line
-// found the rail's tile `staging-eu: not opened`). derived: Wave 28 mock, owner approved
-// 2026-12-06: the rail is gone; with the sidebar dropped the bar's search (Ctrl K) is still drawn,
-// and it lists the contexts.
+// U11 ("Home and Settings drop the cluster sidebar") is replaced. Changed after the PR 56 review
+// (was `home_and_settings_drop_the_sidebar_and_keep_the_bar_search`, which found no card with the
+// sidebar dropped). derived: owner, 2026-12-06, PR 56 review: Settings shows the sidebar, its
+// card and its links, and the bar's search is still drawn.
 #[test]
-fn home_and_settings_drop_the_sidebar_and_keep_the_bar_search() {
+fn settings_keeps_the_sidebar_and_the_bar_search() {
     let mut rig = Rig::new();
-    rig.frame.hide_sidebar = true;
+    rig.frame.settings_open = true;
     let h = harness(rig);
-    assert!(h.query_by_label("Switch context (C)").is_none());
-    assert!(h.query_by_label("Pods").is_none());
+    h.get_by_label("Switch context (C)");
+    h.get_by_label("Pods");
     h.get_by_label("Search pods, kinds, commands");
 }
 
