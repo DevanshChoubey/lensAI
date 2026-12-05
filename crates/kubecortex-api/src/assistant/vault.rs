@@ -13,9 +13,9 @@ use std::sync::Mutex;
 
 /// The keychain item the key is stored under.
 const SERVICE: &str = "kubecortex";
-/// The service the key was stored under before the rename (lens-oss, now KubeCortex AI). Read only when
-/// [`SERVICE`] holds nothing, then copied to it; removed with it.
-const LEGACY_SERVICE: &str = "lens-oss";
+/// The services the key was stored under before each rename, newest first: `lensai` (lensAI)
+/// and `lens-oss`. Read only when [`SERVICE`] holds nothing, then copied to it; removed with it.
+const LEGACY_SERVICES: [&str; 2] = ["lensai", "lens-oss"];
 const ACCOUNT: &str = "assistant-api-key";
 
 /// One keychain item per service, as the rename fallback sees it: the OS keychain in a real run,
@@ -26,28 +26,34 @@ trait Items {
     fn delete(&self, service: &str) -> Result<(), KeyError>;
 }
 
-/// The saved key's text: under [`SERVICE`], else under [`LEGACY_SERVICE`], which is then stored
-/// under [`SERVICE`] too (the old item is kept). Only "no entry" falls back; a keychain error is
-/// returned as it is. A failed copy still returns the key (it is read again from the old item
-/// next time) and is logged without the key.
+/// The saved key's text: under [`SERVICE`], else under the first of [`LEGACY_SERVICES`] that
+/// holds one, which is then stored under [`SERVICE`] too (the old item is kept). Only "no entry"
+/// falls back; a keychain error is returned as it is. A failed copy still returns the key (it is
+/// read again from the old item next time) and is logged without the key.
 fn load_from(items: &impl Items) -> Result<Option<String>, KeyError> {
     if let Some(text) = items.get(SERVICE)? {
         return Ok(Some(text));
     }
-    let Some(text) = items.get(LEGACY_SERVICE)? else {
-        return Ok(None);
-    };
-    if let Err(error) = items.set(SERVICE, &text) {
-        tracing::warn!(%error, "could not copy the API key to the renamed keychain item");
+    for legacy in LEGACY_SERVICES {
+        let Some(text) = items.get(legacy)? else {
+            continue;
+        };
+        if let Err(error) = items.set(SERVICE, &text) {
+            tracing::warn!(%error, "could not copy the API key to the renamed keychain item");
+        }
+        return Ok(Some(text));
     }
-    Ok(Some(text))
+    Ok(None)
 }
 
-/// Removes the key under both services, so the fallback cannot bring back a key the user
+/// Removes the key under every service, so the fallback cannot bring back a key the user
 /// removed.
 fn remove_from(items: &impl Items) -> Result<(), KeyError> {
     items.delete(SERVICE)?;
-    items.delete(LEGACY_SERVICE)
+    for legacy in LEGACY_SERVICES {
+        items.delete(legacy)?;
+    }
+    Ok(())
 }
 
 /// Why the key could not be read, saved or removed. Carries what the system said, never the key.

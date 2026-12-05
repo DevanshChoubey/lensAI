@@ -1,5 +1,5 @@
-//! Where `settings.toml` lives, and the one-time move from the name the app had before it was
-//! renamed (`lens-oss`, now KubeCortex AI). The old file holds the user's protected (production) flags
+//! Where `settings.toml` lives, and the one-time move from the names the app had before it was
+//! renamed (`lensai`, and `lens-oss` before that; now KubeCortex AI). The old file holds the user's protected (production) flags
 //! (rule A11), so losing it would silently drop them: the old file is copied, never moved, and a
 //! failed copy reads the old file in place rather than starting from the defaults.
 
@@ -7,41 +7,48 @@ use std::path::{Path, PathBuf};
 
 /// The directory under the user's config directory that holds `settings.toml`.
 pub const CONFIG_DIR_NAME: &str = "kubecortex";
-/// The directory the app used before the rename. Read only to migrate it.
+/// The directory the app used before its first rename (lens-oss). Read only to migrate it.
 pub const LEGACY_CONFIG_DIR_NAME: &str = "lens-oss";
+/// The directory lensAI used, before the rename to KubeCortex AI. Read only to migrate it.
+const LENSAI_CONFIG_DIR_NAME: &str = "lensai";
+/// The old directories, newest first. The first that holds a `settings.toml` is the one used.
+const LEGACY_DIR_NAMES: [&str; 2] = [LENSAI_CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME];
 const FILE_NAME: &str = "settings.toml";
 
-/// The `settings.toml` to open under `config_dir`. When `<config_dir>/kubecortex/settings.toml` does
-/// not exist and `<config_dir>/lens-oss/settings.toml` does, the old file is copied to the new
-/// place first (with mode 0600, atomically) and kept. If that copy fails, the old file's path is
-/// returned, so its protected flags still apply; the store then reads and writes it there. Never
-/// fails and never removes a file.
+/// The `settings.toml` to open under `config_dir`. When `<config_dir>/kubecortex/settings.toml`
+/// does not exist and `<config_dir>/lensai/settings.toml` (else `<config_dir>/lens-oss/settings.toml`)
+/// does, the old file is copied to the new place first (with mode 0600, atomically) and kept. If
+/// that copy fails, the old file's path is returned, so its protected flags still apply; the store
+/// then reads and writes it there. Never fails and never removes a file.
 pub fn settings_path(config_dir: &Path) -> PathBuf {
     let current = config_dir.join(CONFIG_DIR_NAME).join(FILE_NAME);
-    let legacy = config_dir.join(LEGACY_CONFIG_DIR_NAME).join(FILE_NAME);
     // An error here (the new directory is a plain file, say) means the file cannot be read
     // either, so it counts as missing; the copy below then fails and the old file is used.
     if current.try_exists().unwrap_or(false) {
         return current;
     }
-    let text = match std::fs::read_to_string(&legacy) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return current,
-        // The old file is there but unreadable: open it in place, so the store reports it and
-        // refuses to write, rather than starting from the defaults with its flags gone.
-        Err(error) => {
-            tracing::warn!(%error, "the pre-rename settings.toml could not be read");
-            return legacy;
-        }
-    };
-    copied(current, legacy, &text)
+    for name in LEGACY_DIR_NAMES {
+        let legacy = config_dir.join(name).join(FILE_NAME);
+        let text = match std::fs::read_to_string(&legacy) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            // The old file is there but unreadable: open it in place, so the store reports it
+            // and refuses to write, rather than starting from the defaults with its flags gone.
+            Err(error) => {
+                tracing::warn!(%error, "the pre-rename settings.toml could not be read");
+                return legacy;
+            }
+        };
+        return copied(current, legacy, &text);
+    }
+    current
 }
 
 /// Writes `text` (the old file) to `current`; on failure the old file is used in place.
 fn copied(current: PathBuf, legacy: PathBuf, text: &str) -> PathBuf {
     match super::write_atomic(&current, text) {
         Ok(()) => {
-            tracing::info!("copied settings.toml from the pre-rename lens-oss directory");
+            tracing::info!(from = %legacy.display(), "copied settings.toml from a pre-rename directory");
             current
         }
         Err(error) => {

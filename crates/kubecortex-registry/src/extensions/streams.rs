@@ -2440,7 +2440,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "needs a live cluster (KUBECORTEX_LIVE_CONTEXT) and kubectl on PATH"]
     async fn live_watch_follows_a_real_cluster() {
-        let context = std::env::var("KUBECORTEX_LIVE_CONTEXT").expect("KUBECORTEX_LIVE_CONTEXT");
+        let context = kubecortex_capability::renamed_env::var("KUBECORTEX_LIVE_CONTEXT")
+            .expect("KUBECORTEX_LIVE_CONTEXT");
         const NS: &str = "kubecortex-watch-live";
         let kubectl = |args: &[&str]| {
             let out = std::process::Command::new("kubectl")
@@ -2553,7 +2554,7 @@ mod tests {
             "--replicas=2"
         ]));
         wait("modify", 3).await;
-        if let Ok(node) = std::env::var("KUBECORTEX_LIVE_RESTART") {
+        if let Some(node) = kubecortex_capability::renamed_env::var("KUBECORTEX_LIVE_RESTART") {
             let before = names(&sink, channel).len();
             let restarted = std::process::Command::new("docker")
                 .args(["restart", &node])

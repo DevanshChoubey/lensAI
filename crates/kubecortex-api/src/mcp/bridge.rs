@@ -2,7 +2,8 @@
 //! socket, sends the hello with the client's token, then copies the client's stdin to the socket
 //! and the socket to stdout, line for line. Standard library only; no network, no TCP.
 //!
-//! The token comes from the `KUBECORTEX_MCP_TOKEN` environment variable or from a file of mode 0600
+//! The token comes from the `KUBECORTEX_MCP_TOKEN` environment variable (else `LENSAI_MCP_TOKEN`, its
+//! name before the rename) or from a file of mode 0600
 //! named by `--token-file`, never from the command line, where other users could read it in the
 //! process list (rule D7). It is never printed.
 

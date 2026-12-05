@@ -72,8 +72,82 @@ pub fn migrate_renamed_dirs(
 
 /// Copies `from` to `to` when nothing is at `to` and `from` is a directory.
 pub fn migrate_dir(from: &Path, to: &Path) -> DirMigration {
-    let _unused = (from, to);
-    DirMigration::NothingToCopy
+    // Anything at the new path, even a dangling link or a plain file, counts as there: it is the
+    // user's and is never replaced.
+    if to.symlink_metadata().is_ok() {
+        return DirMigration::AlreadyThere;
+    }
+    if !from.is_dir() {
+        return DirMigration::NothingToCopy;
+    }
+    let staging = staging_path(to);
+    match copy_then_rename(from, &staging, to) {
+        Ok(()) => DirMigration::Copied,
+        Err(error) => {
+            // Best effort: a staging directory left behind is replaced by the next attempt.
+            if let Err(cleanup) = std::fs::remove_dir_all(&staging) {
+                tracing::debug!(%cleanup, "the staging directory was not removed");
+            }
+            DirMigration::Failed {
+                reason: error.to_string(),
+            }
+        }
+    }
+}
+
+/// The hidden sibling the copy is built in: `.<name>.migrating` beside `to`.
+fn staging_path(to: &Path) -> PathBuf {
+    let name = to
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    to.with_file_name(format!(".{name}.migrating"))
+}
+
+fn copy_then_rename(from: &Path, staging: &Path, to: &Path) -> std::io::Result<()> {
+    if staging.symlink_metadata().is_ok() {
+        // Left by a run that stopped half way: it is ours and incomplete.
+        std::fs::remove_dir_all(staging)?;
+    }
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    copy_tree(from, staging)?;
+    std::fs::rename(staging, to)
+}
+
+/// Copies the directory `from` to `to`, which must not exist, keeping modes and never following a
+/// link inside it.
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let source = entry.path();
+        let target = to.join(entry.file_name());
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            copy_link(&source, &target)?;
+        } else if kind.is_dir() {
+            copy_tree(&source, &target)?;
+        } else {
+            // `fs::copy` keeps the file's permission bits (0600 stays 0600).
+            std::fs::copy(&source, &target)?;
+        }
+    }
+    // Last, so a read-only source directory does not stop its own copy being filled.
+    std::fs::set_permissions(to, std::fs::metadata(from)?.permissions())
+}
+
+#[cfg(unix)]
+fn copy_link(source: &Path, target: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(std::fs::read_link(source)?, target)
+}
+
+#[cfg(not(unix))]
+fn copy_link(source: &Path, _target: &Path) -> std::io::Result<()> {
+    // A Windows link needs to know whether it points at a file or a directory, and following it
+    // to find out is what this copy never does; the link is left out and said so.
+    tracing::warn!(link = %source.display(), "a link in a pre-rename directory was not copied");
+    Ok(())
 }
 
 #[cfg(test)]

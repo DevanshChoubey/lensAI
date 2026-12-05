@@ -21,6 +21,9 @@ fn main() -> anyhow::Result<()> {
         .init();
     kubecortex_app::tls::install_crypto_provider();
     let demo = std::env::args().any(|arg| arg == "--demo");
+    if !demo {
+        migrate_from_lensai();
+    }
     let options = eframe::NativeOptions {
         viewport: viewport(),
         wgpu_options: wgpu_options(),
@@ -48,6 +51,27 @@ fn main() -> anyhow::Result<()> {
         }),
     )
     .map_err(|e| anyhow::anyhow!("could not open the window: {e}"))
+}
+
+/// The first launch after the rename to KubeCortex AI: the lensAI config, app-id and cache
+/// directories are copied to the new names when only the old ones exist, before anything reads
+/// them. The old ones are kept. Each outcome is logged; a failed copy leaves the old settings to be
+/// read in place (`settings_path`).
+fn migrate_from_lensai() {
+    let config = dirs::config_dir();
+    let cache = dirs::cache_dir();
+    for outcome in kubecortex_api::migrate_renamed_dirs(config.as_deref(), cache.as_deref()) {
+        match outcome.result {
+            kubecortex_api::DirMigration::Copied => {
+                tracing::info!(to = %outcome.to.display(), "copied the lensAI directory");
+            }
+            kubecortex_api::DirMigration::Failed { reason } => {
+                tracing::warn!(%reason, to = %outcome.to.display(), "could not copy the lensAI directory");
+            }
+            kubecortex_api::DirMigration::AlreadyThere
+            | kubecortex_api::DirMigration::NothingToCopy => {}
+        }
+    }
 }
 
 /// The window icon: the 256 px render of `design/icon/final/kubecortex.svg`, decoded by eframe's

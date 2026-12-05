@@ -2665,6 +2665,7 @@ dependencies = [
  "jiff 1.0.3",
  "keyring",
  "kubecortex-agent-cli",
+ "kubecortex-capability",
  "kubecortex-core",
  "kubecortex-kube",
  "kubecortex-llm",

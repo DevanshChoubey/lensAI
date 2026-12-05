@@ -322,7 +322,8 @@ fn shell_invocation(plan: &LocalPlan, scope: &Scope) -> Result<ShellInit, String
 
 /// The command for the shell: its program and arguments, the working directory, and the
 /// environment. `KUBECONFIG` is the session's one file, `PATH` has the guards first, and the
-/// `KUBECORTEX_CONTEXT` names the tab's context for the prompt.
+/// `KUBECORTEX_CONTEXT` (and `LENSAI_CONTEXT`, its name before the rename) names the tab's context
+/// for the prompt.
 fn shell_command(
     plan: &LocalPlan,
     scope: &Scope,
@@ -348,6 +349,8 @@ fn shell_command(
     }
     command.env("TERM", "xterm-256color");
     command.env("KUBECORTEX_CONTEXT", &plan.context.0);
+    // The name before the rename too, so a prompt the user set up under lensAI keeps working.
+    command.env("LENSAI_CONTEXT", &plan.context.0);
     command
 }
 

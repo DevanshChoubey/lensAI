@@ -102,7 +102,7 @@ pub fn candidate_skills_dirs(explicit: Option<&Path>) -> Vec<PathBuf> {
         return vec![dir.to_path_buf()];
     }
     let mut dirs = Vec::new();
-    let env_dir = std::env::var_os("KUBECORTEX_SKILLS_DIR");
+    let env_dir = kubecortex_capability::renamed_env::var_os("KUBECORTEX_SKILLS_DIR");
     if let Some(env_dir) = env_dir.map(|dir| dir.to_string_lossy().into_owned()) {
         let trimmed = env_dir.trim();
         if !trimmed.is_empty() {

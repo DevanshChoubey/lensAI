@@ -85,6 +85,10 @@ fn exec_flag(args: &[String], flag: &str) -> Option<String> {
 /// kubeconfig field, but never use it to make an authorization decision.
 pub const KUBECORTEX_MANAGED_OIDC_ENV: &str = "KUBECORTEX_MANAGED_OIDC";
 
+/// The marker lensAI wrote before the rename to KubeCortex AI. Still recognised, so a context
+/// added through the form under the old name keeps its managed sign-in; never written.
+pub const LEGACY_MANAGED_OIDC_ENV: &str = "LENSAI_MANAGED_OIDC";
+
 /// True when a kubeconfig user's `exec` block carries KubeCortex's managed-OIDC
 /// marker (see [`KUBECORTEX_MANAGED_OIDC_ENV`]) — i.e. KubeCortex synthesized it from
 /// the Add-cluster form. Only such contexts should be routed to the managed
@@ -97,7 +101,7 @@ pub fn is_kubecortex_managed_oidc(auth: &kube::config::AuthInfo) -> bool {
         env.iter().any(|e| {
             matches!(
                 e.get("name").map(String::as_str),
-                Some(KUBECORTEX_MANAGED_OIDC_ENV)
+                Some(KUBECORTEX_MANAGED_OIDC_ENV | LEGACY_MANAGED_OIDC_ENV)
             )
         })
     })

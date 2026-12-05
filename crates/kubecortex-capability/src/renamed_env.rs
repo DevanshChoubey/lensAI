@@ -29,7 +29,7 @@ pub fn var(name: &str) -> Option<String> {
 /// `name` from `lookup`, else its pre-rename name from `lookup`. A set new name wins, even when
 /// it is empty; the old name is read only when the new one is unset.
 pub fn var_os_with(name: &str, lookup: impl Fn(&str) -> Option<OsString>) -> Option<OsString> {
-    lookup(name)
+    lookup(name).or_else(|| legacy_name(name).and_then(|old| lookup(&old)))
 }
 
 #[cfg(test)]

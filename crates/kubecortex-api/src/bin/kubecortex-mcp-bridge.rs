@@ -13,7 +13,10 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let result = BridgeArgs::parse(&argv).and_then(|args| {
-        let secret = token(std::env::var(TOKEN_ENV).ok(), args.token_file.as_deref())?;
+        let secret = token(
+            kubecortex_capability::renamed_env::var(TOKEN_ENV),
+            args.token_file.as_deref(),
+        )?;
         run(&args, &secret, std::io::stdin(), std::io::stdout().lock())
     });
     match result {

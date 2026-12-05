@@ -60,7 +60,7 @@ pub fn set_request_timeout_secs(secs: u64) -> u64 {
 /// Apply the `KUBECORTEX_TIMEOUT_SECS` override if present and parseable. Invalid
 /// values are ignored, leaving the default in place. Returns the applied value.
 pub fn init_timeout_from_env() -> u64 {
-    if let Some(raw) = std::env::var_os(TIMEOUT_ENV) {
+    if let Some(raw) = kubecortex_capability::renamed_env::var_os(TIMEOUT_ENV) {
         if let Some(secs) = raw.to_str().and_then(|s| s.trim().parse::<u64>().ok()) {
             return set_request_timeout_secs(secs);
         }
@@ -79,7 +79,9 @@ pub const HIDE_EXEC_PLUGIN_WINDOWS_ENV: &str = "KUBE_RS_UNSTABLE_CREATE_NO_WINDO
 /// config is saved. Tied to the bundle identifier, like `settings.json`, so it
 /// survives dev/installed builds and binary renames.
 pub fn default_kubeconfig_dir() -> Option<PathBuf> {
-    if let Some(override_dir) = std::env::var_os("KUBECORTEX_KUBECONFIG_DIR") {
+    if let Some(override_dir) =
+        kubecortex_capability::renamed_env::var_os("KUBECORTEX_KUBECONFIG_DIR")
+    {
         return Some(PathBuf::from(override_dir));
     }
     Some(

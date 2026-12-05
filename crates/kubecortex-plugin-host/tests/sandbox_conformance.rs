@@ -109,7 +109,7 @@ impl Fixture {
 fn sandbox() -> OsSandbox {
     OsSandbox::new(SandboxConfig {
         launcher: Some(LAUNCHER.into()),
-        cgroup: std::env::var_os("KUBECORTEX_SANDBOX_CGROUP_ROOT")
+        cgroup: kubecortex_capability::renamed_env::var_os("KUBECORTEX_SANDBOX_CGROUP_ROOT")
             .map_or(CgroupRoot::SystemdScope, |root| {
                 CgroupRoot::Delegated(root.into())
             }),

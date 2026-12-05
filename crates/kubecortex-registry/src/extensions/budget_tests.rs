@@ -80,7 +80,7 @@ fn build() -> &'static str {
 
 /// Write one report, when a directory was asked for.
 fn report(name: &str, mut entry: Value) {
-    let Ok(dir) = std::env::var(REPORT_DIR) else {
+    let Some(dir) = kubecortex_capability::renamed_env::var(REPORT_DIR) else {
         return;
     };
     entry["suite"] = json!("kubecortex-registry");

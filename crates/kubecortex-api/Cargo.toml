@@ -18,6 +18,8 @@ kubecortex-core.workspace = true
 serde.workspace = true
 kubecortex-registry.workspace = true
 kubecortex-kube.workspace = true
+# The `KUBECORTEX_*` variables with their pre-rename `LENSAI_*` fallback (the MCP bridge token).
+kubecortex-capability = { path = "../kubecortex-capability" }
 kubecortex-streams = { path = "../kubecortex-streams" }
 kubecortex-llm.workspace = true
 kubecortex-agent-cli.workspace = true

@@ -29,8 +29,8 @@ const NS: &str = "kubecortex-e2e";
 const RELEASE: &str = "e2e-demo";
 
 fn context() -> String {
-    std::env::var("KUBECORTEX_E2E_CONTEXT")
-        .unwrap_or_else(|_| "kind-kubecortex-helm-e2e".to_string())
+    kubecortex_capability::renamed_env::var("KUBECORTEX_E2E_CONTEXT")
+        .unwrap_or_else(|| "kind-kubecortex-helm-e2e".to_string())
 }
 
 fn kubeconfig_paths() -> Vec<PathBuf> {

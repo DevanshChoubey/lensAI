@@ -18,11 +18,13 @@ pub const NODE_SHELL_LABEL: &str = "kubecortex/node-shell";
 pub const MANAGED_BY_LABEL: &str = "app.kubernetes.io/managed-by";
 /// The value of [`MANAGED_BY_LABEL`] on debug pods.
 pub const MANAGED_BY_VALUE: &str = "kubecortex";
-/// The node-shell label the app set before it was renamed (lens-oss, now KubeCortex AI). Pods made by an
-/// older build carry it, so the leftover list still finds them.
-pub(crate) const LEGACY_NODE_SHELL_LABEL: &str = "lens-oss/node-shell";
-/// The managed-by value the app set before it was renamed.
-pub(crate) const LEGACY_MANAGED_BY_VALUE: &str = "lens-oss";
+/// The managed-by value and node-shell label the app set under each name it had before
+/// (lensAI, and lens-oss before that), newest first. Pods an older build made carry one pair, so
+/// the leftover list still finds them. Each pair counts only whole.
+pub(crate) const LEGACY_NODE_SHELL_PAIRS: [(&str, &str); 2] = [
+    ("lensai", "lensai/node-shell"),
+    ("lens-oss", "lens-oss/node-shell"),
+];
 const MAX_LABEL_VALUE: usize = 63;
 
 /// What a backend needs to create the debug pod. Built by `Api::prepare_node_shell`.

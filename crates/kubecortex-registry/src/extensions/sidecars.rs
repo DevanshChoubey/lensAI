@@ -48,7 +48,10 @@ const CGROUP_ENV: &str = "KUBECORTEX_SANDBOX_CGROUP_ROOT";
 
 /// Where the sandbox finds what it needs on this machine.
 fn sandbox_config() -> SandboxConfig {
-    sandbox_config_from(|name| std::env::var_os(name), std::env::current_exe().ok())
+    sandbox_config_from(
+        kubecortex_capability::renamed_env::var_os,
+        std::env::current_exe().ok(),
+    )
 }
 
 /// [`sandbox_config`], from a variable lookup and KubeCortex's own binary.

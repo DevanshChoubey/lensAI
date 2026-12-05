@@ -24,8 +24,8 @@ use super::write_error::describe;
 use crate::actions::target_of;
 use crate::backend::BoxFuture;
 use crate::node_shell::{
-    LEGACY_MANAGED_BY_VALUE, LEGACY_NODE_SHELL_LABEL, MANAGED_BY_LABEL, MANAGED_BY_VALUE,
-    NODE_SHELL_LABEL, NODE_SHELL_NAMESPACE, NodeShellSpec,
+    LEGACY_NODE_SHELL_PAIRS, MANAGED_BY_LABEL, MANAGED_BY_VALUE, NODE_SHELL_LABEL,
+    NODE_SHELL_NAMESPACE, NodeShellSpec,
 };
 use kubecortex_core::{
     ContextId, DryRun, ObjectRef, QueryError, QueryErrorKind, QueryResult, ResourceKind,
@@ -87,28 +87,26 @@ pub(super) fn leftover_selector() -> String {
     format!("{MANAGED_BY_LABEL}={MANAGED_BY_VALUE},{NODE_SHELL_LABEL}")
 }
 
-/// The selector for debug pods an older build made, under the app's name before the rename.
-pub(super) fn legacy_leftover_selector() -> String {
-    format!("{MANAGED_BY_LABEL}={LEGACY_MANAGED_BY_VALUE},{LEGACY_NODE_SHELL_LABEL}")
-}
-
-/// The selectors for debug pods older builds made, one per earlier name.
+/// The selectors for debug pods older builds made, one per name the app had before.
 pub(super) fn legacy_leftover_selectors() -> Vec<String> {
-    vec![legacy_leftover_selector()]
+    LEGACY_NODE_SHELL_PAIRS
+        .iter()
+        .map(|(managed_by, label)| format!("{MANAGED_BY_LABEL}={managed_by},{label}"))
+        .collect()
 }
 
-/// The pod's node-shell label value under the current pair of labels, else the pre-rename pair.
+/// The pod's node-shell label value under the current pair of labels, else a pre-rename pair.
 /// Each pair counts only whole: the managed-by value and the node-shell label of the same name.
 fn node_label(pod: &Pod) -> Option<&String> {
     let labels = pod.metadata.labels.as_ref()?;
-    let managed = labels.get(MANAGED_BY_LABEL).map(String::as_str);
-    if managed == Some(MANAGED_BY_VALUE) {
-        labels.get(NODE_SHELL_LABEL)
-    } else if managed == Some(LEGACY_MANAGED_BY_VALUE) {
-        labels.get(LEGACY_NODE_SHELL_LABEL)
-    } else {
-        None
+    let managed = labels.get(MANAGED_BY_LABEL)?.as_str();
+    if managed == MANAGED_BY_VALUE {
+        return labels.get(NODE_SHELL_LABEL);
     }
+    LEGACY_NODE_SHELL_PAIRS
+        .iter()
+        .find(|(value, _)| *value == managed)
+        .and_then(|(_, label)| labels.get(*label))
 }
 
 /// Whether `pod` is a debug pod this app made: in `kube-system`, with the managed-by label at its
@@ -325,7 +323,9 @@ async fn list(
     // the pre-rename pair. Either list failing fails the whole answer (never a partial list
     // shown as complete).
     let mut found = Vec::new();
-    for selector in [leftover_selector(), legacy_leftover_selector()] {
+    let mut selectors = vec![leftover_selector()];
+    selectors.extend(legacy_leftover_selectors());
+    for selector in selectors {
         let params = ListParams::default().labels(&selector);
         match call(api.list(&params)).await {
             Ok(list) => found.extend(
