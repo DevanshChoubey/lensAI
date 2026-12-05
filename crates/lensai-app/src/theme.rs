@@ -584,6 +584,9 @@ pub fn font_definitions() -> FontDefinitions {
         .entry(FontFamily::Monospace)
         .or_default()
         .insert(0, "geist-mono".to_owned());
+    // Phosphor goes behind Proportional first, so the weighted families copied from it below
+    // draw icons too.
+    egui_phosphor::add_to_fonts(&mut fonts, Variant::Regular);
     for weight in [MEDIUM, SEMIBOLD] {
         let mut family = vec![weight.to_owned()];
         family.extend(
@@ -597,7 +600,6 @@ pub fn font_definitions() -> FontDefinitions {
             .families
             .insert(FontFamily::Name(weight.into()), family);
     }
-    egui_phosphor::add_to_fonts(&mut fonts, Variant::Regular);
     egui_phosphor::add_font_bytes_as_family(&mut fonts, PHOSPHOR_FILL, Variant::Fill.font_bytes());
     fonts
 }
