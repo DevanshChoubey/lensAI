@@ -41,6 +41,8 @@ pub(super) struct Spy {
     pub(super) live: Arc<AtomicUsize>,
     /// A backend that accepts a log stream and never says anything about it.
     pub(super) silent: bool,
+    /// The sink of the last log stream asked for, so a test can write to it itself.
+    pub(super) sink: Arc<Mutex<Option<LogSink>>>,
 }
 
 struct Live(Arc<AtomicUsize>);
@@ -58,6 +60,7 @@ impl Spy {
             requests: Arc::default(),
             live: Arc::default(),
             silent: false,
+            sink: Arc::default(),
         }
     }
 }
@@ -130,6 +133,7 @@ impl ClusterBackend for Spy {
     }
     fn stream_logs(&self, request: LogRequest, sink: LogSink) -> BoxFuture {
         self.requests.lock().unwrap().push(request.clone());
+        *self.sink.lock().unwrap() = Some(sink.clone());
         self.live.fetch_add(1, Ordering::SeqCst);
         let guard = Live(Arc::clone(&self.live));
         let silent = self.silent;
@@ -226,7 +230,7 @@ pub(super) fn probe(
     )
 }
 
-fn wait_for<S>(
+pub(super) fn wait_for<S>(
     h: &mut Harness<'static, S>,
     what: &str,
     ready: impl Fn(&Harness<'static, S>) -> bool,
@@ -242,7 +246,7 @@ fn wait_for<S>(
     }
 }
 
-fn has(h: &Harness<'static, Probe>, text: &str) -> bool {
+pub(super) fn has(h: &Harness<'static, Probe>, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 
