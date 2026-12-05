@@ -123,6 +123,10 @@ next object until you quit. A click on a pod's name opens the pod, and any other
 a tab of its own. Plain environment values are shown as written. A value that comes from a Secret is
 not: the pane names the Secret and the key. The sections are read again every 30 seconds while the pane is open.
 
+A Secret or ConfigMap has **Used by**: the workloads and pods of its namespace that use it. If some kinds could
+not be read, it says "at least". On Custom resources, a click on an instance shows its labels, conditions and
+the rest; **Close instance** goes back to the table. A Helm release has the same in its **Details** tab.
+
 Secrets open with their keys and sizes, and no values. **Reveal** shows one key for 60 seconds, after
 a confirmation. The value is hidden again when the time is up, or when you switch context.
 

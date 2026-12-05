@@ -9,7 +9,10 @@ wave plans in `docs/plans/`.
 - **Everything an object has, in every pane:** labels, annotations, requests and limits, containers with their
   environment, mounts and probes, volumes, scheduling, conditions, endpoints and the pods behind the object. A
   section you open or close stays that way on the next object until the app quits. Values from Secrets are never
-  shown, only where they come from. When some pods cannot be read, the totals say so.
+  shown, only where they come from. When some pods cannot be read, the totals say so. Custom resource
+  instances, Argo CD, Flux, Rollouts, KEDA, VPA, Karpenter and External Secrets objects show their labels,
+  annotations, conditions and owner too, and a Helm release has a **Details** tab.
+- **Who uses a Secret or ConfigMap:** its pane names the workloads and pods that read it.
 - **Side pane at half the window:** clicking a row opens its pane at about half the window in every list (it
   was a fixed 380 points). A width you drag is kept. The list beside it keeps its names and status, and
   says how many columns are hidden.
