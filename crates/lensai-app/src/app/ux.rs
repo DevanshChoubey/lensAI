@@ -44,7 +44,10 @@ impl Running {
     pub(super) fn ux_key(&mut self, ctx: &egui::Context, action: crate::keymap::UxAction) {
         match action {
             crate::keymap::UxAction::ContextSwitcher => crate::shell::open_switcher(ctx),
-            crate::keymap::UxAction::Refresh => self.refresh(),
+            crate::keymap::UxAction::Refresh => {
+                crate::screens::read_again(ctx);
+                self.refresh();
+            }
             // The Topology screen takes its zoom keys itself (`Scope::Topology`).
             crate::keymap::UxAction::ZoomIn
             | crate::keymap::UxAction::ZoomOut
@@ -57,6 +60,7 @@ impl Running {
     /// The start-of-frame step: a freshness line's Refresh or Reconnect button (UXR-F1).
     pub(super) fn ux_step(&mut self, ctx: &egui::Context) {
         if crate::shell::take_refresh_request(ctx) {
+            crate::screens::read_again(ctx);
             self.refresh();
         }
     }

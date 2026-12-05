@@ -9,6 +9,7 @@ use super::states::{self, Body};
 use super::table::{self, Column, Sort, TableSpec};
 use super::{context_name, text_cell};
 use crate::keymap::Action;
+use crate::screens::name_cell::{self, name_cell};
 use crate::shell::{ContentCtx, FilterSpec};
 use egui::{RichText, Ui};
 use lensai_core::{NamespaceRow, NamespaceScope, QueryResult, age_since};
@@ -272,7 +273,10 @@ fn list(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut NamespacesState, rows
                     return;
                 };
                 match col {
-                    NAME => text_cell(ui, RichText::new(&r.name).color(p.ink)),
+                    NAME => {
+                        let font = name_cell::body(ui);
+                        name_cell(ui, &r.name, font, p.ink);
+                    }
                     PHASE => {
                         pill(ui, &p, namespace_tone(&r.phase), &namespace_label(&r.phase));
                     }

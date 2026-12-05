@@ -388,7 +388,8 @@ fn action_button(ui: &mut Ui, palette: &Palette, rect: egui::Rect, action: LineA
     let words = ui
         .painter()
         .layout_no_wrap(action.label.to_owned(), font.clone(), palette.ink_2);
-    let size = Vec2::new(words.size().x + 16.0, 20.0);
+    let padding = ui.spacing().button_padding.x * 2.0;
+    let size = Vec2::new(words.size().x + padding + 2.0, 20.0);
     let at = egui::Rect::from_min_size(Pos2::new(rect.right() - size.x, rect.top() - 4.0), size);
     let button = egui::Button::new(
         egui::RichText::new(action.label)

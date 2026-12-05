@@ -186,7 +186,9 @@ pub(super) fn status_cell(tone: Tone, label: impl Into<String>) -> Cell {
 /// The terms of a label selector in `kubectl` syntax, sorted: `k=v` for match labels, then
 /// `k in (a,b)`, `k notin (a,b)`, `k` and `!k` for expressions. An operator the API does not
 /// define is an error rather than a guessed term.
-pub(super) fn selector_terms(selector: &LabelSelector) -> Result<Vec<String>, String> {
+pub(in crate::kube_backend) fn selector_terms(
+    selector: &LabelSelector,
+) -> Result<Vec<String>, String> {
     let mut terms: Vec<String> = selector
         .match_labels
         .iter()

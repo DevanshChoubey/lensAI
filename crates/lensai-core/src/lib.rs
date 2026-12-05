@@ -34,6 +34,7 @@ mod mcp;
 mod metrics;
 mod nodes;
 mod object;
+mod object_details;
 mod object_op;
 mod operators;
 mod overview;
@@ -116,6 +117,11 @@ pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
 };
 pub use object::{ObjectRef, ResourceKind};
+pub use object_details::{
+    ContainerSpec, CustomRef, DetailsFact, DetailsPart, DetailsPod, DetailsPods, DetailsSection,
+    DetailsTarget, DetailsValue, ObjectDetails, ResourceShare, ShareUnit, pod_status_is_failing,
+    pod_tone,
+};
 pub use object_op::{ObjectFacts, ObjectOp, OpWords, known_kind, op_words};
 pub use operators::{
     ARGO_DEFAULT_INSTANCE_LABEL, ArgoHealth, ArgoSync, ArgoTracking, CrdSeen, CustomObject,

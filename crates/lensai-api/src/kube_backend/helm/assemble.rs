@@ -36,6 +36,7 @@ impl Gathered {
             name: name.to_owned(),
             revision,
             data,
+            labels: BTreeMap::new(),
         };
         self.keep_newest(raw);
     }

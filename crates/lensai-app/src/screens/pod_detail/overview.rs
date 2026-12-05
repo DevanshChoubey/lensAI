@@ -4,11 +4,14 @@
 //! (rule C5).
 
 use super::notice::value_or_notice;
-use super::{DetailView, PodDetailEvent, Read, card_frame};
+use super::{DetailView, PodDetailEvent, Read};
+use crate::screens::object_details;
 use crate::screens::pill::{PillTone, pill, pod_tone, status_is_failing};
 use crate::screens::pods::short_node;
 use crate::theme::{self, Palette, Theme};
-use egui::{CornerRadius, Frame, Grid, Label, Margin, RichText, Sense, Stroke, Ui};
+use egui::{
+    Align, Button, CornerRadius, Frame, Grid, Label, Layout, Margin, RichText, Sense, Stroke, Ui,
+};
 use lensai_core::{
     ConditionStatus, ContainerDetail, ContainerState, ObjectRef, PodCondition, PodDetail,
     ResourceKind, age_since,
@@ -25,29 +28,35 @@ pub(super) fn show(
     ui: &mut Ui,
     view: &DetailView<'_>,
     context: (&str, std::time::SystemTime),
-    (pod, target): (&Read<PodDetail>, &ObjectRef),
+    (pod, target, api): (&Read<PodDetail>, &ObjectRef, &lensai_api::Api),
     events: &mut Vec<PodDetailEvent>,
 ) {
     let Some(snapshot) = value_or_notice(ui, &view.theme, pod, "this pod", context) else {
         return;
     };
     let detail = &snapshot.value;
+    let whole = object_details::read(ui.ctx(), api, view.now, target);
     crash_notices(ui, view, detail, events);
     section(ui, &view.theme, "Status", |ui| {
         status(ui, view, detail, target);
     });
     section(ui, &view.theme, "Containers", |ui| {
-        containers(ui, view, detail, events);
+        containers(ui, view, (detail, target, &whole), events);
     });
-    section(ui, &view.theme, "Conditions", |ui| {
-        conditions(ui, &view.theme, detail);
-    });
-    section(ui, &view.theme, "Labels", |ui| {
-        labels(ui, &view.theme, detail);
-    });
-    section(ui, &view.theme, "Annotations", |ui| {
-        annotations(ui, &view.theme, &detail.annotations);
-    });
+    // Until the whole pod is read, its status read has these.
+    if whole.value().is_none() {
+        section(ui, &view.theme, "Conditions", |ui| {
+            conditions(ui, &view.theme, detail);
+        });
+        section(ui, &view.theme, "Labels", |ui| {
+            labels(ui, &view.theme, detail);
+        });
+        section(ui, &view.theme, "Annotations", |ui| {
+            annotations(ui, &view.theme, &detail.annotations);
+        });
+    }
+    let clock = (view.now, view.zone);
+    object_details::show_pod(ui, &view.theme, clock, (&target.context, &whole));
 }
 
 /// What a crashing container's notice can say, from the fields `PodDetail` has.
@@ -178,9 +187,9 @@ fn status(ui: &mut Ui, view: &DetailView<'_>, detail: &PodDetail, target: &Objec
     };
     Grid::new("pod-detail-facts")
         .num_columns(2)
-        .min_col_width(130.0)
+        .min_col_width(object_details::key_width(ui))
         .min_row_height(27.0)
-        .spacing([12.0, 0.0])
+        .spacing([14.0, 0.0])
         .show(ui, |ui| {
             let fact = |ui: &mut Ui, term: &str, path: &str, value: &mut dyn FnMut(&mut Ui)| {
                 fact_row(ui, &p, target, (term, path), value);
@@ -409,7 +418,7 @@ fn state_view(state: &ContainerState, now: SystemTime) -> StateView {
 fn containers(
     ui: &mut Ui,
     view: &DetailView<'_>,
-    detail: &PodDetail,
+    (detail, target, whole): (&PodDetail, &ObjectRef, &object_details::Read),
     events: &mut Vec<PodDetailEvent>,
 ) {
     if detail.containers.is_empty() {
@@ -418,76 +427,81 @@ fn containers(
         );
         return;
     }
-    for container in &detail.containers {
-        container_card(ui, view, container, events);
-        ui.add_space(8.0);
+    let clock = (view.now, view.zone);
+    for (index, container) in detail.containers.iter().enumerate() {
+        if index > 0 {
+            ui.add_space(8.0);
+            let line = Stroke::new(1.0, view.theme.palette.line);
+            ui.painter()
+                .hline(ui.max_rect().x_range(), ui.cursor().top(), line);
+            ui.add_space(10.0);
+        }
+        container_head(ui, view, container, events);
+        ui.add_space(6.0);
+        let context = &target.context;
+        object_details::container(ui, &view.theme, clock, (context, whole), &container.name);
     }
 }
 
-/// `.ctr`: state pill, name and image, then what the state and the last termination say.
-fn container_card(
+/// `.c25`: the name, its logs and its state, the image, and what the kubelet says of it.
+fn container_head(
     ui: &mut Ui,
     view: &DetailView<'_>,
     container: &ContainerDetail,
     events: &mut Vec<PodDetailEvent>,
 ) {
     let p = view.theme.palette;
-    card_frame(&view.theme).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.spacing_mut().item_spacing.y = 4.0;
-        let state = state_view(&container.state, view.now);
-        ui.horizontal_wrapped(|ui| {
+    let state = state_view(&container.state, view.now);
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(&container.name)
+                .font(theme::semibold_font(13.0))
+                .color(p.ink),
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             pill(ui, &p, state.tone, state.word);
-            ui.label(
-                RichText::new(&container.name)
-                    .font(theme::semibold_font(13.0))
-                    .color(p.ink),
-            );
-            ui.label(RichText::new(&container.image).monospace().color(p.ink_3));
+            let text = format!("{}  Logs", theme::icons::SCROLL);
+            let logs = ui.add(Button::new(RichText::new(text).color(p.ink_2)).frame(false));
+            logs.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Button,
+                    true,
+                    format!("Logs of container {}", container.name),
+                )
+            });
+            if logs.clicked() {
+                events.push(PodDetailEvent::OpenLogs {
+                    container: container.name.clone(),
+                });
+            }
         });
-        ui.label(RichText::new(&state.detail).color(p.ink_2));
-        ui.label(
-            RichText::new(format!(
-                "Ready: {}. Restarts: {}.",
-                if container.ready { "yes" } else { "no" },
-                container.restarts
-            ))
-            .color(p.ink_3),
+    });
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 3.0;
+        let small = |text: &str| RichText::new(text).size(12.0);
+        let image = small(&container.image).monospace().color(p.ink_3);
+        ui.add(Label::new(image).wrap());
+        let ready = format!(
+            "Ready: {}. Restarts: {}.",
+            if container.ready { "yes" } else { "no" },
+            container.restarts
         );
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(small(&state.detail).color(p.ink_2));
+            ui.label(small(&ready).color(p.ink_3));
+        });
         match &container.last_termination {
             Some(last) => {
-                ui.label(
-                    RichText::new(format!(
-                        "Last termination: {}",
-                        state_view(last, view.now).detail
-                    ))
-                    .color(p.ink_2),
-                );
+                let words = state_view(last, view.now).detail;
+                ui.label(small(&format!("Last termination: {words}")).color(p.ink_2));
             }
             None if container.restarts > 0 => {
-                ui.label(
-                    RichText::new(
-                        "Last termination: restarted, but the server did not say how it ended.",
-                    )
-                    .color(p.ink_3),
-                );
+                let words = "Last termination: restarted, but the server did not say how it ended.";
+                ui.label(small(words).color(p.ink_3));
             }
             None => {}
-        }
-        ui.add_space(4.0);
-        let logs = ui.button(format!("{}  Logs", theme::icons::SCROLL));
-        logs.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
-                true,
-                format!("Logs of container {}", container.name),
-            )
-        });
-        if logs.clicked() {
-            events.push(PodDetailEvent::OpenLogs {
-                container: container.name.clone(),
-            });
         }
     });
 }

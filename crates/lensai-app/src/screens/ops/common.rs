@@ -2,16 +2,19 @@
 //! facts and sections (`paneHead`, `dl.facts`, `.dsec` in `design/mock/index.html`), the tool
 //! panels and the notices. They draw what they are handed and count nothing (rule C5).
 
+pub(super) use super::more::{head, table_fit};
 use super::{Keys, Out, Sub};
+use crate::screens::beside_pane;
+use crate::screens::name_cell::name_cell;
 use crate::screens::pill::{PillTone, pill};
 use crate::screens::side_pane;
 use crate::screens::table::{self, Column, Sort, TableSpec};
-use crate::screens::{text_cell, text_cell_response};
+use crate::screens::text_cell;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use crate::tick::tick_bare;
 use egui::{
-    Align2, Button, CornerRadius, FontId, Frame, Grid, Margin, RichText, Sense, Stroke, Ui, vec2,
+    Button, CornerRadius, Frame, Grid, Margin, RichText, Sense, Stroke, Ui, UiBuilder, vec2,
 };
 use lensai_core::Reported;
 
@@ -98,18 +101,10 @@ fn table_ticks(
             };
             match cell {
                 Cell::Name(name) => {
-                    text_cell_response(
-                        ui,
-                        RichText::new(name)
-                            .font(theme::semibold_font(13.0))
-                            .color(p.ink),
-                    )
-                    .on_hover_text(name);
+                    name_cell(ui, name, theme::semibold_font(13.0), p.ink);
                 }
                 Cell::NameSub(name, sub) => super::filter::draw_name_sub(ui, &ctx.theme, name, sub),
-                Cell::Text(text) => {
-                    text_cell_response(ui, RichText::new(text).color(p.ink)).on_hover_text(text);
-                }
+                Cell::Text(text) => text_cell(ui, RichText::new(text).color(p.ink)),
                 Cell::Muted(text) => text_cell(ui, RichText::new(text).color(p.ink_3)),
                 Cell::Pill(tone, text) => {
                     pill(ui, &p, *tone, text);
@@ -132,31 +127,6 @@ fn table_ticks(
         },
     );
     (events.row_clicked, events.row_double_clicked, toggled)
-}
-
-/// [`table`] sized to its rows, for a table inside a panel or a pane section (the list tables
-/// fill the space left).
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub(super) fn table_fit(
-    ui: &mut Ui,
-    ctx: &ContentCtx<'_>,
-    spec: (&'static str, &[Column]),
-    rows: &[Row],
-    current: Option<&str>,
-) -> (Option<usize>, Option<usize>) {
-    let rows_height =
-        table::row_height(ui.ctx()) * f32::from(u16::try_from(rows.len()).unwrap_or(u16::MAX));
-    let height = table::HEADER_HEIGHT + rows_height + 2.0;
-    let width = ui.available_width();
-    // Scoped by the table's id: sibling tables in one pane would otherwise share row ids.
-    ui.push_id(spec.0, |ui| {
-        ui.allocate_ui(vec2(width, height), |ui| {
-            ui.set_height(height);
-            table(ui, ctx, spec, rows, current)
-        })
-        .inner
-    })
-    .inner
 }
 
 /// The list and, when a row is open, its side pane beside it (or the pane alone, expanded).
@@ -212,12 +182,19 @@ pub(super) fn filtered_list_with_pane(
     let split = side_pane::begin(ui, sub.pane.mode());
     let mut picked = (None, None, None);
     split.list_ui(ui, |ui| {
-        above(ui, ctx);
+        // Content too wide for the list must not make it wider.
+        let room = ui.available_rect_before_wrap();
+        let mut head = ui.new_child(UiBuilder::new().max_rect(room));
+        above(&mut head, ctx);
+        let drawn = head.min_rect().intersect(room);
+        if drawn.height() > 0.0 {
+            ui.advance_cursor_after_rect(drawn);
+        }
         if hidden_all {
             return;
         }
         let mut columns = list.columns.clone();
-        table::drop_optional(&mut columns);
+        beside_pane::fit_columns(ui, &ctx.theme, &mut columns);
         picked = table_ticks(ui, ctx, (list.id, &columns), list.rows, Some(&key));
     });
     pick(ui, sub, list.rows, picked.0, picked.1);
@@ -228,7 +205,11 @@ pub(super) fn filtered_list_with_pane(
         egui::ScrollArea::vertical()
             .id_salt((list.id, "pane"))
             .auto_shrink([false, false])
-            .show(ui, |ui| pane(ui, ctx, &key, expanded, tab));
+            .show(ui, |ui| {
+                // The parts bring their own gaps, as in the built-in kinds' panes.
+                ui.spacing_mut().item_spacing.y = 0.0;
+                pane(ui, ctx, &key, expanded, tab);
+            });
     });
     if let Some(event) = event {
         sub.pane.apply(event);
@@ -323,68 +304,6 @@ pub(super) fn heading(ui: &mut Ui, theme: &Theme, text: &str) {
             .color(theme.palette.ink_2),
     );
     ui.add_space(4.0);
-}
-
-/// `paneHead`: the icon, "<kind> in <namespace> on <context>", the name, the pills under it and
-/// the actions.
-pub(super) fn head(
-    ui: &mut Ui,
-    ctx: &ContentCtx<'_>,
-    (icon, crumb, name): (&str, &str, &str),
-    pills: impl FnOnce(&mut Ui),
-    actions: impl FnOnce(&mut Ui),
-) {
-    let p = ctx.theme.palette;
-    Frame::new()
-        .inner_margin(Margin {
-            left: 16,
-            right: 16,
-            top: 16,
-            bottom: 12,
-        })
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
-                let (rect, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
-                ui.painter()
-                    .rect_filled(rect, CornerRadius::same(10), p.accent_soft);
-                ui.painter().text(
-                    rect.center(),
-                    Align2::CENTER_CENTER,
-                    icon,
-                    FontId::proportional(19.0),
-                    p.accent,
-                );
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    let context = ctx.context().map_or("this context", |c| c.name.as_str());
-                    ui.label(
-                        RichText::new(format!("{crumb} on {context}"))
-                            .size(12.0)
-                            .color(p.ink_3),
-                    );
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(name)
-                                .font(theme::semibold_font(15.0))
-                                .color(p.ink),
-                        )
-                        .wrap(),
-                    );
-                });
-            });
-            ui.add_space(8.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                pills(ui);
-            });
-            ui.add_space(8.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                actions(ui);
-            });
-        });
 }
 
 /// `.btn` (or `.btn.primary`) with an icon. True when clicked.
@@ -565,7 +484,12 @@ pub(super) fn snapshot_bar(ui: &mut Ui, theme: &Theme, what: &str) {
 pub(super) fn tabs(ui: &mut Ui, theme: &Theme, labels: &[&str], tab: &mut usize) {
     let p = theme.palette;
     let rect = Frame::new()
-        .inner_margin(Margin::symmetric(16, 0))
+        .inner_margin(Margin {
+            left: 16,
+            right: 16,
+            top: 8,
+            bottom: 0,
+        })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {

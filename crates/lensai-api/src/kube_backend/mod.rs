@@ -28,6 +28,7 @@ mod custom;
 #[macro_use]
 mod delivery;
 mod deployments;
+pub(crate) mod details;
 mod drain;
 mod drain_plan;
 mod esync;
@@ -310,6 +311,13 @@ impl ClusterBackend for KubeBackend {
 
     fn get_kind_detail(&self, target: &ObjectRef) -> BoxFuture<QueryResult<KindDetail>> {
         kinds::get_kind_detail(Arc::clone(&self.cache), target)
+    }
+
+    fn object_details(
+        &self,
+        of: &lensai_core::DetailsTarget,
+    ) -> BoxFuture<QueryResult<lensai_core::ObjectDetails>> {
+        details::object_details(Arc::clone(&self.cache), of)
     }
 
     fn watch_secrets(

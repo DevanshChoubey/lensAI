@@ -26,6 +26,13 @@ macro_rules! delegate_wave4_reads {
             $s.$field.get_kind_detail(target)
         }
 
+        fn object_details(
+            &$s,
+            target: &::lensai_core::DetailsTarget,
+        ) -> $crate::BoxFuture<::lensai_core::QueryResult<::lensai_core::ObjectDetails>> {
+            $s.$field.object_details(target)
+        }
+
         fn watch_secrets(
             &$s,
             context: ::lensai_core::ContextId,

@@ -14,14 +14,14 @@
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
 use super::filter::{self, Field};
-use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
+use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub, more, words};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::ContentCtx;
 use egui::Ui;
 use lensai_api::ChangeKind;
 use lensai_core::{
-    AuthSource, CondState, FluxKind, KedaInputs, KedaPause, Known, ManagedBy, ScaledObject,
-    TriggerAuth, VpaDetail, VpaRange,
+    AuthSource, CondState, FluxKind, KedaInputs, KedaPause, Known, ManagedBy, OperatorFamily,
+    ScaledObject, TriggerAuth, VpaDetail, VpaRange,
 };
 
 /// The `ScaledObjects` list's columns.
@@ -262,6 +262,9 @@ fn object_pane(
     );
     object_facts(ui, ctx, o);
     triggers(ui, ctx, o);
+    let what = (OperatorFamily::Keda.group(), "ScaledObject");
+    let named = (Some(o.namespace.as_str()), o.name.as_str());
+    more::custom(ui, ctx, feed, what, named, more::CONDITIONS);
 }
 
 /// Who manages it, its target, replica bounds and HPA.
@@ -315,7 +318,6 @@ fn object_facts(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject) {
 /// Its triggers, metric health and conditions.
 fn triggers(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject) {
     let theme = ctx.theme;
-    common::heading(ui, &theme, "Triggers");
     let rows: Vec<Row> = o
         .triggers
         .iter()
@@ -340,7 +342,10 @@ fn triggers(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject) {
         common::column("Metadata keys", None, false),
         common::column("Authentication", Some(140.0), false),
     ];
-    common::table_fit(ui, ctx, ("keda-triggers", &columns), &rows, None);
+    common::section(ui, &theme, |ui| {
+        common::heading(ui, &theme, "Triggers");
+        common::table_fit(ui, ctx, ("keda-triggers", &columns), &rows, None);
+    });
     if !o.health.is_empty() {
         let lines: Vec<String> = o
             .health
@@ -428,14 +433,16 @@ pub(super) fn conditions<'a>(
     if rows.is_empty() {
         return;
     }
-    common::heading(ui, &ctx.theme, "Conditions");
     let columns = vec![
         common::column("Type", Some(110.0), false),
         common::column("Status", Some(90.0), false),
         common::column("Reason", Some(140.0), false),
         common::column("Message", None, false),
     ];
-    common::table_fit(ui, ctx, (id, &columns), &rows, None);
+    common::section(ui, &ctx.theme, |ui| {
+        common::heading(ui, &ctx.theme, "Conditions");
+        common::table_fit(ui, ctx, (id, &columns), &rows, None);
+    });
 }
 
 /// VPA: the recommendations as reported; nothing is applied from here.
@@ -483,7 +490,7 @@ pub(super) fn vpa(
         },
         |ui, ctx, key, _expanded, _tab| {
             if let Some(v) = vpas.iter().find(|v| vpa_key(v) == key) {
-                vpa_pane(ui, ctx, v);
+                vpa_pane(ui, ctx, v, feed);
             }
         },
     );
@@ -540,7 +547,7 @@ fn range(r: Option<&VpaRange>) -> [String; 3] {
     }
 }
 
-fn vpa_pane(ui: &mut Ui, ctx: &ContentCtx<'_>, v: &VpaDetail) {
+fn vpa_pane(ui: &mut Ui, ctx: &ContentCtx<'_>, v: &VpaDetail, feed: &OpsFeed<'_>) {
     let theme = ctx.theme;
     let p = theme.palette;
     let crumb = format!("VerticalPodAutoscaler in {}", v.namespace);
@@ -567,7 +574,6 @@ fn vpa_pane(ui: &mut Ui, ctx: &ContentCtx<'_>, v: &VpaDetail) {
             ],
         );
     });
-    common::heading(ui, &theme, "Recommendation per container");
     let rows: Vec<Row> = v
         .containers
         .iter()
@@ -594,7 +600,10 @@ fn vpa_pane(ui: &mut Ui, ctx: &ContentCtx<'_>, v: &VpaDetail) {
         common::column("Target", Some(90.0), false),
         common::column("Upper", Some(90.0), false),
     ];
-    common::table_fit(ui, ctx, ("vpa-containers", &columns), &rows, None);
+    common::section(ui, &theme, |ui| {
+        common::heading(ui, &theme, "Recommendation per container");
+        common::table_fit(ui, ctx, ("vpa-containers", &columns), &rows, None);
+    });
     conditions(
         ui,
         ctx,
@@ -603,4 +612,7 @@ fn vpa_pane(ui: &mut Ui, ctx: &ContentCtx<'_>, v: &VpaDetail) {
             .iter()
             .map(|c| (&c.kind, &c.status, &c.reason, &c.message)),
     );
+    let what = (OperatorFamily::Vpa.group(), "VerticalPodAutoscaler");
+    let named = (Some(v.namespace.as_str()), v.name.as_str());
+    more::custom(ui, ctx, feed, what, named, more::CONDITIONS);
 }

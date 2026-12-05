@@ -8,7 +8,7 @@
 //! - The test clock stands at the fixture epoch, 1 800 000 000 s = Fri 15 Jan 2027 08:00:00 UTC.
 //!   metrics-server's node samples are dated 30 s earlier: 07:59:30.
 //! - ip-10-4-2-57 now: 3720 m; 15 309 210 KiB = 15 676 631 040 bytes = 14 950.4 MiB, shown 14 951
-//!   MiB (memory used rounds up). Its pods now: two of the demo's staging-eu pods run on it,
+//!   MiB (memory used rounds up). Its pods now: five of the demo's staging-eu pods run on it,
 //!   against 58 allocatable (the Nodes screen's own count, `nodes/tests.rs`).
 //! - ip-10-4-2-57 history, no wobble: CPU used 1240 m, memory available 6400 MiB, 23 pods; `/`
 //!   41 GiB + 330 MiB = 41.32 GiB free, shown 41.3 (free rounds down), `/var/lib/kubelet` 18 GiB
@@ -21,7 +21,7 @@
 //!   15 Jan 08:00 minus that = 10 Jan 14:10; at 7 d the samples fall on whole hours (8 Jan
 //!   08:00 plus k hours), so the first one with data is 10 Jan 15:00, which the note names.
 //! - ip-10-4-1-90 joined 2 days ago (series since 13 Jan 08:00) and has no metrics-server sample;
-//!   no demo pod runs on it, so 0 of 58. History: 310 m, 13 000 MiB, 4 pods.
+//!   one demo pod is on it, so 1 of 58. History: 310 m, 13 000 MiB, 4 pods.
 //! - Eleven mountpoints (`with_many_mountpoints`): free 10 + k GiB for k = 0..10, so the eight
 //!   highest are /mnt/disk-03 to /mnt/disk-10 and disk-00 to disk-02 are not drawn.
 //! - n09 counts (`without_node_label`): 1236, 4 and 44 series without a `node` label.
@@ -51,7 +51,7 @@ fn node_now(h: &mut H) {
     );
     h.get_by_label("3720m");
     h.get_by_label("14951 MiB");
-    wait_for(h, "2 of 58");
+    wait_for(h, "5 of 58");
     h.get_by_label("from the API (pods watch), live");
 }
 
@@ -142,7 +142,7 @@ fn n06_node_that_joined_two_days_ago_has_no_data_before_it_joined_and_no_sample_
     let mut h = node_tab(&PromScenario::demo(), N4);
     wait_for(&mut h, "metrics-server has no sample for this node");
     h.get_by_label("no sample");
-    wait_for(&mut h, "0 of 58");
+    wait_for(&mut h, "1 of 58");
     pick(&mut h, "7 d");
     wait_for(&mut h, "step 1 h, 169 points");
     assert_eq!(

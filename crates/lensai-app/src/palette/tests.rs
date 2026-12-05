@@ -50,7 +50,7 @@ fn staging() -> AppHarness {
         .expect("a Pods entry")
         .click();
     wait_until(&mut h, "live pods", |h| {
-        has_label(h, "Live, watching 8 pods")
+        has_label(h, "Live, watching 17 pods")
     });
     // The bottom bar follows the screen one frame later.
     h.run_steps(4);

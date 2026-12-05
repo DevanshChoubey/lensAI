@@ -4,6 +4,8 @@
 
 use super::words::{rollout_detail, rollout_label, rollout_tone, strategy_name};
 use super::{RowKey, State};
+use crate::screens::beside_pane;
+use crate::screens::name_cell::{self, name_cell};
 use crate::screens::ns_cell::namespace_link;
 use crate::screens::pill::pill;
 use crate::screens::table::{self, Column, Sort, TableSpec};
@@ -122,11 +124,11 @@ pub(super) fn show(
     narrowed: bool,
 ) -> Picked {
     let mut columns = COLUMNS;
-    if narrowed {
-        table::drop_optional(&mut columns);
-    }
     if let Some(namespace) = columns.get_mut(NAMESPACE) {
         namespace.enabled = ctx.view.scope.spans_namespaces();
+    }
+    if narrowed {
+        beside_pane::fit_columns(ui, &ctx.theme, &mut columns);
     }
     let spec = TableSpec {
         id: "deployments-table",
@@ -181,7 +183,10 @@ pub(super) fn show(
 fn cell(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &DeploymentRow, col: usize, picked: &mut Picked) {
     let p = ctx.theme.palette;
     match col {
-        NAME => text_cell(ui, RichText::new(&row.name).color(p.ink)),
+        NAME => {
+            let font = name_cell::body(ui);
+            name_cell(ui, &row.name, font, p.ink);
+        }
         NAMESPACE => {
             if namespace_link(ui, &ctx.theme, &row.namespace) {
                 picked.scope = Some(row.namespace.clone());

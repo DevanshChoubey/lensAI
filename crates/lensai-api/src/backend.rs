@@ -197,6 +197,14 @@ pub trait ClusterBackend: Send + Sync + 'static {
     /// `Api`, like [`ClusterBackend::get_pod`].
     fn get_kind_detail(&self, target: &ObjectRef) -> BoxFuture<QueryResult<KindDetail>>;
 
+    /// Reads one object in full, as a pane's folding sections (Wave 25). No Secret value (D7).
+    fn object_details(
+        &self,
+        _target: &lensai_core::DetailsTarget,
+    ) -> BoxFuture<QueryResult<lensai_core::ObjectDetails>> {
+        not_wired()
+    }
+
     /// Watches secrets in `scope`. Rows hold key names and sizes, never values (rule D7).
     fn watch_secrets(
         &self,

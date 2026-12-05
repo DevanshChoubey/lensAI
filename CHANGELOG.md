@@ -6,6 +6,20 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+- **Everything an object has, in every pane:** labels, annotations, requests and limits, containers with their
+  environment, mounts and probes, volumes, scheduling, conditions, endpoints and the pods behind the object. A
+  section you open or close stays that way on the next object until the app quits. Values from Secrets are never
+  shown, only where they come from. When some pods cannot be read, the totals say so. Custom resource
+  instances, Argo CD, Flux, Rollouts, KEDA, VPA, Karpenter and External Secrets objects show their labels,
+  annotations, conditions and owner too, and a Helm release has a **Details** tab.
+- **Who uses a Secret or ConfigMap:** its pane names the workloads and pods that read it.
+- **Side pane at half the window:** clicking a row opens its pane at about half the window in every list (it
+  was a fixed 380 points). A width you drag is kept. The list beside it keeps its names and status, and
+  says how many columns are hidden.
+- **Long names are cut in the middle** in lists, so names that differ only at the end read apart. The whole
+  name shows on hover.
+- **Fixed: a table's rows no longer change height** with the kind of cell in the last column shown.
+
 - **Fixed: no port-forward offer when the proxy gives no answer.** When the API server proxy to
   Prometheus does not answer within lensAI's 10 s limit (the API server's own "i/o timeout" can take 30 s),
   the metrics source card and the pod Metrics tab now say "No answer" and offer **Use port-forward

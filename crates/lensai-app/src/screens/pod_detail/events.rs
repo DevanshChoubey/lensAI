@@ -165,8 +165,7 @@ fn cell(ui: &mut Ui, view: &DetailView<'_>, event: &EventRow, col: usize) {
         REASON => text_cell(ui, RichText::new(&event.reason).color(p.ink)),
         MESSAGE => {
             // One line, cut at the cell edge; the whole message is in the tooltip.
-            text_cell_response(ui, RichText::new(&event.message).color(p.ink_2))
-                .on_hover_text(&event.message);
+            text_cell_response(ui, RichText::new(&event.message).color(p.ink_2));
         }
         COUNT => text_cell(
             ui,

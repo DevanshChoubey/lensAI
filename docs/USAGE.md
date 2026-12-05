@@ -113,9 +113,19 @@ through and others did not, the confirmation stays open and says how each one en
 the ticks. A protected context has no bulk sync: no tick boxes and no toolbar, since each sync there
 needs its own name typed. Sync each application from its side pane.
 
-The side pane shows the selected object. A single click on a row opens it in the pane. A double
-click, or **Enter**, expands it to the full page. **Esc** closes one thing at a time: first an
+The side pane shows the selected object. It opens at about half the window; drag its left edge to
+resize it. A single click on a row opens it in the pane. A double click, or **Enter**, expands it to the full page. **Esc** closes one thing at a time: first an
 overlay, then the expanded page, then the pane.
+
+Under its facts the pane has everything the object holds, in sections: labels, requests, containers,
+volumes, pods, conditions and more. Click a heading to fold or unfold it; it stays that way on the
+next object until you quit. A click on a pod's name opens the pod, and any other linked object opens in
+a tab of its own. Plain environment values are shown as written. A value that comes from a Secret is
+not: the pane names the Secret and the key. The sections are read again every 30 seconds while the pane is open.
+
+A Secret or ConfigMap has **Used by**: the workloads and pods of its namespace that use it. If some kinds could
+not be read, it says "at least". On Custom resources, a click on an instance shows its labels, conditions and
+the rest; **Close instance** goes back to the table. A Helm release has the same in its **Details** tab.
 
 Secrets open with their keys and sizes, and no values. **Reveal** shows one key for 60 seconds, after
 a confirmation. The value is hidden again when the time is up, or when you switch context.

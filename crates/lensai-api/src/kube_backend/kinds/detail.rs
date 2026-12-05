@@ -95,7 +95,9 @@ where
 }
 
 /// Why a secondary read failed, in words that do not quote the server.
-pub(super) fn failure_reason(error: &crate::kube_backend::kube_error::CallError) -> String {
+pub(in crate::kube_backend) fn failure_reason(
+    error: &crate::kube_backend::kube_error::CallError,
+) -> String {
     match error.status_code() {
         Some(403) => "forbidden".to_owned(),
         Some(code) => format!("HTTP {code}"),

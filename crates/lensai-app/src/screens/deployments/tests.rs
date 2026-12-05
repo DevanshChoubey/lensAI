@@ -2,9 +2,9 @@
 //! network, no wall clock). All rows are fictional (rule E7).
 //!
 //! provenance: derived from `design/mock/index.html` (contract, F5): `DEPLOYS` (the six rows and
-//! their ready, up to date, available and age columns: checkout-api 3/3, 3, 3, 118d; cart-worker
-//! 2/2, 2, 2, 90d; payments-gateway 1/3, 2, 1, 240d; ledger-sync-api 0/1, 1, 0, 8m; edge-proxy
-//! 2/2, 2, 2, 300d; metrics-relay 1/1, 1, 1, 55d), `SCREENS.deployments` (columns, the Scale and
+//! their ready, up to date, available and age columns, with as many replicas as the demo has pods
+//! where all are ready: checkout-api 2/2, 2, 2, 118d; cart-worker 1/1, 1, 1, 90d; payments-gateway 1/3, 2, 1, 240d; ledger-sync-api 0/1, 1, 0, 8m; edge-proxy
+//! 1/1, 1, 1, 300d; metrics-relay 1/1, 1, 1, 55d), `SCREENS.deployments` (columns, the Scale and
 //! Restart buttons per row) and `kindDetail` (the detail panel), and rules A1 (a forbidden list is
 //! not an empty one), A7 (order: the namespace, then the name, whichever way the column runs)
 //! and D10. Ages are hand-derived from kubectl's `HumanDuration`. The rollout words are this
@@ -142,11 +142,13 @@ fn the_list_shows_the_fixtures_deployments_in_namespace_then_name_order() {
 #[test]
 fn counts_ages_and_the_backends_rollout_state_are_the_rows() {
     let h = demo_staging();
-    // ready is ready/desired; the values are the mock's DEPLOYS.
-    for ready in ["3/3", "2/2", "1/3", "0/1", "1/1"] {
-        assert!(
-            h.get_all_by_label(ready).count() >= 1,
-            "a {ready} ready pill"
+    // ready is ready/desired: the mock's DEPLOYS, and for checkout-api, cart-worker and edge-proxy
+    // the demo's pods (2, 1 and 1).
+    for (ready, rows) in [("2/2", 1), ("1/1", 3), ("1/3", 1), ("0/1", 1)] {
+        assert_eq!(
+            h.get_all_by_label(ready).count(),
+            rows,
+            "{ready} ready pills"
         );
     }
     for age in ["118d", "90d", "240d", "8m", "300d", "55d"] {
@@ -290,7 +292,10 @@ fn the_detail_shows_the_backends_conditions_and_a_stalled_rollout_in_its_words()
             .count()
             >= 1
     );
-    h.get_by_label("ProgressDeadlineExceeded");
+    // Since Wave 25 the whole object is read, and its conditions are a table: the reason and the
+    // message are one cell.
+    let reason = "ProgressDeadlineExceeded: ReplicaSet has timed out progressing.";
+    wait_until(&mut h, "the conditions", |h| has_label(h, reason));
     h.get_by_label("Conditions");
 }
 

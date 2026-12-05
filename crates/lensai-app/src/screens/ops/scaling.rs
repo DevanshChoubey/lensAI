@@ -144,11 +144,14 @@ fn row(r: &ScalingRow) -> Row {
 
 fn above(ui: &mut Ui, ctx: &ContentCtx<'_>, home: &ScalingHome) {
     let theme = ctx.theme;
-    ui.columns(4, |cols| {
-        for (col, status) in cols.iter_mut().zip(&home.tools) {
-            tool_panel(col, ctx, status);
-        }
-    });
+    let across = if ui.available_width() < 600.0 { 2 } else { 4 };
+    for tools in home.tools.chunks(across) {
+        ui.columns(across, |cols| {
+            for (col, status) in cols.iter_mut().zip(tools) {
+                tool_panel(col, ctx, status);
+            }
+        });
+    }
     ui.add_space(14.0);
     common::panel(ui, &theme, ("", "Needs attention"), None, |ui| {
         if home.attention.is_empty() {

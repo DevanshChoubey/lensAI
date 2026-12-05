@@ -13,6 +13,7 @@ use super::side_pane::{self, Mode};
 use super::states::{self, Body};
 use super::table::{self, Column, Sort, TableSpec};
 use super::{context_name, text_cell, text_cell_response};
+use crate::screens::name_cell::{self, name_cell};
 use crate::shell::{ContentCtx, FilterSpec};
 use crate::theme;
 use crate::tick::{Mark, tick_bare};
@@ -45,6 +46,9 @@ const TOOLBAR_ROOM: f32 = 640.0;
 
 /// The checkbox column's width: the box and the cell padding either side.
 const CHECK_WIDTH: f32 = 38.0;
+
+/// The least the name keeps beside a pane.
+const NAME_BESIDE_PANE: f32 = 160.0;
 
 /// More restarts than this are drawn in the failing colour (the mock's `p.rs>5`).
 const MANY_RESTARTS: u32 = 5;
@@ -211,9 +215,6 @@ pub(super) fn show(
             let mut columns = COLUMNS;
             if let Some(namespace) = columns.get_mut(NAMESPACE) {
                 namespace.enabled = ctx.view.scope.spans_namespaces();
-            }
-            if narrowed {
-                table::drop_optional(&mut columns);
             }
             states::loading(
                 ui,
@@ -557,7 +558,7 @@ struct ColumnPlan {
 }
 
 /// Works out the columns for `width` (U1): the namespace column only when the scope is all,
-/// the ones the user turned off, a list beside a pane, and then whole columns in [`DROP_ORDER`]
+/// the ones the user turned off, and then whole columns in [`DROP_ORDER`]
 /// until the rest fit, so no figure is cut.
 fn column_plan(
     width: f32,
@@ -578,12 +579,18 @@ fn column_plan(
             column.enabled = false;
         }
     }
-    if narrowed {
-        table::drop_optional(&mut columns);
-    } else {
+    if !narrowed {
         bulk.widths.apply(&mut columns);
     }
-    let hidden = table::drop_by_priority(&mut columns, &DROP_ORDER, width);
+    let mut hidden = Vec::new();
+    if let Some((last, first)) = DROP_ORDER.split_last() {
+        hidden = table::drop_by_priority(&mut columns, first, width);
+        if narrowed && let Some(name) = columns.get_mut(NAME) {
+            // The name has its middle cut and leaves room for the status.
+            name.min_width = NAME_BESIDE_PANE;
+        }
+        hidden.extend(table::drop_by_priority(&mut columns, &[*last], width));
+    }
     ColumnPlan { columns, hidden }
 }
 
@@ -650,7 +657,10 @@ fn cell(
     let point_in_time = if dim { p.ink_3 } else { p.ink };
     match col {
         NAME => match sent {
-            None => text_cell(ui, RichText::new(&pod.name).color(p.ink)),
+            None => {
+                let font = name_cell::body(ui);
+                name_cell(ui, &pod.name, font, p.ink);
+            }
             Some(at) => {
                 // U31: the delete was sent; the row stays until the watch confirms it.
                 ui.horizontal(|ui| {
