@@ -17,6 +17,24 @@ wave plans in `docs/plans/`.
 - **Light is the default theme.** A theme you chose is kept.
 - **New app icon:** a ship's helm seen through a lens, on blue.
 
+### Wave 24
+
+Built from the approved mock (`design/mock/NOTES.md`, "Wave 24").
+
+- **Actions on every kind:** Delete on the kinds in the resource lists, except Nodes, Events and custom resource
+  definitions, and on custom objects from their right-click menu. Scale and Restart on StatefulSets, and Restart
+  on DaemonSets. Each runs a server-side dry run and asks first. Deleting a namespace always needs its name typed.
+- **Workload logs:** the logs of every pod and container of a workload in one view, with pod and container
+  filters. What could not be read is named. JSON lines read as a message and its fields; **J** shows them as
+  they came.
+- **Pods list:** CPU and Memory columns from the metrics server. A column is resized by the edge of its header,
+  and the width is remembered.
+- **Copy files:** to and from a pod, over exec. A local file is never replaced without asking, and a container
+  with no `tar` says so.
+- **Debug containers:** add a container with a shell to a running pod, after a confirmation.
+- Delete, Scale, Restart, Copy files and Debug container are not offered on a production context, and the
+  assistant gets no new way to change a cluster.
+
 ### Wave 23
 
 - **Several namespaces at once:** tick one to ten namespaces and every list shows them together, with the counts

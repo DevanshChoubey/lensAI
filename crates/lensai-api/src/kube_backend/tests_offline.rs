@@ -111,6 +111,7 @@ async fn the_log_stream_fails_typed() {
         container: None,
         previous: false,
         tail_lines: None,
+        timestamps: false,
     };
     // No runtime handle: the stream does not spawn, so the future is driven here.
     let mut future = None;

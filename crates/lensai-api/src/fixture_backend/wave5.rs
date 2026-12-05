@@ -348,6 +348,12 @@ impl FixtureBackend {
                 installed_shells: None,
                 start_error: None,
             })
+        } else if self.ops.is_debug(target, &request.container) {
+            Some(ExecScript {
+                greeting: "/ # ".to_owned(),
+                prompt: "/ # ".to_owned(),
+                ..ExecScript::default()
+            })
         } else {
             self.scenario(&target.context).and_then(|scenario| {
                 scenario

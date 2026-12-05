@@ -44,6 +44,7 @@ mod net_read;
 mod node_shell;
 mod nodes;
 mod operators;
+mod ops;
 mod patch_actions;
 mod pod_detail;
 mod prometheus;
@@ -365,6 +366,8 @@ impl ClusterBackend for KubeBackend {
     }
 
     scaling_kube_methods!();
+
+    ops::op_kube_methods!();
 
     fn watch_objects(
         &self,

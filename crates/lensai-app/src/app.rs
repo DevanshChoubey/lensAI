@@ -36,6 +36,7 @@ mod title;
 mod unavailable;
 mod ux;
 mod wave11;
+mod wave24;
 mod wave4;
 mod wave5;
 mod wave6;
@@ -135,6 +136,8 @@ struct Running {
     w7: wave7::Wave7,
     /// The operator screens' watches, reads and snapshots (see [`wave11`]).
     w11: wave11::Wave11,
+    /// The dialogs and polls of [`wave24`].
+    w24: wave24::Wave24,
 }
 
 impl App {
@@ -197,6 +200,7 @@ impl App {
                     w6: wave6::Wave6::default(),
                     w7: wave7::Wave7::default(),
                     w11: wave11::Wave11::default(),
+                    w24: wave24::Wave24::default(),
                 });
                 running.protect_from_settings();
                 Self {
@@ -396,6 +400,8 @@ impl Running {
             ops: self.w11.feeds(screen_now, api, self.current.as_ref()),
         };
         let edit = self.w5.edit.as_mut();
+        let mut close_logs = false;
+        let logs = self.w24.page();
         let dock = &mut self.w5.dock;
         let w7 = &mut self.w7;
         let events = self.shell.show(ui, &view, |ui, ctx| {
@@ -409,6 +415,7 @@ impl Running {
                 api,
                 events: &mut detail_events,
                 edit,
+                logs: logs.map(|page| (page, &mut close_logs)),
             };
             dock.show(ui, ctx);
             let theme = ctx.theme;
@@ -419,6 +426,9 @@ impl Running {
             });
         });
         self.apply_w7(w7_out);
+        if close_logs {
+            self.close_workload_logs();
+        }
         self.settle(ui, (drawn, events, detail_events), &views, bar);
     }
 
@@ -624,6 +634,7 @@ impl Running {
         self.park_current(now);
         self.detail = None;
         self.w5.context_changed();
+        self.w24.context_changed();
         // The palette's lists and the keys' targets were the old context's.
         self.palette.close();
         self.keymap_open = false;
@@ -753,6 +764,8 @@ mod tests_w22_frame;
 mod tests_w22_menus;
 #[cfg(test)]
 mod tests_w23;
+#[cfg(test)]
+mod tests_w24;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

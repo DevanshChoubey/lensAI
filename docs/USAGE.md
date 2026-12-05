@@ -120,6 +120,36 @@ overlay, then the expanded page, then the pane.
 Secrets open with their keys and sizes, and no values. **Reveal** shows one key for 60 seconds, after
 a confirmation. The value is hidden again when the time is up, or when you switch context.
 
+### Logs of a workload
+
+**Logs** on a Deployment, StatefulSet, DaemonSet or Job shows every pod and container together. Pick pods or a
+container at the top. A note names what could not be read, and which pods are left out when there are too many.
+
+A line that is JSON is shown as its message and fields. Click it to see every field. **J** shows lines as they
+came.
+
+### CPU, memory and column widths on Pods
+
+The CPU and Memory columns are the metrics server's latest figures. A dash means there is no figure for that pod,
+never zero. When the metrics server does not answer, a line under the list says why.
+
+Drag the right edge of a column's header to resize it, and double-click the edge to reset it. The widths are
+remembered.
+
+### Copy files to and from a pod
+
+Open a pod's **More** menu and choose **Copy files**. Copying uses `tar` inside the container; a container without
+it says so, and you can pick another.
+
+- From the pod: a file you already have is never replaced without asking. Links and unsafe paths are skipped and
+  listed.
+- To the pod: this changes the container, so lensAI asks you to confirm.
+
+### Debug containers
+
+**Debug container** in the same menu adds a container with a shell to the running pod, for images that have no
+shell. The pod is not restarted. The container stays in the pod's list until the pod is deleted.
+
 ## Keys
 
 Press **?** in the app to see the full list for your build. The main keys are:
@@ -155,6 +185,7 @@ lensAI does not change a cluster without your confirmation.
 - A confirmation names the context, namespace, kind, name and effect of the action. Where the API
   offers a server-side dry run, the confirmation uses it first.
 - On a protected context, a destructive action also needs you to type the context name.
+- Deleting a namespace always needs its name typed.
 - A confirmed action is bound to the context, namespace and resource version you confirmed. If the
   object changed after you saw it, lensAI reports the change and does not retry silently.
 - Edit YAML replaces the object only if it is still the version you read.
@@ -251,9 +282,9 @@ request. This is rule A11 in [docs/engineering-rules.md](engineering-rules.md).
 - Any other write ends in a pull request draft against the Git source that owns the object (an Argo CD or
   Flux source, or a repository you linked to the context). If no source is known, the action is
   shown as unsupported, with the reason.
-- These actions are not offered on a protected context: restart, cordon, drain, evict, pod delete,
-  pod and node shell, a local terminal, and the AI CLI handoff. Reads, such as logs and port
-  forwarding, still work.
+- These actions are not offered on a protected context: scale, restart, delete, cordon, drain, evict,
+  copying files to or from a pod, debug containers, pod and node shell, a local terminal, and the AI CLI
+  handoff. Reads, such as logs and port forwarding, still work.
 - There is no override in the app.
 - To turn the mark off, type the context name. The change is recorded in the audit log.
 

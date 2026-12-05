@@ -24,7 +24,10 @@
 
 mod apply;
 mod apply_view;
+mod copy;
+mod debug;
 mod fit;
+mod form;
 mod helm;
 mod helm_view;
 mod node_shell;
@@ -40,6 +43,8 @@ mod reveal_view;
 mod scale;
 mod view;
 pub use apply::ApplyEnd;
+pub(crate) use copy::{CopyAsk, CopyDialog};
+pub(crate) use debug::{DebugAsk, DebugDialog};
 pub use helm::{HelmEnd, HelmKind, HelmRan};
 pub use node_shell::NodeShellEnd;
 pub use ops::{OpsEnd, OpsOpen, OpsPrep, OpsStart, PrDraftHook};
@@ -419,6 +424,7 @@ pub struct Confirmations {
     ops: Option<ops::OpsDialog>,
     /// How the last operator dialog ended, until the app takes it.
     ops_end: Option<OpsEnd>,
+    debug_added: Option<(ObjectRef, String)>,
     /// The bulk Argo CD sync confirmation (Wave 15), when one is open. It ends in `ops_end`.
     bulk: Option<ops_bulk::BulkDialog>,
 }

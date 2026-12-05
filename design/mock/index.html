@@ -977,7 +977,7 @@ const stClass = s => ({Running:"ok",Completed:"idle",Pending:"warn",CrashLoopBac
    ===================================================================== */
 const NAV = [
   ["Cluster", [["overview","Overview"],["nodes","Nodes",()=>NODES.length,()=>NODES.some(n=>n.status==="NotReady")],["namespaces","Namespaces",()=>NAMESPACES.length],["events","Events",()=>EVENTS.filter(e=>e.type==="Warning").length,()=>true],["problems","Problems",()=>5,()=>true]]],
-  ["Workloads", [["pods","Pods",()=>PODS.length,()=>PODS.some(p=>p.bad)],["deployments","Deployments",()=>DEPLOYS.length],["statefulsets","StatefulSets",()=>1],["daemonsets","DaemonSets",()=>1],["jobs","Jobs",()=>4],["cronjobs","CronJobs",()=>2]]],
+  ["Workloads", [["pods","Pods",()=>PODS.length,()=>PODS.some(p=>p.bad)],["deployments","Deployments",()=>DEPLOYS.length],["statefulsets","StatefulSets",()=>KINDS.statefulsets.rows.length],["daemonsets","DaemonSets",()=>KINDS.daemonsets.rows.length],["jobs","Jobs",()=>4],["cronjobs","CronJobs",()=>2]]],
   ["Network", [["services","Services",()=>9],["ingresses","Ingresses",()=>3],["netpol","Network policies",()=>5],["forwards","Port forwards",()=>FORWARDS.length]]],
   ["Config", [["configmaps","ConfigMaps",()=>22],["secrets","Secrets",()=>S.rbac==="ok"?14:"no access",()=>S.rbac!=="ok"],["hpa","Autoscalers",()=>KINDS.hpa.rows.length],["esync","Secret sync",()=>S.eso==="notinst"?"":22]]],
   ["Scaling", [["scaling","Scaling home",()=>sclGate("hpa")==="forbid"?"":WLS.length],["keda","KEDA scalers",()=>sclGate("keda")==="ok"?SOS.length:""],["vpas","Vertical recommendations",()=>sclGate("vpa")==="ok"?VPAS.length:""],["karpenter","Karpenter",()=>sclGate("karp")==="ok"?NPOOLS.length:"",()=>sclGate("karp")==="ok"]]],
@@ -1265,7 +1265,7 @@ SCREENS.overview = () => {
     </div>
     <div class="panel"><h2>${ic("stack-simple")}Objects by kind</h2>
       <table class="t"><thead><tr><th>Kind</th><th class="num">Count</th><th class="num">Not ready</th></tr></thead><tbody>
-      ${[["Pods",pc.total,pc.notReady],["Deployments",6,2],["StatefulSets",1,1],["DaemonSets",1,0],["Jobs",4,0],["Services",9,0],["Ingresses",3,0],["ConfigMaps",22,""],["Secrets",S.rbac==="ok"?14:"forbidden",""]].map(([k,n,b])=>`<tr><td>${k}</td><td class="num">${n==="forbidden"?'<span class="badge warn">forbidden</span>':n}</td><td class="num">${b?`<span class="st bad">${b}</span>`:'<span class="muted">0</span>'}</td></tr>`).join("")}
+      ${[["Pods",pc.total,pc.notReady],["Deployments",6,2],["StatefulSets",2,1],["DaemonSets",2,2],["Jobs",4,0],["Services",9,0],["Ingresses",3,0],["ConfigMaps",22,""],["Secrets",S.rbac==="ok"?14:"forbidden",""]].map(([k,n,b])=>`<tr><td>${k}</td><td class="num">${n==="forbidden"?'<span class="badge warn">forbidden</span>':n}</td><td class="num">${b?`<span class="st bad">${b}</span>`:'<span class="muted">0</span>'}</td></tr>`).join("")}
       </tbody></table></div>
     <div class="panel"><h2>${ic("bell")}Recent warnings<span class="sp"></span><a class="cite" data-go="events">Events</a></h2>
       <table class="t"><tbody>${EVENTS.filter(e=>e.type==="Warning").map(e=>`<tr><td class="muted">${e.t}</td><td><div class="nm">${e.reason}</div><div class="sub">${e.obj.split("/")[1]}</div></td><td class="num muted">×${e.n}</td></tr>`).join("")}</tbody></table></div>
@@ -6747,6 +6747,195 @@ const _mockbarW23 = renderMockbar;
 renderMockbar = function(){
   _mockbarW23();
   $("#mockbar").insertAdjacentHTML("beforeend", `<select data-mock="mns" aria-label="mns">${[["","W23: namespaces all readable"],["denied","W23: one has no access"],["stale","W23: one is stale"],["loading","W23: one is connecting"],["none","W23: none can be read"],["max","W23: ten ticked"]].map(([v,l])=>`<option value="${v}" ${S.mns===v?"selected":""}>${l}</option>`).join("")}</select>`);
+};
+
+/* =====================================================================
+   Wave 24 (2026-12-05): actions on every kind, workload logs, pod usage columns, copy files, debug containers.
+   Owner approved building all five. Always drawn: the buttons of the panes, the right-click items, the CPU and Memory
+   figures without a bar (the old bar had no stated scale). The rest are states of one mock-only key (a string, so the
+   deep-link parser reads it): w24, one of W24_STATES below. Data is fictional.
+   ===================================================================== */
+Object.assign(S, {w24:""});
+const W24_STATES = {
+  "del-sts":["statefulsets","Delete a StatefulSet"], "del-owned":["services","Delete something Argo CD manages"], "del-ns":["namespaces","Delete a namespace"],
+  "del-denied":["statefulsets","Delete refused by RBAC"], "del-moved":["statefulsets","Object changed after the confirmation"], "del-wait":["pvc","Deleted, waits for a finalizer"],
+  "scale-sts":["statefulsets","Scale a StatefulSet"], "restart-ds":["daemonsets","Restart a DaemonSet"], "restart-od":["daemonsets","Restart, update strategy OnDelete"],
+  "menu":["statefulsets","Right-click menu on a row"],
+  "log":["logs","Workload logs"], "log-json":["logs","JSON lines, one opened"], "log-part":["logs","One pod's logs cannot be read"], "log-many":["logs","More containers than streams"], "log-none":["logs","The workload has no pods"], "log-denied":["logs","No access to pod logs"],
+  "col-drag":["pods","Dragging a column's edge"], "col-none":["pods","No metrics server"], "col-denied":["pods","No access to pod metrics"], "col-gap":["pods","A pod with no sample yet"],
+  "cp-from":["pods","Copy from a pod"], "cp-run":["pods","Copying"], "cp-ask":["pods","The file exists here"], "cp-done":["pods","Copied, some entries skipped"], "cp-notar":["pods","The container has no tar"], "cp-cut":["pods","The connection dropped half way"],
+  "cp-to":["pods","Copy to a pod"], "cp-sure":["pods","Copy to a pod: confirmation"], "cp-denied":["pods","Copy refused by RBAC"],
+  "dbg":["pods","Debug container"], "dbg-sure":["pods","Debug container: confirmation"], "dbg-denied":["pods","Debug container refused"], "dbg-wait":["pods","Debug container starting"], "dbg-pull":["pods","Debug image cannot be pulled"], "dbg-open":["pods","Debug shell open"]};
+const W24_POD = "checkout-api-7d9f8c6b5-2xkqp";
+document.head.insertAdjacentHTML("beforeend", `<style id="w24css">
+.d24 label{display:block;margin:10px 0 4px;font-size:12.5px} .d24 .typename{margin-top:4px}
+.d24 .hint{color:var(--ink-3);font-size:12px;margin-top:6px;line-height:1.45}
+.d24 .skip{border:1px solid var(--line);border-radius:10px;margin-top:8px;font-size:12.5px} .d24 .skip div{display:flex;gap:10px;padding:7px 10px;border-top:1px solid var(--line)} .d24 .skip div:first-child{border-top:0} .d24 .skip span{margin-left:auto;color:var(--ink-3);text-align:right}
+.j24{display:inline-flex;flex-wrap:wrap;gap:2px 12px;min-width:0} .j24 b{font-weight:600} .j24 i{font-style:normal;color:var(--ink-3)}
+.ln.j24row{cursor:pointer} .jx24{margin:4px 0 8px 108px;padding:8px 12px;border-left:2px solid var(--info);background:var(--sheet-2);font-family:var(--mono,monospace);font-size:12px;line-height:1.6;white-space:pre}
+.n24{display:flex;align-items:center;gap:10px;margin:8px 16px 0;padding:8px 12px;border-radius:10px;background:var(--warn-soft);font-size:12.5px;line-height:1.45} .n24 > .ph{color:var(--warn);font-size:16px;flex:none} .n24 span{flex:1}
+table.t th.drag24{position:relative} table.t th.drag24::after{content:"";position:absolute;right:0;top:4px;bottom:-560px;width:2px;background:var(--accent);z-index:3}
+.tip24{position:absolute;right:-28px;top:-22px;background:var(--ink);color:var(--sheet);font-size:11px;padding:2px 7px;border-radius:6px;z-index:4}
+.w24pods .bar{display:none!important}
+.dz24{margin-left:auto}
+</style>`);
+
+/* ---------- panes: every kind can be deleted; what Kubernetes can scale or restart has the button ---------- */
+const W24_DO = {deployments:["Scale","Restart","Logs"], statefulsets:["Scale","Restart","Logs"], daemonsets:["Restart","Logs"], jobs:["Logs"]};
+const w24On = k => S.w24===k;
+const _kindDetailW24 = kindDetail;
+kindDetail = function(kind, key, mode){
+  const h0 = _kindDetailW24(kind, key, mode), d0 = w19Doc(h0), prod = isProd(ctx());
+  if (prod && KINDS[kind]){ [...d0.querySelectorAll('.dhead .acts [data-confirm="delete-generic"]')].forEach(b => b.remove()); d0.querySelector(".dhead")?.insertAdjacentHTML("afterend", prodNote((W24_DO[kind]||[]).includes("Scale") ? "scale, restart and delete" : (W24_DO[kind]||[]).includes("Restart") ? "restart and delete" : "delete")); }
+  const h = w19Out(d0);
+  if (!W24_DO[kind] || kind==="deployments") return h;
+  const d = w19Doc(h), a = d.querySelector(".dhead .acts"), edit = [...(a?.querySelectorAll("button")||[])].find(b => b.textContent.trim()==="Edit");
+  if (!edit) return h;
+  [...a.querySelectorAll("button")].filter(b => b.textContent.trim()==="Logs").forEach(b => b.remove());
+  const icons = {Scale:"sliders-horizontal", Restart:"arrows-clockwise", Logs:"scroll"};
+  ["Logs","Scale","Restart"].filter(x => W24_DO[kind].includes(x)).forEach(x => edit.insertAdjacentHTML("beforebegin", x==="Logs" ? `<button class="btn" data-go="logs">${ic(icons[x])}Logs <kbd>L</kbd></button>` : isProd(ctx()) ? "" : `<button class="btn" data-w24go="${x==="Scale"?"scale-sts":"restart-ds"}">${ic(icons[x])}${x}…</button>`));
+  return w19Out(d);
+};
+/* the pod pane's More menu: Copy files, Debug container */
+const _w19PodActsW24 = w19PodActs;
+w19PodActs = function(p, mode){
+  const h = _w19PodActsW24(p, mode);
+  if (isProd(ctx())) return h;
+  const cp = c => `<button class="${c}" ${c?"":'role="menuitem"'} data-w24go="cp-from">${ic("files")}Copy files…</button>`, db = c => `<button class="${c}" ${c?"":'role="menuitem"'} data-w24go="dbg">${ic("bug")}Debug container…</button>`;
+  const mh = '<div class="mh">Changes the cluster, asks first</div>';      /* a debug container changes the pod, so it sits under this line */
+  return h.includes(mh) ? h.replace(mh, cp("") + '<div class="sepm" role="separator"></div>' + mh + db("")) : h.replace('<span class="sp"></span><span class="dz">', cp("btn") + '<span class="sp"></span><span class="dz">' + db("btn"));
+};
+/* right-click: the same actions, the ones that change the cluster under a line */
+const W24_ROWS = {statefulsets:1, daemonsets:1, jobs:1, services:1, configmaps:1, deployments:1, pvc:1, ingresses:1, secrets:1, cronjobs:1};
+const _w22MenuW24 = w22Menu;
+w22Menu = function(el){
+  const r = el.closest("tr[data-gsel]"), k = r && r.dataset.gsel.split(":")[0];
+  if (r && W24_ROWS[k]){ const n = r.querySelector(".nm,td")?.textContent.trim(), does = W24_DO[k]||[];
+    return [`${(KINDS[k]||{}).kind||TITLES[k]} ${n}`, [
+      {label:"Open", icon:"sidebar-simple", act:() => r.click()}, {label:"Open in new tab", icon:"plus-square", kbd:W22_NT, act:() => r.click()},
+      ...(does.includes("Logs") ? [{label:"Open logs in new tab", icon:"scroll", act:() => w22NewTab("logs")}] : []), "-",
+      {label:"Copy name", icon:"copy", act:() => w22Copy(n)},
+      ...(isProd(ctx()) ? [] : ["-", ...(does.includes("Scale") ? [{label:"Scale…", icon:"sliders-horizontal", act:() => w24Go("scale-sts")}] : []),
+        ...(does.includes("Restart") ? [{label:"Restart…", icon:"arrows-clockwise", act:() => w24Go("restart-ds")}] : []),
+        {label:"Delete…", icon:"trash", bad:true, act:() => w24Go("del-sts")}])]]; }
+  const m = _w22MenuW24(el), pod = el.closest("tr[data-open],a[data-open]");
+  if (m && pod && !isProd(ctx())) m[1].push("-", {label:"Copy files…", icon:"files", act:() => w24Go("cp-from")}, {label:"Debug container…", icon:"bug", act:() => w24Go("dbg")}, {label:"Delete…", icon:"trash", bad:true, act:() => w24Go("del-sts")});
+  return m;
+};
+window.addEventListener("contextmenu", e => { const r = e.target.closest("tr[data-gsel]"); if (!r || !W24_ROWS[r.dataset.gsel.split(":")[0]]) return; e.preventDefault(); e.stopImmediatePropagation(); w22MenuAt(r, e.clientX, e.clientY); }, true);
+
+/* ---------- Pods: plain figures, a dash where there is no sample, widths that drag ---------- */
+const _podsW24 = SCREENS.pods;
+SCREENS.pods = () => {
+  const d = w19Doc(_podsW24()), t = d.querySelector("table.w19pods"); if (!t) return w19Out(d);
+  t.classList.add("w24pods");
+  const heads = [...t.querySelectorAll("thead th")], at = l => heads.findIndex(h => h.textContent.trim().startsWith(l)), c = at("CPU"), m = at("Memory");
+  const set = (tr, i, v) => { if (tr.children[i]) tr.children[i].innerHTML = v; };
+  const rows = [...t.querySelectorAll("tbody tr")], dash = why => `<span class="muted" title="${why}">–</span>`;
+  rows.forEach((tr, i) => { [c, m].forEach(x => { if (x<0) return;
+    if (w24On("col-none")) set(tr, x, dash("No metrics server")); else if (w24On("col-denied")) set(tr, x, dash("No access")); else if (w24On("col-gap") && i===0) set(tr, x, dash("Not sampled yet"));
+    else if (!tr.children[x].textContent.trim()) set(tr, x, dash("Not running, so not sampled")); }); });
+  if (w24On("col-drag")){ const th = heads[at("Name")]; th.classList.add("drag24"); th.style.width = "420px"; th.insertAdjacentHTML("beforeend", `<span class="tip24">420 px</span>`); }
+  const say = {"col-none":["gauge","This cluster has no metrics server, so CPU and memory are unknown. They are not zero.",""], "col-denied":["lock-simple","Your account cannot read pod metrics (<b>pods.metrics.k8s.io</b>, list), so CPU and memory are unknown.",""]}[S.w24];
+  if (say) t.insertAdjacentHTML("beforebegin", `<div class="n24" style="margin:0 0 10px">${ic(say[0])}<span>${say[1]}</span></div>`);
+  return w19Out(d);
+};
+
+/* ---------- Logs: the whole workload, and JSON a person can read ---------- */
+const J24 = [["14:06:38.120","api-2xkqp","api","INFO","order accepted",{order:7730,ms:18}],["14:06:38.411","api-9wq4m","api","WARN","upstream slow",{upstream:"payments-gateway",ms:2104}],["14:06:39.002","api-k7c2n","mesh-proxy","INFO","POST /api/checkout 202",null],["14:06:40.771","api-k7c2n","api","INFO","order queued",{order:7731,upstream:"payments-gateway",attempt:"1 of 3"}],["14:06:41.002","api-2xkqp","api","ERROR","payment refused",{order:7732,code:"card_declined"}],["14:06:41.377","api-9wq4m","mesh-proxy","INFO","GET /healthz 200",null],["14:06:42.018","api-2xkqp","api","INFO","order accepted",{order:7733,ms:21}],["14:06:42.555","api-k7c2n","api","","{\"msg\":\"cut off in the mid",null]];
+function w24Logs(){
+  const st = S.w24, pc = {"api-2xkqp":"var(--c19-0)","api-9wq4m":"var(--c19-1)","api-k7c2n":"var(--c19-2)"}, part = st==="log-part";
+  const card = (i, t, b, a="") => `<div class="empty"><div class="eic" style="${st==="log-denied"?"background:var(--warn-soft);color:var(--warn)":""}">${ic(i)}</div><h2>${t}</h2>${b}${a}</div>`;
+  const head = header("Logs: checkout-api", `<a data-go="deployments">Deployments</a> / checkout / checkout-api`, "3 pods, 6 containers");
+  const pill = {"log-part":"Partial", "log-many":"Partial", "log-denied":"No access"}[st];      /* never "Live" over lines that are missing */
+  if (pill && W22_H){ const d = document.createElement("div"); d.innerHTML = W22_H.fresh; const f = d.querySelector(".fresh"); if (f){ f.classList.remove("live"); f.classList.add("part23"); f.querySelector("span:last-child").innerHTML = `<b>${pill}</b>`; W22_H.fresh = d.innerHTML; } }
+  if (st==="log-none") return head + `<div class="vb"><div class="vb-main">${card("scroll","checkout-api has no pods","It is scaled to 0, so there is nothing to read. Lines appear here when a pod starts.")}</div></div>`;
+  if (st==="log-denied") return head + `<div class="vb"><div class="vb-main">${card("lock-simple","You cannot read pod logs in checkout","Your account lacks <b>get pods/log</b>. The logs are not empty; they cannot be read.")}</div></div>`;
+  const pods = Object.keys(pc), chip = p => { const bad = part && p==="api-9wq4m"; return `<button class="chip pod19" style="--pc:${pc[p]}${bad?";opacity:.75":""}" aria-pressed="${!bad}">${p}${bad?" · no answer":""}</button>`; };
+  const json = st!=="log";
+  const note = part ? ["warning","<b>api-9wq4m</b> has not answered since 14:06:37. Lines from the other 2 pods are below; its lines may be missing.",`<button class="btn">Try again</button>`]
+    : st==="log-many" ? ["stack","Showing 20 of 64 containers, the newest pods first. The other 44 are not read. Pick pods to see theirs.",`<button class="btn">Pick pods</button>`] : null;
+  const raw = (m, f) => f ? JSON.stringify({msg:m, ...f}) : m;
+  const ln = ([ts, p, c, lv, m, f], i) => part && p==="api-9wq4m" ? "" : `<div class="ln ${json&&f?"j24row":""}"><span class="ts">${ts}</span><span style="color:${pc[p]}">${p}</span><span class="lv ${lv}">${lv}</span><span>${json && f ? `<span class="j24"><b>${m}</b>${Object.entries(f).map(([k,v]) => `<span><i>${k}</i> ${v}</span>`).join("")}</span>` : raw(m, f)}${c==="api"?"":` <i class="muted">${c}</i>`}</span></div>${st==="log-json" && i===3 ? `<div class="jx24">{
+  "time": "2026-12-05T14:06:40.771Z",
+  "level": "info",
+  "msg": "order queued",
+  "order": 7731,
+  "upstream": "payments-gateway",
+  "attempt": "1 of 3"
+}</div>` : ""}`;
+  return head + `<div class="vb" style="flex-direction:column"><div class="toolbar" style="padding:8px 16px 0;margin:0"><label class="search" style="min-width:220px">${ic("magnifying-glass")}<input placeholder="Filter lines" aria-label="Filter lines"></label>
+    ${pods.map(chip).join("")}<button class="chip">All containers ▾</button><button class="chip ${json?"on":""}" aria-pressed="${json}" title="Show JSON lines as a message and fields (J)">JSON</button><button class="chip on" aria-pressed="true">Wrap</button><span style="flex:1"></span>
+    <div class="seg"><button aria-pressed="true">Follow</button><button aria-pressed="false">Paused</button></div></div>
+    ${note ? `<div class="n24" role="status">${ic(note[0])}<span>${note[1]}</span>${note[2]}</div>` : ""}
+    <div class="logs" style="flex:1;overflow:auto;border-top:1px solid var(--line);margin-top:10px;padding-top:6px">${J24.map(ln).join("")}</div></div>`;
+}
+const _logsW24 = SCREENS.logs;
+SCREENS.logs = () => S.w24.startsWith("log") ? w24Logs() : _logsW24();
+
+/* ---------- dialogs ---------- */
+const w24Target = (ns, kind, name, more="") => { const c = ctx(); return `<dl class="target"><dt>Context</dt><dd class="ctxline"><span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${c.color}"></span>${c.name}</dd>${ns?`<dt>Namespace</dt><dd>${ns}</dd>`:""}<dt>${kind}</dt><dd style="word-break:break-all">${name}</dd>${more}</dl>`; };
+const w24Bad = t => `<div class="notice bad" style="margin:10px 0 0"><div>${t}</div></div>`, w24Ok = t => `<div class="notice" style="margin:10px 0 0"><div>${t}</div></div>`;
+const w24Seg = on => `<div class="seg" role="group" aria-label="Direction" style="margin:2px 0 6px"><button data-w24go="cp-from" aria-pressed="${on==="from"}">From the pod</button><button data-w24go="cp-to" aria-pressed="${on==="to"}">To the pod</button></div>`;
+const w24Ctr = (l="Container") => `<label>${l}<select class="typename"><option>api</option><option>mesh-proxy</option></select></label>`;
+const w24Typed = n => `<label>Type <b>${n}</b> to confirm.<input class="typename" autocomplete="off" aria-label="Type the name to confirm"></label>`;
+/* title, body, the button, its look ("bad" deletes, "go" writes, "" reads), and whether it is off */
+const W24_DLG = {
+  "del-sts":() => ["Delete StatefulSet?", w24Target("ledger-sync","StatefulSet","ledger-cache") + `<p>The StatefulSet and its pods are deleted. Nothing recreates them. Its volume claims and their data stay.</p>` + w24Ok("Dry run: the server accepts the delete."), "Delete", "bad"],
+  "del-owned":() => ["Delete Service?", w24Target("payments","Service","payments-gateway") + `<p>The Service is deleted. Clients that use its name stop reaching its pods.</p>` + w24Ok("Argo CD manages this object and may create it again. To remove it for good, remove it from Git.") + w24Ok("Dry run: the server accepts the delete."), "Delete", "bad"],
+  "del-ns":() => ["Delete namespace?", w24Target("","Namespace","ledger-sync") + `<p><b>Everything in the namespace is deleted</b>: its workloads, Secrets, volume claims and every other object, including kinds this app does not list. This cannot be undone.</p>` + w24Ok("Dry run: the server accepts the delete. It does not say how many objects go with it.") + w24Typed("ledger-sync"), "Delete", "bad", true],
+  "del-denied":() => ["Delete StatefulSet?", w24Target("ledger-sync","StatefulSet","ledger-cache") + `<p>The StatefulSet and its pods are deleted. Nothing recreates them. Its volume claims and their data stay.</p>` + w24Bad("Your account cannot delete StatefulSets in ledger-sync (RBAC: <b>delete statefulsets.apps</b>). Nothing was changed."), "Delete", "bad", true],
+  "del-moved":() => ["Nothing was deleted", w24Target("ledger-sync","StatefulSet","ledger-cache") + w24Bad("<b>ledger-cache</b> changed after you opened this confirmation, so nothing was deleted. Look at it again, then delete it if you still want to."), "Close", ""],
+  "del-wait":() => ["Delete sent", w24Target("ledger-sync","Volume claim","ledger-data-0") + w24Ok("The server accepted the delete. The claim stays as Terminating until <b>kubernetes.io/pvc-protection</b> is removed, which happens when no pod uses it."), "Close", ""],
+  "scale-sts":() => ["Scale StatefulSet", w24Target("payments","StatefulSet","fraud-score, 2 replicas") + `<label>Replicas<input class="typename" type="number" min="0" value="3"></label><div class="hint">Pods are added or removed one at a time, in order. Scaling down keeps the volume claims. Next asks the server for a dry run.</div>`, "Next", "go"],
+  "restart-ds":() => ["Restart DaemonSet?", w24Target("monitoring","DaemonSet","node-exporter") + `<p>Every pod is replaced, following the DaemonSet's update strategy.</p>` + w24Ok("Dry run: the server accepts the restart."), "Restart", "go"],
+  "restart-od":() => ["Restart DaemonSet?", w24Target("monitoring","DaemonSet","log-shipper") + `<p>The pod template is marked, but <b>no pod is replaced now</b>: the update strategy is OnDelete, so each pod changes only when you delete it.</p>` + w24Ok("Dry run: the server accepts the change."), "Mark for restart", "go"],
+  "cp-from":() => ["Copy files", w24Seg("from") + w24Target("checkout","Pod",W24_POD) + w24Ctr() + `<label>File or folder in the container<input class="typename" value="/var/log/checkout"></label><label>Save in this folder<input class="typename" value="~/Downloads"></label><div class="hint">Reads only. Nothing in the pod changes, and a file you already have is never replaced without asking.</div>`, "Copy", "go"],
+  "cp-run":() => ["Copying from the pod", w24Target("checkout","Pod",W24_POD) + `<p style="margin:10px 0 0">41 files, 12.4 MiB so far</p><div class="hint">checkout/2026-12-05/access.log. The total is not known until the container has sent everything.</div>`, "Stop", ""],
+  "cp-ask":() => ["Replace access.log?", w24Ok("<b>~/Downloads/checkout/access.log</b> is already on this computer (3.1 MiB, changed 14:01). The pod's file is 3.4 MiB.") + `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox"> Do the same for every file that exists</label>`, "Keep both", "go", false, `<button class="btn" data-w24go="">Skip</button><button class="btn danger" data-w24go="cp-done">Replace</button>`],
+  "cp-done":() => ["Copied 58 files, 3 skipped", w24Target("checkout","Pod",W24_POD,`<dt>Saved in</dt><dd>~/Downloads/checkout</dd>`) + `<div class="skip"><div>current.log<span>a link; links are not copied</span></div><div>../../etc/cron.d/job<span>points outside the folder you chose</span></div><div>app.sock<span>not a file or folder</span></div></div>`, "Close", ""],
+  "cp-notar":() => ["Nothing was copied", w24Target("checkout","Pod",W24_POD,`<dt>Container</dt><dd>mesh-proxy</dd>`) + w24Bad("This container has no <b>tar</b>, which copying needs. Pick another container of this pod."), "Pick another", "go"],
+  "cp-cut":() => ["Copy stopped", w24Target("checkout","Pod",W24_POD) + w24Bad("The connection dropped after 41 files. Those are complete. <b>access.log</b> was half copied and has been removed. The rest was not copied."), "Try again", "go"],
+  "cp-to":() => ["Copy files", w24Seg("to") + w24Target("checkout","Pod",W24_POD) + w24Ctr() + `<label>File or folder on this computer<input class="typename" value="~/fixtures/prices.json"></label><label>Folder in the container<input class="typename" value="/tmp"></label><div class="hint">Changes the container, so Next asks you to confirm.</div>`, "Next", "go"],
+  "cp-sure":() => ["Copy into the pod?", w24Target("checkout","Pod",W24_POD,`<dt>Container</dt><dd>api</dd><dt>Copy</dt><dd>prices.json (1 file, 48 KiB)</dd><dt>Into</dt><dd>/tmp</dd>`) + `<p>A file with the same name in /tmp is replaced. The copy is lost when the container restarts, unless /tmp is on a volume.</p>` + w24Ok("The container is running and has tar. There is no dry run for a copy."), "Copy", "bad"],
+  "cp-denied":() => ["Nothing was copied", w24Target("checkout","Pod",W24_POD) + w24Bad("Your account cannot run commands in pods in checkout (RBAC: <b>create pods/exec</b>), and copying needs it."), "Close", ""],
+  "dbg":() => ["Debug container", w24Target("checkout","Pod",W24_POD) + `<label>Image<input class="typename" value="busybox:1.36"></label>` + w24Ctr("See the processes of") + `<div class="hint">Adds a container with a shell to the running pod. The pod is not restarted. Next asks you to confirm.</div>`, "Next", "go"],
+  "dbg-sure":() => ["Add a debug container?", w24Target("checkout","Pod",W24_POD,`<dt>Image</dt><dd>busybox:1.36</dd><dt>Sees</dt><dd>processes of api</dd>`) + `<p>A container is added to the pod and a shell opens in it. <b>It cannot be removed</b>: it stays listed in the pod until the pod is deleted.</p>` + w24Ok("Dry run: the server accepts the container."), "Add container", "bad"],
+  "dbg-denied":() => ["Add a debug container?", w24Target("checkout","Pod",W24_POD,`<dt>Image</dt><dd>busybox:1.36</dd>`) + w24Bad("Your account cannot add debug containers in checkout (RBAC: <b>patch pods/ephemeralcontainers</b>). Nothing was changed."), "Add container", "bad", true],
+  "dbg-wait":() => ["Starting the debug container", w24Target("checkout","Pod",W24_POD) + `<p>The container was added. Waiting for the node to pull <b>busybox:1.36</b>, 6 s so far. The shell opens by itself.</p>`, "Close", ""],
+  "dbg-pull":() => ["The debug container did not start", w24Target("checkout","Pod",W24_POD) + w24Bad("The node cannot pull <b>busybox:1.36</b>: ImagePullBackOff. The container stays in the pod's list until the pod is deleted; the pod's own containers are not affected.") , "Try another image", "go"],
+};
+function w24Go(k){ S.w24 = k; S._w24 = undefined; cmClose(); closeOverlay(); render(); }
+function w24Dialog(){
+  const f = W24_DLG[S.w24]; if (!f) return;
+  const [t, b, go, look, off, more=""] = f(), warn = look==="bad";
+  $("#scrim").innerHTML = `<div class="dialog d24" role="${warn?"alertdialog":"dialog"}" aria-modal="true" aria-labelledby="d24t"><div class="dialog-h">${warn?`<span class="dic">${ic("warning")}</span>`:""}<h2 id="d24t" style="font-size:16px">${t}</h2></div><div class="dialog-b">${b}</div>
+    <div class="dialog-f">${look?`<button class="btn" data-w24go="">Cancel <kbd>Esc</kbd></button>`:""}${more}<button class="btn ${warn?"danger solid":look==="go"?"primary":""}" ${off?"disabled":""} data-w24go="${{"cp-from":"cp-run","cp-to":"cp-sure","cp-sure":"cp-done","cp-ask":"cp-done","cp-notar":"cp-from","dbg":"dbg-sure","dbg-sure":"dbg-wait","dbg-pull":"dbg","cp-cut":"cp-run"}[S.w24]||""}">${go}</button></div></div>`;
+  $("#scrim").classList.add("open");
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-w24go]"); if (!b) return; e.preventDefault(); e.stopPropagation(); S.podmore = ""; w24Go(b.dataset.w24go); }, true);
+const _renderW24 = render;
+render = function(){
+  const fresh = S._w24!==S.w24; S._w24 = S.w24;
+  const st = W24_STATES[S.w24];
+  if (fresh && st){ S.screen = st[0]; if (/^(cp|dbg)/.test(S.w24)) S.sel = W24_POD; if (S.w24==="dbg-open"){ S.dock = true; S.dockTab = 1; } }
+  _renderW24();
+  if (S.w24==="dbg-open"){ const t = document.querySelector('.dock-tabs .dt[data-dock="1"] .dl'); if (t) t.textContent = "debug: checkout…5-2xkqp"; const x = document.querySelector(".term"); if (x) x.innerHTML = `<pre style="margin:0;font:inherit;white-space:pre-wrap">Debug container debugger-1 (busybox:1.36) in checkout-api-7d9f8c6b5-2xkqp, sees the processes of api.
+Closing this tab ends the shell. The container stays in the pod until the pod is deleted.
+/ # ps
+PID   USER     TIME  COMMAND
+    1 10001     0:41 /app/checkout-api --port 8080
+   52 root      0:00 /bin/sh
+   60 root      0:00 ps
+/ # ▌</pre>`; }
+  const lv = document.querySelector("#status button.live"), lw = {"log-part":"Partial", "log-many":"Partial", "log-denied":"No access"}[S.w24];
+  if (lv && lw){ lv.className = "live stale"; lv.textContent = lw; }
+  if (fresh && st){ w24Dialog(); if (S.w24==="menu"){ const r = document.querySelector("tr[data-gsel]"); if (r) setTimeout(() => { const q = r.getBoundingClientRect(); w22MenuAt(r, q.left+220, q.top+24); }, 0); } }
+};
+const _mockbarW24 = renderMockbar;
+renderMockbar = function(){
+  _mockbarW24();
+  $("#mockbar").insertAdjacentHTML("beforeend", `<select data-mock="w24" aria-label="w24">${[["",["","W24: no state"]], ...Object.entries(W24_STATES)].map(([v,l]) => `<option value="${v}" ${S.w24===v?"selected":""}>${v?"W24: ":""}${l[1]}</option>`).join("")}</select>`);
 };
 
 /* ---------- deep links read here (before the first render) ---------- */

@@ -14,6 +14,7 @@
 pub mod app;
 pub mod confirm;
 mod dock;
+mod jobs;
 pub mod keymap;
 mod lock;
 mod menu;

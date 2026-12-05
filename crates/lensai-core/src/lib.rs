@@ -24,6 +24,7 @@ mod forward;
 mod gateway;
 mod helm;
 mod helm_history;
+mod json_log;
 mod kind_detail;
 mod kinds;
 mod known;
@@ -33,6 +34,7 @@ mod mcp;
 mod metrics;
 mod nodes;
 mod object;
+mod object_op;
 mod operators;
 mod overview;
 mod pod_detail;
@@ -89,11 +91,14 @@ pub use helm::{
     UnreadableRelease, release_secret_name,
 };
 pub use helm_history::UnreadableRevisions;
+pub use json_log::{JsonLog, pretty_json, read_json_log};
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
 pub use kinds::KindList;
 pub use known::{KindServed, Known, pick_version};
 pub use lock::{LockState, LockWhy, SignInAttempt};
-pub use logs::{LogLine, LogNotice, StreamState, is_kubelet_restart_line, sanitize_log_text};
+pub use logs::{
+    LineFrom, LogLine, LogNotice, StreamState, is_kubelet_restart_line, sanitize_log_text,
+};
 pub use mcp::{
     AiCliTool, DeliveryTarget, McpActivity, McpCallResult, McpChange, McpClientId, McpClientRow,
     McpIndicator, McpOutcome, McpProposal, McpProposalState, PRODUCTION_IS_PR_ONLY,
@@ -111,6 +116,7 @@ pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
 };
 pub use object::{ObjectRef, ResourceKind};
+pub use object_op::{ObjectFacts, ObjectOp, OpWords, known_kind, op_words};
 pub use operators::{
     ARGO_DEFAULT_INSTANCE_LABEL, ArgoHealth, ArgoSync, ArgoTracking, CrdSeen, CustomObject,
     FluxKind, FluxReady, GatedPatchTarget, KindProbe, ManagedBy, OperatorFamily, OperatorPresence,
@@ -139,8 +145,8 @@ pub use scaling::*;
 pub use scope::{NamespaceScope, NamespaceSet, ReadScope, ScopeError};
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
 pub use settings::{
-    AppliedSettings, AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind,
-    ReduceMotion, RevealMode, SettingValue, Settings, SettingsIssue, TextSize, Theme,
+    AppliedSettings, AssistantSettings, Density, LockAfter, LogsToModel, PODS_COLUMN_WIDTHS,
+    ProviderKind, ReduceMotion, RevealMode, SettingValue, Settings, SettingsIssue, TextSize, Theme,
     WatchReconnect, WatchReconnectEffect, WindowButtons,
 };
 pub use terminal::{NoShell, NodeShellPod, TermSize, TermState, TerminalKind};

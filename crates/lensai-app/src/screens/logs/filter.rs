@@ -36,7 +36,7 @@ impl Level {
         }
     }
 
-    fn of_word(word: &str, case_blind: bool) -> Option<Self> {
+    pub(super) fn of_word(word: &str, case_blind: bool) -> Option<Self> {
         let word = if case_blind {
             word.to_ascii_uppercase()
         } else {
