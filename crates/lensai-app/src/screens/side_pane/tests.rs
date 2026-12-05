@@ -191,21 +191,21 @@ fn drawn_width(h: &H) -> f32 {
 
 // provenance: derived from the owner's request 2026-12-05: the right pane "should open at about
 // 50%" of the screen; "today it opens at about 20%" (380 of 1920 points). In smaller windows the
-// list keeps the 440 points it needs for a pod's name and status beside the 376 points of rail,
-// sidebar and margins: (1280 - 376) / 2 is 452 and 1440 - 376 - 440 is 624 points.
+// shares are the approved mock's (`design/mock-shots-w25`, measured from the pane's left rule to the
+// sheet's right edge): 48% of 1440 and 41% of 1280 points, rounded.
 #[test]
 fn the_pane_opens_at_about_half_the_window_whatever_its_size() {
-    for (window, least) in [
-        (1280.0, 0.35),
-        (1440.0, 0.43),
-        (1920.0, 0.49),
-        (2560.0, 0.49),
+    for (window, wanted) in [
+        (1280.0, 41.0),
+        (1440.0, 48.0),
+        (1920.0, 50.0),
+        (2560.0, 50.0),
     ] {
         let mut h = deployments_in(egui::vec2(window, 900.0));
         h.get_by_label("cart-worker").click();
         h.run_steps(3);
-        let share = drawn_width(&h) / window;
-        assert!((least..=0.51).contains(&share), "{share} of {window}");
+        let share = drawn_width(&h) / window * 100.0;
+        assert!((share - wanted).abs() < 0.5, "{share}% of {window}");
     }
 }
 
