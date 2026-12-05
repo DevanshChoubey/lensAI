@@ -19,13 +19,13 @@ fn staging() -> H {
 
 #[test]
 fn staging_eu_shows_the_fixtures_counts_and_version() {
-    // derived: 4 nodes, 3 Ready and one Unknown -> "3 / 4"; 8 pods, 4 running and ready; 6
+    // derived: 4 nodes, 3 Ready and one Unknown -> "3 / 4"; 17 pods, 12 running and ready; 6
     // deployments, 4 with their replicas; the fixture's version is v1.34.2.
     let mut h = staging();
     see(&mut h, "Nodes ready");
     see(&mut h, "3 / 4");
     see(&mut h, "Not ready: ip-10-4-1-90.example.internal");
-    see(&mut h, "4 / 8");
+    see(&mut h, "12 / 17");
     see(&mut h, "4 / 6");
     see(&mut h, "v1.34.2");
 }
@@ -134,8 +134,8 @@ fn leading_numbers(text: &str) -> Vec<usize> {
 fn the_pods_tile_and_its_breakdown_sum_to_the_total_and_agree_with_objects_by_kind() {
     // derived: U2 (the mock showed 11 / 15 beside "10 running"). Every pod is either running and
     // ready or in exactly one "not running" status word, so running + the words' counts is the
-    // total. The demo fixture has 8 pods, so the tile reads "n / 8", and Objects by kind counts
-    // the same 8 pods.
+    // total. The demo fixture has 17 pods, so the tile reads "n / 17", and Objects by kind counts
+    // the same 17 pods.
     let mut h = staging();
     see(&mut h, "Not running: ");
     let figures: Vec<String> = h
@@ -144,8 +144,8 @@ fn the_pods_tile_and_its_breakdown_sum_to_the_total_and_agree_with_objects_by_ki
         .collect();
     let pods = figures
         .iter()
-        .find(|l| l.ends_with(" / 8"))
-        .expect("the pods tile says n / 8");
+        .find(|l| l.ends_with(" / 17"))
+        .expect("the pods tile says n / 17");
     let running: usize = pods
         .split(" / ")
         .next()
@@ -156,10 +156,10 @@ fn the_pods_tile_and_its_breakdown_sum_to_the_total_and_agree_with_objects_by_ki
     let not_running: usize = leading_numbers(words).iter().sum();
     assert_eq!(
         running + not_running,
-        8,
-        "{pods} and {detail} must sum to 8"
+        17,
+        "{pods} and {detail} must sum to 17"
     );
-    see(&mut h, "Open Pods. Count 8.");
+    see(&mut h, "Open Pods. Count 17.");
 }
 
 #[test]

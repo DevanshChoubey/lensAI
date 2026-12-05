@@ -53,7 +53,7 @@ pub(super) fn open_staging_pods(h: &mut AppHarness) {
         .next()
         .expect("a Pods entry in the sidebar or tab bar")
         .click();
-    wait_until(h, "live pods", |h| has_label(h, "Live, watching 8 pods"));
+    wait_until(h, "live pods", |h| has_label(h, "Live, watching 17 pods"));
 }
 
 /// Selects the gateway pod and presses Enter, as the user does.
@@ -88,7 +88,7 @@ fn enter_on_a_selected_pod_opens_its_detail_and_esc_goes_back() {
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
     assert_eq!(h.state().open_detail(), None);
-    h.get_by_label("Live, watching 8 pods");
+    h.get_by_label("Live, watching 17 pods");
 }
 
 #[test]

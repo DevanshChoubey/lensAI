@@ -20,11 +20,11 @@ const STATEFULSETS: Raw = &[
         "fraud-score-headless",
         "12d",
     ],
-    &["ledger-cache", "ledger-sync", "3/3", "ledger-cache", "70d"],
+    &["ledger-cache", "ledger-sync", "1/1", "ledger-cache", "70d"],
 ];
 const DAEMONSETS: Raw = &[
     &["node-exporter", "monitoring", "4", "3", "all nodes", "41d"],
-    &["log-shipper", "monitoring", "4", "3", "all nodes", "41d"],
+    &["log-shipper", "monitoring", "1", "1", "role=edge", "41d"],
 ];
 const JOBS: Raw = &[
     &[

@@ -315,7 +315,7 @@ fn pods() -> H {
         .expect("a Pods entry")
         .click();
     wait_until(&mut h, "live pods", |h| {
-        has_label(h, "Live, watching 8 pods")
+        has_label(h, "Live, watching 17 pods")
     });
     h.run_steps(16);
     h.ctx
@@ -337,7 +337,7 @@ fn a_single_click_on_a_pod_opens_its_pane_beside_the_list_with_four_tabs() {
     }
     assert!(h.query_by_label("Expand").is_some());
     assert!(
-        h.query_by_label("Live, watching 8 pods").is_some(),
+        h.query_by_label("Live, watching 17 pods").is_some(),
         "the list is still on screen"
     );
 }
@@ -351,7 +351,7 @@ fn a_double_click_on_a_pod_expands_and_the_collapse_button_returns() {
     wait_until(&mut h, "the page", |h| {
         h.query_by_label("Collapse").is_some()
     });
-    assert!(h.query_by_label("Live, watching 8 pods").is_none());
+    assert!(h.query_by_label("Live, watching 17 pods").is_none());
     h.get_by_label("Collapse").click();
     wait_until(&mut h, "the pane", |h| h.query_by_label("Expand").is_some());
     assert_eq!(h.state().open_detail(), Some(("payments", GATEWAY)));

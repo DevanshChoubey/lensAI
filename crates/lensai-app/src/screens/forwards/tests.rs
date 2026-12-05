@@ -251,7 +251,7 @@ fn the_keys_of_the_screens_wait_for_the_dialog() {
     h.key_press(egui::Key::P);
     h.run_steps(3);
     assert!(shown(&h, "New port forward"));
-    assert!(!shown(&h, "Live, watching 8 pods"));
+    assert!(!shown(&h, "Live, watching 17 pods"));
 }
 
 #[test]

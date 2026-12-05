@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{Api, Watch};
-use lensai_core::{Clock, Freshness, NamespaceScope, QueryResult};
+use lensai_core::{Cell, Clock, Freshness, NamespaceScope, PodRow, QueryResult, ResourceKind};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -187,7 +187,7 @@ fn a_namespace_scope_keeps_only_that_namespaces_pods() {
     let QueryResult::Value(s) = r.as_ref() else {
         panic!("{r:?}")
     };
-    assert_eq!(s.value.len(), 3);
+    assert_eq!(s.value.len(), 5);
     assert!(s.value.iter().all(|p| p.namespace == "payments"));
 }
 
@@ -241,4 +241,58 @@ fn a_watch_waits_at_a_gate_until_the_test_opens_it() {
     assert!(matches!(r.as_ref(), QueryResult::Value(s) if s.value.is_empty()));
     assert_eq!(gate, gate.clone());
     assert_ne!(gate, Gate::new());
+}
+
+/// `(ready, all)` of the pods of `app` in `namespace`: the ones named after it.
+fn pods_named(pods: &[PodRow], namespace: &str, app: &str) -> (u32, u32) {
+    let of = format!("{app}-");
+    let mine = pods
+        .iter()
+        .filter(|p| p.namespace == namespace && p.name.starts_with(&of));
+    mine.fold((0, 0), |(ready, all), p| {
+        (ready + u32::from(p.ready.ready == p.ready.total), all + 1)
+    })
+}
+
+// derived: a workload's row, its pane, the Scaling screen and the pod list speak of one cluster.
+#[test]
+fn the_demos_workloads_have_the_pods_their_rows_count() {
+    let scenario = demo::contexts(Duration::from_secs(1))
+        .into_iter()
+        .find(|(info, _)| info.id == id("staging-eu"))
+        .map(|(_, scenario)| scenario)
+        .unwrap();
+    let Some(Step::Rows(pods, _)) = scenario.pods.first() else {
+        panic!("no pods");
+    };
+    let Some(Step::Rows(deployments, _)) = scenario.deployments.first() else {
+        panic!("no deployments");
+    };
+    for d in deployments {
+        let found = pods_named(pods, &d.namespace, &d.name);
+        assert_eq!(found, (d.ready, d.desired), "{}", d.name);
+    }
+    for kind in [ResourceKind::StatefulSet, ResourceKind::DaemonSet] {
+        let Some(Step::Rows(rows, _)) = scenario.kinds[&kind].first() else {
+            panic!("no {kind}");
+        };
+        for row in rows {
+            let count = row.cells.iter().find_map(|cell| {
+                if let Cell::Count { have, want, .. } = cell {
+                    Some((*have, *want))
+                } else {
+                    None
+                }
+            });
+            let found = pods_named(pods, row.namespace.as_deref().unwrap(), &row.name);
+            assert_eq!(Some(found), count, "{}", row.name);
+        }
+    }
+    for w in &scenario.scaling.inputs.as_ref().unwrap().workloads {
+        // The Scaling mock has two workloads of its own, which no list has.
+        if ["payments-gateway", "fraud-score"].contains(&w.workload.name.as_str()) {
+            let found = pods_named(pods, &w.workload.namespace, &w.workload.name);
+            assert_eq!(found, (w.ready_replicas, w.status_replicas));
+        }
+    }
 }

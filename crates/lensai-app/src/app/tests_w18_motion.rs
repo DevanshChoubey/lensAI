@@ -117,7 +117,7 @@ fn no_skeleton_visible_means_no_animation_repaint() {
         .expect("a Pods entry")
         .click();
     wait_until(&mut h, "live pods", |h| {
-        has_label(h, "Live, watching 8 pods")
+        has_label(h, "Live, watching 17 pods")
     });
     h.run_steps(3);
     assert_eq!(skeleton::requested_repaint(&h.ctx), None);
