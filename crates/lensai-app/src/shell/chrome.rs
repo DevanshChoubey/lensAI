@@ -64,8 +64,8 @@ pub struct Frame {
     pub hide_sidebar: bool,
     /// The counts the sidebar shows, by entry. Problems is the shell's own badge.
     pub counts: Vec<(NavItem, NavCount)>,
-    /// The SRE twin link's count (Wave 28): the engine's open incidents, `None` while the twin
-    /// has not been started (nothing has been checked, so no figure is drawn).
+    /// The SRE twin link's count (Wave 28): the engine's open incidents. `None` draws no figure
+    /// (a frame the app did not fill, as in the shell's own tests).
     pub twin: Option<TwinCount>,
 }
 
@@ -74,25 +74,38 @@ pub struct Frame {
 pub struct TwinCount {
     /// Open incidents and how many of them are high severity.
     pub open: lensai_core::OpenCount,
-    /// The twin is paused: the figure is kept but never drawn red (the mock's `idleTw()`).
-    pub paused: bool,
+    /// The twin is not running (not started this session, or paused): the stored incidents are
+    /// still counted, but never drawn red (the mock's `idleTw()`).
+    pub idle: bool,
 }
 
 impl TwinCount {
-    /// Whether the figure is drawn red: an open incident is high severity and the twin is not
-    /// paused (Wave 28: "red when an incident is high severity").
+    /// The count `Api::twin_status` reports: its open incidents, idle unless the twin runs.
+    pub fn of(view: &lensai_core::TwinView) -> Self {
+        let idle = match view.run {
+            lensai_core::TwinRun::Running => false,
+            lensai_core::TwinRun::NotStarted | lensai_core::TwinRun::Paused => true,
+        };
+        Self {
+            open: view.open,
+            idle,
+        }
+    }
+
+    /// Whether the figure is drawn red: an open incident is high severity and the twin runs
+    /// (Wave 28: "red when an incident is high severity").
     pub const fn is_bad(&self) -> bool {
-        self.open.high > 0 && !self.paused
+        self.open.high > 0 && !self.idle
     }
 
     /// The tooltip and accessible name: "6 open incidents, 1 high severity".
     pub fn words(&self) -> String {
         let total = self.open.total;
         let noun = if total == 1 { "incident" } else { "incidents" };
-        let paused = if self.paused { ", twin paused" } else { "" };
+        let idle = if self.idle { ", twin not running" } else { "" };
         match self.open.high {
-            0 => format!("{total} open {noun}{paused}"),
-            high => format!("{total} open {noun}, {high} high severity{paused}"),
+            0 => format!("{total} open {noun}{idle}"),
+            high => format!("{total} open {noun}, {high} high severity{idle}"),
         }
     }
 }

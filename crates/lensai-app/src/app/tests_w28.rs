@@ -190,3 +190,36 @@ fn a_saved_left_placement_no_longer_moves_the_buttons() {
         "{close:?} is under the corner"
     );
 }
+
+// derived: Wave 28 mock: the SRE twin link reads "6" with a red mark for the mock's staging-eu
+// twin, which `TwinSeed::staging_eu` seeds: seven incidents, one of them "no action needed"
+// (`IncidentState::NoActionNeeded` in the seed), and `OpenCount` counts those neither closed nor
+// "no action needed", so six are open; the mock draws them red, so one is high severity. Before
+// Start (every launch, Wave 8 O2) the stored incidents still count, grey (`idleTw()`).
+#[test]
+fn the_twin_link_counts_the_engines_open_incidents() {
+    use crate::shell::chrome::TwinCount;
+    use lensai_api::{Api, TwinSeed, fixture_epoch};
+    let api = |seed: TwinSeed| {
+        Api::new(
+            Arc::new(FixtureBackend::demo()),
+            Arc::new(TestClock::default()),
+            Arc::new(|| {}),
+        )
+        .expect("the fixture api")
+        .with_twin_seed(seed)
+    };
+    let running =
+        TwinCount::of(&api(TwinSeed::staging_eu(fixture_epoch()).running()).twin_status());
+    assert_eq!(running.open.total, 6);
+    assert!(running.open.high > 0);
+    assert!(running.is_bad(), "red while the twin runs");
+    assert!(
+        running.words().starts_with("6 open incidents, "),
+        "{}",
+        running.words()
+    );
+    let launch = TwinCount::of(&api(TwinSeed::staging_eu(fixture_epoch())).twin_status());
+    assert_eq!(launch.open.total, 6, "stored incidents count before Start");
+    assert!(!launch.is_bad(), "grey while the twin is not running");
+}

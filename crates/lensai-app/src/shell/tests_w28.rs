@@ -190,23 +190,25 @@ fn home_and_the_sre_twin_sit_under_go_to() {
 
 // derived: Wave 28 mock: the twin link shows "its open-incident count" (`twOpen().length`), red
 // when one is high severity and the twin is not idle (`idleTw()||!...some(sev==="high")`). The
-// figure is the engine's `OpenCount` (rule C5); with no figure (twin not started) none is drawn.
+// figure is the engine's `OpenCount` (rule C5); idle (not started, or paused) it is still drawn,
+// never red. With no figure (the app filled none) nothing is drawn.
 #[test]
 fn the_twin_count_is_the_engines_and_red_only_when_one_is_high() {
     let busy = TwinCount {
         open: OpenCount { total: 6, high: 1 },
-        paused: false,
+        idle: false,
     };
     assert!(busy.is_bad());
     assert_eq!(busy.words(), "6 open incidents, 1 high severity");
-    let paused = TwinCount {
-        paused: true,
-        ..busy
-    };
-    assert!(!paused.is_bad());
+    let idle = TwinCount { idle: true, ..busy };
+    assert!(!idle.is_bad());
+    assert_eq!(
+        idle.words(),
+        "6 open incidents, 1 high severity, twin not running"
+    );
     let calm = TwinCount {
         open: OpenCount { total: 1, high: 0 },
-        paused: false,
+        idle: false,
     };
     assert!(!calm.is_bad());
     assert_eq!(calm.words(), "1 open incident");
@@ -317,4 +319,27 @@ fn alt_numbers_still_switch_clusters() {
             "edge-lab".to_owned()
         ))]
     );
+}
+
+// derived: Wave 28 mock (`wos=mac`): macOS draws its buttons at the window's top left, in the
+// 72 px the rail used to give them. With the sidebar dropped (Settings, U11) or folded to its
+// 52 px icons (U21), the bar starts under them, so its first control (the tab group's label)
+// starts right of x 72.
+#[test]
+fn on_macos_the_bar_keeps_clear_of_the_system_buttons() {
+    let mut dropped = Rig::on(Platform::MacOs);
+    dropped.frame.hide_sidebar = true;
+    let mut icons = Rig::on(Platform::MacOs);
+    icons.shell.sidebar = chrome::SidebarLayout::Icons;
+    for (what, rig) in [("dropped", dropped), ("icons", icons)] {
+        let h = harness(rig);
+        let first = h.get_by_label_contains("Cluster staging-eu, ").rect();
+        assert!(first.left() >= 72.0, "{what}: {first:?}");
+    }
+    // Linux draws its own buttons at the right, so nothing is kept clear at the left.
+    let mut linux = Rig::new();
+    linux.frame.hide_sidebar = true;
+    let h = harness(linux);
+    let first = h.get_by_label_contains("Cluster staging-eu, ").rect();
+    assert!(first.left() < 72.0, "{first:?}");
 }

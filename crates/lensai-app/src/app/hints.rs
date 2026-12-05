@@ -115,24 +115,10 @@ impl Running {
         chrome::Frame {
             hide_sidebar,
             counts,
-            twin: self.twin_count(),
+            // The SRE twin link's count (Wave 28): `Api::twin_status` reads the twin's memory
+            // and contacts nothing (rule D6); stored incidents count before Start, grey.
+            twin: Some(chrome::TwinCount::of(&self.api.twin_status())),
         }
-    }
-
-    /// The SRE twin link's count (Wave 28): the engine's open incidents (`Api::twin_status`, which
-    /// reads the twin's memory and contacts nothing, rule D6). No figure while the twin has not
-    /// been started: nothing has been checked, so a 0 would claim too much.
-    fn twin_count(&self) -> Option<chrome::TwinCount> {
-        let status = self.api.twin_status();
-        let paused = match status.run {
-            lensai_core::TwinRun::NotStarted => return None,
-            lensai_core::TwinRun::Running => false,
-            lensai_core::TwinRun::Paused => true,
-        };
-        Some(chrome::TwinCount {
-            open: status.open,
-            paused,
-        })
     }
 
     /// The Pods list's state, for its hint bar (U24): what the list is doing and whether a row
