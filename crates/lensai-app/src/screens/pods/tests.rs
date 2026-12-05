@@ -122,3 +122,13 @@ fn a_column_is_named_by_its_header() {
     assert_eq!(title_of(READY), "Ready");
     assert_eq!(title_of(99), "");
 }
+
+// derived: the approved mock's list beside a pane at 1440 and 1280 (`05-pod.png`) has the tick box,
+// the name with its middle cut, and the status. 378 points are what the pane leaves it there.
+#[test]
+fn the_status_stays_beside_a_pane() {
+    let plan = column_plan(378.0, &NamespaceScope::All, &bulk::Bulk::default(), true);
+    let shown = |index: usize| plan.columns.get(index).is_some_and(|c| c.enabled);
+    assert!(shown(CHECK) && shown(NAME) && shown(STATUS));
+    assert!(!shown(READY));
+}

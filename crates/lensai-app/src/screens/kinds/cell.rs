@@ -32,15 +32,25 @@ pub(in crate::screens) fn draw_name(ui: &mut Ui, p: &Palette, now: SystemTime, c
     }
 }
 
+/// What a pill has beside its words: its margins, the dot and the gap after it.
+const PILL_SIDES: f32 = 28.0;
+
 /// Draws one cell where there is no column to clip it to (the detail panel's facts and tables):
 /// text is shown in full instead of cut with an ellipsis. Everything else is [`draw`].
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn draw_full(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
     match cell {
         Cell::Text(text) => {
             ui.add(egui::Label::new(RichText::new(text).color(p.ink)).extend());
         }
+        Cell::Status { tone, label } => {
+            // A grid gives a cell the width it had before: a pill would stay cut.
+            let font = crate::theme::semibold_font(12.0);
+            let words = ui.painter().layout_no_wrap(label.clone(), font, p.ink);
+            let size = egui::vec2(words.size().x.ceil() + PILL_SIDES, 21.0);
+            ui.allocate_ui(size, |ui| pill(ui, p, pill_tone(*tone), label));
+        }
         Cell::Count { .. }
-        | Cell::Status { .. }
         | Cell::Number(_)
         | Cell::Time(_)
         | Cell::Duration(_)

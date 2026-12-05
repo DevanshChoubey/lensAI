@@ -79,13 +79,20 @@ pub(crate) fn pill(ui: &mut Ui, palette: &Palette, tone: PillTone, text: &str) -
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.spacing_mut().interact_size.y = 19.0;
-            ui.horizontal(|ui| {
+            let dot = |ui: &mut Ui| {
                 let (dot, _) = ui.allocate_exact_size(Vec2::splat(6.0), egui::Sense::hover());
                 if tone == PillTone::Idle {
                     ui.painter()
                         .circle_stroke(dot.center(), 2.5, egui::Stroke::new(1.5, ink));
                 } else {
                     ui.painter().circle_filled(dot.center(), 3.0, ink);
+                }
+            };
+            ui.horizontal(|ui| {
+                // The dot is on the left also in a row that fills from the right.
+                let from_right = ui.layout().prefer_right_to_left();
+                if !from_right {
+                    dot(ui);
                 }
                 ui.add(
                     egui::Label::new(
@@ -96,6 +103,9 @@ pub(crate) fn pill(ui: &mut Ui, palette: &Palette, tone: PillTone, text: &str) -
                     .selectable(false)
                     .truncate(),
                 );
+                if from_right {
+                    dot(ui);
+                }
             });
         })
         .response

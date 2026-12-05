@@ -300,14 +300,15 @@ pub(super) fn show_titled(
     let row_height = row_height(ui.ctx());
     let shown = visible_columns(spec.columns, total);
     let widths = widths(spec.columns, &shown, total);
+    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     let mut events = TableEvents {
         header_clicked: header(ui, theme, spec, titles, &shown, &widths),
         ..TableEvents::default()
     };
-    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     egui::ScrollArea::vertical()
         .id_salt(spec.id)
         .auto_shrink([false, false])
+        .min_scrolled_height(0.0)
         .show_rows(ui, row_height, spec.row_count, |ui, range| {
             for row in range {
                 let (rect, _) = ui.allocate_exact_size(vec2(total, row_height), Sense::hover());
@@ -331,9 +332,6 @@ pub(super) fn show_titled(
                     let right = spec.columns.get(*col).is_some_and(|c| c.right);
                     cell_ui(ui, cell_rect, right, |ui| cell(ui, row, *col));
                 }
-                // A cell moves the cursor to its own bottom: the next row starts under this one
-                // whatever its last cell was.
-                ui.advance_cursor_after_rect(rect);
             }
         });
     events
@@ -361,9 +359,9 @@ pub(super) fn show_skeleton(ui: &mut Ui, theme: &Theme, columns: &[Column]) {
         },
         row_count: SKELETON_ROWS,
     };
+    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     // The headers are the screen's own words; a click on one does nothing while nothing is read.
     let _ = header(ui, theme, &spec, None, &shown, &widths);
-    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     for row in 0..SKELETON_ROWS {
         let (rect, _) = ui.allocate_exact_size(vec2(total, row_height), Sense::hover());
         ui.painter().hline(
@@ -403,10 +401,11 @@ fn cell_ui(ui: &mut Ui, rect: Rect, right: bool, add: impl FnOnce(&mut Ui)) {
     let builder = UiBuilder::new()
         .max_rect(rect.shrink2(vec2(CELL_PAD, 0.0)))
         .layout(layout);
-    ui.scope_builder(builder, |ui| {
-        ui.set_clip_rect(ui.clip_rect().intersect(rect));
-        add(ui);
-    });
+    // A child of its own: the row's room is taken already, and a scope would move the cursor of the
+    // table to the bottom of this cell's content.
+    let mut cell = ui.new_child(builder);
+    cell.set_clip_rect(cell.clip_rect().intersect(rect));
+    add(&mut cell);
 }
 
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
@@ -664,5 +663,54 @@ mod tests {
         harness.get_by_label("row 1").click();
         harness.run_steps(3);
         assert_eq!(harness.state().1, Some(1));
+    }
+
+    // derived: the coordinator's report (StatefulSets beside a pane: rows 29 points apart). A row
+    // is `row_height` high whatever its last cell holds, and so is a placeholder row.
+    #[test]
+    fn rows_are_one_row_height_apart_whatever_their_last_cell_holds() {
+        use egui_kittest::{Harness, kittest::Queryable};
+        let columns = [col(None, false)];
+        let mut h = Harness::new_ui(|ui| {
+            let spec = TableSpec {
+                id: "t",
+                columns: &columns,
+                sort: Sort {
+                    column: 1,
+                    descending: false,
+                },
+                row_count: 3,
+            };
+            let theme = Theme::light();
+            ui.scope(|ui| {
+                ui.set_max_height(300.0);
+                show(ui, &theme, &spec, &|_| false, &mut |ui, row, _| {
+                    ui.add(egui::Label::new(format!("row {row}")));
+                });
+            });
+        });
+        h.run();
+        let y = |h: &Harness<'_>, row: &str| h.get_by_label(row).rect().center().y;
+        assert!((y(&h, "row 1") - y(&h, "row 0") - 38.0).abs() < 0.5);
+        assert!((y(&h, "row 2") - y(&h, "row 1") - 38.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn placeholder_rows_are_one_row_height_apart() {
+        let height = std::rc::Rc::new(std::cell::Cell::new(0.0));
+        let seen = height.clone();
+        let columns = [col(None, false)];
+        let mut h = egui_kittest::Harness::new_ui(move |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let top = ui.cursor().top();
+            show_skeleton(ui, &Theme::light(), &columns);
+            seen.set(ui.cursor().top() - top);
+        });
+        h.run_steps(2);
+        assert!(
+            (height.get() - (32.0 + 10.0 * 38.0)).abs() < 0.5,
+            "{}",
+            height.get()
+        );
     }
 }
