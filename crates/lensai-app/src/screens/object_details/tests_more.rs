@@ -217,3 +217,45 @@ fn a_jobs_status_is_whole_in_the_pane_of_its_cronjob() {
         assert!(wide.iter().all(|w| *w > 40.0), "{wide:?}");
     }
 }
+
+// derived: the approved mock's W25 state "Still reading (skeleton)" (`design/mock/index.html`,
+// `put25`) and the Wave 18 first-read rule (`docs/plans/wave-18.md`): while an object's details are
+// read, the pane draws section rows as skeletons, named as one loading region, and asks for the
+// shimmer's repaints. The row's own conditions and taints stay above them. No sentence stands in
+// for the sections, and none of them is named before it is read.
+#[test]
+fn while_the_details_are_read_the_pane_shows_a_skeleton_not_a_sentence() {
+    let gate = lensai_api::Gate::new();
+    gate.open();
+    let backend = lensai_api::FixtureBackend::demo();
+    backend.hold_snapshots(Some(gate.clone()));
+    let mut h = super::tests::over(backend, WindowButtons::Right, TALL);
+    crate::screens::kinds::rig::open_context(&mut h, egui::Key::Num2);
+    go(&mut h, "Nodes");
+    let node = "ip-10-4-1-21.example.internal";
+    see(&mut h, node);
+    gate.close();
+    h.get_all_by_label(node).next().expect("the row").click();
+    h.run_steps(4);
+    assert!(shown(&h, "Conditions"), "the row's conditions stay");
+    assert!(
+        h.query_by_label("Loading the details from staging-eu")
+            .is_some(),
+        "the skeleton is named as one loading region"
+    );
+    assert!(!shown(&h, "Reading labels"), "no sentence for the sections");
+    assert!(
+        heading(&h, "Labels").is_none(),
+        "nothing is named before it is read"
+    );
+    assert!(
+        crate::skeleton::requested_repaint(&h.ctx).is_some(),
+        "the shimmer asks for its repaints"
+    );
+    gate.open();
+    wait_until(&mut h, "the whole node", |h| heading(h, "Labels").is_some());
+    assert!(
+        h.query_by_label("Loading the details from staging-eu")
+            .is_none()
+    );
+}
