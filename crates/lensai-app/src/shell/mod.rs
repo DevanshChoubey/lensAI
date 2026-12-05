@@ -445,7 +445,9 @@ impl Shell {
                         top: 10,
                         // The foot keeps its own 10 px under its buttons (`.nav{padding-bottom:0}`).
                         bottom: 0,
-                        left: 4,
+                        // `.nav{padding:10px 10px 0 10px}`: the sidebar is the window's first
+                        // column since Wave 28 (it sat beside the rail with 4 px).
+                        left: if icons { 4 } else { 10 },
                         right: if icons { 6 } else { 10 },
                     }),
             )

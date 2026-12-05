@@ -115,7 +115,7 @@ fn named(h: &Harness<'static, Rig>, context: &str) -> usize {
 // derived: Wave 28 mock: "The rail is gone. The window is the sidebar and the content." No tile
 // (named `name: state` as the rail's tooltip) and no Add tile is drawn, and the sidebar's card
 // starts at the window's left edge, inside its 10 px padding (`.nav{padding:10px 10px 0 10px}`),
-// where the 72 px rail used to be.
+// where the 72 px rail used to be: x 8 (kittest's margin) + 10 = 18.
 #[test]
 fn no_rail_is_drawn_and_the_sidebar_starts_at_the_window_edge() {
     let h = harness(Rig::new());
@@ -127,7 +127,10 @@ fn no_rail_is_drawn_and_the_sidebar_starts_at_the_window_edge() {
     }
     assert!(h.query_by_label("Add").is_none(), "the rail's Add tile");
     let card = rect(&h, "Switch context (C)");
-    assert!(card.left() < 16.0, "the card starts at {card:?}");
+    assert!(
+        (card.left() - 18.0).abs() < 0.5,
+        "the card starts at {card:?}"
+    );
     assert!(card.right() <= 232.0, "the card ends at {card:?}");
 }
 
@@ -174,7 +177,8 @@ fn home_and_the_sre_twin_sit_under_go_to() {
         "{twin:?} then {overview:?}"
     );
     for r in [home, twin] {
-        assert!(r.left() < 16.0 && r.right() <= 232.0, "{r:?}");
+        // The sidebar's padding: 8 (kittest's margin) + 10 = 18, as the card.
+        assert!((r.left() - 18.0).abs() < 0.5 && r.right() <= 232.0, "{r:?}");
     }
     for label in ["Home, across clusters", "SRE twin"] {
         assert!(
