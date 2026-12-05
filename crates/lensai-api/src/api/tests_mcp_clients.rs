@@ -152,10 +152,11 @@ fn revoking_a_connected_client_tells_it_closes_it_and_cancels_its_waiting_propos
 
     assert_eq!(api.mcp.core.authenticate(TOKEN.as_bytes()), None);
     assert!(api.mcp_clients().is_empty(), "the client is gone");
-    match &api.mcp_proposals()[0].state {
-        McpProposalState::Expired { reason } => assert!(reason.contains("revoked"), "{reason}"),
-        other => panic!("{other:?}"),
-    }
+    let state = api.mcp_proposals()[0].state.clone();
+    let McpProposalState::Expired { reason } = &state else {
+        panic!("{state:?}");
+    };
+    assert!(reason.contains("revoked"), "{reason}");
     assert_eq!(spy.executes.load(Ordering::SeqCst), 0, "nothing ran");
     let first = api.mcp_activity().into_iter().next().unwrap();
     assert_eq!(first.tool, "token.revoke");
@@ -176,7 +177,7 @@ fn revoking_a_client_that_is_not_connected_says_so_and_an_unknown_one_is_an_erro
     let id = api.mcp_add_client_with("terminal-agent", TOKEN);
     let revoked = api.mcp_revoke_client(id).unwrap();
     assert_eq!(revoked.disconnected, 0);
-    assert!(revoked.cancelled.is_empty());
+    assert_eq!(revoked.cancelled, Vec::<String>::new());
     assert_eq!(
         api.mcp_activity()[0].result,
         McpCallResult::TokenRevoked {

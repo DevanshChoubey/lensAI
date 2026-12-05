@@ -55,18 +55,15 @@ pub(super) fn access_tokens(
             screen.mcp_add = None;
         }
     }
-    match screen.mcp_add.as_mut() {
-        Some(form) => {
-            if add_form(ui, theme, data, form, actions) {
-                screen.mcp_add = None;
-            }
+    if let Some(form) = screen.mcp_add.as_mut() {
+        if add_form(ui, theme, data, form, actions) {
+            screen.mcp_add = None;
         }
-        None => {
-            ui.add_space(2.0);
-            let add = format!("{}  Add a client", egui_phosphor::regular::PLUS);
-            if widgets::button(ui, theme, &add, None, Tone::Plain, None).clicked() {
-                screen.mcp_add = Some(AddForm::default());
-            }
+    } else {
+        ui.add_space(2.0);
+        let add = format!("{}  Add a client", egui_phosphor::regular::PLUS);
+        if widgets::button(ui, theme, &add, None, Tone::Plain, None).clicked() {
+            screen.mcp_add = Some(AddForm::default());
         }
     }
 }
@@ -136,6 +133,10 @@ fn token_row(
 }
 
 /// The form (`.cli-form`, mcpadd=form and mcpadd=dup). True when it should close.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one form: title, Name, its hint or problem, the note and the two buttons"
+)]
 fn add_form(
     ui: &mut Ui,
     theme: &Theme,

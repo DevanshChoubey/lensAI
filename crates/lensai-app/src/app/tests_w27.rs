@@ -86,7 +86,7 @@ fn add_a_client_opens_the_form_and_cancel_closes_it() {
     );
     click(&mut h, "Cancel");
     assert!(!shown(&h, "Create token"));
-    assert!(running(&mut h).api.mcp_clients().is_empty());
+    assert_eq!(running(&mut h).api.mcp_clients().len(), 0);
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn revoke_asks_first_then_disconnects_the_client_and_cancels_its_waiting_proposa
         !shown(&h, "Revoke the token for editor?"),
         "the dialog closed"
     );
-    assert!(running(&mut h).api.mcp_clients().is_empty());
+    assert_eq!(running(&mut h).api.mcp_clients().len(), 0);
     assert!(matches!(
         first_state(&mut h),
         Some(McpProposalState::Expired { .. })
@@ -271,7 +271,7 @@ fn revoking_a_client_whose_token_is_shown_masks_it_and_the_dialog_says_not_conne
     assert!(shown(&h, "Token for desktop-agent revoked at"));
     assert!(!shown(&h, "Shown once. It is masked"), "the token is gone");
     assert!(shown(&h, "<token>"));
-    assert!(running(&mut h).api.mcp_clients().is_empty());
+    assert_eq!(running(&mut h).api.mcp_clients().len(), 0);
 }
 
 #[cfg(unix)]
