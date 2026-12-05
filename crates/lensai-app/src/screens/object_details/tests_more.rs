@@ -175,16 +175,20 @@ fn a_secrets_users_are_its_workloads_not_their_pods() {
 // derived: what stands above a list ends where the pane starts; nothing is cut by the pane.
 #[test]
 fn what_is_above_a_list_ends_before_the_pane() {
-    for width in [1280.0, 1440.0] {
+    for (buttons, width) in [
+        (WindowButtons::Left, 1280.0),
+        (WindowButtons::Right, 1280.0),
+        (WindowButtons::Left, 1440.0),
+        (WindowButtons::Right, 1440.0),
+    ] {
         let size = egui::vec2(width, 900.0);
-        let mut h = staging(WindowButtons::Right, size);
+        let mut h = staging(buttons, size);
         open_operator(&mut h, "Argo CD applications", "checkout");
         let sync = h.get_by_label_contains("Sync applications").rect();
-        let pane = h.get_by_label("Project").rect();
-        // The pane starts 12 points or more before its words.
-        assert!(sync.right() + 12.0 <= pane.left(), "{width}: {sync} {pane}");
+        let pane = heading(&h, "Object").expect("the section").rect();
+        assert!(sync.right() <= pane.left(), "{width}: {sync} {pane}");
 
-        let mut h = staging(WindowButtons::Right, size);
+        let mut h = staging(buttons, size);
         open_instance(&mut h);
         let pane = heading(&h, "Labels").expect("the section").rect();
         for (role, words) in [
@@ -197,5 +201,19 @@ fn what_is_above_a_list_ends_before_the_pane() {
                 "{width}: {words} {above} {pane}"
             );
         }
+    }
+}
+
+// derived: rule A1, a status is never cut to its dot: eight letters need far more than 30 points.
+#[test]
+fn a_jobs_status_is_whole_in_the_pane_of_its_cronjob() {
+    for buttons in [WindowButtons::Left, WindowButtons::Right] {
+        let mut h = staging(buttons, WIDE);
+        open(&mut h, "CronJobs", "cart-cleanup");
+        let wide: Vec<f32> = h
+            .get_all_by_label("Complete")
+            .map(|status| status.rect().width())
+            .collect();
+        assert!(wide.iter().all(|w| *w > 40.0), "{wide:?}");
     }
 }
