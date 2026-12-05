@@ -343,6 +343,26 @@ fn open_in_terminal_starts_the_tool_and_its_kubeconfig_goes_when_the_tab_closes(
 
 #[cfg(unix)]
 #[test]
+fn a_long_starter_prompt_scrolls_inside_its_box_and_the_dialog_shows_the_rest() {
+    // derived: the mock's starter prompt is a `rows="4"` textarea, so the dialog keeps its
+    // buttons on the window however long the prompt read from the pod is.
+    let dir = Dir::new("tall");
+    let mut h = build(&dir, false);
+    save_tool(&mut h);
+    open_settled_handoff(&mut h);
+    h.run_steps(4);
+    // The warning is the body's last part: it shows above the buttons, not scrolled away
+    // under them behind a tall prompt.
+    let warning = h
+        .get_by_label_contains("runs with your own Kubernetes rights")
+        .rect();
+    let button = h.get_by_label_contains("Open in terminal").rect();
+    assert!(warning.max.y <= button.min.y, "{warning:?} {button:?}");
+    assert!(button.max.y <= SIZE.y, "{button:?}");
+}
+
+#[cfg(unix)]
+#[test]
 fn a_tool_not_on_path_gets_a_tab_that_says_so_and_nothing_is_written() {
     // derived: mock state cli-19 ("my-ai-cli was not found"; "Nothing was started and no
     // kubeconfig was written"; Edit CLI tools and Close tab).

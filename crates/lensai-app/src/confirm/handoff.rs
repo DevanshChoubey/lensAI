@@ -16,6 +16,9 @@ use egui::{Context, CornerRadius, Frame, Grid, Margin, RichText, Stroke, Ui, vec
 use lensai_api::{Api, Ticket, TicketPoll};
 use lensai_core::{AiCliTool, ContextId, ObjectRef};
 
+/// How tall the starter prompt may grow before it scrolls: four rows and their padding.
+const PROMPT_HEIGHT: f32 = 96.0;
+
 /// Why the handoff is not offered on a protected context (the mock's `PROD_AI`; rule A11).
 pub const PROD_AI: &str = "Not offered on production: your AI CLI runs with your own rights, and production changes are PR-only.";
 
@@ -244,7 +247,14 @@ impl Handoff {
             } else {
                 ""
             });
-        ui.add_enabled(self.use_prompt, edit);
+        // The mock's `rows="4"` textarea: four rows high, the rest scrolls, so a long prompt
+        // never pushes the dialog's buttons off the window.
+        egui::ScrollArea::vertical()
+            .id_salt("handoff-prompt")
+            .max_height(PROMPT_HEIGHT)
+            .show(ui, |ui| {
+                ui.add_enabled(self.use_prompt, edit);
+            });
         form::hint(
             ui,
             theme,
