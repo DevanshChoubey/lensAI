@@ -223,6 +223,19 @@ impl Api {
         server::default_socket(runtime_dir)
     }
 
+    /// Where the server's socket goes: under the runtime directory the dock's terminals use
+    /// (`XDG_RUNTIME_DIR`, else the temporary directory). Nothing is made until it starts.
+    pub fn mcp_socket(&self) -> PathBuf {
+        let config = self
+            .local_terminal
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let env = config.environment_or_process();
+        let plan = crate::terminal::LocalPlan::resolve(&config, &env, ContextId(String::new()));
+        server::default_socket(&plan.runtime_dir)
+    }
+
     /// Starts the server on `socket` (a user action only; it is off by default).
     ///
     /// # Errors

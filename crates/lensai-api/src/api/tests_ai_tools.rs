@@ -315,3 +315,16 @@ fn ai_cli_tools_are_kept_in_the_settings() {
     assert_eq!(api.ai_cli_tools(), vec![tool.clone()]);
     assert_eq!(api.settings_store().settings().ai_cli_tools, vec![tool]);
 }
+
+#[test]
+fn the_socket_goes_under_the_terminals_runtime_folder_and_nothing_is_made_before_start() {
+    // derived: mock state mcp-01 ("a local socket ... removed when the server stops") and rule
+    // D6 (off until the user starts it): the path is `<runtime>/lensai/mcp.sock`, the same
+    // runtime folder the scoped kubeconfigs use, and asking for it creates nothing.
+    let dir = Dir::new("sock");
+    let (api, _spy) = api_over_fixture(FixtureBackend::demo());
+    api.set_local_terminal(local_in(&dir.0));
+    let run = dir.0.join("run");
+    assert_eq!(api.mcp_socket(), run.join("lensai").join("mcp.sock"));
+    assert_eq!(files_in(&run), 0);
+}
