@@ -1,12 +1,16 @@
 //! What an operator's object has beyond its pane's own content: labels, annotations, owner and the
 //! rest, read when the pane opens (Wave 25). A pane that draws the object's conditions itself says
-//! so, and they are not drawn twice. The small tables of the panes are here too.
+//! so, and they are not drawn twice. The panes' heads and small tables are here too.
 
 use super::{OpsFeed, common};
 use crate::screens::table::{self, Column};
 use crate::screens::{beside_pane, object_details};
 use crate::shell::ContentCtx;
-use egui::Ui;
+use crate::theme;
+use egui::{
+    Align, Align2, CornerRadius, FontId, Frame, Layout, Margin, RichText, Sense, Ui, UiBuilder,
+    vec2,
+};
 use lensai_core::{CustomRef, DetailsTarget, ObjectRef, ResourceKind, ScalableKind, WorkloadRef};
 
 /// Section titles a pane draws itself.
@@ -38,6 +42,73 @@ pub(super) fn table_fit(
     });
     beside_pane::hidden_note(ui, &ctx.theme, &hidden);
     events.inner
+}
+
+/// `paneHead`: the icon, "<kind> in <namespace> on <context>", the name, the pills under it and
+/// the actions.
+pub(super) fn head(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    (icon, crumb, name): (&str, &str, &str),
+    pills: impl FnOnce(&mut Ui),
+    actions: impl FnOnce(&mut Ui),
+) {
+    let p = ctx.theme.palette;
+    Frame::new()
+        .inner_margin(Margin {
+            left: 16,
+            right: 16,
+            top: 16,
+            bottom: 12,
+        })
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                let (rect, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
+                ui.painter()
+                    .rect_filled(rect, CornerRadius::same(10), p.accent_soft);
+                ui.painter().text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    icon,
+                    FontId::proportional(19.0),
+                    p.accent,
+                );
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let context = ctx.context().map_or("this context", |c| c.name.as_str());
+                    let crumb = RichText::new(format!("{crumb} on {context}"));
+                    // A row of its own, as high as the crumb of a built-in kind's pane.
+                    ui.horizontal(|ui| ui.label(crumb.size(12.0).color(p.ink_3)));
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(name)
+                                .font(theme::semibold_font(15.0))
+                                .color(p.ink),
+                        )
+                        .wrap(),
+                    );
+                });
+            });
+            head_row(ui, (8.0, 21.0), pills);
+            head_row(ui, (12.0, ctx.theme.spacing.control_height), actions);
+        });
+}
+
+/// A row of pills or buttons of `height`, `gap` under what is above it. One with nothing in it takes no room.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn head_row(ui: &mut Ui, (gap, height): (f32, f32), add: impl FnOnce(&mut Ui)) {
+    let mut room = ui.available_rect_before_wrap();
+    room.min.y += gap;
+    room.max.y = room.min.y + height;
+    let layout = Layout::left_to_right(Align::Center).with_main_wrap(true);
+    let mut row = ui.new_child(UiBuilder::new().max_rect(room).layout(layout));
+    row.spacing_mut().item_spacing = vec2(6.0, 6.0);
+    add(&mut row);
+    if row.min_rect().width() > 0.0 {
+        ui.advance_cursor_after_rect(row.min_rect());
+    }
 }
 
 /// Draws the details of a custom object, without the sections in `skip`.

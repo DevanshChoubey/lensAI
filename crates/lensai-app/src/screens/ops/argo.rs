@@ -587,8 +587,8 @@ fn resources(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, wide: bool) {
         common::column("Sync", Some(116.0), false),
         common::column("Health", Some(126.0), false),
     ];
-    common::table_fit(ui, ctx, ("argo-resources", &columns), &rows, None);
     common::section(ui, &ctx.theme, |ui| {
+        common::table_fit(ui, ctx, ("argo-resources", &columns), &rows, None);
         common::muted(
             ui,
             &ctx.theme,
@@ -637,8 +637,8 @@ fn history(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, wide: bool) {
         },
         common::column("Started by", Some(130.0), false),
     ];
-    common::table_fit(ui, ctx, ("argo-history", &columns), &rows, None);
     common::section(ui, &theme, |ui| {
+        common::table_fit(ui, ctx, ("argo-history", &columns), &rows, None);
         common::muted(
             ui,
             &theme,

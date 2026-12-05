@@ -252,13 +252,13 @@ fn chain_link(ui: &mut Ui, ctx: &ContentCtx<'_>, link: &LinkState) {
 /// The replica history the engine kept: samples and the gaps it could not see, never filled in.
 fn history(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>, row: &ScalingRow) {
     let theme = ctx.theme;
-    common::heading(ui, &theme, "Replica history");
     let Some((api, context)) = feed.api else {
         return;
     };
     let kept = api.replica_history(context, &row.workload);
     if kept.entries.is_empty() {
         common::section(ui, &theme, |ui| {
+            common::heading(ui, &theme, "Replica history");
             common::muted(
                 ui,
                 &theme,
@@ -305,13 +305,14 @@ fn history(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>, row: &ScalingR
         common::column("Desired", Some(90.0), false),
         common::column("Ready", None, false),
     ];
-    common::table_fit(ui, ctx, ("scaling-history", &columns), &rows, None);
     common::section(ui, &theme, |ui| {
+        common::heading(ui, &theme, "Replica history");
+        common::table_fit(ui, ctx, ("scaling-history", &columns), &rows, None);
         common::muted(
             ui,
             &theme,
             &format!(
-                "{}. Only what this app saw while it was open; gaps are unknown, never filled in.",
+                "{} Only what this app saw while it was open; gaps are unknown, never filled in.",
                 kept.label
             ),
         );

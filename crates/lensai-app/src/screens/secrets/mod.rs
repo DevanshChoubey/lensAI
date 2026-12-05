@@ -306,9 +306,6 @@ fn body(
     }
 }
 
-/// The room the note under the list takes: its gap and two lines (it wraps beside a pane).
-const NOTE_HEIGHT: f32 = 52.0;
-
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn list_pane(
     ui: &mut Ui,
@@ -336,9 +333,11 @@ fn list_pane(
     }
     keys(ui, state, &shown, ctx);
     // The note under the table is reserved first: the table fills whatever height is left.
-    let height = (ui.available_height() - NOTE_HEIGHT).max(0.0);
+    let height = (ui.available_height() - note_height(ui)).max(0.0);
     let picked = ui
         .allocate_ui(vec2(ui.available_width(), height), |ui| {
+            // All of it is the list's: the count of hidden columns is at its bottom.
+            ui.set_min_height(height);
             list::show(ui, ctx, state, &shown, narrowed)
         })
         .inner;
@@ -357,21 +356,25 @@ fn list_pane(
     note(ui, ctx);
 }
 
+const NOTE_GAP: f32 = 10.0;
+const NOTE: &str = "Values stay hidden until you reveal them, and they never go to logs or the \
+                    assistant. The filter matches name, type and namespace only, never key names \
+                    or values.";
+
 /// The line under the list (the mock's `.muted` under the Secrets table): values stay hidden,
 /// and the filter never matches key names or values.
 fn note(ui: &mut Ui, ctx: &ContentCtx<'_>) {
-    ui.add_space(10.0);
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(
-                "Values stay hidden until you reveal them, and they never go to logs or the \
-                 assistant. The filter matches name, type and namespace only, never key names or \
-                 values.",
-            )
-            .color(ctx.theme.palette.ink_3),
-        )
-        .wrap(),
-    );
+    ui.add_space(NOTE_GAP);
+    let text = egui::RichText::new(NOTE).color(ctx.theme.palette.ink_3);
+    ui.add(egui::Label::new(text).wrap());
+}
+
+/// The room [`note`] takes: it has more lines beside a pane.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn note_height(ui: &Ui) -> f32 {
+    let (wrap, font) = (egui::TextWrapMode::Wrap, egui::TextStyle::Body);
+    let text = egui::WidgetText::from(NOTE).into_galley(ui, Some(wrap), ui.available_width(), font);
+    NOTE_GAP + text.size().y + 2.0 * ui.spacing().item_spacing.y
 }
 
 /// Applies the keys the keymap handed over to the list as shown.

@@ -63,7 +63,7 @@ pub(super) fn draw_full(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) 
 pub(in crate::screens) fn draw(ui: &mut Ui, p: &Palette, now: SystemTime, cell: &Cell) {
     match cell {
         Cell::Text(text) => {
-            text_cell_response(ui, RichText::new(text).color(p.ink)).on_hover_text(text);
+            text_cell(ui, RichText::new(text).color(p.ink));
         }
         Cell::Number(n) => {
             text_cell(ui, RichText::new(n.to_string()).color(p.ink));
@@ -92,5 +92,5 @@ pub(in crate::screens) fn draw(ui: &mut Ui, p: &Palette, now: SystemTime, cell: 
 /// An `Unknown` cell: its reason, muted, so a missing figure is never read as zero.
 fn unknown(ui: &mut Ui, p: &Palette, reason: &str) -> Response {
     let text = if reason.is_empty() { NO_REASON } else { reason };
-    text_cell_response(ui, RichText::new(text).color(p.ink_3)).on_hover_text(text)
+    text_cell_response(ui, RichText::new(text).color(p.ink_3))
 }

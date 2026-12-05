@@ -336,15 +336,20 @@ fn pane(
         });
     }
     pool_facts(ui, ctx, pool);
-    common::heading(ui, &theme, "NodeClaims");
-    let mut any = false;
-    for c in claims_of(karp, pool) {
-        any = true;
-        claim(ui, ctx, (karp, c), feed, out);
-    }
-    if !any {
-        common::muted(ui, &theme, "No NodeClaim carries this pool's label.");
-    }
+    common::section(ui, &theme, |ui| {
+        common::heading(ui, &theme, "NodeClaims");
+        let mut any = false;
+        for c in claims_of(karp, pool) {
+            if any {
+                ui.add_space(8.0);
+            }
+            any = true;
+            claim(ui, ctx, (karp, c), feed, out);
+        }
+        if !any {
+            common::muted(ui, &theme, "No NodeClaim carries this pool's label.");
+        }
+    });
     conditions(
         ui,
         ctx,
@@ -367,7 +372,7 @@ fn claim(
     let theme = ctx.theme;
     let p = theme.palette;
     let (what, name, protection) = mark(karp, c);
-    common::section(ui, &theme, |ui| {
+    ui.vertical(|ui| {
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 egui::RichText::new(&c.name)
