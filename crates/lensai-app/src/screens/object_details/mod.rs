@@ -14,6 +14,7 @@ mod tests_more;
 
 use super::pill::PillTone;
 use crate::shell::{ClockZone, ContentCtx};
+use crate::skeleton;
 use crate::theme::{self, Palette, Theme};
 use egui::{
     Color32, FontId, Frame, Id, Label, Margin, Rect, RichText, Sense, Stroke, Ui, WidgetInfo,
@@ -258,9 +259,7 @@ struct Look<'a> {
 fn show(ui: &mut Ui, look: Look<'_>, margin: i8, read: &Read) {
     let theme = look.theme;
     let reason = match read {
-        Read::Reading => {
-            return line(ui, theme, margin, "Reading labels, settings and the rest.");
-        }
+        Read::Reading => return reading(ui, look, margin),
         Read::Lost => "The read stopped before it answered.".to_owned(),
         Read::Done(result) => match result.as_ref() {
             QueryResult::Value(snapshot) => {
@@ -312,6 +311,64 @@ fn line(ui: &mut Ui, theme: &Theme, margin: i8, words: &str) {
         .show(ui, |ui| {
             let text = RichText::new(words).size(12.0).color(theme.palette.ink_3);
             ui.add(Label::new(text).wrap());
+        });
+}
+
+/// The skeleton's section rows: the share of the row its title and its gist take (none on some), as
+/// in the approved mock's "Still reading" state (`put25`).
+const SKELETON_ROWS: [(f32, f32); 5] = [
+    (0.22, 0.12),
+    (0.30, 0.0),
+    (0.18, 0.16),
+    (0.26, 0.0),
+    (0.20, 0.10),
+];
+
+/// While the object is read: section rows as skeletons, the shape of what comes (the W25 state
+/// "Still reading" and the Wave 18 first read). Bars only, so no section is named before it is
+/// read (rule A1). The rows are one loading region; after 2 s the label under them says for how
+/// long.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn reading(ui: &mut Ui, look: Look<'_>, margin: i8) {
+    let p = look.theme.palette;
+    let region = skeleton::Region {
+        what: "the details",
+        from: &look.context.0,
+        since: None,
+    };
+    let side = f32::from(margin);
+    let top = ui.cursor().min;
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        for (title, gist) in SKELETON_ROWS {
+            let (rect, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
+            let row = rect.shrink2(vec2(side, 0.0));
+            let y = row.center().y;
+            let caret = Rect::from_center_size(pos2(row.left() + 6.0, y), vec2(12.0, 12.0));
+            skeleton::paint(ui, caret, 3.0, skeleton::BarTone::Two, 1.0);
+            let name = Rect::from_min_size(
+                pos2(row.left() + 20.0, y - 4.5),
+                vec2((row.width() * title).max(24.0), 9.0),
+            );
+            skeleton::paint(ui, name, 4.5, skeleton::BarTone::One, 1.0);
+            if gist > 0.0 {
+                let width = (row.width() * gist).max(24.0);
+                let at = Rect::from_min_size(pos2(row.right() - width, y - 4.5), vec2(width, 9.0));
+                skeleton::paint(ui, at, 4.5, skeleton::BarTone::One, 1.0);
+            }
+            ui.painter()
+                .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line));
+            ui.add_space(1.0);
+        }
+    });
+    let rows = Rect::from_min_max(top, ui.cursor().min.max(top + vec2(1.0, 1.0)));
+    let rows = rows.with_max_x(ui.max_rect().right());
+    skeleton::name_region(ui, rows, &region);
+    Frame::new()
+        .inner_margin(Margin::symmetric(margin, 8))
+        .show(ui, |ui| {
+            skeleton::label(ui, look.theme, &region);
         });
 }
 

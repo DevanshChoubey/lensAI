@@ -61,7 +61,7 @@ pub(super) fn staging(buttons: WindowButtons, size: egui::Vec2) -> H {
     h
 }
 
-fn over(backend: FixtureBackend, buttons: WindowButtons, size: egui::Vec2) -> H {
+pub(super) fn over(backend: FixtureBackend, buttons: WindowButtons, size: egui::Vec2) -> H {
     let settings = Settings {
         window_buttons: buttons,
         ..Settings::default()
