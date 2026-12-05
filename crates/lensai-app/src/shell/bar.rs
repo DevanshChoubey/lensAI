@@ -113,7 +113,7 @@ impl Shell {
         // A screen without a list filter gets the namespace field by itself (N5).
         if current_view.is_some()
             && ctx.has_tab()
-            && !chrome::current(ui.ctx()).hide_sidebar
+            && !chrome::current(ui.ctx()).settings_open
             && !list_filter::drawn_now(ui.ctx())
             && let Some(free) = ctx.header.get()
         {
@@ -157,8 +157,14 @@ impl Shell {
         } else {
             10.0
         };
+        // macOS draws its own buttons at the window's top left: when the sidebar is dropped or
+        // folded to icons, the bar starts under them and keeps clear of them (Wave 28).
+        let system = match window_frame::platform(ui.ctx()) {
+            window_frame::Platform::MacOs => (window_frame::SYSTEM_STRIP_W - bar.left()).max(0.0),
+            window_frame::Platform::Linux | window_frame::Platform::Windows => 0.0,
+        };
         let inner = Rect::from_min_max(
-            inner.min + Vec2::new(4.0, 0.0),
+            inner.min + Vec2::new(4.0 + system, 0.0),
             inner.max - Vec2::new(right, 0.0),
         );
         let mut actions = Vec::new();

@@ -193,11 +193,16 @@ fn drawn_width(h: &H) -> f32 {
 // 50%" of the screen; "today it opens at about 20%" (380 of 1920 points). In smaller windows the
 // shares are the approved mock's (`design/mock-shots-w25`, measured from the pane's left rule to the
 // sheet's right edge): 48% of 1440 and 41% of 1280 points, rounded.
+// Changed in Wave 28: derived: Wave 28 mock, owner approved 2026-12-06: the 72 px rail is gone, so
+// the sheet is 72 wider. The mock's rule `max(50%, min(50vw, 100% - 440px))` over the W25 shots
+// gives the sheet as 0.41 * 1280 + 440 = 965 at 1280 (1280 - 304 - 11); without the rail it is
+// 1280 - 232 - 11 = 1037, so min(640, 1037 - 440 = 597) = 597, 46.6% of 1280; at 1440 it is
+// 1440 - 232 - 11 = 1197, min(720, 757) = 720, 50.0%.
 #[test]
 fn the_pane_opens_at_about_half_the_window_whatever_its_size() {
     for (window, wanted) in [
-        (1280.0, 41.0),
-        (1440.0, 48.0),
+        (1280.0, 46.6),
+        (1440.0, 50.0),
         (1920.0, 50.0),
         (2560.0, 50.0),
     ] {
@@ -293,7 +298,9 @@ fn a_context_switch_closes_the_pane() {
     h.run_steps(3);
     assert!(pane_open(&h));
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num1);
-    wait_until(&mut h, "kind-dev", |h| has_label(h, "kind-dev: live"));
+    // Changed in Wave 28 (the rail's tile said it); derived: Wave 28 mock, owner approved
+    // 2026-12-06: the switcher's row says it.
+    crate::app::tests::wait_ring(&mut h, "kind-dev", "live");
     h.run_steps(3);
     assert!(!pane_open(&h));
 }

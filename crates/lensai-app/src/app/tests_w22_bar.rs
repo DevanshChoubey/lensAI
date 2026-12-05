@@ -122,7 +122,8 @@ fn in_bar(h: &H) -> Vec<(String, Rect)> {
             let name = access.label().or_else(|| access.value())?;
             let leaf = matches!(access.role(), Role::Button | Role::Label | Role::TextInput);
             let row = bar.y_range().contains(rect.center().y);
-            (leaf && row && rect.left() > 310.0 && rect.height() < 40.0).then_some((name, rect))
+            // Right of the sidebar: 232 + 6 (Wave 28 removed the 72 px rail: was 72 + 232 + 6).
+            (leaf && row && rect.left() > 238.0 && rect.height() < 40.0).then_some((name, rect))
         })
         .filter_map(|(name, rect)| {
             let tab = [" tab", "Close tab", "Cluster "]

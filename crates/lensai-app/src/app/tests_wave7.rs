@@ -87,11 +87,14 @@ fn ctrl(h: &mut H, key: egui::Key) {
 // Wave 7 step 0 builds the assistant panel, so the rail's Assistant item and the tab bar's icon
 // move from drawn disabled ("Not built yet") to live, for that reason and no other. The Settings
 // item moves with them: Settings is a screen from this step.
+// Changed in Wave 28 (two Assistant items: the rail's and the bar's). derived: Wave 28 mock, owner
+// approved 2026-12-06: "The Assistant stays in the top bar (it was in both places)", so one is
+// drawn; Settings moved to the sidebar's foot.
 #[test]
 fn the_assistant_icons_and_settings_item_are_live() {
     let h = plain();
     let items: Vec<_> = h.get_all_by_label("Assistant").collect();
-    assert_eq!(items.len(), 2, "the rail item and the tab-bar icon");
+    assert_eq!(items.len(), 1, "the top bar's icon");
     for item in items {
         assert!(!item.accesskit_node().is_disabled());
     }

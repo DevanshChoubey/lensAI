@@ -193,7 +193,9 @@ fn enter_on_a_context_switches_to_it() {
     ctrl_k(&mut h);
     type_text(&mut h, "Switch to edge-lab");
     h.key_press(Key::Enter);
-    wait_until(&mut h, "edge-lab", |h| has_label(h, "edge-lab: signed out"));
+    // Changed in Wave 28 (the rail's tile said it); derived: Wave 28 mock, owner approved
+    // 2026-12-06: the switcher's row says it.
+    crate::app::tests::wait_ring(&mut h, "edge-lab", "signed out");
     h.run_steps(3);
     assert!(h.query_by_label("for commands").is_none());
 }
@@ -374,11 +376,13 @@ fn the_switch_context_command_opens_that_context() {
     ctrl_k(&mut h);
     type_text(&mut h, ">switch context 4");
     h.key_press(Key::Enter);
-    wait_until(&mut h, "edge-lab", |h| has_label(h, "edge-lab: signed out"));
+    // Changed in Wave 28 (the rail's tiles said these); derived: Wave 28 mock, owner approved
+    // 2026-12-06: the switcher's rows do.
+    crate::app::tests::wait_ring(&mut h, "edge-lab", "signed out");
     // Wave 21 X5: staging-eu is out of view and keeps watching for ten minutes; edge-lab is the
     // context on show (its group's label says so).
     h.get_by_label("Cluster edge-lab, 1 tab");
-    assert!(has_label(&h, "staging-eu: live"));
+    assert!(crate::app::tests::ring_says(&mut h, "staging-eu", "live"));
 }
 
 #[test]

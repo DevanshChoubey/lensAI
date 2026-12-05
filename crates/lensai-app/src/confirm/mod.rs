@@ -84,7 +84,7 @@ const TOAST_FOR: Duration = Duration::from_secs(5);
 pub struct ContextChip {
     /// The context's name.
     pub name: String,
-    /// Its colour, as in the rail.
+    /// Its colour, as on the sidebar's card.
     pub color: Color32,
 }
 

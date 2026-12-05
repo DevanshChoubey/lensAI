@@ -1,8 +1,9 @@
-//! What the rail's health ring shows for a context, worked out in one place from a query result.
+//! What a context's health words and colour say (the switcher's rows; the cluster rail's ring
+//! until Wave 28), worked out in one place from a query result.
 //!
 //! The ring only shows what the app last saw (mock: `design/mock/NOTES.md`, "The cluster rail is
 //! labelled"). The UI never derives it from cluster state itself (rule C5): the app passes the
-//! result of the context's watch through [`rail_status`] and hands the answer to the rail.
+//! result of the context's watch through [`rail_status`] and hands the answer to the shell.
 
 use super::ContextView;
 use super::freshness::LineKind;

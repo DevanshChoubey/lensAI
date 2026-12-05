@@ -112,32 +112,17 @@ fn compact_rows_shows_on_when_the_setting_is_on_and_a_click_turns_it_off() {
     );
 }
 
-// Wave 22, Y4. provenance: derived from design/mock/NOTES.md row Y4 and the task: the setting
-// "Window buttons: Left (in the rail) / Right (end of the top bar)" sits in Appearance, the
-// default is Left on Linux and macOS and Right on Windows, and a choice sends its change.
-#[cfg(not(target_os = "macos"))]
+// Changed in Wave 28 (were `window_buttons_is_an_appearance_setting_that_sends_its_change` and, on
+// macOS, `window_buttons_are_off_on_macos_where_the_system_draws_them`, Wave 22 Y4: "Left (in the
+// rail) / Right (end of the top bar)"). derived: Wave 28 mock, owner approved 2026-12-06: the rail
+// is gone and Linux and Windows always draw the buttons in the pill at the right (Wave 22 owner
+// decision 2's other choice, "or always at the right"), and macOS draws its own; nothing is left to
+// choose, and the mock's Settings has no such row.
 #[test]
-fn window_buttons_is_an_appearance_setting_that_sends_its_change() {
-    let mut data = data();
-    data.settings.window_buttons = lensai_core::WindowButtons::Left;
-    let mut h = open(Pane::Appearance, data);
-    assert!(shown(&h, "Window buttons"));
-    h.get_by_label("Right (end of the top bar)").click();
-    h.run_steps(2);
-    assert_eq!(
-        h.state().actions,
-        vec![Action::Set(Change::WindowButtons(
-            lensai_core::WindowButtons::Right
-        ))]
-    );
-}
-
-// provenance: as above, and the macOS rule: the system draws its own buttons there, so both
-// choices are off with the reason shown.
-#[cfg(target_os = "macos")]
-#[test]
-fn window_buttons_are_off_on_macos_where_the_system_draws_them() {
+fn appearance_has_no_window_buttons_row() {
     let h = open(Pane::Appearance, data());
-    assert!(disabled(&h, "Left (in the rail)"));
-    assert!(disabled(&h, "Right (end of the top bar)"));
+    assert!(shown(&h, "Reduce motion"), "the Appearance pane is drawn");
+    assert!(!shown(&h, "Window buttons"));
+    assert!(!shown(&h, "Left (in the rail)"));
+    assert!(!shown(&h, "Right (end of the top bar)"));
 }

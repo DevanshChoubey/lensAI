@@ -83,42 +83,99 @@ pub(crate) fn has_label(harness: &Harness<'static, App>, text: &str) -> bool {
     harness.query_by_label_contains(text).is_some()
 }
 
+/// Whether the switcher's row for `context` says `words` (its health words, which the cluster
+/// rail's tile said until Wave 28). The switcher must be open; a row and its words are paired by
+/// the words lying inside the row.
+pub(crate) fn row_says(harness: &Harness<'static, App>, context: &str, words: &str) -> bool {
+    let label = format!("Switch to {context}");
+    let Some(row) = harness.query_by_label(&label).map(|n| n.rect()) else {
+        return false;
+    };
+    harness
+        .query_all_by_label(words)
+        .any(|n| row.contains_rect(n.rect()))
+}
+
+/// Opens the switcher (the `C` key's way), reads whether `context`'s row says `words`, and
+/// closes it again with Esc.
+pub(crate) fn ring_says(harness: &mut Harness<'static, App>, context: &str, words: &str) -> bool {
+    crate::shell::open_switcher(&harness.ctx);
+    harness.run_steps(3);
+    let says = row_says(harness, context, words);
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(2);
+    says
+}
+
+/// Waits until `context`'s switcher row says `words` (Wave 28: the rail's tile said them).
+pub(crate) fn wait_ring(harness: &mut Harness<'static, App>, context: &str, words: &str) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !ring_says(harness, context, words) {
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {context}: {words}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[test]
 fn contexts_come_from_the_backend_and_nothing_is_opened_yet() {
     let (mut h, _clock) = harness(FixtureBackend::demo());
-    wait_until(&mut h, "the context list", |h| has_label(h, "kind-dev"));
-    // The demo has never been opened: every ring says so (rule D6: no cluster contacted yet).
-    h.get_by_label("kind-dev: not opened");
-    h.get_by_label("edge-lab: not opened");
-    h.get_by_label_contains("Pick a context");
+    // Changed in Wave 28 (waited for a rail tile); derived: Wave 28 mock, owner approved
+    // 2026-12-06: no context is open and the sidebar is dropped (U11), so the launch screen
+    // names no context; it says how to pick one.
+    wait_until(&mut h, "the launch screen", |h| {
+        has_label(h, "Pick a context")
+    });
+    // The demo has never been opened: every context's words say so (rule D6: no cluster contacted
+    // yet). Changed in Wave 28 (the rail's tiles said it at launch): derived: Wave 28 mock, owner
+    // approved 2026-12-06; the switcher lists the contexts, and once one is open the others still
+    // say "not opened".
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
+    wait_until(&mut h, "staging open", |h| {
+        has_label(h, "Switch context (C)")
+    });
+    assert!(ring_says(&mut h, "kind-dev", "not opened"));
+    assert!(ring_says(&mut h, "edge-lab", "not opened"));
 }
 
 #[test]
 fn alt_2_opens_staging_and_its_namespaces_go_live_on_the_ring_and_the_line() {
     let (mut h, _clock) = harness(FixtureBackend::demo());
-    wait_until(&mut h, "the context list", |h| has_label(h, "staging-eu"));
+    wait_until(&mut h, "the launch screen", |h| {
+        has_label(h, "Pick a context")
+    });
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     wait_until(&mut h, "a live namespaces watch", |h| {
         has_label(h, "Live, watching 6 namespaces")
     });
-    h.get_by_label("staging-eu: live");
+    // Changed in Wave 28 (the rail's tile said it); derived: Wave 28 mock, owner approved
+    // 2026-12-06: the switcher's row says it.
+    assert!(ring_says(&mut h, "staging-eu", "live"));
 }
 
 #[test]
 fn a_signed_out_context_draws_signed_out_not_connecting() {
     let (mut h, _clock) = harness(FixtureBackend::demo());
-    wait_until(&mut h, "the context list", |h| has_label(h, "edge-lab"));
+    wait_until(&mut h, "the launch screen", |h| {
+        has_label(h, "Pick a context")
+    });
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num4);
     wait_until(&mut h, "the signed-out line", |h| {
         has_label(h, "Signed out.")
     });
-    h.get_by_label("edge-lab: signed out");
+    // Changed in Wave 28 (the rail's tile said it); derived: Wave 28 mock, owner approved
+    // 2026-12-06: the switcher's row says it.
+    assert!(ring_says(&mut h, "edge-lab", "signed out"));
 }
 
 #[test]
 fn switching_context_replaces_the_open_context_and_resets_the_scope() {
     let (mut h, clock) = harness(FixtureBackend::demo());
-    wait_until(&mut h, "the context list", |h| has_label(h, "kind-dev"));
+    wait_until(&mut h, "the launch screen", |h| {
+        has_label(h, "Pick a context")
+    });
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     wait_until(&mut h, "staging live", |h| {
         has_label(h, "Live, watching 6 namespaces")
@@ -151,14 +208,17 @@ fn switching_context_replaces_the_open_context_and_resets_the_scope() {
     // The scope resets in the first frame of the switch, but kind-dev's own namespaces watch
     // answers later, and the ring words follow it: wait for the state asserted, not for the
     // scope that is only the first thing to change.
-    wait_until(&mut h, "kind-dev live in the rail", |h| {
-        has_label(h, "kind-dev: live")
-    });
-    h.get_by_label("kind-dev: live");
-    h.get_by_label("staging-eu: live");
+    // Changed in Wave 28 (the rail's tiles said these); derived: Wave 28 mock, owner approved
+    // 2026-12-06: the switcher's rows do.
+    wait_ring(&mut h, "kind-dev", "live");
+    assert!(ring_says(&mut h, "staging-eu", "live"));
     clock.advance(600);
     h.run_steps(3);
-    h.get_by_label("staging-eu: last seen live at 08:10:00");
+    assert!(ring_says(
+        &mut h,
+        "staging-eu",
+        "last seen live at 08:10:00"
+    ));
 }
 
 fn hanging_backend() -> FixtureBackend {
@@ -185,12 +245,15 @@ fn hanging_backend() -> FixtureBackend {
 #[test]
 fn a_watch_that_never_answers_counts_up_and_then_says_so() {
     let (mut h, clock) = harness(hanging_backend());
-    wait_until(&mut h, "the context list", |h| has_label(h, "edge-lab"));
+    wait_until(&mut h, "the launch screen", |h| {
+        has_label(h, "Pick a context")
+    });
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num1);
     wait_until(&mut h, "connecting", |h| has_label(h, "Connecting for 0s"));
     assert!(!has_label(&h, "No answer"));
-    // The ring stays "not opened": nothing has been heard.
-    h.get_by_label("edge-lab: not opened");
+    // The ring stays "not opened": nothing has been heard (Wave 28: the switcher's row says it,
+    // as the rail's tile did).
+    assert!(ring_says(&mut h, "edge-lab", "not opened"));
 
     clock.advance(42);
     h.step();

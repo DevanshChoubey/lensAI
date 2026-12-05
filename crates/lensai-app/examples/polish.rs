@@ -1,7 +1,8 @@
 //! Renders every main screen over the demo backend, dark and light, at 1440x900 and at a narrow
 //! width, for the Wave 7 polish pass: `cargo run -p lensai-app --example polish --offline [filter]`.
 //! Files go to `target/polish/<WxH>-<theme>-<screen>.png`; the optional `filter` keeps only the
-//! screens whose slug contains it. The mock is shot at the same sizes for comparison with
+//! screens whose slug contains it (`w28` draws the Wave 28 states: the window pill, the switcher
+//! and the macOS frame). The mock is shot at the same sizes for comparison with
 //! `google-chrome --headless=new --window-size=1440,900 --screenshot=out.png
 //! "file:///.../design/mock/index.html#screen=pods&theme=dark"`.
 //!
@@ -114,8 +115,49 @@ fn ctrl(h: &mut H, key: egui::Key) {
     h.run_steps(4);
 }
 
+/// Wave 28 at 1440x900, dark and light: the launch screen with no context open (the sidebar's
+/// "No cluster open" card, PR 56 review), Pods with the window pill (Linux and Windows), the
+/// switcher the sidebar's card opens, Settings with the sidebar kept (PR 56 review), and Pods with
+/// macOS's frame (the system draws its buttons, so their strip at the top of the sidebar is empty
+/// in these files). Files are `target/polish/1440x900-<theme>-w28-<state>.png`.
+fn wave28() -> Result<()> {
+    use lensai_app::shell::window_frame::{Platform, publish_platform};
+    let size = SIZES[0];
+    for dark in [true, false] {
+        let mut h = harness(size, dark);
+        publish_platform(&h.ctx, Platform::Linux);
+        wait_for(&mut h, "the context list", |h| has(h, "Pick a context"))?;
+        save(&mut h, size, dark, "w28-no-context")?;
+        h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
+        wait_for(&mut h, "the namespaces answer", |h| {
+            has(h, "Live, watching")
+        })?;
+        if let Some(entry) = h.get_all_by_label("Pods").next() {
+            entry.click();
+        }
+        h.run_steps(8);
+        std::thread::sleep(Duration::from_millis(300));
+        save(&mut h, size, dark, "w28-pods")?;
+        h.key_press(egui::Key::C);
+        h.run_steps(4);
+        save(&mut h, size, dark, "w28-switcher")?;
+        h.key_press(egui::Key::Escape);
+        h.run_steps(4);
+        publish_platform(&h.ctx, Platform::MacOs);
+        save(&mut h, size, dark, "w28-macos-pods")?;
+        // Last: Esc does not close Settings, so it is drawn after the Pods states.
+        publish_platform(&h.ctx, Platform::Linux);
+        ctrl(&mut h, egui::Key::Comma);
+        save(&mut h, size, dark, "w28-settings")?;
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let filter = std::env::args().nth(1).unwrap_or_default();
+    if filter.is_empty() || filter.starts_with("w28") {
+        wave28()?;
+    }
     for size in SIZES {
         for dark in [true, false] {
             let mut h = harness(size, dark);

@@ -23,7 +23,7 @@ pub use view::PLACEHOLDER;
 /// What the palette is searching, as of this frame.
 #[derive(Debug, Clone, Copy)]
 pub struct Source<'a> {
-    /// Every listed context, in rail order.
+    /// Every listed context, in kubeconfig order (Alt+1 is the first).
     pub contexts: &'a [ContextView],
     /// The open context.
     pub current: Option<&'a ContextId>,

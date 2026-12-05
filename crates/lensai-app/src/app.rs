@@ -117,7 +117,7 @@ struct Running {
     detail: Option<PodDetailScreen>,
     /// Which tab the content is drawn for (see [`object_tabs`]).
     object_tabs: object_tabs::ObjectTabs,
-    /// What the app last saw of each context it opened, for the rail's rings.
+    /// What the app last saw of each context it opened, for the switcher's health words.
     last_seen: BTreeMap<ContextId, RailStatus>,
     /// The sessions of the contexts out of view that still watch (Wave 21 X5).
     parked: BTreeMap<ContextId, session::Parked>,
@@ -233,7 +233,7 @@ impl App {
     }
 
     /// Marks `contexts` as protected: confirming a destructive action on them needs the object's
-    /// name typed (rule A4), and the rail shows a lock.
+    /// name typed (rule A4), and the card and switcher show a lock.
     ///
     /// There is no settings source for this yet, so nothing in the app calls it by itself. The
     /// `--demo` run uses it for `prod-payments`, which the mock's demo data marks protected.
@@ -567,7 +567,7 @@ impl Running {
             Contexts::Loaded(infos) => infos,
             Contexts::Loading(_) | Contexts::Failed(_) => &[],
         };
-        // Names, letters, colour slots and rail labels come from lensai-core (rule C5). No alias
+        // Names, letters, colour slots and short labels come from lensai-core (rule C5). No alias
         // source exists in settings yet, so none is passed. Protected comes from
         // `App::with_protected`.
         crate::shell::context_views_of(infos, |info| {
@@ -777,6 +777,8 @@ mod tests_w24;
 mod tests_w26;
 #[cfg(test)]
 mod tests_w27;
+#[cfg(test)]
+mod tests_w28;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

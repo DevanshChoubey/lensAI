@@ -56,19 +56,24 @@ fn the_nodes_and_events_entries_show_red_counts_with_their_words() {
     });
 }
 
-// U11: no context is open (Home): the cluster sidebar is not drawn.
+// U11, changed after the PR 56 review (was `home_has_no_cluster_sidebar`, which found no card).
+// derived: owner, 2026-12-06, PR 56 review: with no context open the sidebar is shown, with the
+// "No cluster open" card.
 #[test]
-fn home_has_no_cluster_sidebar() {
+fn home_shows_the_sidebar_with_the_no_cluster_card() {
     let (mut h, _clock) = harness_sized(FixtureBackend::demo(), SIZE);
     wait_until(&mut h, "the context list", |h| {
         has_label(h, "Pick a context")
     });
-    assert!(h.query_by_label("Switch context (C)").is_none());
+    h.get_by_label("Switch context (C)");
+    h.get_by_label("No cluster open");
 }
 
-// U11 and U18: Settings drops the sidebar, and its status bar says how fresh the connection is.
+// U18: Settings' status bar says how fresh the connection is. Changed after the PR 56 review (was
+// `settings_drops_the_sidebar_and_the_status_bar_says_the_connection`, which found no card on
+// Settings). derived: owner, 2026-12-06, PR 56 review: Settings keeps the sidebar and its card.
 #[test]
-fn settings_drops_the_sidebar_and_the_status_bar_says_the_connection() {
+fn settings_keeps_the_sidebar_and_the_status_bar_says_the_connection() {
     let mut h = staging_pods();
     h.get_by_label("Switch context (C)");
     assert!(
@@ -77,7 +82,7 @@ fn settings_drops_the_sidebar_and_the_status_bar_says_the_connection() {
     );
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Comma);
     h.run_steps(4);
-    assert!(h.query_by_label("Switch context (C)").is_none());
+    h.get_by_label("Switch context (C)");
     h.get_by_label("Connection: Live");
 }
 

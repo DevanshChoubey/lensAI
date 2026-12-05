@@ -4,7 +4,7 @@
 //!
 //! The graph comes from `lensai_api::topology_fixtures`, the views written by hand from the mock's
 //! node lists (the engine is a later task), drawn by the screen's own painter. The PNGs hold the
-//! screen body only, at the width of the mock's content area at 1440 px (no rail or sidebar).
+//! screen body only, at the width of the mock's content area at 1440 px (no sidebar).
 //! Renders with `egui_kittest`'s wgpu renderer, so it needs a wgpu adapter (a GPU or a software
 //! one such as lavapipe); no test and no gate uses it. It never sends input to a real window.
 
@@ -21,8 +21,9 @@ use lensai_app::screens::{TopologyState, preview_topology};
 use lensai_app::theme::{self, Theme};
 use lensai_core::{NamespaceScope, NodeId, TopologyOutcome, TopologyView};
 
-/// The mock's content area at 1440 px: 1440 minus the rail and sidebar (305 px).
-const WIDTH: f32 = 1135.0;
+/// The mock's content area at 1440 px: 1440 minus the sidebar (233 px; Wave 28 removed the 72 px
+/// rail, which made it 305).
+const WIDTH: f32 = 1207.0;
 /// Tall enough for the mock's body at 900 px.
 const HEIGHT: f32 = 760.0;
 

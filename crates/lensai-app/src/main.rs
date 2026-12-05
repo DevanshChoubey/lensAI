@@ -1,6 +1,6 @@
 //! lensAI desktop app entry point. The only crate that depends on UI crates (rule C1).
 //!
-//! The window is the shell from `design/mock/index.html`: rail, sidebar, tab bar and a content
+//! The window is the shell from `design/mock/index.html`: sidebar, tab bar and a content
 //! slot. `--demo` runs it on fictional clusters; otherwise it reads the user's kubeconfig.
 
 use lensai_api::{ClusterBackend, KubeBackend};

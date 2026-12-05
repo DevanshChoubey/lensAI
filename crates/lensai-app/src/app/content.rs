@@ -294,6 +294,6 @@ fn no_context_message(ctx: &ContentCtx<'_>, load: &LoadState) -> Option<String> 
         LoadState::Loaded { empty: false } => ctx
             .context()
             .is_none()
-            .then(|| "Pick a context in the rail (Alt+1 to Alt+9) to open it.".to_owned()),
+            .then(|| "Pick a context with Alt+1 to Alt+9, or find one with Ctrl K.".to_owned()),
     }
 }

@@ -1,7 +1,7 @@
 //! What the Wave 7 additions need from the app: the assistant panel, the Settings screen, the
 //! lock and its idle timer.
 //!
-//! - The assistant panel opens on `Ctrl+I`, the rail or tab-bar icon, the palette's "Ask the
+//! - The assistant panel opens on `Ctrl+I`, the top bar's icon, the palette's "Ask the
 //!   assistant" and the pod crash notice's Ask why. Opening it contacts no model. Only Send and
 //!   Ask why call `Api::assistant_send`; Load models and Test connection call the provider on the
 //!   user's click (rule D6).
@@ -623,7 +623,6 @@ impl Running {
             Change::Density(v) => self.write(|s| s.density = *v),
             Change::CompactRows(v) => self.write(|s| s.compact_rows = *v),
             Change::ReduceMotion(v) => self.write(|s| s.reduce_motion = *v),
-            Change::WindowButtons(v) => self.write(|s| s.window_buttons = *v),
             Change::LockAfter(v) => self.write(|s| s.lock_after = *v),
             Change::Provider(v) => self.write(|s| s.assistant.provider = Some(*v)),
             Change::Logs(v) => self.write(|s| s.assistant.logs = *v),
@@ -707,10 +706,6 @@ impl Running {
             self.w7.applied_text = Some(applied.text_size);
             ctx.set_zoom_factor(zoom_for(applied.text_size));
         }
-        crate::shell::window_frame::publish_buttons(
-            ctx,
-            self.api.settings_store().settings().window_buttons,
-        );
         crate::screens::table::set_density(ctx, applied.density);
         // Wave 19, U19: the saved "Compact rows (28 px)" choice, read from the store like the others.
         let compact = self.api.settings_store().settings().compact_rows;

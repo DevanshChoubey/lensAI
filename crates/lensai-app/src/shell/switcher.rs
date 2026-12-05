@@ -5,7 +5,8 @@
 //! The switcher only reports a pick; the app opens the context (rule D4). Names are cut by
 //! `lensai_core::middle_ellipsis` with the full name on hover (rule C5).
 
-use super::{ContextView, rail};
+use super::ContextView;
+use super::status::RailHealth;
 use crate::theme::{self, Theme, icons};
 use egui::{
     Align, FontId, Id, Key, Layout, Margin, Popup, PopupCloseBehavior, Response, RichText, Sense,
@@ -181,7 +182,7 @@ fn row(ui: &mut Ui, theme: &Theme, index: usize, c: &ContextView, current: bool)
                     );
                 });
                 ui.with_layout(Layout::top_down(Align::Max), |ui| {
-                    let color = rail::ring_color(p, c.status.health).unwrap_or(p.ink_3);
+                    let color = ring_color(p, c.status.health).unwrap_or(p.ink_3);
                     ui.label(RichText::new(&c.status.note).size(12.0).color(color));
                     if let Some(n) = alt_key(index) {
                         crate::keymap::view::kbd(ui, p, &n);
@@ -220,6 +221,16 @@ fn badge(ui: &mut Ui, c: &ContextView) {
         theme::semibold_font(10.5),
         egui::Color32::WHITE,
     );
+}
+
+/// The colour of a context's health words; `None` for a context not opened (drawn grey).
+fn ring_color(p: &theme::Palette, health: RailHealth) -> Option<egui::Color32> {
+    match health {
+        RailHealth::Ok => Some(p.ok),
+        RailHealth::Bad => Some(p.bad),
+        RailHealth::Warn => Some(p.warn),
+        RailHealth::NotOpened => None,
+    }
 }
 
 /// "where it runs[, protected]", the mock's `sec`.

@@ -145,7 +145,7 @@ fn ctrl(h: &mut H, key: egui::Key) {
     h.run_steps(3);
 }
 
-/// Opens the Settings pane `title` from the pane list (the rail also has an "Assistant" entry).
+/// Opens the Settings pane `title` from the pane list (the top bar also has an "Assistant" icon).
 fn pane(h: &mut H, title: &str) -> Result<()> {
     let entry = h
         .get_all_by_label(title)
