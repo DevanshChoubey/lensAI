@@ -91,6 +91,8 @@ pub enum PodDetailEvent {
     },
     /// "Use port-forward instead" for the context's metrics source.
     MetricsUsePortForward(ContextId),
+    /// "Ask in your AI CLI": open the handoff dialog about this pod (decision P7).
+    AskAiCli(ObjectRef),
 }
 
 /// The tabs, in the mock's order.
@@ -498,9 +500,9 @@ impl PodDetailScreen {
         }
     }
 
-    /// The actions. Logs, Shell, Forward, Edit and Delete are real; Evict is in the mock and not
-    /// wired, so it is dimmed ("Ask in your AI CLI" is hidden until the handoff exists). Shell and Delete are off on a production
-    /// context with the A11 reason the API gives (rule A11; the UI decides nothing itself).
+    /// The actions. Logs, Shell, Forward, Edit, Ask in AI CLI and Delete are real; Evict is in the
+    /// mock and not wired, so it is dimmed. Shell, Ask in AI CLI and Delete are off on a
+    /// production context with the A11 reason (rule A11; the UI decides nothing itself).
     ///
     /// Wave 19, U7: in the narrow pane the row is Logs, Shell, Forward, Edit and More; More holds,
     /// under "Changes the cluster, asks first", Evict and Delete. In
@@ -577,6 +579,7 @@ impl PodDetailScreen {
             {
                 events.push(PodDetailEvent::Edit(self.target.clone()));
             }
+            self.ai_button(ui, &p, (narrow, reading, protected_note.is_some()), events);
             if protected_note.is_some() && !reading {
                 return;
             }
@@ -605,8 +608,6 @@ impl PodDetailScreen {
         (reading, delete_off): (bool, Option<&str>),
         events: &mut Vec<PodDetailEvent>,
     ) {
-        // "Ask in your AI CLI" is not drawn: no AI CLI handoff exists in the app yet, and a control
-        // that does nothing is a dead control. Add it back here and in `more_menu` with the handoff.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             // Right to left: Delete is the right-most, then Evict, then the divider.
@@ -625,6 +626,33 @@ impl PodDetailScreen {
                 }
             }
         });
+    }
+
+    /// "Ask in AI CLI" after Edit in the expanded pane (the narrow pane has it in More): disabled
+    /// with the reason on production (rule A11; the mock's `handoffBtn`).
+    fn ai_button(
+        &self,
+        ui: &mut Ui,
+        p: &theme::Palette,
+        (narrow, reading, protected): (bool, bool, bool),
+        events: &mut Vec<PodDetailEvent>,
+    ) {
+        if narrow {
+            return;
+        }
+        let on = !reading && !protected;
+        let icon = egui_phosphor::regular::ROBOT;
+        let response = action(ui, p, icon, "Ask in AI CLI", None, false, on);
+        let hover = if reading {
+            AVAILABLE_ONCE_READ
+        } else if protected {
+            crate::confirm::PROD_AI
+        } else {
+            AI_HOVER
+        };
+        if response.on_hover_text(hover).clicked() && on {
+            events.push(PodDetailEvent::AskAiCli(self.target.clone()));
+        }
     }
 
     /// Copy files or Debug container in the More menu; not offered on production (rule A11).
@@ -670,7 +698,14 @@ impl PodDetailScreen {
             .show(|ui| {
                 ui.set_min_width(240.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
-                // "Ask in your AI CLI" is hidden until the AI CLI handoff exists (dead control rule).
+                let robot = egui_phosphor::regular::ROBOT;
+                if menu_row(ui, p, robot, "Ask in your AI CLI", false, None)
+                    .on_hover_text(AI_HOVER)
+                    .clicked()
+                {
+                    events.push(PodDetailEvent::AskAiCli(self.target.clone()));
+                }
+                ui.separator();
                 self.tool_row(ui, p, Job::CopyFiles);
                 ui.label(
                     RichText::new("Changes the cluster, asks first")
@@ -858,6 +893,9 @@ fn refusal_for(api: &Api, context: &ContextId, kind: ChangeKind) -> Option<Strin
         ProductionVerdict::Unsupported { reason } => Some(reason),
     }
 }
+
+/// The handoff's hover text (the mock's `handoffBtn` title).
+const AI_HOVER: &str = "Ask in your AI CLI: start your own command-line AI tool in a terminal tab, with a kubeconfig for this context only";
 
 /// The hover text of a pane button while the pod is first read (Wave 18, owner decision 4).
 const AVAILABLE_ONCE_READ: &str = "Available once the pod has been read";

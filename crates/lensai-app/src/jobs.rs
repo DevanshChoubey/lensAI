@@ -184,6 +184,48 @@ pub(crate) fn has_logs(object: &ObjectRef) -> bool {
     of(object).contains(&Job::Logs)
 }
 
+/// The "Ask in AI CLI" button (the mock's `handoffBtn`; decision P7): on a context that takes no
+/// changes from the app it is disabled with the reason (rule A11). `small` is the Problems row's
+/// "AI CLI". A press asks the app to open the handoff dialog.
+pub(crate) fn ai_button(
+    ui: &mut Ui,
+    theme: &Theme,
+    object: &ObjectRef,
+    problem: bool,
+    small: bool,
+) {
+    let p = theme.palette;
+    let on = allowed(ui.ctx());
+    let label = format!(
+        "{}  {}",
+        egui_phosphor::regular::ROBOT,
+        if small { "AI CLI" } else { "Ask in AI CLI" }
+    );
+    let button = Button::new(RichText::new(label).color(p.ink))
+        .fill(p.sheet)
+        .stroke(Stroke::new(1.0, p.line_2))
+        .corner_radius(CornerRadius::same(theme.radii.m))
+        .min_size(vec2(0.0, theme.spacing.control_height));
+    let hover = if on {
+        "Ask in your AI CLI: start your own command-line AI tool in a terminal tab, with a kubeconfig for this context only"
+    } else {
+        crate::confirm::PROD_AI
+    };
+    let response = ui
+        .add_enabled(on, button)
+        .on_hover_text(hover)
+        .on_disabled_hover_text(hover);
+    if response.clicked() {
+        menu::ask(
+            ui.ctx(),
+            Ask::AiCli {
+                object: object.clone(),
+                problem,
+            },
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

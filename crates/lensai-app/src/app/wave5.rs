@@ -141,6 +141,7 @@ impl Running {
         self.helm_step(ui);
         self.ops_step();
         self.w24_step(ui.ctx(), now);
+        self.ai_step(ui.ctx());
         self.ux_step(ui.ctx());
         self.observe_reveals(now);
         self.remember_current_status();

@@ -268,6 +268,10 @@ pub struct Settings {
     /// (Wave 24). Within [`PODS_COLUMN_WIDTHS`].
     #[serde(default)]
     pub pods_columns: BTreeMap<String, u16>,
+    /// The user's own AI command-line tools for "Ask in your AI CLI" (decision P7), in the order
+    /// the user added them. Empty until the user adds one; lensAI never adds or installs a tool.
+    #[serde(default)]
+    pub ai_cli_tools: Vec<crate::AiCliTool>,
 }
 
 /// The widths a column of the Pods list can be dragged to, in points.
@@ -293,6 +297,7 @@ impl Default for Settings {
             lock_after: LockAfter::Min15,
             metrics_sources: BTreeMap::new(),
             pods_columns: BTreeMap::new(),
+            ai_cli_tools: Vec::new(),
         }
     }
 }

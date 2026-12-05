@@ -34,6 +34,7 @@ impl Running {
         let scope = (scope_short(&self.scope), scope_label(&self.scope));
         let mut action = None;
         chrome::publish(ui.ctx(), self.chrome_frame());
+        let mcp = self.mcp_view();
         let right = |ui: &mut egui::Ui| {
             action = status_right(
                 ui,
@@ -42,6 +43,7 @@ impl Running {
                 context,
                 word.as_ref(),
             );
+            crate::shell::mcp_indicator::status(ui, &theme, &mcp);
         };
         let on = self.hint_context();
         if on == HintOn::Pods {

@@ -62,7 +62,7 @@ fn wrap_words(text: &str, cols: usize) -> Vec<String> {
 }
 
 /// Lines of `text` in `color`, wrapped to `cols` columns at word breaks.
-fn banner(text: &str, color: TermColor, cols: u16) -> Vec<Vec<TermCell>> {
+pub(super) fn banner(text: &str, color: TermColor, cols: u16) -> Vec<Vec<TermCell>> {
     wrap_words(text, usize::from(cols.max(1)))
         .iter()
         .map(|line| {
@@ -83,6 +83,9 @@ fn session_banner(tab: &Tab, ctx: &ContentCtx<'_>) -> Option<(String, TermColor)
     const WARN: TermColor = TermColor::Indexed(3);
     const BAD: TermColor = TermColor::Indexed(1);
     const MUTED: TermColor = TermColor::Indexed(8);
+    if let Some(words) = super::ai::ended_words(tab, ctx.view.zone) {
+        return Some((words, WARN));
+    }
     match tab.state() {
         // `NoShell` is drawn as its own card by `no_shell`, never as a banner.
         TermState::Open | TermState::NoShell(_) => None,
@@ -98,10 +101,19 @@ fn session_banner(tab: &Tab, ctx: &ContentCtx<'_>) -> Option<(String, TermColor)
     }
 }
 
-/// The lines on show: the tab's, then the banner after its last used row.
+/// The lines on show: an AI tab's head, the tab's, then the banner after its last used row.
 fn lines_of(tab: &Tab, ctx: &ContentCtx<'_>) -> Vec<Vec<TermCell>> {
     let size = tab.size();
+    let head = super::ai::head(tab, ctx.view.zone, size.cols);
     let mut lines = tab.visible(size.rows);
+    if !head.is_empty() && tab.scroll() == 0 {
+        let used = lines
+            .iter()
+            .rposition(|line| !paint::line_text(line).is_empty())
+            .map_or(0, |last| last + 1);
+        lines.truncate(used);
+        lines.splice(0..0, head);
+    }
     if tab.scroll() > 0 {
         return lines;
     }
@@ -122,6 +134,10 @@ fn lines_of(tab: &Tab, ctx: &ContentCtx<'_>) -> Vec<Vec<TermCell>> {
 }
 
 /// Draws the selected tab, takes its keys, and sizes every tab to the pane.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the tab body: the grid, the AI tab's card, the banner and the ended row"
+)]
 pub(super) fn show(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
     let pal = TermPalette::new();
     let area = ui.available_rect_before_wrap();
@@ -164,6 +180,18 @@ pub(super) fn show(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
         empty(ui, area, &pal);
         return;
     };
+    if let Some(pick) = super::ai::missing_card(ui, inner, tab, &pal) {
+        match pick {
+            super::ai::MissingPick::EditTools => dock.events.push(super::DockEvent::EditCliTools),
+            super::ai::MissingPick::Close(id) => dock.ask_close(&[id]),
+        }
+        ui.advance_cursor_after_rect(area);
+        return;
+    }
+    if tab.ai().is_some_and(|ai| ai.missing.is_some()) {
+        ui.advance_cursor_after_rect(area);
+        return;
+    }
     if let TermState::NoShell(found) = tab.state() {
         let event = no_shell::show(ui, inner, &found, &pal);
         dock.events.extend(event);
@@ -201,19 +229,27 @@ pub(super) fn show(ui: &mut Ui, dock: &mut Dock, ctx: &ContentCtx<'_>) {
     paint::paint(ui, inner, &grid, &pal, &metrics);
     if ended {
         let id = tab.id;
-        ended_row(ui, dock, inner, lines.len(), &metrics, id);
+        let ai = tab.ai().is_some();
+        ended_row(ui, dock, inner, (lines.len(), ai), &metrics, id);
     }
     ui.advance_cursor_after_rect(area);
 }
 
 /// The ended session's buttons, on the row after its last line.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn ended_row(ui: &mut Ui, dock: &mut Dock, inner: Rect, used: usize, metrics: &Metrics, id: TabId) {
+fn ended_row(
+    ui: &mut Ui,
+    dock: &mut Dock,
+    inner: Rect,
+    (used, ai): (usize, bool),
+    metrics: &Metrics,
+    id: TabId,
+) {
     let rows = f32::from(u16::try_from(used).unwrap_or(u16::MAX));
     let top = inner.top() + rows * metrics.row_h + 4.0;
     let rect = Rect::from_min_max(egui::pos2(inner.left(), top), inner.max);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-    if let Some(choice) = menu::ended_actions(&mut child, id) {
+    if let Some(choice) = menu::ended_actions(&mut child, id, ai) {
         dock.choose(ui, choice);
     }
 }

@@ -152,6 +152,7 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &DeploymentRow, event: &mut Opti
                 if ui.add(action_button(theme, "Edit")).clicked() {
                     *event = Some(Event::Edit(target.clone()));
                 }
+                jobs::ai_button(ui, theme, &target, false, false);
                 jobs::buttons(ui, theme, &target, &[Job::Delete]);
             });
             if let Some(target) = list::target_of(ctx, row) {

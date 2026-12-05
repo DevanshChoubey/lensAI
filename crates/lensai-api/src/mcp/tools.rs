@@ -404,7 +404,7 @@ impl McpTool {
         Self::all().into_iter().find(|t| t.name() == name)
     }
 
-    fn description(self) -> String {
+    pub(crate) fn description(self) -> String {
         match self {
             Self::Contexts => "List the contexts the user exposed to MCP clients.".to_owned(),
             Self::Read(t) => t.description().to_owned(),

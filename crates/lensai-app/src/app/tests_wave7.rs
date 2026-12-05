@@ -187,11 +187,16 @@ fn ctrl_comma_opens_settings_and_a_sidebar_entry_closes_it() {
 fn a_pane_that_is_not_built_says_so_in_the_mocks_words() {
     let mut h = plain();
     ctrl(&mut h, egui::Key::Comma);
-    for pane in ["MCP server", "Workspaces", "Collections", "Audit", "Backup"] {
+    for pane in ["Workspaces", "Collections", "Audit", "Backup"] {
         h.get_by_label(pane).click();
         h.run_steps(3);
         assert!(shown(&h, "It is built in a later wave."), "{pane}");
     }
+    // Wave 26 builds the MCP server pane (mock state mcp-01): it no longer says "later".
+    h.get_by_label("MCP server").click();
+    h.run_steps(3);
+    assert!(!shown(&h, "It is built in a later wave."));
+    assert!(shown(&h, "It is off until you start it"));
 }
 
 #[test]

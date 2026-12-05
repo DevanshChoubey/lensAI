@@ -4937,7 +4937,7 @@ function drawHandoff(){
     <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button></div></div>`;
   else if (prot) html = `<div class="dialog ho" role="alertdialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="ho-t" style="font-size:16px">Ask in your AI CLI</h2><div class="muted" style="font-size:12px">${cx.name} is protected: production.</div></div></div>
     <div class="dialog-b"><dl class="target"><dt>Context</dt><dd class="ctxline">${sw}${cx.name} <span class="badge acc">protected</span></dd><dt>About</dt><dd style="word-break:break-all;font-weight:400">${s.about}</dd></dl>
-    <div class="notice bad" style="margin:12px 0 0"><div><div class="tt">Not offered on production</div>${PROD_AI}</div></div></div>
+    <div class="notice bad" style="margin:12px 0 0"><div><div class="tt">Not offered on production</div>${PROD_AI_WHY}</div></div></div>
     <div class="dialog-f"><button class="btn" data-act="cancel">Close <kbd>Esc</kbd></button><button class="btn primary" disabled title="${PROD_AI}">${ic("robot")}Ask in AI CLI</button></div></div>`;
   else html = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("robot")}</span><div><h2 id="ho-t" style="font-size:16px">Ask in your AI CLI</h2><div class="muted" style="font-size:12px">Starts your own tool in a terminal tab. lensAI gives it a kubeconfig and, if you want, a starter prompt.</div></div></div>
     <div class="dialog-b">
@@ -5082,6 +5082,7 @@ document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (!
 Object.assign(S, {prodpr:"", prodpick:""});
 const PROD_NO = "Not offered on production: this changes the cluster outside Git, and production changes are PR-only.";
 const PROD_AI = "Not offered on production: your AI CLI runs with your own rights, and production changes are PR-only.";
+const PROD_AI_WHY = "Your AI CLI runs with your own rights, and production changes are PR-only.";
 const PROD_BLOCK = {restart:PROD_NO, cordon:PROD_NO, uncordon:PROD_NO, drain:PROD_NO, evict:PROD_NO, delete:PROD_NO, "bulk-delete":PROD_NO,
   "delete-deploy":PROD_NO, "delete-generic":PROD_NO, nodeshell:PROD_NO, apply:PROD_NO, "karp-protect":PROD_NO, "karp-unprotect":PROD_NO};
 const isProd = c => !!c?.protected;

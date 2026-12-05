@@ -120,6 +120,27 @@ pub(crate) struct LocalPlan {
     pub(crate) user_kubeconfigs: Vec<PathBuf>,
     /// The environment the plan was resolved against: `HOME` and `PATH` for the shell.
     pub(crate) env: LocalEnv,
+    /// What runs: the user's shell, or their AI CLI (which gets no greeting of ours, and is
+    /// "the tool" in the words for how it ended).
+    pub(crate) program_is: Program,
+}
+
+/// What a local plan runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Program {
+    /// The user's shell: greeted with the bound context.
+    Shell,
+    /// The user's AI CLI (decision P7): the app draws its own lines above it.
+    AiTool,
+}
+
+impl Program {
+    fn noun(self) -> &'static str {
+        match self {
+            Self::Shell => "the shell",
+            Self::AiTool => "the tool",
+        }
+    }
 }
 
 impl LocalPlan {
@@ -167,6 +188,7 @@ impl LocalPlan {
             runtime_dir,
             user_kubeconfigs,
             env: env.clone(),
+            program_is: Program::Shell,
         }
     }
 }
@@ -448,14 +470,14 @@ fn wait_for_exit(
     }
 }
 
-/// The words for how the shell ended.
-fn exit_reason(status: &Result<ExitStatus, String>) -> String {
+/// The words for how the program (`noun`, "the shell") ended.
+fn exit_reason(status: &Result<ExitStatus, String>, noun: &str) -> String {
     match status {
         Ok(status) => match status.signal() {
-            Some(signal) => format!("the shell was ended by signal {signal}"),
-            None => format!("the shell exited with code {}", status.exit_code()),
+            Some(signal) => format!("{noun} was ended by signal {signal}"),
+            None => format!("{noun} exited with code {}", status.exit_code()),
         },
-        Err(error) => format!("the shell's exit status could not be read: {error}"),
+        Err(error) => format!("{noun}'s exit status could not be read: {error}"),
     }
 }
 
@@ -467,7 +489,11 @@ pub(crate) fn run_local(
 ) -> BoxFuture<Result<(), QueryError>> {
     Box::pin(async move {
         let context = plan.context.clone();
-        let greeting = banner(&plan.context.0, None, false);
+        let program_is = plan.program_is;
+        let greeting = match program_is {
+            Program::Shell => banner(&plan.context.0, None, false),
+            Program::AiTool => String::new(),
+        };
         let started = tokio::task::spawn_blocking(move || start(&plan, size))
             .await
             .map_err(|e| failure(&context, format!("the terminal could not be started: {e}")))?
@@ -485,7 +511,9 @@ pub(crate) fn run_local(
         } = io;
         sink.opened();
         // Told once, in words, before anything the shell prints.
-        sink.bytes(greeting.as_bytes());
+        if !greeting.is_empty() {
+            sink.bytes(greeting.as_bytes());
+        }
         let status = loop {
             tokio::select! {
                 chunk = output.recv() => match chunk {
@@ -516,7 +544,7 @@ pub(crate) fn run_local(
                 () = tokio::time::sleep(INPUT_RETRY), if input.capacity() == 0 => {}
             }
         };
-        sink.ended(exit_reason(&status));
+        sink.ended(exit_reason(&status, program_is.noun()));
         drop(guard);
         Ok(())
     })

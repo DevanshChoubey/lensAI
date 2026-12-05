@@ -22,7 +22,7 @@ impl Running {
             || self.keymap_open
             || confirm_open
             || self.w5.dock.confirm_open()
-            || self.picker_visible()
+            || self.overlay_modal()
             || self.w24.modal()
             || self.screens.modal_open(self.shell.current().screen());
         keymap::set_modal(ctx, modal);

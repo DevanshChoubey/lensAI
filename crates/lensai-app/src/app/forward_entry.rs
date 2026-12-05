@@ -81,6 +81,7 @@ impl Running {
                 self.metrics_saved(saved);
             }
             PodDetailEvent::MetricsUsePortForward(context) => self.metrics_port_forward(context),
+            PodDetailEvent::AskAiCli(target) => self.open_handoff(Some(target), false),
         }
     }
 

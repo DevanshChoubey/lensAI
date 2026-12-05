@@ -222,3 +222,18 @@ fn medium_is_its_own_family_with_the_fallback_behind_it() {
         "the embedded file is a real font"
     );
 }
+
+#[test]
+fn the_weighted_families_draw_phosphor_icons_like_the_regular_one() {
+    // derived: a button label such as "<pencil>  Edit" in Geist Medium showed a missing-glyph box,
+    // because the medium and semi-bold families were copied from Proportional before Phosphor
+    // was added to it. Every icon Proportional can draw, they draw too.
+    let fonts = font_definitions();
+    let prop = &fonts.families[&FontFamily::Proportional];
+    for weight in [MEDIUM, SEMIBOLD] {
+        let family = &fonts.families[&FontFamily::Name(weight.into())];
+        for name in prop {
+            assert!(family.contains(name), "{weight} lacks {name}");
+        }
+    }
+}

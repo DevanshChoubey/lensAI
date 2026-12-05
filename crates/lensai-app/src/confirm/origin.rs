@@ -38,8 +38,7 @@ pub(super) fn line(ui: &mut Ui, theme: &Theme, origin: Origin) {
                     .color(theme.palette.ink_3),
             );
         }
-        // No MCP-origin plan reaches this dialog yet: only `Api::review_mcp_proposal` makes
-        // one, and lensai-app does not call it until the MCP screens are in the mock (P6).
+        // An MCP plan names its client in the box above the target instead (`mcp::origin_box`).
         Origin::User | Origin::Mcp { .. } => {}
     }
 }

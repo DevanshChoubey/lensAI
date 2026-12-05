@@ -25,6 +25,8 @@ pub enum AiCliError {
     CommandNotFound {
         /// The program named in the tool's command.
         program: String,
+        /// How many directories `PATH` named (0 for a program given with its path).
+        searched: usize,
     },
     /// The tool ran and exited, with the terminal's reason ("exited with code 1").
     #[error("{tool} ended: {reason}")]
@@ -85,6 +87,25 @@ pub fn find_on_path(program: &str, path: Option<&OsStr>) -> Option<PathBuf> {
         .filter(|dir| !dir.as_os_str().is_empty())
         .map(|dir| dir.join(program))
         .find(|candidate| is_executable(candidate))
+}
+
+/// How many directories `path` names, empty entries left out (as [`find_on_path`] reads it).
+pub(crate) fn searched(path: Option<&OsStr>) -> usize {
+    path.map_or(0, |p| {
+        std::env::split_paths(p)
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .count()
+    })
+}
+
+/// [`AiCliError::CommandNotFound`] for `program`: a program given with its path was not looked
+/// for on `PATH`.
+pub(crate) fn not_found(program: &str, path: Option<&OsStr>) -> AiCliError {
+    let with_path = program.contains('/') || program.contains(std::path::MAIN_SEPARATOR);
+    AiCliError::CommandNotFound {
+        program: one_line(program),
+        searched: if with_path { 0 } else { searched(path) },
+    }
 }
 
 fn is_executable(path: &Path) -> bool {
@@ -352,9 +373,7 @@ pub fn plan_launch(
     mcp_config: Option<&Path>,
 ) -> Result<AiCliLaunch, AiCliError> {
     let (program, rest) = tool.command.split_first().ok_or(AiCliError::EmptyCommand)?;
-    let found = find_on_path(program, path).ok_or_else(|| AiCliError::CommandNotFound {
-        program: one_line(program),
-    })?;
+    let found = find_on_path(program, path).ok_or_else(|| not_found(program, path))?;
     let config = mcp_config.map(|p| p.to_string_lossy().into_owned());
     let args = rest
         .iter()

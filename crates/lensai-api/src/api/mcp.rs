@@ -85,6 +85,17 @@ pub enum McpReview {
     },
 }
 
+/// One tool MCP clients are offered, for the settings screen's list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpToolInfo {
+    /// The name a client calls it by.
+    pub name: &'static str,
+    /// What it does, as `tools/list` says it.
+    pub description: String,
+    /// Whether it records a proposal for the user (otherwise it only reads).
+    pub proposes: bool,
+}
+
 fn refused(reason: &str) -> McpReview {
     McpReview::Refused {
         reason: reason.to_owned(),
@@ -109,9 +120,32 @@ impl Api {
             return Err(McpError::EmptyName);
         }
         let token = McpToken::generate()?;
-        let id = self.mcp.core.add_client(name, token.duplicate());
+        let id = self
+            .mcp
+            .core
+            .add_client(name, token.duplicate(), self.clock.now());
         (self.repaint)();
         Ok((id, token))
+    }
+
+    /// Gives a client a new token, shown to the user once. The old token stops working at once
+    /// and the client's connections close; it connects again with the new one.
+    ///
+    /// # Errors
+    ///
+    /// [`McpError::UnknownClient`], or [`McpError::Token`] when no random token can be made.
+    pub fn mcp_rotate_token(&self, client: McpClientId) -> Result<McpToken, McpError> {
+        let token = McpToken::generate()?;
+        let replaced = self
+            .mcp
+            .core
+            .replace_token(client, token.duplicate(), self.clock.now());
+        (self.repaint)();
+        if replaced {
+            Ok(token)
+        } else {
+            Err(McpError::UnknownClient)
+        }
     }
 
     /// Removes a client: its connections close, its open proposals expire, its token stops
@@ -121,14 +155,16 @@ impl Api {
     ///
     /// [`McpError::UnknownClient`].
     pub fn mcp_remove_client(&self, client: McpClientId) -> Result<(), McpError> {
-        let core = &self.mcp.core;
-        core.disconnect(Some(client));
-        if locked(&core.clients).remove(&client).is_none() {
-            return Err(McpError::UnknownClient);
-        }
-        locked(&core.registry).expire_where("the client was removed", |p| p.client == client);
+        let removed = self
+            .mcp
+            .core
+            .remove_client(client, "the client was removed");
         (self.repaint)();
-        Ok(())
+        if removed {
+            Ok(())
+        } else {
+            Err(McpError::UnknownClient)
+        }
     }
 
     /// Closes every connection of `client`; it may connect again with its token.
@@ -162,9 +198,42 @@ impl Api {
         locked(&self.mcp.core.exposed).iter().cloned().collect()
     }
 
+    /// Every tool MCP clients are offered, in the order `tools/list` gives them. Empty where the
+    /// server cannot run (no Unix sockets).
+    #[cfg(any(unix, test))]
+    pub fn mcp_tools() -> Vec<McpToolInfo> {
+        crate::mcp::tools::McpTool::all()
+            .into_iter()
+            .map(|t| McpToolInfo {
+                name: t.name(),
+                description: t.description(),
+                proposes: !t.read_only(),
+            })
+            .collect()
+    }
+
+    /// Every tool MCP clients are offered: none, the server cannot run here.
+    #[cfg(not(any(unix, test)))]
+    pub fn mcp_tools() -> Vec<McpToolInfo> {
+        Vec::new()
+    }
+
     /// Where the socket goes under the user's runtime directory.
     pub fn mcp_default_socket(runtime_dir: &Path) -> PathBuf {
         server::default_socket(runtime_dir)
+    }
+
+    /// Where the server's socket goes: under the runtime directory the dock's terminals use
+    /// (`XDG_RUNTIME_DIR`, else the temporary directory). Nothing is made until it starts.
+    pub fn mcp_socket(&self) -> PathBuf {
+        let config = self
+            .local_terminal
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let env = config.environment_or_process();
+        let plan = crate::terminal::LocalPlan::resolve(&config, &env, ContextId(String::new()));
+        server::default_socket(&plan.runtime_dir)
     }
 
     /// Starts the server on `socket` (a user action only; it is off by default).
@@ -313,7 +382,7 @@ impl Api {
     pub(super) fn mcp_add_client_with(&self, name: &str, token: &str) -> McpClientId {
         self.mcp
             .core
-            .add_client(name.to_owned(), McpToken::for_test(token))
+            .add_client(name.to_owned(), McpToken::for_test(token), self.clock.now())
     }
 }
 
@@ -415,33 +484,8 @@ impl Api {
     pub fn confirm_mcp(&self, plan: McpPlan, confirmation: Confirmation) -> Ticket<McpOutcome> {
         let span = tracing::info_span!("confirm_mcp", proposal = plan.proposal.0);
         let proposal = plan.proposal;
-        let (in_review, production) = {
-            let mut registry = locked(&self.mcp.core.registry);
-            registry.refresh(self.clock.now(), |c| self.gate.epoch(c));
-            let entry = registry.get(proposal);
-            let in_review = entry.is_some_and(|e| e.proposal.state == McpProposalState::InReview);
-            let production =
-                entry.is_some_and(|e| self.gate.is_protected(e.proposal.change.context()));
-            if in_review && production {
-                // Marked production after review: it never runs (owner decision 2026-11-30).
-                registry.make_draft(proposal);
-            }
-            (in_review, production)
-        };
-        if production {
-            return self.spawn_ticket(span, async {
-                McpOutcome::Cancelled {
-                    reason: lensai_core::PRODUCTION_IS_PR_ONLY.to_owned(),
-                }
-            });
-        }
-        if !in_review {
-            return self.spawn_ticket(span, async {
-                McpOutcome::Cancelled {
-                    reason: "the proposal expired before it was confirmed; nothing was sent"
-                        .to_owned(),
-                }
-            });
+        if let Some(reason) = self.mcp_confirm_refusal(proposal) {
+            return self.spawn_ticket(span, async { McpOutcome::Cancelled { reason } });
         }
         let core = Arc::clone(&self.mcp.core);
         let running = self.run_mcp(plan.kind, confirmation);
@@ -453,6 +497,74 @@ impl Api {
             locked(&core.registry).set_state(proposal, state);
             outcome
         })
+    }
+
+    /// [`Api::confirm_mcp`] for a cluster action, answering with the action's own outcome, as
+    /// `Api::confirm` does for a click, so the confirmation dialog reports it in the same words.
+    /// The client's poll gets the same result. A plan of another kind is not run: the answer is
+    /// `Cancelled` and the proposal goes back to pending.
+    pub fn confirm_mcp_action(
+        &self,
+        plan: McpPlan,
+        confirmation: Confirmation,
+    ) -> Ticket<ActionOutcome> {
+        let span = tracing::info_span!("confirm_mcp_action", proposal = plan.proposal.0);
+        let proposal = plan.proposal;
+        let McpPlanKind::Action(action) = plan.kind else {
+            self.return_mcp_proposal(proposal);
+            return self.spawn_ticket(span, async {
+                ActionOutcome::Cancelled {
+                    reason: "this proposal is not a cluster action; nothing was sent".to_owned(),
+                }
+            });
+        };
+        if let Some(reason) = self.mcp_confirm_refusal(proposal) {
+            return self.spawn_ticket(span, async { ActionOutcome::Cancelled { reason } });
+        }
+        let core = Arc::clone(&self.mcp.core);
+        let running = self.confirm(action, confirmation);
+        self.spawn_ticket(span, async move {
+            let outcome = answer(running).await.unwrap_or_else(|| {
+                ActionOutcome::Failed(QueryError {
+                    kind: lensai_core::QueryErrorKind::Other,
+                    target: lensai_core::Target {
+                        context: ContextId(String::new()),
+                        namespace: None,
+                        kind: "Action".to_owned(),
+                        name: None,
+                    },
+                    message: "the run did not report how it ended".to_owned(),
+                })
+            });
+            let state = McpProposalState::Confirmed {
+                outcome: from_action(outcome.clone()),
+            };
+            locked(&core.registry).set_state(proposal, state);
+            outcome
+        })
+    }
+
+    /// Why an opened proposal may not run now: it is no longer in review, or its context is
+    /// production (checked live: marked production after review, it never runs and becomes a
+    /// pull request draft; owner decision 2026-11-30). `None` when it may run.
+    fn mcp_confirm_refusal(&self, proposal: ProposalId) -> Option<String> {
+        let mut registry = locked(&self.mcp.core.registry);
+        registry.refresh(self.clock.now(), |c| self.gate.epoch(c));
+        let entry = registry.get(proposal);
+        let in_review = entry.is_some_and(|e| e.proposal.state == McpProposalState::InReview);
+        let production = entry.is_some_and(|e| self.gate.is_protected(e.proposal.change.context()));
+        if in_review && production {
+            registry.make_draft(proposal);
+        }
+        if production {
+            return Some(lensai_core::PRODUCTION_IS_PR_ONLY.to_owned());
+        }
+        if !in_review {
+            return Some(
+                "the proposal expired before it was confirmed; nothing was sent".to_owned(),
+            );
+        }
+        None
     }
 }
 

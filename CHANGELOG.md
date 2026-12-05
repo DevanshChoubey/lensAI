@@ -6,6 +6,24 @@ wave plans in `docs/plans/`.
 
 ## [Unreleased]
 
+- **MCP server settings:** Settings > AI tools > MCP server starts and stops the server (off until you start it,
+  on a local socket only), lists the clients with each token shown once and then masked, rotates a token, picks
+  which contexts clients see, lists the tools offered and the activity log, and copies a client config. Adding a
+  standalone client and revoking a token are not drawn yet.
+- **"An AI client is connected":** while a client is connected the status bar says so with the number of waiting
+  proposals, and a strip across the top names the client with **Stop server**. Stopping closes an open proposal's
+  confirmation and says what was cancelled.
+- **MCP proposals in the normal confirmation:** a client's delete, scale, restart, cordon, uncordon or drain
+  proposal opens the same confirmation as your own click, marked "Proposed by <client> through MCP", with
+  lensAI's own dry run and the client's words. **Later** keeps it waiting and **Decline** tells the client.
+- **Ask in your AI CLI:** from a pod, a deployment, a Problems row or Go to, start your own command-line AI tool
+  in a terminal tab with a kubeconfig holding only that context (mode 0600, deleted when the tab closes), an
+  editable starter prompt and, if you want, a token for the MCP server for that tab. **Run again** reuses the
+  same kubeconfig. A tool that is not on PATH gets a tab that says so; nothing is written. Not offered on a
+  production context.
+- **CLI tools settings:** Settings > AI tools > CLI tools keeps your tool commands in `settings.toml` and
+  **Detect installed** checks PATH only. lensAI never downloads, installs or runs a tool to check it.
+
 ## 0.1.5 — 2026-12-05
 
 - **A skeleton while an object's details are read:** the pane shows its sections as shimmering rows

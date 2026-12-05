@@ -40,7 +40,7 @@ cluster (EKS, GKE, AKS) yet.
 | Screen lock | Ships disabled, with a "no system sign-in" state |
 | SRE twin (detectors, findings, investigations) | Interfaces, store and fixtures only. No detectors for real clusters yet (`Unsupported`), no screens |
 | Argo CD, Flux, Argo Rollouts, HPA, VPA, KEDA, Karpenter, External Secrets, Gateway API, admission | Engine only, no screens yet. Live tests written, not yet run |
-| MCP server and AI CLI handoff | Engine only |
+| MCP server and AI CLI handoff | Built: Settings > AI tools (MCP server, CLI tools), the connected-client indicator, MCP proposals in the normal confirmation, and "Ask in your AI CLI" from pods, deployments, Problems and Go to. Tested on fixtures with fake tools; not offered on production. The MCP server is Unix-socket only |
 | Web and in-cluster mode | Not built (planned) |
 | Linux | The only platform the app has been run on by hand. Built and tested in CI on x86_64 and aarch64 |
 | Windows, macOS | Built and tested in CI (`windows-latest`, `macos-latest`). Not yet run by hand. The MCP socket is Unix-only |

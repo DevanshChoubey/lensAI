@@ -182,6 +182,13 @@ pub(crate) enum Ask {
     Do(Job, ObjectRef),
     /// Delete an object of a custom kind.
     DeleteCustom(GatedPatchTarget),
+    /// "Ask in your AI CLI" about this object; `problem` when asked from a Problems row.
+    AiCli {
+        /// The object.
+        object: ObjectRef,
+        /// Whether the row was a problem.
+        problem: bool,
+    },
 }
 
 fn asks_id() -> Id {
