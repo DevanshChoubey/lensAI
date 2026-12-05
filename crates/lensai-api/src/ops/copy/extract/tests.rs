@@ -102,7 +102,8 @@ impl Copy {
                 let found = found.unwrap();
                 let path = found.path();
                 let short = path.strip_prefix(self.root.path()).unwrap();
-                all.push(short.to_str().unwrap().to_owned());
+                let short = short.to_str().unwrap();
+                all.push(short.replace(std::path::MAIN_SEPARATOR, "/"));
                 if found.file_type().unwrap().is_dir() {
                     open.push(path);
                 }
