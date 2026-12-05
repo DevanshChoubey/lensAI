@@ -12,6 +12,7 @@ mod context_pane;
 mod later;
 mod mcp_pane;
 mod mcp_tabs;
+mod mcp_tokens;
 mod panes;
 mod production;
 pub(crate) mod widgets;
@@ -317,6 +318,10 @@ pub(crate) struct SettingsScreen {
     mcp_propose_tools: bool,
     /// The CLI tools pane's add or edit form, while open.
     cli_form: Option<cli_pane::CliForm>,
+    /// The MCP server pane's "Add a client" form, while open: the name typed so far.
+    mcp_add: Option<mcp_tokens::AddForm>,
+    /// The client whose token the Revoke dialog asks about, while it is open.
+    mcp_revoke: Option<lensai_core::McpClientId>,
 }
 
 impl SettingsScreen {
@@ -335,6 +340,8 @@ impl SettingsScreen {
             mcp_tab: ai::McpTab::Server,
             mcp_propose_tools: false,
             cli_form: None,
+            mcp_add: None,
+            mcp_revoke: None,
         }
     }
 
@@ -446,6 +453,11 @@ impl SettingsScreen {
     fn body(&mut self, ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<Action>) {
         for issue in view.issues {
             issue_notice(ui, view.theme, issue);
+        }
+        if self.pane != Pane::Mcp {
+            // Leaving the MCP server pane closes its form and its Revoke dialog.
+            self.mcp_add = None;
+            self.mcp_revoke = None;
         }
         if self.pane.is_later() {
             later::show(self.pane, ui, view.theme);

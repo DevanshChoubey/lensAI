@@ -8,8 +8,13 @@ wave plans in `docs/plans/`.
 
 - **MCP server settings:** Settings > AI tools > MCP server starts and stops the server (off until you start it,
   on a local socket only), lists the clients with each token shown once and then masked, rotates a token, picks
-  which contexts clients see, lists the tools offered and the activity log, and copies a client config. Adding a
-  standalone client and revoking a token are not drawn yet.
+  which contexts clients see, lists the tools offered and the activity log, and copies a client config.
+- **Add an MCP client and revoke its token:** **Add a client** under Access tokens asks for a name (letters,
+  digits, dots, dashes and underscores, up to 40; a name already in use is refused) and shows the new token once,
+  with the client config filled in, so any MCP client on this machine can get its own token. **Revoke** asks first,
+  then the token stops working at once and is deleted; a connected client is disconnected and told "token
+  revoked", and its waiting proposal is cancelled and its confirmation closed, so nothing runs. Both are recorded
+  in MCP Activity, never with the token.
 - **"An AI client is connected":** while a client is connected the status bar says so with the number of waiting
   proposals, and a strip across the top names the client with **Stop server**. Stopping closes an open proposal's
   confirmation and says what was cancelled.

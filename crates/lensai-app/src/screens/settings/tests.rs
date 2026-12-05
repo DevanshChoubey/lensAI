@@ -153,6 +153,7 @@ pub(super) fn ai_off() -> ai::AiData {
         tools: lensai_api::Api::mcp_tools(),
         shown: None,
         stopped: None,
+        revoked: None,
         cli_tools: Vec::new(),
         detection: None,
         cli_note: None,

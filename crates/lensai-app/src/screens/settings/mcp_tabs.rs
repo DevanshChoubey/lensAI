@@ -157,7 +157,7 @@ pub(super) fn clients(
     muted(
         ui,
         theme,
-        "The name is the one the client was added with. Disconnect ends the session; the token keeps working until you rotate it.",
+        "The name is the one the client was added with. Disconnect ends the session; the token keeps working until you rotate or revoke it.",
     );
     ui.add_space(8.0);
     if data.clients.is_empty() {
@@ -250,6 +250,21 @@ fn result_words(data: &AiData, line: &McpActivity) -> (PillTone, String) {
     }
 }
 
+/// Who did what a line records: the user for a token they created or revoked (the mock's
+/// "you"), else the client.
+fn who(line: &McpActivity) -> &str {
+    match line.result {
+        McpCallResult::TokenCreated | McpCallResult::TokenRevoked { .. } => "you",
+        McpCallResult::Answered
+        | McpCallResult::Unsupported
+        | McpCallResult::Failed
+        | McpCallResult::Proposed { .. }
+        | McpCallResult::Polled
+        | McpCallResult::Refused { .. }
+        | McpCallResult::RateLimited => &line.client_name,
+    }
+}
+
 /// Activity: every call, newest first, with no tokens or values (rule D7).
 pub(super) fn activity(ui: &mut Ui, view: &SettingsView<'_>, data: &AiData) {
     let theme = view.theme;
@@ -272,7 +287,7 @@ pub(super) fn activity(ui: &mut Ui, view: &SettingsView<'_>, data: &AiData) {
             head(ui, theme, &["Time", "Client", "Tool", "Target", "Result"]);
             for line in &data.activity {
                 ui.label(RichText::new(format_hms(line.at, view.zone)).color(p.ink_3));
-                ui.label(RichText::new(&line.client_name).color(p.ink));
+                ui.label(RichText::new(who(line)).color(p.ink));
                 ui.label(RichText::new(&line.tool).monospace().color(p.ink));
                 ui.add(egui::Label::new(RichText::new(&line.target).color(p.ink)).wrap());
                 let (tone, words) = result_words(data, line);
