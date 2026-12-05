@@ -7,8 +7,9 @@ use super::{SettingsScreen, SettingsView};
 use crate::screens::assistant::{NoticeTone, notice};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::format_hms;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Palette, Theme};
 use egui::{CornerRadius, Frame, Margin, RichText, Stroke, Ui};
+use lensai_api::AiCliFound;
 use lensai_core::AiCliTool;
 use std::fmt::Write as _;
 
@@ -202,35 +203,25 @@ fn list(
                         .font(theme::semibold_font(13.0))
                         .color(p.ink),
                 );
-                ui.add(
-                    egui::Label::new(RichText::new(command_text(tool)).monospace().color(p.ink))
+                ui.scope(|ui| {
+                    ui.set_min_width(COMMAND_WIDTH);
+                    ui.set_max_width(COMMAND_WIDTH);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(command_text(tool)).monospace().color(p.ink),
+                        )
                         .wrap(),
-                );
+                    );
+                });
                 let found = data
                     .detection
                     .as_ref()
                     .and_then(|d| d.tools.iter().find(|t| t.name == tool.name));
-                match found {
-                    None => {
-                        ui.label(RichText::new("Not checked").color(p.ink_3));
-                    }
-                    Some(t) => match &t.path {
-                        Some(path) => {
-                            ui.vertical(|ui| {
-                                pill(ui, p, PillTone::Ok, "Found");
-                                ui.label(
-                                    RichText::new(path.display().to_string())
-                                        .monospace()
-                                        .size(12.0)
-                                        .color(p.ink_3),
-                                );
-                            });
-                        }
-                        None => {
-                            pill(ui, p, PillTone::Warn, "Not found");
-                        }
-                    },
-                }
+                ui.scope(|ui| {
+                    ui.set_min_width(PATH_WIDTH);
+                    ui.set_max_width(PATH_WIDTH);
+                    on_path(ui, p, found);
+                });
                 ui.horizontal(|ui| {
                     let edit = format!("{}  Edit", egui_phosphor::regular::PENCIL_SIMPLE);
                     if widgets::button(ui, theme, &edit, None, Tone::Plain, None).clicked() {
@@ -266,6 +257,39 @@ fn list(
 enum FormEnd {
     Save(AiCliTool),
     Cancel,
+}
+
+/// The command line column's width; a long command wraps inside it.
+const COMMAND_WIDTH: f32 = 200.0;
+/// The On PATH column's width: room for "Not found" whole and a path that wraps.
+const PATH_WIDTH: f32 = 230.0;
+
+/// One tool's On PATH cell: not checked, found with where, or not found.
+fn on_path(ui: &mut Ui, p: &Palette, found: Option<&AiCliFound>) {
+    match found {
+        None => {
+            ui.label(RichText::new("Not checked").color(p.ink_3));
+        }
+        Some(t) => match &t.path {
+            Some(path) => {
+                ui.vertical(|ui| {
+                    pill(ui, p, PillTone::Ok, "Found");
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(path.display().to_string())
+                                .monospace()
+                                .size(12.0)
+                                .color(p.ink_3),
+                        )
+                        .wrap(),
+                    );
+                });
+            }
+            None => {
+                pill(ui, p, PillTone::Warn, "Not found");
+            }
+        },
+    }
 }
 
 /// The add or edit form (cli-03, cli-05): what closed it, once it was.

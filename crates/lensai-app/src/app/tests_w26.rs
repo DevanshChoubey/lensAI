@@ -343,6 +343,41 @@ fn open_in_terminal_starts_the_tool_and_its_kubeconfig_goes_when_the_tab_closes(
 
 #[cfg(unix)]
 #[test]
+fn detect_shows_not_found_whole_beside_a_found_tools_path() {
+    // derived: the mock's On PATH column ("Found" with the path under it, or "Not found"); the
+    // rule "never a cut-off" means the pill's words are drawn whole, not "Not fo...".
+    let dir = Dir::new("whole");
+    write_program(&dir.0.join("bin").join("my-ai-cli"), "#!/bin/sh\nexit 0\n");
+    let mut h = build(&dir, false);
+    save_tool(&mut h);
+    let other = AiCliTool {
+        name: "other-ai-cli".to_owned(),
+        command: vec![
+            "other-ai-cli".to_owned(),
+            "chat".to_owned(),
+            "{prompt}".to_owned(),
+        ],
+    };
+    running(&mut h).apply_ai(AiAction::CliSave(None, other));
+    running(&mut h).open_cli_settings();
+    click(&mut h, "Detect installed");
+    wait_until(&mut h, "the check", |h| shown(h, "Checked PATH at"));
+    h.run_steps(4);
+    let drawn = h.get_by_label("Not found").rect().width();
+    let whole = h.ctx.fonts_mut(|f| {
+        f.layout_no_wrap(
+            "Not found".to_owned(),
+            crate::theme::semibold_font(12.0),
+            egui::Color32::WHITE,
+        )
+        .size()
+        .x
+    });
+    assert!(drawn + 0.5 >= whole, "drawn {drawn}, whole {whole}");
+}
+
+#[cfg(unix)]
+#[test]
 fn a_long_starter_prompt_scrolls_inside_its_box_and_the_dialog_shows_the_rest() {
     // derived: the mock's starter prompt is a `rows="4"` textarea, so the dialog keeps its
     // buttons on the window however long the prompt read from the pod is.
